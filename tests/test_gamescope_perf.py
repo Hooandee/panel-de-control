@@ -248,3 +248,21 @@ def test_helper_reports_the_longest_frame_of_each_bucket(monkeypatch, capsys):
     emit(0.2, 7, 16_000_000)
     flush(0.3)
     assert lines == ["0.300000 7 3 122000000 90000000\n"]
+
+
+def test_frame_stats_support_needs_the_v6_protocol(short_root):
+    run = _socket_dir(short_root)
+    old = FakeGamescope(str(run / "gamescope-0"), version=5)
+    try:
+        assert gp.supports_perf_stats(str(short_root)) is False
+    finally:
+        old.close()
+    current = FakeGamescope(str(run / "gamescope-1"), version=6)
+    try:
+        assert gp.supports_perf_stats(str(short_root)) is True
+    finally:
+        current.close()
+
+
+def test_no_gamescope_means_no_frame_stats(tmp_path):
+    assert gp.supports_perf_stats(str(tmp_path)) is False

@@ -132,6 +132,15 @@ def sockets(root: str) -> list[str]:
     return sorted(p for p in paths if not p.endswith((".lock", "-ei")))
 
 
+def supports_perf_stats(root: str = "/") -> bool:
+    """Whether a running gamescope answers per-frame stats (control protocol v6 or newer)."""
+    wire = _connect(root, set())
+    if wire is None:
+        return False
+    wire.close()
+    return True
+
+
 def _connect(root: str, skip: set[str]) -> _Wire | None:
     for path in sockets(root):
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -182,11 +191,15 @@ def pump_frames(
     tick: Callable[[], None] = lambda: None,
 ) -> None:
     """Ask for every frame of the app `app_id()` names until `stopped()`; reconnects as needed."""
+    retry_s = 2.0
     while not stopped():
         wire = _connect(root, skip)
         if wire is None:
-            time.sleep(2.0)
+            # A gamescope without the v6 protocol never will have it: ask less and less often.
+            time.sleep(retry_s)
+            retry_s = min(30.0, retry_s * 2)
             continue
+        retry_s = 2.0
         asked_for: int | None = None
         asked_at = 0.0
         try:

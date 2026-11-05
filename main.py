@@ -37,6 +37,7 @@ import theme_hltb
 import theme_protondb
 from gamescope_perf import GamescopePerf
 from gamescope_perf import sockets as gamescope_perf_sockets
+from gamescope_perf import supports_perf_stats as gamescope_supports_perf_stats
 from user_session import UserSession, spawn_args
 from pdc_platform.user_session import find_session
 from gamescope_stats import GamescopeStats
@@ -11611,7 +11612,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return reading.applied_w if reading is not None else None
 
     def _hud_v2_has_gamescope(self) -> bool:
-        return bool(gamescope_perf_sockets("/"))
+        """Probed once per set of gamescope sockets: a restart can bring a newer protocol."""
+        found = tuple(gamescope_perf_sockets("/"))
+        cached = getattr(self, "_hud_v2_gamescope_probe", None)
+        if cached is None or cached[0] != found:
+            cached = (found, bool(found) and gamescope_supports_perf_stats("/"))
+            self._hud_v2_gamescope_probe = cached
+        return cached[1]
 
     def _hud_v2_sensors(self, wanted: set) -> dict:
         """Live readings for the overlay; runs on a worker thread and reads only what is shown."""
