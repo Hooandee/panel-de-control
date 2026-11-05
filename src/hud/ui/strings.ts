@@ -1,0 +1,111 @@
+import type { Lang } from "../../i18n";
+
+const es = {
+  "hud2.mode.v2": "Panel de Control",
+  "hud2.mode.classic": "Clásico (MangoHud)",
+  "hud2.show": "Mostrar HUD",
+  "hud2.show.desc": "Se dibuja encima del juego con el diseño elegido.",
+  "hud2.designs": "Diseños",
+  "hud2.design.cristal": "Cristal",
+  "hud2.design.arcade": "Arcade",
+  "hud2.design.minimo": "Mínimo",
+  "hud2.design.telemetria": "Telemetría",
+  "hud2.preview": "Vista previa con datos de ejemplo",
+  "hud2.noOverlay": "Esta versión de Steam no permite dibujar encima del juego. El HUD clásico sí funciona.",
+  "hud2.noGlobals": "Decky no está dibujando componentes globales, así que el HUD no puede aparecer. Se arregla actualizando Decky Loader.",
+  "hud2.useClassic": "Usar el HUD clásico",
+  "hud2.noFps": "Este sistema no da los FPS por fotograma: esas piezas mostrarán —.",
+  "hud2.steamHudOn": "El HUD de rendimiento de Steam también está activo. Se apaga en el menú de acceso rápido de Steam, en Rendimiento.",
+};
+
+const en: typeof es = {
+  "hud2.mode.v2": "Panel de Control",
+  "hud2.mode.classic": "Classic (MangoHud)",
+  "hud2.show": "Show HUD",
+  "hud2.show.desc": "Drawn over the game with the chosen design.",
+  "hud2.designs": "Designs",
+  "hud2.design.cristal": "Glass",
+  "hud2.design.arcade": "Arcade",
+  "hud2.design.minimo": "Minimal",
+  "hud2.design.telemetria": "Telemetry",
+  "hud2.preview": "Preview with sample data",
+  "hud2.noOverlay": "This Steam version can't draw over games. The classic HUD still works.",
+  "hud2.noGlobals": "Decky isn't drawing global components, so the HUD can't appear. Updating Decky Loader fixes it.",
+  "hud2.useClassic": "Use the classic HUD",
+  "hud2.noFps": "This system doesn't report per-frame FPS: those pieces will show —.",
+  "hud2.steamHudOn": "Steam's performance overlay is on too. Turn it off in Steam's Quick Access menu, under Performance.",
+};
+
+const it: typeof es = {
+  "hud2.mode.v2": "Panel de Control",
+  "hud2.mode.classic": "Classico (MangoHud)",
+  "hud2.show": "Mostra HUD",
+  "hud2.show.desc": "Viene disegnato sopra il gioco con il design scelto.",
+  "hud2.designs": "Design",
+  "hud2.design.cristal": "Cristallo",
+  "hud2.design.arcade": "Arcade",
+  "hud2.design.minimo": "Minimo",
+  "hud2.design.telemetria": "Telemetria",
+  "hud2.preview": "Anteprima con dati di esempio",
+  "hud2.noOverlay": "Questa versione di Steam non consente di disegnare sopra il gioco. L'HUD classico funziona comunque.",
+  "hud2.noGlobals": "Decky non sta disegnando i componenti globali, quindi l'HUD non può apparire. Si risolve aggiornando Decky Loader.",
+  "hud2.useClassic": "Usa l'HUD classico",
+  "hud2.noFps": "Questo sistema non fornisce gli FPS per fotogramma: quei pezzi mostreranno —.",
+  "hud2.steamHudOn": "Anche l'overlay prestazioni di Steam è attivo. Si spegne nel menu di accesso rapido di Steam, in Prestazioni.",
+};
+
+const de: typeof es = {
+  "hud2.mode.v2": "Panel de Control",
+  "hud2.mode.classic": "Klassisch (MangoHud)",
+  "hud2.show": "HUD anzeigen",
+  "hud2.show.desc": "Wird mit dem gewählten Design über das Spiel gezeichnet.",
+  "hud2.designs": "Designs",
+  "hud2.design.cristal": "Glas",
+  "hud2.design.arcade": "Arcade",
+  "hud2.design.minimo": "Minimal",
+  "hud2.design.telemetria": "Telemetrie",
+  "hud2.preview": "Vorschau mit Beispieldaten",
+  "hud2.noOverlay": "Diese Steam-Version kann nicht über Spiele zeichnen. Das klassische HUD funktioniert weiterhin.",
+  "hud2.noGlobals": "Decky zeichnet keine globalen Komponenten, daher kann das HUD nicht erscheinen. Ein Update von Decky Loader behebt das.",
+  "hud2.useClassic": "Klassisches HUD verwenden",
+  "hud2.noFps": "Dieses System liefert keine FPS pro Frame: Diese Elemente zeigen —.",
+  "hud2.steamHudOn": "Das Leistungs-Overlay von Steam ist ebenfalls aktiv. Es lässt sich im Schnellzugriffsmenü von Steam unter Leistung ausschalten.",
+};
+
+const ptBR: typeof es = {
+  "hud2.mode.v2": "Panel de Control",
+  "hud2.mode.classic": "Clássico (MangoHud)",
+  "hud2.show": "Mostrar HUD",
+  "hud2.show.desc": "É desenhado sobre o jogo com o design escolhido.",
+  "hud2.designs": "Designs",
+  "hud2.design.cristal": "Cristal",
+  "hud2.design.arcade": "Arcade",
+  "hud2.design.minimo": "Mínimo",
+  "hud2.design.telemetria": "Telemetria",
+  "hud2.preview": "Prévia com dados de exemplo",
+  "hud2.noOverlay": "Esta versão do Steam não permite desenhar sobre o jogo. O HUD clássico continua funcionando.",
+  "hud2.noGlobals": "O Decky não está desenhando componentes globais, então o HUD não pode aparecer. Atualizar o Decky Loader resolve.",
+  "hud2.useClassic": "Usar o HUD clássico",
+  "hud2.noFps": "Este sistema não informa FPS por quadro: essas peças vão mostrar —.",
+  "hud2.steamHudOn": "O overlay de desempenho do Steam também está ativo. Ele é desligado no menu de acesso rápido do Steam, em Desempenho.",
+};
+
+const fr: typeof es = {
+  "hud2.mode.v2": "Panel de Control",
+  "hud2.mode.classic": "Classique (MangoHud)",
+  "hud2.show": "Afficher le HUD",
+  "hud2.show.desc": "Dessiné par-dessus le jeu avec le design choisi.",
+  "hud2.designs": "Designs",
+  "hud2.design.cristal": "Verre",
+  "hud2.design.arcade": "Arcade",
+  "hud2.design.minimo": "Minimal",
+  "hud2.design.telemetria": "Télémétrie",
+  "hud2.preview": "Aperçu avec des données d'exemple",
+  "hud2.noOverlay": "Cette version de Steam ne permet pas de dessiner par-dessus le jeu. Le HUD classique fonctionne toujours.",
+  "hud2.noGlobals": "Decky ne dessine pas les composants globaux, le HUD ne peut donc pas apparaître. Mettre à jour Decky Loader règle le problème.",
+  "hud2.useClassic": "Utiliser le HUD classique",
+  "hud2.noFps": "Ce système ne fournit pas les FPS par image : ces éléments afficheront —.",
+  "hud2.steamHudOn": "L'overlay de performances de Steam est aussi actif. Il se désactive dans le menu d'accès rapide de Steam, sous Performances.",
+};
+
+export const HUD_V2_STRINGS: Record<Lang, Record<string, string>> = { es, en, it, de, "pt-BR": ptBR, fr };

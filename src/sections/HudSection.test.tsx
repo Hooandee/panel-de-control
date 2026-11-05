@@ -141,8 +141,50 @@ vi.mock("../components/ConfirmDialog", () => ({
   ConfirmDialog: () => <div>confirm</div>,
 }));
 
+vi.mock("../platform/overGameComposition", () => ({ canDrawOverGames: () => true }));
+
 import { HudSection } from "./HudSection";
 import { DEFAULT_MODEL } from "../mangohud/model";
+import { HudRuntime } from "../hud/steam/runtime";
+import { HudStream } from "../hud/steam/stream";
+import { setHudRuntime } from "../hud/ui/useHudRuntime";
+import type { HudSettings } from "../hud/core/types";
+
+function customHud(mode: HudSettings["mode"]) {
+  const settings: HudSettings = { version: 1, enabled: false, mode, active: "gallery:cristal", rateHz: 2, layouts: {} };
+  const save = vi.fn(async (next: HudSettings) => next);
+  const runtime = new HudRuntime({
+    gameSessions: { current: () => null, subscribe: () => () => undefined },
+    stream: new HudStream({ listen: () => () => undefined, watch: async () => true }),
+    rpc: { getState: async () => ({ settings, capabilities: {}, fpsSource: "gamescope" }), save },
+  });
+  runtime.adopt({ settings, capabilities: {}, fpsSource: "gamescope" });
+  setHudRuntime(runtime);
+  return save;
+}
+
+describe("HudSection mode", () => {
+  afterEach(() => {
+    cleanup();
+    setHudRuntime(null);
+  });
+
+  it("shows the custom HUD instead of the classic editor in its mode", () => {
+    customHud("v2");
+    render(<HudSection />);
+    expect(screen.getByText("copy:hud2.show")).toBeTruthy();
+    expect(screen.queryByText("copy:hud.metric.fps")).toBeNull();
+  });
+
+  it("keeps the classic editor in classic mode and switches on request", async () => {
+    const save = customHud("classic");
+    render(<HudSection />);
+    expect(screen.getByText("copy:hud.metric.fps")).toBeTruthy();
+    expect(screen.queryByText("copy:hud2.show")).toBeNull();
+    await act(async () => fireEvent.click(screen.getByText("copy:hud2.mode.v2")));
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ mode: "v2" }));
+  });
+});
 
 describe("HudSection QAM composition", () => {
   afterEach(() => {

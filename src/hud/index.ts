@@ -1,10 +1,14 @@
+import { registerCatalog } from "../i18n";
 import type { GameSessionPort } from "../platform/gameSessions";
 import { registerGlobal } from "../platform/globals";
 import { hudRpc, hudStreamPort } from "./steam/rpc";
 import { HudRuntime } from "./steam/runtime";
 import { HudStream } from "./steam/stream";
 import { HudOverlay } from "./ui/HudOverlay";
+import { HUD_V2_STRINGS } from "./ui/strings";
 import { setHudRuntime } from "./ui/useHudRuntime";
+
+registerCatalog(HUD_V2_STRINGS);
 
 export interface HudHost {
   gameSessions: GameSessionPort;

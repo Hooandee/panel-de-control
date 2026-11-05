@@ -31,7 +31,8 @@ function textOf(piece: HudPiece, value: number | null, locale: string): { text: 
   return piece.metric ? formatValue(piece.metric, value, locale) : { text: piece.text ?? "", unit: "" };
 }
 
-const vh = (value: number) => `${value}vh`;
+/** One percent of the surface height: the screen in game, the preview box in the HUD section. */
+const vh = (value: number) => `calc(var(--pdc-hud-u, 1vh) * ${value})`;
 
 function frame(piece: HudPiece, boxed: boolean): CSSProperties {
   const { style } = piece;

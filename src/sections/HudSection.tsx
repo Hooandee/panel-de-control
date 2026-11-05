@@ -22,6 +22,8 @@ import { ProfileSelector } from "../components/ProfileSelector";
 import { ExperimentalBadge } from "../components/ExperimentalBadge";
 import { segmentGroupStyle, segmentItemStyle } from "../components/segmented";
 import { hasLocalEditor } from "../mangohud/editorUi";
+import { HudModeSwitch, HudV2Block } from "../hud/ui/HudV2Block";
+import { useHudRuntime, useHudView } from "../hud/ui/useHudRuntime";
 import { steamOverlay } from "../mangohud/steamOverlay";
 import {
   BlockGroup, COLOR_KEYS, ColorKey, GROUPS, HudItem, HudLayout, HudLocale, HudModel,
@@ -224,7 +226,7 @@ const RowAction: FC<{
 // Steam fills its performance settings a moment after the QAM page mounts.
 const STEAM_SETTING_RETRIES = 10;
 const STEAM_SETTING_RETRY_MS = 1_000;
-export const HudSection: FC = () => {
+const ClassicHudSection: FC = () => {
   const { t } = useI18n();
   const {
     state,
@@ -900,5 +902,18 @@ export const HudSection: FC = () => {
         </QamAction>
       </div>
     </PanelSectionRow>
+  );
+};
+
+export const HudSection: FC = () => {
+  const runtime = useHudRuntime();
+  const view = useHudView(runtime);
+  const settings = view.state?.settings;
+  if (!runtime || !settings) return <ClassicHudSection />;
+  return (
+    <>
+      <HudModeSwitch mode={settings.mode} onChange={(mode) => void runtime.save({ ...settings, mode })} />
+      {settings.mode === "v2" ? <HudV2Block runtime={runtime} /> : <ClassicHudSection />}
+    </>
   );
 };
