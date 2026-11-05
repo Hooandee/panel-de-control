@@ -6,7 +6,7 @@ import type { Capabilities, HudLayout, HudSnapshot } from "../core/types";
 import { ensureFonts } from "./fonts";
 import { GroupView, type LiveSource } from "./pieces";
 
-const SCENE = [
+export const SCENE = [
   "radial-gradient(120% 70% at 70% 110%, #1b3b2a 0 40%, transparent 41%)",
   "radial-gradient(90% 60% at 20% 105%, #14301f 0 45%, transparent 46%)",
   "radial-gradient(circle at 60% 34%, #ffd9a0 0 5%, #ffb76b55 9%, transparent 16%)",

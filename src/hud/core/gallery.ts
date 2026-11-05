@@ -1,3 +1,4 @@
+import { HEAT as HEAT_STOPS, PERFORMANCE as PERFORMANCE_STOPS } from "./colorRules";
 import type { HudLayout, HudPiece, HudSettings, PieceStyle } from "./types";
 
 export const GALLERY_IDS = ["cristal", "arcade", "minimo", "telemetria"] as const;
@@ -11,8 +12,8 @@ const metric = (id: string, metricId: HudPiece["metric"], shape: HudPiece["shape
   id, kind: "metric", metric: metricId, shape, ...at, style: style(look),
 });
 
-const PERFORMANCE = { stops: [{ at: 0, color: "#f87171" }, { at: 30, color: "#fbbf24" }, { at: 50, color: "#4ade80" }] };
-const HEAT = { stops: [{ at: 0, color: "#7dd3fc" }, { at: 75, color: "#fbbf24" }, { at: 88, color: "#f87171" }] };
+const PERFORMANCE = { stops: PERFORMANCE_STOPS };
+const HEAT = { stops: HEAT_STOPS };
 
 const glass: Partial<PieceStyle> = { font: "space", bg: "#ffffff26", border: "#ffffff47", radius: 14, shadow: "soft" };
 const cristalAt = { x: 0.025, y: 0.035, anchor: "tl" as const, group: "main" };

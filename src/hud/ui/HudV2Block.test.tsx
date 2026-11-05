@@ -19,7 +19,11 @@ vi.mock("@decky/ui", () => ({
     <button disabled={disabled} aria-pressed={checked} onClick={() => onChange(!checked)}>{label}</button>
   ),
 }));
-vi.mock("../../i18n", () => ({ useI18n: () => ({ lang: "es", t: (key: string) => key }) }));
+vi.mock("../../i18n", () => ({ useI18n: () => ({ lang: "es", t: (key: string, vars?: Record<string, string>) => (vars ? `${key}:${Object.values(vars).join(",")}` : key) }) }));
+const modal = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock("../../navigation/showModal", () => ({ showModal: modal.open }));
+vi.mock("./editor/HudEditor", () => ({ HudEditor: () => null }));
+vi.mock("../../components/ConfirmDialog", () => ({ ConfirmDialog: () => null }));
 vi.mock("../../platform/overGameComposition", () => ({ canDrawOverGames: () => platform.canDraw }));
 vi.mock("../../mangohud/steamOverlay", () => ({ steamOverlay: { diagnostics: () => ({ master_enabled: platform.steamMaster }) } }));
 
@@ -88,6 +92,28 @@ describe("custom HUD block", () => {
     expect(container.querySelector('[data-piece="fps"] [data-value]')?.textContent).toBe("—");
     expect(container.querySelector('[data-piece="temp"] [data-value]')?.textContent).toBe("—");
     expect(container.querySelector('[data-piece="cpu"] [data-value]')?.textContent).toBe("42");
+  });
+
+  it("editing a built-in design makes a copy of one's own and opens the editor on it", async () => {
+    const { runtime, save } = setup({ settings: settings({ active: "gallery:arcade" }), capabilities: {}, fpsSource: "gamescope" });
+    render(<HudV2Block runtime={runtime} />);
+    await act(async () => fireEvent.click(screen.getByText("hud2.editor.edit")));
+    const saved = save.mock.calls[0][0];
+    expect(saved.active).toBe("mine-1");
+    expect(saved.layouts["mine-1"].name).toBe("hud2.editor.copyName:hud2.design.arcade");
+    expect(modal.open).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists one's own designs, picks and deletes them", async () => {
+    const own = { id: "mine-1", name: "Mío", mode: "free" as const, pieces: [] };
+    const { runtime, save } = setup({ settings: settings({ active: "mine-1", layouts: { "mine-1": own } }), capabilities: {}, fpsSource: "gamescope" });
+    render(<HudV2Block runtime={runtime} />);
+    expect(screen.getByText("Mío")).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByText("hud2.editor.delete")));
+    expect(save).not.toHaveBeenCalled();
+    const dialog = modal.open.mock.calls[modal.open.mock.calls.length - 1][0] as { props: { onConfirm: () => void } };
+    await act(async () => dialog.props.onConfirm());
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ active: "gallery:cristal", layouts: {} }));
   });
 
   it("points out Steam's own overlay when both would show", () => {

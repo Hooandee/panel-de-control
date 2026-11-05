@@ -247,6 +247,7 @@ const SHIFT: Record<PieceGroup["anchor"], string> = {
 
 export const GroupView: FC<{ group: PieceGroup; source: LiveSource; locale: string }> = ({ group, source, locale }) => (
   <div
+    data-group={group.key}
     style={{
       position: "absolute",
       left: `${group.x * 100}%`,
