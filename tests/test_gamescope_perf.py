@@ -222,3 +222,29 @@ def test_frames_since_skips_other_apps_and_splits_batches():
     assert [at for at, _ns in frames] == [4.0, 4.0, 4.2]
     assert [ns for _at, ns in frames] == [16_666_667, 16_666_667, 16_666_667]
     assert perf.frames_since(4.0)[1] == [(4.2, 16_666_667)]
+
+
+def test_a_hitch_inside_a_bucket_keeps_its_real_length():
+    perf = gp.GamescopePerf(app_id=lambda: 7, clock=lambda: 5.0, python="", retain_s=10.0)
+    perf._record(7, 150_000_000, at=4.0, frames=4, longest_ns=100_000_000)
+    frames = [ns for _at, ns in perf.frames_since(0.0)[1]]
+    assert frames[0] == 100_000_000
+    assert frames[1:] == [16_666_666] * 3
+    assert sum(frames) == 149_999_998
+
+
+def test_helper_lines_carry_the_longest_frame_and_old_lines_still_parse():
+    assert gp.parse_bucket("12.5 7 4 150000000 100000000") == (12.5, 7, 4, 150_000_000, 100_000_000)
+    assert gp.parse_bucket("12.5 7 4 150000000") == (12.5, 7, 4, 150_000_000, None)
+
+
+def test_helper_reports_the_longest_frame_of_each_bucket(monkeypatch, capsys):
+    lines = []
+    monkeypatch.setattr(gp.sys.stdout, "write", lambda text: lines.append(text))
+    monkeypatch.setattr(gp.sys.stdout, "flush", lambda: None)
+    emit, flush = gp._bucketer(clock=lambda: 0.0)
+    emit(0.0, 7, 16_000_000)
+    emit(0.1, 7, 90_000_000)
+    emit(0.2, 7, 16_000_000)
+    flush(0.3)
+    assert lines == ["0.300000 7 3 122000000 90000000\n"]
