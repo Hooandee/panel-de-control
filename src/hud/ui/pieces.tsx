@@ -205,7 +205,9 @@ const Graph: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pi
       draw();
     };
     measure();
-    const observer = new ResizeObserver(measure);
+    // The plugin runs in SharedJSContext; an observer from that window never reports on Steam's window.
+    const Observer = node.ownerDocument.defaultView?.ResizeObserver ?? ResizeObserver;
+    const observer = new Observer(measure);
     observer.observe(node);
     return () => observer.disconnect();
   }, [draw]);

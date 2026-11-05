@@ -77,7 +77,8 @@ export const EditorCanvas: FC<{
     if (!node) return;
     const update = () => setHeight(node.clientHeight);
     update();
-    const observer = new ResizeObserver(update);
+    const Observer = node.ownerDocument.defaultView?.ResizeObserver ?? ResizeObserver;
+    const observer = new Observer(update);
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
