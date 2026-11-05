@@ -1,0 +1,74 @@
+import { findSP } from "@decky/ui";
+import { FC, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+
+import { useI18n } from "../../i18n";
+import { OverGameComposition, UIComposition, canDrawOverGames } from "../../platform/overGameComposition";
+import { resolveLayout } from "../core/gallery";
+import { groupsOf, metricsOf } from "../core/groups";
+import { ensureFonts } from "./fonts";
+import { GroupView } from "./pieces";
+import { useHudRuntime, useHudView } from "./useHudRuntime";
+
+const HOST_ID = "pdc-hud-v2";
+let renders = 0;
+
+export const renderCount = (): number => renders;
+
+function mainWindow(): Window | null {
+  try {
+    return findSP() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Drawn in Steam's main window over the running game; only looked at, so nothing in it is focusable. */
+export const HudOverlay: FC = () => {
+  renders += 1;
+  const runtime = useHudRuntime();
+  const view = useHudView(runtime);
+  const { lang } = useI18n();
+  const [win] = useState(mainWindow);
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const settings = view.state?.settings;
+  const visible = !!(runtime && settings?.enabled && settings.mode === "v2" && view.game && canDrawOverGames());
+  const layout = useMemo(() => (settings ? resolveLayout(settings) : null), [settings]);
+  const groups = useMemo(() => (layout ? groupsOf(layout) : []), [layout]);
+  const metrics = useMemo(() => (layout ? metricsOf(layout) : []), [layout]);
+  const metricsKey = metrics.join(",");
+
+  useEffect(() => runtime?.markOverlayMounted(), [runtime]);
+
+  useEffect(() => {
+    const doc = win?.document;
+    if (!visible || !doc?.body) return;
+    ensureFonts(doc);
+    doc.getElementById(HOST_ID)?.remove();
+    const node = doc.createElement("div");
+    node.id = HOST_ID;
+    Object.assign(node.style, { position: "fixed", inset: "0", pointerEvents: "none", zIndex: "2147482990", contain: "strict" });
+    doc.body.appendChild(node);
+    setHost(node);
+    return () => {
+      node.remove();
+      setHost(null);
+    };
+  }, [visible, win]);
+
+  useEffect(() => {
+    if (!runtime || !visible) return;
+    void runtime.stream.watch(true, metrics);
+    return () => void runtime.stream.watch(false, []);
+    // metricsKey stands for metrics: a new array with the same ids must not restart the stream.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runtime, visible, metricsKey]);
+
+  if (!visible || !host || !runtime) return null;
+  return (
+    <>
+      <OverGameComposition level={UIComposition.Notification} />
+      {createPortal(groups.map((group) => <GroupView key={group.key} group={group} source={runtime.stream} locale={lang} />), host)}
+    </>
+  );
+};

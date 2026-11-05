@@ -1,0 +1,101 @@
+import type { GameSessionPort } from "../../platform/gameSessions";
+import type { RunningGame } from "../../tdp/runningGame";
+import type { HudSettings, HudState } from "../core/types";
+import type { HudStream } from "./stream";
+
+export interface HudRpcPort {
+  getState(): Promise<HudState>;
+  save(settings: HudSettings): Promise<HudSettings>;
+}
+
+export interface HudRuntimeDeps {
+  gameSessions: GameSessionPort;
+  stream: HudStream;
+  rpc: HudRpcPort;
+}
+
+export interface HudView {
+  state: HudState | null;
+  game: RunningGame | null;
+  overlayMounted: boolean;
+}
+
+/** Settings, running game and stream for the overlay and the HUD section. Saves are optimistic, one RPC at a time. */
+export class HudRuntime {
+  readonly stream: HudStream;
+  private view: HudView;
+  private listeners = new Set<() => void>();
+  private stopGames: (() => void) | null = null;
+  private saving: Promise<void> | null = null;
+  private pending: HudSettings | null = null;
+
+  constructor(private readonly deps: HudRuntimeDeps) {
+    this.stream = deps.stream;
+    this.view = { state: null, game: deps.gameSessions.current(), overlayMounted: false };
+  }
+
+  start(): void {
+    this.stream.start();
+    this.stopGames = this.deps.gameSessions.subscribe((game) => this.update({ game }));
+    void this.reload();
+  }
+
+  stop(): void {
+    this.stopGames?.();
+    this.stopGames = null;
+    void this.stream.watch(false, []);
+    this.stream.stop();
+    this.listeners.clear();
+  }
+
+  async reload(): Promise<void> {
+    try {
+      this.adopt(await this.deps.rpc.getState());
+    } catch (error) {
+      console.warn("[hud:state_failed]", error);
+    }
+  }
+
+  adopt(state: HudState): void {
+    this.update({ state });
+  }
+
+  snapshot = (): HudView => this.view;
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  markOverlayMounted(): void {
+    if (!this.view.overlayMounted) this.update({ overlayMounted: true });
+  }
+
+  save(settings: HudSettings): Promise<void> {
+    const current = this.view.state;
+    if (current) this.update({ state: { ...current, settings } });
+    this.pending = settings;
+    if (!this.saving) this.saving = this.flush().finally(() => (this.saving = null));
+    return this.saving;
+  }
+
+  private async flush(): Promise<void> {
+    while (this.pending) {
+      const next = this.pending;
+      this.pending = null;
+      try {
+        const saved = await this.deps.rpc.save(next);
+        const current = this.view.state;
+        if (!this.pending && current) this.update({ state: { ...current, settings: saved } });
+      } catch (error) {
+        console.warn("[hud:save_failed]", error);
+        await this.reload();
+      }
+    }
+  }
+
+  private update(patch: Partial<HudView>): void {
+    this.view = { ...this.view, ...patch };
+    for (const listener of this.listeners) listener();
+  }
+}

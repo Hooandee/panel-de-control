@@ -1,0 +1,24 @@
+import type { GameSessionPort } from "../platform/gameSessions";
+import { registerGlobal } from "../platform/globals";
+import { hudRpc, hudStreamPort } from "./steam/rpc";
+import { HudRuntime } from "./steam/runtime";
+import { HudStream } from "./steam/stream";
+import { HudOverlay } from "./ui/HudOverlay";
+import { setHudRuntime } from "./ui/useHudRuntime";
+
+export interface HudHost {
+  gameSessions: GameSessionPort;
+}
+
+/** Starts the custom overlay at plugin load; the returned function tears it down completely. */
+export function startHud(host: HudHost): () => void {
+  const runtime = new HudRuntime({ gameSessions: host.gameSessions, stream: new HudStream(hudStreamPort), rpc: hudRpc });
+  setHudRuntime(runtime);
+  runtime.start();
+  const overlay = registerGlobal("PanelDeControlHudOverlay", HudOverlay);
+  return () => {
+    overlay();
+    setHudRuntime(null);
+    runtime.stop();
+  };
+}

@@ -88,6 +88,7 @@ import { ambientThemeChannel, startAmbient } from "./ambient";
 import { coverBadgeFor, startUpscalerOverlays, subscribeCoverBadges } from "./upscalers/overlays";
 import { adoptStaleActivePlugin } from "./deckyInternal";
 import { createGameSessionPort } from "./platform/gameSessions";
+import { startHud } from "./hud";
 import { createPowerPort } from "./platform/power";
 import { parseSectionHandoffs } from "./themes/sectionOwnership";
 import {
@@ -330,6 +331,7 @@ export default definePlugin(() => {
     translate,
     recordEvent: (action, detail) => queueUiEvent("ambient", action, detail),
   });
+  const stopHud = startHud({ gameSessions: createGameSessionPort() });
 
   const content = (
     <StandardPluginContent
@@ -371,6 +373,7 @@ export default definePlugin(() => {
       stopCollectionsHeal();
       stopAmbient();
       stopUpscalerOverlays();
+      stopHud();
       stopArtworkHydration();
       releaseArtworkEditor();
       releaseArtworkHost();
