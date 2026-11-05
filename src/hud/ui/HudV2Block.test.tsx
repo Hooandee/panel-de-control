@@ -82,7 +82,7 @@ describe("custom HUD block", () => {
   });
 
   it("previews missing sensors as a dash and explains missing FPS", () => {
-    const { runtime } = setup({ settings: settings({ active: "gallery:telemetria" }), capabilities: { fps: false, gpu_temp: false }, fpsSource: "missing" });
+    const { runtime } = setup({ settings: settings({ active: "gallery:telemetria" }), capabilities: { fps: false, cpu_temp: false }, fpsSource: "missing" });
     const { container } = render(<HudV2Block runtime={runtime} />);
     expect(screen.getByText("hud2.noFps")).toBeTruthy();
     expect(container.querySelector('[data-piece="fps"] [data-value]')?.textContent).toBe("—");

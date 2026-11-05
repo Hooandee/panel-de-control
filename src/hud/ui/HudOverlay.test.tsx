@@ -47,7 +47,7 @@ function setup(game: { appid: number } | null, s: HudSettings = settings()) {
   return { runtime, watch, push: (snapshot: HudSnapshot) => push?.(snapshot), setGame: (g: { appid: number } | null) => listener?.(g as never) };
 }
 
-const snapshot = (fps: number | null): HudSnapshot => ({ at: 1, appid: 7, values: { fps, frametime: 16.7, gpu_temp: 70, tdp: 15 }, series: { frametime: [16, 17, 16], fps: [60] }, sources: { fps: "gamescope" } });
+const snapshot = (fps: number | null): HudSnapshot => ({ at: 1, appid: 7, values: { fps, frametime: 16.7, cpu_temp: 70, tdp: 15 }, series: { frametime: [16, 17, 16], fps: [60] }, sources: { fps: "gamescope" } });
 
 afterEach(() => {
   cleanup();
@@ -70,7 +70,7 @@ describe("custom overlay", () => {
     render(<HudOverlay />);
     await act(async () => undefined);
     expect(platform.composition).toBe(1);
-    expect(watch).toHaveBeenCalledWith(true, ["fps", "frametime", "gpu_temp", "tdp"]);
+    expect(watch).toHaveBeenCalledWith(true, ["cpu_temp", "fps", "frametime", "tdp"]);
   });
 
   it("stops watching when the game ends", async () => {

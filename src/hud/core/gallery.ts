@@ -28,7 +28,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     pieces: [
       metric("fps", "fps", "pill", cristalAt, { ...glass, size: 4.2, label: false }),
       metric("frametime", "frametime", "graph", cristalAt, { ...glass, size: 2.4 }),
-      metric("gpu", "gpu_temp", "ring", cristalAt, { ...glass, size: 2, color: "#7dd3fc" }),
+      metric("temp", "cpu_temp", "ring", cristalAt, { ...glass, size: 2, color: "#7dd3fc" }),
       metric("tdp", "tdp", "ring", cristalAt, { ...glass, size: 2, color: "#fda4af" }),
     ],
   },
@@ -37,7 +37,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     pieces: [
       metric("fps", "fps", "text", arcadeAt, { ...arcade("#fffb7a"), size: 2.4 }),
       metric("cpu", "cpu_load", "text", arcadeAt, arcade("#ff4fd8")),
-      metric("gpu", "gpu_temp", "text", arcadeAt, arcade("#5ff7ff")),
+      metric("temp", "cpu_temp", "text", arcadeAt, arcade("#5ff7ff")),
       metric("bat", "battery", "text", arcadeAt, arcade("#ff4fd8")),
       metric("clock", "clock", "text", arcadeAt, arcade("#5ff7ff")),
     ],
@@ -56,7 +56,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
       metric("fps", "fps", "gauge", { x: 0.5, y: 0.965, anchor: "bc" }, { font: "orbitron", size: 3.4, shadow: "soft", colorRule: PERFORMANCE }),
       metric("cpu", "cpu_load", "bar", { x: 0.405, y: 0.875, anchor: "br" }, { font: "orbitron", size: 1.3, color: "#22d3ee", shadow: "soft" }),
       metric("gpu", "gpu_load", "bar", { x: 0.405, y: 0.94, anchor: "br" }, { font: "orbitron", size: 1.3, color: "#a3e635", shadow: "soft" }),
-      metric("temp", "gpu_temp", "bar", { x: 0.595, y: 0.875, anchor: "bl" }, { font: "orbitron", size: 1.3, color: "#7dd3fc", shadow: "soft", colorRule: HEAT }),
+      metric("temp", "cpu_temp", "bar", { x: 0.595, y: 0.875, anchor: "bl" }, { font: "orbitron", size: 1.3, color: "#7dd3fc", shadow: "soft", colorRule: HEAT }),
       metric("bat", "battery", "bar", { x: 0.595, y: 0.94, anchor: "bl" }, { font: "orbitron", size: 1.3, color: "#a3e635", shadow: "soft" }),
     ],
   },
