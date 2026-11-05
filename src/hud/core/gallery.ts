@@ -18,7 +18,7 @@ const glass: Partial<PieceStyle> = { font: "space", bg: "#ffffff26", border: "#f
 const cristalAt = { x: 0.025, y: 0.035, anchor: "tl" as const, group: "main" };
 
 const arcadeAt = { x: 0.5, y: 0.014, anchor: "tc" as const, group: "bar" };
-const arcade = (color: string): Partial<PieceStyle> => ({ font: "pixel", size: 1.6, color, shadow: "glow" });
+const arcade = (color: string): Partial<PieceStyle> => ({ font: "pixel", size: 2, color, shadow: "glow" });
 
 const minimoAt = { x: 0.975, y: 0.035, anchor: "tr" as const, group: "corner" };
 
@@ -26,16 +26,16 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
   cristal: {
     id: "gallery:cristal", name: "Cristal", mode: "stack",
     pieces: [
-      metric("fps", "fps", "pill", cristalAt, { ...glass, size: 4.2, label: false }),
-      metric("frametime", "frametime", "graph", cristalAt, { ...glass, size: 2.4 }),
-      metric("temp", "cpu_temp", "ring", cristalAt, { ...glass, size: 2, color: "#7dd3fc" }),
-      metric("tdp", "tdp", "ring", cristalAt, { ...glass, size: 2, color: "#fda4af" }),
+      metric("fps", "fps", "pill", cristalAt, { ...glass, size: 5, label: false }),
+      metric("frametime", "frametime", "graph", cristalAt, { ...glass, size: 2.8 }),
+      metric("temp", "cpu_temp", "ring", cristalAt, { ...glass, size: 2.4, color: "#7dd3fc" }),
+      metric("tdp", "tdp", "ring", cristalAt, { ...glass, size: 2.4, color: "#fda4af" }),
     ],
   },
   arcade: {
     id: "gallery:arcade", name: "Arcade", mode: "stack",
     pieces: [
-      metric("fps", "fps", "text", arcadeAt, { ...arcade("#fffb7a"), size: 2.4 }),
+      metric("fps", "fps", "text", arcadeAt, { ...arcade("#fffb7a"), size: 2.8 }),
       metric("cpu", "cpu_load", "text", arcadeAt, arcade("#ff4fd8")),
       metric("temp", "cpu_temp", "text", arcadeAt, arcade("#5ff7ff")),
       metric("bat", "battery", "text", arcadeAt, arcade("#ff4fd8")),
@@ -45,19 +45,19 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
   minimo: {
     id: "gallery:minimo", name: "Mínimo", mode: "stack",
     pieces: [
-      metric("fps", "fps", "text", minimoAt, { font: "mono", size: 2.2, shadow: "soft", label: false, unit: false, colorRule: PERFORMANCE }),
-      metric("batring", "battery", "ring", minimoAt, { size: 1.3, shadow: "soft", label: false, unit: false }),
-      metric("bat", "battery", "text", minimoAt, { font: "mono", size: 2.2, shadow: "soft", label: false }),
+      metric("fps", "fps", "text", minimoAt, { font: "mono", size: 3, shadow: "soft", label: false, unit: false, colorRule: PERFORMANCE }),
+      metric("batring", "battery", "ring", minimoAt, { size: 1.8, shadow: "soft", label: false, unit: false }),
+      metric("bat", "battery", "text", minimoAt, { font: "mono", size: 3, shadow: "soft", label: false }),
     ],
   },
   telemetria: {
     id: "gallery:telemetria", name: "Telemetría", mode: "free",
     pieces: [
-      metric("fps", "fps", "gauge", { x: 0.5, y: 0.965, anchor: "bc" }, { font: "orbitron", size: 3.4, shadow: "soft", colorRule: PERFORMANCE }),
-      metric("cpu", "cpu_load", "bar", { x: 0.405, y: 0.875, anchor: "br" }, { font: "orbitron", size: 1.3, color: "#22d3ee", shadow: "soft" }),
-      metric("gpu", "gpu_load", "bar", { x: 0.405, y: 0.94, anchor: "br" }, { font: "orbitron", size: 1.3, color: "#a3e635", shadow: "soft" }),
-      metric("temp", "cpu_temp", "bar", { x: 0.595, y: 0.875, anchor: "bl" }, { font: "orbitron", size: 1.3, color: "#7dd3fc", shadow: "soft", colorRule: HEAT }),
-      metric("bat", "battery", "bar", { x: 0.595, y: 0.94, anchor: "bl" }, { font: "orbitron", size: 1.3, color: "#a3e635", shadow: "soft" }),
+      metric("fps", "fps", "gauge", { x: 0.5, y: 0.965, anchor: "bc" }, { font: "orbitron", size: 4.2, shadow: "soft", colorRule: PERFORMANCE }),
+      metric("cpu", "cpu_load", "bar", { x: 0.425, y: 0.875, anchor: "br" }, { font: "orbitron", size: 1.8, color: "#22d3ee", shadow: "soft" }),
+      metric("gpu", "gpu_load", "bar", { x: 0.425, y: 0.955, anchor: "br" }, { font: "orbitron", size: 1.8, color: "#a3e635", shadow: "soft" }),
+      metric("temp", "cpu_temp", "bar", { x: 0.575, y: 0.875, anchor: "bl" }, { font: "orbitron", size: 1.8, color: "#7dd3fc", shadow: "soft", colorRule: HEAT }),
+      metric("bat", "battery", "bar", { x: 0.575, y: 0.955, anchor: "bl" }, { font: "orbitron", size: 1.8, color: "#a3e635", shadow: "soft" }),
     ],
   },
 };

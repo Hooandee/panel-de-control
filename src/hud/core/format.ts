@@ -57,3 +57,12 @@ export function fraction(metric: MetricId, value: number | null | undefined): nu
   const [low, high] = RANGES[metric];
   return Math.min(1, Math.max(0, (value - low) / (high - low)));
 }
+
+/** Two 60 FPS frames: a steady 16.7 ms line sits mid-height and a hitch has room above it. */
+const FRAMETIME_FLOOR = 33.4;
+
+export function graphTop(metric: MetricId, points: number[]): number {
+  const base = metric === "frametime" ? FRAMETIME_FLOOR : RANGES[metric][1];
+  const peak = points.length ? Math.max(...points) * 1.2 : 0;
+  return Math.max(base, peak);
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { colorFor, formatValue, rangeOf } from "./format";
+import { colorFor, formatValue, graphTop, rangeOf } from "./format";
 import type { PieceStyle } from "./types";
 
 const base: PieceStyle = { font: "inter", size: 3, color: "#ffffff", opacity: 1, radius: 0, shadow: "none", label: true, unit: true };
@@ -33,5 +33,13 @@ describe("overlay value formatting", () => {
   it("gives every metric a drawable range", () => {
     expect(rangeOf("cpu_load")).toEqual([0, 100]);
     expect(rangeOf("fps")[1]).toBeGreaterThan(0);
+  });
+
+  it("scales graphs so a steady line sits mid-height and spikes still fit", () => {
+    expect(graphTop("frametime", [16.7, 16.7, 16.7])).toBeCloseTo(33.4, 1);
+    expect(graphTop("frametime", [16.7, 50])).toBe(60);
+    expect(graphTop("fps", [60, 60])).toBe(120);
+    expect(graphTop("cpu_temp", [60])).toBe(100);
+    expect(graphTop("power", [])).toBe(40);
   });
 });

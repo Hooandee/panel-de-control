@@ -1,6 +1,6 @@
 import { FC, useCallback, useLayoutEffect, useRef, type CSSProperties } from "react";
 
-import { DASH, LABELS, colorFor, formatValue, fraction } from "../core/format";
+import { DASH, LABELS, colorFor, formatValue, fraction, graphTop } from "../core/format";
 import type { PieceGroup } from "../core/groups";
 import type { HudPiece, HudSnapshot } from "../core/types";
 import { FONT_FAMILY } from "./fonts";
@@ -171,7 +171,7 @@ const Graph: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pi
     context.clearRect(0, 0, width, height);
     const points = snapshot ? seriesOf(piece, snapshot, history.current) : [];
     if (points.length < 2) return;
-    const top = Math.max(...points) * 1.15 || 1;
+    const top = graphTop(piece.metric!, points);
     context.strokeStyle = colorFor(piece.style, reading);
     context.lineWidth = 1.6 * ratio;
     context.lineJoin = "round";
@@ -187,7 +187,7 @@ const Graph: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pi
   useLive(source, apply);
   return (
     <div className="pdc-hud-piece" data-piece={piece.id} style={frame(piece, true)}>
-      {piece.style.label && <span style={small}>{LABELS[piece.metric!] || formatValue(piece.metric!, null, locale).unit}</span>}
+      {piece.style.label && LABELS[piece.metric!] && <span style={small}>{LABELS[piece.metric!]}</span>}
       <canvas ref={canvas} style={{ width: "6em", height: "1.6em", display: "block" }} />
       {piece.style.unit && <span style={{ fontSize: "0.7em" }}><span ref={value} data-value>{DASH}</span><span style={small}> {formatValue(piece.metric!, null, locale).unit}</span></span>}
     </div>
