@@ -1,0 +1,51 @@
+[
+  {"name": "empty input yields defaults", "input": {}, "expect": "defaults"},
+  {"name": "not an object yields defaults", "input": "nope", "expect": "defaults"},
+  {"name": "future version yields defaults", "input": {"version": 99, "enabled": true}, "expect": "defaults"},
+  {
+    "name": "rate and position are clamped",
+    "input": {"version": 1, "enabled": true, "mode": "v2", "rateHz": 9, "layouts": {"mine": {"id": "mine", "name": "Mío", "mode": "free", "pieces": [
+      {"id": "a", "kind": "metric", "metric": "fps", "shape": "pill", "x": 1.4, "y": -0.2, "anchor": "tl", "style": {"size": 99, "opacity": 3}}
+    ]}}, "active": "mine"},
+    "expect": {"version": 1, "enabled": true, "mode": "v2", "active": "mine", "rateHz": 4, "layouts": {"mine": {"id": "mine", "name": "Mío", "mode": "free", "pieces": [
+      {"id": "a", "kind": "metric", "metric": "fps", "shape": "pill", "x": 1.0, "y": 0.0, "anchor": "tl", "style": {"font": "inter", "size": 20, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}}
+    ]}}}
+  },
+  {
+    "name": "unknown metric, shape and kind drop the piece",
+    "input": {"version": 1, "layouts": {"m": {"id": "m", "name": "M", "mode": "stack", "pieces": [
+      {"id": "a", "kind": "metric", "metric": "warp_drive", "shape": "pill", "x": 0, "y": 0},
+      {"id": "b", "kind": "metric", "metric": "fps", "shape": "hologram", "x": 0, "y": 0},
+      {"id": "c", "kind": "sticker", "x": 0, "y": 0},
+      {"id": "d", "kind": "text", "text": "GG", "shape": "text", "x": 0.5, "y": 0.5, "anchor": "tc", "group": "top"}
+    ]}}},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:cristal", "rateHz": 2, "layouts": {"m": {"id": "m", "name": "M", "mode": "stack", "pieces": [
+      {"id": "d", "kind": "text", "text": "GG", "shape": "text", "x": 0.5, "y": 0.5, "anchor": "tc", "group": "top", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}}
+    ]}}}
+  },
+  {
+    "name": "active pointing to a missing design falls back to cristal",
+    "input": {"version": 1, "active": "ghost"},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:cristal", "rateHz": 2, "layouts": {}}
+  },
+  {
+    "name": "gallery design names are kept",
+    "input": {"version": 1, "active": "gallery:telemetria"},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:telemetria", "rateHz": 2, "layouts": {}}
+  },
+  {
+    "name": "style colors, rule and long text are sanitized",
+    "input": {"version": 1, "layouts": {"m": {"id": "m", "name": "M", "mode": "free", "pieces": [
+      {"id": "a", "kind": "metric", "metric": "fps", "shape": "text", "x": 0, "y": 0, "anchor": "zz",
+       "style": {"font": "comic", "color": "red", "bg": "#00000080", "border": "#fff", "shadow": "glow", "label": false, "radius": 400,
+                 "colorRule": {"stops": [{"at": 55, "color": "#4ade80"}, {"at": 0, "color": "#ef4444"}, {"at": 30, "color": "nope"}]}}},
+      {"id": "b", "kind": "text", "text": "0123456789012345678901234567890123456789012345678901234567890123456789", "shape": "pill", "x": 0, "y": 0}
+    ]}}},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:cristal", "rateHz": 2, "layouts": {"m": {"id": "m", "name": "M", "mode": "free", "pieces": [
+      {"id": "a", "kind": "metric", "metric": "fps", "shape": "text", "x": 0.0, "y": 0.0, "anchor": "tl",
+       "style": {"font": "inter", "size": 3, "color": "#ffffff", "bg": "#00000080", "opacity": 1, "radius": 100, "shadow": "glow", "label": false, "unit": true,
+                 "colorRule": {"stops": [{"at": 0, "color": "#ef4444"}, {"at": 55, "color": "#4ade80"}]}}},
+      {"id": "b", "kind": "text", "text": "012345678901234567890123456789012345678901234567890123456789", "shape": "pill", "x": 0.0, "y": 0.0, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}}
+    ]}}}
+  }
+]

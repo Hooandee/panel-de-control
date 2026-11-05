@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HUD v2 settings",
+  "type": "object",
+  "required": ["version", "enabled", "mode", "active", "rateHz", "layouts"],
+  "properties": {
+    "version": {"const": 1},
+    "enabled": {"type": "boolean"},
+    "mode": {"enum": ["v2", "classic"]},
+    "active": {"type": "string", "description": "gallery:<cristal|arcade|minimo|telemetria> or a key of layouts"},
+    "rateHz": {"type": "integer", "minimum": 1, "maximum": 4},
+    "layouts": {"type": "object", "maxProperties": 30, "additionalProperties": {"$ref": "#/$defs/layout"}}
+  },
+  "$defs": {
+    "layout": {
+      "type": "object",
+      "required": ["id", "name", "mode", "pieces"],
+      "properties": {
+        "id": {"type": "string", "maxLength": 40},
+        "name": {"type": "string", "maxLength": 40},
+        "mode": {"enum": ["stack", "free"]},
+        "pieces": {"type": "array", "maxItems": 40, "items": {"$ref": "#/$defs/piece"}}
+      }
+    },
+    "piece": {
+      "type": "object",
+      "required": ["id", "kind", "shape", "x", "y", "anchor", "style"],
+      "properties": {
+        "id": {"type": "string", "maxLength": 40},
+        "kind": {"enum": ["metric", "text"]},
+        "metric": {"enum": ["fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "tdp", "power", "battery", "battery_time", "ram", "vram", "fan", "clock", "session"]},
+        "text": {"type": "string", "maxLength": 60},
+        "shape": {"enum": ["text", "pill", "ring", "bar", "graph", "gauge"]},
+        "x": {"type": "number", "minimum": 0, "maximum": 1},
+        "y": {"type": "number", "minimum": 0, "maximum": 1},
+        "anchor": {"enum": ["tl", "tr", "bl", "br", "tc", "bc"]},
+        "group": {"type": "string", "maxLength": 20},
+        "style": {
+          "type": "object",
+          "properties": {
+            "font": {"enum": ["inter", "space", "orbitron", "pixel", "mono"]},
+            "size": {"type": "number", "minimum": 1, "maximum": 20, "description": "percent of screen height"},
+            "color": {"type": "string", "pattern": "^#[0-9a-f]{6}([0-9a-f]{2})?$"},
+            "bg": {"type": "string"},
+            "border": {"type": "string"},
+            "opacity": {"type": "number", "minimum": 0, "maximum": 1},
+            "radius": {"type": "number", "minimum": 0, "maximum": 100},
+            "shadow": {"enum": ["none", "soft", "glow"]},
+            "label": {"type": "boolean"},
+            "unit": {"type": "boolean"},
+            "colorRule": {"type": "object", "properties": {"stops": {"type": "array", "maxItems": 6}}}
+          }
+        }
+      }
+    }
+  }
+}
