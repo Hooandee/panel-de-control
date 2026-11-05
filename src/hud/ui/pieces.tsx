@@ -1,4 +1,4 @@
-import { FC, useCallback, useLayoutEffect, useRef, type CSSProperties } from "react";
+import { FC, useCallback, useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
 
 import { DASH, LABELS, colorFor, formatValue, fraction, graphTop } from "../core/format";
 import type { PieceGroup } from "../core/groups";
@@ -164,24 +164,25 @@ const Graph: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pi
   const canvas = useRef<HTMLCanvasElement>(null);
   const value = useRef<HTMLSpanElement>(null);
   const history = useRef<number[]>([]);
-  const apply = useCallback((snapshot: HudSnapshot | null) => {
-    const reading = valueOf(piece, snapshot);
-    if (value.current) value.current.textContent = textOf(piece, reading, locale).text;
+  const last = useRef<HudSnapshot | null>(null);
+  const size = useRef({ width: 1, height: 1, ratio: 1 });
+
+  const draw = useCallback(() => {
     const node = canvas.current;
-    const context = node?.getContext("2d");
-    if (!node || !context) return;
-    const ratio = node.ownerDocument.defaultView?.devicePixelRatio ?? 1;
-    const width = Math.max(1, Math.round(node.clientWidth * ratio));
-    const height = Math.max(1, Math.round(node.clientHeight * ratio));
+    if (!node) return;
+    const { width, height, ratio } = size.current;
     if (node.width !== width || node.height !== height) {
       node.width = width;
       node.height = height;
     }
+    const context = node.getContext("2d");
+    if (!context) return;
     context.clearRect(0, 0, width, height);
+    const snapshot = last.current;
     const points = snapshot ? seriesOf(piece, snapshot, history.current) : [];
     if (points.length < 2) return;
     const top = graphTop(piece.metric!, points);
-    context.strokeStyle = colorFor(piece.style, reading);
+    context.strokeStyle = colorFor(piece.style, valueOf(piece, snapshot));
     context.lineWidth = 1.6 * ratio;
     context.lineJoin = "round";
     context.beginPath();
@@ -192,7 +193,33 @@ const Graph: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pi
       else context.lineTo(x, y);
     });
     context.stroke();
-  }, [piece, locale]);
+  }, [piece]);
+
+  // Measured on resize, not per snapshot: reading the size forces a layout in Steam's window.
+  useLayoutEffect(() => {
+    const node = canvas.current;
+    if (!node) return;
+    const measure = () => {
+      const ratio = node.ownerDocument.defaultView?.devicePixelRatio ?? 1;
+      size.current = { width: Math.max(1, Math.round(node.clientWidth * ratio)), height: Math.max(1, Math.round(node.clientHeight * ratio)), ratio };
+      draw();
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [draw]);
+
+  useEffect(() => {
+    history.current = [];
+  }, [piece.metric]);
+
+  const apply = useCallback((snapshot: HudSnapshot | null) => {
+    if (snapshot && last.current && snapshot.appid !== last.current.appid) history.current = [];
+    last.current = snapshot;
+    if (value.current) value.current.textContent = textOf(piece, valueOf(piece, snapshot), locale).text;
+    draw();
+  }, [piece, locale, draw]);
   useLive(source, apply);
   return (
     <div className="pdc-hud-piece" data-piece={piece.id} style={frame(piece, true)}>
