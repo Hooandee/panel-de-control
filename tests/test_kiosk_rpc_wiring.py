@@ -154,6 +154,26 @@ def test_focused_app_comes_from_gamescope_then_the_running_game(plugin, monkeypa
     assert plugin._gamescope_focus_app() is None
 
 
+def test_non_steam_focus_printed_signed_by_gamescope_is_read_unsigned(plugin, monkeypatch):  # noqa: F811
+    # gamescope prints the focused app id with %i, so shortcut ids (high bit set) arrive negative.
+    monkeypatch.setattr(plugin._gamescope_stats, "focus", lambda: "-1878629587")
+    plugin._current_appid = "ns:run.sh"
+    assert plugin._gamescope_focus_app() == 2416337709
+    monkeypatch.setattr(plugin._gamescope_stats, "focus", lambda: "0")
+    assert plugin._gamescope_focus_app() is None
+    monkeypatch.setattr(plugin._gamescope_stats, "focus", lambda: "garbage")
+    assert plugin._gamescope_focus_app() is None
+
+
+def test_custom_hud_also_follows_gamescope_focus(plugin, monkeypatch):  # noqa: F811
+    started = []
+    monkeypatch.setattr(plugin._gamescope_stats, "start", lambda: started.append("stats"))
+    monkeypatch.setattr(plugin._gamescope_perf, "start", lambda: started.append("perf"))
+    plugin._hud_v2_watching = True
+    asyncio.run(plugin._apply_stats_reader())
+    assert started == ["perf", "stats"]
+
+
 def test_kiosk_session_time_counts_from_when_the_game_appeared(plugin, monkeypatch):  # noqa: F811
     main = sys.modules["main"]
     monkeypatch.setattr(plugin._gamescope_stats, "peek", lambda: {"fps": None, "reason": "no_game"})

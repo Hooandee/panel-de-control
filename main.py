@@ -6579,8 +6579,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
         focus = self._gamescope_stats.focus()
         if focus == "steam":
             return None
-        if focus and focus.isdigit() and int(focus) > 0:
-            return int(focus)
+        try:
+            # gamescope prints the uint32 id with %i: non-Steam shortcuts (high bit set) come negative.
+            focused = int(focus) & 0xFFFFFFFF if focus else 0
+        except ValueError:
+            focused = 0
+        if focused:
+            return focused
         current = getattr(self, "_current_appid", None)
         return int(current) if current and str(current).isdigit() else None
 
@@ -6599,7 +6604,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         elif getattr(self, "_perf_reader_running", False):
             await asyncio.to_thread(self._gamescope_perf.stop)
         self._perf_reader_running = perf_wanted
-        wanted = bool(getattr(self, "_auto_stats_reader_active", False)) or kiosk
+        wanted = bool(getattr(self, "_auto_stats_reader_active", False)) or perf_wanted
         if wanted == getattr(self, "_stats_reader_running", False):
             return
         self._stats_reader_running = wanted
