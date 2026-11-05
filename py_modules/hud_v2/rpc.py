@@ -12,6 +12,9 @@ from .sampler import FRAME_METRICS, LOCAL_METRICS, HudSampler
 from .store import HudV2Store
 
 
+CAPABILITY_SECOND_READ_S = 0.3
+
+
 class StreamUnsupported(Exception):
     """Decky without `emit`: the overlay cannot receive pushed snapshots."""
 
@@ -57,7 +60,14 @@ class HudV2Rpc:
         await emit("hud_v2_snapshot", payload)
 
     def _hud_v2_capabilities(self) -> dict:
-        read = self._hud_v2_sensors(set(METRICS) - FRAME_METRICS - LOCAL_METRICS) or {}
+        wanted = set(METRICS) - FRAME_METRICS - LOCAL_METRICS
+        read = dict(self._hud_v2_sensors(wanted) or {})
+        # CPU load and fdinfo GPU load are deltas: their first read only primes.
+        time.sleep(CAPABILITY_SECOND_READ_S)
+        read.update({k: v for k, v in (self._hud_v2_sensors(wanted) or {}).items() if v is not None})
+        if read.get("battery") is not None:
+            # Time left exists whenever there is a battery; it only reads empty while charging.
+            read["battery_time"] = read.get("battery_time") or 0
         has_frames = bool(self._hud_v2_has_gamescope())
         return {
             metric: (has_frames if metric in FRAME_METRICS else metric in LOCAL_METRICS or read.get(metric) is not None)

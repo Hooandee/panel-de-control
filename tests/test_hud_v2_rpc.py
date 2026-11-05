@@ -144,3 +144,19 @@ def test_overlapping_watch_calls_leave_one_stream_and_a_running_reader(tmp_path)
     watching, reader_on, live_loops, first_gone = run(scenario())
     assert watching is True and reader_on is True
     assert live_loops == 1 and first_gone is True
+
+
+def test_capabilities_wait_for_sources_that_need_two_reads(tmp_path):
+    host = Host(tmp_path)
+    reads = []
+
+    def sensors(wanted):
+        reads.append(1)
+        first = len(reads) == 1
+        return {"cpu_load": None if first else 12.0, "battery": 80, "battery_time": None}
+
+    host._hud_v2_sensors = sensors
+    caps = run(host.get_hud_v2_state())["capabilities"]
+    assert caps["cpu_load"] is True
+    assert caps["battery_time"] is True
+    assert caps["gpu_temp"] is False
