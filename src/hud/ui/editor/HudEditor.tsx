@@ -81,7 +81,7 @@ export const HudEditor: FC<{ runtime: HudRuntime; layoutId: string; onClose?: ()
   return (
     <Focusable
       onCancelButton={close as never}
-      style={{ boxSizing: "border-box", height: "100%", padding: "52px 24px 56px", background: "#0d0f14", color: "#ffffff" }}
+      style={{ boxSizing: "border-box", height: "100%", padding: "48px 16px 52px", background: "#0d0f14", color: "#ffffff" }}
     >
       <div ref={root} style={{ display: "flex", flexDirection: "column", gap: 10, height: "100%", minHeight: 0 }}>
         <Focusable flow-children="row" style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -95,8 +95,8 @@ export const HudEditor: FC<{ runtime: HudRuntime; layoutId: string; onClose?: ()
           />
           <Chip onPress={close}>{t("hud2.editor.close")}</Chip>
         </Focusable>
-        <Focusable flow-children="row" style={{ display: "flex", gap: 12, minHeight: 0, flex: 1 }}>
-          <Focusable flow-children="column" style={{ width: 190, flex: "0 0 auto", display: "flex", flexDirection: "column", gap: 4, overflowY: "auto" }}>
+        <Focusable flow-children="row" style={{ display: "flex", gap: 10, minHeight: 0, flex: 1 }}>
+          <Focusable flow-children="column" style={{ width: "clamp(130px, 19%, 190px)", flex: "0 0 auto", display: "flex", flexDirection: "column", gap: 4, overflowY: "auto" }}>
             <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", color: theme.color.textMuted }}>{t("hud2.editor.add")}</div>
             {full && <div style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{t("hud2.editor.full")}</div>}
             {METRICS.map((metric) => {
@@ -129,7 +129,7 @@ export const HudEditor: FC<{ runtime: HudRuntime; layoutId: string; onClose?: ()
               onMeasured={(next) => { measured.current = next; }}
             />
           </div>
-          <div style={{ width: 290, flex: "0 0 auto", overflowY: "auto" }}>
+          <div style={{ width: "clamp(190px, 26%, 290px)", flex: "0 0 auto", overflowY: "auto" }}>
             <Inspector layout={layout} selected={selected} onChange={change} onSelect={setSelected} />
           </div>
         </Focusable>
