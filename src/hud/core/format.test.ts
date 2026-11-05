@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+
+import { colorFor, formatValue, rangeOf } from "./format";
+import type { PieceStyle } from "./types";
+
+const base: PieceStyle = { font: "inter", size: 3, color: "#ffffff", opacity: 1, radius: 0, shadow: "none", label: true, unit: true };
+
+describe("overlay value formatting", () => {
+  it("never invents a number", () => {
+    expect(formatValue("fps", null, "es")).toEqual({ text: "—", unit: "FPS" });
+    expect(formatValue("cpu_temp", null, "es").text).toBe("—");
+  });
+
+  it("rounds per metric and keeps units", () => {
+    expect(formatValue("fps", 59.6, "es")).toEqual({ text: "60", unit: "FPS" });
+    expect(formatValue("frametime", 16.666, "es")).toEqual({ text: "16,7", unit: "ms" });
+    expect(formatValue("frametime", 16.666, "en").text).toBe("16.7");
+    expect(formatValue("gpu_temp", 71.4, "es")).toEqual({ text: "71", unit: "°C" });
+    expect(formatValue("ram", 9.13, "en")).toEqual({ text: "9.1", unit: "GB" });
+    expect(formatValue("battery_time", 6120, "es")).toEqual({ text: "1:42", unit: "h" });
+    expect(formatValue("session", 754, "es")).toEqual({ text: "12:34", unit: "" });
+  });
+
+  it("picks the color of the last stop reached", () => {
+    const style = { ...base, colorRule: { stops: [{ at: 0, color: "#ef4444" }, { at: 30, color: "#f59e0b" }, { at: 55, color: "#4ade80" }] } };
+    expect(colorFor(style, 40)).toBe("#f59e0b");
+    expect(colorFor(style, 90)).toBe("#4ade80");
+    expect(colorFor(style, -5)).toBe("#ef4444");
+    expect(colorFor(style, null)).toBe("#ffffff");
+    expect(colorFor(base, 40)).toBe("#ffffff");
+  });
+
+  it("gives every metric a drawable range", () => {
+    expect(rangeOf("cpu_load")).toEqual([0, 100]);
+    expect(rangeOf("fps")[1]).toBeGreaterThan(0);
+  });
+});
