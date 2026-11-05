@@ -116,3 +116,31 @@ def test_watch_keeps_the_live_game_id_until_it_stops(tmp_path):
 def test_support_state_shape(tmp_path):
     support = Host(tmp_path)._support_hud_v2_state()
     assert set(support) >= {"mode", "active", "rateHz", "watching", "stream", "fpsSource", "perf", "lastEmitAgeS"}
+
+
+def test_overlapping_watch_calls_leave_one_stream_and_a_running_reader(tmp_path):
+    host = Host(tmp_path)
+    reader = {"on": False}
+
+    async def slow_reader():
+        wanted = host._hud_v2_watching
+        if not wanted:
+            await asyncio.sleep(0.05)  # stopping joins the reader thread
+        reader["on"] = wanted
+        host.reader_calls += 1
+
+    host._apply_stats_reader = slow_reader
+
+    async def scenario():
+        await host.hud_v2_watch(True, ["fps"])
+        first = host._hud_v2_task
+        await asyncio.gather(host.hud_v2_watch(False, []), host.hud_v2_watch(True, ["cpu_temp"]))
+        tasks = [t for t in asyncio.all_tasks() if t.get_coro().__name__ == "_hud_v2_loop" and not t.done()]
+        result = (host._hud_v2_watching, reader["on"], len(tasks), first.cancelled() or first.done())
+        await host.hud_v2_watch(False, [])
+        await asyncio.sleep(0)
+        return result
+
+    watching, reader_on, live_loops, first_gone = run(scenario())
+    assert watching is True and reader_on is True
+    assert live_loops == 1 and first_gone is True

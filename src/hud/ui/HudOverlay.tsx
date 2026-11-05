@@ -60,10 +60,14 @@ export const HudOverlay: FC = () => {
   useEffect(() => {
     if (!runtime || !visible) return;
     void runtime.stream.watch(true, metrics, liveAppid);
-    return () => void runtime.stream.watch(false, []);
-    // metricsKey stands for metrics: a new array with the same ids must not restart the stream.
+    // metricsKey stands for metrics: a new array with the same ids must not call the backend again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runtime, visible, metricsKey, liveAppid]);
+
+  useEffect(() => {
+    if (!runtime || !visible) return;
+    return () => void runtime.stream.watch(false, []);
+  }, [runtime, visible]);
 
   if (!visible || !host || !runtime) return null;
   return (

@@ -73,6 +73,15 @@ describe("custom overlay", () => {
     expect(watch).toHaveBeenCalledWith(true, ["cpu_temp", "fps", "frametime", "tdp"], 7);
   });
 
+  it("changing design in game updates the watch without hiding it first", async () => {
+    const { runtime, watch } = setup({ appid: "7", liveAppid: 7 });
+    render(<HudOverlay />);
+    await act(async () => undefined);
+    await act(async () => runtime.adopt({ settings: settings({ active: "gallery:minimo" }), capabilities: { fps: true }, fpsSource: "gamescope" }));
+    expect(watch.mock.calls.map((call) => call[0])).toEqual([true, true]);
+    expect(watch).toHaveBeenLastCalledWith(true, ["battery", "fps"], 7);
+  });
+
   it("stops watching when the game ends", async () => {
     const { watch, setGame } = setup({ appid: "7", liveAppid: 7 });
     render(<HudOverlay />);

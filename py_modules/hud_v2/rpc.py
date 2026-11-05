@@ -33,6 +33,7 @@ class HudV2Rpc:
     _hud_v2_stream: str = "idle"
     _hud_v2_last_emit: Optional[float] = None
     _hud_v2_live_appid: Optional[int] = None
+    _hud_v2_lock: Optional[asyncio.Lock] = None
 
     def _hud_v2_store_path(self) -> str:
         import decky
@@ -80,20 +81,23 @@ class HudV2Rpc:
 
     async def hud_v2_watch(self, visible: bool, metrics: list, appid=None) -> bool:
         """`appid` is Steam's live id of the running game, the one gamescope knows a non-Steam shortcut by."""
-        self._hud_v2_metrics = frozenset(m for m in metrics or [] if m in METRICS)
-        visible = bool(visible)
-        live = appid if isinstance(appid, int) and not isinstance(appid, bool) and 0 < appid <= 0xFFFFFFFF else None
-        self._hud_v2_live_appid = live if visible else None
-        if visible == self._hud_v2_watching:
-            return True
-        self._hud_v2_watching = visible
-        _diary("v2_visible", visible=visible, metrics=sorted(self._hud_v2_metrics))
-        await self._apply_stats_reader()
-        if visible:
-            self._hud_v2_stream = "running"
-            self._hud_v2_task = asyncio.create_task(self._hud_v2_loop())
-        else:
-            self._hud_v2_cancel()
+        if self._hud_v2_lock is None:
+            self._hud_v2_lock = asyncio.Lock()
+        async with self._hud_v2_lock:
+            self._hud_v2_metrics = frozenset(m for m in metrics or [] if m in METRICS)
+            visible = bool(visible)
+            live = appid if isinstance(appid, int) and not isinstance(appid, bool) and 0 < appid <= 0xFFFFFFFF else None
+            self._hud_v2_live_appid = live if visible else None
+            if visible != self._hud_v2_watching:
+                self._hud_v2_watching = visible
+                _diary("v2_visible", visible=visible, metrics=sorted(self._hud_v2_metrics))
+                await self._apply_stats_reader()
+            running = self._hud_v2_task is not None and not self._hud_v2_task.done()
+            if self._hud_v2_watching and not running:
+                self._hud_v2_stream = "running"
+                self._hud_v2_task = asyncio.create_task(self._hud_v2_loop())
+            elif not self._hud_v2_watching:
+                self._hud_v2_cancel()
         return True
 
     def _hud_v2_cancel(self) -> None:
