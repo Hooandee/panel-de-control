@@ -28,12 +28,13 @@ describe("overlay snapshot stream", () => {
   it("asks the backend only when visibility or metrics change", async () => {
     const watch = vi.fn(async () => true);
     const stream = new HudStream({ listen: () => () => undefined, watch });
-    await stream.watch(true, ["fps", "cpu_temp"]);
-    await stream.watch(true, ["cpu_temp", "fps"]);
-    await stream.watch(true, ["fps"]);
+    await stream.watch(true, ["fps", "cpu_temp"], 7);
+    await stream.watch(true, ["cpu_temp", "fps"], 7);
+    await stream.watch(true, ["fps"], 7);
+    await stream.watch(true, ["fps"], 2416337709);
     await stream.watch(false, []);
     await stream.watch(false, []);
-    expect(watch.mock.calls).toEqual([[true, ["cpu_temp", "fps"]], [true, ["fps"]], [false, []]]);
+    expect(watch.mock.calls).toEqual([[true, ["cpu_temp", "fps"], 7], [true, ["fps"], 7], [true, ["fps"], 2416337709], [false, [], null]]);
   });
 
   it("drops the latest snapshot when watching stops", async () => {

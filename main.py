@@ -6587,7 +6587,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if focused:
             return focused
         current = getattr(self, "_current_appid", None)
-        return int(current) if current and str(current).isdigit() else None
+        if current and str(current).isdigit():
+            return int(current)
+        return self._hud_v2_live_appid
 
     def _kiosk_wants_fps(self) -> bool:
         now = time.monotonic()

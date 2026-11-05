@@ -2,7 +2,7 @@ import type { HudSnapshot, MetricId } from "../core/types";
 
 export interface StreamPort {
   listen(handler: (snapshot: HudSnapshot) => void): () => void;
-  watch(visible: boolean, metrics: string[]): Promise<boolean>;
+  watch(visible: boolean, metrics: string[], appid: number | null): Promise<boolean>;
 }
 
 /** Pushed backend snapshots, handed straight to the pieces that draw them; React never re-renders per snapshot. */
@@ -38,14 +38,16 @@ export class HudStream {
     return () => this.listeners.delete(listener);
   }
 
-  async watch(visible: boolean, metrics: MetricId[]): Promise<void> {
+  /** `appid` is Steam's live id of the game, which gamescope also uses for non-Steam shortcuts. */
+  async watch(visible: boolean, metrics: MetricId[], appid: number | null = null): Promise<void> {
     const sorted = visible ? [...new Set(metrics)].sort() : [];
-    const key = visible ? sorted.join(",") : null;
+    const live = visible ? appid : null;
+    const key = visible ? `${live ?? ""}|${sorted.join(",")}` : null;
     if (key === this.watched) return;
     this.watched = key;
     if (!visible) this.last = null;
     try {
-      await this.port.watch(visible, sorted);
+      await this.port.watch(visible, sorted, live);
     } catch (error) {
       console.warn("[hud:watch_failed]", error);
     }

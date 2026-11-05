@@ -165,6 +165,15 @@ def test_non_steam_focus_printed_signed_by_gamescope_is_read_unsigned(plugin, mo
     assert plugin._gamescope_focus_app() is None
 
 
+def test_custom_hud_names_the_non_steam_game_when_gamescope_has_not(plugin, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(plugin._gamescope_stats, "focus", lambda: None)
+    plugin._current_appid = "ns:run.sh"
+    plugin._hud_v2_live_appid = 2416337709
+    assert plugin._gamescope_focus_app() == 2416337709
+    monkeypatch.setattr(plugin._gamescope_stats, "focus", lambda: "steam")
+    assert plugin._gamescope_focus_app() is None
+
+
 def test_custom_hud_also_follows_gamescope_focus(plugin, monkeypatch):  # noqa: F811
     started = []
     monkeypatch.setattr(plugin._gamescope_stats, "start", lambda: started.append("stats"))

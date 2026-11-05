@@ -32,6 +32,7 @@ class HudV2Rpc:
     _hud_v2_metrics: frozenset = frozenset()
     _hud_v2_stream: str = "idle"
     _hud_v2_last_emit: Optional[float] = None
+    _hud_v2_live_appid: Optional[int] = None
 
     def _hud_v2_store_path(self) -> str:
         import decky
@@ -77,9 +78,12 @@ class HudV2Rpc:
         _diary("v2_saved", mode=saved["mode"], enabled=saved["enabled"], active=saved["active"])
         return saved
 
-    async def hud_v2_watch(self, visible: bool, metrics: list) -> bool:
+    async def hud_v2_watch(self, visible: bool, metrics: list, appid=None) -> bool:
+        """`appid` is Steam's live id of the running game, the one gamescope knows a non-Steam shortcut by."""
         self._hud_v2_metrics = frozenset(m for m in metrics or [] if m in METRICS)
         visible = bool(visible)
+        live = appid if isinstance(appid, int) and not isinstance(appid, bool) and 0 < appid <= 0xFFFFFFFF else None
+        self._hud_v2_live_appid = live if visible else None
         if visible == self._hud_v2_watching:
             return True
         self._hud_v2_watching = visible

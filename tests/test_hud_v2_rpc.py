@@ -99,6 +99,20 @@ def test_unsupported_emit_stops_the_stream_quietly(tmp_path):
     assert support["stream"] == "unsupported" and support["watching"] is True
 
 
+def test_watch_keeps_the_live_game_id_until_it_stops(tmp_path):
+    host = Host(tmp_path)
+
+    async def scenario():
+        await host.hud_v2_watch(True, ["fps"], 2416337709)
+        held = host._hud_v2_live_appid
+        await host.hud_v2_watch(True, ["fps"], "nope")
+        bad = host._hud_v2_live_appid
+        await host.hud_v2_watch(False, [])
+        return held, bad, host._hud_v2_live_appid
+
+    assert run(scenario()) == (2416337709, None, None)
+
+
 def test_support_state_shape(tmp_path):
     support = Host(tmp_path)._support_hud_v2_state()
     assert set(support) >= {"mode", "active", "rateHz", "watching", "stream", "fpsSource", "perf", "lastEmitAgeS"}

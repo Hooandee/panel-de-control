@@ -30,11 +30,11 @@ const settings = (overrides: Partial<HudSettings> = {}): HudSettings => ({
   version: 1, enabled: true, mode: "v2", active: "gallery:cristal", rateHz: 2, layouts: {}, ...overrides,
 });
 
-function setup(game: { appid: number } | null, s: HudSettings = settings()) {
+function setup(game: { appid: string; liveAppid: number } | null, s: HudSettings = settings()) {
   let push: ((snapshot: HudSnapshot) => void) | null = null;
   const watch = vi.fn(async () => true);
   const stream = new HudStream({ listen: (fn) => { push = fn; return () => undefined; }, watch });
-  let listener: ((g: { appid: number } | null) => void) | null = null;
+  let listener: ((g: { appid: string; liveAppid: number } | null) => void) | null = null;
   const sessions = { current: () => game as never, subscribe: (fn: (g: never) => void) => { listener = fn as never; return () => undefined; } };
   const runtime = new HudRuntime({
     gameSessions: sessions,
@@ -44,7 +44,7 @@ function setup(game: { appid: number } | null, s: HudSettings = settings()) {
   runtime.start();
   runtime.adopt({ settings: s, capabilities: { fps: true }, fpsSource: "gamescope" });
   setHudRuntime(runtime);
-  return { runtime, watch, push: (snapshot: HudSnapshot) => push?.(snapshot), setGame: (g: { appid: number } | null) => listener?.(g as never) };
+  return { runtime, watch, push: (snapshot: HudSnapshot) => push?.(snapshot), setGame: (g: { appid: string; liveAppid: number } | null) => listener?.(g as never) };
 }
 
 const snapshot = (fps: number | null): HudSnapshot => ({ at: 1, appid: 7, values: { fps, frametime: 16.7, cpu_temp: 70, tdp: 15 }, series: { frametime: [16, 17, 16], fps: [60] }, sources: { fps: "gamescope" } });
@@ -66,24 +66,24 @@ describe("custom overlay", () => {
   });
 
   it("draws over the game and watches the design's metrics", async () => {
-    const { watch } = setup({ appid: 7 });
+    const { watch } = setup({ appid: "7", liveAppid: 7 });
     render(<HudOverlay />);
     await act(async () => undefined);
     expect(platform.composition).toBe(1);
-    expect(watch).toHaveBeenCalledWith(true, ["cpu_temp", "fps", "frametime", "tdp"]);
+    expect(watch).toHaveBeenCalledWith(true, ["cpu_temp", "fps", "frametime", "tdp"], 7);
   });
 
   it("stops watching when the game ends", async () => {
-    const { watch, setGame } = setup({ appid: 7 });
+    const { watch, setGame } = setup({ appid: "7", liveAppid: 7 });
     render(<HudOverlay />);
     await act(async () => undefined);
     await act(async () => setGame(null));
-    expect(watch).toHaveBeenLastCalledWith(false, []);
+    expect(watch).toHaveBeenLastCalledWith(false, [], null);
     expect(platform.composition).toBeNull();
   });
 
   it("updates values without re-rendering and shows a dash with no data", async () => {
-    const { push } = setup({ appid: 7 });
+    const { push } = setup({ appid: "7", liveAppid: 7 });
     render(<HudOverlay />);
     await act(async () => undefined);
     const before = renderCount();
@@ -96,7 +96,7 @@ describe("custom overlay", () => {
   });
 
   it("never offers anything the controller could focus", async () => {
-    setup({ appid: 7 }, settings({ active: "gallery:telemetria" }));
+    setup({ appid: "7", liveAppid: 7 }, settings({ active: "gallery:telemetria" }));
     render(<HudOverlay />);
     await act(async () => undefined);
     const host = document.getElementById("pdc-hud-v2")!;
@@ -106,13 +106,13 @@ describe("custom overlay", () => {
   });
 
   it("stays off when the classic overlay is chosen or Steam cannot draw over games", async () => {
-    const { watch } = setup({ appid: 7 }, settings({ mode: "classic" }));
+    const { watch } = setup({ appid: "7", liveAppid: 7 }, settings({ mode: "classic" }));
     render(<HudOverlay />);
     await act(async () => undefined);
     expect(watch).not.toHaveBeenCalled();
     cleanup();
     platform.canDraw = false;
-    const second = setup({ appid: 7 });
+    const second = setup({ appid: "7", liveAppid: 7 });
     render(<HudOverlay />);
     await act(async () => undefined);
     expect(second.watch).not.toHaveBeenCalled();

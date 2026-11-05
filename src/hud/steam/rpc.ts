@@ -5,7 +5,7 @@ import type { StreamPort } from "./stream";
 
 const getState = callable<[], HudState>("get_hud_v2_state");
 const save = callable<[HudSettings], HudSettings>("set_hud_v2");
-const watch = callable<[boolean, string[]], boolean>("hud_v2_watch");
+const watch = callable<[boolean, string[], number | null], boolean>("hud_v2_watch");
 
 export const hudRpc = { getState, save };
 
@@ -14,5 +14,5 @@ export const hudStreamPort: StreamPort = {
     const listener = addEventListener<[HudSnapshot]>("hud_v2_snapshot", handler);
     return () => removeEventListener("hud_v2_snapshot", listener);
   },
-  watch: (visible, metrics) => watch(visible, metrics),
+  watch: (visible, metrics, appid) => watch(visible, metrics, appid),
 };

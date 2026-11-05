@@ -56,13 +56,14 @@ export const HudOverlay: FC = () => {
     };
   }, [visible, win]);
 
+  const liveAppid = view.game?.liveAppid ?? null;
   useEffect(() => {
     if (!runtime || !visible) return;
-    void runtime.stream.watch(true, metrics);
+    void runtime.stream.watch(true, metrics, liveAppid);
     return () => void runtime.stream.watch(false, []);
     // metricsKey stands for metrics: a new array with the same ids must not restart the stream.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runtime, visible, metricsKey]);
+  }, [runtime, visible, metricsKey, liveAppid]);
 
   if (!visible || !host || !runtime) return null;
   return (
