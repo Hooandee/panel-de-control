@@ -122,8 +122,14 @@ export const EditorCanvas: FC<{
     const px = event.clientX - d.startX;
     const py = event.clientY - d.startY;
     if (!d.moved && Math.hypot(px, py) < DRAG_THRESHOLD_PX) return;
-    if (!d.moved) node.setPointerCapture?.(event.pointerId);
-    d.moved = true;
+    if (!d.moved) {
+      d.moved = true;
+      try {
+        node.setPointerCapture?.(event.pointerId);
+      } catch {
+        /* the pointer already left; the drag still follows the moves that reach the canvas */
+      }
+    }
     const dx = px / node.clientWidth;
     const dy = py / node.clientHeight;
     const snap = snapBox({ ...d.moving, left: d.moving.left + dx, top: d.moving.top + dy }, d.others);
