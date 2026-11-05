@@ -1,0 +1,144 @@
+from __future__ import annotations
+
+import asyncio
+import os
+import time
+from typing import Optional
+
+import journal
+
+from .model import METRICS
+from .sampler import FRAME_METRICS, LOCAL_METRICS, HudSampler
+from .store import HudV2Store
+
+
+class StreamUnsupported(Exception):
+    """Decky without `emit`: the overlay cannot receive pushed snapshots."""
+
+
+def _diary(event: str, **fields) -> None:
+    diary = journal.active
+    if diary is not None:
+        diary.write("info", "hud", event, **fields)
+
+
+class HudV2Rpc:
+    """Decky RPC surface of the custom overlay, mixed into the Plugin class by main.py."""
+
+    _hud_v2_settings: Optional[dict] = None
+    _hud_v2_sampler: Optional[HudSampler] = None
+    _hud_v2_task: Optional[asyncio.Task] = None
+    _hud_v2_watching: bool = False
+    _hud_v2_metrics: frozenset = frozenset()
+    _hud_v2_stream: str = "idle"
+    _hud_v2_last_emit: Optional[float] = None
+
+    def _hud_v2_store_path(self) -> str:
+        import decky
+
+        return os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "hud_v2.json")
+
+    def _hud_v2_store(self) -> HudV2Store:
+        return HudV2Store(self._hud_v2_store_path())
+
+    def _hud_v2_current(self) -> dict:
+        if self._hud_v2_settings is None:
+            self._hud_v2_settings = self._hud_v2_store().load()
+        return self._hud_v2_settings
+
+    async def _hud_v2_emit(self, payload: dict) -> None:
+        import decky
+
+        emit = getattr(decky, "emit", None)
+        if emit is None:
+            raise StreamUnsupported()
+        await emit("hud_v2_snapshot", payload)
+
+    def _hud_v2_capabilities(self) -> dict:
+        read = self._hud_v2_sensors(set(METRICS) - FRAME_METRICS - LOCAL_METRICS) or {}
+        has_frames = bool(self._hud_v2_has_gamescope())
+        return {
+            metric: (has_frames if metric in FRAME_METRICS else metric in LOCAL_METRICS or read.get(metric) is not None)
+            for metric in METRICS
+        }
+
+    async def get_hud_v2_state(self) -> dict:
+        settings = await asyncio.to_thread(self._hud_v2_current)
+        capabilities = await asyncio.to_thread(self._hud_v2_capabilities)
+        return {
+            "settings": settings,
+            "capabilities": capabilities,
+            "fpsSource": "gamescope" if capabilities["fps"] else "missing",
+        }
+
+    async def set_hud_v2(self, settings: dict) -> dict:
+        saved = await asyncio.to_thread(self._hud_v2_store().save, settings)
+        self._hud_v2_settings = saved
+        _diary("v2_saved", mode=saved["mode"], enabled=saved["enabled"], active=saved["active"])
+        return saved
+
+    async def hud_v2_watch(self, visible: bool, metrics: list) -> bool:
+        self._hud_v2_metrics = frozenset(m for m in metrics or [] if m in METRICS)
+        visible = bool(visible)
+        if visible == self._hud_v2_watching:
+            return True
+        self._hud_v2_watching = visible
+        _diary("v2_visible", visible=visible, metrics=sorted(self._hud_v2_metrics))
+        await self._apply_stats_reader()
+        if visible:
+            self._hud_v2_stream = "running"
+            self._hud_v2_task = asyncio.create_task(self._hud_v2_loop())
+        else:
+            self._hud_v2_cancel()
+        return True
+
+    def _hud_v2_cancel(self) -> None:
+        task, self._hud_v2_task = self._hud_v2_task, None
+        if task is not None:
+            task.cancel()
+        self._hud_v2_stream = "idle"
+
+    async def _hud_v2_loop(self) -> None:
+        if self._hud_v2_sampler is None:
+            self._hud_v2_sampler = HudSampler(self._gamescope_perf, self._gamescope_focus_app, self._hud_v2_sensors)
+        sampler = self._hud_v2_sampler
+        while True:
+            try:
+                snapshot = await asyncio.to_thread(sampler.snapshot, set(self._hud_v2_metrics))
+                await self._hud_v2_emit(snapshot)
+            except StreamUnsupported:
+                self._hud_v2_stream = "unsupported"
+                _diary("v2_stream_unsupported")
+                return
+            except asyncio.CancelledError:
+                raise
+            except Exception as error:  # noqa: BLE001
+                self._hud_v2_stream = "failing"
+                _diary("v2_snapshot_failed", error=type(error).__name__)
+            else:
+                self._hud_v2_stream = "running"
+                self._hud_v2_last_emit = time.monotonic()
+            await asyncio.sleep(1 / self._hud_v2_current()["rateHz"])
+
+    def _hud_v2_stop(self) -> None:
+        self._hud_v2_watching = False
+        self._hud_v2_cancel()
+
+    def _support_hud_v2_state(self) -> dict:
+        settings = self._hud_v2_settings or {}
+        last = self._hud_v2_last_emit
+        try:
+            perf = self._gamescope_perf.diagnostics()
+        except Exception:  # noqa: BLE001
+            perf = None
+        return {
+            "mode": settings.get("mode"),
+            "active": settings.get("active"),
+            "rateHz": settings.get("rateHz"),
+            "watching": self._hud_v2_watching,
+            "metrics": sorted(self._hud_v2_metrics),
+            "stream": self._hud_v2_stream,
+            "fpsSource": "gamescope" if self._hud_v2_has_gamescope() else "missing",
+            "perf": perf,
+            "lastEmitAgeS": round(time.monotonic() - last, 1) if last is not None else None,
+        }

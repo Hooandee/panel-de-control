@@ -1,0 +1,77 @@
+import time
+from collections import deque
+from typing import Callable
+
+from .frames import downsample, frame_stats
+
+FRAME_METRICS = {"fps", "low1", "frametime"}
+LOCAL_METRICS = {"clock", "session"}
+HISTORY_S = 10.0
+FPS_WINDOW_S = 1.0
+STALE_S = 2.0
+SERIES_POINTS = 90
+FPS_BUCKET_S = 0.5
+
+
+class HudSampler:
+    """One overlay snapshot: frame stats from gamescope plus the sensors the design shows."""
+
+    def __init__(
+        self,
+        perf,
+        app_id: Callable[[], int | None],
+        read_sensors: Callable[[set[str]], dict],
+        clock: Callable[[], float] = time.monotonic,
+    ):
+        self._perf = perf
+        self._app_id = app_id
+        self._read_sensors = read_sensors
+        self._clock = clock
+        self._frames: deque[tuple[float, float]] = deque()
+        self._after = float("-inf")
+        self._app: int | None = None
+        self._started = clock()
+
+    def snapshot(self, metrics: set[str]) -> dict:
+        now = self._clock()
+        app = self._app_id()
+        if app != self._app:
+            self._app, self._started = app, now
+            self._frames.clear()
+            self._after = float("-inf")
+        newest, frames = self._perf.frames_since(self._after)
+        for at, ns in frames:
+            self._frames.append((at, ns / 1e6))
+            self._after = max(self._after, at)
+        while self._frames and now - self._frames[0][0] > HISTORY_S:
+            self._frames.popleft()
+        live = newest is not None and now - newest <= STALE_S and bool(self._frames)
+
+        values: dict = {metric: None for metric in metrics}
+        if live:
+            recent = [ms for at, ms in self._frames if now - at <= FPS_WINDOW_S]
+            stats = frame_stats(recent)
+            values.update({"fps": stats["fps"], "frametime": stats["frametime_ms"],
+                           "low1": frame_stats([ms for _at, ms in self._frames])["low1"]})
+        if "session" in metrics:
+            values["session"] = round(now - self._started)
+        wanted = metrics - FRAME_METRICS - LOCAL_METRICS
+        if wanted:
+            read = self._read_sensors(wanted) or {}
+            values.update({metric: read.get(metric) for metric in wanted})
+        return {
+            "at": now,
+            "appid": app,
+            "values": {metric: values.get(metric) for metric in metrics},
+            "series": {
+                "frametime": downsample([ms for _at, ms in self._frames], SERIES_POINTS) if live else [],
+                "fps": self._fps_series(now) if live else [],
+            },
+            "sources": {"fps": "gamescope" if live else "missing"},
+        }
+
+    def _fps_series(self, now: float) -> list[float]:
+        buckets: dict[int, list[float]] = {}
+        for at, ms in self._frames:
+            buckets.setdefault(int((now - at) // FPS_BUCKET_S), []).append(ms)
+        return [frame_stats(buckets[key])["fps"] for key in sorted(buckets, reverse=True)]

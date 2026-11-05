@@ -127,13 +127,13 @@ def frame_rate(frametimes_ns: list[int]) -> float | None:
     return len(frametimes_ns) * 1e9 / total if total > 0 else None
 
 
-def _sockets(root: str) -> list[str]:
+def sockets(root: str) -> list[str]:
     paths = glob.glob(os.path.join(root, "run/user/*/gamescope-[0-9]*"))
     return sorted(p for p in paths if not p.endswith((".lock", "-ei")))
 
 
 def _connect(root: str, skip: set[str]) -> _Wire | None:
-    for path in _sockets(root):
+    for path in sockets(root):
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
             sock.connect(path)

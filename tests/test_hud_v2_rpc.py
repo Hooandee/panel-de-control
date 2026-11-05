@@ -1,0 +1,104 @@
+import asyncio
+
+from hud_v2.rpc import HudV2Rpc, StreamUnsupported
+
+
+class FakePerf:
+    def frames_since(self, after):
+        return None, []
+
+    def diagnostics(self):
+        return {"helper": False, "python": None}
+
+
+class Host(HudV2Rpc):
+    def __init__(self, tmp_path, sockets=True, emit=None):
+        self._path = str(tmp_path / "hud_v2.json")
+        self._gamescope_perf = FakePerf()
+        self.reader_calls = 0
+        self.emitted = []
+        self._sockets = sockets
+        self._emit = emit
+
+    def _hud_v2_store_path(self):
+        return self._path
+
+    def _gamescope_focus_app(self):
+        return 7
+
+    def _hud_v2_sensors(self, wanted):
+        return {"cpu_temp": 55.0} if "cpu_temp" in wanted else {}
+
+    def _hud_v2_has_gamescope(self):
+        return self._sockets
+
+    async def _apply_stats_reader(self):
+        self.reader_calls += 1
+
+    async def _hud_v2_emit(self, payload):
+        if self._emit:
+            await self._emit(payload)
+        self.emitted.append(payload)
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def test_state_reports_settings_and_capabilities(tmp_path):
+    state = run(Host(tmp_path).get_hud_v2_state())
+    assert state["settings"]["active"] == "gallery:cristal"
+    assert state["capabilities"]["cpu_temp"] is True
+    assert state["capabilities"]["gpu_temp"] is False
+    assert state["capabilities"]["fps"] is True and state["capabilities"]["clock"] is True
+
+
+def test_without_gamescope_fps_has_no_capability(tmp_path):
+    state = run(Host(tmp_path, sockets=False).get_hud_v2_state())
+    assert state["capabilities"]["fps"] is False and state["fpsSource"] == "missing"
+
+
+def test_save_returns_normalized(tmp_path):
+    host = Host(tmp_path)
+    saved = run(host.set_hud_v2({"version": 1, "enabled": True, "mode": "v2", "rateHz": 50}))
+    assert saved["rateHz"] == 4 and saved["enabled"] is True
+    assert run(host.get_hud_v2_state())["settings"] == saved
+
+
+def test_watch_twice_runs_one_stream_and_stops(tmp_path):
+    host = Host(tmp_path)
+
+    async def scenario():
+        await host.hud_v2_watch(True, ["fps", "cpu_temp", "warp"])
+        first = host._hud_v2_task
+        await host.hud_v2_watch(True, ["fps"])
+        assert host._hud_v2_task is first
+        await asyncio.sleep(0.05)
+        await host.hud_v2_watch(False, [])
+        assert host._hud_v2_task is None
+        return host.emitted
+
+    emitted = run(scenario())
+    assert emitted and set(emitted[-1]["values"]) == {"fps"}
+    assert host.reader_calls == 2
+    assert host._hud_v2_watching is False
+
+
+def test_unsupported_emit_stops_the_stream_quietly(tmp_path):
+    async def refuse(_payload):
+        raise StreamUnsupported()
+
+    host = Host(tmp_path, emit=refuse)
+
+    async def scenario():
+        await host.hud_v2_watch(True, ["fps"])
+        await asyncio.sleep(0.05)
+        return host._support_hud_v2_state()
+
+    support = run(scenario())
+    assert support["stream"] == "unsupported" and support["watching"] is True
+
+
+def test_support_state_shape(tmp_path):
+    support = Host(tmp_path)._support_hud_v2_state()
+    assert set(support) >= {"mode", "active", "rateHz", "watching", "stream", "fpsSource", "perf", "lastEmitAgeS"}
