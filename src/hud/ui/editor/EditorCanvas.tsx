@@ -17,9 +17,15 @@ interface Measured { boxes: Record<string, Box>; groups: Record<string, Box> }
 
 interface PadEvent { detail: { button: number }; preventDefault: () => void; stopPropagation: () => void }
 
-const DIRECTIONS: Record<number, Direction> = {
-  [GamepadButton.DIR_UP]: "up", [GamepadButton.DIR_DOWN]: "down", [GamepadButton.DIR_LEFT]: "left", [GamepadButton.DIR_RIGHT]: "right",
-};
+function directionOf(button: number): Direction | undefined {
+  switch (button) {
+    case GamepadButton.DIR_UP: return "up";
+    case GamepadButton.DIR_DOWN: return "down";
+    case GamepadButton.DIR_LEFT: return "left";
+    case GamepadButton.DIR_RIGHT: return "right";
+    default: return undefined;
+  }
+}
 
 function anchorPoint(box: Box, anchor: Anchor): { x: number; y: number } {
   const x = anchor === "tl" || anchor === "bl" ? box.left : anchor === "tr" || anchor === "br" ? box.left + box.width : box.left + box.width / 2;
@@ -166,7 +172,7 @@ export const EditorCanvas: FC<{
         onActivate={() => handle({ type: "activate" })}
         onCancelButton={control.mode === "idle" ? undefined : ((event: PadEvent) => handle({ type: "cancel" }, event)) as never}
         onGamepadDirection={control.mode === "idle" ? undefined : ((event: PadEvent) => {
-          const direction = DIRECTIONS[event.detail.button];
+          const direction = directionOf(event.detail.button);
           return direction ? handle({ type: "direction", direction }, event) : false;
         }) as never}
         onButtonDown={control.mode === "grab" ? ((event: PadEvent) => {
