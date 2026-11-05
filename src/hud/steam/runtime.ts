@@ -1,3 +1,4 @@
+import type { FocusPort } from "../../platform/gameFocus";
 import type { GameSessionPort } from "../../platform/gameSessions";
 import type { RunningGame } from "../../tdp/runningGame";
 import type { HudSettings, HudState } from "../core/types";
@@ -10,6 +11,7 @@ export interface HudRpcPort {
 
 export interface HudRuntimeDeps {
   gameSessions: GameSessionPort;
+  focus?: FocusPort;
   stream: HudStream;
   rpc: HudRpcPort;
 }
@@ -17,6 +19,8 @@ export interface HudRuntimeDeps {
 export interface HudView {
   state: HudState | null;
   game: RunningGame | null;
+  /** Big Picture's own menus are in front of the running game. */
+  steamInFront: boolean;
   overlayMounted: boolean;
 }
 
@@ -26,23 +30,27 @@ export class HudRuntime {
   private view: HudView;
   private listeners = new Set<() => void>();
   private stopGames: (() => void) | null = null;
+  private stopFocus: (() => void) | null = null;
   private saving: Promise<void> | null = null;
   private pending: HudSettings | null = null;
 
   constructor(private readonly deps: HudRuntimeDeps) {
     this.stream = deps.stream;
-    this.view = { state: null, game: deps.gameSessions.current(), overlayMounted: false };
+    this.view = { state: null, game: deps.gameSessions.current(), steamInFront: false, overlayMounted: false };
   }
 
   start(): void {
     this.stream.start();
     this.stopGames = this.deps.gameSessions.subscribe((game) => this.update({ game }));
+    this.stopFocus = this.deps.focus?.subscribe((steamInFront) => this.update({ steamInFront })) ?? null;
     void this.reload();
   }
 
   stop(): void {
     this.stopGames?.();
     this.stopGames = null;
+    this.stopFocus?.();
+    this.stopFocus = null;
     void this.stream.watch(false, []);
     this.stream.stop();
     this.listeners.clear();

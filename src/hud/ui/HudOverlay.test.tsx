@@ -36,15 +36,17 @@ function setup(game: { appid: string; liveAppid: number } | null, s: HudSettings
   const stream = new HudStream({ listen: (fn) => { push = fn; return () => undefined; }, watch });
   let listener: ((g: { appid: string; liveAppid: number } | null) => void) | null = null;
   const sessions = { current: () => game as never, subscribe: (fn: (g: never) => void) => { listener = fn as never; return () => undefined; } };
+  let focusListener: ((steamInFront: boolean) => void) | null = null;
   const runtime = new HudRuntime({
     gameSessions: sessions,
+    focus: { subscribe: (fn) => { focusListener = fn; return () => undefined; } },
     stream,
     rpc: { getState: async () => ({ settings: s, capabilities: { fps: true }, fpsSource: "gamescope" }), save: async (next) => next },
   });
   runtime.start();
   runtime.adopt({ settings: s, capabilities: { fps: true }, fpsSource: "gamescope" });
   setHudRuntime(runtime);
-  return { runtime, watch, push: (snapshot: HudSnapshot) => push?.(snapshot), setGame: (g: { appid: string; liveAppid: number } | null) => listener?.(g as never) };
+  return { runtime, watch, setSteamInFront: (front: boolean) => focusListener?.(front), push: (snapshot: HudSnapshot) => push?.(snapshot), setGame: (g: { appid: string; liveAppid: number } | null) => listener?.(g as never) };
 }
 
 const snapshot = (fps: number | null): HudSnapshot => ({ at: 1, appid: 7, values: { fps, frametime: 16.7, cpu_temp: 70, tdp: 15 }, series: { frametime: [16, 17, 16], fps: [60] }, sources: { fps: "gamescope" } });
@@ -80,6 +82,18 @@ describe("custom overlay", () => {
     await act(async () => runtime.adopt({ settings: settings({ active: "gallery:minimo" }), capabilities: { fps: true }, fpsSource: "gamescope" }));
     expect(watch.mock.calls.map((call) => (call as unknown[])[0])).toEqual([true, true]);
     expect(watch).toHaveBeenLastCalledWith(true, ["battery", "fps"], 7);
+  });
+
+  it("steps aside while Steam's own menus are in front of the game", async () => {
+    const { watch, setSteamInFront } = setup({ appid: "7", liveAppid: 7 });
+    render(<HudOverlay />);
+    await act(async () => undefined);
+    await act(async () => setSteamInFront(true));
+    expect(platform.composition).toBeNull();
+    expect(watch).toHaveBeenLastCalledWith(false, [], null);
+    await act(async () => setSteamInFront(false));
+    expect(platform.composition).toBe(1);
+    expect(watch).toHaveBeenLastCalledWith(true, ["cpu_temp", "fps", "frametime", "tdp"], 7);
   });
 
   it("stops watching when the game ends", async () => {

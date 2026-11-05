@@ -32,7 +32,7 @@ export const HudOverlay: FC = () => {
   const [win] = useState(mainWindow);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const settings = view.state?.settings;
-  const visible = !!(runtime && settings?.enabled && settings.mode === "v2" && view.game && canDrawOverGames());
+  const visible = !!(runtime && settings?.enabled && settings.mode === "v2" && view.game && !view.steamInFront && canDrawOverGames());
   const layout = useMemo(() => (settings ? resolveLayout(settings) : null), [settings]);
   const groups = useMemo(() => (layout ? groupsOf(layout) : []), [layout]);
   const metrics = useMemo(() => (layout ? metricsOf(layout) : []), [layout]);

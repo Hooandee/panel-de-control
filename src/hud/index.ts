@@ -1,4 +1,5 @@
 import { registerCatalog } from "../i18n";
+import { createSteamFocusPort } from "../platform/gameFocus";
 import type { GameSessionPort } from "../platform/gameSessions";
 import { registerGlobal } from "../platform/globals";
 import { hudRpc, hudStreamPort } from "./steam/rpc";
@@ -16,7 +17,7 @@ export interface HudHost {
 
 /** Starts the custom overlay at plugin load; the returned function tears it down completely. */
 export function startHud(host: HudHost): () => void {
-  const runtime = new HudRuntime({ gameSessions: host.gameSessions, stream: new HudStream(hudStreamPort), rpc: hudRpc });
+  const runtime = new HudRuntime({ gameSessions: host.gameSessions, focus: createSteamFocusPort(), stream: new HudStream(hudStreamPort), rpc: hudRpc });
   setHudRuntime(runtime);
   runtime.start();
   const overlay = registerGlobal("PanelDeControlHudOverlay", HudOverlay);

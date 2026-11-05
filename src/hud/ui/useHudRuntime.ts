@@ -10,7 +10,7 @@ export function setHudRuntime(runtime: HudRuntime | null): void {
   for (const listener of holders) listener();
 }
 
-const EMPTY: HudView = { state: null, game: null, overlayMounted: false };
+const EMPTY: HudView = { state: null, game: null, steamInFront: false, overlayMounted: false };
 
 export function useHudRuntime(): HudRuntime | null {
   return useSyncExternalStore((listener) => { holders.add(listener); return () => holders.delete(listener); }, () => current);
