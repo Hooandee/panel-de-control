@@ -142,6 +142,7 @@ vi.mock("../components/ConfirmDialog", () => ({
 }));
 
 vi.mock("../platform/overGameComposition", () => ({ canDrawOverGames: () => true }));
+vi.mock("../hud/ui/editor/route", () => ({ openHudEditor: vi.fn() }));
 
 import { HudSection } from "./HudSection";
 import { DEFAULT_MODEL } from "../mangohud/model";
