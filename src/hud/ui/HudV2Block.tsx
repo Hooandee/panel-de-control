@@ -12,7 +12,7 @@ import { theme } from "../../theme";
 import { deleteLayout, forkGallery, newLayout } from "../core/editor";
 import { GALLERY, GALLERY_IDS, resolveLayout, type GalleryId } from "../core/gallery";
 import type { HudRuntime } from "../steam/runtime";
-import { HudEditor } from "./editor/HudEditor";
+import { openHudEditor } from "./editor/route";
 import { HudPreview } from "./HudPreview";
 import { useHudView } from "./useHudRuntime";
 
@@ -60,7 +60,7 @@ export const HudV2Block: FC<{ runtime: HudRuntime }> = ({ runtime }) => {
   const globalsMissing = drawable && graceOver && !view.overlayMounted;
   const steamHudOn = settings.enabled && steamOverlay.diagnostics().master_enabled === true;
   const full = Object.keys(settings.layouts).length >= 30;
-  const openEditor = (layoutId: string) => void showModal(<HudEditor runtime={runtime} layoutId={layoutId} />);
+  const openEditor = openHudEditor;
   const edit = async () => {
     if (settings.layouts[settings.active]) {
       openEditor(settings.active);

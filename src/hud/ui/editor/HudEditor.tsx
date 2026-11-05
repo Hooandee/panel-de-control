@@ -1,4 +1,4 @@
-import { Focusable, ModalRoot, TextField } from "@decky/ui";
+import { Focusable, TextField } from "@decky/ui";
 import { FC, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { useI18n } from "../../../i18n";
@@ -20,8 +20,8 @@ const FIRST_SHAPE: Partial<Record<MetricId, Shape>> = {
   fps: "pill", frametime: "graph", cpu_temp: "ring", gpu_temp: "ring", cpu_load: "bar", gpu_load: "bar", battery: "ring",
 };
 
-/** Full-size modal where a design of one's own is built; every change shows at once and saves shortly after. */
-export const HudEditor: FC<{ runtime: HudRuntime; layoutId: string; closeModal?: () => void }> = ({ runtime, layoutId, closeModal }) => {
+/** Full-screen page where a design of one's own is built; every change shows at once and saves shortly after. */
+export const HudEditor: FC<{ runtime: HudRuntime; layoutId: string; onClose?: () => void }> = ({ runtime, layoutId, onClose }) => {
   const { t, lang } = useI18n();
   const view = useHudView(runtime);
   const settings = view.state?.settings;
@@ -66,7 +66,7 @@ export const HudEditor: FC<{ runtime: HudRuntime; layoutId: string; closeModal?:
 
   const close = () => {
     flush();
-    closeModal?.();
+    onClose?.();
   };
 
   if (!layout) return null;
@@ -79,7 +79,10 @@ export const HudEditor: FC<{ runtime: HudRuntime; layoutId: string; closeModal?:
   };
 
   return (
-    <ModalRoot bAllowFullSize closeModal={close} onCancel={close} onEscKeypress={close}>
+    <Focusable
+      onCancelButton={close as never}
+      style={{ boxSizing: "border-box", height: "100%", padding: "52px 24px 56px", background: "#0d0f14", color: "#ffffff" }}
+    >
       <div ref={root} style={{ display: "flex", flexDirection: "column", gap: 10, height: "100%", minHeight: 0 }}>
         <Focusable flow-children="row" style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -93,7 +96,7 @@ export const HudEditor: FC<{ runtime: HudRuntime; layoutId: string; closeModal?:
           <Chip onPress={close}>{t("hud2.editor.close")}</Chip>
         </Focusable>
         <Focusable flow-children="row" style={{ display: "flex", gap: 12, minHeight: 0, flex: 1 }}>
-          <Focusable flow-children="column" style={{ width: 170, flex: "0 0 auto", display: "flex", flexDirection: "column", gap: 4, overflowY: "auto" }}>
+          <Focusable flow-children="column" style={{ width: 190, flex: "0 0 auto", display: "flex", flexDirection: "column", gap: 4, overflowY: "auto" }}>
             <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", color: theme.color.textMuted }}>{t("hud2.editor.add")}</div>
             {full && <div style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{t("hud2.editor.full")}</div>}
             {METRICS.map((metric) => {
@@ -126,11 +129,11 @@ export const HudEditor: FC<{ runtime: HudRuntime; layoutId: string; closeModal?:
               onMeasured={(next) => { measured.current = next; }}
             />
           </div>
-          <div style={{ width: 250, flex: "0 0 auto", overflowY: "auto" }}>
+          <div style={{ width: 290, flex: "0 0 auto", overflowY: "auto" }}>
             <Inspector layout={layout} selected={selected} onChange={change} onSelect={setSelected} />
           </div>
         </Focusable>
       </div>
-    </ModalRoot>
+    </Focusable>
   );
 };

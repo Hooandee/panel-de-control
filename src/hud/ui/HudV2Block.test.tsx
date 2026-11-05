@@ -22,7 +22,8 @@ vi.mock("@decky/ui", () => ({
 vi.mock("../../i18n", () => ({ useI18n: () => ({ lang: "es", t: (key: string, vars?: Record<string, string>) => (vars ? `${key}:${Object.values(vars).join(",")}` : key) }) }));
 const modal = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("../../navigation/showModal", () => ({ showModal: modal.open }));
-vi.mock("./editor/HudEditor", () => ({ HudEditor: () => null }));
+const editor = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock("./editor/route", () => ({ openHudEditor: editor.open }));
 vi.mock("../../components/ConfirmDialog", () => ({ ConfirmDialog: () => null }));
 vi.mock("../../platform/overGameComposition", () => ({ canDrawOverGames: () => platform.canDraw }));
 vi.mock("../../mangohud/steamOverlay", () => ({ steamOverlay: { diagnostics: () => ({ master_enabled: platform.steamMaster }) } }));
@@ -101,7 +102,7 @@ describe("custom HUD block", () => {
     const saved = save.mock.calls[0][0];
     expect(saved.active).toBe("mine-1");
     expect(saved.layouts["mine-1"].name).toBe("hud2.editor.copyName:hud2.design.arcade");
-    expect(modal.open).toHaveBeenCalledTimes(1);
+    expect(editor.open).toHaveBeenCalledWith("mine-1");
   });
 
   it("lists one's own designs, picks and deletes them", async () => {

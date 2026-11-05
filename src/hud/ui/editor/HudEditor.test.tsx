@@ -13,7 +13,6 @@ vi.mock("@decky/ui", () => ({
   DialogButton: ({ children, onClick, disabled, "aria-label": label }: { children?: ReactNode; onClick?: () => void; disabled?: boolean; "aria-label"?: string }) => (
     <button disabled={disabled} aria-label={label} onClick={onClick}>{children}</button>
   ),
-  ModalRoot: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   TextField: ({ value, onChange }: { value: string; onChange: (e: { target: { value: string } }) => void }) => <input value={value} onChange={(e) => onChange({ target: { value: e.target.value } })} />,
   GamepadButton: { DIR_UP: 9, DIR_DOWN: 10, DIR_LEFT: 11, DIR_RIGHT: 12, BUMPER_LEFT: 5, BUMPER_RIGHT: 6 },
 }));
@@ -55,7 +54,7 @@ describe("HUD editor", () => {
   it("closing saves what is still waiting", async () => {
     const { runtime, save } = setup();
     const closeModal = vi.fn();
-    render(<HudEditor runtime={runtime} layoutId="mine-1" closeModal={closeModal} />);
+    render(<HudEditor runtime={runtime} layoutId="mine-1" onClose={closeModal} />);
     fireEvent.click(screen.getByText("hud2.metric.cpu_temp"));
     fireEvent.click(screen.getByText("hud2.editor.close"));
     expect(save).toHaveBeenCalledTimes(1);

@@ -6,6 +6,7 @@ import { hudRpc, hudStreamPort } from "./steam/rpc";
 import { HudRuntime } from "./steam/runtime";
 import { HudStream } from "./steam/stream";
 import { HudOverlay } from "./ui/HudOverlay";
+import { registerHudEditorRoute } from "./ui/editor/route";
 import { HUD_EDITOR_STRINGS } from "./ui/editor/strings";
 import { HUD_V2_STRINGS } from "./ui/strings";
 import { setHudRuntime } from "./ui/useHudRuntime";
@@ -23,7 +24,9 @@ export function startHud(host: HudHost): () => void {
   setHudRuntime(runtime);
   runtime.start();
   const overlay = registerGlobal("PanelDeControlHudOverlay", HudOverlay);
+  const editorRoute = registerHudEditorRoute();
   return () => {
+    editorRoute();
     overlay();
     setHudRuntime(null);
     runtime.stop();
