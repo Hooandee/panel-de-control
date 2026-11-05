@@ -24,10 +24,19 @@ function valueOf(piece: HudPiece, snapshot: HudSnapshot | null): number | null {
   return snapshot.values[piece.metric] ?? null;
 }
 
-function textOf(piece: HudPiece, value: number | null, locale: string): { text: string; unit: string } {
-  if (piece.metric === "clock") {
-    return { text: new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(new Date()), unit: "" };
+const clocks = new Map<string, Intl.DateTimeFormat>();
+
+function clockText(locale: string): string {
+  let format = clocks.get(locale);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
+    clocks.set(locale, format);
   }
+  return format.format(new Date());
+}
+
+function textOf(piece: HudPiece, value: number | null, locale: string): { text: string; unit: string } {
+  if (piece.metric === "clock") return { text: clockText(locale), unit: "" };
   return piece.metric ? formatValue(piece.metric, value, locale) : { text: piece.text ?? "", unit: "" };
 }
 

@@ -78,7 +78,7 @@ describe("custom overlay", () => {
     render(<HudOverlay />);
     await act(async () => undefined);
     await act(async () => runtime.adopt({ settings: settings({ active: "gallery:minimo" }), capabilities: { fps: true }, fpsSource: "gamescope" }));
-    expect(watch.mock.calls.map((call) => call[0])).toEqual([true, true]);
+    expect(watch.mock.calls.map((call) => (call as unknown[])[0])).toEqual([true, true]);
     expect(watch).toHaveBeenLastCalledWith(true, ["battery", "fps"], 7);
   });
 

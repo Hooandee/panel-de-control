@@ -160,3 +160,30 @@ def test_capabilities_wait_for_sources_that_need_two_reads(tmp_path):
     assert caps["cpu_load"] is True
     assert caps["battery_time"] is True
     assert caps["gpu_temp"] is False
+
+
+def test_a_failing_snapshot_is_logged_once_until_it_recovers(tmp_path, monkeypatch):
+    import hud_v2.rpc as rpc_module
+
+    events = []
+    monkeypatch.setattr(rpc_module, "_diary", lambda event, **fields: events.append(event))
+    host = Host(tmp_path)
+    calls = {"n": 0}
+
+    def flaky(wanted):
+        calls["n"] += 1
+        if calls["n"] <= 3:
+            raise OSError("sensor gone")
+        return {"cpu_temp": 50.0}
+
+    host._hud_v2_sensors = flaky
+    host._hud_v2_settings = {**host._hud_v2_current(), "rateHz": 4}
+
+    async def scenario():
+        await host.hud_v2_watch(True, ["cpu_temp"])
+        await asyncio.sleep(1.3)
+        await host.hud_v2_watch(False, [])
+
+    run(scenario())
+    assert events.count("v2_snapshot_failed") == 1
+    assert events.count("v2_snapshot_recovered") == 1

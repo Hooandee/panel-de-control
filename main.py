@@ -1013,6 +1013,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             retain_s=10.0,
         )
         self._auto_stats_reader_active = False
+        self._hud_v2_cpu_lock = threading.Lock()
         self._battery = BatteryReader()
         self._charge_limit = select_charge_limit(self._device)
         self._follow_system_charge_limit()
@@ -11649,7 +11650,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             attempt(battery)
         if "cpu_load" in wanted:
             def cpu():
-                with open("/proc/stat") as handle:
+                with open("/proc/stat") as handle, self._hud_v2_cpu_lock:
                     load, self._hud_v2_cpu_prev = hud_v2_sensors.cpu_load(
                         getattr(self, "_hud_v2_cpu_prev", None), handle.read()
                     )

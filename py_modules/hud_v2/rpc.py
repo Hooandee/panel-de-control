@@ -120,6 +120,7 @@ class HudV2Rpc:
         if self._hud_v2_sampler is None:
             self._hud_v2_sampler = HudSampler(self._gamescope_perf, self._gamescope_focus_app, self._hud_v2_sensors)
         sampler = self._hud_v2_sampler
+        settings = await asyncio.to_thread(self._hud_v2_current)
         while True:
             try:
                 snapshot = await asyncio.to_thread(sampler.snapshot, set(self._hud_v2_metrics))
@@ -131,12 +132,16 @@ class HudV2Rpc:
             except asyncio.CancelledError:
                 raise
             except Exception as error:  # noqa: BLE001
+                if self._hud_v2_stream != "failing":
+                    _diary("v2_snapshot_failed", error=type(error).__name__)
                 self._hud_v2_stream = "failing"
-                _diary("v2_snapshot_failed", error=type(error).__name__)
             else:
+                if self._hud_v2_stream == "failing":
+                    _diary("v2_snapshot_recovered")
                 self._hud_v2_stream = "running"
                 self._hud_v2_last_emit = time.monotonic()
-            await asyncio.sleep(1 / self._hud_v2_current()["rateHz"])
+            settings = self._hud_v2_settings or settings
+            await asyncio.sleep(1 / settings["rateHz"])
 
     def _hud_v2_stop(self) -> None:
         self._hud_v2_watching = False
