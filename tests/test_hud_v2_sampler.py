@@ -91,3 +91,18 @@ def test_ram_used_from_meminfo():
     text = "MemTotal:       16000000 kB\nMemFree: 1 kB\nMemAvailable:    8000000 kB\n"
     assert round(ram_used_gib(text), 2) == 7.63
     assert ram_used_gib("garbage") is None
+
+
+def test_a_trip_to_the_steam_menu_keeps_the_session_and_series():
+    perf = FakePerf()
+    perf.frames = [(99.5, 16_666_667)]
+    perf.newest = 99.5
+    sampler, app, now = make(perf)
+    sampler.snapshot({"session"})
+    now[0] += 60
+    app[0] = None
+    sampler.snapshot({"session"})
+    app[0] = 7
+    now[0] += 30
+    snap = sampler.snapshot({"session"})
+    assert snap["values"]["session"] == 90

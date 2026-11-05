@@ -35,7 +35,7 @@ class HudSampler:
     def snapshot(self, metrics: set[str]) -> dict:
         now = self._clock()
         app = self._app_id()
-        if app != self._app:
+        if app is not None and app != self._app:
             self._app, self._started = app, now
             self._frames.clear()
             self._after = float("-inf")
