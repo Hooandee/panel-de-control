@@ -272,6 +272,7 @@ class GamescopePerf:
         python: str | None = None,
         env: Callable[[], dict] | None = None,
         wrap: Callable[[list[str]], tuple[list[str], dict, dict] | None] | None = None,
+        retain_s: float = WINDOW_S,
     ):
         self._app_id = app_id
         self._skip_connectors = skip_connectors
@@ -280,6 +281,7 @@ class GamescopePerf:
         self._python = python if python is not None else shutil.which("python3", path="/usr/bin:/bin")
         self._env = env
         self._wrap = wrap
+        self._retain_s = max(WINDOW_S, retain_s)
         self._frames: deque[tuple[float, int, int, int]] = deque()
         self._lock = threading.Lock()
         self._stop = threading.Event()
@@ -290,7 +292,7 @@ class GamescopePerf:
         now = self._clock() if at is None else at
         with self._lock:
             self._frames.append((now, app_id, frames, frametime_ns))
-            while self._frames and now - self._frames[0][0] > WINDOW_S:
+            while self._frames and now - self._frames[0][0] > self._retain_s:
                 self._frames.popleft()
 
     def _follow_child(self, process: subprocess.Popen) -> None:
@@ -381,6 +383,15 @@ class GamescopePerf:
         if not recent or newest is None or now - newest > STALE_S or total_ns <= 0:
             return None
         return sum(n for n, _ns in recent) * 1e9 / total_ns
+
+    def frames_since(self, after: float) -> tuple[float | None, list[tuple[float, int]]]:
+        """Focused app's frames recorded after `after`, one entry per frame, and the newest record time."""
+        app_id = self._app_id()
+        with self._lock:
+            records = [(at, n, ns) for at, app, n, ns in self._frames if app == app_id and at > after]
+            newest = self._frames[-1][0] if self._frames else None
+        frames = [(at, ns // n) for at, n, ns in records if n > 0 for _ in range(n)]
+        return newest, frames
 
     def diagnostics(self) -> dict:
         process = self._process

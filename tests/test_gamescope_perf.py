@@ -195,3 +195,30 @@ def test_a_dead_helper_is_reaped_and_replaced_on_the_next_start(short_root):
     finally:
         perf.stop()
         fake.close()
+
+
+def test_fps_window_unchanged_when_retaining_longer():
+    perf = gp.GamescopePerf(app_id=lambda: 7, clock=lambda: 10.0, python="", retain_s=10.0)
+    perf._record(7, 16_666_667, at=2.0)
+    perf._record(7, 16_666_667, at=9.9)
+    assert round(perf.fps()) == 60
+    assert len(perf.frames_since(0.0)[1]) == 2
+
+
+def test_default_retention_still_drops_old_frames():
+    perf = gp.GamescopePerf(app_id=lambda: 7, clock=lambda: 10.0, python="")
+    perf._record(7, 16_666_667, at=2.0)
+    perf._record(7, 16_666_667, at=9.9)
+    assert len(perf.frames_since(0.0)[1]) == 1
+
+
+def test_frames_since_skips_other_apps_and_splits_batches():
+    perf = gp.GamescopePerf(app_id=lambda: 7, clock=lambda: 5.0, python="", retain_s=10.0)
+    perf._record(7, 33_333_334, at=4.0, frames=2)
+    perf._record(8, 16_666_667, at=4.1)
+    perf._record(7, 16_666_667, at=4.2)
+    newest, frames = perf.frames_since(3.0)
+    assert newest == 4.2
+    assert [at for at, _ns in frames] == [4.0, 4.0, 4.2]
+    assert [ns for _at, ns in frames] == [16_666_667, 16_666_667, 16_666_667]
+    assert perf.frames_since(4.0)[1] == [(4.2, 16_666_667)]
