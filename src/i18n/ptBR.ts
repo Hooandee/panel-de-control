@@ -1411,6 +1411,7 @@ export const ptBR: Record<string, string> = {
   "system.eco.autoExit": "Modo de download desativado ao retomar o uso do dispositivo.",
   "system.eco.downloadDone": "Modo de download desativado ao terminar o download.",
   "system.eco.desc": "Reduz o consumo de energia enquanto um jogo é baixado.",
+  "system.eco.desc.screenOnly": "Reduz o consumo de energia da tela enquanto um jogo é baixado.",
   "system.eco.countdown": "A tela desliga em",
   "system.eco.row.tdp": "TDP",
   "system.eco.row.level": "Desempenho",

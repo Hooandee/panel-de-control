@@ -165,6 +165,12 @@ export function blockAvailableInMode(id: string, desktopMode: boolean): boolean 
   return true;
 }
 
+const HARDWARE_CONTROL_BLOCKS = new Set(["autoTdp", "curve", "desktopPower", "tdpWatts"]);
+
+export function blockAvailableOnDevice(id: string, monitorOnlyPowerFans: boolean): boolean {
+  return !monitorOnlyPowerFans || !HARDWARE_CONTROL_BLOCKS.has(id);
+}
+
 export function pickableBlocksForSection(
   sectionId: string,
   desktopMode: boolean,
