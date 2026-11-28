@@ -4,8 +4,10 @@ Same Plugin bootstrap as test_battery_rpc: fake decky + fake TDP backend so _ini
 never touches live hardware, then inject fake SMT/boost controls.
 """
 import asyncio
+import errno
 import importlib
 import json
+import subprocess
 import sys
 import types
 from functools import partial
@@ -168,16 +170,23 @@ def _make_plugin(tmp_path, monkeypatch, smt=None, boost=None, cores=None, freque
 
 
 def test_flip_ds_lifecycle_leaves_power_and_fans_to_the_system(tmp_path, monkeypatch):
+    from audio import pipewire
+    from fans import hwmon
+
     root = str(tmp_path)
+    cpu = "devices/system/cpu"
     files = {
         "class/dmi/id/sys_vendor": "AYANEO",
         "class/dmi/id/product_name": "FLIP 1S DS",
+        "class/dmi/id/board_name": "FLIP 1S DS",
         "class/hwmon/hwmon7/name": "ayaneo_ec",
-        "class/hwmon/hwmon7/fan1_input": "3599",
+        "class/hwmon/hwmon7/fan1_input": "3623",
         "class/hwmon/hwmon7/pwm1_enable": "2",
-        "devices/system/cpu/cpu2/online": "0",
-        "devices/system/cpu/smt/control": "off",
-        "devices/system/cpu/cpufreq/boost": "0",
+        f"{cpu}/present": "0-23",
+        f"{cpu}/online": "0-11",
+        f"{cpu}/smt/control": "off",
+        f"{cpu}/cpufreq/boost": "0",
+        **{f"{cpu}/cpu{i}/online": str(int(i < 12)) for i in range(1, 24)},
     }
     for name, value in files.items():
         path = tmp_path / "sys" / name
@@ -188,28 +197,64 @@ def test_flip_ds_lifecycle_leaves_power_and_fans_to_the_system(tmp_path, monkeyp
         "gpu_handoff_pending": True, "fan_release_pending": True,
         "desktop_mode_enabled": True, "desktop_power_mode": "performance",
     }))
+    os_release = tmp_path / "etc" / "os-release"
+    os_release.parent.mkdir()
+    os_release.write_text("ID=cachyos\nNAME=CachyOS\n")
+    pwm = tmp_path / "sys/class/hwmon/hwmon7/pwm1"
+    pwm.touch()
+    pwm_errors = []
+
+    def open_hwmon(path, *args, **kwargs):
+        if path == str(pwm):
+            pwm_errors.append(path)
+            raise OSError(errno.EIO, "I/O error", path)
+        return open(path, *args, **kwargs)
+
+    monkeypatch.setattr(hwmon, "open", open_hwmon, raising=False)
 
     plugin = _make_plugin(tmp_path, monkeypatch, fake_tdp=False)
     import main
 
-    detect = main.device_registry.detect
-    monkeypatch.setattr(main.device_registry, "detect", partial(detect, root=root))
-    for name in ("CoreControl", "SmtControl", "select_boost", "FanReader"):
-        monkeypatch.setattr(main, name, partial(getattr(main, name), root=root))
-    select_fan = main.fan_control.select_fan_backend
-    monkeypatch.setattr(main.fan_control, "select_fan_backend", partial(select_fan, root=root))
+    monkeypatch.setenv("DECKY_HOME", str(tmp_path / "homebrew"))
+    monkeypatch.setattr(main.decky, "DECKY_USER_HOME", root, raising=False)
+    for module, names in (
+        (main, ("CoreControl", "SmtControl", "DesktopCpuPolicy", "AmdGpuPowerCap", "select_boost",
+                "read_cpu_info", "read_cpu_model", "FanReader", "BatteryReader", "PowerReader",
+                "RaplPackagePower", "LifecycleManager", "select_charge_limit", "select_gpu_clock",
+                "select_cpu_frequency")),
+        (main.device_registry, ("detect",)),
+        (main.fan_control, ("select_fan_backend", "select_firmware_curve_reader")),
+        (main.tdp_factory, ("select_backend", "select_low_battery_hold_backend")),
+        (main.osinfo, ("read_os_id", "read_os_name")),
+    ):
+        for name in names:
+            monkeypatch.setattr(module, name, partial(getattr(module, name), root=root))
+    detector = main.controller_detect.detect
+    monkeypatch.setattr(main.controller_detect, "detect", partial(detector, run=lambda _: ""))
+    experimental_fans = main.fan_control.experimental_ec_backends
+    monkeypatch.setattr(main.fan_control, "experimental_ec_backends",
+                        lambda **_: experimental_fans(root=root))
+    color_backend = main.GamescopeColorBackend
+    monkeypatch.setattr(main, "GamescopeColorBackend", partial(
+        color_backend, socket_glob=f"{root}/run/user/*/gamescope-*",
+    ))
+    monkeypatch.setattr(pipewire, "_find_session", lambda: None)
+    monkeypatch.setattr(main.launch_tools, "detect_tools", partial(
+        main.launch_tools.detect_tools, root=root, which=lambda _: None,
+    ))
+    monkeypatch.setattr(main.mangohud_detect, "detect_sessions", lambda **_: ())
     monkeypatch.setattr(main.Plugin, "_start_steam_inventory_compat", lambda self: None)
-    monkeypatch.setattr(main.osinfo, "read_os_id", lambda: "cachyos")
 
     writes = []
 
     def reject_write(*args, **kwargs):
         writes.append((args, kwargs))
-        raise AssertionError("unexpected power or fan write")
+        raise AssertionError("unexpected host command or power or fan write")
 
     monkeypatch.setattr(main.CpuCoordinator, "apply", reject_write)
     monkeypatch.setattr(main.fan_expose, "ensure_fan_sensor", reject_write)
     monkeypatch.setattr(main.controller_hhd, "set_tdp_enable", reject_write)
+    monkeypatch.setattr(subprocess, "Popen", reject_write)
 
     async def exercise():
         await plugin._main()
@@ -218,8 +263,12 @@ def test_flip_ds_lifecycle_leaves_power_and_fans_to_the_system(tmp_path, monkeyp
             plugin._reapply_all(on_ac=False)
             await plugin._drain_offloaded()
             fan = await plugin.get_fan_state()
-            assert [(item["rpm"], item["percent"]) for item in fan["fans"]] == [(3599, None)]
-            assert not (await plugin.set_smt(True))["smt"]["supported"]
+            assert [(item["rpm"], item["percent"]) for item in fan["fans"]] == [(3623, None)]
+            assert pwm_errors
+            cpu_state = await plugin.set_smt(True)
+            assert cpu_state["threads"] == 24
+            assert cpu_state["smt"] == {"supported": False, "enabled": False}
+            assert not cpu_state["cores_supported"]
             assert not (await plugin.set_gpu_clock(600, 1200))["supported"]
             assert not await plugin.set_tdp_control_enabled(True)
             assert not (await plugin.set_fan_preset("balanced", "global"))["supported"]
