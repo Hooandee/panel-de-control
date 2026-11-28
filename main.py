@@ -1017,8 +1017,7 @@ class Plugin(AmbientRpc):
         }
         self._smt = SmtControl()
         self._boost = select_boost()
-        self._cores = (CoreControl(read_only=True) if self._monitor_only_power_fans()
-                       else CoreControl())
+        self._cores = CoreControl(read_only=True) if self._monitor_only_power_fans() else CoreControl()
         self._cpu_frequency = self._build_cpu_frequency_control()
         self._cpu_coordinator = CpuCoordinator(
             self._cores, self._smt, self._boost, self._cpu_frequency
@@ -2122,6 +2121,8 @@ class Plugin(AmbientRpc):
     async def set_ui_module(self, module_id: str, disabled: bool) -> dict:
         """Persist a module state and reconcile affected runtime ownership."""
         self._init()
+        if self._module_monitor_only(module_id):
+            return {"disabled": self._user_disabled_all()}
         disabled = bool(disabled)
         fans_were_on = self._module_enabled("fanControl")
         charge_generation = None
@@ -8155,9 +8156,12 @@ class Plugin(AmbientRpc):
             return not bool(self._settings.get(setting, True))
         return mid in self._disabled_modules()
 
+    def _module_monitor_only(self, mid: str) -> bool:
+        return mid in ("power", "autoTdp", "fanControl") and self._monitor_only_power_fans()
+
     def _module_enabled(self, mid: str) -> bool:
         """Effective state: user flag AND requirements (cascade = all, dependency = any)."""
-        if mid in ("power", "fanControl") and self._monitor_only_power_fans():
+        if self._module_monitor_only(mid):
             return False
         if self._module_user_disabled(mid):
             return False
@@ -9773,6 +9777,8 @@ class Plugin(AmbientRpc):
         # synced pulse mark: a freeze names the step that was running.
         mark = self._resume_step_marker()
         mark("cpu")
+        if getattr(self, "_passive_sleep_cleanup_pending", False):
+            self._offload(self._retire_sleep_core_guard)
         self._apply_cpu()
         mark("gpu")
         self._apply_gpu_clock()
@@ -10759,6 +10765,15 @@ class Plugin(AmbientRpc):
         self._guard_sleep_with_cores_off()
         return result
 
+    def _retire_sleep_core_guard(self) -> None:
+        if not getattr(self, "_passive_sleep_cleanup_pending", False):
+            return
+        # Older versions removed the runtime files on unload without reloading systemd.
+        guard = SleepCoreGuard()
+        self._passive_sleep_cleanup_pending = not guard.remove(force_reload=True)
+        if self._passive_sleep_cleanup_pending:
+            decky.logger.warning("Sleep core guard cleanup pending: %s", guard.last_error)
+
     def _guard_sleep_with_cores_off(self) -> None:
         """Keep offline physical cores or SMT siblings safe before sleep."""
         if getattr(self, "_cpu_shutdown", False):
@@ -10883,7 +10898,8 @@ class Plugin(AmbientRpc):
             "enabled": bool(self._settings.get("eco_enabled", False)),
             "tdp_min_w": self._limits().min_w,
             "tdp_unit": getattr(self._tdp_backend, "unit", "W"),
-            "affects_boost": self._boost.supported,
+            "affects_tdp": not self._monitor_only_power_fans(),
+            "affects_boost": not self._monitor_only_power_fans() and self._boost.supported,
             # The brightness % to wake back to (pre-eco snapshot).
             "wake_brightness": int(self._settings.get("eco_brightness", 40)),
             "screen_off": self._screen_sleep.supported,
@@ -12082,6 +12098,13 @@ class Plugin(AmbientRpc):
             self._cpu_recovery_reapply_pending = False
             self._apply_cpu()
         info = self._cpu_info
+        if self._monitor_only_power_fans():
+            topology = self._cores.topology()
+        else:
+            topology = {
+                "cores": info["cores"],
+                "active_cores": self._cores.active() if self._cores.supported else None,
+            }
         frequency_profile = self._cpu_profiles.effective(self._current_appid)["frequency"]
         try:
             frequency_diagnostics = self._cpu_frequency.diagnostics()
@@ -12113,7 +12136,6 @@ class Plugin(AmbientRpc):
             # Real silicon name (same source as get_device) so the CpuCard and the
             # DeviceHeader never show two different CPU names on the same screen.
             "chip": self._chip or self._device.chip,
-            "cores": info["cores"],
             "threads": info["threads"],
             "base_khz": info["base_khz"],
             "max_khz": info["max_khz"],
@@ -12124,7 +12146,7 @@ class Plugin(AmbientRpc):
             # Active physical cores (None max = feature unavailable on this device).
             "cores_supported": self._cores.supported,
             "max_cores": self._cores.max_cores,
-            "active_cores": self._cores.active() if self._cores.supported else None,
+            **topology,
             "frequency": {
                 "supported": self._cpu_frequency.supported,
                 "managed_by_power": self._frequency_managed_by_power(),
@@ -16132,6 +16154,9 @@ class Plugin(AmbientRpc):
         # systemctl / ryzenadj) → keeps them off the event loop AND serialised.
         # Created here (not _init) so unit tests that never call _main run inline.
         self._ensure_apply_executor()
+        if self._monitor_only_power_fans():
+            self._passive_sleep_cleanup_pending = True
+            await self._offload_call(self._retire_sleep_core_guard)
         await self._offload_call(self._recover_recognised_desktop_migration)
         await self._recover_tdp_startup_state()
         await self._probe_tdp_backend(force=True)
