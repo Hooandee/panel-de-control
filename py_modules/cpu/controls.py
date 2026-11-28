@@ -1,8 +1,10 @@
 import glob
 import os
 import re
+from collections import defaultdict
 
 import device_tree
+from cpu.info import read_cpu_list
 from sysfs import read_int, read_str, write_str
 
 _CPU = "sys/devices/system/cpu"
@@ -105,6 +107,7 @@ class CoreControl:
     def __init__(self, root="/", *, read_only=False):
         self._base = os.path.join(root, _CPU)
         self._arm = device_tree.is_arm(root)
+        self._known_core_ids = {}
         if read_only:
             self._cores = {}
             self.max_cores = None
@@ -122,6 +125,44 @@ class CoreControl:
         # to write (cpu0-only trees expose nothing to change).
         self.supported = bool(self.max_cores and self.max_cores > 1
                               and glob.glob(os.path.join(self._base, "cpu[0-9]*", "online")))
+
+    def topology(self):
+        """Observe physical groups and live threads without onlining any CPU."""
+        online = read_cpu_list(os.path.join(self._base, "online"))
+        if online is None:
+            return dict(cores=None, active_cores=None, active_threads=None, core_threads=None)
+        present = read_cpu_list(os.path.join(self._base, "present"))
+        tracked = (present or set()) | online
+
+        # The kernel removes topology attributes from offline CPUs. Retain only
+        # identities we have read for CPUs that are still present.
+        known = {cpu: core for cpu, core in self._known_core_ids.items() if cpu in tracked}
+        for cpu in online - known.keys():
+            path = os.path.join(self._base, f"cpu{cpu}", "topology")
+            identity = tuple(
+                read_int(os.path.join(path, name))
+                for name in ("physical_package_id", "die_id", "cluster_id", "core_id")
+            )
+            core_id = identity[-1]
+            if core_id is not None and core_id >= 0:
+                known[cpu] = identity
+        self._known_core_ids = known
+
+        groups = defaultdict(set)
+        for cpu, core in known.items():
+            groups[core].add(cpu)
+        rows = [
+            {"present": len(group), "online": len(group & online)}
+            for group in sorted(groups.values(), key=min)
+        ]
+        active_known = online <= known.keys()
+        all_present_known = present is not None and online <= present and present == known.keys()
+        return {
+            "cores": len(rows) if all_present_known else None,
+            "active_cores": sum(row["online"] > 0 for row in rows) if active_known else None,
+            "active_threads": len(online),
+            "core_threads": rows if active_known else None,
+        }
 
     def _online_all_present(self):
         """Write 1 to every offlined cpuN/online node (cpu0 has none — always online)."""
