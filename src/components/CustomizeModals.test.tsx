@@ -103,6 +103,13 @@ describe("customization destinations", () => {
     expect(screen.queryByText("fans.curve.title")).toBeNull();
   });
 
+  it("blocks learning when fans are disabled on a monitor-only device with power enabled in preferences", () => {
+    state.monitorOnly = true;
+    disabled.add("fans");
+    openCustomizeModal();
+    expect(screen.getByText("customize.module.learning.blocked")).toBeTruthy();
+  });
+
   it("keeps the module controls when the backend does not report monitor-only mode", () => {
     openCustomizeModal();
 
@@ -123,6 +130,7 @@ describe("customization destinations", () => {
     expect(screen.queryByText("fans.curve.title")).toBeNull();
     expect(screen.queryByText("tdp.auto.title")).toBeNull();
     expect(screen.queryByText("customize.block.tdpWatts")).toBeNull();
+    expect(screen.queryByText("gpu.clock.title")).toBeNull();
   });
 
   it("refreshes QAM availability when the reported blocks change", () => {

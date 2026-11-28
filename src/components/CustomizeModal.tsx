@@ -175,7 +175,8 @@ const CustomizeBody: FC = () => {
     save({ ...layout, subitems: { ...layout.subitems, [block]: ensure(layout.subitems[block] ?? [], sub) } });
 
   const catMeta = (id: string) => TABS.find((x) => x.id === id)!;
-  const learningState = moduleState("learning", disabled, false, false);
+  const learningDependencies = monitorOnlyPowerFans ? new Set(disabled).add("power") : disabled;
+  const learningState = moduleState("learning", learningDependencies, false, false);
 
   // Enabling is immediate; disabling is global → confirm first.
   const toggleModule = (id: string, name: string, off: boolean, onHideInstead?: () => void) => {
