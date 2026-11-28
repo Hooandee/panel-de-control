@@ -1535,6 +1535,7 @@ export const it: Record<string, string> = {
   "tdp.suggest.apply": "Applica {w} W",
   "tdp.monitor.notice": "Controllo TDP disattivato · modalità di monitoraggio",
   "tdp.monitor.reactivate": "Riattiva controllo TDP",
+  "tdp.monitor.reactivateFailed": "Impossibile riattivare il controllo del TDP. Prima di riprovare, verifica che nessun altro gestore stia controllando il TDP.",
   "tdp.steamControl.line": "Steam sta controllando il TDP",
   "tdp.steamControl.recover": "Recupera",
   "tdp.conflict.hide": "Non mostrare più",

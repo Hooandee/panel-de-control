@@ -1697,6 +1697,7 @@ export const ptBR: Record<string, string> = {
   "tdp.suggest.apply": "Aplicar {w} W",
   "tdp.monitor.notice": "Controle de TDP desligado · apenas monitorar",
   "tdp.monitor.reactivate": "Reativar o controle de TDP",
+  "tdp.monitor.reactivateFailed": "Não foi possível reativar o controle de TDP. Verifique se outro gerenciador está controlando o TDP antes de tentar novamente.",
   "tdp.steamControl.line": "O Steam está controlando o TDP",
   "tdp.steamControl.recover": "Recuperar",
   "tdp.conflict.hide": "Não mostrar novamente",
