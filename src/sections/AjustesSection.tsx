@@ -175,7 +175,13 @@ export const AjustesSection: FC = () => {
             label={t("settings.tdpcontrol")}
             description={t("settings.tdpcontrol.desc")}
             checked={tdpControlOn}
-            onChange={(next) => { void setModuleDisabled("power", !next); }}
+            onChange={(next) => {
+              void setModuleDisabled("power", !next).then((ok) => {
+                if (next && !ok) {
+                  toaster.toast({ title: t("settings.tdpcontrol"), body: t("tdp.monitor.reactivateFailed") });
+                }
+              });
+            }}
             bottomSeparator="none"
           />
         )}

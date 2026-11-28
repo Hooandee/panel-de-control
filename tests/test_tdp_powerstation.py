@@ -91,3 +91,24 @@ def test_detector_caches_probe_for_bounded_polling_cost():
     now[0] = 116.0
     assert detector.tdp_active() is True
     assert len(calls) > first_probe_calls
+
+
+def test_uncached_ownership_requires_a_successful_probe_before_each_write():
+    state = ("systemctl", "is-active", "powerstation.service")
+    tree = ("busctl", "--system", "tree", "org.shadowblip.PowerStation")
+    card = "/org/shadowblip/Performance/GPU/Card0"
+    interfaces = ("busctl", "--system", "introspect", "org.shadowblip.PowerStation", card)
+    answers = {}
+    detector = Detector(run=_runner(answers, []))
+
+    assert detector.tdp_active_uncached() is None
+    answers[state] = "inactive"
+    assert detector.tdp_active_uncached() is False
+    answers[state] = "active"
+    assert detector.tdp_active_uncached() is None
+    answers[tree] = card
+    assert detector.tdp_active_uncached() is None
+    answers[interfaces] = "org.shadowblip.GPU.Card interface - - -"
+    assert detector.tdp_active_uncached() is False
+    answers[interfaces] += "\norg.shadowblip.GPU.Card.TDP interface - - -"
+    assert detector.tdp_active_uncached() is True

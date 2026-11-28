@@ -1,3 +1,4 @@
+import type { DeviceInfo } from "../api";
 import { ReactNode } from "react";
 import {
   LuGauge, LuSlidersHorizontal, LuFan, LuSettings,
@@ -165,10 +166,19 @@ export function blockAvailableInMode(id: string, desktopMode: boolean): boolean 
   return true;
 }
 
-const HARDWARE_CONTROL_BLOCKS = new Set(["autoTdp", "curve", "desktopPower", "gpu", "tdpWatts"]);
+type PowerCapabilities = Pick<DeviceInfo, "monitor_only_power_fans" | "capped_ryzenadj_max_w">;
 
-export function blockAvailableOnDevice(id: string, monitorOnlyPowerFans: boolean): boolean {
-  return !monitorOnlyPowerFans || !HARDWARE_CONTROL_BLOCKS.has(id);
+export function powerMonitorOnlyOnDevice(device: PowerCapabilities | null): boolean {
+  return device?.monitor_only_power_fans === true && device.capped_ryzenadj_max_w == null;
+}
+
+const MONITOR_ONLY_CONTROL_BLOCKS = new Set(["curve", "desktopPower", "gpu"]);
+const TDP_CONTROL_BLOCKS = new Set(["autoTdp", "tdpWatts"]);
+
+export function blockAvailableOnDevice(id: string, device: PowerCapabilities | null): boolean {
+  if (!device?.monitor_only_power_fans) return true;
+  return !MONITOR_ONLY_CONTROL_BLOCKS.has(id)
+    && (!TDP_CONTROL_BLOCKS.has(id) || !powerMonitorOnlyOnDevice(device));
 }
 
 export function pickableBlocksForSection(

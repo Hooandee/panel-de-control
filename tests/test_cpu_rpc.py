@@ -172,9 +172,13 @@ def _make_plugin(tmp_path, monkeypatch, smt=None, boost=None, cores=None, freque
     return main.Plugin()
 
 
-@pytest.mark.parametrize("stale_unit_on_disk", [True, False])
-def test_flip_ds_lifecycle_leaves_power_and_fans_to_the_system(
-    tmp_path, monkeypatch, stale_unit_on_disk,
+@pytest.mark.parametrize(
+    ("saved_tdp", "legacy", "saved_watts"),
+    [(None, False, 15), (True, False, 15), (False, False, 15), (True, True, 15), (True, False, 80)],
+    ids=["fresh", "enabled", "disabled", "flip-preview", "unsafe-stored-watts"],
+)
+def test_flip_ds_lifecycle_preserves_system_controls_and_tdp_preferences(
+    tmp_path, monkeypatch, saved_tdp, legacy, saved_watts,
 ):
     from audio import pipewire
     from cpu.sleep_guard import UNIT_NAME
@@ -186,6 +190,8 @@ def test_flip_ds_lifecycle_leaves_power_and_fans_to_the_system(
         "class/dmi/id/sys_vendor": "AYANEO",
         "class/dmi/id/product_name": "FLIP 1S DS",
         "class/dmi/id/board_name": "FLIP 1S DS",
+        "class/power_supply/ACAD/type": "Mains",
+        "class/power_supply/ACAD/online": "0",
         "class/hwmon/hwmon7/name": "ayaneo_ec",
         "class/hwmon/hwmon7/fan1_input": "3623",
         "class/hwmon/hwmon7/pwm1_enable": "2",
@@ -199,11 +205,25 @@ def test_flip_ds_lifecycle_leaves_power_and_fans_to_the_system(
         path = tmp_path / "sys" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(value)
-    (tmp_path / "state.json").write_text(json.dumps({
-        "tdp_control_enabled": True, "hhd_tdp_takeover": True, "hhd_tdp_prev": True,
-        "gpu_handoff_pending": True, "fan_release_pending": True,
-        "desktop_mode_enabled": True, "desktop_power_mode": "performance",
-    }))
+    unsafe_profile = saved_watts > 25
+    if saved_tdp is not None:
+        settings = {
+            "tdp_control_enabled": saved_tdp, "hhd_tdp_takeover": True, "hhd_tdp_prev": True,
+            "auto_tdp": not unsafe_profile, "low_battery_tdp_hold": not unsafe_profile,
+            "gpu_handoff_pending": True, "fan_release_pending": True,
+            "desktop_mode_enabled": True, "desktop_power_mode": "performance",
+        }
+        profile = {"pl1": saved_watts, "auto_tdp": not unsafe_profile}
+        if legacy:
+            settings.update(
+                tdp_control_enabled=False,
+                low_battery_tdp_hold=False,
+                flip_ds_tdp_control_enabled=saved_tdp,
+                flip_ds_low_battery_tdp_hold=True,
+            )
+            profile.update(auto_tdp=False, flip_ds_auto_tdp=True)
+        (tmp_path / "state.json").write_text(json.dumps(settings))
+        (tmp_path / "tdp_profiles.json").write_text(json.dumps({"global": profile}))
     os_release = tmp_path / "etc" / "os-release"
     os_release.parent.mkdir()
     os_release.write_text("ID=cachyos\nNAME=CachyOS\n")
@@ -225,7 +245,7 @@ def test_flip_ds_lifecycle_leaves_power_and_fans_to_the_system(
     systemctl = Mock(return_value=True)
     guard = main.SleepCoreGuard(root=root, systemctl=systemctl)
     assert guard.ensure()
-    if not stale_unit_on_disk:
+    if saved_tdp is None:
         assert guard.remove(reload=False)
     systemctl.reset_mock()
     unit_dir = tmp_path / "run/systemd/system"
@@ -265,6 +285,40 @@ def test_flip_ds_lifecycle_leaves_power_and_fans_to_the_system(
         main.launch_tools.detect_tools, root=root, which=lambda _: None,
     ))
     monkeypatch.setattr(main.mangohud_detect, "detect_sessions", lambda **_: ())
+    monkeypatch.setattr(main, "read_on_ac", lambda: False)
+    original_limits = (28125, 54875, 45375)
+    limits = original_limits
+    rail_writes = []
+
+    def run_ryzenadj(argv, **kwargs):
+        nonlocal limits
+        if argv[1:] == ["-i"]:
+            stdout = "\n".join(
+                f"{name} | {value / 1000:.3f} |"
+                for name, value in zip(
+                    ("STAPM LIMIT", "PPT LIMIT FAST", "PPT LIMIT SLOW"), limits
+                )
+            )
+            return types.SimpleNamespace(returncode=0, stdout=stdout, stderr="")
+        assert argv[1::2] == ["--stapm-limit", "--fast-limit", "--slow-limit"]
+        limits = tuple(map(int, argv[2::2]))
+        assert limits == original_limits or all(0 < value <= 25000 for value in limits)
+        rail_writes.append(limits)
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(
+        main.tdp_factory, "RyzenadjBackend",
+        partial(main.tdp_factory.RyzenadjBackend, runner=run_ryzenadj),
+    )
+    monkeypatch.setattr(
+        main.tdp_factory, "select_backend",
+        partial(main.tdp_factory.select_backend, root=root, ryzenadj_resolve=lambda: "ryzenadj"),
+    )
+    conflict = saved_tdp is not None and not unsafe_profile
+    for method in ("tdp_active", "tdp_active_uncached"):
+        monkeypatch.setattr(
+            main.powerstation_conflict.Detector, method, lambda self: conflict, raising=False,
+        )
     monkeypatch.setattr(main.Plugin, "_start_steam_inventory_compat", lambda self: None)
 
     writes = []
@@ -279,11 +333,29 @@ def test_flip_ds_lifecycle_leaves_power_and_fans_to_the_system(
     monkeypatch.setattr(subprocess, "Popen", reject_write)
 
     async def exercise():
+        nonlocal conflict
         await plugin._main()
         try:
             assert (await plugin.get_device())["key"] == "ayaneo_flip_1s_ds"
             assert not unit.exists()
             assert not sleep_link.is_symlink()
+            await plugin._drain_offloaded()
+            if unsafe_profile:
+                assert rail_writes == []
+                await plugin._offload_call(plugin._tdp_guard_tick)
+                state = await plugin.get_tdp_state()
+                assert state["ownership"]["reason"] == "tdp-request-exceeds-25w-ceiling"
+                assert rail_writes == []
+                assert json.loads((tmp_path / "tdp_profiles.json").read_text())["global"]["pl1"] == 80
+                assert (await plugin.set_tdp_watts(15, "global"))["ok"]
+                assert limits == (15000, 15000, 15000)
+                return
+            if saved_tdp is None:
+                startup = await plugin.get_tdp_state()
+                assert startup["tdp_control_enabled"]
+                assert startup["applied_w"] == startup["global_watts"]
+                assert limits == (startup["global_watts"] * 1000,) * 3
+                assert rail_writes
             plugin._reapply_all(on_ac=False)
             await plugin._drain_offloaded()
             fan = await plugin.get_fan_state()
@@ -295,13 +367,76 @@ def test_flip_ds_lifecycle_leaves_power_and_fans_to_the_system(
             assert cpu_state["smt"] == {"supported": False, "enabled": False}
             assert not cpu_state["cores_supported"]
             assert not (await plugin.set_gpu_clock(600, 1200))["supported"]
-            assert not await plugin.set_tdp_control_enabled(True)
             assert not (await plugin.set_fan_preset("balanced", "global"))["supported"]
+            enabled = saved_tdp is not False
+            assert await plugin.get_tdp_control_enabled() is enabled
+            assert ("power" not in (await plugin.get_ui_modules())["disabled"]) is enabled
+            if saved_tdp is not None:
+                assert rail_writes == []
+            if legacy:
+                persisted = json.loads((tmp_path / "state.json").read_text())
+                assert persisted["tdp_control_enabled"] is True
+                assert persisted["low_battery_tdp_hold"] is True
+                assert "flip_ds_tdp_control_enabled" not in persisted
+                assert "flip_ds_low_battery_tdp_hold" not in persisted
+                persisted_profile = json.loads(
+                    (tmp_path / "tdp_profiles.json").read_text()
+                )["global"]
+                assert persisted_profile["auto_tdp"] is True
+                assert "flip_ds_auto_tdp" not in persisted_profile
+
+            state = await plugin.get_tdp_state()
+            assert state["tdp_control_enabled"] is enabled
+            assert state["low_battery_hold"]["enabled"] is (saved_tdp is not None)
+            if not enabled:
+                assert "power" in (await plugin.set_ui_module("power", False))["disabled"]
+                conflict = False
+                plugin._reapply_all(on_ac=False)
+                await plugin._drain_offloaded()
+                assert rail_writes == []
+                return
+
+            assert state["supports_auto_tdp"]
+            assert state["auto_config"]["enabled"] is (saved_tdp is not None)
+            assert state["low_battery_hold"]["available"]
+            conflict = False
+
+            assert (await plugin.set_auto_tdp(True))["auto_tdp"]
+            assert (await plugin.get_tdp_state())["auto_config"]["enabled"]
+            assert not (await plugin.set_auto_tdp(False))["auto_tdp"]
+
+            monkeypatch.setattr(plugin._battery, "read", lambda: {
+                "present": True, "percent": 20, "status": "Discharging",
+            })
+            assert (await plugin.set_tdp_watts(25, "global"))["ok"]
+            assert limits == (25000, 25000, 25000)
+            assert (await plugin.get_tdp_state())["applied_w"] == 25
+            hold = (await plugin.set_low_battery_tdp_hold(True))["low_battery_hold"]
+            assert hold["enabled"] and hold["active"] and hold["verified"]
+            conflict = True
+            write_count = len(rail_writes)
+            await plugin._offload_call(plugin._tdp_guard_tick)
+            hold = (await plugin.get_tdp_state())["low_battery_hold"]
+            assert not hold["active"] and hold["reason"] == "external_owner"
+            assert len(rail_writes) == write_count
+            conflict = False
+            write_count = len(rail_writes)
+            for setter in (plugin.set_tdp_watts, plugin.apply_power_preset):
+                result = await setter(26, "global")
+                assert not result["ok"]
+                assert result["detail"] == "tdp-request-exceeds-25w-ceiling"
+            assert len(rail_writes) == write_count
         finally:
             await plugin._unload()
 
     asyncio.run(exercise())
     systemctl.assert_called_once_with("daemon-reload")
+    assert limits == original_limits
+    if saved_tdp is False:
+        assert rail_writes == []
+    else:
+        assert rail_writes[-1] == original_limits
+    assert not (tmp_path / "run/panel-de-control/ryzenadj-ayaneo_flip_1s_ds.lock").exists()
     assert writes == []
     for name, value in files.items():
         assert (tmp_path / "sys" / name).read_text() == value

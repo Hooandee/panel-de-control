@@ -25,7 +25,7 @@ const META = new Map(
 const ViewEditorBody: FC<{ viewId: string; closeModal?: () => void }> = ({ viewId, closeModal }) => {
   const { t } = useI18n();
   const desktopMode = !!useDesktopState().state?.enabled;
-  const monitorOnlyPowerFans = useDevice()?.monitor_only_power_fans === true;
+  const device = useDevice();
   const view = useViews().find((v) => v.id === viewId);
   const [confirmDel, setConfirmDel] = useState(false);
   if (!view) return null;
@@ -93,7 +93,7 @@ const ViewEditorBody: FC<{ viewId: string; closeModal?: () => void }> = ({ viewI
           const meta = TABS.find((x) => x.id === cat)!;
           const avail = pickableBlocksForSection(cat, desktopMode, getPresent(cat))
             .map((block) => block.id)
-            .filter((id) => !blocks.includes(id) && META.has(id) && blockAvailableOnDevice(id, monitorOnlyPowerFans));
+            .filter((id) => !blocks.includes(id) && META.has(id) && blockAvailableOnDevice(id, device));
           if (avail.length === 0) return null;
           return (
             <Fragment key={cat}>

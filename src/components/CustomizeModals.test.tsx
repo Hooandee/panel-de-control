@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDefaultLayout } from "../customize/layout";
 import type { QamViewDescriptor } from "../qam/viewCatalog";
 
-const state = vi.hoisted(() => ({ presentVersion: 0, emptyFans: false, monitorOnly: false, notify: () => {} }));
+const state = vi.hoisted(() => ({ presentVersion: 0, emptyFans: false, monitorOnly: false, cappedTdp: false, notify: () => {} }));
 vi.mock("@decky/ui", () => ({
   showModal: (element: ReactElement) => render(element),
   ModalRoot: ({ children }: { children: ReactNode }) => <div role="dialog">{children}</div>,
@@ -36,7 +36,7 @@ vi.mock("../customize/present", async () => {
 vi.mock("../customize/viewStore", () => ({ useViews: () => views, createView: vi.fn() }));
 vi.mock("../desktop/useDesktop", () => ({ useDesktopState: () => ({ state: { enabled: false } }) }));
 vi.mock("../system/useDevice", () => ({
-  useDevice: () => state.monitorOnly ? { ...device, monitor_only_power_fans: true } : device,
+  useDevice: () => state.monitorOnly ? { ...device, monitor_only_power_fans: true, capped_ryzenadj_max_w: state.cappedTdp ? 25 : null } : device,
 }));
 vi.mock("../system/useAccent", () => ({ useAccent: () => ({ id: "blue" }), setAccent: vi.fn() }));
 vi.mock("./FocusRoot", () => ({ FocusRoot: ({ children }: { children: ReactNode }) => <div>{children}</div> }));
@@ -62,7 +62,7 @@ import { openCustomizeModal } from "./CustomizeModal";
 import { openQamCustomizeModal } from "./QamCustomizeModal";
 import { openViewEditorModal } from "./ViewEditor";
 
-afterEach(() => { cleanup(); disabled.clear(); state.emptyFans = false; state.monitorOnly = false; state.presentVersion = 0; });
+afterEach(() => { cleanup(); disabled.clear(); state.emptyFans = false; state.monitorOnly = false; state.cappedTdp = false; state.presentVersion = 0; });
 
 describe("customization destinations", () => {
   it("keeps QAM entries separate from internal navigation and appearance", () => {
@@ -130,6 +130,37 @@ describe("customization destinations", () => {
     expect(screen.queryByText("fans.curve.title")).toBeNull();
     expect(screen.queryByText("tdp.auto.title")).toBeNull();
     expect(screen.queryByText("customize.block.tdpWatts")).toBeNull();
+    expect(screen.queryByText("gpu.clock.title")).toBeNull();
+  });
+
+  it.each([false, true])("shows the capped TDP master switch with power disabled=%s", (powerDisabled) => {
+    state.monitorOnly = true;
+    state.cappedTdp = true;
+    disabled.add("fans");
+    if (powerDisabled) disabled.add("power");
+    openCustomizeModal();
+
+    const power = screen.getByText("nav.power").closest("button")!;
+    expect(within(power.parentElement!).getByRole("button", {
+      name: powerDisabled ? "customize.enable" : "customize.disable",
+    })).toBeTruthy();
+    expect(Boolean(screen.queryByText("customize.module.learning.blocked"))).toBe(powerDisabled);
+    if (!powerDisabled) {
+      fireEvent.click(power);
+      expect(screen.getByText("tdp.auto.title")).toBeTruthy();
+    }
+  });
+
+  it("offers capped TDP controls while keeping unsupported controls out of custom views", () => {
+    state.monitorOnly = true;
+    state.cappedTdp = true;
+    disabled.add("power");
+    openViewEditorModal("test");
+
+    expect(screen.getByText("customize.block.tdpWatts")).toBeTruthy();
+    expect(screen.getByText("tdp.auto.title")).toBeTruthy();
+    expect(screen.getByText("customize.block.fanRpm")).toBeTruthy();
+    expect(screen.queryByText("fans.curve.title")).toBeNull();
     expect(screen.queryByText("gpu.clock.title")).toBeNull();
   });
 

@@ -150,6 +150,7 @@ export interface DeviceInfo {
   tdp_max_charger: number;
   is_generic: boolean;
   monitor_only_power_fans?: boolean;
+  capped_ryzenadj_max_w?: number | null;
   // When true, the shell shows the experimental marker for this recognised model.
   experimental: boolean;
   cooler_max: number | null;

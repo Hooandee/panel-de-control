@@ -41,6 +41,24 @@ class Detector:
         self._checked_at = None
         self._active = False
 
+    def tdp_active_uncached(self) -> bool | None:
+        """Check ownership before a hardware write; an unavailable bus cannot grant it."""
+        state = self._run(["systemctl", "is-active", _UNIT])
+        if state in {"inactive", "failed"}:
+            return False
+        if state != "active":
+            return None
+        paths = _card_paths(self._run(["busctl", "--system", "tree", _SERVICE]))
+        if not paths:
+            return None
+        for path in paths:
+            interfaces = self._run(["busctl", "--system", "introspect", _SERVICE, path])
+            if not interfaces:
+                return None
+            if any(row.split()[:2] == [_TDP_INTERFACE, "interface"] for row in interfaces.splitlines()):
+                return True
+        return False
+
     def tdp_active(self) -> bool:
         now = self._clock()
         if (
