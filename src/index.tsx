@@ -56,6 +56,9 @@ import { reloadDeckyAfterClosingMenus } from "./system/reloadDecky";
 import { recordUiEvent as queueUiEvent, setUiEventSink } from "./system/uiEvents";
 import { startSteamPerformanceOwnership } from "./steam/performanceOwnership";
 import { startGameWatcher } from "./tdp/gameWatcher";
+import { startAccessoryArtWatcher } from "./accessories/gameArt";
+import { startAccessorySteamEvents } from "./accessories/steamEvents";
+import { closeAccessoryEditor } from "./accessories/editorRoute";
 import { startCollectionsHeal } from "./steam/healCollections";
 import { resumePendingInstalls } from "./upscalers/pendingInstall";
 import { startEcoAmbient } from "./system/ecoAmbient";
@@ -78,7 +81,7 @@ import { configurePanelThemeActivationJournalHost } from "./themes/panelThemeAct
 import { startThemesRuntime } from "./themes/runtime/start";
 import { themesClientOptionsWriter } from "./themes/runtime/themeOptions";
 import { ambientThemeChannel, startAmbient } from "./ambient";
-import { startUpscalerOverlays } from "./upscalers/overlays";
+import { coverBadgeFor, startUpscalerOverlays, subscribeCoverBadges } from "./upscalers/overlays";
 import { adoptStaleActivePlugin } from "./deckyInternal";
 import { createGameSessionPort } from "./platform/gameSessions";
 import { createPowerPort } from "./platform/power";
@@ -243,6 +246,8 @@ export default definePlugin(() => {
     });
   });
   const stopGameWatcher = startGameWatcher();
+  const stopAccessoryArtWatcher = startAccessoryArtWatcher();
+  const stopAccessorySteamEvents = startAccessorySteamEvents();
   const stopCollectionsHeal = startCollectionsHeal(
     () => (globalThis as { collectionStore?: object }).collectionStore,
     (healed) => recordUntilJournalOpen("steam", "collections_heal", JSON.stringify({ healed })),
@@ -304,7 +309,7 @@ export default definePlugin(() => {
     subscribeQamDocument: onQamDocument,
     ambient: ambientThemeChannel,
     storage: createThemeStorage({ get: getThemeStorage, set: setThemeStorage }),
-    games: createThemeGamesAccess({ forceClose: forceCloseGame, pause: pauseThemeGame, resume: resumeThemeGame, howLongToBeat: getThemeHltb, protonDb: getThemeProtonDb }),
+    games: createThemeGamesAccess({ forceClose: forceCloseGame, pause: pauseThemeGame, resume: resumeThemeGame, howLongToBeat: getThemeHltb, protonDb: getThemeProtonDb, upscalerBadge: coverBadgeFor, subscribeUpscalerBadges: subscribeCoverBadges }),
     subscribePackageChanges: onThemePackagesChanged,
     groups: themeGroups,
     actions: themeActionsChannel,
@@ -342,6 +347,9 @@ export default definePlugin(() => {
       shutdownUiActivity();
       stopSteamPerformanceOwnership();
       stopGameWatcher();
+      stopAccessoryArtWatcher();
+      stopAccessorySteamEvents();
+      closeAccessoryEditor();
       stopFrontendErrorReporting();
       setStaleBackendSink(null);
       setUiEventSink(null);
