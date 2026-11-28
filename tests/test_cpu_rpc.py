@@ -11,6 +11,9 @@ import subprocess
 import sys
 import types
 from functools import partial
+from unittest.mock import Mock
+
+import pytest
 
 from cpu.frequency import CpuFrequencyResult
 
@@ -169,8 +172,12 @@ def _make_plugin(tmp_path, monkeypatch, smt=None, boost=None, cores=None, freque
     return main.Plugin()
 
 
-def test_flip_ds_lifecycle_leaves_power_and_fans_to_the_system(tmp_path, monkeypatch):
+@pytest.mark.parametrize("stale_unit_on_disk", [True, False])
+def test_flip_ds_lifecycle_leaves_power_and_fans_to_the_system(
+    tmp_path, monkeypatch, stale_unit_on_disk,
+):
     from audio import pipewire
+    from cpu.sleep_guard import UNIT_NAME
     from fans import hwmon
 
     root = str(tmp_path)
@@ -215,6 +222,17 @@ def test_flip_ds_lifecycle_leaves_power_and_fans_to_the_system(tmp_path, monkeyp
     plugin = _make_plugin(tmp_path, monkeypatch, fake_tdp=False)
     import main
 
+    systemctl = Mock(return_value=True)
+    guard = main.SleepCoreGuard(root=root, systemctl=systemctl)
+    assert guard.ensure()
+    if not stale_unit_on_disk:
+        assert guard.remove(reload=False)
+    systemctl.reset_mock()
+    unit_dir = tmp_path / "run/systemd/system"
+    unit = unit_dir / UNIT_NAME
+    sleep_link = unit_dir / "sleep.target.wants" / UNIT_NAME
+    monkeypatch.setattr(main, "SleepCoreGuard", lambda: guard)
+
     monkeypatch.setenv("DECKY_HOME", str(tmp_path / "homebrew"))
     monkeypatch.setattr(main.decky, "DECKY_USER_HOME", root, raising=False)
     for module, names in (
@@ -238,7 +256,11 @@ def test_flip_ds_lifecycle_leaves_power_and_fans_to_the_system(tmp_path, monkeyp
     monkeypatch.setattr(main, "GamescopeColorBackend", partial(
         color_backend, socket_glob=f"{root}/run/user/*/gamescope-*",
     ))
+    monkeypatch.setattr(main, "DesktopPowerCoordinator", partial(
+        main.DesktopPowerCoordinator, boot_id="test-boot",
+    ))
     monkeypatch.setattr(pipewire, "_find_session", lambda: None)
+    monkeypatch.setattr(pipewire, "_runs_emulated", lambda: False)
     monkeypatch.setattr(main.launch_tools, "detect_tools", partial(
         main.launch_tools.detect_tools, root=root, which=lambda _: None,
     ))
@@ -260,6 +282,8 @@ def test_flip_ds_lifecycle_leaves_power_and_fans_to_the_system(tmp_path, monkeyp
         await plugin._main()
         try:
             assert (await plugin.get_device())["key"] == "ayaneo_flip_1s_ds"
+            assert not unit.exists()
+            assert not sleep_link.is_symlink()
             plugin._reapply_all(on_ac=False)
             await plugin._drain_offloaded()
             fan = await plugin.get_fan_state()
@@ -267,6 +291,7 @@ def test_flip_ds_lifecycle_leaves_power_and_fans_to_the_system(tmp_path, monkeyp
             assert pwm_errors
             cpu_state = await plugin.set_smt(True)
             assert cpu_state["threads"] == 24
+            assert cpu_state["active_threads"] == 12
             assert cpu_state["smt"] == {"supported": False, "enabled": False}
             assert not cpu_state["cores_supported"]
             assert not (await plugin.set_gpu_clock(600, 1200))["supported"]
@@ -276,6 +301,7 @@ def test_flip_ds_lifecycle_leaves_power_and_fans_to_the_system(tmp_path, monkeyp
             await plugin._unload()
 
     asyncio.run(exercise())
+    systemctl.assert_called_once_with("daemon-reload")
     assert writes == []
     for name, value in files.items():
         assert (tmp_path / "sys" / name).read_text() == value
