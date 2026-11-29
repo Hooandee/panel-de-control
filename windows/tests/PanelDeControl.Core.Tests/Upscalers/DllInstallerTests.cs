@@ -149,6 +149,17 @@ public sealed class DllInstallerTests : IDisposable
         Assert.Equal("anti_cheat", error.Code);
     }
 
+    [Fact]
+    public async Task AConfirmedAntiCheatInstallIsRecorded()
+    {
+        Write(_game, "bin/x64_dx12/" + Provider, "game fsr");
+
+        var install = await new DllInstaller(Catalog, _cache)
+            .InstallAsync("fsr-4.1.2-dll", _game, () => Analysis(new[] { "bin/x64_dx12/" + Provider }, antiCheat: true), true, null, true, null, CancellationToken.None);
+
+        Assert.True(install.AntiCheatAccepted);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_root))

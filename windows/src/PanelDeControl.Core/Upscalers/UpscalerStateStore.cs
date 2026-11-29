@@ -667,8 +667,10 @@ public sealed class UpscalerStateStore
                 ? targets.Items.OfType<DataString>().Select(item => item.Value).ToList()
                 : new List<string>(),
             Anr = install.Get("anr") is DataBool { Value: true },
+            AntiCheatAccepted = install.Get("anti_cheat_accepted") is DataBool { Value: true },
             Args = DataValue.StringItems(install.Get("args")),
             AddedArgs = DataValue.StringItems(install.Get("added_args")),
+            Wrappers = install.Get("launch") is DataObject launch ? DataValue.StringItems(launch.Get("wrappers")) : Array.Empty<string>(),
             Way = Text(install.Get("way")) ?? "",
             ExeFolder = Text(install.Get("exe_folder")) ?? "",
             Log = Text(install.Get("log")) ?? "",
@@ -729,6 +731,7 @@ public sealed class UpscalerStateStore
             Member("managed", new DataArray(install.Managed.Select(key => (DataValue)new DataString(key)).ToList())),
             Member("dll_targets", new DataArray(install.DllTargets.Select(path => (DataValue)new DataString(path)).ToList())),
             Member("anr", new DataBool(install.Anr)),
+            Member("anti_cheat_accepted", new DataBool(install.AntiCheatAccepted)),
             Member("args", new DataArray(install.Args.Select(arg => (DataValue)new DataString(arg)).ToList())),
             Member("added_args", new DataArray(install.AddedArgs.Select(arg => (DataValue)new DataString(arg)).ToList())),
         };
@@ -750,6 +753,13 @@ public sealed class UpscalerStateStore
             {
                 Member("at", new DataNumber(null, iniWritten.At)),
                 Member("values", WritePairs(iniWritten.Values)),
+            })));
+        }
+        if (install.Wrappers.Count > 0)
+        {
+            members.Add(Member("launch", new DataObject(new[]
+            {
+                Member("wrappers", new DataArray(install.Wrappers.Select(wrapper => (DataValue)new DataString(wrapper)).ToList())),
             })));
         }
         if (install.Mod is { } mod)

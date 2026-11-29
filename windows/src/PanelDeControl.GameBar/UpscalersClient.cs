@@ -23,8 +23,8 @@ public sealed class UpscalersClient
 
     public Task<UpscalersResponse> InGameAsync(string? mode = null) => SendAsync(UpscalersRequest.InGame(mode));
 
-    public Task<UpscalersResponse> InstallAsync(string appId, string build, string? quality, string? model, bool experimental) =>
-        SendAsync(UpscalersRequest.Install(appId, build, quality, model, experimental));
+    public Task<UpscalersResponse> InstallAsync(string appId, string build, string? quality, string? model, bool experimental, bool confirmAntiCheat = false) =>
+        SendAsync(UpscalersRequest.Install(appId, build, quality, model, experimental, confirmAntiCheat: confirmAntiCheat));
 
     public Task<UpscalersResponse> UninstallAsync(string appId, bool experimental) =>
         SendAsync(UpscalersRequest.Uninstall(appId, experimental));

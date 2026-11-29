@@ -168,6 +168,7 @@ public sealed class DllInstaller
             Target = root,
             Exe = analysis.Exe,
             DllTargets = targets,
+            AntiCheatAccepted = analysis.AntiCheat && confirmAntiCheat,
             Components = assets.Values.Select(asset => new KeyValuePair<string, string>(asset.Id, asset.Sha256)).ToList(),
             Files = manifest.Files.Count,
         };

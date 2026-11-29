@@ -33,7 +33,14 @@ public static class LaunchOptionsComposer
         @"^WINEDLLOVERRIDES=([""'])[a-zA-Z0-9_.*=,;\s-]*\1$",
         RegexOptions.CultureInvariant);
 
-    public static LaunchOptionsPlan? Apply(string launch, IReadOnlyList<string> args)
+    /// <summary>A quoted program Steam runs first, with the game's own command as its argument; null when the path cannot be written safely.</summary>
+    public static string? SwapWrapper(string exePath) =>
+        exePath.Length > 0 && exePath.IndexOfAny(ShellOperators) < 0 && exePath.IndexOfAny(new[] { '"', '\'', '%', '\r', '\n' }) < 0
+            ? "\"" + exePath + "\""
+            : null;
+
+    /// <param name="wrappers">Programs that go before <c>%command%</c>; each one is added once and listed in <c>Added</c> like an argument.</param>
+    public static LaunchOptionsPlan? Apply(string launch, IReadOnlyList<string> args, IReadOnlyList<string>? wrappers = null)
     {
         var parsed = Parse(launch);
         if (parsed is null)
@@ -43,6 +50,15 @@ public static class LaunchOptionsComposer
 
         var added = args.Where(arg => !parsed.Suffix.Contains(arg, StringComparer.Ordinal)).ToList();
         parsed.Suffix.AddRange(added);
+        foreach (var wrapper in wrappers ?? Array.Empty<string>())
+        {
+            if (!parsed.Wrappers.Contains(wrapper, StringComparer.Ordinal))
+            {
+                parsed.Wrappers.Insert(0, wrapper);
+                added.Add(wrapper);
+            }
+        }
+
         return new LaunchOptionsPlan(Serialize(parsed), added);
     }
 
@@ -55,14 +71,15 @@ public static class LaunchOptionsComposer
         }
 
         parsed.Suffix.RemoveAll(token => added.Contains(token, StringComparer.Ordinal));
+        parsed.Wrappers.RemoveAll(token => added.Contains(token, StringComparer.Ordinal));
         return Serialize(parsed);
     }
 
     /// <summary>Takes out what a previous install added, then adds the new args; <c>Added</c> lists only the args that were not already there.</summary>
-    public static LaunchOptionsPlan? Replace(string launch, IReadOnlyList<string> previouslyAdded, IReadOnlyList<string> args)
+    public static LaunchOptionsPlan? Replace(string launch, IReadOnlyList<string> previouslyAdded, IReadOnlyList<string> args, IReadOnlyList<string>? wrappers = null)
     {
         var reverted = Revert(launch, previouslyAdded);
-        return reverted is null ? null : Apply(reverted, args);
+        return reverted is null ? null : Apply(reverted, args, wrappers);
     }
 
     private static Parsed? Parse(string? raw)

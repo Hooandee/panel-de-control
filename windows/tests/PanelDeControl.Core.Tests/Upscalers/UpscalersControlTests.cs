@@ -20,6 +20,30 @@ public sealed class UpscalersControlTests
         Assert.Equal("{\"operation\":0}", UpscalersWireCodec.SerializeRequest(UpscalersRequest.Overview()));
     }
 
+    [Fact]
+    public void TheAntiCheatConfirmationTravelsOnlyWithAnInstall()
+    {
+        var wire = UpscalersWireCodec.SerializeRequest(UpscalersRequest.Install("1", "fsr-3.1", null, null, true, confirmAntiCheat: true));
+        Assert.Contains("\"confirm_anti_cheat\":true", wire);
+        Assert.True(UpscalersWireCodec.DeserializeRequest(wire).AntiCheatConfirmed);
+        Assert.DoesNotContain("confirm_anti_cheat", UpscalersWireCodec.SerializeRequest(UpscalersRequest.Install("1", "fsr-3.1", null, null, true)));
+        Assert.False(UpscalersWireCodec.DeserializeRequest(
+            UpscalersWireCodec.SerializeRequest(UpscalersRequest.Install("1", "fsr-3.1", null, null, true))).AntiCheatConfirmed);
+    }
+
+    [Theory]
+    [InlineData("configure")]
+    [InlineData("uninstall")]
+    [InlineData("game")]
+    [InlineData("adopt_foreign")]
+    [InlineData("set_ini")]
+    [InlineData("verify")]
+    public void TheAntiCheatConfirmationIsRefusedOnOtherOperations(string operation)
+    {
+        var payload = "{\"operation\":\"" + operation + "\",\"appid\":\"1\",\"confirm_anti_cheat\":true}";
+        Assert.ThrowsAny<Exception>(() => UpscalersWireCodec.DeserializeRequest(payload));
+    }
+
     [Theory]
     [InlineData("{\"operation\":\"overview\",\"appid\":\"1\"}")]
     [InlineData("{\"operation\":\"job\",\"experimental\":true}")]

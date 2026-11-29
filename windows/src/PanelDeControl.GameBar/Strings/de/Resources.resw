@@ -510,7 +510,8 @@
   <data name="UpscalersErrUpdating" xml:space="preserve"><value>Steam aktualisiert das Spiel. Warte, bis es fertig ist.</value></data>
   <data name="UpscalersErrUpdatePending" xml:space="preserve"><value>Für das Spiel steht ein Steam-Update aus. Schließe es zuerst ab.</value></data>
   <data name="UpscalersErrBusy" xml:space="preserve"><value>Es läuft bereits ein anderer Vorgang.</value></data>
-  <data name="UpscalersErrAntiCheat" xml:space="preserve"><value>Dieses Spiel nutzt Anti-Cheat und kann nicht geändert werden.</value></data>
+  <data name="UpscalersErrAntiCheat" xml:space="preserve"><value>Dieses Spiel hat einen Anti-Cheat: Online-Nutzung kann zu einer Sperre führen</value></data>
+  <data name="UpscalersAntiCheatConfirm" xml:space="preserve"><value>Ich verstehe das Risiko</value></data>
   <data name="UpscalersErrProtectedFolder" xml:space="preserve"><value>Der Spielordner ist geschützt und kann nicht geändert werden.</value></data>
   <data name="UpscalersErrForeign" xml:space="preserve"><value>Das Spiel hat bereits einen Skalierer eines anderen Tools. Bleibt unverändert.</value></data>
   <data name="UpscalersErrRecipeUnsupported" xml:space="preserve"><value>Dieses Spiel braucht Einstellungen, die Windows noch nicht anwenden kann.</value></data>
