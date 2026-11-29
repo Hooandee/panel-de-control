@@ -61,6 +61,7 @@ public sealed partial class UpscalersView : UserControl
     private readonly Border qualityHost;
     private readonly TextBlock hintText = new();
     private readonly TextBlock noticeText = new();
+    private readonly TextBlock gameSettingsText = new();
     private readonly StackPanel antiCheatPanel = new() { Spacing = 8, Visibility = Visibility.Collapsed };
     private readonly ToggleSwitch antiCheatToggle = new();
     private readonly Button actionButton = new();
@@ -190,6 +191,9 @@ public sealed partial class UpscalersView : UserControl
         hintText.Foreground = Resource<Brush>("PdcWarnBrush");
         noticeText.Style = Resource<Style>("PdcCaptionStyle");
         noticeText.TextWrapping = TextWrapping.WrapWholeWords;
+        gameSettingsText.Style = Resource<Style>("PdcCaptionStyle");
+        gameSettingsText.TextWrapping = TextWrapping.WrapWholeWords;
+        gameSettingsText.Foreground = Resource<Brush>("PdcWarnBrush");
         var antiCheatNotice = new TextBlock
         {
             Style = Resource<Style>("PdcCaptionStyle"),
@@ -264,6 +268,7 @@ public sealed partial class UpscalersView : UserControl
         gamePanel.Children.Add(BuildNeedsPanel());
         gamePanel.Children.Add(antiCheatPanel);
         gamePanel.Children.Add(noticeText);
+        gamePanel.Children.Add(gameSettingsText);
         gamePanel.Children.Add(hintText);
         gamePanel.Children.Add(actionButton);
         gamePanel.Children.Add(progressPanel);
@@ -303,7 +308,7 @@ public sealed partial class UpscalersView : UserControl
         listPanel.Children.Add(gameList);
         content.Children.Add(listPanel);
         content.Children.Add(gamePanel);
-        foreach (var line in new[] { gpuText, statusText, noticeText, hintText, resultText, statusSub, detailSubtitle, advancedExe, advancedApis })
+        foreach (var line in new[] { gpuText, statusText, noticeText, gameSettingsText, hintText, resultText, statusSub, detailSubtitle, advancedExe, advancedApis })
         {
             CollapseWhenEmpty(line);
         }
@@ -1100,6 +1105,10 @@ public sealed partial class UpscalersView : UserControl
         antiCheatPanel.Visibility = detail is { AntiCheat: true, Install: null } ? Visibility.Visible : Visibility.Collapsed;
         actionButton.Visibility = detail is not null ? Visibility.Visible : Visibility.Collapsed;
         noticeText.Text = detail is not null && UpscalerNotices.NoticeFor(detail) is { } notice ? Localized(NoticeResource(notice)) : string.Empty;
+        gameSettingsText.Text = detail is null
+            ? string.Empty
+            : string.Join("\n", UpscalerNotices.GameSettingsFor(detail, detail.Builds.FirstOrDefault(entry => entry.Id == selectedBuild)?.Engine)
+                .Select(entry => string.Format(Localized("UpscalersGameSetting"), entry.Setting, entry.Value)));
         hintText.Text = !jobRunning && reason is not null and not "anti_cheat_unconfirmed" ? ErrorMessage(reason) : string.Empty;
         actionButton.IsEnabled = detail is not null && !jobRunning && !loadingGame && !settingsBusy && reason is null;
         RenderSettings();

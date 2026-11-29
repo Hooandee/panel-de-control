@@ -365,6 +365,8 @@ public sealed partial class UpscalerService : IUpscalersController
                     Dependencies = Dependencies(recipe),
                     Args = recipe.Args.Count > 0 ? recipe.Args.ToArray() : null,
                     GameConfig = recipe.GameConfig.Count > 0 ? true : null,
+                    GameSettings = UpscalerGameSetting.From(recipe.GameSettings),
+                    AnrSettings = UpscalerGameSetting.From(recipe.AnrSettings),
                 },
             Preferred = UpscalerPlanner.PreferredBuild(data.Catalog, generation, recipe?.RecommendedBuild),
             Builds = builds,
