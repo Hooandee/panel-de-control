@@ -50,6 +50,16 @@
       "https://github.com/optiscaler/OptiScaler/wiki/The-Witcher-3-Wild-Hunt"
     ],
     "fg_note": "reflexOff",
-    "notes": "REDlauncher waits for a click under Proton; DX12 is the build that ships the upscalers. FSR Frame Generation is disabled while Reflex is on. On Windows the launcher skip is left out: it only matters under Proton. The XeSS input hint was measured on Linux only and is left out."
+    "notes": "REDlauncher waits for a click under Proton; DX12 is the build that ships the upscalers. FSR Frame Generation is disabled while Reflex is on. On Windows the launcher skip is left out: it only matters under Proton. The XeSS input hint was measured on Linux only and is left out.",
+    "game_settings": [
+      {
+        "setting": "Ray Tracing (Trazado de rayos)",
+        "value": "Off (No)"
+      },
+      {
+        "setting": "Anti-aliasing (Suavizado de líneas)",
+        "value": "DLSS"
+      }
+    ]
   }
 }

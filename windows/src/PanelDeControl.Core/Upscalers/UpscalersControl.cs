@@ -473,6 +473,26 @@ public sealed class UpscalerRecipeStatus
     /// <summary>The recipe sets settings in the game's own config file.</summary>
     [DataMember(Name = "game_config", Order = 7, EmitDefaultValue = false)]
     public bool? GameConfig { get; set; }
+
+    /// <summary>What the player must change in the game's own graphics menu.</summary>
+    [DataMember(Name = "game_settings", Order = 8, EmitDefaultValue = false)]
+    public UpscalerGameSetting[]? GameSettings { get; set; }
+
+    [DataMember(Name = "anr_settings", Order = 9, EmitDefaultValue = false)]
+    public UpscalerGameSetting[]? AnrSettings { get; set; }
+}
+
+[DataContract]
+public sealed class UpscalerGameSetting
+{
+    [DataMember(Name = "setting", Order = 1, IsRequired = true)]
+    public string Setting { get; set; } = "";
+
+    [DataMember(Name = "value", Order = 2, IsRequired = true)]
+    public string Value { get; set; } = "";
+
+    public static UpscalerGameSetting[]? From(IReadOnlyList<KeyValuePair<string, string>> pairs) =>
+        pairs.Count == 0 ? null : pairs.Select(pair => new UpscalerGameSetting { Setting = pair.Key, Value = pair.Value }).ToArray();
 }
 
 [DataContract]

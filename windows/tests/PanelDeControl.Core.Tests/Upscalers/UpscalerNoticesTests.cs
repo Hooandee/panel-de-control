@@ -60,6 +60,56 @@ public sealed class UpscalerNoticesTests
         Assert.DoesNotContain("game_config", wire);
     }
 
+    [Fact]
+    public void GameAndAnrSettingsSurfaceOnTheWire()
+    {
+        var recipe = new UpscalerRecipeStatus
+        {
+            Status = "verified",
+            GameSettings = UpscalerGameSetting.From(new[] { new KeyValuePair<string, string>("Ray Tracing", "Off") }),
+            AnrSettings = UpscalerGameSetting.From(new[] { new KeyValuePair<string, string>("Frame Gen", "On") }),
+        };
+        var parsed = UpscalersWireCodec.DeserializeResponse(UpscalersWireCodec.SerializeResponse(
+            new UpscalersResponse { Status = UpscalersResponseStatus.Ok, Game = new UpscalerGameDetail { Recipe = recipe } }));
+
+        var game = Assert.Single(parsed.Game!.Recipe!.GameSettings!);
+        Assert.Equal(("Ray Tracing", "Off"), (game.Setting, game.Value));
+        var anr = Assert.Single(parsed.Game.Recipe.AnrSettings!);
+        Assert.Equal(("Frame Gen", "On"), (anr.Setting, anr.Value));
+    }
+
+    [Fact]
+    public void RecipesWithoutSettingsKeepThemOffTheWire()
+    {
+        Assert.Null(UpscalerGameSetting.From(Array.Empty<KeyValuePair<string, string>>()));
+        var wire = UpscalersWireCodec.SerializeResponse(new UpscalersResponse
+        {
+            Status = UpscalersResponseStatus.Ok,
+            Game = new UpscalerGameDetail { Recipe = new UpscalerRecipeStatus { Status = "verified" } },
+        });
+
+        Assert.DoesNotContain("game_settings", wire);
+        Assert.DoesNotContain("anr_settings", wire);
+    }
+
+    [Fact]
+    public void GameSettingsShowOnlyForTheOptiScalerEngine()
+    {
+        var detail = new UpscalerGameDetail
+        {
+            Recipe = new UpscalerRecipeStatus
+            {
+                Status = "verified",
+                GameSettings = new[] { new UpscalerGameSetting { Setting = "AMD FSR 2", Value = "Quality" } },
+            },
+        };
+
+        Assert.Single(UpscalerNotices.GameSettingsFor(detail, "optiscaler"));
+        Assert.Empty(UpscalerNotices.GameSettingsFor(detail, "dll"));
+        Assert.Empty(UpscalerNotices.GameSettingsFor(detail, null));
+        Assert.Empty(UpscalerNotices.GameSettingsFor(new UpscalerGameDetail(), "optiscaler"));
+    }
+
     private static UpscalerGameDetail Detail(string appId, bool recipeConfig, string? state = null) => new()
     {
         Game = new UpscalerGameSummary { AppId = appId, Name = "Game" },

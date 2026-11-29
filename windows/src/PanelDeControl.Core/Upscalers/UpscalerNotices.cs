@@ -23,6 +23,10 @@ public static class UpscalerNotices
     public static string? NoticeFor(UpscalerGameDetail detail) =>
         ConfigPending(detail) ? For(detail.Game.AppId) : null;
 
+    /// <summary>The Linux condition: the in-game settings are the OptiScaler route's.</summary>
+    public static IReadOnlyList<UpscalerGameSetting> GameSettingsFor(UpscalerGameDetail detail, string? engine) =>
+        engine == "optiscaler" ? detail.Recipe?.GameSettings ?? Array.Empty<UpscalerGameSetting>() : Array.Empty<UpscalerGameSetting>();
+
     private static IReadOnlyDictionary<string, string> Load()
     {
         using var stream = typeof(UpscalerNotices).Assembly.GetManifestResourceStream(Resource)
