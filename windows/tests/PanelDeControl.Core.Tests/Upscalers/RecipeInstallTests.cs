@@ -55,6 +55,20 @@ public sealed class RecipeInstallTests : IDisposable
     }
 
     [Fact]
+    public async Task MonsterHunterRiseLeavesNoREFrameworkRuntimeFilesBehind()
+    {
+        var before = Snapshot(_game);
+        var install = await Install(Resolve("1446780"));
+
+        Assert.Equal("reframework", File.ReadAllText(Path.Combine(Target, "ReShade64.dll")));
+        File.WriteAllText(Path.Combine(Target, "re2_framework_log.txt"), "log");
+        Write(Target, "reframework/data/x.json", "x");
+        Assert.Empty(OptiScalerInstaller.Uninstall(install));
+
+        Assert.Equal(before, Snapshot(_game));
+    }
+
+    [Fact]
     public async Task RecipeFilesGoInAndREFrameworkStartsWithItsMenuClosed()
     {
         Write(Target, ReframeworkConfig.FileName, "Graphics_Fov=90\nREFrameworkConfig_MenuOpen=true\n");
