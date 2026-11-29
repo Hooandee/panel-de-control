@@ -242,6 +242,7 @@ public static class GameFiles
                 }
             }
         }
+        RemoveStorageCopies(target, manifest);
         if (manifest.Preexisting is not null)
         {
             var reframework = manifest.Owns(ReframeworkConfig.FileName);
@@ -403,6 +404,37 @@ public static class GameFiles
             catch (Exception)
             {
             }
+        }
+    }
+
+    /// <summary>RE Engine games copy every library they load into <c>_storage_</c>, Panel's included; a copy identical to what Panel installed goes, the game's own stay.</summary>
+    private static void RemoveStorageCopies(string target, GameManifest manifest)
+    {
+        try
+        {
+            var storage = Join(target, "_storage_");
+            if (!Directory.Exists(storage) || IsLink(storage))
+            {
+                return;
+            }
+            foreach (var pair in manifest.Files.Where(pair => pair.Value is not null))
+            {
+                try
+                {
+                    var copy = Path.Combine(storage, pair.Key.Substring(pair.Key.LastIndexOf('/') + 1));
+                    if (File.Exists(copy) && !IsLink(copy) && string.Equals(Sha256(copy), pair.Value, StringComparison.Ordinal))
+                    {
+                        Writable(copy);
+                        File.Delete(copy);
+                    }
+                }
+                catch (Exception)
+                {
+                }
+            }
+        }
+        catch (Exception)
+        {
         }
     }
 

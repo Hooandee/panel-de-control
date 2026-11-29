@@ -197,6 +197,52 @@ public sealed class GameFilesSafetyTests : IDisposable
     }
 
     [Fact]
+    public void PanelsBinariesTheGameCopiedIntoStorageGoAndTheGamesOwnCopiesStay()
+    {
+        File.WriteAllText(Path.Combine(_game, "dxgi.dll"), "game dxgi");
+        GameFiles.Apply(_game, Sources(("dxgi.dll", "optiscaler"), ("dinput8.dll", "panel fw"), (ReframeworkConfig.FileName, "REFrameworkConfig_MenuOpen=false")), "[OptiScaler]");
+        var storage = Path.Combine(_game, "_storage_");
+        Directory.CreateDirectory(storage);
+        File.WriteAllText(Path.Combine(storage, "dxgi.dll"), "optiscaler");
+        File.WriteAllText(Path.Combine(storage, "dinput8.dll"), "panel fw");
+        File.WriteAllText(Path.Combine(storage, "amd_fidelityfx_dx12.dll"), "game fsr");
+        File.WriteAllText(Path.Combine(storage, "steam_api64.dll"), "game steam");
+
+        Assert.Empty(GameFiles.Remove(_game));
+
+        Assert.False(File.Exists(Path.Combine(storage, "dinput8.dll")));
+        Assert.False(File.Exists(Path.Combine(storage, "dxgi.dll")));
+        Assert.Equal("game fsr", File.ReadAllText(Path.Combine(storage, "amd_fidelityfx_dx12.dll")));
+        Assert.Equal("game steam", File.ReadAllText(Path.Combine(storage, "steam_api64.dll")));
+        Assert.Equal("game dxgi", File.ReadAllText(Path.Combine(_game, "dxgi.dll")));
+    }
+
+    [Fact]
+    public void ACopyOfTheGamesOwnDxgiInStorageStaysAndStorageGoesWhenOnlyPanelsCopiesWereInIt()
+    {
+        File.WriteAllText(Path.Combine(_game, "dxgi.dll"), "game dxgi");
+        GameFiles.Apply(_game, Sources(("dxgi.dll", "optiscaler"), ("dinput8.dll", "panel fw"), (ReframeworkConfig.FileName, "REFrameworkConfig_MenuOpen=false")), "[OptiScaler]");
+        var storage = Path.Combine(_game, "_storage_");
+        Directory.CreateDirectory(storage);
+        File.WriteAllText(Path.Combine(storage, "dxgi.dll"), "game dxgi");
+
+        Assert.Empty(GameFiles.Remove(_game));
+
+        Assert.Equal("game dxgi", File.ReadAllText(Path.Combine(storage, "dxgi.dll")));
+
+        Directory.Delete(storage, true);
+        File.Delete(Path.Combine(_game, "dxgi.dll"));
+        GameFiles.Apply(_game, Sources(("dxgi.dll", "optiscaler"), ("dinput8.dll", "panel fw"), (ReframeworkConfig.FileName, "REFrameworkConfig_MenuOpen=false")), "[OptiScaler]");
+        Directory.CreateDirectory(storage);
+        File.WriteAllText(Path.Combine(storage, "dxgi.dll"), "optiscaler");
+        File.WriteAllText(Path.Combine(storage, "dinput8.dll"), "panel fw");
+
+        Assert.Empty(GameFiles.Remove(_game));
+
+        Assert.False(Directory.Exists(storage));
+    }
+
+    [Fact]
     public void AnInstallWithoutASnapshotLeavesTheRuntimeFilesAlone()
     {
         GameFiles.Apply(_game, Sources(("dinput8.dll", "panel fw"), (ReframeworkConfig.FileName, "REFrameworkConfig_MenuOpen=false")), "[OptiScaler]");
