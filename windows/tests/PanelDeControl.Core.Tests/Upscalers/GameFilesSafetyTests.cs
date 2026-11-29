@@ -176,6 +176,26 @@ public sealed class GameFilesSafetyTests : IDisposable
         Assert.Equal(kept, File.Exists(path));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("[OptiScaler]")]
+    public void ReframeworkLoadedAsReShade64TakesItsRuntimeFilesOutWhateverTheEngine(string? ini)
+    {
+        File.WriteAllText(Path.Combine(_game, "reframework_crash.txt"), "mine");
+        GameFiles.Apply(_game, Sources(("d3d12.dll", "panel"), ("ReShade64.dll", "panel fw"), (ReframeworkConfig.FileName, "REFrameworkConfig_MenuOpen=false")), ini);
+        File.WriteAllText(Path.Combine(_game, "re2_framework_log.txt"), "log");
+        File.WriteAllText(Path.Combine(_game, "ReShade.log"), "log");
+        Directory.CreateDirectory(Path.Combine(_game, "reframework", "data"));
+        File.WriteAllText(Path.Combine(_game, "reframework", "data", "x.json"), "x");
+
+        Assert.Empty(GameFiles.Remove(_game));
+
+        Assert.False(File.Exists(Path.Combine(_game, "re2_framework_log.txt")));
+        Assert.False(File.Exists(Path.Combine(_game, "ReShade.log")));
+        Assert.False(Directory.Exists(Path.Combine(_game, "reframework")));
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(_game, "reframework_crash.txt")));
+    }
+
     [Fact]
     public void AnInstallWithoutASnapshotLeavesTheRuntimeFilesAlone()
     {

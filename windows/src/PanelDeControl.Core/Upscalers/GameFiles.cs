@@ -242,7 +242,7 @@ public static class GameFiles
                 }
             }
         }
-        if (manifest.Preexisting is not null && manifest.Engine != "dll")
+        if (manifest.Preexisting is not null)
         {
             var reframework = manifest.Owns(ReframeworkConfig.FileName);
             var reshade = manifest.Files.Any(pair => IsReshadeName(pair.Key));
