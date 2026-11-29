@@ -1026,6 +1026,9 @@ public sealed partial class UpscalersView : UserControl
         RenderNeeds();
     }
 
+    private bool AntiCheatConfirmed() =>
+        detail is { AntiCheat: true } && (antiCheatToggle.IsOn || (detail.Install is not null && (detail.Install.AntiCheatAccepted ?? true)));
+
     private async void ActionButton_Click(object sender, RoutedEventArgs args)
     {
         if (jobRunning || detail is null || selectedAppId is null)
@@ -1042,7 +1045,7 @@ public sealed partial class UpscalersView : UserControl
         ShowProgress(null);
         UpdateActionState();
         var response = installing
-            ? await client.InstallAsync(appId, selectedBuild ?? string.Empty, selectedQuality, selectedModel, Experimental, detail.AntiCheat && antiCheatToggle.IsOn)
+            ? await client.InstallAsync(appId, selectedBuild ?? string.Empty, selectedQuality, selectedModel, Experimental, AntiCheatConfirmed())
             : await client.UninstallAsync(appId, Experimental);
         if (response.Status == UpscalersResponseStatus.Ok && response.Job is { } job)
         {
