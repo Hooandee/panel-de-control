@@ -55,6 +55,20 @@ public sealed class RecipeInstallTests : IDisposable
     }
 
     [Fact]
+    public async Task MonsterHunterRiseLeavesNoREFrameworkRuntimeFilesBehind()
+    {
+        var before = Snapshot(_game);
+        var install = await Install(Resolve("1446780"));
+
+        Assert.Equal("reframework", File.ReadAllText(Path.Combine(Target, "ReShade64.dll")));
+        File.WriteAllText(Path.Combine(Target, "re2_framework_log.txt"), "log");
+        Write(Target, "reframework/data/x.json", "x");
+        Assert.Empty(OptiScalerInstaller.Uninstall(install));
+
+        Assert.Equal(before, Snapshot(_game));
+    }
+
+    [Fact]
     public async Task RecipeFilesGoInAndREFrameworkStartsWithItsMenuClosed()
     {
         Write(Target, ReframeworkConfig.FileName, "Graphics_Fov=90\nREFrameworkConfig_MenuOpen=true\n");
@@ -114,6 +128,41 @@ public sealed class RecipeInstallTests : IDisposable
 
         Assert.Equal("[Luma]\nSRUserType=0\n[GENERAL]\nValue=mine\n[OVERLAY]\n[APP]\nPresets=1\n", File.ReadAllText(Path.Combine(Target, "ReShade.ini")));
         Assert.False(File.Exists(Path.Combine(Target, "ReShade64.dll")));
+    }
+
+    [Fact]
+    public async Task WhatReShadeAndLumaWroteWhileRunningLeavesWithTheInstallWhenTheGameHadNoneOfIt()
+    {
+        Unpack("luma-ff7");
+        var before = Snapshot(_game);
+        var install = await Install(Resolve("1462040"), Automatic("1462040"));
+
+        File.AppendAllText(Path.Combine(Target, "ReShade.ini"), "[Luma]\nEnableHDR=1\nFirstBoot=0\n[OVERLAY]\nVisible=1\n");
+        Write(Target, "ReShade.log", "log");
+        Write(Target, "Luma/Global/a.cso", "cache");
+        Write(Target, "Luma/Final Fantasy VII Remake/b.cso", "cache");
+        Assert.Empty(OptiScalerInstaller.Uninstall(install));
+
+        Assert.Equal(before, Snapshot(_game));
+    }
+
+    [Fact]
+    public async Task ReShadeFilesTheGameHadBeforeStayWhenTheInstallLeaves()
+    {
+        Unpack("luma-ff7");
+        Write(Target, "ReShade.ini", "[GENERAL]\nValue=mine\n");
+        Write(Target, "ReShade.log", "mine");
+        Write(Target, "Luma/Global/mine.cso", "mine");
+        var install = await Install(Resolve("1462040"), Automatic("1462040"));
+
+        File.AppendAllText(Path.Combine(Target, "ReShade.log"), " more");
+        Write(Target, "Luma/Global/new.cso", "new");
+        Assert.Empty(OptiScalerInstaller.Uninstall(install));
+
+        Assert.Equal("[GENERAL]\nValue=mine\n", File.ReadAllText(Path.Combine(Target, "ReShade.ini")));
+        Assert.Equal("mine more", File.ReadAllText(Path.Combine(Target, "ReShade.log")));
+        Assert.Equal("mine", File.ReadAllText(Path.Combine(Target, "Luma", "Global", "mine.cso")));
+        Assert.Equal("new", File.ReadAllText(Path.Combine(Target, "Luma", "Global", "new.cso")));
     }
 
     [Fact]

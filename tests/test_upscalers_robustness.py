@@ -183,7 +183,7 @@ def test_a_file_that_fails_to_come_out_for_an_io_reason_is_kept(tmp_path):
     (tmp_path / "bad.ini").write_text("changed")
     meta = tmp_path / ".pdc-upscaler"
     meta.mkdir()
-    (meta / "manifest.json").write_text(json.dumps({"files": {"bad.ini": "0" * 64}, "backups": [], "dirs": [],
+    (meta / "manifest.json").write_text(json.dumps({"files": {"bad.ini": "0" * 64}, "backups": ["bad.ini"], "dirs": [],
                                                     "configuration": {"bad.ini": {}}}))
     with mock.patch.object(auto_recipes, "restore_configuration", side_effect=PermissionError("denied")):
         assert UpscalerService._remove_files(tmp_path) == ["bad.ini"]
