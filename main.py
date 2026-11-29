@@ -4533,9 +4533,9 @@ class Plugin(AmbientRpc):
 
     def _capped_tdp_owner_clear(self) -> bool:
         self._capped_tdp_owner_confirmed = (
-            self._powerstation_detector.tdp_active_uncached() is False
-            and (self._controller_backend.manager != controller_detect.HHD
-                 or self._hhd_tdp_client.current_tdp_enable() is False)
+            self._powerstation_detector.capped_managers_clear(
+                lambda: controller_hhd.read_state(timeout=0.5)
+            )
         )
         return self._capped_tdp_owner_confirmed
 
@@ -12192,7 +12192,8 @@ class Plugin(AmbientRpc):
             self._cpu_recovery_reapply_pending = False
             self._apply_cpu()
         info = self._cpu_info
-        if self._monitor_only_power_fans():
+        monitor_only = self._monitor_only_power_fans()
+        if monitor_only:
             topology = self._cores.topology()
         else:
             topology = {
@@ -12233,9 +12234,9 @@ class Plugin(AmbientRpc):
             "threads": info["threads"],
             "base_khz": info["base_khz"],
             "max_khz": info["max_khz"],
-            "smt": {"supported": not self._monitor_only_power_fans() and self._smt.supported,
+            "smt": {"supported": not monitor_only and self._smt.supported,
                     "enabled": self._smt.enabled()},
-            "boost": {"supported": not self._monitor_only_power_fans() and self._boost.supported,
+            "boost": {"supported": not monitor_only and self._boost.supported,
                       "enabled": self._boost.enabled()},
             # Active physical cores (None max = feature unavailable on this device).
             "cores_supported": self._cores.supported,

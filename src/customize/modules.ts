@@ -9,6 +9,7 @@ import { getUiModules, setUiModule, resetUiModules } from "../api";
 const KEY = "pdc:modules";
 const listeners = new Set<() => void>();
 let cache: string[] | null = null;
+let pendingPower: { disabled: boolean; result: Promise<boolean> } | undefined;
 
 function read(): string[] {
   const raw = readString(KEY);
@@ -38,25 +39,36 @@ function commit(next: string[]): void {
   emit(sorted);
 }
 
-/** The TDP master switch waits for backend confirmation before changing.
- *  Returns the RPC promise so callers can sequence follow-up reads (e.g. a TDP refresh
- *  after re-enabling the power module) on the confirmed result. */
-export function setModuleDisabled(id: string, disabled: boolean): Promise<boolean> {
-  if (id !== "power") {
-    const cur = new Set(getDisabled());
-    if (disabled) cur.add(id);
-    else cur.delete(id);
-    commit([...cur]);
+async function requestModuleChange(id: string, disabled: boolean): Promise<boolean> {
+  try {
+    const { disabled: confirmed } = await setUiModule(id, disabled);
+    commit(confirmed);
+    return confirmed.includes(id) === disabled;
+  } catch {
+    hydrateModules();
+    return false;
   }
-  return setUiModule(id, disabled)
-    .then((r) => {
-      commit(r.disabled);
-      return r.disabled.includes(id) === disabled;
-    })
-    .catch(() => {
-      hydrateModules();
-      return false;
+}
+
+/** The TDP master switch waits for backend confirmation before changing. */
+export function setModuleDisabled(id: string, disabled: boolean): Promise<boolean> {
+  if (id === "power") {
+    if (pendingPower?.disabled === disabled) return pendingPower.result;
+    // Release and reacquire can both touch the hardware. Wait for one to settle
+    // before starting the other, and share identical requests from Decky events.
+    const request = () => requestModuleChange(id, disabled);
+    const result = (pendingPower ? pendingPower.result.then(request) : request()).finally(() => {
+      if (pendingPower?.result === result) pendingPower = undefined;
     });
+    pendingPower = { disabled, result };
+    return result;
+  }
+
+  const cur = new Set(getDisabled());
+  if (disabled) cur.add(id);
+  else cur.delete(id);
+  commit([...cur]);
+  return requestModuleChange(id, disabled);
 }
 
 /** Reset the customization layout (used by the editor reset). One authoritative RPC.

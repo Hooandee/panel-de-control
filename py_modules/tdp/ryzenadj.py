@@ -417,19 +417,28 @@ class RyzenadjBackend(TDPBackend):
             )
         if self._require_readback:
             self._runtime_lock_payload = lock_payload
-        # amd_pmf (and the firmware on some Z2 handhelds) can silently clobber a single
-        # write, so the limit "doesn't always apply". Write, read back, and re-assert
-        # once. Then classify honestly:
-        #   - reads back the target (±slack) -> applied, confirmed.
-        #   - reads back a different real value -> the write was rejected/clamped -> fail
-        #     and report the value it actually holds (never fake success).
-        #   - can't read the limit at all (STAPM line absent or 0 -- a known quirk on
-        #     some APUs where the write still applies) -> assume applied, unconfirmed;
-        #     the re-assert is our best effort. Don't cry failure on a working device.
+        if ceiling is not None:
+            if not self._power_source_matches(ac):
+                return TdpResult(watts, None, False, "ryzenadj power source changed before apply")
+            self._has_written = True
+            try:
+                rc = self._apply(target, include_temp=False)
+            except (OSError, subprocess.SubprocessError):
+                rc = -1
+            live = self._read_snapshot(require_zero_exit=True, milliwatts=True)
+            if rc == 0 and live and all(value == target * 1000 for value in live.values()):
+                active = {**lock_payload, "state": "capped_active"}
+                if self._safety_lock.persist_payload(active):
+                    self._runtime_lock_payload = active
+                    return TdpResult(watts, target, True, "")
+            return self._handle_strict_failure(
+                watts, baseline, "ryzenadj capped write could not be confirmed or recorded",
+                open_circuit=True, live=live,
+            )
+
+        # Some AMD firmware needs a second write before the requested limits hold.
         applied = None
         for _ in range(2):
-            if ceiling is not None and not self._power_source_matches(ac):
-                return TdpResult(watts, None, False, "ryzenadj power source changed or unavailable; no further writes performed")
             self._has_written = True
             try:
                 primary_exit = self._apply(
@@ -452,23 +461,6 @@ class RyzenadjBackend(TDPBackend):
                         f"ryzenadj primary failed ({type(e).__name__})",
                     )
                 return TdpResult(watts, None, False, f"ryzenadj failed: {e}")
-            if ceiling is not None:
-                verified = self._read_snapshot(require_zero_exit=True, milliwatts=True)
-                if primary_exit or verified is None or max(verified.values()) > ceiling:
-                    return self._handle_strict_failure(
-                        watts, baseline, "ryzenadj capped write could not be verified",
-                        open_circuit=True,
-                    )
-                if all(value == target * 1000 for value in verified.values()):
-                    active = {**lock_payload, "state": "capped_active"}
-                    if not self._safety_lock.persist_payload(active):
-                        return self._handle_strict_failure(
-                            watts, baseline, "ryzenadj could not record active capped control",
-                            open_circuit=True,
-                        )
-                    self._runtime_lock_payload = active
-                    return TdpResult(watts, target, True, "")
-                continue
             if self._power_only_retry and primary_exit:
                 return self._recover_gpd(watts, target, primary_exit, baseline)
             strict_snapshot = (
@@ -494,11 +486,6 @@ class RyzenadjBackend(TDPBackend):
                 continue  # re-assert once, then treat as unconfirmed
             if strict_snapshot is None and _matches(applied, target):
                 return self._confirmed_result(watts, applied, target, "")
-        if ceiling is not None:
-            return self._handle_strict_failure(
-                watts, baseline, "ryzenadj capped limits did not match the request",
-                open_circuit=True,
-            )
         if _unreadable(applied):
             if self._require_readback:
                 return TdpResult(
@@ -811,9 +798,15 @@ class RyzenadjBackend(TDPBackend):
         detail: str,
         *,
         open_circuit: bool,
+        live: dict[str, int] | None = None,
     ) -> TdpResult:
         open_circuit = open_circuit or self._readback_state == "recovery_pending"
-        restore = self._restore_snapshot(baseline)
+        if self._hard_write_max_mw is not None and live == baseline:
+            restore = "confirmed"
+        elif self._hard_write_max_mw is not None and not self._capped_limits_owned(live):
+            restore = "deferred (active limits unconfirmed)"
+        else:
+            restore = self._restore_snapshot(baseline)
         if open_circuit or restore != "confirmed":
             self._readback_state = (
                 "circuit_open_restored"
@@ -842,6 +835,25 @@ class RyzenadjBackend(TDPBackend):
                 suffix = "; circuit open; runtime lock clear failed"
         self._last_readback_failure = f"{detail}; baseline restore {restore}{suffix}"
         return TdpResult(watts, None, False, self._last_readback_failure)
+
+    def _capped_limits_owned(self, live: dict[str, int] | None) -> bool:
+        payload = self._runtime_lock_payload
+        if not live or not payload or payload.get("state") == "circuit_open_restored":
+            return False
+        target = payload.get("target")
+        if type(target) is not int or not 0 < target * 1000 <= self._hard_write_max_mw:
+            return False
+        if payload["state"] == "capped_active":
+            return all(value == target * 1000 for value in live.values())
+        # An interrupted write can leave a mix of the old and requested limits.
+        prior = payload.get("previous_target")
+        if prior is not None and (type(prior) is not int or not 0 < prior * 1000 <= self._hard_write_max_mw):
+            return False
+        before = payload.get("baseline_mw")
+        if not _valid_restore_snapshot(before):
+            return False
+        return all(value in (target * 1000, before[rail] if prior is None else prior * 1000)
+                   for rail, value in live.items())
 
     def _restore_snapshot(self, baseline) -> str:
         if not _valid_restore_snapshot(baseline):
@@ -1078,12 +1090,8 @@ class RyzenadjBackend(TDPBackend):
             return {"ok": False, "detail": "ryzenadj recovery snapshot invalid"}
         already_restored = False
         if self._hard_write_max_mw is not None:
-            ceiling = self._hard_write_max_mw
             if not _valid_restore_snapshot(baseline):
                 return {"ok": False, "detail": "ryzenadj recovery snapshot invalid"}
-            targets = [payload.get("target")]
-            if payload.get("state") != "capped_active":
-                targets.append(payload.get("previous_target"))
             out = self._read_info(require_zero_exit=True)
             live = _parse_snapshot(out, milliwatts=True) if out is not None else None
             already_restored = live == baseline
@@ -1094,13 +1102,7 @@ class RyzenadjBackend(TDPBackend):
                     "ok": False,
                     "detail": "ryzenadj baseline power source changed or unavailable; no restore performed",
                 }
-            if not already_restored and (
-                live is None or not any(
-                    type(target) is int and 0 < target * 1000 <= ceiling
-                    and all(value == target * 1000 for value in live.values())
-                    for target in targets
-                )
-            ):
+            if not already_restored and not self._capped_limits_owned(live):
                 return {
                     "ok": False,
                     "detail": "ryzenadj active limits cannot be confirmed; no restore performed",

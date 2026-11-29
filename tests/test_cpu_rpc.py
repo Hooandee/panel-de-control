@@ -262,7 +262,7 @@ def test_flip_ds_lifecycle_preserves_system_controls_and_tdp_preferences(
                 "select_cpu_frequency")),
         (main.device_registry, ("detect",)),
         (main.fan_control, ("select_fan_backend", "select_firmware_curve_reader")),
-        (main.tdp_factory, ("select_backend", "select_low_battery_hold_backend")),
+        (main.tdp_factory, ("select_low_battery_hold_backend",)),
         (main.osinfo, ("read_os_id", "read_os_name")),
     ):
         for name in names:
@@ -315,10 +315,9 @@ def test_flip_ds_lifecycle_preserves_system_controls_and_tdp_preferences(
         partial(main.tdp_factory.select_backend, root=root, ryzenadj_resolve=lambda: "ryzenadj"),
     )
     conflict = saved_tdp is not None and not unsafe_profile
-    for method in ("tdp_active", "tdp_active_uncached"):
-        monkeypatch.setattr(
-            main.powerstation_conflict.Detector, method, lambda self: conflict, raising=False,
-        )
+    monkeypatch.setattr(main.powerstation_conflict.Detector, "tdp_active", lambda self: conflict)
+    monkeypatch.setattr(main.powerstation_conflict.Detector, "capped_managers_clear",
+                        lambda self, read_hhd: not conflict)
     monkeypatch.setattr(main.Plugin, "_start_steam_inventory_compat", lambda self: None)
 
     writes = []

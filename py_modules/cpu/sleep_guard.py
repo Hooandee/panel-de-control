@@ -101,8 +101,8 @@ class SleepCoreGuard:
         return True
 
     def remove(self, reload: bool = True, *, force_reload: bool = False) -> bool:
-        """reload=False (unload) skips daemon-reload to keep the stop fast; until the
-        next reload systemd may still run the unit, which then finds nothing to do."""
+        """Remove the runtime unit. Force a reload to clear a cached unit whose files
+        were already removed during unload."""
         present = False
         self._loaded = False
         for path in (self._link, self._unit):
@@ -117,6 +117,7 @@ class SleepCoreGuard:
         if reload and (present or force_reload) and not self._systemctl("daemon-reload"):
             self.last_error = "daemon_reload_failed"
             return False
+        self.last_error = None
         return True
 
     def diagnostics(self) -> dict:

@@ -1,9 +1,11 @@
 """Read-only detection of PowerStation's TDP manager."""
 
 import re
+import subprocess
 import time
 
 from controllers.detect import _run
+from pdc_platform.host_env import clean_env, resolve_bin
 
 _UNIT = "powerstation.service"
 _SERVICE = "org.shadowblip.PowerStation"
@@ -41,13 +43,40 @@ class Detector:
         self._checked_at = None
         self._active = False
 
-    def tdp_active_uncached(self) -> bool | None:
-        """Check ownership before a hardware write; an unavailable bus cannot grant it."""
-        state = self._run(["systemctl", "is-active", _UNIT])
-        if state in {"inactive", "failed"}:
+    def capped_managers_clear(self, read_hhd_state) -> bool:
+        """Query both managers together, including HHD instances started after Panel."""
+        try:
+            result = subprocess.run(
+                [resolve_bin("systemctl"), "list-units", "--all", "--plain", "--no-pager",
+                 "--no-legend", "--full", _UNIT, "hhd.service", "hhd@*.service", "hhd_local@*.service"],
+                capture_output=True, text=True, check=True, timeout=1, env=clean_env(),
+            )
+        except (OSError, subprocess.SubprocessError):
             return False
-        if state != "active":
-            return None
+        hhd_active = powerstation_active = False
+        for line in result.stdout.splitlines():
+            fields = line.split()
+            if len(fields) < 4:
+                return False
+            unit, _, state = fields[:3]
+            if state in {"inactive", "failed"}:
+                continue
+            if state != "active":
+                return False
+            if unit == _UNIT:
+                powerstation_active = True
+            else:
+                hhd_active = True
+        if hhd_active:
+            try:
+                enabled = read_hhd_state()["hhd"]["settings"]["tdp_enable"]
+            except (KeyError, TypeError):
+                return False
+            if enabled is not False:
+                return False
+        return not powerstation_active or self._active_tdp_interface() is False
+
+    def _active_tdp_interface(self) -> bool | None:
         paths = _card_paths(self._run(["busctl", "--system", "tree", _SERVICE]))
         if not paths:
             return None

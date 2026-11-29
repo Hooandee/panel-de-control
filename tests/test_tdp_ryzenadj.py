@@ -3,6 +3,8 @@ import os
 import subprocess
 from types import SimpleNamespace
 
+import pytest
+
 from tdp import ryzenadj
 from tdp.ryzenadj import RyzenadjBackend
 from tdp.types import TdpLimits
@@ -906,13 +908,23 @@ def test_capped_observation_does_not_confirm_rounded_rail_values(tmp_path):
     assert [rails[rail].applied_w for rail in ("pl1", "pl2", "pl3")] == [25, None, None]
 
 
-def test_capped_ryzenadj_rolls_back_readback_above_ceiling(tmp_path):
+@pytest.mark.parametrize("unexpected", [_snapshot_info(18), _snapshot_info(25).replace(
+    "25.000 | fast-limit", "25.001 | fast-limit",
+), ""])
+def test_capped_write_yields_when_live_limits_are_unreadable_or_unrecognized(tmp_path, unexpected):
     baseline = _snapshot_info(28, fast=55, slow=45)
-    overshoot = _snapshot_info(25).replace("25.000 | fast-limit", "25.001 | fast-limit")
-    runner = ScriptedRun(write_rcs=[0, 0], infos=[baseline, overshoot, baseline])
-
+    runner = ScriptedRun(write_rcs=[0], infos=[baseline, unexpected])
     result = _capped_backend(tmp_path, runner).set_tdp(25, ac=True)
+    assert not result.ok
+    assert len(runner.writes) == 1
+    assert (tmp_path / "ryzenadj.lock").exists()
 
+
+def test_capped_ryzenadj_restores_a_partial_write_and_rearms_on_verified_release(tmp_path):
+    baseline = _snapshot_info(28, fast=55, slow=45)
+    partial = _snapshot_info(25, fast=55, slow=25)
+    runner = ScriptedRun(write_rcs=[0, 0], infos=[baseline, partial, baseline])
+    result = _capped_backend(tmp_path, runner).set_tdp(25, ac=True)
     assert not result.ok
     assert "baseline restore confirmed" in result.detail
     assert [argv[2::2] for argv in runner.writes] == [

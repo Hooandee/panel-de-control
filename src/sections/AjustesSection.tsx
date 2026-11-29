@@ -9,7 +9,8 @@ import { openGameProfilesModal } from "../components/GameProfilesModal";
 import { openGlossaryModal } from "../components/GlossaryModal";
 import { openReportModal } from "../components/ReportModal";
 import { getDeveloperOptions, setDeveloperOptions, getUnlockBatteryMax, setUnlockBatteryMax, getCoolerBoost, setCoolerBoost, getExperimentalTdpUnlock, setExperimentalTdpUnlock, resetTelemetry, getVersion, getDevice, getLearningStatus, DeviceInfo, isUnvalidated } from "../api";
-import { useModules, setModuleDisabled } from "../customize/modules";
+import { useModules } from "../customize/modules";
+import { setTdpControlFromSettings } from "../tdp/setTdpControlFromSettings";
 import { effectiveEnabled } from "../customize/moduleLogic";
 import { isValueToastEnabled, setValueToastEnabled } from "../system/valueToast";
 import { UpdatePanel } from "../updater/UpdatePanel";
@@ -175,13 +176,7 @@ export const AjustesSection: FC = () => {
             label={t("settings.tdpcontrol")}
             description={t("settings.tdpcontrol.desc")}
             checked={tdpControlOn}
-            onChange={(next) => {
-              void setModuleDisabled("power", !next).then((ok) => {
-                if (next && !ok) {
-                  toaster.toast({ title: t("settings.tdpcontrol"), body: t("tdp.monitor.reactivateFailed") });
-                }
-              });
-            }}
+            onChange={(next) => void setTdpControlFromSettings(next, t)}
             bottomSeparator="none"
           />
         )}

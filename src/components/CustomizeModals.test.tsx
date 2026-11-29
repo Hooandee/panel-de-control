@@ -6,6 +6,7 @@ import { createDefaultLayout } from "../customize/layout";
 import type { QamViewDescriptor } from "../qam/viewCatalog";
 
 const state = vi.hoisted(() => ({ presentVersion: 0, emptyFans: false, monitorOnly: false, cappedTdp: false, notify: () => {} }));
+vi.mock("@decky/api", () => ({ toaster: { toast: vi.fn() } }));
 vi.mock("@decky/ui", () => ({
   showModal: (element: ReactElement) => render(element),
   ModalRoot: ({ children }: { children: ReactNode }) => <div role="dialog">{children}</div>,
@@ -45,7 +46,7 @@ vi.mock("./IconPickerGrid", () => ({ IconPickerGrid: () => null }));
 vi.mock("./DisableModuleModal", () => ({ openDisableModuleModal: vi.fn() }));
 vi.mock("./IconAction", () => ({
   iconBtn: {},
-  IconAction: ({ label }: { label: string }) => <button aria-label={label} />,
+  IconAction: ({ label, onTap }: { label: string; onTap: () => void }) => <button aria-label={label} onClick={onTap} />,
 }));
 vi.mock("./QamLayoutEditor", () => ({
   QamLayoutEditor: ({ catalog }: { catalog: QamViewDescriptor[] }) => (
@@ -58,6 +59,8 @@ const disabled = new Set<string>();
 const device = { key: "steam_deck_lcd" };
 const views = [{ id: "test", name: "Test view", icon: "gauge", blocks: [] }];
 
+import { toaster } from "@decky/api";
+import { setModuleDisabled } from "../customize/modules";
 import { openCustomizeModal } from "./CustomizeModal";
 import { openQamCustomizeModal } from "./QamCustomizeModal";
 import { openViewEditorModal } from "./ViewEditor";
@@ -149,6 +152,24 @@ describe("customization destinations", () => {
       fireEvent.click(power);
       expect(screen.getByText("tdp.auto.title")).toBeTruthy();
     }
+  });
+
+  it("reports when the backend refuses to re-enable capped TDP in Customize", async () => {
+    state.monitorOnly = true;
+    state.cappedTdp = true;
+    disabled.add("power");
+    vi.mocked(setModuleDisabled).mockResolvedValueOnce(false);
+    openCustomizeModal();
+
+    const power = screen.getByText("nav.power").closest("button")!;
+    const enable = within(power.parentElement!).getByRole("button", { name: "customize.enable" });
+    await act(async () => { fireEvent.click(enable); });
+
+    expect(setModuleDisabled).toHaveBeenCalledWith("power", false);
+    expect(toaster.toast).toHaveBeenCalledWith({
+      title: "settings.tdpcontrol",
+      body: "tdp.monitor.reactivateFailed",
+    });
   });
 
   it("offers capped TDP controls while keeping unsupported controls out of custom views", () => {

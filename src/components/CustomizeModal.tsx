@@ -11,6 +11,7 @@ import { orderIds, move, toggle, ensure, Layout } from "../customize/layout";
 import { useLayout, saveLayout, resetLayout } from "../customize/store";
 import { resetHomeMode, updateShowHome } from "../customize/homePreference";
 import { useModules, setModuleDisabled, resetModules } from "../customize/modules";
+import { setTdpControlFromSettings } from "../tdp/setTdpControlFromSettings";
 import { moduleState, isDisableableSection, sectionModuleDisabled } from "../customize/moduleLogic";
 import { FocusRoot } from "./FocusRoot";
 import { ACCENTS, DEFAULT_ACCENT, THEME_ACCENT_ID, themeAccentHex } from "../system/accentColor";
@@ -180,7 +181,11 @@ const CustomizeBody: FC = () => {
 
   // Enabling is immediate; disabling is global → confirm first.
   const toggleModule = (id: string, name: string, off: boolean, onHideInstead?: () => void) => {
-    if (off) { setModuleDisabled(id, false); return; }
+    if (off) {
+      if (id === "power") void setTdpControlFromSettings(true, t);
+      else void setModuleDisabled(id, false);
+      return;
+    }
     openDisableModuleModal({
       moduleName: name,
       body: id === "chargeLimit" ? t("customize.disable.chargeLimit.body") : undefined,

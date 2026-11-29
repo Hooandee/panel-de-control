@@ -106,13 +106,13 @@ class CoreControl:
 
     def __init__(self, root="/", *, read_only=False):
         self._base = os.path.join(root, _CPU)
-        self._arm = device_tree.is_arm(root)
         self._known_core_ids = {}
         if read_only:
             self._cores = {}
             self.max_cores = None
             self.supported = False
             return
+        self._arm = device_tree.is_arm(root)
         # Bring every offlined CPU back first: the kernel drops the topology of an offline
         # CPU, so a prior core-limit would make the map (and max_cores) reflect only the
         # online subset. Online all → read the true hardware topology → _apply_cpu
@@ -156,7 +156,7 @@ class CoreControl:
             for group in sorted(groups.values(), key=min)
         ]
         active_known = online <= known.keys()
-        all_present_known = present is not None and online <= present and present == known.keys()
+        all_present_known = active_known and present == known.keys()
         return {
             "cores": len(rows) if all_present_known else None,
             "active_cores": sum(row["online"] > 0 for row in rows) if active_known else None,
@@ -214,7 +214,7 @@ class CoreControl:
                    if any(self._is_online(i) for i in idxs))
 
     def set(self, n):
-        if not self.supported or self.max_cores is None:
+        if not self.supported:
             return False
         n = max(1, min(self.max_cores, int(n)))  # always keep cpu0's core
         for pos, idxs in enumerate(self._cores.values()):
