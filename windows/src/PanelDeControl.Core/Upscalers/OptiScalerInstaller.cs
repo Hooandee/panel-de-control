@@ -45,6 +45,9 @@ public sealed class InstalledUpscaler
     /// <summary>Whether the Apex Neural Rendering FG add-on went in beside OptiScaler.</summary>
     public bool Anr { get; set; }
 
+    /// <summary>The user confirmed installing on a game with anti-cheat.</summary>
+    public bool AntiCheatAccepted { get; set; }
+
     /// <summary>Launch arguments the game's recipe asks for on Windows.</summary>
     public IReadOnlyList<string> Args { get; set; } = Array.Empty<string>();
 
@@ -414,6 +417,7 @@ public sealed class OptiScalerInstaller
             Options = Clean(request.Choice),
             FrameGenRoute = frameGen?.Route,
             Anr = wantsAnr,
+            AntiCheatAccepted = analysis.AntiCheat && request.ConfirmAntiCheat,
             Args = recipe?.Args ?? Array.Empty<string>(),
             Managed = panel.Select(pair => pair.Key).OrderBy(key => key, StringComparer.Ordinal).ToList(),
             Components = assets.Select(asset => new KeyValuePair<string, string>(asset.Id, chosen.TryGetValue(asset.Id, out var picked) ? picked.Sha256 : asset.Sha256)).ToList(),

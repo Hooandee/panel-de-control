@@ -57,6 +57,8 @@ public sealed partial class UpscalersView : UserControl
     private readonly Grid qualityRow = new() { ColumnSpacing = 4 };
     private readonly Border qualityHost;
     private readonly TextBlock hintText = new();
+    private readonly StackPanel antiCheatPanel = new() { Spacing = 8, Visibility = Visibility.Collapsed };
+    private readonly ToggleSwitch antiCheatToggle = new();
     private readonly Button actionButton = new();
     private readonly StackPanel progressPanel = new() { Spacing = 6, Visibility = Visibility.Collapsed };
     private readonly ProgressBar progressBar = new() { Minimum = 0, Maximum = 1 };
@@ -179,6 +181,35 @@ public sealed partial class UpscalersView : UserControl
         hintText.Style = Resource<Style>("PdcCaptionStyle");
         hintText.TextWrapping = TextWrapping.WrapWholeWords;
         hintText.Foreground = Resource<Brush>("PdcWarnBrush");
+        var antiCheatNotice = new TextBlock
+        {
+            Style = Resource<Style>("PdcCaptionStyle"),
+            TextWrapping = TextWrapping.WrapWholeWords,
+            Foreground = Resource<Brush>("PdcDangerBrush"),
+            Text = Localized("UpscalersErrAntiCheat"),
+        };
+        var antiCheatLabel = new TextBlock
+        {
+            Style = Resource<Style>("PdcBodyStyle"),
+            TextWrapping = TextWrapping.WrapWholeWords,
+            VerticalAlignment = VerticalAlignment.Center,
+            Text = Localized("UpscalersAntiCheatConfirm"),
+        };
+        antiCheatToggle.OnContent = string.Empty;
+        antiCheatToggle.OffContent = string.Empty;
+        antiCheatToggle.MinWidth = 0;
+        antiCheatToggle.Width = 44;
+        antiCheatToggle.HorizontalAlignment = HorizontalAlignment.Right;
+        AutomationProperties.SetName(antiCheatToggle, Localized("UpscalersAntiCheatConfirm"));
+        antiCheatToggle.Toggled += (_, _) => UpdateActionState();
+        var antiCheatRow = new Grid { ColumnSpacing = 12 };
+        antiCheatRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        antiCheatRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        antiCheatRow.Children.Add(antiCheatLabel);
+        Grid.SetColumn(antiCheatToggle, 1);
+        antiCheatRow.Children.Add(antiCheatToggle);
+        antiCheatPanel.Children.Add(antiCheatNotice);
+        antiCheatPanel.Children.Add(antiCheatRow);
         actionButton.Style = Resource<Style>("PdcChipButtonStyle");
         actionButton.Padding = new Thickness(14, 10, 14, 10);
         actionButton.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -222,6 +253,7 @@ public sealed partial class UpscalersView : UserControl
         gamePanel.Children.Add(pickerPanel);
         gamePanel.Children.Add(qualityPanel);
         gamePanel.Children.Add(BuildNeedsPanel());
+        gamePanel.Children.Add(antiCheatPanel);
         gamePanel.Children.Add(hintText);
         gamePanel.Children.Add(actionButton);
         gamePanel.Children.Add(progressPanel);
@@ -515,6 +547,7 @@ public sealed partial class UpscalersView : UserControl
         selectedAppId = appId;
         selectionGeneration++;
         detail = null;
+        antiCheatToggle.IsOn = false;
         ShowResult(string.Empty, true);
         RenderView();
         backButton.Focus(FocusState.Programmatic);
@@ -968,9 +1001,9 @@ public sealed partial class UpscalersView : UserControl
                 {
                     reason = "foreign";
                 }
-                else if (detail.AntiCheat)
+                else if (detail.AntiCheat && !antiCheatToggle.IsOn)
                 {
-                    reason = "anti_cheat";
+                    reason = "anti_cheat_unconfirmed";
                 }
                 else if (detail.Recipe is { Installable: false })
                 {
@@ -983,8 +1016,9 @@ public sealed partial class UpscalersView : UserControl
             }
         }
 
+        antiCheatPanel.Visibility = detail is { AntiCheat: true, Install: null } ? Visibility.Visible : Visibility.Collapsed;
         actionButton.Visibility = detail is not null ? Visibility.Visible : Visibility.Collapsed;
-        hintText.Text = !jobRunning && reason is not null ? ErrorMessage(reason) : string.Empty;
+        hintText.Text = !jobRunning && reason is not null and not "anti_cheat_unconfirmed" ? ErrorMessage(reason) : string.Empty;
         actionButton.IsEnabled = detail is not null && !jobRunning && !loadingGame && !settingsBusy && reason is null;
         RenderSettings();
         RenderGameExtras();
@@ -1008,7 +1042,7 @@ public sealed partial class UpscalersView : UserControl
         ShowProgress(null);
         UpdateActionState();
         var response = installing
-            ? await client.InstallAsync(appId, selectedBuild ?? string.Empty, selectedQuality, selectedModel, Experimental)
+            ? await client.InstallAsync(appId, selectedBuild ?? string.Empty, selectedQuality, selectedModel, Experimental, detail.AntiCheat && antiCheatToggle.IsOn)
             : await client.UninstallAsync(appId, Experimental);
         if (response.Status == UpscalersResponseStatus.Ok && response.Job is { } job)
         {

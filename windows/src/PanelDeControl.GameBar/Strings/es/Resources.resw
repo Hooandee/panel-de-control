@@ -546,7 +546,8 @@
   <data name="UpscalersErrUpdating" xml:space="preserve"><value>Steam está actualizando el juego. Espera a que termine.</value></data>
   <data name="UpscalersErrUpdatePending" xml:space="preserve"><value>El juego tiene una actualización pendiente en Steam. Termínala primero.</value></data>
   <data name="UpscalersErrBusy" xml:space="preserve"><value>Ya hay otra operación en curso.</value></data>
-  <data name="UpscalersErrAntiCheat" xml:space="preserve"><value>Este juego usa anticheat: no se puede modificar.</value></data>
+  <data name="UpscalersErrAntiCheat" xml:space="preserve"><value>Este juego tiene antitrampas: usarlo en línea puede costar un baneo</value></data>
+  <data name="UpscalersAntiCheatConfirm" xml:space="preserve"><value>Entiendo el riesgo</value></data>
   <data name="UpscalersErrProtectedFolder" xml:space="preserve"><value>La carpeta del juego está protegida. No se puede modificar.</value></data>
   <data name="UpscalersErrForeign" xml:space="preserve"><value>El juego ya tiene un escalador de otra herramienta. No lo toco.</value></data>
   <data name="UpscalersErrRecipeUnsupported" xml:space="preserve"><value>Este juego necesita ajustes que Windows aún no aplica.</value></data>

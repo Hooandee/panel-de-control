@@ -211,6 +211,12 @@ public sealed class UpscalersRequest
     [DataMember(Name = "appids", Order = 20, EmitDefaultValue = false)]
     public string[]? Appids { get; private set; }
 
+    /// <summary>The user accepted installing on a game with anti-cheat; only <see cref="UpscalersOperation.Install"/> carries it.</summary>
+    [DataMember(Name = "confirm_anti_cheat", Order = 21, EmitDefaultValue = false)]
+    public bool? ConfirmAntiCheat { get; private set; }
+
+    public bool AntiCheatConfirmed => ConfirmAntiCheat == true;
+
     public const int MaximumCompatAppids = 100;
     public const int MaximumCompatAppIdLength = 10;
     public const int MaximumIniKeyLength = 128;
@@ -227,12 +233,13 @@ public sealed class UpscalersRequest
     public static UpscalersRequest Cover(string appId) => new(UpscalersOperation.Cover, appId: appId);
 
     public static UpscalersRequest Install(string appId, string build, string? quality, string? model, bool experimental,
-        string? sharpness = null, bool frameGen = false, string? frameGenRoute = null) =>
+        string? sharpness = null, bool frameGen = false, string? frameGenRoute = null, bool confirmAntiCheat = false) =>
         new(UpscalersOperation.Install, appId, build, quality, model, experimental)
         {
             Sharpness = sharpness,
             FrameGen = frameGen ? true : null,
             FrameGenRoute = frameGenRoute,
+            ConfirmAntiCheat = confirmAntiCheat ? true : null,
         };
 
     public static UpscalersRequest Uninstall(string appId, bool experimental) =>
@@ -313,7 +320,7 @@ public sealed class UpscalersRequest
         var noChoice = Absent(Build) && Absent(Quality) && Absent(Model) && noFrameGen;
         bool Printable(string? field, int limit) => field is { Length: > 0 } && field.Length <= limit && !field.Any(char.IsControl);
         var appId = AppId is { Length: > 0 and <= MaximumAppIdLength } && AppId.All(character => character is >= '0' and <= '9');
-        var valid = Operation switch
+        var valid = (ConfirmAntiCheat is null || Operation == UpscalersOperation.Install) && Operation switch
         {
             UpscalersOperation.Overview or UpscalersOperation.Job =>
                 Absent(AppId) && Absent(Build) && Absent(Quality) && Absent(Model) && Experimental is null && noFrameGen,
@@ -686,6 +693,10 @@ public sealed class UpscalerInstallEntry
     /// <summary>Whether ANR's files went in, so its frame generation route needs no reinstall.</summary>
     [DataMember(Name = "anr", Order = 20, EmitDefaultValue = false)]
     public bool? Anr { get; set; }
+
+    /// <summary>The user confirmed installing on a game with anti-cheat; reinstalls keep sending the confirmation.</summary>
+    [DataMember(Name = "anti_cheat_accepted", Order = 21, EmitDefaultValue = false)]
+    public bool? AntiCheatAccepted { get; set; }
 }
 
 [DataContract]

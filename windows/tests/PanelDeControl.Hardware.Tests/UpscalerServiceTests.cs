@@ -501,6 +501,42 @@ public sealed partial class UpscalerServiceTests : IDisposable
         Assert.Equal(before, Snapshot(game));
     }
 
+    [Fact]
+    public async Task AnAntiCheatGameNeedsTheConfirmationAndTheInstallRecordsIt()
+    {
+        var game = AddGame("100", "Protected");
+        Write(game, "EasyAntiCheat/EasyAntiCheat_EOS.exe", "eac");
+        Assert.True((await Service().HandleAsync(UpscalersRequest.Game("100"), CancellationToken.None)).Game!.AntiCheat);
+        var service = Service(prepare: PrepareCache);
+
+        await service.HandleAsync(UpscalersRequest.Install("100", "fsr-3.1", null, null, true), CancellationToken.None);
+        await RunDeferredAsync();
+        Assert.Equal(("anti_cheat", UpscalerJobStates.Error), (service.Job!.Error, service.Job.State));
+        Assert.Null(new UpscalerStateStore(StatePath).Install("100"));
+        Assert.False(File.Exists(Path.Combine(Target(game), "dxgi.dll")));
+
+        await service.HandleAsync(UpscalersRequest.Install("100", "fsr-3.1", null, null, true, confirmAntiCheat: true), CancellationToken.None);
+        await RunDeferredAsync();
+        Assert.Equal(UpscalerJobStates.Done, service.Job!.State);
+        Assert.True(File.Exists(Path.Combine(Target(game), "dxgi.dll")));
+        Assert.True(new UpscalerStateStore(StatePath).Install("100")!.Install.AntiCheatAccepted);
+        Assert.True((await service.HandleAsync(UpscalersRequest.Game("100"), CancellationToken.None)).Game!.Install!.AntiCheatAccepted);
+    }
+
+    [Fact]
+    public async Task TheConfirmationIsNotRecordedForAGameWithoutAntiCheat()
+    {
+        AddGame("100", "Plain");
+        var service = Service(prepare: PrepareCache);
+
+        await service.HandleAsync(UpscalersRequest.Install("100", "fsr-3.1", null, null, true, confirmAntiCheat: true), CancellationToken.None);
+        await RunDeferredAsync();
+
+        Assert.Equal(UpscalerJobStates.Done, service.Job!.State);
+        Assert.False(new UpscalerStateStore(StatePath).Install("100")!.Install.AntiCheatAccepted);
+        Assert.Null((await service.HandleAsync(UpscalersRequest.Game("100"), CancellationToken.None)).Game!.Install!.AntiCheatAccepted);
+    }
+
     private void PrepareDllCache()
     {
         var cache = new AssetCache(Path.Combine(root, "cache"), "tar", new NoNetwork(), _ => long.MaxValue, new[] { TimeSpan.Zero });

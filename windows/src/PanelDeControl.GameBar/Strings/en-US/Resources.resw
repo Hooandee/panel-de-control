@@ -546,7 +546,8 @@
   <data name="UpscalersErrUpdating" xml:space="preserve"><value>Steam is updating the game. Wait for it to finish.</value></data>
   <data name="UpscalersErrUpdatePending" xml:space="preserve"><value>The game has a pending Steam update. Finish it first.</value></data>
   <data name="UpscalersErrBusy" xml:space="preserve"><value>Another operation is already running.</value></data>
-  <data name="UpscalersErrAntiCheat" xml:space="preserve"><value>This game uses anti-cheat: it can't be modified.</value></data>
+  <data name="UpscalersErrAntiCheat" xml:space="preserve"><value>This game has anti-cheat: using it online can get you banned</value></data>
+  <data name="UpscalersAntiCheatConfirm" xml:space="preserve"><value>I understand the risk</value></data>
   <data name="UpscalersErrProtectedFolder" xml:space="preserve"><value>The game folder is protected. It can't be modified.</value></data>
   <data name="UpscalersErrForeign" xml:space="preserve"><value>The game already has an upscaler from another tool. Left untouched.</value></data>
   <data name="UpscalersErrRecipeUnsupported" xml:space="preserve"><value>This game needs setup Windows can't apply yet.</value></data>

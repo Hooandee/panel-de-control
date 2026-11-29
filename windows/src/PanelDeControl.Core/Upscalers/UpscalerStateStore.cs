@@ -633,6 +633,7 @@ public sealed class UpscalerStateStore
                 ? targets.Items.OfType<DataString>().Select(item => item.Value).ToList()
                 : new List<string>(),
             Anr = install.Get("anr") is DataBool { Value: true },
+            AntiCheatAccepted = install.Get("anti_cheat_accepted") is DataBool { Value: true },
             Args = DataValue.StringItems(install.Get("args")),
             AddedArgs = DataValue.StringItems(install.Get("added_args")),
             Way = Text(install.Get("way")) ?? "",
@@ -695,6 +696,7 @@ public sealed class UpscalerStateStore
             Member("managed", new DataArray(install.Managed.Select(key => (DataValue)new DataString(key)).ToList())),
             Member("dll_targets", new DataArray(install.DllTargets.Select(path => (DataValue)new DataString(path)).ToList())),
             Member("anr", new DataBool(install.Anr)),
+            Member("anti_cheat_accepted", new DataBool(install.AntiCheatAccepted)),
             Member("args", new DataArray(install.Args.Select(arg => (DataValue)new DataString(arg)).ToList())),
             Member("added_args", new DataArray(install.AddedArgs.Select(arg => (DataValue)new DataString(arg)).ToList())),
         };

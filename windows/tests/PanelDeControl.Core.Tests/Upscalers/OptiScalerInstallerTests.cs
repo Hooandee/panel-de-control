@@ -119,6 +119,20 @@ public sealed class OptiScalerInstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task AConfirmedAntiCheatInstallIsRecordedAndAPlainOneIsNot()
+    {
+        var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35");
+        var confirmed = await installer.InstallAsync(() => Analyzed(antiCheat: true), null,
+            new OptiScalerInstallRequest { Build = "fsr-3.1", ConfirmAntiCheat = true }, null, _ => false, null, CancellationToken.None);
+        Assert.True(confirmed.AntiCheatAccepted);
+        GameFiles.Remove(confirmed.Target);
+
+        var plain = await installer.InstallAsync(() => Analyzed(), null,
+            new OptiScalerInstallRequest { Build = "fsr-3.1", ConfirmAntiCheat = true }, null, _ => false, null, CancellationToken.None);
+        Assert.False(plain.AntiCheatAccepted);
+    }
+
+    [Fact]
     public async Task AnrFrameGenGoesInBesideOptiScalerTenAndComesOutWithIt()
     {
         var before = Snapshot(_game);
