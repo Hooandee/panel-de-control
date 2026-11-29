@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.98.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.97.0...panel-de-control-v0.98.0) (2026-11-29)
+
+
+### Features
+
+* support capped TDP and passive monitoring on AYANEO FLIP 1S DS ([#1500](https://github.com/Hooandee/panel-de-control/issues/1500)) ([7886ded](https://github.com/Hooandee/panel-de-control/commit/7886ded77a9f6eb9a9039f9545bd5f7615ccda04))
+
 ## [0.97.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.96.0...panel-de-control-v0.97.0) (2026-11-26)
 
 
