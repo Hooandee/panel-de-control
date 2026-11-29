@@ -69,6 +69,30 @@ def test_reshade_files_the_game_already_had_stay(tmp_path):
     assert (tmp_path / "ReShade.ini").read_text() == "[Luma]\nSRUserType=0\nEnableHDR=1\n"
 
 
+def test_panels_binaries_the_game_copied_into_storage_go_and_the_games_own_stay(tmp_path):
+    import hashlib
+    (tmp_path / "dxgi.dll").write_text("optiscaler")
+    storage = tmp_path / "_storage_"
+    storage.mkdir()
+    (storage / "dxgi.dll").write_text("optiscaler")
+    (storage / "steam_api64.dll").write_text("game")
+    _manifest(tmp_path, {"dxgi.dll": hashlib.sha256(b"optiscaler").hexdigest()}, [])
+    assert UpscalerService._remove_files(tmp_path) == []
+    assert not (storage / "dxgi.dll").exists()
+    assert (storage / "steam_api64.dll").read_text() == "game"
+
+
+def test_a_storage_copy_of_the_games_own_dll_stays(tmp_path):
+    import hashlib
+    (tmp_path / "dxgi.dll").write_text("optiscaler")
+    storage = tmp_path / "_storage_"
+    storage.mkdir()
+    (storage / "dxgi.dll").write_text("game dxgi")
+    _manifest(tmp_path, {"dxgi.dll": hashlib.sha256(b"optiscaler").hexdigest()}, [])
+    assert UpscalerService._remove_files(tmp_path) == []
+    assert (storage / "dxgi.dll").read_text() == "game dxgi"
+
+
 def _owner(removal):
     owner = UpscalerService.__new__(UpscalerService)
     owner._remove = removal

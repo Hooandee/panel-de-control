@@ -30,6 +30,20 @@ def _is_reshade(relative: str) -> bool:
     return relative in ("ReShade.ini", "ReShade64.dll")
 
 
+def _remove_storage_copies(target: Path, manifest: dict) -> None:
+    """RE Engine games copy every library they load into _storage_, Panel's included; a copy identical to what Panel installed goes."""
+    storage = target / "_storage_"
+    try:
+        if not storage.is_dir() or storage.is_symlink():
+            return
+        for relative, digest in manifest.get("files", {}).items():
+            copy = storage / relative.rsplit("/", 1)[-1]
+            if digest and copy.is_file() and not copy.is_symlink() and sha256(copy) == digest:
+                copy.unlink()
+    except OSError:
+        pass
+
+
 def _remove_luma_caches(target: Path, manifest: dict, owned: set) -> None:
     """Luma compiles shaders into .cso files inside the folder Panel's install created; those and the folders they leave empty go."""
     placed = {*manifest.get("files", {}), *manifest.get("backups", []), *owned}
@@ -1960,6 +1974,7 @@ class UpscalerService:
                     kept.append(relative)
             except (OSError, ValueError, UpscalerError, auto_recipes.RecipeError):
                 kept.append(relative)
+        _remove_storage_copies(target, manifest)
         for generated in _GENERATED if manifest.get("engine") != "dll" else ():
             try:
                 if (target / generated).is_file() and generated not in manifest.get("backups", []):
