@@ -709,26 +709,14 @@ public sealed class ThemesView : UserControl
             return;
         }
 
-        card.ImportingEarly = true;
-        try
+        await RunAsync(async () =>
         {
-            await RunAsync(async () =>
-            {
-                var copy = await picked.CopyAsync(
-                    ApplicationData.Current.TemporaryFolder,
-                    $"early-{Guid.NewGuid():N}.zip",
-                    NameCollisionOption.ReplaceExisting);
-                return await client.InstallEarlyAsync(catalogId, copy.Path);
-            }, card.Entry?.EarlyVersion);
-        }
-        finally
-        {
-            card.ImportingEarly = false;
-            if (last is not null)
-            {
-                Apply(last, null);
-            }
-        }
+            var copy = await picked.CopyAsync(
+                ApplicationData.Current.TemporaryFolder,
+                $"early-{Guid.NewGuid():N}.zip",
+                NameCollisionOption.ReplaceExisting);
+            return await client.InstallEarlyAsync(catalogId, copy.Path);
+        }, card);
     }
 
     private async Task SetOptionAsync(ThemeCard card, string option, string value)
@@ -747,20 +735,26 @@ public sealed class ThemesView : UserControl
         await RunAsync(() => client.SetOptionAsync(card.Name, option, value));
     }
 
-    private async Task RunAsync(Func<Task<ThemesResponse>> operation, string? publishedEarly = null)
+    private async Task RunAsync(Func<Task<ThemesResponse>> operation, ThemeCard? earlyImport = null)
     {
         if (operationPending)
         {
             return;
         }
 
+        var earlyCatalogId = earlyImport?.Entry?.CatalogId;
         operationPending = true;
+        if (earlyImport is not null)
+        {
+            earlyImport.ImportingEarly = true;
+        }
+
         if (last is not null)
         {
             Apply(last, null);
         }
 
-        ThemesResponse response;
+        ThemesResponse? response = null;
         try
         {
             response = await operation();
@@ -768,9 +762,20 @@ public sealed class ThemesView : UserControl
         finally
         {
             operationPending = false;
+            if (earlyImport is not null)
+            {
+                earlyImport.ImportingEarly = false;
+                if (response is null && last is not null)
+                {
+                    Apply(last, null);
+                }
+            }
         }
 
-        Apply(response, response.Status == ThemesResponseStatus.Ok ? null : ErrorText(response.ErrorCode, publishedEarly));
+        var error = response.Status == ThemesResponseStatus.Ok
+            ? null
+            : ErrorText(response.ErrorCode, response.EarlyVersionFor(earlyCatalogId));
+        Apply(response, error);
     }
 
     private static string ErrorText(string? code, string? publishedEarly = null) => code switch

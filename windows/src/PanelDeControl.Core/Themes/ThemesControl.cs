@@ -382,6 +382,10 @@ public sealed class ThemesResponse
     [DataMember(Name = "game_running", Order = 7, EmitDefaultValue = false)]
     public bool GameRunning { get; set; }
 
+    public string? EarlyVersionFor(string? catalogId) => catalogId is null
+        ? null
+        : Themes.FirstOrDefault(theme => string.Equals(theme.CatalogId, catalogId, StringComparison.Ordinal))?.EarlyVersion;
+
     internal void Validate()
     {
         var valid = (Status == ThemesResponseStatus.Ok) == (ErrorCode is null)
