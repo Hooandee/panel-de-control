@@ -51,7 +51,7 @@ public static class GameFiles
                 new DataObject(file.Value.Select(change => new KeyValuePair<string, DataValue>(change.Key, new DataString(change.Value))).ToList()))).ToList());
         }
         var journal = Path.Combine(meta, GameManifest.FileName);
-        if (sources.Any(pair => GameManifest.PathComparer.Equals(pair.Key, ReframeworkConfig.FileName)))
+        if (sources.Any(pair => IsReframeworkName(pair.Key) || IsReshadeName(pair.Key)))
         {
             manifest.Preexisting = RuntimeNames(target);
         }
@@ -242,9 +242,18 @@ public static class GameFiles
                 }
             }
         }
-        if (manifest.Preexisting is not null && manifest.Engine != "dll" && manifest.Owns(ReframeworkConfig.FileName))
+        if (manifest.Preexisting is not null && manifest.Engine != "dll")
         {
-            RemoveRuntime(target, manifest);
+            var reframework = manifest.Owns(ReframeworkConfig.FileName);
+            var reshade = manifest.Files.Any(pair => IsReshadeName(pair.Key));
+            if (reframework || reshade)
+            {
+                RemoveRuntime(target, manifest, reframework, reshade);
+            }
+            if (reshade)
+            {
+                RemoveLumaCaches(target, manifest);
+            }
         }
         foreach (var directory in manifest.Dirs.Where(name => name.Contains("custom/") && name.EndsWith("/dlssg", StringComparison.Ordinal)))
         {
@@ -316,7 +325,12 @@ public static class GameFiles
         return kept;
     }
 
-    /// <summary>The files and folders REFramework creates in the game folder while it runs; null when the folder could not be read.</summary>
+    private static bool IsReframeworkName(string relative) => GameManifest.PathComparer.Equals(relative, ReframeworkConfig.FileName);
+
+    private static bool IsReshadeName(string relative) =>
+        GameManifest.PathComparer.Equals(relative, "ReShade.ini") || GameManifest.PathComparer.Equals(relative, "ReShade64.dll");
+
+    /// <summary>The files and folders REFramework and ReShade create in the game folder while they run; null when the folder could not be read.</summary>
     private static List<string>? RuntimeNames(string target)
     {
         var names = new List<string>();
@@ -328,7 +342,7 @@ public static class GameFiles
                 var folder = (entry.Attributes & FileAttributes.Directory) != 0;
                 var match = folder
                     ? name.Equals("_storage_", StringComparison.OrdinalIgnoreCase) || name.Equals("reframework", StringComparison.OrdinalIgnoreCase)
-                    : name.Equals("ref_ui.ini", StringComparison.OrdinalIgnoreCase)
+                    : name.Equals("ref_ui.ini", StringComparison.OrdinalIgnoreCase) || name.Equals("ReShade.log", StringComparison.OrdinalIgnoreCase)
                         || (name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) && (name.IndexOf("_framework_log", StringComparison.OrdinalIgnoreCase) >= 0
                             || name.StartsWith("reframework_", StringComparison.OrdinalIgnoreCase)))
                         || (name.EndsWith(".dmp", StringComparison.OrdinalIgnoreCase) && name.StartsWith("reframework_", StringComparison.OrdinalIgnoreCase));
@@ -345,13 +359,17 @@ public static class GameFiles
         return names;
     }
 
-    /// <summary>Takes out what REFramework generated during this install; anything the game folder had before stays.</summary>
-    private static void RemoveRuntime(string target, GameManifest manifest)
+    /// <summary>Takes out what REFramework and ReShade generated during this install; anything the game folder had before stays.</summary>
+    private static void RemoveRuntime(string target, GameManifest manifest, bool reframework, bool reshade)
     {
         foreach (var name in RuntimeNames(target) ?? new List<string>())
         {
             try
             {
+                if (name.Equals("ReShade.log", StringComparison.OrdinalIgnoreCase) ? !reshade : !reframework)
+                {
+                    continue;
+                }
                 if (manifest.Preexisting!.Contains(name, GameManifest.PathComparer) || manifest.Owns(name) || manifest.Backups.Contains(name, GameManifest.PathComparer))
                 {
                     continue;
@@ -388,6 +406,43 @@ public static class GameFiles
         }
     }
 
+    /// <summary>Luma compiles its shaders into .cso files inside the folder Panel's install created; those and the folders they leave empty go.</summary>
+    private static void RemoveLumaCaches(string target, GameManifest manifest)
+    {
+        foreach (var directory in manifest.Dirs.Where(name => name.Equals("Luma", StringComparison.OrdinalIgnoreCase)
+                     || name.StartsWith("Luma/", StringComparison.OrdinalIgnoreCase)))
+        {
+            try
+            {
+                var folder = Join(target, directory);
+                if (!Directory.Exists(folder) || IsLink(folder))
+                {
+                    continue;
+                }
+                foreach (var cache in Directory.EnumerateFiles(folder, "*.cso", SearchOption.AllDirectories))
+                {
+                    var relative = Path.GetFullPath(cache).Substring(Path.GetFullPath(target).TrimEnd('\\', '/').Length + 1).Replace('\\', '/');
+                    if (!IsLink(cache) && !manifest.Owns(relative) && !manifest.Backups.Contains(relative, GameManifest.PathComparer))
+                    {
+                        Writable(cache);
+                        File.Delete(cache);
+                    }
+                }
+                foreach (var child in Directory.EnumerateDirectories(folder, "*", SearchOption.AllDirectories)
+                             .OrderByDescending(path => path.Length).ToList())
+                {
+                    if (!IsLink(child) && !Directory.EnumerateFileSystemEntries(child).Any())
+                    {
+                        Directory.Delete(child, false);
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+    }
+
     /// <summary>Takes one manifest file out; false when it stays because something else changed it since.</summary>
     private static bool RemoveOne(string target, string meta, GameManifest manifest, KeyValuePair<string, string?> pair)
     {
@@ -404,6 +459,12 @@ public static class GameFiles
         var seeded = Seeded.Contains(pair.Key);
         if (pair.Value is null || manifest.Owned.Contains(pair.Key) || Sha256(path) == pair.Value || (seeded && !manifest.Backups.Contains(pair.Key)))
         {
+            Writable(path);
+            File.Delete(path);
+        }
+        else if (manifest.Configuration is DataObject created && created.Get(pair.Key) is DataObject && !manifest.Backups.Contains(pair.Key))
+        {
+            // Panel created this file to seed its keys: what is left is what the tool wrote while it ran.
             Writable(path);
             File.Delete(path);
         }

@@ -23,6 +23,32 @@ REPORT_BUDGET_S = 2.0
 _JUNK = {"setup_linux.sh", "setup_windows.bat"}
 _ARCHIVE_DIRS = ("D3D12_Optiscaler",)
 _GENERATED = ("OptiScaler.log",)
+_RESHADE_RUNTIME = ("ReShade.log",)
+
+
+def _is_reshade(relative: str) -> bool:
+    return relative in ("ReShade.ini", "ReShade64.dll")
+
+
+def _remove_luma_caches(target: Path, manifest: dict, owned: set) -> None:
+    """Luma compiles shaders into .cso files inside the folder Panel's install created; those and the folders they leave empty go."""
+    placed = {*manifest.get("files", {}), *manifest.get("backups", []), *owned}
+    for directory in manifest.get("dirs", []):
+        if directory != "Luma" and not directory.startswith("Luma/"):
+            continue
+        folder = target / directory
+        try:
+            if not folder.is_dir() or folder.is_symlink():
+                continue
+            for cache in folder.rglob("*.cso"):
+                if cache.is_file() and not cache.is_symlink() and cache.relative_to(target).as_posix() not in placed:
+                    cache.unlink()
+            for child in sorted((path for path in folder.rglob("*") if path.is_dir() and not path.is_symlink()),
+                                key=lambda path: len(path.parts), reverse=True):
+                if not any(child.iterdir()):
+                    child.rmdir()
+        except OSError:
+            pass
 # REFramework opens its menu over the game on first launch unless its config says otherwise; handhelds have no
 # Insert key to close it, so Panel writes these keys into its config (uninstall puts the old values back).
 REFRAMEWORK_CONFIG = "re2_fw_config.txt"
@@ -1419,6 +1445,8 @@ class UpscalerService:
                           "incomplete": True}
         if ini_text is None:
             manifest["engine"] = "dll"
+        elif any(_is_reshade(relative) for relative in sources):
+            manifest["preexisting"] = [name for name in _RESHADE_RUNTIME if (target / name).exists()]
         journal = str(meta / "manifest.json")
         # Every move is journaled before it happens, so a service killed mid-copy leaves a manifest that restores
         # the game's originals instead of mistaking Panel's own files for them on the next attempt.
@@ -1916,6 +1944,9 @@ class UpscalerService:
                     continue
                 if digest is None or relative in owned or sha256(path) == digest or (relative in _SEEDED and relative not in backups):
                     path.unlink()
+                elif relative in configuration and relative not in backups:
+                    # Panel created this file to seed its keys: what is left is what the tool wrote while it ran.
+                    path.unlink()
                 elif relative in configuration:
                     auto_recipes.restore_configuration(path, meta / "backup" / relative, configuration[relative])
                 elif relative in _SEEDED:
@@ -1935,6 +1966,14 @@ class UpscalerService:
                     (target / generated).unlink()
             except OSError:
                 pass
+        if manifest.get("engine") != "dll" and "preexisting" in manifest and any(_is_reshade(name) for name in manifest.get("files", {})):
+            for name in _RESHADE_RUNTIME:
+                try:
+                    if name not in manifest["preexisting"] and name not in manifest.get("files", {}) and name not in backups                             and (target / name).is_file() and not (target / name).is_symlink():
+                        (target / name).unlink()
+                except OSError:
+                    pass
+            _remove_luma_caches(target, manifest, owned)
         for directory in manifest.get("dirs", []):
             # ANR FG writes a log per launch beside its provider.
             if directory.endswith(f"custom/{catalog.ANR_PROVIDER}/dlssg"):
