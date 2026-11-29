@@ -82,6 +82,17 @@ def test_remove_without_reload_keeps_unload_fast(tmp_path):
     assert calls == [("daemon-reload",)]
 
 
+def test_force_remove_retries_reload_after_the_files_are_deleted(tmp_path):
+    results = iter([True, False, True])
+    guard = SleepCoreGuard(root=tmp_path, systemctl=lambda _: next(results))
+    assert guard.ensure()
+    assert not guard.remove(force_reload=True)
+    assert not guard.installed
+    assert guard.last_error == "daemon_reload_failed"
+    assert guard.remove(force_reload=True)
+    assert guard.last_error is None
+
+
 @pytest.mark.parametrize("active_cores", [4, 8])
 def test_sleep_unit_enables_smt_with_limited_or_all_physical_cores(tmp_path, active_cores):
     cpu = tmp_path / "sys/devices/system/cpu"

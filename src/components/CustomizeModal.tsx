@@ -5,12 +5,13 @@ import { LuChevronUp, LuChevronDown, LuEye, LuEyeOff, LuPower, LuPencil, LuCheck
 
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
-import { TABS, customizationBlocks, blockOrder, subitemsFor, PINNED_TAB, CATEGORY_IDS } from "../customize/manifest";
+import { TABS, customizationBlocks, blockAvailableOnDevice, powerMonitorOnlyOnDevice, blockOrder, subitemsFor, PINNED_TAB, CATEGORY_IDS } from "../customize/manifest";
 import { iconBtn, IconAction } from "./IconAction";
 import { orderIds, move, toggle, ensure, Layout } from "../customize/layout";
 import { useLayout, saveLayout, resetLayout } from "../customize/store";
 import { resetHomeMode, updateShowHome } from "../customize/homePreference";
 import { useModules, setModuleDisabled, resetModules } from "../customize/modules";
+import { setTdpControlFromSettings } from "../tdp/setTdpControlFromSettings";
 import { moduleState, isDisableableSection, sectionModuleDisabled } from "../customize/moduleLogic";
 import { FocusRoot } from "./FocusRoot";
 import { ACCENTS, DEFAULT_ACCENT, THEME_ACCENT_ID, themeAccentHex } from "../system/accentColor";
@@ -121,6 +122,7 @@ const CustomizeBody: FC = () => {
   // Device (one-time) so we don't list a category this machine can't use (e.g.
   // Mandos on the Steam Deck) — mirrors the shell's tab gating.
   const device = useDevice();
+  const powerMonitorOnly = powerMonitorOnlyOnDevice(device);
   const [chargeLimitSupported, setChargeLimitSupported] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -174,11 +176,16 @@ const CustomizeBody: FC = () => {
     save({ ...layout, subitems: { ...layout.subitems, [block]: ensure(layout.subitems[block] ?? [], sub) } });
 
   const catMeta = (id: string) => TABS.find((x) => x.id === id)!;
-  const learningState = moduleState("learning", disabled, false, false);
+  const learningDependencies = powerMonitorOnly ? new Set(disabled).add("power") : disabled;
+  const learningState = moduleState("learning", learningDependencies, false, false);
 
   // Enabling is immediate; disabling is global → confirm first.
   const toggleModule = (id: string, name: string, off: boolean, onHideInstead?: () => void) => {
-    if (off) { setModuleDisabled(id, false); return; }
+    if (off) {
+      if (id === "power") void setTdpControlFromSettings(true, t);
+      else void setModuleDisabled(id, false);
+      return;
+    }
     openDisableModuleModal({
       moduleName: name,
       body: id === "chargeLimit" ? t("customize.disable.chargeLimit.body") : undefined,
@@ -277,13 +284,16 @@ const CustomizeBody: FC = () => {
           }
           const meta = catMeta(id);
           const present = getPresent(id);
-          const off = sectionModuleDisabled(id, disabled, desktopMode);
+          const monitorOnlyPower = powerMonitorOnly && id === "power";
+          const off = !monitorOnlyPower && sectionModuleDisabled(id, disabled, desktopMode);
+          // Only the blocks this machine actually renders (fallback: manifest).
+          const blocks = customizationBlocks(id, desktopMode, present)
+            .filter((block) => blockAvailableOnDevice(block.id, device));
+          const visibleBlockIds = device?.monitor_only_power_fans ? blocks.map((block) => block.id) : present;
           // Effective hidden = the tab won't show: user hid it, or every block it
           // has on this machine is hidden. Reflected on the parent's eye so it
           // doesn't read "visible" while the tab is gone.
-          const hidden = !off && (tabHidden(id) || allBlocksHidden(id, layout.blocks, present, desktopMode));
-          // Only the blocks this machine actually renders (fallback: manifest).
-          const blocks = customizationBlocks(id, desktopMode, present);
+          const hidden = !off && (tabHidden(id) || allBlocksHidden(id, layout.blocks, visibleBlockIds, desktopMode));
           const expandable = blocks.length > 0 && !off && !editing;
           const open = openId === id && expandable;
           const stateNote = off ? t("customize.state.disabled") : hidden ? t("customize.state.background") : "";
@@ -325,7 +335,7 @@ const CustomizeBody: FC = () => {
                         </IconAction>
                       )}
                     </span>
-                    {isDisableableSection(id, desktopMode) ? (
+                    {!monitorOnlyPower && isDisableableSection(id, desktopMode) ? (
                       <IconAction label={off ? t("customize.enable") : t("customize.disable")} color={off ? theme.color.textMuted : theme.color.accent} onTap={() => toggleModule(id, t(meta.labelKey), off, () => hideTab(id))}>
                         <LuPower size={18} />
                       </IconAction>

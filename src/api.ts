@@ -149,6 +149,8 @@ export interface DeviceInfo {
   tdp_max: number;
   tdp_max_charger: number;
   is_generic: boolean;
+  monitor_only_power_fans?: boolean;
+  capped_ryzenadj_max_w?: number | null;
   // When true, the shell shows the experimental marker for this recognised model.
   experimental: boolean;
   cooler_max: number | null;
@@ -487,7 +489,7 @@ export interface GamePowerOwnerState {
   observed: boolean;
   steam_profile: SteamPowerProfile | null;
   explicit_owner: GamePowerOwner | null;
-  owner: GamePowerOwner | "unresolved";
+  owner: GamePowerOwner | "unresolved" | null;
   write_allowed: boolean;
   reason: string;
   steam_settings?: Record<string, number | boolean>;
@@ -949,6 +951,8 @@ export interface CpuState {
   cores_supported: boolean;
   max_cores: number | null;
   active_cores: number | null;
+  active_threads?: number | null;
+  core_threads?: { present: number; online: number }[] | null;
   frequency: CpuFrequencyState;
   follows_global: boolean;
   has_game_profile: boolean;
@@ -968,6 +972,7 @@ export interface EcoState {
   tdp_min_w: number;
   tdp_unit?: PowerUnit;
   affects_boost: boolean;
+  affects_tdp?: boolean;
   // Brightness % to wake back to (the pre-eco snapshot).
   wake_brightness: number;
   // gamescope can switch the internal panel off (otherwise: black layer + minimum brightness).
