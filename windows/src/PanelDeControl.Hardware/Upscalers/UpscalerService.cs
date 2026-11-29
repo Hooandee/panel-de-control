@@ -364,6 +364,7 @@ public sealed partial class UpscalerService : IUpscalersController
                     RecommendedBuild = recipe.RecommendedBuild,
                     Dependencies = Dependencies(recipe),
                     Args = recipe.Args.Count > 0 ? recipe.Args.ToArray() : null,
+                    GameConfig = recipe.GameConfig.Count > 0 ? true : null,
                 },
             Preferred = UpscalerPlanner.PreferredBuild(data.Catalog, generation, recipe?.RecommendedBuild),
             Builds = builds,
@@ -1304,6 +1305,9 @@ public sealed partial class UpscalerService : IUpscalersController
             Engine = install.Engine,
             Anr = install.Anr ? true : null,
             AntiCheatAccepted = install.AntiCheatAccepted ? true : null,
+            GameConfig = install.GameConfig.Count > 0
+                ? install.GameConfig.Select(item => new UpscalerGameConfigState { Tag = item.Tag, State = item.State }).ToArray()
+                : null,
             Proxy = install.Proxy,
             Exe = install.Exe,
             Quality = install.Options.Quality,

@@ -512,6 +512,10 @@
   <data name="UpscalersErrBusy" xml:space="preserve"><value>Já há outra operação em andamento.</value></data>
   <data name="UpscalersErrAntiCheat" xml:space="preserve"><value>Este jogo tem anti-cheat: usá-lo online pode gerar banimento</value></data>
   <data name="UpscalersAntiCheatConfirm" xml:space="preserve"><value>Entendo o risco</value></data>
+  <data name="UpscalersNoticeWarframeDx12" xml:space="preserve"><value>Warframe abre em DirectX 11, onde fecha com o upscaler. No launcher, abra Settings e coloque Graphics API em DirectX 12; depois, em Options → Video do jogo, coloque Upscaling Method em DLSS</value></data>
+  <data name="UpscalersNoticeRdr2Dx12" xml:space="preserve"><value>Execute o jogo em DirectX 12: em Configurações → Gráficos, coloque a API gráfica em DirectX 12 e ative o FSR 2.0</value></data>
+  <data name="UpscalersNoticeDlssRemoved" xml:space="preserve"><value>Desde a última atualização, este jogo não oferece mais DLSS e o OptiScaler não consegue substituir o upscaling dele. Uma solução está sendo buscada</value></data>
+  <data name="UpscalersNoticeDx11Launch" xml:space="preserve"><value>Este jogo abre em DirectX 11. Para o FSR 4 funcionar, escolha DLSS nas configurações gráficas</value></data>
   <data name="UpscalersErrProtectedFolder" xml:space="preserve"><value>A pasta do jogo está protegida. Não pode ser modificada.</value></data>
   <data name="UpscalersErrForeign" xml:space="preserve"><value>O jogo já tem um escalador de outra ferramenta. Não será alterado.</value></data>
   <data name="UpscalersErrRecipeUnsupported" xml:space="preserve"><value>Este jogo precisa de ajustes que o Windows ainda não aplica.</value></data>

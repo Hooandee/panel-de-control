@@ -1,4 +1,5 @@
 import { addArg, getEnv, hasArg, parse, removeArg, serialize, setEnv } from "../launch/compose";
+import notices from "../../shared/upscalers/notices.json";
 import type { BuildInfo, FgRoute, HistoryEntry, Quality, ScalerFallback, UpscalerChoice } from "./types";
 
 const OVERRIDES = "WINEDLLOVERRIDES";
@@ -94,12 +95,7 @@ export function gameOutputHeight(history: readonly Pick<HistoryEntry, "facts">[]
 }
 
 /** Games whose page says something up front: a lost input, or a launch mode Panel sets for them. */
-const GAME_NOTICES: Record<string, string> = {
-  "230410": "up.notice.warframeDx12",
-  "1174180": "up.notice.rdr2Dx12",
-  "3564740": "up.notice.dlssRemoved",
-  "4732690": "up.notice.dx11Launch",
-};
+const GAME_NOTICES: Record<string, string> = notices;
 
 export function gameNotice(steamAppid: string | number | null | undefined): string | null {
   return steamAppid == null ? null : GAME_NOTICES[String(steamAppid)] ?? null;
