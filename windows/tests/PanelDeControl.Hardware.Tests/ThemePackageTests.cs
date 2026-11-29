@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
+using PanelDeControl.Core.Themes;
 using PanelDeControl.Hardware.Themes;
 using Xunit;
 
@@ -310,7 +311,35 @@ public sealed class ThemePackageTests : IDisposable
         var error = await Assert.ThrowsAsync<ThemeInstallException>(() => service.InstallEarlyFileAsync("hooandee-eclipse", picked, default));
 
         Assert.Equal("early_archive_unpublished", error.Code);
+        Assert.Contains($"hooandee-eclipse archive {archive.Length} bytes", error.Message, StringComparison.Ordinal);
+        Assert.Contains($"published: 0.2.5 {archive.Length} bytes sha256 {new string('a', 12)}", error.Message, StringComparison.Ordinal);
         Assert.False(Directory.Exists(Path.Combine(root, "library", Name)));
+    }
+
+    [Fact]
+    public async Task RejectedEarlyImportUsesThePublicationFromTheRejection()
+    {
+        var imports = Path.Combine(root, "imports");
+        Directory.CreateDirectory(imports);
+        var picked = Path.Combine(imports, "early-other.zip");
+        var archive = Package("0.2.5");
+        File.WriteAllBytes(picked, archive);
+        var catalogId = "hooandee-eclipse";
+        var channel = new EarlyChannel(EarlyList("0.2.5", archive.Length, new string('a', 64)));
+        var service = new ThemeService(Path.Combine(root, "library"), channel, new NoSteam(), imports);
+        var before = await service.RefreshCatalogAsync(force: true, default);
+        Assert.Equal("0.2.5", Assert.Single(before.Early).Version);
+
+        channel.Publication = EarlyList("0.2.6", archive.Length, new string('b', 64));
+        var error = await Assert.ThrowsAsync<ThemeInstallException>(() => service.InstallEarlyFileAsync(catalogId, picked, default));
+        Assert.Equal("early_archive_unpublished", error.Code);
+        var response = ThemesResponseBuilder.Build(
+            service.Catalog, service.Library(), service.Settings(), ThemeEngineStatus.Initial, ThemesResponseStatus.Rejected, error.Code);
+        var decoded = ThemesWireCodec.DeserializeResponse(ThemesWireCodec.SerializeResponse(response));
+
+        Assert.Equal("0.2.6", decoded.EarlyVersionFor(catalogId));
+        Assert.Null(decoded.EarlyVersionFor("hooandee-duo"));
+        Assert.Null(decoded.EarlyVersionFor(null));
     }
 
     [Fact]
@@ -411,14 +440,14 @@ public sealed class ThemePackageTests : IDisposable
 
     private sealed class EarlyChannel : IThemeCatalogSource
     {
-        private readonly string early;
+        public string Publication { get; set; }
 
-        public EarlyChannel(string early) => this.early = early;
+        public EarlyChannel(string early) => Publication = early;
 
         public Task<byte[]> CatalogAsync(CancellationToken cancellationToken) =>
             Task.FromResult(Encoding.UTF8.GetBytes("""{"schemaVersion":1,"themes":[]}"""));
 
-        public Task<byte[]> EarlyCatalogAsync(CancellationToken cancellationToken) => Task.FromResult(Encoding.UTF8.GetBytes(early));
+        public Task<byte[]> EarlyCatalogAsync(CancellationToken cancellationToken) => Task.FromResult(Encoding.UTF8.GetBytes(Publication));
 
         public Task<byte[]> ArtifactAsync(ThemeRelease release, CancellationToken cancellationToken) => throw new HttpRequestException("no artifacts");
     }

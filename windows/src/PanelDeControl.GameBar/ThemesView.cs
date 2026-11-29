@@ -606,6 +606,11 @@ public sealed class ThemesView : UserControl
         {
             version = $"{Localized("ThemesEarlyTag")} · {version}";
         }
+
+        if (theme.EarlyUpdateAvailable)
+        {
+            version = $"{version} · {string.Format(Localized("ThemesEarlyUpdateAvailable"), theme.EarlyVersion)}";
+        }
         if (!theme.Enabled)
         {
             return (version, "PdcTextMutedBrush");
@@ -704,26 +709,14 @@ public sealed class ThemesView : UserControl
             return;
         }
 
-        card.ImportingEarly = true;
-        try
+        await RunAsync(async () =>
         {
-            await RunAsync(async () =>
-            {
-                var copy = await picked.CopyAsync(
-                    ApplicationData.Current.TemporaryFolder,
-                    $"early-{Guid.NewGuid():N}.zip",
-                    NameCollisionOption.ReplaceExisting);
-                return await client.InstallEarlyAsync(catalogId, copy.Path);
-            });
-        }
-        finally
-        {
-            card.ImportingEarly = false;
-            if (last is not null)
-            {
-                Apply(last, null);
-            }
-        }
+            var copy = await picked.CopyAsync(
+                ApplicationData.Current.TemporaryFolder,
+                $"early-{Guid.NewGuid():N}.zip",
+                NameCollisionOption.ReplaceExisting);
+            return await client.InstallEarlyAsync(catalogId, copy.Path);
+        }, card);
     }
 
     private async Task SetOptionAsync(ThemeCard card, string option, string value)
@@ -742,20 +735,26 @@ public sealed class ThemesView : UserControl
         await RunAsync(() => client.SetOptionAsync(card.Name, option, value));
     }
 
-    private async Task RunAsync(Func<Task<ThemesResponse>> operation)
+    private async Task RunAsync(Func<Task<ThemesResponse>> operation, ThemeCard? earlyImport = null)
     {
         if (operationPending)
         {
             return;
         }
 
+        var earlyCatalogId = earlyImport?.Entry?.CatalogId;
         operationPending = true;
+        if (earlyImport is not null)
+        {
+            earlyImport.ImportingEarly = true;
+        }
+
         if (last is not null)
         {
             Apply(last, null);
         }
 
-        ThemesResponse response;
+        ThemesResponse? response = null;
         try
         {
             response = await operation();
@@ -763,16 +762,28 @@ public sealed class ThemesView : UserControl
         finally
         {
             operationPending = false;
+            if (earlyImport is not null)
+            {
+                earlyImport.ImportingEarly = false;
+                if (response is null && last is not null)
+                {
+                    Apply(last, null);
+                }
+            }
         }
 
-        Apply(response, response.Status == ThemesResponseStatus.Ok ? null : ErrorText(response.ErrorCode));
+        var error = response.Status == ThemesResponseStatus.Ok
+            ? null
+            : ErrorText(response.ErrorCode, response.EarlyVersionFor(earlyCatalogId));
+        Apply(response, error);
     }
 
-    private static string ErrorText(string? code) => code switch
+    private static string ErrorText(string? code, string? publishedEarly = null) => code switch
     {
         "artifact_hash_mismatch" or "artifact_size_mismatch" or "invalid_archive" or "unsafe_archive" or "invalid_package" or "identity_mismatch" =>
             Localized("ThemesErrorPackage"),
         "catalog_unavailable" or "publication_changed" => Localized("ThemesErrorCatalog"),
+        "early_archive_unpublished" when publishedEarly is not null => string.Format(Localized("ThemesErrorEarlyOther"), publishedEarly),
         "early_archive_unpublished" or "unknown_theme" => Localized("ThemesErrorEarlyUnpublished"),
         "themes_timeout" or "themes_response_unavailable" => Localized("ThemesErrorTimeout"),
         _ => Localized("ThemesErrorGeneric"),
