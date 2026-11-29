@@ -3,9 +3,35 @@
 ## [0.98.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.97.0...panel-de-control-v0.98.0) (2026-11-29)
 
 
-### Features
+### Español
 
-* support capped TDP and passive monitoring on AYANEO FLIP 1S DS ([#1500](https://github.com/Hooandee/panel-de-control/issues/1500)) ([7886ded](https://github.com/Hooandee/panel-de-control/commit/7886ded77a9f6eb9a9039f9545bd5f7615ccda04))
+* **TDP en la AYANEO FLIP 1S DS.** Panel de Control añade soporte experimental en Linux. Puedes ajustar el TDP hasta 25 W tanto con batería como con cargador. El control de TDP viene activado en instalaciones nuevas. Si ya lo habías desactivado, seguirá así al actualizar.
+* **Hilos de CPU y ventilador.** En esta consola, abrir Panel de Control ya no reactiva los hilos de CPU que habías desactivado. Puedes consultar las RPM del ventilador si el sistema las muestra. El sistema o las herramientas que ya usas siguen controlando la GPU y el ventilador.
+
+### English
+
+* **TDP on the AYANEO FLIP 1S DS.** Panel de Control adds experimental Linux support. You can set the TDP up to 25 W on battery or while plugged in. TDP control starts enabled on a fresh install. If you previously turned it off, it stays off after the update.
+* **CPU threads and fan speed.** On this handheld, opening Panel de Control keeps disabled CPU threads offline. You can check the fan speed in RPM when the system reports it. The system or your existing tools continue to control the GPU and fan.
+
+### Italiano
+
+* **TDP su AYANEO FLIP 1S DS.** Panel de Control introduce il supporto sperimentale su Linux. Puoi impostare il TDP fino a 25 W sia a batteria sia con il caricatore collegato. Nelle nuove installazioni il controllo del TDP è attivo. Se lo avevi disattivato, rimane disattivato dopo l’aggiornamento.
+* **Thread della CPU e velocità della ventola.** Su questa console, quando apri Panel de Control i thread della CPU che avevi disattivato restano tali. Puoi vedere i giri al minuto della ventola se il sistema li rileva. La GPU e la ventola restano sotto il controllo del sistema o degli strumenti che già usi.
+
+### Deutsch
+
+* **TDP auf dem AYANEO FLIP 1S DS.** Panel de Control unterstützt das Gerät unter Linux jetzt experimentell. Du kannst die TDP im Akku- und Netzbetrieb auf bis zu 25 W einstellen. Bei einer Neuinstallation ist die TDP-Steuerung eingeschaltet. Hattest du sie ausgeschaltet, bleibt sie nach dem Update aus.
+* **CPU-Threads und Lüfterdrehzahl.** Auf diesem Handheld bleiben deaktivierte CPU-Threads beim Öffnen von Panel de Control ausgeschaltet. Du kannst die Lüfterdrehzahl in Umdrehungen pro Minute ablesen, wenn das System sie meldet. Die Steuerung von GPU und Lüfter übernehmen weiterhin das System oder deine bisherigen Tools.
+
+### Português (Brasil)
+
+* **TDP no AYANEO FLIP 1S DS.** O Panel de Control ganhou suporte experimental ao aparelho no Linux. Você pode ajustar o TDP até 25 W tanto na bateria quanto com o carregador conectado. O controle de TDP vem ativado em instalações novas. Se você já o desativou, ele continua desativado após a atualização.
+* **Threads da CPU e velocidade da ventoinha.** Nesse aparelho, abrir o Panel de Control mantém desativadas as threads da CPU que você desligou. Você pode ver a rotação da ventoinha em RPM quando o sistema informa esse valor. O sistema ou as ferramentas que você já usa continuam controlando a GPU e a ventoinha.
+
+### Français
+
+* **TDP sur l’AYANEO FLIP 1S DS.** Panel de Control propose une prise en charge expérimentale sous Linux. Vous pouvez régler le TDP jusqu’à 25 W sur batterie comme sur secteur. Le contrôle du TDP est activé à la première installation. Si vous l’aviez désactivé, il le reste après la mise à jour.
+* **Threads du processeur et vitesse du ventilateur.** Sur cette console, les threads du processeur que vous aviez désactivés restent désactivés à l’ouverture de Panel de Control. Vous pouvez consulter la vitesse du ventilateur en tours par minute si le système la fournit. Le système ou vos outils habituels gardent le contrôle du GPU et du ventilateur.
 
 ## [0.97.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.96.0...panel-de-control-v0.97.0) (2026-11-26)
 
