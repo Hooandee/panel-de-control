@@ -636,6 +636,7 @@ public sealed class UpscalerStateStore
             AntiCheatAccepted = install.Get("anti_cheat_accepted") is DataBool { Value: true },
             Args = DataValue.StringItems(install.Get("args")),
             AddedArgs = DataValue.StringItems(install.Get("added_args")),
+            Wrappers = install.Get("launch") is DataObject launch ? DataValue.StringItems(launch.Get("wrappers")) : Array.Empty<string>(),
             Way = Text(install.Get("way")) ?? "",
             ExeFolder = Text(install.Get("exe_folder")) ?? "",
             Log = Text(install.Get("log")) ?? "",
@@ -718,6 +719,13 @@ public sealed class UpscalerStateStore
             {
                 Member("at", new DataNumber(null, iniWritten.At)),
                 Member("values", WritePairs(iniWritten.Values)),
+            })));
+        }
+        if (install.Wrappers.Count > 0)
+        {
+            members.Add(Member("launch", new DataObject(new[]
+            {
+                Member("wrappers", new DataArray(install.Wrappers.Select(wrapper => (DataValue)new DataString(wrapper)).ToList())),
             })));
         }
         if (install.Mod is { } mod)

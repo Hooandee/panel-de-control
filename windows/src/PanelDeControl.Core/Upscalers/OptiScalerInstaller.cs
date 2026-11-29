@@ -51,6 +51,9 @@ public sealed class InstalledUpscaler
     /// <summary>Launch arguments the game's recipe asks for on Windows.</summary>
     public IReadOnlyList<string> Args { get; set; } = Array.Empty<string>();
 
+    /// <summary>Programs the install wants before <c>%command%</c> in Steam's launch options (the game's exe instead of its anti-cheat launcher); only with the user's mod.</summary>
+    public IReadOnlyList<string> Wrappers { get; set; } = Array.Empty<string>();
+
     /// <summary>The arguments Panel itself added to Steam's launch options, and only those come out on removal.</summary>
     public IReadOnlyList<string> AddedArgs { get; set; } = Array.Empty<string>();
 

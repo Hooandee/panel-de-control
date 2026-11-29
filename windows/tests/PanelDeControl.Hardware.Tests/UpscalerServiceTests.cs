@@ -523,6 +523,80 @@ public sealed partial class UpscalerServiceTests : IDisposable
         Assert.True((await service.HandleAsync(UpscalersRequest.Game("100"), CancellationToken.None)).Game!.Install!.AntiCheatAccepted);
     }
 
+    private string AddEldenRing()
+    {
+        var game = AddGame("1245620", "ELDEN RING");
+        Write(Target(game), "eldenring.exe", "exe");
+        Write(Target(game), "start_protected_game.exe", "launcher");
+        return game;
+    }
+
+    [Fact]
+    public async Task AModWithTheRecipesLaunchExeSwapsTheGameExeInSteamAndUninstallTakesItOut()
+    {
+        var game = AddEldenRing();
+        var steam = new FakeLaunchOptions("-novid");
+        var service = Service(prepare: PrepareCache, launchOptions: steam);
+        await Send(service, UpscalersRequest.AddMod("1245620", ModZip(Downloads), null, true));
+
+        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true));
+        await RunDeferredAsync();
+
+        Assert.Equal(UpscalerJobStates.Done, service.Job!.State);
+        var wrapper = "\"" + Path.Combine(Target(game), "eldenring.exe") + "\"";
+        Assert.Equal(wrapper + " %command% -novid", steam.Value);
+        var stored = new UpscalerStateStore(StatePath).Install("1245620")!.Install;
+        Assert.Equal(new[] { wrapper }, stored.Wrappers);
+        Assert.Equal(new[] { wrapper }, stored.AddedArgs);
+        Assert.Null((await Send(service, UpscalersRequest.Game("1245620"))).Game!.Install!.MissingArgs);
+
+        await Send(service, UpscalersRequest.Uninstall("1245620", true));
+        await RunDeferredAsync();
+
+        Assert.Equal("%command% -novid", steam.Value);
+    }
+
+    [Fact]
+    public async Task WithoutTheModNothingIsAddedToTheLaunchOptions()
+    {
+        AddEldenRing();
+        var steam = new FakeLaunchOptions("-novid");
+        var service = Service(prepare: PrepareCache, launchOptions: steam);
+
+        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true));
+        await RunDeferredAsync();
+
+        Assert.Equal(UpscalerJobStates.Done, service.Job!.State);
+        Assert.Equal("-novid", steam.Value);
+        Assert.Empty(new UpscalerStateStore(StatePath).Install("1245620")!.Install.Wrappers);
+    }
+
+    [Fact]
+    public async Task TheSwapIsReportedMissingWhenSteamCannotBeReachedAndWithoutTheLauncherNothingIsAdded()
+    {
+        var game = AddEldenRing();
+        var steam = new FakeLaunchOptions("") { Available = false };
+        var service = Service(prepare: PrepareCache, launchOptions: steam);
+        await Send(service, UpscalersRequest.AddMod("1245620", ModZip(Downloads), null, true));
+
+        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true));
+        await RunDeferredAsync();
+
+        var wrapper = "\"" + Path.Combine(Target(game), "eldenring.exe") + "\"";
+        Assert.Equal(new[] { wrapper }, (await Send(service, UpscalersRequest.Game("1245620"))).Game!.Install!.MissingArgs);
+        Assert.Equal("", steam.Value);
+
+        await Send(service, UpscalersRequest.Uninstall("1245620", true));
+        await RunDeferredAsync();
+        File.Delete(Path.Combine(Target(game), "start_protected_game.exe"));
+        steam.Available = true;
+        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true));
+        await RunDeferredAsync();
+
+        Assert.Equal("", steam.Value);
+        Assert.Empty(new UpscalerStateStore(StatePath).Install("1245620")!.Install.Wrappers);
+    }
+
     [Fact]
     public async Task TheConfirmationIsNotRecordedForAGameWithoutAntiCheat()
     {

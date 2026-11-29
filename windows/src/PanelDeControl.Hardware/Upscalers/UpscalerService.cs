@@ -534,6 +534,7 @@ public sealed partial class UpscalerService : IUpscalersController
                 ? await InstallHelixAsync(app, plan, choice, recipe, previous?.Install, confirmAntiCheat, installCancel).ConfigureAwait(false)
                 : await InstallOptiScalerAsync(app, plan, choice, recipe, automatic, previous?.Install, confirmAntiCheat, installCancel).ConfigureAwait(false);
             install.AddedArgs = previous?.Install.AddedArgs ?? Array.Empty<string>();
+            install.Wrappers = LaunchWrappers(app, install, recipe);
             try
             {
                 var installedAt = clock();
@@ -693,7 +694,7 @@ public sealed partial class UpscalerService : IUpscalersController
             install.AddedArgs = install.AddedArgs.Union(stranded, StringComparer.Ordinal).ToList();
         }
 
-        if ((install.Args.Count == 0 && install.AddedArgs.Count == 0) || launchOptions is null || !long.TryParse(appId, out var id))
+        if ((install.Args.Count == 0 && install.Wrappers.Count == 0 && install.AddedArgs.Count == 0) || launchOptions is null || !long.TryParse(appId, out var id))
         {
             return;
         }
@@ -706,7 +707,7 @@ public sealed partial class UpscalerService : IUpscalersController
         }
 
         var current = read.Value ?? "";
-        var plan = LaunchOptionsComposer.Replace(current, install.AddedArgs, install.Args);
+        var plan = LaunchOptionsComposer.Replace(current, install.AddedArgs, install.Args, install.Wrappers);
         if (plan is null)
         {
             log("upscalers.launch", $"{appId} ambiguous");
@@ -737,6 +738,32 @@ public sealed partial class UpscalerService : IUpscalersController
         }
 
         WriteRecord(install, installedAt);
+    }
+
+    /// <summary>
+    /// With the user's mod and a recipe that names the game's own exe, Steam starts that exe instead of the anti-cheat launcher
+    /// (a quoted exe path before %command%). Both files must be real files inside the game folder.
+    /// </summary>
+    private IReadOnlyList<string> LaunchWrappers(SteamApp app, InstalledUpscaler install, ResolvedRecipe? recipe)
+    {
+        if (install.Mod is null || recipe?.ModLaunchExe is not { } swap || swap.Key != Path.GetFileName(swap.Key) || swap.Value != Path.GetFileName(swap.Value))
+        {
+            return Array.Empty<string>();
+        }
+
+        var root = Path.GetFullPath(app.Root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        foreach (var folder in new[] { install.Target, app.Root })
+        {
+            var launcher = Path.GetFullPath(Path.Combine(folder, swap.Key));
+            var exe = Path.GetFullPath(Path.Combine(folder, swap.Value));
+            if (exe.StartsWith(root, StringComparison.OrdinalIgnoreCase) && fileSystem.IsFile(launcher) && fileSystem.IsFile(exe)
+                && !fileSystem.IsSymbolicLink(launcher) && !fileSystem.IsSymbolicLink(exe))
+            {
+                return LaunchOptionsComposer.SwapWrapper(exe) is { } wrapper ? new[] { wrapper } : Array.Empty<string>();
+            }
+        }
+
+        return Array.Empty<string>();
     }
 
     /// <summary>Takes out arguments a removal left in Steam, once Steam can be reached again.</summary>
@@ -1277,7 +1304,7 @@ public sealed partial class UpscalerService : IUpscalersController
             Status = IsInstalled(install) ? UpscalerGameStates.Installed : UpscalerGameStates.Missing,
             Label = UpscalerLabel.Badge(data.Catalog.Build(install.Build), install.Options.Model),
             AddedArgs = install.AddedArgs.Count > 0 ? install.AddedArgs.ToArray() : null,
-            MissingArgs = install.Args.Except(install.AddedArgs, StringComparer.Ordinal).ToArray() is { Length: > 0 } missing ? missing : null,
+            MissingArgs = install.Args.Concat(install.Wrappers).Except(install.AddedArgs, StringComparer.Ordinal).ToArray() is { Length: > 0 } missing ? missing : null,
         };
     }
 
