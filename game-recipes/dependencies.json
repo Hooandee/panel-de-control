@@ -297,7 +297,8 @@
     "asset": "luma-mrf-840",
     "requires": [
       "vcrun2022",
-      "msvcrt40"
+      "msvcrt40",
+      "vc-redist-x64"
     ],
     "files": {
       "ReShade64.dll": "dxgi.dll",
