@@ -1482,7 +1482,8 @@
     "verb": null,
     "requires": [
      "vcrun2022",
-     "msvcrt40"
+     "msvcrt40",
+     "vc-redist-x64"
     ],
     "name": null,
     "page_url": null,
@@ -2282,7 +2283,7 @@
     "name": "Metaphor: ReFantazio",
     "statuses": {
      "linux": "tested",
-     "windows": "unknown"
+     "windows": "untested"
     }
    },
    "292030": {
@@ -7847,6 +7848,68 @@
     "ordered_dependencies": [
      "vcrun2022",
      "msvcrt40",
+     "luma-mrf"
+    ]
+   },
+   "2679460|optiscaler|windows|x86_64": {
+    "appid": "2679460",
+    "name": "Metaphor: ReFantazio",
+    "revision": 1,
+    "conditions": {
+     "engine": [
+      "optiscaler"
+     ],
+     "arch": [
+      "x86_64"
+     ]
+    },
+    "exe": "METAPHOR.exe",
+    "args": [],
+    "ini": {
+     "Plugins.LoadReshade": "true",
+     "Hotfix.CreateD3D12DeviceForLuma": "false"
+    },
+    "dependencies": [
+     "luma-mrf",
+     "vc-redist-x64"
+    ],
+    "source_urls": [
+     "https://github.com/Filoppi/Luma-Framework/releases/tag/latest-840",
+     "https://github.com/optiscaler/OptiScaler/wiki/Metaphor-ReFantazio"
+    ],
+    "tested_game_builds": [],
+    "tested_at": null,
+    "configuration": {
+     "ReShade.ini": {
+      "Luma.SRUserType": "2",
+      "OVERLAY.TutorialProgress": "4"
+     }
+    },
+    "recommended_input": "dlss",
+    "effective_api": "d3d11",
+    "quality_owner": "game",
+    "recommended_build": "fsr-4.1.2-beta",
+    "optiscaler_root_files": [],
+    "reframework_upscaler": false,
+    "optiscaler_fg": true,
+    "game_settings": [],
+    "proxy": null,
+    "protect_dlls": false,
+    "legacy_ffx_swap": true,
+    "files": {},
+    "native_dlls": [],
+    "needs": [],
+    "anr_settings": [],
+    "game_config": [],
+    "mod_launch_exe": null,
+    "mod_settings": {},
+    "mod_frame_generation": null,
+    "fg_note": null,
+    "notes": null,
+    "platform": "windows",
+    "status": "untested",
+    "ordered_dependencies": [
+     "vc-redist-x64",
      "luma-mrf"
     ]
    },
