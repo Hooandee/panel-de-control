@@ -469,6 +469,21 @@ public sealed class UpscalerRecipeStatus
 
     [DataMember(Name = "args", Order = 6, EmitDefaultValue = false)]
     public string[]? Args { get; set; }
+
+    /// <summary>The recipe sets settings in the game's own config file.</summary>
+    [DataMember(Name = "game_config", Order = 7, EmitDefaultValue = false)]
+    public bool? GameConfig { get; set; }
+}
+
+[DataContract]
+public sealed class UpscalerGameConfigState
+{
+    [DataMember(Name = "tag", Order = 1, IsRequired = true)]
+    public string Tag { get; set; } = "";
+
+    /// <summary><c>set</c>, <c>already</c>, <c>missing</c> (no file or element yet) or <c>failed</c>.</summary>
+    [DataMember(Name = "state", Order = 2, IsRequired = true)]
+    public string State { get; set; } = "missing";
 }
 
 [DataContract]
@@ -697,6 +712,10 @@ public sealed class UpscalerInstallEntry
     /// <summary>The user confirmed installing on a game with anti-cheat; reinstalls keep sending the confirmation.</summary>
     [DataMember(Name = "anti_cheat_accepted", Order = 21, EmitDefaultValue = false)]
     public bool? AntiCheatAccepted { get; set; }
+
+    /// <summary>What Panel did with each setting the recipe puts in the game's config file.</summary>
+    [DataMember(Name = "game_config", Order = 22, EmitDefaultValue = false)]
+    public UpscalerGameConfigState[]? GameConfig { get; set; }
 }
 
 [DataContract]

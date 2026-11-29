@@ -508,6 +508,10 @@
   <data name="UpscalersErrBusy" xml:space="preserve"><value>C'è già un'altra operazione in corso.</value></data>
   <data name="UpscalersErrAntiCheat" xml:space="preserve"><value>Questo gioco ha un anti-cheat: usarlo online può portare a un ban</value></data>
   <data name="UpscalersAntiCheatConfirm" xml:space="preserve"><value>Capisco il rischio</value></data>
+  <data name="UpscalersNoticeWarframeDx12" xml:space="preserve"><value>Warframe si apre in DirectX 11, dove si chiude con l'upscaler. Nel suo launcher apri Settings e imposta Graphics API su DirectX 12, poi in Options → Video del gioco imposta Upscaling Method su DLSS</value></data>
+  <data name="UpscalersNoticeRdr2Dx12" xml:space="preserve"><value>Avvia il gioco in DirectX 12: in Impostazioni → Grafica imposta l'API grafica su DirectX 12 e attiva FSR 2.0</value></data>
+  <data name="UpscalersNoticeDlssRemoved" xml:space="preserve"><value>Dall'ultimo aggiornamento questo gioco non offre più DLSS e OptiScaler non può sostituirne l'upscaling. Si sta cercando una soluzione</value></data>
+  <data name="UpscalersNoticeDx11Launch" xml:space="preserve"><value>Questo gioco si avvia in DirectX 11. Perché FSR 4 funzioni, scegli DLSS nelle impostazioni grafiche</value></data>
   <data name="UpscalersErrProtectedFolder" xml:space="preserve"><value>La cartella del gioco è protetta. Non si può modificare.</value></data>
   <data name="UpscalersErrForeign" xml:space="preserve"><value>Il gioco ha già un upscaler di un altro strumento. Non lo tocco.</value></data>
   <data name="UpscalersErrRecipeUnsupported" xml:space="preserve"><value>Questo gioco richiede impostazioni che Windows non può ancora applicare.</value></data>
