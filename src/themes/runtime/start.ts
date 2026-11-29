@@ -5,6 +5,7 @@ import { createThemeExtensionClient } from "../themeExtensionClient";
 import {
   ThemeExtensionRuntimeHost,
   type AmbientChannelProvider,
+  type ThemeExtensionDeviceAccess,
   type ThemeExtensionExport,
   type ThemeExtensionQamAccess,
 } from "./extensionHost";
@@ -165,6 +166,7 @@ interface ThemesRuntimeOptions {
   ambient?: AmbientChannelProvider;
   storage?: ThemeStorageProvider;
   games?: Readonly<ThemeExtensionGamesAccess>;
+  device?: Readonly<ThemeExtensionDeviceAccess>;
   groups?: Readonly<ThemeGroupsAccess>;
   actions?: ThemeActionsProvider;
   /** Turns a theme off in CSS Loader; omitted where Panel cannot (Windows). */
@@ -195,6 +197,7 @@ export function startThemesRuntime({
   ambient,
   storage,
   games,
+  device,
   groups,
   actions,
   retireTheme,
@@ -218,6 +221,7 @@ export function startThemesRuntime({
       ambient,
       storage,
       games,
+      device,
       groups,
       actions,
       retireTheme,

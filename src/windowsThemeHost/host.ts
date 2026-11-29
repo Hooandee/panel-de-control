@@ -20,7 +20,7 @@ import {
   type WindowsStorageWrite,
 } from "./storage";
 
-export const WINDOWS_THEME_HOST_VERSION = 13;
+export const WINDOWS_THEME_HOST_VERSION = 14;
 
 export interface WindowsThemeHostState {
   revision: number;
@@ -28,6 +28,7 @@ export interface WindowsThemeHostState {
   extensions: readonly ThemeExtensionPayload[];
   /** Resolved by the signed-in user companion; absent means unavailable. */
   picturesDirectory?: string | null;
+  profileKey?: string | null;
 }
 
 export interface WindowsThemeHostStatus {
@@ -115,6 +116,7 @@ export function createWindowsThemeHost(scope: typeof globalThis = globalThis): W
     extensions: [],
   };
   const listeners = new Set<() => void>();
+  const profileListeners = new Set<(key: string | null) => void>();
   const mounted = new Set<string>();
   const errors: string[] = [];
   const recordError = (code: string) => {
@@ -218,6 +220,13 @@ export function createWindowsThemeHost(scope: typeof globalThis = globalThis): W
     },
     storage: createThemeStorage(storage.backend),
     games: gamePause.games,
+    device: {
+      getProfileKey: async () => state.profileKey ?? null,
+      subscribe(listener) {
+        profileListeners.add(listener);
+        return () => { profileListeners.delete(listener); };
+      },
+    },
     evaluate: trackMounts,
     log: recordError,
   });
@@ -240,13 +249,25 @@ export function createWindowsThemeHost(scope: typeof globalThis = globalThis): W
     hostVersion: WINDOWS_THEME_HOST_VERSION,
     update(next: WindowsThemeHostState) {
       if (next.revision <= state.revision) return status();
+      const previousProfile = state.profileKey ?? null;
+      const profileKey = typeof next.profileKey === "string" && next.profileKey.trim() ? next.profileKey : null;
       state = {
         revision: next.revision,
         snapshot: next.snapshot,
         extensions: next.extensions.map(parseThemeExtensionPayload),
+        profileKey,
         picturesDirectory: typeof next.picturesDirectory === "string" && next.picturesDirectory.trim() ? next.picturesDirectory : null,
       };
       for (const listener of [...listeners]) listener();
+      if (profileKey !== previousProfile) {
+        for (const listener of [...profileListeners]) {
+          try {
+            listener(profileKey);
+          } catch {
+            recordError("device_listener_failed");
+          }
+        }
+      }
       return status();
     },
     status,
@@ -268,6 +289,7 @@ export function createWindowsThemeHost(scope: typeof globalThis = globalThis): W
       releaseRpcHost();
       if (qamTimer !== undefined) clearInterval(qamTimer);
       listeners.clear();
+      profileListeners.clear();
       qamListeners.clear();
     },
   });

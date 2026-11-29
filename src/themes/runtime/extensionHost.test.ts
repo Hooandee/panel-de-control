@@ -1252,6 +1252,40 @@ describe("cover stores by theme", () => {
   });
 });
 
+describe("theme device profile", () => {
+  it.each([1, 2] as const)("reads only the key on demand in ABI %s", async (abiVersion) => {
+    const getProfileKey = vi.fn<() => Promise<string | null>>()
+      .mockResolvedValueOnce("onexplayer_apex")
+      .mockRejectedValueOnce(new Error("device unavailable"))
+      .mockResolvedValueOnce(null);
+    const descriptor = { ...DESCRIPTOR, abiVersion };
+    let seen: ThemeExtensionMountContext["device"];
+    const host = new ThemeExtensionRuntimeHost({
+      client: client([descriptor]),
+      doc: document,
+      device: { getProfileKey },
+      qam: { getDocument: () => null, subscribe: () => () => {} },
+      evaluate: () => ({
+        abiVersion,
+        mount(context: ThemeExtensionMountContext) {
+          seen = context.device;
+          return () => {};
+        },
+      }),
+    });
+    host.reconcile(snapshot());
+    await settle();
+    await settle();
+
+    expect(getProfileKey).not.toHaveBeenCalled();
+    expect(Object.keys(seen!)).toEqual(["getProfileKey"]);
+    await expect(seen!.getProfileKey()).resolves.toBe("onexplayer_apex");
+    await expect(seen!.getProfileKey()).resolves.toBeNull();
+    await expect(seen!.getProfileKey()).resolves.toBeNull();
+    host.dispose();
+  });
+});
+
 describe("theme storage", () => {
   function capturing(onMount: (context: ThemeExtensionMountContext) => void): (source: string) => ThemeExtensionExport {
     return () => Object.freeze({
@@ -1271,6 +1305,7 @@ describe("theme storage", () => {
     await settle();
     expect(seen).toBeDefined();
     expect(seen && "storage" in seen).toBe(false);
+    expect(seen && "device" in seen).toBe(false);
     host.dispose();
   });
 
