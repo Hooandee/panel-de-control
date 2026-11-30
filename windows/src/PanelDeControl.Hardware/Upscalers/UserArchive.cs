@@ -368,10 +368,17 @@ public sealed class UserArchive : IUserArchive
         return new ArchiveListing(entries, false);
     }
 
+    private static readonly string[] AntivirusPhrases =
+    {
+        "contains a virus", "potentially unwanted software", "contiene un virus", "software potencialmente no deseado",
+        "contém um vírus", "contient un virus", "enthält einen virus",
+    };
+
     internal static UserSourceException Refusal(ProcessResult run, string? password, bool canDecrypt)
     {
         var said = (run.Output + run.Errors).ToLowerInvariant();
-        if (said.Contains("virus") || said.Contains("vírus") || said.Contains("potentially unwanted"))
+        var errors = run.Errors.ToLowerInvariant();
+        if (AntivirusPhrases.Any(errors.Contains))
         {
             return new UserSourceException("antivirus");
         }

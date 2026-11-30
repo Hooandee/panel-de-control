@@ -44,12 +44,43 @@ def _remove_storage_copies(target: Path, manifest: dict) -> None:
         pass
 
 
+def _safe_dir(target: Path, name) -> Path | None:
+    """A manifest folder that stays inside the game folder through no link; the manifest sits where the user can edit it."""
+    if not isinstance(name, str) or not name or name.startswith(("/", "\\")) or ":" in name:
+        return None
+    parts = name.replace("\\", "/").split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        return None
+    path = target
+    for part in parts:
+        path = path / part
+        if path.is_symlink():
+            return None
+    try:
+        path.resolve().relative_to(target.resolve())
+    except (OSError, ValueError):
+        return None
+    return path
+
+
+def _valid_dirs(target: Path, names) -> list[str]:
+    return [name for name in names if _safe_dir(target, name) is not None]
+
+
+def _remove_runtime_leftovers(folder: Path) -> None:
+    """What a mod writes into the folder Panel created while it runs: logs and ImGui layouts; anything else there is the user's."""
+    for path in folder.iterdir():
+        name = path.name.lower()
+        if (name.endswith(".log") or name.startswith("imgui") and name.endswith(".ini")) and path.is_file() and not path.is_symlink():
+            path.unlink()
+
+
 def _carry_of(target: Path, manifest: dict) -> dict:
     """A reinstall or switch keeps Panel's ReShade.ini and Luma folders; the install that follows must still count them as Panel's."""
     backups = manifest.get("backups", [])
     files = [name for name in {*manifest.get("files", {}), *manifest.get("carried", [])}
              if name == "ReShade.ini" and name not in backups and (target / name).is_file()]
-    dirs = [name for name in manifest.get("dirs", []) if (target / name).is_dir()]
+    dirs = [name for name in _valid_dirs(target, manifest.get("dirs", [])) if (target / name).is_dir()]
     if not files and not dirs:
         return {}
     preexisting = manifest.get("preexisting")
@@ -59,7 +90,7 @@ def _carry_of(target: Path, manifest: dict) -> dict:
 def _remove_luma_caches(target: Path, manifest: dict, owned: set) -> None:
     """Luma compiles shaders into .cso files inside the folder Panel's install created; those and the folders they leave empty go."""
     placed = {*manifest.get("files", {}), *manifest.get("backups", []), *owned}
-    for directory in manifest.get("dirs", []):
+    for directory in _valid_dirs(target, manifest.get("dirs", [])):
         if directory != "Luma" and not directory.startswith("Luma/"):
             continue
         folder = target / directory
@@ -1472,7 +1503,7 @@ class UpscalerService:
         carry = (getattr(self, "state", None) or {}).get("carry", {}).get(str(target))
         if isinstance(carry, dict):
             manifest["carried"] = [name for name in carry.get("files", []) if name == "ReShade.ini"]
-            manifest["dirs"] = [name for name in carry.get("dirs", []) if isinstance(name, str) and (target / name).is_dir()]
+            manifest["dirs"] = [name for name in _valid_dirs(target, carry.get("dirs", [])) if (target / name).is_dir()]
             if isinstance(carry.get("preexisting"), list):
                 manifest["preexisting"] = carry["preexisting"]
             if not manifest["carried"]:
@@ -2035,7 +2066,7 @@ class UpscalerService:
                     pass
             if final:
                 _remove_luma_caches(target, manifest, owned)
-        for directory in manifest.get("dirs", []):
+        for directory in _valid_dirs(target, manifest.get("dirs", [])):
             # ANR FG writes a log per launch beside its provider.
             if directory.endswith(f"custom/{catalog.ANR_PROVIDER}/dlssg"):
                 try:
@@ -2053,12 +2084,11 @@ class UpscalerService:
             except OSError:
                 if relative not in kept:
                     kept.append(relative)
-        for directory in sorted(manifest.get("dirs", []), key=len, reverse=True):
+        for directory in sorted(_valid_dirs(target, manifest.get("dirs", [])), key=len, reverse=True):
             try:
                 created = target / directory
-                if final and not created.is_symlink() and not any(name.startswith(directory + "/") for name in kept):
-                    # A folder Panel's install created holds only what the mod wrote while it ran (logs, imgui ini).
-                    shutil.rmtree(created, ignore_errors=True)
+                if final and not any(name.startswith(directory + "/") for name in kept):
+                    _remove_runtime_leftovers(created)
                 created.rmdir()
             except OSError:
                 pass

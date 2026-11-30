@@ -568,6 +568,7 @@ public sealed partial class UpscalersView : UserControl
 
         selectedAppId = appId;
         selectionGeneration++;
+        ClearModAttempt();
         detail = null;
         tested = null;
         selectedBuild = null;
@@ -598,6 +599,7 @@ public sealed partial class UpscalersView : UserControl
     {
         selectedAppId = null;
         selectionGeneration++;
+        ClearModAttempt();
         detail = null;
         loadingGame = false;
         ShowResult(string.Empty, true);
@@ -1238,6 +1240,7 @@ public sealed partial class UpscalersView : UserControl
         {
             selectedAppId = job.AppId;
             selectionGeneration++;
+            ClearModAttempt();
             detail = null;
         }
 

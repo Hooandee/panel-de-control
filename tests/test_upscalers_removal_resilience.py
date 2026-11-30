@@ -1,10 +1,13 @@
 """A removal that fails on one file still puts the game's originals back, and the game's settings follow the files."""
 
 import json
+import shutil
 import sys
 import types
 from pathlib import Path
 from unittest import mock
+
+import pytest
 
 for _name in ("pwd", "fcntl"):
     sys.modules.setdefault(_name, types.ModuleType(_name))
@@ -114,6 +117,48 @@ def test_a_folder_the_install_created_for_a_mod_goes_with_what_the_mod_wrote_on_
     _mod_folder_install(tmp_path, ["ERSS2"])
     assert UpscalerService._remove_files(tmp_path, final=True) == []
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_file_the_user_put_in_a_folder_the_install_created_survives_with_its_folder(tmp_path):
+    _mod_folder_install(tmp_path, ["ERSS2"])
+    (tmp_path / "ERSS2" / "my-preset.toml").write_text("mine")
+    assert UpscalerService._remove_files(tmp_path, final=True) == []
+    assert sorted(path.name for path in (tmp_path / "ERSS2").iterdir()) == ["my-preset.toml"]
+
+
+def _escape(tmp_path: Path, entry: str) -> tuple[Path, Path]:
+    game = tmp_path / "game"
+    game.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "x.log").write_text("not panel's")
+    _manifest(game, {}, [], dirs=[entry])
+    return game, outside
+
+
+def test_a_manifest_folder_outside_the_game_is_never_touched(tmp_path):
+    for entry in (str(tmp_path / "outside"), "../outside", "ERSS2/../../outside"):
+        game, outside = _escape(tmp_path, entry)
+        manifest = json.loads((game / games.MANIFEST_DIR / "manifest.json").read_text())
+        assert _carry_of(game, manifest) == {}
+        assert UpscalerService._remove_files(game, final=True) == []
+        assert (outside / "x.log").exists()
+        shutil.rmtree(game)
+        shutil.rmtree(outside)
+
+
+def test_a_manifest_folder_behind_a_link_is_never_touched(tmp_path):
+    game, outside = _escape(tmp_path, "link/inner")
+    (outside / "inner").mkdir()
+    (outside / "inner" / "x.log").write_text("not panel's")
+    try:
+        (game / "link").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks need privileges here")
+    manifest = json.loads((game / games.MANIFEST_DIR / "manifest.json").read_text())
+    assert _carry_of(game, manifest) == {}
+    assert UpscalerService._remove_files(game, final=True) == []
+    assert (outside / "inner" / "x.log").exists()
 
 
 def test_a_reinstall_keeps_what_the_mod_wrote_and_the_folder_is_carried(tmp_path):

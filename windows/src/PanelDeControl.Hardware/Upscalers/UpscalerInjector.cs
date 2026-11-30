@@ -18,17 +18,17 @@ public static class InjectPolicy
     public static readonly TimeSpan IdleInterval = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan SlowInterval = TimeSpan.FromMilliseconds(500);
     public static readonly TimeSpan HotInterval = TimeSpan.FromMilliseconds(5);
-    public static readonly TimeSpan HotExpiredInterval = TimeSpan.FromMilliseconds(50);
-    public static readonly TimeSpan HotWindow = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan HighResolutionBelow = TimeSpan.FromMilliseconds(50);
+    public static readonly TimeSpan HotWindow = TimeSpan.FromMinutes(3);
     public static readonly TimeSpan MaximumAge = TimeSpan.FromSeconds(3);
     public static readonly TimeSpan RefreshEvery = TimeSpan.FromSeconds(30);
 
-    /// <summary>The game is about to start: a launcher of its own runs and no process of the injected exe has been seen for it yet.</summary>
-    public static bool IsHot(bool launcherRunning, bool injectedExeSeen) => launcherRunning && !injectedExeSeen;
+    /// <summary>The game is about to start: a launcher of its own runs, no process of the injected exe has been seen for it yet and this launcher session has not already had its turn.</summary>
+    public static bool IsHot(bool launcherRunning, bool injectedExeSeen, bool sessionSpent) => launcherRunning && !injectedExeSeen && !sessionSpent;
 
     /// <param name="hotFor">How long this target has been hot; null when it is not.</param>
     public static TimeSpan Interval(TimeSpan? hotFor) =>
-        hotFor is null ? SlowInterval : hotFor.Value < HotWindow ? HotInterval : HotExpiredInterval;
+        hotFor is { } span && span < HotWindow ? HotInterval : SlowInterval;
 
     public static TimeSpan Next(IReadOnlyCollection<TimeSpan?> hotFor) =>
         hotFor.Count == 0 ? IdleInterval : hotFor.Select(value => Interval(value)).Min();
@@ -87,6 +87,7 @@ public sealed class UpscalerInjector
     private readonly Func<IReadOnlyList<ProcessRow>> snapshot;
     private readonly Dictionary<string, HashSet<int>> handled = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DateTime> hotSince = new(StringComparer.Ordinal);
+    private readonly HashSet<string> spent = new(StringComparer.Ordinal);
     private readonly Dictionary<int, (string Name, string? Image)> images = new();
     private readonly Dictionary<string, (long Length, long Written, string Hash)> verified = new(StringComparer.OrdinalIgnoreCase);
     private volatile bool refresh = true;
@@ -128,7 +129,7 @@ public sealed class UpscalerInjector
                     delay = InjectPolicy.SlowInterval;
                 }
 
-                SetResolution(delay < InjectPolicy.SlowInterval);
+                SetResolution(delay < InjectPolicy.HighResolutionBelow);
                 await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
             }
         }
@@ -146,6 +147,7 @@ public sealed class UpscalerInjector
         {
             handled.Remove(gone);
             hotSince.Remove(gone);
+            spent.Remove(gone);
         }
 
         foreach (var target in targets)
@@ -203,7 +205,16 @@ public sealed class UpscalerInjector
                 }
             }
 
-            if (InjectPolicy.IsHot(launcher, seen.Count > 0))
+            if (!launcher)
+            {
+                spent.Remove(target.AppId);
+            }
+            else if (seen.Count > 0)
+            {
+                spent.Add(target.AppId);
+            }
+
+            if (InjectPolicy.IsHot(launcher, seen.Count > 0, spent.Contains(target.AppId)))
             {
                 if (!hotSince.TryGetValue(target.AppId, out var since))
                 {

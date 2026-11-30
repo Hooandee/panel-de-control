@@ -149,6 +149,15 @@ public sealed class UserArchiveTests : IDisposable
     }
 
     [Fact]
+    public void AnEncryptedArchiveWithVirusInItsNameStillAsksForThePassword()
+    {
+        var run = new UserArchive.ProcessResult { ExitCode = 2, Output = "Extracting archive: C:\\mods\\AntiVirusFix.7z", Errors = "ERROR: Wrong password : AntiVirusFix.7z" };
+
+        Assert.Equal("password_wrong", UserArchive.Refusal(run, "secret", true).Code);
+        Assert.Equal("password", UserArchive.Refusal(run, null, true).Code);
+    }
+
+    [Fact]
     public void AnAntivirusIoErrorIsNotJustUnreadable()
     {
         Assert.Equal("antivirus", UserFileStore.Unreadable(new IOException("virus", unchecked((int)0x800700E1))).Code);

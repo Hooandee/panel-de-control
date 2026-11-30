@@ -55,7 +55,7 @@ public static class GameFiles
         if (carry is not null)
         {
             manifest.Carried.AddRange(carry.Files.Where(IsIniName));
-            manifest.Dirs.AddRange(carry.Dirs.Where(name => Directory.Exists(Join(target, name)) && !IsLink(Join(target, name))));
+            manifest.Dirs.AddRange(ValidDirs(target, carry.Dirs).Where(name => Directory.Exists(Join(target, name))));
             manifest.Preexisting = carry.Preexisting?.ToList();
         }
         if (manifest.Preexisting is null && sources.Any(pair => IsReframeworkName(pair.Key) || IsReshadeName(pair.Key)))
@@ -342,10 +342,14 @@ public static class GameFiles
             try
             {
                 var created = Join(target, directory);
-                if (final && !IsLink(created) && !kept.Any(name => name.StartsWith(directory + "/", StringComparison.OrdinalIgnoreCase)))
+                if (IsLink(created))
                 {
-                    // A folder Panel's install created holds only what the mod wrote while it ran (logs, imgui ini).
-                    DeleteTree(created);
+                    continue;
+                }
+
+                if (final && !kept.Any(name => name.StartsWith(directory + "/", StringComparison.OrdinalIgnoreCase)))
+                {
+                    RemoveRuntimeLeftovers(created);
                 }
                 Directory.Delete(created, false);
             }
@@ -377,8 +381,48 @@ public static class GameFiles
         var files = manifest.Files.Select(pair => pair.Key).Concat(manifest.Carried)
             .Where(name => IsIniName(name) && !manifest.Backups.Contains(name, GameManifest.PathComparer) && File.Exists(Join(target, name)))
             .Distinct(GameManifest.PathComparer).ToList();
-        var dirs = manifest.Dirs.Where(name => Directory.Exists(Join(target, name))).ToList();
+        var dirs = ValidDirs(target, manifest.Dirs).Where(name => Directory.Exists(Join(target, name))).ToList();
         return files.Count == 0 && dirs.Count == 0 ? null : new GameCarry(files, dirs, manifest.Preexisting);
+    }
+
+    /// <summary>The manifest's folders that stay inside the game folder and are not links; the manifest is editable by anyone.</summary>
+    private static List<string> ValidDirs(string target, IEnumerable<string> dirs)
+    {
+        var valid = new List<string>();
+        foreach (var name in dirs)
+        {
+            try
+            {
+                if (!IsLink(Join(target, name)))
+                {
+                    valid.Add(name);
+                }
+            }
+            catch (UpscalerException)
+            {
+            }
+        }
+        return valid;
+    }
+
+    /// <summary>What a mod writes into the folder Panel created while it runs: logs and ImGui layouts. Anything else there is the user's.</summary>
+    private static void RemoveRuntimeLeftovers(string folder)
+    {
+        if (!Directory.Exists(folder))
+        {
+            return;
+        }
+        foreach (var file in Directory.EnumerateFiles(folder).ToList())
+        {
+            var name = Path.GetFileName(file);
+            var leftover = name.EndsWith(".log", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("imgui", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".ini", StringComparison.OrdinalIgnoreCase);
+            if (leftover && !IsLink(file))
+            {
+                Writable(file);
+                File.Delete(file);
+            }
+        }
     }
 
     private static bool IsReshadeName(string relative) =>

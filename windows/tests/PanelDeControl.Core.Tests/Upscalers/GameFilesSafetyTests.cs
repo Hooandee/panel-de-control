@@ -221,6 +221,52 @@ public sealed class GameFilesSafetyTests : IDisposable
     }
 
     [Fact]
+    public void AFileTheUserPutInAFolderTheInstallCreatedSurvivesWithItsFolder()
+    {
+        ModFolderInstall(false);
+        File.WriteAllText(Path.Combine(_game, "ERSS2", "my-preset.toml"), "mine");
+
+        Assert.Empty(GameFiles.Remove(_game, true));
+
+        Assert.Equal(new[] { "my-preset.toml" }, Directory.GetFiles(Path.Combine(_game, "ERSS2")).Select(Path.GetFileName));
+    }
+
+    [Theory]
+    [InlineData("..\\Outside")]
+    [InlineData("ERSS2/../../Outside")]
+    [InlineData("C:\\Windows")]
+    public void AManifestFolderOutsideTheGameIsNeverTouched(string entry)
+    {
+        File.WriteAllText(Path.Combine(_outside, "x.log"), "not panel's");
+        var meta = Path.Combine(_game, GameManifest.Folder);
+        Directory.CreateDirectory(meta);
+        File.WriteAllText(Path.Combine(meta, GameManifest.FileName),
+            "{\"files\": {}, \"backups\": [], \"dirs\": [" + System.Text.Json.JsonSerializer.Serialize(entry) + "], \"configuration\": {}, \"owned\": []}");
+
+        Assert.Equal("unsafe_folder", Assert.Throws<UpscalerException>(() => GameFiles.Remove(_game, true)).Code);
+
+        Assert.True(File.Exists(Path.Combine(_outside, "x.log")));
+    }
+
+    [Fact]
+    public void AManifestFolderBehindAJunctionIsNeverTouched()
+    {
+        Directory.CreateDirectory(Path.Combine(_outside, "inner"));
+        File.WriteAllText(Path.Combine(_outside, "inner", "x.log"), "not panel's");
+        if (!Junction(Path.Combine(_game, "link"), _outside))
+        {
+            return;
+        }
+        var meta = Path.Combine(_game, GameManifest.Folder);
+        Directory.CreateDirectory(meta);
+        File.WriteAllText(Path.Combine(meta, GameManifest.FileName), "{\"files\": {}, \"backups\": [], \"dirs\": [\"link/inner\"], \"configuration\": {}, \"owned\": []}");
+
+        Assert.Equal("unsafe_folder", Assert.Throws<UpscalerException>(() => GameFiles.Remove(_game, true)).Code);
+
+        Assert.True(File.Exists(Path.Combine(_outside, "inner", "x.log")));
+    }
+
+    [Fact]
     public void AReinstallKeepsWhatTheModWroteAndCarriesTheFolder()
     {
         ModFolderInstall(false);
