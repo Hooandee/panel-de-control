@@ -1,6 +1,8 @@
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 using PanelDeControl.Core.Upscalers;
+using Windows.UI.Text;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Media;
@@ -12,7 +14,26 @@ public sealed partial class UpscalersView
 {
     private readonly StackPanel needsPanel = new() { Spacing = 6, Visibility = Visibility.Collapsed };
 
+    /// <summary>Hides the Game Bar overlay so the file dialog or the browser opened next is not left behind it.</summary>
+    public Func<Task>? HideOverlay { get; set; }
+
     private UIElement BuildNeedsPanel() => needsPanel;
+
+    private async Task HideOverlayAsync()
+    {
+        if (HideOverlay is not { } hide)
+        {
+            return;
+        }
+
+        try
+        {
+            await hide();
+        }
+        catch (Exception)
+        {
+        }
+    }
 
     private void RenderNeeds()
     {
@@ -41,12 +62,15 @@ public sealed partial class UpscalersView
         var dependencies = detail?.Recipe?.Dependencies ?? Array.Empty<UpscalerDependencyStatus>();
         foreach (var dependency in dependencies)
         {
+            if (dependency.State == "user_file")
+            {
+                needsPanel.Children.Add(BuildUserFileCard(dependency));
+                continue;
+            }
+
             var name = dependency.Name ?? dependency.Id;
             string? text = dependency switch
             {
-                { State: "user_file", UserState: "missing" or null } => string.Format(Localized("UpscalersNeedUserFile"), name, dependency.Required ?? "—"),
-                { State: "user_file", UserState: "avoid" } => string.Format(Localized("UpscalersNeedUserFileAvoid"), name, dependency.Required ?? "—"),
-                { State: "user_file", UserState: "other_version" } => string.Format(Localized("UpscalersNeedUserFileOther"), name, dependency.Required ?? "—"),
                 { State: "missing" } => string.Format(Localized("UpscalersNeedRuntime"), name),
                 { State: "outdated" } => string.Format(Localized("UpscalersNeedRuntimeOutdated"), name, dependency.Required ?? "—"),
                 _ => null,
@@ -56,28 +80,117 @@ public sealed partial class UpscalersView
                 continue;
             }
 
-            var line = new TextBlock
+            needsPanel.Children.Add(new TextBlock
             {
                 Text = text,
                 Style = Resource<Style>("PdcCaptionStyle"),
                 TextWrapping = TextWrapping.WrapWholeWords,
                 Foreground = Resource<Brush>("PdcWarnBrush"),
-            };
-            needsPanel.Children.Add(line);
-            if (dependency.Url is { } url && Uri.TryCreate(url, UriKind.Absolute, out var page) && page.Scheme == Uri.UriSchemeHttps)
+            });
+            if (PageOf(dependency.Url) is { } page)
             {
-                var open = new Button { Tag = page };
-                Prepare(open, "UpscalersNeedOpen", (sender, _) => OpenPage((Uri)((Button)sender).Tag));
-                needsPanel.Children.Add(open);
-            }
-
-            if (dependency.State == "user_file")
-            {
-                AddChooser(dependency);
+                needsPanel.Children.Add(DownloadButton(page));
             }
         }
 
         needsPanel.Visibility = needsPanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static Uri? PageOf(string? url) =>
+        url is not null && Uri.TryCreate(url, UriKind.Absolute, out var page) && page.Scheme == Uri.UriSchemeHttps ? page : null;
+
+    private static void PrepareText(Button button, string text, RoutedEventHandler click)
+    {
+        Prepare(button, "UpscalersBrowse", click);
+        button.Content = text;
+    }
+
+    private Button DownloadButton(Uri page)
+    {
+        var open = new Button { Tag = page };
+        Prepare(open, "UpscalersNeedOpen", (sender, _) => OpenPage((Uri)((Button)sender).Tag));
+        return open;
+    }
+
+    /// <summary>The card of a file only the user can bring, with the same rows as Linux: status, the file found in Downloads, download, choose or change, remove.</summary>
+    private UIElement BuildUserFileCard(UpscalerDependencyStatus dependency)
+    {
+        var idle = !gameBusy && !jobRunning;
+        var state = dependency.UserState ?? "missing";
+        var missing = state == "missing";
+        var page = PageOf(dependency.Url);
+        var status = missing ? Localized("UpscalersUserFileMissing") : dependency.Installed ?? dependency.Filename ?? string.Empty;
+        var caption = missing
+            ? string.Format(Localized("UpscalersUserFileWhere"), dependency.Required ?? "—", page is null ? string.Empty : page.Host.Replace("www.", string.Empty))
+            : state == "avoid" ? string.Format(Localized("UpscalersUserFileAvoid"), dependency.Installed ?? string.Empty, dependency.Required ?? "—")
+            : state == "other_version" ? string.Format(Localized("UpscalersUserFileRecommended"), dependency.Required ?? "—")
+            : null;
+
+        var (card, rows) = BuildCard(dependency.Name ?? dependency.Id, status, caption);
+        if (suggestions.TryGetValue(dependency.Id, out var found) && (missing || found.Filename != dependency.Filename))
+        {
+            var use = new Button { IsEnabled = idle };
+            PrepareText(use, string.Format(Localized("UpscalersUserFileUse"), found.Filename), (_, _) => UseSuggestion(dependency.Id));
+            rows.Children.Add(use);
+        }
+
+        if (state != "ready" && page is not null)
+        {
+            rows.Children.Add(DownloadButton(page));
+        }
+
+        var browse = new Button { IsEnabled = idle };
+        PrepareText(browse, Localized(missing ? "UpscalersBrowse" : "UpscalersUserFileChange"), (_, _) => Browse(dependency.Id));
+        rows.Children.Add(browse);
+        if (!missing)
+        {
+            var remove = new Button { IsEnabled = idle, Foreground = Resource<Brush>("PdcDangerBrush") };
+            PrepareText(remove, Localized("UpscalersModRemove"), (_, _) => SourceCall(client.RemoveUserFileAsync(selectedAppId!, dependency.Id, Experimental)));
+            rows.Children.Add(remove);
+        }
+
+        return card;
+    }
+
+    /// <summary>A card with the name and its status on one line and an optional caption under it; the caller adds the action rows to the returned stack.</summary>
+    private (Border Card, StackPanel Rows) BuildCard(string title, string status, string? caption)
+    {
+        var header = new Grid();
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var name = new TextBlock
+        {
+            Text = title,
+            Style = Resource<Style>("PdcBodyStyle"),
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.WrapWholeWords,
+        };
+        var state = new TextBlock
+        {
+            Text = status,
+            Style = Resource<Style>("PdcCaptionStyle"),
+            Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.WrapWholeWords,
+        };
+        Grid.SetColumn(state, 1);
+        header.Children.Add(name);
+        header.Children.Add(state);
+        var rows = new StackPanel { Spacing = 6 };
+        rows.Children.Add(header);
+        if (!string.IsNullOrEmpty(caption))
+        {
+            rows.Children.Add(new TextBlock { Text = caption, Style = Resource<Style>("PdcCaptionStyle"), TextWrapping = TextWrapping.WrapWholeWords });
+        }
+
+        var card = new Border
+        {
+            Background = Resource<Brush>("PdcSurfaceRaisedBrush"),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(12),
+            Child = rows,
+        };
+        return (card, rows);
     }
 
     private async void OpenPage(Uri? page)
@@ -87,6 +200,7 @@ public sealed partial class UpscalersView
             return;
         }
 
+        await HideOverlayAsync();
         var opened = false;
         try
         {
@@ -111,25 +225,5 @@ public sealed partial class UpscalersView
         {
             ShowResult(Localized("UpscalersErrOpenPage"), false);
         }
-    }
-
-    private void AddChooser(UpscalerDependencyStatus dependency)
-    {
-        if (suggestions.TryGetValue(dependency.Id, out var found))
-        {
-            needsPanel.Children.Add(new TextBlock
-            {
-                Text = string.Format(Localized("UpscalersFound"), found.Filename),
-                Style = Resource<Style>("PdcCaptionStyle"),
-                TextWrapping = TextWrapping.WrapWholeWords,
-            });
-            var use = new Button { IsEnabled = !gameBusy && !jobRunning };
-            Prepare(use, "UpscalersFoundUse", (_, _) => UseSuggestion(dependency.Id));
-            needsPanel.Children.Add(use);
-        }
-
-        var browse = new Button { IsEnabled = !gameBusy && !jobRunning };
-        Prepare(browse, "UpscalersBrowse", (_, _) => Browse(dependency.Id));
-        needsPanel.Children.Add(browse);
     }
 }

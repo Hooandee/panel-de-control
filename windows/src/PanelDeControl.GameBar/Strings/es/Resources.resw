@@ -633,13 +633,7 @@
   <data name="UpscalersModPassword" xml:space="preserve"><value>Contraseña del archivo</value></data>
   <data name="UpscalersModRemove" xml:space="preserve"><value>Quitar</value></data>
   <data name="UpscalersModWhere" xml:space="preserve"><value>Descárgalo aquí:</value></data>
-  <data name="UpscalersModStored" xml:space="preserve"><value>Mod guardado: {0} ({1} archivos)</value></data>
-  <data name="UpscalersModApplied" xml:space="preserve"><value>puesto en el juego</value></data>
-  <data name="UpscalersFound" xml:space="preserve"><value>Encontrado: {0}</value></data>
-  <data name="UpscalersFoundUse" xml:space="preserve"><value>Usar este archivo</value></data>
   <data name="UpscalersBrowse" xml:space="preserve"><value>Elegir archivo</value></data>
-  <data name="UpscalersUserFileAdd" xml:space="preserve"><value>Buscar {0} en el explorador…</value></data>
-  <data name="UpscalersUserFileRemove" xml:space="preserve"><value>Quitar el de {0}</value></data>
   <data name="UpscalersErrModPassword" xml:space="preserve"><value>Ese archivo tiene contraseña: escríbela y vuelve a intentarlo.</value></data>
   <data name="UpscalersErrModPasswordWrong" xml:space="preserve"><value>La contraseña no es correcta.</value></data>
   <data name="UpscalersErrModPasswordUnsupported" xml:space="preserve"><value>Para archivos zip, 7z o rar con contraseña hace falta tener 7-Zip instalado.</value></data>
@@ -650,9 +644,6 @@
   <data name="UpscalersErrModConflict" xml:space="preserve"><value>El mod trae archivos que chocan con los de Panel de Control.</value></data>
   <data name="UpscalersErrModMoved" xml:space="preserve"><value>El mod guardado ya no está donde estaba: añádelo otra vez.</value></data>
   <data name="UpscalersErrUserFileWrong" xml:space="preserve"><value>Ese archivo no es el que pide la receta.</value></data>
-  <data name="UpscalersNeedUserFile" xml:space="preserve"><value>Falta {0} {1}. Descárgalo y después elígelo.</value></data>
-  <data name="UpscalersNeedUserFileAvoid" xml:space="preserve"><value>Tu {0} es una versión que no funciona: usa la {1}.</value></data>
-  <data name="UpscalersNeedUserFileOther" xml:space="preserve"><value>Tu {0} es de otra versión; la probada es la {1}.</value></data>
   <data name="UpscalersNeedRuntime" xml:space="preserve"><value>Falta {0}: instálalo para que el juego arranque con esta receta.</value></data>
   <data name="UpscalersNeedRuntimeOutdated" xml:space="preserve"><value>{0} está desactualizado: hace falta la {1} o más nueva.</value></data>
   <data name="UpscalersNeedOpen" xml:space="preserve"><value>Descargar</value></data>
@@ -660,7 +651,6 @@
   <data name="UpscalersNeedReframework" xml:space="preserve"><value>Este juego necesita REFramework para que OptiScaler vea su escalador</value></data>
   <data name="UpscalersNeedNvngxDlss" xml:space="preserve"><value>Este juego necesita una copia de nvngx_dlss.dll junto a su ejecutable</value></data>
   <data name="UpscalersNeedAntiCheatOff" xml:space="preserve"><value>Hay que desactivar el anti-trampas del juego para que cargue OptiScaler</value></data>
-  <data name="UpscalersNeedMod" xml:space="preserve"><value>OptiScaler no escala este juego sin un mod aparte</value></data>
   <data name="UpscalersBeta" xml:space="preserve"><value>Beta</value></data>
   <data name="UpscalersDllMode" xml:space="preserve"><value>Modo DLL</value></data>
   <data name="UpscalersTestedPackage" xml:space="preserve"><value>Paquete probado</value></data>
@@ -671,4 +661,17 @@
   <data name="UpscalersActivate" xml:space="preserve"><value>Activar {0}</value></data>
   <data name="UpscalersDeactivate" xml:space="preserve"><value>Desactivar {0}</value></data>
   <data name="UpscalersDeactivatePlain" xml:space="preserve"><value>Desactivar</value></data>
+  <data name="UpscalersUserFileMissing" xml:space="preserve"><value>Falta</value></data>
+  <data name="UpscalersUserFileWhere" xml:space="preserve"><value>Versión {0} en {1}</value></data>
+  <data name="UpscalersUserFileUse" xml:space="preserve"><value>Usar {0}</value></data>
+  <data name="UpscalersUserFileChange" xml:space="preserve"><value>Cambiar archivo</value></data>
+  <data name="UpscalersUserFileAvoid" xml:space="preserve"><value>La {0} no carga; la buena es la {1}</value></data>
+  <data name="UpscalersUserFileRecommended" xml:space="preserve"><value>Recomendada: {0}</value></data>
+  <data name="UpscalersModAdd" xml:space="preserve"><value>Añadir un mod</value></data>
+  <data name="UpscalersModTitle" xml:space="preserve"><value>Mod del juego</value></data>
+  <data name="UpscalersModNamed" xml:space="preserve"><value>Mod {0}</value></data>
+  <data name="UpscalersModRequired" xml:space="preserve"><value>Obligatorio para escalar</value></data>
+  <data name="UpscalersModStateReady" xml:space="preserve"><value>Listo</value></data>
+  <data name="UpscalersModStateActive" xml:space="preserve"><value>Puesto</value></data>
+  <data name="UpscalersModStateRemoving" xml:space="preserve"><value>Se quita</value></data>
 </root>

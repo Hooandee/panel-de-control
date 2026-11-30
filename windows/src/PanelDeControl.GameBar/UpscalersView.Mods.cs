@@ -14,15 +14,7 @@ public sealed partial class UpscalersView
     private readonly StackPanel sourcesPanel = new() { Spacing = 6 };
     private readonly StackPanel modPanel = new() { Spacing = 6 };
     private readonly StackPanel modHost = new() { Spacing = 6, Visibility = Visibility.Collapsed };
-    private readonly TextBlock modNeedText = new();
-    private readonly Button modOpenButton = new();
-    private readonly TextBlock modStatus = new();
-    private readonly TextBlock modFoundText = new();
-    private readonly Button modUseButton = new();
-    private readonly Button modBrowseButton = new();
     private readonly PasswordBox passwordBox = new() { Visibility = Visibility.Collapsed };
-    private readonly Button removeModButton = new();
-    private readonly StackPanel dependencyButtons = new() { Spacing = 4 };
     private readonly System.Collections.Generic.Dictionary<string, UpscalerCandidate> suggestions = new();
 
     private const string ModKey = "";
@@ -30,91 +22,89 @@ public sealed partial class UpscalersView
     private UIElement BuildSourcesEditor()
     {
         var title = new TextBlock { Style = Resource<Style>("PdcBodyStyle"), FontWeight = FontWeights.SemiBold, Text = Localized("UpscalersSourcesTitle") };
-        modStatus.Style = Resource<Style>("PdcCaptionStyle");
-        modStatus.TextWrapping = TextWrapping.WrapWholeWords;
-        CollapseWhenEmpty(modStatus);
-        modNeedText.Style = Resource<Style>("PdcCaptionStyle");
-        modNeedText.TextWrapping = TextWrapping.WrapWholeWords;
-        modNeedText.Foreground = Resource<Brush>("PdcWarnBrush");
-        modFoundText.Style = Resource<Style>("PdcCaptionStyle");
-        modFoundText.TextWrapping = TextWrapping.WrapWholeWords;
-        Prepare(modOpenButton, "UpscalersNeedOpen", (_, _) => OpenPage(modOpenButton.Tag as Uri));
-        Prepare(modUseButton, "UpscalersFoundUse", (_, _) => UseSuggestion(ModKey));
-        Prepare(modBrowseButton, "UpscalersBrowse", (_, _) => Browse(ModKey));
         passwordBox.Header = Localized("UpscalersModPassword");
-        Prepare(removeModButton, "UpscalersModRemove", (_, _) => SourceCall(client.RemoveModAsync(selectedAppId!, Experimental)));
         sourcesPanel.Children.Add(title);
-        modPanel.Children.Add(modNeedText);
-        modPanel.Children.Add(modOpenButton);
-        modPanel.Children.Add(modFoundText);
-        modPanel.Children.Add(modUseButton);
-        modPanel.Children.Add(modBrowseButton);
-        modPanel.Children.Add(passwordBox);
-        modPanel.Children.Add(modStatus);
-        modPanel.Children.Add(removeModButton);
         sourcesPanel.Children.Add(modPanel);
-        sourcesPanel.Children.Add(dependencyButtons);
         return sourcesPanel;
     }
+
+    private static string ShortName(string name) => name.Length > 30 ? name.Substring(0, 17) + "…" + name.Substring(name.Length - 12) : name;
 
     private void RenderSources()
     {
         var idle = !gameBusy && !settingsBusy && !jobRunning && !loadingGame;
-        var needsMod = UpscalerModNeed.Missing(detail);
-        var hasMod = detail?.Mod is { Removed: not true };
-        var modGame = UpscalerModNeed.Known(detail) || hasMod;
-        var modParent = needsMod ? modHost : sourcesPanel;
+        var mod = detail?.Mod;
+        var present = mod is { Removed: not true } ? mod : null;
+        var needed = UpscalerModNeed.Known(detail) && detail!.Recipe?.Needs?.Contains("mod") == true;
+        var modGame = UpscalerModNeed.Known(detail) || mod is not null;
+        var card = needed || mod is not null;
+        var modParent = card ? modHost : sourcesPanel;
         if (modPanel.Parent != modParent)
         {
             (modPanel.Parent as Panel)?.Children.Remove(modPanel);
-            modParent.Children.Insert(needsMod ? 0 : 1, modPanel);
+            modParent.Children.Insert(card ? 0 : 1, modPanel);
         }
 
-        var files = detail?.Recipe?.Dependencies?.Where(dependency => dependency.State == "user_file").ToList() ?? new();
-        sourcesPanel.Visibility = detail is not null && advancedOpen && (modGame || files.Count > 0) ? Visibility.Visible : Visibility.Collapsed;
-        modHost.Visibility = needsMod ? Visibility.Visible : Visibility.Collapsed;
-        modPanel.Visibility = needsMod || (modGame && sourcesPanel.Visibility == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
-        var modName = UpscalerModNeed.Name(detail);
-        modNeedText.Text = needsMod ? Localized("UpscalersNeedMod") + (modName is null ? string.Empty : " (" + modName + ")") : string.Empty;
-        modNeedText.Visibility = needsMod ? Visibility.Visible : Visibility.Collapsed;
-        modOpenButton.Tag = needsMod && Uri.TryCreate(UpscalerModNeed.Download(detail), UriKind.Absolute, out var modPage) && modPage.Scheme == Uri.UriSchemeHttps ? modPage : null;
-        modOpenButton.Visibility = modOpenButton.Tag is null ? Visibility.Collapsed : Visibility.Visible;
-        var found = needsMod && suggestions.TryGetValue(ModKey, out var suggestion) ? suggestion : null;
-        modFoundText.Text = found is null ? string.Empty : string.Format(Localized("UpscalersFound"), found.Filename);
-        modFoundText.Visibility = found is null ? Visibility.Collapsed : Visibility.Visible;
-        modUseButton.Visibility = modFoundText.Visibility;
-        modUseButton.IsEnabled = idle;
-        modBrowseButton.IsEnabled = idle;
-        var mod = hasMod ? detail!.Mod : null;
-        modStatus.Text = mod is null
-            ? string.Empty
-            : string.Format(Localized("UpscalersModStored"), mod.Filename, mod.Count) + (mod.Applied ? " · " + Localized("UpscalersModApplied") : string.Empty);
-        removeModButton.Visibility = mod is not null ? Visibility.Visible : Visibility.Collapsed;
-        removeModButton.IsEnabled = idle;
-        if (dependencyButtons.Children.Count != files.Count * 2 || dependencyButtons.Tag as string != detail?.Game.AppId)
+        (passwordBox.Parent as Panel)?.Children.Remove(passwordBox);
+        modPanel.Children.Clear();
+        sourcesPanel.Visibility = detail is not null && advancedOpen && modGame && !card ? Visibility.Visible : Visibility.Collapsed;
+        modHost.Visibility = card ? Visibility.Visible : Visibility.Collapsed;
+        modPanel.Visibility = detail is not null && modGame ? Visibility.Visible : Visibility.Collapsed;
+        if (detail is null || !modGame)
         {
-            dependencyButtons.Children.Clear();
-            dependencyButtons.Tag = detail?.Game.AppId;
-            foreach (var dependency in files)
+            return;
+        }
+
+        if (!card)
+        {
+            var add = new Button { IsEnabled = idle };
+            Prepare(add, "UpscalersModAdd", (_, _) => Browse(ModKey));
+            modPanel.Children.Add(add);
+            if (passwordBox.Visibility == Visibility.Visible)
             {
-                var browse = new Button { Tag = dependency.Id };
-                Prepare(browse, "UpscalersUserFileAdd", (_, _) => Browse(dependency.Id));
-                browse.Content = string.Format(Localized("UpscalersUserFileAdd"), dependency.Name ?? dependency.Id);
-                var remove = new Button { Tag = dependency.Id };
-                Prepare(remove, "UpscalersUserFileRemove", (_, _) => SourceCall(client.RemoveUserFileAsync(selectedAppId!, dependency.Id, Experimental)));
-                remove.Content = string.Format(Localized("UpscalersUserFileRemove"), dependency.Name ?? dependency.Id);
-                dependencyButtons.Children.Add(browse);
-                dependencyButtons.Children.Add(remove);
+                modPanel.Children.Add(passwordBox);
             }
+
+            return;
         }
 
-        foreach (var button in dependencyButtons.Children.OfType<Button>())
+        var modName = UpscalerModNeed.Name(detail);
+        var state = mod is { Removed: true } ? Localized("UpscalersModStateRemoving")
+            : present is null ? Localized("UpscalersUserFileMissing")
+            : present.Applied ? Localized("UpscalersModStateActive")
+            : Localized("UpscalersModStateReady");
+        var caption = present?.Filename is { Length: > 0 } filename ? ShortName(filename)
+            : mod is null && needed ? Localized("UpscalersModRequired")
+            : null;
+        var (border, rows) = BuildCard(modName is null ? Localized("UpscalersModTitle") : string.Format(Localized("UpscalersModNamed"), modName), state, caption);
+        if (suggestions.TryGetValue(ModKey, out var found) && present is null)
         {
-            var dependency = files.FirstOrDefault(item => item.Id == button.Tag as string);
-            var removing = dependencyButtons.Children.IndexOf(button) % 2 == 1;
-            button.Visibility = removing && dependency?.UserState is not ("ready" or "other_version" or "avoid") ? Visibility.Collapsed : Visibility.Visible;
-            button.IsEnabled = idle;
+            var use = new Button { IsEnabled = idle };
+            PrepareText(use, string.Format(Localized("UpscalersUserFileUse"), found.Filename), (_, _) => UseSuggestion(ModKey));
+            rows.Children.Add(use);
         }
+
+        if (present is null && PageOf(UpscalerModNeed.Download(detail)) is { } page)
+        {
+            rows.Children.Add(DownloadButton(page));
+        }
+
+        if (present is null && passwordBox.Visibility == Visibility.Visible)
+        {
+            rows.Children.Add(passwordBox);
+        }
+
+        var browse = new Button { IsEnabled = idle };
+        PrepareText(browse, Localized(present is null ? "UpscalersBrowse" : "UpscalersUserFileChange"), (_, _) => Browse(ModKey));
+        rows.Children.Add(browse);
+        if (present is not null)
+        {
+            var remove = new Button { IsEnabled = idle, Foreground = Resource<Brush>("PdcDangerBrush") };
+            PrepareText(remove, Localized("UpscalersModRemove"), (_, _) => SourceCall(client.RemoveModAsync(selectedAppId!, Experimental)));
+            rows.Children.Add(remove);
+        }
+
+        modPanel.Children.Add(border);
     }
 
     /// <summary>Looks in Downloads for the one file the game asks for; runs whenever the game is loaded or refreshed.</summary>
@@ -169,8 +159,14 @@ public sealed partial class UpscalersView
     {
         if (selectedAppId is { } appId)
         {
-            SourceCall(client.PickFileAsync(appId, key == ModKey ? null : key, key == ModKey ? PasswordText() : null, Experimental));
+            SourceCall(PickFileAsync(appId, key == ModKey ? null : key, key == ModKey ? PasswordText() : null));
         }
+    }
+
+    private async System.Threading.Tasks.Task<UpscalersResponse> PickFileAsync(string appId, string? dependency, string? password)
+    {
+        await HideOverlayAsync();
+        return await client.PickFileAsync(appId, dependency, password, Experimental);
     }
 
     private string? PasswordText() => passwordBox.Visibility == Visibility.Visible && passwordBox.Password.Length > 0 ? passwordBox.Password : null;
