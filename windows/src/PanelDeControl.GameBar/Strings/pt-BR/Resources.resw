@@ -497,7 +497,6 @@
   <data name="UpscalersProgressDownload" xml:space="preserve"><value>Baixando · {0} / {1} MB</value></data>
   <data name="UpscalersProgressInstall" xml:space="preserve"><value>Instalando…</value></data>
   <data name="UpscalersProgressRestore" xml:space="preserve"><value>Restaurando os arquivos originais…</value></data>
-  <data name="UpscalersInstalledOk" xml:space="preserve"><value>{0} instalado. Jogue um pouco para verificar.</value></data>
   <data name="UpscalersRemovedOk" xml:space="preserve"><value>Removido. Os arquivos originais foram restaurados.</value></data>
   <data name="UpscalersUnconfirmed" xml:space="preserve"><value>Não foi possível confirmar o resultado. Abra o painel de novo.</value></data>
   <data name="UpscalersErrRunning" xml:space="preserve"><value>Feche o jogo primeiro.</value></data>
@@ -629,7 +628,6 @@
   <data name="UpscalersInputActivate" xml:space="preserve"><value>No jogo, escolha {0}.</value></data>
   <data name="UpscalersDllNoOptions" xml:space="preserve"><value>No modo DLL, altere a qualidade no jogo.</value></data>
   <data name="UpscalersDllCheck" xml:space="preserve"><value>Confira a versão nas configurações do jogo</value></data>
-  <data name="UpscalersInstalledDll" xml:space="preserve"><value>{0} instalado. Confira a versão nas configurações do jogo.</value></data>
   <data name="UpscalersModel_full" xml:space="preserve"><value>Completo</value></data>
   <data name="UpscalersActivate" xml:space="preserve"><value>Ativar {0}</value></data>
   <data name="UpscalersDeactivate" xml:space="preserve"><value>Desativar {0}</value></data>

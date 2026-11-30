@@ -1233,11 +1233,7 @@ public sealed partial class UpscalersView : UserControl
             else if (kind == "install")
             {
                 good = installed is not null && installed.Status == UpscalerGameStates.Installed;
-                message = good
-                    ? IsDll(installed!.Build)
-                        ? string.Format(Localized("UpscalersInstalledDll"), DllLabel(installed.Build, installed.Label ?? string.Empty))
-                        : string.Format(Localized("UpscalersInstalledOk"), installed.Label ?? string.Empty)
-                    : Localized("UpscalersUnconfirmed");
+                message = good ? string.Empty : Localized("UpscalersUnconfirmed");
             }
             else
             {
