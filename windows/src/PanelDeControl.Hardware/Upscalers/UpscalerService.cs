@@ -501,9 +501,11 @@ public sealed partial class UpscalerService : IUpscalersController
             if (previous is not null)
             {
                 var before = previous.Install.Target;
+                var wrappers = previous.Install.Wrappers;
                 InstallRelocation.Apply(previous.Install, app.Root);
                 if (!string.Equals(before, previous.Install.Target, StringComparison.OrdinalIgnoreCase))
                 {
+                    await RelocateWrappersAsync(appId, previous.Install, wrappers, previous.InstalledAt).ConfigureAwait(false);
                     store.SetInstall(appId, previous.Install, previous.InstalledAt);
                 }
             }
@@ -662,7 +664,9 @@ public sealed partial class UpscalerService : IUpscalersController
             cancel.ThrowIfCancellationRequested();
             if (steam.Find(appId) is { } moved)
             {
+                var wrappers = stored.Install.Wrappers;
                 InstallRelocation.Apply(stored.Install, moved.Root);
+                await RelocateWrappersAsync(appId, stored.Install, wrappers, stored.InstalledAt).ConfigureAwait(false);
             }
 
             var kept = await RemoveInstallAsync(steam.Find(appId)?.Root, stored.Install, true).ConfigureAwait(false);
@@ -775,6 +779,49 @@ public sealed partial class UpscalerService : IUpscalersController
         }
 
         return Array.Empty<string>();
+    }
+
+    /// <summary>
+    /// A game that moved to another library keeps Panel's launch wrapper pointing at the old folder: the old token in Steam's
+    /// launch options becomes the new one, but only when Panel's token is still there. Otherwise nothing is written and the
+    /// new wrapper shows as missing, like any argument the user took out.
+    /// </summary>
+    private async Task RelocateWrappersAsync(string appId, InstalledUpscaler install, IReadOnlyList<string> before, double installedAt)
+    {
+        var moved = before.Zip(install.Wrappers, (old, now) => (Old: old, Now: now)).Where(pair => pair.Old != pair.Now).ToList();
+        if (moved.Count == 0)
+        {
+            return;
+        }
+
+        var olds = moved.Select(pair => pair.Old).ToList();
+        var news = moved.Select(pair => pair.Now).ToList();
+        var added = install.AddedArgs.ToList();
+        if (olds.Any(added.Contains) && launchOptions is not null && long.TryParse(appId, out var id))
+        {
+            var read = await launchOptions.ReadAsync(id, CancellationToken.None).ConfigureAwait(false);
+            var current = read.Value ?? "";
+            var reverted = read.Succeeded ? LaunchOptionsComposer.Revert(current, olds) : null;
+            if (reverted is not null && reverted != current && LaunchOptionsComposer.Apply(reverted, Array.Empty<string>(), news) is { } plan)
+            {
+                // Saved with both tokens before Steam is touched, so a failed write still lets a later removal find the old one.
+                install.AddedArgs = added.Union(news, StringComparer.Ordinal).ToList();
+                store.SetInstall(appId, install, installedAt);
+                var written = await launchOptions.WriteAsync(id, plan.Value, false, CancellationToken.None).ConfigureAwait(false);
+                if (written.Outcome == SteamLaunchOptionsOutcome.Written)
+                {
+                    install.AddedArgs = added.Where(arg => !olds.Contains(arg)).Union(news, StringComparer.Ordinal).ToList();
+                }
+                else
+                {
+                    log("upscalers.launch", $"{appId} relocate {written.Outcome} {written.Reason}");
+                }
+
+                return;
+            }
+        }
+
+        install.AddedArgs = added.Where(arg => !olds.Contains(arg)).ToList();
     }
 
     /// <summary>Takes out arguments a removal left in Steam, once Steam can be reached again.</summary>

@@ -2,6 +2,23 @@ using PanelDeControl.Core.Data;
 
 namespace PanelDeControl.Core.Upscalers;
 
+/// <summary>What a reinstall or switch leaves in the game that Panel created, so the install that follows records it as Panel's.</summary>
+public sealed class GameCarry
+{
+    public GameCarry(IReadOnlyList<string> files, IReadOnlyList<string> dirs, IReadOnlyList<string>? preexisting)
+    {
+        Files = files;
+        Dirs = dirs;
+        Preexisting = preexisting;
+    }
+
+    public IReadOnlyList<string> Files { get; }
+
+    public IReadOnlyList<string> Dirs { get; }
+
+    public IReadOnlyList<string>? Preexisting { get; }
+}
+
 /// <summary>
 /// What an install put in a game folder, kept in <c>.pdc-upscaler/manifest.json</c> with the same fields and order
 /// the Linux backend writes. A file's hash is null while it is being placed or when Panel rewrites it later (the INI).
@@ -25,6 +42,9 @@ public sealed class GameManifest
 
     /// <summary>REFramework's runtime files the game folder already had at install; null when no snapshot was taken, so nothing generated is cleaned.</summary>
     public List<string>? Preexisting { get; set; }
+
+    /// <summary>Panel-created files a reinstall or switch kept in the game (ReShade.ini): the install that follows must still count them as Panel's, not the game's.</summary>
+    public List<string> Carried { get; } = new();
 
     public bool Incomplete { get; set; }
 
@@ -85,6 +105,7 @@ public sealed class GameManifest
         {
             manifest.Preexisting = DataValue.StringItems(document.Get("preexisting")).ToList();
         }
+        manifest.Carried.AddRange(DataValue.StringItems(document.Get("carried")));
         manifest.Incomplete = document.Get("incomplete") is DataBool { Value: true };
         manifest.Engine = (document.Get("engine") as DataString)?.Value;
         manifest.ReadOnly = document.Get("read_only") is DataBool { Value: true };
@@ -116,6 +137,10 @@ public sealed class GameManifest
         if (Preexisting is not null)
         {
             members.Add(Member("preexisting", new DataArray(Preexisting.Select(name => (DataValue)new DataString(name)).ToList())));
+        }
+        if (Carried.Count > 0)
+        {
+            members.Add(Member("carried", new DataArray(Carried.Select(name => (DataValue)new DataString(name)).ToList())));
         }
         return PythonJson.Write(new DataObject(members));
     }

@@ -260,9 +260,10 @@ public sealed class OptiScalerInstaller
         var imageKept = optiScalerBefore && previous!.ImageOverrides.Count > 0 && ReadIni(previous.Target) is { } oldIni
             ? UpscalerSettings.ImageOverrides(previous, oldIni)
             : Array.Empty<KeyValuePair<string, string>>();
+        GameCarry? panelLeft = null;
         if (previous is not null)
         {
-            Uninstall(previous);
+            Uninstall(previous, false, out panelLeft);
             // Files the game replaced since (an update) stayed behind with stale backups: those copies go, the game's stay.
             GameFiles.RecoverOrphan(target, _ => false);
             analysis = analyze();
@@ -395,7 +396,7 @@ public sealed class OptiScalerInstaller
                 owned.Add(settings.Key);
             }
             manifest = GameFiles.Apply(target, ordered, ini, protect: recipe?.ProtectDlls == true,
-                configuration: automatic?.Configuration, owned: owned);
+                configuration: automatic?.Configuration, owned: owned, carry: panelLeft);
         }
         finally
         {
@@ -435,9 +436,11 @@ public sealed class OptiScalerInstaller
     }
 
     /// <summary>Takes an install out; returns the files kept because the game replaced them since.</summary>
-    public static IReadOnlyList<string> Uninstall(InstalledUpscaler install, bool final = false)
+    public static IReadOnlyList<string> Uninstall(InstalledUpscaler install, bool final = false) => Uninstall(install, final, out _);
+
+    public static IReadOnlyList<string> Uninstall(InstalledUpscaler install, bool final, out GameCarry? carry)
     {
-        var kept = GameFiles.Remove(install.Target, final);
+        var kept = GameFiles.Remove(install.Target, final, out carry);
         // Settings go back only once the files are out: a refused removal leaves both as they were.
         if (GameFiles.ReadManifest(install.Target) is null)
         {

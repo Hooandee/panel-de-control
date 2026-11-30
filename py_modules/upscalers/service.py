@@ -44,6 +44,18 @@ def _remove_storage_copies(target: Path, manifest: dict) -> None:
         pass
 
 
+def _carry_of(target: Path, manifest: dict) -> dict:
+    """A reinstall or switch keeps Panel's ReShade.ini and Luma folders; the install that follows must still count them as Panel's."""
+    backups = manifest.get("backups", [])
+    files = [name for name in {*manifest.get("files", {}), *manifest.get("carried", [])}
+             if name == "ReShade.ini" and name not in backups and (target / name).is_file()]
+    dirs = [name for name in manifest.get("dirs", []) if (name == "Luma" or name.startswith("Luma/")) and (target / name).is_dir()]
+    if not files and not dirs:
+        return {}
+    preexisting = manifest.get("preexisting")
+    return {"files": files, "dirs": dirs, **({"preexisting": preexisting} if isinstance(preexisting, list) else {})}
+
+
 def _remove_luma_caches(target: Path, manifest: dict, owned: set) -> None:
     """Luma compiles shaders into .cso files inside the folder Panel's install created; those and the folders they leave empty go."""
     placed = {*manifest.get("files", {}), *manifest.get("backups", []), *owned}
@@ -1457,9 +1469,17 @@ class UpscalerService:
         # A mod's own files go on uninstall even if the mod rewrote them while running (its ini, its logs).
         manifest: dict = {"files": {}, "backups": [], "dirs": [], "configuration": configuration or {}, "owned": sorted(owned),
                           "incomplete": True}
+        carry = (getattr(self, "state", None) or {}).get("carry", {}).get(str(target))
+        if isinstance(carry, dict):
+            manifest["carried"] = [name for name in carry.get("files", []) if name == "ReShade.ini"]
+            manifest["dirs"] = [name for name in carry.get("dirs", []) if isinstance(name, str) and (target / name).is_dir()]
+            if isinstance(carry.get("preexisting"), list):
+                manifest["preexisting"] = carry["preexisting"]
+            if not manifest["carried"]:
+                manifest.pop("carried")
         if ini_text is None:
             manifest["engine"] = "dll"
-        elif any(_is_reshade(relative) for relative in sources):
+        elif any(_is_reshade(relative) for relative in sources) and "preexisting" not in manifest:
             manifest["preexisting"] = [name for name in _RESHADE_RUNTIME if (target / name).exists()]
         journal = str(meta / "manifest.json")
         # Every move is journaled before it happens, so a service killed mid-copy leaves a manifest that restores
@@ -1485,6 +1505,7 @@ class UpscalerService:
         if protect:
             manifest["read_only"] = True
         atomic_json_save(journal, manifest)
+        (getattr(self, "state", None) or {}).get("carry", {}).pop(str(target), None)
         ownership.own_like(target, [*(target / f for f in manifest["files"]), *(target / d for d in manifest["dirs"]), meta])
         if protect:
             _read_only_libraries(target, manifest)
@@ -1502,7 +1523,12 @@ class UpscalerService:
                 if journal:
                     atomic_json_save(journal, manifest)
                 (target / parent).mkdir()
-        if destination.exists() or destination.is_symlink():
+        if relative in manifest.get("carried", []) and (destination.is_file() or destination.is_symlink()):
+            # Panel's own file from the install this one replaces: nothing of the user's to save.
+            if journal:
+                atomic_json_save(journal, manifest)
+            destination.unlink()
+        elif destination.exists() or destination.is_symlink():
             saved = backup / relative
             if relative not in manifest["backups"]:
                 manifest["backups"].append(relative)
@@ -1934,7 +1960,14 @@ class UpscalerService:
                  *(_GENERATED if manifest.get("engine") != "dll" else ())]
         try:
             with self.scaler_transitions.mutation(target, names):
-                return self._remove_files(target, self._managed_configuration(target), final)
+                kept = self._remove_files(target, self._managed_configuration(target), final)
+            carries = getattr(self, "state", {}).setdefault("carry", {})
+            carry = {} if final or kept or not manifest else _carry_of(target, manifest)
+            if carry:
+                carries[str(target)] = carry
+            else:
+                carries.pop(str(target), None)
+            return kept
         except auto_recipes.RecipeError as error:
             raise UpscalerError(error.code) from None
         except (OSError, UnicodeError):
@@ -1985,7 +2018,15 @@ class UpscalerService:
                     (target / generated).unlink()
             except OSError:
                 pass
-        if manifest.get("engine") != "dll" and "preexisting" in manifest and any(_is_reshade(name) for name in manifest.get("files", {})):
+        carried = manifest.get("carried", [])
+        if final:
+            for name in carried:
+                try:
+                    if name not in manifest.get("files", {}) and name not in backups and (target / name).is_file() and not (target / name).is_symlink():
+                        (target / name).unlink()
+                except OSError:
+                    pass
+        if "preexisting" in manifest and (carried or manifest.get("engine") != "dll" and any(_is_reshade(name) for name in manifest.get("files", {}))):
             for name in _RESHADE_RUNTIME:
                 try:
                     if name not in manifest["preexisting"] and name not in manifest.get("files", {}) and name not in backups                             and (target / name).is_file() and not (target / name).is_symlink():
