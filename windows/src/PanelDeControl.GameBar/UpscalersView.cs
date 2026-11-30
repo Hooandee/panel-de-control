@@ -733,7 +733,7 @@ public sealed partial class UpscalersView : UserControl
                             : Localized(installed.Build.Length == 0 ? "UpscalersStateInstalledUnknown" : "UpscalersStateInstalled");
                 sub = installed.Verdict switch
                 {
-                    "active" => installed.Provider ?? string.Empty,
+                    "active" => string.Empty,
                     "broken" => string.Empty,
                     "loaded" => Localized("UpscalersStatusLoaded"),
                     _ => resultText.Text.Length == 0 && installed.Build.Length != 0
