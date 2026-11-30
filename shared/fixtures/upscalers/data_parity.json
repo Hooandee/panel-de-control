@@ -2178,7 +2178,7 @@
     "name": "Elden Ring",
     "statuses": {
      "linux": "tested",
-     "windows": "untested"
+     "windows": "tested"
     }
    },
    "1332010": {
@@ -4227,8 +4227,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "25827938"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -4261,7 +4263,7 @@
     "fg_note": null,
     "notes": "ERSS-FG needs Easy Anti-Cheat off (eldenring.exe instead of start_protected_game.exe), its FSR upscaler and FSR Frame Generation chosen.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "1245620|dll|windows|aarch64": {
@@ -4285,8 +4287,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "25827938"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -4319,7 +4323,7 @@
     "fg_note": null,
     "notes": "ERSS-FG needs Easy Anti-Cheat off (eldenring.exe instead of start_protected_game.exe), its FSR upscaler and FSR Frame Generation chosen.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "1245620|optiscaler|linux|x86_64": {
@@ -4459,8 +4463,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "25827938"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -4493,7 +4499,7 @@
     "fg_note": null,
     "notes": "ERSS-FG needs Easy Anti-Cheat off (eldenring.exe instead of start_protected_game.exe), its FSR upscaler and FSR Frame Generation chosen.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "1245620|optiscaler|windows|aarch64": {
@@ -4517,8 +4523,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "25827938"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -4551,7 +4559,7 @@
     "fg_note": null,
     "notes": "ERSS-FG needs Easy Anti-Cheat off (eldenring.exe instead of start_protected_game.exe), its FSR upscaler and FSR Frame Generation chosen.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "1332010|optiscaler|linux|x86_64": {
