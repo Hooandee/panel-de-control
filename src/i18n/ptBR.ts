@@ -515,6 +515,7 @@ export const ptBR: Record<string, string> = {
   "up.bulk.done": "Feito em {done} jogos",
   "up.bulk.doneSkipped": "Feito em {done} jogos. Pulados: {skipped}",
   "up.empty": "Nenhum jogo instalado",
+  "up.catalogError": "O catálogo dos Escaladores não está disponível. O recurso está desativado.",
   "up.status.active": "O jogo ativou",
   "up.status.pending": "Jogue um pouco para verificar",
   "up.status.loaded": "Ative o escalonamento nas configurações gráficas do jogo",

@@ -13,7 +13,7 @@ import { BulkPanel } from "../upscalers/BulkPanel";
 import { GameView } from "../upscalers/GameView";
 import { IN_GAME_MODES, publishOverview, readCoverBadges, readInGameMode, setUpscalersSectionOpen, writeCoverBadges, writeInGameMode, type InGameMode } from "../upscalers/overlays";
 import { badgeLabel, fallbackLine } from "../upscalers/model";
-import { Fold, Label, MOTION_CSS, SegmentRow, Skeleton, statusColor } from "../upscalers/parts";
+import { Fold, Label, MOTION_CSS, Note, SegmentRow, Skeleton, statusColor } from "../upscalers/parts";
 import { publishSelectorContext, publishSelectorFailure } from "../upscalers/selectorContext";
 import { steamLibraryFolders } from "../upscalers/steamLibraries";
 import { showGame, takeHeldPage, type PageDraft } from "../upscalers/pageMemory";
@@ -166,6 +166,7 @@ export const EscaladoresSection: FC = () => {
               </div>
             </>
           )}
+          {overview?.catalog_error && <Note tone="warn">{t("up.catalogError")}</Note>}
           {overview && rows.length === 0 && (
             <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t("up.empty")}</span>
           )}

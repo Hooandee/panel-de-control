@@ -194,6 +194,7 @@ describe("per-game notices", () => {
     expect(gameNotice("3564740")).toBe("up.notice.dlssRemoved");
     expect(gameNotice(3564740)).toBe("up.notice.dlssRemoved");
     expect(gameNotice("4732690")).toBe("up.notice.dx11Launch");
+    expect(gameNotice("230410")).toBe("up.notice.warframeDx12");
     expect(gameNotice("526870")).toBeNull();
     expect(gameNotice(null)).toBeNull();
   });

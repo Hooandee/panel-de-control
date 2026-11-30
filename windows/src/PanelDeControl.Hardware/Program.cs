@@ -1,5 +1,8 @@
+using PanelDeControl.Core.FileSystem;
+using PanelDeControl.Core.Upscalers;
 using PanelDeControl.Hardware.Reports;
 using PanelDeControl.Hardware.Themes;
+using PanelDeControl.Hardware.Upscalers;
 
 namespace PanelDeControl.Hardware;
 
@@ -90,6 +93,58 @@ public static class Program
                 new ThemesController(themeService, themeEngine, focusReturner),
                 PackageNamedPipeServerFactory.CreateControl);
 
+            var upscalerData = UpscalerData.LoadEmbedded();
+            var upscalerStore = new UpscalerStateStore(UpscalerPaths.StateFile);
+            var steamRoots = new SteamRootSource(steam);
+            Func<IReadOnlyList<string>> steamRootList = steamRoots.Roots;
+            Func<IReadOnlyList<string>> runningImages = RunningImages.Read;
+            var upscalerIdentity = new DeviceIdentityReader(DeviceCatalogResource.TryLoad());
+            var upscalerService = new UpscalerService(
+                upscalerData,
+                upscalerStore,
+                new AssetCache(UpscalerPaths.CacheRoot, UpscalerPaths.Tar),
+                PhysicalFileSystem.Instance,
+                new SteamGames(PhysicalFileSystem.Instance, steamRootList),
+                runningImages,
+                () => GpuFamilyReader.Read(upscalerData.GpuRules),
+                () => upscalerIdentity.Read().Profile?.Key,
+                launchOptions: new SteamLaunchOptions(steamDevTools),
+                vcRuntime: new VcRuntimeProbe().InstalledVersion,
+                helix: HelixSr.ForCatalog(upscalerData.Catalog, UpscalerPaths.Root),
+                latest: new LatestReleases(upscalerData.Catalog.Tracks, Path.Combine(UpscalerPaths.Root, "latest-releases.json")));
+            // The first overview adopts existing installs so the badge knows them before the widget opens.
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    _ = upscalerService.Gpu;
+                    upscalerService.Overview();
+                }
+                catch (Exception exception)
+                {
+                    CompanionLog.Write("upscalers.startup", exception.GetType().Name);
+                }
+            });
+            var upscalerInjector = new UpscalerInjector(upscalerService.InjectTargets);
+            upscalerService.InstallsChanged += upscalerInjector.Refresh;
+            var upscalersServer = new UpscalersPipeServer(
+                UpscalersPipeServer.PackagedPipeName,
+                upscalerService,
+                PackageNamedPipeServerFactory.CreateConcurrentControl);
+
+            var upscalerGames = new SteamGames(PhysicalFileSystem.Instance, steamRootList);
+            using var inGameOverlay = new InGameOverlayWindow();
+            var inGameBadge = new InGameBadgeService(
+                upscalerStore,
+                upscalerData,
+                () => upscalerStore.InstalledAppIds
+                    .Select(appId => (AppId: appId, Root: upscalerGames.Find(appId)?.Root))
+                    .Where(game => game.Root is not null)
+                    .ToDictionary(game => game.AppId, game => game.Root!, StringComparer.Ordinal),
+                inGameOverlay,
+                ForegroundProcessReader.Read,
+                new InGameFactsReader(UpscalerService.IsInstalled, upscalerData.Catalog.AnrProvider));
+
             using var reportHttp = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
             var reportServer = new ReportPipeServer(
                 ReportPipeServer.PackagedPipeName,
@@ -101,7 +156,15 @@ public static class Program
                         reportHttp,
                         new Uri(Environment.GetEnvironmentVariable("PDC_REPORT_URL") ?? ReportSender.DefaultServiceUrl),
                         ReportSender.DefaultOfflineFolder),
-                    ReportController.DefaultLogs),
+                    ReportController.DefaultLogs,
+                    appId => UpscalersReportSection.Build(
+                        upscalerStore,
+                        upscalerService.Gpu,
+                        upscalerData.Recipes?.CatalogVersion,
+                        upscalerService.Device,
+                        appId,
+                        game => System.Text.Json.Nodes.JsonNode.Parse(UpscalersWireCodec.SerializeResponse(
+                            upscalerService.HandleAsync(UpscalersRequest.Diagnose(game), CancellationToken.None).GetAwaiter().GetResult()))?["diagnosis"])),
                 PackageNamedPipeServerFactory.CreateControl);
 
             using var brokerLifetime = new CancellationTokenSource();
@@ -114,6 +177,9 @@ public static class Program
                 SuperviseAsync("refresh", () => refreshServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("cpu", () => cpuServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("reports", () => reportServer.RunUntilCancelledAsync(token), token),
+                SuperviseAsync("upscalers", () => upscalersServer.RunUntilCancelledAsync(token), token),
+                SuperviseAsync("upscalers.ingame", () => inGameBadge.RunAsync(token), token),
+                SuperviseAsync("upscalers.inject", () => upscalerInjector.RunAsync(token), token),
                 SuperviseAsync("themes.engine", () => themeEngine.RunAsync(token), token),
                 SuperviseAsync("themes.pipe", () => themesServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("themes.focus", () => focusReturner.RunAsync(token), token),
