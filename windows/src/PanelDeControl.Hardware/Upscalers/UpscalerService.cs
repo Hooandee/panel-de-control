@@ -663,7 +663,12 @@ public sealed partial class UpscalerService : IUpscalersController
                 cancel,
                 automatic,
                 ModFor(app),
-                dependency => userFiles.Sources(dependency)).ConfigureAwait(false);
+                dependency => userFiles.Sources(dependency),
+                (size, downloading) =>
+                {
+                    total = size;
+                    jobs.Stage(downloading ? "download" : "install", size);
+                }).ConfigureAwait(false);
     }
 
     private async Task RunUninstallAsync(string appId, StoredUpscaler stored, CancellationToken cancel)
