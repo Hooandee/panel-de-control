@@ -39,8 +39,12 @@
     "recommended_build": "fsr-4.1.2-beta"
   },
   "windows": {
-    "status": "untested",
+    "status": "tested",
     "revision": 1,
+    "tested_game_builds": [
+      "15515071"
+    ],
+    "tested_at": "2026-11-30",
     "conditions": {
       "engine": [
         "optiscaler"

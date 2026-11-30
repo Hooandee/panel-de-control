@@ -2143,7 +2143,7 @@
     "name": "Cyberpunk 2077",
     "statuses": {
      "linux": "tested",
-     "windows": "untested"
+     "windows": "tested"
     }
    },
    "1172380": {
@@ -2157,7 +2157,7 @@
     "name": "Red Dead Redemption 2",
     "statuses": {
      "linux": "tested",
-     "windows": "untested"
+     "windows": "tested"
     }
    },
    "1182900": {
@@ -2213,14 +2213,14 @@
     "name": "Monster Hunter Rise",
     "statuses": {
      "linux": "tested",
-     "windows": "untested"
+     "windows": "tested"
     }
    },
    "1462040": {
     "name": "FINAL FANTASY VII REMAKE INTERGRADE",
     "statuses": {
      "linux": "tested",
-     "windows": "untested"
+     "windows": "tested"
     }
    },
    "1549970": {
@@ -2234,7 +2234,7 @@
     "name": "Persona 5 Royal",
     "statuses": {
      "linux": "tested",
-     "windows": "untested"
+     "windows": "tested"
     }
    },
    "2050650": {
@@ -2248,7 +2248,7 @@
     "name": "Dragon's Dogma 2",
     "statuses": {
      "linux": "tested",
-     "windows": "untested"
+     "windows": "tested"
     }
    },
    "2124490": {
@@ -2262,7 +2262,7 @@
     "name": "Monster Hunter Wilds",
     "statuses": {
      "linux": "tested",
-     "windows": "untested"
+     "windows": "tested"
     }
    },
    "230410": {
@@ -2276,21 +2276,21 @@
     "name": "God of War Ragnarök",
     "statuses": {
      "linux": "tested",
-     "windows": "untested"
+     "windows": "tested"
     }
    },
    "2679460": {
     "name": "Metaphor: ReFantazio",
     "statuses": {
      "linux": "tested",
-     "windows": "untested"
+     "windows": "tested"
     }
    },
    "292030": {
     "name": "The Witcher 3: Wild Hunt",
     "statuses": {
      "linux": "tested",
-     "windows": "untested"
+     "windows": "tested"
     }
    },
    "355790": {
@@ -2718,8 +2718,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/Cyberpunk-2077"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "26161058"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -2752,7 +2754,7 @@
     "fg_note": null,
     "notes": "REDlauncher waits for a click under Proton. On Windows the launcher skip is left out: it only matters under Proton.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "1091500|dll|windows|aarch64": {
@@ -2776,8 +2778,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/Cyberpunk-2077"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "26161058"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -2810,7 +2814,7 @@
     "fg_note": null,
     "notes": "REDlauncher waits for a click under Proton. On Windows the launcher skip is left out: it only matters under Proton.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "1091500|optiscaler|linux|x86_64": {
@@ -2954,8 +2958,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/Cyberpunk-2077"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "26161058"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -2988,7 +2994,7 @@
     "fg_note": null,
     "notes": "REDlauncher waits for a click under Proton. On Windows the launcher skip is left out: it only matters under Proton.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "1091500|optiscaler|windows|aarch64": {
@@ -3012,8 +3018,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/Cyberpunk-2077"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "26161058"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -3046,7 +3054,7 @@
     "fg_note": null,
     "notes": "REDlauncher waits for a click under Proton. On Windows the launcher skip is left out: it only matters under Proton.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "1172380|optiscaler|linux|x86_64": {
@@ -3247,8 +3255,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/Red-Dead-Redemption-II"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "13773296"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -3283,7 +3293,7 @@
     "fg_note": null,
     "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The file is relative to the user profile folder on each OS.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "1174180|dll|windows|aarch64": {
@@ -3307,8 +3317,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/Red-Dead-Redemption-II"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "13773296"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -3343,7 +3355,7 @@
     "fg_note": null,
     "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The file is relative to the user profile folder on each OS.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "1174180|optiscaler|linux|x86_64": {
@@ -3477,8 +3489,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/Red-Dead-Redemption-II"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "13773296"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -3513,7 +3527,7 @@
     "fg_note": null,
     "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The file is relative to the user profile folder on each OS.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "1174180|optiscaler|windows|aarch64": {
@@ -3537,8 +3551,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/Red-Dead-Redemption-II"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "13773296"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -3573,7 +3589,7 @@
     "fg_note": null,
     "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The file is relative to the user profile folder on each OS.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "1182900|dll|linux|x86_64": {
@@ -4920,8 +4936,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/Monster-Hunter-Rise"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "17920865"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -4947,7 +4965,7 @@
     "fg_note": null,
     "notes": "As dxgi.dll on AMD the game never offers DLSS and REFramework as dinput8.dll crashes it: OptiScaler loads as d3d12.dll and REFramework as ReShade64.dll.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "1446780|dll|windows|aarch64": {
@@ -4973,8 +4991,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/Monster-Hunter-Rise"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "17920865"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -5000,7 +5020,7 @@
     "fg_note": null,
     "notes": "As dxgi.dll on AMD the game never offers DLSS and REFramework as dinput8.dll crashes it: OptiScaler loads as d3d12.dll and REFramework as ReShade64.dll.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "1446780|optiscaler|linux|x86_64": {
@@ -5132,8 +5152,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/Monster-Hunter-Rise"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "17920865"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -5159,7 +5181,7 @@
     "fg_note": null,
     "notes": "As dxgi.dll on AMD the game never offers DLSS and REFramework as dinput8.dll crashes it: OptiScaler loads as d3d12.dll and REFramework as ReShade64.dll.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "1446780|optiscaler|windows|aarch64": {
@@ -5185,8 +5207,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/Monster-Hunter-Rise"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "17920865"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -5212,7 +5236,7 @@
     "fg_note": null,
     "notes": "As dxgi.dll on AMD the game never offers DLSS and REFramework as dinput8.dll crashes it: OptiScaler loads as d3d12.dll and REFramework as ReShade64.dll.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "1462040|optiscaler|linux|x86_64": {
@@ -5312,8 +5336,10 @@
      "https://github.com/Filoppi/Luma-Framework/releases/tag/latest-800",
      "https://github.com/optiscaler/OptiScaler/wiki/FINAL-FANTASY-VII-REMAKE-INTERGRADE"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "21888968"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {
      "ReShade.ini": {
       "Luma.SRUserType": "2",
@@ -5342,7 +5368,7 @@
     "fg_note": null,
     "notes": null,
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": [
      "vc-redist-x64",
      "luma-ff7"
@@ -5506,8 +5532,10 @@
      "https://github.com/Filoppi/Luma-Framework/releases/tag/latest-825",
      "https://github.com/optiscaler/OptiScaler/wiki/Persona-5-Royal"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "15515071"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {
      "ReShade.ini": {
       "Luma.SRUserType": "2",
@@ -5536,7 +5564,7 @@
     "fg_note": null,
     "notes": null,
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": [
      "vc-redist-x64",
      "luma-p5r"
@@ -5797,8 +5825,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/Dragons-Dogma-2"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "26256634"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -5826,7 +5856,7 @@
     "fg_note": null,
     "notes": "RE Engine exposes its upscaler to OptiScaler only through REFramework.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "2054970|dll|windows|aarch64": {
@@ -5850,8 +5880,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/Dragons-Dogma-2"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "26256634"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -5879,7 +5911,7 @@
     "fg_note": null,
     "notes": "RE Engine exposes its upscaler to OptiScaler only through REFramework.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "2054970|optiscaler|linux|x86_64": {
@@ -6009,8 +6041,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/Dragons-Dogma-2"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "26256634"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -6038,7 +6072,7 @@
     "fg_note": null,
     "notes": "RE Engine exposes its upscaler to OptiScaler only through REFramework.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "2054970|optiscaler|windows|aarch64": {
@@ -6062,8 +6096,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/Dragons-Dogma-2"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "26256634"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -6091,7 +6127,7 @@
     "fg_note": null,
     "notes": "RE Engine exposes its upscaler to OptiScaler only through REFramework.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "2124490|dll|linux|x86_64": {
@@ -6687,8 +6723,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/Monster-Hunter-Wilds"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "25921695"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -6714,7 +6752,7 @@
     "fg_note": null,
     "notes": "On AMD/Intel Streamline's own spoof already unlocks DLSS; DXGI spoofing on top crashes it. REFramework comes from the RE Engine rule.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "2246340|dll|windows|aarch64": {
@@ -6740,8 +6778,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/Monster-Hunter-Wilds"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "25921695"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -6767,7 +6807,7 @@
     "fg_note": null,
     "notes": "On AMD/Intel Streamline's own spoof already unlocks DLSS; DXGI spoofing on top crashes it. REFramework comes from the RE Engine rule.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "2246340|optiscaler|linux|x86_64": {
@@ -6899,8 +6939,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/Monster-Hunter-Wilds"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "25921695"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -6926,7 +6968,7 @@
     "fg_note": null,
     "notes": "On AMD/Intel Streamline's own spoof already unlocks DLSS; DXGI spoofing on top crashes it. REFramework comes from the RE Engine rule.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "2246340|optiscaler|windows|aarch64": {
@@ -6952,8 +6994,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/Monster-Hunter-Wilds"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "25921695"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -6979,7 +7023,7 @@
     "fg_note": null,
     "notes": "On AMD/Intel Streamline's own spoof already unlocks DLSS; DXGI spoofing on top crashes it. REFramework comes from the RE Engine rule.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "230410|dll|linux|x86_64": {
@@ -7503,8 +7547,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/God-of-War-Ragnarok"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "18979360"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -7538,7 +7584,7 @@
     "fg_note": null,
     "notes": "The game shows a Windows error at start once its amd_fidelityfx_dx12.dll is swapped; OptiScaler works.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "2322010|dll|windows|aarch64": {
@@ -7562,8 +7608,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/God-of-War-Ragnarok"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "18979360"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -7597,7 +7645,7 @@
     "fg_note": null,
     "notes": "The game shows a Windows error at start once its amd_fidelityfx_dx12.dll is swapped; OptiScaler works.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "2322010|optiscaler|linux|x86_64": {
@@ -7729,8 +7777,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/God-of-War-Ragnarok"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "18979360"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -7764,7 +7814,7 @@
     "fg_note": null,
     "notes": "The game shows a Windows error at start once its amd_fidelityfx_dx12.dll is swapped; OptiScaler works.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "2322010|optiscaler|windows|aarch64": {
@@ -7788,8 +7838,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/God-of-War-Ragnarok"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "18979360"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -7823,7 +7875,7 @@
     "fg_note": null,
     "notes": "The game shows a Windows error at start once its amd_fidelityfx_dx12.dll is swapped; OptiScaler works.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "2679460|optiscaler|linux|x86_64": {
@@ -7917,8 +7969,10 @@
      "https://github.com/Filoppi/Luma-Framework/releases/tag/latest-840",
      "https://github.com/optiscaler/OptiScaler/wiki/Metaphor-ReFantazio"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "18330018"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {
      "ReShade.ini": {
       "Luma.SRUserType": "2",
@@ -7947,7 +8001,7 @@
     "fg_note": null,
     "notes": null,
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": [
      "vc-redist-x64",
      "luma-mrf"
@@ -8080,8 +8134,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/The-Witcher-3-Wild-Hunt"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "26940956"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -8114,7 +8170,7 @@
     "fg_note": "reflexOff",
     "notes": "REDlauncher waits for a click under Proton; DX12 is the build that ships the upscalers. FSR Frame Generation is disabled while Reflex is on. On Windows the launcher skip is left out: it only matters under Proton. The XeSS input hint was measured on Linux only and is left out.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "292030|dll|windows|aarch64": {
@@ -8140,8 +8196,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/The-Witcher-3-Wild-Hunt"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "26940956"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -8174,7 +8232,7 @@
     "fg_note": "reflexOff",
     "notes": "REDlauncher waits for a click under Proton; DX12 is the build that ships the upscalers. FSR Frame Generation is disabled while Reflex is on. On Windows the launcher skip is left out: it only matters under Proton. The XeSS input hint was measured on Linux only and is left out.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "292030|optiscaler|linux|x86_64": {
@@ -8304,8 +8362,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/The-Witcher-3-Wild-Hunt"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "26940956"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -8338,7 +8398,7 @@
     "fg_note": "reflexOff",
     "notes": "REDlauncher waits for a click under Proton; DX12 is the build that ships the upscalers. FSR Frame Generation is disabled while Reflex is on. On Windows the launcher skip is left out: it only matters under Proton. The XeSS input hint was measured on Linux only and is left out.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "292030|optiscaler|windows|aarch64": {
@@ -8364,8 +8424,10 @@
     "source_urls": [
      "https://github.com/optiscaler/OptiScaler/wiki/The-Witcher-3-Wild-Hunt"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "26940956"
+    ],
+    "tested_at": "2026-11-30",
     "configuration": {},
     "recommended_input": null,
     "effective_api": null,
@@ -8398,7 +8460,7 @@
     "fg_note": "reflexOff",
     "notes": "REDlauncher waits for a click under Proton; DX12 is the build that ships the upscalers. FSR Frame Generation is disabled while Reflex is on. On Windows the launcher skip is left out: it only matters under Proton. The XeSS input hint was measured on Linux only and is left out.",
     "platform": "windows",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": []
    },
    "355790|optiscaler|linux|x86_64": {

@@ -44,7 +44,7 @@ def test_pinned_persona_5_royal_uses_luma_dlss_through_optiscaler():
     assert game.ini == {'Plugins.LoadReshade': 'true', 'Hotfix.CreateD3D12DeviceForLuma': 'false'}
     assert [d.id for d in catalog.dependency_order(game.dependencies, 'linux')] == ['vcrun2022', 'msvcrt40', 'luma-p5r']
     windows = catalog.match('1687950', 'optiscaler', 'windows', 'x86_64')
-    assert windows.status == 'untested'
+    assert windows.status == 'tested'
     assert [d.id for d in catalog.dependency_order(windows.dependencies, 'windows')] == ['vc-redist-x64', 'luma-p5r']
     asset = catalog.assets['luma-p5r-825']
     assert asset.sha256 == 'a8b51b2f33b37e3a8a2fb424ae1b999cb28b00d1fd2f89a62a8092d87bbea16e'
@@ -483,7 +483,7 @@ def test_previous_schema_is_rejected(catalog_dir):
 def test_remake_windows_block_needs_the_visual_cpp_runtime_not_proton_verbs():
     catalog = rc.load()
     game = catalog.match('1462040', 'optiscaler', 'windows', 'amd64')
-    assert game.status == 'untested'
+    assert game.status == 'tested'
     assert game.exe == 'End/Binaries/Win64/ff7remake_.exe'
     assert [d.id for d in catalog.dependency_order(game.dependencies, 'windows')] == ['vc-redist-x64', 'luma-ff7']
     runtime = catalog.dependencies['vc-redist-x64']
