@@ -360,6 +360,11 @@ public sealed partial class UpscalerService
         var status = userMods.Status(appId);
         if (status is null)
         {
+            if (userMods.Blocked(appId))
+            {
+                return new UpscalerModStatus { Filename = install?.Mod?.Key, Count = 0, Files = Array.Empty<string>(), Applied = false, Blocked = true };
+            }
+
             return install?.Mod is { } removed
                 ? new UpscalerModStatus { Filename = removed.Key, Count = 0, Files = Array.Empty<string>(), Applied = false, Removed = true }
                 : null;

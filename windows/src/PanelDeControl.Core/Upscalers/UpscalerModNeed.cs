@@ -22,7 +22,7 @@ public static class UpscalerModNeed
 
     /// <summary>The recipe asks for a mod the user has not stored yet.</summary>
     public static bool Missing(UpscalerGameDetail? detail) =>
-        Known(detail) && detail!.Recipe?.Needs?.Contains("mod") == true && (detail.Mod is null || detail.Mod.Removed == true);
+        Known(detail) && detail!.Recipe?.Needs?.Contains("mod") == true && (detail.Mod is null || detail.Mod.Removed == true || detail.Mod.Blocked == true);
 
     /// <summary>The mod's name, only for a game that has one.</summary>
     public static string? Name(UpscalerGameDetail? detail) => Known(detail) ? Name(detail!.Recipe?.Page) : null;

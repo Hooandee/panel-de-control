@@ -634,6 +634,9 @@
   <data name="UpscalersModNamed" xml:space="preserve"><value>Mod {0}</value></data>
   <data name="UpscalersModRequired" xml:space="preserve"><value>Necessaria per l'upscaling</value></data>
   <data name="UpscalersModStateReady" xml:space="preserve"><value>Pronta</value></data>
+  <data name="UpscalersModStateBlocked" xml:space="preserve"><value>Bloccata</value></data>
+  <data name="UpscalersModBlockedNote" xml:space="preserve"><value>Windows Defender ha bloccato o rimosso un file della mod. Se ti fidi della fonte, consentilo in Cronologia protezione e scegli di nuovo il file.</value></data>
+  <data name="UpscalersOpenProtectionHistory" xml:space="preserve"><value>Apri Cronologia protezione</value></data>
   <data name="UpscalersModStateActive" xml:space="preserve"><value>Attiva</value></data>
   <data name="UpscalersModStateRemoving" xml:space="preserve"><value>In rimozione</value></data>
 </root>

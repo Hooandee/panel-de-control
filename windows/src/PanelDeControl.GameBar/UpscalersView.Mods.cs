@@ -18,6 +18,7 @@ public sealed partial class UpscalersView
     private readonly System.Collections.Generic.Dictionary<string, UpscalerCandidate> suggestions = new();
 
     private const string ModKey = "";
+    private Button antivirusRow = null!;
 
     private UIElement BuildSourcesEditor()
     {
@@ -34,7 +35,8 @@ public sealed partial class UpscalersView
     {
         var idle = !gameBusy && !settingsBusy && !jobRunning && !loadingGame;
         var mod = detail?.Mod;
-        var present = mod is { Removed: not true } ? mod : null;
+        var blocked = mod is { Blocked: true };
+        var present = mod is { Removed: not true, Blocked: not true } ? mod : null;
         var needed = UpscalerModNeed.Known(detail) && detail!.Recipe?.Needs?.Contains("mod") == true;
         var modGame = UpscalerModNeed.Known(detail) || mod is not null;
         var card = needed || mod is not null;
@@ -70,6 +72,7 @@ public sealed partial class UpscalersView
 
         var modName = UpscalerModNeed.Name(detail);
         var state = mod is { Removed: true } ? Localized("UpscalersModStateRemoving")
+            : blocked ? Localized("UpscalersModStateBlocked")
             : present is null ? Localized("UpscalersUserFileMissing")
             : present.Applied ? Localized("UpscalersModStateActive")
             : Localized("UpscalersModStateReady");
@@ -77,6 +80,18 @@ public sealed partial class UpscalersView
             : mod is null && needed ? Localized("UpscalersModRequired")
             : null;
         var (border, rows) = BuildCard(modName is null ? Localized("UpscalersModTitle") : string.Format(Localized("UpscalersModNamed"), modName), state, caption);
+        if (blocked)
+        {
+            rows.Children.Add(new TextBlock
+            {
+                Text = Localized("UpscalersModBlockedNote"),
+                Style = Resource<Style>("PdcCaptionStyle"),
+                TextWrapping = TextWrapping.WrapWholeWords,
+                Foreground = Resource<Brush>("PdcWarnBrush"),
+            });
+            rows.Children.Add(ProtectionHistoryButton());
+        }
+
         if (suggestions.TryGetValue(ModKey, out var found) && present is null)
         {
             var use = new Button { IsEnabled = idle };
@@ -169,6 +184,13 @@ public sealed partial class UpscalersView
         return await client.PickFileAsync(appId, dependency, password, Experimental);
     }
 
+    private Button ProtectionHistoryButton()
+    {
+        var open = new Button();
+        Prepare(open, "UpscalersOpenProtectionHistory", (_, _) => OpenPage(new Uri(UpscalerPages.ProtectionHistory)));
+        return open;
+    }
+
     private string? PasswordText() => passwordBox.Visibility == Visibility.Visible && passwordBox.Password.Length > 0 ? passwordBox.Password : null;
 
     private async void SourceCall(System.Threading.Tasks.Task<UpscalersResponse> call)
@@ -210,6 +232,7 @@ public sealed partial class UpscalersView
         }
 
         ShowResult(ErrorMessage(response.ErrorCode ?? "upscalers_response_unavailable"), false);
+        antivirusRow.Visibility = response.ErrorCode == "antivirus" ? Visibility.Visible : Visibility.Collapsed;
         UpdateActionState();
     }
 }

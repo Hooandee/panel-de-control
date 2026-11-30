@@ -625,6 +625,10 @@ public sealed class UpscalerModStatus
     /// <summary>Removed here but still in the game until the upscaler is installed again.</summary>
     [DataMember(Name = "removed", Order = 5, EmitDefaultValue = false)]
     public bool? Removed { get; set; }
+
+    /// <summary>The stored copy lost a file, as when the antivirus removed it; nothing of the mod is installed.</summary>
+    [DataMember(Name = "blocked", Order = 6, EmitDefaultValue = false)]
+    public bool? Blocked { get; set; }
 }
 
 [DataContract]

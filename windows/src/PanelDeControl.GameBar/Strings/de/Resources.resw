@@ -634,6 +634,9 @@
   <data name="UpscalersModNamed" xml:space="preserve"><value>Mod {0}</value></data>
   <data name="UpscalersModRequired" xml:space="preserve"><value>Zum Hochskalieren erforderlich</value></data>
   <data name="UpscalersModStateReady" xml:space="preserve"><value>Bereit</value></data>
+  <data name="UpscalersModStateBlocked" xml:space="preserve"><value>Blockiert</value></data>
+  <data name="UpscalersModBlockedNote" xml:space="preserve"><value>Windows Defender hat eine Datei des Mods blockiert oder entfernt. Wenn du der Quelle vertraust, erlaube sie im Schutzverlauf und wähle die Datei erneut aus.</value></data>
+  <data name="UpscalersOpenProtectionHistory" xml:space="preserve"><value>Schutzverlauf öffnen</value></data>
   <data name="UpscalersModStateActive" xml:space="preserve"><value>Aktiv</value></data>
   <data name="UpscalersModStateRemoving" xml:space="preserve"><value>Wird entfernt</value></data>
 </root>
