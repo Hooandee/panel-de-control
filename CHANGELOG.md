@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.100.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.99.0...panel-de-control-v0.100.0) (2026-11-30)
+
+
+### Español
+
+* Los temas y los launchers ya leen el modelo de tu máquina desde Panel de Control.
+
+### English
+
+* Themes and launchers now read your device's model from Panel de Control.
+
+### Italiano
+
+* I temi e i launcher ora leggono il modello del tuo dispositivo da Panel de Control.
+
+### Deutsch
+
+* Themes und Launcher lesen das Modell deines Geräts jetzt aus Panel de Control.
+
+### Português (Brasil)
+
+* Os temas e os launchers agora leem o modelo do seu aparelho pelo Panel de Control.
+
+### Français
+
+* Les thèmes et les launchers lisent maintenant le modèle de votre appareil depuis Panel de Control.
+
 ## [0.99.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.98.0...panel-de-control-v0.99.0) (2026-11-30)
 
 
