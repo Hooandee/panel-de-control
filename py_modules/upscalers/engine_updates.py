@@ -77,13 +77,21 @@ def discover(engine, current):
 
 
 def prepare(engine, candidate, cache):
+    number = candidate["version"]
+    if candidate.get("sha256") and candidate.get("size"):
+        known = Asset(f"{engine}-{number}", candidate["url"].rsplit("/", 1)[1], candidate["sha256"], candidate["size"], (candidate["url"],))
+        existing = cache.file(known)
+        try:
+            if existing.is_file() and existing.stat().st_size == known.size and hashlib.sha256(existing.read_bytes()).hexdigest() == known.sha256:
+                return known
+        except OSError:
+            pass
     content = fetch(candidate["url"], MAX_ARCHIVE)
     digest = hashlib.sha256(content).hexdigest()
     if candidate.get("sha256") and digest != candidate["sha256"]:
         raise UpdateError("engine_checksum")
     if candidate.get("size") and len(content) != candidate["size"]:
         raise UpdateError("engine_checksum")
-    number = candidate["version"]
     asset = Asset(f"{engine}-{number}", candidate["url"].rsplit("/", 1)[1], digest, len(content), (candidate["url"],))
     path = cache.file(asset)
     path.parent.mkdir(parents=True, exist_ok=True)

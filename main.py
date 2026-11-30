@@ -16521,6 +16521,9 @@ class Plugin(AmbientRpc):
                 waiting = []
                 for engine in pending:
                     try:
+                        if await asyncio.to_thread(self._upscalers().engine_game_running):
+                            waiting.append(engine)
+                            continue
                         result = await asyncio.to_thread(self._upscalers().refresh_engine, engine, True)
                         state = result.get("state")
                     except Exception as error:  # noqa: BLE001

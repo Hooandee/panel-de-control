@@ -2587,9 +2587,11 @@ class UpscalerService:
 
     def mako_runtime(self, appid: str) -> dict:
         try:
-            runtime = self.mako.runtime(self._launch_owner(appid, mako_profile=True, claim=False))
-            line = 5 if (runtime.get("applied") or {}).get("frame_generation_model") == "mako-fg" else 4
-            return {**runtime, "version": mako.line_version(self.mako.status(), line)}
+            key = self._launch_owner(appid, mako_profile=True, claim=False)
+            runtime = self.mako.runtime(key)
+            line = self.mako.profile_line(key) or (
+                5 if (runtime.get("applied") or {}).get("frame_generation_model") == "mako-fg" else 4)
+            return {**runtime, "engine": line, "version": self.mako.line_version(line)}
         except mako.MakoError as error:
             raise UpscalerError(error.code) from None
 

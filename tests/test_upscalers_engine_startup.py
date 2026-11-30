@@ -14,6 +14,7 @@ def service(v5, v4, states):
     return calls, SimpleNamespace(
         mako=SimpleNamespace(status=lambda: {"installed": v4, "v5": {"installed": v5}}),
         refresh_engine=refresh,
+        engine_game_running=lambda: False,
     )
 
 
@@ -48,3 +49,12 @@ def test_refresh_errors_are_swallowed(plugin, monkeypatch):
     calls, fake = service(True, False, {})
     fake.refresh_engine = lambda *_: (_ for _ in ()).throw(RuntimeError("boom"))
     run(plugin, monkeypatch, fake)
+
+
+def test_running_game_defers_without_refreshing(plugin, monkeypatch):
+    calls, fake = service(True, False, {"mako5": ["updated"]})
+    running = [True, False]
+    fake.engine_game_running = lambda: running.pop(0)
+    sleeps = run(plugin, monkeypatch, fake)
+    assert calls == [("mako5", True)]
+    assert sleeps == [60, 600]

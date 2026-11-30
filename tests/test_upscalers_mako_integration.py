@@ -20,6 +20,12 @@ class FakeMako:
     def set_game(self, appid, name, config, exe=None):
         return {"env": {"MAKO": "private-command"}, "wrappers": ["private-wrapper"], "profile": config}
 
+    def profile_line(self, appid):
+        return None
+
+    def line_version(self, line):
+        return None
+
     def runtime(self, appid):
         return {"observed": False, "active": False}
 
@@ -33,7 +39,7 @@ def test_service_mako_result_and_report_are_separate(steam, fake_catalog, proc):
     assert service.mako_status()["ready"]
     assert service.mako_install()["installed"]
     assert service.mako_game(APPID, {"multiplier": 3})["profile"] == {"multiplier": 3}
-    assert service.mako_runtime(APPID) == {"observed": False, "active": False, "version": None}
+    assert service.mako_runtime(APPID) == {"observed": False, "active": False, "engine": 4, "version": None}
     service.set_launch_receipt(APPID, "mako", {"version": 1,
         "env": [{"name": "CUSTOM", "before": "private-secret", "applied": "private-command"}],
         "wrappers": {"before": [], "applied": ["private-wrapper"], "added": ["private-wrapper"]}})
@@ -41,6 +47,22 @@ def test_service_mako_result_and_report_are_separate(steam, fake_catalog, proc):
     assert report["mako"] == service.mako.report()
     assert "private-" not in json.dumps(report)
     assert service.get_launch_receipt(APPID, "mako")["env"][0]["before"] == "private-secret"
+
+
+def test_spatial_only_mako5_profile_reports_line_five(steam, fake_catalog, proc):
+    service = _service(steam, fake_catalog, proc)
+    class Five(FakeMako):
+        def profile_line(self, appid):
+            return 5
+
+        def line_version(self, line):
+            return "5.5.0" if line == 5 else "4.0.0"
+
+        def runtime(self, appid):
+            return {"observed": True, "active": True, "applied": {"scaling_enabled": True}}
+    service.mako = Five()
+    runtime = service.mako_runtime(APPID)
+    assert runtime["engine"] == 5 and runtime["version"] == "5.5.0"
 
 
 def test_mako_errors_are_stable_without_details(steam, fake_catalog, proc):
