@@ -18,7 +18,7 @@ public sealed partial class UpscalersView
     private readonly System.Collections.Generic.Dictionary<string, UpscalerCandidate> suggestions = new();
 
     private const string ModKey = "";
-    private Button antivirusRow = null!;
+    private (string Key, string Text, bool Antivirus)? sourceError;
 
     private UIElement BuildSourcesEditor()
     {
@@ -62,6 +62,7 @@ public sealed partial class UpscalersView
             var add = new Button { IsEnabled = idle };
             Prepare(add, "UpscalersModAdd", (_, _) => Browse(ModKey));
             modPanel.Children.Add(add);
+            AddSourceError(modPanel, ModKey);
             if (passwordBox.Visibility == Visibility.Visible)
             {
                 modPanel.Children.Add(passwordBox);
@@ -115,11 +116,32 @@ public sealed partial class UpscalersView
         if (present is not null)
         {
             var remove = new Button { IsEnabled = idle, Foreground = Resource<Brush>("PdcDangerBrush") };
-            PrepareText(remove, Localized("UpscalersModRemove"), (_, _) => SourceCall(client.RemoveModAsync(selectedAppId!, Experimental)));
+            PrepareText(remove, Localized("UpscalersModRemove"), (_, _) => SourceCall(ModKey, client.RemoveModAsync(selectedAppId!, Experimental)));
             rows.Children.Add(remove);
         }
 
+        AddSourceError(rows, ModKey);
         modPanel.Children.Add(border);
+    }
+
+    private void AddSourceError(Panel rows, string key)
+    {
+        if (sourceError is not { } error || error.Key != key)
+        {
+            return;
+        }
+
+        rows.Children.Add(new TextBlock
+        {
+            Text = error.Text,
+            Style = Resource<Style>("PdcCaptionStyle"),
+            TextWrapping = TextWrapping.WrapWholeWords,
+            Foreground = Resource<Brush>("PdcWarnBrush"),
+        });
+        if (error.Antivirus)
+        {
+            rows.Children.Add(ProtectionHistoryButton());
+        }
     }
 
     /// <summary>Looks in Downloads for the one file the game asks for; runs whenever the game is loaded or refreshed.</summary>
@@ -165,7 +187,7 @@ public sealed partial class UpscalersView
             return;
         }
 
-        SourceCall(key == ModKey
+        SourceCall(key, key == ModKey
             ? client.AddModAsync(appId, suggestion.Path, PasswordText(), Experimental)
             : client.AddUserFileAsync(appId, key, suggestion.Path, Experimental));
     }
@@ -174,7 +196,7 @@ public sealed partial class UpscalersView
     {
         if (selectedAppId is { } appId)
         {
-            SourceCall(PickFileAsync(appId, key == ModKey ? null : key, key == ModKey ? PasswordText() : null));
+            SourceCall(key, PickFileAsync(appId, key == ModKey ? null : key, key == ModKey ? PasswordText() : null));
         }
     }
 
@@ -193,13 +215,14 @@ public sealed partial class UpscalersView
 
     private string? PasswordText() => passwordBox.Visibility == Visibility.Visible && passwordBox.Password.Length > 0 ? passwordBox.Password : null;
 
-    private async void SourceCall(System.Threading.Tasks.Task<UpscalersResponse> call)
+    private async void SourceCall(string key, System.Threading.Tasks.Task<UpscalersResponse> call)
     {
         if (selectedAppId is not { } appId || gameBusy)
         {
             return;
         }
 
+        sourceError = null;
         gameBusy = true;
         UpdateActionState();
         var response = await call;
@@ -231,8 +254,11 @@ public sealed partial class UpscalersView
             passwordBox.Visibility = Visibility.Visible;
         }
 
-        ShowResult(ErrorMessage(response.ErrorCode ?? "upscalers_response_unavailable"), false);
-        antivirusRow.Visibility = response.ErrorCode == "antivirus" ? Visibility.Visible : Visibility.Collapsed;
+        var antivirus = response.ErrorCode == "antivirus";
+        sourceError = (key, antivirus ? Localized("UpscalersErrModAntivirus") : ErrorMessage(response.ErrorCode ?? "upscalers_response_unavailable"), antivirus);
+        ShowResult(string.Empty, false);
+        RenderSources();
+        RenderNeeds();
         UpdateActionState();
     }
 }

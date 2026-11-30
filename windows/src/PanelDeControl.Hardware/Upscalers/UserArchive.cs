@@ -261,7 +261,7 @@ public sealed class UserArchive : IUserArchive
         }
         catch (Exception error) when (error is InvalidDataException or IOException or NotSupportedException)
         {
-            throw new UserSourceException("unreadable");
+            throw UserFileStore.Unreadable(error);
         }
     }
 
@@ -368,9 +368,14 @@ public sealed class UserArchive : IUserArchive
         return new ArchiveListing(entries, false);
     }
 
-    private static UserSourceException Refusal(ProcessResult run, string? password, bool canDecrypt)
+    internal static UserSourceException Refusal(ProcessResult run, string? password, bool canDecrypt)
     {
         var said = (run.Output + run.Errors).ToLowerInvariant();
+        if (said.Contains("virus") || said.Contains("vírus") || said.Contains("potentially unwanted"))
+        {
+            return new UserSourceException("antivirus");
+        }
+
         if (!said.Contains("wrong password") && !said.Contains("encrypted") && !said.Contains("passphrase") && !said.Contains("enter password"))
         {
             return new UserSourceException("unreadable");
@@ -386,7 +391,7 @@ public sealed class UserArchive : IUserArchive
         return target.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? target : throw new UserSourceException("unsafe_archive");
     }
 
-    private sealed class ProcessResult
+    internal sealed class ProcessResult
     {
         public int ExitCode { get; set; }
 

@@ -122,7 +122,7 @@ public sealed partial class UpscalerService
         }
         catch (UserSourceException error)
         {
-            throw new UpscalerException("mod_" + error.Code);
+            throw new UpscalerException(error.Code == "antivirus" ? "antivirus" : "mod_" + error.Code);
         }
 
         try
@@ -141,7 +141,7 @@ public sealed partial class UpscalerService
                 }
                 catch (UserSourceException error)
                 {
-                    throw new UpscalerException("mod_" + error.Code);
+                    throw new UpscalerException(error.Code == "antivirus" ? "antivirus" : "mod_" + error.Code);
                 }
             }
         }
@@ -175,7 +175,7 @@ public sealed partial class UpscalerService
             }
             catch (UserSourceException error)
             {
-                throw new UpscalerException("mod_" + error.Code);
+                throw new UpscalerException(error.Code == "antivirus" ? "antivirus" : "mod_" + error.Code);
             }
         }
 
@@ -243,7 +243,7 @@ public sealed partial class UpscalerService
         }
         catch (UserSourceException error)
         {
-            throw new UpscalerException(error.Code is "missing_files" or "ambiguous_files" ? "user_file_wrong" : "user_file_unreadable");
+            throw new UpscalerException(error.Code is "missing_files" or "ambiguous_files" ? "user_file_wrong" : error.Code == "antivirus" ? "antivirus" : "user_file_unreadable");
         }
 
         try
@@ -255,9 +255,9 @@ public sealed partial class UpscalerService
                 {
                     userFiles.Commit(prepared);
                 }
-                catch (UserSourceException)
+                catch (UserSourceException error)
                 {
-                    throw new UpscalerException("user_file_unreadable");
+                    throw new UpscalerException(error.Code == "antivirus" ? "antivirus" : "user_file_unreadable");
                 }
             }
         }

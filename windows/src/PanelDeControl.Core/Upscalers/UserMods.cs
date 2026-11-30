@@ -381,7 +381,7 @@ public sealed class UserModStore
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
         {
             UserFileStore.DeleteQuietly(staging);
-            throw new UserSourceException("unreadable");
+            throw UserFileStore.Unreadable(error);
         }
         catch
         {
@@ -405,7 +405,7 @@ public sealed class UserModStore
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            throw new UserSourceException("unreadable");
+            throw UserFileStore.Unreadable(error);
         }
 
         return Status(prepared.AppId) ?? new UserModStatus();
@@ -435,7 +435,7 @@ public sealed class UserModStore
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            throw new UserSourceException("unreadable");
+            throw UserFileStore.Unreadable(error);
         }
 
         var members = listing.Entries.Select(entry => entry.Name).ToList();
