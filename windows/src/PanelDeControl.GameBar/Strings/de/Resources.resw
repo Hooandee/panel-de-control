@@ -515,6 +515,7 @@
   <data name="UpscalersNoticeDx11Launch" xml:space="preserve"><value>Dieses Spiel startet in DirectX 11. Damit FSR 4 funktioniert, wähle in den Grafikeinstellungen DLSS</value></data>
   <data name="UpscalersGameSetting" xml:space="preserve"><value>Stelle in den Grafikeinstellungen des Spiels „{0}“ auf „{1}“</value></data>
   <data name="UpscalersErrProtectedFolder" xml:space="preserve"><value>Der Spielordner ist geschützt und kann nicht geändert werden.</value></data>
+  <data name="UpscalersErrAntivirus" xml:space="preserve"><value>Der Windows-Virenschutz hat eine Datei des Mods blockiert. Panel de Control installiert sie nicht: Wenn du ihr vertraust, erlaube sie in der Windows-Sicherheit und aktiviere erneut.</value></data>
   <data name="UpscalersErrForeign" xml:space="preserve"><value>Das Spiel hat bereits einen Skalierer eines anderen Tools. Bleibt unverändert.</value></data>
   <data name="UpscalersErrRecipeUnsupported" xml:space="preserve"><value>Dieses Spiel braucht Einstellungen, die Windows noch nicht anwenden kann.</value></data>
   <data name="UpscalersErrDownload" xml:space="preserve"><value>Die Datei konnte nicht geladen oder geprüft werden. Prüfe die Verbindung und versuche es erneut.</value></data>

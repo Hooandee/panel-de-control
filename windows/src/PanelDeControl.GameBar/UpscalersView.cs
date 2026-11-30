@@ -1429,6 +1429,7 @@ public sealed partial class UpscalersView : UserControl
             "busy" => "UpscalersErrBusy",
             "anti_cheat" => "UpscalersErrAntiCheat",
             "protected_folder" => "UpscalersErrProtectedFolder",
+            "antivirus" => "UpscalersErrAntivirus",
             "foreign" => "UpscalersErrForeign",
             "recipe_unsupported" => "UpscalersErrRecipeUnsupported",
             "download_failed" or "hash_mismatch" or "size_mismatch" or "unpack_failed" or "unsafe_archive" => "UpscalersErrDownload",
