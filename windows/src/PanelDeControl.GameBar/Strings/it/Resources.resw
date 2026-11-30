@@ -602,7 +602,7 @@
   <data name="UpscalersErrModPasswordInvalid" xml:space="preserve"><value>La password non può contenere virgolette (&quot;).</value></data>
   <data name="UpscalersErrModNameUnsupported" xml:space="preserve"><value>Senza 7-Zip installato non si possono leggere i nomi dei file di questo archivio. Installa 7-Zip.</value></data>
   <data name="UpscalersErrModUnreadable" xml:space="preserve"><value>Impossibile leggere il file, o il contenuto non è sicuro.</value></data>
-  <data name="UpscalersErrModAntivirus" xml:space="preserve"><value>Windows Defender ha bloccato un file della mod durante la decompressione.</value></data>
+  <data name="UpscalersErrModAntivirus" xml:space="preserve"><value>Windows Defender ha bloccato un file della mod durante la decompressione. Se ti fidi della fonte, consentila in Cronologia protezione e usa di nuovo il file.</value></data>
   <data name="UpscalersErrModLayout" xml:space="preserve"><value>Non so dove va ogni file di questo mod.</value></data>
   <data name="UpscalersErrModConflict" xml:space="preserve"><value>Il mod porta file in conflitto con quelli di Panel de Control.</value></data>
   <data name="UpscalersErrModMoved" xml:space="preserve"><value>Il mod salvato non è più dov'era: aggiungilo di nuovo.</value></data>

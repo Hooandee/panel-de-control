@@ -602,7 +602,7 @@
   <data name="UpscalersErrModPasswordInvalid" xml:space="preserve"><value>Das Passwort darf kein Anführungszeichen (&quot;) enthalten.</value></data>
   <data name="UpscalersErrModNameUnsupported" xml:space="preserve"><value>Ohne 7-Zip lassen sich die Dateinamen dieses Archivs nicht lesen. Installiere 7-Zip.</value></data>
   <data name="UpscalersErrModUnreadable" xml:space="preserve"><value>Diese Datei lässt sich nicht lesen oder hat unsicheren Inhalt.</value></data>
-  <data name="UpscalersErrModAntivirus" xml:space="preserve"><value>Windows Defender hat beim Entpacken eine Datei des Mods blockiert.</value></data>
+  <data name="UpscalersErrModAntivirus" xml:space="preserve"><value>Windows Defender hat beim Entpacken eine Datei des Mods blockiert. Wenn du der Quelle vertraust, erlaube sie im Schutzverlauf und wähle die Datei erneut.</value></data>
   <data name="UpscalersErrModLayout" xml:space="preserve"><value>Ich weiß nicht, wohin die Dateien dieses Mods gehören.</value></data>
   <data name="UpscalersErrModConflict" xml:space="preserve"><value>Der Mod bringt Dateien mit, die mit denen von Panel de Control kollidieren.</value></data>
   <data name="UpscalersErrModMoved" xml:space="preserve"><value>Der gespeicherte Mod ist nicht mehr da: füge ihn erneut hinzu.</value></data>
