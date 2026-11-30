@@ -27,6 +27,7 @@ public sealed class UpscalerModNeedTests
     {
         UpscalerGameDetail Detail(string[]? needs, UpscalerModStatus? mod) => new()
         {
+            Game = new UpscalerGameSummary { AppId = "1245620" },
             Recipe = new UpscalerRecipeStatus { Status = "verified", Needs = needs, Page = "Elden-Ring-(ERSS‐FG)" },
             Mod = mod,
         };
@@ -36,7 +37,29 @@ public sealed class UpscalerModNeedTests
         Assert.False(UpscalerModNeed.Missing(Detail(new[] { "mod" }, new UpscalerModStatus { Filename = "a.zip" })));
         Assert.False(UpscalerModNeed.Missing(Detail(new[] { "luma" }, null)));
         Assert.False(UpscalerModNeed.Missing(Detail(null, null)));
-        Assert.Equal("https://github.com/optiscaler/OptiScaler/wiki/Elden-Ring-(ERSS%E2%80%90FG)", UpscalerModNeed.Download(Detail(null, null)));
+        Assert.Equal("https://www.patreon.com/huutaiii/posts/erss-fg-free-v4-125972766", UpscalerModNeed.Download(Detail(null, null)));
+        Assert.Equal("ERSS-FG", UpscalerModNeed.Name(Detail(new[] { "mod" }, null)));
+    }
+
+    [Fact]
+    public void AGameWithoutAKnownModNeverShowsTheModEvenWhenTheWikiNamesOne()
+    {
+        var detail = new UpscalerGameDetail
+        {
+            Game = new UpscalerGameSummary { AppId = "2050650" },
+            Recipe = new UpscalerRecipeStatus
+            {
+                Status = "verified",
+                Needs = new[] { "reframework", "mod" },
+                Page = "Resident-Evil-4-(2023)",
+                Dependencies = new[] { new UpscalerDependencyStatus { Id = "puredark-upscaler-base", State = "user_file", UserState = "missing" } },
+            },
+        };
+
+        Assert.False(UpscalerModNeed.Missing(detail));
+        Assert.Null(UpscalerModNeed.Name(detail));
+        Assert.Null(UpscalerModNeed.Download(detail));
+        Assert.Empty(UpscalerPages.Allowed(detail));
     }
 
     [Fact]

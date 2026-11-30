@@ -68,8 +68,10 @@ public sealed partial class UpscalerService : IUpscalersController
         Func<IReadOnlyList<string>>? downloadFolders = null,
         string? profile = null,
         LatestReleases? latest = null,
-        Action<Uri>? openPage = null)
+        Action<Uri>? openPage = null,
+        IFilePicker? filePicker = null)
     {
+        picker = filePicker ?? new NativeFilePicker();
         this.latest = latest;
         this.openPage = openPage ?? OpenInBrowser;
         this.data = data;
@@ -148,11 +150,13 @@ public sealed partial class UpscalerService : IUpscalersController
                     return await Task.Run(() => Compat(request.Appids!), cancellationToken).ConfigureAwait(false);
                 case UpscalersOperation.ModCandidates:
                     return await Task.Run(ModCandidates, cancellationToken).ConfigureAwait(false);
+                case UpscalersOperation.SuggestFile:
+                    return await Task.Run(() => SuggestFile(request.AppId!, request.Dependency), cancellationToken).ConfigureAwait(false);
                 case UpscalersOperation.UserFileCandidates:
                     return await Task.Run(() => UserFileCandidates(request.Dependency!), cancellationToken).ConfigureAwait(false);
                 case UpscalersOperation.Configure or UpscalersOperation.SetIni or UpscalersOperation.SetImage or UpscalersOperation.RestoreImage
                     or UpscalersOperation.SetExe or UpscalersOperation.Cancel or UpscalersOperation.AdoptForeign or UpscalersOperation.RestoreForeign
-                    or UpscalersOperation.AddMod or UpscalersOperation.RemoveMod or UpscalersOperation.AddUserFile or UpscalersOperation.RemoveUserFile:
+                    or UpscalersOperation.PickFile or UpscalersOperation.AddMod or UpscalersOperation.RemoveMod or UpscalersOperation.AddUserFile or UpscalersOperation.RemoveUserFile:
                     if (!request.ExperimentalEnabled)
                     {
                         return UpscalersResponse.Rejected("experimental_required", jobs.Snapshot());
@@ -167,6 +171,7 @@ public sealed partial class UpscalerService : IUpscalersController
                         UpscalersOperation.Cancel => Cancel(),
                         UpscalersOperation.AdoptForeign => AdoptForeign(request.AppId!),
                         UpscalersOperation.RestoreForeign => RestoreForeign(request.AppId!),
+                        UpscalersOperation.PickFile => PickFile(request.AppId!, request.Dependency, request.Password),
                         UpscalersOperation.AddMod => AddMod(request.AppId!, request.Path!, request.Password),
                         UpscalersOperation.RemoveMod => RemoveMod(request.AppId!),
                         UpscalersOperation.AddUserFile => AddUserFile(request.AppId!, request.Dependency!, request.Path!),
@@ -373,7 +378,7 @@ public sealed partial class UpscalerService : IUpscalersController
                     GameConfig = recipe.GameConfig.Count > 0 ? true : null,
                     GameSettings = UpscalerGameSetting.From(recipe.GameSettings),
                     AnrSettings = UpscalerGameSetting.From(recipe.AnrSettings),
-                    Needs = wiki?.Needs.Count > 0 ? wiki.Needs.ToArray() : null,
+                    Needs = RecipeNeeds(wiki, Dependencies(recipe)),
                     Page = string.IsNullOrEmpty(wiki?.Page) ? null : wiki.Page,
                 },
             Preferred = UpscalerPlanner.PreferredBuild(data.Catalog, generation, recipe?.RecommendedBuild),
@@ -387,6 +392,12 @@ public sealed partial class UpscalerService : IUpscalersController
             Mod = ModStatus(appId, stored?.Install),
             ModDownload = UserMods.Downloads.TryGetValue(appId, out var download) ? download : null,
         };
+    }
+
+    private static string[]? RecipeNeeds(ResolvedRecipe? wiki, UpscalerDependencyStatus[]? dependencies)
+    {
+        var needs = wiki?.Needs.Where(need => need != "mod" || dependencies?.Any(dependency => dependency.State == "user_file") != true).ToArray();
+        return needs is { Length: > 0 } ? needs : null;
     }
 
     private UpscalersResponse BeginInstall(UpscalersRequest request)
@@ -1417,6 +1428,10 @@ public sealed partial class UpscalerService : IUpscalersController
         try
         {
             openPage(page);
+            lock (pagesOpened)
+            {
+                pagesOpened[appId] = DateTimeOffset.FromUnixTimeMilliseconds((long)(clock() * 1000)).UtcDateTime;
+            }
         }
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
         {

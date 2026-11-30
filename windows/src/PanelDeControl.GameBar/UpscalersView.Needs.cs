@@ -12,9 +12,6 @@ public sealed partial class UpscalersView
 {
     private readonly StackPanel needsPanel = new() { Spacing = 6, Visibility = Visibility.Collapsed };
 
-    private string? chooseDependency;
-    private UpscalerCandidate[]? chooseCandidates;
-
     private UIElement BuildNeedsPanel() => needsPanel;
 
     private void RenderNeeds()
@@ -118,55 +115,21 @@ public sealed partial class UpscalersView
 
     private void AddChooser(UpscalerDependencyStatus dependency)
     {
-        var choose = new Button { Tag = dependency.Id, IsEnabled = !gameBusy && !jobRunning };
-        Prepare(choose, "UpscalersNeedChoose", async (_, _) =>
-        {
-            if (chooseDependency == dependency.Id)
-            {
-                chooseDependency = null;
-                RenderNeeds();
-                return;
-            }
-
-            var appId = selectedAppId;
-            var response = await client.UserFileCandidatesAsync(dependency.Id);
-            if (appId != selectedAppId)
-            {
-                return;
-            }
-
-            chooseDependency = dependency.Id;
-            chooseCandidates = response.Candidates?.Candidates ?? new UpscalerCandidate[0];
-            RenderNeeds();
-        });
-        needsPanel.Children.Add(choose);
-        if (chooseDependency != dependency.Id)
-        {
-            return;
-        }
-
-        if (chooseCandidates is not { Length: > 0 })
+        if (suggestions.TryGetValue(dependency.Id, out var found))
         {
             needsPanel.Children.Add(new TextBlock
             {
-                Text = Localized("UpscalersNeedNoFile"),
+                Text = string.Format(Localized("UpscalersFound"), found.Filename),
                 Style = Resource<Style>("PdcCaptionStyle"),
                 TextWrapping = TextWrapping.WrapWholeWords,
             });
-            return;
+            var use = new Button { IsEnabled = !gameBusy && !jobRunning };
+            Prepare(use, "UpscalersFoundUse", (_, _) => UseSuggestion(dependency.Id));
+            needsPanel.Children.Add(use);
         }
 
-        foreach (var candidate in chooseCandidates)
-        {
-            var pick = new Button { Tag = candidate.Path, Content = candidate.Filename };
-            pick.Style = Resource<Style>("PdcChipButtonStyle");
-            pick.HorizontalAlignment = HorizontalAlignment.Stretch;
-            pick.Click += (_, _) =>
-            {
-                chooseDependency = null;
-                AddUserFile(dependency.Id, candidate.Path);
-            };
-            needsPanel.Children.Add(pick);
-        }
+        var browse = new Button { IsEnabled = !gameBusy && !jobRunning };
+        Prepare(browse, "UpscalersBrowse", (_, _) => Browse(dependency.Id));
+        needsPanel.Children.Add(browse);
     }
 }

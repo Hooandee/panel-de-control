@@ -7,13 +7,13 @@ public sealed class UpscalerPagesTests
 {
     private static UpscalerGameDetail Detail() => new()
     {
-        ModDownload = "https://www.patreon.com/huutaiii/posts/erss-fg-free-v4-125972766",
+        Game = new UpscalerGameSummary { AppId = "1245620" },
         Recipe = new UpscalerRecipeStatus
         {
             Status = "verified",
             Dependencies = new[]
             {
-                new UpscalerDependencyStatus { Id = "base", State = "user_file", Url = "https://www.nexusmods.com/game/mods/1" },
+                new UpscalerDependencyStatus { Id = "base", State = "install", Url = "https://www.nexusmods.com/game/mods/1" },
                 new UpscalerDependencyStatus { Id = "plain", State = "install", Url = "http://insecure.example/x" },
                 new UpscalerDependencyStatus { Id = "none", State = "install" },
             },

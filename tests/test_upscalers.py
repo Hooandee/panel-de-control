@@ -2206,3 +2206,12 @@ def test_user_mod_downloads_are_the_shared_file():
     shared = json.loads((Path(__file__).resolve().parents[1] / "shared" / "upscalers" / "user_mods.json").read_text(encoding="utf-8"))
     assert user_mods.DOWNLOADS == shared
     assert user_mods.DOWNLOADS["1245620"].startswith("https://www.patreon.com/")
+
+
+def test_user_file_patterns_are_the_shared_file_and_cover_every_mod_page():
+    from upscalers import user_mods
+    shared = json.loads((Path(__file__).resolve().parents[1] / "shared" / "upscalers" / "user_file_patterns.json").read_text(encoding="utf-8"))
+    assert user_mods.PATTERNS == shared
+    assert user_mods.PATTERNS["mods"]["1245620"] == ["ERSS"]
+    assert user_mods.PATTERNS["user_files"]["puredark-upscaler-base"] == ["UpscalerBase", "PDPerf"]
+    assert set(user_mods.PATTERNS["mods"]) <= set(user_mods.DOWNLOADS)

@@ -102,6 +102,14 @@ public enum UpscalersOperation
     /// <summary>Opens one of the download pages the game's page offers in the user's default browser.</summary>
     [EnumMember(Value = "open_page")]
     OpenPage = 26,
+
+    /// <summary>Shows the file dialog of the companion for the user's mod (no dependency) or a recipe's user file, and keeps what the user picks.</summary>
+    [EnumMember(Value = "pick_file")]
+    PickFile = 27,
+
+    /// <summary>The newest download that carries the name of the mod or user file the game asks for, if any.</summary>
+    [EnumMember(Value = "suggest_file")]
+    SuggestFile = 28,
 }
 
 [DataContract]
@@ -320,6 +328,12 @@ public sealed class UpscalersRequest
     public static UpscalersRequest RemoveUserFile(string appId, string dependency, bool experimental) =>
         new(UpscalersOperation.RemoveUserFile, appId, experimental: experimental) { Dependency = dependency };
 
+    public static UpscalersRequest PickFile(string appId, string? dependency, string? password, bool experimental) =>
+        new(UpscalersOperation.PickFile, appId, experimental: experimental) { Dependency = dependency, Password = password };
+
+    public static UpscalersRequest SuggestFile(string appId, string? dependency) =>
+        new(UpscalersOperation.SuggestFile, appId) { Dependency = dependency };
+
     public static UpscalersRequest Diagnose(string appId) => new(UpscalersOperation.Diagnose, appId: appId);
 
     public static UpscalersRequest OpenPage(string appId, string url) => new(UpscalersOperation.OpenPage, appId) { Url = url };
@@ -369,6 +383,9 @@ public sealed class UpscalersRequest
                 && FrameGen is null && Absent(FrameGenRoute) && settingsFree && Absent(Path) && Absent(Password) && Absent(Dependency) && Appids is null
                 && Printable(Url, MaximumUrlLength),
             UpscalersOperation.ModCandidates => appId && Experimental is null && noChoice,
+            UpscalersOperation.PickFile => appId && bare && Absent(Path) && Optional(Dependency)
+                && (Password is null || Dependency is null && Printable(Password, MaximumPasswordLength)),
+            UpscalersOperation.SuggestFile => appId && Experimental is null && bare && Absent(Path) && Absent(Password) && Optional(Dependency),
             UpscalersOperation.RemoveMod => appId && noChoice,
             UpscalersOperation.AddMod => appId && bare && Absent(Dependency) && Printable(Path, MaximumPathLength)
                 && (Password is null || Printable(Password, MaximumPasswordLength)),

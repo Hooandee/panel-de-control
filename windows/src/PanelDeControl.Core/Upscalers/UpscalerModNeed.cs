@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace PanelDeControl.Core.Upscalers;
@@ -5,8 +6,6 @@ namespace PanelDeControl.Core.Upscalers;
 /// <summary>The mod a recipe needs the user to bring, as the Linux game page names it.</summary>
 public static class UpscalerModNeed
 {
-    private const string WikiPage = "https://github.com/optiscaler/OptiScaler/wiki/";
-
     private static readonly Regex Named = new(@"\(([^()]+)\)$", RegexOptions.CultureInvariant);
 
     /// <summary>The OptiScaler wiki names the mod in its page title: «Elden-Ring-(ERSS‐FG)» gives «ERSS-FG».</summary>
@@ -16,12 +15,19 @@ public static class UpscalerModNeed
         return match is { Success: true } ? match.Groups[1].Value.Replace('‐', '-').Replace('‑', '-').Replace('–', '-') : null;
     }
 
+    /// <summary>Only the games in the shared mod table have a mod to bring, and a recipe that asks for a user file never does.</summary>
+    public static bool Known(UpscalerGameDetail? detail) =>
+        detail is not null && UserMods.Downloads.ContainsKey(detail.Game.AppId)
+        && detail.Recipe?.Dependencies?.Any(dependency => dependency.State == "user_file") != true;
+
     /// <summary>The recipe asks for a mod the user has not stored yet.</summary>
     public static bool Missing(UpscalerGameDetail? detail) =>
-        detail?.Recipe?.Needs?.Contains("mod") == true && (detail.Mod is null || detail.Mod.Removed == true);
+        Known(detail) && detail!.Recipe?.Needs?.Contains("mod") == true && (detail.Mod is null || detail.Mod.Removed == true);
 
-    /// <summary>Where to get it: a known free download, else the wiki entry that names it.</summary>
+    /// <summary>The mod's name, only for a game that has one.</summary>
+    public static string? Name(UpscalerGameDetail? detail) => Known(detail) ? Name(detail!.Recipe?.Page) : null;
+
+    /// <summary>Where to get it: the known free download of the shared mod table, never a wiki page.</summary>
     public static string? Download(UpscalerGameDetail? detail) =>
-        detail?.ModDownload
-        ?? (detail?.Recipe?.Page is { Length: > 0 } page ? WikiPage + Uri.EscapeDataString(page).Replace("%28", "(").Replace("%29", ")") : null);
+        Known(detail) ? UserMods.Downloads[detail!.Game.AppId] : null;
 }

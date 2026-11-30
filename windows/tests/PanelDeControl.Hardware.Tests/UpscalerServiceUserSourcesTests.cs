@@ -244,6 +244,19 @@ public sealed partial class UpscalerServiceTests
     }
 
     [Fact]
+    public async Task ResidentEvil4AsksForItsUserFileAndNeverForAMod()
+    {
+        AddGame("2050650", "RE4");
+        var detail = (await Send(Service(), UpscalersRequest.Game("2050650"))).Game!;
+
+        Assert.DoesNotContain("mod", detail.Recipe!.Needs ?? Array.Empty<string>());
+        Assert.Contains(detail.Recipe.Dependencies!, dependency => dependency.Id == "puredark-upscaler-base" && dependency.State == "user_file");
+        Assert.False(UpscalerModNeed.Missing(detail));
+        Assert.Null(UpscalerModNeed.Download(detail));
+        Assert.DoesNotContain(UpscalerPages.Allowed(detail), page => page.Host == "github.com");
+    }
+
+    [Fact]
     public async Task OpenPageOpensOnlyAnHttpsPageTheGamePageOffers()
     {
         AddGame("1245620", "Elden");
