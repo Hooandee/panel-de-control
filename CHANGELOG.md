@@ -5,27 +5,27 @@
 
 ### Español
 
-* Los temas que dibujan tu consola en pantalla ya saben qué modelo tienes y muestran el tuyo en lugar de uno genérico.
+* Los temas y los launchers ya leen el modelo de tu máquina desde Panel de Control.
 
 ### English
 
-* Themes that draw your handheld on screen now know which model you have and show yours instead of a generic one.
+* Themes and launchers now read your device's model from Panel de Control.
 
 ### Italiano
 
-* I temi che disegnano la tua console sullo schermo ora sanno quale modello hai e mostrano il tuo al posto di uno generico.
+* I temi e i launcher ora leggono il modello del tuo dispositivo da Panel de Control.
 
 ### Deutsch
 
-* Themes, die deinen Handheld auf dem Bildschirm zeigen, erkennen jetzt dein Modell und zeigen deins statt eines allgemeinen.
+* Themes und Launcher lesen das Modell deines Geräts jetzt aus Panel de Control.
 
 ### Português (Brasil)
 
-* Os temas que mostram o seu portátil na tela agora sabem qual modelo você tem e mostram o seu no lugar de um genérico.
+* Os temas e os launchers agora leem o modelo do seu aparelho pelo Panel de Control.
 
 ### Français
 
-* Les thèmes qui affichent votre console à l'écran savent maintenant quel modèle vous avez et montrent le vôtre au lieu d'un modèle générique.
+* Les thèmes et les launchers lisent maintenant le modèle de votre appareil depuis Panel de Control.
 
 ## [0.99.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.98.0...panel-de-control-v0.99.0) (2026-11-30)
 
