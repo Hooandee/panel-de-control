@@ -233,13 +233,18 @@ public sealed partial class UpscalersView
         }
     }
 
-    private void CancelPassword()
+    private void ClearModAttempt()
     {
         passwordBox.Visibility = Visibility.Collapsed;
         passwordBox.Password = string.Empty;
         lockedFile = null;
         attempted = null;
         sourceError = null;
+    }
+
+    private void CancelPassword()
+    {
+        ClearModAttempt();
         RenderSources();
         RenderNeeds();
     }

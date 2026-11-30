@@ -16,6 +16,7 @@ internal static class PageWindowRaiser
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan Step = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan Settle = TimeSpan.FromSeconds(3);
+    private const int MaxAttempts = 5;
 
     internal static string? ProcessForPage(Uri page, Func<string?> defaultBrowserCommand)
     {
@@ -44,7 +45,9 @@ internal static class PageWindowRaiser
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    internal static void RaiseInBackground(Uri page) =>
+    internal static void RaiseInBackground(Uri page)
+    {
+        var covered = GetForegroundWindow();
         _ = Task.Run(async () =>
         {
             try
@@ -55,7 +58,7 @@ internal static class PageWindowRaiser
                     return;
                 }
 
-                CompanionLog.Write("upscalers.page_raise", $"result={await RaiseAsync(process).ConfigureAwait(false)}");
+                CompanionLog.Write("upscalers.page_raise", $"result={await RaiseAsync(process, covered).ConfigureAwait(false)}");
             }
             catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception
                 or UnauthorizedAccessException or System.Security.SecurityException or IOException)
@@ -63,6 +66,7 @@ internal static class PageWindowRaiser
                 CompanionLog.Write("upscalers.page_raise", exception);
             }
         });
+    }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static string? DefaultBrowserCommand()
@@ -77,7 +81,7 @@ internal static class PageWindowRaiser
         return command?.GetValue(null) as string;
     }
 
-    private static async Task<string> RaiseAsync(string processName)
+    private static async Task<string> RaiseAsync(string processName, IntPtr covered)
     {
         var deadline = DateTime.UtcNow + Wait;
         do
@@ -85,7 +89,7 @@ internal static class PageWindowRaiser
             var window = FindWindow(processName);
             if (window != IntPtr.Zero)
             {
-                return await KeepInFrontAsync(window).ConfigureAwait(false);
+                return await KeepInFrontAsync(window, covered).ConfigureAwait(false);
             }
 
             await Task.Delay(Step).ConfigureAwait(false);
@@ -95,15 +99,18 @@ internal static class PageWindowRaiser
         return "not_found";
     }
 
-    // Game Bar finishes hiding after the first raise and Windows hands the focus back to the window it covered.
-    private static async Task<string> KeepInFrontAsync(IntPtr window)
+    // Game Bar finishes hiding after the first raise and Windows hands the focus back to the window it covered;
+    // anything else in front was put there by the user, and a game must not lose its focus to this.
+    private static async Task<string> KeepInFrontAsync(IntPtr window, IntPtr covered)
     {
         var deadline = DateTime.UtcNow + Settle;
         var steady = 0;
+        var attempts = 0;
         var raised = false;
         while (DateTime.UtcNow < deadline)
         {
-            if (GetForegroundWindow() == window)
+            var front = GetForegroundWindow();
+            if (front == window)
             {
                 if (++steady >= 5)
                 {
@@ -113,6 +120,16 @@ internal static class PageWindowRaiser
             else
             {
                 steady = 0;
+                if (front != covered && !IsGameBar(front))
+                {
+                    return "yielded";
+                }
+
+                if (attempts++ >= MaxAttempts)
+                {
+                    break;
+                }
+
                 keybd_event(VkMenu, 0, 0, UIntPtr.Zero);
                 keybd_event(VkMenu, 0, KeyEventKeyUp, UIntPtr.Zero);
                 ShowWindow(window, SwRestore);
@@ -127,6 +144,20 @@ internal static class PageWindowRaiser
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
+
+    private static bool IsGameBar(IntPtr handle)
+    {
+        try
+        {
+            GetWindowThreadProcessId(handle, out var owner);
+            using var process = Process.GetProcessById((int)owner);
+            return process.ProcessName.StartsWith("GameBar", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
+    }
 
     private static IntPtr FindWindow(string processName)
     {

@@ -18,19 +18,28 @@ public sealed class UpscalerInjectorPolicyTests
 
     [Theory]
     [InlineData(0, 5)]
-    [InlineData(9 * 60, 5)]
-    [InlineData(10 * 60, 50)]
-    [InlineData(45 * 60, 50)]
-    public void ALauncherMakesPollingHotForTenMinutesThenFifty(int seconds, int milliseconds) =>
+    [InlineData(179, 5)]
+    [InlineData(180, 500)]
+    [InlineData(45 * 60, 500)]
+    public void ALauncherMakesPollingHotForThreeMinutesThenSlow(int seconds, int milliseconds) =>
         Assert.Equal(TimeSpan.FromMilliseconds(milliseconds), InjectPolicy.Next(new TimeSpan?[] { null, TimeSpan.FromSeconds(seconds) }));
 
+    [Fact]
+    public void OnlyTheHotIntervalRaisesTheTimerResolution()
+    {
+        Assert.True(InjectPolicy.HotInterval < InjectPolicy.HighResolutionBelow);
+        Assert.False(InjectPolicy.SlowInterval < InjectPolicy.HighResolutionBelow);
+        Assert.False(InjectPolicy.IdleInterval < InjectPolicy.HighResolutionBelow);
+    }
+
     [Theory]
-    [InlineData(true, false, true)]
-    [InlineData(true, true, false)]
-    [InlineData(false, false, false)]
-    [InlineData(false, true, false)]
-    public void HotOnlyWhileALauncherRunsAndTheGameHasNotStarted(bool launcher, bool seen, bool hot) =>
-        Assert.Equal(hot, InjectPolicy.IsHot(launcher, seen));
+    [InlineData(true, false, false, true)]
+    [InlineData(true, true, false, false)]
+    [InlineData(true, false, true, false)]
+    [InlineData(false, false, false, false)]
+    [InlineData(false, true, false, false)]
+    public void HotOnlyWhileALauncherRunsTheGameHasNotStartedAndTheSessionHasNotHadItsTurn(bool launcher, bool seen, bool spent, bool hot) =>
+        Assert.Equal(hot, InjectPolicy.IsHot(launcher, seen, spent));
 
     [Theory]
     [InlineData(@"C:\Games\Steam\steamapps\common\Warframe\Tools\Launcher.exe", true)]
