@@ -150,15 +150,17 @@ internal static class PageWindowRaiser
                 return true;
             }
 
+            var className = new StringBuilder(64);
+            GetClassName(handle, className, className.Capacity);
             GetWindowThreadProcessId(handle, out var owner);
-            if (pids.Contains(owner))
+            // A store app's own CoreWindow takes the focus without coming up: the frame around it is what shows.
+            if (pids.Contains(owner) && className.ToString() != "Windows.UI.Core.CoreWindow")
             {
                 found = handle;
                 return false;
             }
 
-            var className = new StringBuilder(64);
-            if (GetClassName(handle, className, className.Capacity) > 0 && className.ToString() == "ApplicationFrameWindow")
+            if (className.ToString() == "ApplicationFrameWindow")
             {
                 EnumChildWindows(handle, (child, _) =>
                 {
