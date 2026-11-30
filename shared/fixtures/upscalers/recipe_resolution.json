@@ -180,10 +180,6 @@
     [
      "Ray Tracing (Trazado de rayos)",
      "Off (No)"
-    ],
-    [
-     "Anti-aliasing (Suavizado de líneas)",
-     "DLSS"
     ]
    ],
    "anr_settings": [],
@@ -1205,12 +1201,7 @@
    "optiscaler_root_files": [],
    "reframework_upscaler": false,
    "optiscaler_fg": true,
-   "game_settings": [
-    [
-     "AMD FSR 2",
-     "Quality (Calidad)"
-    ]
-   ],
+   "game_settings": [],
    "anr_settings": [],
    "mod_launch_exe": null,
    "mod_settings": {},
@@ -1311,12 +1302,7 @@
    "optiscaler_root_files": [],
    "reframework_upscaler": false,
    "optiscaler_fg": true,
-   "game_settings": [
-    [
-     "Scaling > Method (Escala > Método)",
-     "DLSS"
-    ]
-   ],
+   "game_settings": [],
    "anr_settings": [
     [
      "Frame Generation (Generación de fotogramas)",
@@ -2721,10 +2707,6 @@
     [
      "Ray Tracing (Trazado de rayos)",
      "Off (No)"
-    ],
-    [
-     "Anti-aliasing (Suavizado de líneas)",
-     "DLSS"
     ]
    ],
    "anr_settings": [],

@@ -58,12 +58,6 @@
         "value": "kSettingAPI_DX12"
       }
     ],
-    "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The file is relative to the user profile folder on each OS.",
-    "game_settings": [
-      {
-        "setting": "AMD FSR 2",
-        "value": "Quality (Calidad)"
-      }
-    ]
+    "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The file is relative to the user profile folder on each OS."
   }
 }
