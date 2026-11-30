@@ -162,7 +162,8 @@ public sealed class OptiScalerInstaller
     /// <param name="automatic">The recipe's dependency packages and configuration, from <see cref="AutomaticRecipe.Plan"/>.</param>
     public async Task<InstalledUpscaler> InstallAsync(Func<GameAnalysis> analyze, ResolvedRecipe? recipe, OptiScalerInstallRequest request,
         InstalledUpscaler? previous, Func<string, bool> claimed, IProgress<long>? progress, CancellationToken cancel,
-        AutomaticRecipe? automatic = null, UserModInstall? mod = null, Func<RecipeDependency, IReadOnlyDictionary<string, string>>? userFiles = null)
+        AutomaticRecipe? automatic = null, UserModInstall? mod = null, Func<RecipeDependency, IReadOnlyDictionary<string, string>>? userFiles = null,
+        Action<long, bool>? plan = null, Func<string, GameCarry?>? carriedIn = null)
     {
         var build = _catalog.Build(request.Build);
         if (build is null || !build.Available)
@@ -201,7 +202,7 @@ public sealed class OptiScalerInstaller
         var pinnedOnly = new HashSet<string>(StringComparer.Ordinal);
         var chosen = new Dictionary<string, UpscalerAsset>(StringComparer.Ordinal);
         var first = Needed(effective, wantsAnr, recipe, automatic);
-        var paths = await FetchAsync(first, pinnedOnly, chosen, progress, cancel).ConfigureAwait(false);
+        var paths = await FetchAsync(first, pinnedOnly, chosen, progress, cancel, plan).ConfigureAwait(false);
         var releaseAsset = _catalog.Asset(effective.Archive)!;
         try
         {
@@ -396,7 +397,7 @@ public sealed class OptiScalerInstaller
                 owned.Add(settings.Key);
             }
             manifest = GameFiles.Apply(target, ordered, ini, protect: recipe?.ProtectDlls == true,
-                configuration: automatic?.Configuration, owned: owned, carry: panelLeft);
+                configuration: automatic?.Configuration, owned: owned, carry: panelLeft ?? carriedIn?.Invoke(target));
         }
         finally
         {
@@ -587,10 +588,20 @@ public sealed class OptiScalerInstaller
     }
 
     private async Task<Dictionary<string, string>> FetchAsync(IReadOnlyList<UpscalerAsset> assets, ISet<string> pinnedOnly, IDictionary<string, UpscalerAsset> chosen,
-        IProgress<long>? progress, CancellationToken cancel)
+        IProgress<long>? progress, CancellationToken cancel, Action<long, bool>? plan = null)
     {
         var paths = new Dictionary<string, string>(StringComparer.Ordinal);
         var offset = 0L;
+        if (plan is not null)
+        {
+            var resolved = new List<UpscalerAsset>();
+            foreach (var asset in assets)
+            {
+                resolved.Add(await LatestAssets.ResolveAsync(_latest, asset, pinnedOnly.Contains(asset.Id), cancel).ConfigureAwait(false));
+            }
+
+            plan(resolved.GroupBy(asset => asset.Sha256, StringComparer.Ordinal).Sum(group => group.Last().Size), resolved.Any(asset => !_cache.Ready(asset)));
+        }
         foreach (var asset in assets)
         {
             var start = offset;

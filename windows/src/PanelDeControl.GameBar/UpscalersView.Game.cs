@@ -97,9 +97,7 @@ public sealed partial class UpscalersView
                 RenderStatus();
             }
 
-            var text = Localized("UpscalersVerdict_" + verdict.Result);
-            var seen = new[] { verdict.Observed, verdict.Provider }.Where(part => !string.IsNullOrEmpty(part)).ToArray();
-            ShowResult(seen.Length > 0 ? text + " · " + string.Join(" · ", seen) : text, verdict.Result == "active");
+            ShowResult(string.Empty, true);
         }
         else
         {

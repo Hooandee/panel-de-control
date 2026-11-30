@@ -56,6 +56,31 @@ public sealed class DllInstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task APanelReShadeIniKeptByTheEngineSwitchStaysPanelsAndOnlyTheFinalRemovalTakesItOut()
+    {
+        Write(_game, "bin/x64_dx12/" + Provider, "original");
+        Write(_game, "ReShade.ini", "[APP]\nPresets=1\n");
+        var carry = new GameCarry(new[] { "ReShade.ini" }, Array.Empty<string>(), Array.Empty<string>());
+        var installer = new DllInstaller(Catalog, _cache);
+
+        var install = await installer.InstallAsync("fsr-4.1.2-dll", _game, () => Analysis(new[] { "bin/x64_dx12/" + Provider }), true, null, false, null,
+            CancellationToken.None, carriedIn: folder => folder == _game ? carry : null);
+
+        var manifest = GameFiles.ReadManifest(_game)!;
+        Assert.Contains("ReShade.ini", manifest.Carried);
+        Assert.DoesNotContain("ReShade.ini", manifest.Backups);
+
+        Assert.Empty(GameFiles.Remove(install.Target, false, out var kept));
+        Assert.Equal("[APP]\nPresets=1\n", File.ReadAllText(Path.Combine(_game, "ReShade.ini")));
+        Assert.Contains("ReShade.ini", kept!.Files);
+
+        var again = await installer.InstallAsync("fsr-4.1.2-dll", _game, () => Analysis(new[] { "bin/x64_dx12/" + Provider }), true, null, false, null,
+            CancellationToken.None, carriedIn: _ => kept);
+        Assert.Empty(GameFiles.Remove(again.Target, true));
+        Assert.False(File.Exists(Path.Combine(_game, "ReShade.ini")));
+    }
+
+    [Fact]
     public async Task ARecipeThatKeepsTheGamesFsr31LibraryLeavesNothingToSwap()
     {
         Write(_game, "bin/x64_dx12/" + DllInstaller.Legacy, "ffx 1.0.1");

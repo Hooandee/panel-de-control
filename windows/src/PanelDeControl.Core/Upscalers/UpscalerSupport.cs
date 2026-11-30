@@ -169,7 +169,7 @@ public sealed class UpscalerJobTracker
         {
             if (_job is { State: UpscalerJobStates.Running })
             {
-                _job.DoneBytes = done;
+                _job.DoneBytes = _job.TotalBytes > 0 ? Math.Min(done, _job.TotalBytes) : done;
             }
         }
     }

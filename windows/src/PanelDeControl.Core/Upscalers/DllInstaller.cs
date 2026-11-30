@@ -37,7 +37,7 @@ public sealed class DllInstaller
     /// <param name="claimed">Whether some other install of Panel's owns a folder; leftovers nobody claims are cleared first.</param>
     public async Task<InstalledUpscaler> InstallAsync(string buildId, string root, Func<GameAnalysis> analyze, bool legacySwap,
         InstalledUpscaler? previous, bool confirmAntiCheat, IProgress<long>? progress, CancellationToken cancel,
-        Func<string, bool>? claimed = null)
+        Func<string, bool>? claimed = null, Func<string, GameCarry?>? carriedIn = null)
     {
         var build = _catalog.Build(buildId);
         if (build is null || !build.Available)
@@ -105,9 +105,10 @@ public sealed class DllInstaller
         }
 
         cancel.ThrowIfCancellationRequested();
+        GameCarry? panelLeft = null;
         if (previous is not null)
         {
-            OptiScalerInstaller.Uninstall(previous);
+            OptiScalerInstaller.Uninstall(previous, false, out panelLeft);
         }
         GameFiles.RecoverOrphan(root, previous is null && claimed is not null ? claimed : _ => false);
         if (previous is not null)
@@ -159,7 +160,7 @@ public sealed class DllInstaller
             throw new UpscalerException("unsafe_folder");
         }
 
-        var manifest = GameFiles.Apply(root, sources, null);
+        var manifest = GameFiles.Apply(root, sources, null, carry: panelLeft ?? carriedIn?.Invoke(root));
         return new InstalledUpscaler
         {
             Build = build.Id,
