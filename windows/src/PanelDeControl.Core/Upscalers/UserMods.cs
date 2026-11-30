@@ -306,7 +306,7 @@ public sealed class UserModStore
     {
         var meta = Meta(appId);
         var files = DataValue.StringItems(meta?.Get("files"));
-        if (meta is null || files.Count == 0 || !files.All(file => File.Exists(Path.Combine(Folder(appId), "files", file.Replace('/', Path.DirectorySeparatorChar)))))
+        if (meta is null || files.Count == 0 || !files.All(file => UserFileStore.Available(Path.Combine(Folder(appId), "files", file.Replace('/', Path.DirectorySeparatorChar)))))
         {
             return null;
         }

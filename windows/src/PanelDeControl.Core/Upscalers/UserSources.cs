@@ -337,7 +337,7 @@ public sealed class UserFileStore
     public UserFileStatus Status(RecipeDependency dependency)
     {
         var meta = Meta(dependency);
-        var ready = meta.Count > 0 && dependency.Files.Values.All(member => File.Exists(Path.Combine(Folder(dependency), "files", member)));
+        var ready = meta.Count > 0 && dependency.Files.Values.All(member => Available(Path.Combine(Folder(dependency), "files", member)));
         if (!ready)
         {
             return new UserFileStatus { Id = dependency.Id };
@@ -618,6 +618,33 @@ public sealed class UserFileStore
     {
         var info = new DirectoryInfo(folder);
         return info.CreationTimeUtc > info.LastWriteTimeUtc ? info.CreationTimeUtc : info.LastWriteTimeUtc;
+    }
+
+    /// <summary>
+    /// A stored copy the antivirus flagged stays on disk but cannot be opened, so it is no longer there for the game.
+    /// </summary>
+    public static bool Available(string file)
+    {
+        const int virusInfected = 225;
+        const int virusDeleted = 226;
+        if (!File.Exists(file))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return true;
+        }
+        catch (IOException error) when ((error.HResult & 0xFFFF) is virusInfected or virusDeleted)
+        {
+            return false;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
     }
 
     public static void DeleteQuietly(string folder)
