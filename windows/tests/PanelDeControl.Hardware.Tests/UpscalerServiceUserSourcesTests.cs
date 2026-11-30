@@ -165,13 +165,15 @@ public sealed partial class UpscalerServiceTests
         var service = Service(openPage: opened.Add);
 
         Assert.Equal(UpscalersResponseStatus.Ok, (await Send(service, UpscalersRequest.OpenPage("1245620", "windowsdefender://history"))).Status);
-        Assert.Equal("windowsdefender://history", Assert.Single(opened).AbsoluteUri.TrimEnd('/'));
+        Assert.Equal(UpscalersResponseStatus.Ok, (await Send(service, UpscalersRequest.OpenPage("1245620", new Uri(UpscalerPages.ProtectionHistory).AbsoluteUri))).Status);
+        Assert.Equal(2, opened.Count);
+        Assert.All(opened, page => Assert.Equal("windowsdefender://history", page.AbsoluteUri.TrimEnd('/')));
         foreach (var other in new[] { "windowsdefender://threat", "windowsdefender://history/x", "ms-settings:windowsdefender", "windowsdefender:", "ms-windows-store://home" })
         {
             Assert.Equal("page_not_allowed", (await Send(service, UpscalersRequest.OpenPage("1245620", other))).ErrorCode);
         }
 
-        Assert.Single(opened);
+        Assert.Equal(2, opened.Count);
     }
 
     [Fact]
