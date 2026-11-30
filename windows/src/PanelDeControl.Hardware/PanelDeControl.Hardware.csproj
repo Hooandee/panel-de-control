@@ -22,4 +22,24 @@
     <EmbeddedResource Include="../../../game-recipes/*.json" Exclude="../../../game-recipes/schema.json" Link="Upscalers/Recipes/%(Filename)%(Extension)" LogicalName="PanelDeControl.Hardware.Upscalers.recipes/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../../game-recipes/games/*.json" Link="Upscalers/Recipes/games/%(Filename)%(Extension)" LogicalName="PanelDeControl.Hardware.Upscalers.recipes/games/%(Filename)%(Extension)" />
   </ItemGroup>
+
+  <!-- Windows' tar.exe cannot decrypt, so password-protected mods (Patreon) need 7-Zip: the standalone 7za from the
+       official release is fetched at a pinned version, checked against its published SHA-256 and shipped beside the companion. -->
+  <PropertyGroup>
+    <SevenZipVersion>26.06</SevenZipVersion>
+    <SevenZipArchive>7z2606-extra.7z</SevenZipArchive>
+    <SevenZipSha256>396c180f12d2247c24b0b1fcd482c6fc2a2700f61211ffede1061dd971f5e104</SevenZipSha256>
+    <SevenZipCache>$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)7zip\$(SevenZipVersion)\</SevenZipCache>
+  </PropertyGroup>
+
+  <Target Name="FetchSevenZip" BeforeTargets="AssignTargetPaths" Condition="'$(OS)' == 'Windows_NT'">
+    <DownloadFile Condition="!Exists('$(SevenZipCache)7za.exe')" SourceUrl="https://github.com/ip7z/7zip/releases/download/$(SevenZipVersion)/$(SevenZipArchive)" DestinationFolder="$(SevenZipCache)" DestinationFileName="extra.7z" />
+    <VerifyFileHash Condition="!Exists('$(SevenZipCache)7za.exe')" File="$(SevenZipCache)extra.7z" Hash="$(SevenZipSha256)" Algorithm="SHA256" />
+    <Exec Condition="!Exists('$(SevenZipCache)7za.exe')" Command="&quot;$(SystemRoot)\System32\tar.exe&quot; -xf extra.7z x64/7za.exe License.txt" WorkingDirectory="$(SevenZipCache)" />
+    <Copy Condition="!Exists('$(SevenZipCache)7za.exe')" SourceFiles="$(SevenZipCache)x64\7za.exe" DestinationFolder="$(SevenZipCache)" />
+    <ItemGroup>
+      <Content Include="$(SevenZipCache)7za.exe" Link="7-Zip\7za.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <Content Include="$(SevenZipCache)License.txt" Link="7-Zip\License.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>

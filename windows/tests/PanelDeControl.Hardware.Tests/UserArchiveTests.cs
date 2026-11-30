@@ -119,8 +119,14 @@ public sealed class UserArchiveTests : IDisposable
 
             Assert.Null(UserArchive.Locate(null, new[] { empty }, Array.Empty<string>()).SevenZip);
 
+            var bundled = Path.Combine(_root, "HardwareBroker", "7-Zip", "7za.exe");
+            Assert.Null(UserArchive.Locate(null, new[] { empty }, Array.Empty<string>(), bundled).SevenZip);
+            Directory.CreateDirectory(Path.GetDirectoryName(bundled)!);
+            File.WriteAllText(bundled, "fake");
+            Assert.Equal(bundled, UserArchive.Locate(null, new[] { empty }, Array.Empty<string>(), bundled).SevenZip);
+
             File.WriteAllText(Path.Combine(installed, "7z.exe"), "fake");
-            Assert.Equal(Path.Combine(installed, "7z.exe"), UserArchive.Locate(null, new[] { Path.Combine(_root, "Program Files") }, Array.Empty<string>()).SevenZip);
+            Assert.Equal(Path.Combine(installed, "7z.exe"), UserArchive.Locate(null, new[] { Path.Combine(_root, "Program Files") }, Array.Empty<string>(), bundled).SevenZip);
             Assert.Equal(Path.Combine(installed, "7z.exe"), UserArchive.Locate(null, new[] { empty }, new[] { "\"" + installed + "\\\"" }).SevenZip);
         }
         finally

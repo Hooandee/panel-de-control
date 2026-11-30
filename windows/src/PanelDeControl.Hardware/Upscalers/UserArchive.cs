@@ -30,11 +30,14 @@ public sealed class UserArchive : IUserArchive
 
     internal string? SevenZip => _sevenZip;
 
-    public static UserArchive Locate(string? tar) => Locate(tar, ProgramFolders(), RegistryFolders());
+    public static UserArchive Locate(string? tar) =>
+        Locate(tar, ProgramFolders(), RegistryFolders(), Path.Combine(AppContext.BaseDirectory, "7-Zip", "7za.exe"));
 
-    /// <summary>7-Zip is looked up only where its installer puts it: Program Files and the install path it records. Never PATH.</summary>
-    internal static UserArchive Locate(string? tar, IEnumerable<string> programFolders, IEnumerable<string> registryFolders) =>
-        new(FindSevenZip(programFolders.Select(folder => Path.Combine(folder, "7-Zip")).Concat(registryFolders)), tar);
+    /// <summary>An installed 7-Zip is looked up only where its installer puts it: Program Files and the install path it
+    /// records, never PATH. Without one, the 7za Panel ships beside the companion.</summary>
+    internal static UserArchive Locate(string? tar, IEnumerable<string> programFolders, IEnumerable<string> registryFolders, string? bundled = null) =>
+        new(FindSevenZip(programFolders.Select(folder => Path.Combine(folder, "7-Zip")).Concat(registryFolders))
+            ?? (bundled is not null && File.Exists(bundled) ? bundled : null), tar);
 
     internal static string? FindSevenZip(IEnumerable<string> folders) =>
         folders.Where(folder => !string.IsNullOrWhiteSpace(folder)).Select(folder => Path.Combine(folder.Trim().Trim('"'), "7z.exe")).FirstOrDefault(File.Exists);
