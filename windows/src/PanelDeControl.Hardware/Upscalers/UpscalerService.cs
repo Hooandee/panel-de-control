@@ -373,6 +373,7 @@ public sealed partial class UpscalerService : IUpscalersController
                     AnrSettings = UpscalerGameSetting.From(recipe.AnrSettings),
                     Needs = RecipeNeeds(wiki, Dependencies(recipe)),
                     Page = string.IsNullOrEmpty(wiki?.Page) ? null : wiki.Page,
+                    Inject = recipe.Inject,
                 },
             Preferred = UpscalerPlanner.PreferredBuild(data.Catalog, generation, recipe?.RecommendedBuild),
             Builds = builds,
@@ -972,6 +973,7 @@ public sealed partial class UpscalerService : IUpscalersController
         try
         {
             store.Record(new UpscalerAction(clock(), appId, action, state, build, error));
+            NotifyInstallsChanged(action, state);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

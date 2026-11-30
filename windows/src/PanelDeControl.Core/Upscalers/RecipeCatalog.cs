@@ -142,6 +142,9 @@ public sealed class GameRecipe
     /// <summary>With a user's mod in: the launcher Steam starts and the exe to start instead.</summary>
     public KeyValuePair<string, string>? ModLaunchExe { get; internal set; }
 
+    /// <summary>Windows only: the exe Panel de Control loads OptiScaler into as it starts, as <c>OptiScaler.dll</c>, instead of a proxy DLL.</summary>
+    public string? Inject { get; internal set; }
+
     /// <summary>The mod's own settings: file beside the exe, then <c>Section.Key</c>, then value.</summary>
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> ModSettings { get; internal set; } =
         new Dictionary<string, IReadOnlyDictionary<string, string>>();
@@ -232,6 +235,7 @@ public sealed class RecipeCatalog
     private static readonly Regex GameBuildPattern = new("^[1-9][0-9]{0,19}$", RegexOptions.CultureInvariant);
     private static readonly Regex ArgumentPattern = new("^--?[A-Za-z0-9][A-Za-z0-9_=.-]*$", RegexOptions.CultureInvariant);
     private static readonly Regex IniKeyPattern = new(@"^[A-Za-z0-9_]+\.[A-Za-z0-9_]+$", RegexOptions.CultureInvariant);
+    private static readonly Regex InjectPattern = new(@"^[^/\\]+\.exe\z", RegexOptions.CultureInvariant);
     private static readonly Regex ProxyPattern = new(@"^[A-Za-z0-9_]+\.dll$", RegexOptions.CultureInvariant);
     private static readonly Regex WordPattern = new("^[A-Za-z0-9_]+$", RegexOptions.CultureInvariant);
     private static readonly HashSet<string> NeedValues = new(StringComparer.Ordinal) { "reframework", "nvngx_dlss", "anti_cheat_off", "luma", "mod" };
@@ -554,7 +558,7 @@ public sealed class RecipeCatalog
             new[] { "status", "revision", "conditions", "args", "ini", "dependencies", "source_urls" },
             new[] { "exe", "tested_game_builds", "tested_at", "configuration", "recommended_input", "effective_api", "quality_owner", "recommended_build",
                 "optiscaler_root_files", "reframework_upscaler", "optiscaler_fg", "game_settings", "proxy", "protect_dlls", "legacy_ffx_swap", "files", "native_dlls",
-                "needs", "anr_settings", "game_config", "mod_launch_exe", "mod_settings", "mod_frame_generation", "fg_note", "notes" });
+                "needs", "anr_settings", "game_config", "mod_launch_exe", "inject", "mod_settings", "mod_frame_generation", "fg_note", "notes" });
         var conditions = Object(item.Get("conditions")!, new[] { "engine", "arch" }, new[] { "game_builds" });
         var parsedConditions = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         foreach (var member in conditions.Members)
@@ -649,6 +653,10 @@ public sealed class RecipeCatalog
             .Select(entry => new KeyValuePair<string, string>(Text(entry.Get("setting")!, 80), Text(entry.Get("value")!, 40)))
             .ToList();
         var extras = ReadExtras(item);
+        if (extras.Inject is not null && platform != "windows")
+        {
+            throw Error("invalid_inject");
+        }
         var testedBuilds = Strings(item.Get("tested_game_builds") ?? EmptyArray, GameBuild);
         string? testedAt = null;
         if (item.Get("tested_at") is { } testedField && testedField is not DataNull)
@@ -691,6 +699,7 @@ public sealed class RecipeCatalog
             AnrSettings = extras.AnrSettings,
             GameConfig = extras.GameConfig,
             ModLaunchExe = extras.ModLaunchExe,
+            Inject = extras.Inject,
             ModSettings = extras.ModSettings,
             ModFrameGeneration = extras.ModFrameGeneration,
             FgNote = extras.FgNote,
@@ -758,6 +767,10 @@ public sealed class RecipeCatalog
                 throw Error("invalid_mod_launch_exe");
             }
             extras.ModLaunchExe = new KeyValuePair<string, string>(launcher, exe);
+        }
+        if (item.Get("inject") is { } inject)
+        {
+            extras.Inject = inject is DataString { Value: { Length: > 0 and <= 128 } exeName } && InjectPattern.IsMatch(exeName) ? exeName : throw Error("invalid_inject");
         }
         if (item.Get("mod_settings") is { } rawMod && rawMod is not DataObject { Count: <= 8 })
         {

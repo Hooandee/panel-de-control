@@ -88,6 +88,8 @@ public sealed class ResolvedRecipe
 
     public KeyValuePair<string, string>? ModLaunchExe { get; internal set; }
 
+    public string? Inject { get; internal set; }
+
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> ModSettings { get; internal set; } =
         new Dictionary<string, IReadOnlyDictionary<string, string>>();
 
@@ -293,6 +295,7 @@ public sealed class RecipeResolver
             AnrSettings = entry.AnrSettings,
             GameConfig = entry.GameConfig,
             ModLaunchExe = entry.ModLaunchExe,
+            Inject = entry.Inject,
             ModSettings = entry.ModSettings,
             ModFrameGeneration = entry.ModFrameGeneration,
             FgNote = entry.FgNote,

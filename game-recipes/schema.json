@@ -509,6 +509,12 @@
             "additionalProperties": false
           }
         },
+        "inject": {
+          "description": "Windows: Panel de Control loads OptiScaler into this process as it starts (as OptiScaler.dll beside the exe) instead of a proxy DLL. Linux ignores it.",
+          "type": "string",
+          "pattern": "^[^/\\\\]+\\.exe$",
+          "maxLength": 128
+        },
         "mod_launch_exe": {
           "description": "With a user's mod in: the launcher Steam starts and the exe to start instead.",
           "type": "object",

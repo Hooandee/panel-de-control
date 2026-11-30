@@ -550,6 +550,7 @@
   <data name="UpscalersNoticeDlssRemoved" xml:space="preserve"><value>Tras su última actualización, este juego ya no ofrece DLSS y OptiScaler no puede sustituir su escalado. Se está buscando una solución</value></data>
   <data name="UpscalersNoticeDx11Launch" xml:space="preserve"><value>Este juego se abre en DirectX 11. Para que FSR 4 funcione, elige DLSS en sus ajustes gráficos</value></data>
   <data name="UpscalersGameSetting" xml:space="preserve"><value>En los gráficos del juego, pon "{0}" en "{1}"</value></data>
+  <data name="UpscalersInject" xml:space="preserve"><value>Panel de Control carga OptiScaler al abrir el juego.</value></data>
   <data name="UpscalersErrProtectedFolder" xml:space="preserve"><value>La carpeta del juego está protegida. No se puede modificar.</value></data>
   <data name="UpscalersErrAntivirus" xml:space="preserve"><value>El antivirus de Windows bloqueó un archivo del mod. Panel de Control no lo instala: si confías en él, permítelo en Seguridad de Windows y vuelve a activarlo.</value></data>
   <data name="UpscalersErrForeign" xml:space="preserve"><value>El juego ya tiene un escalador de otra herramienta. No lo toco.</value></data>

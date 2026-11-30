@@ -1092,7 +1092,7 @@
    "native_dlls": [],
    "ini": {},
    "fg_note": null,
-   "proxy": "winmm.dll",
+   "proxy": null,
    "needs": [],
    "broken": false,
    "optipatcher": false,
@@ -1113,7 +1113,12 @@
    "optiscaler_root_files": [],
    "reframework_upscaler": false,
    "optiscaler_fg": true,
-   "game_settings": [],
+   "game_settings": [
+    [
+     "Upscaling Method (Método de escalado)",
+     "DLSS"
+    ]
+   ],
    "anr_settings": [],
    "mod_launch_exe": null,
    "mod_settings": {},
@@ -2847,7 +2852,7 @@
    "native_dlls": [],
    "ini": {},
    "fg_note": null,
-   "proxy": "winmm.dll",
+   "proxy": null,
    "needs": [],
    "broken": false,
    "optipatcher": false,
@@ -2868,7 +2873,12 @@
    "optiscaler_root_files": [],
    "reframework_upscaler": false,
    "optiscaler_fg": true,
-   "game_settings": [],
+   "game_settings": [
+    [
+     "Upscaling Method (Método de escalado)",
+     "DLSS"
+    ]
+   ],
    "anr_settings": [],
    "mod_launch_exe": null,
    "mod_settings": {},

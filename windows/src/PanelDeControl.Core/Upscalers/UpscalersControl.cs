@@ -520,6 +520,10 @@ public sealed class UpscalerRecipeStatus
     /// <summary>The OptiScaler wiki page of the game; it names the mod the game needs.</summary>
     [DataMember(Name = "page", Order = 11, EmitDefaultValue = false)]
     public string? Page { get; set; }
+
+    /// <summary>The exe Panel de Control loads OptiScaler into as it starts, instead of a proxy DLL.</summary>
+    [DataMember(Name = "inject", Order = 12, EmitDefaultValue = false)]
+    public string? Inject { get; set; }
 }
 
 [DataContract]

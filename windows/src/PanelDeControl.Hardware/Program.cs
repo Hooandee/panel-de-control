@@ -111,6 +111,8 @@ public static class Program
                 helix: HelixSr.ForCatalog(upscalerData.Catalog, UpscalerPaths.Root),
                 latest: new LatestReleases(upscalerData.Catalog.Tracks, Path.Combine(UpscalerPaths.Root, "latest-releases.json")));
             _ = Task.Run(() => upscalerService.Gpu);
+            var upscalerInjector = new UpscalerInjector(upscalerService.InjectTargets);
+            upscalerService.InstallsChanged += upscalerInjector.Refresh;
             var upscalersServer = new UpscalersPipeServer(
                 UpscalersPipeServer.PackagedPipeName,
                 upscalerService,
@@ -142,6 +144,7 @@ public static class Program
                 SuperviseAsync("cpu", () => cpuServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("reports", () => reportServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("upscalers", () => upscalersServer.RunUntilCancelledAsync(token), token),
+                SuperviseAsync("upscalers.inject", () => upscalerInjector.RunAsync(token), token),
                 SuperviseAsync("themes.engine", () => themeEngine.RunAsync(token), token),
                 SuperviseAsync("themes.pipe", () => themesServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("themes.focus", () => focusReturner.RunAsync(token), token),

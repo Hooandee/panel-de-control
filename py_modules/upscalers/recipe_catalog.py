@@ -27,6 +27,7 @@ _REDIST_PAGE_HOSTS = {'learn.microsoft.com'}
 # Pages a user_files dependency may point the user to; Panel never downloads from them.
 _PAGE_HOSTS = {'www.nexusmods.com', 'nexusmods.com', 'github.com', 'www.patreon.com'}
 _PROXY = re.compile(r'[A-Za-z0-9_]+\.dll\Z')
+_INJECT = re.compile(r'[^/\\]+\.exe\Z')
 _WORD = re.compile(r'[A-Za-z0-9_]+\Z')
 _NEEDS = ('reframework', 'nvngx_dlss', 'anti_cheat_off', 'luma', 'mod')
 _VERSION = re.compile(r'[0-9]+(?:\.[0-9]+){0,3}\Z')
@@ -110,6 +111,8 @@ class GameRecipe:
     game_config: tuple[tuple[str, str, str], ...] = ()
     # With a user's mod in: (launcher Steam starts, exe to start instead).
     mod_launch_exe: tuple[str, str] | None = None
+    # Windows only: exe Panel de Control loads OptiScaler into as it starts, instead of a proxy DLL. Linux never uses it.
+    inject: str | None = None
     # The mod's own settings: file beside the exe -> `Section.Key` -> value.
     mod_settings: dict[str, dict[str, str]] = field(default_factory=dict)
     mod_frame_generation: str | None = None
@@ -329,6 +332,10 @@ def _extras(item) -> dict:
         if any('/' in name or '\\' in name for name in names):
             raise CatalogError('invalid_mod_launch_exe')
         extras['mod_launch_exe'] = names
+    if 'inject' in item:
+        if not isinstance(item['inject'], str) or not _INJECT.fullmatch(item['inject']) or len(item['inject']) > 128:
+            raise CatalogError('invalid_inject')
+        extras['inject'] = item['inject']
     mod_settings = item.get('mod_settings', {})
     if not isinstance(mod_settings, dict) or len(mod_settings) > 8:
         raise CatalogError('invalid_mod_settings')
@@ -350,7 +357,7 @@ def _bad(code):
 
 
 def _recipe(appid: str, name: str, platform: str, item, dependencies) -> GameRecipe:
-    item = _object(item, ('status', 'revision', 'conditions', 'args', 'ini', 'dependencies', 'source_urls'), ('exe', 'tested_game_builds', 'tested_at', 'configuration', 'recommended_input', 'effective_api', 'quality_owner', 'recommended_build', 'optiscaler_root_files', 'reframework_upscaler', 'optiscaler_fg', 'game_settings', 'proxy', 'protect_dlls', 'legacy_ffx_swap', 'files', 'native_dlls', 'needs', 'anr_settings', 'game_config', 'mod_launch_exe', 'mod_settings', 'mod_frame_generation', 'fg_note', 'notes'))
+    item = _object(item, ('status', 'revision', 'conditions', 'args', 'ini', 'dependencies', 'source_urls'), ('exe', 'tested_game_builds', 'tested_at', 'configuration', 'recommended_input', 'effective_api', 'quality_owner', 'recommended_build', 'optiscaler_root_files', 'reframework_upscaler', 'optiscaler_fg', 'game_settings', 'proxy', 'protect_dlls', 'legacy_ffx_swap', 'files', 'native_dlls', 'needs', 'anr_settings', 'game_config', 'mod_launch_exe', 'inject', 'mod_settings', 'mod_frame_generation', 'fg_note', 'notes'))
     conditions = _object(item['conditions'], ('engine', 'arch'), ('game_builds',))
     allowed = {'engine': _ENGINES, 'arch': _ARCHES}
     parsed_conditions = {}
@@ -418,6 +425,8 @@ def _recipe(appid: str, name: str, platform: str, item, dependencies) -> GameRec
         entry = _object(entry, ('setting', 'value'))
         game_settings.append((_text(entry['setting'], 80), _text(entry['value'], 40)))
     extras = _extras(item)
+    if 'inject' in extras and platform != 'windows':
+        raise CatalogError('invalid_inject')
     tested_builds = _strings(item.get('tested_game_builds', []), _game_build)
     tested_at = item.get('tested_at')
     if tested_at is not None:

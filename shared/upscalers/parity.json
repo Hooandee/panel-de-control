@@ -199,5 +199,14 @@
     "open_page",
     "pick_file",
     "suggest_file"
-  ]
+  ],
+  "platform_differences": {
+    "inject": {
+      "linux": "OptiScaler goes in as the recipe's proxy (winmm.dll, read-only DLLs) because Proton's loader honours it",
+      "windows": "the companion loads OptiScaler.dll into the recipe's inject exe as it starts",
+      "games": [
+        "230410"
+      ]
+    }
+  }
 }
