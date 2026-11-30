@@ -23,6 +23,7 @@ import { it } from "./it";
 import { de } from "./de";
 import { ptBR } from "./ptBR";
 import { fr } from "./fr";
+import { ACCESSORIES_STRINGS } from "./accessories";
 import { SUPPORTED_LANGUAGES, type Lang } from "./languages";
 
 export { SUPPORTED_LANGUAGES, type Lang } from "./languages";
@@ -357,11 +358,13 @@ const es: Record<string, string> = {
   "up.section.model": "Modelo",
   "up.model.full": "Completo",
   "up.model.lite": "Lite",
+  "up.model.lossy": "Lossy (no idéntico a AMD)",
   "up.model.help": "El ligero gasta menos gráfica; el completo marca algo más el detalle fino",
   "up.launcher.heroic": "Juego de Heroic: Panel guarda los ajustes en Heroic",
   "up.launcher.lutris": "Juego de Lutris: Panel guarda los ajustes en Lutris",
   "up.launcher.portproton": "Juego de PortProton: los ajustes se guardan en PortProton",
   "up.lsfg.needBranch": "En Lossless Scaling, Propiedades, Betas, elige la rama lsfg-vk",
+  "up.lsfg.armNoLayer": "En ARM64 no hay capa lsfg-vk instalable. Instala antes la capa Vulkan nativa v1",
   "up.lsfg.foreign": "Lossless Scaling ya lo configura otra herramienta",
   "up.lsfg.restart": "Reinicia el juego para activarlo",
   "up.lsfg.launchFailed": "No se pudieron guardar las opciones de lanzamiento",
@@ -479,6 +482,8 @@ const es: Record<string, string> = {
   "up.back": "Juegos",
   "up.wiki.updating": "Actualizando información…",
   "up.list.linux": "Juego de Linux",
+  "up.list.unavailable.unifideck_no_exe": "Sin ejecutable que Panel pueda usar",
+  "up.list.unavailable.unifideck_missing": "Archivo del juego no encontrado",
   "up.list.none": "Sin escalador propio",
   "up.build.soonLine": "{name} llega pronto",
   "up.build.mayNotRun": "Puede no ir en tu GPU",
@@ -1461,6 +1466,7 @@ const es: Record<string, string> = {
   "system.eco.autoExit": "Modo Descarga desactivado al reanudar el uso.",
   "system.eco.downloadDone": "Modo Descarga desactivado al terminar la descarga.",
   "system.eco.desc": "Baja el consumo mientras descargas juegos.",
+  "system.eco.desc.screenOnly": "Reduce el consumo de la pantalla mientras descargas juegos.",
   "system.eco.countdown": "La pantalla se apagará en",
   "system.eco.row.tdp": "TDP",
   "system.eco.row.level": "Rendimiento",
@@ -1717,6 +1723,7 @@ const es: Record<string, string> = {
   // Control de TDP + conflictos con otros gestores
   "tdp.monitor.notice": "Control de TDP desactivado · modo monitoreo",
   "tdp.monitor.reactivate": "Reactivar control de TDP",
+  "tdp.monitor.reactivateFailed": "No se pudo reactivar el control de TDP. Comprueba que ningún otro gestor esté controlando el TDP antes de reintentar.",
   "tdp.steamControl.line": "Steam está controlando el TDP",
   "tdp.steamControl.recover": "Recuperar",
   "tdp.conflict.hide": "No volver a mostrar",
@@ -1982,6 +1989,7 @@ const es: Record<string, string> = {
   "report.cat.upscalers": "Escaladores",
   "report.cat.themes": "Temas",
   "report.cat.ambient": "Ambiente",
+  "report.cat.accessories": "Accesorios",
   "report.cat.other": "Otro",
   "report.section.describe": "Cuéntame qué pasó (obligatorio)",
   "report.section.describe.feature": "Cuéntame qué te gustaría (obligatorio)",
@@ -2333,11 +2341,13 @@ const en: Record<string, string> = {
   "up.section.model": "Model",
   "up.model.full": "Full",
   "up.model.lite": "Lite",
+  "up.model.lossy": "Lossy (not identical to AMD)",
   "up.model.help": "Lite uses less GPU; Full keeps a little more fine detail",
   "up.launcher.heroic": "Heroic game: Panel saves the settings in Heroic",
   "up.launcher.lutris": "Lutris game: Panel saves the settings in Lutris",
   "up.launcher.portproton": "PortProton game: the settings are saved in PortProton",
   "up.lsfg.needBranch": "In Lossless Scaling, Properties, Betas, pick the lsfg-vk branch",
+  "up.lsfg.armNoLayer": "No installable lsfg-vk layer on ARM64. Install the native v1 Vulkan layer first",
   "up.lsfg.foreign": "Another tool already sets up Lossless Scaling",
   "up.lsfg.restart": "Restart the game to turn it on",
   "up.lsfg.launchFailed": "The launch options could not be saved",
@@ -2455,6 +2465,8 @@ const en: Record<string, string> = {
   "up.back": "Games",
   "up.wiki.updating": "Updating info…",
   "up.list.linux": "Linux game",
+  "up.list.unavailable.unifideck_no_exe": "No executable Panel can use",
+  "up.list.unavailable.unifideck_missing": "Game file not found",
   "up.list.none": "No upscaler of its own",
   "up.build.soonLine": "{name} is coming soon",
   "up.build.mayNotRun": "May not run on your GPU",
@@ -3438,6 +3450,7 @@ const en: Record<string, string> = {
   "system.eco.autoExit": "Download mode turned off as you resumed using your device.",
   "system.eco.downloadDone": "Download mode turned off because the download finished.",
   "system.eco.desc": "Lowers power while a game downloads.",
+  "system.eco.desc.screenOnly": "Reduces screen power use while a game downloads.",
   "system.eco.countdown": "Screen turns off in",
   "system.eco.row.tdp": "TDP",
   "system.eco.row.level": "Performance",
@@ -3694,6 +3707,7 @@ const en: Record<string, string> = {
   // TDP control + conflicts with other managers
   "tdp.monitor.notice": "TDP control off · monitor only",
   "tdp.monitor.reactivate": "Re-enable TDP control",
+  "tdp.monitor.reactivateFailed": "Could not re-enable TDP control. Check that no other power manager is controlling TDP before retrying.",
   "tdp.steamControl.line": "Steam is controlling TDP",
   "tdp.steamControl.recover": "Recover",
   "tdp.conflict.hide": "Don't show again",
@@ -3959,6 +3973,7 @@ const en: Record<string, string> = {
   "report.cat.upscalers": "Upscalers",
   "report.cat.themes": "Themes",
   "report.cat.ambient": "Ambient",
+  "report.cat.accessories": "Accessories",
   "report.cat.other": "Other",
   "report.section.describe": "Tell me what happened (required)",
   "report.section.describe.feature": "Tell me what you would like (required)",
@@ -4115,12 +4130,12 @@ const themeIt: Record<string, string> = {
 };
 
 export const DICTS: Record<Lang, Record<string, string>> = {
-  es,
-  en,
-  it: { ...it, ...themeIt },
-  de,
-  "pt-BR": ptBR,
-  fr,
+  es: { ...es, ...ACCESSORIES_STRINGS.es },
+  en: { ...en, ...ACCESSORIES_STRINGS.en },
+  it: { ...it, ...themeIt, ...ACCESSORIES_STRINGS.it },
+  de: { ...de, ...ACCESSORIES_STRINGS.de },
+  "pt-BR": { ...ptBR, ...ACCESSORIES_STRINGS["pt-BR"] },
+  fr: { ...fr, ...ACCESSORIES_STRINGS.fr },
 };
 
 /** Lets a domain ship its own strings; English stays the fallback for any missing key. */

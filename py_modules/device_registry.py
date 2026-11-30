@@ -150,6 +150,7 @@ def pci_gpu_generation(root: str = "/") -> str:
     except OSError:
         return "unknown"
     amd = False
+    first = ""
     for card in cards:
         device = os.path.join(base, card, "device")
         try:
@@ -164,10 +165,12 @@ def pci_gpu_generation(root: str = "/") -> str:
             return "intel"
         if kind == "amd":
             amd = True
-            if identifier in _GPU_RULES["amd_pci"]:
-                return _GPU_RULES["amd_pci"][identifier]
+            generation = _GPU_RULES["amd_pci"].get(identifier, "")
+            if generation == "rdna4":
+                return generation
+            first = first or generation
     # An AMD GPU the table doesn't know yet: newer than the table, so RDNA 3 class at least.
-    return _GPU_RULES["unknown_amd"] if amd else "unknown"
+    return first or (_GPU_RULES["unknown_amd"] if amd else "unknown")
 
 
 def gpu_pci(root: str = "/") -> list[dict]:
@@ -197,6 +200,9 @@ def gpu_pci(root: str = "/") -> list[dict]:
 def gpu_facts(vendor: str, chip: str, root: str = "/") -> dict:
     """The generation Panel uses and where it came from: the chip's name, its PCI id, or neither."""
     by_name = gpu_generation(vendor, chip)
+    # RDNA 4 only exists as a discrete card: it wins over the APU the CPU name points at.
+    if pci_gpu_generation(root) == "rdna4" and (vendor or "").lower() != "intel":
+        return {"generation": "rdna4", "source": "pci", "pci": gpu_pci(root)}
     generation = by_name if by_name != "unknown" else gpu_generation(vendor, chip, root)
     source = "name" if by_name != "unknown" else "pci" if generation != "unknown" else "unknown"
     return {"generation": generation, "source": source, "pci": gpu_pci(root)}

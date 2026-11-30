@@ -4,7 +4,7 @@ namespace PanelDeControl.Core.Upscalers;
 
 public sealed class UpscalerAsset
 {
-    public UpscalerAsset(string id, string fileName, string sha256, long size, IReadOnlyList<string> urls, bool archive, string? member, int generation)
+    public UpscalerAsset(string id, string fileName, string sha256, long size, IReadOnlyList<string> urls, bool archive, string? member, int generation, bool signed = false)
     {
         Id = id;
         FileName = fileName;
@@ -14,6 +14,7 @@ public sealed class UpscalerAsset
         Archive = archive;
         Member = member;
         Generation = generation;
+        Signed = signed;
     }
 
     public string Id { get; }
@@ -31,6 +32,9 @@ public sealed class UpscalerAsset
     public string? Member { get; }
 
     public int Generation { get; }
+
+    /// <summary>The shipped binary carries a valid Authenticode signature.</summary>
+    public bool Signed { get; }
 }
 
 public sealed class UpscalerModel
@@ -235,10 +239,11 @@ public sealed class BuildCatalog
 
     private static UpscalerAsset ReadAsset(DataValue value)
     {
-        var item = Fields(value, new[] { "id", "filename", "sha256", "size", "urls" }, new[] { "archive", "member", "generation", "note" });
+        var item = Fields(value, new[] { "id", "filename", "sha256", "size", "urls" }, new[] { "archive", "member", "generation", "signed", "note" });
         Check(item.Get("size") is DataNumber { Integer: { } size } && size > 0
               && (item.Get("generation") is null || item.Get("generation") is DataNumber { Integer: not null }), "invalid_asset");
         Check((item.Get("archive") is null || item.Get("archive") is DataBool)
+              && (item.Get("signed") is null || item.Get("signed") is DataBool)
               && (item.Get("member") is null || item.Get("member") is DataString), "invalid_asset");
         Check(item.Get("sha256") is DataString { Value: var sha } && sha.Length == 64 && sha.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f'),
             "invalid_sha256");
@@ -250,7 +255,8 @@ public sealed class BuildCatalog
             Strings(item.Get("urls")!),
             item.Get("archive") is DataBool { Value: true },
             (item.Get("member") as DataString)?.Value,
-            item.Get("generation") is DataNumber { Integer: { } generation } ? (int)generation : 9);
+            item.Get("generation") is DataNumber { Integer: { } generation } ? (int)generation : 9,
+            item.Get("signed") is DataBool { Value: true });
     }
 
     private static UpscalerBuild ReadBuild(DataValue value)

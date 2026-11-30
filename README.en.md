@@ -78,6 +78,12 @@ from Panel. Themes in early access show an Early label and install from their zi
 🎮 **Controllers.** Button remapping that works with Handheld Daemon and InputPlumber. Still
 in beta.
 
+🟪 **Accessories.** If your Steam Machine wears the JSAUX PIXEL faceplate, Panel runs it with
+nothing else to install: clocks, animated art, the cover and stats of the game you're playing,
+your city's weather, a pet that reacts to what you do and a drawing mode to make and animate your
+own art with the controller. Animations play on the display by themselves, so its memory barely
+gets touched. Experimental.
+
 🧩 **Your way.** Reorder and hide tabs, build your own views and pick an accent color. Everything
 works with the controller, and updates show up on their own in the quick access menu.
 
@@ -127,6 +133,17 @@ Many more have received support too: OneXFly Apex, GPD Win 5, GPD Win Mini, AOKZ
 OneXPlayer X2 Mini Pro and quite a few others, even desktop PCs, the Steam Machine and the PS5 running Linux. If
 your device isn't on the list, Panel looks at what it can control on it and shows you that.
 
+On Linux, Panel recognizes the **AYANEO FLIP 1S DS** and displays fan RPM when the
+kernel exposes it through `ayaneo_ec`. TDP control starts enabled on a fresh install.
+Updates preserve the saved TDP setting. Use one TDP manager at a time. Auto-TDP
+and low-battery TDP hold have independent settings. Hold is inactive while Auto-TDP is active.
+Panel uses unmodified RyzenAdj and caps its STAPM, fast PPT and slow PPT targets
+at 25 W on battery and AC. It saves the exact limits it reads before taking
+control and can restore them even above 25 W. If the power source changes or
+cannot be confirmed, Panel does not write the saved limits until the original
+power source is confirmed again. This restores a snapshot, not factory defaults.
+CPU, GPU and fan controls remain with the system or your existing tools.
+
 ## 📦 Installation
 
 With [Decky Loader](https://decky.xyz/) installed:
@@ -150,6 +167,11 @@ If you have a device I don't, your reports are what help me polish it the most.
 
 Panel learns from how you play to fine-tune its suggestions, but all of it stays on your device. You
 can turn it off or wipe it anytime from Settings.
+
+If you put the weather scene on the JSAUX PIXEL display, Panel asks Open-Meteo for the weather in
+the city you pick. That's the only thing that leaves your device, and only while that scene is on.
+If you press "Use my location" while picking a city, Panel asks ipwho.is for a rough city based on
+your IP, just that once.
 
 > [!WARNING]
 > Panel runs with root permissions and changes power, thermal and firmware settings. It's built to

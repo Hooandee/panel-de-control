@@ -73,7 +73,8 @@
     ],
     "archive": true,
     "member": null,
-    "generation": 9
+    "generation": 9,
+    "signed": false
    },
    {
     "id": "helixsr-3.2.0",
@@ -85,7 +86,8 @@
     ],
     "archive": false,
     "member": null,
-    "generation": 9
+    "generation": 9,
+    "signed": false
    },
    {
     "id": "python-3.14.8-embed-amd64",
@@ -97,7 +99,8 @@
     ],
     "archive": false,
     "member": null,
-    "generation": 9
+    "generation": 9,
+    "signed": false
    },
    {
     "id": "optipatcher-0.42",
@@ -109,7 +112,8 @@
     ],
     "archive": false,
     "member": null,
-    "generation": 9
+    "generation": 9,
+    "signed": false
    },
    {
     "id": "optiscaler-0.9.4",
@@ -121,7 +125,8 @@
     ],
     "archive": true,
     "member": null,
-    "generation": 9
+    "generation": 9,
+    "signed": true
    },
    {
     "id": "optiscaler-10-nightly",
@@ -133,7 +138,8 @@
     ],
     "archive": true,
     "member": null,
-    "generation": 10
+    "generation": 10,
+    "signed": false
    },
    {
     "id": "anr-fg-addon",
@@ -145,7 +151,8 @@
     ],
     "archive": true,
     "member": null,
-    "generation": 10
+    "generation": 10,
+    "signed": false
    },
    {
     "id": "reframework-nightly",
@@ -157,7 +164,8 @@
     ],
     "archive": false,
     "member": "dinput8.dll",
-    "generation": 9
+    "generation": 9,
+    "signed": false
    },
    {
     "id": "optiscaler-0.10-pre1",
@@ -169,7 +177,8 @@
     ],
     "archive": false,
     "member": null,
-    "generation": 9
+    "generation": 9,
+    "signed": false
    },
    {
     "id": "fsr-4.0.2c-int8",
@@ -181,7 +190,8 @@
     ],
     "archive": false,
     "member": null,
-    "generation": 9
+    "generation": 9,
+    "signed": false
    },
    {
     "id": "amdxcffx64-4.1.1",
@@ -193,7 +203,8 @@
     ],
     "archive": false,
     "member": null,
-    "generation": 9
+    "generation": 9,
+    "signed": true
    },
    {
     "id": "amdxcffx64-4.1.1-valve",
@@ -205,7 +216,8 @@
     ],
     "archive": false,
     "member": null,
-    "generation": 9
+    "generation": 9,
+    "signed": false
    },
    {
     "id": "fsr-4.1.2-dll-loader",
@@ -217,7 +229,8 @@
     ],
     "archive": false,
     "member": "amd_fidelityfx_loader_dx12.dll",
-    "generation": 9
+    "generation": 9,
+    "signed": false
    },
    {
     "id": "fsr-4.1.2-dll-upscaler",
@@ -229,7 +242,8 @@
     ],
     "archive": false,
     "member": "amd_fidelityfx_upscaler_dx12.dll",
-    "generation": 9
+    "generation": 9,
+    "signed": false
    },
    {
     "id": "fsr-4.1.2-dll-framegeneration",
@@ -241,7 +255,8 @@
     ],
     "archive": false,
     "member": "amd_fidelityfx_framegeneration_dx12.dll",
-    "generation": 9
+    "generation": 9,
+    "signed": false
    },
    {
     "id": "fsr-4.1.1-dll-loader",
@@ -253,7 +268,8 @@
     ],
     "archive": false,
     "member": "amd_fidelityfx_loader_dx12.dll",
-    "generation": 9
+    "generation": 9,
+    "signed": false
    },
    {
     "id": "fsr-4.1.1-dll-upscaler",
@@ -265,7 +281,8 @@
     ],
     "archive": false,
     "member": "amd_fidelityfx_upscaler_dx12.dll",
-    "generation": 9
+    "generation": 9,
+    "signed": false
    },
    {
     "id": "fsr-4.1.1-dll-framegeneration",
@@ -277,31 +294,60 @@
     ],
     "archive": false,
     "member": "amd_fidelityfx_framegeneration_dx12.dll",
-    "generation": 9
+    "generation": 9,
+    "signed": false
    },
    {
     "id": "fsr-4.1.2-lite-cyboman-dll",
-    "filename": "fsr4.1.2-igpu-cyboman-rdna2-2026-11-05.7z",
-    "sha256": "da7c7681bffe7ac60a01e859d5b107900d963557793ef67ddcfd03a832e1c03f",
-    "size": 9567439,
+    "filename": "fsr4.1.2-igpu-cyboman-rdna2-2026-11-22.7z",
+    "sha256": "8dd65d22b20f968f0d6529716cbcd05b12ca93d8e543f1e878fc5e08bbb1099c",
+    "size": 9889144,
     "urls": [
-     "https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-05/fsr4.1.2-igpu-cyboman-rdna2-2026-11-05.7z"
+     "https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-22/fsr4.1.2-igpu-cyboman-rdna2-2026-11-22.7z"
     ],
     "archive": false,
     "member": "4.1.2l-exact/amd_fidelityfx_upscaler_dx12.dll",
-    "generation": 9
+    "generation": 9,
+    "signed": false
    },
    {
     "id": "fsr-4.1.2-lite-igpu-cyboman-dll",
-    "filename": "fsr4.1.2-igpu-cyboman-rdna3-2026-11-05.7z",
-    "sha256": "6553cfeaa824fd1fa36985278e5ce835d27bbb758e99a1db5efaf331fe72dc4f",
-    "size": 9553046,
+    "filename": "fsr4.1.2-igpu-cyboman-rdna3-2026-11-22.7z",
+    "sha256": "0443047f44cbfb9670dbc719e069df77be37cabcde02b76176d59f682d79091d",
+    "size": 9826318,
     "urls": [
-     "https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-05/fsr4.1.2-igpu-cyboman-rdna3-2026-11-05.7z"
+     "https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-22/fsr4.1.2-igpu-cyboman-rdna3-2026-11-22.7z"
     ],
     "archive": false,
     "member": "4.1.2l-exact/amd_fidelityfx_upscaler_dx12.dll",
-    "generation": 9
+    "generation": 9,
+    "signed": false
+   },
+   {
+    "id": "fsr-4.1.2-lite-dgpu-cyboman-dll",
+    "filename": "fsr4.1.2-cyboman-rx7000-2026-11-22.7z",
+    "sha256": "bcd719dca0bfb791aec8987bad796eceb65fc887b3d1d45a4969d7b55e6f195d",
+    "size": 13284673,
+    "urls": [
+     "https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-22/fsr4.1.2-cyboman-rx7000-2026-11-22.7z"
+    ],
+    "archive": false,
+    "member": "4.1.2l-exact/amd_fidelityfx_upscaler_dx12.dll",
+    "generation": 9,
+    "signed": false
+   },
+   {
+    "id": "fsr-4.1.2-lite-dgpu-lossy-cyboman-dll",
+    "filename": "fsr4.1.2-cyboman-rx7000-2026-11-22.7z",
+    "sha256": "bcd719dca0bfb791aec8987bad796eceb65fc887b3d1d45a4969d7b55e6f195d",
+    "size": 13284673,
+    "urls": [
+     "https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-22/fsr4.1.2-cyboman-rx7000-2026-11-22.7z"
+    ],
+    "archive": false,
+    "member": "4.1.2l-lossy/amd_fidelityfx_upscaler_dx12.dll",
+    "generation": 9,
+    "signed": false
    },
    {
     "id": "fsr-4.1.1-lite-exact-dll",
@@ -313,7 +359,8 @@
     ],
     "archive": false,
     "member": "amd_fidelityfx_upscaler_dx12.dll",
-    "generation": 9
+    "generation": 9,
+    "signed": false
    },
    {
     "id": "amdxc64-rdna2",
@@ -325,7 +372,8 @@
     ],
     "archive": false,
     "member": null,
-    "generation": 9
+    "generation": 9,
+    "signed": false
    }
   ],
   "builds": [
@@ -414,6 +462,72 @@
     "models": [
      [
       "lite",
+      {}
+     ]
+    ],
+    "engine": "dll",
+    "way": "fsr",
+    "legacy_replace": {
+     "amd_fidelityfx_loader_dx12.dll": "fsr-4.1.2-dll-loader",
+     "amd_fidelityfx_framegeneration_dx12.dll": "fsr-4.1.2-dll-framegeneration"
+    },
+    "platform_assets": {}
+   },
+   {
+    "id": "fsr-4.1.2-lite-dgpu-dll",
+    "family": "fsr",
+    "version": "4.1.2",
+    "gpus": [
+     "rdna3"
+    ],
+    "image": 3,
+    "cost": 2,
+    "assets": [],
+    "replace": {
+     "amd_fidelityfx_upscaler_dx12.dll": "fsr-4.1.2-lite-dgpu-cyboman-dll"
+    },
+    "ini": {},
+    "injector": null,
+    "available": true,
+    "archive": "optiscaler-0.9.4",
+    "channel": "stable",
+    "extra_dir": "",
+    "models": [
+     [
+      "lite",
+      {}
+     ]
+    ],
+    "engine": "dll",
+    "way": "fsr",
+    "legacy_replace": {
+     "amd_fidelityfx_loader_dx12.dll": "fsr-4.1.2-dll-loader",
+     "amd_fidelityfx_framegeneration_dx12.dll": "fsr-4.1.2-dll-framegeneration"
+    },
+    "platform_assets": {}
+   },
+   {
+    "id": "fsr-4.1.2-lite-dgpu-lossy-dll",
+    "family": "fsr",
+    "version": "4.1.2",
+    "gpus": [
+     "rdna3"
+    ],
+    "image": 3,
+    "cost": 2,
+    "assets": [],
+    "replace": {
+     "amd_fidelityfx_upscaler_dx12.dll": "fsr-4.1.2-lite-dgpu-lossy-cyboman-dll"
+    },
+    "ini": {},
+    "injector": null,
+    "available": true,
+    "archive": "optiscaler-0.9.4",
+    "channel": "stable",
+    "extra_dir": "",
+    "models": [
+     [
+      "lossy",
       {}
      ]
     ],
@@ -2137,378 +2251,495 @@
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "1091500": {
     "name": "Cyberpunk 2077",
     "statuses": {
      "linux": "tested",
      "windows": "tested"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "1172380": {
     "name": "STAR WARS Jedi: Fallen Order",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "1174180": {
     "name": "Red Dead Redemption 2",
     "statuses": {
      "linux": "tested",
      "windows": "tested"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "1182900": {
     "name": "A Plague Tale: Requiem",
     "statuses": {
      "linux": "tested",
      "windows": "untested"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "1196590": {
     "name": "Resident Evil Village",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "1245620": {
     "name": "Elden Ring",
     "statuses": {
      "linux": "tested",
      "windows": "tested"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "1332010": {
     "name": "Stray",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "1370050": {
     "name": "Trek to Yomi",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "1378990": {
     "name": "Crash Bandicoot 4: It’s About Time",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "1384160": {
     "name": "GUILTY GEAR -STRIVE-",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "1446780": {
     "name": "Monster Hunter Rise",
     "statuses": {
      "linux": "tested",
      "windows": "tested"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "1462040": {
     "name": "FINAL FANTASY VII REMAKE INTERGRADE",
     "statuses": {
      "linux": "tested",
      "windows": "tested"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "1549970": {
     "name": "Aliens: Fireteam Elite",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "1687950": {
     "name": "Persona 5 Royal",
     "statuses": {
      "linux": "tested",
      "windows": "tested"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "2050650": {
     "name": "Resident Evil 4",
     "statuses": {
      "linux": "tested",
      "windows": "untested"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "2054970": {
     "name": "Dragon's Dogma 2",
     "statuses": {
      "linux": "tested",
      "windows": "tested"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "2124490": {
     "name": "Silent Hill 2",
     "statuses": {
      "linux": "tested",
      "windows": "untested"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "2246340": {
     "name": "Monster Hunter Wilds",
     "statuses": {
      "linux": "tested",
      "windows": "tested"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "230410": {
     "name": "Warframe",
     "statuses": {
      "linux": "tested",
      "windows": "tested"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "2322010": {
     "name": "God of War Ragnarök",
     "statuses": {
      "linux": "tested",
      "windows": "tested"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
+   },
+   "2344520": {
+    "name": "Diablo IV",
+    "statuses": {
+     "linux": "tested",
+     "windows": "unknown"
+    },
+    "anti_cheat": true,
+    "signed_only": true
    },
    "2679460": {
     "name": "Metaphor: ReFantazio",
     "statuses": {
      "linux": "tested",
      "windows": "tested"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "292030": {
     "name": "The Witcher 3: Wild Hunt",
     "statuses": {
      "linux": "tested",
      "windows": "tested"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "355790": {
     "name": "Styx: Shards of Darkness",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "403640": {
     "name": "Dishonored 2",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "418370": {
     "name": "Resident Evil 7 Biohazard",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "424840": {
     "name": "Little Nightmares",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "427290": {
     "name": "Vampyr",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "447040": {
     "name": "Watch Dogs 2",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "447290": {
     "name": "Redeemer Enhanced Edition",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "464060": {
     "name": "RUINER",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "4732690": {
     "name": "Arknights: Endfield",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "474960": {
     "name": "Quantum Break",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "480490": {
     "name": "Prey (2017)",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "517710": {
     "name": "Redout Enhanced Edition",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "532210": {
     "name": "Life is Strange 2",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "548430": {
     "name": "Deep Rock Galactic",
     "statuses": {
      "linux": "tested",
      "windows": "untested"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "574090": {
     "name": "MOTHERGUNSHIP",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "601150": {
     "name": "Devil May Cry 5",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "606280": {
     "name": "Darksiders III",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "607080": {
     "name": "Psychonauts 2",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "617290": {
     "name": "Remnant: From the Ashes",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "692850": {
     "name": "Bloodstained: Ritual of the Night",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "692890": {
     "name": "Roboquest",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "738520": {
     "name": "Breathedge",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "860510": {
     "name": "Little Nightmares II",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "870780": {
     "name": "Control Ultimate Edition",
     "statuses": {
      "linux": "tested",
      "windows": "untested"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "881020": {
     "name": "Granblue Fantasy: Relink",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "883710": {
     "name": "Resident Evil 2",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "921570": {
     "name": "OCTOPATH TRAVELER",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "952060": {
     "name": "Resident Evil 3",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "954740": {
     "name": "Terminator: Resistance",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "990080": {
     "name": "Hogwarts Legacy",
     "statuses": {
      "linux": "tested",
      "windows": "untested"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    },
    "996580": {
     "name": "Spyro Reignited Trilogy",
     "statuses": {
      "linux": "tested",
      "windows": "unknown"
-    }
+    },
+    "anti_cheat": false,
+    "signed_only": false
    }
   },
   "platforms": [
@@ -7852,6 +8083,56 @@
     "status": "tested",
     "ordered_dependencies": []
    },
+   "2344520|optiscaler|linux|x86_64": {
+    "appid": "2344520",
+    "name": "Diablo IV",
+    "revision": 1,
+    "conditions": {
+     "engine": [
+      "optiscaler"
+     ],
+     "arch": [
+      "x86_64"
+     ]
+    },
+    "exe": null,
+    "args": [
+     "-dx12"
+    ],
+    "ini": {},
+    "dependencies": [],
+    "source_urls": [
+     "https://github.com/optiscaler/OptiScaler/wiki/Diablo-4"
+    ],
+    "tested_game_builds": [],
+    "tested_at": null,
+    "configuration": {},
+    "recommended_input": "dlss",
+    "effective_api": null,
+    "quality_owner": "panel",
+    "recommended_build": "proton-fsr4",
+    "optiscaler_root_files": [],
+    "reframework_upscaler": false,
+    "optiscaler_fg": true,
+    "game_settings": [],
+    "proxy": null,
+    "protect_dlls": false,
+    "legacy_ffx_swap": true,
+    "files": {},
+    "native_dlls": [],
+    "needs": [],
+    "anr_settings": [],
+    "game_config": [],
+    "mod_launch_exe": null,
+    "inject": null,
+    "mod_settings": {},
+    "mod_frame_generation": null,
+    "fg_note": null,
+    "notes": null,
+    "platform": "linux",
+    "status": "tested",
+    "ordered_dependencies": []
+   },
    "2679460|optiscaler|linux|x86_64": {
     "appid": "2679460",
     "name": "Metaphor: ReFantazio",
@@ -11707,6 +11988,17 @@
    "error": "invalid_list"
   },
   {
+   "id": "signed-as-text",
+   "op": "set",
+   "path": [
+    "assets",
+    0,
+    "signed"
+   ],
+   "value": "yes",
+   "error": "invalid_asset"
+  },
+  {
    "id": "image-as-text",
    "op": "set",
    "path": [
@@ -11768,7 +12060,7 @@
    "op": "set",
    "path": [
     "builds",
-    13,
+    15,
     "platform_assets"
    ],
    "value": [],
@@ -11779,7 +12071,7 @@
    "op": "set",
    "path": [
     "builds",
-    13,
+    15,
     "platform_assets",
     "windows"
    ],
@@ -11791,7 +12083,7 @@
    "op": "set",
    "path": [
     "builds",
-    13,
+    15,
     "platform_assets",
     "windows"
    ],
@@ -11976,6 +12268,16 @@
    ],
    "value": 0,
    "error": "invalid_number"
+  },
+  {
+   "id": "anti-cheat-as-text",
+   "file": "games/2344520.json",
+   "op": "set",
+   "path": [
+    "anti_cheat"
+   ],
+   "value": "yes",
+   "error": "invalid_anti_cheat"
   },
   {
    "id": "bad-effective-api",

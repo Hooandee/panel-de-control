@@ -114,8 +114,8 @@
    "vendor": "amd",
    "chip": "AMD Custom APU 0405",
    "pci": "rx9070",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -149,15 +149,15 @@
    "vendor": "amd",
    "chip": "AMD Custom APU 0405",
    "pci": "nvidia-then-amd",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
    "chip": "AMD Custom APU 0405",
    "pci": "amd-igpu-and-dgpu",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -198,8 +198,8 @@
    "vendor": "amd",
    "chip": "AMD Custom APU 0932",
    "pci": "rx9070",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -233,15 +233,15 @@
    "vendor": "amd",
    "chip": "AMD Custom APU 0932",
    "pci": "nvidia-then-amd",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
    "chip": "AMD Custom APU 0932",
    "pci": "amd-igpu-and-dgpu",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -282,8 +282,8 @@
    "vendor": "amd",
    "chip": "AMD Van Gogh",
    "pci": "rx9070",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -317,15 +317,15 @@
    "vendor": "amd",
    "chip": "AMD Van Gogh",
    "pci": "nvidia-then-amd",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
    "chip": "AMD Van Gogh",
    "pci": "amd-igpu-and-dgpu",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -366,8 +366,8 @@
    "vendor": "amd",
    "chip": "AMD Sephiroth",
    "pci": "rx9070",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -401,15 +401,15 @@
    "vendor": "amd",
    "chip": "AMD Sephiroth",
    "pci": "nvidia-then-amd",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
    "chip": "AMD Sephiroth",
    "pci": "amd-igpu-and-dgpu",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -450,8 +450,8 @@
    "vendor": "amd",
    "chip": "AMD Ryzen Z1 Extreme",
    "pci": "rx9070",
-   "generation": "rdna3",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -485,15 +485,15 @@
    "vendor": "amd",
    "chip": "AMD Ryzen Z1 Extreme",
    "pci": "nvidia-then-amd",
-   "generation": "rdna3",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
    "chip": "AMD Ryzen Z1 Extreme",
    "pci": "amd-igpu-and-dgpu",
-   "generation": "rdna3",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -534,8 +534,8 @@
    "vendor": "amd",
    "chip": "AMD Ryzen Z1",
    "pci": "rx9070",
-   "generation": "rdna3",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -569,15 +569,15 @@
    "vendor": "amd",
    "chip": "AMD Ryzen Z1",
    "pci": "nvidia-then-amd",
-   "generation": "rdna3",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
    "chip": "AMD Ryzen Z1",
    "pci": "amd-igpu-and-dgpu",
-   "generation": "rdna3",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -618,8 +618,8 @@
    "vendor": "amd",
    "chip": "AMD Ryzen Z2",
    "pci": "rx9070",
-   "generation": "rdna3",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -653,15 +653,15 @@
    "vendor": "amd",
    "chip": "AMD Ryzen Z2",
    "pci": "nvidia-then-amd",
-   "generation": "rdna3",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
    "chip": "AMD Ryzen Z2",
    "pci": "amd-igpu-and-dgpu",
-   "generation": "rdna3",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -702,8 +702,8 @@
    "vendor": "amd",
    "chip": "AMD Ryzen Z2 A",
    "pci": "rx9070",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -737,15 +737,15 @@
    "vendor": "amd",
    "chip": "AMD Ryzen Z2 A",
    "pci": "nvidia-then-amd",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
    "chip": "AMD Ryzen Z2 A",
    "pci": "amd-igpu-and-dgpu",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -786,8 +786,8 @@
    "vendor": "amd",
    "chip": "AMD Ryzen Z2 Go",
    "pci": "rx9070",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -821,15 +821,15 @@
    "vendor": "amd",
    "chip": "AMD Ryzen Z2 Go",
    "pci": "nvidia-then-amd",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
    "chip": "AMD Ryzen Z2 Go",
    "pci": "amd-igpu-and-dgpu",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -870,8 +870,8 @@
    "vendor": "amd",
    "chip": "AMD Ryzen Z2 Extreme",
    "pci": "rx9070",
-   "generation": "rdna35",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -905,15 +905,15 @@
    "vendor": "amd",
    "chip": "AMD Ryzen Z2 Extreme",
    "pci": "nvidia-then-amd",
-   "generation": "rdna35",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
    "chip": "AMD Ryzen Z2 Extreme",
    "pci": "amd-igpu-and-dgpu",
-   "generation": "rdna35",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -954,8 +954,8 @@
    "vendor": "amd",
    "chip": "AMD Ryzen AI Z2 Extreme",
    "pci": "rx9070",
-   "generation": "rdna35",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -989,15 +989,15 @@
    "vendor": "amd",
    "chip": "AMD Ryzen AI Z2 Extreme",
    "pci": "nvidia-then-amd",
-   "generation": "rdna35",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
    "chip": "AMD Ryzen AI Z2 Extreme",
    "pci": "amd-igpu-and-dgpu",
-   "generation": "rdna35",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -1038,8 +1038,8 @@
    "vendor": "amd",
    "chip": "AMD Ryzen AI 9 HX 370 w/ Radeon 890M",
    "pci": "rx9070",
-   "generation": "rdna35",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -1073,15 +1073,15 @@
    "vendor": "amd",
    "chip": "AMD Ryzen AI 9 HX 370 w/ Radeon 890M",
    "pci": "nvidia-then-amd",
-   "generation": "rdna35",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
    "chip": "AMD Ryzen AI 9 HX 370 w/ Radeon 890M",
    "pci": "amd-igpu-and-dgpu",
-   "generation": "rdna35",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -1122,8 +1122,8 @@
    "vendor": "amd",
    "chip": "AMD Ryzen AI Max+ 395",
    "pci": "rx9070",
-   "generation": "rdna35",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -1157,15 +1157,15 @@
    "vendor": "amd",
    "chip": "AMD Ryzen AI Max+ 395",
    "pci": "nvidia-then-amd",
-   "generation": "rdna35",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
    "chip": "AMD Ryzen AI Max+ 395",
    "pci": "amd-igpu-and-dgpu",
-   "generation": "rdna35",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -1206,8 +1206,8 @@
    "vendor": "amd",
    "chip": "AMD Ryzen 7 7840U",
    "pci": "rx9070",
-   "generation": "rdna3",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -1241,15 +1241,15 @@
    "vendor": "amd",
    "chip": "AMD Ryzen 7 7840U",
    "pci": "nvidia-then-amd",
-   "generation": "rdna3",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
    "chip": "AMD Ryzen 7 7840U",
    "pci": "amd-igpu-and-dgpu",
-   "generation": "rdna3",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -1290,8 +1290,8 @@
    "vendor": "amd",
    "chip": "AMD Ryzen 7 8840U w/ Radeon 780M Graphics",
    "pci": "rx9070",
-   "generation": "rdna3",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -1325,15 +1325,15 @@
    "vendor": "amd",
    "chip": "AMD Ryzen 7 8840U w/ Radeon 780M Graphics",
    "pci": "nvidia-then-amd",
-   "generation": "rdna3",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
    "chip": "AMD Ryzen 7 8840U w/ Radeon 780M Graphics",
    "pci": "amd-igpu-and-dgpu",
-   "generation": "rdna3",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -1374,8 +1374,8 @@
    "vendor": "amd",
    "chip": "AMD Ryzen 7 6800U",
    "pci": "rx9070",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -1409,15 +1409,15 @@
    "vendor": "amd",
    "chip": "AMD Ryzen 7 6800U",
    "pci": "nvidia-then-amd",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
    "chip": "AMD Ryzen 7 6800U",
    "pci": "amd-igpu-and-dgpu",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -1458,8 +1458,8 @@
    "vendor": "amd",
    "chip": "AMD Ryzen 5 7535HS",
    "pci": "rx9070",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -1493,15 +1493,15 @@
    "vendor": "amd",
    "chip": "AMD Ryzen 5 7535HS",
    "pci": "nvidia-then-amd",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
    "chip": "AMD Ryzen 5 7535HS",
    "pci": "amd-igpu-and-dgpu",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -1542,8 +1542,8 @@
    "vendor": "amd",
    "chip": "AMD Ryzen 7 7735U",
    "pci": "rx9070",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -1577,15 +1577,15 @@
    "vendor": "amd",
    "chip": "AMD Ryzen 7 7735U",
    "pci": "nvidia-then-amd",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
    "chip": "AMD Ryzen 7 7735U",
    "pci": "amd-igpu-and-dgpu",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -1626,8 +1626,8 @@
    "vendor": "amd",
    "chip": "AMD Ryzen 9 6900HX",
    "pci": "rx9070",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -1661,15 +1661,15 @@
    "vendor": "amd",
    "chip": "AMD Ryzen 9 6900HX",
    "pci": "nvidia-then-amd",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
    "chip": "AMD Ryzen 9 6900HX",
    "pci": "amd-igpu-and-dgpu",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -1710,8 +1710,8 @@
    "vendor": "amd",
    "chip": "AMD Ryzen 5 6600U",
    "pci": "rx9070",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
@@ -1745,15 +1745,15 @@
    "vendor": "amd",
    "chip": "AMD Ryzen 5 6600U",
    "pci": "nvidia-then-amd",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",
    "chip": "AMD Ryzen 5 6600U",
    "pci": "amd-igpu-and-dgpu",
-   "generation": "rdna2",
-   "source": "name"
+   "generation": "rdna4",
+   "source": "pci"
   },
   {
    "vendor": "amd",

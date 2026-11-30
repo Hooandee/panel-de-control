@@ -50,6 +50,10 @@ null
 {
 "int": 9
 }
+],
+[
+"signed",
+false
 ]
 ]
 }
@@ -97,6 +101,10 @@ null
 {
 "int": 9
 }
+],
+[
+"signed",
+false
 ]
 ]
 }
@@ -144,6 +152,10 @@ null
 {
 "int": 9
 }
+],
+[
+"signed",
+false
 ]
 ]
 }
@@ -191,6 +203,10 @@ null
 {
 "int": 9
 }
+],
+[
+"signed",
+false
 ]
 ]
 }
@@ -238,6 +254,10 @@ null
 {
 "int": 9
 }
+],
+[
+"signed",
+true
 ]
 ]
 }
@@ -285,6 +305,10 @@ null
 {
 "int": 10
 }
+],
+[
+"signed",
+false
 ]
 ]
 }
@@ -332,6 +356,10 @@ null
 {
 "int": 10
 }
+],
+[
+"signed",
+false
 ]
 ]
 }
@@ -379,6 +407,10 @@ false
 {
 "int": 9
 }
+],
+[
+"signed",
+false
 ]
 ]
 }
@@ -426,6 +458,10 @@ null
 {
 "int": 9
 }
+],
+[
+"signed",
+false
 ]
 ]
 }
@@ -473,6 +509,10 @@ null
 {
 "int": 9
 }
+],
+[
+"signed",
+false
 ]
 ]
 }
@@ -520,6 +560,10 @@ null
 {
 "int": 9
 }
+],
+[
+"signed",
+true
 ]
 ]
 }
@@ -567,6 +611,10 @@ null
 {
 "int": 9
 }
+],
+[
+"signed",
+false
 ]
 ]
 }
@@ -614,6 +662,10 @@ false
 {
 "int": 9
 }
+],
+[
+"signed",
+false
 ]
 ]
 }
@@ -661,6 +713,10 @@ false
 {
 "int": 9
 }
+],
+[
+"signed",
+false
 ]
 ]
 }
@@ -708,6 +764,10 @@ false
 {
 "int": 9
 }
+],
+[
+"signed",
+false
 ]
 ]
 }
@@ -755,6 +815,10 @@ false
 {
 "int": 9
 }
+],
+[
+"signed",
+false
 ]
 ]
 }
@@ -802,6 +866,10 @@ false
 {
 "int": 9
 }
+],
+[
+"signed",
+false
 ]
 ]
 }
@@ -849,6 +917,10 @@ false
 {
 "int": 9
 }
+],
+[
+"signed",
+false
 ]
 ]
 }
@@ -863,23 +935,23 @@ false
 ],
 [
 "filename",
-"fsr4.1.2-igpu-cyboman-rdna2-2026-11-05.7z"
+"fsr4.1.2-igpu-cyboman-rdna2-2026-11-22.7z"
 ],
 [
 "sha256",
-"da7c7681bffe7ac60a01e859d5b107900d963557793ef67ddcfd03a832e1c03f"
+"8dd65d22b20f968f0d6529716cbcd05b12ca93d8e543f1e878fc5e08bbb1099c"
 ],
 [
 "size",
 {
-"int": 9567439
+"int": 9889144
 }
 ],
 [
 "urls",
 {
 "tuple": [
-"https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-05/fsr4.1.2-igpu-cyboman-rdna2-2026-11-05.7z"
+"https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-22/fsr4.1.2-igpu-cyboman-rdna2-2026-11-22.7z"
 ]
 }
 ],
@@ -896,6 +968,10 @@ false
 {
 "int": 9
 }
+],
+[
+"signed",
+false
 ]
 ]
 }
@@ -910,23 +986,23 @@ false
 ],
 [
 "filename",
-"fsr4.1.2-igpu-cyboman-rdna3-2026-11-05.7z"
+"fsr4.1.2-igpu-cyboman-rdna3-2026-11-22.7z"
 ],
 [
 "sha256",
-"6553cfeaa824fd1fa36985278e5ce835d27bbb758e99a1db5efaf331fe72dc4f"
+"0443047f44cbfb9670dbc719e069df77be37cabcde02b76176d59f682d79091d"
 ],
 [
 "size",
 {
-"int": 9553046
+"int": 9826318
 }
 ],
 [
 "urls",
 {
 "tuple": [
-"https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-05/fsr4.1.2-igpu-cyboman-rdna3-2026-11-05.7z"
+"https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-22/fsr4.1.2-igpu-cyboman-rdna3-2026-11-22.7z"
 ]
 }
 ],
@@ -943,6 +1019,112 @@ false
 {
 "int": 9
 }
+],
+[
+"signed",
+false
+]
+]
+}
+],
+[
+"fsr-4.1.2-lite-dgpu-cyboman-dll",
+{
+"Asset": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-cyboman-dll"
+],
+[
+"filename",
+"fsr4.1.2-cyboman-rx7000-2026-11-22.7z"
+],
+[
+"sha256",
+"bcd719dca0bfb791aec8987bad796eceb65fc887b3d1d45a4969d7b55e6f195d"
+],
+[
+"size",
+{
+"int": 13284673
+}
+],
+[
+"urls",
+{
+"tuple": [
+"https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-22/fsr4.1.2-cyboman-rx7000-2026-11-22.7z"
+]
+}
+],
+[
+"archive",
+false
+],
+[
+"member",
+"4.1.2l-exact/amd_fidelityfx_upscaler_dx12.dll"
+],
+[
+"generation",
+{
+"int": 9
+}
+],
+[
+"signed",
+false
+]
+]
+}
+],
+[
+"fsr-4.1.2-lite-dgpu-lossy-cyboman-dll",
+{
+"Asset": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-cyboman-dll"
+],
+[
+"filename",
+"fsr4.1.2-cyboman-rx7000-2026-11-22.7z"
+],
+[
+"sha256",
+"bcd719dca0bfb791aec8987bad796eceb65fc887b3d1d45a4969d7b55e6f195d"
+],
+[
+"size",
+{
+"int": 13284673
+}
+],
+[
+"urls",
+{
+"tuple": [
+"https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-22/fsr4.1.2-cyboman-rx7000-2026-11-22.7z"
+]
+}
+],
+[
+"archive",
+false
+],
+[
+"member",
+"4.1.2l-lossy/amd_fidelityfx_upscaler_dx12.dll"
+],
+[
+"generation",
+{
+"int": 9
+}
+],
+[
+"signed",
+false
 ]
 ]
 }
@@ -990,6 +1172,10 @@ false
 {
 "int": 9
 }
+],
+[
+"signed",
+false
 ]
 ]
 }
@@ -1037,6 +1223,10 @@ null
 {
 "int": 9
 }
+],
+[
+"signed",
+false
 ]
 ]
 }
@@ -1395,6 +1585,258 @@ true
 {
 "tuple": [
 "lite",
+{
+"dict": []
+}
+]
+}
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"legacy_replace",
+{
+"dict": [
+[
+"amd_fidelityfx_loader_dx12.dll",
+"fsr-4.1.2-dll-loader"
+],
+[
+"amd_fidelityfx_framegeneration_dx12.dll",
+"fsr-4.1.2-dll-framegeneration"
+]
+]
+}
+],
+[
+"platform_assets",
+{
+"dict": []
+}
+]
+]
+}
+],
+[
+"fsr-4.1.2-lite-dgpu-dll",
+{
+"Build": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"gpus",
+{
+"tuple": [
+"rdna3"
+]
+}
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"assets",
+{
+"tuple": []
+}
+],
+[
+"replace",
+{
+"dict": [
+[
+"amd_fidelityfx_upscaler_dx12.dll",
+"fsr-4.1.2-lite-dgpu-cyboman-dll"
+]
+]
+}
+],
+[
+"ini",
+{
+"dict": []
+}
+],
+[
+"injector",
+null
+],
+[
+"available",
+true
+],
+[
+"archive",
+"optiscaler-0.9.4"
+],
+[
+"channel",
+"stable"
+],
+[
+"extra_dir",
+""
+],
+[
+"models",
+{
+"tuple": [
+{
+"tuple": [
+"lite",
+{
+"dict": []
+}
+]
+}
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"legacy_replace",
+{
+"dict": [
+[
+"amd_fidelityfx_loader_dx12.dll",
+"fsr-4.1.2-dll-loader"
+],
+[
+"amd_fidelityfx_framegeneration_dx12.dll",
+"fsr-4.1.2-dll-framegeneration"
+]
+]
+}
+],
+[
+"platform_assets",
+{
+"dict": []
+}
+]
+]
+}
+],
+[
+"fsr-4.1.2-lite-dgpu-lossy-dll",
+{
+"Build": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"gpus",
+{
+"tuple": [
+"rdna3"
+]
+}
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"assets",
+{
+"tuple": []
+}
+],
+[
+"replace",
+{
+"dict": [
+[
+"amd_fidelityfx_upscaler_dx12.dll",
+"fsr-4.1.2-lite-dgpu-lossy-cyboman-dll"
+]
+]
+}
+],
+[
+"ini",
+{
+"dict": []
+}
+],
+[
+"injector",
+null
+],
+[
+"available",
+true
+],
+[
+"archive",
+"optiscaler-0.9.4"
+],
+[
+"channel",
+"stable"
+],
+[
+"extra_dir",
+""
+],
+[
+"models",
+{
+"tuple": [
+{
+"tuple": [
+"lossy",
 {
 "dict": []
 }
@@ -3081,7 +3523,7 @@ true
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -3168,7 +3610,7 @@ false
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -3176,6 +3618,180 @@ false
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],
@@ -4242,7 +4858,7 @@ true
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -4329,7 +4945,7 @@ false
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -4337,6 +4953,180 @@ false
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],
@@ -5403,7 +6193,7 @@ true
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -5490,7 +6280,7 @@ false
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -5498,6 +6288,180 @@ false
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],
@@ -6564,7 +7528,7 @@ false
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -6651,7 +7615,7 @@ false
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -6659,6 +7623,180 @@ false
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],
@@ -7725,7 +8863,7 @@ false
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -7812,7 +8950,7 @@ false
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -7820,6 +8958,180 @@ false
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],
@@ -8886,7 +10198,7 @@ false
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -8973,7 +10285,7 @@ true
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -8981,6 +10293,180 @@ true
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],
@@ -10047,7 +11533,7 @@ false
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -10134,7 +11620,7 @@ false
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -10142,6 +11628,180 @@ false
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],
@@ -11208,7 +12868,7 @@ false
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -11295,7 +12955,7 @@ false
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -11303,6 +12963,180 @@ false
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],
@@ -12369,7 +14203,7 @@ false
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -12456,7 +14290,7 @@ false
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -12464,6 +14298,180 @@ false
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],
@@ -13530,7 +15538,7 @@ false
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -13617,7 +15625,7 @@ false
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -13625,6 +15633,180 @@ false
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],
@@ -14691,7 +16873,7 @@ false
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -14778,7 +16960,7 @@ false
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -14786,6 +16968,180 @@ false
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],
@@ -15852,7 +18208,7 @@ false
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -15939,7 +18295,7 @@ false
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -15947,6 +18303,180 @@ false
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],
@@ -17013,7 +19543,7 @@ false
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -17100,7 +19630,7 @@ false
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -17108,6 +19638,180 @@ false
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],
@@ -18174,7 +20878,7 @@ false
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -18261,7 +20965,7 @@ false
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -18269,6 +20973,180 @@ false
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],
@@ -19335,7 +22213,7 @@ false
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -19422,7 +22300,7 @@ false
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -19430,6 +22308,180 @@ false
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],
@@ -20496,7 +23548,7 @@ false
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -20583,7 +23635,7 @@ false
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -20591,6 +23643,180 @@ false
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],
@@ -21657,7 +24883,7 @@ false
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -21744,7 +24970,7 @@ false
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -21752,6 +24978,180 @@ false
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],
@@ -22818,7 +26218,7 @@ false
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -22905,7 +26305,7 @@ false
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -22913,6 +26313,180 @@ false
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],
@@ -23979,7 +27553,7 @@ false
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -24066,7 +27640,7 @@ false
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -24074,6 +27648,180 @@ false
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],
@@ -25140,7 +28888,7 @@ false
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -25227,7 +28975,7 @@ false
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -25235,6 +28983,180 @@ false
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],
@@ -26301,7 +30223,7 @@ false
 [
 "download_bytes",
 {
-"int": 27824060
+"int": 28145765
 }
 ],
 [
@@ -26388,7 +30310,7 @@ false
 [
 "download_bytes",
 {
-"int": 27809667
+"int": 28082939
 }
 ],
 [
@@ -26396,6 +30318,180 @@ false
 {
 "list": [
 "lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lite"
+]
+}
+],
+[
+"dll_names",
+{
+"list": [
+"amd_fidelityfx_upscaler_dx12.dll"
+]
+}
+],
+[
+"dll_legacy_names",
+{
+"list": [
+"amd_fidelityfx_loader_dx12.dll",
+"amd_fidelityfx_framegeneration_dx12.dll"
+]
+}
+],
+[
+"engine",
+"dll"
+],
+[
+"way",
+"fsr"
+],
+[
+"may_fallback",
+null
+],
+[
+"anr",
+false
+]
+]
+},
+{
+"dict": [
+[
+"id",
+"fsr-4.1.2-lite-dgpu-lossy-dll"
+],
+[
+"family",
+"fsr"
+],
+[
+"version",
+"4.1.2"
+],
+[
+"image",
+{
+"int": 3
+}
+],
+[
+"cost",
+{
+"int": 2
+}
+],
+[
+"available",
+true
+],
+[
+"channel",
+"stable"
+],
+[
+"supported",
+false
+],
+[
+"download_bytes",
+{
+"int": 31541294
+}
+],
+[
+"models",
+{
+"list": [
+"lossy"
 ]
 }
 ],

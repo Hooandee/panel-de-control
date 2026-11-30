@@ -627,6 +627,14 @@
         },
         "windows": {
           "$ref": "#/$defs/block"
+        },
+        "anti_cheat": {
+          "type": "boolean",
+          "description": "Only shows the anti-cheat warning and its confirmation on every OS; never blocks an install."
+        },
+        "signed_only": {
+          "type": "boolean",
+          "description": "Only steers the recommendation towards signed builds on every OS; never blocks or hides a build."
         }
       },
       "required": [

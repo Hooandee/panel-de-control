@@ -78,6 +78,12 @@ desde su zip.
 🎮 **Mandos.** Remapeo de botones que se entiende con Handheld Daemon e InputPlumber. Todavía en
 beta.
 
+🟪 **Accesorios.** Si llevas la carcasa JSAUX PIXEL en la Steam Machine, Panel la controla sin
+instalar nada más: relojes, arte animado, la carátula y los datos del juego al que estás jugando,
+el tiempo de tu ciudad, una mascota que reacciona a lo que haces y un modo dibujo para crear y
+animar lo tuyo con el mando. Las animaciones corren solas en la pantalla, así que su memoria
+apenas se toca. Experimental.
+
 🧩 **A tu manera.** Ordena y oculta pestañas, crea tus propias vistas y elige el color de acento.
 Todo se maneja con el mando, y las actualizaciones llegan solas al menú rápido.
 
@@ -127,6 +133,19 @@ Pero muchas más han recibido soporte: OneXFly Apex, GPD Win 5, GPD Win Mini, AO
 OneXPlayer X2 Mini Pro y unas cuantas más, incluso PC de sobremesa, la Steam Machine y la PS5 con Linux. Si tu
 equipo no está en la lista, Panel mira qué se puede controlar en él y te enseña eso.
 
+En Linux, Panel reconoce la **AYANEO FLIP 1S DS** y muestra las RPM del ventilador
+si el kernel las publica mediante `ayaneo_ec`. En una instalación nueva, el control
+de TDP empieza activado. Al actualizar se conserva la preferencia guardada en Ajustes.
+Usa un solo gestor de TDP a la vez. Auto-TDP y el mantenimiento del TDP con batería
+baja tienen ajustes independientes. El ajuste de batería baja cede mientras Auto-TDP está activo. Panel usa RyzenAdj sin modificar
+y limita a 25 W los valores de STAPM, PPT rápido y PPT lento que aplica, tanto con
+batería como con cargador. Guarda los límites exactos antes de tomar el control
+y puede restaurarlos aunque superen los 25 W. Si cambia la fuente de alimentación
+o no se puede confirmar, Panel no escribe los límites guardados hasta confirmar
+de nuevo la fuente original. Esto restaura los valores guardados, no los de
+fábrica. Los controles de CPU, GPU y ventilador quedan a cargo del sistema o de
+las herramientas que ya uses.
+
 ## 📦 Instalación
 
 Con [Decky Loader](https://decky.xyz/) instalado:
@@ -150,6 +169,11 @@ Si tienes un equipo que yo no tengo, tus reportes son lo que más me ayuda a pul
 
 Panel aprende de cómo juegas para afinar sus sugerencias, pero todo se queda en tu equipo. Puedes
 desactivarlo o borrarlo cuando quieras desde Ajustes.
+
+Si pones la escena del tiempo en la pantalla JSAUX PIXEL, Panel consulta en Open-Meteo el tiempo
+de la ciudad que eliges. Es lo único que sale del equipo, y solo mientras esa escena está puesta.
+Si pulsas «Usar mi ubicación» al buscar ciudad, Panel pregunta a ipwho.is una ciudad aproximada
+según tu IP, solo esa vez.
 
 > [!WARNING]
 > Panel funciona con permisos de root y cambia ajustes de potencia, temperatura y firmware. Está

@@ -69,6 +69,9 @@ class Recipe:
     game_config: tuple[tuple[str, str, str], ...] = ()
     # False when the game fails to start with FSR 4's loader in place of its FSR 3.1 amd_fidelityfx_dx12.dll.
     legacy_ffx_swap: bool = True
+    anti_cheat: bool = False
+    # Anti-tamper that closes the game on unsigned code: only signed builds and files go in.
+    signed_only: bool = False
 
 
 # Test hook: curated recipes live in game-recipes/games/<appid>.json.
@@ -162,6 +165,7 @@ def recipe_for(appid: str, live: Recipe | None = None, *, engine: str = "optisca
     catalog = recipe_catalog.bundled()
     entry = catalog.match(appid, engine, platform, arch, game_build=game_build)
     hand = RECIPES.get(str(appid))
+    protection = catalog.games.get(str(appid)) or recipe_catalog.GameEntry(str(appid), "", {}, {})
     if entry:
         base = hand or Recipe(entry.appid)
         hand = replace(base, exe=entry.exe or base.exe, args=entry.args, ini=dict(entry.ini),
@@ -178,10 +182,16 @@ def recipe_for(appid: str, live: Recipe | None = None, *, engine: str = "optisca
                        catalog_version=catalog.catalog_version, source="game-recipes",
                        recommended_input=entry.recommended_input if engine == "optiscaler" else None, effective_api=entry.effective_api, quality_owner=entry.quality_owner, recommended_build=entry.recommended_build, optiscaler_root_files=entry.optiscaler_root_files,
                        reframework_upscaler=entry.reframework_upscaler, optiscaler_fg=entry.optiscaler_fg,
-                       game_settings=entry.game_settings)
+                       game_settings=entry.game_settings,
+                       anti_cheat=protection.anti_cheat or base.anti_cheat,
+                       signed_only=protection.signed_only or base.signed_only)
         # The catalog installs Luma itself; games the wiki does not list still need it named.
         if any(dep.startswith("luma-") for dep in entry.dependencies):
             hand = replace(hand, needs=tuple(dict.fromkeys((*hand.needs, "luma"))))
+    elif protection.anti_cheat or protection.signed_only:
+        # Protection belongs to the game, not to the OS block a recipe is written for.
+        hand = replace(hand or Recipe(str(appid)), anti_cheat=protection.anti_cheat or bool(hand and hand.anti_cheat),
+                       signed_only=protection.signed_only or bool(hand and hand.signed_only))
     return combine(hand, with_wiki(WIKI.get(str(appid)), live))
 
 

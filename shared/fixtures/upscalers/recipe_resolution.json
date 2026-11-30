@@ -51,7 +51,9 @@
    "mod_frame_generation": "ERSS-FG",
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|1245620|optiscaler|plain": {
    "appid": "1245620",
@@ -102,7 +104,9 @@
    "mod_frame_generation": "ERSS-FG",
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|292030|optiscaler|plain": {
    "appid": "292030",
@@ -143,7 +147,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|292030|optiscaler|plain": {
    "appid": "292030",
@@ -188,7 +194,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|870780|optiscaler|plain": {
    "appid": "870780",
@@ -230,7 +238,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|870780|optiscaler|plain": {
    "appid": "870780",
@@ -272,7 +282,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|2054970|optiscaler|plain": {
    "appid": "2054970",
@@ -317,7 +329,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|2054970|optiscaler|plain": {
    "appid": "2054970",
@@ -362,7 +376,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|2246340|optiscaler|plain": {
    "appid": "2246340",
@@ -411,7 +427,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|2246340|optiscaler|plain": {
    "appid": "2246340",
@@ -460,7 +478,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|1446780|optiscaler|plain": {
    "appid": "1446780",
@@ -504,7 +524,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|1446780|optiscaler|plain": {
    "appid": "1446780",
@@ -548,7 +570,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|990080|optiscaler|plain": {
    "appid": "990080",
@@ -599,7 +623,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|990080|optiscaler|plain": {
    "appid": "990080",
@@ -650,7 +676,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|1091500|optiscaler|plain": {
    "appid": "1091500",
@@ -704,7 +732,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|1091500|optiscaler|plain": {
    "appid": "1091500",
@@ -756,7 +786,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|2124490|optiscaler|plain": {
    "appid": "2124490",
@@ -807,7 +839,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|2124490|optiscaler|plain": {
    "appid": "2124490",
@@ -858,7 +892,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|1182900|optiscaler|plain": {
    "appid": "1182900",
@@ -903,7 +939,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|1182900|optiscaler|plain": {
    "appid": "1182900",
@@ -948,7 +986,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|548430|optiscaler|plain": {
    "appid": "548430",
@@ -996,7 +1036,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|548430|optiscaler|plain": {
    "appid": "548430",
@@ -1044,7 +1086,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|230410|optiscaler|plain": {
    "appid": "230410",
@@ -1082,7 +1126,9 @@
    "mod_frame_generation": null,
    "protect_dlls": true,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|230410|optiscaler|plain": {
    "appid": "230410",
@@ -1125,7 +1171,9 @@
    "mod_frame_generation": null,
    "protect_dlls": true,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|1174180|optiscaler|plain": {
    "appid": "1174180",
@@ -1172,7 +1220,9 @@
      "kSettingAPI_DX12"
     ]
    ],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|1174180|optiscaler|plain": {
    "appid": "1174180",
@@ -1219,7 +1269,9 @@
      "kSettingAPI_DX12"
     ]
    ],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|2322010|optiscaler|plain": {
    "appid": "2322010",
@@ -1269,7 +1321,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": false
+   "legacy_ffx_swap": false,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|2322010|optiscaler|plain": {
    "appid": "2322010",
@@ -1319,7 +1373,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": false
+   "legacy_ffx_swap": false,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|1462040|optiscaler|plain": {
    "appid": "1462040",
@@ -1370,7 +1426,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|1462040|optiscaler|plain": {
    "appid": "1462040",
@@ -1420,7 +1478,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|1687950|optiscaler|plain": {
    "appid": "1687950",
@@ -1469,7 +1529,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|1687950|optiscaler|plain": {
    "appid": "1687950",
@@ -1517,7 +1579,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|1196590|optiscaler|plain": {
    "appid": "1196590",
@@ -1571,7 +1635,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|1196590|optiscaler|plain": {
    "appid": "1196590",
@@ -1620,7 +1686,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|2050650|optiscaler|plain": {
    "appid": "2050650",
@@ -1679,7 +1747,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|2050650|optiscaler|plain": {
    "appid": "2050650",
@@ -1738,7 +1808,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|403640|optiscaler|plain": {
    "appid": "403640",
@@ -1790,7 +1862,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|403640|optiscaler|plain": {
    "appid": "403640",
@@ -1835,7 +1909,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|1938010|optiscaler|plain": {
    "appid": "1938010",
@@ -1875,7 +1951,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|1938010|optiscaler|plain": {
    "appid": "1938010",
@@ -1915,7 +1993,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|1230530|optiscaler|plain": {
    "appid": "1230530",
@@ -1953,7 +2033,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|1230530|optiscaler|plain": {
    "appid": "1230530",
@@ -1991,7 +2073,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|251570|optiscaler|plain": {
    "appid": "251570",
@@ -2036,7 +2120,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|251570|optiscaler|plain": {
    "appid": "251570",
@@ -2081,7 +2167,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|698670|optiscaler|plain": {
    "appid": "698670",
@@ -2123,7 +2211,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|698670|optiscaler|plain": {
    "appid": "698670",
@@ -2165,7 +2255,97 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
+  },
+  "linux|2344520|optiscaler|plain": {
+   "appid": "2344520",
+   "exe": null,
+   "args": [
+    "-dx12"
+   ],
+   "files": {},
+   "native_dlls": [],
+   "ini": {},
+   "fg_note": null,
+   "proxy": null,
+   "needs": [],
+   "broken": false,
+   "optipatcher": false,
+   "menu_key": null,
+   "status": "works",
+   "inputs": [
+    "DLSS"
+   ],
+   "page": "Diablo-4",
+   "linux": false,
+   "wiki_settings": {},
+   "wiki_suggestions": {},
+   "source": "game-recipes",
+   "dependencies": [],
+   "catalog_revision": 1,
+   "recommended_input": "dlss",
+   "effective_api": null,
+   "quality_owner": "panel",
+   "recommended_build": "proton-fsr4",
+   "optiscaler_root_files": [],
+   "reframework_upscaler": false,
+   "optiscaler_fg": true,
+   "game_settings": [],
+   "anr_settings": [],
+   "mod_launch_exe": null,
+   "mod_settings": {},
+   "mod_frame_generation": null,
+   "protect_dlls": false,
+   "game_config": [],
+   "legacy_ffx_swap": true,
+   "anti_cheat": true,
+   "signed_only": true
+  },
+  "windows|2344520|optiscaler|plain": {
+   "appid": "2344520",
+   "exe": null,
+   "args": [
+    "-dx12"
+   ],
+   "files": {},
+   "native_dlls": [],
+   "ini": {},
+   "fg_note": null,
+   "proxy": null,
+   "needs": [],
+   "broken": false,
+   "optipatcher": false,
+   "menu_key": null,
+   "status": "works",
+   "inputs": [
+    "DLSS"
+   ],
+   "page": "Diablo-4",
+   "linux": false,
+   "wiki_settings": {},
+   "wiki_suggestions": {},
+   "source": "panel",
+   "dependencies": [],
+   "catalog_revision": null,
+   "recommended_input": null,
+   "effective_api": null,
+   "quality_owner": "panel",
+   "recommended_build": null,
+   "optiscaler_root_files": [],
+   "reframework_upscaler": false,
+   "optiscaler_fg": true,
+   "game_settings": [],
+   "anr_settings": [],
+   "mod_launch_exe": null,
+   "mod_settings": {},
+   "mod_frame_generation": null,
+   "protect_dlls": false,
+   "game_config": [],
+   "legacy_ffx_swap": true,
+   "anti_cheat": true,
+   "signed_only": true
   },
   "linux|999999999|optiscaler|plain": null,
   "windows|999999999|optiscaler|plain": null,
@@ -2221,7 +2401,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|1196590|optiscaler|re": {
    "appid": "1196590",
@@ -2270,7 +2452,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|2054970|optiscaler|re": {
    "appid": "2054970",
@@ -2317,7 +2501,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|2054970|optiscaler|re": {
    "appid": "2054970",
@@ -2364,7 +2550,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|1446780|optiscaler|re": {
    "appid": "1446780",
@@ -2409,7 +2597,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|1446780|optiscaler|re": {
    "appid": "1446780",
@@ -2454,7 +2644,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|999000001|optiscaler|re": {
    "appid": "999000001",
@@ -2498,7 +2690,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|999000001|optiscaler|re": {
    "appid": "999000001",
@@ -2542,7 +2736,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|1938010|optiscaler|re": {
    "appid": "1938010",
@@ -2588,7 +2784,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|1938010|optiscaler|re": {
    "appid": "1938010",
@@ -2634,7 +2832,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|292030|dll|plain": {
    "appid": "292030",
@@ -2675,7 +2875,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|292030|dll|plain": {
    "appid": "292030",
@@ -2720,7 +2922,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|1462040|dll|plain": {
    "appid": "1462040",
@@ -2762,7 +2966,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|1462040|dll|plain": {
    "appid": "1462040",
@@ -2804,7 +3010,9 @@
    "mod_frame_generation": null,
    "protect_dlls": false,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "linux|230410|dll|plain": {
    "appid": "230410",
@@ -2842,7 +3050,9 @@
    "mod_frame_generation": null,
    "protect_dlls": true,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
   },
   "windows|230410|dll|plain": {
    "appid": "230410",
@@ -2885,7 +3095,97 @@
    "mod_frame_generation": null,
    "protect_dlls": true,
    "game_config": [],
-   "legacy_ffx_swap": true
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
+  },
+  "linux|2344520|dll|plain": {
+   "appid": "2344520",
+   "exe": null,
+   "args": [
+    "-dx12"
+   ],
+   "files": {},
+   "native_dlls": [],
+   "ini": {},
+   "fg_note": null,
+   "proxy": null,
+   "needs": [],
+   "broken": false,
+   "optipatcher": false,
+   "menu_key": null,
+   "status": "works",
+   "inputs": [
+    "DLSS"
+   ],
+   "page": "Diablo-4",
+   "linux": false,
+   "wiki_settings": {},
+   "wiki_suggestions": {},
+   "source": "panel",
+   "dependencies": [],
+   "catalog_revision": null,
+   "recommended_input": null,
+   "effective_api": null,
+   "quality_owner": "panel",
+   "recommended_build": null,
+   "optiscaler_root_files": [],
+   "reframework_upscaler": false,
+   "optiscaler_fg": true,
+   "game_settings": [],
+   "anr_settings": [],
+   "mod_launch_exe": null,
+   "mod_settings": {},
+   "mod_frame_generation": null,
+   "protect_dlls": false,
+   "game_config": [],
+   "legacy_ffx_swap": true,
+   "anti_cheat": true,
+   "signed_only": true
+  },
+  "windows|2344520|dll|plain": {
+   "appid": "2344520",
+   "exe": null,
+   "args": [
+    "-dx12"
+   ],
+   "files": {},
+   "native_dlls": [],
+   "ini": {},
+   "fg_note": null,
+   "proxy": null,
+   "needs": [],
+   "broken": false,
+   "optipatcher": false,
+   "menu_key": null,
+   "status": "works",
+   "inputs": [
+    "DLSS"
+   ],
+   "page": "Diablo-4",
+   "linux": false,
+   "wiki_settings": {},
+   "wiki_suggestions": {},
+   "source": "panel",
+   "dependencies": [],
+   "catalog_revision": null,
+   "recommended_input": null,
+   "effective_api": null,
+   "quality_owner": "panel",
+   "recommended_build": null,
+   "optiscaler_root_files": [],
+   "reframework_upscaler": false,
+   "optiscaler_fg": true,
+   "game_settings": [],
+   "anr_settings": [],
+   "mod_launch_exe": null,
+   "mod_settings": {},
+   "mod_frame_generation": null,
+   "protect_dlls": false,
+   "game_config": [],
+   "legacy_ffx_swap": true,
+   "anti_cheat": true,
+   "signed_only": true
   }
  }
 }

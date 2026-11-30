@@ -1,6 +1,7 @@
 {
  "1086940|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1086940",
   "args": [],
   "broken": false,
@@ -34,12 +35,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1086940|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1086940",
   "args": [],
   "broken": false,
@@ -73,12 +76,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1086940|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1086940",
   "args": [],
   "broken": false,
@@ -118,12 +123,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1086940|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1086940",
   "args": [
    "--skip-launcher"
@@ -159,12 +166,14 @@
   "recommended_build": null,
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1086940|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1086940",
   "args": [
    "--skip-launcher"
@@ -200,12 +209,14 @@
   "recommended_build": null,
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1086940|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1086940",
   "args": [
    "--skip-launcher"
@@ -247,6 +258,7 @@
   "recommended_build": null,
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -262,6 +274,7 @@
     "DLSS Frame Generation"
    ]
   ],
+  "anti_cheat": false,
   "appid": "1091500",
   "args": [
    "--launcher-skip"
@@ -300,6 +313,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -315,6 +329,7 @@
     "DLSS Frame Generation"
    ]
   ],
+  "anti_cheat": false,
   "appid": "1091500",
   "args": [
    "--launcher-skip"
@@ -353,6 +368,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -368,6 +384,7 @@
     "DLSS Frame Generation"
    ]
   ],
+  "anti_cheat": false,
   "appid": "1091500",
   "args": [
    "--launcher-skip"
@@ -412,6 +429,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -427,6 +445,7 @@
     "DLSS Frame Generation"
    ]
   ],
+  "anti_cheat": false,
   "appid": "1091500",
   "args": [
    "--launcher-skip"
@@ -465,6 +484,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -480,6 +500,7 @@
     "DLSS Frame Generation"
    ]
   ],
+  "anti_cheat": false,
   "appid": "1091500",
   "args": [
    "--launcher-skip"
@@ -518,6 +539,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -533,6 +555,7 @@
     "DLSS Frame Generation"
    ]
   ],
+  "anti_cheat": false,
   "appid": "1091500",
   "args": [
    "--launcher-skip"
@@ -577,12 +600,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1172380|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1172380",
   "args": [],
   "broken": false,
@@ -618,6 +643,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {
    "DontUseNTShared": "true",
@@ -627,6 +653,7 @@
  },
  "1172380|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1172380",
   "args": [],
   "broken": false,
@@ -662,6 +689,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {
    "DontUseNTShared": "true",
@@ -671,6 +699,7 @@
  },
  "1172380|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1172380",
   "args": [],
   "broken": false,
@@ -712,6 +741,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {
    "DontUseNTShared": "true",
@@ -721,6 +751,7 @@
  },
  "1172380|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1172380",
   "args": [
    "-dx11"
@@ -765,6 +796,7 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {
    "DontUseNTShared": "true",
@@ -774,6 +806,7 @@
  },
  "1172380|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1172380",
   "args": [
    "-dx11"
@@ -818,6 +851,7 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {
    "DontUseNTShared": "true",
@@ -827,6 +861,7 @@
  },
  "1172380|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1172380",
   "args": [
    "-dx11"
@@ -876,6 +911,7 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {
    "DontUseNTShared": "true",
@@ -885,6 +921,7 @@
  },
  "1174180|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1174180",
   "args": [],
   "broken": false,
@@ -925,12 +962,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1174180|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1174180",
   "args": [],
   "broken": false,
@@ -971,12 +1010,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1174180|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1174180",
   "args": [],
   "broken": false,
@@ -1023,12 +1064,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1174180|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1174180",
   "args": [],
   "broken": false,
@@ -1069,12 +1112,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1174180|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1174180",
   "args": [],
   "broken": false,
@@ -1115,12 +1160,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1174180|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1174180",
   "args": [],
   "broken": false,
@@ -1167,6 +1214,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -1178,6 +1226,7 @@
     "On (Sí)"
    ]
   ],
+  "anti_cheat": false,
   "appid": "1182900",
   "args": [],
   "broken": false,
@@ -1211,6 +1260,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -1222,6 +1272,7 @@
     "On (Sí)"
    ]
   ],
+  "anti_cheat": false,
   "appid": "1182900",
   "args": [],
   "broken": false,
@@ -1255,6 +1306,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -1266,6 +1318,7 @@
     "On (Sí)"
    ]
   ],
+  "anti_cheat": false,
   "appid": "1182900",
   "args": [],
   "broken": false,
@@ -1305,6 +1358,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -1316,6 +1370,7 @@
     "On (Sí)"
    ]
   ],
+  "anti_cheat": false,
   "appid": "1182900",
   "args": [],
   "broken": false,
@@ -1349,6 +1404,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -1360,6 +1416,7 @@
     "On (Sí)"
    ]
   ],
+  "anti_cheat": false,
   "appid": "1182900",
   "args": [],
   "broken": false,
@@ -1393,6 +1450,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -1404,6 +1462,7 @@
     "On (Sí)"
    ]
   ],
+  "anti_cheat": false,
   "appid": "1182900",
   "args": [],
   "broken": false,
@@ -1443,12 +1502,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1196590|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1196590",
   "args": [],
   "broken": false,
@@ -1486,12 +1547,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1196590|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1196590",
   "args": [],
   "broken": false,
@@ -1534,12 +1597,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1196590|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1196590",
   "args": [],
   "broken": false,
@@ -1582,12 +1647,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1196590|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1196590",
   "args": [],
   "broken": false,
@@ -1633,12 +1700,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": true,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1196590|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1196590",
   "args": [],
   "broken": false,
@@ -1686,12 +1755,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": true,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1196590|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1196590",
   "args": [],
   "broken": false,
@@ -1739,12 +1810,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": true,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1245620|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1245620",
   "args": [],
   "broken": false,
@@ -1789,12 +1862,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1245620|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1245620",
   "args": [],
   "broken": false,
@@ -1839,12 +1914,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1245620|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1245620",
   "args": [],
   "broken": false,
@@ -1895,12 +1972,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1245620|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1245620",
   "args": [],
   "broken": false,
@@ -1945,12 +2024,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1245620|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1245620",
   "args": [],
   "broken": false,
@@ -1995,12 +2076,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1245620|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1245620",
   "args": [],
   "broken": false,
@@ -2051,12 +2134,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1332010|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1332010",
   "args": [],
   "broken": false,
@@ -2092,12 +2177,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1332010|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1332010",
   "args": [],
   "broken": false,
@@ -2133,12 +2220,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1332010|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1332010",
   "args": [],
   "broken": false,
@@ -2180,12 +2269,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1332010|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1332010",
   "args": [
    "-dx11"
@@ -2230,12 +2321,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1332010|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1332010",
   "args": [
    "-dx11"
@@ -2280,12 +2373,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1332010|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1332010",
   "args": [
    "-dx11"
@@ -2335,12 +2430,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1370050|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1370050",
   "args": [],
   "broken": false,
@@ -2376,12 +2473,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1370050|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1370050",
   "args": [],
   "broken": false,
@@ -2417,12 +2516,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1370050|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1370050",
   "args": [],
   "broken": false,
@@ -2464,12 +2565,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1370050|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1370050",
   "args": [
    "-dx11"
@@ -2514,12 +2617,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1370050|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1370050",
   "args": [
    "-dx11"
@@ -2564,12 +2669,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1370050|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1370050",
   "args": [
    "-dx11"
@@ -2619,12 +2726,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1378990|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1378990",
   "args": [],
   "broken": false,
@@ -2660,12 +2769,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1378990|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1378990",
   "args": [],
   "broken": false,
@@ -2701,12 +2812,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1378990|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1378990",
   "args": [],
   "broken": false,
@@ -2748,12 +2861,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1378990|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1378990",
   "args": [
    "-dx11"
@@ -2798,12 +2913,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1378990|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1378990",
   "args": [
    "-dx11"
@@ -2848,12 +2965,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1378990|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1378990",
   "args": [
    "-dx11"
@@ -2903,12 +3022,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1384160|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1384160",
   "args": [],
   "broken": false,
@@ -2944,12 +3065,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1384160|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1384160",
   "args": [],
   "broken": false,
@@ -2985,12 +3108,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1384160|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1384160",
   "args": [],
   "broken": false,
@@ -3032,12 +3157,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1384160|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1384160",
   "args": [
    "-dx11"
@@ -3082,12 +3209,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1384160|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1384160",
   "args": [
    "-dx11"
@@ -3132,12 +3261,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1384160|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1384160",
   "args": [
    "-dx11"
@@ -3187,12 +3318,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1446780|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1446780",
   "args": [],
   "broken": false,
@@ -3230,12 +3363,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1446780|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1446780",
   "args": [],
   "broken": false,
@@ -3273,12 +3408,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1446780|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1446780",
   "args": [],
   "broken": false,
@@ -3317,12 +3454,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1446780|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1446780",
   "args": [],
   "broken": false,
@@ -3360,12 +3499,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1446780|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1446780",
   "args": [],
   "broken": false,
@@ -3403,12 +3544,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1446780|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1446780",
   "args": [],
   "broken": false,
@@ -3447,12 +3590,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1462040|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1462040",
   "args": [],
   "broken": false,
@@ -3488,12 +3633,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1462040|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1462040",
   "args": [],
   "broken": false,
@@ -3529,12 +3676,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1462040|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1462040",
   "args": [],
   "broken": false,
@@ -3576,12 +3725,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1462040|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1462040",
   "args": [
    "-dx11"
@@ -3626,12 +3777,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1462040|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1462040",
   "args": [
    "-dx11"
@@ -3676,12 +3829,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1462040|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1462040",
   "args": [
    "-dx11"
@@ -3731,12 +3886,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1549970|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1549970",
   "args": [],
   "broken": false,
@@ -3772,12 +3929,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1549970|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1549970",
   "args": [],
   "broken": false,
@@ -3813,12 +3972,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1549970|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1549970",
   "args": [],
   "broken": false,
@@ -3860,12 +4021,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1549970|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1549970",
   "args": [
    "-dx11"
@@ -3910,12 +4073,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1549970|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1549970",
   "args": [
    "-dx11"
@@ -3960,12 +4125,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1549970|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1549970",
   "args": [
    "-dx11"
@@ -4015,12 +4182,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1687950|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1687950",
   "args": [],
   "broken": false,
@@ -4056,12 +4225,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1687950|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1687950",
   "args": [],
   "broken": false,
@@ -4097,12 +4268,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1687950|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1687950",
   "args": [],
   "broken": false,
@@ -4144,12 +4317,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1687950|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1687950",
   "args": [],
   "broken": false,
@@ -4192,12 +4367,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1687950|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1687950",
   "args": [],
   "broken": false,
@@ -4240,12 +4417,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "1687950|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1687950",
   "args": [],
   "broken": false,
@@ -4293,6 +4472,7 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -4301,6 +4481,7 @@
  "1|dll|plain": null,
  "1|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1",
   "args": [],
   "broken": false,
@@ -4338,6 +4519,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -4346,6 +4528,7 @@
  "1|optiscaler|plain": null,
  "1|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "1",
   "args": [],
   "broken": false,
@@ -4383,12 +4566,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2050650|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2050650",
   "args": [],
   "broken": false,
@@ -4426,12 +4611,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2050650|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2050650",
   "args": [],
   "broken": false,
@@ -4474,12 +4661,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2050650|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2050650",
   "args": [],
   "broken": false,
@@ -4522,12 +4711,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2050650|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2050650",
   "args": [],
   "broken": false,
@@ -4578,12 +4769,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": true,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2050650|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2050650",
   "args": [],
   "broken": false,
@@ -4636,12 +4829,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": true,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2050650|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2050650",
   "args": [],
   "broken": false,
@@ -4694,12 +4889,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": true,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2054970|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2054970",
   "args": [],
   "broken": false,
@@ -4738,12 +4935,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2054970|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2054970",
   "args": [],
   "broken": false,
@@ -4782,12 +4981,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2054970|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2054970",
   "args": [],
   "broken": false,
@@ -4828,12 +5029,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2054970|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2054970",
   "args": [],
   "broken": false,
@@ -4872,12 +5075,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2054970|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2054970",
   "args": [],
   "broken": false,
@@ -4916,12 +5121,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2054970|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2054970",
   "args": [],
   "broken": false,
@@ -4962,6 +5169,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -4977,6 +5185,7 @@
     "On (Activada)"
    ]
   ],
+  "anti_cheat": false,
   "appid": "2124490",
   "args": [],
   "broken": false,
@@ -5012,6 +5221,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -5027,6 +5237,7 @@
     "On (Activada)"
    ]
   ],
+  "anti_cheat": false,
   "appid": "2124490",
   "args": [],
   "broken": false,
@@ -5062,6 +5273,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -5077,6 +5289,7 @@
     "On (Activada)"
    ]
   ],
+  "anti_cheat": false,
   "appid": "2124490",
   "args": [],
   "broken": false,
@@ -5118,6 +5331,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -5133,6 +5347,7 @@
     "On (Activada)"
    ]
   ],
+  "anti_cheat": false,
   "appid": "2124490",
   "args": [],
   "broken": false,
@@ -5168,6 +5383,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -5183,6 +5399,7 @@
     "On (Activada)"
    ]
   ],
+  "anti_cheat": false,
   "appid": "2124490",
   "args": [],
   "broken": false,
@@ -5218,6 +5435,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -5233,6 +5451,7 @@
     "On (Activada)"
    ]
   ],
+  "anti_cheat": false,
   "appid": "2124490",
   "args": [],
   "broken": false,
@@ -5274,12 +5493,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2246340|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2246340",
   "args": [],
   "broken": false,
@@ -5319,12 +5540,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2246340|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2246340",
   "args": [],
   "broken": false,
@@ -5367,12 +5590,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2246340|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2246340",
   "args": [],
   "broken": false,
@@ -5415,12 +5640,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2246340|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2246340",
   "args": [],
   "broken": false,
@@ -5460,12 +5687,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2246340|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2246340",
   "args": [],
   "broken": false,
@@ -5508,12 +5737,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2246340|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2246340",
   "args": [],
   "broken": false,
@@ -5556,12 +5787,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "230410|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "230410",
   "args": [],
   "broken": false,
@@ -5593,12 +5826,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "230410|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "230410",
   "args": [],
   "broken": false,
@@ -5630,12 +5865,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "230410|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "230410",
   "args": [],
   "broken": false,
@@ -5673,12 +5910,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "230410|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "230410",
   "args": [],
   "broken": false,
@@ -5710,12 +5949,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "230410|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "230410",
   "args": [],
   "broken": false,
@@ -5747,12 +5988,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "230410|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "230410",
   "args": [],
   "broken": false,
@@ -5790,6 +6033,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -5801,6 +6045,7 @@
     "Nvidia DLSS-FG"
    ]
   ],
+  "anti_cheat": false,
   "appid": "2322010",
   "args": [],
   "broken": false,
@@ -5836,6 +6081,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {
@@ -5850,6 +6096,7 @@
     "Nvidia DLSS-FG"
    ]
   ],
+  "anti_cheat": false,
   "appid": "2322010",
   "args": [],
   "broken": false,
@@ -5885,6 +6132,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {
@@ -5899,6 +6147,7 @@
     "Nvidia DLSS-FG"
    ]
   ],
+  "anti_cheat": false,
   "appid": "2322010",
   "args": [],
   "broken": false,
@@ -5940,6 +6189,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {
@@ -5954,6 +6204,7 @@
     "Nvidia DLSS-FG"
    ]
   ],
+  "anti_cheat": false,
   "appid": "2322010",
   "args": [],
   "broken": false,
@@ -5989,6 +6240,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {
@@ -6003,6 +6255,7 @@
     "Nvidia DLSS-FG"
    ]
   ],
+  "anti_cheat": false,
   "appid": "2322010",
   "args": [],
   "broken": false,
@@ -6038,6 +6291,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {
@@ -6052,6 +6306,7 @@
     "Nvidia DLSS-FG"
    ]
   ],
+  "anti_cheat": false,
   "appid": "2322010",
   "args": [],
   "broken": false,
@@ -6093,6 +6348,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {
@@ -6100,8 +6356,279 @@
    "UseFGSwapChain": "false"
   }
  },
+ "2344520|dll|": {
+  "anr_settings": [],
+  "anti_cheat": true,
+  "appid": "2344520",
+  "args": [
+   "-dx12"
+  ],
+  "broken": false,
+  "dependencies": [],
+  "effective_api": null,
+  "exe": null,
+  "fg": null,
+  "fg_note": null,
+  "files": {},
+  "game_config": [],
+  "game_settings": [],
+  "ini": {},
+  "inputs": [
+   "DLSS"
+  ],
+  "legacy_ffx_swap": true,
+  "linux": false,
+  "menu_key": null,
+  "mod_frame_generation": null,
+  "mod_launch_exe": null,
+  "mod_settings": {},
+  "native_dlls": [],
+  "needs": [],
+  "optipatcher": false,
+  "optiscaler_fg": true,
+  "optiscaler_root_files": [],
+  "page": "Diablo-4",
+  "protect_dlls": false,
+  "proxy": null,
+  "quality_owner": "panel",
+  "recommended_build": null,
+  "recommended_input": null,
+  "reframework_upscaler": false,
+  "signed_only": true,
+  "status": "works",
+  "wiki_settings": {},
+  "wiki_suggestions": {}
+ },
+ "2344520|dll|plain": {
+  "anr_settings": [],
+  "anti_cheat": true,
+  "appid": "2344520",
+  "args": [
+   "-dx12"
+  ],
+  "broken": false,
+  "dependencies": [],
+  "effective_api": null,
+  "exe": null,
+  "fg": null,
+  "fg_note": null,
+  "files": {},
+  "game_config": [],
+  "game_settings": [],
+  "ini": {},
+  "inputs": [
+   "DLSS"
+  ],
+  "legacy_ffx_swap": true,
+  "linux": false,
+  "menu_key": null,
+  "mod_frame_generation": null,
+  "mod_launch_exe": null,
+  "mod_settings": {},
+  "native_dlls": [],
+  "needs": [],
+  "optipatcher": false,
+  "optiscaler_fg": true,
+  "optiscaler_root_files": [],
+  "page": "Diablo-4",
+  "protect_dlls": false,
+  "proxy": null,
+  "quality_owner": "panel",
+  "recommended_build": null,
+  "recommended_input": null,
+  "reframework_upscaler": false,
+  "signed_only": true,
+  "status": "works",
+  "wiki_settings": {},
+  "wiki_suggestions": {}
+ },
+ "2344520|dll|re": {
+  "anr_settings": [],
+  "anti_cheat": true,
+  "appid": "2344520",
+  "args": [
+   "-dx12"
+  ],
+  "broken": false,
+  "dependencies": [],
+  "effective_api": null,
+  "exe": null,
+  "fg": null,
+  "fg_note": null,
+  "files": {
+   "dinput8.dll": "reframework-nightly"
+  },
+  "game_config": [],
+  "game_settings": [],
+  "ini": {
+   "Menu.ShortcutKey": "0x24"
+  },
+  "inputs": [
+   "DLSS"
+  ],
+  "legacy_ffx_swap": true,
+  "linux": false,
+  "menu_key": "home",
+  "mod_frame_generation": null,
+  "mod_launch_exe": null,
+  "mod_settings": {},
+  "native_dlls": [
+   "dinput8"
+  ],
+  "needs": [],
+  "optipatcher": false,
+  "optiscaler_fg": true,
+  "optiscaler_root_files": [],
+  "page": "Diablo-4",
+  "protect_dlls": false,
+  "proxy": null,
+  "quality_owner": "panel",
+  "recommended_build": null,
+  "recommended_input": null,
+  "reframework_upscaler": false,
+  "signed_only": true,
+  "status": "works",
+  "wiki_settings": {},
+  "wiki_suggestions": {}
+ },
+ "2344520|optiscaler|": {
+  "anr_settings": [],
+  "anti_cheat": true,
+  "appid": "2344520",
+  "args": [
+   "-dx12"
+  ],
+  "broken": false,
+  "dependencies": [],
+  "effective_api": null,
+  "exe": null,
+  "fg": null,
+  "fg_note": null,
+  "files": {},
+  "game_config": [],
+  "game_settings": [],
+  "ini": {},
+  "inputs": [
+   "DLSS"
+  ],
+  "legacy_ffx_swap": true,
+  "linux": false,
+  "menu_key": null,
+  "mod_frame_generation": null,
+  "mod_launch_exe": null,
+  "mod_settings": {},
+  "native_dlls": [],
+  "needs": [],
+  "optipatcher": false,
+  "optiscaler_fg": true,
+  "optiscaler_root_files": [],
+  "page": "Diablo-4",
+  "protect_dlls": false,
+  "proxy": null,
+  "quality_owner": "panel",
+  "recommended_build": "proton-fsr4",
+  "recommended_input": "dlss",
+  "reframework_upscaler": false,
+  "signed_only": true,
+  "status": "works",
+  "wiki_settings": {},
+  "wiki_suggestions": {}
+ },
+ "2344520|optiscaler|plain": {
+  "anr_settings": [],
+  "anti_cheat": true,
+  "appid": "2344520",
+  "args": [
+   "-dx12"
+  ],
+  "broken": false,
+  "dependencies": [],
+  "effective_api": null,
+  "exe": null,
+  "fg": null,
+  "fg_note": null,
+  "files": {},
+  "game_config": [],
+  "game_settings": [],
+  "ini": {},
+  "inputs": [
+   "DLSS"
+  ],
+  "legacy_ffx_swap": true,
+  "linux": false,
+  "menu_key": null,
+  "mod_frame_generation": null,
+  "mod_launch_exe": null,
+  "mod_settings": {},
+  "native_dlls": [],
+  "needs": [],
+  "optipatcher": false,
+  "optiscaler_fg": true,
+  "optiscaler_root_files": [],
+  "page": "Diablo-4",
+  "protect_dlls": false,
+  "proxy": null,
+  "quality_owner": "panel",
+  "recommended_build": "proton-fsr4",
+  "recommended_input": "dlss",
+  "reframework_upscaler": false,
+  "signed_only": true,
+  "status": "works",
+  "wiki_settings": {},
+  "wiki_suggestions": {}
+ },
+ "2344520|optiscaler|re": {
+  "anr_settings": [],
+  "anti_cheat": true,
+  "appid": "2344520",
+  "args": [
+   "-dx12"
+  ],
+  "broken": false,
+  "dependencies": [],
+  "effective_api": null,
+  "exe": null,
+  "fg": null,
+  "fg_note": null,
+  "files": {
+   "dinput8.dll": "reframework-nightly"
+  },
+  "game_config": [],
+  "game_settings": [],
+  "ini": {
+   "Menu.ShortcutKey": "0x24"
+  },
+  "inputs": [
+   "DLSS"
+  ],
+  "legacy_ffx_swap": true,
+  "linux": false,
+  "menu_key": "home",
+  "mod_frame_generation": null,
+  "mod_launch_exe": null,
+  "mod_settings": {},
+  "native_dlls": [
+   "dinput8"
+  ],
+  "needs": [],
+  "optipatcher": false,
+  "optiscaler_fg": true,
+  "optiscaler_root_files": [],
+  "page": "Diablo-4",
+  "protect_dlls": false,
+  "proxy": null,
+  "quality_owner": "panel",
+  "recommended_build": "proton-fsr4",
+  "recommended_input": "dlss",
+  "reframework_upscaler": false,
+  "signed_only": true,
+  "status": "works",
+  "wiki_settings": {},
+  "wiki_suggestions": {}
+ },
  "2679460|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2679460",
   "args": [],
   "broken": false,
@@ -6137,12 +6664,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2679460|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2679460",
   "args": [],
   "broken": false,
@@ -6178,12 +6707,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2679460|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2679460",
   "args": [],
   "broken": false,
@@ -6225,12 +6756,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2679460|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2679460",
   "args": [],
   "broken": false,
@@ -6273,12 +6806,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2679460|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2679460",
   "args": [],
   "broken": false,
@@ -6321,12 +6856,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "2679460|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "2679460",
   "args": [],
   "broken": false,
@@ -6374,12 +6911,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "292030|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "292030",
   "args": [
    "--launcher-skip",
@@ -6414,12 +6953,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "292030|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "292030",
   "args": [
    "--launcher-skip",
@@ -6454,12 +6995,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "292030|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "292030",
   "args": [
    "--launcher-skip",
@@ -6500,12 +7043,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "292030|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "292030",
   "args": [
    "--launcher-skip",
@@ -6540,12 +7085,14 @@
   "recommended_build": null,
   "recommended_input": "xess",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "292030|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "292030",
   "args": [
    "--launcher-skip",
@@ -6580,12 +7127,14 @@
   "recommended_build": null,
   "recommended_input": "xess",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "292030|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "292030",
   "args": [
    "--launcher-skip",
@@ -6626,12 +7175,14 @@
   "recommended_build": null,
   "recommended_input": "xess",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "355790|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "355790",
   "args": [],
   "broken": false,
@@ -6667,12 +7218,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "355790|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "355790",
   "args": [],
   "broken": false,
@@ -6708,12 +7261,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "355790|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "355790",
   "args": [],
   "broken": false,
@@ -6755,12 +7310,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "355790|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "355790",
   "args": [
    "-dx11"
@@ -6805,12 +7362,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "355790|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "355790",
   "args": [
    "-dx11"
@@ -6855,12 +7414,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "355790|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "355790",
   "args": [
    "-dx11"
@@ -6910,12 +7471,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "403640|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "403640",
   "args": [],
   "broken": false,
@@ -6951,6 +7514,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {
    "DontUseNTShared": "true",
@@ -6960,6 +7524,7 @@
  },
  "403640|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "403640",
   "args": [],
   "broken": false,
@@ -6995,6 +7560,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {
    "DontUseNTShared": "true",
@@ -7004,6 +7570,7 @@
  },
  "403640|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "403640",
   "args": [],
   "broken": false,
@@ -7045,6 +7612,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {
    "DontUseNTShared": "true",
@@ -7054,6 +7622,7 @@
  },
  "403640|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "403640",
   "args": [],
   "broken": false,
@@ -7096,6 +7665,7 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {
    "DontUseNTShared": "true",
@@ -7105,6 +7675,7 @@
  },
  "403640|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "403640",
   "args": [],
   "broken": false,
@@ -7147,6 +7718,7 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {
    "DontUseNTShared": "true",
@@ -7156,6 +7728,7 @@
  },
  "403640|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "403640",
   "args": [],
   "broken": false,
@@ -7203,6 +7776,7 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {
    "DontUseNTShared": "true",
@@ -7212,6 +7786,7 @@
  },
  "418370|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "418370",
   "args": [],
   "broken": false,
@@ -7249,12 +7824,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "418370|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "418370",
   "args": [],
   "broken": false,
@@ -7297,12 +7874,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "418370|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "418370",
   "args": [],
   "broken": false,
@@ -7345,12 +7924,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "418370|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "418370",
   "args": [],
   "broken": false,
@@ -7396,12 +7977,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": true,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "418370|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "418370",
   "args": [],
   "broken": false,
@@ -7449,12 +8032,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": true,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "418370|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "418370",
   "args": [],
   "broken": false,
@@ -7502,12 +8087,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": true,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "424840|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "424840",
   "args": [],
   "broken": false,
@@ -7543,12 +8130,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "424840|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "424840",
   "args": [],
   "broken": false,
@@ -7584,12 +8173,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "424840|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "424840",
   "args": [],
   "broken": false,
@@ -7631,12 +8222,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "424840|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "424840",
   "args": [
    "-dx11"
@@ -7681,12 +8274,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "424840|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "424840",
   "args": [
    "-dx11"
@@ -7731,12 +8326,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "424840|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "424840",
   "args": [
    "-dx11"
@@ -7786,12 +8383,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "427290|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "427290",
   "args": [],
   "broken": false,
@@ -7827,12 +8426,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "427290|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "427290",
   "args": [],
   "broken": false,
@@ -7868,12 +8469,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "427290|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "427290",
   "args": [],
   "broken": false,
@@ -7915,12 +8518,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "427290|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "427290",
   "args": [
    "-dx11"
@@ -7965,12 +8570,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "427290|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "427290",
   "args": [
    "-dx11"
@@ -8015,12 +8622,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "427290|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "427290",
   "args": [
    "-dx11"
@@ -8070,12 +8679,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "447040|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "447040",
   "args": [],
   "broken": false,
@@ -8111,12 +8722,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "447040|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "447040",
   "args": [],
   "broken": false,
@@ -8152,12 +8765,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "447040|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "447040",
   "args": [],
   "broken": false,
@@ -8199,12 +8814,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "447040|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "447040",
   "args": [],
   "broken": false,
@@ -8247,12 +8864,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "447040|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "447040",
   "args": [],
   "broken": false,
@@ -8295,12 +8914,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "447040|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "447040",
   "args": [],
   "broken": false,
@@ -8348,12 +8969,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "447290|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "447290",
   "args": [],
   "broken": false,
@@ -8389,12 +9012,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "447290|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "447290",
   "args": [],
   "broken": false,
@@ -8430,12 +9055,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "447290|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "447290",
   "args": [],
   "broken": false,
@@ -8477,12 +9104,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "447290|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "447290",
   "args": [
    "-dx11"
@@ -8527,12 +9156,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "447290|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "447290",
   "args": [
    "-dx11"
@@ -8577,12 +9208,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "447290|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "447290",
   "args": [
    "-dx11"
@@ -8632,12 +9265,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "464060|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "464060",
   "args": [],
   "broken": false,
@@ -8673,12 +9308,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "464060|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "464060",
   "args": [],
   "broken": false,
@@ -8714,12 +9351,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "464060|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "464060",
   "args": [],
   "broken": false,
@@ -8761,12 +9400,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "464060|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "464060",
   "args": [
    "-dx11"
@@ -8811,12 +9452,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "464060|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "464060",
   "args": [
    "-dx11"
@@ -8861,12 +9504,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "464060|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "464060",
   "args": [
    "-dx11"
@@ -8916,12 +9561,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "4732690|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "4732690",
   "args": [],
   "broken": false,
@@ -8955,12 +9602,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "4732690|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "4732690",
   "args": [],
   "broken": false,
@@ -8994,12 +9643,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "4732690|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "4732690",
   "args": [],
   "broken": false,
@@ -9039,12 +9690,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "4732690|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "4732690",
   "args": [
    "-force-d3d11"
@@ -9080,12 +9733,14 @@
   "recommended_build": null,
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "4732690|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "4732690",
   "args": [
    "-force-d3d11"
@@ -9121,12 +9776,14 @@
   "recommended_build": null,
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "4732690|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "4732690",
   "args": [
    "-force-d3d11"
@@ -9168,12 +9825,14 @@
   "recommended_build": null,
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "474960|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "474960",
   "args": [],
   "broken": false,
@@ -9209,12 +9868,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "474960|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "474960",
   "args": [],
   "broken": false,
@@ -9250,12 +9911,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "474960|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "474960",
   "args": [],
   "broken": false,
@@ -9297,12 +9960,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "474960|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "474960",
   "args": [],
   "broken": false,
@@ -9345,12 +10010,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "474960|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "474960",
   "args": [],
   "broken": false,
@@ -9393,12 +10060,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "474960|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "474960",
   "args": [],
   "broken": false,
@@ -9446,12 +10115,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "480490|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "480490",
   "args": [],
   "broken": false,
@@ -9487,12 +10158,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "480490|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "480490",
   "args": [],
   "broken": false,
@@ -9528,12 +10201,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "480490|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "480490",
   "args": [],
   "broken": false,
@@ -9575,12 +10250,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "480490|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "480490",
   "args": [],
   "broken": false,
@@ -9623,12 +10300,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "480490|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "480490",
   "args": [],
   "broken": false,
@@ -9671,12 +10350,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "480490|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "480490",
   "args": [],
   "broken": false,
@@ -9724,12 +10405,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "517710|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "517710",
   "args": [],
   "broken": false,
@@ -9765,12 +10448,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "517710|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "517710",
   "args": [],
   "broken": false,
@@ -9806,12 +10491,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "517710|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "517710",
   "args": [],
   "broken": false,
@@ -9853,12 +10540,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "517710|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "517710",
   "args": [
    "-dx11"
@@ -9903,12 +10592,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "517710|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "517710",
   "args": [
    "-dx11"
@@ -9953,12 +10644,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "517710|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "517710",
   "args": [
    "-dx11"
@@ -10008,12 +10701,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "532210|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "532210",
   "args": [],
   "broken": false,
@@ -10049,12 +10744,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "532210|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "532210",
   "args": [],
   "broken": false,
@@ -10090,12 +10787,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "532210|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "532210",
   "args": [],
   "broken": false,
@@ -10137,12 +10836,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "532210|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "532210",
   "args": [
    "-dx11"
@@ -10187,12 +10888,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "532210|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "532210",
   "args": [
    "-dx11"
@@ -10237,12 +10940,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "532210|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "532210",
   "args": [
    "-dx11"
@@ -10292,6 +10997,7 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -10303,6 +11009,7 @@
     "On"
    ]
   ],
+  "anti_cheat": false,
   "appid": "548430",
   "args": [
    "-dx12"
@@ -10339,6 +11046,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -10350,6 +11058,7 @@
     "On"
    ]
   ],
+  "anti_cheat": false,
   "appid": "548430",
   "args": [
    "-dx12"
@@ -10386,6 +11095,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -10397,6 +11107,7 @@
     "On"
    ]
   ],
+  "anti_cheat": false,
   "appid": "548430",
   "args": [
    "-dx12"
@@ -10439,6 +11150,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -10450,6 +11162,7 @@
     "On"
    ]
   ],
+  "anti_cheat": false,
   "appid": "548430",
   "args": [
    "-dx12"
@@ -10486,6 +11199,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -10497,6 +11211,7 @@
     "On"
    ]
   ],
+  "anti_cheat": false,
   "appid": "548430",
   "args": [
    "-dx12"
@@ -10533,6 +11248,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -10544,6 +11260,7 @@
     "On"
    ]
   ],
+  "anti_cheat": false,
   "appid": "548430",
   "args": [
    "-dx12"
@@ -10586,12 +11303,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "574090|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "574090",
   "args": [],
   "broken": false,
@@ -10627,12 +11346,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "574090|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "574090",
   "args": [],
   "broken": false,
@@ -10668,12 +11389,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "574090|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "574090",
   "args": [],
   "broken": false,
@@ -10715,12 +11438,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "574090|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "574090",
   "args": [
    "-dx11"
@@ -10765,12 +11490,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "574090|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "574090",
   "args": [
    "-dx11"
@@ -10815,12 +11542,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "574090|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "574090",
   "args": [
    "-dx11"
@@ -10870,12 +11599,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "601150|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "601150",
   "args": [],
   "broken": false,
@@ -10912,12 +11643,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "601150|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "601150",
   "args": [],
   "broken": false,
@@ -10959,12 +11692,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "601150|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "601150",
   "args": [],
   "broken": false,
@@ -11006,12 +11741,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "601150|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "601150",
   "args": [],
   "broken": false,
@@ -11056,12 +11793,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": true,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "601150|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "601150",
   "args": [],
   "broken": false,
@@ -11108,12 +11847,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": true,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "601150|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "601150",
   "args": [],
   "broken": false,
@@ -11160,12 +11901,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": true,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "606280|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "606280",
   "args": [],
   "broken": false,
@@ -11201,12 +11944,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "606280|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "606280",
   "args": [],
   "broken": false,
@@ -11242,12 +11987,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "606280|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "606280",
   "args": [],
   "broken": false,
@@ -11289,12 +12036,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "606280|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "606280",
   "args": [
    "-dx11"
@@ -11339,12 +12088,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "606280|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "606280",
   "args": [
    "-dx11"
@@ -11389,12 +12140,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "606280|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "606280",
   "args": [
    "-dx11"
@@ -11444,12 +12197,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "607080|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "607080",
   "args": [],
   "broken": false,
@@ -11485,12 +12240,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "607080|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "607080",
   "args": [],
   "broken": false,
@@ -11526,12 +12283,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "607080|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "607080",
   "args": [],
   "broken": false,
@@ -11573,12 +12332,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "607080|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "607080",
   "args": [
    "-dx11"
@@ -11623,12 +12384,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "607080|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "607080",
   "args": [
    "-dx11"
@@ -11673,12 +12436,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "607080|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "607080",
   "args": [
    "-dx11"
@@ -11728,12 +12493,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "617290|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "617290",
   "args": [],
   "broken": false,
@@ -11769,12 +12536,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "617290|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "617290",
   "args": [],
   "broken": false,
@@ -11810,12 +12579,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "617290|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "617290",
   "args": [],
   "broken": false,
@@ -11857,12 +12628,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "617290|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "617290",
   "args": [
    "-dx11"
@@ -11907,12 +12680,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "617290|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "617290",
   "args": [
    "-dx11"
@@ -11957,12 +12732,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "617290|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "617290",
   "args": [
    "-dx11"
@@ -12012,12 +12789,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "692850|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "692850",
   "args": [],
   "broken": false,
@@ -12053,12 +12832,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "692850|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "692850",
   "args": [],
   "broken": false,
@@ -12094,12 +12875,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "692850|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "692850",
   "args": [],
   "broken": false,
@@ -12141,12 +12924,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "692850|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "692850",
   "args": [
    "-dx11"
@@ -12191,12 +12976,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "692850|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "692850",
   "args": [
    "-dx11"
@@ -12241,12 +13028,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "692850|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "692850",
   "args": [
    "-dx11"
@@ -12296,12 +13085,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "692890|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "692890",
   "args": [],
   "broken": false,
@@ -12337,12 +13128,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "692890|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "692890",
   "args": [],
   "broken": false,
@@ -12378,12 +13171,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "692890|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "692890",
   "args": [],
   "broken": false,
@@ -12425,12 +13220,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "692890|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "692890",
   "args": [
    "-dx11"
@@ -12475,12 +13272,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "692890|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "692890",
   "args": [
    "-dx11"
@@ -12525,12 +13324,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "692890|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "692890",
   "args": [
    "-dx11"
@@ -12580,12 +13381,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "738520|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "738520",
   "args": [],
   "broken": false,
@@ -12621,12 +13424,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "738520|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "738520",
   "args": [],
   "broken": false,
@@ -12662,12 +13467,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "738520|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "738520",
   "args": [],
   "broken": false,
@@ -12709,12 +13516,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "738520|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "738520",
   "args": [
    "-dx11"
@@ -12759,12 +13568,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "738520|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "738520",
   "args": [
    "-dx11"
@@ -12809,12 +13620,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "738520|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "738520",
   "args": [
    "-dx11"
@@ -12864,12 +13677,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "860510|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "860510",
   "args": [],
   "broken": false,
@@ -12905,12 +13720,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "860510|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "860510",
   "args": [],
   "broken": false,
@@ -12946,12 +13763,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "860510|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "860510",
   "args": [],
   "broken": false,
@@ -12993,12 +13812,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "860510|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "860510",
   "args": [
    "-dx11"
@@ -13043,12 +13864,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "860510|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "860510",
   "args": [
    "-dx11"
@@ -13093,12 +13916,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "860510|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "860510",
   "args": [
    "-dx11"
@@ -13148,12 +13973,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "870780|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "870780",
   "args": [],
   "broken": false,
@@ -13189,12 +14016,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "870780|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "870780",
   "args": [],
   "broken": false,
@@ -13230,12 +14059,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "870780|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "870780",
   "args": [],
   "broken": false,
@@ -13276,12 +14107,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "870780|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "870780",
   "args": [],
   "broken": false,
@@ -13317,12 +14150,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "870780|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "870780",
   "args": [],
   "broken": false,
@@ -13358,12 +14193,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "870780|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "870780",
   "args": [],
   "broken": false,
@@ -13404,6 +14241,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -13412,6 +14250,7 @@
  "881020|dll|plain": null,
  "881020|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "881020",
   "args": [],
   "broken": false,
@@ -13449,12 +14288,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "881020|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "881020",
   "args": [],
   "broken": false,
@@ -13495,12 +14336,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "881020|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "881020",
   "args": [],
   "broken": false,
@@ -13541,12 +14384,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "881020|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "881020",
   "args": [],
   "broken": false,
@@ -13592,12 +14437,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "883710|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "883710",
   "args": [],
   "broken": false,
@@ -13635,12 +14482,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "883710|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "883710",
   "args": [],
   "broken": false,
@@ -13683,12 +14532,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "883710|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "883710",
   "args": [],
   "broken": false,
@@ -13731,12 +14582,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "883710|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "883710",
   "args": [],
   "broken": false,
@@ -13782,12 +14635,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": true,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "883710|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "883710",
   "args": [],
   "broken": false,
@@ -13835,12 +14690,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": true,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "883710|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "883710",
   "args": [],
   "broken": false,
@@ -13888,12 +14745,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": true,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "921570|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "921570",
   "args": [],
   "broken": false,
@@ -13929,12 +14788,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "921570|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "921570",
   "args": [],
   "broken": false,
@@ -13970,12 +14831,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "921570|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "921570",
   "args": [],
   "broken": false,
@@ -14017,12 +14880,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "921570|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "921570",
   "args": [
    "-dx11"
@@ -14067,12 +14932,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "921570|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "921570",
   "args": [
    "-dx11"
@@ -14117,12 +14984,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "921570|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "921570",
   "args": [
    "-dx11"
@@ -14172,12 +15041,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "952060|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "952060",
   "args": [],
   "broken": false,
@@ -14215,12 +15086,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "952060|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "952060",
   "args": [],
   "broken": false,
@@ -14263,12 +15136,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "952060|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "952060",
   "args": [],
   "broken": false,
@@ -14311,12 +15186,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "952060|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "952060",
   "args": [],
   "broken": false,
@@ -14362,12 +15239,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": true,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "952060|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "952060",
   "args": [],
   "broken": false,
@@ -14415,12 +15294,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": true,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "952060|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "952060",
   "args": [],
   "broken": false,
@@ -14468,12 +15349,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": true,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "954740|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "954740",
   "args": [],
   "broken": false,
@@ -14509,12 +15392,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "954740|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "954740",
   "args": [],
   "broken": false,
@@ -14550,12 +15435,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "954740|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "954740",
   "args": [],
   "broken": false,
@@ -14597,12 +15484,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "954740|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "954740",
   "args": [
    "-dx11"
@@ -14647,12 +15536,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "954740|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "954740",
   "args": [
    "-dx11"
@@ -14697,12 +15588,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "954740|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "954740",
   "args": [
    "-dx11"
@@ -14752,6 +15645,7 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -14767,6 +15661,7 @@
     "NVIDIA DLSS Frame Generation x2"
    ]
   ],
+  "anti_cheat": false,
   "appid": "990080",
   "args": [],
   "broken": false,
@@ -14802,6 +15697,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -14817,6 +15713,7 @@
     "NVIDIA DLSS Frame Generation x2"
    ]
   ],
+  "anti_cheat": false,
   "appid": "990080",
   "args": [],
   "broken": false,
@@ -14852,6 +15749,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -14867,6 +15765,7 @@
     "NVIDIA DLSS Frame Generation x2"
    ]
   ],
+  "anti_cheat": false,
   "appid": "990080",
   "args": [],
   "broken": false,
@@ -14908,6 +15807,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -14923,6 +15823,7 @@
     "NVIDIA DLSS Frame Generation x2"
    ]
   ],
+  "anti_cheat": false,
   "appid": "990080",
   "args": [],
   "broken": false,
@@ -14958,6 +15859,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -14973,6 +15875,7 @@
     "NVIDIA DLSS Frame Generation x2"
    ]
   ],
+  "anti_cheat": false,
   "appid": "990080",
   "args": [],
   "broken": false,
@@ -15008,6 +15911,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -15023,6 +15927,7 @@
     "NVIDIA DLSS Frame Generation x2"
    ]
   ],
+  "anti_cheat": false,
   "appid": "990080",
   "args": [],
   "broken": false,
@@ -15064,12 +15969,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "996580|dll|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "996580",
   "args": [],
   "broken": false,
@@ -15105,12 +16012,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "996580|dll|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "996580",
   "args": [],
   "broken": false,
@@ -15146,12 +16055,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "996580|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "996580",
   "args": [],
   "broken": false,
@@ -15193,12 +16104,14 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "996580|optiscaler|": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "996580",
   "args": [
    "-dx11"
@@ -15243,12 +16156,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "996580|optiscaler|plain": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "996580",
   "args": [
    "-dx11"
@@ -15293,12 +16208,14 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
  },
  "996580|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "996580",
   "args": [
    "-dx11"
@@ -15348,6 +16265,7 @@
   "recommended_build": "fsr-4.1.2-beta",
   "recommended_input": "dlss",
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": "works",
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -15356,6 +16274,7 @@
  "999999999|dll|plain": null,
  "999999999|dll|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "999999999",
   "args": [],
   "broken": false,
@@ -15393,6 +16312,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}
@@ -15401,6 +16321,7 @@
  "999999999|optiscaler|plain": null,
  "999999999|optiscaler|re": {
   "anr_settings": [],
+  "anti_cheat": false,
   "appid": "999999999",
   "args": [],
   "broken": false,
@@ -15438,6 +16359,7 @@
   "recommended_build": null,
   "recommended_input": null,
   "reframework_upscaler": false,
+  "signed_only": false,
   "status": null,
   "wiki_settings": {},
   "wiki_suggestions": {}

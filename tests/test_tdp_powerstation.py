@@ -91,3 +91,54 @@ def test_detector_caches_probe_for_bounded_polling_cost():
     now[0] = 116.0
     assert detector.tdp_active() is True
     assert len(calls) > first_probe_calls
+
+
+def test_capped_ownership_tracks_service_changes_and_requires_explicit_hhd_state(monkeypatch):
+    import subprocess
+    from types import SimpleNamespace
+
+    from tdp import powerstation
+
+    units = ""
+    hhd = {}
+    reads = []
+
+    def list_units(argv, **kwargs):
+        assert argv[-4:] == ["powerstation.service", "hhd.service", "hhd@*.service", "hhd_local@*.service"]
+        assert kwargs["check"]
+        if units is None:
+            raise subprocess.CalledProcessError(1, argv)
+        return SimpleNamespace(stdout=units)
+
+    def read_hhd():
+        reads.append(True)
+        return hhd
+
+    monkeypatch.setattr(powerstation.subprocess, "run", list_units)
+    tree = ("busctl", "--system", "tree", "org.shadowblip.PowerStation")
+    card = "/org/shadowblip/Performance/GPU/Card0"
+    interfaces = ("busctl", "--system", "introspect", "org.shadowblip.PowerStation", card)
+    answers = {}
+    detector = Detector(run=_runner(answers, []))
+
+    assert detector.capped_managers_clear(read_hhd)
+    assert not reads
+    units = "hhd@deck.service loaded activating start HHD"
+    assert not detector.capped_managers_clear(read_hhd)
+    units = "hhd@deck.service loaded active running HHD"
+    for value in (None, {}, {"hhd": {"settings": {"tdp_enable": 0}}},
+                  {"hhd": {"settings": {"tdp_enable": True}}}):
+        hhd = value
+        assert not detector.capped_managers_clear(read_hhd)
+    hhd = {"hhd": {"settings": {"tdp_enable": False}}}
+    assert detector.capped_managers_clear(read_hhd)
+    units += "\npowerstation.service loaded active running PowerStation"
+    assert not detector.capped_managers_clear(read_hhd)
+    answers[tree] = card
+    assert not detector.capped_managers_clear(read_hhd)
+    answers[interfaces] = "org.shadowblip.GPU.Card interface - - -"
+    assert detector.capped_managers_clear(read_hhd)
+    answers[interfaces] += "\norg.shadowblip.GPU.Card.TDP interface - - -"
+    assert not detector.capped_managers_clear(read_hhd)
+    units = None
+    assert not detector.capped_managers_clear(read_hhd)

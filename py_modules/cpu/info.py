@@ -26,21 +26,21 @@ def read_cpu_model(root="/"):
     return None
 
 
-def _count_range(spec):
-    """Count CPUs in a sysfs range spec like "0-15" or "0-3,8-11". None if empty."""
+def read_cpu_list(path):
+    """Read a kernel CPU list such as 0-3,8-11."""
+    spec = read_str(path)
     if not spec:
         return None
-    n = 0
+    cpus = set()
     for part in spec.split(","):
-        part = part.strip()
-        if not part:
-            continue
-        if "-" in part:
-            a, b = part.split("-")
-            n += int(b) - int(a) + 1
-        else:
-            n += 1
-    return n
+        first, separator, last = part.strip().partition("-")
+        if not first.isdecimal() or (separator and not last.isdecimal()):
+            return None
+        start, end = int(first), int(last or first)
+        if end < start:
+            return None
+        cpus.update(range(start, end + 1))
+    return cpus
 
 
 def read_cpu_info(root="/"):
@@ -74,9 +74,10 @@ def read_cpu_info(root="/"):
                 if item.isdigit()
             )
 
+    present = read_cpu_list(os.path.join(base, "present"))
     return {
         "cores": len(core_ids) or None,
-        "threads": _count_range(read_str(os.path.join(base, "present"))),
+        "threads": len(present) if present is not None else None,
         "base_khz": read_int(os.path.join(base, "cpufreq/policy0/base_frequency")),
         "max_khz": max(max_khz) if max_khz else None,
     }

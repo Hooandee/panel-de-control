@@ -33,7 +33,8 @@ public sealed class GameAnalysis
         int? streamline,
         bool antiCheat,
         bool foreign,
-        ForeignIdentity? foreignIdentity)
+        ForeignIdentity? foreignIdentity,
+        string? antiCheatKind = null)
     {
         Candidates = candidates;
         Exe = exe;
@@ -44,6 +45,7 @@ public sealed class GameAnalysis
         DllTargets = dllTargets;
         Streamline = streamline;
         AntiCheat = antiCheat;
+        AntiCheatKind = antiCheatKind;
         Foreign = foreign;
         ForeignIdentity = foreignIdentity;
     }
@@ -71,6 +73,9 @@ public sealed class GameAnalysis
     public int? Streamline { get; }
 
     public bool AntiCheat { get; }
+
+    /// <summary><c>signed_only</c> (the protection closes the game on unsigned code), <c>warn</c> or null.</summary>
+    public string? AntiCheatKind { get; }
 
     /// <summary>Another tool's upscaler sits beside the exe.</summary>
     public bool Foreign { get; }

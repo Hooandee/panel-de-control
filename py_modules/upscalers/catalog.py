@@ -76,6 +76,8 @@ class Asset:
     archive: bool = False
     member: str | None = None
     generation: int = 9
+    # The shipped binary carries a valid Authenticode signature.
+    signed: bool = False
 
 
 @dataclass(frozen=True)
@@ -132,12 +134,13 @@ def _mapping(value, kinds=(str,)) -> dict:
 
 
 def _asset(item) -> Asset:
-    item = _fields(item, ("id", "filename", "sha256", "size", "urls"), ("archive", "member", "generation", "note"))
+    item = _fields(item, ("id", "filename", "sha256", "size", "urls"), ("archive", "member", "generation", "signed", "note"))
     _check(type(item["size"]) is int and item["size"] > 0 and type(item.get("generation", 9)) is int, "invalid_asset")
-    _check(type(item.get("archive", False)) is bool and isinstance(item.get("member", ""), str), "invalid_asset")
+    _check(type(item.get("archive", False)) is bool and type(item.get("signed", False)) is bool
+           and isinstance(item.get("member", ""), str), "invalid_asset")
     _check(isinstance(item["sha256"], str) and len(item["sha256"]) == 64 and set(item["sha256"]) <= set("0123456789abcdef"), "invalid_sha256")
     return Asset(_text(item["id"]), _text(item["filename"]), item["sha256"], item["size"], _strings(item["urls"]),
-                 item.get("archive", False), item.get("member"), item.get("generation", 9))
+                 item.get("archive", False), item.get("member"), item.get("generation", 9), item.get("signed", False))
 
 
 def _build(item) -> Build:
@@ -265,14 +268,85 @@ def for_game(build: Build, inputs: dict, gpu: str, recipe=None) -> Build:
     return replace(build, archive=OPTISCALER_BETA, extra_dir="OptiScaler", ini={**ini, "FSR.Fsr4GpuSupport": "4"})
 
 
-def preferred_build(gpu: str, recipe=None) -> str:
-    recommended = BUILDS.get(getattr(recipe, "recommended_build", None))
-    if recommended and recommended.available and gpu in recommended.gpus:
-        return recommended.id
-    return PREFERRED.get(gpu, "fsr-3.1")
+def signed_only(recipe) -> bool:
+    return bool(getattr(recipe, "signed_only", False))
 
 
-def build_supported(build: Build, gpu: str, device: str = "") -> bool:
+# What Panel measured in the files it unpacked, keyed by sha256 and asset id (several assets are members of one archive):
+# the declared Asset.signed only stands in until then.
+MEASURED: dict[str, dict] = {}
+
+
+def signature_key(sha256: str, asset_id: str) -> str:
+    return f"{sha256}:{asset_id}"
+
+
+def record_signature(asset_id: str, sha256: str, signed: bool) -> None:
+    key = signature_key(sha256, asset_id)
+    MEASURED.pop(key, None)
+    MEASURED[key] = {"id": asset_id, "signed": bool(signed)}
+
+
+def asset_signed(asset: Asset) -> bool:
+    measured = MEASURED.get(signature_key(asset.sha256, asset.id))
+    return asset.signed if measured is None else measured["signed"]
+
+
+def build_signed(build: Build) -> bool:
+    """Whether every binary the build writes into the game is signed: engines that write nothing qualify."""
+    if build.engine == "proton":
+        return True
+    if build.engine != "optiscaler":
+        return False
+    ids = [build.archive, *build.assets, *build.replace.values()]
+    if build.injector:
+        ids.append(build.injector)
+    return all(asset_signed(ASSETS[asset_id]) for asset_id in ids)
+
+
+def preferred_build(gpu: str, recipe=None, device: str = "", *, require_signed: bool = False, prefer_signed: bool = False,
+                    failed=frozenset()) -> str:
+    """The build to recommend: a recipe's pick, else the GPU's default; signed ones when the game's protection asks
+    for them (or merely likes them), and never one that already closed this game early."""
+    required = require_signed or signed_only(recipe)
+
+    def usable(build) -> bool:
+        return bool(build and build.available and build.id not in failed
+                    and build_supported(build, gpu, device, recipe, require_signed=required) and (not required or build_signed(build)))
+
+    default = PREFERRED.get(gpu, "fsr-3.1")
+    ordered = [BUILDS.get(getattr(recipe, "recommended_build", None)), BUILDS.get(default)]
+    chosen = [build for build in ordered if usable(build)]
+    pool = [build for build in BUILDS.values() if build.engine == "optiscaler" and usable(build)]
+
+    family = getattr(BUILDS.get(default), "family", "")
+
+    def best(builds):
+        return max(builds, key=lambda b: (required and build_signed(b), b.family == family, b.image, -b.cost)).id
+
+    if prefer_signed and chosen:
+        top = chosen[0]
+        peers = [b for b in (*chosen, *pool) if b.family == top.family and b.image == top.image and build_signed(b)]
+        if peers and not build_signed(top):
+            return best(peers)
+    if chosen:
+        return chosen[0].id
+    if (required or failed) and pool:
+        return best(pool)
+    return "" if required else default
+
+
+_DGPU_CYBOMAN = frozenset({"fsr-4.1.2-lite-dgpu-dll", "fsr-4.1.2-lite-dgpu-lossy-dll"})
+
+
+_SIGNED_ONLY_GPUS = {"fsr-4.1.1": ("rdna2",)}
+
+
+def build_supported(build: Build, gpu: str, device: str = "", recipe=None, *, require_signed: bool = False) -> bool:
+    if (require_signed or signed_only(recipe)) and gpu in _SIGNED_ONLY_GPUS.get(build.id, ()):
+        return True
+    if build.id in _DGPU_CYBOMAN:
+        return gpu == "rdna3" and device == "steam_machine"
     if build.id == "fsr-4.1.2-lite-igpu-dll":
         return gpu == "rdna3" and device in ("rog_ally", "rog_ally_x", "legion_go", "legion_go_s")
     if build.id == "fsr-4.1.2-dll" and device in ("steam_deck_lcd", "steam_deck_oled"):
@@ -307,7 +381,7 @@ def may_fallback(build: Build, gpu: str) -> str | None:
     return "3.1.6" if build.id in _FP8_SDK and gpu != "rdna4" else None
 
 
-def describe(gpu: str, device: str = "") -> list[dict]:
+def describe(gpu: str, device: str = "", recipe=None, *, require_signed: bool = False) -> list[dict]:
     return [
         {
             "id": build.id,
@@ -317,7 +391,7 @@ def describe(gpu: str, device: str = "") -> list[dict]:
             "cost": build.cost,
             "available": build.available,
             "channel": build.channel,
-            "supported": build_supported(build, gpu, device),
+            "supported": build_supported(build, gpu, device, recipe, require_signed=require_signed),
             "download_bytes": sum({asset.sha256: asset.size for asset in build_assets(build)}.values()) if build.available else 0,
             "models": [model for model, _ in build.models],
             "dll_names": list(build.replace) if build.engine == "dll" else [],

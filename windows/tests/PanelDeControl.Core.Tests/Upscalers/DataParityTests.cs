@@ -40,6 +40,7 @@ public sealed class DataParityTests
             {
                 ["id"] = asset.Id, ["filename"] = asset.FileName, ["sha256"] = asset.Sha256, ["size"] = asset.Size,
                 ["urls"] = List(asset.Urls), ["archive"] = asset.Archive, ["member"] = asset.Member, ["generation"] = asset.Generation,
+                ["signed"] = asset.Signed,
             }).ToArray()),
             ["builds"] = new JsonArray(catalog.Builds.Select(build => (JsonNode)new JsonObject
             {
@@ -70,6 +71,7 @@ public sealed class DataParityTests
         AssertSame(expected["games"], new JsonObject(catalog.Games.Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, new JsonObject
         {
             ["name"] = pair.Value.Name, ["statuses"] = Map(pair.Value.Statuses),
+            ["anti_cheat"] = pair.Value.AntiCheat, ["signed_only"] = pair.Value.SignedOnly,
         }))));
 
         var matches = new JsonObject();

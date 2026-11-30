@@ -19,7 +19,7 @@ FIXTURE = ROOT / "shared" / "fixtures" / "upscalers" / "recipe_resolution.json"
 PLATFORMS = ("linux", "windows")
 ARCH = "x86_64"
 # (appid, engine, a game folder with re_chunk_000.pak): hand-curated games, Luma games, RE Engine games, wiki-only
-# games, a curated game that also has wiki page settings, the DLL engine and a game nobody knows.
+# games, a curated game that also has wiki page settings, a protected game, the DLL engine and a game nobody knows.
 CASES = [
     *((appid, "optiscaler", False) for appid in (
         "1245620", "292030", "870780", "2054970", "2246340", "1446780", "990080", "1091500", "2124490", "1182900",
@@ -28,10 +28,11 @@ CASES = [
         "1196590", "2050650",
         "403640",
         "1938010", "1230530", "251570", "698670",
+        "2344520",
         "999999999")),
     ("1196590", "optiscaler", True), ("2054970", "optiscaler", True), ("1446780", "optiscaler", True),
     ("999000001", "optiscaler", True), ("1938010", "optiscaler", True),
-    ("292030", "dll", False), ("1462040", "dll", False), ("230410", "dll", False),
+    ("292030", "dll", False), ("1462040", "dll", False), ("230410", "dll", False), ("2344520", "dll", False),
 ]
 DROPPED = ("fg", "catalog_version")
 
@@ -74,6 +75,7 @@ def test_fixture_covers_every_kind_of_game():
     assert cases["windows|999999999|optiscaler|plain"] is None
     assert cases["windows|999000001|optiscaler|re"]["menu_key"] == "home"
     assert cases["windows|1938010|optiscaler|plain"]["source"].startswith("optiscaler-wiki@")
+    assert all(cases[f"{platform}|2344520|{engine}|plain"]["signed_only"] for platform in PLATFORMS for engine in ("optiscaler", "dll"))
 
 
 if __name__ == "__main__" and "--write" in sys.argv:
