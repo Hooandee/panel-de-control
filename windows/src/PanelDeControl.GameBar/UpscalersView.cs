@@ -51,6 +51,7 @@ public sealed partial class UpscalersView : UserControl
     private readonly TextBlock statusSub = new();
     private readonly StackPanel pickerPanel = new() { Spacing = 6 };
     private readonly TextBlock buildLabel = new();
+    private readonly ComboBox engineBox = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly StackPanel buildList = new() { Spacing = 4 };
     private readonly StackPanel qualityPanel = new() { Spacing = 6 };
     private readonly TextBlock qualityLabel = new();
@@ -80,6 +81,7 @@ public sealed partial class UpscalersView : UserControl
     private string? selectedAppId;
     private string? selectedBuild;
     private TestedDefault? tested;
+    private bool renderingEngines;
     private string? selectedModel;
     private string selectedQuality = DefaultQuality;
     private bool advancedOpen;
@@ -155,6 +157,9 @@ public sealed partial class UpscalersView : UserControl
         buildLabel.Style = Resource<Style>("PdcBodyStyle");
         buildLabel.Text = Localized("UpscalersBuildLabel");
         pickerPanel.Children.Add(buildLabel);
+        AutomationProperties.SetName(engineBox, Localized("UpscalersBuildLabel"));
+        engineBox.SelectionChanged += EngineBox_SelectionChanged;
+        pickerPanel.Children.Add(engineBox);
         pickerPanel.Children.Add(buildList);
         qualityLabel.Style = Resource<Style>("PdcBodyStyle");
         qualityLabel.Text = Localized("UpscalersQualityLabel");
@@ -816,7 +821,7 @@ public sealed partial class UpscalersView : UserControl
         public bool Tested { get; }
     }
 
-    private List<BuildOption> Options()
+    private List<BuildOption> Options(string engine)
     {
         var options = new List<BuildOption>();
         if (detail is null)
@@ -824,14 +829,15 @@ public sealed partial class UpscalersView : UserControl
             return options;
         }
 
+        var builds = UpscalerEngines.BuildsOf(detail.Builds, engine);
         var shown = new List<UpscalerBuildEntry>();
-        foreach (var build in detail.Builds.OrderByDescending(entry => entry.Supported))
+        foreach (var build in builds.OrderByDescending(entry => entry.Supported))
         {
             if (!build.Supported)
             {
                 if (gpuFamily.StartsWith("rdna", StringComparison.Ordinal))
                 {
-                    if (detail.Builds.Any(other => other.Supported && other.Family == build.Family && other.Version == build.Version))
+                    if (builds.Any(other => other.Supported && other.Family == build.Family && other.Version == build.Version))
                     {
                         continue;
                     }
@@ -847,8 +853,7 @@ public sealed partial class UpscalersView : UserControl
 
         foreach (var build in shown)
         {
-            var name = FamilyName(build.Family) + " " + build.Version + (build.Channel == "beta" ? " " + Localized("UpscalersBeta") : string.Empty)
-                + (build.Engine == "dll" ? " · " + Localized("UpscalersDllMode") : string.Empty);
+            var name = FamilyName(build.Family) + " " + build.Version + (build.Channel == "beta" ? " " + Localized("UpscalersBeta") : string.Empty);
             var note = new List<string>();
             if (build.Id == detail.Preferred)
             {
@@ -894,7 +899,8 @@ public sealed partial class UpscalersView : UserControl
             return;
         }
 
-        foreach (var option in Options())
+        var engine = RenderEngines();
+        foreach (var option in Options(engine))
         {
             var text = new StackPanel();
             var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
@@ -925,6 +931,55 @@ public sealed partial class UpscalersView : UserControl
             chip.Click += BuildChip_Click;
             buildList.Children.Add(chip);
         }
+    }
+
+    private string RenderEngines()
+    {
+        var engines = UpscalerEngines.Available(detail!.Builds);
+        var current = UpscalerEngines.Current(detail, selectedBuild) ?? UpscalerEngines.OptiScaler;
+        renderingEngines = true;
+        engineBox.Items.Clear();
+        foreach (var engine in engines)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            row.Children.Add(new FontIcon { Glyph = EngineGlyph(engine), FontSize = 16 });
+            row.Children.Add(new TextBlock { Text = EngineName(engine), VerticalAlignment = VerticalAlignment.Center });
+            engineBox.Items.Add(new ComboBoxItem { Content = row, Tag = engine });
+        }
+
+        engineBox.SelectedIndex = engines.ToList().IndexOf(current);
+        renderingEngines = false;
+        return current;
+    }
+
+    private static string EngineGlyph(string engine) => engine switch
+    {
+        UpscalerEngines.Dll => "",
+        UpscalerEngines.HelixSr => "",
+        _ => "",
+    };
+
+    private static string EngineName(string engine) => engine switch
+    {
+        UpscalerEngines.Dll => Localized("UpscalersDllMode"),
+        UpscalerEngines.HelixSr => "HelixSR",
+        _ => "OptiScaler",
+    };
+
+    private void EngineBox_SelectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (renderingEngines || jobRunning || detail is null || engineBox.SelectedItem is not ComboBoxItem { Tag: string engine }
+            || UpscalerEngines.Current(detail, selectedBuild) == engine
+            || UpscalerEngines.Recommended(detail, engine, tested) is not { } start)
+        {
+            return;
+        }
+
+        selectedBuild = start.Build;
+        selectedModel = start.Model;
+        ClearResult();
+        RenderBuilds();
+        UpdateActionState();
     }
 
     private bool IsTested(UpscalerBuildEntry build, string? model) => tested is not null && tested.Build == build.Id && tested.Model == model;
@@ -1006,6 +1061,7 @@ public sealed partial class UpscalersView : UserControl
         }
 
         experimentalToggle.IsEnabled = !jobRunning;
+        engineBox.IsEnabled = !jobRunning;
         backButton.IsEnabled = !jobRunning;
         string? reason = null;
         if (detail is not null)
