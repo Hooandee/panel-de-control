@@ -14,7 +14,7 @@ public sealed partial class UpscalerServiceTests : IDisposable
 {
     private static readonly UpscalerData Data = UpscalerData.LoadEmbedded();
     private readonly string root = Path.Combine(Path.GetTempPath(), "pdc-upscaler-service-" + Guid.NewGuid().ToString("N"));
-    private readonly string library;
+    private string library;
     private readonly List<string> running = new();
     private readonly List<Func<Task>> deferred = new();
 
@@ -554,6 +554,60 @@ public sealed partial class UpscalerServiceTests : IDisposable
         await RunDeferredAsync();
 
         Assert.Equal("%command% -novid", steam.Value);
+    }
+
+    private async Task<(string Old, string Moved)> MoveEldenRingToAnotherLibrary(FakeLaunchOptions steam)
+    {
+        var game = AddEldenRing();
+        var service = Service(prepare: PrepareCache, launchOptions: steam);
+        await Send(service, UpscalersRequest.AddMod("1245620", ModZip(Downloads), null, true));
+        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true));
+        await RunDeferredAsync();
+        Assert.Equal(UpscalerJobStates.Done, service.Job!.State);
+
+        var second = Path.Combine(root, "steam2");
+        Directory.CreateDirectory(second);
+        Directory.Move(Path.Combine(library, "steamapps"), Path.Combine(second, "steamapps"));
+        library = second;
+        Directory.Delete(Path.Combine(root, "cache"), true);
+        return ("\"" + Path.Combine(Target(game), "eldenring.exe") + "\"",
+            "\"" + Path.Combine(second, "steamapps", "common", "ELDEN RING", "Binaries", "Win64", "eldenring.exe") + "\"");
+    }
+
+    [Fact]
+    public async Task TheLaunchWrapperFollowsTheGameToAnotherLibrary()
+    {
+        var steam = new FakeLaunchOptions("-novid");
+        var (old, moved) = await MoveEldenRingToAnotherLibrary(steam);
+        Assert.Equal(old + " %command% -novid", steam.Value);
+
+        var service = Service(launchOptions: steam);
+        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true));
+        await RunDeferredAsync();
+
+        Assert.Equal(moved + " %command% -novid", steam.Value);
+        var stored = new UpscalerStateStore(StatePath).Install("1245620")!.Install;
+        Assert.Equal(new[] { moved }, stored.Wrappers);
+        Assert.Equal(new[] { moved }, stored.AddedArgs);
+        Assert.Null((await Send(service, UpscalersRequest.Game("1245620"))).Game!.Install!.MissingArgs);
+    }
+
+    [Fact]
+    public async Task AWrapperTheUserTookOutOfSteamIsNotWrittenBackWhenTheGameMovesAndShowsAsMissing()
+    {
+        var steam = new FakeLaunchOptions("-novid");
+        var (_, moved) = await MoveEldenRingToAnotherLibrary(steam);
+        await steam.WriteAsync(1245620, "-novid", false, CancellationToken.None);
+
+        var service = Service(launchOptions: steam);
+        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true));
+        await RunDeferredAsync();
+
+        Assert.Equal("-novid", steam.Value);
+        var stored = new UpscalerStateStore(StatePath).Install("1245620")!.Install;
+        Assert.Equal(new[] { moved }, stored.Wrappers);
+        Assert.Empty(stored.AddedArgs);
+        Assert.Equal(new[] { moved }, (await Send(service, UpscalersRequest.Game("1245620"))).Game!.Install!.MissingArgs);
     }
 
     [Fact]

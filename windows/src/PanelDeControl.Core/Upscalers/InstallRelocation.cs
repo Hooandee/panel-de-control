@@ -19,7 +19,21 @@ public static class InstallRelocation
         install.ExeFolder = Relocated(install.ExeFolder, oldTarget, root);
         install.Log = Relocated(install.Log, oldTarget, root);
         install.HelixFile = Relocated(install.HelixFile, oldTarget, root);
+        install.Wrappers = install.Wrappers.Select(wrapper => RelocatedWrapper(wrapper, oldTarget, root)).ToList();
         return install;
+    }
+
+    /// <summary>A launch wrapper (<c>"path	o\game.exe"</c>) with its path mapped under the game's current folder; the token itself when it did not move.</summary>
+    public static string RelocatedWrapper(string wrapper, string oldTarget, string root)
+    {
+        if (wrapper.Length < 3 || wrapper[0] != '"' || wrapper[wrapper.Length - 1] != '"')
+        {
+            return wrapper;
+        }
+
+        var path = wrapper.Substring(1, wrapper.Length - 2);
+        var moved = Relocated(path, oldTarget, root);
+        return string.Equals(moved, path, StringComparison.Ordinal) ? wrapper : LaunchOptionsComposer.SwapWrapper(moved) ?? wrapper;
     }
 
     /// <summary><paramref name="path"/> under the game's current folder when it is a path inside the old one and the file is there now.</summary>
