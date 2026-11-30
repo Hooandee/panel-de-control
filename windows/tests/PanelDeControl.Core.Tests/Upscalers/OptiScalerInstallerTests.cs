@@ -90,6 +90,29 @@ public sealed class OptiScalerInstallerTests : IDisposable
     }
 
     [Fact]
+    public async Task AFileThatWillNotComeOutStopsTheReinstallAndKeepsTheGamesOriginal()
+    {
+        var before = Snapshot(_game);
+        var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35");
+        var first = await installer.InstallAsync(Analysis, null, new OptiScalerInstallRequest { Build = "fsr-3.1" }, null, _ => false, null, CancellationToken.None);
+        var removed = 0;
+
+        UpscalerException error;
+        using (new FileStream(Path.Combine(first.Target, "dxgi.dll"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            error = await Assert.ThrowsAsync<UpscalerException>(() => installer.InstallAsync(Analysis, null,
+                new OptiScalerInstallRequest { Build = "fsr-4.1.1", Proxy = "winmm.dll" }, first, path => path == first.Target, null, CancellationToken.None,
+                previousRemoved: _ => removed++));
+        }
+
+        Assert.Equal("running", error.Code);
+        Assert.Equal(0, removed);
+        Assert.Equal("game's own dxgi", File.ReadAllText(Path.Combine(first.Target, GameManifest.Folder, "backup", "dxgi.dll")));
+        OptiScalerInstaller.Uninstall(first);
+        Assert.Equal(before, Snapshot(_game));
+    }
+
+    [Fact]
     public async Task AModThatBringsItsOwnOptiScalerIniIsRefusedBeforeThePreviousInstallComesOut()
     {
         var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35");

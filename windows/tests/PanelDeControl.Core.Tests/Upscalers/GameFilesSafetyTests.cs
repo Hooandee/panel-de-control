@@ -72,6 +72,39 @@ public sealed class GameFilesSafetyTests : IDisposable
     }
 
     [Fact]
+    public void ALockedFileStopsTheOrphanRecoveryAndTheGamesOriginalStaysBackedUp()
+    {
+        File.WriteAllText(Path.Combine(_game, "dxgi.dll"), "game dxgi");
+        GameFiles.Apply(_game, Sources(("dxgi.dll", "panel dxgi")), null);
+        var dxgi = Path.Combine(_game, "dxgi.dll");
+
+        using (new FileStream(dxgi, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.Equal(new[] { "dxgi.dll" }, GameFiles.Remove(_game));
+            Assert.Equal("running", Assert.Throws<UpscalerException>(() => GameFiles.RecoverOrphan(_game, _ => false)).Code);
+        }
+
+        Assert.Equal("game dxgi", File.ReadAllText(Path.Combine(_game, GameManifest.Folder, "backup", "dxgi.dll")));
+        GameFiles.RecoverOrphan(_game, _ => false);
+        Assert.Equal("game dxgi", File.ReadAllText(dxgi));
+        Assert.False(Directory.Exists(Path.Combine(_game, GameManifest.Folder)));
+    }
+
+    [Fact]
+    public void AFileTheGameReplacedIsStillClearedAsAnOrphanWithItsStaleBackup()
+    {
+        File.WriteAllText(Path.Combine(_game, "dxgi.dll"), "game dxgi");
+        GameFiles.Apply(_game, Sources(("dxgi.dll", "panel dxgi")), null);
+        File.WriteAllText(Path.Combine(_game, "dxgi.dll"), "updated dxgi");
+
+        Assert.Equal(new[] { "dxgi.dll" }, GameFiles.Remove(_game));
+        GameFiles.RecoverOrphan(_game, _ => false);
+
+        Assert.Equal("updated dxgi", File.ReadAllText(Path.Combine(_game, "dxgi.dll")));
+        Assert.False(Directory.Exists(Path.Combine(_game, GameManifest.Folder)));
+    }
+
+    [Fact]
     public void AnyFailureWhilePlacingRollsTheGameBack()
     {
         File.WriteAllText(Path.Combine(_game, "dxgi.dll"), "game dxgi");
