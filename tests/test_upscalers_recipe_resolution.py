@@ -67,7 +67,8 @@ def test_fixture_matches_the_linux_backend(tmp_path):
 
 def test_fixture_covers_every_kind_of_game():
     cases = json.loads(FIXTURE.read_text(encoding="utf-8"))["cases"]
-    assert cases["windows|230410|optiscaler|plain"]["proxy"] == "winmm.dll"
+    assert cases["linux|230410|optiscaler|plain"]["proxy"] == "winmm.dll"
+    assert cases["windows|230410|optiscaler|plain"]["proxy"] is None
     assert cases["windows|2322010|optiscaler|plain"]["legacy_ffx_swap"] is False
     assert cases["windows|1446780|optiscaler|re"]["files"] == {"ReShade64.dll": "reframework-nightly"}
     assert cases["windows|999999999|optiscaler|plain"] is None

@@ -124,6 +124,8 @@ public static class Program
                     CompanionLog.Write("upscalers.startup", exception.GetType().Name);
                 }
             });
+            var upscalerInjector = new UpscalerInjector(upscalerService.InjectTargets);
+            upscalerService.InstallsChanged += upscalerInjector.Refresh;
             var upscalersServer = new UpscalersPipeServer(
                 UpscalersPipeServer.PackagedPipeName,
                 upscalerService,
@@ -169,6 +171,7 @@ public static class Program
                 SuperviseAsync("reports", () => reportServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("upscalers", () => upscalersServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("upscalers.ingame", () => inGameBadge.RunAsync(token), token),
+                SuperviseAsync("upscalers.inject", () => upscalerInjector.RunAsync(token), token),
                 SuperviseAsync("themes.engine", () => themeEngine.RunAsync(token), token),
                 SuperviseAsync("themes.pipe", () => themesServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("themes.focus", () => focusReturner.RunAsync(token), token),

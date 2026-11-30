@@ -37,18 +37,20 @@ public sealed class RecipeInstallTests : IDisposable
     }
 
     [Fact]
-    public async Task WarframeLoadsAsWinmmAndItsLibrariesSurviveTheLauncher()
+    public async Task WarframeKeepsOptiScalerAsInjectedDllAndItsLibrariesSurviveTheLauncher()
     {
         var before = Snapshot(_game);
         var recipe = Resolve("230410");
 
         var install = await Install(recipe);
 
-        var winmm = Path.Combine(Target, "winmm.dll");
-        Assert.Equal("winmm.dll", install.Proxy);
-        Assert.Equal("optiscaler", File.ReadAllText(winmm));
-        Assert.True(File.GetAttributes(winmm).HasFlag(FileAttributes.ReadOnly));
+        var injected = Path.Combine(Target, "OptiScaler.dll");
+        Assert.Equal("OptiScaler.dll", install.Proxy);
+        Assert.Equal("optiscaler", File.ReadAllText(injected));
+        Assert.False(File.Exists(Path.Combine(Target, "winmm.dll")));
+        Assert.True(File.GetAttributes(injected).HasFlag(FileAttributes.ReadOnly));
         Assert.True(GameFiles.ReadManifest(Target)!.ReadOnly);
+        Assert.True(GameFiles.ReadManifest(Target)!.Owns("OptiScaler.dll"));
 
         Assert.Empty(OptiScalerInstaller.Uninstall(install));
         Assert.Equal(before, Snapshot(_game));

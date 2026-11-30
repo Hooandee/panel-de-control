@@ -43,7 +43,8 @@ public sealed class RecipeResolverTests
     {
         var fileSystem = new InMemoryFileSystem(windows: true);
         var warframe = Resolver.Resolve("230410", "optiscaler", "windows", "x86_64", null, fileSystem, GameRoot)!;
-        Assert.Equal("winmm.dll", warframe.Proxy);
+        Assert.Null(warframe.Proxy);
+        Assert.Equal("Warframe.x64.exe", warframe.Inject);
         Assert.True(warframe.ProtectDlls);
         var cyberpunk = Resolver.Resolve("1091500", "optiscaler", "windows", "x86_64", null, fileSystem, GameRoot)!;
         Assert.Empty(cyberpunk.Args);

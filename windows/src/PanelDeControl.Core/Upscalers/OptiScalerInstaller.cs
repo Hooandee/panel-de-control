@@ -137,6 +137,7 @@ public sealed class OptiScalerInstallRequest
 public sealed class OptiScalerInstaller
 {
     private const string DefaultProxy = "dxgi.dll";
+    public const string InjectedName = "OptiScaler.dll";
     private readonly BuildCatalog _catalog;
     private readonly AssetCache _cache;
     private readonly string _gpu;
@@ -282,6 +283,14 @@ public sealed class OptiScalerInstaller
             // The mod brings its own loader under OptiScaler's usual name: OptiScaler takes another.
             proxy = _catalog.Proxies.FirstOrDefault(name => name != "d3d12.dll" && !modSources.Any(pair => string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase)))
                 ?? throw new UpscalerException("mod_conflict");
+        }
+        if (recipe?.Inject is not null)
+        {
+            if (modSources.Any(pair => string.Equals(pair.Key, InjectedName, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new UpscalerException("mod_conflict");
+            }
+            proxy = InjectedName;
         }
         effective = UpscalerPlanner.ForGame(_catalog, build, Inputs(analysis), _gpu, recipe?.Dependencies ?? Array.Empty<string>());
         var assets = Needed(effective, wantsAnr, recipe, automatic);

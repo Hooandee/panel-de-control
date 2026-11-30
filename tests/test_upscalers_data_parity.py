@@ -69,6 +69,9 @@ RECIPE_CASES = [
     {"id": "dependency-cycle", "file": "dependencies.json", "op": "set", "path": ["luma-ff7", "requires"], "value": ["luma-ff7"]},
     {"id": "asset-off-github", "file": "assets.json", "op": "set", "path": ["luma-ff7-800", "url"], "value": "https://example.com/a.zip"},
     {"id": "schema-version", "file": "catalog.json", "op": "set", "path": ["schema_version"], "value": 1},
+    {"id": "inject-with-folder", "file": "games/230410.json", "op": "set", "path": ["windows", "inject"], "value": "Tools\\Warframe.x64.exe"},
+    {"id": "inject-not-exe", "file": "games/230410.json", "op": "set", "path": ["windows", "inject"], "value": "Warframe.x64.dll"},
+    {"id": "inject-on-linux", "file": "games/230410.json", "op": "set", "path": ["linux", "inject"], "value": "Warframe.x64.exe"},
     {"id": "game-file-name", "file": "games/ff7.json", "op": "create", "value": {}},
 ]
 

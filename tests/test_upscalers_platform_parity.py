@@ -24,3 +24,14 @@ def test_every_linux_upscaler_rpc_has_a_windows_status():
 def test_statuses_are_known():
     for name, entry in PARITY["rpcs"].items():
         assert entry["windows"] in PARITY["statuses"], name
+
+
+def test_games_loaded_by_injection_on_windows_are_the_listed_ones():
+    injected = set()
+    for path in (ROOT / "game-recipes" / "games").glob("*.json"):
+        game = json.loads(path.read_text(encoding="utf-8"))
+        assert "inject" not in game.get("linux", {}), path.name
+        if "inject" in game.get("windows", {}):
+            injected.add(path.stem)
+    listed = set(PARITY["platform_differences"]["inject"]["games"])
+    assert injected == listed, "list every recipe whose windows block has inject in platform_differences.inject.games"
