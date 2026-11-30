@@ -470,6 +470,12 @@
   <data name="SteamHomeButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Vai alla Home di Steam</value>
   </data>
+  <data name="SkinLabel" xml:space="preserve"><value>Stile del pannello</value></data>
+  <data name="SkinGlass" xml:space="preserve"><value>Vetro</value></data>
+  <data name="SkinInstrument" xml:space="preserve"><value>Strumento</value></data>
+  <data name="SkinEditorial" xml:space="preserve"><value>Editoriale</value></data>
+  <data name="SkinOwnAccent" xml:space="preserve"><value>Questo stile ha il suo colore.</value></data>
+  <data name="ReadOnlyNote" xml:space="preserve"><value>Per ora solo lettura su Windows: questi valori sono mostrati ma non si possono ancora cambiare qui.</value></data>
   <data name="BlockUpscalersTitle" xml:space="preserve"><value>Upscaler</value></data>
   <data name="BlockUpscalersDesc" xml:space="preserve"><value>FSR, XeSS e Generazione di frame nei tuoi giochi Steam (sperimentale).</value></data>
   <data name="UpscalersIntro" xml:space="preserve"><value>Aggiungi FSR, XeSS e Generazione di frame ai tuoi giochi Steam. Sperimentale.</value></data>

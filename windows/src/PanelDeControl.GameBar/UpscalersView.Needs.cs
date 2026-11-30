@@ -52,9 +52,8 @@ public sealed partial class UpscalersView
                 needsPanel.Children.Add(new TextBlock
                 {
                     Text = Localized(key),
-                    Style = Resource<Style>("PdcCaptionStyle"),
+                    Style = Resource<Style>("PdcWarnTextStyle"),
                     TextWrapping = TextWrapping.WrapWholeWords,
-                    Foreground = Resource<Brush>("PdcWarnBrush"),
                 });
             }
         }
@@ -83,9 +82,8 @@ public sealed partial class UpscalersView
             needsPanel.Children.Add(new TextBlock
             {
                 Text = text,
-                Style = Resource<Style>("PdcCaptionStyle"),
+                Style = Resource<Style>("PdcWarnTextStyle"),
                 TextWrapping = TextWrapping.WrapWholeWords,
-                Foreground = Resource<Brush>("PdcWarnBrush"),
             });
             if (PageOf(dependency.Url) is { } page)
             {
@@ -144,8 +142,9 @@ public sealed partial class UpscalersView
         rows.Children.Add(browse);
         if (!missing)
         {
-            var remove = new Button { IsEnabled = idle, Foreground = Resource<Brush>("PdcDangerBrush") };
+            var remove = new Button { IsEnabled = idle };
             PrepareText(remove, Localized("UpscalersModRemove"), (_, _) => SourceCall(dependency.Id, client.RemoveUserFileAsync(selectedAppId!, dependency.Id, Experimental)));
+            remove.Style = Resource<Style>("PdcFormDangerButtonStyle");
             rows.Children.Add(remove);
         }
 
@@ -184,13 +183,7 @@ public sealed partial class UpscalersView
             rows.Children.Add(new TextBlock { Text = caption, Style = Resource<Style>("PdcCaptionStyle"), TextWrapping = TextWrapping.WrapWholeWords });
         }
 
-        var card = new Border
-        {
-            Background = Resource<Brush>("PdcSurfaceRaisedBrush"),
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(12),
-            Child = rows,
-        };
+        var card = new Border { Style = Resource<Style>("PdcInsetCardStyle"), Child = rows };
         return (card, rows);
     }
 
