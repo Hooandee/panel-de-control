@@ -321,6 +321,10 @@ public sealed class UserModStore
         };
     }
 
+    /// <summary>The stored copy lists files but one is gone or unreadable, as when the antivirus removed it.</summary>
+    public bool Blocked(string appId) =>
+        Meta(appId) is { } meta && DataValue.StringItems(meta.Get("files")).Count > 0 && Status(appId) is null;
+
     /// <summary>Destination beside the exe and the stored copy; empty without a mod.</summary>
     public IReadOnlyList<KeyValuePair<string, string>> Sources(string appId)
     {

@@ -144,6 +144,37 @@ public sealed partial class UpscalerServiceTests
     }
 
     [Fact]
+    public async Task AStoredModWithAMissingFileShowsAsBlockedAndInstallsNothing()
+    {
+        AddGame("100", "Plain");
+        var service = Service(prepare: PrepareCache);
+        await Send(service, UpscalersRequest.AddMod("100", ModZip(Downloads), null, true));
+        File.Delete(Path.Combine(root, "state", "user-mods", "100", "files", "mod.dll"));
+
+        var mod = (await Send(service, UpscalersRequest.Game("100"))).Game!.Mod!;
+
+        Assert.Equal((true, 0, false), (mod.Blocked == true, mod.Count, mod.Applied));
+        Assert.Empty(mod.Files);
+    }
+
+    [Fact]
+    public async Task OnlyTheProtectionHistoryAddressOpensBesidesTheGamePages()
+    {
+        AddGame("1245620", "Elden");
+        var opened = new List<Uri>();
+        var service = Service(openPage: opened.Add);
+
+        Assert.Equal(UpscalersResponseStatus.Ok, (await Send(service, UpscalersRequest.OpenPage("1245620", "windowsdefender://history"))).Status);
+        Assert.Equal("windowsdefender://history", Assert.Single(opened).AbsoluteUri.TrimEnd('/'));
+        foreach (var other in new[] { "windowsdefender://threat", "windowsdefender://history/x", "ms-settings:windowsdefender", "windowsdefender:", "ms-windows-store://home" })
+        {
+            Assert.Equal("page_not_allowed", (await Send(service, UpscalersRequest.OpenPage("1245620", other))).ErrorCode);
+        }
+
+        Assert.Single(opened);
+    }
+
+    [Fact]
     public async Task AModAddedForAnotherFolderThanTheExeIsRefusedAtInstallAndTheGameStaysAsItWas()
     {
         var game = AddGame("100", "Plain");

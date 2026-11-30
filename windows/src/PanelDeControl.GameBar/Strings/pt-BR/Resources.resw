@@ -638,6 +638,9 @@
   <data name="UpscalersModNamed" xml:space="preserve"><value>Mod {0}</value></data>
   <data name="UpscalersModRequired" xml:space="preserve"><value>Obrigatório para escalonar</value></data>
   <data name="UpscalersModStateReady" xml:space="preserve"><value>Pronto</value></data>
+  <data name="UpscalersModStateBlocked" xml:space="preserve"><value>Bloqueado</value></data>
+  <data name="UpscalersModBlockedNote" xml:space="preserve"><value>O Windows Defender bloqueou ou removeu um arquivo do mod. Se você confia na origem, permita-o no Histórico de proteção e escolha o arquivo de novo.</value></data>
+  <data name="UpscalersOpenProtectionHistory" xml:space="preserve"><value>Abrir Histórico de proteção</value></data>
   <data name="UpscalersModStateActive" xml:space="preserve"><value>Ativo</value></data>
   <data name="UpscalersModStateRemoving" xml:space="preserve"><value>Removendo</value></data>
 </root>

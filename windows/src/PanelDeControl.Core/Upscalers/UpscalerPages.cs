@@ -20,8 +20,12 @@ public static class UpscalerPages
         return pages;
     }
 
+    /// <summary>Where the user allows a file the antivirus blocked; the only page that is not https.</summary>
+    public const string ProtectionHistory = "windowsdefender://history";
+
     /// <summary>The page to open, or null when the URL is not https or not exactly one the game offers.</summary>
     public static Uri? Accept(string? url, UpscalerGameDetail? detail) =>
+        url == ProtectionHistory ? new Uri(ProtectionHistory) :
         Uri.TryCreate(url, UriKind.Absolute, out var page) && page.Scheme == Uri.UriSchemeHttps
             && Allowed(detail).Any(known => known.AbsoluteUri == page.AbsoluteUri)
             ? page
