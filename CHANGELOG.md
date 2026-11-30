@@ -1,5 +1,86 @@
 # Changelog
 
+## [0.99.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.98.0...panel-de-control-v0.99.0) (2026-11-30)
+
+
+### Español
+
+* Ya puedes poner FSR 4 y XeSS en tus juegos de Steam desde el widget de la Game Bar en Windows, como en Linux. Eliges el juego y la versión (FSR 4.1.2 Lite o Completo, FSR 4.1.1, XeSS o HLX FSR 4) y Panel de Control descarga e instala lo que haga falta. Al quitarlo, la carpeta del juego queda como estaba. Es experimental y se activa en los ajustes del widget.
+* Elden Ring, Warframe, Monster Hunter y otros juegos que necesitan algo más usan en Windows las mismas recetas que en Linux, con su ajuste o su opción de arranque. Si hay que cambiar algo en el menú del juego, Panel de Control te lo dice.
+* Algunos juegos solo activan el escalador con un mod que hay que descargar a mano, como el de Elden Ring. Panel de Control te dice cuál necesitas y dónde conseguirlo, eliges el archivo descargado y lo instala y lo quita junto con el escalador. Si Windows Defender lo bloquea, te avisa y te lleva al Historial de protección.
+* La calidad y la nitidez se cambian desde el widget sin reinstalar. Si el juego está abierto, se aplican la próxima vez que lo arranques.
+* Después de jugar un rato, el botón Comprobar que funciona te dice si el escalador está activo o si falta elegirlo en los gráficos del juego.
+* Mientras juegas en Windows, arriba de la pantalla ves qué escalador está activo y a qué resolución. Si FSR 4 no ha arrancado y el juego usa uno más antiguo, también te lo dice. Puedes verlo solo al empezar, siempre o nunca.
+* El widget de Windows tiene tres estilos nuevos que se cambian en Temas. Cristal es translúcido y puedes elegir su color. Instrumento es oscuro, con tonos ámbar, como un panel de mandos. Editorial va en blanco y negro con un toque de lima.
+* Al quitar un escalador también se borran los archivos que Luma y ReShade crean al jugar y las carpetas de los mods. Si un archivo está en uso y no se puede borrar, el resto se quita igual y no pierdes los archivos originales del juego.
+* Si Panel de Control había cambiado algo en el juego, como poner Red Dead Redemption 2 en DirectX 12, lo deshace al quitar el escalador. También en Linux.
+* Si el archivo de un mod tiene contraseña, Panel de Control te la pide solo para ese archivo y puedes volver atrás si te equivocas.
+
+### English
+
+* You can now add FSR 4 and XeSS to your Steam games from the Game Bar widget on Windows, like on Linux. Pick the game and the version (FSR 4.1.2 Lite or Full, FSR 4.1.1, XeSS or HLX FSR 4) and Panel de Control downloads and installs what's needed. When you remove it, the game folder is left as it was. It's experimental and you turn it on in the widget's settings.
+* Elden Ring, Warframe, Monster Hunter and other games that need extra steps use the same recipes on Windows as on Linux, with their setting or launch option. If something needs changing in the game's menu, Panel de Control tells you.
+* Some games only turn the upscaler on with a mod you have to download yourself, like Elden Ring's. Panel de Control tells you which one you need and where to get it, you pick the downloaded file and it's installed and removed together with the upscaler. If Windows Defender blocks it, you're told and taken to Protection history.
+* Quality and sharpness change from the widget without reinstalling. If the game is open, they apply the next time you start it.
+* After playing for a bit, the Check that it works button tells you whether the upscaler is active or still needs picking in the game's graphics menu.
+* While you play on Windows, the top of the screen shows which upscaler is active and at what resolution. If FSR 4 didn't start and the game uses an older one, it tells you that too. Show it only at the start, always or never.
+* The Windows widget has three new styles you switch in Themes. Glass is translucent and you can pick its colour. Instrument is dark with amber tones, like a control panel. Editorial is black and white with a touch of lime.
+* Removing an upscaler also deletes the files Luma and ReShade create while you play and the folders mods set up. If a file is in use and can't be deleted, the rest still comes out and you don't lose the game's original files.
+* If Panel de Control changed something in the game, like setting Red Dead Redemption 2 to DirectX 12, it undoes it when you remove the upscaler. On Linux too.
+* If a mod's archive has a password, Panel de Control asks for it just for that file, and you can go back if you get it wrong.
+
+### Italiano
+
+* Ora puoi aggiungere FSR 4 e XeSS ai tuoi giochi Steam dal widget della Game Bar su Windows, come su Linux. Scegli il gioco e la versione (FSR 4.1.2 Lite o Completo, FSR 4.1.1, XeSS o HLX FSR 4) e Panel de Control scarica e installa quello che serve. Quando lo togli, la cartella del gioco resta com'era. È sperimentale e si attiva nelle impostazioni del widget.
+* Elden Ring, Warframe, Monster Hunter e altri giochi che richiedono qualche passo in più usano su Windows le stesse ricette di Linux, con la loro impostazione o opzione di avvio. Se c'è da cambiare qualcosa nel menu del gioco, Panel de Control te lo dice.
+* Alcuni giochi attivano l'upscaler solo con una mod da scaricare a mano, come quella di Elden Ring. Panel de Control ti dice quale serve e dove trovarla, scegli il file scaricato e viene installato e tolto insieme all'upscaler. Se Windows Defender lo blocca, te lo dice e ti porta alla Cronologia protezione.
+* Qualità e nitidezza si cambiano dal widget senza reinstallare. Se il gioco è aperto, si applicano al prossimo avvio.
+* Dopo aver giocato un po', il pulsante Verifica che funzioni ti dice se l'upscaler è attivo o se devi ancora sceglierlo nel menu grafico del gioco.
+* Mentre giochi su Windows, in alto sullo schermo vedi quale upscaler è attivo e a che risoluzione. Se FSR 4 non è partito e il gioco ne usa uno più vecchio, te lo dice. Puoi vederlo solo all'inizio, sempre o mai.
+* Il widget di Windows ha tre nuovi stili che si cambiano in Temi. Vetro è traslucido e puoi sceglierne il colore. Strumento è scuro, con toni ambra, come un pannello di comando. Editoriale è in bianco e nero con un tocco di lime.
+* Quando togli un upscaler vengono eliminati anche i file che Luma e ReShade creano mentre giochi e le cartelle delle mod. Se un file è in uso e non si può eliminare, il resto viene tolto lo stesso e non perdi i file originali del gioco.
+* Se Panel de Control aveva cambiato qualcosa nel gioco, come mettere Red Dead Redemption 2 in DirectX 12, lo annulla quando togli l'upscaler. Anche su Linux.
+* Se l'archivio di una mod ha una password, Panel de Control la chiede solo per quel file e puoi tornare indietro se sbagli.
+
+### Deutsch
+
+* Du kannst deinen Steam Spielen jetzt unter Windows über das Game Bar Widget FSR 4 und XeSS hinzufügen, wie unter Linux. Spiel und Version auswählen (FSR 4.1.2 Lite oder Voll, FSR 4.1.1, XeSS oder HLX FSR 4), und Panel de Control lädt herunter und installiert, was nötig ist. Beim Entfernen bleibt der Spielordner wie vorher. Die Funktion ist experimentell und wird in den Einstellungen des Widgets eingeschaltet.
+* Elden Ring, Warframe, Monster Hunter und andere Spiele, die mehr brauchen, nutzen unter Windows dieselben Rezepte wie unter Linux, mit ihrer Einstellung oder Startoption. Muss im Spielmenü etwas umgestellt werden, sagt dir Panel de Control Bescheid.
+* Manche Spiele schalten den Upscaler nur mit einer Mod ein, die man selbst herunterladen muss, etwa bei Elden Ring. Panel de Control sagt dir, welche du brauchst und wo du sie bekommst. Du wählst die heruntergeladene Datei aus, und sie wird zusammen mit dem Upscaler installiert und entfernt. Blockiert Windows Defender sie, erfährst du es und landest im Schutzverlauf.
+* Qualität und Schärfe änderst du im Widget ohne Neuinstallation. Läuft das Spiel gerade, gelten sie ab dem nächsten Start.
+* Nach einer Weile Spielen sagt dir der Knopf Prüfen, ob es funktioniert, ob der Upscaler aktiv ist oder ob du ihn noch im Grafikmenü des Spiels auswählen musst.
+* Beim Spielen unter Windows siehst du oben auf dem Bildschirm, welcher Upscaler aktiv ist und mit welcher Auflösung. Ist FSR 4 nicht gestartet und das Spiel nutzt einen älteren, zeigt es dir das auch. Du kannst es nur beim Start, immer oder nie anzeigen.
+* Das Windows Widget hat drei neue Stile, die du unter Themes wechselst. Glas ist durchscheinend und du kannst seine Farbe wählen. Instrument ist dunkel mit Bernsteintönen, wie ein Bedienpult. Editorial ist schwarz und weiß mit einem Hauch Limette.
+* Beim Entfernen eines Upscalers werden auch die Dateien gelöscht, die Luma und ReShade beim Spielen anlegen, und die Ordner von Mods. Ist eine Datei in Benutzung und lässt sich nicht löschen, wird der Rest trotzdem entfernt und du verlierst keine Originaldateien des Spiels.
+* Hat Panel de Control etwas im Spiel geändert, etwa Red Dead Redemption 2 auf DirectX 12 gestellt, wird das beim Entfernen des Upscalers rückgängig gemacht. Auch unter Linux.
+* Hat das Archiv einer Mod ein Passwort, fragt Panel de Control nur für diese Datei danach, und du kannst zurückgehen, wenn du dich vertippst.
+
+### Português (Brasil)
+
+* Agora dá para colocar FSR 4 e XeSS nos seus jogos da Steam pelo widget da Game Bar no Windows, como no Linux. Você escolhe o jogo e a versão (FSR 4.1.2 Lite ou Completo, FSR 4.1.1, XeSS ou HLX FSR 4) e o Panel de Control baixa e instala o que for preciso. Ao remover, a pasta do jogo fica como estava. É experimental e se ativa nas configurações do widget.
+* Elden Ring, Warframe, Monster Hunter e outros jogos que precisam de algo a mais usam no Windows as mesmas receitas do Linux, com a configuração ou o parâmetro de inicialização de cada um. Se for preciso mudar algo no menu do jogo, o Panel de Control avisa.
+* Alguns jogos só ativam o upscaler com um mod que precisa ser baixado à mão, como o do Elden Ring. O Panel de Control diz qual você precisa e onde conseguir, você escolhe o arquivo baixado e ele é instalado e removido junto com o upscaler. Se o Windows Defender bloquear, você fica sabendo e vai direto para o Histórico de proteção.
+* A qualidade e a nitidez mudam pelo widget sem reinstalar. Se o jogo estiver aberto, valem a partir da próxima vez que você abrir.
+* Depois de jogar um pouco, o botão Verificar se funciona diz se o upscaler está ativo ou se ainda falta escolhê-lo no menu de gráficos do jogo.
+* Enquanto você joga no Windows, o topo da tela mostra qual upscaler está ativo e em qual resolução. Se o FSR 4 não iniciou e o jogo usa um mais antigo, ele também avisa. Dá para ver só no começo, sempre ou nunca.
+* O widget do Windows tem três estilos novos que você troca em Temas. Vidro é translúcido e você escolhe a cor. Instrumento é escuro, com tons de âmbar, como um painel de controle. Editorial é preto e branco com um toque de verde limão.
+* Ao remover um upscaler, os arquivos que o Luma e o ReShade criam enquanto você joga e as pastas dos mods também são apagados. Se um arquivo estiver em uso e não puder ser apagado, o resto sai do mesmo jeito e você não perde os arquivos originais do jogo.
+* Se o Panel de Control mudou algo no jogo, como colocar o Red Dead Redemption 2 em DirectX 12, ele desfaz isso ao remover o upscaler. No Linux também.
+* Se o arquivo de um mod tiver senha, o Panel de Control pede a senha só para esse arquivo e você pode voltar se errar.
+
+### Français
+
+* Vous pouvez maintenant ajouter FSR 4 et XeSS à vos jeux Steam depuis le widget de la Game Bar sous Windows, comme sous Linux. Choisissez le jeu et la version (FSR 4.1.2 Lite ou Complet, FSR 4.1.1, XeSS ou HLX FSR 4) et Panel de Control télécharge et installe ce qu'il faut. Quand vous le retirez, le dossier du jeu reste comme avant. C'est expérimental et ça s'active dans les réglages du widget.
+* Elden Ring, Warframe, Monster Hunter et d'autres jeux qui demandent un peu plus utilisent sous Windows les mêmes recettes que sous Linux, avec leur réglage ou leur option de lancement. S'il faut changer quelque chose dans le menu du jeu, Panel de Control vous le dit.
+* Certains jeux n'activent l'upscaler qu'avec un mod à télécharger soi-même, comme celui d'Elden Ring. Panel de Control vous dit lequel il faut et où le trouver, vous choisissez le fichier téléchargé et il est installé et retiré avec l'upscaler. Si Windows Defender le bloque, vous êtes prévenu et envoyé vers l'Historique de protection.
+* La qualité et la netteté se changent depuis le widget sans réinstaller. Si le jeu est ouvert, elles s'appliquent au prochain lancement.
+* Après quelques minutes de jeu, le bouton Vérifier que ça marche vous dit si l'upscaler est actif ou s'il faut encore le choisir dans le menu graphique du jeu.
+* Pendant que vous jouez sous Windows, le haut de l'écran indique quel upscaler est actif et à quelle résolution. Si FSR 4 n'a pas démarré et que le jeu en utilise un plus ancien, il vous le dit aussi. Affichez-le seulement au début, toujours ou jamais.
+* Le widget Windows a trois nouveaux styles qui se changent dans Thèmes. Verre est translucide et vous choisissez sa couleur. Instrument est sombre, aux tons ambre, comme un tableau de bord. Éditorial est en noir et blanc avec une touche de vert citron.
+* Quand vous retirez un upscaler, les fichiers que Luma et ReShade créent pendant le jeu et les dossiers des mods sont aussi supprimés. Si un fichier est utilisé et ne peut pas être supprimé, le reste est quand même retiré et vous ne perdez pas les fichiers d'origine du jeu.
+* Si Panel de Control avait changé quelque chose dans le jeu, comme passer Red Dead Redemption 2 en DirectX 12, il l'annule quand vous retirez l'upscaler. Sous Linux aussi.
+* Si l'archive d'un mod a un mot de passe, Panel de Control le demande seulement pour ce fichier, et vous pouvez revenir en arrière si vous vous trompez.
+
 ## [0.98.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.97.0...panel-de-control-v0.98.0) (2026-11-29)
 
 
