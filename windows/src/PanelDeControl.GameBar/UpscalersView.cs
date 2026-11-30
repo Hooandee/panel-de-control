@@ -889,10 +889,10 @@ public sealed partial class UpscalersView : UserControl
         {
             var text = new StackPanel();
             var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            title.Children.Add(new TextBlock { Text = option.Label, Style = Resource<Style>("PdcBodyStyle"), TextWrapping = TextWrapping.WrapWholeWords });
+            title.Children.Add(new TextBlock { Text = option.Label, Style = Resource<Style>("PdcChoiceTitleStyle"), TextWrapping = TextWrapping.WrapWholeWords });
             if (option.Tested)
             {
-                var star = new TextBlock { Text = "★︎", Style = Resource<Style>("PdcBodyStyle"), VerticalAlignment = VerticalAlignment.Center };
+                var star = new TextBlock { Text = "★︎", Style = Resource<Style>("PdcChoiceTitleStyle"), VerticalAlignment = VerticalAlignment.Center };
                 ToolTipService.SetToolTip(star, Localized("UpscalersTestedPackage"));
                 title.Children.Add(star);
             }
