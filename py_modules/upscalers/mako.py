@@ -16,6 +16,8 @@ import threading
 import time
 from pathlib import Path
 
+from user_session import session_for_uid, spawn_args
+
 from . import games, ownership
 from .assets import sha256
 from .catalog import Asset
@@ -31,10 +33,11 @@ PAYLOAD = ("bin/mako-launch", "bin/mako-cli", "bin/mako-vrr-lease",
            "share/mako-render/vulkan/implicit_layer.d/VkLayer_MAKO_render.json",
            "share/mako-render/vulkan/implicit_layer.d/VkLayer_MAKO_render.x86.json")
 # MAKO 5 bundles its own frame generation model; MAKO 4 needs the user's Lossless.dll.
-VERSION5 = "5.0.0"
-ASSET5 = Asset("mako-render-5.0.0", "MAKO-Renderer-v5.0.0-linux.tar.xz",
-               "c59eda9681aab614474fc74a99194fe6445190fcea500eed89367e09b299fb9f", 8734820,
-               ("https://github.com/eugeniosegala/MAKO/releases/download/render-v5.0.0/MAKO-Renderer-v5.0.0-linux.tar.xz",))
+VERSION5 = "5.5.0"
+ASSET5 = Asset("mako-render-5.5.0", "MAKO-Renderer-v5.5.0-linux.tar.xz",
+               "4f6d8a170738d4b5297fe76f254689ffc8128a6e36306af59a44a55c45737db2", 9711516,
+               ("https://github.com/eugeniosegala/MAKO/releases/download/render-v5.5.0/MAKO-Renderer-v5.5.0-linux.tar.xz",))
+PREPARE_FG_MIN = (5, 5, 0)
 PAYLOAD5 = PAYLOAD + ("lib/mako-fg/version.json", "lib/mako-fg/mako-fg-host",
                       "lib/mako-fg/model/weights.bin", "lib/mako-fg/model/ops.spv",
                       "lib/mako-fg/model/transport.spv", "lib/mako-fg/model/mixture.spv")
@@ -349,7 +352,27 @@ class Mako:
                         shutil.rmtree(backup) if backup.is_dir() else backup.unlink()
                     except OSError:
                         LOG.warning("MAKO action=update code=backup_cleanup_failed")
+            if line == 5:
+                self._prepare_fg(prefix, version)
             return self.status()
+
+    def _prepare_fg(self, prefix, version):
+        """Warm MAKO FG's shader cache in the background as the user, so it lands in their ~/.cache (5.5+ only)."""
+        match = re.fullmatch(r'(\d+)\.(\d+)\.(\d+)', str(version))
+        cli = prefix / 'bin/mako-cli'
+        if not match or tuple(map(int, match.groups())) < PREPARE_FG_MIN or not cli.is_file():
+            return
+        argv = [str(cli), 'prepare-mako-fg', '--background']
+        extra = {'env': {**os.environ, 'HOME': str(self.home)}}
+        try:
+            session = session_for_uid(self.home.stat().st_uid) if os.geteuid() == 0 else None
+            if session is not None:
+                argv, env, identity = spawn_args(session, argv)
+                extra = {'env': env, **identity}
+            subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True, close_fds=True, **extra)
+        except OSError:
+            LOG.warning('MAKO action=prepare_fg code=spawn_failed')
 
     def _verify_install(self, state, line=4):
         if not self._installed(state, line):

@@ -55,7 +55,7 @@ export interface UpscalersOverview {
     mod_fg?: string | null }>;
   /** Mako and Lossless Scaling per game: they never show up as an install. */
   engines?: Record<string, {
-    mako?: { spatial: boolean; fg: boolean; multiplier: number | null; engine?: 4 | 5 };
+    mako?: { spatial: boolean; fg: boolean; multiplier: number | null; engine?: 4 | 5; version?: string | null };
     lossless?: { multiplier: number | null };
   }>;
   job: UpscalerJob | null;

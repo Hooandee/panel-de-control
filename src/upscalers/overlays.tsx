@@ -13,6 +13,7 @@ import { useGameInFront } from "./gameInFront";
 import { useOverlayLive } from "./useOverlayLive";
 import { startFpsCounterSession } from "./fpsCounter";
 import { onJobUpdate } from "./jobRunner";
+import { makoName } from "./makoName";
 import { badgeLabel, fallbackLine } from "./model";
 import type { BuildInfo, ScalerFallback, UpscalersOverview } from "./types";
 
@@ -63,6 +64,7 @@ function emit(): void {
 
 /** Publishes what Escaladores knows so covers and the in-game pill follow it without polling. */
 let makoEngines: Record<string, 4 | 5> = {};
+let makoVersions: Record<string, string | null | undefined> = {};
 
 export function publishOverview(overview: UpscalersOverview): void {
   const next: Record<string, Badge> = {};
@@ -78,6 +80,7 @@ export function publishOverview(overview: UpscalersOverview): void {
   }
   installs = next;
   makoEngines = Object.fromEntries(Object.entries(overview.engines ?? {}).flatMap(([appid, engines]) => engines.mako?.engine ? [[appid, engines.mako.engine]] : []));
+  makoVersions = Object.fromEntries(Object.entries(overview.engines ?? {}).map(([appid, engines]) => [appid, engines.mako?.version]));
   const covers: Record<string, Badge> = {};
   for (const [appid, engines] of Object.entries(overview.engines ?? {})) {
     if (next[appid]) continue;
@@ -450,7 +453,8 @@ export const InGameBadge: FC = () => {
   const live_ = useOverlayLive(running ? String(running.liveAppid) : null, !!badge);
   const { live, lossless, makoResolutionWarning, makoMultiplier, makoSpatial } = live_;
   // A spatial-only or idle runtime may not say which model it loaded; the profile's version still does.
-  const makoName = running && makoEngines[String(running.liveAppid)] === 5 ? "Mako 5" : live_.makoName;
+  const engine = running ? makoEngines[String(running.liveAppid)] : undefined;
+  const makoLabel = engine ? makoName(engine, makoVersions[String(running!.liveAppid)]) : live_.makoName;
   const resolution = live?.resolution ? [live.resolution.render[1], live.resolution.output[1]] : null;
   const installedDll = badge?.engine === "dll" && badge.state === "not_run";
   const hasContent = installedDll || !!live || !!lossless || makoResolutionWarning || makoMultiplier !== null || !!makoSpatial;
@@ -552,13 +556,13 @@ export const InGameBadge: FC = () => {
             {resolution && <span style={{ color: "#9aa3ae", fontVariantNumeric: "tabular-nums" }}>{resolution[0]}p → {resolution[1]}p</span>}
           </div>}
           {makoSpatial && <div style={{ background: "#15181e", borderRadius: 8, padding: "3px 10px", display: "flex", gap: 8 }}>
-            <span>{makoName}</span><span style={{ color: "#9aa3ae", fontVariantNumeric: "tabular-nums" }}>{`${makoSpatial.render.join("×")} → ${makoSpatial.output.join("×")}`}</span>
+            <span>{makoLabel}</span><span style={{ color: "#9aa3ae", fontVariantNumeric: "tabular-nums" }}>{`${makoSpatial.render.join("×")} → ${makoSpatial.output.join("×")}`}</span>
           </div>}
           {makoResolutionWarning && <div style={{ background: "#15181e", borderRadius: 8, padding: "3px 10px", color: "#ffbe63" }}>
             {t("up.overlay.makoResolution")}
           </div>}
           {makoMultiplier !== null && <div style={{ background: "#15181e", borderRadius: 8, padding: "3px 10px", display: "flex", gap: 8 }}>
-            <span>{`${makoName} ×${makoMultiplier}`}</span><span style={{ color: "#9aa3ae" }}>{t("up.overlay.generating")}</span>
+            <span>{`${makoLabel} ×${makoMultiplier}`}</span><span style={{ color: "#9aa3ae" }}>{t("up.overlay.generating")}</span>
           </div>}
           {fgLabel && <div style={{ background: "#15181e", borderRadius: 8, padding: "3px 10px", display: "flex", gap: 8 }}>
             <span>{fgLabel}</span><span style={{ color: "#9aa3ae" }}>{fgState}</span>
