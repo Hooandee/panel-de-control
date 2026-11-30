@@ -78,11 +78,16 @@
       "author": "Hooandee",
       "tags": [],
       "minimumVersions": {
-        "panel": "0.95.0"
+        "panel": "0.100.0"
       },
       "early": {
-        "version": "0.6.0",
+        "version": "0.7.0",
         "artifacts": [
+          {
+            "version": "0.7.0",
+            "size": 510479,
+            "sha256": "61f7c7f550a7fec00c8e3479eaeebc436347ce181ccaeaa431dc88f2dceacc8f"
+          },
           {
             "version": "0.6.0",
             "size": 463040,
@@ -117,11 +122,6 @@
             "version": "0.3.1",
             "size": 357737,
             "sha256": "17e631ce72ff7a89bfa211993b853e4943b3311da81ed2e70ea77bb8ea9caefd"
-          },
-          {
-            "version": "0.3.0",
-            "size": 348662,
-            "sha256": "ab9f120ec43d010e7fda4628e45e53b373ac61b83644907565a73d6f2de4fc81"
           }
         ]
       }
