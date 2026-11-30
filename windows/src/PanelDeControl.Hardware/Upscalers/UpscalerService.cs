@@ -1482,8 +1482,14 @@ public sealed partial class UpscalerService : IUpscalersController
         return Ok();
     }
 
-    private static void OpenInBrowser(Uri page) =>
+    private static void OpenInBrowser(Uri page)
+    {
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(page.AbsoluteUri) { UseShellExecute = true })?.Dispose();
+        if (OperatingSystem.IsWindows())
+        {
+            PageWindowRaiser.RaiseInBackground(page);
+        }
+    }
 
     private GameRecipe? Recipe(SteamApp app) => data.Recipes?.Match(app.AppId, "optiscaler", Platform, Arch, app.BuildId);
 
