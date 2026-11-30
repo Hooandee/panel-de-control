@@ -394,7 +394,7 @@ public sealed class UserFileStore
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
         {
-            return new UserFileInspection(false, "unreadable", null, name);
+            return new UserFileInspection(false, UserFileStore.Unreadable(error).Code, null, name);
         }
     }
 
@@ -420,7 +420,7 @@ public sealed class UserFileStore
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
         {
             DeleteQuietly(staging);
-            throw new UserSourceException("unreadable");
+            throw Unreadable(error);
         }
         catch
         {
@@ -437,7 +437,7 @@ public sealed class UserFileStore
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            throw new UserSourceException("unreadable");
+            throw Unreadable(error);
         }
 
         return Status(prepared.Dependency);
@@ -619,6 +619,10 @@ public sealed class UserFileStore
         var info = new DirectoryInfo(folder);
         return info.CreationTimeUtc > info.LastWriteTimeUtc ? info.CreationTimeUtc : info.LastWriteTimeUtc;
     }
+
+    /// <summary>The antivirus refusing a file Panel just wrote shows up as an IOException 225 or 226.</summary>
+    public static UserSourceException Unreadable(Exception error) =>
+        new(error is IOException && (error.HResult & 0xFFFF) is 225 or 226 ? "antivirus" : "unreadable");
 
     /// <summary>
     /// A stored copy the antivirus flagged stays on disk but cannot be opened, so it is no longer there for the game.

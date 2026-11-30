@@ -267,9 +267,6 @@ public sealed partial class UpscalersView : UserControl
         gamePanel.Children.Add(actionButton);
         gamePanel.Children.Add(progressPanel);
         gamePanel.Children.Add(resultText);
-        antivirusRow = ProtectionHistoryButton();
-        antivirusRow.Visibility = Visibility.Collapsed;
-        gamePanel.Children.Add(antivirusRow);
         gamePanel.Children.Add(BuildSettingsPanel());
         gamePanel.Children.Add(advancedButton);
         gamePanel.Children.Add(advancedPanel);
@@ -629,6 +626,7 @@ public sealed partial class UpscalersView : UserControl
 
         var generation = selectionGeneration;
         loadingGame = true;
+        sourceError = null;
         RenderView();
         var response = await client.GameAsync(appId);
         loadingGame = false;
@@ -1385,7 +1383,6 @@ public sealed partial class UpscalersView : UserControl
     {
         resultText.Text = text;
         resultText.Foreground = Resource<Brush>(good ? "PdcOkBrush" : "PdcWarnBrush");
-        antivirusRow.Visibility = Visibility.Collapsed;
     }
 
     private void ShowProgress(UpscalerJobStatus? job)

@@ -646,6 +646,7 @@
   <data name="UpscalersErrModPasswordInvalid" xml:space="preserve"><value>The password can't contain a double quote (&quot;).</value></data>
   <data name="UpscalersErrModNameUnsupported" xml:space="preserve"><value>Without 7-Zip installed, this archive's file names can't be read. Install 7-Zip.</value></data>
   <data name="UpscalersErrModUnreadable" xml:space="preserve"><value>That file can't be read or has unsafe content.</value></data>
+  <data name="UpscalersErrModAntivirus" xml:space="preserve"><value>Windows Defender blocked a file of the mod while unpacking it.</value></data>
   <data name="UpscalersErrModLayout" xml:space="preserve"><value>I can't tell where each file of that mod goes.</value></data>
   <data name="UpscalersErrModConflict" xml:space="preserve"><value>The mod brings files that clash with those of Panel de Control.</value></data>
   <data name="UpscalersErrModMoved" xml:space="preserve"><value>The saved mod is no longer where it was: add it again.</value></data>

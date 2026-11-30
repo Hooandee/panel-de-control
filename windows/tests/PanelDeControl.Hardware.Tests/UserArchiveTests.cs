@@ -134,4 +134,24 @@ public sealed class UserArchiveTests : IDisposable
             Environment.SetEnvironmentVariable("PATH", oldPath);
         }
     }
+
+    [Theory]
+    [InlineData("ERROR: Operation did not complete successfully because the file contains a virus or potentially unwanted software.", "antivirus")]
+    [InlineData("No se pudo completar la operación porque el archivo contiene un virus o software potencialmente no deseado", "antivirus")]
+    [InlineData("A operação não foi concluída porque o arquivo contém um vírus", "antivirus")]
+    [InlineData("ERROR: Wrong password", "password_wrong")]
+    [InlineData("something else", "unreadable")]
+    public void RefusalNamesTheAntivirusBeforeAnythingElse(string said, string code)
+    {
+        var run = new UserArchive.ProcessResult { ExitCode = 2, Errors = said };
+
+        Assert.Equal(code, UserArchive.Refusal(run, "secret", true).Code);
+    }
+
+    [Fact]
+    public void AnAntivirusIoErrorIsNotJustUnreadable()
+    {
+        Assert.Equal("antivirus", UserFileStore.Unreadable(new IOException("virus", unchecked((int)0x800700E1))).Code);
+        Assert.Equal("unreadable", UserFileStore.Unreadable(new IOException("other", unchecked((int)0x80070020))).Code);
+    }
 }

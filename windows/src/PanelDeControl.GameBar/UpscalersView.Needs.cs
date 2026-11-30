@@ -145,10 +145,11 @@ public sealed partial class UpscalersView
         if (!missing)
         {
             var remove = new Button { IsEnabled = idle, Foreground = Resource<Brush>("PdcDangerBrush") };
-            PrepareText(remove, Localized("UpscalersModRemove"), (_, _) => SourceCall(client.RemoveUserFileAsync(selectedAppId!, dependency.Id, Experimental)));
+            PrepareText(remove, Localized("UpscalersModRemove"), (_, _) => SourceCall(dependency.Id, client.RemoveUserFileAsync(selectedAppId!, dependency.Id, Experimental)));
             rows.Children.Add(remove);
         }
 
+        AddSourceError(rows, dependency.Id);
         return card;
     }
 
