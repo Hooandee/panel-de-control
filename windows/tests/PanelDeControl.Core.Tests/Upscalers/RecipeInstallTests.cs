@@ -173,6 +173,47 @@ public sealed class RecipeInstallTests : IDisposable
     }
 
     [Fact]
+    public async Task APanelReShadeIniAndLumaFolderKeptByAReinstallStillGoOnTheFinalUninstall()
+    {
+        Unpack("luma-ff7");
+        var before = Snapshot(_game);
+        var install = await Install(Resolve("1462040"), Automatic("1462040"));
+        File.AppendAllText(Path.Combine(Target, "ReShade.ini"), "[HDR]\nEnableHDR=1\n");
+        Write(Target, "Luma/Global/a.cso", "cache");
+
+        var again = await InstallWith(Resolve("1462040"), Automatic("1462040"), install);
+        var manifest = GameFiles.ReadManifest(Target)!;
+        Assert.DoesNotContain("ReShade.ini", manifest.Backups);
+        Assert.Contains("Luma", manifest.Dirs);
+        Assert.Contains("EnableHDR=1", File.ReadAllText(Path.Combine(Target, "ReShade.ini")));
+        Write(Target, "Luma/Global/b.cso", "cache");
+
+        var third = await InstallWith(Resolve("1462040"), Automatic("1462040"), again);
+        File.AppendAllText(Path.Combine(Target, "ReShade.ini"), "[APP]\nPresets=1\n");
+        Assert.Empty(OptiScalerInstaller.Uninstall(third, final: true));
+
+        Assert.Equal(before, Snapshot(_game));
+    }
+
+    [Fact]
+    public async Task AReShadeIniTheGameHadBeforeTheFirstInstallIsKeptWithoutPanelsKeysThroughReinstalls()
+    {
+        Unpack("luma-ff7");
+        Write(Target, "ReShade.ini", "[GENERAL]\nValue=mine\n");
+        var install = await Install(Resolve("1462040"), Automatic("1462040"));
+        File.AppendAllText(Path.Combine(Target, "ReShade.ini"), "[APP]\nPresets=1\n");
+
+        var again = await InstallWith(Resolve("1462040"), Automatic("1462040"), install);
+        Assert.Contains("ReShade.ini", GameFiles.ReadManifest(Target)!.Backups);
+        Assert.Empty(OptiScalerInstaller.Uninstall(again, final: true));
+
+        var kept = File.ReadAllText(Path.Combine(Target, "ReShade.ini"));
+        Assert.Contains("Value=mine", kept);
+        Assert.Contains("Presets=1", kept);
+        Assert.DoesNotContain("SRUserType=2", kept);
+    }
+
+    [Fact]
     public async Task ReShadeFilesTheGameHadBeforeStayWhenTheInstallLeaves()
     {
         Unpack("luma-ff7");

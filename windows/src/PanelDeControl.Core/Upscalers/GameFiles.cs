@@ -30,7 +30,8 @@ public static class GameFiles
     /// <param name="owned">Files that are Panel's whatever their hash later (a user's mod the game rewrites); removal takes them out regardless.</param>
     public static GameManifest Apply(string target, IReadOnlyList<KeyValuePair<string, string>> sources, string? iniText,
         Action<string, string>? copy = null, bool protect = false,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? configuration = null, IEnumerable<string>? owned = null)
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? configuration = null, IEnumerable<string>? owned = null,
+        GameCarry? carry = null)
     {
         copy ??= (source, destination) => File.Copy(source, destination, false);
         var meta = Path.Combine(target, GameManifest.Folder);
@@ -51,7 +52,13 @@ public static class GameFiles
                 new DataObject(file.Value.Select(change => new KeyValuePair<string, DataValue>(change.Key, new DataString(change.Value))).ToList()))).ToList());
         }
         var journal = Path.Combine(meta, GameManifest.FileName);
-        if (sources.Any(pair => IsReframeworkName(pair.Key) || IsReshadeName(pair.Key)))
+        if (carry is not null)
+        {
+            manifest.Carried.AddRange(carry.Files.Where(IsIniName));
+            manifest.Dirs.AddRange(carry.Dirs.Where(name => Directory.Exists(Join(target, name)) && !IsLink(Join(target, name))));
+            manifest.Preexisting = carry.Preexisting?.ToList();
+        }
+        if (manifest.Preexisting is null && sources.Any(pair => IsReframeworkName(pair.Key) || IsReshadeName(pair.Key)))
         {
             manifest.Preexisting = RuntimeNames(target);
         }
@@ -101,11 +108,21 @@ public static class GameFiles
     }
 
     /// <summary>Take an install out; <paramref name="final"/> is true only when the user uninstalls and nothing is about to be installed again. Returns the files left in place because something else changed them since.</summary>
-    public static IReadOnlyList<string> Remove(string target, bool final = false)
+    public static IReadOnlyList<string> Remove(string target, bool final = false) => Remove(target, final, out _);
+
+    /// <param name="carry">What a non-final removal kept that Panel created, for the install that follows; null after a final one.</param>
+    public static IReadOnlyList<string> Remove(string target, bool final, out GameCarry? carry)
     {
+        carry = null;
+        GameManifest? removed = null;
         try
         {
-            return RemoveFiles(target, true, final);
+            var kept = RemoveFiles(target, true, final, manifest => removed = manifest);
+            if (!final && kept.Count == 0 && removed is not null)
+            {
+                carry = CarryOf(target, removed);
+            }
+            return kept;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -185,7 +202,7 @@ public static class GameFiles
     }
 
     /// <param name="strict">False for a rollback, where an entry that points outside the game was never placed.</param>
-    private static IReadOnlyList<string> RemoveFiles(string target, bool strict = true, bool final = false)
+    private static IReadOnlyList<string> RemoveFiles(string target, bool strict = true, bool final = false, Action<GameManifest>? read = null)
     {
         var meta = Path.Combine(target, GameManifest.Folder);
         var manifest = ReadManifest(target);
@@ -193,6 +210,7 @@ public static class GameFiles
         {
             return Array.Empty<string>();
         }
+        read?.Invoke(manifest);
         var record = Path.Combine(meta, PanelInstallRecord.FileName);
         try
         {
@@ -243,10 +261,28 @@ public static class GameFiles
             }
         }
         RemoveStorageCopies(target, manifest);
+        if (final)
+        {
+            foreach (var name in manifest.Carried)
+            {
+                try
+                {
+                    var path = Join(target, name);
+                    if (!manifest.Owns(name) && !manifest.Backups.Contains(name, GameManifest.PathComparer) && File.Exists(path) && !IsLink(path))
+                    {
+                        Writable(path);
+                        File.Delete(path);
+                    }
+                }
+                catch (Exception)
+                {
+                }
+            }
+        }
         if (manifest.Preexisting is not null)
         {
             var reframework = manifest.Owns(ReframeworkConfig.FileName);
-            var reshade = manifest.Files.Any(pair => IsReshadeName(pair.Key));
+            var reshade = manifest.Files.Any(pair => IsReshadeName(pair.Key)) || manifest.Carried.Count > 0;
             if (reframework || reshade)
             {
                 RemoveRuntime(target, manifest, reframework, reshade);
@@ -327,6 +363,18 @@ public static class GameFiles
     }
 
     private static bool IsReframeworkName(string relative) => GameManifest.PathComparer.Equals(relative, ReframeworkConfig.FileName);
+
+    private static bool IsIniName(string relative) => GameManifest.PathComparer.Equals(relative, "ReShade.ini");
+
+    private static GameCarry? CarryOf(string target, GameManifest manifest)
+    {
+        var files = manifest.Files.Select(pair => pair.Key).Concat(manifest.Carried)
+            .Where(name => IsIniName(name) && !manifest.Backups.Contains(name, GameManifest.PathComparer) && File.Exists(Join(target, name)))
+            .Distinct(GameManifest.PathComparer).ToList();
+        var dirs = manifest.Dirs.Where(name => (name.Equals("Luma", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Luma/", StringComparison.OrdinalIgnoreCase))
+            && Directory.Exists(Join(target, name))).ToList();
+        return files.Count == 0 && dirs.Count == 0 ? null : new GameCarry(files, dirs, manifest.Preexisting);
+    }
 
     private static bool IsReshadeName(string relative) =>
         GameManifest.PathComparer.Equals(relative, "ReShade.ini") || GameManifest.PathComparer.Equals(relative, "ReShade64.dll");
@@ -581,7 +629,14 @@ public static class GameFiles
             }
         }
         var destination = Join(target, relative);
-        if (Exists(destination))
+        if (manifest.Carried.Contains(relative, GameManifest.PathComparer) && File.Exists(destination) && !IsLink(destination))
+        {
+            // Panel's own file from the install this one replaces: nothing of the user's to save.
+            Save(journal, manifest);
+            Writable(destination);
+            File.Delete(destination);
+        }
+        else if (Exists(destination))
         {
             var saved = Join(backup, relative);
             if (!manifest.Backups.Contains(relative))

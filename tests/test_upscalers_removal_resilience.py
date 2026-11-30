@@ -9,7 +9,7 @@ from unittest import mock
 for _name in ("pwd", "fcntl"):
     sys.modules.setdefault(_name, types.ModuleType(_name))
 
-from upscalers import auto_recipes, game_config, games  # noqa: E402
+from upscalers import auto_recipes, game_config, games, ini, ownership  # noqa: E402
 from upscalers.service import UpscalerService  # noqa: E402
 
 
@@ -121,3 +121,63 @@ def test_settings_go_back_once_the_files_are_out(tmp_path):
     with mock.patch.object(game_config, "restore") as restore:
         _owner(lambda target: [])._drop(install, tmp_path)
     restore.assert_called_once_with(install["game_config"])
+
+
+def _service() -> UpscalerService:
+    service = UpscalerService.__new__(UpscalerService)
+    service.state = {"games": {}}
+    service.scaler_transitions = mock.MagicMock()
+    service._managed_configuration = lambda target: {}
+    return service
+
+
+def _install_luma(service: UpscalerService, tmp_path: Path, target: Path) -> None:
+    staging = tmp_path / "staging"
+    staging.mkdir(exist_ok=True)
+    existing = (target / "ReShade.ini").read_text() if (target / "ReShade.ini").exists() else ""
+    (staging / "ReShade64.dll").write_text("panel")
+    (staging / "ReShade.ini").write_text(ini.apply(existing, {"Luma.SRUserType": "2"}))
+    (staging / "a.hlsl").write_text("panel")
+    sources = {"ReShade64.dll": staging / "ReShade64.dll", "ReShade.ini": staging / "ReShade.ini", "Luma/Game/a.hlsl": staging / "a.hlsl"}
+    with mock.patch.object(ownership, "own_like"):
+        service._apply_files(target, sources, "ini", {"ReShade.ini": {"Luma.SRUserType": "2"}})
+
+
+def _snapshot(target: Path) -> dict:
+    return {path.relative_to(target).as_posix(): (path.read_text() if path.is_file() else None) for path in sorted(target.rglob("*"))}
+
+
+def test_panels_reshade_ini_and_luma_folders_still_go_on_the_final_uninstall_after_a_reinstall(tmp_path):
+    service = _service()
+    target = tmp_path / "game"
+    target.mkdir()
+    (target / "game.exe").write_text("exe")
+    before = _snapshot(target)
+    _install_luma(service, tmp_path, target)
+    (target / "ReShade.ini").write_text("[Luma]\nSRUserType=2\nEnableHDR=1\n")
+    (target / "Luma" / "Game" / "y.cso").write_text("cache")
+    assert service._remove(target) == []
+    assert (target / "Luma" / "Game" / "y.cso").exists()
+    _install_luma(service, tmp_path, target)
+    manifest = json.loads((target / games.MANIFEST_DIR / "manifest.json").read_text())
+    assert "ReShade.ini" not in manifest["backups"] and "Luma" in manifest["dirs"]
+    (target / "ReShade.ini").write_text("[Luma]\nSRUserType=2\nEnableHDR=0\n")
+    assert service._remove(target) == []
+    _install_luma(service, tmp_path, target)
+    assert service._remove(target, final=True) == []
+    assert _snapshot(target) == before
+    assert not service.state["carry"]
+
+
+def test_a_reshade_ini_the_user_had_before_the_first_install_is_never_deleted(tmp_path):
+    service = _service()
+    target = tmp_path / "game"
+    target.mkdir()
+    (target / "ReShade.ini").write_text("[Luma]\nEnableHDR=1\n")
+    _install_luma(service, tmp_path, target)
+    assert service._remove(target) == []
+    _install_luma(service, tmp_path, target)
+    assert "ReShade.ini" in json.loads((target / games.MANIFEST_DIR / "manifest.json").read_text())["backups"]
+    assert service._remove(target, final=True) == []
+    assert (target / "ReShade.ini").read_text() == "[Luma]\nEnableHDR=1\n"
+    assert not (target / "Luma").exists()
