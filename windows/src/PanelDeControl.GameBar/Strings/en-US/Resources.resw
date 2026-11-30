@@ -487,6 +487,8 @@
   <data name="ReportDescribe" xml:space="preserve"><value>Tell me what happened (required)</value></data>
   <data name="ReportDescribeFeature" xml:space="preserve"><value>Tell me what you would like (required)</value></data>
   <data name="ReportDescribeHint" xml:space="preserve"><value>Say what you expected and what happened.</value></data>
+  <data name="ReportDescribeHintUpscalers" xml:space="preserve"><value>Which game, what you did and what happened.</value></data>
+  <data name="ReportTooShort" xml:space="preserve"><value>Tell me a bit more: at least {0} characters.</value></data>
   <data name="ReportDescribeHintFeature" xml:space="preserve"><value>Explain what you want to achieve and include an example if you can.</value></data>
   <data name="ReportPrivacyPublic" xml:space="preserve"><value>Public: the report only shows a summary (model, version, categories and your text).</value></data>
   <data name="ReportPrivacyPrivate" xml:space="preserve"><value>Private: the full logs and state are NOT public; they're encrypted and only Hooandee can read them.</value></data>

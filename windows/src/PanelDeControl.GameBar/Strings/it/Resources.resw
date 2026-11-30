@@ -447,6 +447,8 @@
   <data name="ReportDescribe" xml:space="preserve"><value>Descrivi cosa è successo (obbligatorio)</value></data>
   <data name="ReportDescribeFeature" xml:space="preserve"><value>Descrivi cosa vorresti (obbligatorio)</value></data>
   <data name="ReportDescribeHint" xml:space="preserve"><value>Dimmi cosa ti aspettavi e cosa è successo.</value></data>
+  <data name="ReportDescribeHintUpscalers" xml:space="preserve"><value>Quale gioco, cosa hai fatto e cosa è successo.</value></data>
+  <data name="ReportTooShort" xml:space="preserve"><value>Raccontami qualcosa in più: almeno {0} caratteri.</value></data>
   <data name="ReportDescribeHintFeature" xml:space="preserve"><value>Spiega cosa vuoi ottenere e, se puoi, fai un esempio.</value></data>
   <data name="ReportPrivacyPublic" xml:space="preserve"><value>Pubblico: la segnalazione mostra solo un riepilogo con modello, versione, categorie e il tuo testo.</value></data>
   <data name="ReportPrivacyPrivate" xml:space="preserve"><value>Privato: i log e lo stato completo NON sono pubblici. Sono cifrati e solo Hooandee può leggerli.</value></data>

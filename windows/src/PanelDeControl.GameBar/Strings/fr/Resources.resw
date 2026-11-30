@@ -447,6 +447,8 @@
   <data name="ReportDescribe" xml:space="preserve"><value>Racontez-moi ce qui s'est passé (obligatoire)</value></data>
   <data name="ReportDescribeFeature" xml:space="preserve"><value>Dites-moi ce que vous aimeriez (obligatoire)</value></data>
   <data name="ReportDescribeHint" xml:space="preserve"><value>Dites-moi ce que vous attendiez et ce qui s'est passé.</value></data>
+  <data name="ReportDescribeHintUpscalers" xml:space="preserve"><value>Quel jeu, ce que vous avez fait et ce qui s'est passé.</value></data>
+  <data name="ReportTooShort" xml:space="preserve"><value>Dites-m'en un peu plus : au moins {0} caractères.</value></data>
   <data name="ReportDescribeHintFeature" xml:space="preserve"><value>Expliquez ce que vous voulez obtenir et, si possible, donnez un exemple.</value></data>
   <data name="ReportPrivacyPublic" xml:space="preserve"><value>Public : le rapport n'affiche qu'un résumé (modèle, version, catégories et votre texte).</value></data>
   <data name="ReportPrivacyPrivate" xml:space="preserve"><value>Privé : les journaux et l'état complet ne sont PAS publics ; ils sont chiffrés et seul Hooandee peut les consulter.</value></data>

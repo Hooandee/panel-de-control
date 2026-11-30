@@ -82,6 +82,10 @@ public sealed partial class UpscalersView : UserControl
     private UpscalerGameDetail? detail;
     private string gpuFamily = "unknown";
     private string? selectedAppId;
+
+    /// <summary>The game whose page is open, for a report about it.</summary>
+    public string? CurrentAppId => selectedAppId;
+
     private string? selectedBuild;
     private TestedDefault? tested;
     private bool renderingEngines;

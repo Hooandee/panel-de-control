@@ -103,6 +103,14 @@ public sealed partial class UpscalerService : IUpscalersController
 
     public async Task<UpscalersResponse> HandleAsync(UpscalersRequest request, CancellationToken cancellationToken)
     {
+        var watch = Stopwatch.StartNew();
+        var response = await HandleCoreAsync(request, cancellationToken).ConfigureAwait(false);
+        LogRequest(request, response, watch.ElapsedMilliseconds);
+        return response;
+    }
+
+    private async Task<UpscalersResponse> HandleCoreAsync(UpscalersRequest request, CancellationToken cancellationToken)
+    {
         try
         {
             switch (request.Operation)
@@ -773,7 +781,7 @@ public sealed partial class UpscalerService : IUpscalersController
         var read = await launchOptions.ReadAsync(id, CancellationToken.None).ConfigureAwait(false);
         if (!read.Succeeded)
         {
-            log("upscalers.launch", $"{appId} read {read.Outcome} {read.Reason}");
+            log("upscalers.launch", $"appid={appId} result=missing step=read outcome={read.Outcome} reason={read.Reason}");
             return;
         }
 
@@ -781,7 +789,7 @@ public sealed partial class UpscalerService : IUpscalersController
         var plan = LaunchOptionsComposer.Replace(current, install.AddedArgs, install.Args, install.Wrappers);
         if (plan is null)
         {
-            log("upscalers.launch", $"{appId} ambiguous");
+            log("upscalers.launch", $"appid={appId} result=missing step=compose reason=ambiguous");
             return;
         }
 
@@ -796,13 +804,14 @@ public sealed partial class UpscalerService : IUpscalersController
             if (written.Outcome != SteamLaunchOptionsOutcome.Written)
             {
                 // Unconfirmed may still have reached Steam: the union stays recorded so removal can take it out.
-                log("upscalers.launch", $"{appId} write {written.Outcome} {written.Reason}");
+                log("upscalers.launch", $"appid={appId} result=missing step=write outcome={written.Outcome} reason={written.Reason}");
                 return;
             }
         }
 
         install.AddedArgs = plan.Added;
         store.SetInstall(appId, install, installedAt);
+        log("upscalers.launch", $"appid={appId} result=applied added={plan.Added.Count} changed={(plan.Value != current ? "yes" : "no")}");
         if (stranded.Count > 0)
         {
             store.SetStrandedArgs(appId, Array.Empty<string>());
@@ -870,7 +879,7 @@ public sealed partial class UpscalerService : IUpscalersController
                 }
                 else
                 {
-                    log("upscalers.launch", $"{appId} relocate {written.Outcome} {written.Reason}");
+                    log("upscalers.launch", $"appid={appId} result=missing step=relocate outcome={written.Outcome} reason={written.Reason}");
                 }
 
                 return;
@@ -894,7 +903,7 @@ public sealed partial class UpscalerService : IUpscalersController
             if (await RevertLaunchArgsAsync(appId, stranded).ConfigureAwait(false))
             {
                 store.SetStrandedArgs(appId, Array.Empty<string>());
-                log("upscalers.launch", $"{appId} stranded args removed");
+                log("upscalers.launch", $"appid={appId} result=removed step=stranded");
             }
         }
     }
@@ -1005,6 +1014,7 @@ public sealed partial class UpscalerService : IUpscalersController
 
     private void Record(string appId, string action, string state, string? build, string? error)
     {
+        LogOperation(appId, action, state, build, error);
         try
         {
             store.Record(new UpscalerAction(clock(), appId, action, state, build, error));

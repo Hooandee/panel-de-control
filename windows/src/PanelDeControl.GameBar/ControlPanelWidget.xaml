@@ -625,14 +625,17 @@
                             <Button x:Name="ReportKindFeature" Grid.Column="1" Style="{StaticResource PdcSegmentButtonStyle}" Click="ReportKind_Click" />
                         </Grid>
                     </Border>
-                    <Grid Margin="0,14,0,0" ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="ReportAreaLabel" VerticalAlignment="Center" Style="{StaticResource PdcBodyStyle}" />
-                        <TextBlock x:Name="ReportAreaValue" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PdcBodyStrongStyle}" />
-                    </Grid>
+                    <TextBlock x:Name="ReportAreaLabel" Margin="0,14,0,8" Style="{StaticResource PdcBodyStyle}" />
+                    <Border Style="{StaticResource PdcInsetStyle}">
+                        <Grid ColumnSpacing="4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="ReportAreaThemes" Style="{StaticResource PdcSegmentButtonStyle}" Click="ReportArea_Click" />
+                            <Button x:Name="ReportAreaUpscalers" Grid.Column="1" Style="{StaticResource PdcSegmentButtonStyle}" Click="ReportArea_Click" />
+                        </Grid>
+                    </Border>
                     <TextBlock x:Name="ReportTextLabel" Margin="0,14,0,8" Style="{StaticResource PdcBodyStyle}" />
                     <TextBox
                         x:Name="ReportText"
@@ -641,6 +644,7 @@
                         TextWrapping="Wrap"
                         MaxLength="4000"
                         TextChanged="ReportText_TextChanged" />
+                    <TextBlock x:Name="ReportShortNote" Margin="0,6,0,0" TextWrapping="WrapWholeWords" Visibility="Collapsed" Style="{StaticResource PdcCaptionStyle}" />
                     <StackPanel Margin="0,12,0,0" Spacing="4">
                         <TextBlock x:Name="ReportPrivacyPublic" TextWrapping="WrapWholeWords" Style="{StaticResource PdcMutedStyle}" />
                         <TextBlock x:Name="ReportPrivacyPrivate" TextWrapping="WrapWholeWords" Style="{StaticResource PdcMutedStyle}" />

@@ -142,6 +142,95 @@ public sealed class UpscalersReportTests : IDisposable
         Assert.DoesNotContain("Hooandee", text);
     }
 
+    private JsonObject Bundle(string[] categories, JsonNode? themes, JsonNode? upscalers) => ReportBundleBuilder.Build(
+        new ReportRequest(ReportKind.Bug, categories, "no se aplica", "100"),
+        new ReportEnvironment("0.1.0.0", "rog_ally_x", "ROG Ally X", "ASUS", "RC72", "Windows 11", "10.0.26100"),
+        themes,
+        new JsonObject(),
+        new JsonObject(),
+        Array.Empty<ReportLogSource>(),
+        new ReportRedactor(Path.Combine(root, "Hooandee"), "DESKTOP-TEST"),
+        upscalers);
+
+    [Fact]
+    public void TheBundleCarriesTheUpscalersBlockOnlyWhenThatAreaWasChosen()
+    {
+        var section = UpscalersReportSection.Build(store, new GpuFamilyResult("rdna35", "pci"), 18);
+
+        var themesOnly = Bundle(new[] { "themes" }, new JsonObject { ["active"] = "x" }, section);
+        var upscalersOnly = Bundle(new[] { "upscalers" }, new JsonObject { ["active"] = "x" }, section);
+
+        Assert.Null(themesOnly["state"]!["upscalers"]);
+        Assert.NotNull(themesOnly["state"]!["themes"]);
+        Assert.NotNull(upscalersOnly["state"]!["upscalers"]);
+        Assert.Null(upscalersOnly["state"]!["themes"]);
+    }
+
+    [Fact]
+    public void TheReportedGameCarriesItsDiagnosisAndTheTailOfItsLogWithoutAnyUserPath()
+    {
+        File.WriteAllText(Path.Combine(game, "dxgi.dll"), "ours");
+        File.WriteAllText(
+            Path.Combine(game, "OptiScaler.log"),
+            new string('x', UpscalersReportSection.MaximumLogBytes) + "\n[12:00:00.000] Loaded from " + game + " on DESKTOP-TEST\n");
+        store.SetInstall("100", new InstalledUpscaler { Build = "fsr-3.1", Engine = "optiscaler", Proxy = "dxgi.dll", Target = game }, 5);
+        store.SetInstall("200", new InstalledUpscaler { Build = "fsr-3.1", Engine = "optiscaler", Target = game }, 9);
+        store.Record(new UpscalerAction(10, "200", "install", "error", "fsr-3.1", "running"));
+        string? asked = null;
+
+        var section = UpscalersReportSection.Build(store, null, null, "rog_ally_x", "100", id =>
+        {
+            asked = id;
+            return new JsonObject { ["appid"] = id, ["note"] = game };
+        });
+        var bundle = Bundle(new[] { "upscalers" }, null, section);
+
+        Assert.Equal("100", asked);
+        var focus = bundle["state"]!["upscalers"]!["focus"]!;
+        Assert.Equal("100", focus["appid"]!.GetValue<string>());
+        Assert.Equal("100", focus["diagnosis"]!["appid"]!.GetValue<string>());
+        var log = focus["logs"]![0]!;
+        Assert.Equal("OptiScaler.log", log["name"]!.GetValue<string>());
+        Assert.True(log["text"]!.GetValue<string>().Length <= UpscalersReportSection.MaximumLogBytes);
+        Assert.Contains("Loaded from", log["text"]!.GetValue<string>());
+        Assert.Equal("rog_ally_x", bundle["state"]!["upscalers"]!["device"]!.GetValue<string>());
+        Assert.DoesNotContain("Hooandee", bundle.ToJsonString());
+    }
+
+    [Fact]
+    public void WithoutAGameTheOneActedOnLastIsTheFocus()
+    {
+        store.SetInstall("100", new InstalledUpscaler { Build = "fsr-3.1", Target = game }, 5);
+        store.Record(new UpscalerAction(1, "100", "install", "error", "fsr-3.1", "running"));
+        store.Record(new UpscalerAction(2, "300", "uninstall", "done", "fsr-3.1"));
+
+        var section = UpscalersReportSection.Build(store, null, null);
+        var game100 = section["games"]![0]!;
+
+        Assert.Equal("300", section["focus"]!["appid"]!.GetValue<string>());
+        Assert.Equal("running", game100["failures"]![0]!["error"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void AnOperationIsOneShortKeyValueLine()
+    {
+        var line = UpscalerOperationLog.Line(
+            "1245620", "Elden \"Ring\"", "install", "error", "fsr-3.1", "optiscaler", "dxgi.dll", "fsr4_int8", 12, "install_unverified", 4210);
+
+        Assert.Equal(
+            "appid=1245620 game=\"Elden Ring\" op=install result=error build=fsr-3.1 engine=optiscaler proxy=dxgi.dll model=fsr4_int8 recipe=12 error=install_unverified ms=4210",
+            line);
+        Assert.DoesNotContain("\n", line);
+    }
+
+    [Fact]
+    public void AnOperationLineLeavesOutWhatIsMissingAndAnyPath()
+    {
+        var line = UpscalerOperationLog.Line("1", null, "verify", "done", error: @"C:\Users\Hooandee\x", extra: "verdict=active");
+
+        Assert.Equal("appid=1 game=\"-\" op=verify result=done build=- engine=- proxy=- model=- recipe=- error=C:UsersHooandeex ms=- verdict=active", line);
+    }
+
     [Fact]
     public void RunningImagesSeesThisProcessUnderItsOwnFolder()
     {
