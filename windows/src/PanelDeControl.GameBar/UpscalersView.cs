@@ -1069,7 +1069,7 @@ public sealed partial class UpscalersView : UserControl
         noticeText.Text = detail is not null && UpscalerNotices.NoticeFor(detail) is { } notice ? Localized(NoticeResource(notice)) : string.Empty;
         gameSettingsText.Text = detail is null
             ? string.Empty
-            : string.Join("\n", UpscalerNotices.GameSettingsFor(detail, detail.Builds.FirstOrDefault(entry => entry.Id == selectedBuild)?.Engine)
+            : string.Join("\n", UpscalerNotices.GameSettingsFor(detail, detail.Builds.FirstOrDefault(entry => entry.Id == selectedBuild) is { } chosen ? chosen.Engine ?? "optiscaler" : null)
                 .Select(entry => string.Format(Localized("UpscalersGameSetting"), entry.Setting, entry.Value)));
         inputHintText.Text = ActivationHint();
         hintText.Text = !jobRunning && reason is not null and not "anti_cheat_unconfirmed" ? ErrorMessage(reason) : string.Empty;
