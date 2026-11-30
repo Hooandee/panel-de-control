@@ -214,6 +214,9 @@ _SCREEN_WAKE_RETRY_S = 2.0
 _ECO_INPUT_EVENT = "pdc_eco_input"
 _SUPPORT_CONTEXT_INTERVAL_S = 900
 _SUPPORT_AFTER_ACTION_S = 5
+_ENGINE_UPDATE_DELAY_S = 60
+_ENGINE_UPDATE_RETRY_S = 600
+_ENGINE_UPDATE_MAX_RETRIES = 18
 _CHARGER_NOTICE_SNOOZE_S = 7 * 24 * 3600
 _CHARGER_NOTICE_TTL_S = 24 * 3600
 # Stable fields only: live readings would make every refresh look like a change.
@@ -16346,6 +16349,7 @@ class Plugin(AmbientRpc):
             self._start_auto_loop()
             self._start_audio_loop()
             self._start_support_watch()
+            self._start_engine_updates()
             # Built off the loop: it reads the catalog, the library and the pet from disk.
             await asyncio.to_thread(self._pixel_runtime)
             self._pixel_runtime().start()
@@ -16493,6 +16497,45 @@ class Plugin(AmbientRpc):
         if task is not None and not task.done():
             return
         self._support_task = asyncio.create_task(self._support_watch_loop())
+
+    def _start_engine_updates(self) -> None:
+        task = getattr(self, "_engine_update_task", None)
+        if task is not None and not task.done():
+            return
+        self._engine_update_task = asyncio.create_task(self._engine_update_loop())
+
+    def _installed_mako_engines(self) -> list:
+        status = self._upscalers().mako.status()
+        engines = []
+        if status.get("v5", {}).get("installed"):
+            engines.append("mako5")
+        if status.get("installed"):
+            engines.append("mako")
+        return engines
+
+    async def _engine_update_loop(self) -> None:
+        try:
+            await asyncio.sleep(_ENGINE_UPDATE_DELAY_S)
+            pending = await asyncio.to_thread(self._installed_mako_engines)
+            for attempt in range(_ENGINE_UPDATE_MAX_RETRIES + 1):
+                waiting = []
+                for engine in pending:
+                    try:
+                        result = await asyncio.to_thread(self._upscalers().refresh_engine, engine, True)
+                        state = result.get("state")
+                    except Exception as error:  # noqa: BLE001
+                        decky.logger.warning("Engine update %s failed: %s", engine, error)
+                        continue
+                    if state == "deferred":
+                        waiting.append(engine)
+                pending = waiting
+                if not pending or attempt == _ENGINE_UPDATE_MAX_RETRIES:
+                    return
+                await asyncio.sleep(_ENGINE_UPDATE_RETRY_S)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:  # noqa: BLE001
+            decky.logger.warning("Engine updates stopped: %s", error)
 
     def _read_support_context(self) -> dict:
         home = getattr(decky, "DECKY_USER_HOME", None) or os.path.expanduser("~")
@@ -16757,6 +16800,10 @@ class Plugin(AmbientRpc):
         self._support_task = None
         if support_task is not None:
             support_task.cancel()
+        engine_task = getattr(self, "_engine_update_task", None)
+        self._engine_update_task = None
+        if engine_task is not None:
+            engine_task.cancel()
         if getattr(self, "_sampler", None) is not None:
             self._sampler.stop()
         self._cancel_queued_offloads()
