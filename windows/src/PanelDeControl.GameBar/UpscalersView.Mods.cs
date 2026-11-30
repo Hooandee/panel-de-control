@@ -65,10 +65,10 @@ public sealed partial class UpscalersView
             modParent.Children.Insert(needsMod ? 0 : 1, modPanel);
         }
 
-        sourcesPanel.Visibility = detail is not null && advancedOpen ? Visibility.Visible : Visibility.Collapsed;
+        sourcesPanel.Visibility = detail is not null && advancedOpen && (UpscalerModNeed.Known(detail) || detail.Recipe?.Dependencies?.Any(dependency => dependency.State == "user_file") == true || detail.Mod is not null) ? Visibility.Visible : Visibility.Collapsed;
         modHost.Visibility = needsMod ? Visibility.Visible : Visibility.Collapsed;
         modPanel.Visibility = needsMod || sourcesPanel.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
-        var modName = UpscalerModNeed.Name(detail?.Recipe?.Page);
+        var modName = UpscalerModNeed.Name(detail);
         modNeedText.Text = needsMod ? Localized("UpscalersNeedMod") + (modName is null ? string.Empty : " (" + modName + ")") : string.Empty;
         modNeedText.Visibility = needsMod ? Visibility.Visible : Visibility.Collapsed;
         modOpenButton.Tag = needsMod && Uri.TryCreate(UpscalerModNeed.Download(detail), UriKind.Absolute, out var modPage) && modPage.Scheme == Uri.UriSchemeHttps ? modPage : null;

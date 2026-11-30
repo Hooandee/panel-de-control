@@ -365,7 +365,7 @@ public sealed partial class UpscalerService : IUpscalersController
                     GameConfig = recipe.GameConfig.Count > 0 ? true : null,
                     GameSettings = UpscalerGameSetting.From(recipe.GameSettings),
                     AnrSettings = UpscalerGameSetting.From(recipe.AnrSettings),
-                    Needs = wiki?.Needs.Count > 0 ? wiki.Needs.ToArray() : null,
+                    Needs = RecipeNeeds(wiki, Dependencies(recipe)),
                     Page = string.IsNullOrEmpty(wiki?.Page) ? null : wiki.Page,
                 },
             Preferred = UpscalerPlanner.PreferredBuild(data.Catalog, generation, recipe?.RecommendedBuild),
@@ -379,6 +379,12 @@ public sealed partial class UpscalerService : IUpscalersController
             Mod = ModStatus(appId, stored?.Install),
             ModDownload = UserMods.Downloads.TryGetValue(appId, out var download) ? download : null,
         };
+    }
+
+    private static string[]? RecipeNeeds(ResolvedRecipe? wiki, UpscalerDependencyStatus[]? dependencies)
+    {
+        var needs = wiki?.Needs.Where(need => need != "mod" || dependencies?.Any(dependency => dependency.State == "user_file") != true).ToArray();
+        return needs is { Length: > 0 } ? needs : null;
     }
 
     private UpscalersResponse BeginInstall(UpscalersRequest request)
