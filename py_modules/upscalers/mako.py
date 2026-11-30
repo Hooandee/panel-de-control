@@ -50,6 +50,10 @@ LOG = logging.getLogger(__name__)
 MAX_JSON = 128 * 1024
 
 
+def line_version(status, line):
+    return (status.get('v5') or {}).get('version') if line == 5 else status.get('version')
+
+
 class MakoError(Exception):
     def __init__(self, code):
         super().__init__(code)
