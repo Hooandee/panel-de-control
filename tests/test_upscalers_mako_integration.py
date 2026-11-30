@@ -33,7 +33,7 @@ def test_service_mako_result_and_report_are_separate(steam, fake_catalog, proc):
     assert service.mako_status()["ready"]
     assert service.mako_install()["installed"]
     assert service.mako_game(APPID, {"multiplier": 3})["profile"] == {"multiplier": 3}
-    assert service.mako_runtime(APPID) == {"observed": False, "active": False}
+    assert service.mako_runtime(APPID) == {"observed": False, "active": False, "version": None}
     service.set_launch_receipt(APPID, "mako", {"version": 1,
         "env": [{"name": "CUSTOM", "before": "private-secret", "applied": "private-command"}],
         "wrappers": {"before": [], "applied": ["private-wrapper"], "added": ["private-wrapper"]}})
