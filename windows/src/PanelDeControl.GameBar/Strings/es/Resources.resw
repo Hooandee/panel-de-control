@@ -487,6 +487,8 @@
   <data name="ReportDescribe" xml:space="preserve"><value>Cuéntame qué pasó (obligatorio)</value></data>
   <data name="ReportDescribeFeature" xml:space="preserve"><value>Cuéntame qué te gustaría (obligatorio)</value></data>
   <data name="ReportDescribeHint" xml:space="preserve"><value>Dime qué esperabas y qué pasó.</value></data>
+  <data name="ReportDescribeHintUpscalers" xml:space="preserve"><value>Qué juego, qué hiciste y qué pasó.</value></data>
+  <data name="ReportTooShort" xml:space="preserve"><value>Cuéntame un poco más: al menos {0} caracteres.</value></data>
   <data name="ReportDescribeHintFeature" xml:space="preserve"><value>Explícame qué quieres conseguir y, si puedes, pon un ejemplo.</value></data>
   <data name="ReportPrivacyPublic" xml:space="preserve"><value>Público: en el reporte solo va un resumen (modelo, versión, categorías y tu texto).</value></data>
   <data name="ReportPrivacyPrivate" xml:space="preserve"><value>Privado: los logs y el estado completo NO son públicos; van cifrados y solo Hooandee puede verlos.</value></data>

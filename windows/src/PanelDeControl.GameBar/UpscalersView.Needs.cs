@@ -12,7 +12,7 @@ namespace PanelDeControl.GameBar;
 /// <summary>What the user has to bring before the recipe is complete: files Panel cannot download and a missing runtime.</summary>
 public sealed partial class UpscalersView
 {
-    private readonly StackPanel needsPanel = new() { Spacing = 6, Visibility = Visibility.Collapsed };
+    private readonly VisibleStackPanel needsPanel = new() { Spacing = 6, Visibility = Visibility.Collapsed };
 
     /// <summary>Hides the Game Bar overlay so the file dialog or the browser opened next is not left behind it.</summary>
     public Func<Task>? HideOverlay { get; set; }

@@ -105,6 +105,8 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     private ReportKind reportKind = ReportKind.Bug;
     private bool reportSending;
     private string? reportCode;
+    private string? reportArea;
+    private const int ReportMinimumLength = 20;
 
     public ControlPanelWidget()
     {
@@ -1698,7 +1700,8 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         ReportKindBug.Content = Localized("ReportKindBug");
         ReportKindFeature.Content = Localized("ReportKindFeature");
         ReportAreaLabel.Text = Localized("ReportAreaLabel");
-        ReportAreaValue.Text = Localized("NavThemes");
+        ReportAreaThemes.Content = Localized("NavThemes");
+        ReportAreaUpscalers.Content = Localized("NavUpscalers");
         ReportPrivacyPublic.Text = Localized("ReportPrivacyPublic");
         ReportPrivacyPrivate.Text = Localized("ReportPrivacyPrivate");
         ReportSendButton.Content = Localized("ReportSend");
@@ -1927,6 +1930,12 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         var previous = sections.Count > selectedSection ? sections[selectedSection].Definition.Id : null;
         selectedSection = index;
         var next = sections[index].Definition.Id;
+        if (next is "themes" or "upscalers" && !reportSending)
+        {
+            reportArea = next;
+            UpdateReportForm();
+        }
+
         if (previous != next && next == "themes")
         {
             _ = themesView.RefreshAsync();
@@ -2384,14 +2393,37 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         UpdateReportForm();
     }
 
+    private void ReportArea_Click(object sender, RoutedEventArgs args)
+    {
+        if (reportSending)
+        {
+            return;
+        }
+
+        reportArea = ReferenceEquals(sender, ReportAreaUpscalers) ? "upscalers" : "themes";
+        UpdateReportForm();
+    }
+
     private void ReportText_TextChanged(object sender, TextChangedEventArgs args) => UpdateReportForm();
+
+    private bool ReportTextLongEnough => ReportText.Text.Trim().Length >= ReportMinimumLength;
 
     private void UpdateReportForm()
     {
         var feature = reportKind == ReportKind.Feature;
         ReportIntro.Text = Localized(feature ? "ReportIntroFeature" : "ReportIntro");
         ReportTextLabel.Text = Localized(feature ? "ReportDescribeFeature" : "ReportDescribe");
-        ReportText.PlaceholderText = Localized(feature ? "ReportDescribeHintFeature" : "ReportDescribeHint");
+        ReportText.PlaceholderText = Localized(
+            feature ? "ReportDescribeHintFeature" : reportArea == "upscalers" ? "ReportDescribeHintUpscalers" : "ReportDescribeHint");
+        foreach (var (chip, active) in new[] { (ReportAreaThemes, reportArea == "themes"), (ReportAreaUpscalers, reportArea == "upscalers") })
+        {
+            Components.MarkOption(chip, active);
+            chip.IsEnabled = !reportSending;
+        }
+
+        var tooShort = ReportText.Text.Length > 0 && !ReportTextLongEnough;
+        ReportShortNote.Text = tooShort ? string.Format(Localized("ReportTooShort"), ReportMinimumLength) : string.Empty;
+        ReportShortNote.Visibility = tooShort ? Visibility.Visible : Visibility.Collapsed;
         foreach (var (chip, active) in new[] { (ReportKindBug, !feature), (ReportKindFeature, feature) })
         {
             Components.MarkChoice(chip, active);
@@ -2399,12 +2431,12 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         }
 
         ReportText.IsEnabled = !reportSending;
-        ReportSendButton.IsEnabled = !reportSending && !string.IsNullOrWhiteSpace(ReportText.Text);
+        ReportSendButton.IsEnabled = !reportSending && reportArea is not null && ReportTextLongEnough;
     }
 
     private async void ReportSend_Click(object sender, RoutedEventArgs args)
     {
-        if (disposed || reportSending || string.IsNullOrWhiteSpace(ReportText.Text))
+        if (disposed || reportSending || reportArea is null || !ReportTextLongEnough)
         {
             return;
         }
@@ -2420,7 +2452,11 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         try
         {
             response = await reportClient.SendAsync(
-                new ReportRequest(reportKind, ReportRequest.AvailableCategories, ReportText.Text.Trim()));
+                new ReportRequest(
+                    reportKind,
+                    new[] { reportArea },
+                    ReportText.Text.Trim(),
+                    reportArea == "upscalers" ? upscalersView.CurrentAppId : null));
         }
         catch (Exception exception)
         {

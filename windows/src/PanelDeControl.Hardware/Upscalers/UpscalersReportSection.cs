@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using PanelDeControl.Core.Upscalers;
+using PanelDeControl.Hardware.Reports;
 
 namespace PanelDeControl.Hardware.Upscalers;
 
@@ -14,16 +15,29 @@ public static class UpscalersReportSection
     public const int MaximumJournal = 20;
     public const int MaximumNames = 20;
 
-    public static JsonObject Build(UpscalerStateStore store, GpuFamilyResult? gpu, int? catalogVersion)
+    public const int MaximumLogBytes = 64 * 1024;
+    public const int MaximumFailures = 5;
+    public const int MaximumHistory = 8;
+
+    /// <param name="device">The Panel device profile key, when known.</param>
+    /// <param name="appId">The game the report is about; without it, the game acted on most recently.</param>
+    /// <param name="diagnose">The same per-game diagnosis the <c>diagnose</c> operation returns.</param>
+    public static JsonObject Build(
+        UpscalerStateStore store,
+        GpuFamilyResult? gpu,
+        int? catalogVersion,
+        string? device = null,
+        string? appId = null,
+        Func<string, JsonNode?>? diagnose = null)
     {
         var games = new JsonArray();
         var installed = store.InstalledAppIds
-            .Select(appId => (AppId: appId, Stored: store.Install(appId)!))
+            .Select(id => (AppId: id, Stored: store.Install(id)!))
             .OrderByDescending(item => item.Stored.InstalledAt)
             .Take(MaximumGames);
-        foreach (var (appId, stored) in installed)
+        foreach (var (gameId, stored) in installed)
         {
-            games.Add(Game(store, appId, stored));
+            games.Add(Game(store, gameId, stored));
         }
 
         var journal = new JsonArray();
@@ -43,10 +57,85 @@ public static class UpscalersReportSection
         return new JsonObject
         {
             ["gpu"] = gpu is null ? null : new JsonObject { ["family"] = gpu.Generation, ["source"] = gpu.Source },
+            ["device"] = device,
             ["catalog_version"] = catalogVersion,
             ["games"] = games,
             ["journal"] = journal,
+            ["focus"] = Focus(store, appId, diagnose),
         };
+    }
+
+    /// <summary>The report's game: its full diagnosis and the newest part of the logs its upscaler wrote.</summary>
+    private static JsonObject? Focus(UpscalerStateStore store, string? appId, Func<string, JsonNode?>? diagnose)
+    {
+        appId ??= store.RecentActions(1).LastOrDefault()?.AppId;
+        if (appId is null)
+        {
+            return null;
+        }
+
+        JsonNode? diagnosis = null;
+        if (diagnose is not null)
+        {
+            try
+            {
+                diagnosis = diagnose(appId);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                CompanionLog.Write("report.upscalers", exception.GetType().Name);
+            }
+        }
+
+        var logs = new JsonArray();
+        if (store.Install(appId) is { } stored)
+        {
+            foreach (var source in LogFiles(stored.Install))
+            {
+                logs.Add(ReportBundleBuilder.ReadLogs(new[] { source }, MaximumLogBytes).FirstOrDefault()?.DeepClone());
+            }
+        }
+
+        return new JsonObject { ["appid"] = appId, ["diagnosis"] = diagnosis, ["logs"] = logs };
+    }
+
+    private static IEnumerable<ReportLogSource> LogFiles(InstalledUpscaler install)
+    {
+        var candidates = new List<(string Name, string Path)>();
+        if (install.Engine == "optiscaler" && install.Target.Length > 0)
+        {
+            candidates.Add((OptiScalerLog.LogName, Path.Combine(install.Target, OptiScalerLog.LogName)));
+        }
+        else if (install.Engine == "helixsr")
+        {
+            if (install.Log.Length > 0)
+            {
+                candidates.Add(("helixsr-bridge.log", install.Log));
+            }
+
+            if (install.Target.Length > 0)
+            {
+                candidates.Add((HelixLog.FileName, Path.Combine(install.Target, HelixLog.Storage, HelixLog.FileName)));
+            }
+        }
+
+        foreach (var (name, path) in candidates)
+        {
+            try
+            {
+                var info = new FileInfo(path);
+                if (!info.Exists || (info.Attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    continue;
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            yield return new ReportLogSource(name, path);
+        }
     }
 
     private static JsonObject Game(UpscalerStateStore store, string appId, StoredUpscaler stored)
@@ -79,6 +168,10 @@ public static class UpscalersReportSection
             },
             ["ini"] = install.Engine == "optiscaler" ? Ini(install) : null,
             ["last_error"] = lastError,
+            ["failures"] = new JsonArray(store.Actions(appId).Where(action => action.Error is not null).TakeLast(MaximumFailures)
+                .Select(action => (JsonNode?)new JsonObject { ["at"] = action.At, ["action"] = action.Action, ["build"] = action.Build, ["error"] = action.Error }).ToArray()),
+            ["history"] = new JsonArray(store.History(appId).TakeLast(MaximumHistory)
+                .Select(item => (JsonNode?)new JsonObject { ["at"] = item.At, ["build"] = item.Build, ["proxy"] = item.Proxy, ["result"] = item.Result, ["observed"] = item.Observed }).ToArray()),
             ["log"] = new JsonObject
             {
                 ["present"] = log.Present,

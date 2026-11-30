@@ -36,14 +36,14 @@ public sealed partial class UpscalersView : UserControl
 
     private readonly UpscalersClient client = new();
     private readonly DispatcherTimer pollTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
-    private readonly StackPanel content = new() { Spacing = 10 };
-    private readonly StackPanel listPanel = new() { Spacing = 10 };
-    private readonly StackPanel inGamePanel = new() { Spacing = 6 };
+    private readonly VisibleStackPanel content = new() { Spacing = 10 };
+    private readonly VisibleStackPanel listPanel = new() { Spacing = 10 };
+    private readonly VisibleStackPanel inGamePanel = new() { Spacing = 6 };
     private readonly Grid inGameRow = new() { ColumnSpacing = 4 };
     private readonly TextBlock gpuText = new();
     private readonly TextBlock statusText = new();
-    private readonly StackPanel gameList = new() { Spacing = 4 };
-    private readonly StackPanel gamePanel = new() { Spacing = 10, Visibility = Visibility.Collapsed };
+    private readonly VisibleStackPanel gameList = new() { Spacing = 4 };
+    private readonly VisibleStackPanel gamePanel = new() { Spacing = 10, Visibility = Visibility.Collapsed };
     private readonly Button backButton = new();
     private readonly Border headerCover = new();
     private readonly Image headerImage = new();
@@ -51,11 +51,11 @@ public sealed partial class UpscalersView : UserControl
     private readonly TextBlock detailSubtitle = new();
     private readonly TextBlock statusTitle = new();
     private readonly TextBlock statusSub = new();
-    private readonly StackPanel pickerPanel = new() { Spacing = 6 };
+    private readonly VisibleStackPanel pickerPanel = new() { Spacing = 6 };
     private readonly TextBlock buildLabel = new();
     private readonly ComboBox engineBox = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
-    private readonly StackPanel buildList = new() { Spacing = 4 };
-    private readonly StackPanel qualityPanel = new() { Spacing = 6 };
+    private readonly VisibleStackPanel buildList = new() { Spacing = 4 };
+    private readonly VisibleStackPanel qualityPanel = new() { Spacing = 6 };
     private readonly TextBlock qualityLabel = new();
     private readonly Grid qualityRow = new() { ColumnSpacing = 4 };
     private readonly Border qualityHost;
@@ -64,15 +64,15 @@ public sealed partial class UpscalersView : UserControl
     private readonly TextBlock noticeText = new();
     private readonly TextBlock gameSettingsText = new();
     private readonly TextBlock injectText = new();
-    private readonly StackPanel antiCheatPanel = new() { Spacing = 8, Visibility = Visibility.Collapsed };
+    private readonly VisibleStackPanel antiCheatPanel = new() { Spacing = 8, Visibility = Visibility.Collapsed };
     private readonly ToggleSwitch antiCheatToggle = new();
     private readonly Button actionButton = new();
-    private readonly StackPanel progressPanel = new() { Spacing = 6, Visibility = Visibility.Collapsed };
+    private readonly VisibleStackPanel progressPanel = new() { Spacing = 6, Visibility = Visibility.Collapsed };
     private readonly ProgressBar progressBar = new() { Minimum = 0, Maximum = 1 };
     private readonly TextBlock progressText = new();
     private readonly TextBlock resultText = new();
     private readonly Button advancedButton = new();
-    private readonly StackPanel advancedPanel = new() { Spacing = 4, Visibility = Visibility.Collapsed };
+    private readonly VisibleStackPanel advancedPanel = new() { Spacing = 4, Visibility = Visibility.Collapsed };
     private readonly TextBlock advancedExe = new();
     private readonly TextBlock advancedApis = new();
     private readonly Dictionary<string, Task<BitmapImage?>> covers = new(StringComparer.Ordinal);
@@ -82,6 +82,10 @@ public sealed partial class UpscalersView : UserControl
     private UpscalerGameDetail? detail;
     private string gpuFamily = "unknown";
     private string? selectedAppId;
+
+    /// <summary>The game whose page is open, for a report about it.</summary>
+    public string? CurrentAppId => selectedAppId;
+
     private string? selectedBuild;
     private TestedDefault? tested;
     private bool renderingEngines;
@@ -876,7 +880,7 @@ public sealed partial class UpscalersView : UserControl
             .ToList();
     }
 
-    private void RenderBuilds()
+    private void RenderBuilds(bool refreshEngines = true)
     {
         buildList.Children.Clear();
         if (detail is null || detail.Install is not null)
@@ -884,7 +888,7 @@ public sealed partial class UpscalersView : UserControl
             return;
         }
 
-        var engine = RenderEngines();
+        var engine = refreshEngines ? RenderEngines() : UpscalerEngines.Current(detail, selectedBuild) ?? UpscalerEngines.OptiScaler;
         foreach (var option in Options(engine))
         {
             var text = new StackPanel();
@@ -961,7 +965,8 @@ public sealed partial class UpscalersView : UserControl
         selectedBuild = start.Build;
         selectedModel = start.Model;
         ClearResult();
-        RenderBuilds();
+        // Refilling the engine box from inside its own SelectionChanged takes the widget down.
+        RenderBuilds(refreshEngines: false);
         UpdateActionState();
     }
 

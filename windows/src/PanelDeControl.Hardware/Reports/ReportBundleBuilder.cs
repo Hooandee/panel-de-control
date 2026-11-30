@@ -62,7 +62,11 @@ public static class ReportBundleBuilder
                 ["kernel"] = environment.OperatingSystemBuild,
             },
             ["capabilities"] = new JsonObject(),
-            ["state"] = new JsonObject { ["themes"] = themes, ["upscalers"] = upscalers },
+            ["state"] = new JsonObject
+            {
+                ["themes"] = request.Categories.Contains("themes") ? themes : null,
+                ["upscalers"] = request.Categories.Contains("upscalers") ? upscalers : null,
+            },
             ["stores"] = new JsonObject(),
             ["logs"] = ReadLogs(logs),
             ["journal"] = new JsonObject(),
@@ -78,10 +82,10 @@ public static class ReportBundleBuilder
     }
 
     /// <summary>The newest bytes of each log, sharing one budget, starting on a whole line.</summary>
-    public static JsonArray ReadLogs(IEnumerable<ReportLogSource> sources)
+    public static JsonArray ReadLogs(IEnumerable<ReportLogSource> sources, int maximumBytes = MaximumLogBytes)
     {
         var logs = new JsonArray();
-        var budget = MaximumLogBytes;
+        var budget = maximumBytes;
         foreach (var source in sources)
         {
             if (budget <= 0)

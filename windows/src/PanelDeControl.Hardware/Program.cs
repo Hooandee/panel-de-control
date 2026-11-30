@@ -155,7 +155,14 @@ public static class Program
                         new Uri(Environment.GetEnvironmentVariable("PDC_REPORT_URL") ?? ReportSender.DefaultServiceUrl),
                         ReportSender.DefaultOfflineFolder),
                     ReportController.DefaultLogs,
-                    () => UpscalersReportSection.Build(upscalerStore, upscalerService.Gpu, upscalerData.Recipes?.CatalogVersion)),
+                    appId => UpscalersReportSection.Build(
+                        upscalerStore,
+                        upscalerService.Gpu,
+                        upscalerData.Recipes?.CatalogVersion,
+                        upscalerService.Device,
+                        appId,
+                        game => System.Text.Json.Nodes.JsonNode.Parse(UpscalersWireCodec.SerializeResponse(
+                            upscalerService.HandleAsync(UpscalersRequest.Diagnose(game), CancellationToken.None).GetAwaiter().GetResult()))?["diagnosis"])),
                 PackageNamedPipeServerFactory.CreateControl);
 
             using var brokerLifetime = new CancellationTokenSource();

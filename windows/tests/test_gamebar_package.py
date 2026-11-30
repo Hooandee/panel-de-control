@@ -939,3 +939,11 @@ class EnergyCardTests(unittest.TestCase):
         self.assertEqual(["BestEfficiency", "Balanced", "BetterPerformance", "BestPerformance"], names)
         for name in names:
             self.assertIn(f"PowerMode{name}", strings)
+
+
+class UpscalersViewTests(unittest.TestCase):
+    def test_switching_engine_does_not_refill_the_engine_box_inside_its_own_event(self):
+        code = (PROJECT_DIR / "UpscalersView.cs").read_text(encoding="utf-8")
+        handler = re.search(r"void EngineBox_SelectionChanged\(.*?\n    }\n", code, re.S).group(0)
+        self.assertNotIn("RenderEngines()", handler)
+        self.assertIn("RenderBuilds(refreshEngines: false)", handler)

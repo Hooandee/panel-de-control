@@ -17,18 +17,18 @@ namespace PanelDeControl.GameBar;
 public sealed partial class UpscalersView
 {
     private static readonly string[] Routes = { "game", "optiscaler", "anr" };
-    private readonly StackPanel settingsPanel = new() { Spacing = 8 };
+    private readonly VisibleStackPanel settingsPanel = new() { Spacing = 8 };
     private Border settingsCard = null!;
     private readonly ToggleSwitch frameGenToggle = new();
     private readonly Grid routeRow = new() { ColumnSpacing = 4 };
     private readonly Button applyButton = new();
-    private readonly StackPanel imagePanel = new() { Spacing = 6, Visibility = Visibility.Collapsed };
+    private readonly VisibleStackPanel imagePanel = new() { Spacing = 6, Visibility = Visibility.Collapsed };
     private readonly ToggleSwitch sharpnessToggle = new();
     private readonly Slider sharpnessSlider = new() { Minimum = 0, Maximum = 100, StepFrequency = 1 };
     private readonly ComboBox int8Box = new() { ItemsSource = new[] { "auto", "on", "off" }, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly Button imageApplyButton = new();
     private readonly Button imageRestoreButton = new();
-    private readonly StackPanel iniPanel = new() { Spacing = 6, Visibility = Visibility.Collapsed };
+    private readonly VisibleStackPanel iniPanel = new() { Spacing = 6, Visibility = Visibility.Collapsed };
     private readonly TextBox iniKeyBox = new();
     private readonly TextBox iniValueBox = new();
     private readonly TextBlock iniHint = new();

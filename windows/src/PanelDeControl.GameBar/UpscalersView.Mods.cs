@@ -11,9 +11,9 @@ namespace PanelDeControl.GameBar;
 /// <summary>Files the user brings: a game mod and the files a recipe cannot download, found in Downloads or chosen in the file dialog.</summary>
 public sealed partial class UpscalersView
 {
-    private readonly StackPanel sourcesPanel = new() { Spacing = 6 };
-    private readonly StackPanel modPanel = new() { Spacing = 6 };
-    private readonly StackPanel modHost = new() { Spacing = 6, Visibility = Visibility.Collapsed };
+    private readonly VisibleStackPanel sourcesPanel = new() { Spacing = 6 };
+    private readonly VisibleStackPanel modPanel = new() { Spacing = 6 };
+    private readonly VisibleStackPanel modHost = new() { Spacing = 6, Visibility = Visibility.Collapsed };
     private readonly PasswordBox passwordBox = new() { Visibility = Visibility.Collapsed };
     private readonly System.Collections.Generic.Dictionary<string, UpscalerCandidate> suggestions = new();
 
