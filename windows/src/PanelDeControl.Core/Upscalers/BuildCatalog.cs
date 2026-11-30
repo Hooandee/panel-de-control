@@ -118,7 +118,6 @@ public sealed class BuildCatalog
 
     public IReadOnlyList<string> EveryGpu { get; private set; } = Array.Empty<string>();
 
-    /// <summary>Assets in catalog order.</summary>
     public IReadOnlyList<UpscalerAsset> Assets { get; private set; } = Array.Empty<UpscalerAsset>();
 
     /// <summary>Builds in catalog order, which is the order shown to the user.</summary>

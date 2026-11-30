@@ -1,4 +1,3 @@
-using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace PanelDeControl.Core.Upscalers;
@@ -24,7 +23,6 @@ public static class UpscalerModNeed
     public static bool Missing(UpscalerGameDetail? detail) =>
         Known(detail) && detail!.Recipe?.Needs?.Contains("mod") == true && (detail.Mod is null || detail.Mod.Removed == true || detail.Mod.Blocked == true);
 
-    /// <summary>The mod's name, only for a game that has one.</summary>
     public static string? Name(UpscalerGameDetail? detail) => Known(detail) ? Name(detail!.Recipe?.Page) : null;
 
     /// <summary>Where to get it: the known free download of the shared mod table, never a wiki page.</summary>

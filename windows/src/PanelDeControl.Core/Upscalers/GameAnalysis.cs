@@ -57,7 +57,6 @@ public sealed class GameAnalysis
 
     public IReadOnlyList<string> Apis { get; }
 
-    /// <summary>The user picked <see cref="Exe"/>.</summary>
     public bool Manual { get; }
 
     /// <summary>The folder that holds <see cref="Exe"/>, where an upscaler would go.</summary>
@@ -77,7 +76,6 @@ public sealed class GameAnalysis
     /// <summary><c>signed_only</c> (the protection closes the game on unsigned code), <c>warn</c> or null.</summary>
     public string? AntiCheatKind { get; }
 
-    /// <summary>Another tool's upscaler sits beside the exe.</summary>
     public bool Foreign { get; }
 
     public ForeignIdentity? ForeignIdentity { get; }

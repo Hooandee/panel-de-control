@@ -26,8 +26,6 @@ public sealed class FrameGenRoute
 
     /// <summary>The DLSS-G replacement OptiScaler loads for this route (ANR), or null.</summary>
     public string? Provider { get; }
-
-    internal FrameGenRoute WithOutput(string output) => new(Input, output, FollowsGame, Source, Experimental, Provider);
 }
 
 /// <summary>The chosen route plus every route the game offers, in the order the Linux backend lists them.</summary>

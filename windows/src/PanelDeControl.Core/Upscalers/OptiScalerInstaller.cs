@@ -60,7 +60,6 @@ public sealed class InstalledUpscaler
     /// <summary>OptiScaler.ini keys Panel owns, sorted as Linux stores them.</summary>
     public IReadOnlyList<string> Managed { get; set; } = Array.Empty<string>();
 
-    /// <summary>Each asset that went in and its hash.</summary>
     public IReadOnlyList<KeyValuePair<string, string>> Components { get; set; } = Array.Empty<KeyValuePair<string, string>>();
 
     /// <summary>Where a tracked component came from, by asset id: <c>latest</c> with its release tag, or <c>pinned</c> with the reason.</summary>
@@ -80,7 +79,6 @@ public sealed class InstalledUpscaler
     /// <summary>Where HelixSR's bridge put its DLLs and record, which can differ from <see cref="Target"/>.</summary>
     public string ExeFolder { get; set; } = "";
 
-    /// <summary>HelixSR's own log.</summary>
     public string Log { get; set; } = "";
 
     /// <summary>HelixSR's install record, the file whose presence says HelixSR is still in the game.</summary>

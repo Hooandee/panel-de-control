@@ -1,4 +1,3 @@
-using System.Reflection;
 using PanelDeControl.Core.Data;
 
 namespace PanelDeControl.Core.Upscalers;
@@ -12,7 +11,6 @@ public static class UpscalerNotices
 
     public static IReadOnlyDictionary<string, string> All => Table.Value;
 
-    /// <summary>The notice key for a Steam appid, or null.</summary>
     public static string? For(string? steamAppId) =>
         steamAppId is not null && Table.Value.TryGetValue(steamAppId, out var key) ? key : null;
 
