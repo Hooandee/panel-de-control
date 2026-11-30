@@ -3,11 +3,59 @@
 ## [0.99.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.98.0...panel-de-control-v0.99.0) (2026-11-30)
 
 
-### Features
+### Español
 
-* **windows:** bring Escaladores to Windows with Linux parity ([#1294](https://github.com/Hooandee/panel-de-control/issues/1294)) ([2cd9946](https://github.com/Hooandee/panel-de-control/commit/2cd9946a93c6d4a861b8b7335243ae2242c9ea3d))
-* **windows:** redesigned widget with switchable skins and a design system ([#1507](https://github.com/Hooandee/panel-de-control/issues/1507)) ([7bd22a3](https://github.com/Hooandee/panel-de-control/commit/7bd22a342359f8eb1837d6650f49b7539aedf369))
-* **windows:** show the Escaladores in-game badge over the game ([#1505](https://github.com/Hooandee/panel-de-control/issues/1505)) ([068a306](https://github.com/Hooandee/panel-de-control/commit/068a306e3b4c49eeba1dbe116284dbd6efbaa879))
+* **Escaladores en Windows.** El widget de Panel de Control en la Game Bar ya instala y quita FSR, XeSS y Generación de frames en tus juegos de Steam, igual que en Linux. Usa las mismas recetas por juego, descarga lo que haga falta (también HelixSR) y deja la carpeta del juego como estaba al quitarlo. Es experimental y se activa en sus ajustes.
+* **Qué escalador está funcionando, sobre el juego en Windows.** Mientras juegas aparece arriba una pequeña etiqueta con el escalador activo y la resolución. Puedes dejarla siempre, solo al empezar o apagarla.
+* **Widget de Windows rediseñado.** La Game Bar estrena un diseño nuevo con tres estilos para elegir: Cristal, Instrumento y Editorial.
+* **Quitar un escalador deja menos restos.** Al quitarlo del todo ya no se quedan los archivos que generan Luma y ReShade al jugar, ni las carpetas que creó un mod. Si un archivo no se puede borrar, el resto sigue saliendo y los archivos originales del juego no se pierden.
+* **Ajustes del juego al quitar el escalador.** Los ajustes que Panel de Control cambia en el propio juego, como DirectX 12 en Red Dead Redemption 2, vuelven siempre a como estaban.
+* **Mods con contraseña.** Si un archivo comprimido tiene contraseña, Panel de Control la pide para ese archivo, con su propio botón y la opción de volver atrás.
+
+### English
+
+* **Upscalers on Windows.** The Panel de Control widget in the Game Bar now installs and removes FSR, XeSS and Frame Generation in your Steam games, just like on Linux. It uses the same per game recipes, downloads whatever is needed (HelixSR too) and leaves the game folder as it was when you remove it. It's experimental and you turn it on in its settings.
+* **See which upscaler is running, over the game on Windows.** While you play, a small label at the top shows the active upscaler and the resolution. You can keep it on all the time, only at the start, or off.
+* **Redesigned Windows widget.** The Game Bar gets a new design with three styles to pick from: Glass, Instrument and Editorial.
+* **Removing an upscaler leaves less behind.** A full removal no longer leaves the files Luma and ReShade create while you play, or the folders a mod created. If one file can't be deleted, the rest still comes out and the game's original files are never lost.
+* **Game settings after removing an upscaler.** Settings Panel de Control changes inside the game, like DirectX 12 in Red Dead Redemption 2, always go back to how they were.
+* **Password protected mods.** If an archive has a password, Panel de Control asks for it for that file, with its own button and a way back.
+
+### Italiano
+
+* **Upscaler su Windows.** Il widget di Panel de Control nella Game Bar ora installa e rimuove FSR, XeSS e Frame Generation nei tuoi giochi Steam, come su Linux. Usa le stesse ricette per ogni gioco, scarica quello che serve (anche HelixSR) e lascia la cartella del gioco com'era quando lo rimuovi. È sperimentale e si attiva nelle sue impostazioni.
+* **Quale upscaler è attivo, sopra il gioco su Windows.** Mentre giochi compare in alto una piccola etichetta con l'upscaler attivo e la risoluzione. Puoi lasciarla sempre, solo all'avvio o spegnerla.
+* **Widget di Windows ridisegnato.** La Game Bar ha un nuovo design con tre stili tra cui scegliere: Vetro, Strumento ed Editoriale.
+* **Rimuovere un upscaler lascia meno residui.** Con la rimozione completa non restano più i file che Luma e ReShade creano mentre giochi, né le cartelle create da una mod. Se un file non si può eliminare, il resto viene comunque rimosso e i file originali del gioco non si perdono.
+* **Impostazioni del gioco dopo aver rimosso l'upscaler.** Le impostazioni che Panel de Control cambia dentro il gioco, come DirectX 12 in Red Dead Redemption 2, tornano sempre com'erano.
+* **Mod protette da password.** Se un archivio ha una password, Panel de Control la chiede per quel file, con il suo pulsante e la possibilità di tornare indietro.
+
+### Deutsch
+
+* **Upscaler unter Windows.** Das Panel de Control Widget in der Game Bar installiert und entfernt jetzt FSR, XeSS und Frame Generation in deinen Steam Spielen, genau wie unter Linux. Es nutzt dieselben Rezepte pro Spiel, lädt herunter, was nötig ist (auch HelixSR), und hinterlässt den Spielordner beim Entfernen wie vorher. Die Funktion ist experimentell und wird in den Einstellungen eingeschaltet.
+* **Welcher Upscaler läuft, direkt über dem Spiel unter Windows.** Beim Spielen zeigt oben ein kleines Label den aktiven Upscaler und die Auflösung. Du kannst es immer anzeigen, nur beim Start oder ausschalten.
+* **Neu gestaltetes Windows Widget.** Die Game Bar bekommt ein neues Design mit drei Stilen zur Auswahl: Glas, Instrument und Editorial.
+* **Beim Entfernen eines Upscalers bleibt weniger zurück.** Beim vollständigen Entfernen bleiben die Dateien, die Luma und ReShade beim Spielen anlegen, und die Ordner einer Mod nicht mehr liegen. Lässt sich eine Datei nicht löschen, wird der Rest trotzdem entfernt und die Originaldateien des Spiels gehen nicht verloren.
+* **Spieleinstellungen nach dem Entfernen.** Einstellungen, die Panel de Control im Spiel selbst ändert, wie DirectX 12 in Red Dead Redemption 2, werden immer zurückgesetzt.
+* **Mods mit Passwort.** Hat ein Archiv ein Passwort, fragt Panel de Control für genau diese Datei danach, mit eigenem Knopf und einem Weg zurück.
+
+### Português (Brasil)
+
+* **Upscalers no Windows.** O widget do Panel de Control na Game Bar agora instala e remove FSR, XeSS e Geração de quadros nos seus jogos da Steam, igual ao Linux. Ele usa as mesmas receitas por jogo, baixa o que for preciso (inclusive o HelixSR) e deixa a pasta do jogo como estava quando você remove. É experimental e se ativa nas configurações.
+* **Qual upscaler está funcionando, por cima do jogo no Windows.** Enquanto você joga, um pequeno rótulo no topo mostra o upscaler ativo e a resolução. Você pode deixar sempre visível, só no início ou desligado.
+* **Widget do Windows redesenhado.** A Game Bar ganha um visual novo com três estilos para escolher: Vidro, Instrumento e Editorial.
+* **Remover um upscaler deixa menos sobras.** A remoção completa não deixa mais os arquivos que o Luma e o ReShade criam enquanto você joga, nem as pastas criadas por um mod. Se um arquivo não puder ser apagado, o resto sai mesmo assim e os arquivos originais do jogo não se perdem.
+* **Configurações do jogo ao remover o upscaler.** Configurações que o Panel de Control muda dentro do jogo, como o DirectX 12 no Red Dead Redemption 2, sempre voltam ao que eram.
+* **Mods com senha.** Se um arquivo compactado tiver senha, o Panel de Control pede a senha desse arquivo, com um botão próprio e a opção de voltar.
+
+### Français
+
+* **Upscalers sous Windows.** Le widget Panel de Control dans la Game Bar installe et retire maintenant FSR, XeSS et la génération d'images dans vos jeux Steam, comme sous Linux. Il utilise les mêmes recettes par jeu, télécharge ce qu'il faut (HelixSR aussi) et laisse le dossier du jeu tel qu'il était quand vous le retirez. C'est expérimental et ça s'active dans ses réglages.
+* **L'upscaler actif, affiché sur le jeu sous Windows.** Pendant que vous jouez, une petite étiquette en haut indique l'upscaler actif et la résolution. Vous pouvez l'afficher tout le temps, seulement au lancement, ou la désactiver.
+* **Widget Windows redessiné.** La Game Bar adopte un nouveau design avec trois styles au choix : Verre, Instrument et Éditorial.
+* **Retirer un upscaler laisse moins de restes.** Un retrait complet ne laisse plus les fichiers que Luma et ReShade créent pendant le jeu, ni les dossiers créés par un mod. Si un fichier ne peut pas être supprimé, le reste est quand même retiré et les fichiers d'origine du jeu ne sont jamais perdus.
+* **Réglages du jeu après le retrait.** Les réglages que Panel de Control modifie dans le jeu, comme DirectX 12 dans Red Dead Redemption 2, reviennent toujours à leur état d'origine.
+* **Mods protégés par mot de passe.** Si une archive a un mot de passe, Panel de Control le demande pour ce fichier, avec son propre bouton et un moyen de revenir en arrière.
 
 ## [0.98.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.97.0...panel-de-control-v0.98.0) (2026-11-29)
 
