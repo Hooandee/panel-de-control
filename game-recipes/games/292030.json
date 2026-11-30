@@ -59,10 +59,6 @@
       {
         "setting": "Ray Tracing (Trazado de rayos)",
         "value": "Off (No)"
-      },
-      {
-        "setting": "Anti-aliasing (Suavizado de líneas)",
-        "value": "DLSS"
       }
     ]
   }

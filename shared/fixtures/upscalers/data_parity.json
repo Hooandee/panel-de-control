@@ -3267,12 +3267,7 @@
     "optiscaler_root_files": [],
     "reframework_upscaler": false,
     "optiscaler_fg": true,
-    "game_settings": [
-     [
-      "AMD FSR 2",
-      "Quality (Calidad)"
-     ]
-    ],
+    "game_settings": [],
     "proxy": null,
     "protect_dlls": false,
     "legacy_ffx_swap": true,
@@ -3329,12 +3324,7 @@
     "optiscaler_root_files": [],
     "reframework_upscaler": false,
     "optiscaler_fg": true,
-    "game_settings": [
-     [
-      "AMD FSR 2",
-      "Quality (Calidad)"
-     ]
-    ],
+    "game_settings": [],
     "proxy": null,
     "protect_dlls": false,
     "legacy_ffx_swap": true,
@@ -3501,12 +3491,7 @@
     "optiscaler_root_files": [],
     "reframework_upscaler": false,
     "optiscaler_fg": true,
-    "game_settings": [
-     [
-      "AMD FSR 2",
-      "Quality (Calidad)"
-     ]
-    ],
+    "game_settings": [],
     "proxy": null,
     "protect_dlls": false,
     "legacy_ffx_swap": true,
@@ -3563,12 +3548,7 @@
     "optiscaler_root_files": [],
     "reframework_upscaler": false,
     "optiscaler_fg": true,
-    "game_settings": [
-     [
-      "AMD FSR 2",
-      "Quality (Calidad)"
-     ]
-    ],
+    "game_settings": [],
     "proxy": null,
     "protect_dlls": false,
     "legacy_ffx_swap": true,
@@ -7559,12 +7539,7 @@
     "optiscaler_root_files": [],
     "reframework_upscaler": false,
     "optiscaler_fg": true,
-    "game_settings": [
-     [
-      "Scaling > Method (Escala > Método)",
-      "DLSS"
-     ]
-    ],
+    "game_settings": [],
     "proxy": null,
     "protect_dlls": false,
     "legacy_ffx_swap": false,
@@ -7620,12 +7595,7 @@
     "optiscaler_root_files": [],
     "reframework_upscaler": false,
     "optiscaler_fg": true,
-    "game_settings": [
-     [
-      "Scaling > Method (Escala > Método)",
-      "DLSS"
-     ]
-    ],
+    "game_settings": [],
     "proxy": null,
     "protect_dlls": false,
     "legacy_ffx_swap": false,
@@ -7789,12 +7759,7 @@
     "optiscaler_root_files": [],
     "reframework_upscaler": false,
     "optiscaler_fg": true,
-    "game_settings": [
-     [
-      "Scaling > Method (Escala > Método)",
-      "DLSS"
-     ]
-    ],
+    "game_settings": [],
     "proxy": null,
     "protect_dlls": false,
     "legacy_ffx_swap": false,
@@ -7850,12 +7815,7 @@
     "optiscaler_root_files": [],
     "reframework_upscaler": false,
     "optiscaler_fg": true,
-    "game_settings": [
-     [
-      "Scaling > Method (Escala > Método)",
-      "DLSS"
-     ]
-    ],
+    "game_settings": [],
     "proxy": null,
     "protect_dlls": false,
     "legacy_ffx_swap": false,
@@ -8150,10 +8110,6 @@
      [
       "Ray Tracing (Trazado de rayos)",
       "Off (No)"
-     ],
-     [
-      "Anti-aliasing (Suavizado de líneas)",
-      "DLSS"
      ]
     ],
     "proxy": null,
@@ -8212,10 +8168,6 @@
      [
       "Ray Tracing (Trazado de rayos)",
       "Off (No)"
-     ],
-     [
-      "Anti-aliasing (Suavizado de líneas)",
-      "DLSS"
      ]
     ],
     "proxy": null,
@@ -8378,10 +8330,6 @@
      [
       "Ray Tracing (Trazado de rayos)",
       "Off (No)"
-     ],
-     [
-      "Anti-aliasing (Suavizado de líneas)",
-      "DLSS"
      ]
     ],
     "proxy": null,
@@ -8440,10 +8388,6 @@
      [
       "Ray Tracing (Trazado de rayos)",
       "Off (No)"
-     ],
-     [
-      "Anti-aliasing (Suavizado de líneas)",
-      "DLSS"
      ]
     ],
     "proxy": null,
