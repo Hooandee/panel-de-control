@@ -35,9 +35,10 @@ public sealed class DllInstaller
     /// <param name="legacySwap">False when the game's recipe keeps its own <c>amd_fidelityfx_dx12.dll</c>.</param>
     /// <param name="previous">Panel's current install in this game, taken out once every download is ready.</param>
     /// <param name="claimed">Whether some other install of Panel's owns a folder; leftovers nobody claims are cleared first.</param>
+    /// <param name="previousRemoved">Called once <paramref name="previous"/> is out of the game, with what it left for the next install.</param>
     public async Task<InstalledUpscaler> InstallAsync(string buildId, string root, Func<GameAnalysis> analyze, bool legacySwap,
         InstalledUpscaler? previous, bool confirmAntiCheat, IProgress<long>? progress, CancellationToken cancel,
-        Func<string, bool>? claimed = null, Func<string, GameCarry?>? carriedIn = null)
+        Func<string, bool>? claimed = null, Func<string, GameCarry?>? carriedIn = null, Action<GameCarry?>? previousRemoved = null)
     {
         var build = _catalog.Build(buildId);
         if (build is null || !build.Available)
@@ -113,6 +114,7 @@ public sealed class DllInstaller
         GameFiles.RecoverOrphan(root, previous is null && claimed is not null ? claimed : _ => false);
         if (previous is not null)
         {
+            previousRemoved?.Invoke(panelLeft);
             analysis = analyze();
             targets = Targets(analysis, legacySwap);
         }

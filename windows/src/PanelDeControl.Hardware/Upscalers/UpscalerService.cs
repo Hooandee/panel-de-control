@@ -656,7 +656,8 @@ public sealed partial class UpscalerService : IUpscalersController
                 progress,
                 cancel,
                 folder => store.InstalledAppIds.Any(other => SamePath(store.Install(other)?.Install.Target, folder)),
-                CarriedIn).ConfigureAwait(false)
+                CarriedIn,
+                carry => PreviousRemoved(app.AppId, previous!, carry)).ConfigureAwait(false)
             : await new OptiScalerInstaller(catalog, cache, Gpu.Generation, latest: latest).InstallAsync(
                 () => Analyze(app, recipe?.Exe),
                 recipe,
@@ -673,7 +674,31 @@ public sealed partial class UpscalerService : IUpscalersController
                     total = size;
                     jobs.Stage(downloading ? "download" : "install", size);
                 },
-                CarriedIn).ConfigureAwait(false);
+                CarriedIn,
+                carry => PreviousRemoved(app.AppId, previous!, carry)).ConfigureAwait(false);
+    }
+
+    /// <summary>The previous install is out of the game: a failure from here on must not leave it recorded, nor its launch arguments unowned.</summary>
+    private void PreviousRemoved(string appId, InstalledUpscaler previous, GameCarry? carry)
+    {
+        if (carry is not null)
+        {
+            KeepCarry(previous.Target, carry);
+        }
+
+        try
+        {
+            if (previous.AddedArgs.Count > 0)
+            {
+                store.SetStrandedArgs(appId, previous.AddedArgs.Union(store.StrandedArgs(appId), StringComparer.Ordinal).ToList());
+            }
+
+            store.ClearInstall(appId);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new UpscalerException("state_save_failed", exception.GetType().Name);
+        }
     }
 
     private async Task RunUninstallAsync(string appId, StoredUpscaler stored, CancellationToken cancel)
