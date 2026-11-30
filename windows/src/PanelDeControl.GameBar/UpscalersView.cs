@@ -36,8 +36,7 @@ public sealed partial class UpscalersView : UserControl
 
     private readonly UpscalersClient client = new();
     private readonly DispatcherTimer pollTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
-    private readonly ToggleSwitch experimentalToggle = new();
-    private readonly StackPanel content = new() { Spacing = 10, Visibility = Visibility.Collapsed };
+    private readonly StackPanel content = new() { Spacing = 10 };
     private readonly StackPanel listPanel = new() { Spacing = 10 };
     private readonly StackPanel inGamePanel = new() { Spacing = 6 };
     private readonly Grid inGameRow = new() { ColumnSpacing = 4 };
@@ -54,12 +53,14 @@ public sealed partial class UpscalersView : UserControl
     private readonly TextBlock statusSub = new();
     private readonly StackPanel pickerPanel = new() { Spacing = 6 };
     private readonly TextBlock buildLabel = new();
+    private readonly ComboBox engineBox = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly StackPanel buildList = new() { Spacing = 4 };
     private readonly StackPanel qualityPanel = new() { Spacing = 6 };
     private readonly TextBlock qualityLabel = new();
     private readonly Grid qualityRow = new() { ColumnSpacing = 4 };
     private readonly Border qualityHost;
     private readonly TextBlock hintText = new();
+    private readonly TextBlock inputHintText = new();
     private readonly TextBlock noticeText = new();
     private readonly TextBlock gameSettingsText = new();
     private readonly StackPanel antiCheatPanel = new() { Spacing = 8, Visibility = Visibility.Collapsed };
@@ -81,6 +82,8 @@ public sealed partial class UpscalersView : UserControl
     private string gpuFamily = "unknown";
     private string? selectedAppId;
     private string? selectedBuild;
+    private TestedDefault? tested;
+    private bool renderingEngines;
     private string? selectedModel;
     private string selectedQuality = DefaultQuality;
     private string inGameMode = InGameModes.Default;
@@ -99,28 +102,8 @@ public sealed partial class UpscalersView : UserControl
 
     public UpscalersView()
     {
-        var experimentalLabel = new TextBlock
-        {
-            Style = Resource<Style>("PdcBodyStyle"),
-            VerticalAlignment = VerticalAlignment.Center,
-            Text = Localized("UpscalersExperimentalLabel"),
-        };
-        experimentalToggle.OnContent = string.Empty;
-        experimentalToggle.OffContent = string.Empty;
-        experimentalToggle.MinWidth = 0;
-        experimentalToggle.Width = 44;
-        experimentalToggle.HorizontalAlignment = HorizontalAlignment.Right;
-        AutomationProperties.SetName(experimentalToggle, Localized("UpscalersExperimentalName"));
-        AutomationProperties.SetHelpText(experimentalToggle, Localized("UpscalersExperimentalHelp"));
-        experimentalToggle.Toggled += ExperimentalToggle_Toggled;
 
-        var header = new Grid { ColumnSpacing = 12 };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.Children.Add(experimentalLabel);
-        Grid.SetColumn(experimentalToggle, 1);
-        header.Children.Add(experimentalToggle);
-
+        var header = new TextBlock { Style = Resource<Style>("PdcCaptionStyle"), Text = Localized("UpscalersExperimentalLabel") };
         var intro = Muted(Localized("UpscalersIntro"));
         intro.Margin = new Thickness(0, 4, 0, 0);
 
@@ -159,6 +142,9 @@ public sealed partial class UpscalersView : UserControl
         buildLabel.Style = Resource<Style>("PdcBodyStyle");
         buildLabel.Text = Localized("UpscalersBuildLabel");
         pickerPanel.Children.Add(buildLabel);
+        AutomationProperties.SetName(engineBox, Localized("UpscalersBuildLabel"));
+        engineBox.SelectionChanged += EngineBox_SelectionChanged;
+        pickerPanel.Children.Add(engineBox);
         pickerPanel.Children.Add(buildList);
         qualityLabel.Style = Resource<Style>("PdcBodyStyle");
         qualityLabel.Text = Localized("UpscalersQualityLabel");
@@ -186,6 +172,8 @@ public sealed partial class UpscalersView : UserControl
         qualityPanel.Children.Add(qualityLabel);
         qualityPanel.Children.Add(qualityHost);
 
+        inputHintText.Style = Resource<Style>("PdcCaptionStyle");
+        inputHintText.TextWrapping = TextWrapping.WrapWholeWords;
         hintText.Style = Resource<Style>("PdcCaptionStyle");
         hintText.TextWrapping = TextWrapping.WrapWholeWords;
         hintText.Foreground = Resource<Brush>("PdcWarnBrush");
@@ -270,6 +258,7 @@ public sealed partial class UpscalersView : UserControl
         gamePanel.Children.Add(antiCheatPanel);
         gamePanel.Children.Add(noticeText);
         gamePanel.Children.Add(gameSettingsText);
+        gamePanel.Children.Add(inputHintText);
         gamePanel.Children.Add(hintText);
         gamePanel.Children.Add(actionButton);
         gamePanel.Children.Add(progressPanel);
@@ -309,7 +298,8 @@ public sealed partial class UpscalersView : UserControl
         listPanel.Children.Add(gameList);
         content.Children.Add(listPanel);
         content.Children.Add(gamePanel);
-        foreach (var line in new[] { gpuText, statusText, noticeText, gameSettingsText, hintText, resultText, statusSub, detailSubtitle, advancedExe, advancedApis })
+        statusText.Text = Localized("UpscalersLoading");
+        foreach (var line in new[] { gpuText, statusText, noticeText, gameSettingsText, inputHintText, hintText, resultText, statusSub, detailSubtitle, advancedExe, advancedApis })
         {
             CollapseWhenEmpty(line);
         }
@@ -321,7 +311,7 @@ public sealed partial class UpscalersView : UserControl
         Unloaded += (_, _) => pollTimer.Stop();
     }
 
-    private bool Experimental => experimentalToggle.IsOn;
+    private const bool Experimental = true;
 
     public Task RefreshAsync() => RefreshAsync(reloadGame: true);
 
@@ -333,7 +323,7 @@ public sealed partial class UpscalersView : UserControl
 
     private async Task RefreshAsync(bool reloadGame)
     {
-        if (!Experimental || refreshing || jobRunning)
+        if (refreshing || jobRunning)
         {
             return;
         }
@@ -360,29 +350,9 @@ public sealed partial class UpscalersView : UserControl
         }
     }
 
-    private async void ExperimentalToggle_Toggled(object sender, RoutedEventArgs args)
-    {
-        content.Visibility = Experimental ? Visibility.Visible : Visibility.Collapsed;
-        if (Experimental)
-        {
-            statusText.Text = Localized("UpscalersLoading");
-            await RefreshAsync();
-        }
-        else
-        {
-            ShowResult(string.Empty, true);
-            CloseGame();
-        }
-    }
-
     private async Task LoadOverviewAsync(bool reloadGame = true)
     {
         var response = await client.OverviewAsync();
-        if (!Experimental)
-        {
-            return;
-        }
-
         foreach (var failed in covers.Where(entry => entry.Value.IsCompleted && entry.Value.Result is null).Select(entry => entry.Key).ToList())
         {
             covers.Remove(failed);
@@ -595,6 +565,9 @@ public sealed partial class UpscalersView : UserControl
         selectedAppId = appId;
         selectionGeneration++;
         detail = null;
+        tested = null;
+        selectedBuild = null;
+        selectedModel = null;
         antiCheatToggle.IsOn = false;
         ShowResult(string.Empty, true);
         RenderView();
@@ -652,7 +625,7 @@ public sealed partial class UpscalersView : UserControl
         RenderView();
         var response = await client.GameAsync(appId);
         loadingGame = false;
-        if (generation != selectionGeneration || appId != selectedAppId || !Experimental)
+        if (generation != selectionGeneration || appId != selectedAppId)
         {
             return;
         }
@@ -661,17 +634,16 @@ public sealed partial class UpscalersView : UserControl
         {
             detail = response.Game;
             var installed = detail.Install;
-            selectedBuild = installed?.Build is { } build && detail.Builds.Any(entry => entry.Id == build)
-                ? build
-                : detail.Builds.Any(entry => entry.Id == selectedBuild)
-                    ? selectedBuild
-                    : detail.Preferred is { } preferred && detail.Builds.Any(entry => entry.Id == preferred)
-                        ? preferred
-                        : detail.Builds.FirstOrDefault()?.Id;
+            tested = TestedDefaults.For(detail, gpuFamily);
+            selectedBuild = TestedDefaults.OpenBuild(detail, selectedBuild, tested);
             var models = detail.Builds.FirstOrDefault(entry => entry.Id == selectedBuild)?.Models ?? Array.Empty<string>();
             selectedModel = installed?.Build == selectedBuild && installed?.Model is { } model && models.Contains(model)
                 ? model
-                : selectedModel is not null && models.Contains(selectedModel) ? selectedModel : models.FirstOrDefault();
+                : selectedModel is not null && models.Contains(selectedModel)
+                    ? selectedModel
+                    : tested?.Build == selectedBuild && tested?.Model is { } testedModel && models.Contains(testedModel)
+                        ? testedModel
+                        : models.FirstOrDefault();
             if (installed is not null)
             {
                 // A quality outside the chips (or none) stays as installed: no chip is lit and none is sent.
@@ -685,6 +657,7 @@ public sealed partial class UpscalersView : UserControl
         else
         {
             detail = null;
+            tested = null;
             ShowResult(ErrorMessage(response.ErrorCode), false);
         }
 
@@ -826,12 +799,13 @@ public sealed partial class UpscalersView : UserControl
 
     private sealed class BuildOption
     {
-        public BuildOption(UpscalerBuildEntry build, string? model, string label, string? note)
+        public BuildOption(UpscalerBuildEntry build, string? model, string label, string? note, bool tested = false)
         {
             Build = build;
             Model = model;
             Label = label;
             Note = note;
+            Tested = tested;
         }
 
         public UpscalerBuildEntry Build { get; }
@@ -841,9 +815,11 @@ public sealed partial class UpscalersView : UserControl
         public string Label { get; }
 
         public string? Note { get; }
+
+        public bool Tested { get; }
     }
 
-    private List<BuildOption> Options()
+    private List<BuildOption> Options(string engine)
     {
         var options = new List<BuildOption>();
         if (detail is null)
@@ -851,14 +827,15 @@ public sealed partial class UpscalersView : UserControl
             return options;
         }
 
+        var builds = UpscalerEngines.BuildsOf(detail.Builds, engine);
         var shown = new List<UpscalerBuildEntry>();
-        foreach (var build in detail.Builds.OrderByDescending(entry => entry.Supported))
+        foreach (var build in builds.OrderByDescending(entry => entry.Supported))
         {
             if (!build.Supported)
             {
                 if (gpuFamily.StartsWith("rdna", StringComparison.Ordinal))
                 {
-                    if (detail.Builds.Any(other => other.Supported && other.Family == build.Family && other.Version == build.Version))
+                    if (builds.Any(other => other.Supported && other.Family == build.Family && other.Version == build.Version))
                     {
                         continue;
                     }
@@ -874,8 +851,7 @@ public sealed partial class UpscalersView : UserControl
 
         foreach (var build in shown)
         {
-            var name = FamilyName(build.Family) + " " + build.Version + (build.Channel == "beta" ? " " + Localized("UpscalersBeta") : string.Empty)
-                + (build.Engine == "dll" ? " · " + Localized("UpscalersDllMode") : string.Empty);
+            var name = FamilyName(build.Family) + " " + build.Version + (build.Channel == "beta" ? " " + Localized("UpscalersBeta") : string.Empty);
             var note = new List<string>();
             if (build.Id == detail.Preferred)
             {
@@ -895,20 +871,20 @@ public sealed partial class UpscalersView : UserControl
             var joined = note.Count > 0 ? string.Join(" · ", note) : null;
             if (build.Models.Length == 0)
             {
-                options.Add(new BuildOption(build, null, name, joined));
+                options.Add(new BuildOption(build, null, name, joined, IsTested(build, null)));
                 continue;
             }
 
             foreach (var model in build.Models)
             {
-                options.Add(new BuildOption(build, model, name + " " + (model == "full" ? Localized("UpscalersModel_full") : model == "lite" ? "Lite" : model), joined));
+                options.Add(new BuildOption(build, model, name + " " + (model == "full" ? Localized("UpscalersModel_full") : model == "lite" ? "Lite" : model), joined, IsTested(build, model)));
             }
         }
 
         var repeated = options.GroupBy(option => option.Label).Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet();
         return options
             .Select(option => repeated.Contains(option.Label) && option.Build.Id.Contains("rdna2", StringComparison.Ordinal)
-                ? new BuildOption(option.Build, option.Model, option.Label + " · RDNA 2", option.Note)
+                ? new BuildOption(option.Build, option.Model, option.Label + " · RDNA 2", option.Note, option.Tested)
                 : option)
             .ToList();
     }
@@ -921,10 +897,20 @@ public sealed partial class UpscalersView : UserControl
             return;
         }
 
-        foreach (var option in Options())
+        var engine = RenderEngines();
+        foreach (var option in Options(engine))
         {
             var text = new StackPanel();
-            text.Children.Add(new TextBlock { Text = option.Label, Style = Resource<Style>("PdcBodyStyle"), TextWrapping = TextWrapping.WrapWholeWords });
+            var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            title.Children.Add(new TextBlock { Text = option.Label, Style = Resource<Style>("PdcBodyStyle"), TextWrapping = TextWrapping.WrapWholeWords });
+            if (option.Tested)
+            {
+                var star = new TextBlock { Text = "★︎", Style = Resource<Style>("PdcBodyStyle"), VerticalAlignment = VerticalAlignment.Center };
+                ToolTipService.SetToolTip(star, Localized("UpscalersTestedPackage"));
+                title.Children.Add(star);
+            }
+
+            text.Children.Add(title);
             if (option.Note is not null)
             {
                 text.Children.Add(new TextBlock { Text = option.Note, Style = Resource<Style>("PdcCaptionStyle"), TextWrapping = TextWrapping.WrapWholeWords });
@@ -938,11 +924,63 @@ public sealed partial class UpscalersView : UserControl
                 HorizontalContentAlignment = HorizontalAlignment.Left,
                 Padding = new Thickness(12, 8, 12, 8),
             };
-            AutomationProperties.SetName(chip, option.Label + (option.Note is not null ? ". " + option.Note : string.Empty));
+            AutomationProperties.SetName(chip, option.Label + (option.Tested ? ". " + Localized("UpscalersTestedPackage") : string.Empty)
+                + (option.Note is not null ? ". " + option.Note : string.Empty));
             chip.Click += BuildChip_Click;
             buildList.Children.Add(chip);
         }
     }
+
+    private string RenderEngines()
+    {
+        var engines = UpscalerEngines.Available(detail!.Builds);
+        var current = UpscalerEngines.Current(detail, selectedBuild) ?? UpscalerEngines.OptiScaler;
+        renderingEngines = true;
+        engineBox.Items.Clear();
+        foreach (var engine in engines)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            row.Children.Add(new FontIcon { Glyph = EngineGlyph(engine), FontSize = 16 });
+            row.Children.Add(new TextBlock { Text = EngineName(engine), VerticalAlignment = VerticalAlignment.Center });
+            engineBox.Items.Add(new ComboBoxItem { Content = row, Tag = engine });
+        }
+
+        engineBox.SelectedIndex = engines.ToList().IndexOf(current);
+        renderingEngines = false;
+        return current;
+    }
+
+    private static string EngineGlyph(string engine) => engine switch
+    {
+        UpscalerEngines.Dll => "",
+        UpscalerEngines.HelixSr => "",
+        _ => "",
+    };
+
+    private static string EngineName(string engine) => engine switch
+    {
+        UpscalerEngines.Dll => Localized("UpscalersDllMode"),
+        UpscalerEngines.HelixSr => "HelixSR",
+        _ => "OptiScaler",
+    };
+
+    private void EngineBox_SelectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (renderingEngines || jobRunning || detail is null || engineBox.SelectedItem is not ComboBoxItem { Tag: string engine }
+            || UpscalerEngines.Current(detail, selectedBuild) == engine
+            || UpscalerEngines.Recommended(detail, engine, tested) is not { } start)
+        {
+            return;
+        }
+
+        selectedBuild = start.Build;
+        selectedModel = start.Model;
+        ClearResult();
+        RenderBuilds();
+        UpdateActionState();
+    }
+
+    private bool IsTested(UpscalerBuildEntry build, string? model) => tested is not null && tested.Build == build.Id && tested.Model == model;
 
     private static string FamilyName(string family) => family switch
     {
@@ -1059,7 +1097,7 @@ public sealed partial class UpscalersView : UserControl
             chip.IsEnabled = !jobRunning;
         }
 
-        experimentalToggle.IsEnabled = !jobRunning;
+        engineBox.IsEnabled = !jobRunning;
         backButton.IsEnabled = !jobRunning;
         string? reason = null;
         if (detail is not null)
@@ -1110,12 +1148,28 @@ public sealed partial class UpscalersView : UserControl
             ? string.Empty
             : string.Join("\n", UpscalerNotices.GameSettingsFor(detail, detail.Builds.FirstOrDefault(entry => entry.Id == selectedBuild)?.Engine)
                 .Select(entry => string.Format(Localized("UpscalersGameSetting"), entry.Setting, entry.Value)));
+        inputHintText.Text = ActivationHint();
         hintText.Text = !jobRunning && reason is not null and not "anti_cheat_unconfirmed" ? ErrorMessage(reason) : string.Empty;
         actionButton.IsEnabled = detail is not null && !jobRunning && !loadingGame && !settingsBusy && reason is null;
         RenderSettings();
         RenderGameExtras();
         RenderSources();
         RenderNeeds();
+    }
+
+    /// <summary>The game-menu option to pick once OptiScaler is on, shown before it is activated.</summary>
+    private string ActivationHint()
+    {
+        if (detail is not { Install: null } || jobRunning || selectedBuild is null
+            || detail.Builds.FirstOrDefault(entry => entry.Id == selectedBuild) is not { } build)
+        {
+            return string.Empty;
+        }
+
+        var guide = TestedDefaults.Guidance(detail.Game.AppId);
+        return TestedDefaults.DetectedInput(guide, detail, build) is { } input
+            ? string.Format(Localized("UpscalersInputActivate"), guide!.FixedQuality ? input + " (" + Localized("UpscalersQuality_quality") + ")" : input)
+            : string.Empty;
     }
 
     private bool AntiCheatConfirmed() =>
@@ -1371,7 +1425,6 @@ public sealed partial class UpscalersView : UserControl
             "protected_folder" => "UpscalersErrProtectedFolder",
             "foreign" => "UpscalersErrForeign",
             "recipe_unsupported" => "UpscalersErrRecipeUnsupported",
-            "experimental_required" => "UpscalersErrExperimentalRequired",
             "download_failed" or "hash_mismatch" or "size_mismatch" or "unpack_failed" or "unsafe_archive" => "UpscalersErrDownload",
             "no_space" => "UpscalersErrNoSpace",
             "helixsr_no_fsr" => "UpscalersErrHelixNoFsr",

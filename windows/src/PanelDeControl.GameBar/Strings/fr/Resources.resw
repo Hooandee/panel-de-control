@@ -472,8 +472,6 @@
   </data>
   <data name="BlockUpscalersTitle" xml:space="preserve"><value>Upscalers</value></data>
   <data name="BlockUpscalersDesc" xml:space="preserve"><value>FSR, XeSS et génération d'images dans vos jeux Steam (expérimental).</value></data>
-  <data name="UpscalersExperimentalName" xml:space="preserve"><value>Activer les upscalers expérimentaux</value></data>
-  <data name="UpscalersExperimentalHelp" xml:space="preserve"><value>Expérimental : modifie des fichiers de vos jeux. Désactivé par défaut.</value></data>
   <data name="UpscalersIntro" xml:space="preserve"><value>Ajoutez FSR, XeSS et la génération d'images à vos jeux Steam. Expérimental.</value></data>
   <data name="UpscalersLoading" xml:space="preserve"><value>Chargement…</value></data>
   <data name="UpscalersGpu" xml:space="preserve"><value>GPU : {0}</value></data>
@@ -520,7 +518,6 @@
   <data name="UpscalersErrProtectedFolder" xml:space="preserve"><value>Le dossier du jeu est protégé. Il ne peut pas être modifié.</value></data>
   <data name="UpscalersErrForeign" xml:space="preserve"><value>Le jeu a déjà un upscaler d'un autre outil. Il reste intact.</value></data>
   <data name="UpscalersErrRecipeUnsupported" xml:space="preserve"><value>Ce jeu nécessite des réglages que Windows ne sait pas encore appliquer.</value></data>
-  <data name="UpscalersErrExperimentalRequired" xml:space="preserve"><value>Activez l'option expérimentale pour installer ou retirer.</value></data>
   <data name="UpscalersErrDownload" xml:space="preserve"><value>Impossible de télécharger ou vérifier le fichier. Vérifiez votre connexion et réessayez.</value></data>
   <data name="UpscalersErrNoSpace" xml:space="preserve"><value>Espace disque insuffisant.</value></data>
   <data name="UpscalersErrInstallUnverified" xml:space="preserve"><value>L'installation n'a pas pu être vérifiée. Retirez-la puis réinstallez.</value></data>
@@ -633,6 +630,8 @@
   <data name="UpscalersNeedMod" xml:space="preserve"><value>OptiScaler ne met pas ce jeu à l'échelle sans un mod à part</value></data>
   <data name="UpscalersBeta" xml:space="preserve"><value>Beta</value></data>
   <data name="UpscalersDllMode" xml:space="preserve"><value>Mode DLL</value></data>
+  <data name="UpscalersTestedPackage" xml:space="preserve"><value>Paquet testé</value></data>
+  <data name="UpscalersInputActivate" xml:space="preserve"><value>Dans le jeu, choisissez {0}.</value></data>
   <data name="UpscalersDllNoOptions" xml:space="preserve"><value>En mode DLL, réglez la qualité dans le jeu.</value></data>
   <data name="UpscalersDllCheck" xml:space="preserve"><value>Vérifiez la version dans les paramètres du jeu</value></data>
   <data name="UpscalersInstalledDll" xml:space="preserve"><value>{0} installé. Vérifiez la version dans les paramètres du jeu.</value></data>

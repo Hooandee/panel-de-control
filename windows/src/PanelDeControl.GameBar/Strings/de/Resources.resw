@@ -472,8 +472,6 @@
   </data>
   <data name="BlockUpscalersTitle" xml:space="preserve"><value>Skalierer</value></data>
   <data name="BlockUpscalersDesc" xml:space="preserve"><value>FSR, XeSS und Frame-Generierung für deine Steam-Spiele (experimentell).</value></data>
-  <data name="UpscalersExperimentalName" xml:space="preserve"><value>Experimentelle Skalierer aktivieren</value></data>
-  <data name="UpscalersExperimentalHelp" xml:space="preserve"><value>Experimentell: ändert Dateien deiner Spiele. Standardmäßig aus.</value></data>
   <data name="UpscalersIntro" xml:space="preserve"><value>Füge deinen Steam-Spielen FSR, XeSS und Frame-Generierung hinzu. Experimentell.</value></data>
   <data name="UpscalersLoading" xml:space="preserve"><value>Wird geladen …</value></data>
   <data name="UpscalersGpu" xml:space="preserve"><value>GPU: {0}</value></data>
@@ -520,7 +518,6 @@
   <data name="UpscalersErrProtectedFolder" xml:space="preserve"><value>Der Spielordner ist geschützt und kann nicht geändert werden.</value></data>
   <data name="UpscalersErrForeign" xml:space="preserve"><value>Das Spiel hat bereits einen Skalierer eines anderen Tools. Bleibt unverändert.</value></data>
   <data name="UpscalersErrRecipeUnsupported" xml:space="preserve"><value>Dieses Spiel braucht Einstellungen, die Windows noch nicht anwenden kann.</value></data>
-  <data name="UpscalersErrExperimentalRequired" xml:space="preserve"><value>Aktiviere den Experimentell-Schalter zum Installieren oder Entfernen.</value></data>
   <data name="UpscalersErrDownload" xml:space="preserve"><value>Die Datei konnte nicht geladen oder geprüft werden. Prüfe die Verbindung und versuche es erneut.</value></data>
   <data name="UpscalersErrNoSpace" xml:space="preserve"><value>Nicht genug Speicherplatz.</value></data>
   <data name="UpscalersErrInstallUnverified" xml:space="preserve"><value>Die Installation konnte nicht geprüft werden. Entferne sie und installiere neu.</value></data>
@@ -633,6 +630,8 @@
   <data name="UpscalersNeedMod" xml:space="preserve"><value>OptiScaler skaliert dieses Spiel nicht ohne separaten Mod</value></data>
   <data name="UpscalersBeta" xml:space="preserve"><value>Beta</value></data>
   <data name="UpscalersDllMode" xml:space="preserve"><value>DLL-Modus</value></data>
+  <data name="UpscalersTestedPackage" xml:space="preserve"><value>Getestetes Paket</value></data>
+  <data name="UpscalersInputActivate" xml:space="preserve"><value>Wähle im Spiel {0}.</value></data>
   <data name="UpscalersDllNoOptions" xml:space="preserve"><value>Im DLL-Modus wird die Qualität im Spiel geändert.</value></data>
   <data name="UpscalersDllCheck" xml:space="preserve"><value>Prüfe die Version in den Spieleinstellungen</value></data>
   <data name="UpscalersInstalledDll" xml:space="preserve"><value>{0} installiert. Prüfe die Version in den Spieleinstellungen.</value></data>
