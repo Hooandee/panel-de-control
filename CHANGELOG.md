@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.100.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.99.0...panel-de-control-v0.100.0) (2026-11-30)
+
+
+### Features
+
+* **themes:** expose the detected handheld profile to themes ([#1548](https://github.com/Hooandee/panel-de-control/issues/1548)) ([29b7eb7](https://github.com/Hooandee/panel-de-control/commit/29b7eb718711b96775562c20f07b17c6b75cdb5b))
+
 ## [0.99.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.98.0...panel-de-control-v0.99.0) (2026-11-30)
 
 
