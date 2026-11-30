@@ -669,6 +669,8 @@
   <data name="UpscalersNeedMod" xml:space="preserve"><value>OptiScaler can't upscale this game without a separate mod</value></data>
   <data name="UpscalersBeta" xml:space="preserve"><value>Beta</value></data>
   <data name="UpscalersDllMode" xml:space="preserve"><value>DLL mode</value></data>
+  <data name="UpscalersTestedPackage" xml:space="preserve"><value>Tested package</value></data>
+  <data name="UpscalersInputActivate" xml:space="preserve"><value>In the game, choose {0}.</value></data>
   <data name="UpscalersDllNoOptions" xml:space="preserve"><value>In DLL mode, change quality in the game.</value></data>
   <data name="UpscalersDllCheck" xml:space="preserve"><value>Check the version in the game settings</value></data>
   <data name="UpscalersInstalledDll" xml:space="preserve"><value>{0} installed. Check the version in the game settings.</value></data>
