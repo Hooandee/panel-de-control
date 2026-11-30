@@ -38,6 +38,7 @@ public sealed class InGameBadgeService
 {
     public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
     public static readonly TimeSpan FactsInterval = TimeSpan.FromSeconds(2);
+    public static readonly TimeSpan IdleFactsInterval = TimeSpan.FromSeconds(15);
     public static readonly TimeSpan RootsInterval = TimeSpan.FromSeconds(20);
 
     private readonly UpscalerStateStore store;
@@ -95,6 +96,15 @@ public sealed class InGameBadgeService
             }
             catch (Exception exception)
             {
+                try
+                {
+                    overlay.Present(null);
+                }
+                catch (Exception hideFailure)
+                {
+                    CompanionLog.Write("upscalers.ingame", hideFailure);
+                }
+
                 if (!reported)
                 {
                     reported = true;
@@ -126,7 +136,8 @@ public sealed class InGameBadgeService
             return;
         }
 
-        if (factsFor != run || time - factsAt >= FactsInterval)
+        var interval = mode == InGameModes.Always && !InGameContent.HasContent(facts) ? IdleFactsInterval : FactsInterval;
+        if (factsFor != run || time - factsAt >= interval)
         {
             facts = reader.Read(stored, data.Catalog.Build(stored.Install.Build), time, StartedAt(current.ProcessId));
             factsFor = run;

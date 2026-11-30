@@ -110,8 +110,7 @@ public static class Program
                 vcRuntime: new VcRuntimeProbe().InstalledVersion,
                 helix: HelixSr.ForCatalog(upscalerData.Catalog, UpscalerPaths.Root),
                 latest: new LatestReleases(upscalerData.Catalog.Tracks, Path.Combine(UpscalerPaths.Root, "latest-releases.json")));
-            // The first overview adopts what Panel left in games before a reinstall, so the in-game badge knows them
-            // without waiting for the widget, as Linux loads its overview when the plugin starts.
+            // The first overview adopts existing installs so the badge knows them before the widget opens.
             _ = Task.Run(() =>
             {
                 try

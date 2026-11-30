@@ -200,4 +200,22 @@ public sealed class InGameBadgeTests : IDisposable
 
         Assert.ThrowsAny<Exception>(() => UpscalersWireCodec.SerializeResponse(new UpscalersResponse { Status = UpscalersResponseStatus.Ok, InGame = "x" }));
     }
+
+    [Fact]
+    public void StartModeGivesUpLookingForContentAfterAMinute()
+    {
+        var policy = new InGameBadgePolicy();
+        var t = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        Assert.True(policy.CanShow(t, InGameModes.Start, "1:2"));
+        Assert.True(policy.CanShow(t.AddSeconds(59), InGameModes.Start, "1:2"));
+        Assert.False(policy.CanShow(t.AddSeconds(61), InGameModes.Start, "1:2"));
+        Assert.True(policy.CanShow(t.AddSeconds(61), InGameModes.Always, "1:2"));
+    }
+
+    [Fact]
+    public void ASettingsEditCarryingAModeIsRejected()
+    {
+        Assert.Throws<InvalidDataException>(() => UpscalersWireCodec.DeserializeRequest("{\"operation\":25,\"appids\":[\"1\"],\"mode\":\"always\"}"));
+        Assert.Equal(new[] { "1" }, UpscalersWireCodec.DeserializeRequest("{\"operation\":25,\"appids\":[\"1\"]}").Appids);
+    }
 }

@@ -117,7 +117,9 @@ public sealed partial class UpscalerService : IUpscalersController
                         await Task.Run(() => store.SetInGameMode(request.Mode), cancellationToken).ConfigureAwait(false);
                     }
 
-                    return new UpscalersResponse { Status = UpscalersResponseStatus.Ok, Job = jobs.Snapshot(), InGame = store.InGameMode };
+                    var ok = Ok();
+                    ok.InGame = store.InGameMode;
+                    return ok;
                 case UpscalersOperation.Cover:
                     return Ok(cover: await Task.Run(() => Cover(request.AppId!), cancellationToken).ConfigureAwait(false)
                         ?? throw new UpscalerException("no_cover"));

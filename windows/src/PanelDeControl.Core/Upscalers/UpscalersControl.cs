@@ -28,6 +28,7 @@ public enum UpscalersOperation
     /// <summary>Reads the in-game badge's mode, or sets it when the request carries one.</summary>
     [EnumMember(Value = "ingame")]
     InGame = 6,
+
     /// <summary>Quality, sharpness, model and frame generation of an OptiScaler install, without reinstalling.</summary>
     [EnumMember(Value = "configure")]
     Configure = 7,
@@ -191,6 +192,7 @@ public sealed class UpscalersRequest
     /// <summary>The in-game badge mode to set: <c>off</c>, <c>start</c> or <c>always</c>.</summary>
     [DataMember(Name = "mode", Order = 10, EmitDefaultValue = false)]
     public string? Mode { get; private set; }
+
     /// <summary>The OptiScaler.ini key for <see cref="UpscalersOperation.SetIni"/>, as <c>Section.Key</c> or a bare <c>Key</c>.</summary>
     [DataMember(Name = "key", Order = 11, EmitDefaultValue = false)]
     public string? Key { get; private set; }
@@ -346,11 +348,12 @@ public sealed class UpscalersRequest
         bool Absent(string? field) => field is null;
         bool Token(string? field) => field is { Length: > 0 and <= MaximumFieldLength } && field.All(IsTokenCharacter);
         bool Optional(string? field) => field is null || Token(field);
-        var settingsFree = Absent(Key) && Absent(Value) && SharpnessEnabled is null && SharpnessValue is null && Absent(Int8) && Absent(Exe);
+        var editsFree = Absent(Key) && Absent(Value) && SharpnessEnabled is null && SharpnessValue is null && Absent(Int8) && Absent(Exe);
+        var settingsFree = editsFree && Absent(Mode);
         var noSource = Absent(Path) && Absent(Password) && Absent(Dependency) && Appids is null && Absent(Url);
         var noSettings = settingsFree && noSource;
-        var bare = Absent(Build) && Absent(Quality) && Absent(Model) && Absent(Sharpness) && FrameGen is null && Absent(FrameGenRoute) && settingsFree && Absent(Mode) && Appids is null && Absent(Url);
-        var noFrameGen = Absent(Sharpness) && FrameGen is null && Absent(FrameGenRoute) && noSettings && Absent(Mode);
+        var bare = Absent(Build) && Absent(Quality) && Absent(Model) && Absent(Sharpness) && FrameGen is null && Absent(FrameGenRoute) && settingsFree && Appids is null && Absent(Url);
+        var noFrameGen = Absent(Sharpness) && FrameGen is null && Absent(FrameGenRoute) && noSettings;
         var noChoice = Absent(Build) && Absent(Quality) && Absent(Model) && noFrameGen;
         bool Printable(string? field, int limit) => field is { Length: > 0 } && field.Length <= limit && !field.Any(char.IsControl);
         var appId = AppId is { Length: > 0 and <= MaximumAppIdLength } && AppId.All(character => character is >= '0' and <= '9');
@@ -359,7 +362,7 @@ public sealed class UpscalersRequest
             UpscalersOperation.Overview or UpscalersOperation.Job =>
                 Absent(AppId) && Absent(Build) && Absent(Quality) && Absent(Model) && Experimental is null && noFrameGen,
             UpscalersOperation.Game or UpscalersOperation.Cover => appId && Absent(Build) && Absent(Quality) && Absent(Model) && Experimental is null && noFrameGen,
-            UpscalersOperation.Configure => appId && Absent(Build) && Optional(Quality) && Optional(Model) && Optional(Sharpness) && noSettings && Absent(Mode)
+            UpscalersOperation.Configure => appId && Absent(Build) && Optional(Quality) && Optional(Model) && Optional(Sharpness) && noSettings
                 && (FrameGenRoute is null || Array.IndexOf(FrameGenRoutes, FrameGenRoute) >= 0),
             UpscalersOperation.Compat => Absent(AppId) && Experimental is null && Absent(Build) && Absent(Quality) && Absent(Model) && Absent(Sharpness)
                 && FrameGen is null && Absent(FrameGenRoute) && settingsFree && Absent(Path) && Absent(Password) && Absent(Dependency) && Absent(Url)
@@ -391,12 +394,12 @@ public sealed class UpscalersRequest
             UpscalersOperation.UserFileCandidates => Absent(AppId) && Experimental is null && bare && Absent(Path) && Absent(Password) && Token(Dependency),
             UpscalersOperation.AddUserFile => appId && bare && Absent(Password) && Token(Dependency) && Printable(Path, MaximumPathLength),
             UpscalersOperation.RemoveUserFile => appId && bare && Absent(Path) && Absent(Password) && Token(Dependency),
-            UpscalersOperation.Install => appId && noSource && Token(Build) && Optional(Quality) && Optional(Model) && Optional(Sharpness) && Absent(Mode) && noSettings
+            UpscalersOperation.Install => appId && noSource && Token(Build) && Optional(Quality) && Optional(Model) && Optional(Sharpness) && noSettings
                 && (FrameGenRoute is null || Array.IndexOf(FrameGenRoutes, FrameGenRoute) >= 0),
             UpscalersOperation.Uninstall => appId && Absent(Build) && Absent(Quality) && Absent(Model) && noFrameGen,
             UpscalersOperation.InGame =>
                 Absent(AppId) && Absent(Build) && Absent(Quality) && Absent(Model) && Experimental is null
-                && Absent(Sharpness) && FrameGen is null && Absent(FrameGenRoute) && noSettings && (Mode is null || InGameModes.IsValid(Mode)),
+                && Absent(Sharpness) && FrameGen is null && Absent(FrameGenRoute) && editsFree && noSource && (Mode is null || InGameModes.IsValid(Mode)),
             _ => false,
         };
         if (!valid)

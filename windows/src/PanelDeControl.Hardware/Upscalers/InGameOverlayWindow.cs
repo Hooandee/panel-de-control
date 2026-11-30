@@ -53,6 +53,7 @@ public sealed class InGameOverlayWindow : IInGameOverlay, IDisposable
     private const uint DtSingleLine = 0x0020;
     private const uint DtNoPrefix = 0x0800;
     private const uint DtNoClip = 0x0100;
+    private const int QunsRunningD3dFullScreen = 3;
     private const int FadeTimer = 1;
     private const int TopmostTimer = 2;
     private static readonly IntPtr HwndTopmost = new(-1);
@@ -85,6 +86,7 @@ public sealed class InGameOverlayWindow : IInGameOverlay, IDisposable
 
     public void Present(OverlayFrame? frame)
     {
+        IntPtr target;
         lock (gate)
         {
             if (disposed || (frame is null && window == IntPtr.Zero))
@@ -106,9 +108,11 @@ public sealed class InGameOverlayWindow : IInGameOverlay, IDisposable
                     return;
                 }
             }
+
+            target = window;
         }
 
-        PostMessage(window, PresentMessage, IntPtr.Zero, IntPtr.Zero);
+        PostMessage(target, PresentMessage, IntPtr.Zero, IntPtr.Zero);
     }
 
     public void Dispose()
@@ -137,7 +141,7 @@ public sealed class InGameOverlayWindow : IInGameOverlay, IDisposable
             thread.Start();
         }
 
-        if (!ready.Wait(TimeSpan.FromSeconds(3)) || window == IntPtr.Zero)
+        if (!ready.Wait(TimeSpan.FromSeconds(3)))
         {
             Fail("create", "badge window not created");
         }
@@ -263,7 +267,7 @@ public sealed class InGameOverlayWindow : IInGameOverlay, IDisposable
             frame = pending;
         }
 
-        if (frame is null || frame.Lines.Count == 0)
+        if (frame is null || frame.Lines.Count == 0 || ExclusiveFullscreen())
         {
             FadeTo(handle, 0);
             return;
@@ -281,7 +285,6 @@ public sealed class InGameOverlayWindow : IInGameOverlay, IDisposable
         if (!shown)
         {
             ShowWindow(handle, SwShowNoActivate);
-            SetWindowPos(handle, HwndTopmost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
             shown = true;
             SetTimer(handle, new IntPtr(TopmostTimer), 1000, IntPtr.Zero);
         }
@@ -314,7 +317,7 @@ public sealed class InGameOverlayWindow : IInGameOverlay, IDisposable
     {
         if (timer == TopmostTimer)
         {
-            if (shown && NeedsRaise(handle))
+            if (shown && !ExclusiveFullscreen() && NeedsRaise(handle))
             {
                 SetWindowPos(handle, HwndTopmost, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoActivate);
             }
@@ -340,6 +343,9 @@ public sealed class InGameOverlayWindow : IInGameOverlay, IDisposable
             layoutKey = string.Empty;
         }
     }
+
+    private static bool ExclusiveFullscreen() =>
+        SHQueryUserNotificationState(out var state) == 0 && state == QunsRunningD3dFullScreen;
 
     private bool NeedsRaise(IntPtr handle) =>
         (GetWindowLong(handle, -20) & WsExTopmost) == 0
@@ -373,7 +379,6 @@ public sealed class InGameOverlayWindow : IInGameOverlay, IDisposable
 
     private void Layout(IntPtr handle, OverlayFrame frame, Placement place)
     {
-        var info = new MonitorInfo { Monitor = place.Bounds };
         var scale = place.Dpi / 96.0;
         int Px(double value) => (int)Math.Round(value * scale);
         if (font != IntPtr.Zero)
@@ -428,12 +433,13 @@ public sealed class InGameOverlayWindow : IInGameOverlay, IDisposable
         sizeWidth = widest;
         sizeHeight = totalHeight;
         SetWindowRgn(handle, region, true);
-        var monitorWidth = info.Monitor.Right - info.Monitor.Left;
+        var monitor = place.Bounds;
+        var monitorWidth = monitor.Right - monitor.Left;
         SetWindowPos(
             handle,
             HwndTopmost,
-            info.Monitor.Left + ((monitorWidth - widest) / 2),
-            info.Monitor.Top + Px(10),
+            monitor.Left + ((monitorWidth - widest) / 2),
+            monitor.Top + Px(10),
             widest,
             totalHeight,
             SwpNoActivate);
@@ -652,6 +658,9 @@ public sealed class InGameOverlayWindow : IInGameOverlay, IDisposable
 
     [DllImport("user32.dll")]
     private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+
+    [DllImport("shell32.dll")]
+    private static extern int SHQueryUserNotificationState(out int state);
 
     [DllImport("shcore.dll")]
     private static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);

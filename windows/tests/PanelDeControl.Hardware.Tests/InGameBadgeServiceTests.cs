@@ -26,13 +26,13 @@ public sealed class InGameBadgeServiceTests : IDisposable
 
     public void Dispose() => Directory.Delete(root, true);
 
-    private InGameBadgeService Service() => new(
+    private InGameBadgeService Service(InGameFactsReader? reader = null) => new(
         store,
         Data,
         () => new Dictionary<string, string> { ["100"] = game },
         overlay,
         () => front,
-        new InGameFactsReader(_ => true, "anr"),
+        reader ?? new InGameFactsReader(_ => true, "anr"),
         () => now,
         new InGameText("en"));
 
@@ -118,7 +118,78 @@ public sealed class InGameBadgeServiceTests : IDisposable
 
         now = Start.AddSeconds(2);
         service.Tick();
+        Assert.Null(overlay.Last);
+
+        now = Start.Add(InGameBadgeService.IdleFactsInterval);
+        service.Tick();
         Assert.NotNull(overlay.Last);
+    }
+
+    [Fact]
+    public void StartModeStopsReadingTheLogsAMinuteAfterTheGameCameToFront()
+    {
+        var reader = new CountingReader();
+        var service = Service(reader);
+        InFront(Path.Combine(game, "Game.exe"));
+        service.Tick();
+        now = Start.AddSeconds(58);
+        service.Tick();
+        var reads = reader.Reads;
+        Assert.True(reads >= 2);
+
+        now = Start.AddSeconds(62);
+        service.Tick();
+        now = Start.AddSeconds(90);
+        service.Tick();
+        Assert.Equal(reads, reader.Reads);
+        Assert.Null(overlay.Last);
+    }
+
+    [Fact]
+    public void AlwaysModeReadsAnIdleLogOnlyEveryFifteenSeconds()
+    {
+        var reader = new CountingReader();
+        var service = Service(reader);
+        InFront(Path.Combine(game, "Game.exe"));
+        store.SetInGameMode(InGameModes.Always);
+        service.Tick();
+        for (var second = 1; second < 15; second++)
+        {
+            now = Start.AddSeconds(second);
+            service.Tick();
+        }
+
+        Assert.Equal(1, reader.Reads);
+        now = Start.AddSeconds(15);
+        service.Tick();
+        Assert.Equal(2, reader.Reads);
+    }
+
+    [Fact]
+    public async Task AFailedTickTakesTheBadgeDown()
+    {
+        Log("[12:00:00.000] Creating new FSR 4.0.2 upscaler\n");
+        var failing = false;
+        var service = new InGameBadgeService(
+            store,
+            Data,
+            () => new Dictionary<string, string> { ["100"] = game },
+            overlay,
+            () => failing ? throw new InvalidOperationException("boom") : front,
+            new InGameFactsReader(_ => true, "anr"),
+            () => now,
+            new InGameText("en"));
+        InFront(Path.Combine(game, "Game.exe"));
+        service.Tick();
+        Assert.NotNull(overlay.Last);
+
+        failing = true;
+        using var cts = new CancellationTokenSource();
+        var run = service.RunAsync(cts.Token);
+        await Task.Delay(InGameBadgeService.PollInterval + TimeSpan.FromMilliseconds(1500));
+        Assert.Null(overlay.Last);
+        cts.Cancel();
+        await run;
     }
 
     [Fact]

@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace PanelDeControl.Core.Upscalers;
 
-/// <summary>When the in-game badge shows; Linux keeps this in the front end and defaults to <c>off</c>, Windows defaults to <c>start</c>.</summary>
+/// <summary>When the in-game badge shows; it defaults to <c>start</c>.</summary>
 public static class InGameModes
 {
     public const string Off = "off";
@@ -11,6 +11,9 @@ public static class InGameModes
     public const string Default = Start;
 
     public static readonly TimeSpan StartWindow = TimeSpan.FromSeconds(6);
+
+    /// <summary>How long mode <c>start</c> keeps looking for the upscaler to show up in the logs.</summary>
+    public static readonly TimeSpan GiveUpAfter = TimeSpan.FromSeconds(60);
 
     public static bool IsValid(string? mode) => mode is Off or Start or Always;
 
@@ -50,7 +53,7 @@ public sealed class BadgeLine
     public string Text => string.Join(" ", Spans.Select(span => span.Text));
 }
 
-/// <summary>What the badge says about one game right now, the way the Linux pill reads its live data.</summary>
+/// <summary>What the badge says about one game right now.</summary>
 public sealed class InGameFacts
 {
     public string Label { get; set; } = "";
@@ -117,7 +120,7 @@ public sealed class InGameText
     public string Configured => words[4];
 }
 
-/// <summary>The lines of the badge (<c>InGameBadge</c> on Linux, minus the engines Windows does not have).</summary>
+/// <summary>The lines of the badge.</summary>
 public static class InGameContent
 {
     public static bool HasContent(InGameFacts? facts) => facts is not null && (facts.InstalledDll || facts.Active);
@@ -179,7 +182,7 @@ public static class InGameContent
     }
 }
 
-/// <summary>Whether the badge shows: decided from the mode, the game in front and a clock handed in, never a timer.</summary>
+/// <summary>Whether the badge shows, decided from the mode, the game in front and a clock handed in.</summary>
 public sealed class InGameBadgePolicy
 {
     private const int RememberedRuns = 32;
@@ -187,14 +190,25 @@ public sealed class InGameBadgePolicy
     private readonly HashSet<string> started = new(StringComparer.Ordinal);
     private DateTimeOffset windowEnds;
     private string? windowRun;
+    private string? seenRun;
+    private DateTimeOffset seenAt;
 
     /// <summary>False once nothing the logs say could still make the badge show for this run, so they need not be read.</summary>
-    public bool CanShow(DateTimeOffset now, string mode, string run) => mode switch
+    public bool CanShow(DateTimeOffset now, string mode, string run)
     {
-        InGameModes.Always => true,
-        InGameModes.Start => !started.Contains(run) || (windowRun == run && now < windowEnds),
-        _ => false,
-    };
+        if (seenRun != run)
+        {
+            seenRun = run;
+            seenAt = now;
+        }
+
+        return mode switch
+        {
+            InGameModes.Always => true,
+            InGameModes.Start => started.Contains(run) ? windowRun == run && now < windowEnds : now - seenAt <= InGameModes.GiveUpAfter,
+            _ => false,
+        };
+    }
 
     /// <param name="run">The game in front (its app id and the process it runs as), or null when none is.</param>
     public bool Visible(DateTimeOffset now, string mode, string? run, bool hasContent)
