@@ -1129,6 +1129,10 @@ public sealed class UpscalersResponse
     [DataMember(Name = "compat", Order = 18, EmitDefaultValue = false)]
     public UpscalerCompat? Compat { get; set; }
 
+    /// <summary>The archive the user picked in the companion's dialog when it asks for a password, so the retry does not reopen the dialog.</summary>
+    [DataMember(Name = "path", Order = 19, EmitDefaultValue = false)]
+    public string? Path { get; set; }
+
     public static UpscalersResponse Rejected(string errorCode, UpscalerJobStatus? job = null) =>
         new() { Status = UpscalersResponseStatus.Rejected, ErrorCode = errorCode, Job = job };
 

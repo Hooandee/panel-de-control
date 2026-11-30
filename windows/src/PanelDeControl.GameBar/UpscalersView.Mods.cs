@@ -19,11 +19,22 @@ public sealed partial class UpscalersView
 
     private const string ModKey = "";
     private (string Key, string Text, bool Antivirus)? sourceError;
+    private UpscalerCandidate? attempted;
+    private UpscalerCandidate? lockedFile;
+    private Button? usePasswordButton;
 
     private UIElement BuildSourcesEditor()
     {
         var title = new TextBlock { Style = Resource<Style>("PdcBodyStyle"), FontWeight = FontWeights.SemiBold, Text = Localized("UpscalersSourcesTitle") };
         passwordBox.Header = Localized("UpscalersModPassword");
+        passwordBox.PasswordChanged += (_, _) => RefreshUsePassword();
+        passwordBox.KeyDown += (_, args) =>
+        {
+            if (args.Key == Windows.System.VirtualKey.Enter)
+            {
+                UsePassword();
+            }
+        };
         sourcesPanel.Children.Add(title);
         sourcesPanel.Children.Add(modPanel);
         return sourcesPanel;
@@ -80,7 +91,28 @@ public sealed partial class UpscalersView
         var caption = present?.Filename is { Length: > 0 } filename ? ShortName(filename)
             : mod is null && needed ? Localized("UpscalersModRequired")
             : null;
+        var locked = present is null && !blocked && passwordBox.Visibility == Visibility.Visible;
+        if (locked)
+        {
+            caption = lockedFile is { } file ? ShortName(file.Filename) : null;
+        }
+
         var (border, rows) = BuildCard(modName is null ? Localized("UpscalersModTitle") : string.Format(Localized("UpscalersModNamed"), modName), state, caption);
+        if (locked)
+        {
+            rows.Children.Add(passwordBox);
+            usePasswordButton = new Button();
+            Prepare(usePasswordButton, "UpscalersModUsePassword", (_, _) => UsePassword());
+            rows.Children.Add(usePasswordButton);
+            var cancel = new Button { IsEnabled = !gameBusy };
+            Prepare(cancel, "UpscalersCancel", (_, _) => CancelPassword());
+            rows.Children.Add(cancel);
+            RefreshUsePassword();
+            AddSourceError(rows, ModKey);
+            modPanel.Children.Add(border);
+            return;
+        }
+
         if (blocked)
         {
             rows.Children.Add(new TextBlock
@@ -103,11 +135,6 @@ public sealed partial class UpscalersView
         if (present is null && PageOf(UpscalerModNeed.Download(detail)) is { } page)
         {
             rows.Children.Add(DownloadButton(page));
-        }
-
-        if (present is null && passwordBox.Visibility == Visibility.Visible)
-        {
-            rows.Children.Add(passwordBox);
         }
 
         var browse = new Button { IsEnabled = idle };
@@ -180,6 +207,43 @@ public sealed partial class UpscalersView
         RenderNeeds();
     }
 
+    private void RefreshUsePassword()
+    {
+        if (usePasswordButton is not null)
+        {
+            usePasswordButton.IsEnabled = !gameBusy && !settingsBusy && !jobRunning && !loadingGame && passwordBox.Password.Length > 0;
+        }
+    }
+
+    private void UsePassword()
+    {
+        if (usePasswordButton is not { IsEnabled: true } || selectedAppId is not { } appId)
+        {
+            return;
+        }
+
+        if (lockedFile is { } file)
+        {
+            attempted = file;
+            SourceCall(ModKey, client.AddModAsync(appId, file.Path, PasswordText(), Experimental));
+        }
+        else
+        {
+            Browse(ModKey);
+        }
+    }
+
+    private void CancelPassword()
+    {
+        passwordBox.Visibility = Visibility.Collapsed;
+        passwordBox.Password = string.Empty;
+        lockedFile = null;
+        attempted = null;
+        sourceError = null;
+        RenderSources();
+        RenderNeeds();
+    }
+
     private void UseSuggestion(string key)
     {
         if (selectedAppId is not { } appId || !suggestions.TryGetValue(key, out var suggestion))
@@ -187,6 +251,7 @@ public sealed partial class UpscalersView
             return;
         }
 
+        attempted = key == ModKey ? suggestion : null;
         SourceCall(key, key == ModKey
             ? client.AddModAsync(appId, suggestion.Path, PasswordText(), Experimental)
             : client.AddUserFileAsync(appId, key, suggestion.Path, Experimental));
@@ -196,6 +261,7 @@ public sealed partial class UpscalersView
     {
         if (selectedAppId is { } appId)
         {
+            attempted = null;
             SourceCall(key, PickFileAsync(appId, key == ModKey ? null : key, key == ModKey ? PasswordText() : null));
         }
     }
@@ -244,6 +310,7 @@ public sealed partial class UpscalersView
             suggestions.Clear();
             passwordBox.Visibility = Visibility.Collapsed;
             passwordBox.Password = string.Empty;
+            lockedFile = null;
             ShowResult(Localized("UpscalersApplied"), true);
             RenderView();
             return;
@@ -252,6 +319,9 @@ public sealed partial class UpscalersView
         if (response.ErrorCode is "mod_password" or "mod_password_wrong" or "mod_password_invalid")
         {
             passwordBox.Visibility = Visibility.Visible;
+            lockedFile = attempted ?? (response.Path is { Length: > 0 } picked
+                ? new UpscalerCandidate { Path = picked, Filename = System.IO.Path.GetFileName(picked) }
+                : null);
         }
 
         var antivirus = response.ErrorCode == "antivirus";

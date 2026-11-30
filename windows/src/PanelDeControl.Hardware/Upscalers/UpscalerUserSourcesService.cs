@@ -95,7 +95,21 @@ public sealed partial class UpscalerService
             throw new UpscalerException("cancelled");
         }
 
-        return dependencyId is null ? AddMod(appId, chosen, password) : AddUserFile(appId, dependencyId, chosen);
+        if (dependencyId is not null)
+        {
+            return AddUserFile(appId, dependencyId, chosen);
+        }
+
+        try
+        {
+            return AddMod(appId, chosen, password);
+        }
+        catch (UpscalerException error) when (error.Code is "mod_password" or "mod_password_wrong")
+        {
+            var rejected = UpscalersResponse.Rejected(error.Code, jobs.Snapshot());
+            rejected.Path = chosen;
+            return rejected;
+        }
     }
 
     private UpscalersResponse AddMod(string appId, string path, string? password)

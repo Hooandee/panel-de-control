@@ -597,6 +597,7 @@
   <data name="UpscalersErrForeignBackupPending" xml:space="preserve"><value>Stelle zuerst wieder her, was Panel de Control vom anderen Tool aufbewahrt hat.</value></data>
   <data name="UpscalersSourcesTitle" xml:space="preserve"><value>Mods und eigene Dateien</value></data>
   <data name="UpscalersModPassword" xml:space="preserve"><value>Archivpasswort</value></data>
+  <data name="UpscalersModUsePassword" xml:space="preserve"><value>Passwort verwenden</value></data>
   <data name="UpscalersModRemove" xml:space="preserve"><value>Entfernen</value></data>
   <data name="UpscalersModWhere" xml:space="preserve"><value>Hier herunterladen:</value></data>
   <data name="UpscalersBrowse" xml:space="preserve"><value>Datei wählen</value></data>
