@@ -13,7 +13,7 @@ public sealed partial class UpscalersView
     private readonly Button adoptButton = new();
     private readonly Button restoreForeignButton = new();
     private readonly Button cancelButton = new();
-    private readonly StackPanel exePanel = new() { Spacing = 6 };
+    private readonly VisibleStackPanel exePanel = new() { Spacing = 6 };
     private readonly TextBox exeBox = new();
     private readonly Button exeSaveButton = new();
     private readonly Button exeAutoButton = new();
@@ -29,7 +29,7 @@ public sealed partial class UpscalersView
     {
         Prepare(adoptButton, "UpscalersAdoptForeign", (_, _) => Foreign(true));
         Prepare(restoreForeignButton, "UpscalersRestoreForeign", (_, _) => Foreign(false));
-        return new StackPanel { Spacing = 6, Children = { adoptButton, restoreForeignButton } };
+        return new VisibleStackPanel { Spacing = 6, Children = { adoptButton, restoreForeignButton } };
     }
 
     private UIElement BuildCancelButton()
