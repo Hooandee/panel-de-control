@@ -7513,7 +7513,12 @@
     "optiscaler_root_files": [],
     "reframework_upscaler": false,
     "optiscaler_fg": true,
-    "game_settings": [],
+    "game_settings": [
+     [
+      "Scaling > Method (Escala > Método)",
+      "DLSS"
+     ]
+    ],
     "proxy": null,
     "protect_dlls": false,
     "legacy_ffx_swap": false,
@@ -7567,7 +7572,12 @@
     "optiscaler_root_files": [],
     "reframework_upscaler": false,
     "optiscaler_fg": true,
-    "game_settings": [],
+    "game_settings": [
+     [
+      "Scaling > Method (Escala > Método)",
+      "DLSS"
+     ]
+    ],
     "proxy": null,
     "protect_dlls": false,
     "legacy_ffx_swap": false,
@@ -7729,7 +7739,12 @@
     "optiscaler_root_files": [],
     "reframework_upscaler": false,
     "optiscaler_fg": true,
-    "game_settings": [],
+    "game_settings": [
+     [
+      "Scaling > Method (Escala > Método)",
+      "DLSS"
+     ]
+    ],
     "proxy": null,
     "protect_dlls": false,
     "legacy_ffx_swap": false,
@@ -7783,7 +7798,12 @@
     "optiscaler_root_files": [],
     "reframework_upscaler": false,
     "optiscaler_fg": true,
-    "game_settings": [],
+    "game_settings": [
+     [
+      "Scaling > Method (Escala > Método)",
+      "DLSS"
+     ]
+    ],
     "proxy": null,
     "protect_dlls": false,
     "legacy_ffx_swap": false,

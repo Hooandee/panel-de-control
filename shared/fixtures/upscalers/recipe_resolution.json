@@ -1311,7 +1311,12 @@
    "optiscaler_root_files": [],
    "reframework_upscaler": false,
    "optiscaler_fg": true,
-   "game_settings": [],
+   "game_settings": [
+    [
+     "Scaling > Method (Escala > Método)",
+     "DLSS"
+    ]
+   ],
    "anr_settings": [
     [
      "Frame Generation (Generación de fotogramas)",

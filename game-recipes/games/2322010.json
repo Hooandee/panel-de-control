@@ -47,6 +47,12 @@
     "source_urls": [
       "https://github.com/optiscaler/OptiScaler/wiki/God-of-War-Ragnarok"
     ],
+    "game_settings": [
+      {
+        "setting": "Scaling > Method (Escala > Método)",
+        "value": "DLSS"
+      }
+    ],
     "anr_settings": [
       {
         "setting": "Frame Generation (Generación de fotogramas)",

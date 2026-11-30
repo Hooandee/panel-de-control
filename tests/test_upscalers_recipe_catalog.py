@@ -64,7 +64,9 @@ def test_pinned_metaphor_and_granblue_use_luma_dlss_through_optiscaler():
     catalog = rc.load()
     game = catalog.match('2679460', 'optiscaler', 'linux', 'x86_64')
     assert game.exe == 'METAPHOR.exe'
-    assert [d.id for d in catalog.dependency_order(game.dependencies)] == ['vcrun2022', 'msvcrt40', 'luma-mrf']
+    assert [d.id for d in catalog.dependency_order(game.dependencies, 'linux')] == ['vcrun2022', 'msvcrt40', 'luma-mrf']
+    windows = catalog.match('2679460', 'optiscaler', 'windows', 'x86_64')
+    assert [d.id for d in catalog.dependency_order(windows.dependencies, 'windows')] == ['vc-redist-x64', 'luma-mrf']
     files = catalog.dependencies['luma-mrf'].files
     assert files['ReShade64.dll'] == 'dxgi.dll'
     assert 'dxgi.dll' not in files
