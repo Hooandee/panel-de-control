@@ -29,13 +29,17 @@
     <SevenZipVersion>26.06</SevenZipVersion>
     <SevenZipArchive>7z2606-extra.7z</SevenZipArchive>
     <SevenZipSha256>396c180f12d2247c24b0b1fcd482c6fc2a2700f61211ffede1061dd971f5e104</SevenZipSha256>
+    <SevenZipExtractorSha256>e80db2dad715a6c5adabe292d31ed54e11f4e9b99ca349827b50573b175891bc</SevenZipExtractorSha256>
     <SevenZipCache>$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)7zip\$(SevenZipVersion)\</SevenZipCache>
   </PropertyGroup>
 
   <Target Name="FetchSevenZip" BeforeTargets="AssignTargetPaths" Condition="'$(OS)' == 'Windows_NT'">
     <DownloadFile Condition="!Exists('$(SevenZipCache)7za.exe')" SourceUrl="https://github.com/ip7z/7zip/releases/download/$(SevenZipVersion)/$(SevenZipArchive)" DestinationFolder="$(SevenZipCache)" DestinationFileName="extra.7z" />
     <VerifyFileHash Condition="!Exists('$(SevenZipCache)7za.exe')" File="$(SevenZipCache)extra.7z" Hash="$(SevenZipSha256)" Algorithm="SHA256" />
-    <Exec Condition="!Exists('$(SevenZipCache)7za.exe')" Command="&quot;$(SystemRoot)\System32\tar.exe&quot; -xf extra.7z x64/7za.exe License.txt" WorkingDirectory="$(SevenZipCache)" />
+    <!-- The older bsdtar on Windows Server cannot read this archive's filters; 7-Zip's own one-file extractor can. -->
+    <DownloadFile Condition="!Exists('$(SevenZipCache)7za.exe')" SourceUrl="https://github.com/ip7z/7zip/releases/download/$(SevenZipVersion)/7zr.exe" DestinationFolder="$(SevenZipCache)" DestinationFileName="7zr.exe" />
+    <VerifyFileHash Condition="!Exists('$(SevenZipCache)7za.exe')" File="$(SevenZipCache)7zr.exe" Hash="$(SevenZipExtractorSha256)" Algorithm="SHA256" />
+    <Exec Condition="!Exists('$(SevenZipCache)7za.exe')" Command="&quot;$(SevenZipCache)7zr.exe&quot; x -y extra.7z x64\7za.exe License.txt" WorkingDirectory="$(SevenZipCache)" />
     <Copy Condition="!Exists('$(SevenZipCache)7za.exe')" SourceFiles="$(SevenZipCache)x64\7za.exe" DestinationFolder="$(SevenZipCache)" />
     <ItemGroup>
       <Content Include="$(SevenZipCache)7za.exe" Link="7-Zip\7za.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
