@@ -1,0 +1,58 @@
+{
+  "name": "Warframe",
+  "linux": {
+    "status": "tested",
+    "revision": 1,
+    "conditions": {
+      "engine": [
+        "optiscaler",
+        "dll"
+      ],
+      "arch": [
+        "x86_64",
+        "aarch64"
+      ]
+    },
+    "args": [],
+    "ini": {},
+    "dependencies": [],
+    "source_urls": [
+      "https://github.com/optiscaler/OptiScaler/wiki"
+    ],
+    "proxy": "winmm.dll",
+    "protect_dlls": true,
+    "notes": "Warframe resolves dxgi.dll as a delayed import that skips its own folder, so OptiScaler loads as winmm.dll; its launcher purges unknown .dll files at every start."
+  },
+  "windows": {
+    "status": "tested",
+    "revision": 1,
+    "tested_game_builds": [
+      "25757057"
+    ],
+    "tested_at": "2026-11-30",
+    "conditions": {
+      "engine": [
+        "optiscaler",
+        "dll"
+      ],
+      "arch": [
+        "x86_64"
+      ]
+    },
+    "args": [],
+    "ini": {},
+    "dependencies": [],
+    "source_urls": [
+      "https://github.com/optiscaler/OptiScaler/wiki"
+    ],
+    "protect_dlls": true,
+    "inject": "Warframe.x64.exe",
+    "game_settings": [
+      {
+        "setting": "Upscaling Method (Método de escalado)",
+        "value": "DLSS"
+      }
+    ],
+    "notes": "Warframe imports only from System32 and its launcher purges unknown .dll files, so no proxy DLL can load: Panel de Control loads OptiScaler into Warframe.x64.exe as it starts. Pick DLSS in Options > Video > Upscaling Method so OptiScaler takes over."
+  }
+}

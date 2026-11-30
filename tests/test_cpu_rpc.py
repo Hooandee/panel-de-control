@@ -4,9 +4,16 @@ Same Plugin bootstrap as test_battery_rpc: fake decky + fake TDP backend so _ini
 never touches live hardware, then inject fake SMT/boost controls.
 """
 import asyncio
+import errno
 import importlib
+import json
+import subprocess
 import sys
 import types
+from functools import partial
+from unittest.mock import Mock
+
+import pytest
 
 from cpu.frequency import CpuFrequencyResult
 
@@ -99,7 +106,8 @@ class _FakeFrequency:
         }
 
 
-def _make_plugin(tmp_path, monkeypatch, smt=None, boost=None, cores=None, frequency=None):
+def _make_plugin(tmp_path, monkeypatch, smt=None, boost=None, cores=None, frequency=None,
+                 *, fake_tdp=True):
     fake_decky = types.ModuleType("decky")
     fake_decky.DECKY_PLUGIN_SETTINGS_DIR = str(tmp_path)
     fake_decky.DECKY_USER = "deck"
@@ -131,7 +139,8 @@ def _make_plugin(tmp_path, monkeypatch, smt=None, boost=None, cores=None, freque
         def read_applied(self):
             return 15
 
-    monkeypatch.setattr(factory, "select_backend", lambda device, **kw: _FakeBackend())
+    if fake_tdp:
+        monkeypatch.setattr(factory, "select_backend", lambda device, **kw: _FakeBackend())
 
     import lifecycle
     monkeypatch.setattr(lifecycle, "read_on_ac", lambda root="/": True)
@@ -161,6 +170,275 @@ def _make_plugin(tmp_path, monkeypatch, smt=None, boost=None, cores=None, freque
         monkeypatch.setattr(main.Plugin, "_init", patched_init)
 
     return main.Plugin()
+
+
+@pytest.mark.parametrize(
+    ("saved_tdp", "legacy", "saved_watts"),
+    [(None, False, 15), (True, False, 15), (False, False, 15), (True, True, 15), (True, False, 80)],
+    ids=["fresh", "enabled", "disabled", "flip-preview", "unsafe-stored-watts"],
+)
+def test_flip_ds_lifecycle_preserves_system_controls_and_tdp_preferences(
+    tmp_path, monkeypatch, saved_tdp, legacy, saved_watts,
+):
+    from audio import pipewire
+    from cpu.sleep_guard import UNIT_NAME
+    from fans import hwmon
+
+    root = str(tmp_path)
+    cpu = "devices/system/cpu"
+    files = {
+        "class/dmi/id/sys_vendor": "AYANEO",
+        "class/dmi/id/product_name": "FLIP 1S DS",
+        "class/dmi/id/board_name": "FLIP 1S DS",
+        "class/power_supply/ACAD/type": "Mains",
+        "class/power_supply/ACAD/online": "0",
+        "class/hwmon/hwmon7/name": "ayaneo_ec",
+        "class/hwmon/hwmon7/fan1_input": "3623",
+        "class/hwmon/hwmon7/pwm1_enable": "2",
+        f"{cpu}/present": "0-23",
+        f"{cpu}/online": "0-11",
+        f"{cpu}/smt/control": "off",
+        f"{cpu}/cpufreq/boost": "0",
+        **{f"{cpu}/cpu{i}/online": str(int(i < 12)) for i in range(1, 24)},
+    }
+    for name, value in files.items():
+        path = tmp_path / "sys" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(value)
+    unsafe_profile = saved_watts > 25
+    if saved_tdp is not None:
+        settings = {
+            "tdp_control_enabled": saved_tdp, "hhd_tdp_takeover": True, "hhd_tdp_prev": True,
+            "auto_tdp": not unsafe_profile, "low_battery_tdp_hold": not unsafe_profile,
+            "gpu_handoff_pending": True, "fan_release_pending": True,
+            "desktop_mode_enabled": True, "desktop_power_mode": "performance",
+        }
+        profile = {"pl1": saved_watts, "auto_tdp": not unsafe_profile}
+        if legacy:
+            settings.update(
+                tdp_control_enabled=False,
+                low_battery_tdp_hold=False,
+                flip_ds_tdp_control_enabled=saved_tdp,
+                flip_ds_low_battery_tdp_hold=True,
+            )
+            profile.update(auto_tdp=False, flip_ds_auto_tdp=True)
+        (tmp_path / "state.json").write_text(json.dumps(settings))
+        (tmp_path / "tdp_profiles.json").write_text(json.dumps({"global": profile}))
+    os_release = tmp_path / "etc" / "os-release"
+    os_release.parent.mkdir()
+    os_release.write_text("ID=cachyos\nNAME=CachyOS\n")
+    pwm = tmp_path / "sys/class/hwmon/hwmon7/pwm1"
+    pwm.touch()
+    pwm_errors = []
+
+    def open_hwmon(path, *args, **kwargs):
+        if path == str(pwm):
+            pwm_errors.append(path)
+            raise OSError(errno.EIO, "I/O error", path)
+        return open(path, *args, **kwargs)
+
+    monkeypatch.setattr(hwmon, "open", open_hwmon, raising=False)
+
+    plugin = _make_plugin(tmp_path, monkeypatch, fake_tdp=False)
+    import main
+
+    systemctl = Mock(return_value=True)
+    guard = main.SleepCoreGuard(root=root, systemctl=systemctl)
+    assert guard.ensure()
+    if saved_tdp is None:
+        assert guard.remove(reload=False)
+    systemctl.reset_mock()
+    unit_dir = tmp_path / "run/systemd/system"
+    unit = unit_dir / UNIT_NAME
+    sleep_link = unit_dir / "sleep.target.wants" / UNIT_NAME
+    monkeypatch.setattr(main, "SleepCoreGuard", lambda: guard)
+
+    monkeypatch.setenv("DECKY_HOME", str(tmp_path / "homebrew"))
+    monkeypatch.setattr(main.decky, "DECKY_USER_HOME", root, raising=False)
+    for module, names in (
+        (main, ("CoreControl", "SmtControl", "DesktopCpuPolicy", "AmdGpuPowerCap", "select_boost",
+                "read_cpu_info", "read_cpu_model", "FanReader", "BatteryReader", "PowerReader",
+                "RaplPackagePower", "LifecycleManager", "select_charge_limit", "select_gpu_clock",
+                "select_cpu_frequency")),
+        (main.device_registry, ("detect",)),
+        (main.fan_control, ("select_fan_backend", "select_firmware_curve_reader")),
+        (main.tdp_factory, ("select_low_battery_hold_backend",)),
+        (main.osinfo, ("read_os_id", "read_os_name")),
+    ):
+        for name in names:
+            monkeypatch.setattr(module, name, partial(getattr(module, name), root=root))
+    detector = main.controller_detect.detect
+    monkeypatch.setattr(main.controller_detect, "detect", partial(detector, run=lambda _: ""))
+    experimental_fans = main.fan_control.experimental_ec_backends
+    monkeypatch.setattr(main.fan_control, "experimental_ec_backends",
+                        lambda **_: experimental_fans(root=root))
+    color_backend = main.GamescopeColorBackend
+    monkeypatch.setattr(main, "GamescopeColorBackend", partial(
+        color_backend, socket_glob=f"{root}/run/user/*/gamescope-*",
+    ))
+    monkeypatch.setattr(main, "DesktopPowerCoordinator", partial(
+        main.DesktopPowerCoordinator, boot_id="test-boot",
+    ))
+    monkeypatch.setattr(pipewire, "_find_session", lambda: None)
+    monkeypatch.setattr(pipewire, "_runs_emulated", lambda: False)
+    monkeypatch.setattr(main.launch_tools, "detect_tools", partial(
+        main.launch_tools.detect_tools, root=root, which=lambda _: None,
+    ))
+    monkeypatch.setattr(main.mangohud_detect, "detect_sessions", lambda **_: ())
+    monkeypatch.setattr(main, "read_on_ac", lambda: False)
+    original_limits = (28125, 54875, 45375)
+    limits = original_limits
+    rail_writes = []
+
+    def run_ryzenadj(argv, **kwargs):
+        nonlocal limits
+        if argv[1:] == ["-i"]:
+            stdout = "\n".join(
+                f"{name} | {value / 1000:.3f} |"
+                for name, value in zip(
+                    ("STAPM LIMIT", "PPT LIMIT FAST", "PPT LIMIT SLOW"), limits
+                )
+            )
+            return types.SimpleNamespace(returncode=0, stdout=stdout, stderr="")
+        assert argv[1::2] == ["--stapm-limit", "--fast-limit", "--slow-limit"]
+        limits = tuple(map(int, argv[2::2]))
+        assert limits == original_limits or all(0 < value <= 25000 for value in limits)
+        rail_writes.append(limits)
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(
+        main.tdp_factory, "RyzenadjBackend",
+        partial(main.tdp_factory.RyzenadjBackend, runner=run_ryzenadj),
+    )
+    monkeypatch.setattr(
+        main.tdp_factory, "select_backend",
+        partial(main.tdp_factory.select_backend, root=root, ryzenadj_resolve=lambda: "ryzenadj"),
+    )
+    conflict = saved_tdp is not None and not unsafe_profile
+    monkeypatch.setattr(main.powerstation_conflict.Detector, "tdp_active", lambda self: conflict)
+    monkeypatch.setattr(main.powerstation_conflict.Detector, "capped_managers_clear",
+                        lambda self, read_hhd: not conflict)
+    monkeypatch.setattr(main.Plugin, "_start_steam_inventory_compat", lambda self: None)
+
+    writes = []
+
+    def reject_write(*args, **kwargs):
+        writes.append((args, kwargs))
+        raise AssertionError("unexpected host command or power or fan write")
+
+    monkeypatch.setattr(main.CpuCoordinator, "apply", reject_write)
+    monkeypatch.setattr(main.fan_expose, "ensure_fan_sensor", reject_write)
+    monkeypatch.setattr(main.controller_hhd, "set_tdp_enable", reject_write)
+    monkeypatch.setattr(subprocess, "Popen", reject_write)
+
+    async def exercise():
+        nonlocal conflict
+        await plugin._main()
+        try:
+            assert (await plugin.get_device())["key"] == "ayaneo_flip_1s_ds"
+            assert not unit.exists()
+            assert not sleep_link.is_symlink()
+            await plugin._drain_offloaded()
+            if unsafe_profile:
+                assert rail_writes == []
+                await plugin._offload_call(plugin._tdp_guard_tick)
+                state = await plugin.get_tdp_state()
+                assert state["ownership"]["reason"] == "tdp-request-exceeds-25w-ceiling"
+                assert rail_writes == []
+                assert json.loads((tmp_path / "tdp_profiles.json").read_text())["global"]["pl1"] == 80
+                assert (await plugin.set_tdp_watts(15, "global"))["ok"]
+                assert limits == (15000, 15000, 15000)
+                return
+            if saved_tdp is None:
+                startup = await plugin.get_tdp_state()
+                assert startup["tdp_control_enabled"]
+                assert startup["applied_w"] == startup["global_watts"]
+                assert limits == (startup["global_watts"] * 1000,) * 3
+                assert rail_writes
+            plugin._reapply_all(on_ac=False)
+            await plugin._drain_offloaded()
+            fan = await plugin.get_fan_state()
+            assert [(item["rpm"], item["percent"]) for item in fan["fans"]] == [(3623, None)]
+            assert pwm_errors
+            cpu_state = await plugin.set_smt(True)
+            assert cpu_state["threads"] == 24
+            assert cpu_state["active_threads"] == 12
+            assert cpu_state["smt"] == {"supported": False, "enabled": False}
+            assert not cpu_state["cores_supported"]
+            assert not (await plugin.set_gpu_clock(600, 1200))["supported"]
+            assert not (await plugin.set_fan_preset("balanced", "global"))["supported"]
+            enabled = saved_tdp is not False
+            assert await plugin.get_tdp_control_enabled() is enabled
+            assert ("power" not in (await plugin.get_ui_modules())["disabled"]) is enabled
+            if saved_tdp is not None:
+                assert rail_writes == []
+            if legacy:
+                persisted = json.loads((tmp_path / "state.json").read_text())
+                assert persisted["tdp_control_enabled"] is True
+                assert persisted["low_battery_tdp_hold"] is True
+                assert "flip_ds_tdp_control_enabled" not in persisted
+                assert "flip_ds_low_battery_tdp_hold" not in persisted
+                persisted_profile = json.loads(
+                    (tmp_path / "tdp_profiles.json").read_text()
+                )["global"]
+                assert persisted_profile["auto_tdp"] is True
+                assert "flip_ds_auto_tdp" not in persisted_profile
+
+            state = await plugin.get_tdp_state()
+            assert state["tdp_control_enabled"] is enabled
+            assert state["low_battery_hold"]["enabled"] is (saved_tdp is not None)
+            if not enabled:
+                assert "power" in (await plugin.set_ui_module("power", False))["disabled"]
+                conflict = False
+                plugin._reapply_all(on_ac=False)
+                await plugin._drain_offloaded()
+                assert rail_writes == []
+                return
+
+            assert state["supports_auto_tdp"]
+            assert state["auto_config"]["enabled"] is (saved_tdp is not None)
+            assert state["low_battery_hold"]["available"]
+            conflict = False
+
+            assert (await plugin.set_auto_tdp(True))["auto_tdp"]
+            assert (await plugin.get_tdp_state())["auto_config"]["enabled"]
+            assert not (await plugin.set_auto_tdp(False))["auto_tdp"]
+
+            monkeypatch.setattr(plugin._battery, "read", lambda: {
+                "present": True, "percent": 20, "status": "Discharging",
+            })
+            assert (await plugin.set_tdp_watts(25, "global"))["ok"]
+            assert limits == (25000, 25000, 25000)
+            assert (await plugin.get_tdp_state())["applied_w"] == 25
+            hold = (await plugin.set_low_battery_tdp_hold(True))["low_battery_hold"]
+            assert hold["enabled"] and hold["active"] and hold["verified"]
+            conflict = True
+            write_count = len(rail_writes)
+            await plugin._offload_call(plugin._tdp_guard_tick)
+            hold = (await plugin.get_tdp_state())["low_battery_hold"]
+            assert not hold["active"] and hold["reason"] == "external_owner"
+            assert len(rail_writes) == write_count
+            conflict = False
+            write_count = len(rail_writes)
+            for setter in (plugin.set_tdp_watts, plugin.apply_power_preset):
+                result = await setter(26, "global")
+                assert not result["ok"]
+                assert result["detail"] == "tdp-request-exceeds-25w-ceiling"
+            assert len(rail_writes) == write_count
+        finally:
+            await plugin._unload()
+
+    asyncio.run(exercise())
+    systemctl.assert_called_once_with("daemon-reload")
+    assert limits == original_limits
+    if saved_tdp is False:
+        assert rail_writes == []
+    else:
+        assert rail_writes[-1] == original_limits
+    assert not (tmp_path / "run/panel-de-control/ryzenadj-ayaneo_flip_1s_ds.lock").exists()
+    assert writes == []
+    for name, value in files.items():
+        assert (tmp_path / "sys" / name).read_text() == value
 
 
 def test_get_cpu_state_shape(tmp_path, monkeypatch):

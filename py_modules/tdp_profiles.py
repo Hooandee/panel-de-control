@@ -74,7 +74,8 @@ class ProfileStore(ScopedProfileStore):
     off2/off3-shape profiles; the old silent derived-boost default migrates to ESTABLE so
     a stale install stops over-drawing on the next apply."""
 
-    def __init__(self, path, default_watts):
+    def __init__(self, path, default_watts, *, legacy_auto_key=None):
+        self._legacy_auto_key = legacy_auto_key
         self._default = int(default_watts)
         self._sanitize_pending = False
         fresh_install = not os.path.exists(path)
@@ -136,7 +137,8 @@ class ProfileStore(ScopedProfileStore):
     def _clean_global(self, raw):
         base = self._clean_values(raw)
         if isinstance(raw, dict):
-            if raw.get("auto_tdp"):
+            enabled = raw.get(self._legacy_auto_key, raw.get("auto_tdp"))
+            if enabled:
                 base["auto_tdp"] = True
             base["auto_target_fps"] = _auto_target_fps(
                 raw.get("auto_target_fps")

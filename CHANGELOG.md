@@ -1,5 +1,158 @@
 # Changelog
 
+## [0.98.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.97.0...panel-de-control-v0.98.0) (2026-11-29)
+
+
+### Español
+
+* **TDP en la AYANEO FLIP 1S DS.** Panel de Control añade soporte experimental en Linux. Puedes ajustar el TDP hasta 25 W tanto con batería como con cargador. El control de TDP viene activado en instalaciones nuevas. Si ya lo habías desactivado, seguirá así al actualizar.
+* **Hilos de CPU y ventilador.** En esta consola, abrir Panel de Control ya no reactiva los hilos de CPU que habías desactivado. Puedes consultar las RPM del ventilador si el sistema las muestra. El sistema o las herramientas que ya usas siguen controlando la GPU y el ventilador.
+
+### English
+
+* **TDP on the AYANEO FLIP 1S DS.** Panel de Control adds experimental Linux support. You can set the TDP up to 25 W on battery or while plugged in. TDP control starts enabled on a fresh install. If you previously turned it off, it stays off after the update.
+* **CPU threads and fan speed.** On this handheld, opening Panel de Control keeps disabled CPU threads offline. You can check the fan speed in RPM when the system reports it. The system or your existing tools continue to control the GPU and fan.
+
+### Italiano
+
+* **TDP su AYANEO FLIP 1S DS.** Panel de Control introduce il supporto sperimentale su Linux. Puoi impostare il TDP fino a 25 W sia a batteria sia con il caricatore collegato. Nelle nuove installazioni il controllo del TDP è attivo. Se lo avevi disattivato, rimane disattivato dopo l’aggiornamento.
+* **Thread della CPU e velocità della ventola.** Su questa console, quando apri Panel de Control i thread della CPU che avevi disattivato restano tali. Puoi vedere i giri al minuto della ventola se il sistema li rileva. La GPU e la ventola restano sotto il controllo del sistema o degli strumenti che già usi.
+
+### Deutsch
+
+* **TDP auf dem AYANEO FLIP 1S DS.** Panel de Control unterstützt das Gerät unter Linux jetzt experimentell. Du kannst die TDP im Akku- und Netzbetrieb auf bis zu 25 W einstellen. Bei einer Neuinstallation ist die TDP-Steuerung eingeschaltet. Hattest du sie ausgeschaltet, bleibt sie nach dem Update aus.
+* **CPU-Threads und Lüfterdrehzahl.** Auf diesem Handheld bleiben deaktivierte CPU-Threads beim Öffnen von Panel de Control ausgeschaltet. Du kannst die Lüfterdrehzahl in Umdrehungen pro Minute ablesen, wenn das System sie meldet. Die Steuerung von GPU und Lüfter übernehmen weiterhin das System oder deine bisherigen Tools.
+
+### Português (Brasil)
+
+* **TDP no AYANEO FLIP 1S DS.** O Panel de Control ganhou suporte experimental ao aparelho no Linux. Você pode ajustar o TDP até 25 W tanto na bateria quanto com o carregador conectado. O controle de TDP vem ativado em instalações novas. Se você já o desativou, ele continua desativado após a atualização.
+* **Threads da CPU e velocidade da ventoinha.** Nesse aparelho, abrir o Panel de Control mantém desativadas as threads da CPU que você desligou. Você pode ver a rotação da ventoinha em RPM quando o sistema informa esse valor. O sistema ou as ferramentas que você já usa continuam controlando a GPU e a ventoinha.
+
+### Français
+
+* **TDP sur l’AYANEO FLIP 1S DS.** Panel de Control propose une prise en charge expérimentale sous Linux. Vous pouvez régler le TDP jusqu’à 25 W sur batterie comme sur secteur. Le contrôle du TDP est activé à la première installation. Si vous l’aviez désactivé, il le reste après la mise à jour.
+* **Threads du processeur et vitesse du ventilateur.** Sur cette console, les threads du processeur que vous aviez désactivés restent désactivés à l’ouverture de Panel de Control. Vous pouvez consulter la vitesse du ventilateur en tours par minute si le système la fournit. Le système ou vos outils habituels gardent le contrôle du GPU et du ventilateur.
+
+## [0.97.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.96.0...panel-de-control-v0.97.0) (2026-11-26)
+
+
+### Español
+
+* **FSR 4 en Diablo IV:** Si tu gráfica lo admite, Panel de Control usa el FSR 4 de Proton, que no toca los archivos del juego. En el resto, instala una versión de OptiScaler que el juego acepta, porque con otras se cerraba a los pocos minutos de entrar en partida.
+* **Juegos que se cierran con mods:** En los juegos con antitrampas que cierran al detectar programas no firmados, Panel de Control recomienda ahora una versión que el juego acepta. Si un escalador hace que un juego se cierre nada más arrancar, la próxima vez te recomienda otro. Puedes seguir instalando el que quieras.
+* **FSR 4 con las versiones nuevas de OptiScaler:** Con OptiScaler 0.9.5 o posterior, FSR 4 podía acabar funcionando como FSR 3 sin avisar. Ya se configura bien.
+* **Gráficas RX 9060 y RX 9070 junto a una gráfica integrada:** Panel de Control ya reconoce la gráfica dedicada y ofrece FSR 4 en su versión completa.
+* **FSR 4.1.2 Lite al día:** Las DLL de FSR 4.1.2 Lite se actualizan a su última versión. En gráficas dedicadas RX 7000 hay dos variantes: una idéntica a la de AMD y otra más rápida que no da exactamente la misma imagen.
+* **Atajos de otras tiendas:** Los juegos de otras tiendas en los que no se puede instalar un escalador ya aparecen en la lista con el motivo, en vez de desaparecer. Los atajos con algún dato repetido ya no impiden encontrar el resto.
+* **God of War Ragnarök:** Panel de Control ya no recomienda HelixSR en este juego, porque hacía desaparecer FSR de su menú de gráficos.
+* **Etiqueta del escalador en más temas:** Los temas que dibujan las portadas a su manera ya pueden mostrar qué escalador tiene cada juego.
+* **Lossless Scaling en consolas ARM:** Si ya tienes instalada la versión para ARM, Panel de Control la usa y configura cada juego, en vez de descargar una que no funciona ahí.
+
+### English
+
+* **FSR 4 in Diablo IV:** If your graphics card supports it, Panel de Control uses Proton's FSR 4, which doesn't touch the game's files. Otherwise it installs a version of OptiScaler the game accepts, because with other versions it closed a few minutes into a match.
+* **Games that close with mods:** In games with anti-cheat that close when they spot unsigned software, Panel de Control now recommends a version the game accepts. If an upscaler makes a game close right after it starts, it recommends a different one next time. You can still install whichever you want.
+* **FSR 4 with newer OptiScaler versions:** With OptiScaler 0.9.5 or later, FSR 4 could quietly end up running as FSR 3. It's now set up correctly.
+* **RX 9060 and RX 9070 cards next to integrated graphics:** Panel de Control now recognises the dedicated card and offers the full version of FSR 4.
+* **FSR 4.1.2 Lite up to date:** The FSR 4.1.2 Lite DLLs are updated to their latest version. Dedicated RX 7000 cards get two variants: one identical to AMD's and a faster one that doesn't give exactly the same image.
+* **Shortcuts from other stores:** Games from other stores where an upscaler can't be installed now show up in the list with the reason instead of disappearing. Shortcuts with a repeated field no longer stop the rest from being found.
+* **God of War Ragnarök:** Panel de Control no longer recommends HelixSR in this game, because it made FSR disappear from its graphics menu.
+* **Upscaler label in more themes:** Themes that draw covers their own way can now show which upscaler each game has.
+* **Lossless Scaling on ARM consoles:** If you already have the ARM version installed, Panel de Control uses it and sets up each game, instead of downloading one that doesn't work there.
+
+### Italiano
+
+* **FSR 4 in Diablo IV:** Se la tua scheda video lo supporta, Panel de Control usa l'FSR 4 di Proton, che non tocca i file del gioco. Altrimenti installa una versione di OptiScaler che il gioco accetta, perché con le altre si chiudeva dopo pochi minuti di partita.
+* **Giochi che si chiudono con le mod:** Nei giochi con anticheat che si chiudono quando trovano programmi non firmati, Panel de Control ora consiglia una versione che il gioco accetta. Se un upscaler fa chiudere un gioco appena avviato, la volta dopo te ne consiglia un altro. Puoi comunque installare quello che vuoi.
+* **FSR 4 con le versioni nuove di OptiScaler:** Con OptiScaler 0.9.5 o successivo, FSR 4 poteva finire a funzionare come FSR 3 senza avvisare. Ora viene configurato bene.
+* **Schede RX 9060 e RX 9070 insieme a una grafica integrata:** Panel de Control ora riconosce la scheda dedicata e offre FSR 4 nella versione completa.
+* **FSR 4.1.2 Lite aggiornato:** Le DLL di FSR 4.1.2 Lite passano all'ultima versione. Sulle schede dedicate RX 7000 ci sono due varianti: una identica a quella di AMD e una più veloce che non dà esattamente la stessa immagine.
+* **Scorciatoie di altri store:** I giochi di altri store dove non si può installare un upscaler ora compaiono nella lista con il motivo, invece di sparire. Le scorciatoie con un dato ripetuto non impediscono più di trovare le altre.
+* **God of War Ragnarök:** Panel de Control non consiglia più HelixSR in questo gioco, perché faceva sparire FSR dal suo menu grafico.
+* **Etichetta dell'upscaler in più temi:** I temi che disegnano le copertine a modo loro ora possono mostrare quale upscaler ha ogni gioco.
+* **Lossless Scaling sulle console ARM:** Se hai già installato la versione per ARM, Panel de Control la usa e configura ogni gioco, invece di scaricarne una che lì non funziona.
+
+### Deutsch
+
+* **FSR 4 in Diablo IV:** Wenn deine Grafikkarte es unterstützt, nutzt Panel de Control das FSR 4 von Proton, das die Spieldateien nicht anfasst. Sonst installiert es eine OptiScaler-Version, die das Spiel akzeptiert, denn mit anderen schloss es sich nach ein paar Minuten im Spiel.
+* **Spiele, die sich bei Mods schließen:** In Spielen mit Anti-Cheat, die sich bei nicht signierter Software schließen, empfiehlt Panel de Control jetzt eine Version, die das Spiel akzeptiert. Wenn ein Upscaler ein Spiel direkt nach dem Start schließt, empfiehlt es beim nächsten Mal einen anderen. Du kannst trotzdem installieren, was du willst.
+* **FSR 4 mit neueren OptiScaler-Versionen:** Mit OptiScaler 0.9.5 oder neuer konnte FSR 4 unbemerkt als FSR 3 laufen. Das wird jetzt richtig eingestellt.
+* **RX 9060 und RX 9070 neben integrierter Grafik:** Panel de Control erkennt jetzt die dedizierte Karte und bietet die volle Version von FSR 4 an.
+* **FSR 4.1.2 Lite aktuell:** Die DLLs von FSR 4.1.2 Lite sind auf dem neuesten Stand. Dedizierte RX-7000-Karten bekommen zwei Varianten: eine, die mit der von AMD identisch ist, und eine schnellere, die nicht ganz dasselbe Bild liefert.
+* **Verknüpfungen aus anderen Stores:** Spiele aus anderen Stores, in denen sich kein Upscaler installieren lässt, erscheinen jetzt mit dem Grund in der Liste, statt zu verschwinden. Verknüpfungen mit einem doppelten Eintrag verhindern nicht mehr, dass die anderen gefunden werden.
+* **God of War Ragnarök:** Panel de Control empfiehlt in diesem Spiel kein HelixSR mehr, weil damit FSR aus dem Grafikmenü verschwand.
+* **Upscaler-Hinweis in mehr Themes:** Themes, die Cover auf ihre eigene Art zeichnen, können jetzt zeigen, welchen Upscaler jedes Spiel hat.
+* **Lossless Scaling auf ARM-Konsolen:** Wenn du die ARM-Version schon installiert hast, nutzt Panel de Control sie und richtet jedes Spiel ein, statt eine herunterzuladen, die dort nicht läuft.
+
+### Português (Brasil)
+
+* **FSR 4 no Diablo IV:** Se a sua placa de vídeo suporta, o Panel de Control usa o FSR 4 do Proton, que não mexe nos arquivos do jogo. Nos outros casos, instala uma versão do OptiScaler que o jogo aceita, porque com outras ele fechava poucos minutos depois de entrar na partida.
+* **Jogos que fecham com mods:** Em jogos com anticheat que fecham ao detectar programas sem assinatura, o Panel de Control agora recomenda uma versão que o jogo aceita. Se um upscaler faz um jogo fechar logo depois de abrir, na próxima vez ele recomenda outro. Você continua podendo instalar o que quiser.
+* **FSR 4 com as versões novas do OptiScaler:** Com o OptiScaler 0.9.5 ou mais novo, o FSR 4 podia acabar funcionando como FSR 3 sem avisar. Agora ele é configurado direito.
+* **Placas RX 9060 e RX 9070 junto com gráfico integrado:** O Panel de Control agora reconhece a placa dedicada e oferece o FSR 4 na versão completa.
+* **FSR 4.1.2 Lite atualizado:** As DLLs do FSR 4.1.2 Lite foram atualizadas para a versão mais recente. Nas placas dedicadas RX 7000 há duas variantes: uma idêntica à da AMD e outra mais rápida que não dá exatamente a mesma imagem.
+* **Atalhos de outras lojas:** Jogos de outras lojas em que não dá para instalar um upscaler agora aparecem na lista com o motivo, em vez de sumir. Atalhos com algum dado repetido não impedem mais que os outros sejam encontrados.
+* **God of War Ragnarök:** O Panel de Control não recomenda mais o HelixSR neste jogo, porque ele fazia o FSR sumir do menu de gráficos.
+* **Etiqueta do upscaler em mais temas:** Temas que desenham as capas do seu próprio jeito agora podem mostrar qual upscaler cada jogo tem.
+* **Lossless Scaling em consoles ARM:** Se você já tem a versão para ARM instalada, o Panel de Control usa ela e configura cada jogo, em vez de baixar uma que não funciona ali.
+
+### Français
+
+* **FSR 4 dans Diablo IV :** Si votre carte graphique le permet, Panel de Control utilise le FSR 4 de Proton, qui ne touche pas aux fichiers du jeu. Sinon, il installe une version d'OptiScaler que le jeu accepte, car avec les autres il se fermait au bout de quelques minutes de partie.
+* **Jeux qui se ferment avec des mods :** Dans les jeux avec anti-triche qui se ferment quand ils repèrent un programme non signé, Panel de Control recommande maintenant une version que le jeu accepte. Si un upscaler fait fermer un jeu juste après son lancement, il en recommande un autre la fois suivante. Vous pouvez toujours installer celui que vous voulez.
+* **FSR 4 avec les nouvelles versions d'OptiScaler :** Avec OptiScaler 0.9.5 ou plus récent, FSR 4 pouvait finir par tourner comme FSR 3 sans prévenir. Il est maintenant bien configuré.
+* **Cartes RX 9060 et RX 9070 avec une puce graphique intégrée :** Panel de Control reconnaît maintenant la carte dédiée et propose FSR 4 dans sa version complète.
+* **FSR 4.1.2 Lite à jour :** Les DLL de FSR 4.1.2 Lite passent à leur dernière version. Les cartes dédiées RX 7000 ont deux variantes : une identique à celle d'AMD et une plus rapide qui ne donne pas exactement la même image.
+* **Raccourcis d'autres boutiques :** Les jeux d'autres boutiques où l'on ne peut pas installer d'upscaler apparaissent maintenant dans la liste avec la raison, au lieu de disparaître. Les raccourcis avec une donnée en double n'empêchent plus de trouver les autres.
+* **God of War Ragnarök :** Panel de Control ne recommande plus HelixSR dans ce jeu, car il faisait disparaître FSR de son menu graphique.
+* **Étiquette de l'upscaler dans plus de thèmes :** Les thèmes qui dessinent les jaquettes à leur façon peuvent maintenant afficher l'upscaler de chaque jeu.
+* **Lossless Scaling sur les consoles ARM :** Si vous avez déjà installé la version pour ARM, Panel de Control l'utilise et configure chaque jeu, au lieu d'en télécharger une qui n'y fonctionne pas.
+
+## [0.96.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.95.1...panel-de-control-v0.96.0) (2026-11-25)
+
+
+### Español
+
+* **La pantalla JSAUX PIXEL de la Steam Machine, desde Panel de Control:** En Accesorios eliges qué muestra el panel LED: relojes, el tiempo de tu ciudad, el rendimiento del equipo, animaciones o una mascota que vive contigo. También ajustas el brillo, lo apagas, programas un horario de noche y decides qué hace al suspender. Si la app de JSAUX está usando el panel, un botón te lo devuelve.
+* **Cambia solo cuando juegas:** Puedes elegir qué se ve durante una partida, como la portada del juego, el tiempo de sesión, los FPS o un cronómetro de speedrun, y al salir vuelve tu escena. Los logros aparecen un momento en el panel.
+* **Dibuja y monta tus propias pantallas:** Hay un editor de dibujo con fotogramas para animar y otro para combinar reloj, métricas, texto, pegatinas y tus dibujos. Los dos se manejan bien con el mando y tienen deshacer. También puedes importar una imagen o un GIF.
+* **El panel se cuida solo:** Solo se escribe en la pantalla cuando de verdad cambia algo, para no desgastarla. Los textos del panel salen en el idioma de Panel de Control.
+
+### English
+
+* **The Steam Machine's JSAUX PIXEL display, from Panel de Control:** In Accessories you pick what the LED panel shows: clocks, the weather in your city, how your system is running, animations or a pet that lives with you. You can also set the brightness, turn it off, schedule a night window and choose what it does when the system sleeps. If the JSAUX app is using the panel, one button hands it back.
+* **It switches on its own when you play:** You can choose what shows during a game, like the game's cover, session time, FPS or a speedrun timer, and your scene comes back when you quit. Achievements pop up on the panel for a moment.
+* **Draw and build your own screens:** There is a drawing editor with frames to animate and another one to combine clocks, stats, text, stickers and your drawings. Both work well with a controller and have undo. You can also import an image or a GIF.
+* **The panel looks after itself:** The display is only written when something really changes, so it doesn't wear out. Text on the panel follows Panel de Control's language.
+
+### Italiano
+
+* **Il display JSAUX PIXEL della Steam Machine, da Panel de Control:** In Accessori scegli cosa mostra il pannello LED: orologi, il meteo della tua città, le prestazioni del sistema, animazioni o un animaletto che vive con te. Puoi anche regolare la luminosità, spegnerlo, programmare una fascia notturna e scegliere cosa fa quando il sistema va in sospensione. Se l'app di JSAUX sta usando il pannello, un pulsante te lo restituisce.
+* **Cambia da solo quando giochi:** Puoi scegliere cosa si vede durante una partita, come la copertina del gioco, il tempo di sessione, gli FPS o un cronometro da speedrun, e quando esci torna la tua scena. Gli obiettivi compaiono per un momento sul pannello.
+* **Disegna e componi le tue schermate:** C'è un editor di disegno con fotogrammi per animare e un altro per combinare orologio, statistiche, testo, adesivi e i tuoi disegni. Entrambi si usano bene con il controller e hanno l'annulla. Puoi anche importare un'immagine o una GIF.
+* **Il pannello si protegge da solo:** Il display viene scritto solo quando cambia davvero qualcosa, così non si consuma. I testi sul pannello seguono la lingua di Panel de Control.
+
+### Deutsch
+
+* **Das JSAUX-PIXEL-Display der Steam Machine, direkt aus Panel de Control:** Unter Zubehör wählst du, was das LED-Panel zeigt: Uhren, das Wetter in deiner Stadt, die Leistung deines Systems, Animationen oder ein Haustier, das bei dir wohnt. Du kannst auch die Helligkeit einstellen, es ausschalten, eine Nachtzeit planen und festlegen, was im Standby passiert. Wenn die JSAUX-App das Panel benutzt, holst du es dir mit einem Knopf zurück.
+* **Es wechselt von selbst, wenn du spielst:** Du kannst wählen, was während eines Spiels zu sehen ist, etwa das Cover, die Sitzungszeit, die FPS oder ein Speedrun-Timer, und beim Beenden kommt deine Szene zurück. Erfolge erscheinen kurz auf dem Panel.
+* **Zeichne und baue deine eigenen Anzeigen:** Es gibt einen Zeicheneditor mit Einzelbildern zum Animieren und einen zweiten, um Uhr, Werte, Text, Sticker und deine Zeichnungen zu kombinieren. Beide lassen sich gut mit dem Controller bedienen und haben Rückgängig. Du kannst auch ein Bild oder ein GIF importieren.
+* **Das Panel schont sich selbst:** Auf das Display wird nur geschrieben, wenn sich wirklich etwas ändert, damit es sich nicht abnutzt. Texte auf dem Panel folgen der Sprache von Panel de Control.
+
+### Português (Brasil)
+
+* **A tela JSAUX PIXEL do Steam Machine, pelo Panel de Control:** Em Acessórios você escolhe o que o painel de LED mostra: relógios, o clima da sua cidade, o desempenho do sistema, animações ou um bichinho que vive com você. Também dá para ajustar o brilho, desligar, programar um horário noturno e escolher o que acontece quando o sistema entra em suspensão. Se o app da JSAUX estiver usando o painel, um botão devolve o controle para você.
+* **Muda sozinho quando você joga:** Você pode escolher o que aparece durante uma partida, como a capa do jogo, o tempo de sessão, os FPS ou um cronômetro de speedrun, e ao sair sua cena volta. As conquistas aparecem por um momento no painel.
+* **Desenhe e monte suas próprias telas:** Tem um editor de desenho com quadros para animar e outro para juntar relógio, métricas, texto, adesivos e seus desenhos. Os dois funcionam bem com o controle e têm desfazer. Você também pode importar uma imagem ou um GIF.
+* **O painel se cuida sozinho:** A tela só é gravada quando algo muda de verdade, para não se desgastar. Os textos do painel seguem o idioma do Panel de Control.
+
+### Français
+
+* **L'écran JSAUX PIXEL de la Steam Machine, depuis Panel de Control :** Dans Accessoires, vous choisissez ce qu'affiche le panneau LED : horloges, la météo de votre ville, les performances du système, des animations ou un petit compagnon qui vit avec vous. Vous pouvez aussi régler la luminosité, l'éteindre, programmer une plage de nuit et choisir ce qu'il fait quand le système se met en veille. Si l'application JSAUX utilise le panneau, un bouton vous le rend.
+* **Il change tout seul quand vous jouez :** Vous pouvez choisir ce qui s'affiche pendant une partie, comme la jaquette du jeu, le temps de session, les FPS ou un chrono de speedrun, et votre scène revient quand vous quittez. Les succès s'affichent un instant sur le panneau.
+* **Dessinez et composez vos propres écrans :** Il y a un éditeur de dessin avec des images pour animer et un autre pour assembler horloge, statistiques, texte, autocollants et vos dessins. Les deux se pilotent bien à la manette et permettent d'annuler. Vous pouvez aussi importer une image ou un GIF.
+* **Le panneau se ménage tout seul :** L'écran n'est réécrit que quand quelque chose change vraiment, pour ne pas l'user. Les textes du panneau suivent la langue de Panel de Control.
+
 ## [0.95.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.95.0...panel-de-control-v0.95.1) (2026-11-24)
 
 

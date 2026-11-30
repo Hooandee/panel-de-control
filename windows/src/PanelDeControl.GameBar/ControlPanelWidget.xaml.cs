@@ -36,6 +36,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 {
     private static readonly ResourceLoader Strings = ResourceLoader.GetForViewIndependentUse();
     private const string AccentSettingKey = "accent";
+    private const string SectionSettingKey = "section";
     private const double ArcCenterX = 100;
     private const double ArcCenterY = 92;
     private const double ArcRadius = 78;
@@ -51,8 +52,10 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     private readonly RefreshRateClient refreshClient = new();
     private readonly CpuControlClient cpuClient = new();
     private readonly ThemesView themesView = new();
+    private readonly UpscalersView upscalersView = new();
     private readonly ThemesClient steamHomeClient = new();
     private bool steamHomeRefreshInProgress;
+    private bool reloadGameOnRefresh;
     private CancellationTokenSource? cpuDebounce;
     private bool cpuRefreshInProgress;
     private bool cpuWritePending;
@@ -107,6 +110,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     {
         InitializeComponent();
         ThemeLibraryHost.Content = themesView;
+        UpscalersHost.Content = upscalersView;
         PowerArcTrack.Data = CreatePowerArcGeometry(1);
         SetHeroArc(0);
         if (Skins.Current == PdcSkin.Glass)
@@ -151,9 +155,9 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
                 }
 
                 BuildSections();
-                var reopen = sections.FindIndex(view => view.Definition.Id == reopenSectionId);
+                var reopen = reopenSectionId is null ? -1 : sections.FindIndex(view => view.Definition.Id == reopenSectionId);
                 reopenSectionId = null;
-                SelectSection(Math.Max(reopen, 0));
+                SelectSection(reopen >= 0 ? reopen : ReadSavedSection());
             }
             catch (Exception exception)
             {
@@ -164,9 +168,19 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         if (args.Parameter is XboxGameBarWidget widget)
         {
             gameBarWidget = widget;
+            upscalersView.HideOverlay = MinimizeOverlayAsync;
             gameBarWidget.VisibleChanged += OnWidgetVisibilityChanged;
             gameBarWidget.GameBarDisplayModeChanged += OnGameBarDisplayModeChanged;
             RefreshButton.Focus(FocusState.Programmatic);
+        }
+    }
+
+    /// <summary>The file dialog and the browser open in their own windows: minimizing the widget keeps them from staying behind the Game Bar overlay.</summary>
+    private async System.Threading.Tasks.Task MinimizeOverlayAsync()
+    {
+        if (gameBarWidget is { } widget)
+        {
+            await widget.MinimizeAsync();
         }
     }
 
@@ -200,6 +214,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         if (gameBarWidget is null || gameBarWidget.Visible)
         {
             refreshTimer.Start();
+            reloadGameOnRefresh = true;
             await Task.WhenAll(RefreshAsync(), ApplySteamHomeAsync());
         }
     }
@@ -236,6 +251,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         if (sender.Visible)
         {
             refreshTimer.Start();
+            reloadGameOnRefresh = true;
             await Task.WhenAll(RefreshAsync(), ApplySteamHomeAsync());
         }
         else
@@ -468,8 +484,15 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
     private Task RefreshThemesWhenShownAsync()
     {
-        var shown = sections.Count > selectedSection && sections[selectedSection].Definition.Id == "themes";
-        return shown ? themesView.RefreshAsync() : Task.CompletedTask;
+        var reloadGame = reloadGameOnRefresh;
+        reloadGameOnRefresh = false;
+        var shown = sections.Count > selectedSection ? sections[selectedSection].Definition.Id : null;
+        return shown switch
+        {
+            "themes" => themesView.RefreshAsync(),
+            "upscalers" => reloadGame ? upscalersView.RefreshAsync() : upscalersView.RefreshListAsync(),
+            _ => Task.CompletedTask,
+        };
     }
 
     private async Task ApplySnapshotWhenReadyAsync(
@@ -1900,15 +1923,21 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
     private void SelectSection(int index)
     {
-        var wasThemes = sections.Count > selectedSection && sections[selectedSection].Definition.Id == "themes";
-        var previous = selectedSection;
+        var previousIndex = selectedSection;
+        var previous = sections.Count > selectedSection ? sections[selectedSection].Definition.Id : null;
         selectedSection = index;
-        if (!wasThemes && sections[index].Definition.Id == "themes")
+        var next = sections[index].Definition.Id;
+        if (previous != next && next == "themes")
         {
             _ = themesView.RefreshAsync();
         }
+        else if (previous != next && next == "upscalers")
+        {
+            _ = upscalersView.RefreshAsync();
+        }
 
         var current = sections[index].Definition;
+        SaveSection(next);
         var accent = ToColor(current.AccentArgb);
         var glass = Skins.Current == PdcSkin.Glass;
         Brush sectionFill = glass ? new SolidColorBrush(WithAlpha(Lighten(accent), 0x48)) : ResourceBrush("PdcTabIndicatorBrush");
@@ -1921,7 +1950,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
             var selected = position == index;
             if (selected && view.Panel.Visibility != Visibility.Visible)
             {
-                Motion.PrepareEntrance(view.Panel, Math.Sign(index - previous));
+                Motion.PrepareEntrance(view.Panel, Math.Sign(index - previousIndex));
             }
 
             view.Panel.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
@@ -2509,6 +2538,34 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
             catch
             {
             }
+        }
+    }
+
+    private int ReadSavedSection()
+    {
+        try
+        {
+            if (ApplicationData.Current.LocalSettings.Values[SectionSettingKey] is string id)
+            {
+                var index = sections.FindIndex(section => section.Definition.Id == id);
+                return index >= 0 ? index : 0;
+            }
+        }
+        catch
+        {
+        }
+
+        return 0;
+    }
+
+    private static void SaveSection(string id)
+    {
+        try
+        {
+            ApplicationData.Current.LocalSettings.Values[SectionSettingKey] = id;
+        }
+        catch
+        {
         }
     }
 
