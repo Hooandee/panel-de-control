@@ -876,7 +876,7 @@ public sealed partial class UpscalersView : UserControl
             .ToList();
     }
 
-    private void RenderBuilds()
+    private void RenderBuilds(bool refreshEngines = true)
     {
         buildList.Children.Clear();
         if (detail is null || detail.Install is not null)
@@ -884,7 +884,7 @@ public sealed partial class UpscalersView : UserControl
             return;
         }
 
-        var engine = RenderEngines();
+        var engine = refreshEngines ? RenderEngines() : UpscalerEngines.Current(detail, selectedBuild) ?? UpscalerEngines.OptiScaler;
         foreach (var option in Options(engine))
         {
             var text = new StackPanel();
@@ -961,7 +961,8 @@ public sealed partial class UpscalersView : UserControl
         selectedBuild = start.Build;
         selectedModel = start.Model;
         ClearResult();
-        RenderBuilds();
+        // Refilling the engine box from inside its own SelectionChanged takes the widget down.
+        RenderBuilds(refreshEngines: false);
         UpdateActionState();
     }
 
