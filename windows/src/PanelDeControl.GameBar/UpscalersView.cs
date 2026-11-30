@@ -268,13 +268,7 @@ public sealed partial class UpscalersView : UserControl
         }
 
         inGamePanel.Children.Add(inGameLabel);
-        inGamePanel.Children.Add(new Border
-        {
-            Padding = new Thickness(4),
-            CornerRadius = Resource<CornerRadius>("PdcRadiusInset"),
-            Background = Resource<Brush>("PdcLayerBrush"),
-            Child = inGameRow,
-        });
+        inGamePanel.Children.Add(new Border { Style = Resource<Style>("PdcInsetStyle"), Child = inGameRow });
         UpdateInGameChips();
 
         listPanel.Children.Add(gpuText);
@@ -895,10 +889,10 @@ public sealed partial class UpscalersView : UserControl
         {
             var text = new StackPanel();
             var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            title.Children.Add(new TextBlock { Text = option.Label, Style = Resource<Style>("PdcBodyStyle"), TextWrapping = TextWrapping.WrapWholeWords });
+            title.Children.Add(new TextBlock { Text = option.Label, Style = Resource<Style>("PdcChoiceTitleStyle"), TextWrapping = TextWrapping.WrapWholeWords });
             if (option.Tested)
             {
-                var star = new TextBlock { Text = "★︎", Style = Resource<Style>("PdcBodyStyle"), VerticalAlignment = VerticalAlignment.Center };
+                var star = new TextBlock { Text = "★︎", Style = Resource<Style>("PdcChoiceTitleStyle"), VerticalAlignment = VerticalAlignment.Center };
                 ToolTipService.SetToolTip(star, Localized("UpscalersTestedPackage"));
                 title.Children.Add(star);
             }
@@ -1028,9 +1022,7 @@ public sealed partial class UpscalersView : UserControl
     {
         foreach (var chip in inGameRow.Children.OfType<Button>())
         {
-            var active = Equals(chip.Tag, pendingInGameMode ?? inGameMode);
-            chip.Background = active ? AccentFill() : new SolidColorBrush(Colors.Transparent);
-            chip.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
+            Components.MarkOption(chip, Equals(chip.Tag, pendingInGameMode ?? inGameMode));
         }
     }
 

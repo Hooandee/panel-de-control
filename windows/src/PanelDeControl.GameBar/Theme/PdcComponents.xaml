@@ -161,6 +161,12 @@
         <Setter Property="Foreground" Value="{ThemeResource PdcTextPrimaryBrush}" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
+    <!-- Inside a selectable chip: no Foreground, so the text follows the chip's selected colour in every skin. -->
+    <Style x:Key="PdcChoiceTitleStyle" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{ThemeResource PdcFontFamily}" />
+        <Setter Property="FontSize" Value="{ThemeResource PdcFontBody}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
     <Style x:Key="PdcMutedStyle" TargetType="TextBlock" BasedOn="{StaticResource PdcBodyStyle}">
         <Setter Property="FontSize" Value="12" />
         <Setter Property="Foreground" Value="{ThemeResource PdcTextMutedBrush}" />
