@@ -17,13 +17,22 @@ from pathlib import Path, PurePosixPath
 
 from . import pe, user_deps
 
+
+def _shared(name: str) -> dict:
+    try:
+        data = json.loads((Path(__file__).resolve().parents[2] / "shared" / "upscalers" / name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 MAX_FILES = 400
 MAX_TOTAL = 2 * 1024 * 1024 * 1024
 PREVIEW = 8
 # Where to get the mod a game's wiki entry asks for, when it is a free download (shared with the Windows port).
-DOWNLOADS = json.loads((Path(__file__).resolve().parents[2] / "shared" / "upscalers" / "user_mods.json").read_text(encoding="utf-8"))
+DOWNLOADS = _shared("user_mods.json")
 # File-name patterns of the downloads that are a game's mod ("mods", by appid) or a recipe's user file ("user_files", by dependency id).
-PATTERNS = json.loads((Path(__file__).resolve().parents[2] / "shared" / "upscalers" / "user_file_patterns.json").read_text(encoding="utf-8"))
+PATTERNS = _shared("user_file_patterns.json")
 # A mod's DLL with one of these names replaces a Windows library, which Proton only loads with a native override.
 SYSTEM_DLLS = frozenset({
     "d3d9", "d3d10", "d3d10_1", "d3d10core", "d3d11", "d3d12", "d3d12core", "dxgi", "dinput8", "dsound", "version",

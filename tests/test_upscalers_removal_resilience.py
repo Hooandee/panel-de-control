@@ -183,14 +183,6 @@ def _owner(removal):
     return owner
 
 
-def test_settings_stay_changed_while_the_files_are_still_installed(tmp_path):
-    _manifest(tmp_path, {"x.dll": None}, [])
-    install = {"target": str(tmp_path), "game_config": [{"state": "set"}]}
-    with mock.patch.object(game_config, "restore") as restore:
-        _owner(lambda target: ["x.dll"])._drop(install, tmp_path)
-    restore.assert_not_called()
-
-
 def test_settings_go_back_once_the_files_are_out(tmp_path):
     install = {"target": str(tmp_path), "game_config": [{"state": "set"}]}
     with mock.patch.object(game_config, "restore") as restore:

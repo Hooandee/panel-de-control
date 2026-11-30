@@ -86,7 +86,8 @@ def _carry_of(target: Path, manifest: dict) -> dict:
     if not files and not dirs:
         return {}
     preexisting = manifest.get("preexisting")
-    return {"files": files, "dirs": dirs, **({"preexisting": preexisting} if isinstance(preexisting, list) else {})}
+    hashes = {name: sha256(target / name) for name in files}
+    return {"files": files, "hashes": hashes, "dirs": dirs, **({"preexisting": preexisting} if isinstance(preexisting, list) else {})}
 
 
 def _remove_luma_caches(target: Path, manifest: dict, owned: set) -> None:
@@ -1568,6 +1569,12 @@ class UpscalerService:
                 return
         if (meta / "manifest.json").is_file():
             self._remove(target)
+            try:
+                failed = json.loads((meta / "manifest.json").read_text()).get("failed")
+            except (OSError, ValueError, AttributeError):
+                failed = None
+            if failed:
+                raise UpscalerError("dll_conflict")
         else:
             backup = meta / "backup"
             if backup.is_dir() and not backup.is_symlink():
@@ -1575,8 +1582,11 @@ class UpscalerService:
                     if saved.is_file() and not saved.is_symlink():
                         destination = target / saved.relative_to(backup)
                         if not destination.is_symlink() and destination.resolve().is_relative_to(target.resolve()):
-                            destination.parent.mkdir(parents=True, exist_ok=True)
-                            os.replace(saved, destination)
+                            try:
+                                destination.parent.mkdir(parents=True, exist_ok=True)
+                                os.replace(saved, destination)
+                            except OSError:
+                                raise UpscalerError("dll_conflict") from None
         if self.logger:
             self.logger.info("Upscaler leftovers from an interrupted or kept install were cleared")
         shutil.rmtree(meta, ignore_errors=True)
@@ -1591,11 +1601,11 @@ class UpscalerService:
         """Take an install out of the game, whichever engine put it there."""
         if not _is_helix(install) and install.get("engine") != "proton":
             kept = self._remove(Path(install["target"]), final=True) if final else self._remove(Path(install["target"]))
-            # Settings go back only once the files are out: a refused removal leaves both as they were.
-            if not (Path(install["target"]) / games.MANIFEST_DIR / "manifest.json").exists():
-                game_config.restore(install.get("game_config"))
+            # A refused removal raised above and left both as they were; a kept file never strands the game's settings.
+            game_config.restore(install.get("game_config"))
             return kept
         game_config.restore(install.get("game_config"))
+        (getattr(self, "state", None) or {}).get("carry", {}).pop(str(install.get("target", "")), None)
         if install.get("engine") == "proton":
             return []
         old_target = Path(install.get("target", ""))
@@ -1633,7 +1643,9 @@ class UpscalerService:
         except UpscalerError:
             pass
         try:
-            helixsr.restore_by_hand(folder)
+            self._restore_helix_by_hand(folder, "install_failed")
+        except UpscalerError:
+            pass
         except OSError as error:
             if self.logger:
                 self.logger.warning(f"HelixSR undo after a failed install: {type(error).__name__}")
@@ -1670,7 +1682,9 @@ class UpscalerService:
                           "incomplete": True}
         carry = (getattr(self, "state", None) or {}).get("carry", {}).get(str(target))
         if isinstance(carry, dict):
-            manifest["carried"] = [name for name in carry.get("files", []) if name == "ReShade.ini"]
+            hashes = carry.get("hashes") if isinstance(carry.get("hashes"), dict) else {}
+            manifest["carried"] = [name for name in carry.get("files", [])
+                                   if name == "ReShade.ini" and (target / name).is_file() and hashes.get(name) == sha256(target / name)]
             manifest["dirs"] = [name for name in _valid_dirs(target, carry.get("dirs", [])) if (target / name).is_dir()]
             if isinstance(carry.get("preexisting"), list):
                 manifest["preexisting"] = carry["preexisting"]
@@ -2192,6 +2206,7 @@ class UpscalerService:
             return []
         configuration = manifest.get("configuration", configuration or {})
         kept = []
+        failed: list[str] = []
         backups = set(manifest.get("backups", []))
         owned = set(manifest.get("owned", []))
         for relative, digest in manifest.get("files", {}).items():
@@ -2217,7 +2232,10 @@ class UpscalerService:
                     saved.unlink(missing_ok=True)
                 else:
                     kept.append(relative)
-            except (OSError, ValueError, UpscalerError, auto_recipes.RecipeError):
+            except (OSError, UnicodeError):
+                kept.append(relative)
+                failed.append(relative)
+            except (ValueError, UpscalerError, auto_recipes.RecipeError):
                 kept.append(relative)
         _remove_storage_copies(target, manifest)
         for generated in _GENERATED if manifest.get("engine") != "dll" else ():
@@ -2241,8 +2259,8 @@ class UpscalerService:
                         (target / name).unlink()
                 except OSError:
                     pass
-            if final:
-                _remove_luma_caches(target, manifest, owned)
+        if final:
+            _remove_luma_caches(target, manifest, owned)
         for directory in _valid_dirs(target, manifest.get("dirs", [])):
             # ANR FG writes a log per launch beside its provider.
             if directory.endswith(f"custom/{catalog.ANR_PROVIDER}/dlssg"):
@@ -2259,6 +2277,7 @@ class UpscalerService:
                     if manifest.get("read_only"):
                         _set_writable(target / relative, True)
             except OSError:
+                failed.append(relative)
                 if relative not in kept:
                     kept.append(relative)
         for directory in sorted(_valid_dirs(target, manifest.get("dirs", [])), key=len, reverse=True):
@@ -2271,6 +2290,15 @@ class UpscalerService:
                 pass
         if not kept:
             shutil.rmtree(meta, ignore_errors=True)
+        elif failed or manifest.get("failed"):
+            # An I/O error is not the game having changed a file: the backup folder must outlive it.
+            manifest["failed"] = failed
+            if not failed:
+                manifest.pop("failed")
+            try:
+                atomic_json_save(str(meta / "manifest.json"), manifest)
+            except OSError:
+                pass
         return kept
 
     def capture_frame(self, appid: str) -> dict:
