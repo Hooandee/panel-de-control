@@ -118,9 +118,8 @@ public sealed partial class UpscalersView
             rows.Children.Add(new TextBlock
             {
                 Text = Localized("UpscalersModBlockedNote"),
-                Style = Resource<Style>("PdcCaptionStyle"),
+                Style = Resource<Style>("PdcWarnTextStyle"),
                 TextWrapping = TextWrapping.WrapWholeWords,
-                Foreground = Resource<Brush>("PdcWarnBrush"),
             });
             rows.Children.Add(ProtectionHistoryButton());
         }
@@ -142,8 +141,9 @@ public sealed partial class UpscalersView
         rows.Children.Add(browse);
         if (present is not null)
         {
-            var remove = new Button { IsEnabled = idle, Foreground = Resource<Brush>("PdcDangerBrush") };
+            var remove = new Button { IsEnabled = idle };
             PrepareText(remove, Localized("UpscalersModRemove"), (_, _) => SourceCall(ModKey, client.RemoveModAsync(selectedAppId!, Experimental)));
+            remove.Style = Resource<Style>("PdcFormDangerButtonStyle");
             rows.Children.Add(remove);
         }
 
@@ -161,9 +161,8 @@ public sealed partial class UpscalersView
         rows.Children.Add(new TextBlock
         {
             Text = error.Text,
-            Style = Resource<Style>("PdcCaptionStyle"),
+            Style = Resource<Style>("PdcWarnTextStyle"),
             TextWrapping = TextWrapping.WrapWholeWords,
-            Foreground = Resource<Brush>("PdcWarnBrush"),
         });
         if (error.Antivirus)
         {

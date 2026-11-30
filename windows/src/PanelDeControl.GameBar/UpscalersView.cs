@@ -107,10 +107,8 @@ public sealed partial class UpscalersView : UserControl
         statusText.Style = Resource<Style>("PdcMutedStyle");
         statusText.TextWrapping = TextWrapping.WrapWholeWords;
 
-        backButton.Style = Resource<Style>("PdcChipButtonStyle");
+        backButton.Style = Resource<Style>("PdcBackButtonStyle");
         backButton.Content = "‹  " + Localized("UpscalersBack");
-        backButton.HorizontalAlignment = HorizontalAlignment.Left;
-        backButton.Padding = new Thickness(12, 8, 12, 8);
         AutomationProperties.SetName(backButton, Localized("UpscalersBack"));
         backButton.Click += BackButton_Click;
 
@@ -157,33 +155,24 @@ public sealed partial class UpscalersView : UserControl
             qualityRow.Children.Add(chip);
         }
 
-        qualityHost = new Border
-        {
-            Padding = new Thickness(4),
-            CornerRadius = Resource<CornerRadius>("PdcRadiusInset"),
-            Background = Resource<Brush>("PdcLayerBrush"),
-            Child = qualityRow,
-        };
+        qualityHost = new Border { Style = Resource<Style>("PdcInsetStyle"), Child = qualityRow };
         qualityPanel.Children.Add(qualityLabel);
         qualityPanel.Children.Add(qualityHost);
 
         inputHintText.Style = Resource<Style>("PdcCaptionStyle");
         inputHintText.TextWrapping = TextWrapping.WrapWholeWords;
-        hintText.Style = Resource<Style>("PdcCaptionStyle");
+        hintText.Style = Resource<Style>("PdcWarnTextStyle");
         hintText.TextWrapping = TextWrapping.WrapWholeWords;
-        hintText.Foreground = Resource<Brush>("PdcWarnBrush");
         noticeText.Style = Resource<Style>("PdcCaptionStyle");
         noticeText.TextWrapping = TextWrapping.WrapWholeWords;
-        gameSettingsText.Style = Resource<Style>("PdcCaptionStyle");
+        gameSettingsText.Style = Resource<Style>("PdcWarnTextStyle");
         gameSettingsText.TextWrapping = TextWrapping.WrapWholeWords;
-        gameSettingsText.Foreground = Resource<Brush>("PdcWarnBrush");
         injectText.Style = Resource<Style>("PdcCaptionStyle");
         injectText.TextWrapping = TextWrapping.WrapWholeWords;
         var antiCheatNotice = new TextBlock
         {
-            Style = Resource<Style>("PdcCaptionStyle"),
+            Style = Resource<Style>("PdcDangerTextStyle"),
             TextWrapping = TextWrapping.WrapWholeWords,
-            Foreground = Resource<Brush>("PdcDangerBrush"),
             Text = Localized("UpscalersErrAntiCheat"),
         };
         var antiCheatLabel = new TextBlock
@@ -208,16 +197,12 @@ public sealed partial class UpscalersView : UserControl
         antiCheatRow.Children.Add(antiCheatToggle);
         antiCheatPanel.Children.Add(antiCheatNotice);
         antiCheatPanel.Children.Add(antiCheatRow);
-        actionButton.Style = Resource<Style>("PdcChipButtonStyle");
-        actionButton.Padding = new Thickness(14, 10, 14, 10);
-        actionButton.HorizontalAlignment = HorizontalAlignment.Stretch;
-        actionButton.HorizontalContentAlignment = HorizontalAlignment.Center;
-        actionButton.FontWeight = FontWeights.SemiBold;
+        actionButton.Style = Resource<Style>("PdcWideActionButtonStyle");
         actionButton.Click += ActionButton_Click;
 
         progressText.Style = Resource<Style>("PdcCaptionStyle");
         progressText.TextWrapping = TextWrapping.WrapWholeWords;
-        progressBar.Foreground = Resource<Brush>("PdcAccentBrush");
+        progressBar.Style = Resource<Style>("PdcProgressBarStyle");
         AutomationProperties.SetLiveSetting(progressText, AutomationLiveSetting.Polite);
         progressPanel.Children.Add(progressText);
         progressPanel.Children.Add(progressBar);
@@ -226,11 +211,7 @@ public sealed partial class UpscalersView : UserControl
         resultText.TextWrapping = TextWrapping.WrapWholeWords;
         AutomationProperties.SetLiveSetting(resultText, AutomationLiveSetting.Polite);
 
-        advancedButton.Style = Resource<Style>("PdcSoftButtonStyle");
-        advancedButton.Background = new SolidColorBrush(Colors.Transparent);
-        advancedButton.Foreground = Resource<Brush>("PdcTextMutedBrush");
-        advancedButton.HorizontalAlignment = HorizontalAlignment.Left;
-        advancedButton.Padding = new Thickness(0, 8, 8, 8);
+        advancedButton.Style = Resource<Style>("PdcLinkTapButtonStyle");
         advancedButton.Click += AdvancedButton_Click;
         foreach (var line in new[] { advancedExe, advancedApis })
         {
@@ -394,11 +375,8 @@ public sealed partial class UpscalersView : UserControl
             {
                 Tag = game.AppId,
                 Content = row,
-                Style = Resource<Style>("PdcChipButtonStyle"),
-                HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Padding = new Thickness(10, 8, 12, 8),
+                Style = Resource<Style>("PdcRowButtonStyle"),
                 IsEnabled = !jobRunning,
-                Background = Resource<Brush>("PdcLayerBrush"),
             };
             AutomationProperties.SetName(button, game.Name + (state.Length > 0 ? ". " + state : string.Empty));
             button.Click += GameButton_Click;
@@ -443,9 +421,7 @@ public sealed partial class UpscalersView : UserControl
     {
         host.Width = width;
         host.Height = height;
-        host.CornerRadius = new CornerRadius(4);
-        host.Background = Resource<Brush>("PdcLayerStrongBrush");
-        host.VerticalAlignment = VerticalAlignment.Center;
+        host.Style = Resource<Style>("PdcCoverStyle");
         host.Child = image;
         image.Stretch = Stretch.UniformToFill;
         AutomationProperties.SetAccessibilityView(host, AccessibilityView.Raw);
@@ -899,9 +875,7 @@ public sealed partial class UpscalersView : UserControl
             {
                 Tag = option,
                 Content = text,
-                Style = Resource<Style>("PdcChipButtonStyle"),
-                HorizontalContentAlignment = HorizontalAlignment.Left,
-                Padding = new Thickness(12, 8, 12, 8),
+                Style = Resource<Style>("PdcOptionButtonStyle"),
             };
             AutomationProperties.SetName(chip, option.Label + (option.Tested ? ". " + Localized("UpscalersTestedPackage") : string.Empty)
                 + (option.Note is not null ? ". " + option.Note : string.Empty));
@@ -1014,8 +988,7 @@ public sealed partial class UpscalersView : UserControl
         foreach (var chip in buildList.Children.OfType<Button>())
         {
             var active = chip.Tag is BuildOption option && option.Build.Id == selectedBuild && option.Model == selectedModel;
-            chip.Background = active ? AccentFill() : Resource<Brush>("PdcLayerBrush");
-            chip.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
+            Components.MarkOption(chip, active);
             chip.IsEnabled = !jobRunning;
         }
 
@@ -1027,8 +1000,7 @@ public sealed partial class UpscalersView : UserControl
         foreach (var chip in qualityRow.Children.OfType<Button>())
         {
             var active = Equals(chip.Tag, selectedQuality);
-            chip.Background = active ? AccentFill() : new SolidColorBrush(Colors.Transparent);
-            chip.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
+            Components.MarkOption(chip, active);
             chip.IsEnabled = !jobRunning;
         }
 
@@ -1051,7 +1023,7 @@ public sealed partial class UpscalersView : UserControl
                         ? Localized("UpscalersDeactivatePlain")
                         : string.Format(Localized("UpscalersDeactivate"), !string.IsNullOrEmpty(detail.Install.Label) ? detail.Install.Label : Localized("UpscalersStateInstalled"))
                     : string.Format(Localized("UpscalersActivate"), SelectedBadge());
-            actionButton.Background = installed ? Resource<Brush>("PdcLayerBrush") : AccentFill();
+            actionButton.Style = Resource<Style>(installed ? "PdcWideActionButtonStyle" : "PdcWidePrimaryButtonStyle");
             if (summary.Running == true)
             {
                 reason = "running";
@@ -1308,7 +1280,7 @@ public sealed partial class UpscalersView : UserControl
     private void ShowResult(string text, bool good)
     {
         resultText.Text = text;
-        resultText.Foreground = Resource<Brush>(good ? "PdcOkBrush" : "PdcWarnBrush");
+        resultText.Style = Resource<Style>(good ? "PdcOkTextStyle" : "PdcWarnTextStyle");
     }
 
     private void ShowProgress(UpscalerJobStatus? job)
@@ -1381,17 +1353,9 @@ public sealed partial class UpscalersView : UserControl
 
     private static Border Card(UIElement child) => new()
     {
-        Padding = new Thickness(12),
-        CornerRadius = Resource<CornerRadius>("PdcRadiusInset"),
-        Background = Resource<Brush>("PdcLayerBrush"),
+        Style = Resource<Style>("PdcInsetCardStyle"),
         Child = child,
     };
-
-    private static Brush AccentFill()
-    {
-        var accent = ((SolidColorBrush)Resource<Brush>("PdcAccentBrush")).Color;
-        return new SolidColorBrush(Color.FromArgb(0x70, accent.R, accent.G, accent.B));
-    }
 
     private static TextBlock Muted(string text) => new()
     {

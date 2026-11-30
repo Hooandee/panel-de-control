@@ -31,6 +31,22 @@ internal static class Components
             : "PdcTabSelectedTextBrush");
     }
 
+    /// <summary>Selected look of a chip inside a list or segment row; idle falls back to the chip's own style.</summary>
+    public static void MarkOption(Button chip, bool active)
+    {
+        if (active)
+        {
+            MarkChoice(chip, true);
+            return;
+        }
+
+        chip.ClearValue(Control.BackgroundProperty);
+        chip.ClearValue(Control.BorderBrushProperty);
+        chip.ClearValue(Control.BorderThicknessProperty);
+        chip.ClearValue(Control.FontWeightProperty);
+        chip.ClearValue(Control.ForegroundProperty);
+    }
+
     public static void MarkSwatch(Button swatch, bool selected) => swatch.BorderThickness = new Thickness(selected ? 2 : 0);
 
     /// <summary>

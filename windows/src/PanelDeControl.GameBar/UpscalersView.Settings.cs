@@ -54,7 +54,7 @@ public sealed partial class UpscalersView
         for (var index = 0; index < Routes.Length; index++)
         {
             routeRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var chip = new Button { Tag = Routes[index], Content = Localized("UpscalersRoute_" + Routes[index]), Style = Resource<Style>("PdcSegmentButtonStyle") };
+            var chip = new Button { Tag = Routes[index], Content = Localized("UpscalersRoute_" + Routes[index]), Style = Resource<Style>("PdcRouteButtonStyle") };
             chip.Click += (sender, _) =>
             {
                 selectedRoute = (string)((Button)sender).Tag;
@@ -108,8 +108,7 @@ public sealed partial class UpscalersView
 
     private static void Prepare(Button button, string text, RoutedEventHandler click)
     {
-        button.Style = Resource<Style>("PdcChipButtonStyle");
-        button.Padding = new Thickness(12, 8, 12, 8);
+        button.Style = Resource<Style>("PdcFormButtonStyle");
         button.HorizontalAlignment = HorizontalAlignment.Stretch;
         button.HorizontalContentAlignment = HorizontalAlignment.Center;
         button.Content = Localized(text);
@@ -203,8 +202,7 @@ public sealed partial class UpscalersView
             // ANR's files only go in with an install, so its route is offered only where they are.
             chip.Visibility = Equals(chip.Tag, "anr") && install?.Anr != true ? Visibility.Collapsed : Visibility.Visible;
             var active = Equals(chip.Tag, selectedRoute);
-            chip.Background = active ? AccentFill() : Resource<Brush>("PdcLayerBrush");
-            chip.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
+            Components.MarkOption(chip, active);
         }
 
         var idle = !settingsBusy && !jobRunning;
