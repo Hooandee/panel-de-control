@@ -435,9 +435,9 @@ public sealed class OptiScalerInstaller
     }
 
     /// <summary>Takes an install out; returns the files kept because the game replaced them since.</summary>
-    public static IReadOnlyList<string> Uninstall(InstalledUpscaler install)
+    public static IReadOnlyList<string> Uninstall(InstalledUpscaler install, bool final = false)
     {
-        var kept = GameFiles.Remove(install.Target);
+        var kept = GameFiles.Remove(install.Target, final);
         // Settings go back only once the files are out: a refused removal leaves both as they were.
         if (GameFiles.ReadManifest(install.Target) is null)
         {

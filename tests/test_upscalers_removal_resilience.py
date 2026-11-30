@@ -49,7 +49,7 @@ def test_what_reshade_and_luma_wrote_goes_when_the_game_had_none_of_it(tmp_path)
     (tmp_path / "Luma" / "Global").mkdir()
     (tmp_path / "Luma" / "Global" / "x.cso").write_text("cache")
     (tmp_path / "Luma" / "Game" / "y.cso").write_text("cache")
-    assert UpscalerService._remove_files(tmp_path) == []
+    assert UpscalerService._remove_files(tmp_path, final=True) == []
     assert list(tmp_path.iterdir()) == []
 
 
@@ -62,7 +62,7 @@ def test_reshade_files_the_game_already_had_stay(tmp_path):
     saved = tmp_path / games.MANIFEST_DIR / "backup" / "ReShade.ini"
     saved.parent.mkdir(parents=True)
     saved.write_text("[Luma]\nSRUserType=0\n")
-    assert UpscalerService._remove_files(tmp_path) == []
+    assert UpscalerService._remove_files(tmp_path, final=True) == []
     assert (tmp_path / "ReShade.log").read_text() == "mine"
     assert (tmp_path / "Luma" / "Global" / "mine.cso").exists()
     assert not (tmp_path / "Luma" / "Game").exists()
@@ -91,6 +91,15 @@ def test_a_storage_copy_of_the_games_own_dll_stays(tmp_path):
     _manifest(tmp_path, {"dxgi.dll": hashlib.sha256(b"optiscaler").hexdigest()}, [])
     assert UpscalerService._remove_files(tmp_path) == []
     assert (storage / "dxgi.dll").read_text() == "game dxgi"
+
+
+def test_a_reinstall_keeps_what_luma_wrote_and_only_releases_panels_keys(tmp_path):
+    _luma_install(tmp_path, [], ["Luma", "Luma/Game"])
+    (tmp_path / "ReShade.log").write_text("log")
+    (tmp_path / "Luma" / "Game" / "y.cso").write_text("cache")
+    assert UpscalerService._remove_files(tmp_path) == []
+    assert (tmp_path / "ReShade.ini").read_text() == "[Luma]\nEnableHDR=1\n"
+    assert (tmp_path / "Luma" / "Game" / "y.cso").exists()
 
 
 def _owner(removal):
