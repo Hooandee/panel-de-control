@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.99.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.98.0...panel-de-control-v0.99.0) (2026-11-30)
+
+
+### Features
+
+* **windows:** bring Escaladores to Windows with Linux parity ([#1294](https://github.com/Hooandee/panel-de-control/issues/1294)) ([2cd9946](https://github.com/Hooandee/panel-de-control/commit/2cd9946a93c6d4a861b8b7335243ae2242c9ea3d))
+* **windows:** redesigned widget with switchable skins and a design system ([#1507](https://github.com/Hooandee/panel-de-control/issues/1507)) ([7bd22a3](https://github.com/Hooandee/panel-de-control/commit/7bd22a342359f8eb1837d6650f49b7539aedf369))
+* **windows:** show the Escaladores in-game badge over the game ([#1505](https://github.com/Hooandee/panel-de-control/issues/1505)) ([068a306](https://github.com/Hooandee/panel-de-control/commit/068a306e3b4c49eeba1dbe116284dbd6efbaa879))
+
 ## [0.98.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.97.0...panel-de-control-v0.98.0) (2026-11-29)
 
 
