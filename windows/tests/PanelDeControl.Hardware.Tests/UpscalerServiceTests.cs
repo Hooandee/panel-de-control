@@ -523,6 +523,25 @@ public sealed partial class UpscalerServiceTests : IDisposable
         Assert.True((await service.HandleAsync(UpscalersRequest.Game("100"), CancellationToken.None)).Game!.Install!.AntiCheatAccepted);
     }
 
+    [Fact]
+    public async Task ARecipeThatFlagsAntiCheatNeedsTheConfirmationWithoutAnyProtectionFolder()
+    {
+        var game = AddGame("2344520", "Diablo IV");
+        Write(Target(game), "Diablo IV.exe", "exe");
+        Assert.True((await Service().HandleAsync(UpscalersRequest.Game("2344520"), CancellationToken.None)).Game!.AntiCheat);
+        var service = Service(prepare: PrepareCache);
+
+        await service.HandleAsync(UpscalersRequest.Install("2344520", "fsr-3.1", null, null, true), CancellationToken.None);
+        await RunDeferredAsync();
+        Assert.Equal(("anti_cheat", UpscalerJobStates.Error), (service.Job!.Error, service.Job.State));
+        Assert.Null(new UpscalerStateStore(StatePath).Install("2344520"));
+
+        await service.HandleAsync(UpscalersRequest.Install("2344520", "fsr-3.1", null, null, true, confirmAntiCheat: true), CancellationToken.None);
+        await RunDeferredAsync();
+        Assert.Equal(UpscalerJobStates.Done, service.Job!.State);
+        Assert.True(new UpscalerStateStore(StatePath).Install("2344520")!.Install.AntiCheatAccepted);
+    }
+
     private string AddEldenRing()
     {
         var game = AddGame("1245620", "ELDEN RING");

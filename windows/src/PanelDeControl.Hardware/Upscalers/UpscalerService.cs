@@ -1488,7 +1488,11 @@ public sealed partial class UpscalerService : IUpscalersController
     private ResolvedRecipe? Resolved(SteamApp app, string engine) =>
         data.Resolver.Resolve(app.AppId, engine, Platform, Arch, app.BuildId, fileSystem, app.Root);
 
-    private GameAnalysis Analyze(SteamApp app, string? exe) => GameFolder.Analyze(fileSystem, app.Root, store.Exe(app.AppId), exe);
+    private GameAnalysis Analyze(SteamApp app, string? exe)
+    {
+        var analysis = GameFolder.Analyze(fileSystem, app.Root, store.Exe(app.AppId), exe);
+        return Resolved(app, "optiscaler")?.AntiCheat == true ? analysis.WithRecipeAntiCheat() : analysis;
+    }
 
     // The scan reads executables: it is kept per game until the folder or Steam's state changes.
     private GameAnalysis Scan(SteamApp app, GameRecipe? recipe, bool force = false)

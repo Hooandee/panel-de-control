@@ -365,6 +365,7 @@ public sealed class OptiScalerInstaller
 
         var frameGen = RequestedFrameGen(analysis, recipe, effective, request.Choice, automatic is not null);
         var panel = PanelIni.Compute(_catalog, effective, recipe?.Ini, recipe?.OptiPatcher == true, request.Choice, frameGen, previous?.Anr == true);
+        panel = PanelIni.Int8ForRelease(panel, chosen.TryGetValue(archive.Id, out var pickedArchive) ? _latest?.Version(pickedArchive) : null);
         // Hand edits from the advanced editor survive a repair or a new version; Panel's own keys win over them.
         var carried = UpscalerSettings.CarriedEdits(edited, panel.Select(pair => pair.Key));
         var beforeImage = IniText.Apply(IniText.Apply(baseIni, panel), carried);

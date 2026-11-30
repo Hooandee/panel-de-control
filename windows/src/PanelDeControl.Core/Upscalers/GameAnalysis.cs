@@ -50,6 +50,10 @@ public sealed class GameAnalysis
         ForeignIdentity = foreignIdentity;
     }
 
+    /// <summary>A recipe's anti-cheat the files do not show.</summary>
+    public GameAnalysis WithRecipeAntiCheat() =>
+        AntiCheat ? this : new GameAnalysis(Candidates, Exe, Apis, Manual, Target, Inputs, DllTargets, Streamline, true, Foreign, ForeignIdentity, AntiCheatKind ?? "warn");
+
     public IReadOnlyList<ExeCandidate> Candidates { get; }
 
     /// <summary>The executable that creates the device, relative to the game folder.</summary>
