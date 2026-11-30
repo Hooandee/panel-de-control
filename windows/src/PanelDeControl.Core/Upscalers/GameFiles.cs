@@ -281,7 +281,8 @@ public static class GameFiles
         }
         if (manifest.Preexisting is not null)
         {
-            var reframework = manifest.Owns(ReframeworkConfig.FileName);
+            // REFramework's runtime folder holds its settings: a reinstall or a build switch keeps it.
+            var reframework = final && manifest.Owns(ReframeworkConfig.FileName);
             var reshade = manifest.Files.Any(pair => IsReshadeName(pair.Key)) || manifest.Carried.Count > 0;
             if (reframework || reshade)
             {
