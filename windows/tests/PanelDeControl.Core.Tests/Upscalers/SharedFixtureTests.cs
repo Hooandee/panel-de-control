@@ -142,6 +142,7 @@ public sealed class SharedFixtureTests
         ["dll_targets"] = Strings(analysis.DllTargets),
         ["streamline"] = analysis.Streamline,
         ["anti_cheat"] = analysis.AntiCheat,
+        ["anti_cheat_kind"] = analysis.AntiCheatKind,
         ["foreign"] = analysis.Foreign,
         ["foreign_identity"] = analysis.ForeignIdentity is not { } identity ? null : new JsonObject
         {

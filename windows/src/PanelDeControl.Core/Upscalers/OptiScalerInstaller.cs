@@ -60,7 +60,6 @@ public sealed class InstalledUpscaler
     /// <summary>OptiScaler.ini keys Panel owns, sorted as Linux stores them.</summary>
     public IReadOnlyList<string> Managed { get; set; } = Array.Empty<string>();
 
-    /// <summary>Each asset that went in and its hash.</summary>
     public IReadOnlyList<KeyValuePair<string, string>> Components { get; set; } = Array.Empty<KeyValuePair<string, string>>();
 
     /// <summary>Where a tracked component came from, by asset id: <c>latest</c> with its release tag, or <c>pinned</c> with the reason.</summary>
@@ -80,7 +79,6 @@ public sealed class InstalledUpscaler
     /// <summary>Where HelixSR's bridge put its DLLs and record, which can differ from <see cref="Target"/>.</summary>
     public string ExeFolder { get; set; } = "";
 
-    /// <summary>HelixSR's own log.</summary>
     public string Log { get; set; } = "";
 
     /// <summary>HelixSR's install record, the file whose presence says HelixSR is still in the game.</summary>
@@ -161,10 +159,11 @@ public sealed class OptiScalerInstaller
     /// <param name="analyze">Reads the game folder; called again once the previous install is out.</param>
     /// <param name="claimed">Whether some other install of Panel's owns a folder.</param>
     /// <param name="automatic">The recipe's dependency packages and configuration, from <see cref="AutomaticRecipe.Plan"/>.</param>
+    /// <param name="previousRemoved">Called once <paramref name="previous"/> is out of the game, with what it left for the next install, so a later failure does not leave it recorded as installed.</param>
     public async Task<InstalledUpscaler> InstallAsync(Func<GameAnalysis> analyze, ResolvedRecipe? recipe, OptiScalerInstallRequest request,
         InstalledUpscaler? previous, Func<string, bool> claimed, IProgress<long>? progress, CancellationToken cancel,
         AutomaticRecipe? automatic = null, UserModInstall? mod = null, Func<RecipeDependency, IReadOnlyDictionary<string, string>>? userFiles = null,
-        Action<long, bool>? plan = null, Func<string, GameCarry?>? carriedIn = null)
+        Action<long, bool>? plan = null, Func<string, GameCarry?>? carriedIn = null, Action<GameCarry?>? previousRemoved = null)
     {
         var build = _catalog.Build(request.Build);
         if (build is null || !build.Available)
@@ -262,20 +261,7 @@ public sealed class OptiScalerInstaller
         var imageKept = optiScalerBefore && previous!.ImageOverrides.Count > 0 && ReadIni(previous.Target) is { } oldIni
             ? UpscalerSettings.ImageOverrides(previous, oldIni)
             : Array.Empty<KeyValuePair<string, string>>();
-        GameCarry? panelLeft = null;
-        if (previous is not null)
-        {
-            Uninstall(previous, false, out panelLeft);
-            // Files the game replaced since (an update) stayed behind with stale backups: those copies go, the game's stay.
-            GameFiles.RecoverOrphan(target, _ => false);
-            analysis = analyze();
-            target = analysis.Target ?? throw new UpscalerException("no_exe");
-        }
-        if (analysis.Foreign)
-        {
-            throw new UpscalerException("foreign");
-        }
-
+        // Conflicts that do not depend on the game folder refuse before the previous install comes out.
         var proxy = request.Proxy ?? (recipe?.Proxy is { } named && _catalog.Proxies.Contains(named) ? named : null) ?? DefaultProxy;
         var modSources = mod?.Sources ?? Array.Empty<KeyValuePair<string, string>>();
         if (modSources.Any(pair => string.Equals(pair.Key, proxy, StringComparison.OrdinalIgnoreCase)))
@@ -291,6 +277,25 @@ public sealed class OptiScalerInstaller
                 throw new UpscalerException("mod_conflict");
             }
             proxy = InjectedName;
+        }
+        if (modSources.Any(pair => string.Equals(pair.Key, GameFiles.IniName, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new UpscalerException("mod_conflict");
+        }
+
+        GameCarry? panelLeft = null;
+        if (previous is not null)
+        {
+            Uninstall(previous, false, out panelLeft);
+            // Files the game replaced since (an update) stayed behind with stale backups: those copies go, the game's stay.
+            GameFiles.RecoverOrphan(target, _ => false);
+            previousRemoved?.Invoke(panelLeft);
+            analysis = analyze();
+            target = analysis.Target ?? throw new UpscalerException("no_exe");
+        }
+        if (analysis.Foreign)
+        {
+            throw new UpscalerException("foreign");
         }
         effective = UpscalerPlanner.ForGame(_catalog, build, Inputs(analysis), _gpu, recipe?.Dependencies ?? Array.Empty<string>());
         var assets = Needed(effective, wantsAnr, recipe, automatic);
@@ -356,8 +361,7 @@ public sealed class OptiScalerInstaller
         var owned = new List<string>();
         if (modSources.Count > 0)
         {
-            if (modSources.Any(pair => string.Equals(pair.Key, GameFiles.IniName, StringComparison.OrdinalIgnoreCase)
-                || ordered.Any(known => GameManifest.PathComparer.Equals(known.Key, pair.Key))))
+            if (modSources.Any(pair => ordered.Any(known => GameManifest.PathComparer.Equals(known.Key, pair.Key))))
             {
                 throw new UpscalerException("mod_conflict");
             }
@@ -367,6 +371,7 @@ public sealed class OptiScalerInstaller
 
         var frameGen = RequestedFrameGen(analysis, recipe, effective, request.Choice, automatic is not null);
         var panel = PanelIni.Compute(_catalog, effective, recipe?.Ini, recipe?.OptiPatcher == true, request.Choice, frameGen, previous?.Anr == true);
+        panel = PanelIni.Int8ForRelease(panel, chosen.TryGetValue(archive.Id, out var pickedArchive) ? _latest?.Version(pickedArchive) : null);
         // Hand edits from the advanced editor survive a repair or a new version; Panel's own keys win over them.
         var carried = UpscalerSettings.CarriedEdits(edited, panel.Select(pair => pair.Key));
         var beforeImage = IniText.Apply(IniText.Apply(baseIni, panel), carried);

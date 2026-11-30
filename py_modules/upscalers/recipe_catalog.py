@@ -129,6 +129,11 @@ class GameEntry:
     name: str
     statuses: dict[str, str]
     recipes: dict[str, GameRecipe]
+    # Protection belongs to the game, not to one OS block. anti_cheat: anti-cheat that leaves no files for Panel's
+    # analysis to find, so engines that change the game's files ask for the warning. signed_only: anti-tamper that
+    # closes the game on unsigned code; it only steers the recommendation towards signed builds.
+    anti_cheat: bool = False
+    signed_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -443,7 +448,7 @@ def _recipe(appid: str, name: str, platform: str, item, dependencies) -> GameRec
 def _entry(appid, item, dependencies) -> GameEntry:
     if not isinstance(appid, str) or not re.fullmatch(r'[1-9][0-9]{0,9}', appid):
         raise CatalogError('invalid_appid')
-    item = _object(item, ('name', *_PLATFORMS))
+    item = _object(item, ('name', *_PLATFORMS), ('anti_cheat', 'signed_only'))
     name = _text(item['name'], 160)
     statuses, recipes = {}, {}
     for platform in _PLATFORMS:
@@ -456,7 +461,11 @@ def _entry(appid, item, dependencies) -> GameEntry:
         else:
             raise CatalogError('invalid_status')
         statuses[platform] = status
-    return GameEntry(appid, name, statuses, recipes)
+    flags = {key: item.get(key, False) for key in ('anti_cheat', 'signed_only')}
+    for key, value in flags.items():
+        if type(value) is not bool:
+            raise CatalogError('invalid_' + key)
+    return GameEntry(appid, name, statuses, recipes, flags['anti_cheat'], flags['signed_only'])
 
 
 def load(path: Path = CATALOG_PATH, skip_broken_games: bool = False) -> Catalog:

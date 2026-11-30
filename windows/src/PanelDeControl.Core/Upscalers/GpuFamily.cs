@@ -100,6 +100,11 @@ public sealed class GpuFamily
 
     public GpuFamilyResult Detect(string? vendor, string? chip, IReadOnlyList<PciGpu> displayGpus)
     {
+        // RDNA 4 only exists as a discrete card: it wins over the APU the CPU name points at.
+        if (FromPci(displayGpus) == "rdna4" && (vendor ?? "").ToLowerInvariant() != "intel")
+        {
+            return new GpuFamilyResult("rdna4", "pci");
+        }
         var byName = FromName(vendor, chip);
         if (byName != "unknown")
         {
@@ -185,6 +190,7 @@ public sealed class GpuFamily
     private string FromPci(IReadOnlyList<PciGpu> displayGpus)
     {
         var amd = false;
+        var first = "";
         foreach (var gpu in displayGpus)
         {
             _pciVendors.TryGetValue(gpu.Vendor, out var kind);
@@ -195,14 +201,19 @@ public sealed class GpuFamily
             if (kind == "amd")
             {
                 amd = true;
-                if (_amdPci.TryGetValue(gpu.Device, out var generation))
+                _amdPci.TryGetValue(gpu.Device, out var generation);
+                if (generation == "rdna4")
                 {
                     return generation;
+                }
+                if (first.Length == 0 && generation is not null)
+                {
+                    first = generation;
                 }
             }
         }
         // An AMD GPU the table doesn't know yet is newer than the table.
-        return amd ? _unknownAmd : "unknown";
+        return first.Length > 0 ? first : amd ? _unknownAmd : "unknown";
     }
 
     private static IReadOnlyList<DataValue> Array(DataValue? value) =>

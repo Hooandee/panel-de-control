@@ -211,6 +211,10 @@
       "games": [
         "230410"
       ]
+    },
+    "reframework_runtime": {
+      "linux": "what REFramework writes while it runs (reframework/, _storage_, ref_ui.ini, its logs and dumps) stays in the game folder",
+      "windows": "a final removal takes out what REFramework wrote during the install unless it holds the user's scripts or plugins; a reinstall or build switch keeps it"
     }
   }
 }

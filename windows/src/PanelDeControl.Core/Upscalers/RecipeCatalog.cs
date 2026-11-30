@@ -179,12 +179,15 @@ public sealed class GameConfigChange
 
 public sealed class RecipeGame
 {
-    internal RecipeGame(string appId, string name, IReadOnlyDictionary<string, string> statuses, IReadOnlyDictionary<string, GameRecipe> recipes)
+    internal RecipeGame(string appId, string name, IReadOnlyDictionary<string, string> statuses, IReadOnlyDictionary<string, GameRecipe> recipes,
+        bool antiCheat = false, bool signedOnly = false)
     {
         AppId = appId;
         Name = name;
         Statuses = statuses;
         Recipes = recipes;
+        AntiCheat = antiCheat;
+        SignedOnly = signedOnly;
     }
 
     public string AppId { get; }
@@ -194,6 +197,12 @@ public sealed class RecipeGame
     public IReadOnlyDictionary<string, string> Statuses { get; }
 
     public IReadOnlyDictionary<string, GameRecipe> Recipes { get; }
+
+    /// <summary>Anti-cheat Panel's analysis cannot see in the game's files; it belongs to the game, not to one OS block.</summary>
+    public bool AntiCheat { get; }
+
+    /// <summary>Anti-tamper that closes the game on unsigned code; it only steers the recommendation.</summary>
+    public bool SignedOnly { get; }
 }
 
 /// <summary>
@@ -365,7 +374,7 @@ public sealed class RecipeCatalog
         {
             throw Error("invalid_appid");
         }
-        var item = Object(raw, new[] { "name", "linux", "windows" });
+        var item = Object(raw, new[] { "name", "linux", "windows" }, new[] { "anti_cheat", "signed_only" });
         var name = Text(item.Get("name")!, 160);
         var statuses = new Dictionary<string, string>(StringComparer.Ordinal);
         var recipes = new Dictionary<string, GameRecipe>(StringComparer.Ordinal);
@@ -387,7 +396,17 @@ public sealed class RecipeCatalog
             }
             statuses[platform] = status;
         }
-        return new RecipeGame(appId, name, statuses, recipes);
+        var protection = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var key in new[] { "anti_cheat", "signed_only" })
+        {
+            var field = item.Get(key);
+            if (field is not null && field is not DataBool)
+            {
+                throw Error("invalid_" + key);
+            }
+            protection[key] = field is DataBool flag && flag.Value;
+        }
+        return new RecipeGame(appId, name, statuses, recipes, protection["anti_cheat"], protection["signed_only"]);
     }
 
     /// <summary>

@@ -119,6 +119,41 @@ public sealed class UpscalerStateTests : IDisposable
     }
 
     [Fact]
+    public void AStateFileThatCouldNotBeReadIsNeverOverwritten()
+    {
+        var store = new UpscalerStateStore(StatePath);
+        store.SetStrandedArgs("1", new[] { "-dx12" });
+        var saved = File.ReadAllText(StatePath);
+
+        UpscalerStateStore locked;
+        using (new FileStream(StatePath, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            locked = new UpscalerStateStore(StatePath);
+            Assert.Throws<IOException>(() => locked.SetExe("2", "Game.exe"));
+        }
+
+        Assert.Equal(saved, File.ReadAllText(StatePath));
+        locked.SetExe("2", "Game.exe");
+        var reread = new UpscalerStateStore(StatePath);
+        Assert.Equal(new[] { "-dx12" }, reread.StrandedArgs("1"));
+        Assert.Equal("Game.exe", reread.Exe("2"));
+    }
+
+    [Fact]
+    public void ACorruptStateFileIsSetAsideBeforeStartingFresh()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(StatePath)!);
+        File.WriteAllText(StatePath, "{ broken");
+
+        var store = new UpscalerStateStore(StatePath);
+        store.SetExe("2", "Game.exe");
+
+        var aside = Assert.Single(Directory.GetFiles(Path.GetDirectoryName(StatePath)!, "state.json.corrupt-*"));
+        Assert.Equal("{ broken", File.ReadAllText(aside));
+        Assert.Equal("Game.exe", new UpscalerStateStore(StatePath).Exe("2"));
+    }
+
+    [Fact]
     public void TheJournalKeepsTheLastTwentyPerGame()
     {
         var store = new UpscalerStateStore(StatePath);

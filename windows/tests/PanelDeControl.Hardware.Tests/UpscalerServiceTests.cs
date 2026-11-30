@@ -466,6 +466,27 @@ public sealed partial class UpscalerServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task AReinstallThatFailsOnceTheOldOneIsOutForgetsItAndKeepsItsLaunchArguments()
+    {
+        var game = AddGame("100", "Plain");
+        await InstallThroughService("100");
+        var store = new UpscalerStateStore(StatePath);
+        var stored = store.Install("100")!;
+        stored.Install.AddedArgs = new[] { "-dx12" };
+        store.SetInstall("100", stored.Install, stored.InstalledAt);
+        File.WriteAllText(Path.Combine(Target(game), "FRAMEGEN_PATCH"), "another tool");
+        var service = Service(prepare: PrepareCache);
+
+        await service.HandleAsync(UpscalersRequest.Install("100", "fsr-3.1", "quality", null, true), CancellationToken.None);
+        await RunDeferredAsync();
+
+        Assert.Equal(("foreign", UpscalerJobStates.Error), (service.Job!.Error, service.Job.State));
+        var after = new UpscalerStateStore(StatePath);
+        Assert.Null(after.Install("100"));
+        Assert.Equal(new[] { "-dx12" }, after.StrandedArgs("100"));
+    }
+
+    [Fact]
     public async Task ARefusedRequestNeverLeavesAJobRunning()
     {
         AddGame("100", "Plain");
@@ -521,6 +542,25 @@ public sealed partial class UpscalerServiceTests : IDisposable
         Assert.True(File.Exists(Path.Combine(Target(game), "dxgi.dll")));
         Assert.True(new UpscalerStateStore(StatePath).Install("100")!.Install.AntiCheatAccepted);
         Assert.True((await service.HandleAsync(UpscalersRequest.Game("100"), CancellationToken.None)).Game!.Install!.AntiCheatAccepted);
+    }
+
+    [Fact]
+    public async Task ARecipeThatFlagsAntiCheatNeedsTheConfirmationWithoutAnyProtectionFolder()
+    {
+        var game = AddGame("2344520", "Diablo IV");
+        Write(Target(game), "Diablo IV.exe", "exe");
+        Assert.True((await Service().HandleAsync(UpscalersRequest.Game("2344520"), CancellationToken.None)).Game!.AntiCheat);
+        var service = Service(prepare: PrepareCache);
+
+        await service.HandleAsync(UpscalersRequest.Install("2344520", "fsr-3.1", null, null, true), CancellationToken.None);
+        await RunDeferredAsync();
+        Assert.Equal(("anti_cheat", UpscalerJobStates.Error), (service.Job!.Error, service.Job.State));
+        Assert.Null(new UpscalerStateStore(StatePath).Install("2344520"));
+
+        await service.HandleAsync(UpscalersRequest.Install("2344520", "fsr-3.1", null, null, true, confirmAntiCheat: true), CancellationToken.None);
+        await RunDeferredAsync();
+        Assert.Equal(UpscalerJobStates.Done, service.Job!.State);
+        Assert.True(new UpscalerStateStore(StatePath).Install("2344520")!.Install.AntiCheatAccepted);
     }
 
     private string AddEldenRing()

@@ -4,7 +4,8 @@ import type { FC, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const onScope = vi.hoisted(() => vi.fn());
-const profileState = vi.hoisted(() => ({ scope: "global", owner: undefined as any, hasGameProfile: false }));
+const refresh = vi.hoisted(() => vi.fn());
+const profileState = vi.hoisted(() => ({ scope: "global", owner: undefined as any, hasGameProfile: false, powerDisabled: false }));
 
 vi.mock("@decky/ui", () => ({
   Focusable: ({ children, ...props }: { children: ReactNode }) => <div {...props}>{children}</div>,
@@ -17,7 +18,7 @@ vi.mock("../tdp/useTdp", () => ({
     game: { appid: "42", name: "Dante" },
     scope: profileState.scope,
     onScope,
-    refresh: vi.fn(),
+    refresh,
   }),
 }));
 vi.mock("../tdp/useTdpConflict", () => ({
@@ -29,7 +30,7 @@ vi.mock("../tdp/useTdpConflict", () => ({
   }),
 }));
 vi.mock("../customize/modules", () => ({
-  useModules: () => new Set<string>(),
+  useModules: () => new Set<string>(profileState.powerDisabled ? ["power"] : []),
   setModuleDisabled: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("../customize/moduleLogic", () => ({ effectiveEnabled: () => true }));
@@ -46,6 +47,8 @@ const PowerMount = PotenciaProviderMount as FC<{
 describe("PotenciaProviderMount profile scope", () => {
   afterEach(() => {
     onScope.mockReset();
+    refresh.mockReset();
+    profileState.powerDisabled = false;
     profileState.scope = "global";
     profileState.owner = undefined;
     profileState.hasGameProfile = false;
@@ -72,6 +75,19 @@ describe("PotenciaProviderMount profile scope", () => {
     render(<PowerMount showProfileSelector><div>power-controls</div></PowerMount>);
     expect(screen.queryByText("steam.performance.profile.game")).toBeNull();
     expect(screen.queryByText("tdp.inherit")).toBeNull();
+  });
+
+  it("refreshes a mounted power view when the master switch changes elsewhere", () => {
+    const { rerender } = render(<PowerMount><div>power-controls</div></PowerMount>);
+    expect(refresh).not.toHaveBeenCalled();
+
+    profileState.powerDisabled = true;
+    rerender(<PowerMount><div>power-controls</div></PowerMount>);
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    profileState.powerDisabled = false;
+    rerender(<PowerMount><div>power-controls</div></PowerMount>);
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 
   it("does not add a profile selector when no visible block consumes it", () => {

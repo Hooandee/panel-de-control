@@ -383,7 +383,7 @@ public sealed partial class UpscalerService : IUpscalersController
                     Page = string.IsNullOrEmpty(wiki?.Page) ? null : wiki.Page,
                     Inject = recipe.Inject,
                 },
-            Preferred = UpscalerPlanner.PreferredBuild(data.Catalog, generation, recipe?.RecommendedBuild),
+            Preferred = UpscalerPlanner.PreferredBuild(data.Catalog, generation, recipe?.RecommendedBuild, requireSigned: wiki?.SignedOnly == true),
             Builds = builds,
             Install = install is not null
                 ? install
@@ -664,7 +664,8 @@ public sealed partial class UpscalerService : IUpscalersController
                 progress,
                 cancel,
                 folder => store.InstalledAppIds.Any(other => SamePath(store.Install(other)?.Install.Target, folder)),
-                CarriedIn).ConfigureAwait(false)
+                CarriedIn,
+                carry => PreviousRemoved(app.AppId, previous!, carry)).ConfigureAwait(false)
             : await new OptiScalerInstaller(catalog, cache, Gpu.Generation, latest: latest).InstallAsync(
                 () => Analyze(app, recipe?.Exe),
                 recipe,
@@ -681,7 +682,31 @@ public sealed partial class UpscalerService : IUpscalersController
                     total = size;
                     jobs.Stage(downloading ? "download" : "install", size);
                 },
-                CarriedIn).ConfigureAwait(false);
+                CarriedIn,
+                carry => PreviousRemoved(app.AppId, previous!, carry)).ConfigureAwait(false);
+    }
+
+    /// <summary>The previous install is out of the game: a failure from here on must not leave it recorded, nor its launch arguments unowned.</summary>
+    private void PreviousRemoved(string appId, InstalledUpscaler previous, GameCarry? carry)
+    {
+        if (carry is not null)
+        {
+            KeepCarry(previous.Target, carry);
+        }
+
+        try
+        {
+            if (previous.AddedArgs.Count > 0)
+            {
+                store.SetStrandedArgs(appId, previous.AddedArgs.Union(store.StrandedArgs(appId), StringComparer.Ordinal).ToList());
+            }
+
+            store.ClearInstall(appId);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new UpscalerException("state_save_failed", exception.GetType().Name);
+        }
     }
 
     private async Task RunUninstallAsync(string appId, StoredUpscaler stored, CancellationToken cancel)
@@ -1496,7 +1521,11 @@ public sealed partial class UpscalerService : IUpscalersController
     private ResolvedRecipe? Resolved(SteamApp app, string engine) =>
         data.Resolver.Resolve(app.AppId, engine, Platform, Arch, app.BuildId, fileSystem, app.Root);
 
-    private GameAnalysis Analyze(SteamApp app, string? exe) => GameFolder.Analyze(fileSystem, app.Root, store.Exe(app.AppId), exe);
+    private GameAnalysis Analyze(SteamApp app, string? exe)
+    {
+        var analysis = GameFolder.Analyze(fileSystem, app.Root, store.Exe(app.AppId), exe);
+        return Resolved(app, "optiscaler")?.AntiCheat == true ? analysis.WithRecipeAntiCheat() : analysis;
+    }
 
     // The scan reads executables: it is kept per game until the folder or Steam's state changes.
     private GameAnalysis Scan(SteamApp app, GameRecipe? recipe, bool force = false)

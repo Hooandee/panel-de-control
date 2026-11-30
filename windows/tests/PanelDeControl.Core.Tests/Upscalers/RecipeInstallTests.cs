@@ -65,7 +65,7 @@ public sealed class RecipeInstallTests : IDisposable
         Assert.Equal("reframework", File.ReadAllText(Path.Combine(Target, "ReShade64.dll")));
         File.WriteAllText(Path.Combine(Target, "re2_framework_log.txt"), "log");
         Write(Target, "reframework/data/x.json", "x");
-        Assert.Empty(OptiScalerInstaller.Uninstall(install));
+        Assert.Empty(OptiScalerInstaller.Uninstall(install, true));
 
         Assert.Equal(before, Snapshot(_game));
     }

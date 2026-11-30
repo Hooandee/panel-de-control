@@ -30,6 +30,13 @@ public static class GameFolder
 
     public static readonly IReadOnlyList<string> AntiCheatMarkers = new[] { "easyanticheat", "battleye", "eac_launcher", "beservice" };
 
+    // Protections that close the game on unsigned code, matched by exact name inside the game folder.
+    private static readonly HashSet<string> SignedOnlyDirs = new(StringComparer.Ordinal)
+        { "blizzarderror", "battle.net", "gameguard", "xigncode", "anticheatexpert" };
+
+    private static readonly HashSet<string> SignedOnlyFiles = new(StringComparer.Ordinal)
+        { "vgk.sys", "hoyokprotect.sys", "mhyprot2.sys", "mhyprot3.sys", "ace-base64.dll", "ace-base.dll" };
+
     public static readonly IReadOnlyList<string> ForeignMarkers = new[]
     {
         "OptiScaler.ini", "OptiScaler.log", "FRAMEGEN_PATCH", "helixsr-install.json", "HelixSR-Scaler.files",
@@ -77,6 +84,7 @@ public static class GameFolder
         var inputs = Inputs.ToDictionary(item => item.Key, _ => new List<string>(), StringComparer.Ordinal);
         var dllTargets = new List<string>();
         var antiCheat = false;
+        var protectedGame = false;
         foreach (var folder in Walk(fileSystem, root))
         {
             var ours = InstalledByPanel(fileSystem, folder.Path);
@@ -84,6 +92,10 @@ public static class GameFolder
             if (AntiCheatMarkers.Any(marker => lowerFolder.Contains(marker)))
             {
                 antiCheat = true;
+            }
+            if (folder.Relative.Split('/', '\\').Any(part => SignedOnlyDirs.Contains(part.ToLowerInvariant())))
+            {
+                protectedGame = true;
             }
 
             foreach (var file in folder.Files)
@@ -99,6 +111,10 @@ public static class GameFolder
                 if (AntiCheatMarkers.Any(marker => lower.Contains(marker)))
                 {
                     antiCheat = true;
+                }
+                if (SignedOnlyFiles.Contains(lower))
+                {
+                    protectedGame = true;
                 }
 
                 foreach (var input in Inputs)
@@ -182,9 +198,10 @@ public static class GameFolder
                 .ToArray(),
             dllTargets.OrderBy(path => path, StringComparer.Ordinal).ToArray(),
             streamline is null ? null : StreamlineMajor(fileSystem, FileSystemPath.Join(root, streamline)),
-            antiCheat,
+            antiCheat || protectedGame,
             foreign,
-            foreign && target is not null ? ForeignUpscalerIdentity.Read(fileSystem, target) : null);
+            foreign && target is not null ? ForeignUpscalerIdentity.Read(fileSystem, target) : null,
+            protectedGame ? "signed_only" : antiCheat ? "warn" : null);
     }
 
     /// <summary>The DLSS, FSR and XeSS libraries the game folder carries, by name, in a fixed order.</summary>

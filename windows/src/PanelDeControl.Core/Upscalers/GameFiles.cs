@@ -142,7 +142,13 @@ public static class GameFiles
         {
             if (File.Exists(Path.Combine(meta, GameManifest.FileName)))
             {
-                RemoveFiles(target);
+                var failed = new List<Exception>();
+                RemoveFiles(target, failed: failed);
+                if (failed.Count > 0)
+                {
+                    // A file that would not come out may still be Panel's over a backed-up original: the backup stays with it.
+                    throw failed[0] is UpscalerException known ? known : Translate(failed[0]);
+                }
             }
             else
             {
@@ -202,7 +208,9 @@ public static class GameFiles
     }
 
     /// <param name="strict">False for a rollback, where an entry that points outside the game was never placed.</param>
-    private static IReadOnlyList<string> RemoveFiles(string target, bool strict = true, bool final = false, Action<GameManifest>? read = null)
+    /// <param name="failed">Collects the errors that kept a file in place, apart from the files kept because the game changed them.</param>
+    private static IReadOnlyList<string> RemoveFiles(string target, bool strict = true, bool final = false, Action<GameManifest>? read = null,
+        List<Exception>? failed = null)
     {
         var meta = Path.Combine(target, GameManifest.Folder);
         var manifest = ReadManifest(target);
@@ -239,9 +247,10 @@ public static class GameFiles
             {
                 refused ??= error;
             }
-            catch (Exception)
+            catch (Exception error)
             {
                 kept.Add(pair.Key);
+                failed?.Add(error);
             }
         }
         if (manifest.Engine != "dll")
@@ -281,7 +290,8 @@ public static class GameFiles
         }
         if (manifest.Preexisting is not null)
         {
-            var reframework = manifest.Owns(ReframeworkConfig.FileName);
+            // REFramework's runtime folder holds its settings: a reinstall or a build switch keeps it.
+            var reframework = final && manifest.Owns(ReframeworkConfig.FileName);
             var reshade = manifest.Files.Any(pair => IsReshadeName(pair.Key)) || manifest.Carried.Count > 0;
             if (reframework || reshade)
             {
@@ -329,8 +339,9 @@ public static class GameFiles
             {
                 refused ??= error;
             }
-            catch (Exception)
+            catch (Exception error)
             {
+                failed?.Add(error);
                 if (!kept.Contains(relative))
                 {
                     kept.Add(relative);

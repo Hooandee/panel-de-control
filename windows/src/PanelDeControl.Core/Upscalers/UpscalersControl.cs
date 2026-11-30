@@ -217,7 +217,6 @@ public sealed class UpscalersRequest
     [DataMember(Name = "path", Order = 17, EmitDefaultValue = false)]
     public string? Path { get; private set; }
 
-    /// <summary>The password of a protected mod archive.</summary>
     [DataMember(Name = "password", Order = 18, EmitDefaultValue = false)]
     public string? Password { get; private set; }
 
@@ -659,7 +658,6 @@ public sealed class UpscalerCandidate
     [DataMember(Name = "size", Order = 3, EmitDefaultValue = false)]
     public long? Size { get; set; }
 
-    /// <summary>The version a user file carries.</summary>
     [DataMember(Name = "version", Order = 4, EmitDefaultValue = false)]
     public string? Version { get; set; }
 }
@@ -750,7 +748,6 @@ public sealed class UpscalerInstallEntry
     [DataMember(Name = "label", Order = 9, EmitDefaultValue = false)]
     public string? Label { get; set; }
 
-    /// <summary>Panel's arguments in Steam's launch options.</summary>
     [DataMember(Name = "added_args", Order = 10, EmitDefaultValue = false)]
     public string[]? AddedArgs { get; set; }
 
@@ -842,7 +839,6 @@ public sealed class UpscalerGameDetail
     [DataMember(Name = "foreign_backup", Order = 21, EmitDefaultValue = false)]
     public UpscalerForeignBackup? ForeignBackup { get; set; }
 
-    /// <summary>The user's mod for this game.</summary>
     [DataMember(Name = "mod", Order = 22, EmitDefaultValue = false)]
     public UpscalerModStatus? Mod { get; set; }
 

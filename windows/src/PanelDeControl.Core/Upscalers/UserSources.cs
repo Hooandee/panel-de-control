@@ -365,7 +365,6 @@ public sealed class UserFileStore
         return dependency.Files.ToDictionary(pair => pair.Key, pair => Path.Combine(files, pair.Value), StringComparer.Ordinal);
     }
 
-    /// <summary>What the file carries, without keeping it.</summary>
     public UserFileInspection Inspect(RecipeDependency dependency, string path)
     {
         var name = Path.GetFileName(path);

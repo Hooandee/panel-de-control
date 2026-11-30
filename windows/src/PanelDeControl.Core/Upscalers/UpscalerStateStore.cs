@@ -95,6 +95,7 @@ public sealed class UpscalerStateStore
     private readonly Dictionary<string, ImageSettingsReceipt> _imageReceipts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _exes = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ForeignBackup> _foreignBackups = new(StringComparer.Ordinal);
+    private bool _unreadable;
 
     /// <param name="path">The state file.</param>
     /// <param name="replace">Moves the finished temporary file over the state file; replaceable so a test can fail it.</param>
@@ -380,6 +381,16 @@ public sealed class UpscalerStateStore
     // A failed write puts memory back as it was, so what is reported is what the file says.
     private void Mutate(Action change)
     {
+        if (_unreadable)
+        {
+            // The file was there but could not be read: writing what memory holds would overwrite it.
+            Load();
+            if (_unreadable)
+            {
+                throw new IOException("The upscaler state file could not be read.");
+            }
+        }
+
         var installs = new Dictionary<string, StoredUpscaler>(_installs, StringComparer.Ordinal);
         var actions = _actions.ToDictionary(pair => pair.Key, pair => pair.Value.ToList(), StringComparer.Ordinal);
         var history = _history.ToDictionary(pair => pair.Key, pair => pair.Value.ToList(), StringComparer.Ordinal);
@@ -444,6 +455,7 @@ public sealed class UpscalerStateStore
 
     private void Load()
     {
+        _unreadable = false;
         try
         {
             var info = new FileInfo(_path);
@@ -523,6 +535,20 @@ public sealed class UpscalerStateStore
             _imageReceipts.Clear();
             _exes.Clear();
             _foreignBackups.Clear();
+            _unreadable = exception is not DataFormatException || !SetAsideCorrupt();
+        }
+    }
+
+    private bool SetAsideCorrupt()
+    {
+        try
+        {
+            File.Move(_path, _path + ".corrupt-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture));
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 

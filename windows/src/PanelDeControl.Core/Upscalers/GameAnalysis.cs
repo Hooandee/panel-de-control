@@ -33,7 +33,8 @@ public sealed class GameAnalysis
         int? streamline,
         bool antiCheat,
         bool foreign,
-        ForeignIdentity? foreignIdentity)
+        ForeignIdentity? foreignIdentity,
+        string? antiCheatKind = null)
     {
         Candidates = candidates;
         Exe = exe;
@@ -44,9 +45,14 @@ public sealed class GameAnalysis
         DllTargets = dllTargets;
         Streamline = streamline;
         AntiCheat = antiCheat;
+        AntiCheatKind = antiCheatKind;
         Foreign = foreign;
         ForeignIdentity = foreignIdentity;
     }
+
+    /// <summary>A recipe's anti-cheat the files do not show.</summary>
+    public GameAnalysis WithRecipeAntiCheat() =>
+        AntiCheat ? this : new GameAnalysis(Candidates, Exe, Apis, Manual, Target, Inputs, DllTargets, Streamline, true, Foreign, ForeignIdentity, AntiCheatKind ?? "warn");
 
     public IReadOnlyList<ExeCandidate> Candidates { get; }
 
@@ -55,7 +61,6 @@ public sealed class GameAnalysis
 
     public IReadOnlyList<string> Apis { get; }
 
-    /// <summary>The user picked <see cref="Exe"/>.</summary>
     public bool Manual { get; }
 
     /// <summary>The folder that holds <see cref="Exe"/>, where an upscaler would go.</summary>
@@ -72,7 +77,9 @@ public sealed class GameAnalysis
 
     public bool AntiCheat { get; }
 
-    /// <summary>Another tool's upscaler sits beside the exe.</summary>
+    /// <summary><c>signed_only</c> (the protection closes the game on unsigned code), <c>warn</c> or null.</summary>
+    public string? AntiCheatKind { get; }
+
     public bool Foreign { get; }
 
     public ForeignIdentity? ForeignIdentity { get; }

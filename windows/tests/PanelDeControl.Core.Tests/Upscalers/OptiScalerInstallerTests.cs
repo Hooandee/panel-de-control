@@ -89,6 +89,72 @@ public sealed class OptiScalerInstallerTests : IDisposable
         Assert.Equal(installed, Snapshot(_game));
     }
 
+    [Fact]
+    public async Task AFileThatWillNotComeOutStopsTheReinstallAndKeepsTheGamesOriginal()
+    {
+        var before = Snapshot(_game);
+        var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35");
+        var first = await installer.InstallAsync(Analysis, null, new OptiScalerInstallRequest { Build = "fsr-3.1" }, null, _ => false, null, CancellationToken.None);
+        var removed = 0;
+
+        UpscalerException error;
+        using (new FileStream(Path.Combine(first.Target, "dxgi.dll"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            error = await Assert.ThrowsAsync<UpscalerException>(() => installer.InstallAsync(Analysis, null,
+                new OptiScalerInstallRequest { Build = "fsr-4.1.1", Proxy = "winmm.dll" }, first, path => path == first.Target, null, CancellationToken.None,
+                previousRemoved: _ => removed++));
+        }
+
+        Assert.Equal("running", error.Code);
+        Assert.Equal(0, removed);
+        Assert.Equal("game's own dxgi", File.ReadAllText(Path.Combine(first.Target, GameManifest.Folder, "backup", "dxgi.dll")));
+        OptiScalerInstaller.Uninstall(first);
+        Assert.Equal(before, Snapshot(_game));
+    }
+
+    [Fact]
+    public async Task AModThatBringsItsOwnOptiScalerIniIsRefusedBeforeThePreviousInstallComesOut()
+    {
+        var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35");
+        var first = await installer.InstallAsync(Analysis, null, new OptiScalerInstallRequest { Build = "fsr-3.1" }, null, _ => false, null, CancellationToken.None);
+        var installed = Snapshot(_game);
+        Write(_root, "mod/OptiScaler.ini", "[mod]");
+        var mod = new UserModInstall
+        {
+            GameRoot = _game,
+            Target = "Binaries/Win64",
+            Sources = new[] { new KeyValuePair<string, string>(GameFiles.IniName, Path.Combine(_root, "mod", "OptiScaler.ini")) },
+        };
+
+        var error = await Assert.ThrowsAsync<UpscalerException>(() => installer.InstallAsync(Analysis, null,
+            new OptiScalerInstallRequest { Build = "fsr-3.1" }, first, path => path == first.Target, null, CancellationToken.None, mod: mod));
+
+        Assert.Equal("mod_conflict", error.Code);
+        Assert.Equal(installed, Snapshot(_game));
+    }
+
+    [Fact]
+    public async Task ThePreviousInstallIsReportedGoneBeforeALaterFailure()
+    {
+        var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35");
+        var first = await installer.InstallAsync(Analysis, null, new OptiScalerInstallRequest { Build = "fsr-3.1" }, null, _ => false, null, CancellationToken.None);
+        var calls = 0;
+        var removed = 0;
+        GameAnalysis ForeignOnceEmptied()
+        {
+            var analysis = Analyzed();
+            return ++calls == 1 ? analysis : new GameAnalysis(analysis.Candidates, analysis.Exe, analysis.Apis, false, analysis.Target,
+                analysis.Inputs, analysis.DllTargets, null, false, true, null);
+        }
+
+        var error = await Assert.ThrowsAsync<UpscalerException>(() => installer.InstallAsync(ForeignOnceEmptied, null,
+            new OptiScalerInstallRequest { Build = "fsr-3.1" }, first, path => path == first.Target, null, CancellationToken.None, previousRemoved: _ => removed++));
+
+        Assert.Equal("foreign", error.Code);
+        Assert.Equal(1, removed);
+        Assert.Null(GameFiles.ReadManifest(first.Target));
+    }
+
     [Theory]
     [InlineData("fsr-4.1.2-dll", "engine_unsupported")]
     [InlineData("nope", "unknown_build")]

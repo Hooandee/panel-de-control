@@ -22,12 +22,11 @@ const Effect: FC<{ icon: ReactNode; label: string; value: string; active: boolea
   </div>
 );
 
-/** Download mode: one tap drops the device to low power (TDP min, boost off, screen
- *  off while idle) while a game downloads unattended. Lists the effects it applies. */
 export const EcoCard: FC<Props> = ({ state, onToggle }) => {
   const { t } = useI18n();
   const on = state.enabled;
   const level = state.tdp_unit === "level";
+  const affectsTdp = state.affects_tdp !== false;
 
   return (
     <PanelSectionRow>
@@ -38,18 +37,20 @@ export const EcoCard: FC<Props> = ({ state, onToggle }) => {
               <LuLeaf size={16} color={theme.color.ok} /> {t("system.eco.title")}
             </span>
           }
-          description={t("system.eco.desc")}
+          description={t(affectsTdp || state.affects_boost ? "system.eco.desc" : "system.eco.desc.screenOnly")}
           checked={on}
           onChange={onToggle}
           bottomSeparator="none"
         />
         <div style={{ display: "flex", flexDirection: "column", gap: theme.space.xs, marginTop: theme.space.sm, paddingTop: theme.space.sm, borderTop: `1px solid ${theme.color.hairline}` }}>
-          <Effect
-            icon={<LuZap size={12} />}
-            label={t(level ? "system.eco.row.level" : "system.eco.row.tdp")}
-            value={level ? t("system.eco.value.level", { level: state.tdp_min_w }) : `${state.tdp_min_w} W`}
-            active={on}
-          />
+          {affectsTdp && (
+            <Effect
+              icon={<LuZap size={12} />}
+              label={t(level ? "system.eco.row.level" : "system.eco.row.tdp")}
+              value={level ? t("system.eco.value.level", { level: state.tdp_min_w }) : `${state.tdp_min_w} W`}
+              active={on}
+            />
+          )}
           <Effect
             icon={<LuMonitorOff size={12} />}
             label={t("system.eco.row.screen")}

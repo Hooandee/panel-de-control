@@ -168,7 +168,6 @@ public sealed class UpscalerDiagnosisIniChange
     [DataMember(Name = "key", Order = 1, IsRequired = true)]
     public string Key { get; set; } = "";
 
-    /// <summary>What Panel wrote.</summary>
     [DataMember(Name = "panel", Order = 2, IsRequired = true)]
     public string Panel { get; set; } = "";
 
@@ -363,7 +362,6 @@ public sealed class UpscalerDiagnosisGameFiles
 [DataContract]
 public sealed class UpscalerDiagnosisSteam
 {
-    /// <summary>Steam libraries Panel found.</summary>
     [DataMember(Name = "libraries", Order = 1, IsRequired = true)]
     public int Libraries { get; set; }
 
@@ -431,7 +429,6 @@ public sealed class UpscalerDiagnosis
     [DataMember(Name = "ini_drift", Order = 12, EmitDefaultValue = false)]
     public UpscalerDiagnosisIniDrift? IniDrift { get; set; }
 
-    /// <summary>The keys the user edited by hand.</summary>
     [DataMember(Name = "advanced", Order = 13, EmitDefaultValue = false)]
     public UpscalerDiagnosisEdit[]? Advanced { get; set; }
 

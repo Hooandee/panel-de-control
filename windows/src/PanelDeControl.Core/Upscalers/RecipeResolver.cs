@@ -101,6 +101,12 @@ public sealed class ResolvedRecipe
 
     public bool LegacyFfxSwap { get; internal set; } = true;
 
+    /// <summary>Anti-cheat Panel's analysis cannot see: engines that change the game's files ask for the warning.</summary>
+    public bool AntiCheat { get; internal set; }
+
+    /// <summary>Anti-tamper that closes the game on unsigned code: the recommendation leans on signed builds.</summary>
+    public bool SignedOnly { get; internal set; }
+
     internal ResolvedRecipe Copy() => (ResolvedRecipe)MemberwiseClone();
 }
 
@@ -270,6 +276,13 @@ public sealed class RecipeResolver
         if (catalog?.Match(appId, engine, platform, arch, gameBuild) is { } entry)
         {
             curated = FromEntry(entry, engine, catalog.CatalogVersion);
+        }
+        // Protection belongs to the game, not to the OS block a recipe is written for.
+        if (catalog is not null && catalog.Games.TryGetValue(appId, out var game) && (game.AntiCheat || game.SignedOnly))
+        {
+            curated ??= new ResolvedRecipe(appId);
+            curated.AntiCheat = game.AntiCheat;
+            curated.SignedOnly = game.SignedOnly;
         }
         return WithEngine(Combine(curated, wiki.Get(appId)), appId, fileSystem, gameRoot);
     }

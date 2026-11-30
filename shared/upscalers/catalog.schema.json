@@ -283,6 +283,11 @@
           "type": "integer",
           "default": 9
         },
+        "signed": {
+          "description": "The shipped binary carries a valid Authenticode signature; what Panel measures in the unpacked file wins.",
+          "type": "boolean",
+          "default": false
+        },
         "note": {
           "description": "Maintainer note, such as the licence; not read by the apps.",
           "type": "string"

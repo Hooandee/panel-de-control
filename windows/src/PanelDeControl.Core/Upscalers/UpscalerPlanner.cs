@@ -26,8 +26,6 @@ public sealed class FrameGenRoute
 
     /// <summary>The DLSS-G replacement OptiScaler loads for this route (ANR), or null.</summary>
     public string? Provider { get; }
-
-    internal FrameGenRoute WithOutput(string output) => new(Input, output, FollowsGame, Source, Experimental, Provider);
 }
 
 /// <summary>The chosen route plus every route the game offers, in the order the Linux backend lists them.</summary>
@@ -84,19 +82,96 @@ public static class UpscalerPlanner
     private static readonly HashSet<string> SteamDecks = new(StringComparer.Ordinal) { "steam_deck_lcd", "steam_deck_oled" };
     // AMD's FP8 SDK providers ship their own FSR 3.1.6 and use it when the GPU can't run FP8 FSR 4.
     private static readonly HashSet<string> Fp8Sdk = new(StringComparer.Ordinal) { "fsr-4.1.2-dll", "fsr-4.1.1-dll" };
+    private static readonly HashSet<string> DgpuCyboman = new(StringComparer.Ordinal) { "fsr-4.1.2-lite-dgpu-dll", "fsr-4.1.2-lite-dgpu-lossy-dll" };
+    // Builds a game that only takes signed code may also run on these GPUs.
+    private static readonly Dictionary<string, string[]> SignedOnlyGpus = new(StringComparer.Ordinal) { ["fsr-4.1.1"] = new[] { "rdna2" } };
 
-    public static string PreferredBuild(BuildCatalog catalog, string gpu, string? recommendedBuild)
+    /// <summary>
+    /// The build to recommend: a recipe's pick, else the GPU's default; signed ones when the game's protection asks for
+    /// them (or merely likes them), and never one that already closed this game early.
+    /// </summary>
+    public static string PreferredBuild(BuildCatalog catalog, string gpu, string? recommendedBuild, string device = "",
+        bool requireSigned = false, bool preferSigned = false, IReadOnlyCollection<string>? failed = null)
     {
-        var recommended = recommendedBuild is null ? null : catalog.Build(recommendedBuild);
-        if (recommended is { Available: true } && recommended.Gpus.Contains(gpu))
+        failed ??= Array.Empty<string>();
+        bool Usable(UpscalerBuild? build) => build is { Available: true } && !failed.Contains(build.Id)
+            && BuildSupported(build, gpu, device, requireSigned) && (!requireSigned || BuildSigned(catalog, build));
+
+        var fallback = catalog.Preferred.TryGetValue(gpu, out var preferred) ? preferred : "fsr-3.1";
+        var chosen = new[] { recommendedBuild is null ? null : catalog.Build(recommendedBuild), catalog.Build(fallback) }
+            .Where(Usable).Select(build => build!).ToList();
+        var pool = catalog.Builds.Where(build => build.Engine == "optiscaler" && Usable(build)).ToList();
+        var family = catalog.Build(fallback)?.Family ?? "";
+
+        string Best(IEnumerable<UpscalerBuild> builds)
         {
-            return recommended.Id;
+            UpscalerBuild? best = null;
+            (bool, bool, long, long) bestKey = default;
+            foreach (var build in builds)
+            {
+                var key = (requireSigned && BuildSigned(catalog, build), build.Family == family, build.Image, -build.Cost);
+                if (best is null || Compare(key, bestKey) > 0)
+                {
+                    (best, bestKey) = (build, key);
+                }
+            }
+            return best!.Id;
         }
-        return catalog.Preferred.TryGetValue(gpu, out var preferred) ? preferred : "fsr-3.1";
+
+        if (preferSigned && chosen.Count > 0)
+        {
+            var top = chosen[0];
+            var peers = chosen.Concat(pool).Where(build => build.Family == top.Family && build.Image == top.Image && BuildSigned(catalog, build)).ToList();
+            if (peers.Count > 0 && !BuildSigned(catalog, top))
+            {
+                return Best(peers);
+            }
+        }
+        if (chosen.Count > 0)
+        {
+            return chosen[0].Id;
+        }
+        if ((requireSigned || failed.Count > 0) && pool.Count > 0)
+        {
+            return Best(pool);
+        }
+        return requireSigned ? "" : fallback;
     }
 
-    public static bool BuildSupported(UpscalerBuild build, string gpu, string device = "")
+    private static int Compare((bool, bool, long, long) left, (bool, bool, long, long) right)
     {
+        var order = left.Item1.CompareTo(right.Item1);
+        order = order != 0 ? order : left.Item2.CompareTo(right.Item2);
+        order = order != 0 ? order : left.Item3.CompareTo(right.Item3);
+        return order != 0 ? order : left.Item4.CompareTo(right.Item4);
+    }
+
+    /// <summary>Whether every binary the build writes into the game is signed: engines that write nothing qualify.</summary>
+    public static bool BuildSigned(BuildCatalog catalog, UpscalerBuild build)
+    {
+        if (build.Engine == "proton")
+        {
+            return true;
+        }
+        if (build.Engine != "optiscaler")
+        {
+            return false;
+        }
+        var ids = new[] { build.Archive }.Concat(build.Assets).Concat(build.Replace.Values)
+            .Concat(build.Injector is { Length: > 0 } injector ? new[] { injector } : Array.Empty<string>());
+        return ids.All(id => catalog.Asset(id)?.Signed == true);
+    }
+
+    public static bool BuildSupported(UpscalerBuild build, string gpu, string device = "", bool requireSigned = false)
+    {
+        if (requireSigned && SignedOnlyGpus.TryGetValue(build.Id, out var signedGpus) && signedGpus.Contains(gpu))
+        {
+            return true;
+        }
+        if (DgpuCyboman.Contains(build.Id))
+        {
+            return gpu == "rdna3" && device == "steam_machine";
+        }
         if (build.Id == "fsr-4.1.2-lite-igpu-dll")
         {
             return gpu == "rdna3" && RdnaThreeIgpuDevices.Contains(device);
