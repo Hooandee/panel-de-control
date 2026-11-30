@@ -205,11 +205,11 @@ def test_process_summary_reports_reaper_and_game_executables_only():
 def test_service_snapshot_lists_scalers_configured_for_the_game(steam, fake_catalog, proc, monkeypatch):
     from test_upscalers import APPID, _service
     service = _service(steam, fake_catalog, proc)
-    monkeypatch.setattr(service.mako, 'status', lambda: {'profiles': {APPID: {'enabled': True, 'engine': 5, 'multiplier': 2}}})
+    monkeypatch.setattr(service.mako, 'status', lambda: {'v5': {'version': '5.5.0'}, 'profiles': {APPID: {'enabled': True, 'engine': 5, 'multiplier': 2}}})
     service.state['games'][APPID] = {'install': {'engine': 'optiscaler', 'build': 'fsr-4.1.2-beta', 'proxy': 'dxgi.dll',
                                                   'options': {'fg': 'off', 'quality': 'native'}}}
     assert service.session_injections(APPID) == {
-        'mako': {'spatial': False, 'fg': True, 'engine': 5, 'multiplier': 2},
+        'mako': {'spatial': False, 'fg': True, 'engine': 5, 'version': '5.5.0', 'multiplier': 2},
         'optiscaler': {'build': 'fsr-4.1.2-beta', 'proxy': 'dxgi.dll', 'fg': 'off', 'quality': 'native'}}
     assert service.session_injections('1') == {}
     assert service.session_mako_runtime('missing') == {}
