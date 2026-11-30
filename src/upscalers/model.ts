@@ -95,10 +95,11 @@ export function gameOutputHeight(history: readonly Pick<HistoryEntry, "facts">[]
 }
 
 /** Games whose page says something up front: a lost input, or a launch mode Panel sets for them. */
-const GAME_NOTICES: Record<string, string> = notices;
+const GAME_NOTICES: Record<string, string | { linux?: string; windows?: string }> = notices;
 
 export function gameNotice(steamAppid: string | number | null | undefined): string | null {
-  return steamAppid == null ? null : GAME_NOTICES[String(steamAppid)] ?? null;
+  const entry = steamAppid == null ? undefined : GAME_NOTICES[String(steamAppid)];
+  return (typeof entry === "string" ? entry : entry?.linux) ?? null;
 }
 
 /** The FSR 4 switch the game's Proton understands on this GPU, or null. */

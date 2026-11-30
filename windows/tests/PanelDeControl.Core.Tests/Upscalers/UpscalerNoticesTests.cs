@@ -10,7 +10,8 @@ public sealed class UpscalerNoticesTests
     public void TheEmbeddedTableIsTheSharedFile()
     {
         var shared = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Data", "Upscalers", "notices.json")))!.AsObject();
-        var expected = shared.ToDictionary(item => item.Key, item => item.Value!.GetValue<string>());
+        var expected = shared.ToDictionary(item => item.Key, item => item.Value is JsonObject perSystem ? perSystem["windows"]?.GetValue<string>() : item.Value!.GetValue<string>())
+            .Where(item => item.Value is not null).ToDictionary(item => item.Key, item => item.Value!);
 
         Assert.Equal(expected.OrderBy(item => item.Key), UpscalerNotices.All.OrderBy(item => item.Key));
         Assert.Equal("up.notice.rdr2Dx12", UpscalerNotices.For("1174180"));
@@ -20,6 +21,7 @@ public sealed class UpscalerNoticesTests
     public void ALookupAnswersOnlyForListedGames()
     {
         Assert.Equal("up.notice.dlssRemoved", UpscalerNotices.For("3564740"));
+        Assert.Null(UpscalerNotices.For("230410"));
         Assert.Null(UpscalerNotices.For("526870"));
         Assert.Null(UpscalerNotices.For(null));
     }

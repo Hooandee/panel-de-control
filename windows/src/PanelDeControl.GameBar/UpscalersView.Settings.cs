@@ -17,7 +17,8 @@ namespace PanelDeControl.GameBar;
 public sealed partial class UpscalersView
 {
     private static readonly string[] Routes = { "game", "optiscaler", "anr" };
-    private readonly StackPanel settingsPanel = new() { Spacing = 8, Visibility = Visibility.Collapsed };
+    private readonly StackPanel settingsPanel = new() { Spacing = 8 };
+    private Border settingsCard = null!;
     private readonly ToggleSwitch frameGenToggle = new();
     private readonly Grid routeRow = new() { ColumnSpacing = 4 };
     private readonly Button applyButton = new();
@@ -82,7 +83,9 @@ public sealed partial class UpscalersView
         settingsPanel.Children.Add(routeRow);
         settingsPanel.Children.Add(applyButton);
         settingsPanel.Children.Add(imagePanel);
-        return Card(settingsPanel);
+        settingsCard = Card(settingsPanel);
+        settingsCard.Visibility = Visibility.Collapsed;
+        return settingsCard;
     }
 
     private UIElement BuildIniEditor()
@@ -185,7 +188,7 @@ public sealed partial class UpscalersView
     {
         var install = detail?.Install;
         var configurable = install is { Status: UpscalerGameStates.Installed, Engine: "optiscaler" or "helixsr" } && !loadingGame;
-        settingsPanel.Visibility = configurable || image?.Supported == true ? Visibility.Visible : Visibility.Collapsed;
+        settingsCard.Visibility = configurable || image?.Supported == true ? Visibility.Visible : Visibility.Collapsed;
         var optiScaler = install?.Engine == "optiscaler" && configurable;
         frameGenToggle.Visibility = optiScaler ? Visibility.Visible : Visibility.Collapsed;
         routeRow.Visibility = optiScaler && frameGenOn ? Visibility.Visible : Visibility.Collapsed;

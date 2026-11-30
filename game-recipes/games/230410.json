@@ -24,16 +24,19 @@
     "notes": "Warframe resolves dxgi.dll as a delayed import that skips its own folder, so OptiScaler loads as winmm.dll; its launcher purges unknown .dll files at every start."
   },
   "windows": {
-    "status": "untested",
+    "status": "tested",
     "revision": 1,
+    "tested_game_builds": [
+      "25757057"
+    ],
+    "tested_at": "2026-11-30",
     "conditions": {
       "engine": [
         "optiscaler",
         "dll"
       ],
       "arch": [
-        "x86_64",
-        "aarch64"
+        "x86_64"
       ]
     },
     "args": [],
