@@ -59,4 +59,23 @@ public sealed class UpscalerInjectorPolicyTests
         Assert.Contains(rows, row => row.Pid == self && row.Name.StartsWith("testhost", StringComparison.OrdinalIgnoreCase));
         Assert.True(InjectProcess.SelfIsNative());
     }
+
+    [Fact]
+    public void EveryNativeImportResolves()
+    {
+        foreach (var method in typeof(InjectNative).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static))
+        {
+            if (method.GetCustomAttributes(typeof(System.Runtime.InteropServices.DllImportAttribute), false).FirstOrDefault() is System.Runtime.InteropServices.DllImportAttribute import)
+            {
+                var library = System.Runtime.InteropServices.NativeLibrary.Load(import.Value);
+                var name = import.EntryPoint ?? method.Name;
+                var suffix = import.CharSet == System.Runtime.InteropServices.CharSet.Unicode ? "W" : "A";
+                var found = System.Runtime.InteropServices.NativeLibrary.TryGetExport(library, name, out _)
+                    || (!import.ExactSpelling && System.Runtime.InteropServices.NativeLibrary.TryGetExport(library, name + suffix, out _));
+                Assert.True(found, method.Name);
+            }
+        }
+
+        Assert.NotEqual(IntPtr.Zero, InjectNative.GetProcAddress(InjectNative.GetModuleHandle("kernel32.dll"), "LoadLibraryW"));
+    }
 }
