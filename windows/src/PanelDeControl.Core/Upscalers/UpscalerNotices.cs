@@ -36,9 +36,15 @@ public static class UpscalerNotices
         var table = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var member in ((DataObject)DataValue.Parse(buffer.ToArray())).Members)
         {
-            if (member.Value is DataString text)
+            var text = member.Value switch
             {
-                table[member.Key] = text.Value;
+                DataString plain => plain.Value,
+                DataObject perSystem => perSystem.Members.FirstOrDefault(item => item.Key == "windows").Value is DataString windows ? windows.Value : null,
+                _ => null,
+            };
+            if (text is not null)
+            {
+                table[member.Key] = text;
             }
         }
 
