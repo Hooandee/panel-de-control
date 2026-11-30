@@ -141,9 +141,35 @@ public sealed class RecipeInstallTests : IDisposable
         Write(Target, "ReShade.log", "log");
         Write(Target, "Luma/Global/a.cso", "cache");
         Write(Target, "Luma/Final Fantasy VII Remake/b.cso", "cache");
-        Assert.Empty(OptiScalerInstaller.Uninstall(install));
+        Assert.Empty(OptiScalerInstaller.Uninstall(install, final: true));
 
         Assert.Equal(before, Snapshot(_game));
+    }
+
+    [Fact]
+    public async Task AReinstallKeepsWhatLumaWroteAndOnlyAFinalUninstallTakesTheSeededReShadeIniOut()
+    {
+        Unpack("luma-ff7");
+        var install = await Install(Resolve("1462040"), Automatic("1462040"));
+        File.AppendAllText(Path.Combine(Target, "ReShade.ini"), "[HDR]\nEnableHDR=1\n");
+        Write(Target, "ReShade.log", "log");
+        Write(Target, "Luma/Global/a.cso", "cache");
+
+        Assert.Empty(OptiScalerInstaller.Uninstall(install));
+
+        var kept = File.ReadAllText(Path.Combine(Target, "ReShade.ini"));
+        Assert.Contains("EnableHDR=1", kept);
+        Assert.DoesNotContain("SRUserType=2", kept);
+        Assert.True(File.Exists(Path.Combine(Target, "Luma", "Global", "a.cso")));
+
+        File.Delete(Path.Combine(Target, "ReShade.ini"));
+        File.Delete(Path.Combine(Target, "Luma", "Global", "a.cso"));
+        var fresh = await Install(Resolve("1462040"), Automatic("1462040"));
+        File.AppendAllText(Path.Combine(Target, "ReShade.ini"), "[HDR]\nEnableHDR=1\n");
+        Write(Target, "ReShade.log", "log");
+        Assert.Empty(OptiScalerInstaller.Uninstall(fresh, final: true));
+        Assert.False(File.Exists(Path.Combine(Target, "ReShade.ini")));
+        Assert.False(File.Exists(Path.Combine(Target, "ReShade.log")));
     }
 
     [Fact]
@@ -157,7 +183,7 @@ public sealed class RecipeInstallTests : IDisposable
 
         File.AppendAllText(Path.Combine(Target, "ReShade.log"), " more");
         Write(Target, "Luma/Global/new.cso", "new");
-        Assert.Empty(OptiScalerInstaller.Uninstall(install));
+        Assert.Empty(OptiScalerInstaller.Uninstall(install, final: true));
 
         Assert.Equal("[GENERAL]\nValue=mine\n", File.ReadAllText(Path.Combine(Target, "ReShade.ini")));
         Assert.Equal("mine more", File.ReadAllText(Path.Combine(Target, "ReShade.log")));

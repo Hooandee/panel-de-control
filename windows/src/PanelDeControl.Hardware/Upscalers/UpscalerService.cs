@@ -657,7 +657,7 @@ public sealed partial class UpscalerService : IUpscalersController
                 InstallRelocation.Apply(stored.Install, moved.Root);
             }
 
-            var kept = await RemoveInstallAsync(steam.Find(appId)?.Root, stored.Install).ConfigureAwait(false);
+            var kept = await RemoveInstallAsync(steam.Find(appId)?.Root, stored.Install, true).ConfigureAwait(false);
             if (stored.Install.Engine == "helixsr" ? HelixSr.HasMarker(stored.Install.Target) : ManifestCheck.Presence(stored.Install.Target).Present)
             {
                 throw new UpscalerException("files_kept", kept.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -1096,11 +1096,11 @@ public sealed partial class UpscalerService : IUpscalersController
         }
     }
 
-    private async Task<IReadOnlyList<string>> RemoveInstallAsync(string? root, InstalledUpscaler install)
+    private async Task<IReadOnlyList<string>> RemoveInstallAsync(string? root, InstalledUpscaler install, bool final = false)
     {
         if (install.Engine != "helixsr")
         {
-            return OptiScalerInstaller.Uninstall(install);
+            return OptiScalerInstaller.Uninstall(install, final);
         }
 
         await RemoveHelixAsync(root, install).ConfigureAwait(false);

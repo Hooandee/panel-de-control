@@ -100,12 +100,12 @@ public static class GameFiles
         return manifest;
     }
 
-    /// <summary>Take an install out. Returns the files left in place because something else changed them since.</summary>
-    public static IReadOnlyList<string> Remove(string target)
+    /// <summary>Take an install out; <paramref name="final"/> is true only when the user uninstalls and nothing is about to be installed again. Returns the files left in place because something else changed them since.</summary>
+    public static IReadOnlyList<string> Remove(string target, bool final = false)
     {
         try
         {
-            return RemoveFiles(target);
+            return RemoveFiles(target, true, final);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -185,7 +185,7 @@ public static class GameFiles
     }
 
     /// <param name="strict">False for a rollback, where an entry that points outside the game was never placed.</param>
-    private static IReadOnlyList<string> RemoveFiles(string target, bool strict = true)
+    private static IReadOnlyList<string> RemoveFiles(string target, bool strict = true, bool final = false)
     {
         var meta = Path.Combine(target, GameManifest.Folder);
         var manifest = ReadManifest(target);
@@ -212,7 +212,7 @@ public static class GameFiles
         {
             try
             {
-                if (!RemoveOne(target, meta, manifest, pair))
+                if (!RemoveOne(target, meta, manifest, pair, final))
                 {
                     kept.Add(pair.Key);
                 }
@@ -251,7 +251,7 @@ public static class GameFiles
             {
                 RemoveRuntime(target, manifest, reframework, reshade);
             }
-            if (reshade)
+            if (final && reshade)
             {
                 RemoveLumaCaches(target, manifest);
             }
@@ -476,7 +476,7 @@ public static class GameFiles
     }
 
     /// <summary>Takes one manifest file out; false when it stays because something else changed it since.</summary>
-    private static bool RemoveOne(string target, string meta, GameManifest manifest, KeyValuePair<string, string?> pair)
+    private static bool RemoveOne(string target, string meta, GameManifest manifest, KeyValuePair<string, string?> pair, bool final)
     {
         var path = Join(target, pair.Key);
         if (!File.Exists(path))
@@ -494,9 +494,9 @@ public static class GameFiles
             Writable(path);
             File.Delete(path);
         }
-        else if (manifest.Configuration is DataObject created && created.Get(pair.Key) is DataObject && !manifest.Backups.Contains(pair.Key))
+        else if (final && manifest.Configuration is DataObject created && created.Get(pair.Key) is DataObject && !manifest.Backups.Contains(pair.Key))
         {
-            // Panel created this file to seed its keys: what is left is what the tool wrote while it ran.
+            // Final removal of a file Panel created to seed its keys: what is left is what the tool wrote while it ran.
             Writable(path);
             File.Delete(path);
         }

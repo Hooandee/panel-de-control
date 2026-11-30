@@ -1376,10 +1376,10 @@ class UpscalerService:
         except helixsr.HelixError as error:
             raise UpscalerError(error.code, error.detail) from None
 
-    def _drop(self, install: dict, root: Path) -> list[str]:
+    def _drop(self, install: dict, root: Path, final: bool = False) -> list[str]:
         """Take an install out of the game, whichever engine put it there."""
         if not _is_helix(install) and install.get("engine") != "proton":
-            kept = self._remove(Path(install["target"]))
+            kept = self._remove(Path(install["target"]), final=True) if final else self._remove(Path(install["target"]))
             # Settings go back only once the files are out: a refused removal leaves both as they were.
             if not (Path(install["target"]) / games.MANIFEST_DIR / "manifest.json").exists():
                 game_config.restore(install.get("game_config"))
@@ -1871,7 +1871,11 @@ class UpscalerService:
         if _is_helix(install) and installed is None:
             raise UpscalerError("not_installed")
         entry["previous"] = diagnostics.snapshot(install, excerpt=True)
-        kept = self._drop(install, installed.root if installed else Path(install["target"]))
+        try:
+            final = self.scaler_transitions.pending(appid) is None
+        except scaler_transition.TransitionError:
+            final = False
+        kept = self._drop(install, installed.root if installed else Path(install["target"]), final)
         if install.get("launcher") and installed:
             try:
                 self._launcher_overrides(installed, install, remove=True)
@@ -1921,7 +1925,7 @@ class UpscalerService:
                 return auto_recipes.installed_configuration(install, identity.get("steam_appid") or appid)
         return {}
 
-    def _remove(self, target: Path) -> list[str]:
+    def _remove(self, target: Path, final: bool = False) -> list[str]:
         try:
             manifest = json.loads((target / games.MANIFEST_DIR / "manifest.json").read_text())
         except (OSError, ValueError):
@@ -1930,7 +1934,7 @@ class UpscalerService:
                  *(_GENERATED if manifest.get("engine") != "dll" else ())]
         try:
             with self.scaler_transitions.mutation(target, names):
-                return self._remove_files(target, self._managed_configuration(target))
+                return self._remove_files(target, self._managed_configuration(target), final)
         except auto_recipes.RecipeError as error:
             raise UpscalerError(error.code) from None
         except (OSError, UnicodeError):
@@ -1939,7 +1943,7 @@ class UpscalerService:
             raise UpscalerError(str(error)) from None
 
     @staticmethod
-    def _remove_files(target: Path, configuration=None) -> list[str]:
+    def _remove_files(target: Path, configuration=None, final: bool = False) -> list[str]:
         meta = target / games.MANIFEST_DIR
         try:
             manifest = json.loads((meta / "manifest.json").read_text())
@@ -1958,8 +1962,8 @@ class UpscalerService:
                     continue
                 if digest is None or relative in owned or sha256(path) == digest or (relative in _SEEDED and relative not in backups):
                     path.unlink()
-                elif relative in configuration and relative not in backups:
-                    # Panel created this file to seed its keys: what is left is what the tool wrote while it ran.
+                elif final and relative in configuration and relative not in backups:
+                    # Final removal of a file Panel created to seed its keys: what is left is what the tool wrote while it ran.
                     path.unlink()
                 elif relative in configuration:
                     auto_recipes.restore_configuration(path, meta / "backup" / relative, configuration[relative])
@@ -1988,7 +1992,8 @@ class UpscalerService:
                         (target / name).unlink()
                 except OSError:
                     pass
-            _remove_luma_caches(target, manifest, owned)
+            if final:
+                _remove_luma_caches(target, manifest, owned)
         for directory in manifest.get("dirs", []):
             # ANR FG writes a log per launch beside its provider.
             if directory.endswith(f"custom/{catalog.ANR_PROVIDER}/dlssg"):
