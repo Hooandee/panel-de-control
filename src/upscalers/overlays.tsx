@@ -84,7 +84,7 @@ export function publishOverview(overview: UpscalersOverview): void {
   const covers: Record<string, Badge> = {};
   for (const [appid, engines] of Object.entries(overview.engines ?? {})) {
     if (next[appid]) continue;
-    const mako = engines.mako ? `Mako ${engines.mako.engine === 5 ? 5 : 4}` : "Mako";
+    const mako = engines.mako ? makoName(engines.mako.engine === 5 ? 5 : 4, engines.mako.version) : "Mako";
     const label = engines.mako?.spatial ? mako
       : engines.mako?.fg ? `${mako}${engines.mako.multiplier ? ` ×${engines.mako.multiplier}` : ""}`
       : engines.lossless ? `Lossless${engines.lossless.multiplier ? ` ×${engines.lossless.multiplier}` : ""}` : null;
