@@ -512,8 +512,6 @@
   </data>
   <data name="BlockUpscalersTitle" xml:space="preserve"><value>Upscalers</value></data>
   <data name="BlockUpscalersDesc" xml:space="preserve"><value>FSR, XeSS and Frame Generation for your Steam games (experimental).</value></data>
-  <data name="UpscalersExperimentalName" xml:space="preserve"><value>Turn on experimental upscalers</value></data>
-  <data name="UpscalersExperimentalHelp" xml:space="preserve"><value>Experimental: changes files in your games. Off by default.</value></data>
   <data name="UpscalersIntro" xml:space="preserve"><value>Add FSR, XeSS and Frame Generation to your Steam games. Experimental.</value></data>
   <data name="UpscalersLoading" xml:space="preserve"><value>Loading…</value></data>
   <data name="UpscalersGpu" xml:space="preserve"><value>GPU: {0}</value></data>
@@ -556,7 +554,6 @@
   <data name="UpscalersErrProtectedFolder" xml:space="preserve"><value>The game folder is protected. It can't be modified.</value></data>
   <data name="UpscalersErrForeign" xml:space="preserve"><value>The game already has an upscaler from another tool. Left untouched.</value></data>
   <data name="UpscalersErrRecipeUnsupported" xml:space="preserve"><value>This game needs setup Windows can't apply yet.</value></data>
-  <data name="UpscalersErrExperimentalRequired" xml:space="preserve"><value>Turn on the experimental switch to install or remove.</value></data>
   <data name="UpscalersErrDownload" xml:space="preserve"><value>Couldn't download or verify the file. Check your connection and retry.</value></data>
   <data name="UpscalersErrNoSpace" xml:space="preserve"><value>Not enough disk space.</value></data>
   <data name="UpscalersErrInstallUnverified" xml:space="preserve"><value>The install couldn't be verified. Try removing it and installing again.</value></data>

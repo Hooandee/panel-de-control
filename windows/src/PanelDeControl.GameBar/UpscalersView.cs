@@ -35,8 +35,7 @@ public sealed partial class UpscalersView : UserControl
 
     private readonly UpscalersClient client = new();
     private readonly DispatcherTimer pollTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
-    private readonly ToggleSwitch experimentalToggle = new();
-    private readonly StackPanel content = new() { Spacing = 10, Visibility = Visibility.Collapsed };
+    private readonly StackPanel content = new() { Spacing = 10 };
     private readonly StackPanel listPanel = new() { Spacing = 10 };
     private readonly TextBlock gpuText = new();
     private readonly TextBlock statusText = new();
@@ -97,28 +96,8 @@ public sealed partial class UpscalersView : UserControl
 
     public UpscalersView()
     {
-        var experimentalLabel = new TextBlock
-        {
-            Style = Resource<Style>("PdcBodyStyle"),
-            VerticalAlignment = VerticalAlignment.Center,
-            Text = Localized("UpscalersExperimentalLabel"),
-        };
-        experimentalToggle.OnContent = string.Empty;
-        experimentalToggle.OffContent = string.Empty;
-        experimentalToggle.MinWidth = 0;
-        experimentalToggle.Width = 44;
-        experimentalToggle.HorizontalAlignment = HorizontalAlignment.Right;
-        AutomationProperties.SetName(experimentalToggle, Localized("UpscalersExperimentalName"));
-        AutomationProperties.SetHelpText(experimentalToggle, Localized("UpscalersExperimentalHelp"));
-        experimentalToggle.Toggled += ExperimentalToggle_Toggled;
 
-        var header = new Grid { ColumnSpacing = 12 };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.Children.Add(experimentalLabel);
-        Grid.SetColumn(experimentalToggle, 1);
-        header.Children.Add(experimentalToggle);
-
+        var header = new TextBlock { Style = Resource<Style>("PdcCaptionStyle"), Text = Localized("UpscalersExperimentalLabel") };
         var intro = Muted(Localized("UpscalersIntro"));
         intro.Margin = new Thickness(0, 4, 0, 0);
 
@@ -287,6 +266,7 @@ public sealed partial class UpscalersView : UserControl
         listPanel.Children.Add(gameList);
         content.Children.Add(listPanel);
         content.Children.Add(gamePanel);
+        statusText.Text = Localized("UpscalersLoading");
         foreach (var line in new[] { gpuText, statusText, noticeText, gameSettingsText, inputHintText, hintText, resultText, statusSub, detailSubtitle, advancedExe, advancedApis })
         {
             CollapseWhenEmpty(line);
@@ -299,7 +279,7 @@ public sealed partial class UpscalersView : UserControl
         Unloaded += (_, _) => pollTimer.Stop();
     }
 
-    private bool Experimental => experimentalToggle.IsOn;
+    private const bool Experimental = true;
 
     public Task RefreshAsync() => RefreshAsync(reloadGame: true);
 
@@ -311,7 +291,7 @@ public sealed partial class UpscalersView : UserControl
 
     private async Task RefreshAsync(bool reloadGame)
     {
-        if (!Experimental || refreshing || jobRunning)
+        if (refreshing || jobRunning)
         {
             return;
         }
@@ -338,29 +318,9 @@ public sealed partial class UpscalersView : UserControl
         }
     }
 
-    private async void ExperimentalToggle_Toggled(object sender, RoutedEventArgs args)
-    {
-        content.Visibility = Experimental ? Visibility.Visible : Visibility.Collapsed;
-        if (Experimental)
-        {
-            statusText.Text = Localized("UpscalersLoading");
-            await RefreshAsync();
-        }
-        else
-        {
-            ShowResult(string.Empty, true);
-            CloseGame();
-        }
-    }
-
     private async Task LoadOverviewAsync(bool reloadGame = true)
     {
         var response = await client.OverviewAsync();
-        if (!Experimental)
-        {
-            return;
-        }
-
         foreach (var failed in covers.Where(entry => entry.Value.IsCompleted && entry.Value.Result is null).Select(entry => entry.Key).ToList())
         {
             covers.Remove(failed);
@@ -627,7 +587,7 @@ public sealed partial class UpscalersView : UserControl
         RenderView();
         var response = await client.GameAsync(appId);
         loadingGame = false;
-        if (generation != selectionGeneration || appId != selectedAppId || !Experimental)
+        if (generation != selectionGeneration || appId != selectedAppId)
         {
             return;
         }
@@ -1060,7 +1020,6 @@ public sealed partial class UpscalersView : UserControl
             chip.IsEnabled = !jobRunning;
         }
 
-        experimentalToggle.IsEnabled = !jobRunning;
         engineBox.IsEnabled = !jobRunning;
         backButton.IsEnabled = !jobRunning;
         string? reason = null;
@@ -1389,7 +1348,6 @@ public sealed partial class UpscalersView : UserControl
             "protected_folder" => "UpscalersErrProtectedFolder",
             "foreign" => "UpscalersErrForeign",
             "recipe_unsupported" => "UpscalersErrRecipeUnsupported",
-            "experimental_required" => "UpscalersErrExperimentalRequired",
             "download_failed" or "hash_mismatch" or "size_mismatch" or "unpack_failed" or "unsafe_archive" => "UpscalersErrDownload",
             "no_space" => "UpscalersErrNoSpace",
             "helixsr_no_fsr" => "UpscalersErrHelixNoFsr",
