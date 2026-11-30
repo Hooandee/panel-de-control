@@ -95,6 +95,10 @@ public enum UpscalersOperation
     /// <summary>The upscaler inputs and preferred build of each game in a list of appids.</summary>
     [EnumMember(Value = "compat")]
     Compat = 25,
+
+    /// <summary>Opens one of the download pages the game's page offers in the user's default browser.</summary>
+    [EnumMember(Value = "open_page")]
+    OpenPage = 26,
 }
 
 [DataContract]
@@ -217,6 +221,12 @@ public sealed class UpscalersRequest
 
     public bool AntiCheatConfirmed => ConfirmAntiCheat == true;
 
+    /// <summary>The https page <see cref="UpscalersOperation.OpenPage"/> opens; it must be one the game's own page offers.</summary>
+    [DataMember(Name = "url", Order = 22, EmitDefaultValue = false)]
+    public string? Url { get; private set; }
+
+    public const int MaximumUrlLength = 2048;
+
     public const int MaximumCompatAppids = 100;
     public const int MaximumCompatAppIdLength = 10;
     public const int MaximumIniKeyLength = 128;
@@ -303,6 +313,8 @@ public sealed class UpscalersRequest
 
     public static UpscalersRequest Diagnose(string appId) => new(UpscalersOperation.Diagnose, appId: appId);
 
+    public static UpscalersRequest OpenPage(string appId, string url) => new(UpscalersOperation.OpenPage, appId) { Url = url };
+
     public static UpscalersRequest Compat(string[] appids) => new(UpscalersOperation.Compat) { Appids = appids };
 
     public bool ExperimentalEnabled => Experimental == true;
@@ -313,9 +325,9 @@ public sealed class UpscalersRequest
         bool Token(string? field) => field is { Length: > 0 and <= MaximumFieldLength } && field.All(IsTokenCharacter);
         bool Optional(string? field) => field is null || Token(field);
         var settingsFree = Absent(Key) && Absent(Value) && SharpnessEnabled is null && SharpnessValue is null && Absent(Int8) && Absent(Exe);
-        var noSource = Absent(Path) && Absent(Password) && Absent(Dependency) && Appids is null;
+        var noSource = Absent(Path) && Absent(Password) && Absent(Dependency) && Appids is null && Absent(Url);
         var noSettings = settingsFree && noSource;
-        var bare = Absent(Build) && Absent(Quality) && Absent(Model) && Absent(Sharpness) && FrameGen is null && Absent(FrameGenRoute) && settingsFree && Appids is null;
+        var bare = Absent(Build) && Absent(Quality) && Absent(Model) && Absent(Sharpness) && FrameGen is null && Absent(FrameGenRoute) && settingsFree && Appids is null && Absent(Url);
         var noFrameGen = Absent(Sharpness) && FrameGen is null && Absent(FrameGenRoute) && noSettings;
         var noChoice = Absent(Build) && Absent(Quality) && Absent(Model) && noFrameGen;
         bool Printable(string? field, int limit) => field is { Length: > 0 } && field.Length <= limit && !field.Any(char.IsControl);
@@ -328,7 +340,7 @@ public sealed class UpscalersRequest
             UpscalersOperation.Configure => appId && Absent(Build) && Optional(Quality) && Optional(Model) && Optional(Sharpness) && noSettings
                 && (FrameGenRoute is null || Array.IndexOf(FrameGenRoutes, FrameGenRoute) >= 0),
             UpscalersOperation.Compat => Absent(AppId) && Experimental is null && Absent(Build) && Absent(Quality) && Absent(Model) && Absent(Sharpness)
-                && FrameGen is null && Absent(FrameGenRoute) && settingsFree && Absent(Path) && Absent(Password) && Absent(Dependency)
+                && FrameGen is null && Absent(FrameGenRoute) && settingsFree && Absent(Path) && Absent(Password) && Absent(Dependency) && Absent(Url)
                 && Appids is { Length: > 0 and <= MaximumCompatAppids } && Appids.All(id => id is { Length: > 0 and <= MaximumCompatAppIdLength } && id.All(character => character is >= '0' and <= '9')),
             UpscalersOperation.Ini or UpscalersOperation.Image or UpscalersOperation.Verify or UpscalersOperation.Diagnose => appId && Experimental is null && noChoice,
             UpscalersOperation.RestoreImage or UpscalersOperation.AdoptForeign or UpscalersOperation.RestoreForeign => appId && noChoice,
@@ -344,6 +356,9 @@ public sealed class UpscalersRequest
                 && (SharpnessEnabled is null) == (SharpnessValue is null)
                 && (SharpnessEnabled is not null || Int8 is not null)
                 && (Int8 is null || Int8 is "auto" or "on" or "off") && noSource,
+            UpscalersOperation.OpenPage => appId && Experimental is null && Absent(Build) && Absent(Quality) && Absent(Model) && Absent(Sharpness)
+                && FrameGen is null && Absent(FrameGenRoute) && settingsFree && Absent(Path) && Absent(Password) && Absent(Dependency) && Appids is null
+                && Printable(Url, MaximumUrlLength),
             UpscalersOperation.ModCandidates => appId && Experimental is null && noChoice,
             UpscalersOperation.RemoveMod => appId && noChoice,
             UpscalersOperation.AddMod => appId && bare && Absent(Dependency) && Printable(Path, MaximumPathLength)

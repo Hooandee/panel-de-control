@@ -41,6 +41,7 @@ public sealed partial class UpscalerService : IUpscalersController
     private readonly ISteamLaunchOptions? launchOptions;
     private int retrying;
     private readonly Func<string?> vcRuntime;
+    private readonly Action<Uri> openPage;
     private readonly LatestReleases? latest;
     private readonly HelixSr? helix;
     private readonly Dictionary<string, (double Until, UpscalerCover? Cover)> covers = new(StringComparer.Ordinal);
@@ -66,9 +67,11 @@ public sealed partial class UpscalerService : IUpscalersController
         IUserArchive? userArchive = null,
         Func<IReadOnlyList<string>>? downloadFolders = null,
         string? profile = null,
-        LatestReleases? latest = null)
+        LatestReleases? latest = null,
+        Action<Uri>? openPage = null)
     {
         this.latest = latest;
+        this.openPage = openPage ?? OpenInBrowser;
         this.data = data;
         this.store = store;
         this.cache = cache;
@@ -132,6 +135,8 @@ public sealed partial class UpscalerService : IUpscalersController
                     return await Task.Run(() => Verify(request.AppId!), cancellationToken).ConfigureAwait(false);
                 case UpscalersOperation.Diagnose:
                     return await Task.Run(() => Diagnose(request.AppId!), cancellationToken).ConfigureAwait(false);
+                case UpscalersOperation.OpenPage:
+                    return await Task.Run(() => OpenPage(request.AppId!, request.Url!), cancellationToken).ConfigureAwait(false);
                 case UpscalersOperation.Compat:
                     return await Task.Run(() => Compat(request.Appids!), cancellationToken).ConfigureAwait(false);
                 case UpscalersOperation.ModCandidates:
@@ -1397,6 +1402,24 @@ public sealed partial class UpscalerService : IUpscalersController
 
         return cover;
     }
+
+    private UpscalersResponse OpenPage(string appId, string url)
+    {
+        var page = UpscalerPages.Accept(url, Game(appId)) ?? throw new UpscalerException("page_not_allowed");
+        try
+        {
+            openPage(page);
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            throw new UpscalerException("page_open_failed");
+        }
+
+        return Ok();
+    }
+
+    private static void OpenInBrowser(Uri page) =>
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(page.AbsoluteUri) { UseShellExecute = true })?.Dispose();
 
     private GameRecipe? Recipe(SteamApp app) => data.Recipes?.Match(app.AppId, "optiscaler", Platform, Arch, app.BuildId);
 

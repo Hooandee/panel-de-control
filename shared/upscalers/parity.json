@@ -195,6 +195,7 @@
     }
   },
   "windows_only_ops": [
-    "cover"
+    "cover",
+    "open_page"
   ]
 }

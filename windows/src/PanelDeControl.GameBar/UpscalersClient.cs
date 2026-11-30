@@ -54,6 +54,8 @@ public sealed class UpscalersClient
     public Task<UpscalersResponse> RemoveUserFileAsync(string appId, string dependency, bool experimental) =>
         SendAsync(UpscalersRequest.RemoveUserFile(appId, dependency, experimental));
 
+    public Task<UpscalersResponse> OpenPageAsync(string appId, string url) => SendAsync(UpscalersRequest.OpenPage(appId, url));
+
     public Task<UpscalersResponse> VerifyAsync(string appId) => SendAsync(UpscalersRequest.Verify(appId));
 
     public Task<UpscalersResponse> CancelAsync(bool experimental) => SendAsync(UpscalersRequest.Cancel(experimental));

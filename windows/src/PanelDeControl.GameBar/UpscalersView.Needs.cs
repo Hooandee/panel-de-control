@@ -83,11 +83,36 @@ public sealed partial class UpscalersView
         needsPanel.Visibility = needsPanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private static async void OpenPage(Uri? page)
+    private async void OpenPage(Uri? page)
     {
-        if (page is not null)
+        if (page is null || selectedAppId is not { } appId)
         {
-            await Windows.System.Launcher.LaunchUriAsync(page);
+            return;
+        }
+
+        var opened = false;
+        try
+        {
+            opened = (await client.OpenPageAsync(appId, page.AbsoluteUri)).Status == UpscalersResponseStatus.Ok;
+        }
+        catch (Exception)
+        {
+        }
+
+        if (!opened)
+        {
+            try
+            {
+                opened = await Windows.System.Launcher.LaunchUriAsync(page);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        if (!opened)
+        {
+            ShowResult(Localized("UpscalersErrOpenPage"), false);
         }
     }
 

@@ -662,6 +662,7 @@
   <data name="UpscalersNeedOpen" xml:space="preserve"><value>Abrir la página de descarga</value></data>
   <data name="UpscalersNeedChoose" xml:space="preserve"><value>Elegir archivo</value></data>
   <data name="UpscalersNeedNoFile" xml:space="preserve"><value>No hay ningún archivo nuevo en Descargas.</value></data>
+  <data name="UpscalersErrOpenPage" xml:space="preserve"><value>No se pudo abrir la página de descarga.</value></data>
   <data name="UpscalersNeedReframework" xml:space="preserve"><value>Este juego necesita REFramework para que OptiScaler vea su escalador</value></data>
   <data name="UpscalersNeedNvngxDlss" xml:space="preserve"><value>Este juego necesita una copia de nvngx_dlss.dll junto a su ejecutable</value></data>
   <data name="UpscalersNeedAntiCheatOff" xml:space="preserve"><value>Hay que desactivar el anti-trampas del juego para que cargue OptiScaler</value></data>
