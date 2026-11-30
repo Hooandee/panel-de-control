@@ -2220,12 +2220,28 @@ def test_report_publishes_the_recorded_game_before_the_slow_disk_reads(steam, fa
     assert partial["games"][0]["elapsed_ms"] >= 0
 
 
+def test_user_mod_downloads_are_the_shared_file():
+    from upscalers import user_mods
+    shared = json.loads((Path(__file__).resolve().parents[1] / "shared" / "upscalers" / "user_mods.json").read_text(encoding="utf-8"))
+    assert user_mods.DOWNLOADS == shared
+    assert user_mods.DOWNLOADS["1245620"].startswith("https://www.patreon.com/")
+
+
+def test_user_file_patterns_are_the_shared_file_and_cover_every_mod_page():
+    from upscalers import user_mods
+    shared = json.loads((Path(__file__).resolve().parents[1] / "shared" / "upscalers" / "user_file_patterns.json").read_text(encoding="utf-8"))
+    assert user_mods.PATTERNS == shared
+    assert user_mods.PATTERNS["mods"]["1245620"] == ["ERSS"]
+    assert user_mods.PATTERNS["user_files"]["puredark-upscaler-base"] == ["UpscalerBase", "PDPerf"]
+    assert set(user_mods.PATTERNS["mods"]) <= set(user_mods.DOWNLOADS)
+
+
 def test_helixsr_installs_when_chosen_even_if_the_recipe_keeps_the_fsr31_library(steam, helix_catalog, proc, monkeypatch):
     _, game = steam
     folder = game / "bin/x64_dx12"
     (folder / "amd_fidelityfx_upscaler_dx12.dll").unlink()
     _write(folder / "amd_fidelityfx_dx12.dll", b"ffx 1.0.1")
-    monkeypatch.setitem(recipes.RECIPES, APPID, replace(recipes.RECIPES["2322010"], appid=APPID))
+    monkeypatch.setitem(recipes.RECIPES, APPID, replace(recipes.recipe_for("2322010", platform="linux", arch="x86_64"), appid=APPID))
     service = _service(steam, helix_catalog, proc)
     service.helix = FakeHelix()
     service.install(APPID, {"build": "hlx-fsr4"})
@@ -2237,7 +2253,7 @@ def test_helixsr_installs_when_the_legacy_library_is_beyond_the_first_four_fsr31
     for index in range(5):
         _write(game / f"a{index}/amd_fidelityfx_upscaler_dx12.dll", b"ffx")
     _write(game / "z/amd_fidelityfx_dx12.dll", b"ffx 1.0.1")
-    monkeypatch.setitem(recipes.RECIPES, APPID, replace(recipes.RECIPES["2322010"], appid=APPID))
+    monkeypatch.setitem(recipes.RECIPES, APPID, replace(recipes.recipe_for("2322010", platform="linux", arch="x86_64"), appid=APPID))
     service = _service(steam, helix_catalog, proc)
     service.helix = FakeHelix()
     service.install(APPID, {"build": "hlx-fsr4"})

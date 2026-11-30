@@ -25,6 +25,90 @@ _JUNK = {"setup_linux.sh", "setup_windows.bat"}
 _ARCHIVE_DIRS = ("D3D12_Optiscaler",)
 _UNSIGNED_HELPERS = frozenset({"dlssg_to_fsr3_amd_is_better.dll"})
 _GENERATED = ("OptiScaler.log",)
+_RESHADE_RUNTIME = ("ReShade.log",)
+
+
+def _is_reshade(relative: str) -> bool:
+    return relative in ("ReShade.ini", "ReShade64.dll")
+
+
+def _remove_storage_copies(target: Path, manifest: dict) -> None:
+    """RE Engine games copy every library they load into _storage_, Panel's included; a copy identical to what Panel installed goes."""
+    storage = target / "_storage_"
+    try:
+        if not storage.is_dir() or storage.is_symlink():
+            return
+        for relative, digest in manifest.get("files", {}).items():
+            copy = storage / relative.rsplit("/", 1)[-1]
+            if digest and copy.is_file() and not copy.is_symlink() and sha256(copy) == digest:
+                copy.unlink()
+    except OSError:
+        pass
+
+
+def _safe_dir(target: Path, name) -> Path | None:
+    """A manifest folder that stays inside the game folder through no link; the manifest sits where the user can edit it."""
+    if not isinstance(name, str) or not name or name.startswith(("/", "\\")) or ":" in name:
+        return None
+    parts = name.replace("\\", "/").split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        return None
+    path = target
+    for part in parts:
+        path = path / part
+        if path.is_symlink():
+            return None
+    try:
+        path.resolve().relative_to(target.resolve())
+    except (OSError, ValueError):
+        return None
+    return path
+
+
+def _valid_dirs(target: Path, names) -> list[str]:
+    return [name for name in names if _safe_dir(target, name) is not None]
+
+
+def _remove_runtime_leftovers(folder: Path) -> None:
+    """What a mod writes into the folder Panel created while it runs: logs and ImGui layouts; anything else there is the user's."""
+    for path in folder.iterdir():
+        name = path.name.lower()
+        if (name.endswith(".log") or name.startswith("imgui") and name.endswith(".ini")) and path.is_file() and not path.is_symlink():
+            path.unlink()
+
+
+def _carry_of(target: Path, manifest: dict) -> dict:
+    """A reinstall or switch keeps Panel's ReShade.ini and Luma folders; the install that follows must still count them as Panel's."""
+    backups = manifest.get("backups", [])
+    files = [name for name in {*manifest.get("files", {}), *manifest.get("carried", [])}
+             if name == "ReShade.ini" and name not in backups and (target / name).is_file()]
+    dirs = [name for name in _valid_dirs(target, manifest.get("dirs", [])) if (target / name).is_dir()]
+    if not files and not dirs:
+        return {}
+    preexisting = manifest.get("preexisting")
+    hashes = {name: sha256(target / name) for name in files}
+    return {"files": files, "hashes": hashes, "dirs": dirs, **({"preexisting": preexisting} if isinstance(preexisting, list) else {})}
+
+
+def _remove_luma_caches(target: Path, manifest: dict, owned: set) -> None:
+    """Luma compiles shaders into .cso files inside the folder Panel's install created; those and the folders they leave empty go."""
+    placed = {*manifest.get("files", {}), *manifest.get("backups", []), *owned}
+    for directory in _valid_dirs(target, manifest.get("dirs", [])):
+        if directory != "Luma" and not directory.startswith("Luma/"):
+            continue
+        folder = target / directory
+        try:
+            if not folder.is_dir() or folder.is_symlink():
+                continue
+            for cache in folder.rglob("*.cso"):
+                if cache.is_file() and not cache.is_symlink() and cache.relative_to(target).as_posix() not in placed:
+                    cache.unlink()
+            for child in sorted((path for path in folder.rglob("*") if path.is_dir() and not path.is_symlink()),
+                                key=lambda path: len(path.parts), reverse=True):
+                if not any(child.iterdir()):
+                    child.rmdir()
+        except OSError:
+            pass
 # REFramework opens its menu over the game on first launch unless its config says otherwise; handhelds have no
 # Insert key to close it, so Panel writes these keys into its config (uninstall puts the old values back).
 REFRAMEWORK_CONFIG = "re2_fw_config.txt"
@@ -260,7 +344,7 @@ class UpscalerService:
     # ---- read side -----------------------------------------------------------
     @staticmethod
     def _mod_frame_generation(appid: str, install: dict) -> str | None:
-        recipe = recipes.RECIPES.get(str(appid))
+        recipe = recipes.recipe_for(str(appid)) if install.get("mod") else None
         return recipe.mod_frame_generation if recipe and install.get("mod") else None
 
     def overview(self) -> dict:
@@ -288,6 +372,7 @@ class UpscalerService:
             "engines": self._engine_summaries(),
             "job": self.job(),
             "helixsr": {"downloaded": self.helix.ready()},
+            "catalog_error": catalog.ERROR,
         }
 
     @staticmethod
@@ -954,12 +1039,7 @@ class UpscalerService:
         solution = solution_plan.resolve(self.gpu, analysis, recipe, archive_asset.generation, build.engine, choice.get("fg_route"), dependencies_ready=bool(automatic))
         fg_plan = _requested_fg(solution, choice)
         wiki_ini = wiki.resolve_settings(base_ini, recipe.wiki_settings) if recipe else {}
-        panel = {
-            **catalog.BASE_INI, **build.ini, **(recipe.ini if recipe else {}), **_option_overrides(choice),
-            **({"Plugins.LoadAsiPlugins": "true"} if recipe and recipe.optipatcher else {}),
-            **catalog.model_overrides(build, choice.get("model")),
-            **catalog.fg_overrides(fg_plan, choice.get("fg") == "on", bool(previous.get("anr"))),
-        }
+        panel = panel_ini(build, recipe, choice, fg_plan, bool(previous.get("anr")))
         panel = _int8_for_release(panel, self.latest.version(chosen[build.archive]))
         managed = sorted(panel)
         # The wiki's settings are a starting point the user may change in the editor; Panel's own keys win over them
@@ -1073,7 +1153,8 @@ class UpscalerService:
             "added_args": [],
         }
         if recipe and recipe.game_config:
-            entry["install"]["game_config"] = game_config.apply(game_config.prefix_user(self.home, installed), recipe.game_config)
+            entry["install"]["game_config"] = game_config.carry(
+                previous.get("game_config"), game_config.apply(game_config.prefix_user(self.home, installed), recipe.game_config))
         # What an earlier install put in the launch options is still there, and still Panel's to take out.
         fresh = entry["install"]
         fresh["added_args"] = [arg for arg in previous.get("added_args", []) if arg in fresh["args"]]
@@ -1395,7 +1476,11 @@ class UpscalerService:
             raise UpscalerError("foreign")
 
         self._update_job(phase="copy")
-        game = self._helix("install", installed.root)
+        try:
+            game = self._helix("install", installed.root)
+        except UpscalerError:
+            self._undo_helix(installed.root, target)
+            raise
         exe_folder = Path(game.get("exe_folder") or target)
         options = _clean_options({**choice, "fg": "off"})
         log = Path(game["log_path"]) if game.get("log_path") else exe_folder / "helixsr.log"
@@ -1484,6 +1569,12 @@ class UpscalerService:
                 return
         if (meta / "manifest.json").is_file():
             self._remove(target)
+            try:
+                failed = json.loads((meta / "manifest.json").read_text()).get("failed")
+            except (OSError, ValueError, AttributeError):
+                failed = None
+            if failed:
+                raise UpscalerError("dll_conflict")
         else:
             backup = meta / "backup"
             if backup.is_dir() and not backup.is_symlink():
@@ -1491,8 +1582,11 @@ class UpscalerService:
                     if saved.is_file() and not saved.is_symlink():
                         destination = target / saved.relative_to(backup)
                         if not destination.is_symlink() and destination.resolve().is_relative_to(target.resolve()):
-                            destination.parent.mkdir(parents=True, exist_ok=True)
-                            os.replace(saved, destination)
+                            try:
+                                destination.parent.mkdir(parents=True, exist_ok=True)
+                                os.replace(saved, destination)
+                            except OSError:
+                                raise UpscalerError("dll_conflict") from None
         if self.logger:
             self.logger.info("Upscaler leftovers from an interrupted or kept install were cleared")
         shutil.rmtree(meta, ignore_errors=True)
@@ -1503,13 +1597,17 @@ class UpscalerService:
         except helixsr.HelixError as error:
             raise UpscalerError(error.code, error.detail) from None
 
-    def _drop(self, install: dict, root: Path) -> list[str]:
+    def _drop(self, install: dict, root: Path, final: bool = False) -> list[str]:
         """Take an install out of the game, whichever engine put it there."""
+        if not _is_helix(install) and install.get("engine") != "proton":
+            kept = self._remove(Path(install["target"]), final=True) if final else self._remove(Path(install["target"]))
+            # A refused removal raised above and left both as they were; a kept file never strands the game's settings.
+            game_config.restore(install.get("game_config"))
+            return kept
         game_config.restore(install.get("game_config"))
+        (getattr(self, "state", None) or {}).get("carry", {}).pop(str(install.get("target", "")), None)
         if install.get("engine") == "proton":
             return []
-        if not _is_helix(install):
-            return self._remove(Path(install["target"]))
         old_target = Path(install.get("target", ""))
         record = _relocated(Path(install.get("helix_file", "")), old_target, root)
         if not record.is_file():
@@ -1536,6 +1634,21 @@ class UpscalerService:
                 generated.unlink()
         shutil.rmtree(_relocated(old_target / games.MANIFEST_DIR, old_target, root), ignore_errors=True)
         return []
+
+    def _undo_helix(self, root: Path, folder: Path) -> None:
+        """A failed install may have swapped DLLs before it failed: the bridge takes them out, else the recorded swaps are undone by hand."""
+        try:
+            self._helix("remove", root)
+            return
+        except UpscalerError:
+            pass
+        try:
+            self._restore_helix_by_hand(folder, "install_failed")
+        except UpscalerError:
+            pass
+        except OSError as error:
+            if self.logger:
+                self.logger.warning(f"HelixSR undo after a failed install: {type(error).__name__}")
 
     def _restore_helix_by_hand(self, folder: Path, reason: str) -> None:
         if not helixsr.restore_by_hand(folder):
@@ -1567,8 +1680,20 @@ class UpscalerService:
         # A mod's own files go on uninstall even if the mod rewrote them while running (its ini, its logs).
         manifest: dict = {"files": {}, "backups": [], "dirs": [], "configuration": configuration or {}, "owned": sorted(owned),
                           "incomplete": True}
+        carry = (getattr(self, "state", None) or {}).get("carry", {}).get(str(target))
+        if isinstance(carry, dict):
+            hashes = carry.get("hashes") if isinstance(carry.get("hashes"), dict) else {}
+            manifest["carried"] = [name for name in carry.get("files", [])
+                                   if name == "ReShade.ini" and (target / name).is_file() and hashes.get(name) == sha256(target / name)]
+            manifest["dirs"] = [name for name in _valid_dirs(target, carry.get("dirs", [])) if (target / name).is_dir()]
+            if isinstance(carry.get("preexisting"), list):
+                manifest["preexisting"] = carry["preexisting"]
+            if not manifest["carried"]:
+                manifest.pop("carried")
         if ini_text is None:
             manifest["engine"] = "dll"
+        elif any(_is_reshade(relative) for relative in sources) and "preexisting" not in manifest:
+            manifest["preexisting"] = [name for name in _RESHADE_RUNTIME if (target / name).exists()]
         journal = str(meta / "manifest.json")
         # Every move is journaled before it happens, so a service killed mid-copy leaves a manifest that restores
         # the game's originals instead of mistaking Panel's own files for them on the next attempt.
@@ -1593,6 +1718,7 @@ class UpscalerService:
         if protect:
             manifest["read_only"] = True
         atomic_json_save(journal, manifest)
+        (getattr(self, "state", None) or {}).get("carry", {}).pop(str(target), None)
         ownership.own_like(target, [*(target / f for f in manifest["files"]), *(target / d for d in manifest["dirs"]), meta])
         if protect:
             _read_only_libraries(target, manifest)
@@ -1610,7 +1736,12 @@ class UpscalerService:
                 if journal:
                     atomic_json_save(journal, manifest)
                 (target / parent).mkdir()
-        if destination.exists() or destination.is_symlink():
+        if relative in manifest.get("carried", []) and (destination.is_file() or destination.is_symlink()):
+            # Panel's own file from the install this one replaces: nothing of the user's to save.
+            if journal:
+                atomic_json_save(journal, manifest)
+            destination.unlink()
+        elif destination.exists() or destination.is_symlink():
             saved = backup / relative
             if relative not in manifest["backups"]:
                 manifest["backups"].append(relative)
@@ -1979,8 +2110,12 @@ class UpscalerService:
         if _is_helix(install) and installed is None:
             raise UpscalerError("not_installed")
         entry["previous"] = diagnostics.snapshot(install, excerpt=True)
+        try:
+            final = self.scaler_transitions.pending(appid) is None
+        except scaler_transition.TransitionError:
+            final = False
         self._forget_mark(entry, install)
-        kept = self._drop(install, installed.root if installed else Path(install["target"]))
+        kept = self._drop(install, installed.root if installed else Path(install["target"]), final)
         if install.get("launcher") and installed:
             try:
                 self._launcher_overrides(installed, install, remove=True)
@@ -2038,7 +2173,7 @@ class UpscalerService:
                 return auto_recipes.installed_configuration(install, identity.get("steam_appid") or appid)
         return {}
 
-    def _remove(self, target: Path) -> list[str]:
+    def _remove(self, target: Path, final: bool = False) -> list[str]:
         try:
             manifest = json.loads((target / games.MANIFEST_DIR / "manifest.json").read_text())
         except (OSError, ValueError):
@@ -2047,7 +2182,14 @@ class UpscalerService:
                  *(_GENERATED if manifest.get("engine") != "dll" else ())]
         try:
             with self.scaler_transitions.mutation(target, names):
-                return self._remove_files(target, self._managed_configuration(target))
+                kept = self._remove_files(target, self._managed_configuration(target), final)
+            carries = getattr(self, "state", {}).setdefault("carry", {})
+            carry = {} if final or kept or not manifest else _carry_of(target, manifest)
+            if carry:
+                carries[str(target)] = carry
+            else:
+                carries.pop(str(target), None)
+            return kept
         except auto_recipes.RecipeError as error:
             raise UpscalerError(error.code) from None
         except (OSError, UnicodeError):
@@ -2056,7 +2198,7 @@ class UpscalerService:
             raise UpscalerError(str(error)) from None
 
     @staticmethod
-    def _remove_files(target: Path, configuration=None) -> list[str]:
+    def _remove_files(target: Path, configuration=None, final: bool = False) -> list[str]:
         meta = target / games.MANIFEST_DIR
         try:
             manifest = json.loads((meta / "manifest.json").read_text())
@@ -2064,48 +2206,99 @@ class UpscalerService:
             return []
         configuration = manifest.get("configuration", configuration or {})
         kept = []
+        failed: list[str] = []
         backups = set(manifest.get("backups", []))
         owned = set(manifest.get("owned", []))
         for relative, digest in manifest.get("files", {}).items():
-            path = target / relative
-            if not path.is_file():
-                continue
-            if digest is None and relative in backups and not (meta / "backup" / relative).exists():
-                continue
-            if digest is None or relative in owned or sha256(path) == digest or (relative in _SEEDED and relative not in backups):
-                path.unlink()
-            elif relative in configuration:
-                auto_recipes.restore_configuration(path, meta / "backup" / relative, configuration[relative])
-            elif relative in _SEEDED:
-                # REFramework rewrote its config while installed: only the keys Panel set go back to the user's.
-                saved = meta / "backup" / relative
-                original = saved.read_text(encoding="utf-8", errors="replace") if saved.is_file() else ""
-                current = path.read_text(encoding="utf-8", errors="replace")
-                path.write_text(_with_keys(current, _keys(original, (*REFRAMEWORK_CLOSED, *REFRAMEWORK_UPSCALER_KEYS))), encoding="utf-8")
-                saved.unlink(missing_ok=True)
-            else:
+            try:
+                path = target / relative
+                if not path.is_file():
+                    continue
+                if digest is None and relative in backups and not (meta / "backup" / relative).exists():
+                    continue
+                if digest is None or relative in owned or sha256(path) == digest or (relative in _SEEDED and relative not in backups):
+                    path.unlink()
+                elif final and relative in configuration and relative not in backups:
+                    # Final removal of a file Panel created to seed its keys: what is left is what the tool wrote while it ran.
+                    path.unlink()
+                elif relative in configuration:
+                    auto_recipes.restore_configuration(path, meta / "backup" / relative, configuration[relative])
+                elif relative in _SEEDED:
+                    # REFramework rewrote its config while installed: only the keys Panel set go back to the user's.
+                    saved = meta / "backup" / relative
+                    original = saved.read_text(encoding="utf-8", errors="replace") if saved.is_file() else ""
+                    current = path.read_text(encoding="utf-8", errors="replace")
+                    path.write_text(_with_keys(current, _keys(original, (*REFRAMEWORK_CLOSED, *REFRAMEWORK_UPSCALER_KEYS))), encoding="utf-8")
+                    saved.unlink(missing_ok=True)
+                else:
+                    kept.append(relative)
+            except (OSError, UnicodeError):
                 kept.append(relative)
+                failed.append(relative)
+            except (ValueError, UpscalerError, auto_recipes.RecipeError):
+                kept.append(relative)
+        _remove_storage_copies(target, manifest)
         for generated in _GENERATED if manifest.get("engine") != "dll" else ():
-            if (target / generated).is_file() and generated not in manifest.get("backups", []):
-                (target / generated).unlink()
-        for directory in manifest.get("dirs", []):
+            try:
+                if (target / generated).is_file() and generated not in manifest.get("backups", []):
+                    (target / generated).unlink()
+            except OSError:
+                pass
+        carried = manifest.get("carried", [])
+        if final:
+            for name in carried:
+                try:
+                    if name not in manifest.get("files", {}) and name not in backups and (target / name).is_file() and not (target / name).is_symlink():
+                        (target / name).unlink()
+                except OSError:
+                    pass
+        if "preexisting" in manifest and (carried or manifest.get("engine") != "dll" and any(_is_reshade(name) for name in manifest.get("files", {}))):
+            for name in _RESHADE_RUNTIME:
+                try:
+                    if name not in manifest["preexisting"] and name not in manifest.get("files", {}) and name not in backups                             and (target / name).is_file() and not (target / name).is_symlink():
+                        (target / name).unlink()
+                except OSError:
+                    pass
+        if final:
+            _remove_luma_caches(target, manifest, owned)
+        for directory in _valid_dirs(target, manifest.get("dirs", [])):
             # ANR FG writes a log per launch beside its provider.
             if directory.endswith(f"custom/{catalog.ANR_PROVIDER}/dlssg"):
-                for log in (target / directory).glob("nr_fg-*.log"):
-                    log.unlink(missing_ok=True)
+                try:
+                    for log in (target / directory).glob("nr_fg-*.log"):
+                        log.unlink(missing_ok=True)
+                except OSError:
+                    pass
         for relative in manifest.get("backups", []):
             saved = meta / "backup" / relative
-            if saved.exists() and not (target / relative).exists():
-                os.replace(saved, target / relative)
-                if manifest.get("read_only"):
-                    _set_writable(target / relative, True)
-        for directory in sorted(manifest.get("dirs", []), key=len, reverse=True):
             try:
-                (target / directory).rmdir()
+                if saved.exists() and not (target / relative).exists():
+                    os.replace(saved, target / relative)
+                    if manifest.get("read_only"):
+                        _set_writable(target / relative, True)
+            except OSError:
+                failed.append(relative)
+                if relative not in kept:
+                    kept.append(relative)
+        for directory in sorted(_valid_dirs(target, manifest.get("dirs", [])), key=len, reverse=True):
+            try:
+                created = target / directory
+                if final and not any(name.startswith(directory + "/") for name in kept):
+                    _remove_runtime_leftovers(created)
+                created.rmdir()
             except OSError:
                 pass
         if not kept:
             shutil.rmtree(meta, ignore_errors=True)
+        elif failed or manifest.get("failed"):
+            # An I/O error is not the game having changed a file: the backup folder must outlive it.
+            manifest["failed"] = failed
+            if not failed:
+                manifest.pop("failed")
+            try:
+                atomic_json_save(str(meta / "manifest.json"), manifest)
+            except OSError:
+                pass
         return kept
 
     def capture_frame(self, appid: str) -> dict:
@@ -2902,6 +3095,16 @@ def _image_overrides(install: dict, text: str) -> dict:
     if not install.get("image_overrides"):
         return {}
     return {key: value for key in image_settings.MANAGED_SHARPNESS_KEYS if (value := ini.read(text, key)) is not None}
+
+
+def panel_ini(build, recipe, choice: dict, fg_plan, anr_files: bool = False) -> dict[str, str]:
+    """The OptiScaler.ini keys Panel owns for this install, in the order they are written."""
+    return {
+        **catalog.BASE_INI, **build.ini, **(recipe.ini if recipe else {}), **_option_overrides(choice),
+        **({"Plugins.LoadAsiPlugins": "true"} if recipe and recipe.optipatcher else {}),
+        **catalog.model_overrides(build, choice.get("model")),
+        **catalog.fg_overrides(fg_plan, choice.get("fg") == "on", anr_files),
+    }
 
 
 def _option_overrides(choice: dict, reset: bool = False) -> dict[str, str]:

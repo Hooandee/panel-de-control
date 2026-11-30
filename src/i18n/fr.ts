@@ -515,6 +515,7 @@ export const fr: Record<string, string> = {
   "up.bulk.done": "Fait sur {done} jeux",
   "up.bulk.doneSkipped": "Fait sur {done} jeux. Sautés : {skipped}",
   "up.empty": "Aucun jeu installé",
+  "up.catalogError": "Le catalogue des Escaladores n'est pas disponible. La fonction est désactivée.",
   "up.status.active": "Le jeu l'a activé",
   "up.status.pending": "Jouez un peu pour vérifier",
   "up.status.loaded": "Activez la mise à l’échelle dans les paramètres graphiques du jeu",
