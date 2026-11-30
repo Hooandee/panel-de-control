@@ -714,10 +714,16 @@ public static class GameFiles
     {
         const int sharingViolation = 32;
         const int lockViolation = 33;
+        const int virusInfected = 225;
+        const int virusDeleted = 226;
         var code = error.HResult & 0xFFFF;
         if (error is IOException && (code == sharingViolation || code == lockViolation))
         {
             return new UpscalerException("running", error.GetType().Name);
+        }
+        if (error is IOException && (code == virusInfected || code == virusDeleted))
+        {
+            return new UpscalerException("antivirus", error.Message.Length > 200 ? error.Message.Substring(0, 200) : error.Message);
         }
         if (error is UnauthorizedAccessException)
         {
