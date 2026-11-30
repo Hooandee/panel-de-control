@@ -49,7 +49,7 @@ def _carry_of(target: Path, manifest: dict) -> dict:
     backups = manifest.get("backups", [])
     files = [name for name in {*manifest.get("files", {}), *manifest.get("carried", [])}
              if name == "ReShade.ini" and name not in backups and (target / name).is_file()]
-    dirs = [name for name in manifest.get("dirs", []) if (name == "Luma" or name.startswith("Luma/")) and (target / name).is_dir()]
+    dirs = [name for name in manifest.get("dirs", []) if (target / name).is_dir()]
     if not files and not dirs:
         return {}
     preexisting = manifest.get("preexisting")
@@ -2055,7 +2055,11 @@ class UpscalerService:
                     kept.append(relative)
         for directory in sorted(manifest.get("dirs", []), key=len, reverse=True):
             try:
-                (target / directory).rmdir()
+                created = target / directory
+                if final and not created.is_symlink() and not any(name.startswith(directory + "/") for name in kept):
+                    # A folder Panel's install created holds only what the mod wrote while it ran (logs, imgui ini).
+                    shutil.rmtree(created, ignore_errors=True)
+                created.rmdir()
             except OSError:
                 pass
         if not kept:

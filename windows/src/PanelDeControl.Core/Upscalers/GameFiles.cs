@@ -341,7 +341,13 @@ public static class GameFiles
         {
             try
             {
-                Directory.Delete(Join(target, directory), false);
+                var created = Join(target, directory);
+                if (final && !IsLink(created) && !kept.Any(name => name.StartsWith(directory + "/", StringComparison.OrdinalIgnoreCase)))
+                {
+                    // A folder Panel's install created holds only what the mod wrote while it ran (logs, imgui ini).
+                    DeleteTree(created);
+                }
+                Directory.Delete(created, false);
             }
             catch (UpscalerException error) when (error.Code == "unsafe_folder")
             {
@@ -371,8 +377,7 @@ public static class GameFiles
         var files = manifest.Files.Select(pair => pair.Key).Concat(manifest.Carried)
             .Where(name => IsIniName(name) && !manifest.Backups.Contains(name, GameManifest.PathComparer) && File.Exists(Join(target, name)))
             .Distinct(GameManifest.PathComparer).ToList();
-        var dirs = manifest.Dirs.Where(name => (name.Equals("Luma", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Luma/", StringComparison.OrdinalIgnoreCase))
-            && Directory.Exists(Join(target, name))).ToList();
+        var dirs = manifest.Dirs.Where(name => Directory.Exists(Join(target, name))).ToList();
         return files.Count == 0 && dirs.Count == 0 ? null : new GameCarry(files, dirs, manifest.Preexisting);
     }
 
