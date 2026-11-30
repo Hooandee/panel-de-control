@@ -3,9 +3,29 @@
 ## [0.100.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.99.0...panel-de-control-v0.100.0) (2026-11-30)
 
 
-### Features
+### Español
 
-* **themes:** expose the detected handheld profile to themes ([#1548](https://github.com/Hooandee/panel-de-control/issues/1548)) ([29b7eb7](https://github.com/Hooandee/panel-de-control/commit/29b7eb718711b96775562c20f07b17c6b75cdb5b))
+* Los temas que dibujan tu consola en pantalla ya saben qué modelo tienes y muestran el tuyo en lugar de uno genérico.
+
+### English
+
+* Themes that draw your handheld on screen now know which model you have and show yours instead of a generic one.
+
+### Italiano
+
+* I temi che disegnano la tua console sullo schermo ora sanno quale modello hai e mostrano il tuo al posto di uno generico.
+
+### Deutsch
+
+* Themes, die deinen Handheld auf dem Bildschirm zeigen, erkennen jetzt dein Modell und zeigen deins statt eines allgemeinen.
+
+### Português (Brasil)
+
+* Os temas que mostram o seu portátil na tela agora sabem qual modelo você tem e mostram o seu no lugar de um genérico.
+
+### Français
+
+* Les thèmes qui affichent votre console à l'écran savent maintenant quel modèle vous avez et montrent le vôtre au lieu d'un modèle générique.
 
 ## [0.99.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.98.0...panel-de-control-v0.99.0) (2026-11-30)
 
