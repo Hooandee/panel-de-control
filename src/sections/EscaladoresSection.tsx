@@ -18,6 +18,7 @@ import { publishSelectorContext, publishSelectorFailure } from "../upscalers/sel
 import { steamLibraryFolders } from "../upscalers/steamLibraries";
 import { showGame, takeHeldPage, type PageDraft } from "../upscalers/pageMemory";
 import type { UpscalerChoice, UpscalersOverview } from "../upscalers/types";
+import { makoName } from "../upscalers/makoName";
 import { useGameCompatibility } from "../upscalers/useGameCompatibility";
 
 // Unifideck lists every store game it knows, installed or not: those carry nothing to show.
@@ -176,12 +177,12 @@ export const EscaladoresSection: FC = () => {
             const busy = overview.job?.state === "running" && overview.job.appid === String(game.liveAppid);
             const info = compat[String(game.liveAppid)];
             const engines = overview.engines?.[String(game.liveAppid)];
-            const makoName = engines?.mako?.engine === 5 ? "Mako 5" : "Mako 4";
-            const frameGen = engines?.mako?.fg ? `${makoName}${engines.mako.multiplier ? ` ×${engines.mako.multiplier}` : ""}`
+            const makoLabel = makoName(engines?.mako?.engine === 5 ? 5 : 4, engines?.mako?.version);
+            const frameGen = engines?.mako?.fg ? `${makoLabel}${engines.mako.multiplier ? ` ×${engines.mako.multiplier}` : ""}`
               : engines?.lossless ? `Lossless${engines.lossless.multiplier ? ` ×${engines.lossless.multiplier}` : ""}` : null;
             const fallback = install?.fallback ?? null;
-            const scaler = install ? (fallback ? (fallback.observed ?? t("up.fallback.coverNone", { from: fallback.requested })) : badgeLabel(build, install.options?.model, install.build).full) : engines?.mako?.spatial ? makoName : null;
-            const active = scaler === makoName && frameGen?.startsWith(makoName) ? frameGen : [scaler, frameGen].filter(Boolean).join(" - ");
+            const scaler = install ? (fallback ? (fallback.observed ?? t("up.fallback.coverNone", { from: fallback.requested })) : badgeLabel(build, install.options?.model, install.build).full) : engines?.mako?.spatial ? makoLabel : null;
+            const active = scaler === makoLabel && frameGen?.startsWith(makoLabel) ? frameGen : [scaler, frameGen].filter(Boolean).join(" - ");
             return (
               <FocusableCard key={game.instanceKey} onActivate={() => { if (!info?.unavailable || install) setSelectedAppid(game.liveAppid); }}>
                 <GameCover urls={game.coverUrls} name={game.name} width={30} />

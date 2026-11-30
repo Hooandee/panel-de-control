@@ -388,10 +388,13 @@ class UpscalerService:
         """What Mako and Lossless Scaling do per game, for the list: neither shows up as an install."""
         summaries: dict[str, dict] = {}
         try:
-            for key, profile in (self.mako.status().get("profiles") or {}).items():
+            mako_status = self.mako.status()
+            for key, profile in (mako_status.get("profiles") or {}).items():
                 if isinstance(profile, dict):
+                    engine = 5 if profile.get("engine") == 5 else 4
                     summaries.setdefault(str(key), {})["mako"] = {
-                        "spatial": bool(profile.get("scaling_enabled")), "fg": bool(profile.get("enabled")), "engine": 5 if profile.get("engine") == 5 else 4,
+                        "spatial": bool(profile.get("scaling_enabled")), "fg": bool(profile.get("enabled")), "engine": engine,
+                        "version": (mako_status.get("v5") or {}).get("version") if engine == 5 else mako_status.get("version"),
                         "multiplier": profile.get("multiplier") if type(profile.get("multiplier")) is int else None}
         except Exception as error:  # noqa: BLE001 — the list still shows every scaler install without it
             if self.logger:

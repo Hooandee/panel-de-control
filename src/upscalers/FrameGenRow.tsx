@@ -22,9 +22,9 @@ import { saveMakoProfile } from "./makoProfile";
 import { transitionFrameGen, type FrameGenStep } from "./frameGenTransition";
 import { upscalerErrorCode } from "./errorCode";
 import { MakoControls } from "./MakoControls";
+import { makoName } from "./makoName";
 
 type Pick = "off" | FgRoute | "lsfg" | "mako" | "mako5";
-const MAKO_NAME = { mako: "Mako 4 Lossless", mako5: "Mako 5" } as const;
 const MULTIPLIERS = [2, 3, 4, 5, 6] as const;
 
 function showFrameGenIcon(element: HTMLSpanElement | null) {
@@ -77,6 +77,7 @@ export const FrameGenRow: FC<{
   const makoLeftover = useMakoLeftover(appid, liveAppid, !!isNonSteam);
   const profile = status?.profiles[appid] ?? null;
   const storedMako = mako?.profiles[appid] ?? null;
+  const MAKO_NAME = { mako: `${makoName(4, mako?.version)} Lossless`, mako5: makoName(5, mako?.v5?.version) } as const;
   const makoProfile = storedMako?.enabled === false ? null : storedMako;
   const lossless = !!status && status.lossless;
   const offer = fgOffer(routes, inputs, gpu, lossless || !!profile, installedRoute);

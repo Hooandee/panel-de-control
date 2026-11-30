@@ -41,6 +41,7 @@ def setup(tmp_path, monkeypatch):
         kwargs['stdout'].write(b'{"schema_version":1,"compatible":true}')
         return SimpleNamespace(returncode=0)
     monkeypatch.setattr(mako.subprocess, 'run', inspect)
+    monkeypatch.setattr(mako.subprocess, 'Popen', lambda *args, **kwargs: None)
     return manager, cache, dll, calls
 
 
@@ -393,7 +394,7 @@ def test_mako5_installs_beside_mako4_and_needs_no_dll(setup, monkeypatch, tmp_pa
     manager.install(SimpleNamespace(ensure=lambda *args: archive), line=5)
     dll.unlink()
     status = manager.status()
-    assert status['installed'] and status['v5'] == {'installed': True, 'ready': True, 'reason': None, 'version': '5.0.0'}
+    assert status['installed'] and status['v5'] == {'installed': True, 'ready': True, 'reason': None, 'version': mako.VERSION5}
     assert (manager.prefix5 / 'lib/mako-fg/mako-fg-host').stat().st_mode & 0o111
     result = manager.set_game('7', 'Game', {'engine': 5, 'fg_mode': 'performance', 'flow': 'manual', 'flow_scale': 0.6})
     config = Path(result['env']['MAKO_CONFIG']).read_text()
@@ -507,3 +508,26 @@ def test_install_still_refuses_symlinked_prefix(setup, tmp_path):
     with pytest.raises(mako.MakoError, match='mako_conflict'):
         manager.install(cache)
     assert list(elsewhere.iterdir()) == []
+
+
+@pytest.mark.parametrize('version, spawned', [('5.5.0', True), ('5.0.0', False)])
+def test_mako5_prepares_fg_shaders_only_when_supported(setup, monkeypatch, tmp_path, version, spawned):
+    manager, _, _, _ = setup
+    archive = tmp_path / 'mako5.tar.xz'
+    with tarfile.open(archive, 'w:xz') as handle:
+        for name in mako.PAYLOAD5:
+            content = b'#!/bin/sh\nexit 0\n' if name.startswith('bin/') else b'payload'
+            info = tarfile.TarInfo('./' + name)
+            info.size = len(content)
+            handle.addfile(info, io.BytesIO(content))
+    asset = SimpleNamespace(sha256=hashlib.sha256(archive.read_bytes()).hexdigest())
+    launched = []
+    monkeypatch.setattr(mako.subprocess, 'Popen', lambda argv, **kwargs: launched.append((argv, kwargs)))
+    manager.install(SimpleNamespace(ensure=lambda *args: archive), asset=asset, version=version, line=5)
+    if not spawned:
+        assert launched == []
+        return
+    (argv, kwargs), = launched
+    assert argv == [str(manager.prefix5 / 'bin/mako-cli'), 'prepare-mako-fg', '--background']
+    assert kwargs['start_new_session'] and kwargs['close_fds'] and kwargs['stdout'] is mako.subprocess.DEVNULL
+    assert kwargs['env']['HOME'] == str(manager.home)

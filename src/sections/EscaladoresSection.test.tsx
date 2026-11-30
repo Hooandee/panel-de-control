@@ -62,10 +62,10 @@ it("gives each requested game a fresh page instead of the previous game's state"
 it("names Mako and Lossless in the list instead of the game's own techniques", async () => {
   const api = await import("../api");
   vi.mocked(api.getUpscalersOverview).mockResolvedValueOnce({ builds: [], installs: {}, job: null, preferred: "fsr",
-    engines: { "1": { mako: { spatial: true, fg: true, multiplier: 2 } }, "2": { lossless: { multiplier: 4 } } } } as never);
+    engines: { "1": { mako: { spatial: true, fg: true, multiplier: 2, engine: 5, version: "5.5.0" } }, "2": { lossless: { multiplier: 4 } } } } as never);
   vi.mocked(api.getUpscalersCompat).mockResolvedValueOnce({ "1": { inputs: ["DLSS", "XeSS"], native: false } } as never);
   await act(async () => { render(<EscaladoresSection />); });
-  expect(screen.getByText("Mako 4 ×2")).toBeTruthy();
+  expect(screen.getByText("Mako 5.5 ×2")).toBeTruthy();
   expect(screen.getByText("Lossless ×4")).toBeTruthy();
   expect(screen.queryByText("DLSS, XeSS")).toBeNull();
 });
