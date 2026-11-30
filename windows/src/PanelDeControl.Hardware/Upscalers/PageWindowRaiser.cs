@@ -15,6 +15,7 @@ internal static class PageWindowRaiser
     private const string WindowsSecurityProcess = "SecHealthUI";
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan Step = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan Settle = TimeSpan.FromSeconds(3);
 
     internal static string? ProcessForPage(Uri page, Func<string?> defaultBrowserCommand)
     {
@@ -84,10 +85,7 @@ internal static class PageWindowRaiser
             var window = FindWindow(processName);
             if (window != IntPtr.Zero)
             {
-                keybd_event(VkMenu, 0, 0, UIntPtr.Zero);
-                keybd_event(VkMenu, 0, KeyEventKeyUp, UIntPtr.Zero);
-                ShowWindow(window, SwRestore);
-                return SetForegroundWindow(window) ? "raised" : "refused";
+                return await KeepInFrontAsync(window).ConfigureAwait(false);
             }
 
             await Task.Delay(Step).ConfigureAwait(false);
@@ -96,6 +94,39 @@ internal static class PageWindowRaiser
 
         return "not_found";
     }
+
+    // Game Bar finishes hiding after the first raise and Windows hands the focus back to the window it covered.
+    private static async Task<string> KeepInFrontAsync(IntPtr window)
+    {
+        var deadline = DateTime.UtcNow + Settle;
+        var steady = 0;
+        var raised = false;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (GetForegroundWindow() == window)
+            {
+                if (++steady >= 5)
+                {
+                    return "raised";
+                }
+            }
+            else
+            {
+                steady = 0;
+                keybd_event(VkMenu, 0, 0, UIntPtr.Zero);
+                keybd_event(VkMenu, 0, KeyEventKeyUp, UIntPtr.Zero);
+                ShowWindow(window, SwRestore);
+                raised |= SetForegroundWindow(window);
+            }
+
+            await Task.Delay(Step).ConfigureAwait(false);
+        }
+
+        return raised ? "raised_unsteady" : "refused";
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
 
     private static IntPtr FindWindow(string processName)
     {
