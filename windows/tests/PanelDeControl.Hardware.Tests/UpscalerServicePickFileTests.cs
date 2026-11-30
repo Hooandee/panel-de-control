@@ -39,6 +39,38 @@ public sealed partial class UpscalerServiceTests
         Assert.Equal("ERSS-FG 1.2.zip", added.Game!.Mod!.Filename);
     }
 
+    private sealed class LockedArchive : IUserArchive
+    {
+        public ArchiveListing List(string path, string? password) => new(new[] { new ArchiveEntry("mod.dll", 3) }, string.IsNullOrEmpty(password));
+
+        public void Extract(string path, IReadOnlyList<KeyValuePair<string, string>> wanted, string destination, string? password)
+        {
+            foreach (var pair in wanted)
+            {
+                Write(destination, pair.Key, "the mod");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task PickFileReturnsThePickedPathWhenTheArchiveNeedsAPassword()
+    {
+        AddGame("1245620", "Elden");
+        Directory.CreateDirectory(Downloads);
+        Write(Downloads, "locked.7z", "x");
+        var chosen = Path.Combine(Downloads, "locked.7z");
+        var service = Service(archive: new LockedArchive(), picker: new FakePicker { Choice = chosen });
+
+        var locked = await Send(service, UpscalersRequest.PickFile("1245620", null, null, true));
+        Assert.Equal("mod_password", locked.ErrorCode);
+        Assert.Equal(chosen, locked.Path);
+        Assert.Equal(chosen, UpscalersWireCodec.DeserializeResponse(UpscalersWireCodec.SerializeResponse(locked)).Path);
+
+        var added = await Send(service, UpscalersRequest.AddMod("1245620", chosen, "free", true));
+        Assert.Equal(UpscalersResponseStatus.Ok, added.Status);
+        Assert.Null(added.Path);
+    }
+
     [Fact]
     public async Task PickFileForADependencyOffersDllsAndAppliesTheSameChecksAsAddUserFile()
     {

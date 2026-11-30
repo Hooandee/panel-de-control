@@ -593,6 +593,7 @@
   <data name="UpscalersErrForeignBackupPending" xml:space="preserve"><value>Restaurez d'abord ce que Panel de Control a mis de côté de l'autre outil.</value></data>
   <data name="UpscalersSourcesTitle" xml:space="preserve"><value>Mods et vos fichiers</value></data>
   <data name="UpscalersModPassword" xml:space="preserve"><value>Mot de passe de l'archive</value></data>
+  <data name="UpscalersModUsePassword" xml:space="preserve"><value>Utiliser le mot de passe</value></data>
   <data name="UpscalersModRemove" xml:space="preserve"><value>Retirer</value></data>
   <data name="UpscalersModWhere" xml:space="preserve"><value>Téléchargez-le ici :</value></data>
   <data name="UpscalersBrowse" xml:space="preserve"><value>Choisir un fichier</value></data>
