@@ -196,6 +196,53 @@ public sealed class GameFilesSafetyTests : IDisposable
         Assert.Equal("mine", File.ReadAllText(Path.Combine(_game, "reframework_crash.txt")));
     }
 
+    private void ModFolderInstall(bool preexisting)
+    {
+        if (preexisting)
+        {
+            Directory.CreateDirectory(Path.Combine(_game, "ERSS2"));
+        }
+        GameFiles.Apply(_game, Sources(("ERSS2/ERSS2Loader.dll", "mod")), null);
+        foreach (var log in new[] { "ERSS-FG.log", "sl.log", "imgui_ERSS-FG.ini" })
+        {
+            File.WriteAllText(Path.Combine(_game, "ERSS2", log), "runtime");
+        }
+    }
+
+    [Fact]
+    public void AFolderTheInstallCreatedForAModGoesWithWhatTheModWroteOnAFinalRemoval()
+    {
+        ModFolderInstall(false);
+
+        Assert.Empty(GameFiles.Remove(_game, true));
+
+        Assert.False(Directory.Exists(Path.Combine(_game, "ERSS2")));
+        Assert.False(Directory.Exists(Path.Combine(_game, GameManifest.Folder)));
+    }
+
+    [Fact]
+    public void AReinstallKeepsWhatTheModWroteAndCarriesTheFolder()
+    {
+        ModFolderInstall(false);
+
+        Assert.Empty(GameFiles.Remove(_game, false, out var carry));
+
+        Assert.True(File.Exists(Path.Combine(_game, "ERSS2", "sl.log")));
+        Assert.False(File.Exists(Path.Combine(_game, "ERSS2", "ERSS2Loader.dll")));
+        Assert.Contains("ERSS2", carry!.Dirs);
+    }
+
+    [Fact]
+    public void AFolderTheGameAlreadyHadIsNeverWiped()
+    {
+        ModFolderInstall(true);
+
+        Assert.Empty(GameFiles.Remove(_game, true));
+
+        Assert.True(File.Exists(Path.Combine(_game, "ERSS2", "sl.log")));
+        Assert.False(File.Exists(Path.Combine(_game, "ERSS2", "ERSS2Loader.dll")));
+    }
+
     [Fact]
     public void PanelsBinariesTheGameCopiedIntoStorageGoAndTheGamesOwnCopiesStay()
     {

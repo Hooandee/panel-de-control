@@ -10,7 +10,7 @@ for _name in ("pwd", "fcntl"):
     sys.modules.setdefault(_name, types.ModuleType(_name))
 
 from upscalers import auto_recipes, game_config, games, ini, ownership  # noqa: E402
-from upscalers.service import UpscalerService  # noqa: E402
+from upscalers.service import UpscalerService, _carry_of  # noqa: E402
 
 
 def _manifest(target: Path, files: dict, backups: list, **extra) -> None:
@@ -100,6 +100,36 @@ def test_a_reinstall_keeps_what_luma_wrote_and_only_releases_panels_keys(tmp_pat
     assert UpscalerService._remove_files(tmp_path) == []
     assert (tmp_path / "ReShade.ini").read_text() == "[Luma]\nEnableHDR=1\n"
     assert (tmp_path / "Luma" / "Game" / "y.cso").exists()
+
+
+def _mod_folder_install(target: Path, dirs: list) -> None:
+    (target / "ERSS2").mkdir(exist_ok=True)
+    (target / "ERSS2" / "ERSS2Loader.dll").write_text("mod")
+    _manifest(target, {"ERSS2/ERSS2Loader.dll": None}, [], dirs=dirs)
+    for log in ("ERSS-FG.log", "sl.log", "imgui_ERSS-FG.ini"):
+        (target / "ERSS2" / log).write_text("runtime")
+
+
+def test_a_folder_the_install_created_for_a_mod_goes_with_what_the_mod_wrote_on_a_final_removal(tmp_path):
+    _mod_folder_install(tmp_path, ["ERSS2"])
+    assert UpscalerService._remove_files(tmp_path, final=True) == []
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_reinstall_keeps_what_the_mod_wrote_and_the_folder_is_carried(tmp_path):
+    _mod_folder_install(tmp_path, ["ERSS2"])
+    manifest = json.loads((tmp_path / games.MANIFEST_DIR / "manifest.json").read_text())
+    assert UpscalerService._remove_files(tmp_path) == []
+    assert (tmp_path / "ERSS2" / "sl.log").exists()
+    assert not (tmp_path / "ERSS2" / "ERSS2Loader.dll").exists()
+    assert _carry_of(tmp_path, manifest)["dirs"] == ["ERSS2"]
+
+
+def test_a_folder_the_game_already_had_is_never_wiped(tmp_path):
+    _mod_folder_install(tmp_path, [])
+    assert UpscalerService._remove_files(tmp_path, final=True) == []
+    assert (tmp_path / "ERSS2" / "sl.log").exists()
+    assert not (tmp_path / "ERSS2" / "ERSS2Loader.dll").exists()
 
 
 def _owner(removal):
