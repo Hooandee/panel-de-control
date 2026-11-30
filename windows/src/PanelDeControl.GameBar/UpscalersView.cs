@@ -626,6 +626,7 @@ public sealed partial class UpscalersView : UserControl
         RenderView();
         if (detail is not null)
         {
+            RefreshSuggestions(appId);
             await LoadSettingsAsync(appId, generation);
         }
     }

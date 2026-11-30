@@ -592,14 +592,15 @@
   <data name="UpscalersErrStillPatched" xml:space="preserve"><value>Retirez d'abord l'upscaler de Panel de Control.</value></data>
   <data name="UpscalersErrForeignBackupPending" xml:space="preserve"><value>Restaurez d'abord ce que Panel de Control a mis de côté de l'autre outil.</value></data>
   <data name="UpscalersSourcesTitle" xml:space="preserve"><value>Mods et vos fichiers</value></data>
-  <data name="UpscalersSourcePath" xml:space="preserve"><value>Fichier (zip, 7z ou rar ; chemin complet)</value></data>
   <data name="UpscalersModPassword" xml:space="preserve"><value>Mot de passe de l'archive</value></data>
-  <data name="UpscalersModAdd" xml:space="preserve"><value>Utiliser comme mod du jeu</value></data>
   <data name="UpscalersModRemove" xml:space="preserve"><value>Retirer le mod</value></data>
   <data name="UpscalersModWhere" xml:space="preserve"><value>Téléchargez-le ici :</value></data>
   <data name="UpscalersModStored" xml:space="preserve"><value>Mod enregistré : {0} ({1} fichiers)</value></data>
   <data name="UpscalersModApplied" xml:space="preserve"><value>dans le jeu</value></data>
-  <data name="UpscalersUserFileAdd" xml:space="preserve"><value>Utiliser pour {0}</value></data>
+  <data name="UpscalersFound" xml:space="preserve"><value>Trouvé : {0}</value></data>
+  <data name="UpscalersFoundUse" xml:space="preserve"><value>Utiliser ce fichier</value></data>
+  <data name="UpscalersBrowse" xml:space="preserve"><value>Parcourir dans l'explorateur…</value></data>
+  <data name="UpscalersUserFileAdd" xml:space="preserve"><value>Chercher {0} dans l'explorateur…</value></data>
   <data name="UpscalersUserFileRemove" xml:space="preserve"><value>Retirer celui de {0}</value></data>
   <data name="UpscalersErrModPassword" xml:space="preserve"><value>Cette archive a un mot de passe : saisissez-le et réessayez.</value></data>
   <data name="UpscalersErrModPasswordWrong" xml:space="preserve"><value>Le mot de passe est incorrect.</value></data>
@@ -617,8 +618,6 @@
   <data name="UpscalersNeedRuntime" xml:space="preserve"><value>{0} manque : installez-le pour que le jeu démarre avec cette recette.</value></data>
   <data name="UpscalersNeedRuntimeOutdated" xml:space="preserve"><value>{0} est obsolète : il faut la {1} ou plus récente.</value></data>
   <data name="UpscalersNeedOpen" xml:space="preserve"><value>Ouvrir la page de téléchargement</value></data>
-  <data name="UpscalersNeedChoose" xml:space="preserve"><value>Choisir un fichier</value></data>
-  <data name="UpscalersNeedNoFile" xml:space="preserve"><value>Aucun nouveau fichier trouvé dans Téléchargements.</value></data>
   <data name="UpscalersErrOpenPage" xml:space="preserve"><value>Impossible d'ouvrir la page de téléchargement.</value></data>
   <data name="UpscalersNeedReframework" xml:space="preserve"><value>Ce jeu a besoin de REFramework pour qu'OptiScaler voie son upscaler</value></data>
   <data name="UpscalersNeedNvngxDlss" xml:space="preserve"><value>Ce jeu a besoin d'une copie de nvngx_dlss.dll à côté de son exécutable</value></data>

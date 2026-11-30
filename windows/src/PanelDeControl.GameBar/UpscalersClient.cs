@@ -12,6 +12,7 @@ public sealed class UpscalersClient
     private const string PipeName = @"LOCAL\PanelDeControl.Upscalers";
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan ResponseTimeout = TimeSpan.FromSeconds(25);
+    private static readonly TimeSpan PickTimeout = TimeSpan.FromMinutes(10);
 
     public Task<UpscalersResponse> OverviewAsync() => SendAsync(UpscalersRequest.Overview());
 
@@ -54,6 +55,11 @@ public sealed class UpscalersClient
     public Task<UpscalersResponse> RemoveUserFileAsync(string appId, string dependency, bool experimental) =>
         SendAsync(UpscalersRequest.RemoveUserFile(appId, dependency, experimental));
 
+    public Task<UpscalersResponse> PickFileAsync(string appId, string? dependency, string? password, bool experimental) =>
+        SendAsync(UpscalersRequest.PickFile(appId, dependency, password, experimental), PickTimeout);
+
+    public Task<UpscalersResponse> SuggestFileAsync(string appId, string? dependency) => SendAsync(UpscalersRequest.SuggestFile(appId, dependency));
+
     public Task<UpscalersResponse> OpenPageAsync(string appId, string url) => SendAsync(UpscalersRequest.OpenPage(appId, url));
 
     public Task<UpscalersResponse> VerifyAsync(string appId) => SendAsync(UpscalersRequest.Verify(appId));
@@ -71,7 +77,7 @@ public sealed class UpscalersClient
     public Task<UpscalersResponse> RestoreImageAsync(string appId, bool experimental) =>
         SendAsync(UpscalersRequest.RestoreImage(appId, experimental));
 
-    private static async Task<UpscalersResponse> SendAsync(UpscalersRequest request)
+    private static async Task<UpscalersResponse> SendAsync(UpscalersRequest request, TimeSpan? timeout = null)
     {
         string payload;
         try
@@ -83,7 +89,7 @@ public sealed class UpscalersClient
             return Failure("invalid_upscalers_request");
         }
 
-        var attempt = await TrySendAsync(payload);
+        var attempt = await TrySendAsync(payload, timeout ?? ResponseTimeout);
         if (attempt.Response is not null)
         {
             return attempt.Response;
@@ -100,7 +106,7 @@ public sealed class UpscalersClient
                 return Failure("upscalers_broker_launch_failed");
             }
 
-            attempt = await TrySendAsync(payload);
+            attempt = await TrySendAsync(payload, timeout ?? ResponseTimeout);
             if (attempt.Response is not null)
             {
                 return attempt.Response;
@@ -110,7 +116,7 @@ public sealed class UpscalersClient
         return Failure(attempt.RequestWriteStarted ? "upscalers_response_unavailable" : "upscalers_broker_unreachable");
     }
 
-    private static async Task<TransportAttempt> TrySendAsync(string payload)
+    private static async Task<TransportAttempt> TrySendAsync(string payload, TimeSpan timeout)
     {
         var requestWriteStarted = false;
         try
@@ -124,7 +130,7 @@ public sealed class UpscalersClient
             await writer.WriteLineAsync(payload);
 
             var readTask = reader.ReadLineAsync();
-            if (await Task.WhenAny(readTask, Task.Delay(ResponseTimeout)) != readTask)
+            if (await Task.WhenAny(readTask, Task.Delay(timeout)) != readTask)
             {
                 return new TransportAttempt(null, requestWriteStarted);
             }

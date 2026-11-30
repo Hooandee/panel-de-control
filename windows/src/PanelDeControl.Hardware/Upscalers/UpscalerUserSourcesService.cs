@@ -15,6 +15,8 @@ public sealed partial class UpscalerService
     private UserFileStore userFiles = null!;
     private Func<IReadOnlyList<string>> downloadFolders = null!;
     private string profile = "";
+    private IFilePicker picker = null!;
+    private readonly Dictionary<string, DateTime> pagesOpened = new(StringComparer.Ordinal);
 
     private void InitializeUserSources(IUserArchive? archive, Func<IReadOnlyList<string>>? folders, string? profileFolder)
     {
@@ -42,6 +44,58 @@ public sealed partial class UpscalerService
             Candidates = UserMods.Candidates(all).Select(item => new UpscalerCandidate { Path = item.Path, Filename = item.Filename, Size = item.Size }).ToArray(),
             Downloading = downloading is null ? null : new UpscalerDownloading { Filename = downloading.Filename, Size = downloading.Size },
         });
+    }
+
+    /// <summary>The newest download that carries the name the game's mod or user file has, preferring one written since the user opened its page.</summary>
+    private UpscalersResponse SuggestFile(string appId, string? dependencyId)
+    {
+        var (folder, all) = Folders();
+        DateTime? since;
+        lock (pagesOpened)
+        {
+            since = pagesOpened.TryGetValue(appId, out var opened) ? opened : null;
+        }
+
+        UpscalerCandidate? suggestion = null;
+        if (dependencyId is null)
+        {
+            var found = UserSourceMatch.Find(all, UserSourceMatch.ForMod(appId), UserFiles.Archives, since).FirstOrDefault();
+            suggestion = found is null ? null : new UpscalerCandidate { Path = found.Path, Filename = found.Filename, Size = found.Size };
+        }
+        else
+        {
+            var dependency = UserDependency(dependencyId);
+            foreach (var found in UserSourceMatch.Find(all, UserSourceMatch.ForDependency(dependencyId), UserFiles.Archives.Concat(new[] { ".dll" }), since))
+            {
+                var inspection = InspectCached(dependency, found.Path);
+                if (inspection.Ok)
+                {
+                    suggestion = new UpscalerCandidate { Path = found.Path, Filename = found.Filename, Size = found.Size, Version = inspection.Version };
+                    break;
+                }
+            }
+        }
+
+        return Ok(candidates: new UpscalerCandidates { Folder = folder, Candidates = suggestion is null ? new UpscalerCandidate[0] : new[] { suggestion } });
+    }
+
+    /// <summary>The user picks the file in the companion's own dialog; the request never carries a path.</summary>
+    private UpscalersResponse PickFile(string appId, string? dependencyId, string? password)
+    {
+        var dependency = dependencyId is null ? null : UserDependency(dependencyId);
+        var (folder, _) = Folders();
+        var extensions = dependency is null ? UserFiles.Archives : UserFiles.Archives.Concat(new[] { ".dll" }).ToArray();
+        var chosen = picker.Pick(new FilePickRequest(
+            "Elegir archivo",
+            dependency is null ? "Archivos comprimidos" : "Archivos comprimidos y DLL",
+            extensions,
+            folder));
+        if (string.IsNullOrEmpty(chosen))
+        {
+            throw new UpscalerException("cancelled");
+        }
+
+        return dependencyId is null ? AddMod(appId, chosen, password) : AddUserFile(appId, dependencyId, chosen);
     }
 
     private UpscalersResponse AddMod(string appId, string path, string? password)
