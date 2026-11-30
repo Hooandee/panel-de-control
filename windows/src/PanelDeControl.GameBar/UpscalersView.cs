@@ -260,6 +260,7 @@ public sealed partial class UpscalersView : UserControl
         gamePanel.Children.Add(pickerPanel);
         gamePanel.Children.Add(qualityPanel);
         gamePanel.Children.Add(BuildNeedsPanel());
+        gamePanel.Children.Add(modHost);
         gamePanel.Children.Add(antiCheatPanel);
         gamePanel.Children.Add(noticeText);
         gamePanel.Children.Add(gameSettingsText);

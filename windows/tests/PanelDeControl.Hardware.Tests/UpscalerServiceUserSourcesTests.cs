@@ -225,6 +225,24 @@ public sealed partial class UpscalerServiceTests
         Assert.Null((await Send(Service(), UpscalersRequest.Game("1245620"))).Game!.Mod);
     }
 
+    [Fact]
+    public async Task TheRecipeSurfacesTheModItNeedsAndTheWikiPageThatNamesIt()
+    {
+        AddGame("1245620", "Elden");
+        var wire = UpscalersWireCodec.SerializeResponse(await Send(Service(), UpscalersRequest.Game("1245620")));
+        var detail = UpscalersWireCodec.DeserializeResponse(wire).Game!;
+
+        Assert.Contains("mod", detail.Recipe!.Needs!);
+        Assert.Equal("ERSS-FG", UpscalerModNeed.Name(detail.Recipe.Page));
+        Assert.True(UpscalerModNeed.Missing(detail));
+        Assert.StartsWith("https://www.patreon.com/", UpscalerModNeed.Download(detail));
+
+        var game = LumaGame();
+        var other = (await Send(Service(prepare: PrepareCache, data: UserFileData()), UpscalersRequest.Game("1462040"))).Game!;
+        Assert.False(UpscalerModNeed.Missing(other));
+        Assert.DoesNotContain("\"needs\"", UpscalersWireCodec.SerializeResponse(new UpscalersResponse { Status = UpscalersResponseStatus.Ok, Game = new UpscalerGameDetail { Recipe = new UpscalerRecipeStatus { Status = "verified" } } }));
+    }
+
     private UpscalerData UserFileData()
     {
         var assembly = typeof(UpscalerData).Assembly;

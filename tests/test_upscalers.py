@@ -2199,3 +2199,10 @@ def test_report_publishes_the_recorded_game_before_the_slow_disk_reads(steam, fa
         worker.join(5)
     assert partial["games"][0].get("scanned") is not False
     assert partial["games"][0]["elapsed_ms"] >= 0
+
+
+def test_user_mod_downloads_are_the_shared_file():
+    from upscalers import user_mods
+    shared = json.loads((Path(__file__).resolve().parents[1] / "shared" / "upscalers" / "user_mods.json").read_text(encoding="utf-8"))
+    assert user_mods.DOWNLOADS == shared
+    assert user_mods.DOWNLOADS["1245620"].startswith("https://www.patreon.com/")

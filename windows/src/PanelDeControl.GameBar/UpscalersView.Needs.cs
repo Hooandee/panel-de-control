@@ -17,6 +17,27 @@ public sealed partial class UpscalersView
     private void RenderNeeds()
     {
         needsPanel.Children.Clear();
+        foreach (var need in detail?.Recipe?.Needs ?? Array.Empty<string>())
+        {
+            var key = need switch
+            {
+                "reframework" => "UpscalersNeedReframework",
+                "nvngx_dlss" => "UpscalersNeedNvngxDlss",
+                "anti_cheat_off" => "UpscalersNeedAntiCheatOff",
+                _ => null,
+            };
+            if (key is not null)
+            {
+                needsPanel.Children.Add(new TextBlock
+                {
+                    Text = Localized(key),
+                    Style = Resource<Style>("PdcCaptionStyle"),
+                    TextWrapping = TextWrapping.WrapWholeWords,
+                    Foreground = Resource<Brush>("PdcWarnBrush"),
+                });
+            }
+        }
+
         var dependencies = detail?.Recipe?.Dependencies ?? Array.Empty<UpscalerDependencyStatus>();
         foreach (var dependency in dependencies)
         {
@@ -46,11 +67,19 @@ public sealed partial class UpscalersView
             if (dependency.Url is { } url && Uri.TryCreate(url, UriKind.Absolute, out var page) && page.Scheme == Uri.UriSchemeHttps)
             {
                 var open = new Button { Tag = page };
-                Prepare(open, "UpscalersNeedOpen", async (sender, _) => await Windows.System.Launcher.LaunchUriAsync((Uri)((Button)sender).Tag));
+                Prepare(open, "UpscalersNeedOpen", (sender, _) => OpenPage((Uri)((Button)sender).Tag));
                 needsPanel.Children.Add(open);
             }
         }
 
         needsPanel.Visibility = needsPanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static async void OpenPage(Uri? page)
+    {
+        if (page is not null)
+        {
+            await Windows.System.Launcher.LaunchUriAsync(page);
+        }
     }
 }

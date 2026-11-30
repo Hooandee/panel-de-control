@@ -480,6 +480,14 @@ public sealed class UpscalerRecipeStatus
 
     [DataMember(Name = "anr_settings", Order = 9, EmitDefaultValue = false)]
     public UpscalerGameSetting[]? AnrSettings { get; set; }
+
+    /// <summary>What the user must bring or do first: <c>reframework</c>, <c>nvngx_dlss</c>, <c>anti_cheat_off</c>, <c>luma</c> or <c>mod</c>.</summary>
+    [DataMember(Name = "needs", Order = 10, EmitDefaultValue = false)]
+    public string[]? Needs { get; set; }
+
+    /// <summary>The OptiScaler wiki page of the game; it names the mod the game needs.</summary>
+    [DataMember(Name = "page", Order = 11, EmitDefaultValue = false)]
+    public string? Page { get; set; }
 }
 
 [DataContract]

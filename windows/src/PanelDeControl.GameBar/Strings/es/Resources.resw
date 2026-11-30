@@ -660,6 +660,10 @@
   <data name="UpscalersNeedRuntime" xml:space="preserve"><value>Falta {0}: instálalo para que el juego arranque con esta receta.</value></data>
   <data name="UpscalersNeedRuntimeOutdated" xml:space="preserve"><value>{0} está desactualizado: hace falta la {1} o más nueva.</value></data>
   <data name="UpscalersNeedOpen" xml:space="preserve"><value>Abrir la página de descarga</value></data>
+  <data name="UpscalersNeedReframework" xml:space="preserve"><value>Este juego necesita REFramework para que OptiScaler vea su escalador</value></data>
+  <data name="UpscalersNeedNvngxDlss" xml:space="preserve"><value>Este juego necesita una copia de nvngx_dlss.dll junto a su ejecutable</value></data>
+  <data name="UpscalersNeedAntiCheatOff" xml:space="preserve"><value>Hay que desactivar el anti-trampas del juego para que cargue OptiScaler</value></data>
+  <data name="UpscalersNeedMod" xml:space="preserve"><value>OptiScaler no escala este juego sin un mod aparte</value></data>
   <data name="UpscalersBeta" xml:space="preserve"><value>Beta</value></data>
   <data name="UpscalersDllMode" xml:space="preserve"><value>Modo DLL</value></data>
   <data name="UpscalersDllNoOptions" xml:space="preserve"><value>En Modo DLL, cambia la calidad desde el juego.</value></data>

@@ -311,6 +311,7 @@ public sealed partial class UpscalerService : IUpscalersController
                 Engine = build.Engine is "dll" or "helixsr" ? build.Engine : null,
             })
             .ToArray();
+        var wiki = Resolved(app, "optiscaler");
         var stored = store.Install(appId);
         var install = stored is not null ? InstallEntry(stored) : null;
         if (stored is not null && install?.Verdict is { } verdict && verdict != OptiScalerLog.NotRun)
@@ -359,6 +360,8 @@ public sealed partial class UpscalerService : IUpscalersController
                     GameConfig = recipe.GameConfig.Count > 0 ? true : null,
                     GameSettings = UpscalerGameSetting.From(recipe.GameSettings),
                     AnrSettings = UpscalerGameSetting.From(recipe.AnrSettings),
+                    Needs = wiki?.Needs.Count > 0 ? wiki.Needs.ToArray() : null,
+                    Page = string.IsNullOrEmpty(wiki?.Page) ? null : wiki.Page,
                 },
             Preferred = UpscalerPlanner.PreferredBuild(data.Catalog, generation, recipe?.RecommendedBuild),
             Builds = builds,

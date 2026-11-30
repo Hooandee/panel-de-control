@@ -1,8 +1,10 @@
+using System;
 using System.Linq;
 using PanelDeControl.Core.Upscalers;
 using Windows.UI.Text;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Media;
 
 namespace PanelDeControl.GameBar;
 
@@ -10,6 +12,10 @@ namespace PanelDeControl.GameBar;
 public sealed partial class UpscalersView
 {
     private readonly StackPanel sourcesPanel = new() { Spacing = 6 };
+    private readonly StackPanel modPanel = new() { Spacing = 6 };
+    private readonly StackPanel modHost = new() { Spacing = 6, Visibility = Visibility.Collapsed };
+    private readonly TextBlock modNeedText = new();
+    private readonly Button modOpenButton = new();
     private readonly TextBlock modStatus = new();
     private readonly StackPanel candidateList = new() { Spacing = 4 };
     private readonly TextBox sourcePathBox = new();
@@ -25,18 +31,25 @@ public sealed partial class UpscalersView
         modStatus.Style = Resource<Style>("PdcCaptionStyle");
         modStatus.TextWrapping = TextWrapping.WrapWholeWords;
         CollapseWhenEmpty(modStatus);
+        modNeedText.Style = Resource<Style>("PdcCaptionStyle");
+        modNeedText.TextWrapping = TextWrapping.WrapWholeWords;
+        modNeedText.Foreground = Resource<Brush>("PdcWarnBrush");
+        Prepare(modOpenButton, "UpscalersNeedOpen", (_, _) => OpenPage(modOpenButton.Tag as Uri));
         sourcePathBox.Header = Localized("UpscalersSourcePath");
         sourcePathBox.TextChanged += (_, _) => UpdateActionState();
         passwordBox.Header = Localized("UpscalersModPassword");
         Prepare(addModButton, "UpscalersModAdd", (_, _) => AddMod());
         Prepare(removeModButton, "UpscalersModRemove", (_, _) => SourceCall(client.RemoveModAsync(selectedAppId!, Experimental)));
         sourcesPanel.Children.Add(title);
-        sourcesPanel.Children.Add(modStatus);
-        sourcesPanel.Children.Add(candidateList);
-        sourcesPanel.Children.Add(sourcePathBox);
-        sourcesPanel.Children.Add(passwordBox);
-        sourcesPanel.Children.Add(addModButton);
-        sourcesPanel.Children.Add(removeModButton);
+        modPanel.Children.Add(modNeedText);
+        modPanel.Children.Add(modOpenButton);
+        modPanel.Children.Add(modStatus);
+        modPanel.Children.Add(candidateList);
+        modPanel.Children.Add(sourcePathBox);
+        modPanel.Children.Add(passwordBox);
+        modPanel.Children.Add(addModButton);
+        modPanel.Children.Add(removeModButton);
+        sourcesPanel.Children.Add(modPanel);
         sourcesPanel.Children.Add(dependencyButtons);
         return sourcesPanel;
     }
@@ -44,10 +57,25 @@ public sealed partial class UpscalersView
     private void RenderSources()
     {
         var idle = !gameBusy && !settingsBusy && !jobRunning && !loadingGame;
+        var needsMod = UpscalerModNeed.Missing(detail);
+        var modParent = needsMod ? modHost : sourcesPanel;
+        if (modPanel.Parent != modParent)
+        {
+            (modPanel.Parent as Panel)?.Children.Remove(modPanel);
+            modParent.Children.Insert(needsMod ? 0 : 1, modPanel);
+        }
+
         sourcesPanel.Visibility = detail is not null && advancedOpen ? Visibility.Visible : Visibility.Collapsed;
+        modHost.Visibility = needsMod ? Visibility.Visible : Visibility.Collapsed;
+        modPanel.Visibility = needsMod || sourcesPanel.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+        var modName = UpscalerModNeed.Name(detail?.Recipe?.Page);
+        modNeedText.Text = needsMod ? Localized("UpscalersNeedMod") + (modName is null ? string.Empty : " (" + modName + ")") : string.Empty;
+        modNeedText.Visibility = needsMod ? Visibility.Visible : Visibility.Collapsed;
+        modOpenButton.Tag = needsMod && Uri.TryCreate(UpscalerModNeed.Download(detail), UriKind.Absolute, out var modPage) && modPage.Scheme == Uri.UriSchemeHttps ? modPage : null;
+        modOpenButton.Visibility = modOpenButton.Tag is null ? Visibility.Collapsed : Visibility.Visible;
         var mod = detail?.Mod is { Removed: not true } stored ? stored : null;
         modStatus.Text = mod is null
-            ? detail?.ModDownload is { } page ? Localized("UpscalersModWhere") + " " + page : string.Empty
+            ? !needsMod && detail?.ModDownload is { } page ? Localized("UpscalersModWhere") + " " + page : string.Empty
             : string.Format(Localized("UpscalersModStored"), mod.Filename, mod.Count) + (mod.Applied ? " · " + Localized("UpscalersModApplied") : string.Empty);
         addModButton.IsEnabled = idle && sourcePathBox.Text.Trim().Length > 0;
         removeModButton.Visibility = mod is not null ? Visibility.Visible : Visibility.Collapsed;
@@ -78,7 +106,7 @@ public sealed partial class UpscalersView
             button.IsEnabled = idle && (removing || sourcePathBox.Text.Trim().Length > 0);
         }
 
-        if (sourcesPanel.Visibility == Visibility.Visible && detail is not null && sourcesAppId != detail.Game.AppId)
+        if (modPanel.Visibility == Visibility.Visible && detail is not null && sourcesAppId != detail.Game.AppId)
         {
             sourcesAppId = detail.Game.AppId;
             LoadCandidates(detail.Game.AppId);
