@@ -309,7 +309,7 @@ class UpscalerService:
                     engine = 5 if profile.get("engine") == 5 else 4
                     summaries.setdefault(str(key), {})["mako"] = {
                         "spatial": bool(profile.get("scaling_enabled")), "fg": bool(profile.get("enabled")), "engine": engine,
-                        "version": (mako_status.get("v5") or {}).get("version") if engine == 5 else mako_status.get("version"),
+                        "version": mako.line_version(mako_status, engine),
                         "multiplier": profile.get("multiplier") if type(profile.get("multiplier")) is int else None}
         except Exception as error:  # noqa: BLE001 — the list still shows every scaler install without it
             if self.logger:
@@ -2400,9 +2400,8 @@ class UpscalerService:
     def mako_runtime(self, appid: str) -> dict:
         try:
             runtime = self.mako.runtime(self._launch_owner(appid, mako_profile=True, claim=False))
-            status = self.mako.status()
-            five = (runtime.get("applied") or {}).get("frame_generation_model") == "mako-fg"
-            return {**runtime, "version": (status.get("v5") or {}).get("version") if five else status.get("version")}
+            line = 5 if (runtime.get("applied") or {}).get("frame_generation_model") == "mako-fg" else 4
+            return {**runtime, "version": mako.line_version(self.mako.status(), line)}
         except mako.MakoError as error:
             raise UpscalerError(error.code) from None
 

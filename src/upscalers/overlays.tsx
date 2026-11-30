@@ -63,8 +63,7 @@ function emit(): void {
 }
 
 /** Publishes what Escaladores knows so covers and the in-game pill follow it without polling. */
-let makoEngines: Record<string, 4 | 5> = {};
-let makoVersions: Record<string, string | null | undefined> = {};
+let makoLabels: Record<string, string> = {};
 
 export function publishOverview(overview: UpscalersOverview): void {
   const next: Record<string, Badge> = {};
@@ -79,12 +78,12 @@ export function publishOverview(overview: UpscalersOverview): void {
     next[appid] = { ...cover, build: install.build, engine: build?.engine ?? null, provider: providerOf(build), fg: install.options?.fg === "on", fgRoute: install.options?.fg_route ?? null, modFg: install.mod_fg ?? null, fallback };
   }
   installs = next;
-  makoEngines = Object.fromEntries(Object.entries(overview.engines ?? {}).flatMap(([appid, engines]) => engines.mako?.engine ? [[appid, engines.mako.engine]] : []));
-  makoVersions = Object.fromEntries(Object.entries(overview.engines ?? {}).map(([appid, engines]) => [appid, engines.mako?.version]));
+  makoLabels = Object.fromEntries(Object.entries(overview.engines ?? {}).flatMap(([appid, engines]) =>
+    engines.mako ? [[appid, makoName(engines.mako.engine === 5 ? 5 : 4, engines.mako.version)]] : []));
   const covers: Record<string, Badge> = {};
   for (const [appid, engines] of Object.entries(overview.engines ?? {})) {
     if (next[appid]) continue;
-    const mako = engines.mako ? makoName(engines.mako.engine === 5 ? 5 : 4, engines.mako.version) : "Mako";
+    const mako = makoLabels[appid] ?? "Mako";
     const label = engines.mako?.spatial ? mako
       : engines.mako?.fg ? `${mako}${engines.mako.multiplier ? ` ×${engines.mako.multiplier}` : ""}`
       : engines.lossless ? `Lossless${engines.lossless.multiplier ? ` ×${engines.lossless.multiplier}` : ""}` : null;
@@ -453,8 +452,7 @@ export const InGameBadge: FC = () => {
   const live_ = useOverlayLive(running ? String(running.liveAppid) : null, !!badge);
   const { live, lossless, makoResolutionWarning, makoMultiplier, makoSpatial } = live_;
   // A spatial-only or idle runtime may not say which model it loaded; the profile's version still does.
-  const engine = running ? makoEngines[String(running.liveAppid)] : undefined;
-  const makoLabel = engine ? makoName(engine, makoVersions[String(running!.liveAppid)]) : live_.makoName;
+  const makoLabel = (running && makoLabels[String(running.liveAppid)]) || live_.makoName;
   const resolution = live?.resolution ? [live.resolution.render[1], live.resolution.output[1]] : null;
   const installedDll = badge?.engine === "dll" && badge.state === "not_run";
   const hasContent = installedDll || !!live || !!lossless || makoResolutionWarning || makoMultiplier !== null || !!makoSpatial;
