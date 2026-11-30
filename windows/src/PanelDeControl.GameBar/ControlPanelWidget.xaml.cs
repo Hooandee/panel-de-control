@@ -165,9 +165,19 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         if (args.Parameter is XboxGameBarWidget widget)
         {
             gameBarWidget = widget;
+            upscalersView.HideOverlay = MinimizeOverlayAsync;
             gameBarWidget.VisibleChanged += OnWidgetVisibilityChanged;
             gameBarWidget.GameBarDisplayModeChanged += OnGameBarDisplayModeChanged;
             RefreshButton.Focus(FocusState.Programmatic);
+        }
+    }
+
+    /// <summary>The file dialog and the browser open in their own windows: minimizing the widget keeps them from staying behind the Game Bar overlay.</summary>
+    private async System.Threading.Tasks.Task MinimizeOverlayAsync()
+    {
+        if (gameBarWidget is { } widget)
+        {
+            await widget.MinimizeAsync();
         }
     }
 
