@@ -163,7 +163,7 @@ public sealed class OptiScalerInstaller
     public async Task<InstalledUpscaler> InstallAsync(Func<GameAnalysis> analyze, ResolvedRecipe? recipe, OptiScalerInstallRequest request,
         InstalledUpscaler? previous, Func<string, bool> claimed, IProgress<long>? progress, CancellationToken cancel,
         AutomaticRecipe? automatic = null, UserModInstall? mod = null, Func<RecipeDependency, IReadOnlyDictionary<string, string>>? userFiles = null,
-        Action<long, bool>? plan = null)
+        Action<long, bool>? plan = null, Func<string, GameCarry?>? carriedIn = null)
     {
         var build = _catalog.Build(request.Build);
         if (build is null || !build.Available)
@@ -397,7 +397,7 @@ public sealed class OptiScalerInstaller
                 owned.Add(settings.Key);
             }
             manifest = GameFiles.Apply(target, ordered, ini, protect: recipe?.ProtectDlls == true,
-                configuration: automatic?.Configuration, owned: owned, carry: panelLeft);
+                configuration: automatic?.Configuration, owned: owned, carry: panelLeft ?? carriedIn?.Invoke(target));
         }
         finally
         {

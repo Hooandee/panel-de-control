@@ -46,6 +46,7 @@ public sealed partial class UpscalerService : IUpscalersController
     private readonly HelixSr? helix;
     private readonly Dictionary<string, (double Until, UpscalerCover? Cover)> covers = new(StringComparer.Ordinal);
     private readonly object coverLock = new();
+    private readonly Dictionary<string, GameCarry> carries = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="start">Starts the background job; replaceable so a test can run it inline.</param>
     public UpscalerService(
@@ -558,6 +559,7 @@ public sealed partial class UpscalerService : IUpscalersController
                 ? await InstallHelixAsync(app, plan, choice, recipe, previous?.Install, confirmAntiCheat, installCancel).ConfigureAwait(false)
                 : await InstallOptiScalerAsync(app, plan, choice, recipe, automatic, previous?.Install, confirmAntiCheat, installCancel).ConfigureAwait(false);
             install.AddedArgs = previous?.Install.AddedArgs ?? Array.Empty<string>();
+            KeepCarry(install.Target, null);
             install.Wrappers = LaunchWrappers(app, install, recipe);
             try
             {
@@ -652,7 +654,8 @@ public sealed partial class UpscalerService : IUpscalersController
                 confirmAntiCheat,
                 progress,
                 cancel,
-                folder => store.InstalledAppIds.Any(other => SamePath(store.Install(other)?.Install.Target, folder))).ConfigureAwait(false)
+                folder => store.InstalledAppIds.Any(other => SamePath(store.Install(other)?.Install.Target, folder)),
+                CarriedIn).ConfigureAwait(false)
             : await new OptiScalerInstaller(catalog, cache, Gpu.Generation, latest: latest).InstallAsync(
                 () => Analyze(app, recipe?.Exe),
                 recipe,
@@ -668,7 +671,8 @@ public sealed partial class UpscalerService : IUpscalersController
                 {
                     total = size;
                     jobs.Stage(downloading ? "download" : "install", size);
-                }).ConfigureAwait(false);
+                },
+                CarriedIn).ConfigureAwait(false);
     }
 
     private async Task RunUninstallAsync(string appId, StoredUpscaler stored, CancellationToken cancel)
@@ -1171,11 +1175,41 @@ public sealed partial class UpscalerService : IUpscalersController
     {
         if (install.Engine != "helixsr")
         {
-            return OptiScalerInstaller.Uninstall(install, final);
+            var removed = OptiScalerInstaller.Uninstall(install, final, out var carry);
+            KeepCarry(install.Target, removed.Count == 0 ? carry : null);
+            return removed;
         }
 
         await RemoveHelixAsync(root, install).ConfigureAwait(false);
+        if (final)
+        {
+            KeepCarry(install.Target, null);
+        }
+
         return Array.Empty<string>();
+    }
+
+    private GameCarry? CarriedIn(string target)
+    {
+        lock (carries)
+        {
+            return carries.TryGetValue(target, out var carry) ? carry : null;
+        }
+    }
+
+    private void KeepCarry(string target, GameCarry? carry)
+    {
+        lock (carries)
+        {
+            if (carry is null)
+            {
+                carries.Remove(target);
+            }
+            else
+            {
+                carries[target] = carry;
+            }
+        }
     }
 
     /// <summary>The bridge decides; when its DLL is already gone, or HelixSR cannot run, the recorded swaps are undone by hand.</summary>
