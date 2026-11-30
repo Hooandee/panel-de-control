@@ -28,7 +28,7 @@ export function useOverlayLive(appid: string | null, optiscaler: boolean) {
   const [makoSpatial, setMakoSpatial] = useState<NonNullable<Awaited<ReturnType<typeof getMakoRuntime>>["spatial_resolution"]> | null>(null);
   const [makoMultiplier, setMakoMultiplier] = useState<number | null>(null);
   const [makoResolutionWarning, setMakoResolutionWarning] = useState(false);
-  const [makoName, setMakoName] = useState("Mako");
+  const [makoName, setMakoName] = useState<string | null>(null);
   useEffect(() => {
     setMakoResolutionWarning(false);
     setMakoMultiplier(null);
@@ -58,8 +58,7 @@ export function useOverlayLive(appid: string | null, optiscaler: boolean) {
         && spatial && spatial.render?.length === 2 && spatial.output?.length === 2
         && [...spatial.render, ...spatial.output].every(value => Number.isInteger(value) && value > 0 && value <= 32768)
         ? spatial : null);
-      // Only MAKO 5 reports which model it loaded; MAKO 4 always runs Lossless Scaling's.
-      setMakoName(mako?.applied?.frame_generation_model === "mako-fg" ? labelMako(5, mako.version) : mako?.observed === true ? labelMako(4, mako.version) : "Mako");
+      setMakoName(mako?.observed === true ? labelMako(mako.engine ?? (mako.applied?.frame_generation_model === "mako-fg" ? 5 : 4), mako.version) : null);
       const multiplier = mako?.applied?.multiplier;
       setMakoMultiplier(mako?.observed === true && mako.active === true
         && mako.role === "frame-generation" && mako.applied?.frame_generation_enabled === true

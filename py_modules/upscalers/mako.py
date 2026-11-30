@@ -16,6 +16,7 @@ import threading
 import time
 from pathlib import Path
 
+from controllers.detect import clean_env
 from user_session import session_for_uid, spawn_args
 
 from . import games, ownership
@@ -238,6 +239,17 @@ class Mako:
                     'foreign': (self.home / '.local/bin/mako-run').exists() or (self.home / '.local/bin/mako-launch').exists(),
                     'profiles': profiles}
 
+    # Lock-free reads for the overlay poll: the manifest is replaced atomically and install holds the lock for seconds.
+    def profile_line(self, appid):
+        profile = self._state()['profiles'].get(appid)
+        return (5 if profile.get('engine') == 5 else 4) if isinstance(profile, dict) else None
+
+    def line_version(self, line):
+        state = self._state()
+        if not self._installed(state, line):
+            return None
+        return state['v5'].get('version', VERSION5) if line == 5 else state.get('version', VERSION)
+
     def dismiss_notice(self):
         with self._lock:
             state = self._state()
@@ -367,12 +379,16 @@ class Mako:
         if not match or tuple(map(int, match.groups())) < PREPARE_FG_MIN or not cli.is_file():
             return
         argv = [str(cli), 'prepare-mako-fg', '--background']
-        extra = {'env': {**os.environ, 'HOME': str(self.home)}}
         try:
-            session = session_for_uid(self.home.stat().st_uid) if os.geteuid() == 0 else None
-            if session is not None:
+            if os.geteuid() == 0:
+                session = session_for_uid(self.home.stat().st_uid)
+                if session is None:
+                    LOG.info('MAKO action=prepare_fg code=no_user_session')
+                    return
                 argv, env, identity = spawn_args(session, argv)
                 extra = {'env': env, **identity}
+            else:
+                extra = {'env': {**clean_env(), 'HOME': str(self.home)}}
             subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              start_new_session=True, close_fds=True, **extra)
         except OSError:

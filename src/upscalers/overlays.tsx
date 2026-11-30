@@ -452,7 +452,7 @@ export const InGameBadge: FC = () => {
   const live_ = useOverlayLive(running ? String(running.liveAppid) : null, !!badge);
   const { live, lossless, makoResolutionWarning, makoMultiplier, makoSpatial } = live_;
   // A spatial-only or idle runtime may not say which model it loaded; the profile's version still does.
-  const makoLabel = (running && makoLabels[String(running.liveAppid)]) || live_.makoName;
+  const makoLabel = live_.makoName ?? (running && makoLabels[String(running.liveAppid)]) ?? "Mako";
   const resolution = live?.resolution ? [live.resolution.render[1], live.resolution.output[1]] : null;
   const installedDll = badge?.engine === "dll" && badge.state === "not_run";
   const hasContent = installedDll || !!live || !!lossless || makoResolutionWarning || makoMultiplier !== null || !!makoSpatial;
