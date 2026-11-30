@@ -236,6 +236,7 @@ public sealed partial class UpscalersView : UserControl
             advancedPanel.Children.Add(line);
         }
 
+        advancedPanel.Children.Add(BuildVerifyButton());
         advancedPanel.Children.Add(BuildExeEditor());
         advancedPanel.Children.Add(BuildSourcesEditor());
         advancedPanel.Children.Add(BuildIniEditor());
@@ -243,7 +244,6 @@ public sealed partial class UpscalersView : UserControl
         gamePanel.Children.Add(backButton);
         gamePanel.Children.Add(identity);
         gamePanel.Children.Add(statusCard);
-        gamePanel.Children.Add(BuildVerifyButton());
         gamePanel.Children.Add(BuildForeignButtons());
         gamePanel.Children.Add(pickerPanel);
         gamePanel.Children.Add(qualityPanel);
@@ -723,14 +723,23 @@ public sealed partial class UpscalersView : UserControl
             }
             else
             {
-                title = !string.IsNullOrEmpty(installed.Label)
-                    ? string.Format(Localized("UpscalersStatusInstalled"), DllLabel(installed.Build, installed.Label!))
-                    : Localized(installed.Build.Length == 0 ? "UpscalersStateInstalledUnknown" : "UpscalersStateInstalled");
-                sub = installed.Verdict is "active" or "loaded"
-                    ? string.Join(" · ", new[] { Localized("UpscalersVerdict_" + installed.Verdict), installed.Provider }.Where(part => !string.IsNullOrEmpty(part)))
-                    : resultText.Text.Length == 0 && installed.Build.Length != 0
+                var name = !string.IsNullOrEmpty(installed.Label) ? DllLabel(installed.Build, installed.Label!) : null;
+                title = installed.Verdict == "broken"
+                    ? Localized("UpscalersStatusBroken")
+                    : installed.Verdict == "active" && name is not null
+                        ? string.Format(Localized("UpscalersStateWorking"), name)
+                        : name is not null
+                            ? string.Format(Localized("UpscalersStatusInstalled"), name)
+                            : Localized(installed.Build.Length == 0 ? "UpscalersStateInstalledUnknown" : "UpscalersStateInstalled");
+                sub = installed.Verdict switch
+                {
+                    "active" => installed.Provider ?? string.Empty,
+                    "broken" => string.Empty,
+                    "loaded" => Localized("UpscalersStatusLoaded"),
+                    _ => resultText.Text.Length == 0 && installed.Build.Length != 0
                         ? Localized(IsDll(installed.Build) ? "UpscalersDllCheck" : "UpscalersStatusPending")
-                        : string.Empty;
+                        : string.Empty,
+                };
             }
         }
         else if (detail.Foreign is not null || detail.Game.State == UpscalerGameStates.Foreign)
@@ -751,7 +760,7 @@ public sealed partial class UpscalersView : UserControl
     {
         var exe = detail?.Exe;
         var apis = detail is null ? Array.Empty<string>() : detail.Apis.Where(api => !string.Equals(api, "dxgi", StringComparison.OrdinalIgnoreCase)).ToArray();
-        var any = !string.IsNullOrEmpty(exe) || apis.Length > 0;
+        var any = !string.IsNullOrEmpty(exe) || apis.Length > 0 || detail?.Install is { Build.Length: > 0 };
         advancedButton.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
         advancedButton.Content = (advancedOpen ? "▾  " : "▸  ") + Localized("UpscalersAdvanced");
         AutomationProperties.SetName(advancedButton, Localized("UpscalersAdvanced"));

@@ -540,6 +540,9 @@
   <data name="UpscalersBack" xml:space="preserve"><value>Spiele</value></data>
   <data name="UpscalersStatusNone" xml:space="preserve"><value>Kein Upscaler von Panel de Control</value></data>
   <data name="UpscalersStatusInstalled" xml:space="preserve"><value>{0} installiert</value></data>
+  <data name="UpscalersStateWorking" xml:space="preserve"><value>{0} läuft</value></data>
+  <data name="UpscalersStatusBroken" xml:space="preserve"><value>Muss repariert werden</value></data>
+  <data name="UpscalersStatusLoaded" xml:space="preserve"><value>Aktiviere Upscaling in den Grafikeinstellungen des Spiels</value></data>
   <data name="UpscalersStatusPending" xml:space="preserve"><value>Spiele ein wenig, um es zu prüfen</value></data>
   <data name="UpscalersForeignTitle" xml:space="preserve"><value>Es hat bereits ein OptiScaler, das nicht von Panel de Control stammt</value></data>
   <data name="UpscalersSubUses" xml:space="preserve"><value>Verwendet {0}</value></data>
@@ -570,11 +573,7 @@
   <data name="UpscalersErrAnrReinstall" xml:space="preserve"><value>ANR braucht eine Neuinstallation mit OptiScaler 10.</value></data>
   <data name="UpscalersErrFgRoute" xml:space="preserve"><value>Diese Frame Generation ist in diesem Spiel nicht verfügbar.</value></data>
   <data name="UpscalersErrIniChanged" xml:space="preserve"><value>OptiScaler.ini hat sich inzwischen geändert. Versuche es erneut.</value></data>
-  <data name="UpscalersVerify" xml:space="preserve"><value>Jetzt prüfen</value></data>
-  <data name="UpscalersVerdict_not_run" xml:space="preserve"><value>Das Spiel lief noch nicht mit dem Upscaler</value></data>
-  <data name="UpscalersVerdict_loaded" xml:space="preserve"><value>Geladen; Hochskalierung noch nicht bestätigt</value></data>
-  <data name="UpscalersVerdict_active" xml:space="preserve"><value>Funktioniert</value></data>
-  <data name="UpscalersVerdict_broken" xml:space="preserve"><value>Die Installation ist defekt</value></data>
+  <data name="UpscalersVerify" xml:space="preserve"><value>Prüfen, ob es funktioniert</value></data>
   <data name="UpscalersCancel" xml:space="preserve"><value>Abbrechen</value></data>
   <data name="UpscalersExeLabel" xml:space="preserve"><value>Programmdatei des Spiels (Pfad im Spielordner)</value></data>
   <data name="UpscalersExeSave" xml:space="preserve"><value>Diese Programmdatei verwenden</value></data>
@@ -592,13 +591,13 @@
   <data name="UpscalersErrForeignBackupPending" xml:space="preserve"><value>Stelle zuerst wieder her, was Panel de Control vom anderen Tool aufbewahrt hat.</value></data>
   <data name="UpscalersSourcesTitle" xml:space="preserve"><value>Mods und eigene Dateien</value></data>
   <data name="UpscalersModPassword" xml:space="preserve"><value>Archivpasswort</value></data>
-  <data name="UpscalersModRemove" xml:space="preserve"><value>Mod entfernen</value></data>
+  <data name="UpscalersModRemove" xml:space="preserve"><value>Entfernen</value></data>
   <data name="UpscalersModWhere" xml:space="preserve"><value>Hier herunterladen:</value></data>
   <data name="UpscalersModStored" xml:space="preserve"><value>Mod gespeichert: {0} ({1} Dateien)</value></data>
   <data name="UpscalersModApplied" xml:space="preserve"><value>im Spiel</value></data>
   <data name="UpscalersFound" xml:space="preserve"><value>Gefunden: {0}</value></data>
   <data name="UpscalersFoundUse" xml:space="preserve"><value>Diese Datei verwenden</value></data>
-  <data name="UpscalersBrowse" xml:space="preserve"><value>Im Explorer suchen…</value></data>
+  <data name="UpscalersBrowse" xml:space="preserve"><value>Datei wählen</value></data>
   <data name="UpscalersUserFileAdd" xml:space="preserve"><value>{0} im Explorer suchen…</value></data>
   <data name="UpscalersUserFileRemove" xml:space="preserve"><value>Die für {0} entfernen</value></data>
   <data name="UpscalersErrModPassword" xml:space="preserve"><value>Das Archiv hat ein Passwort: gib es ein und versuche es erneut.</value></data>
@@ -616,7 +615,7 @@
   <data name="UpscalersNeedUserFileOther" xml:space="preserve"><value>Dein {0} ist eine andere Version; getestet ist {1}.</value></data>
   <data name="UpscalersNeedRuntime" xml:space="preserve"><value>{0} fehlt: Installiere es, damit das Spiel mit diesem Rezept startet.</value></data>
   <data name="UpscalersNeedRuntimeOutdated" xml:space="preserve"><value>{0} ist veraltet: {1} oder neuer wird benötigt.</value></data>
-  <data name="UpscalersNeedOpen" xml:space="preserve"><value>Downloadseite öffnen</value></data>
+  <data name="UpscalersNeedOpen" xml:space="preserve"><value>Herunterladen</value></data>
   <data name="UpscalersErrOpenPage" xml:space="preserve"><value>Die Downloadseite konnte nicht geöffnet werden.</value></data>
   <data name="UpscalersNeedReframework" xml:space="preserve"><value>Dieses Spiel braucht REFramework, damit OptiScaler seinen Upscaler sieht</value></data>
   <data name="UpscalersNeedNvngxDlss" xml:space="preserve"><value>Dieses Spiel braucht eine Kopie von nvngx_dlss.dll neben seiner EXE</value></data>
