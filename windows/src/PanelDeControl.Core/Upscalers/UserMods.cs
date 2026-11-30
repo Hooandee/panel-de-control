@@ -56,11 +56,27 @@ public static class UserMods
     public const int Preview = 8;
     public const int CandidateLimit = 6;
 
-    /// <summary>Where to get the mod a game's wiki entry asks for, when it is a free download.</summary>
-    public static readonly IReadOnlyDictionary<string, string> Downloads = new Dictionary<string, string>(StringComparer.Ordinal)
+    /// <summary>Where to get the mod a game's wiki entry asks for, when it is a free download (<c>shared/upscalers/user_mods.json</c>, Linux reads the same file).</summary>
+    public static readonly IReadOnlyDictionary<string, string> Downloads = LoadDownloads();
+
+    private static IReadOnlyDictionary<string, string> LoadDownloads()
     {
-        ["1245620"] = "https://www.patreon.com/huutaiii/posts/erss-fg-free-v4-125972766",
-    };
+        const string Resource = "PanelDeControl.Core.Upscalers.user_mods.json";
+        using var stream = typeof(UserMods).Assembly.GetManifestResourceStream(Resource)
+            ?? throw new InvalidOperationException(Resource);
+        using var buffer = new MemoryStream();
+        stream.CopyTo(buffer);
+        var table = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var member in ((DataObject)DataValue.Parse(buffer.ToArray())).Members)
+        {
+            if (member.Value is DataString text)
+            {
+                table[member.Key] = text.Value;
+            }
+        }
+
+        return table;
+    }
 
     private static readonly string[] OptiScalerFiles =
     {

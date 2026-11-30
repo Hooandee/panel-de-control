@@ -225,6 +225,55 @@ public sealed partial class UpscalerServiceTests
         Assert.Null((await Send(Service(), UpscalersRequest.Game("1245620"))).Game!.Mod);
     }
 
+    [Fact]
+    public async Task TheRecipeSurfacesTheModItNeedsAndTheWikiPageThatNamesIt()
+    {
+        AddGame("1245620", "Elden");
+        var wire = UpscalersWireCodec.SerializeResponse(await Send(Service(), UpscalersRequest.Game("1245620")));
+        var detail = UpscalersWireCodec.DeserializeResponse(wire).Game!;
+
+        Assert.Contains("mod", detail.Recipe!.Needs!);
+        Assert.Equal("ERSS-FG", UpscalerModNeed.Name(detail.Recipe.Page));
+        Assert.True(UpscalerModNeed.Missing(detail));
+        Assert.StartsWith("https://www.patreon.com/", UpscalerModNeed.Download(detail));
+
+        var game = LumaGame();
+        var other = (await Send(Service(prepare: PrepareCache, data: UserFileData()), UpscalersRequest.Game("1462040"))).Game!;
+        Assert.False(UpscalerModNeed.Missing(other));
+        Assert.DoesNotContain("\"needs\"", UpscalersWireCodec.SerializeResponse(new UpscalersResponse { Status = UpscalersResponseStatus.Ok, Game = new UpscalerGameDetail { Recipe = new UpscalerRecipeStatus { Status = "verified" } } }));
+    }
+
+    [Fact]
+    public async Task OpenPageOpensOnlyAnHttpsPageTheGamePageOffers()
+    {
+        AddGame("1245620", "Elden");
+        var opened = new List<Uri>();
+        var service = Service(openPage: opened.Add);
+        var mod = UserMods.Downloads["1245620"];
+
+        Assert.Equal(UpscalersResponseStatus.Ok, (await Send(service, UpscalersRequest.OpenPage("1245620", mod))).Status);
+        Assert.Equal(mod, Assert.Single(opened).AbsoluteUri);
+
+        Assert.Equal("page_not_allowed", (await Send(service, UpscalersRequest.OpenPage("1245620", "https://evil.example/"))).ErrorCode);
+        Assert.Equal("page_not_allowed", (await Send(service, UpscalersRequest.OpenPage("1245620", mod.Replace("https", "http")))).ErrorCode);
+        Assert.Equal("page_not_allowed", (await Send(service, UpscalersRequest.OpenPage("1245620", "file:///C:/Windows/notepad.exe"))).ErrorCode);
+        Assert.Single(opened);
+    }
+
+    [Fact]
+    public async Task APageOfferedForAnotherGameIsNotOpened()
+    {
+        AddGame("1245620", "Elden");
+        LumaGame();
+        var opened = new List<Uri>();
+        var service = Service(prepare: PrepareCache, data: UserFileData(), openPage: opened.Add);
+        var dependency = (await Send(service, UpscalersRequest.Game("1462040"))).Game!.Recipe!.Dependencies!.Single(item => item.Id == "puredark-upscaler-base");
+
+        Assert.Equal("page_not_allowed", (await Send(service, UpscalersRequest.OpenPage("1245620", dependency.Url!))).ErrorCode);
+        Assert.Equal(UpscalersResponseStatus.Ok, (await Send(service, UpscalersRequest.OpenPage("1462040", dependency.Url!))).Status);
+        Assert.Single(opened);
+    }
+
     private UpscalerData UserFileData()
     {
         var assembly = typeof(UpscalerData).Assembly;

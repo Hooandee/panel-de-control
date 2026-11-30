@@ -20,10 +20,8 @@ from . import pe, user_deps
 MAX_FILES = 400
 MAX_TOTAL = 2 * 1024 * 1024 * 1024
 PREVIEW = 8
-# Where to get the mod a game's wiki entry asks for, when it is a free download.
-DOWNLOADS = {
-    "1245620": "https://www.patreon.com/huutaiii/posts/erss-fg-free-v4-125972766",  # Elden Ring: ERSS-FG
-}
+# Where to get the mod a game's wiki entry asks for, when it is a free download (shared with the Windows port).
+DOWNLOADS = json.loads((Path(__file__).resolve().parents[2] / "shared" / "upscalers" / "user_mods.json").read_text(encoding="utf-8"))
 # A mod's DLL with one of these names replaces a Windows library, which Proton only loads with a native override.
 SYSTEM_DLLS = frozenset({
     "d3d9", "d3d10", "d3d10_1", "d3d10core", "d3d11", "d3d12", "d3d12core", "dxgi", "dinput8", "dsound", "version",

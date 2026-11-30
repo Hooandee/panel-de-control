@@ -48,11 +48,15 @@ public sealed class UpscalersClient
 
     public Task<UpscalersResponse> RemoveModAsync(string appId, bool experimental) => SendAsync(UpscalersRequest.RemoveMod(appId, experimental));
 
+    public Task<UpscalersResponse> UserFileCandidatesAsync(string dependency) => SendAsync(UpscalersRequest.UserFileCandidates(dependency));
+
     public Task<UpscalersResponse> AddUserFileAsync(string appId, string dependency, string path, bool experimental) =>
         SendAsync(UpscalersRequest.AddUserFile(appId, dependency, path, experimental));
 
     public Task<UpscalersResponse> RemoveUserFileAsync(string appId, string dependency, bool experimental) =>
         SendAsync(UpscalersRequest.RemoveUserFile(appId, dependency, experimental));
+
+    public Task<UpscalersResponse> OpenPageAsync(string appId, string url) => SendAsync(UpscalersRequest.OpenPage(appId, url));
 
     public Task<UpscalersResponse> VerifyAsync(string appId) => SendAsync(UpscalersRequest.Verify(appId));
 

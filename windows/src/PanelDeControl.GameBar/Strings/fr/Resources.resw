@@ -481,7 +481,7 @@
   <data name="UpscalersNoSteam" xml:space="preserve"><value>Steam est introuvable.</value></data>
   <data name="UpscalersNoGames" xml:space="preserve"><value>Aucun jeu installé.</value></data>
   <data name="UpscalersStateInstalled" xml:space="preserve"><value>Installé</value></data>
-  <data name="UpscalersStateInstalledUnknown" xml:space="preserve"><value>Installé par Panel (version inconnue)</value></data>
+  <data name="UpscalersStateInstalledUnknown" xml:space="preserve"><value>Installé par Panel de Control (version inconnue)</value></data>
   <data name="UpscalersStateMissing" xml:space="preserve"><value>Fichiers introuvables</value></data>
   <data name="UpscalersStateForeign" xml:space="preserve"><value>OptiScaler installé à la main</value></data>
   <data name="UpscalersStateRunning" xml:space="preserve"><value>En cours</value></data>
@@ -571,8 +571,8 @@
   <data name="UpscalersIniValue" xml:space="preserve"><value>Valeur</value></data>
   <data name="UpscalersIniSave" xml:space="preserve"><value>Enregistrer l'option</value></data>
   <data name="UpscalersIniSaved" xml:space="preserve"><value>Enregistré. Redémarrez le jeu pour l'appliquer</value></data>
-  <data name="UpscalersIniManaged" xml:space="preserve"><value>Géré par Panel</value></data>
-  <data name="UpscalersErrIniManaged" xml:space="preserve"><value>Panel gère cette option : modifiez-la avec les réglages ci-dessus.</value></data>
+  <data name="UpscalersIniManaged" xml:space="preserve"><value>Géré par Panel de Control</value></data>
+  <data name="UpscalersErrIniManaged" xml:space="preserve"><value>Panel de Control gère cette option : modifiez-la avec les réglages ci-dessus.</value></data>
   <data name="UpscalersErrIniKey" xml:space="preserve"><value>OptiScaler.ini n'a pas cette option.</value></data>
   <data name="UpscalersErrIniValue" xml:space="preserve"><value>Cette valeur n'est pas valide pour cette option.</value></data>
   <data name="UpscalersErrAnrReinstall" xml:space="preserve"><value>ANR demande de réinstaller l'upscaler avec OptiScaler 10.</value></data>
@@ -591,13 +591,13 @@
   <data name="UpscalersErrCancelled" xml:space="preserve"><value>Annulé. Le jeu est resté tel quel.</value></data>
   <data name="UpscalersAdoptForeign" xml:space="preserve"><value>Mettre de côté celui d'un autre outil</value></data>
   <data name="UpscalersRestoreForeign" xml:space="preserve"><value>Restaurer le précédent</value></data>
-  <data name="UpscalersAdoptedForeign" xml:space="preserve"><value>Mis de côté. Vous pouvez activer celui de Panel</value></data>
+  <data name="UpscalersAdoptedForeign" xml:space="preserve"><value>Mis de côté. Vous pouvez activer celui de Panel de Control</value></data>
   <data name="UpscalersRestoredForeign" xml:space="preserve"><value>Restauré tel quel</value></data>
   <data name="UpscalersForeignKept" xml:space="preserve"><value>Restent de côté</value></data>
   <data name="UpscalersErrForeignHelix" xml:space="preserve"><value>HelixSR d'un autre outil : retirez-le avec son installeur.</value></data>
   <data name="UpscalersErrNoForeign" xml:space="preserve"><value>Plus rien d'un autre outil à mettre de côté.</value></data>
-  <data name="UpscalersErrStillPatched" xml:space="preserve"><value>Retirez d'abord l'upscaler de Panel.</value></data>
-  <data name="UpscalersErrForeignBackupPending" xml:space="preserve"><value>Restaurez d'abord ce que Panel a mis de côté de l'autre outil.</value></data>
+  <data name="UpscalersErrStillPatched" xml:space="preserve"><value>Retirez d'abord l'upscaler de Panel de Control.</value></data>
+  <data name="UpscalersErrForeignBackupPending" xml:space="preserve"><value>Restaurez d'abord ce que Panel de Control a mis de côté de l'autre outil.</value></data>
   <data name="UpscalersSourcesTitle" xml:space="preserve"><value>Mods et vos fichiers</value></data>
   <data name="UpscalersSourcePath" xml:space="preserve"><value>Fichier (zip, 7z ou rar ; chemin complet)</value></data>
   <data name="UpscalersModPassword" xml:space="preserve"><value>Mot de passe de l'archive</value></data>
@@ -615,15 +615,22 @@
   <data name="UpscalersErrModNameUnsupported" xml:space="preserve"><value>Sans 7-Zip installé, les noms de fichiers de cette archive sont illisibles. Installe 7-Zip.</value></data>
   <data name="UpscalersErrModUnreadable" xml:space="preserve"><value>Impossible de lire ce fichier, ou son contenu n'est pas sûr.</value></data>
   <data name="UpscalersErrModLayout" xml:space="preserve"><value>Je ne sais pas où va chaque fichier de ce mod.</value></data>
-  <data name="UpscalersErrModConflict" xml:space="preserve"><value>Le mod apporte des fichiers en conflit avec ceux de Panel.</value></data>
+  <data name="UpscalersErrModConflict" xml:space="preserve"><value>Le mod apporte des fichiers en conflit avec ceux de Panel de Control.</value></data>
   <data name="UpscalersErrModMoved" xml:space="preserve"><value>Le mod enregistré n'est plus là : ajoutez-le à nouveau.</value></data>
   <data name="UpscalersErrUserFileWrong" xml:space="preserve"><value>Ce n'est pas le fichier demandé par la recette.</value></data>
-  <data name="UpscalersNeedUserFile" xml:space="preserve"><value>{0} {1} manque : téléchargez-le vous-même (Panel ne peut pas) et ajoutez-le dans Avancé → Mods et vos fichiers.</value></data>
+  <data name="UpscalersNeedUserFile" xml:space="preserve"><value>{0} {1} manque. Téléchargez-le, puis choisissez-le.</value></data>
   <data name="UpscalersNeedUserFileAvoid" xml:space="preserve"><value>Votre {0} est une version qui ne fonctionne pas : utilisez la {1}.</value></data>
   <data name="UpscalersNeedUserFileOther" xml:space="preserve"><value>Votre {0} est une autre version ; celle testée est la {1}.</value></data>
   <data name="UpscalersNeedRuntime" xml:space="preserve"><value>{0} manque : installez-le pour que le jeu démarre avec cette recette.</value></data>
   <data name="UpscalersNeedRuntimeOutdated" xml:space="preserve"><value>{0} est obsolète : il faut la {1} ou plus récente.</value></data>
   <data name="UpscalersNeedOpen" xml:space="preserve"><value>Ouvrir la page de téléchargement</value></data>
+  <data name="UpscalersNeedChoose" xml:space="preserve"><value>Choisir un fichier</value></data>
+  <data name="UpscalersNeedNoFile" xml:space="preserve"><value>Aucun nouveau fichier trouvé dans Téléchargements.</value></data>
+  <data name="UpscalersErrOpenPage" xml:space="preserve"><value>Impossible d'ouvrir la page de téléchargement.</value></data>
+  <data name="UpscalersNeedReframework" xml:space="preserve"><value>Ce jeu a besoin de REFramework pour qu'OptiScaler voie son upscaler</value></data>
+  <data name="UpscalersNeedNvngxDlss" xml:space="preserve"><value>Ce jeu a besoin d'une copie de nvngx_dlss.dll à côté de son exécutable</value></data>
+  <data name="UpscalersNeedAntiCheatOff" xml:space="preserve"><value>L'anti-triche du jeu doit être désactivé pour qu'OptiScaler se charge</value></data>
+  <data name="UpscalersNeedMod" xml:space="preserve"><value>OptiScaler ne met pas ce jeu à l'échelle sans un mod à part</value></data>
   <data name="UpscalersBeta" xml:space="preserve"><value>Beta</value></data>
   <data name="UpscalersDllMode" xml:space="preserve"><value>Mode DLL</value></data>
   <data name="UpscalersDllNoOptions" xml:space="preserve"><value>En mode DLL, réglez la qualité dans le jeu.</value></data>
