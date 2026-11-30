@@ -46,6 +46,8 @@ public sealed class UpscalersClient
 
     public Task<UpscalersResponse> RemoveModAsync(string appId, bool experimental) => SendAsync(UpscalersRequest.RemoveMod(appId, experimental));
 
+    public Task<UpscalersResponse> UserFileCandidatesAsync(string dependency) => SendAsync(UpscalersRequest.UserFileCandidates(dependency));
+
     public Task<UpscalersResponse> AddUserFileAsync(string appId, string dependency, string path, bool experimental) =>
         SendAsync(UpscalersRequest.AddUserFile(appId, dependency, path, experimental));
 

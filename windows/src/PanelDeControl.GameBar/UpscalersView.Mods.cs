@@ -141,8 +141,8 @@ public sealed partial class UpscalersView
         SourceCall(client.AddModAsync(selectedAppId!, sourcePathBox.Text.Trim(), password, Experimental));
     }
 
-    private void AddUserFile(string dependency) =>
-        SourceCall(client.AddUserFileAsync(selectedAppId!, dependency, sourcePathBox.Text.Trim(), Experimental));
+    private void AddUserFile(string dependency, string? path = null) =>
+        SourceCall(client.AddUserFileAsync(selectedAppId!, dependency, path ?? sourcePathBox.Text.Trim(), Experimental));
 
     private async void SourceCall(System.Threading.Tasks.Task<UpscalersResponse> call)
     {
