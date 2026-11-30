@@ -58,7 +58,7 @@ public sealed class SteamThemeEngine
     private const string HostGlobal = "__pdcWindowsThemeHost";
 
     /// <summary>Must match <c>WINDOWS_THEME_HOST_VERSION</c>: an older host left in Steam by a previous build is replaced.</summary>
-    public const int HostVersion = 13;
+    public const int HostVersion = 14;
 
     private static readonly TimeSpan CycleInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan IdleCycleInterval = TimeSpan.FromSeconds(30);
@@ -85,6 +85,10 @@ public sealed class SteamThemeEngine
     private IReadOnlySet<string>? translatorClasses;
     private long hostRevision;
     private string? hostInputsFingerprint;
+    private readonly Func<string?>? readProfileKey;
+    private readonly IClock clock;
+    private DateTimeOffset nextProfileRead;
+    private string? profileKey;
     private ThemeEngineStatus status = ThemeEngineStatus.Initial;
     private TaskCompletionSource<ThemeEngineStatus> nextCycle = NewCycleSignal();
 
@@ -95,8 +99,12 @@ public sealed class SteamThemeEngine
         Func<string> hostBundle,
         IClassTableSource classTable,
         ThemeStorageStore? storage = null,
-        Func<string?>? picturesDirectory = null)
+        Func<string?>? picturesDirectory = null,
+        Func<string?>? readProfileKey = null,
+        IClock? clock = null)
     {
+        this.readProfileKey = readProfileKey;
+        this.clock = clock ?? new SystemClock();
         this.storage = storage;
         this.picturesDirectory = picturesDirectory ?? ResolvePicturesDirectory;
         this.devTools = devTools;
@@ -502,14 +510,20 @@ public sealed class SteamThemeEngine
             hostInputsFingerprint = null;
         }
 
+        if (profileKey is null && readProfileKey is not null && clock.UtcNow >= nextProfileRead)
+        {
+            nextProfileRead = clock.UtcNow.AddSeconds(30);
+            profileKey = readProfileKey();
+        }
+
         var pictures = picturesDirectory();
-        var inputsFingerprint = Fingerprint(current.SnapshotJson + "\0" + pictures + "\0" + string.Join('\n', current.Extensions.Select(extension => extension.Sha256)));
+        var inputsFingerprint = Fingerprint(current.SnapshotJson + "\0" + pictures + "\0" + profileKey + "\0" + string.Join('\n', current.Extensions.Select(extension => extension.Sha256)));
         JsonElement result;
         var reported = await session.EvaluateAsync($"window.{HostGlobal}?.status() ?? null", cancellationToken).ConfigureAwait(false);
         if (hostInputsFingerprint != inputsFingerprint || HostRevision(reported) < hostRevision)
         {
             hostRevision = Math.Max(hostRevision, HostRevision(reported)) + 1;
-            var state = $$"""{"revision":{{hostRevision}},"picturesDirectory":{{JsonSerializer.Serialize(pictures)}},"snapshot":{{current.SnapshotJson}},"extensions":{{JsonSerializer.Serialize(current.Extensions.Select(extension => new
+            var state = $$"""{"revision":{{hostRevision}},"profileKey":{{JsonSerializer.Serialize(profileKey)}},"picturesDirectory":{{JsonSerializer.Serialize(pictures)}},"snapshot":{{current.SnapshotJson}},"extensions":{{JsonSerializer.Serialize(current.Extensions.Select(extension => new
             {
                 catalogId = extension.CatalogId,
                 cssLoaderName = extension.CssLoaderName,

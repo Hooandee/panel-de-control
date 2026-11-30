@@ -103,6 +103,48 @@ describe("Windows theme host", () => {
     expect(host.status()).toMatchObject({ revision: 1, steamDocument: true, mounted: ["hooandee-eclipse@0.2.5"], errors: [] });
   });
 
+  it("updates the mounted theme when the companion recovers the profile", async () => {
+    const doc = document.implementation.createHTMLDocument("gamepad");
+    host = createWindowsThemeHost(scopeWith([{ m_ID: "GamepadUI_Full_Root", doc }]));
+    const source = `
+module.exports = Object.freeze({
+  abiVersion: 2,
+  mount(context) {
+    const { document, device } = context;
+    const showDevice = (key) => {
+      document.body.dataset.profile = key === undefined ? "absent" : String(key);
+      document.body.dataset.reads = String(Number(document.body.dataset.reads ?? 0) + 1);
+    };
+    document.body.dataset.mounts = String(Number(document.body.dataset.mounts ?? 0) + 1);
+    device?.getProfileKey().then(showDevice);
+    device?.subscribe?.(showDevice);
+    return () => {};
+  },
+});`;
+    const base = { snapshot: snapshot(true), extensions: [{ ...extension, source }] };
+
+    host.update({ ...base, revision: 1 });
+    await settle();
+    await settle();
+    expect(doc.body.dataset.profile).toBe("null");
+
+    host.update({ ...base, revision: 2, profileKey: "onexplayer_apex" });
+    expect(doc.body.dataset.profile).toBe("onexplayer_apex");
+
+    host.update({ ...base, revision: 3, profileKey: "onexplayer_apex" });
+    host.update({ ...base, revision: 2, profileKey: "onexplayer_f1pro" });
+    expect(doc.body.dataset.profile).toBe("onexplayer_apex");
+    expect(doc.body.dataset.reads).toBe("2");
+    expect(doc.body.dataset.mounts).toBe("1");
+
+    host.update({ ...base, revision: 4 });
+    expect(doc.body.dataset.profile).toBe("null");
+
+    host.update({ ...base, revision: 5, snapshot: snapshot(false), profileKey: "onexplayer_apex" });
+    expect(doc.body.dataset.profile).toBe("null");
+    expect(doc.body.dataset.reads).toBe("3");
+  });
+
   it("unmounts when the theme is turned off and ignores stale revisions", async () => {
     host = createWindowsThemeHost(scopeWith([{ m_ID: "GamepadUI_Full_Root", doc: document }]));
     host.update({ revision: 2, snapshot: snapshot(true), extensions: [extension] });

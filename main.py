@@ -2969,6 +2969,10 @@ class Plugin(AmbientRpc):
             return {"ok": False, "code": error.code}
         return {"ok": True}
 
+    async def get_theme_device_profile_key(self) -> str | None:
+        profile = getattr(self, "_device", None)
+        return profile.key if profile is not None and not profile.is_generic else None
+
     async def get_device(self) -> dict:
         self._init()
         d = asdict(self._device)

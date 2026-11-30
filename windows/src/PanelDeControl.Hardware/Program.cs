@@ -84,7 +84,9 @@ public static class Program
                 themeService.EngineInputs,
                 SteamThemeHostBundle.Read,
                 classTable,
-                new ThemeStorageStore(ThemeLibrary.DefaultRoot));
+                new ThemeStorageStore(ThemeLibrary.DefaultRoot),
+                readProfileKey: () => localCollector.ProfileKey,
+                clock: clock);
             var focusReturner = new GameBarFocusReturner(themeEngine);
             var themesServer = new ThemesPipeServer(
                 ThemesPipeServer.PackagedPipeName,

@@ -72,6 +72,7 @@ vi.mock("./api", () => ({
   getThemeActivationRecovery: vi.fn(),
   listThemeExtensions: vi.fn(),
   getThemeHealth: vi.fn(),
+  getThemeDeviceProfileKey: vi.fn(async () => null),
   setAsideThemeLeftovers: vi.fn(),
   restoreThemeCleanup: vi.fn(),
   acknowledgeThemeCleanupUndo: vi.fn(),

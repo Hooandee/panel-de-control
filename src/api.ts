@@ -169,6 +169,7 @@ export interface DeviceInfo {
 }
 
 export const getDevice = callable<[], DeviceInfo>("get_device");
+export const getThemeDeviceProfileKey = callable<[], string | null>("get_theme_device_profile_key");
 
 export type DesktopPowerMode = "free" | "silent" | "balanced" | "performance" | "custom";
 export interface DesktopTelemetry {

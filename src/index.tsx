@@ -24,6 +24,7 @@ import {
   getThemeActivationRecovery,
   listThemeExtensions,
   getThemeHealth,
+  getThemeDeviceProfileKey,
   setAsideThemeLeftovers,
   restoreThemeCleanup,
   acknowledgeThemeCleanupUndo,
@@ -276,6 +277,7 @@ export default definePlugin(() => {
   const stopArtworkHydration = startArtworkHydration();
   const themeGroups = createGroupsClient({ read: getThemeGroups, write: setThemeGroups, tabMaster: getTabMasterTabs }, globalThis as SteamGlobals, { doc: document });
   const stopThemesRuntime = startThemesRuntime({
+    device: { getProfileKey: getThemeDeviceProfileKey },
     artwork: {
       duo: {
         ...artworkAccess,
