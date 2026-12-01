@@ -134,7 +134,7 @@ def test_game_starting_during_download_defers_before_publish(service, monkeypatc
     candidate(monkeypatch)
     before = snapshot(service)
     def download(*_):
-        (Path(service.proc) / '100/environ').write_bytes(b'SteamAppId=42\0')
+        (Path(service.proc) / '100/cmdline').write_bytes(str(service.lsfg.local / lsfg.LAYER_FILES[0]).encode())
         return archive()
     monkeypatch.setattr(engine_updates, 'fetch', download)
     assert service.refresh_engine('lsfg', True)['state'] == 'deferred'
@@ -159,47 +159,95 @@ def test_install_rpc_does_not_downgrade_installed_engine(service, monkeypatch, e
     install.assert_not_called()
 
 
-@pytest.mark.parametrize('environment', [b'SteamAppId=42\0', b'SteamGameId=999999999999\0'])
-def test_idle_guard_detects_steam_game(service, environment):
-    (Path(service.proc) / '100/environ').write_bytes(environment)
-    with pytest.raises(engine_updates.UpdateError, match='engine_deferred'):
-        service._ensure_engine_idle()
+def proc_file(service, name, content, pid='100'):
+    folder = Path(service.proc) / pid
+    folder.mkdir(exist_ok=True)
+    (folder / name).write_bytes(content)
 
 
-def test_idle_guard_detects_known_native_game(service, monkeypatch):
-    root = Path(service.home) / 'games/native'
-    service.state['games']['native'] = {}
-    monkeypatch.setattr(service, '_find', lambda _: SimpleNamespace(root=root))
-    (Path(service.proc) / '100/cmdline').write_bytes(str(root / 'game').encode())
-    with pytest.raises(engine_updates.UpdateError, match='engine_deferred'):
-        service._ensure_engine_idle()
+def blocker(service, engine):
+    with pytest.raises(engine_updates.UpdateError) as error:
+        service._ensure_engine_idle(engine)
+    assert error.value.code == 'engine_deferred'
+    return error.value.blocker
 
 
-def test_idle_guard_detects_wine_game(service):
-    (Path(service.proc) / '100/cmdline').write_bytes(b'wine\0Game.exe\0')
-    with pytest.raises(engine_updates.UpdateError, match='engine_deferred'):
-        service._ensure_engine_idle()
+def test_idle_guard_ignores_proton_leftovers_outside_the_engine(service):
+    proc_file(service, 'environ', b'SteamAppId=1449560\0')
+    proc_file(service, 'cmdline', b'Z:\\steam\\xalia.exe\0')
+    proc_file(service, 'maps', b'7f00 r-xp /usr/lib/libc.so.6\n')
+    for engine in ('lsfg', 'mako', 'mako5'):
+        service._ensure_engine_idle(engine)
 
 
-def test_idle_guard_refuses_unreadable_process_environment(service, monkeypatch):
+def test_idle_guard_defers_when_process_maps_the_engine(service):
+    proc_file(service, 'comm', b'mako-fg-host\n')
+    proc_file(service, 'maps', f'7f00 r-xp 0 0:0 1 {service.mako.prefix5}/lib/libmako-render.so\n'.encode())
+    assert blocker(service, 'mako5') == 'in_use:mako-fg-host'
+    service._ensure_engine_idle('mako')
+
+
+def test_idle_guard_matches_real_path_behind_home_symlink(tmp_path):
+    real = tmp_path / 'var/home'
+    real.mkdir(parents=True)
+    (tmp_path / 'home').symlink_to(real)
+    proc = tmp_path / 'proc'
+    (proc / '100').mkdir(parents=True)
+    (proc / '100/comm').write_bytes(b'mako-fg-host\n')
+    service = UpscalerService(str(tmp_path / 'home'), str(tmp_path / 'state'), 'rdna2', proc=str(proc))
+    (proc / '100/maps').write_bytes(f'7f00 r-xp {real}/.local/share/panel-de-control/mako/5/lib/libmako-render.so\n'.encode())
+    assert blocker(service, 'mako5') == 'in_use:mako-fg-host'
+
+
+def test_idle_guard_matches_whole_path_components(service):
+    proc_file(service, 'maps', f'{service.mako.prefix5}0/lib/x.so\n'.encode())
+    service._ensure_engine_idle('mako5')
+
+
+def test_idle_guard_defers_on_lsfg_layer_and_command_line(service):
+    proc_file(service, 'cmdline', str(service.lsfg.local / lsfg.LAYER_FILES[0]).encode())
+    assert blocker(service, 'lsfg').startswith('in_use:')
+
+
+def test_idle_guard_defers_on_running_game(service):
+    service.engine_game_running = lambda: True
+    assert blocker(service, 'mako5') == 'game_running'
+
+
+def test_idle_guard_tolerates_unreadable_maps(service, monkeypatch):
     read = Path.read_bytes
     def denied(path):
-        if path == Path(service.proc) / '100/environ':
+        if path.name == 'maps':
             raise PermissionError('denied')
         return read(path)
     monkeypatch.setattr(Path, 'read_bytes', denied)
-    with pytest.raises(engine_updates.UpdateError, match='engine_deferred'):
-        service._ensure_engine_idle()
+    service._ensure_engine_idle('mako5')
 
 
 def test_idle_guard_refuses_unavailable_proc(service):
     service.proc += '-missing'
-    with pytest.raises(engine_updates.UpdateError, match='engine_deferred'):
-        service._ensure_engine_idle()
+    assert blocker(service, 'mako5') == 'proc_unreadable'
 
 
 def test_idle_guard_accepts_observed_idle_session(service):
-    service._ensure_engine_idle()
+    service._ensure_engine_idle('lsfg')
+
+
+def test_refresh_reports_deferred_blocker_and_records_it(service, monkeypatch):
+    candidate(monkeypatch)
+    proc_file(service, 'comm', b'game\n')
+    proc_file(service, 'cmdline', str(service.lsfg.local / lsfg.LAYER_FILES[1]).encode())
+    result = service.refresh_engine('lsfg', True)
+    assert result['state'] == 'deferred' and result['blocker'] == 'in_use:game'
+    event = service.state['global_actions'][-1]
+    assert event['state'] == 'deferred' and event['requested']['blocker'] == 'in_use:game'
+    assert '/' not in event['requested']['blocker']
+
+
+def test_failed_update_reports_code(service, monkeypatch):
+    candidate(monkeypatch)
+    result = service.refresh_engine('lsfg', True)
+    assert result['state'] == 'failed' and result['code']
 
 
 def test_prepare_skips_download_when_cached_file_matches(monkeypatch, tmp_path):

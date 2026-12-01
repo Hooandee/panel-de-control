@@ -16529,7 +16529,7 @@ class Plugin(AmbientRpc):
                     except Exception as error:  # noqa: BLE001
                         decky.logger.warning("Engine update %s failed: %s", engine, error)
                         continue
-                    if state == "deferred":
+                    if state in ("deferred", "failed"):
                         waiting.append(engine)
                 pending = waiting
                 if not pending or attempt == _ENGINE_UPDATE_MAX_RETRIES:

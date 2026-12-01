@@ -3,7 +3,7 @@ import { GiPlasticDuck, GiSharkFin } from "react-icons/gi";
 import { LuArrowLeftRight, LuLayers, LuSparkles, LuTriangleAlert } from "react-icons/lu";
 
 import {
-  refreshFrameGenEngine, adoptForeignLsfg, getLsfgStatus, installLsfg, restoreForeignLsfg, setLsfgGame, type LsfgProfile, type LsfgStatus,
+  refreshFrameGenEngine, type EngineUpdate, adoptForeignLsfg, getLsfgStatus, installLsfg, restoreForeignLsfg, setLsfgGame, type LsfgProfile, type LsfgStatus,
   dismissMakoNotice, getMakoStatus, installMako, type MakoProfile, type MakoStatus,
 } from "../api";
 import { ExperimentalBadge } from "../components/ExperimentalBadge";
@@ -60,6 +60,7 @@ export const FrameGenRow: FC<{
   const [busy, setBusy] = useState(false);
   const [enginePhase, setEnginePhase] = useState<"checking" | "updating" | null>(null);
   const [activating, setActivating] = useState(false);
+  const [engineUpdate, setEngineUpdate] = useState<{ engine: string; available: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -88,6 +89,34 @@ export const FrameGenRow: FC<{
   const isMako = current === "mako" || current === "mako5";
   const makoEngine = current === "mako5" ? 5 : 4;
   const blocked = busy || disabled || enginePhase !== null;
+  const engineName = current === "lsfg" ? "Lossless Scaling" : isMako ? makoNames[current] : "";
+  const engineInstalled = current === "mako" ? mako?.installed : current === "mako5" ? mako?.v5?.installed : current === "lsfg" ? status?.installed : false;
+  const pendingUpdate = engineInstalled && engineUpdate?.engine === current ? engineUpdate.available : null;
+  const updateName = !pendingUpdate ? "" : current === "lsfg" ? `Lossless Scaling ${pendingUpdate}` : current === "mako5" ? makoName(5, pendingUpdate) : `${makoName(4, pendingUpdate)} Lossless`;
+  const engineMessage = (result: EngineUpdate) => {
+    if (result.state === "deferred") return t(result.blocker === "game_running" || result.blocker?.startsWith("in_use:") ? "up.engine.busy" : "up.engine.deferred", { name: engineName });
+    if (result.state === "failed") return t(result.available ? "up.engine.updateFailed" : "up.engine.failed");
+    return null;
+  };
+  const reloadEngine = async (engine: string) => {
+    if (engine === "lsfg") setStatus(await getLsfgStatus());
+    else setMako(await getMakoStatus(appid));
+  };
+  const updateEngine = async () => {
+    if (current !== "mako" && current !== "mako5" && current !== "lsfg") return;
+    const engine = current;
+    setEnginePhase("updating");
+    setMessage(null);
+    try {
+      const result = await refreshFrameGenEngine(engine, true);
+      if (result.state === "updated") { await reloadEngine(engine); setEngineUpdate(null); }
+      else setMessage(engineMessage(result));
+    } catch {
+      setMessage(t("up.engine.updateFailed"));
+    } finally {
+      setEnginePhase(null);
+    }
+  };
 
   useEffect(() => {
     if (current !== "lsfg") return;
@@ -130,18 +159,21 @@ export const FrameGenRow: FC<{
       try {
         let result = await refreshFrameGenEngine(engine, false);
         if (!alive) return;
+        let available = result.available;
         const installed = engine === "mako" ? mako?.installed : engine === "mako5" ? mako?.v5?.installed : status?.installed;
         if (result.state === "available" && installed) {
           setEnginePhase("updating");
           result = await refreshFrameGenEngine(engine, true);
           if (!alive) return;
+          available = result.available ?? available;
         }
         if (result.state === "updated") {
           if (engine !== "lsfg") { const next = await getMakoStatus(appid); if (alive) setMako(next); }
           else { const next = await getLsfgStatus(); if (alive) setStatus(next); }
         }
         if (!alive) return;
-        setMessage(result.state === "deferred" ? t("up.engine.deferred") : result.state === "failed" ? t("up.engine.failed") : null);
+        setEngineUpdate(available && result.state !== "updated" ? { engine, available } : null);
+        setMessage(engineMessage(result));
         if (result.state === "deferred") timer = setTimeout(refresh, 30000);
       } catch {
         if (alive) setMessage(t("up.engine.failed"));
@@ -357,6 +389,9 @@ export const FrameGenRow: FC<{
             <Notice icon={<LuArrowLeftRight size={16} />}>{t("up.lsfg.foreign")}</Notice>
             <Row><ActionButton label={t("up.lsfg.adopt")} busy={busy} disabled={disabled || !status.dll} onPress={() => void run(async () => { const adopted = await adoptForeignLsfg(); setStatus(adopted); })} /></Row>
           </>
+        )}
+        {pendingUpdate && !(current === "lsfg" && status?.foreign) && (
+          <Row><ActionButton label={t("up.engine.update", { name: updateName })} busy={enginePhase === "updating"} disabled={disabled || busy || enginePhase !== null} onPress={() => void updateEngine()} /></Row>
         )}
         {(current !== "off" || !!profile || !!makoProfile || !!installedRoute) && !(current === "lsfg" && status?.foreign) && !(isMako && !makoProfile && makoLeftover.leftover) && (
           <ActionButton

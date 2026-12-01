@@ -301,6 +301,32 @@ it("keeps the installed engine usable after an offline update check", async () =
   expect(await screen.findByRole("button", { name: "up.activate" })).toHaveProperty("disabled", false);
   expect(api.installMako).not.toHaveBeenCalled();
 });
+const v5Props = { appid: "1", liveAppid: 1, isNonSteam: false, gameRunning: false, routes: {}, inputs: {}, optiscaler: { fg: "off", route: "game" }, installedRoute: null, gpu: "amd" } as const;
+const installedV5 = { ...installedMako, installed: false, v5: { installed: true, ready: true, reason: null, version: "5.0.0" } };
+it("offers a manual engine update when a newer build is available and applies it on press", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
+  api.getMakoStatus.mockResolvedValueOnce(installedV5).mockResolvedValue({ ...installedV5, v5: { ...installedV5.v5, version: "5.5.0" } });
+  api.refreshFrameGenEngine.mockResolvedValueOnce({ state: "available", version: "5.0.0", available: "5.5.0" })
+    .mockResolvedValueOnce({ state: "deferred", version: "5.0.0", available: "5.5.0", blocker: "in_use:mako-fg-host" })
+    .mockResolvedValueOnce({ state: "updated", version: "5.5.0" });
+  render(<FrameGenRow {...v5Props} onOptiscaler={vi.fn()} />);
+  fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako5" } });
+  expect(await screen.findByText("up.engine.busy")).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: "up.engine.update" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "up.engine.update" })).toBeNull());
+  expect(api.refreshFrameGenEngine.mock.calls[api.refreshFrameGenEngine.mock.calls.length - 1]).toEqual(["mako5", true]);
+  expect(screen.queryByText("up.engine.busy")).toBeNull();
+});
+it("hides the engine update button when the installed engine is current", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
+  api.getMakoStatus.mockResolvedValue(installedV5);
+  api.refreshFrameGenEngine.mockResolvedValue({ state: "current", version: "5.5.0" });
+  render(<FrameGenRow {...v5Props} onOptiscaler={vi.fn()} />);
+  fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako5" } });
+  expect(await screen.findByRole("button", { name: "up.activate" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "up.engine.update" })).toBeNull();
+});
+
 it("defers a shared motor update when another game is running", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, installed: true });
   api.refreshFrameGenEngine.mockResolvedValueOnce({ state: "available", version: "2.0.0", available: "2.0.1" })

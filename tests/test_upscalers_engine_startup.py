@@ -52,3 +52,10 @@ def test_running_game_defers_without_refreshing(plugin, monkeypatch):
     sleeps = run(plugin, monkeypatch, fake)
     assert calls == [("mako5", True)]
     assert sleeps == [60, 600]
+
+
+def test_failed_retries_with_same_cadence(plugin, monkeypatch):
+    calls, fake = service(True, False, {"mako5": ["failed", "updated"]})
+    sleeps = run(plugin, monkeypatch, fake)
+    assert calls == [("mako5", True), ("mako5", True)]
+    assert sleeps == [60, 600]

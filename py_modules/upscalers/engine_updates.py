@@ -19,8 +19,9 @@ MAX_ARCHIVE = 64 * 1024 * 1024
 
 
 class UpdateError(Exception):
-    def __init__(self, code):
+    def __init__(self, code, blocker=None):
         self.code = code
+        self.blocker = blocker
         super().__init__(code)
 
 
