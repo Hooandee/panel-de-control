@@ -2421,7 +2421,7 @@ class UpscalerService:
                 asset = engine_updates.prepare("mako" if engine == "mako5" else engine, candidate, self.cache)
                 if engine in ("mako", "mako5"):
                     self.mako.install(self.cache, asset=asset, version=candidate["version"], before_commit=self._ensure_engine_idle,
-                                      line=5 if engine == "mako5" else 4)
+                                      line=5 if engine == "mako5" else 4, require_installed=True)
                 else:
                     with tempfile.TemporaryDirectory(prefix="lsfg-update-", dir=self.cache.root) as temp:
                         unpacked = Path(temp)
@@ -2432,6 +2432,8 @@ class UpscalerService:
                 return {"state": "updated", "version": candidate["version"]}
             except Exception as error:
                 code = getattr(error, "code", "engine_check_failed")
+                if code == "mako_not_installed":
+                    return result
                 state = "deferred" if code == "engine_deferred" else "failed"
                 self.record_action("global", "engine_update_" + engine, state, {"build": current}, code)
                 return {**result, "state": state}

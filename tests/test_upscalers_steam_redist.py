@@ -170,11 +170,44 @@ def test_game_proton_resolution_order(tmp_path, monkeypatch):
     home = str(tmp_path)
     assert pd._game_proton(home, '1') == (None, False)
     write_mapping(library, {'0': 'proton_9'})
-    assert pd._game_proton(home, '1') == (old, False)
+    assert pd._game_proton(home, '1') == (None, False)
+    write_mapping(library, {'1': 'proton_9'})
+    assert pd._game_proton(home, '1') == (old, True)
+    write_mapping(library, {'0': 'proton_9'})
     write_config_info(library, '1', 'Proton 11.0')
     assert pd._game_proton(home, '1') == (new, True)
     write_mapping(library, {'0': 'proton_9', '1': 'proton_9'})
     assert pd._game_proton(home, '1') == (old, True)
-    write_mapping(library, {})
+    write_mapping(library, {'0': 'proton_9'})
     (library / 'steamapps/common/Proton 11.0/proton').unlink()
     assert pd._game_proton(home, '1') == (None, True)
+
+
+def test_wine_builtin_msvcp140_does_not_count_as_the_runtime(context):
+    _, _, compat, _, _ = context
+    system32 = compat / 'pfx/drive_c/windows/system32'
+    (compat / 'pfx/drive_c/windows/syswow64').mkdir(parents=True)
+    builtin = b'MZ' + b'\0' * 62 + b'Wine builtin DLL' + b'\0' * 16
+    for name in ('msvcp140.dll', 'vcruntime140.dll'):
+        (system32 / name).write_bytes(builtin)
+    (compat / 'pfx/drive_c/windows/syswow64/msvcrt40.dll').write_bytes(builtin)
+    assert not pd._verify(compat / 'pfx', ('vcrun2022',))
+    assert pd._msvcp140_text(compat / 'pfx') == ''
+    assert pd._verify(compat / 'pfx', ('msvcrt40',))
+    (system32 / 'msvcp140.dll').write_bytes(b'MZruntime')
+    (system32 / 'vcruntime140.dll').write_bytes(b'MZruntime')
+    assert pd._verify(compat / 'pfx', ('vcrun2022',))
+
+
+def test_steam_redist_aborts_when_a_previous_attempt_still_holds_the_prefix(context, monkeypatch):
+    home, game, compat, _, _ = context
+    calls = []
+    monkeypatch.setattr(pd, '_execute', fake_proton(calls))
+
+    def busy(*args):
+        raise pd.DependencyError('prefix_process_running', 'process=wineserver; match=environment')
+    monkeypatch.setattr(pd, '_guard_transaction', busy)
+    monkeypatch.setattr(pd, '_PROCESS_SETTLE_S', 0.0)
+    with pytest.raises(pd.DependencyError) as error:
+        pd.prepare(str(home), game, VERBS)
+    assert error.value.detail.startswith('steam_redist_prefix_busy') and calls == []

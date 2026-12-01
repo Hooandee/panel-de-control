@@ -256,7 +256,8 @@ def _save(receipt):
 
 
 def _msvcp140_text(pfx):
-    return pe.file_version(str(pfx / 'drive_c/windows/system32/msvcp140.dll'))
+    path = str(pfx / 'drive_c/windows/system32/msvcp140.dll')
+    return '' if pe.is_wine_builtin(path) else pe.file_version(path)
 
 
 def _numbers(version):
@@ -265,6 +266,7 @@ def _numbers(version):
 
 def _dlls_ready(pfx, verb):
     return all((pfx / 'drive_c/windows' / name).is_file() and (pfx / 'drive_c/windows' / name).stat().st_size > 2
+               and not (verb == 'vcrun2022' and pe.is_wine_builtin(str(pfx / 'drive_c/windows' / name)))
                for name in _DLLS[verb])
 
 
@@ -287,25 +289,19 @@ def _note(trace, logger, via, code, detail=''):
                                                            via, code, f' ({detail[:300]})' if detail else '')
 
 
-def _mapped_tools(home, appid):
-    """Compatibility tool names from Steam's config: the game's own entry first, then the global default."""
-    own, default = '', ''
+def _mapped_tool(home, appid):
+    """The compatibility tool Steam's config names for this game alone."""
     for root in games.steam_roots(home):
         try:
             mapping = (vdf.read_text(root / 'config/config.vdf').get('installconfigstore') or {}) \
                 .get('software', {}).get('valve', {}).get('steam', {}).get('compattoolmapping', {})
         except (OSError, ValueError, AttributeError):
             continue
-        if not isinstance(mapping, dict):
-            continue
-        for key in (appid, '0'):
-            entry = mapping.get(key)
-            name = entry.get('name', '') if isinstance(entry, dict) else ''
-            if name and key == appid:
-                own = own or name
-            elif name:
-                default = default or name
-    return own, default
+        entry = mapping.get(appid) if isinstance(mapping, dict) else None
+        name = entry.get('name', '') if isinstance(entry, dict) else ''
+        if name:
+            return name
+    return ''
 
 
 def _prefix_proton(home, appid):
@@ -327,14 +323,12 @@ def _prefix_proton(home, appid):
 
 
 def _game_proton(home, appid):
-    """The Proton the game's prefix belongs to: running another one would rewrite the prefix."""
-    own, default = _mapped_tools(home, appid)
+    """The Proton the game's prefix belongs to: running another one would rewrite the prefix version."""
+    own = _mapped_tool(home, appid)
     found = proton_caps._find_proton_script(own, home, proton_caps.SYSTEM_COMPAT_DIRS) if own else None
     ran = True
     if not found:
         found, ran = _prefix_proton(home, appid)
-    if not found and default:
-        found = proton_caps._find_proton_script(default, home, proton_caps.SYSTEM_COMPAT_DIRS)
     return (Path(found) if found else None), ran
 
 
@@ -392,6 +386,22 @@ def _run_redist(plan, dependencies, staged, env, uid, gid, trace, logger):
         _note(trace, logger, 'steam-redist', 'prefix_readback_failed',
               f'msvcp140={_msvcp140_text(pfx) or "absent"}; ready={",".join(ready)}')
         raise DependencyError('prefix_readback_failed')
+
+
+def _await_quiet(transaction, proc, cancelled):
+    """Nothing from an earlier attempt may still hold the staged prefix when a second wineserver would start."""
+    started = time.monotonic()
+    while True:
+        if cancelled():
+            raise DependencyError('cancelled')
+        try:
+            return _guard_transaction(transaction, proc)
+        except DependencyError as error:
+            if error.code != 'prefix_process_running':
+                raise
+            if time.monotonic() - started >= _PROCESS_SETTLE_S:
+                raise DependencyError('prefix_tool_unavailable', f'steam_redist_prefix_busy; {error.detail}') from None
+            time.sleep(0.1)
 
 
 def _settle_transaction(receipt, proc, cancelled, logger, trace):
@@ -558,6 +568,7 @@ def prepare(home: str, installed: games.Installed, dependencies, logger=None, pr
             if redist is None:
                 raise failure
             _guard(installed.root, proc)
+            _await_quiet(transaction, proc, cancelled)
             _run_redist(redist, dependencies, staged, env, uid, gid, trace, logger)
             _note(trace, logger, 'steam-redist', 'ok')
         if not _verify(staged / 'pfx', dependencies):

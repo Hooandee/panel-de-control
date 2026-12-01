@@ -39,3 +39,11 @@ def test_huge_log_keeps_startup_lines_from_the_head(tmp_path, monkeypatch):
     assert "Creating new FSR 4.1.2 upscaler" in excerpt[0]
     assert excerpt[-1].endswith(")") and "queried, returning custom" in excerpt[-1]
     assert not any(line.startswith(("2]", "]")) for line in excerpt)
+
+
+def test_consecutive_lines_with_different_values_stay_separate(tmp_path):
+    (tmp_path / logread.LOG_NAME).write_text(
+        "[12:00:01.001] [I] Creating new FSR upscaler 1280x720\n[12:00:02.002] [I] Creating new FSR upscaler 1920x1080\n"
+        "[12:00:03.003] [E] custom init failed HRESULT 0x887A0005\n[12:00:04.004] [E] custom init failed HRESULT 0x887A0006\n")
+
+    assert len(diagnostics._log_excerpt(tmp_path)) == 4

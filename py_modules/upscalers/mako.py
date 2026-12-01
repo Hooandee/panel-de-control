@@ -257,7 +257,7 @@ class Mako:
             self._save(state)
             return self.status()
 
-    def install(self, cache, progress=None, cancelled=None, *, asset=None, version=None, before_commit=None, line=4):
+    def install(self, cache, progress=None, cancelled=None, *, asset=None, version=None, before_commit=None, line=4, require_installed=False):
         asset = asset or (ASSET if line == 4 else ASSET5)
         progress = progress or (lambda size: None)
         cancelled = cancelled or (lambda: False)
@@ -276,6 +276,8 @@ class Mako:
             state = self._state()
             record, prefix, payload, default_version = self._line(state, line)
             upgrading = self._installed(state, line)
+            if require_installed and not upgrading:
+                raise MakoError('mako_not_installed')
             if upgrading:
                 self._verify_install(state, line)
                 # Only a named version replaces an installed line: a plain install racing an update never downgrades it.

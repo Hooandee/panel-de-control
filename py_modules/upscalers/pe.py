@@ -120,6 +120,16 @@ def fixed_file_version(path: str) -> str:
     return ""
 
 
+def is_wine_builtin(path: str) -> bool:
+    """Wine's placeholder DLLs carry this marker at offset 0x40."""
+    try:
+        with open(path, "rb") as handle:
+            handle.seek(0x40)
+            return b"Wine builtin DLL" in handle.read(0x10)
+    except OSError:
+        return False
+
+
 def file_version(path: str) -> str:
     """The binary file version when present, else the FileVersion string."""
     return fixed_file_version(path) or version_strings(path).get("FileVersion", "")

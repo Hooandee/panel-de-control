@@ -62,11 +62,7 @@ After a game update, verify prerequisites and launch behavior, append the observ
 
 A fresh page starts with the game's recommended package. A star appears beside that option when its package and model have been tested in gameplay for the game and device and the required input and recipe are available. Installed settings, saved selections and pending installs take priority. Quality and frame generation remain independent choices. Before activating OptiScaler, the page can show the exact menu option to select in the game.
 
-Add tested packages to [the selector catalog](../src/upscalers/testedDefaults.ts) using the Steam app ID, the device profile and GPU, the exact package and model, and any required recipe condition. Use the name from the game's menu for the input hint.
-
-Una ficha nueva parte del paquete recomendado para el juego. La opción lleva una estrella cuando su paquete y modelo se han probado en partida para ese juego y equipo y están disponibles su entrada y los requisitos de la receta. La configuración instalada, la selección guardada y las instalaciones pendientes tienen prioridad. La calidad y la generación de frames se eligen por separado. Antes de activar OptiScaler, la ficha puede mostrar la opción exacta que debes elegir en el juego.
-
-Añade los paquetes probados al [catálogo del selector](../src/upscalers/testedDefaults.ts) con el AppID de Steam, el perfil de equipo y GPU, el paquete y modelo exactos y los requisitos de su receta. Para la instrucción, usa el nombre del menú del juego.
+Add tested packages to [the tested profiles catalog](../shared/upscalers/tested-profiles.json), which `src/upscalers/testedDefaults.ts` loads for the selector, using the Steam app ID, the device profile and GPU, the exact package and model, and any required recipe condition. Use the name from the game's menu for the input hint.
 
 `configuration` applies allowlisted INI keys while preserving unrelated settings. Remake sets `ReShade.ini` → `Luma.SRUserType=2` so Luma supplies DLSS input to OptiScaler even after a previous disabled selection. The installer stages this edit and includes it in its file rollback. A nonempty `INSTALL.BasePath` redirect is unsupported; an existing configuration is never silently replaced.
 

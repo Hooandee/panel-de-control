@@ -378,7 +378,8 @@ def _chunk(path: Path, size: int, head: bool = False) -> list[str]:
         return []
 
 
-_VARIABLE = re.compile(r"0x[0-9a-f]+|\b[0-9a-f]{6,}\b|\d+", re.I)
+# Timestamp and pointers only; 0x8xxxxxxx stays because it is an HRESULT.
+_VARIABLE = re.compile(r"^\[\d[\d:.\-T ]*\]|0x(?!8[0-9a-f]{7}\b)[0-9a-f]{5,}", re.I)
 
 
 def _log_excerpt(target: Path) -> list[str]:
