@@ -391,6 +391,7 @@ export const FrameGenRow: FC<{
         {isMako && !makoProfile && makoLeftover.leftover && (
           <>
             <Notice icon={<LuArrowLeftRight size={16} />}>{t("up.mako.leftover")}</Notice>
+            {mako?.foreign_hdr && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.mako.foreignHdr")}</Notice>}
             <Row><ActionButton label={t("up.mako.leftover.clear")} busy={busy} disabled={disabled || gameRunning} onPress={() => void run(makoLeftover.clear)} /></Row>
           </>
         )}

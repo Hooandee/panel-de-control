@@ -32,6 +32,9 @@ class FakeMako:
     def report(self):
         return {"installed": True, "profiles": {}, "runtime": {}}
 
+    def launcher_summary(self):
+        return {"valid": 0, "legacy": 0, "edited": 0, "missing": 0}
+
 
 def test_service_mako_result_and_report_are_separate(steam, fake_catalog, proc):
     service = _service(steam, fake_catalog, proc)
@@ -130,7 +133,8 @@ def test_support_state_has_applied_mako_without_runtime_scan(steam, fake_catalog
     service.mako = Configured()
     snapshot = service.support_state()
     assert snapshot["mako"] == {"installed": True, "ready": False, "reason": "mako_unchecked",
-                                "profiles": {APPID: {"enabled": True, "mode": "fixed", "multiplier": 3}}}
+                                "profiles": {APPID: {"enabled": True, "mode": "fixed", "multiplier": 3}},
+                                "launcher_conf": {"valid": 0, "legacy": 0, "edited": 0, "missing": 0}}
     assert "private-command" not in json.dumps(snapshot)
 
 
@@ -225,3 +229,19 @@ def test_a_re_added_shortcut_keeps_its_profile_when_only_a_hint_remains(steam, f
     service.mako_game("222", {"multiplier": 4})
     assert service.mako.profiles == {key: {"multiplier": 4}}
     assert "launch_identity_shared" not in service.state["games"]["222"]
+
+
+def test_session_runtime_carries_the_console_state_only_for_a_panel_profile(steam, fake_catalog, proc):
+    service = _service(steam, fake_catalog, proc)
+    class Profiled(FakeMako):
+        def profile_line(self, appid):
+            return 4
+        def console_state(self, since):
+            return {"swapchain_mode": "sdr-8-bit", "hdr_exposure": "disabled", "since": since}
+    service.mako = Profiled()
+    assert "swapchain_mode" not in service.session_mako_runtime(APPID)
+    service.session_started(APPID)
+    runtime = service.session_mako_runtime(APPID)
+    assert runtime["swapchain_mode"] == "sdr-8-bit" and runtime["hdr_exposure"] == "disabled"
+    service.mako = FakeMako()
+    assert "swapchain_mode" not in service.session_mako_runtime(APPID)

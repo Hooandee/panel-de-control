@@ -239,6 +239,7 @@ class UpscalerService:
         self._fallbacks: dict[str, str] = {}
         self.lsfg = lsfg.Lsfg(home, Path(state_dir))
         self.mako = mako.Mako(home, Path(state_dir))
+        self._session_wall: dict[str, float] = {}
         self._engine_lock = threading.RLock()
         self._image_lock = threading.RLock()
         self._state_lock = threading.RLock()
@@ -257,6 +258,11 @@ class UpscalerService:
         self._job: dict | None = None
         self._cancel = threading.Event()
         self.state = self._load()
+        try:
+            self.mako.migrate_launchers()
+        except (OSError, mako.MakoError):
+            if logger:
+                logger.warning("MAKO action=migrate_launchers code=failed")
 
     # ---- persistence ---------------------------------------------------------
     def _load(self) -> dict:
@@ -1269,6 +1275,7 @@ class UpscalerService:
 
     def session_started(self, appid) -> None:
         """A relaunch right after a short session is a restart (RestartAppIfNecessary, a bootstrapper), not a failure."""
+        self._session_wall[str(appid)] = time.time()
         with self._state_lock:
             timer = self._pending_marks.pop(self._live_appid(appid), None)
         if timer is not None:
@@ -2864,15 +2871,21 @@ class UpscalerService:
 
     def session_mako_runtime(self, appid) -> dict:
         try:
-            return self.mako_runtime(appid)
+            runtime = self.mako_runtime(appid)
+            key = self._launch_owner(appid, mako_profile=True, claim=False)
         except UpscalerError:
             return {}
+        since = self._session_wall.get(str(appid))
+        if since is not None and self.mako.profile_line(key) is not None:
+            runtime = {**runtime, **self.mako.console_state(since)}
+        return runtime
 
     def support_state(self) -> dict:
         mako_status = self.mako.status()
         return {
             "gpu": self.gpu,
-            "mako": {key: mako_status[key] for key in ("installed", "ready", "reason", "v5", "profiles") if key in mako_status},
+            "mako": {key: mako_status[key] for key in ("installed", "ready", "reason", "v5", "profiles", "foreign_hdr", "foreign_hdr_source")
+                     if key in mako_status} | {"launcher_conf": self.mako.launcher_summary()},
             "installs": {
                 appid: {
                     "build": entry["install"].get("build"),

@@ -467,6 +467,7 @@ export const fr: Record<string, string> = {
   "up.recipe.windowsComponents": "Visual C++ 2022 manque pour le jeu et Luma ne se charge pas sans lui",
   "up.recipe.windowsComponentsTool": "Visual C++ 2022 manque pour le jeu et je n'ai pas pu l'installer. Installe protontricks et réessaie",
   "up.mako.leftover": "Ce jeu a une ancienne configuration de Mako",
+  "up.mako.foreignHdr": "Le MAKO externe a le HDR activé. Désactive-le dans le plugin MAKO ou efface l'ancienne configuration.",
   "up.mako.leftover.clear": "Effacer l'ancienne configuration",
   "up.recipe.blocked": "Il manque une recette compatible pour préparer ce jeu",
   "up.phase.dependencies": "Préparation des dépendances du jeu",

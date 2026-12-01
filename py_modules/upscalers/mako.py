@@ -49,6 +49,15 @@ DEFAULTS = {"enabled": True, "engine": 4, "mode": "fixed", "multiplier": 2, "tar
             "scaling_enabled": False, "scaling_factor": 1.5, "scaling_sharpness": 0.8}
 LOG = logging.getLogger(__name__)
 MAX_JSON = 128 * 1024
+MAX_PROBE = 64 * 1024
+CONSOLE_TAIL = 512 * 1024
+LAUNCHER_LEGACY = '# Managed by Panel de Control\n'
+LAUNCHER = LAUNCHER_LEGACY + 'version=1\ndisable_hdr_exposure=1\n'
+_WRAPPER_HDR = re.compile(r'^[ \t]*(?:export[ \t]+)?MAKO_DISABLE_HDR_EXPOSURE=["\']?([01])["\']?[ \t]*(?:#.*)?$', re.M)
+_LAUNCHER_KEYS = ('disable_hdr_exposure', 'disable_steam_overlay', 'enable_zink', 'zink_gamescope_composition', 'force_alsa_audio')
+_CONSOLE_STAMP = re.compile(r'^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] ')
+_CONSOLE_MODE = re.compile(r'MAKO Renderer: swapchain colour pipeline: .*?\bmode=([a-z0-9][a-z0-9-]{0,40})')
+_CONSOLE_POLICY = re.compile(r'MAKO Renderer: presentation policy: .*?\bhdr_exposure=(enabled|disabled)\b')
 
 
 def line_version(status, line):
@@ -69,6 +78,47 @@ def _json(path):
         return value if isinstance(value, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def _bounded(path, limit=MAX_PROBE):
+    try:
+        if not path.is_file():
+            return None
+        with path.open('rb') as handle:
+            return handle.read(limit).decode('utf-8', 'replace')
+    except OSError:
+        return None
+
+
+def launcher_kind(content):
+    if content == LAUNCHER:
+        return 'valid'
+    return 'legacy' if content == LAUNCHER_LEGACY else 'edited'
+
+
+def _launcher_exposes_hdr(content):
+    """Whether mako-launch would read this launcher.conf as asking for HDR exposure."""
+    version = False
+    hdr = None
+    seen = set()
+    for raw in content.splitlines():
+        line = raw.strip()
+        if not line or line.startswith('#'):
+            continue
+        key, separator, value = line.partition('=')
+        key, value = key.strip(), value.strip()
+        if not separator or '=' in value or key in seen:
+            return False
+        seen.add(key)
+        if key == 'version':
+            if value != '1':
+                return False
+            version = True
+        elif key in _LAUNCHER_KEYS and value in ('0', '1'):
+            hdr = value if key == 'disable_hdr_exposure' else hdr
+        else:
+            return False
+    return version and hdr == '0'
 
 
 def _appid(value):
@@ -233,11 +283,98 @@ class Mako:
             v5 = {'installed': installed5, 'ready': supported and installed5,
                   'reason': 'mako_arch' if not supported else None if installed5 else 'mako_not_installed',
                   'version': state['v5'].get('version', VERSION5) if installed5 else None}
+            hdr_source = self._foreign_hdr()
             return {'installed': installed, 'ready': reason is None, 'reason': reason, 'v5': v5,
+                    'foreign_hdr': hdr_source is not None, 'foreign_hdr_source': hdr_source,
                     'notice_dismissed': state.get('notice_dismissed') is True,
                     'supported': supported, 'spatial_ready': supported and (installed or installed5), 'dll': bool(dll), 'version': state.get('version', VERSION) if installed else None,
                     'foreign': (self.home / '.local/bin/mako-run').exists() or (self.home / '.local/bin/mako-launch').exists(),
                     'profiles': profiles}
+
+    def _foreign_hdr(self):
+        """Where another Mako setup turns HDR exposure on (its wrapper or the user-level launcher.conf), if anywhere."""
+        wrapper = _bounded(self.home / '.local/bin/mako-run')
+        if wrapper is not None:
+            values = _WRAPPER_HDR.findall(wrapper)
+            if values and values[-1] == '0':
+                return 'wrapper'
+        roots = [self.home / '.config']
+        configured = os.environ.get('XDG_CONFIG_HOME', '')
+        if configured and Path(configured).is_absolute() and self.home in Path(configured).parents:
+            roots.insert(0, Path(configured))
+        for root in roots:
+            content = _bounded(root / 'mako-render/launcher.conf')
+            if content is not None:
+                return 'launcher_conf' if _launcher_exposes_hdr(content) else None
+        return None
+
+    def _launcher_paths(self, state):
+        owned = {**(state.get('paused') if isinstance(state.get('paused'), dict) else {}), **state['profiles']}
+        return [(appid, entry) for appid, entry in list(owned.items())[:256]
+                if re.fullmatch(r'[0-9]{1,20}', str(appid)) and isinstance(entry, dict)]
+
+    def launcher_summary(self):
+        counts = {'valid': 0, 'legacy': 0, 'edited': 0, 'missing': 0}
+        for appid, _ in self._launcher_paths(self._state()):
+            content = _bounded(self.config_root / appid / 'launcher.conf', 4096)
+            counts['missing' if content is None else launcher_kind(content)] += 1
+        return counts
+
+    def migrate_launchers(self):
+        """Rewrites launcher.conf files that are still Panel's untouched legacy content; a hand-edited file stays as it is."""
+        with self._lock:
+            state = self._state()
+            legacy = hashlib.sha256(LAUNCHER_LEGACY.encode()).hexdigest()
+            current = hashlib.sha256(LAUNCHER.encode()).hexdigest()
+            changes = {}
+            for appid, entry in self._launcher_paths(state):
+                path = self.config_root / appid / 'launcher.conf'
+                try:
+                    self._safe(path)
+                except MakoError:
+                    continue
+                if entry.get('launcher_hash') == legacy and _bounded(path, 4096) == LAUNCHER_LEGACY:
+                    entry['launcher_hash'] = current
+                    changes[path] = LAUNCHER
+            if not changes:
+                return 0
+            self._persist_files(changes, state)
+            LOG.info('MAKO action=migrate_launchers count=%s', len(changes))
+            return len(changes)
+
+    def console_state(self, since):
+        """Swapchain mode and HDR exposure MAKO logged to Steam's console log since `since` (epoch seconds)."""
+        path = self.home / '.local/share/Steam/logs/console-linux.txt'
+        try:
+            if path.is_symlink() or not path.is_file():
+                return {}
+            stat = path.stat()
+            with path.open('rb') as handle:
+                handle.seek(max(0, stat.st_size - CONSOLE_TAIL))
+                lines = handle.read(CONSOLE_TAIL).decode('utf-8', 'replace').splitlines()
+        except OSError:
+            return {}
+        def stamp(line):
+            match = _CONSOLE_STAMP.match(line)
+            try:
+                return time.mktime(time.strptime(match.group(1), '%Y-%m-%d %H:%M:%S')) if match else None
+            except (ValueError, OverflowError):
+                return None
+        newest = next((value for value in map(stamp, reversed(lines)) if value is not None), None)
+        skew = round((stat.st_mtime - newest) / 900) * 900 if newest is not None else 0
+        result = {}
+        for line in lines:
+            at = stamp(line)
+            if at is None or at + skew < since - 5:
+                continue
+            mode, policy = _CONSOLE_MODE.search(line), _CONSOLE_POLICY.search(line)
+            if mode:
+                result['swapchain_mode'] = mode.group(1)
+            if policy:
+                result['hdr_exposure'] = policy.group(1)
+            if 'mako-launch: ignoring invalid launcher configuration' in line:
+                result['launcher_conf_ignored'] = True
+        return result
 
     # Lock-free reads for the overlay poll: the manifest is replaced atomically and install holds the lock for seconds.
     def profile_line(self, appid):
@@ -508,7 +645,7 @@ class Mako:
                                 f'scaling_factor = {options["scaling_factor"]}\n'
                                 f'scaling_sharpness = {options["scaling_sharpness"]}\n')
                 self._validate(content, prefix=prefix)
-                launcher_content = '# Managed by Panel de Control\n'
+                launcher_content = LAUNCHER
                 state['profiles'][appid] = options | {'hash': hashlib.sha256(content.encode()).hexdigest(),
                                                      'launcher_hash': hashlib.sha256(launcher_content.encode()).hexdigest()}
                 paused.pop(appid, None)
@@ -675,7 +812,7 @@ class Mako:
         state = self._state()
         digest = state.get('asset_sha256')
         component = {'id': 'mako-render-' + str(state.get('version', VERSION)), 'sha256': '-'.join(digest[index:index + 4] for index in range(0, 64, 4))} if isinstance(digest, str) and re.fullmatch(r'[a-f0-9]{64}', digest) else None
-        return {**status, 'component': component, 'runtime': {appid: self.runtime(appid) for appid in list(status['profiles'])[:32]
+        return {**status, 'launcher_conf': self.launcher_summary(), 'component': component, 'runtime': {appid: self.runtime(appid) for appid in list(status['profiles'])[:32]
                                      if re.fullmatch(r'[0-9]{1,20}', appid)},
                 'events': self._report_events(state)}
 
