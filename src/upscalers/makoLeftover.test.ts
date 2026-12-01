@@ -4,7 +4,7 @@ vi.mock("../api", () => ({ getUpscalerLaunchReceipt: vi.fn() }));
 vi.mock("../launch/steamApi", () => ({ readAppDetails: vi.fn(), writeLaunchOptions: vi.fn() }));
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: vi.fn() }));
 
-import { hasMakoLeftover, withoutMako } from "./makoLeftover";
+import { hasMakoLeftover, showMakoLeftover, withoutMako } from "./makoLeftover";
 
 it("takes another tool's Mako out of the launch options and keeps the rest", () => {
   expect(withoutMako("MANGOHUD=1 MAKO_PROFILE=mako ~/.local/bin/mako-run --fps=60 gamemoderun %command% -dx11"))
@@ -22,4 +22,12 @@ it("only counts Mako that Panel did not add as a leftover", () => {
   expect(hasMakoLeftover("/x/bin/mako-launch %command%", ours)).toBe(false);
   expect(hasMakoLeftover("~/.local/bin/mako-run %command%", null)).toBe(true);
   expect(hasMakoLeftover("%command%", null)).toBe(false);
+});
+
+it("shows the earlier-setup notice for an external HDR wrapper even when Mako is not picked", () => {
+  expect(showMakoLeftover(false, false, true, true)).toBe(true);
+  expect(showMakoLeftover(false, false, true, false)).toBe(false);
+  expect(showMakoLeftover(true, false, true, false)).toBe(true);
+  expect(showMakoLeftover(true, true, true, true)).toBe(false);
+  expect(showMakoLeftover(false, false, false, true)).toBe(false);
 });

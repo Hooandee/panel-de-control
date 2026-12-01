@@ -101,12 +101,12 @@ def _launcher_exposes_hdr(content):
     version = False
     hdr = None
     seen = set()
-    for raw in content.splitlines():
-        line = raw.strip()
+    for raw in content.split('\n'):
+        line = raw.strip(' \t\r\n')
         if not line or line.startswith('#'):
             continue
         key, separator, value = line.partition('=')
-        key, value = key.strip(), value.strip()
+        key, value = key.strip(' \t\r\n'), value.strip(' \t\r\n')
         if not separator or '=' in value or key in seen:
             return False
         seen.add(key)
@@ -296,17 +296,10 @@ class Mako:
         wrapper = _bounded(self.home / '.local/bin/mako-run')
         if wrapper is not None:
             values = _WRAPPER_HDR.findall(wrapper)
-            if values and values[-1] == '0':
+            if '0' in values:
                 return 'wrapper'
-        roots = [self.home / '.config']
-        configured = os.environ.get('XDG_CONFIG_HOME', '')
-        if configured and Path(configured).is_absolute() and self.home in Path(configured).parents:
-            roots.insert(0, Path(configured))
-        for root in roots:
-            content = _bounded(root / 'mako-render/launcher.conf')
-            if content is not None:
-                return 'launcher_conf' if _launcher_exposes_hdr(content) else None
-        return None
+        content = _bounded(self.home / '.config/mako-render/launcher.conf')
+        return 'launcher_conf' if content is not None and _launcher_exposes_hdr(content) else None
 
     def _launcher_paths(self, state):
         owned = {**(state.get('paused') if isinstance(state.get('paused'), dict) else {}), **state['profiles']}
@@ -327,16 +320,23 @@ class Mako:
             legacy = hashlib.sha256(LAUNCHER_LEGACY.encode()).hexdigest()
             current = hashlib.sha256(LAUNCHER.encode()).hexdigest()
             changes = {}
+            updated = False
             for appid, entry in self._launcher_paths(state):
                 path = self.config_root / appid / 'launcher.conf'
                 try:
                     self._safe(path)
                 except MakoError:
                     continue
-                if entry.get('launcher_hash') == legacy and _bounded(path, 4096) == LAUNCHER_LEGACY:
-                    entry['launcher_hash'] = current
+                if entry.get('launcher_hash') != legacy:
+                    continue
+                content = _bounded(path, 4096)
+                if content == LAUNCHER_LEGACY:
                     changes[path] = LAUNCHER
-            if not changes:
+                elif content != LAUNCHER:
+                    continue
+                entry['launcher_hash'] = current
+                updated = True
+            if not updated:
                 return 0
             self._persist_files(changes, state)
             LOG.info('MAKO action=migrate_launchers count=%s', len(changes))

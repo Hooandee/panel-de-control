@@ -245,3 +245,27 @@ def test_session_runtime_carries_the_console_state_only_for_a_panel_profile(stea
     assert runtime["swapchain_mode"] == "sdr-8-bit" and runtime["hdr_exposure"] == "disabled"
     service.mako = FakeMako()
     assert "swapchain_mode" not in service.session_mako_runtime(APPID)
+
+
+def test_relaunch_keeps_the_start_of_the_session_that_is_finishing(steam, fake_catalog, proc):
+    service = _service(steam, fake_catalog, proc)
+    seen = []
+    class Profiled(FakeMako):
+        def profile_line(self, appid):
+            return 4
+        def console_state(self, since):
+            seen.append(since)
+            return {}
+    service.mako = Profiled()
+    clock = iter([100.0, 200.0])
+    import upscalers.service as module
+    original = module.time.time
+    module.time.time = lambda: next(clock)
+    try:
+        service.session_started(APPID)
+        service.session_started(APPID)
+    finally:
+        module.time.time = original
+    service.session_mako_runtime(APPID)
+    service.session_mako_runtime(APPID)
+    assert seen == [100.0, 200.0]

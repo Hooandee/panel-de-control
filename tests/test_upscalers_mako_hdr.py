@@ -69,6 +69,16 @@ def test_legacy_launcher_without_migration_still_saves_and_updates(setup):
     assert launcher.read_text() == VALID
 
 
+def test_half_finished_migration_only_updates_the_hash(setup):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    launcher = legacy_profile(manager)
+    launcher.write_text(VALID)
+    assert manager.migrate_launchers() == 0
+    assert manager._state()["profiles"]["123"]["launcher_hash"] == sha(VALID)
+    assert manager.set_game("123", "game", {"multiplier": 3})["profile"]["multiplier"] == 3
+
+
 def test_hand_edited_launcher_is_never_overwritten(setup):
     manager, cache, _, _ = setup
     manager.install(cache)
@@ -90,6 +100,50 @@ def test_foreign_hdr_from_the_official_wrapper(setup):
     status = manager.status()
     assert (status["foreign_hdr"], status["foreign_hdr_source"]) == (True, "wrapper")
     wrapper.write_bytes(b"#!/bin/bash\nexport MAKO_DISABLE_HDR_EXPOSURE=1\nunset DXVK_HDR\nexec \"$@\"\n")
+    assert manager.status()["foreign_hdr"] is False
+
+
+OFFICIAL_WRAPPER = b"""#!/bin/bash
+mako_wrapper_profile="${MAKO_PROFILE:-}"
+case "$mako_wrapper_profile" in
+    'Default')
+        export MAKO_DISABLE_HDR_EXPOSURE=1
+        unset DXVK_HDR
+        ;;
+    'FFXV')
+        export MAKO_DISABLE_HDR_EXPOSURE=0
+        export DXVK_HDR=1
+        ;;
+    *)
+        export MAKO_DISABLE_HDR_EXPOSURE=1
+        unset DXVK_HDR
+        ;;
+esac
+exec "$@"
+"""
+
+
+def test_foreign_hdr_in_any_profile_branch_of_the_official_wrapper(setup):
+    manager, _, _, _ = setup
+    write(manager.home / ".local/bin/mako-run", OFFICIAL_WRAPPER)
+    assert manager.status()["foreign_hdr_source"] == "wrapper"
+    write(manager.home / ".local/bin/mako-run", OFFICIAL_WRAPPER.replace(b"=0", b"=1"))
+    assert manager.status()["foreign_hdr"] is False
+
+
+def test_launcher_conf_parser_splits_on_newlines_only(setup):
+    manager, _, _, _ = setup
+    write(manager.home / ".config/mako-render/launcher.conf", b"version=1\r\n\x0bdisable_hdr_exposure=0\r\n")
+    assert manager.status()["foreign_hdr"] is False
+    write(manager.home / ".config/mako-render/launcher.conf", b"  version=1 \r\n\tdisable_hdr_exposure=0\r\n")
+    assert manager.status()["foreign_hdr"] is True
+
+
+def test_launcher_conf_ignores_the_process_environment(setup, monkeypatch, tmp_path):
+    manager, _, _, _ = setup
+    other = manager.home / "elsewhere"
+    write(other / "mako-render/launcher.conf", b"version=1\ndisable_hdr_exposure=0\n")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(other))
     assert manager.status()["foreign_hdr"] is False
 
 

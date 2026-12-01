@@ -17,7 +17,7 @@ import { FLOW_MODES, FLOW_PRESETS, FlowScale, flowMode, type FlowMode } from "./
 import type { FgRoute } from "./types";
 
 import { applyManagedLaunch } from "./managedLaunch";
-import { useMakoLeftover } from "./makoLeftover";
+import { showMakoLeftover, useMakoLeftover } from "./makoLeftover";
 import { saveMakoProfile } from "./makoProfile";
 import { transitionFrameGen, type FrameGenStep } from "./frameGenTransition";
 import { upscalerErrorCode } from "./errorCode";
@@ -388,7 +388,7 @@ export const FrameGenRow: FC<{
         {current === "optiscaler" && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.fg.hint.opti")}</Notice>}
         {current === "anr" && <Notice icon={<LuSparkles size={16} />}>{t(installedRoute === "anr" ? "up.fg.hint.anrGame" : "up.fg.hint.anr")}</Notice>}
         {current === "anr" && anrSettings.map((entry) => <Notice key={entry.setting} icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.recipe.gameSetting", entry)}</Notice>)}
-        {isMako && !makoProfile && makoLeftover.leftover && (
+        {showMakoLeftover(isMako, !!makoProfile, makoLeftover.leftover, mako?.foreign_hdr) && (
           <>
             <Notice icon={<LuArrowLeftRight size={16} />}>{t("up.mako.leftover")}</Notice>
             {mako?.foreign_hdr && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.mako.foreignHdr")}</Notice>}

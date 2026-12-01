@@ -1,6 +1,7 @@
 """Per-game OptiScaler installs: plan, apply with a hashed manifest, verify, undo."""
 
 import copy
+from collections import deque
 import hashlib
 import json
 import os
@@ -239,7 +240,7 @@ class UpscalerService:
         self._fallbacks: dict[str, str] = {}
         self.lsfg = lsfg.Lsfg(home, Path(state_dir))
         self.mako = mako.Mako(home, Path(state_dir))
-        self._session_wall: dict[str, float] = {}
+        self._session_wall: dict[str, deque] = {}
         self._engine_lock = threading.RLock()
         self._image_lock = threading.RLock()
         self._state_lock = threading.RLock()
@@ -1275,7 +1276,7 @@ class UpscalerService:
 
     def session_started(self, appid) -> None:
         """A relaunch right after a short session is a restart (RestartAppIfNecessary, a bootstrapper), not a failure."""
-        self._session_wall[str(appid)] = time.time()
+        self._session_wall.setdefault(str(appid), deque(maxlen=4)).append(time.time())
         with self._state_lock:
             timer = self._pending_marks.pop(self._live_appid(appid), None)
         if timer is not None:
@@ -2870,12 +2871,13 @@ class UpscalerService:
         return found
 
     def session_mako_runtime(self, appid) -> dict:
+        starts = self._session_wall.get(str(appid))
+        since = starts.popleft() if starts else None
         try:
             runtime = self.mako_runtime(appid)
             key = self._launch_owner(appid, mako_profile=True, claim=False)
         except UpscalerError:
             return {}
-        since = self._session_wall.get(str(appid))
         if since is not None and self.mako.profile_line(key) is not None:
             runtime = {**runtime, **self.mako.console_state(since)}
         return runtime
