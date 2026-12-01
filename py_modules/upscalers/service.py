@@ -2361,35 +2361,90 @@ class UpscalerService:
                 **logread.provider_observation(facts if install.get("engine", "optiscaler") == "optiscaler" else {})}
 
     # ---- lsfg-vk -----------------------------------------------------------------------------
-    def _ensure_engine_idle(self):
+    def _engine_roots(self, engine: str) -> list[str]:
+        if engine == "mako5":
+            roots = [str(self.mako.prefix5)]
+        elif engine == "mako":
+            roots = [str(self.mako.prefix)]
+        else:
+            roots = [str(self.lsfg.local / name) for name in lsfg.LAYER_FILES]
+        return list(dict.fromkeys([*roots, *(os.path.realpath(root) for root in roots)]))
+
+    @staticmethod
+    def _uses_root(text: str, roots: list[str]) -> bool:
+        for root in roots:
+            start = text.find(root)
+            while start != -1:
+                end = start + len(root)
+                if end == len(text) or text[end] in "/\n \0":
+                    return True
+                start = text.find(root, end)
+        return False
+
+    @staticmethod
+    def _read_proc_text(path, limit: int) -> str:
+        try:
+            with open(path, "rb") as handle:
+                return handle.read(limit).decode("utf-8", "replace")
+        except OSError:
+            return ""
+
+    @classmethod
+    def _maps_use_root(cls, path, roots: list[str]) -> bool:
+        with open(path, "rb") as handle:
+            for line in handle:
+                if cls._uses_root(line.decode("utf-8", "replace"), roots):
+                    return True
+        return False
+
+    @staticmethod
+    def _proc_comm(process) -> str:
+        try:
+            return (process / "comm").read_text(errors="replace").strip()[:32] or "unknown"
+        except OSError:
+            return "unknown"
+
+    def _ensure_engine_idle(self, engine: str):
         if self.engine_game_running():
-            raise engine_updates.UpdateError("engine_deferred")
-        roots = [installed.root for appid in self.state.get("games", {}) if (installed := self._find(appid))]
+            raise engine_updates.UpdateError("engine_deferred", "game_running")
+        roots = self._engine_roots(engine)
         try:
             entries = list(Path(self.proc).iterdir())
             uid = Path(self.home).stat().st_uid
-            seen = False
-            for process in entries:
-                if not process.name.isdecimal():
-                    continue
-                try:
-                    if process.stat().st_uid != uid:
-                        continue
-                    seen = True
-                    env = (process / "environ").read_bytes()[:131072].split(b"\0")
-                    cmd = (process / "cmdline").read_bytes()[:16384].decode("utf-8", "replace").lower()
-                    for value in env:
-                        key, _, content = value.partition(b"=")
-                        if key in (b"SteamAppId", b"SteamGameId") and content.isdigit() and int(content):
-                            raise engine_updates.UpdateError("engine_deferred")
-                    if ".exe" in cmd or any(str(root).lower() in cmd for root in roots):
-                        raise engine_updates.UpdateError("engine_deferred")
-                except FileNotFoundError:
-                    continue
-            if not seen:
-                raise engine_updates.UpdateError("engine_deferred")
         except OSError as error:
-            raise engine_updates.UpdateError("engine_deferred") from error
+            raise engine_updates.UpdateError("engine_deferred", "proc_unreadable") from error
+        seen = False
+        for process in entries:
+            if not process.name.isdecimal():
+                continue
+            try:
+                if process.stat().st_uid != uid:
+                    continue
+                seen = True
+                texts = []
+                if engine == "lsfg":
+                    # The implicit layer is mapped by every Vulkan client, so only Panel's launch variables prove a Lossless game.
+                    texts.append(self._read_proc_text(process / "environ", 65536))
+                    if any(item.startswith(("LSFGVK_PROFILE=pdc-", "LSFG_PROCESS=pdc-")) for item in texts[0].split("\0")):
+                        raise engine_updates.UpdateError("engine_deferred", "in_use:" + self._proc_comm(process))
+                    continue
+                texts.append(self._read_proc_text(process / "cmdline", 16384))
+                try:
+                    mapped = self._maps_use_root(process / "maps", roots)
+                except (FileNotFoundError, ProcessLookupError):
+                    mapped = False
+                except PermissionError as error:
+                    raise engine_updates.UpdateError("engine_deferred", "proc_unreadable") from error
+                try:
+                    texts.append(os.readlink(process / "exe"))
+                except OSError:
+                    pass
+                if mapped or any(self._uses_root(text, roots) for text in texts):
+                    raise engine_updates.UpdateError("engine_deferred", "in_use:" + self._proc_comm(process))
+            except OSError:
+                continue
+        if not seen:
+            raise engine_updates.UpdateError("engine_deferred", "proc_unreadable")
 
     def refresh_engine(self, engine: str, apply: bool = False) -> dict:
         if engine not in ("mako", "mako5", "lsfg") or type(apply) is not bool:
@@ -2416,17 +2471,17 @@ class UpscalerService:
                 result.update(state="available", available=candidate["version"])
                 if not apply or not status.get("installed"):
                     return result
-                self._ensure_engine_idle()
+                self._ensure_engine_idle(engine)
                 self.record_action("global", "engine_update_" + engine, "started", {"build": candidate["version"]})
                 asset = engine_updates.prepare("mako" if engine == "mako5" else engine, candidate, self.cache)
                 if engine in ("mako", "mako5"):
-                    self.mako.install(self.cache, asset=asset, version=candidate["version"], before_commit=self._ensure_engine_idle,
+                    self.mako.install(self.cache, asset=asset, version=candidate["version"], before_commit=lambda: self._ensure_engine_idle(engine),
                                       line=5 if engine == "mako5" else 4, require_installed=True)
                 else:
                     with tempfile.TemporaryDirectory(prefix="lsfg-update-", dir=self.cache.root) as temp:
                         unpacked = Path(temp)
                         engine_updates.unpack_lsfg(self.cache.file(asset), unpacked, lsfg.LAYER_FILES)
-                        self.lsfg.install(unpacked, "lsfg-vk-" + candidate["version"], before_commit=self._ensure_engine_idle)
+                        self.lsfg.install(unpacked, "lsfg-vk-" + candidate["version"], before_commit=lambda: self._ensure_engine_idle(engine))
                 self._engine_checks.pop(engine, None)
                 self.record_action("global", "engine_update_" + engine, "done", {"build": candidate["version"]})
                 return {"state": "updated", "version": candidate["version"]}
@@ -2434,9 +2489,17 @@ class UpscalerService:
                 code = getattr(error, "code", "engine_check_failed")
                 if code == "mako_not_installed":
                     return result
-                state = "deferred" if code == "engine_deferred" else "failed"
-                self.record_action("global", "engine_update_" + engine, state, {"build": current}, code)
-                return {**result, "state": state}
+                if code == "engine_deferred":
+                    blocker = str(getattr(error, "blocker", None) or "unknown")
+                    self.record_action("global", "engine_update_" + engine, "deferred", {"build": current, "blocker": blocker}, code)
+                    if self.logger:
+                        self.logger.info("Upscaler engine=%s update deferred blocker=%s", engine, blocker)
+                    return {**result, "state": "deferred", "blocker": blocker}
+                code = str(code)
+                self.record_action("global", "engine_update_" + engine, "failed", {"build": current}, code)
+                if self.logger:
+                    self.logger.warning("Upscaler engine=%s update failed code=%s", engine, code)
+                return {**result, "state": "failed", "code": code}
 
     def lsfg_status(self) -> dict:
         return self.lsfg.status()

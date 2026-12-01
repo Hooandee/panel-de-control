@@ -159,3 +159,21 @@ def test_update_never_reinstalls_a_line_uninstalled_meanwhile(setup):
         manager.install(racing, asset=asset, version="4.6.1", require_installed=True)
     assert manager.status()["installed"] is False
     assert not manager.prefix.exists()
+
+
+@pytest.mark.parametrize("paused", [False, True])
+def test_upgrade_skips_profile_whose_config_was_deleted(setup, caplog, paused):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    manager.set_game("123", "game", {})
+    manager.set_game("456", "other", {"target_fps": 61})
+    if paused:
+        manager.set_game("123", "game", {"enabled": False, "scaling_enabled": False})
+    config = manager.config_root / "123" / "conf.toml"
+    shutil.rmtree(config.parent)
+    next_cache, asset = release(manager)
+    with caplog.at_level("WARNING"):
+        result = manager.install(next_cache, asset=asset, version="4.6.1")
+    assert result["version"] == "4.6.1"
+    assert result["profiles"]["456"]["target_fps"] == 61
+    assert any("123" in record.getMessage() and "config_missing" in record.getMessage() for record in caplog.records)

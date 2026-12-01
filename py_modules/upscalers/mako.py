@@ -332,6 +332,9 @@ class Mako:
                             raise MakoError('mako_conflict')
                         config = self.config_root / appid / 'conf.toml'
                         self._safe(config)
+                        if not config.exists():
+                            LOG.warning('MAKO action=update code=config_missing appid=%s', appid)
+                            continue
                         if config.stat().st_size > MAX_JSON or sha256(config) != profile.get('hash'):
                             raise MakoError('mako_conflict')
                         self._validate(config.read_text(), prefix=staging)
