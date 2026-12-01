@@ -25,3 +25,17 @@ def test_lines_that_differ_apart_from_numbers_stay_separate_when_not_consecutive
 
     assert [line.split("] ", 1)[1] for line in diagnostics._log_excerpt(tmp_path)] == [
         "Creating new FSR upscaler 1280x720", "swapchain recreated", "Creating new FSR upscaler 1920x1080"]
+
+
+def test_huge_log_keeps_startup_lines_from_the_head(tmp_path, monkeypatch):
+    # 007 First Light on a Steam Machine: a 1.6 GB log whose last megabytes are all the same query.
+    monkeypatch.setattr(logread, "HEAD_BYTES", 4096)
+    monkeypatch.setattr(logread, "MAX_BYTES", 16384)
+    flood = "".join(FLOOD.format(i // 1000 % 60, i % 1000, 0x2F000 + i) for i in range(2000))
+    (tmp_path / logread.LOG_NAME).write_text(STARTUP + flood)
+
+    excerpt = diagnostics._log_excerpt(tmp_path)
+
+    assert "Creating new FSR 4.1.2 upscaler" in excerpt[0]
+    assert excerpt[-1].endswith(")") and "queried, returning custom" in excerpt[-1]
+    assert not any(line.startswith(("2]", "]")) for line in excerpt)

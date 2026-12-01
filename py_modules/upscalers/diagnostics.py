@@ -382,7 +382,14 @@ _VARIABLE = re.compile(r"0x[0-9a-f]+|\b[0-9a-f]{6,}\b|\d+", re.I)
 
 
 def _log_excerpt(target: Path) -> list[str]:
-    lines = _chunk(target / logread.LOG_NAME, logread.MAX_BYTES)
+    path = target / logread.LOG_NAME
+    try:
+        large = path.stat().st_size > logread.MAX_BYTES + logread.HEAD_BYTES
+    except OSError:
+        return []
+    # A huge log keeps its startup lines in the head; the tail alone can be one repeated query.
+    lines = (_chunk(path, logread.HEAD_BYTES, head=True)[:-1] if large else []) + \
+        (_chunk(path, logread.MAX_BYTES)[1:] if large else _chunk(path, logread.MAX_BYTES))
     # Some games log the same query thousands of times in a row; one copy with a count keeps the startup lines in view.
     runs: list[list] = []
     for line in lines:
@@ -393,7 +400,8 @@ def _log_excerpt(target: Path) -> list[str]:
             runs[-1][2] += 1
         else:
             runs.append([key, line[:LINE_CHARS], 1])
-    return [line if count == 1 else f"{line} (x{count})" for _, line, count in runs][-LOG_LINES:]
+    picked = [line if count == 1 else f"{line} (x{count})" for _, line, count in runs]
+    return picked if len(picked) <= LOG_LINES else picked[:LOG_LINES // 2] + picked[-(LOG_LINES - LOG_LINES // 2):]
 
 
 def _tail(path: Path) -> list[str]:
