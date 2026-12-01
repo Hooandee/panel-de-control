@@ -371,14 +371,14 @@ export const FrameGenRow: FC<{
             description={t("up.mako.notice.body")} dismissLabel={t("up.mako.notice.dismiss")}
             onDismiss={() => void dismissMakoNotice().then(setMako).catch(() => {})} />
         )}
-        {current === "lsfg" && branch?.supported && branch.available && branch.selected !== null && branch.selected !== "lsfg-vk" && (
+        {current === "lsfg" && !status?.arm && branch?.supported && branch.available && branch.selected !== null && branch.selected !== "lsfg-vk" && (
           <ActionButton label={t("up.lsfg.switchBranch")} busy={busy} disabled={disabled} onPress={() => void run(async () => {
             const next = await switchLosslessBranch(15000, branchAbort.current?.signal);
             setBranch(next);
             setMessage(t("up.lsfg.branchChanged"));
           })} />
         )}
-        {(needBranch || (current === "lsfg" && branch?.selected !== null && branch?.selected !== undefined && branch.selected !== "lsfg-vk")) && <Notice icon={<LuTriangleAlert size={16} />}>{t(branch?.selected === "lsfg-vk" ? "up.lsfg.branchWaiting" : "up.lsfg.needBranch")}</Notice>}
+        {(needBranch || (current === "lsfg" && !status?.arm && branch?.selected !== null && branch?.selected !== undefined && branch.selected !== "lsfg-vk")) && <Notice icon={<LuTriangleAlert size={16} />}>{t(branch?.selected === "lsfg-vk" ? "up.lsfg.branchWaiting" : "up.lsfg.needBranch")}</Notice>}
         {message && <span style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{message}</span>}
       </div>}
       {renderAdvanced?.(restore)}

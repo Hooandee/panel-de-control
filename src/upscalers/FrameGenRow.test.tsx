@@ -5,7 +5,8 @@ const api = vi.hoisted(() => ({ refreshFrameGenEngine: vi.fn(), getMakoStatus: v
 vi.mock("../api", () => api);
 vi.mock("../components/ContainedSlider", () => ({ ContainedSlider: ({ label, value, min, max, step, disabled, onChange }: any) => <input type="range" aria-label={label} value={value} min={min} max={max} step={step} disabled={disabled} onChange={e => onChange(Number(e.target.value))} /> }));
 vi.mock("./managedLaunch", () => ({ applyManagedLaunch: api.managedLaunch }));
-vi.mock("./losslessBranch", () => ({ readLosslessBranch: async () => ({ selected: "lsfg-vk", available: true, supported: true }), switchLosslessBranch: vi.fn() }));
+import { readLosslessBranch } from "./losslessBranch";
+vi.mock("./losslessBranch", () => ({ readLosslessBranch: vi.fn(async () => ({ selected: "lsfg-vk", available: true, supported: true })), switchLosslessBranch: vi.fn() }));
 vi.mock("../launch/steamApi", () => ({ readAppDetails: api.readAppDetails, writeLaunchOptions: api.writeLaunchOptions }));
 vi.mock("../i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("../components/NoticeCard", () => ({ NoticeCard: ({ title, dismissLabel, onDismiss }: any) => <div><span>{title}</span><button onClick={onDismiss}>{dismissLabel}</button></div> }));
@@ -376,6 +377,16 @@ it("keeps discouraged OptiFG selectable and warns only after selection", async (
   expect(screen.queryByText("up.fg.own")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "up.deactivate" }));
   await waitFor(() => expect(apply).toHaveBeenCalledWith("off", null));
+});
+it("keeps ARM64 on the stable Lossless branch", async () => {
+  vi.mocked(readLosslessBranch).mockResolvedValue({ selected: "public", available: true, supported: true } as never);
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, arm: true, installed: true, lossless: true, dll: "/lossless/Lossless.dll" });
+  render(<FrameGenRow appid="1868140" liveAppid={1868140} isNonSteam={false} gameRunning={false} routes={{}} inputs={{ fsrfg: [] }} optiscaler={{ fg: "off", route: "game" }} installedRoute={null} gpu="amd" onOptiscaler={vi.fn()} />);
+  const select = await screen.findByRole("combobox", { name: "up.fg.title" });
+  fireEvent.change(select, { target: { value: "lsfg" } });
+  await waitFor(() => expect(vi.mocked(readLosslessBranch)).toHaveBeenCalled());
+  expect(screen.queryByRole("button", { name: "up.lsfg.switchBranch" })).toBeNull();
+  expect(screen.queryByText("up.lsfg.needBranch")).toBeNull();
 });
 it("says why Lossless is unavailable on ARM64 without a native layer", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, arm: true, unavailable: "lsfg_arm_no_layer", lossless: true, dll: "/lossless/Lossless.dll" });
