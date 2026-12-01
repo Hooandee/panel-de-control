@@ -2446,6 +2446,14 @@ class UpscalerService:
         if not seen:
             raise engine_updates.UpdateError("engine_deferred", "proc_unreadable")
 
+    @staticmethod
+    def _pinned_engine(engine, current):
+        pinned = {"mako": (mako.VERSION, mako.ASSET), "mako5": (mako.VERSION5, mako.ASSET5)}.get(engine)
+        if pinned is None or engine_updates.version(pinned[0]) <= engine_updates.version(current):
+            return None
+        asset = pinned[1]
+        return {"version": pinned[0], "url": asset.urls[0], "sha256": asset.sha256, "size": asset.size}
+
     def refresh_engine(self, engine: str, apply: bool = False) -> dict:
         if engine not in ("mako", "mako5", "lsfg") or type(apply) is not bool:
             raise UpscalerError("engine_unknown")
@@ -2459,20 +2467,32 @@ class UpscalerService:
             try:
                 cached = self._engine_checks.get(engine)
                 if cached is None or cached[0] + 60 < time.monotonic() or cached[1] != current:
-                    candidate = engine_updates.discover("mako" if engine == "mako5" else engine, current)
-                    self._engine_checks[engine] = (time.monotonic(), current, candidate)
-                    self.record_action("global", "engine_check_" + engine, "done", {"build": current, "value": candidate["version"] if candidate else current})
-                    if self.logger:
-                        self.logger.info("Upscaler engine=%s current=%s available=%s", engine, current, candidate["version"] if candidate else "none")
+                    source = None
+                    try:
+                        candidate = engine_updates.discover("mako" if engine == "mako5" else engine, current)
+                    except engine_updates.UpdateError as error:
+                        candidate = self._pinned_engine(engine, current) if error.code in ("engine_network", "engine_metadata") else None
+                        if candidate is None:
+                            raise
+                        source = "pinned"
+                        self.record_action("global", "engine_check_" + engine, "done", {"build": current, "value": candidate["version"], "source": source})
+                        if self.logger:
+                            self.logger.warning("Upscaler engine=%s current=%s discovery=%s using pinned=%s", engine, current, error.code, candidate["version"])
+                    else:
+                        self._engine_checks[engine] = (time.monotonic(), current, candidate)
+                        self.record_action("global", "engine_check_" + engine, "done", {"build": current, "value": candidate["version"] if candidate else current})
+                        if self.logger:
+                            self.logger.info("Upscaler engine=%s current=%s available=%s", engine, current, candidate["version"] if candidate else "none")
                 else:
                     candidate = cached[2]
+                    source = None
                 if not candidate:
                     return result
                 result.update(state="available", available=candidate["version"])
                 if not apply or not status.get("installed"):
                     return result
                 self._ensure_engine_idle(engine)
-                self.record_action("global", "engine_update_" + engine, "started", {"build": candidate["version"]})
+                self.record_action("global", "engine_update_" + engine, "started", {"build": candidate["version"], **({"source": source} if source else {})})
                 asset = engine_updates.prepare("mako" if engine == "mako5" else engine, candidate, self.cache)
                 if engine in ("mako", "mako5"):
                     self.mako.install(self.cache, asset=asset, version=candidate["version"], before_commit=lambda: self._ensure_engine_idle(engine),

@@ -292,3 +292,53 @@ def test_fetch_network_errors_carry_their_own_code(monkeypatch, error):
     with pytest.raises(engine_updates.UpdateError) as raised:
         engine_updates.fetch('https://example.invalid/x', 10)
     assert raised.value.code == 'engine_network'
+
+
+def rate_limited():
+    return engine_updates.UpdateError('engine_network')
+
+
+def mako5_service(service, monkeypatch, installed='5.0.0'):
+    from upscalers import mako
+    status = {'supported': True, 'installed': True, 'version': installed}
+    monkeypatch.setattr(service.mako, 'status', lambda: {'supported': True, 'v5': status})
+    monkeypatch.setattr(service.mako, 'install', Mock())
+    monkeypatch.setattr(service, '_ensure_engine_idle', Mock())
+    monkeypatch.setattr(engine_updates, 'discover', Mock(side_effect=rate_limited()))
+    monkeypatch.setattr(engine_updates, 'prepare', Mock(return_value=mako.ASSET5))
+    return mako
+
+
+def test_http_403_is_a_network_error(monkeypatch):
+    monkeypatch.undo()
+    error = urllib.error.HTTPError('https://api.github.com/x', 403, 'rate limit', {}, None)
+    monkeypatch.setattr(engine_updates.urllib.request, 'urlopen', Mock(side_effect=error))
+    with pytest.raises(engine_updates.UpdateError) as raised:
+        engine_updates.fetch('https://api.github.com/x', 10)
+    assert raised.value.code == 'engine_network'
+
+
+def test_mako5_update_falls_back_to_pinned_release_when_github_is_limited(service, monkeypatch):
+    mako = mako5_service(service, monkeypatch)
+    assert service.refresh_engine('mako5', True) == {'state': 'updated', 'version': mako.VERSION5}
+    prepared = engine_updates.prepare.call_args.args[1]
+    assert prepared == {'version': mako.VERSION5, 'url': mako.ASSET5.urls[0], 'sha256': mako.ASSET5.sha256, 'size': mako.ASSET5.size}
+    assert service.mako.install.call_args.kwargs['version'] == mako.VERSION5
+    assert 'mako5' not in service._engine_checks
+    assert any(event['requested'].get('source') == 'pinned' for event in service.state['global_actions'])
+
+
+def test_mako5_check_reports_pinned_version_and_asks_github_again(service, monkeypatch):
+    mako = mako5_service(service, monkeypatch)
+    assert service.refresh_engine('mako5') == {'state': 'available', 'version': '5.0.0', 'available': mako.VERSION5}
+    service.refresh_engine('mako5')
+    assert engine_updates.discover.call_count == 2
+    service.mako.install.assert_not_called()
+
+
+def test_mako5_at_pinned_version_still_fails_when_github_is_limited(service, monkeypatch):
+    mako = mako5_service(service, monkeypatch, installed='5.5.0')
+    result = service.refresh_engine('mako5', True)
+    assert result['state'] == 'failed' and result['code'] == 'engine_network'
+    engine_updates.prepare.assert_not_called()
+    service.mako.install.assert_not_called()
