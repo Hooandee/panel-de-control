@@ -221,3 +221,82 @@ def test_console_state_ignores_symlinks_and_reads_only_the_tail(setup):
     path.unlink()
     write(path, (SDR + "\n").encode() + b"x\n" * mako.CONSOLE_TAIL)
     assert manager.console_state(0) == {}
+
+
+HDR_ON = LEGACY + "version=1\ndisable_hdr_exposure=0\n"
+
+
+def test_hdr_option_writes_the_launcher_conf_and_a_coherent_receipt(setup):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    off = manager.set_game("123", "game", {})
+    launcher = Path(off["env"]["MAKO_LAUNCH_CONFIG"])
+    assert launcher.read_text() == VALID
+    assert manager.status()["profiles"]["123"]["hdr"] is False
+    manager.set_game("123", "game", {"hdr": True})
+    assert launcher.read_text() == HDR_ON
+    assert manager._state()["profiles"]["123"]["launcher_hash"] == sha(HDR_ON)
+    assert manager.launcher_summary()["valid"] == 1
+    manager.set_game("123", "game", {"multiplier": 3})
+    assert launcher.read_text() == HDR_ON
+    manager.set_game("123", "game", {"hdr": False})
+    assert launcher.read_text() == VALID
+    assert manager.launcher_summary() == {"valid": 1, "legacy": 0, "edited": 0, "missing": 0}
+
+
+def test_hdr_option_survives_a_mako_update_and_a_pause_resume(setup):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    launcher = Path(manager.set_game("123", "game", {"hdr": True})["env"]["MAKO_LAUNCH_CONFIG"])
+    next_cache, asset = release(manager)
+    manager.install(next_cache, asset=asset, version="4.6.1")
+    assert manager.status()["profiles"]["123"]["hdr"] is True
+    assert launcher.read_text() == HDR_ON
+    manager.set_game("123", "game", None)
+    manager.set_game("123", "game", {})
+    assert manager.status()["profiles"]["123"]["hdr"] is True
+    assert launcher.read_text() == HDR_ON
+
+
+def test_hdr_option_rejects_non_booleans(setup):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    with pytest.raises(mako.MakoError):
+        manager.set_game("123", "game", {"hdr": 1})
+
+
+def test_hdr_summary_counts_profiles_and_the_screen_at_configure_time(setup, monkeypatch):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    monkeypatch.setattr(mako, "display_hdr", lambda *_: True)
+    manager.set_game("1", "a", {"hdr": True})
+    monkeypatch.setattr(mako, "display_hdr", lambda *_: False)
+    manager.set_game("2", "b", {})
+    assert manager.hdr_summary() == {"profiles_hdr": 1, "configured_on_hdr_screen": 1}
+
+
+class Xprop:
+    def __init__(self, supports, enabled):
+        self.out = f"GAMESCOPE_DISPLAY_SUPPORTS_HDR(CARDINAL) = {supports}\nGAMESCOPE_DISPLAY_HDR_ENABLED(CARDINAL) = {enabled}\n"
+
+    def __call__(self, *args, **kwargs):
+        return type("R", (), {"stdout": self.out})()
+
+
+@pytest.mark.parametrize("supports,enabled,expected", [(1, 1, True), (1, 0, False), (0, 1, False)])
+def test_display_hdr_needs_an_hdr_screen_with_hdr_on(monkeypatch, supports, enabled, expected):
+    monkeypatch.setattr(mako.os, "listdir", lambda path: ["X0", "X1"])
+    monkeypatch.setattr(mako.subprocess, "run", Xprop(supports, enabled))
+    assert mako.display_hdr() is expected
+
+
+def test_display_hdr_is_false_when_it_cannot_be_read(monkeypatch):
+    monkeypatch.setattr(mako.os, "listdir", lambda path: (_ for _ in ()).throw(OSError()))
+    assert mako.display_hdr() is False
+
+
+def test_console_state_reads_the_allowed_hdr_exposure(setup):
+    manager, _, _, _ = setup
+    path = console(manager, POLICY.replace("hdr_exposure=disabled", "hdr_exposure=allowed"), SDR)
+    os.utime(path, (epoch("2026-12-01 23:07:57"),) * 2)
+    assert manager.console_state(epoch("2026-12-01 23:07:50"))["hdr_exposure"] == "allowed"

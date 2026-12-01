@@ -35,6 +35,9 @@ class FakeMako:
     def launcher_summary(self):
         return {"valid": 0, "legacy": 0, "edited": 0, "missing": 0}
 
+    def hdr_summary(self):
+        return {"profiles_hdr": 0, "configured_on_hdr_screen": 0}
+
 
 def test_service_mako_result_and_report_are_separate(steam, fake_catalog, proc):
     service = _service(steam, fake_catalog, proc)
@@ -134,7 +137,8 @@ def test_support_state_has_applied_mako_without_runtime_scan(steam, fake_catalog
     snapshot = service.support_state()
     assert snapshot["mako"] == {"installed": True, "ready": False, "reason": "mako_unchecked",
                                 "profiles": {APPID: {"enabled": True, "mode": "fixed", "multiplier": 3}},
-                                "launcher_conf": {"valid": 0, "legacy": 0, "edited": 0, "missing": 0}}
+                                "launcher_conf": {"valid": 0, "legacy": 0, "edited": 0, "missing": 0},
+                                "hdr_option": {"profiles_hdr": 0, "configured_on_hdr_screen": 0}}
     assert "private-command" not in json.dumps(snapshot)
 
 

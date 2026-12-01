@@ -205,7 +205,7 @@ it("tells once that Mako 4 uses Lossless Scaling and remembers the dismissal", a
   await waitFor(() => expect(screen.queryByText("up.mako.notice.title")).toBeNull());
   expect(api.dismissMakoNotice).toHaveBeenCalled();
 });
-it("offers to clear another tool's Mako setup before using Panel's", async () => {
+it("replaces another tool's Mako setup with Panel's in one step, with a single notice", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
   api.getMakoStatus.mockResolvedValue(makoReady);
   api.readAppDetails.mockResolvedValue({ launch: "MAKO_PROFILE=custom ~/.local/bin/mako-run %command% -dx11" });
@@ -213,13 +213,50 @@ it("offers to clear another tool's Mako setup before using Panel's", async () =>
   render(<FrameGenRow {...baseProps} onOptiscaler={vi.fn()} />);
   await screen.findByRole("option", { name: "Mako 4 Lossless" });
   fireEvent.change(screen.getByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako" } });
-  expect(await screen.findByText("up.mako.leftover")).toBeTruthy();
+  expect(await screen.findByText("up.mako.foreign")).toBeTruthy();
+  expect(screen.getAllByText(/up\.mako\.foreign/)).toHaveLength(1);
   expect(screen.queryByRole("button", { name: "up.activate" })).toBeNull();
   expect(api.setMakoGame).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "up.mako.leftover.clear" }));
+  api.setMakoGame.mockResolvedValue({ env: { MAKO_PROFILE: "pdc-1" }, wrappers: ["/p/bin/mako-launch"], profile: {} });
+  fireEvent.click(screen.getByRole("button", { name: "up.mako.usePanel" }));
   await waitFor(() => expect(api.writeLaunchOptions).toHaveBeenCalledWith(1, "%command% -dx11", false, true));
-  expect(await screen.findByRole("button", { name: "up.activate" })).toBeTruthy();
-  expect(screen.queryByText("up.mako.leftover")).toBeNull();
+  await waitFor(() => expect(api.managedLaunch).toHaveBeenCalled());
+  const [patch] = api.setMakoGame.mock.calls[0].slice(1);
+  expect(patch.hdr).toBeUndefined();
+  expect(api.managedLaunch.mock.calls[0][3]).toEqual({ env: { MAKO_PROFILE: "pdc-1" }, wrappers: ["/p/bin/mako-launch"] });
+});
+it("says the HDR comes from the other plugin in the same notice", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
+  api.getMakoStatus.mockResolvedValue({ ...makoReady, foreign_hdr: true });
+  api.readAppDetails.mockResolvedValue({ launch: "~/.local/bin/mako-run %command%" });
+  render(<FrameGenRow {...baseProps} onOptiscaler={vi.fn()} />);
+  await screen.findByRole("option", { name: "Mako 4 Lossless" });
+  fireEvent.change(screen.getByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako" } });
+  expect((await screen.findByText(/up\.mako\.foreign/)).textContent).toBe("up.mako.foreign up.mako.foreignHdr");
+  expect(screen.getAllByText(/up\.mako\.foreign/)).toHaveLength(1);
+});
+it("offers Panel's Mako instead of the other plugin's HDR wrapper without picking Mako first", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
+  api.getMakoStatus.mockResolvedValue({ ...makoReady, foreign_hdr: true });
+  api.readAppDetails.mockResolvedValue({ launch: "~/.local/bin/mako-run %command%" });
+  api.writeLaunchOptions.mockImplementation((_appid: number, value: string) => { api.readAppDetails.mockResolvedValue({ launch: value }); return true; });
+  api.setMakoGame.mockResolvedValue({ env: {}, wrappers: ["/p/bin/mako-launch"], profile: {} });
+  render(<FrameGenRow {...baseProps} onOptiscaler={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "up.mako.usePanel" }));
+  await waitFor(() => expect(api.writeLaunchOptions).toHaveBeenCalledWith(1, "", false, true));
+  await waitFor(() => expect(api.setMakoGame).toHaveBeenCalledWith("1", expect.objectContaining({ enabled: true, engine: 4 })));
+});
+const hdrProfile = { enabled: true, engine: 4, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", performance: true, hdr: false };
+it("shows the HDR option only while the screen in use has HDR", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
+  api.getMakoStatus.mockResolvedValue({ ...makoReady, display_hdr: true, profiles: { "1": hdrProfile } });
+  const { unmount } = render(<FrameGenRow {...baseProps} onOptiscaler={vi.fn()} />);
+  expect(await screen.findByText("up.mako.hdr")).toBeTruthy();
+  unmount();
+  api.getMakoStatus.mockResolvedValue({ ...makoReady, display_hdr: false, profiles: { "1": { ...hdrProfile, hdr: true } } });
+  render(<FrameGenRow {...baseProps} onOptiscaler={vi.fn()} />);
+  await screen.findByText("up.lsfg.light");
+  expect(screen.queryByText("up.mako.hdr")).toBeNull();
 });
 it("rolls back Mako configuration when launch composition fails", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });

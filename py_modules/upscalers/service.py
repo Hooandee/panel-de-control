@@ -2886,8 +2886,8 @@ class UpscalerService:
         mako_status = self.mako.status()
         return {
             "gpu": self.gpu,
-            "mako": {key: mako_status[key] for key in ("installed", "ready", "reason", "v5", "profiles", "foreign_hdr", "foreign_hdr_source")
-                     if key in mako_status} | {"launcher_conf": self.mako.launcher_summary()},
+            "mako": {key: mako_status[key] for key in ("installed", "ready", "reason", "v5", "profiles", "foreign_hdr", "foreign_hdr_source", "display_hdr")
+                     if key in mako_status} | {"launcher_conf": self.mako.launcher_summary(), "hdr_option": self.mako.hdr_summary()},
             "installs": {
                 appid: {
                     "build": entry["install"].get("build"),
