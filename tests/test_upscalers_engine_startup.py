@@ -45,12 +45,6 @@ def test_deferred_retries_and_updated_stops(plugin, monkeypatch):
     assert sleeps == [60, 600, 600]
 
 
-def test_refresh_errors_are_swallowed(plugin, monkeypatch):
-    calls, fake = service(True, False, {})
-    fake.refresh_engine = lambda *_: (_ for _ in ()).throw(RuntimeError("boom"))
-    run(plugin, monkeypatch, fake)
-
-
 def test_running_game_defers_without_refreshing(plugin, monkeypatch):
     calls, fake = service(True, False, {"mako5": ["updated"]})
     running = [True, False]

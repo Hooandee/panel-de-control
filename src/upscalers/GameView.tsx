@@ -117,7 +117,6 @@ export const GameView: FC<{
   const panelQuality = useRef<Quality>("native");
   useEffect(() => {
     let alive = true;
-
     setPendingModel(false);
     setSpatialInstalled(false);
     setMakoAvailable(false);

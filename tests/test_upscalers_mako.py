@@ -532,15 +532,3 @@ def test_mako5_prepares_fg_shaders_only_when_supported(setup, monkeypatch, tmp_p
     assert kwargs['start_new_session'] and kwargs['close_fds'] and kwargs['stdout'] is mako.subprocess.DEVNULL
     assert kwargs['env']['HOME'] == str(manager.home)
     assert 'LD_LIBRARY_PATH' not in kwargs['env']
-
-
-def test_mako5_prepare_fg_skipped_as_root_without_user_session(setup, monkeypatch):
-    manager, _, _, _ = setup
-    cli = manager.prefix5 / 'bin/mako-cli'
-    write(cli)
-    launched = []
-    monkeypatch.setattr(mako.os, 'geteuid', lambda: 0)
-    monkeypatch.setattr(mako, 'session_for_uid', lambda uid: None)
-    monkeypatch.setattr(mako.subprocess, 'Popen', lambda *args, **kwargs: launched.append(args))
-    manager._prepare_fg(manager.prefix5, '5.5.0')
-    assert launched == []

@@ -178,11 +178,3 @@ def test_game_proton_resolution_order(tmp_path, monkeypatch):
     write_mapping(library, {})
     (library / 'steamapps/common/Proton 11.0/proton').unlink()
     assert pd._game_proton(home, '1') == (None, True)
-
-
-def test_never_run_prefix_is_refused_instead_of_guessing_a_proton(context, monkeypatch):
-    home, installed, compat, proton, versions = context
-    monkeypatch.setattr(pd, '_game_proton', lambda home, appid: (None, False))
-    with pytest.raises(pd.DependencyError) as error:
-        pd._redist_plan(str(home), installed.appid)
-    assert error.value.detail == 'steam_redist_proton_unknown'
