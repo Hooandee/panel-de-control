@@ -378,10 +378,22 @@ def _chunk(path: Path, size: int, head: bool = False) -> list[str]:
         return []
 
 
+_VARIABLE = re.compile(r"0x[0-9a-f]+|\b[0-9a-f]{6,}\b|\d+", re.I)
+
+
 def _log_excerpt(target: Path) -> list[str]:
     lines = _chunk(target / logread.LOG_NAME, logread.MAX_BYTES)
-    picked = [line[:LINE_CHARS] for line in lines if _NOTEWORTHY.search(line) and not _SKIP.search(line)]
-    return picked[-LOG_LINES:]
+    # Some games log the same query thousands of times in a row; one copy with a count keeps the startup lines in view.
+    runs: list[list] = []
+    for line in lines:
+        if not _NOTEWORTHY.search(line) or _SKIP.search(line):
+            continue
+        key = _VARIABLE.sub("#", line)
+        if runs and runs[-1][0] == key:
+            runs[-1][2] += 1
+        else:
+            runs.append([key, line[:LINE_CHARS], 1])
+    return [line if count == 1 else f"{line} (x{count})" for _, line, count in runs][-LOG_LINES:]
 
 
 def _tail(path: Path) -> list[str]:
