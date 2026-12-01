@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.101.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.100.0...panel-de-control-v0.101.0) (2026-12-01)
+
+
+### Features
+
+* **upscalers:** mark tested models and support MAKO 5.5 ([#1527](https://github.com/Hooandee/panel-de-control/issues/1527)) ([9d0153d](https://github.com/Hooandee/panel-de-control/commit/9d0153dcddc2a30e117bc54e70dd17cce50445b9))
+
 ## [0.100.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.99.0...panel-de-control-v0.100.0) (2026-11-30)
 
 
