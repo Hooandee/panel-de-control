@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.101.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.0...panel-de-control-v0.101.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **upscalers:** let Mako 5.0 update to 5.5 and add a manual update button ([#1577](https://github.com/Hooandee/panel-de-control/issues/1577)) ([7508e0a](https://github.com/Hooandee/panel-de-control/commit/7508e0a169c5150af59206b7c839dbd40aa94c1f))
+
 ## [0.101.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.100.0...panel-de-control-v0.101.0) (2026-12-01)
 
 
