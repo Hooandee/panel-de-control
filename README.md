@@ -75,7 +75,7 @@ tele que sigue sonando mientras juegas. Más abajo te lo cuento.
 
 ✨ **Temas.** Cambia la cara de Steam por completo con temas que se instalan y se actualizan desde
 el propio Panel. Los que están en acceso anticipado salen con la etiqueta Early y se instalan
-desde su zip.
+desde su zip. Los temas compatibles pueden mostrar tu modelo de portátil en pantalla.
 
 🎮 **Mandos.** Remapeo de botones que se entiende con Handheld Daemon e InputPlumber. Todavía en
 beta.
@@ -123,7 +123,8 @@ la de arriba.
 Panel llega a Windows en early access, como widget de Xbox Game Bar y como app. Los temas ya
 funcionan en el Big Picture de Steam igual que en Linux, sin CSS Loader: se instalan, se activan y
 se ajustan desde el propio Panel. El resto de secciones enseña lo que lee tu equipo y se irá abriendo
-poco a poco. Si algo no funciona como esperabas, desde Ajustes puedes mandarme un reporte.
+poco a poco. En Temas eliges el aspecto del propio Panel: Cristal, Instrumento o Editorial. Si algo
+no funciona como esperabas, desde Ajustes puedes mandarme un reporte.
 
 ## 🕹️ Equipos
 
@@ -134,6 +135,19 @@ AYN Odin 3, AYN Odin 2 Portal, Retroid Pocket 5, Retroid Pocket Nova y Anbernic 
 Pero muchas más han recibido soporte: OneXFly Apex, GPD Win 5, GPD Win Mini, AOKZOE A1X, MSI Claw A8, MSI Claw 8 EX AI+,
 OneXPlayer X2 Mini Pro y unas cuantas más, incluso PC de sobremesa, la Steam Machine y la PS5 con Linux. Si tu
 equipo no está en la lista, Panel mira qué se puede controlar en él y te enseña eso.
+
+En Linux, Panel reconoce la **AYANEO FLIP 1S DS** y muestra las RPM del ventilador
+si el kernel las publica mediante `ayaneo_ec`. En una instalación nueva, el control
+de TDP empieza activado. Al actualizar se conserva la preferencia guardada en Ajustes.
+Usa un solo gestor de TDP a la vez. Auto-TDP y el mantenimiento del TDP con batería
+baja tienen ajustes independientes. El ajuste de batería baja cede mientras Auto-TDP está activo. Panel usa RyzenAdj sin modificar
+y limita a 25 W los valores de STAPM, PPT rápido y PPT lento que aplica, tanto con
+batería como con cargador. Guarda los límites exactos antes de tomar el control
+y puede restaurarlos aunque superen los 25 W. Si cambia la fuente de alimentación
+o no se puede confirmar, Panel no escribe los límites guardados hasta confirmar
+de nuevo la fuente original. Esto restaura los valores guardados, no los de
+fábrica. Los controles de CPU, GPU y ventilador quedan a cargo del sistema o de
+las herramientas que ya uses.
 
 ## 📦 Instalación
 

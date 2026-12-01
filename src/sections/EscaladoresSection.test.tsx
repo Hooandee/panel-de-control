@@ -321,3 +321,10 @@ it("asks a slow inventory once more and lists the game it confirms later", async
     vi.useRealTimers();
   }
 });
+
+it("tells the user when the catalog is unavailable", async () => {
+  const api = await import("../api");
+  vi.mocked(api.getUpscalersOverview).mockResolvedValueOnce({ builds: [], installs: {}, job: null, preferred: "fsr", catalog_error: "boom" } as never);
+  await act(async () => { render(<EscaladoresSection />); });
+  expect(screen.getByText("up.catalogError")).toBeTruthy();
+});

@@ -134,6 +134,78 @@ def test_core_control_onlines_offlined_cpus_at_init(tmp_path):
         assert open(f"{root}/{base}/cpu{i}/online").read().strip() == "1"
 
 
+def test_read_only_core_control_leaves_offline_cpus_alone(tmp_path):
+    root = str(tmp_path)
+    _make_cpu_tree(root, cores=4)
+    online = tmp_path / "sys/devices/system/cpu/cpu2/online"
+    online.write_text("0")
+
+    control = CoreControl(root=root, read_only=True)
+
+    assert not control.set(4)
+    assert online.read_text() == "0"
+
+
+def test_read_only_topology_learns_hidden_siblings_and_tracks_external_hotplug(tmp_path):
+    base = tmp_path / "sys/devices/system/cpu"
+    _write(tmp_path, "sys/devices/system/cpu/present", "0-23")
+    _write(tmp_path, "sys/devices/system/cpu/online", "0-11")
+    _write(tmp_path, "sys/devices/system/cpu/smt/control", "off")
+    for idx in range(24):
+        if idx:
+            _write(tmp_path, f"sys/devices/system/cpu/cpu{idx}/online", int(idx < 12))
+        if idx < 12:
+            _write(tmp_path, f"sys/devices/system/cpu/cpu{idx}/topology/core_id", idx)
+
+    control = CoreControl(root=tmp_path, read_only=True)
+    assert control.topology() == {
+        "cores": None,
+        "active_cores": 12,
+        "active_threads": 12,
+        "core_threads": [{"present": 1, "online": 1}] * 12,
+    }
+    assert all((base / f"cpu{idx}/online").read_text() == "0" for idx in range(12, 24))
+
+    for idx in range(12, 24):
+        _write(tmp_path, f"sys/devices/system/cpu/cpu{idx}/topology/core_id", idx - 12)
+        (base / f"cpu{idx}/online").write_text("1")
+    (base / "online").write_text("0-23")
+    (base / "smt/control").write_text("on")
+    assert control.topology() == {
+        "cores": 12,
+        "active_cores": 12,
+        "active_threads": 24,
+        "core_threads": [{"present": 2, "online": 2}] * 12,
+    }
+
+    online = {0, 2, 12, 17}
+    for idx in set(range(24)) - online:
+        (base / f"cpu{idx}/topology/core_id").unlink()
+        (base / f"cpu{idx}/online").write_text("0")
+    (base / "online").write_text("0,2,12,17")
+    assert control.topology() == {
+        "cores": 12,
+        "active_cores": 3,
+        "active_threads": 4,
+        "core_threads": [
+            {"present": 2, "online": count}
+            for count in [2, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]
+        ],
+    }
+
+
+def test_read_only_topology_counts_threads_when_core_ids_are_unavailable(tmp_path):
+    _write(tmp_path, "sys/devices/system/cpu/present", "0-3")
+    _write(tmp_path, "sys/devices/system/cpu/online", "0,2")
+    _write(tmp_path, "sys/devices/system/cpu/cpu0/topology/core_id", 0)
+    assert CoreControl(tmp_path, read_only=True).topology() == {
+        "cores": None,
+        "active_cores": None,
+        "active_threads": 2,
+        "core_threads": None,
+    }
+
+
 def test_core_control_never_offlines_cpu0_core(tmp_path):
     root = str(tmp_path)
     _make_cpu_tree(root, cores=4)

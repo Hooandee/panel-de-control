@@ -53,6 +53,16 @@ export const CpuCard: FC<Props> = ({
   const peak = boostOn ? state.max_khz : state.base_khz;
   // How many physical cores are active (for both the pip viz and the slider).
   const activeCores = state.active_cores ?? cores ?? 0;
+  const coreThreads = state.core_threads === undefined
+    ? Array.from({ length: cores ?? 0 }, (_, i) => ({
+      present: tpc,
+      online: i < activeCores ? (smtOn ? tpc : 1) : 0,
+    }))
+    : state.core_threads;
+  const summaryCores = state.active_threads === undefined ? cores : state.active_cores;
+  const summaryThreads = state.active_threads === undefined
+    ? (cores === null ? null : activeThreads(cores, state.threads ?? cores, smtOn))
+    : state.active_threads;
   const frequency = state.frequency;
   const frequencyMin = frequency.requested_min_khz ?? frequency.applied_min_khz ?? frequency.range_min_khz;
   const frequencyMax = frequency.requested_max_khz ?? frequency.applied_max_khz ?? frequency.range_max_khz;
@@ -76,18 +86,20 @@ export const CpuCard: FC<Props> = ({
       <div style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{state.chip}</div>
 
       {/* Cores × threads */}
-      {cores !== null && cores > 0 && (
+      {(summaryCores || summaryThreads) ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <div style={{ display: "flex", gap: 3 }}>
-            {Array.from({ length: cores }, (_, i) => (
-              <Core key={i} pips={tpc} lit={i < activeCores ? (smtOn ? tpc : 1) : 0} />
-            ))}
-          </div>
+          {coreThreads?.length ? (
+            <div style={{ display: "flex", gap: 3 }}>
+              {coreThreads.map(({ present, online }, i) => (
+                <Core key={i} pips={present} lit={online} />
+              ))}
+            </div>
+          ) : null}
           <div style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>
-            {t("system.cpu.threads", { cores, threads: activeThreads(cores, state.threads ?? cores, smtOn) })}
+            {t("system.cpu.threads", { cores: summaryCores ?? "—", threads: summaryThreads ?? "—" })}
           </div>
         </div>
-      )}
+      ) : null}
 
       {/* Frequency base → turbo */}
       {state.max_khz !== null && (

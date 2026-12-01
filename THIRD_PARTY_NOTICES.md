@@ -101,6 +101,7 @@ The experimental Windows package redistributes these runtime dependencies:
 | [DiskInfoToolkit](https://github.com/Blacktempel/DiskInfoToolkit), [BlackSharp.Core](https://github.com/Blacktempel/BlackSharp), and [RAMSPDToolkit-NDD](https://github.com/Blacktempel/RAMSPDToolkit) | MPL-2.0 |
 | [HidSharp](https://www.nuget.org/packages/HidSharp) | Apache-2.0 |
 | [Mono.Posix.NETStandard](https://www.nuget.org/packages/Mono.Posix.NETStandard) | See package license terms |
+| [7-Zip](https://www.7-zip.org) `7za.exe` (standalone console version, pinned release from [ip7z/7zip](https://github.com/ip7z/7zip)) | LGPL-2.1-or-later (license text ships as `HardwareBroker\7-Zip\License.txt`) |
 
 The package includes this notice plus the license files supplied by dependencies
 that require redistribution. Source for MPL-covered components is available from

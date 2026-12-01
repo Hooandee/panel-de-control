@@ -141,6 +141,41 @@ public sealed class SteamThemeEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task PublishesOnlyTheCatalogKeyWhenIdentityBecomesAvailable()
+    {
+        devTools.Targets = new[] { Shared(), Page("bp", "SP", BigPictureUrl) };
+        var clock = new MutableClock();
+        var reads = 0;
+        var loads = 0;
+        var engine = new SteamThemeEngine(devTools, steam, () =>
+        {
+            loads++;
+            return Inputs(Array.Empty<ThemeSelection>(), extension: true);
+        }, () => "host", new FixedTable(null),
+            readProfileKey: () => ++reads == 1 ? null : "rog_xbox_ally_x", clock: clock);
+        await engine.CycleAsync(default);
+        Assert.Equal(JsonValueKind.Null, devTools.LastHostState.GetProperty("profileKey").ValueKind);
+
+        clock.UtcNow = clock.UtcNow.AddSeconds(29);
+        await engine.CycleAsync(default);
+        Assert.Equal(1, reads);
+        clock.UtcNow = clock.UtcNow.AddSeconds(1);
+        await engine.CycleAsync(default);
+        Assert.Equal("rog_xbox_ally_x", devTools.LastHostState.GetProperty("profileKey").GetString());
+
+        clock.UtcNow = clock.UtcNow.AddHours(1);
+        await engine.CycleAsync(default);
+        Assert.Equal(2, reads);
+        Assert.Equal(2, devTools.HostUpdates);
+        Assert.Equal(1, loads);
+    }
+
+    private sealed class MutableClock : IClock
+    {
+        public DateTimeOffset UtcNow { get; set; } = DateTimeOffset.UnixEpoch;
+    }
+
+    [Fact]
     public async Task PublishesCompanionPicturesDirectoryAndRefreshesWhenItChanges()
     {
         devTools.Targets = new[] { Shared(), Page("bp", "SP", BigPictureUrl) };

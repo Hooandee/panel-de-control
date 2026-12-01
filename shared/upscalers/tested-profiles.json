@@ -31,6 +31,13 @@
         "menuName": "AMD FSR",
         "api": "d3d12",
         "exe": "witcher3.exe"
+      },
+      "windows": {
+        "gpu": "nvidia",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite",
+        "input": "dlss",
+        "menuName": "DLSS"
       }
     }
   },
@@ -159,6 +166,13 @@
         "build": "fsr-4.1.1",
         "model": null,
         "installedOptiScaler": "0.9.5"
+      },
+      "windows": {
+        "gpu": "nvidia",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite",
+        "input": "fsr2",
+        "menuName": "AMD FSR 2"
       }
     }
   },
@@ -185,6 +199,11 @@
       },
       "steam_deck_lcd": {
         "gpu": "rdna2",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite"
+      },
+      "windows": {
+        "gpu": "nvidia",
         "build": "fsr-4.1.2-beta",
         "model": "lite"
       }
@@ -214,6 +233,11 @@
       },
       "rog_ally_x": {
         "gpu": "rdna3",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite"
+      },
+      "windows": {
+        "gpu": "nvidia",
         "build": "fsr-4.1.2-beta",
         "model": "lite"
       }
@@ -258,6 +282,11 @@
         "gpu": "rdna3",
         "build": "fsr-4.1.2-beta",
         "model": "lite"
+      },
+      "windows": {
+        "gpu": "nvidia",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite"
       }
     }
   },
@@ -275,6 +304,11 @@
         "gpu": "rdna3",
         "build": "fsr-4.1.1",
         "model": null
+      },
+      "windows": {
+        "gpu": "nvidia",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite"
       }
     }
   },
@@ -316,6 +350,11 @@
     "profiles": {
       "steam_machine": {
         "gpu": "rdna3",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite"
+      },
+      "windows": {
+        "gpu": "nvidia",
         "build": "fsr-4.1.2-beta",
         "model": "lite"
       }
@@ -394,6 +433,48 @@
         "gpu": "rdna3",
         "build": "fsr-4.1.2-beta",
         "model": "lite"
+      }
+    }
+  },
+  "1446780": {
+    "name": "Monster Hunter Rise",
+    "profiles": {
+      "windows": {
+        "gpu": "nvidia",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite"
+      }
+    }
+  },
+  "1091500": {
+    "name": "Cyberpunk 2077",
+    "profiles": {
+      "windows": {
+        "gpu": "nvidia",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite"
+      }
+    }
+  },
+  "2909400": {
+    "name": "FINAL FANTASY VII REBIRTH",
+    "profiles": {
+      "windows": {
+        "gpu": "nvidia",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite"
+      }
+    }
+  },
+  "2322010": {
+    "name": "God of War Ragnarok",
+    "profiles": {
+      "windows": {
+        "gpu": "nvidia",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite",
+        "input": "dlss",
+        "menuName": "DLSS"
       }
     }
   }
