@@ -624,6 +624,7 @@ class Mako:
 
     def set_game(self, appid, name, config, exe=None):
         appid = _appid(appid)
+        self.runtime(appid)
         screen_hdr = self._display_hdr(fresh=True) if config is not None else False
         with self._lock:
             state = self._state()
@@ -796,6 +797,33 @@ class Mako:
         except OSError:
             return False
 
+    @staticmethod
+    def _process_start_unix(ticks):
+        try:
+            boot = next(int(line.split()[1]) for line in Path('/proc/stat').read_text().splitlines() if line.startswith('btime '))
+            return boot + ticks / os.sysconf('SC_CLK_TCK')
+        except (OSError, ValueError, StopIteration, IndexError):
+            return None
+
+    def _launched(self, appid, pid, ticks):
+        """The engine and FG mode the running process read when it started; unknown once the profile was edited before it was first seen."""
+        record_path = self.config_root / appid / 'launched.json'
+        record = _json(record_path)
+        if record.get('pid') == pid and record.get('ticks') == ticks and record.get('engine') in (4, 5):
+            return {'engine': record['engine'], 'fg_mode': record.get('fg_mode')}
+        conf = self.config_root / appid / 'conf.toml'
+        started = self._process_start_unix(ticks)
+        profile = self._state()['profiles'].get(appid)
+        try:
+            if started is None or not isinstance(profile, dict) or conf.stat().st_mtime > started + 1:
+                return None
+            engine = 5 if profile.get('engine') == 5 else 4
+            fg_mode = profile.get('fg_mode') if engine == 5 else None
+            self._write(record_path, json.dumps({'pid': pid, 'ticks': ticks, 'engine': engine, 'fg_mode': fg_mode}))
+        except (OSError, MakoError):
+            return None
+        return {'engine': engine, 'fg_mode': fg_mode}
+
     def runtime(self, appid):
         appid = _appid(appid)
         empty = {'observed': False, 'active': None, 'rejections': {}}
@@ -876,6 +904,7 @@ class Mako:
                 'requested': projection(data.get('requested')), 'applied': projection(data.get('applied')),
                 'pending': {key: pending[key] for key in ('frame_generation_private', 'spatial_private', 'swapchain_recreation', 'process_restart')
                             if isinstance(pending, dict) and type(pending.get(key)) is bool},
+                'launched': self._launched(appid, data.get('pid'), data.get('process_start_ticks')),
                 'error': 'mako_runtime_error' if data.get('error') else None}
 
     def report(self):

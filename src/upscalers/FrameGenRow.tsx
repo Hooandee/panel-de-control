@@ -4,7 +4,7 @@ import { LuArrowLeftRight, LuLayers, LuSparkles, LuTriangleAlert } from "react-i
 
 import {
   refreshFrameGenEngine, type EngineUpdate, adoptForeignLsfg, getLsfgStatus, installLsfg, restoreForeignLsfg, setLsfgGame, type LsfgProfile, type LsfgStatus,
-  dismissMakoNotice, getMakoStatus, installMako, type MakoProfile, type MakoStatus,
+  dismissMakoNotice, getMakoRuntime, getMakoStatus, installMako, type MakoProfile, type MakoStatus,
 } from "../api";
 import { ExperimentalBadge } from "../components/ExperimentalBadge";
 import { NoticeCard } from "../components/NoticeCard";
@@ -28,6 +28,21 @@ import { makoName } from "./makoName";
 
 type Pick = "off" | FgRoute | "lsfg" | "mako" | "mako5";
 const MULTIPLIERS = [2, 3, 4, 5, 6] as const;
+
+const MAKO_RELOAD_MS = 1500;
+type MakoRuntime = Awaited<ReturnType<typeof getMakoRuntime>>;
+
+/** Mako reloads most edits live and flags the rest in `pending`; the engine and FG mode are compared with what the running process started with. */
+function makoNeedsRestart(runtime: MakoRuntime | null, before: Partial<MakoProfile> | null, saved: Partial<MakoProfile> | null): boolean {
+  if (!runtime?.observed) return true;
+  if (Object.values(runtime.pending ?? {}).some(Boolean)) return true;
+  if (!saved || saved.enabled === false) return false;
+  const engine = saved.engine ?? 4;
+  const launched = runtime.launched;
+  if (launched) return launched.engine !== engine || (engine === 5 && launched.fg_mode !== (saved.fg_mode ?? null));
+  const running = runtime.applied?.frame_generation_model === "mako-fg" ? 5 : 4;
+  return engine !== running || (engine === 5 && !!before && before.fg_mode !== saved.fg_mode);
+}
 
 function showFrameGenIcon(element: HTMLSpanElement | null) {
   element?.querySelector("svg")?.style.setProperty("display", "inline-block", "important");
@@ -233,8 +248,12 @@ export const FrameGenRow: FC<{
       ...(next.fg_mode ? { fg_mode: next.fg_mode } : {}), ...(next.flow_scale !== undefined ? { flow_scale: next.flow_scale } : {}),
       ...(next.hdr !== undefined ? { hdr: next.hdr } : {}),
     } : { enabled: false };
-    await saveMakoProfile(appid, liveAppid, patch, isNonSteam, reclaim);
-    if (gameRunning) setMessage({ key: "up.mako.restart" });
+    const before = storedMako;
+    const saved = await saveMakoProfile(appid, liveAppid, patch, isNonSteam, reclaim);
+    if (!gameRunning) return;
+    await new Promise(resolve => setTimeout(resolve, MAKO_RELOAD_MS));
+    const runtime = await getMakoRuntime(appid).catch(() => null);
+    setMessage(makoNeedsRestart(runtime, before, saved) ? { key: "up.mako.restart" } : null);
   };
 
   // Puts back exactly what was stored, engine and spatial scaling included, not a fresh frame generation profile.

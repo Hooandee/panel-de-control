@@ -1,6 +1,9 @@
-import { FC, ReactNode, CSSProperties, useState } from "react";
+import { FC, ReactNode, CSSProperties, useEffect, useRef, useState } from "react";
 import { Focusable } from "@decky/ui";
+import { createThemeNavigationAccess } from "../themes/runtime/navigationAccess";
 import { theme } from "../theme";
+
+const navigation = createThemeNavigationAccess({ allowInactiveContext: true });
 
 // Steam's default ring is too subtle on our custom-styled cards, so we draw an
 // explicit accent ring on gamepad focus (accent token → follows the accent).
@@ -11,13 +14,29 @@ const focusRing = () => `inset 0 0 0 1px ${theme.color.accent}, 0 0 0 2px ${them
 export const FocusableCard: FC<{
   onActivate: () => void;
   emphasized?: boolean;
+  /** Takes gamepad focus when it mounts and scrolls into view (returning to a list from the page opened from it). */
+  focusOnMount?: boolean;
+  onFocusRestored?: () => void;
   style?: CSSProperties;
   children: ReactNode;
-}> = ({ onActivate, emphasized, style, children }) => {
+}> = ({ onActivate, emphasized, focusOnMount, onFocusRestored, style, children }) => {
   const [focused, setFocused] = useState(false);
+  const element = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focusOnMount) return;
+    const timer = window.setTimeout(() => {
+      const target = element.current;
+      if (!target?.isConnected) return;
+      navigation.focus(target);
+      target.scrollIntoView?.({ block: "nearest" });
+      onFocusRestored?.();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [focusOnMount]);
   const resting = emphasized ? `inset 0 0 0 1px ${theme.color.accent}66` : theme.card.boxShadow;
   return (
     <Focusable
+      ref={element}
       onActivate={onActivate}
       onClick={onActivate}
       onGamepadFocus={() => setFocused(true)}

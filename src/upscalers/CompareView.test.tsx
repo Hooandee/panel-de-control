@@ -4,14 +4,16 @@ import { afterEach, expect, it, vi } from "vitest";
 
 vi.mock("../api", () => ({ captureUpscalerFrame: vi.fn() }));
 vi.mock("../i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
-vi.mock("@decky/ui", () => ({ ModalRoot: ({ children }: any) => <div>{children}</div>, SliderField: () => null }));
+vi.mock("@decky/ui", () => ({ Focusable: ({ children, onCancel }: any) => <div data-testid="compare" onKeyDown={(event) => { if (event.key === "Escape") onCancel(event); }}>{children}</div>, ModalRoot: ({ children }: any) => <div>{children}</div>, SliderField: () => null }));
 vi.mock("../navigation/showModal", () => ({ showModal: vi.fn() }));
 vi.mock("./overlays", () => ({ setCompareGhost: vi.fn() }));
+const focus = vi.hoisted(() => vi.fn());
+vi.mock("../themes/runtime/navigationAccess", () => ({ createThemeNavigationAccess: () => ({ focus, capture: vi.fn() }) }));
 vi.mock("./pageMemory", () => ({ holdPage: vi.fn() }));
 vi.mock("./parts", () => {
   const Box = ({ children }: any) => <div>{children}</div>;
   return { Label: Box, Note: Box, Row: Box, SegmentRow: () => null, Spinner: () => null,
-    ActionButton: ({ label, onPress, disabled }: any) => <button onClick={onPress} disabled={disabled}>{label}</button> };
+    ActionButton: ({ label, onPress, disabled, buttonRef }: any) => <button ref={buttonRef} onClick={onPress} disabled={disabled}>{label}</button> };
 });
 
 import { captureUpscalerFrame } from "../api";
@@ -45,4 +47,23 @@ it.each([undefined, "DLSS", "FSR 3.1.5", "FSR 4.1.2"])("preserves precise observ
   fireEvent.click(screen.getByText("up.compare.show"));
   render(vi.mocked(showModal).mock.calls[0][0]);
   expect(screen.getByText(upscaler ? `up.compare.second, ${upscaler}` : "up.compare.second")).toBeTruthy();
+});
+
+it("B closes the comparison and does not bubble to the page back", () => {
+  const onClose = vi.fn();
+  const bubbled = vi.fn();
+  render(<div onKeyDown={bubbled}><CompareView appid="compare-cancel" gameRunning={false} onClose={onClose} /></div>);
+  fireEvent.keyDown(screen.getByTestId("compare"), { key: "Escape" });
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(bubbled).not.toHaveBeenCalled();
+});
+
+it("puts focus on the first action when the comparison opens", async () => {
+  vi.useFakeTimers();
+  try {
+    render(<CompareView appid="compare-focus" gameRunning onClose={vi.fn()} />);
+    await act(async () => { vi.runAllTimers(); });
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect((focus.mock.calls[0][0] as HTMLElement).textContent).toBe("up.compare.shootFirst");
+  } finally { vi.useRealTimers(); }
 });

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const api = vi.hoisted(() => ({ refreshFrameGenEngine: vi.fn(), getMakoStatus: vi.fn(), installMako: vi.fn(), dismissMakoNotice: vi.fn(), setMakoGame: vi.fn(), getUpscalerLaunchReceipt: vi.fn(), managedLaunch: vi.fn(), readAppDetails: vi.fn(), getLsfgStatus: vi.fn(), adoptForeignLsfg: vi.fn(), installLsfg: vi.fn(), setLsfgGame: vi.fn(), restoreForeignLsfg: vi.fn(), writeLaunchOptions: vi.fn() }));
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+const api = vi.hoisted(() => ({ refreshFrameGenEngine: vi.fn(), getMakoStatus: vi.fn(), getMakoRuntime: vi.fn(), installMako: vi.fn(), dismissMakoNotice: vi.fn(), setMakoGame: vi.fn(), getUpscalerLaunchReceipt: vi.fn(), managedLaunch: vi.fn(), readAppDetails: vi.fn(), getLsfgStatus: vi.fn(), adoptForeignLsfg: vi.fn(), installLsfg: vi.fn(), setLsfgGame: vi.fn(), restoreForeignLsfg: vi.fn(), writeLaunchOptions: vi.fn() }));
 vi.mock("../api", () => api);
 vi.mock("../components/ContainedSlider", () => ({ ContainedSlider: ({ label, value, min, max, step, disabled, onChange }: any) => <input type="range" aria-label={label} value={value} min={min} max={max} step={step} disabled={disabled} onChange={e => onChange(Number(e.target.value))} /> }));
 vi.mock("./managedLaunch", () => ({ applyManagedLaunch: api.managedLaunch }));
@@ -645,4 +645,65 @@ it("keeps the active Lossless profile when a running game would defer the OptiSc
   }
   expect(api.setLsfgGame).not.toHaveBeenCalled();
   expect(apply).not.toHaveBeenCalled();
+});
+
+const running = (applied: Record<string, unknown>, pending: Record<string, boolean> = {}) => ({ observed: true, applied: { frame_generation_model: "mako-fg", ...applied }, pending });
+async function mountRunningMako() {
+  const start = { enabled: true, engine: 5 as const, mode: "fixed" as const, multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced" as const, fg_mode: "balanced" as const, performance: false };
+  let stored: Record<string, unknown> = start;
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
+  api.getMakoStatus.mockImplementation(async () => ({ ...makoReady, version: "4.6.0", v5: { installed: true, ready: true, reason: null, version: "5.5.0" }, profiles: { "1": stored } }));
+  api.setMakoGame.mockImplementation(async (_appid: string, patch: Record<string, unknown>) => {
+    stored = { ...stored, ...patch };
+    return { env: {}, wrappers: [], profile: stored };
+  });
+  render(<FrameGenRow {...baseProps} gameRunning onOptiscaler={vi.fn()} />);
+  return screen.findByRole("combobox", { name: "up.mako.fgMode" });
+}
+const setMultiplier = async (value: string) => fireEvent.change(await screen.findByRole("combobox", { name: "up.lsfg.multiplier" }), { target: { value } });
+const setFgMode = async (value: string) => fireEvent.change(await screen.findByRole("combobox", { name: "up.mako.fgMode" }), { target: { value } });
+const settle = async () => { await act(async () => { await vi.advanceTimersByTimeAsync(2000); }); };
+describe("Mako restart notice", () => {
+  beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+  afterEach(() => { vi.useRealTimers(); });
+  it("hides it for a live change and after reverting it", async () => {
+    api.getMakoRuntime.mockResolvedValue(running({ multiplier: 2 }));
+    await mountRunningMako();
+    await setMultiplier("3"); await settle();
+    await setMultiplier("2"); await settle();
+    expect(api.getMakoRuntime).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("up.mako.restart")).toBeNull();
+  });
+  it("shows it while Mako flags a pending restart and clears it once nothing is pending", async () => {
+    api.getMakoRuntime.mockResolvedValue(running({}, { process_restart: true }));
+    await mountRunningMako();
+    await setMultiplier("3"); await settle();
+    expect(screen.getByText("up.mako.restart")).toBeTruthy();
+    api.getMakoRuntime.mockResolvedValue(running({}));
+    await setMultiplier("2"); await settle();
+    expect(screen.queryByText("up.mako.restart")).toBeNull();
+  });
+  it("shows it for an FG mode that differs from the launched one and drops it on revert", async () => {
+    api.getMakoRuntime.mockResolvedValue({ ...running({}), launched: { engine: 5, fg_mode: "balanced" } });
+    await mountRunningMako();
+    await setFgMode("performance"); await settle();
+    expect(screen.getByText("up.mako.restart")).toBeTruthy();
+    await setFgMode("balanced"); await settle();
+    expect(screen.queryByText("up.mako.restart")).toBeNull();
+  });
+  it("shows it when the engine differs from the launched one", async () => {
+    api.getMakoRuntime.mockResolvedValue({ ...running({}), launched: { engine: 4, fg_mode: null } });
+    await mountRunningMako();
+    await setMultiplier("3"); await settle();
+    expect(screen.getByText("up.mako.restart")).toBeTruthy();
+  });
+  it("falls back to the running model when the launch profile is unknown, and keeps the notice with no runtime", async () => {
+    api.getMakoRuntime.mockResolvedValue(running({ frame_generation_model: "lossless-scaling" }));
+    await mountRunningMako();
+    await setMultiplier("3"); await settle();
+    expect(screen.getByText("up.mako.restart")).toBeTruthy();
+    api.getMakoRuntime.mockResolvedValue({ observed: false });
+    await setMultiplier("2"); await settle();
+    expect(screen.getByText("up.mako.restart")).toBeTruthy();
+  });
 });

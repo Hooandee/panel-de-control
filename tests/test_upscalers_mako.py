@@ -682,3 +682,41 @@ def test_disabling_profile_with_missing_config_keeps_its_launcher_recoverable(se
     assert resumed['env']['MAKO_CONFIG'] == str(config)
     assert config.is_file()
     assert foreign.read_bytes() == b'foreign profile'
+
+
+def _write_runtime(manager, appid, pid=42, ticks=123):
+    path = manager.config_root / appid / f'runtime-state/{pid}-{appid}-frame-generation-1.json'
+    write(path, json.dumps({'schema_version': 5, 'pid': pid, 'process_start_ticks': ticks, 'role': 'frame-generation',
+                            'updated_unix_ms': 1000000, 'frame_generation_active': True,
+                            'requested': {'name': 'pdc-' + appid}, 'applied': {'name': 'pdc-' + appid}, 'pending': {}}).encode())
+
+
+def test_runtime_reports_the_profile_the_process_launched_with(setup, monkeypatch):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    manager.set_game('123', 'game', {'engine': 4})
+    _write_runtime(manager, '123')
+    monkeypatch.setattr(mako.time, 'time', lambda: 1000)
+    monkeypatch.setattr(manager, '_process_matches', lambda pid, ticks: True)
+    monkeypatch.setattr(manager, '_runtime_locked', lambda path: True)
+    monkeypatch.setattr(manager, '_process_start_unix', lambda ticks: 4e9)
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None}
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None}
+
+
+def test_launch_snapshot_survives_edits_and_is_unknown_when_first_seen_after_one(setup, monkeypatch):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    manager.set_game('123', 'game', {'engine': 4})
+    _write_runtime(manager, '123')
+    monkeypatch.setattr(manager, '_process_matches', lambda pid, ticks: True)
+    monkeypatch.setattr(manager, '_runtime_locked', lambda path: True)
+    monkeypatch.setattr(mako.time, 'time', lambda: 1000)
+    started = 4e9
+    monkeypatch.setattr(manager, '_process_start_unix', lambda ticks: started)
+    manager.set_game('123', 'game', {'engine': 4, 'multiplier': 3})
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None}
+    started = 1.0
+    other = (manager.config_root / '123' / 'launched.json')
+    other.unlink()
+    assert manager.runtime('123')['launched'] is None

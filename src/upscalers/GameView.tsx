@@ -237,6 +237,7 @@ export const GameView: FC<{
     ? protonFsr4Env(CATALOG, (pill) => pillVisible(pill, capabilities.envs, overview.gpu as GpuGen))
     : null;
   const [comparing, setComparing] = useState(() => isComparing(appid));
+  const [compareClosed, setCompareClosed] = useState(false);
   const runningGame = useRunningGame();
   const gameRunning = runningGame?.liveAppid === game.liveAppid;
   useEffect(() => {
@@ -966,11 +967,12 @@ export const GameView: FC<{
           fg={installedOptiscaler && install?.options.fg === "on"}
           live={live}
           onGenerating={setGenerating}
-          onCompare={() => setComparing(true)}
+          focusCompare={compareClosed}
+          onCompare={() => { setCompareClosed(false); setComparing(true); }}
         />
       )}
       {detail && install && comparing && (
-        <CompareView appid={appid} gameRunning={gameRunning} onClose={() => setComparing(false)} />
+        <CompareView appid={appid} gameRunning={gameRunning} onClose={() => { setCompareClosed(true); setComparing(false); }} />
       )}
 
       {detail && (

@@ -14,7 +14,7 @@ vi.mock("../api", () => ({
   getUpscalersCompat: vi.fn(async () => ({})),
 }));
 vi.mock("../i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
-vi.mock("../components/FocusableCard", () => ({ FocusableCard: ({ children }: any) => <div>{children}</div> }));
+vi.mock("../components/FocusableCard", () => ({ FocusableCard: ({ children, focusOnMount }: any) => <div data-focus-on-mount={String(!!focusOnMount)}>{children}</div> }));
 vi.mock("../components/GameCover", () => ({ GameCover: () => null }));
 vi.mock("../upscalers/BulkPanel", () => ({ BulkPanel: ({ onChanged }: { onChanged: () => void }) => <button onClick={onChanged}>Refresh</button> }));
 vi.mock("../upscalers/overlays", () => ({
@@ -22,9 +22,9 @@ vi.mock("../upscalers/overlays", () => ({
 }));
 vi.mock("../upscalers/pageMemory", () => ({ showGame: vi.fn(), takeHeldPage: () => null }));
 vi.mock("../upscalers/GameView", () => ({
-  GameView: ({ game }: { game: { liveAppid: number } }) => {
+  GameView: ({ game, onBack }: { game: { liveAppid: number }; onBack: () => void }) => {
     const [firstAppid] = useState(game.liveAppid);
-    return <output data-testid="page">{`${firstAppid}:${game.liveAppid}`}</output>;
+    return <><output data-testid="page">{`${firstAppid}:${game.liveAppid}`}</output><button onClick={onBack}>back</button></>;
   },
 }));
 
@@ -57,6 +57,15 @@ it("gives each requested game a fresh page instead of the previous game's state"
   expect(screen.getByTestId("page").textContent).toBe("1:1");
   await act(async () => { openUpscalersFor(2); });
   expect(screen.getByTestId("page").textContent).toBe("2:2");
+});
+
+it("returns to the list with focus requested on the row of the game it came from", async () => {
+  await act(async () => { render(<EscaladoresSection />); });
+  await act(async () => { openUpscalersFor(2); });
+  await act(async () => { screen.getByText("back").click(); });
+  const flags = Array.from(document.querySelectorAll("[data-focus-on-mount]")).map((el) => [el.textContent, el.getAttribute("data-focus-on-mount")]);
+  expect(flags.filter(([, flag]) => flag === "true")).toHaveLength(1);
+  expect(flags.find(([, flag]) => flag === "true")![0]).toContain(games.find((game) => game.liveAppid === 2)!.name);
 });
 
 it("names Mako and Lossless in the list instead of the game's own techniques", async () => {

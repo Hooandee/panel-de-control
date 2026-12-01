@@ -76,10 +76,12 @@ export const EscaladoresSection: FC = () => {
     setUpscalersSectionOpen(true);
     return () => setUpscalersSectionOpen(false);
   }, []);
+  const [returnedFrom, setReturnedFrom] = useState<number | null>(null);
   const closeGame = useCallback(() => {
     showGame(null);
+    setReturnedFrom(selectedAppid);
     setSelectedAppid(null);
-  }, []);
+  }, [selectedAppid]);
 
   const selection = useMemo(() => readUpscalersSelection(inventory?.appids ?? []), [overview, inventory]);
   const games = useMemo(() => {
@@ -184,7 +186,7 @@ export const EscaladoresSection: FC = () => {
             const scaler = install ? (fallback ? (fallback.observed ?? t("up.fallback.coverNone", { from: fallback.requested })) : badgeLabel(build, install.options?.model, install.build).full) : engines?.mako?.spatial ? makoLabel : null;
             const active = scaler === makoLabel && frameGen?.startsWith(makoLabel) ? frameGen : [scaler, frameGen].filter(Boolean).join(" - ");
             return (
-              <FocusableCard key={game.instanceKey} onActivate={() => { if (!info?.unavailable || install) setSelectedAppid(game.liveAppid); }}>
+              <FocusableCard key={game.instanceKey} focusOnMount={returnedFrom === game.liveAppid} onFocusRestored={() => setReturnedFrom(null)} onActivate={() => { if (!info?.unavailable || install) setSelectedAppid(game.liveAppid); }}>
                 <GameCover urls={game.coverUrls} name={game.name} width={30} />
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ fontSize: theme.font.body, fontWeight: 600, color: theme.color.textPrimary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
