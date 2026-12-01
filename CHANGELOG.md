@@ -5,57 +5,57 @@
 
 ### Español
 
-* Una estrella marca el modo y el modelo de escalado que se han probado en cada juego y en tu equipo. Si el juego necesita cambiar algo en su propio menú de gráficos, se indica justo encima de Activar.
-* Mako 5.5 llega con un modelo de generación de frames que reduce el ghosting en los bordes que se mueven rápido. Si ya usabas Mako 5 se actualiza solo, y los juegos arrancan antes la primera vez.
-* El selector, la lista de juegos y el aviso en el juego muestran la versión de Mako que tienes instalada.
-* Los juegos con Luma, como Metaphor: ReFantazio o Final Fantasy VII Remake, ya no se quedan sin arrancar por falta de Visual C++. Panel de Control reconoce el que instala Steam y, si falta, lo instala con el instalador del propio Steam.
-* En 007 First Light se indica qué opción elegir en el menú del juego para que el escalado funcione, y el registro de OptiScaler ya no crece hasta ocupar gigas.
-* En equipos ARM, Lossless Scaling ya no propone cambiar a la rama beta, que no funciona en ellos.
+* Los escaladores marcan con una estrella el modo y el modelo que hemos probado en cada juego con tu equipo, y ya vienen elegidos. Si el juego necesita un ajuste en su menú de gráficos, lo verás justo encima de Activar.
+* Llega Mako 5.5, con un nuevo modelo de generación de frames que deja menos ghosting en los bordes de lo que se mueve rápido. Si ya tenías Mako 5, se actualiza solo. Además, los juegos tardan menos en arrancar la primera vez.
+* El selector, la lista de juegos y el aviso dentro del juego te dicen qué versión de Mako tienes instalada.
+* Los juegos con Luma, como Metaphor: ReFantazio o Final Fantasy VII Remake, ya no se quedan sin arrancar por falta de Visual C++. Panel de Control usa el que ya instaló Steam y, si no está, lo instala con el instalador del propio Steam.
+* En 007 First Light te decimos qué opción elegir en el menú del juego para que el escalado funcione. Además, el registro de OptiScaler ya no crece hasta ocupar varios gigas.
+* En equipos ARM, Lossless Scaling ya no te ofrece cambiar a la rama beta, porque ahí no funciona.
 
 ### English
 
-* A star marks the upscaling mode and model that were tested for each game on your device. If the game needs a change in its own graphics menu, it is shown right above Activate.
-* Mako 5.5 brings a frame generation model with less ghosting around fast moving edges. If you already used Mako 5 it updates by itself, and games start faster the first time.
-* The picker, the game list and the in-game notice show the Mako version you have installed.
-* Games with Luma, such as Metaphor: ReFantazio or Final Fantasy VII Remake, no longer fail to start because Visual C++ is missing. Panel de Control recognises the one Steam installs and, if it is missing, installs it with Steam's own installer.
-* 007 First Light now tells you which option to pick in the game's menu so upscaling works, and the OptiScaler log no longer grows to several gigabytes.
-* On ARM devices, Lossless Scaling no longer offers to switch to the beta branch, which does not work there.
+* Upscalers now mark with a star the mode and model we tested for each game on your device, and pick them for you. If the game needs a change in its own graphics menu, you'll see it right above Activate.
+* Mako 5.5 is here, with a new frame generation model that leaves less ghosting around fast moving edges. If you already had Mako 5, it updates by itself. Games also take less time to start the first time.
+* The picker, the game list and the in-game notice tell you which Mako version you have installed.
+* Games with Luma, such as Metaphor: ReFantazio or Final Fantasy VII Remake, no longer fail to start because Visual C++ is missing. Panel de Control uses the one Steam already installed and, if it isn't there, installs it with Steam's own installer.
+* In 007 First Light we tell you which option to pick in the game's menu so upscaling works. The OptiScaler log also no longer grows to several gigabytes.
+* On ARM devices, Lossless Scaling no longer offers to switch to the beta branch, since it doesn't work there.
 
 ### Italiano
 
-* Una stella indica la modalità e il modello di upscaling provati per ogni gioco sul tuo dispositivo. Se il gioco richiede una modifica nel suo menu grafico, viene indicata subito sopra Attiva.
-* Mako 5.5 porta un modello di generazione dei frame con meno ghosting sui bordi in movimento rapido. Se usavi già Mako 5 si aggiorna da solo, e i giochi si avviano prima la prima volta.
-* Il selettore, l'elenco dei giochi e l'avviso in gioco mostrano la versione di Mako installata.
-* I giochi con Luma, come Metaphor: ReFantazio o Final Fantasy VII Remake, non restano più bloccati per la mancanza di Visual C++. Panel de Control riconosce quello installato da Steam e, se manca, lo installa con il programma di installazione di Steam.
-* In 007 First Light viene indicata l'opzione da scegliere nel menu del gioco perché l'upscaling funzioni, e il log di OptiScaler non cresce più fino a occupare gigabyte.
-* Sui dispositivi ARM, Lossless Scaling non propone più di passare al ramo beta, che lì non funziona.
+* Gli upscaler segnano con una stella la modalità e il modello che abbiamo provato per ogni gioco sul tuo dispositivo, e li scelgono già per te. Se il gioco richiede una modifica nel suo menu grafico, la vedi subito sopra Attiva.
+* Arriva Mako 5.5, con un nuovo modello di generazione dei frame che lascia meno ghosting sui bordi di ciò che si muove veloce. Se avevi già Mako 5, si aggiorna da solo. Inoltre i giochi si avviano più in fretta la prima volta.
+* Il selettore, l'elenco dei giochi e l'avviso in gioco ti dicono quale versione di Mako hai installato.
+* I giochi con Luma, come Metaphor: ReFantazio o Final Fantasy VII Remake, non restano più senza avviarsi per la mancanza di Visual C++. Panel de Control usa quello già installato da Steam e, se non c'è, lo installa con il programma di installazione di Steam.
+* In 007 First Light ti diciamo quale opzione scegliere nel menu del gioco perché l'upscaling funzioni. Inoltre il log di OptiScaler non cresce più fino a occupare diversi gigabyte.
+* Sui dispositivi ARM, Lossless Scaling non ti propone più di passare al ramo beta, perché lì non funziona.
 
 ### Deutsch
 
-* Ein Stern markiert den Upscaling-Modus und das Modell, die für jedes Spiel auf deinem Gerät getestet wurden. Muss im Grafikmenü des Spiels etwas umgestellt werden, steht es direkt über Aktivieren.
-* Mako 5.5 bringt ein Modell zur Frame-Generierung mit weniger Ghosting an schnell bewegten Kanten. Wenn du Mako 5 schon genutzt hast, aktualisiert es sich von selbst, und Spiele starten beim ersten Mal schneller.
-* Auswahl, Spieleliste und Hinweis im Spiel zeigen die installierte Mako-Version.
-* Spiele mit Luma wie Metaphor: ReFantazio oder Final Fantasy VII Remake bleiben nicht mehr hängen, weil Visual C++ fehlt. Panel de Control erkennt die von Steam installierte Version und installiert sie bei Bedarf mit dem Installer von Steam.
-* In 007 First Light steht jetzt, welche Option im Spielmenü gewählt werden muss, damit das Upscaling greift, und das OptiScaler-Protokoll wächst nicht mehr auf mehrere Gigabyte an.
-* Auf ARM-Geräten bietet Lossless Scaling keinen Wechsel mehr zum Beta-Zweig an, der dort nicht funktioniert.
+* Die Upscaler markieren mit einem Stern den Modus und das Modell, die wir für jedes Spiel auf deinem Gerät getestet haben, und wählen sie gleich für dich aus. Braucht das Spiel eine Änderung im eigenen Grafikmenü, siehst du das direkt über Aktivieren.
+* Mako 5.5 ist da, mit einem neuen Modell zur Frame-Generierung, das an schnell bewegten Kanten weniger Ghosting hinterlässt. Wenn du Mako 5 schon hattest, aktualisiert es sich von selbst. Außerdem starten Spiele beim ersten Mal schneller.
+* Auswahl, Spieleliste und Hinweis im Spiel zeigen dir, welche Mako-Version installiert ist.
+* Spiele mit Luma wie Metaphor: ReFantazio oder Final Fantasy VII Remake starten wieder, auch wenn Visual C++ fehlte. Panel de Control nutzt die Version, die Steam schon installiert hat, und installiert sie sonst mit dem Installer von Steam.
+* In 007 First Light sagen wir dir, welche Option du im Spielmenü wählen musst, damit das Upscaling greift. Außerdem wächst das OptiScaler-Protokoll nicht mehr auf mehrere Gigabyte an.
+* Auf ARM-Geräten bietet Lossless Scaling keinen Wechsel mehr zum Beta-Zweig an, weil er dort nicht funktioniert.
 
 ### Português (Brasil)
 
-* Uma estrela marca o modo e o modelo de upscaling testados em cada jogo no seu aparelho. Se o jogo precisar de uma mudança no próprio menu gráfico, isso aparece logo acima de Ativar.
-* O Mako 5.5 traz um modelo de geração de quadros com menos ghosting nas bordas em movimento rápido. Se você já usava o Mako 5, ele se atualiza sozinho, e os jogos abrem mais rápido na primeira vez.
-* O seletor, a lista de jogos e o aviso no jogo mostram a versão do Mako instalada.
-* Os jogos com Luma, como Metaphor: ReFantazio ou Final Fantasy VII Remake, não deixam mais de abrir por falta do Visual C++. O Panel de Control reconhece o que a Steam instala e, se faltar, instala com o instalador da própria Steam.
-* No 007 First Light aparece qual opção escolher no menu do jogo para o upscaling funcionar, e o log do OptiScaler não cresce mais até ocupar gigabytes.
-* Em aparelhos ARM, o Lossless Scaling não sugere mais trocar para o ramo beta, que não funciona neles.
+* Os upscalers marcam com uma estrela o modo e o modelo que testamos em cada jogo no seu aparelho, e já vêm selecionados. Se o jogo precisar de um ajuste no próprio menu gráfico, você vê isso logo acima de Ativar.
+* Chegou o Mako 5.5, com um novo modelo de geração de quadros que deixa menos ghosting nas bordas do que se move rápido. Se você já tinha o Mako 5, ele se atualiza sozinho. Além disso, os jogos abrem mais rápido na primeira vez.
+* O seletor, a lista de jogos e o aviso dentro do jogo mostram qual versão do Mako você tem instalada.
+* Os jogos com Luma, como Metaphor: ReFantazio ou Final Fantasy VII Remake, não deixam mais de abrir por falta do Visual C++. O Panel de Control usa o que a Steam já instalou e, se não estiver lá, instala com o instalador da própria Steam.
+* No 007 First Light, a gente diz qual opção escolher no menu do jogo para o upscaling funcionar. Além disso, o log do OptiScaler não cresce mais até ocupar vários gigabytes.
+* Em aparelhos ARM, o Lossless Scaling não oferece mais a troca para o ramo beta, porque ele não funciona ali.
 
 ### Français
 
-* Une étoile indique le mode et le modèle d'upscaling testés pour chaque jeu sur votre appareil. Si le jeu demande un réglage dans son propre menu graphique, il s'affiche juste au-dessus d'Activer.
-* Mako 5.5 apporte un modèle de génération d'images avec moins de ghosting sur les bords en mouvement rapide. Si vous utilisiez déjà Mako 5, il se met à jour tout seul, et les jeux démarrent plus vite la première fois.
-* Le sélecteur, la liste des jeux et l'avis en jeu affichent la version de Mako installée.
-* Les jeux avec Luma, comme Metaphor : ReFantazio ou Final Fantasy VII Remake, ne restent plus bloqués faute de Visual C++. Panel de Control reconnaît celui qu'installe Steam et, s'il manque, l'installe avec l'installateur de Steam.
-* Dans 007 First Light, l'option à choisir dans le menu du jeu pour que l'upscaling fonctionne est indiquée, et le journal d'OptiScaler ne grossit plus jusqu'à occuper plusieurs gigaoctets.
-* Sur les appareils ARM, Lossless Scaling ne propose plus de passer à la branche bêta, qui n'y fonctionne pas.
+* Les upscalers marquent d'une étoile le mode et le modèle que nous avons testés pour chaque jeu sur votre appareil, et les choisissent pour vous. Si le jeu demande un réglage dans son propre menu graphique, vous le voyez juste au-dessus d'Activer.
+* Mako 5.5 arrive, avec un nouveau modèle de génération d'images qui laisse moins de ghosting sur les bords de ce qui bouge vite. Si vous aviez déjà Mako 5, il se met à jour tout seul. Les jeux démarrent aussi plus vite la première fois.
+* Le sélecteur, la liste des jeux et l'avis en jeu vous indiquent quelle version de Mako est installée.
+* Les jeux avec Luma, comme Metaphor : ReFantazio ou Final Fantasy VII Remake, ne refusent plus de démarrer faute de Visual C++. Panel de Control utilise celui que Steam a déjà installé et, s'il n'est pas là, l'installe avec l'installateur de Steam.
+* Dans 007 First Light, nous vous indiquons l'option à choisir dans le menu du jeu pour que l'upscaling fonctionne. Le journal d'OptiScaler ne grossit plus non plus jusqu'à occuper plusieurs gigaoctets.
+* Sur les appareils ARM, Lossless Scaling ne propose plus de passer à la branche bêta, car elle n'y fonctionne pas.
 
 ## [0.100.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.99.0...panel-de-control-v0.100.0) (2026-11-30)
 
