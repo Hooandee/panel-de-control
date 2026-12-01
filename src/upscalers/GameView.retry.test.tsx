@@ -577,3 +577,15 @@ it("keeps the selected spatial scaler when frame generation changes", async () =
   await act(async () => { state.frameProps.onOptiscaler("off", null); });
   expect(screen.getByTestId("selected-build").dataset.spatial).toBe("true");
 });
+
+it.each([
+  ["prefix_tool_unavailable", "up.recipe.windowsComponentsTool"],
+  [undefined, "up.recipe.windowsComponents"],
+])("names the missing Visual C++ runtime for the install error %s", async (error, key) => {
+  state.job = null;
+  state.detail = { analysis: { target: "/game", inputs: {}, candidates: [] }, history: [],
+    install: { build: "fsr-4.1.1", status: "not_run", options: { quality: "native", sharpness: null, fg: "off", fg_route: null } },
+    recipe_info: { needs: ["luma"], automatic: ["Luma"], windows_components: "missing", windows_components_error: error } };
+  await act(async () => { render(<GameView {...props} />); });
+  expect(screen.queryByText(key)).toBeTruthy();
+});

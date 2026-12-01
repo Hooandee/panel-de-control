@@ -736,7 +736,7 @@ export const GameView: FC<{
           {automaticLuma && <Note>{t("up.recipe.automatic.luma")}</Note>}
           {install && optiscalerRecipe && !running && ["missing", "pending"].includes(detail.recipe_info?.windows_components ?? "") && (
             <>
-              <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.recipe.windowsComponents")}</Notice>
+              <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t(detail.recipe_info?.windows_components_error === "prefix_tool_unavailable" ? "up.recipe.windowsComponentsTool" : "up.recipe.windowsComponents")}</Notice>
               <Row><ActionButton label={t("load.retry")} disabled={blocked || gameRunning} onPress={reinstall} /></Row>
             </>
           )}

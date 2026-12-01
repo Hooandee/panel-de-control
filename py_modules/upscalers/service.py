@@ -553,6 +553,8 @@ class UpscalerService:
                 recipe_info["user_files"] = auto_recipes.user_files(automatic, self.user_files)
                 if automatic and auto_recipes.verbs(automatic):
                     recipe_info["windows_components"] = prefix_dependencies.status(self.home, installed, auto_recipes.verbs(automatic))["state"]
+                    if recipe_info["windows_components"] != "ready" and install and install.get("windows_components_error"):
+                        recipe_info["windows_components_error"] = install["windows_components_error"]
                 # A missing mod is a warning (recipe_info["needs"]), never a reason to refuse: the user may bring it.
                 recipe_info["blocked"] = False
             except auto_recipes.RecipeError:
@@ -1089,6 +1091,8 @@ class UpscalerService:
                 except (prefix_dependencies.DependencyError, OSError) as error:
                     components_error = getattr(error, "code", type(error).__name__)
                     entry["windows_components"]["error"] = components_error
+                    if getattr(error, "detail", ""):
+                        entry["windows_components"]["detail"] = str(error.detail)[:300]
                     if components_error in ("running", "cancelled"):
                         raise
                     # The game files still go in: the game page says what is missing and offers to try again.
@@ -1097,6 +1101,8 @@ class UpscalerService:
                     checkpoint["recipe_dependencies"] = False
                     save(checkpoint)
                 if receipt:
+                    if receipt.get("msvcp140"):
+                        entry["windows_components"]["msvcp140"] = str(receipt["msvcp140"])[:40]
                     checkpoint["recipe_prefix"] = receipt
                     save(checkpoint)
                     prefix_dependencies.publish(receipt, installed.root, self.proc)

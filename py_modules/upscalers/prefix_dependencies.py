@@ -13,6 +13,9 @@ import tempfile
 import time
 from pathlib import Path
 
+from launch import proton_caps
+from steam_cleaner import vdf
+
 from . import games, pe
 
 _ALLOWED = {'vcrun2022', 'msvcrt40'}
@@ -20,12 +23,19 @@ _DLLS = {'vcrun2022': ('system32/msvcp140.dll', 'system32/vcruntime140.dll'), 'm
 _FLATPAK = 'com.github.Matoking.protontricks'
 _FLATHUB = 'https://dl.flathub.org/repo/flathub.flatpakrepo'
 _PROCESS_SETTLE_S = 5.0
+_MIN_MSVCP140 = (14, 44)
+_MARKER = 'pdc-components.json'
+_REDIST_DIR = 'steamapps/common/Steamworks Shared/_CommonRedist/vcredist/2022'
+# 1638: a newer Visual C++ runtime is already there; 3010: installed, a reboot is only advisory inside a prefix.
+_REDIST_OK = (0, 1638, 3010)
+_REDIST_TIMEOUT_S = 300
 
 
 class DependencyError(RuntimeError):
     def __init__(self, code: str, detail: str = ''):
         self.code = code
         self.detail = detail
+        self.exit_code = None
         super().__init__(code)
 
 
@@ -40,7 +50,7 @@ def _last_output(stream, home):
     return (text.replace(str(home), '~') if home else text)[:300]
 
 
-def _execute(command, env, uid, gid, timeout, capture=False):
+def _execute(command, env, uid, gid, timeout, capture=False, ok_codes=(0,)):
     if os.geteuid() != 0 and os.geteuid() != uid:
         raise DependencyError('prefix_user_unavailable')
     with tempfile.TemporaryFile() as errors:
@@ -61,8 +71,10 @@ def _execute(command, env, uid, gid, timeout, capture=False):
                 raise DependencyError('prefix_timeout', _last_output(errors, env.get('HOME'))) from None
         except OSError:
             raise DependencyError('prefix_tool_unavailable') from None
-        if code:
-            raise DependencyError('prefix_install_failed', _last_output(errors, env.get('HOME')))
+        if code not in ok_codes:
+            failure = DependencyError('prefix_install_failed', _last_output(errors, env.get('HOME')))
+            failure.exit_code = code
+            raise failure
         if capture:
             return process.stdout.read(16384).decode('utf-8')
 
@@ -97,7 +109,7 @@ def _session(home, proc):
 def _tool(env, uid, gid, logger=None):
     executable = shutil.which('flatpak', path=env['PATH'])
     if not executable:
-        raise DependencyError('prefix_tool_unavailable')
+        raise DependencyError('prefix_tool_unavailable', 'no_flatpak')
     try:
         _execute([executable, 'info', _FLATPAK], env, uid, gid, 15)
         return executable
@@ -121,7 +133,7 @@ def _tool(env, uid, gid, logger=None):
         except DependencyError as error:
             if logger:
                 logger.warning('Upscaler prerequisite tool remote: code=%s', error.code)
-            raise DependencyError('prefix_tool_unavailable', error.detail) from None
+            raise DependencyError('prefix_tool_unavailable', f'no_flathub; {error.detail}'.rstrip('; ')) from None
         if logger:
             logger.info('Upscaler prerequisite tool remote: added flathub for the user')
         scope = '--user'
@@ -243,17 +255,39 @@ def _save(receipt):
     temporary.replace(transaction / 'receipt.json')
 
 
-def _verify(pfx, dependencies):
+def _msvcp140_text(pfx):
+    return pe.version_strings(str(pfx / 'drive_c/windows/system32/msvcp140.dll')).get('FileVersion', '')
+
+
+def _numbers(version):
+    return tuple(int(part) for part in re.findall(r'\d+', version)[:4])
+
+
+def _dlls_ready(pfx, verb):
+    return all((pfx / 'drive_c/windows' / name).is_file() and (pfx / 'drive_c/windows' / name).stat().st_size > 2
+               for name in _DLLS[verb])
+
+
+def _recorded(pfx):
+    verbs = set()
     try:
-        verbs = set((pfx / 'winetricks.log').read_text().splitlines())
-        if 'vcrun2022' in dependencies:
-            version = pe.version_strings(str(pfx / 'drive_c/windows/system32/msvcp140.dll')).get('FileVersion', '')
-            numbers = tuple(int(part) for part in re.findall(r'\d+', version)[:4])
-            if numbers < (14, 44):
-                return False
-        return all(verb in verbs and all((pfx / 'drive_c/windows' / name).is_file()
-                   and (pfx / 'drive_c/windows' / name).stat().st_size > 2
-                   for name in _DLLS[verb]) for verb in dependencies)
+        verbs.update((pfx / 'winetricks.log').read_text().splitlines())
+    except OSError:
+        pass
+    try:
+        verbs.update(json.loads((pfx / _MARKER).read_text())['verbs'])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return verbs
+
+
+def _verify(pfx, dependencies):
+    """Winetricks' log (or this module's own marker after the Steam redistributable) plus the files themselves."""
+    try:
+        verbs = _recorded(pfx)
+        if 'vcrun2022' in dependencies and _numbers(_msvcp140_text(pfx)) < _MIN_MSVCP140:
+            return False
+        return all(verb in verbs and _dlls_ready(pfx, verb) for verb in dependencies)
     except OSError:
         return False
 
@@ -265,6 +299,77 @@ def _note(trace, logger, via, code, detail=''):
     if logger:
         (logger.info if code == 'ok' else logger.warning)('Upscaler Windows prerequisites attempt: via=%s result=%s%s',
                                                            via, code, f' ({detail[:300]})' if detail else '')
+
+
+def _game_proton(home, appid):
+    """The Proton script Steam will use for the game, found without protontricks."""
+    name = ''
+    for root in games.steam_roots(home):
+        try:
+            mapping = (vdf.read_text(root / 'config/config.vdf').get('installconfigstore') or {}) \
+                .get('software', {}).get('valve', {}).get('steam', {}).get('compattoolmapping', {})
+            tool = mapping.get(appid) or mapping.get('0') if isinstance(mapping, dict) else None
+            name = tool.get('name', '') if isinstance(tool, dict) else ''
+        except (OSError, ValueError, AttributeError):
+            continue
+        if name:
+            break
+    script = proton_caps._find_proton_script(name, home, proton_caps.SYSTEM_COMPAT_DIRS) if name else None
+    return Path(script) if script else None
+
+
+def _redist_plan(home, appid):
+    """(proton, steam root, {arch: installer}) for the Visual C++ runtime Steam ships, or why there is none."""
+    found, old = {}, False
+    for library in games.library_paths(home):
+        for arch in ('x64', 'x86'):
+            path = library / _REDIST_DIR / f'VC_redist.{arch}.exe'
+            if arch in found or path.is_symlink() or not path.is_file():
+                continue
+            if _numbers(pe.version_strings(str(path)).get('FileVersion', '')) < _MIN_MSVCP140:
+                old = True
+                continue
+            found[arch] = path
+    if 'x64' not in found:
+        raise DependencyError('prefix_tool_unavailable', 'steam_redist_old' if old else 'steam_redist_missing')
+    roots = games.steam_roots(home)
+    proton = _game_proton(home, appid)
+    if len(roots) != 1 or proton is None:
+        raise DependencyError('prefix_tool_unavailable', 'steam_redist_proton_missing')
+    return proton, roots[0], found
+
+
+def _run_redist(plan, dependencies, staged, env, uid, gid, trace, logger):
+    """Steam's own VC_redist inside the staged prefix, run by the game's Proton as the desktop user."""
+    proton, steam_root, installers = plan
+    run_env = {**env, 'STEAM_COMPAT_DATA_PATH': str(staged), 'STEAM_COMPAT_CLIENT_INSTALL_PATH': str(steam_root)}
+    if 'vcrun2022' in dependencies:
+        for arch in ('x64', 'x86'):
+            if arch not in installers:
+                continue
+            via = 'steam-redist' if arch == 'x64' else 'steam-redist-x86'
+            try:
+                _execute([str(proton), 'run', str(installers[arch]), '/install', '/quiet', '/norestart'],
+                         run_env, uid, gid, _REDIST_TIMEOUT_S, ok_codes=_REDIST_OK)
+            except DependencyError as error:
+                detail = f'steam_redist_failed:{error.exit_code if error.exit_code is not None else error.code}'
+                if error.detail:
+                    detail += f'; {error.detail}'
+                _note(trace, logger, via, error.code, detail)
+                if arch == 'x64':
+                    raise DependencyError('prefix_install_failed', detail) from None
+                continue
+            if arch != 'x64':
+                _note(trace, logger, via, 'ok')
+    pfx = staged / 'pfx'
+    ready = [verb for verb in dependencies if _dlls_ready(pfx, verb)]
+    (pfx / _MARKER).write_text(json.dumps({'via': 'steam-redist', 'verbs': ready}))
+    if os.geteuid() == 0:
+        os.chown(pfx / _MARKER, uid, gid)
+    if not _verify(pfx, dependencies):
+        _note(trace, logger, 'steam-redist', 'prefix_readback_failed',
+              f'msvcp140={_msvcp140_text(pfx) or "absent"}; ready={",".join(ready)}')
+        raise DependencyError('prefix_readback_failed')
 
 
 def _settle_transaction(receipt, proc, cancelled, logger, trace):
@@ -359,7 +464,15 @@ def prepare(home: str, installed: games.Installed, dependencies, logger=None, pr
         _note(trace, logger, 'flatpak-setup', error.code, error.detail)
         executable = None
         if not native:
-            raise
+            _note(trace, logger, 'native', 'prefix_tool_unavailable', 'no_native')
+    redist = None
+    if 'vcrun2022' in dependencies or not (executable or native):
+        try:
+            redist = _redist_plan(home, installed.appid)
+        except DependencyError as error:
+            if not (executable or native):
+                _note(trace, logger, 'steam-redist', error.code, error.detail)
+                raise
     try:
         transaction.mkdir(mode=0o700)
     except FileExistsError:
@@ -404,6 +517,7 @@ def prepare(home: str, installed: games.Installed, dependencies, logger=None, pr
         if native:
             plans.append(('native', [native, installed.appid, '-q', *dependencies]))
         failure = DependencyError('prefix_tool_unavailable')
+        done = False
         for via, command in plans:
             if failure.code == 'prefix_timeout' and via.startswith('flatpak'):
                 continue
@@ -412,19 +526,26 @@ def prepare(home: str, installed: games.Installed, dependencies, logger=None, pr
                 _execute(command, env, uid, gid, 600)
                 if _verify(staged / 'pfx', dependencies):
                     _note(trace, logger, via, 'ok')
+                    done = True
                     break
                 failure = DependencyError('prefix_readback_failed')
             except DependencyError as error:
                 failure = error
             _note(trace, logger, via, failure.code, failure.detail)
-        else:
-            raise failure
+        if not done:
+            if redist is None:
+                raise failure
+            _guard(installed.root, proc)
+            _run_redist(redist, dependencies, staged, env, uid, gid, trace, logger)
+            _note(trace, logger, 'steam-redist', 'ok')
         if not _verify(staged / 'pfx', dependencies):
             raise DependencyError('prefix_readback_failed')
         # Protontricks can return before its background Wine keepalive exits.
         _settle_transaction(receipt, proc, cancelled, logger, trace)
         _guard(installed.root, proc)
         receipt.update(state='prepared', verified=True)
+        if 'vcrun2022' in dependencies:
+            receipt['msvcp140'] = _msvcp140_text(staged / 'pfx')
         _save(receipt)
         if logger:
             logger.info('Upscaler Windows prerequisites prepared: appid=%s', installed.appid)
@@ -550,6 +671,8 @@ def status(home: str, installed, dependencies) -> dict:
                 result['dependencies'] = [{'id': verb, 'state': 'ready' if _verify(prefixes[0], (verb,)) else 'missing'}
                                           for verb in requested]
                 result['state'] = 'ready' if all(item['state'] == 'ready' for item in result['dependencies']) else 'missing'
+                if 'vcrun2022' in requested:
+                    result['msvcp140'] = _msvcp140_text(prefixes[0]) or None
                 return result
         result['state'] = state
         for item in result['dependencies']:

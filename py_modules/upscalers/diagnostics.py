@@ -813,7 +813,9 @@ def windows_components(record) -> dict | None:
     attempts = [{"via": str(item.get("via"))[:40], "result": str(item.get("result"))[:40],
                  **({"detail": str(item["detail"])[:300]} if item.get("detail") else {})}
                 for item in record.get("attempts", [])[:8] if isinstance(item, dict)]
-    return {"at": record.get("at"), "error": str(record["error"])[:40] if record.get("error") else None, "attempts": attempts}
+    return {"at": record.get("at"), "error": str(record["error"])[:40] if record.get("error") else None, "attempts": attempts,
+            **({"detail": str(record["detail"])[:300]} if record.get("detail") else {}),
+            **({"msvcp140": str(record["msvcp140"])[:40]} if record.get("msvcp140") else {})}
 
 
 _CRASH_MAX_AGE_S = 14 * 24 * 3600

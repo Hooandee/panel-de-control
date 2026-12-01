@@ -240,6 +240,7 @@ export interface RecipeInfo {
   recommended_input?: "dlss" | "fsr31" | "fsr2" | "xess" | null;
   luma_detected?: boolean;
   windows_components?: "ready" | "missing" | "pending" | "unknown";
+  windows_components_error?: string;
   automatic?: string[];
   automatic_builds?: string[];
   blocked?: boolean;
