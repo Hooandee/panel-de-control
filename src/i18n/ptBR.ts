@@ -394,6 +394,7 @@ export const ptBR: Record<string, string> = {
   "up.engine.update": "Atualizar para {name}",
   "up.engine.downloading": "Baixando {name}…",
   "up.engine.busy": "Feche o jogo que usa {name} e tente novamente.",
+  "up.engine.gameRunning": "Feche o jogo e tente novamente.",
   "up.engine.updateFailed": "Não foi possível baixar a atualização. Tente novamente.",
   "up.deactivate": "Desativar {name}",
   "up.discard": "Descartar",

@@ -394,6 +394,7 @@ export const fr: Record<string, string> = {
   "up.engine.update": "Mettre à jour vers {name}",
   "up.engine.downloading": "Téléchargement de {name}…",
   "up.engine.busy": "Ferme le jeu qui utilise {name} et réessaie.",
+  "up.engine.gameRunning": "Ferme le jeu et réessaie.",
   "up.engine.updateFailed": "Impossible de télécharger la mise à jour. Réessaie.",
   "up.deactivate": "Désactiver {name}",
   "up.discard": "Annuler",

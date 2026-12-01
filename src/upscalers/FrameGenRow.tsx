@@ -95,8 +95,12 @@ export const FrameGenRow: FC<{
   const updateName = !pendingUpdate ? "" : current === "lsfg" ? `Lossless Scaling ${pendingUpdate}` : current === "mako5" ? makoName(5, pendingUpdate) : `${makoName(4, pendingUpdate)} Lossless`;
   const showUpdate = !!pendingUpdate && !(current === "lsfg" && status?.foreign);
   const engineMessage = (result: EngineUpdate) => {
-    if (result.state === "deferred") return t(result.blocker === "game_running" || result.blocker?.startsWith("in_use:") ? "up.engine.busy" : "up.engine.deferred", { name: engineName });
-    if (result.state === "failed") return t(result.available ? "up.engine.updateFailed" : "up.engine.failed");
+    if (result.state === "deferred") {
+      if (result.blocker === "game_running") return t("up.engine.gameRunning");
+      if (result.blocker?.startsWith("in_use:")) return t("up.engine.busy", { name: engineName });
+      return t(result.blocker === "proc_unreadable" ? "up.engine.failed" : "up.engine.deferred", { name: engineName });
+    }
+    if (result.state === "failed") return t(["engine_check_failed", "engine_metadata", "engine_download_limit"].includes(result.code ?? "") ? "up.engine.updateFailed" : "up.engine.failed");
     return null;
   };
   const reloadEngine = async (engine: string) => {

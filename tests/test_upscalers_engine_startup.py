@@ -9,7 +9,9 @@ def service(v5, v4, states):
 
     def refresh(engine, apply):
         calls.append((engine, apply))
-        return {"state": states[engine].pop(0)}
+        item = states[engine].pop(0)
+        state, _, code = item.partition(":")
+        return {"state": state, **({"code": code} if code else {})}
 
     return calls, SimpleNamespace(
         mako=SimpleNamespace(status=lambda: {"installed": v4, "v5": {"installed": v5}}),
@@ -55,7 +57,14 @@ def test_running_game_defers_without_refreshing(plugin, monkeypatch):
 
 
 def test_failed_retries_with_same_cadence(plugin, monkeypatch):
-    calls, fake = service(True, False, {"mako5": ["failed", "updated"]})
+    calls, fake = service(True, False, {"mako5": ["failed:engine_check_failed", "updated"]})
     sleeps = run(plugin, monkeypatch, fake)
     assert calls == [("mako5", True), ("mako5", True)]
     assert sleeps == [60, 600]
+
+
+def test_failed_with_non_network_code_stops_retrying(plugin, monkeypatch):
+    calls, fake = service(True, False, {"mako5": ["failed:engine_checksum", "updated"]})
+    sleeps = run(plugin, monkeypatch, fake)
+    assert calls == [("mako5", True)]
+    assert sleeps == [60]

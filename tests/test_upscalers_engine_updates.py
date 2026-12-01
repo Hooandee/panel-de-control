@@ -134,7 +134,7 @@ def test_game_starting_during_download_defers_before_publish(service, monkeypatc
     candidate(monkeypatch)
     before = snapshot(service)
     def download(*_):
-        (Path(service.proc) / '100/cmdline').write_bytes(str(service.lsfg.local / lsfg.LAYER_FILES[0]).encode())
+        (Path(service.proc) / '100/environ').write_bytes(b'LSFGVK_PROFILE=pdc-42\0')
         return archive()
     monkeypatch.setattr(engine_updates, 'fetch', download)
     assert service.refresh_engine('lsfg', True)['state'] == 'deferred'
@@ -204,9 +204,17 @@ def test_idle_guard_matches_whole_path_components(service):
     service._ensure_engine_idle('mako5')
 
 
-def test_idle_guard_defers_on_lsfg_layer_and_command_line(service):
-    proc_file(service, 'cmdline', str(service.lsfg.local / lsfg.LAYER_FILES[0]).encode())
+def test_idle_guard_defers_on_lsfg_launch_environment(service):
+    proc_file(service, 'environ', b'HOME=/x\0LSFGVK_PROFILE=pdc-42\0')
     assert blocker(service, 'lsfg').startswith('in_use:')
+    proc_file(service, 'environ', b'LSFG_PROCESS=pdc-42\0')
+    assert blocker(service, 'lsfg').startswith('in_use:')
+
+
+def test_idle_guard_ignores_compositor_mapping_the_implicit_lsfg_layer(service):
+    proc_file(service, 'comm', b'gamescope-wl\n')
+    proc_file(service, 'maps', f'7f00 r-xp 0 0:0 1 {service.lsfg.local / lsfg.LAYER_FILES[0]}\n'.encode())
+    service._ensure_engine_idle('lsfg')
 
 
 def test_idle_guard_defers_on_running_game(service):
@@ -214,14 +222,15 @@ def test_idle_guard_defers_on_running_game(service):
     assert blocker(service, 'mako5') == 'game_running'
 
 
-def test_idle_guard_tolerates_unreadable_maps(service, monkeypatch):
-    read = Path.read_bytes
-    def denied(path):
-        if path.name == 'maps':
+def test_idle_guard_defers_when_maps_is_denied(service, monkeypatch):
+    import builtins
+    real = builtins.open
+    def denied(path, *args, **kwargs):
+        if str(path).endswith('/maps'):
             raise PermissionError('denied')
-        return read(path)
-    monkeypatch.setattr(Path, 'read_bytes', denied)
-    service._ensure_engine_idle('mako5')
+        return real(path, *args, **kwargs)
+    monkeypatch.setattr(builtins, 'open', denied)
+    assert blocker(service, 'mako5') == 'proc_unreadable'
 
 
 def test_idle_guard_refuses_unavailable_proc(service):
@@ -236,7 +245,7 @@ def test_idle_guard_accepts_observed_idle_session(service):
 def test_refresh_reports_deferred_blocker_and_records_it(service, monkeypatch):
     candidate(monkeypatch)
     proc_file(service, 'comm', b'game\n')
-    proc_file(service, 'cmdline', str(service.lsfg.local / lsfg.LAYER_FILES[1]).encode())
+    proc_file(service, 'environ', b'LSFGVK_PROFILE=pdc-42\0')
     result = service.refresh_engine('lsfg', True)
     assert result['state'] == 'deferred' and result['blocker'] == 'in_use:game'
     event = service.state['global_actions'][-1]

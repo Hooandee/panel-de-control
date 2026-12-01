@@ -2381,6 +2381,25 @@ class UpscalerService:
                 start = text.find(root, end)
         return False
 
+    @staticmethod
+    def _read_proc_text(path, limit: int, strict: bool = False) -> str:
+        try:
+            with open(path, "rb") as handle:
+                return handle.read(limit).decode("utf-8", "replace")
+        except (FileNotFoundError, ProcessLookupError):
+            raise
+        except OSError:
+            if strict:
+                raise
+            return ""
+
+    @staticmethod
+    def _proc_comm(process) -> str:
+        try:
+            return (process / "comm").read_text(errors="replace").strip()[:32] or "unknown"
+        except OSError:
+            return "unknown"
+
     def _ensure_engine_idle(self, engine: str):
         if self.engine_game_running():
             raise engine_updates.UpdateError("engine_deferred", "game_running")
@@ -2399,21 +2418,25 @@ class UpscalerService:
                     continue
                 seen = True
                 texts = []
+                if engine == "lsfg":
+                    # The implicit layer is mapped by every Vulkan client, so only Panel's launch variables prove a Lossless game.
+                    texts.append(self._read_proc_text(process / "environ", 65536))
+                    if any(item.startswith(("LSFGVK_PROFILE=pdc-", "LSFG_PROCESS=pdc-")) for item in texts[0].split("\0")):
+                        raise engine_updates.UpdateError("engine_deferred", "in_use:" + self._proc_comm(process))
+                    continue
                 for name, limit in (("cmdline", 16384), ("maps", 4194304)):
                     try:
-                        texts.append((process / name).read_bytes()[:limit].decode("utf-8", "replace"))
-                    except OSError:
+                        texts.append(self._read_proc_text(process / name, limit, strict=name == "maps"))
+                    except (FileNotFoundError, ProcessLookupError):
                         pass
+                    except PermissionError as error:
+                        raise engine_updates.UpdateError("engine_deferred", "proc_unreadable") from error
                 try:
                     texts.append(os.readlink(process / "exe"))
                 except OSError:
                     pass
                 if any(self._uses_root(text, roots) for text in texts):
-                    try:
-                        comm = (process / "comm").read_text(errors="replace").strip()[:32]
-                    except OSError:
-                        comm = ""
-                    raise engine_updates.UpdateError("engine_deferred", "in_use:" + (comm or "unknown"))
+                    raise engine_updates.UpdateError("engine_deferred", "in_use:" + self._proc_comm(process))
             except OSError:
                 continue
         if not seen:
