@@ -1,0 +1,34 @@
+{
+  "name": "007 First Light",
+  "linux": {
+    "status": "untested",
+    "revision": 1,
+    "conditions": {
+      "engine": [
+        "optiscaler"
+      ],
+      "arch": [
+        "x86_64"
+      ]
+    },
+    "exe": "Retail/007FirstLight.exe",
+    "args": [],
+    "ini": {
+      "Log.LogLevel": "3"
+    },
+    "dependencies": [],
+    "source_urls": [
+      "https://github.com/optiscaler/OptiScaler/wiki"
+    ],
+    "effective_api": "d3d12",
+    "game_settings": [
+      {
+        "setting": "Escalado de resolución",
+        "value": "AMD FSR™ Upscaling"
+      }
+    ]
+  },
+  "windows": {
+    "status": "unknown"
+  }
+}
