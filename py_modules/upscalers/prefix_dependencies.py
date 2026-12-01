@@ -256,7 +256,7 @@ def _save(receipt):
 
 
 def _msvcp140_text(pfx):
-    return pe.version_strings(str(pfx / 'drive_c/windows/system32/msvcp140.dll')).get('FileVersion', '')
+    return pe.file_version(str(pfx / 'drive_c/windows/system32/msvcp140.dll'))
 
 
 def _numbers(version):
@@ -301,21 +301,55 @@ def _note(trace, logger, via, code, detail=''):
                                                            via, code, f' ({detail[:300]})' if detail else '')
 
 
-def _game_proton(home, appid):
-    """The Proton script Steam will use for the game, found without protontricks."""
-    name = ''
+def _mapped_tools(home, appid):
+    """Compatibility tool names from Steam's config: the game's own entry first, then the global default."""
+    own, default = '', ''
     for root in games.steam_roots(home):
         try:
             mapping = (vdf.read_text(root / 'config/config.vdf').get('installconfigstore') or {}) \
                 .get('software', {}).get('valve', {}).get('steam', {}).get('compattoolmapping', {})
-            tool = mapping.get(appid) or mapping.get('0') if isinstance(mapping, dict) else None
-            name = tool.get('name', '') if isinstance(tool, dict) else ''
         except (OSError, ValueError, AttributeError):
             continue
-        if name:
-            break
-    script = proton_caps._find_proton_script(name, home, proton_caps.SYSTEM_COMPAT_DIRS) if name else None
-    return Path(script) if script else None
+        if not isinstance(mapping, dict):
+            continue
+        for key in (appid, '0'):
+            entry = mapping.get(key)
+            name = entry.get('name', '') if isinstance(entry, dict) else ''
+            if name and key == appid:
+                own = own or name
+            elif name:
+                default = default or name
+    return own, default
+
+
+def _prefix_proton(home, appid):
+    """(proton script or None, whether the prefix was ever run) from the config_info Proton leaves in compatdata."""
+    ran = False
+    for library in games.library_paths(home):
+        try:
+            lines = (library / 'steamapps/compatdata' / appid / 'config_info').read_text(errors='replace').splitlines()
+        except OSError:
+            continue
+        ran = True
+        for line in lines[1:]:
+            path = Path(line.strip())
+            if path.is_absolute() and 'files' in path.parts:
+                script = Path(*path.parts[:path.parts.index('files')]) / 'proton'
+                if script.is_file():
+                    return script, True
+    return None, ran
+
+
+def _game_proton(home, appid):
+    """The Proton the game's prefix belongs to: running another one would rewrite the prefix."""
+    own, default = _mapped_tools(home, appid)
+    found = proton_caps._find_proton_script(own, home, proton_caps.SYSTEM_COMPAT_DIRS) if own else None
+    ran = True
+    if not found:
+        found, ran = _prefix_proton(home, appid)
+    if not found and default:
+        found = proton_caps._find_proton_script(default, home, proton_caps.SYSTEM_COMPAT_DIRS)
+    return (Path(found) if found else None), ran
 
 
 def _redist_plan(home, appid):
@@ -326,15 +360,17 @@ def _redist_plan(home, appid):
             path = library / _REDIST_DIR / f'VC_redist.{arch}.exe'
             if arch in found or path.is_symlink() or not path.is_file():
                 continue
-            if _numbers(pe.version_strings(str(path)).get('FileVersion', '')) < _MIN_MSVCP140:
+            if _numbers(pe.file_version(str(path))) < _MIN_MSVCP140:
                 old = True
                 continue
             found[arch] = path
     if 'x64' not in found:
         raise DependencyError('prefix_tool_unavailable', 'steam_redist_old' if old else 'steam_redist_missing')
     roots = games.steam_roots(home)
-    proton = _game_proton(home, appid)
-    if len(roots) != 1 or proton is None:
+    proton, ran = _game_proton(home, appid)
+    if proton is None:
+        raise DependencyError('prefix_tool_unavailable', 'steam_redist_proton_missing' if ran else 'steam_redist_proton_unknown')
+    if len(roots) != 1:
         raise DependencyError('prefix_tool_unavailable', 'steam_redist_proton_missing')
     return proton, roots[0], found
 

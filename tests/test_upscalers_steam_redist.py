@@ -29,7 +29,7 @@ def context(tmp_path, monkeypatch):
     monkeypatch.setattr(pd, '_guard_transaction', lambda *args: None)
     monkeypatch.setattr(pd, '_session', lambda home, proc: (1000, 1000, {'HOME': str(tmp_path), 'DISPLAY': ':1', 'PATH': '/usr/bin'}))
     monkeypatch.setattr(pd.shutil, 'which', lambda *args, **kwargs: None)
-    monkeypatch.setattr(pd, '_game_proton', lambda home, appid: proton)
+    monkeypatch.setattr(pd, '_game_proton', lambda home, appid: (proton, True))
 
     def no_flatpak(*args):
         raise pd.DependencyError('prefix_tool_unavailable', 'no_flatpak')
@@ -137,3 +137,52 @@ def test_detail_reaches_the_report():
     shown = diagnostics.windows_components(record)
     assert shown['detail'] == 'steam_redist_missing' and shown['attempts'][0]['detail'] == 'no_native'
     assert shown['msvcp140'] == '14.51.36247.0'
+
+
+def make_tool(library, folder):
+    script = library / 'steamapps/common' / folder / 'proton'
+    script.parent.mkdir(parents=True, exist_ok=True)
+    script.write_text('')
+    return script
+
+
+def write_mapping(library, entries):
+    config = library / 'config'
+    config.mkdir(parents=True, exist_ok=True)
+    body = ''.join(f'"{key}" {{ "name" "{name}" }}\n' for key, name in entries.items())
+    (config / 'config.vdf').write_text(
+        f'"InstallConfigStore" {{ "Software" {{ "Valve" {{ "Steam" {{ "CompatToolMapping" {{\n{body}}} }} }} }} }}')
+
+
+def write_config_info(library, appid, folder):
+    directory = library / 'steamapps/compatdata' / appid
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / 'config_info').write_text(f'{folder}\n{library}/steamapps/common/{folder}/files/share/fonts/\n')
+
+
+def test_game_proton_resolution_order(tmp_path, monkeypatch):
+    library = tmp_path / 'Steam'
+    monkeypatch.setattr(pd.games, 'library_paths', lambda home: [library])
+    monkeypatch.setattr(pd.games, 'steam_roots', lambda home: [library])
+    monkeypatch.setattr(pd.proton_caps, 'SYSTEM_COMPAT_DIRS', ())
+    monkeypatch.setattr(pd.proton_caps, '_steam_roots', lambda home: [str(library)])
+    old, new = make_tool(library, 'Proton 9.0'), make_tool(library, 'Proton 11.0')
+    home = str(tmp_path)
+    assert pd._game_proton(home, '1') == (None, False)
+    write_mapping(library, {'0': 'proton_9'})
+    assert pd._game_proton(home, '1') == (old, False)
+    write_config_info(library, '1', 'Proton 11.0')
+    assert pd._game_proton(home, '1') == (new, True)
+    write_mapping(library, {'0': 'proton_9', '1': 'proton_9'})
+    assert pd._game_proton(home, '1') == (old, True)
+    write_mapping(library, {})
+    (library / 'steamapps/common/Proton 11.0/proton').unlink()
+    assert pd._game_proton(home, '1') == (None, True)
+
+
+def test_never_run_prefix_is_refused_instead_of_guessing_a_proton(context, monkeypatch):
+    home, installed, compat, proton, versions = context
+    monkeypatch.setattr(pd, '_game_proton', lambda home, appid: (None, False))
+    with pytest.raises(pd.DependencyError) as error:
+        pd._redist_plan(str(home), installed.appid)
+    assert error.value.detail == 'steam_redist_proton_unknown'
