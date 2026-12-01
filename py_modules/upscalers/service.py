@@ -2382,16 +2382,20 @@ class UpscalerService:
         return False
 
     @staticmethod
-    def _read_proc_text(path, limit: int, strict: bool = False) -> str:
+    def _read_proc_text(path, limit: int) -> str:
         try:
             with open(path, "rb") as handle:
                 return handle.read(limit).decode("utf-8", "replace")
-        except (FileNotFoundError, ProcessLookupError):
-            raise
         except OSError:
-            if strict:
-                raise
             return ""
+
+    @classmethod
+    def _maps_use_root(cls, path, roots: list[str]) -> bool:
+        with open(path, "rb") as handle:
+            for line in handle:
+                if cls._uses_root(line.decode("utf-8", "replace"), roots):
+                    return True
+        return False
 
     @staticmethod
     def _proc_comm(process) -> str:
@@ -2424,18 +2428,18 @@ class UpscalerService:
                     if any(item.startswith(("LSFGVK_PROFILE=pdc-", "LSFG_PROCESS=pdc-")) for item in texts[0].split("\0")):
                         raise engine_updates.UpdateError("engine_deferred", "in_use:" + self._proc_comm(process))
                     continue
-                for name, limit in (("cmdline", 16384), ("maps", 4194304)):
-                    try:
-                        texts.append(self._read_proc_text(process / name, limit, strict=name == "maps"))
-                    except (FileNotFoundError, ProcessLookupError):
-                        pass
-                    except PermissionError as error:
-                        raise engine_updates.UpdateError("engine_deferred", "proc_unreadable") from error
+                texts.append(self._read_proc_text(process / "cmdline", 16384))
+                try:
+                    mapped = self._maps_use_root(process / "maps", roots)
+                except (FileNotFoundError, ProcessLookupError):
+                    mapped = False
+                except PermissionError as error:
+                    raise engine_updates.UpdateError("engine_deferred", "proc_unreadable") from error
                 try:
                     texts.append(os.readlink(process / "exe"))
                 except OSError:
                     pass
-                if any(self._uses_root(text, roots) for text in texts):
+                if mapped or any(self._uses_root(text, roots) for text in texts):
                     raise engine_updates.UpdateError("engine_deferred", "in_use:" + self._proc_comm(process))
             except OSError:
                 continue

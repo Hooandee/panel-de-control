@@ -57,10 +57,17 @@ def test_running_game_defers_without_refreshing(plugin, monkeypatch):
 
 
 def test_failed_retries_with_same_cadence(plugin, monkeypatch):
-    calls, fake = service(True, False, {"mako5": ["failed:engine_check_failed", "updated"]})
+    calls, fake = service(True, False, {"mako5": ["failed:engine_network", "updated"]})
     sleeps = run(plugin, monkeypatch, fake)
     assert calls == [("mako5", True), ("mako5", True)]
     assert sleeps == [60, 600]
+
+
+def test_unexpected_failure_code_stops_retrying(plugin, monkeypatch):
+    calls, fake = service(True, False, {"mako5": ["failed:engine_check_failed", "updated"]})
+    sleeps = run(plugin, monkeypatch, fake)
+    assert calls == [("mako5", True)]
+    assert sleeps == [60]
 
 
 def test_failed_with_non_network_code_stops_retrying(plugin, monkeypatch):

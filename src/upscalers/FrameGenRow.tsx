@@ -58,6 +58,7 @@ export const FrameGenRow: FC<{
   const branchAbort = useRef<AbortController | null>(null);
   const [selection, setSelection] = useState<Pick | null>(null);
   const [busy, setBusy] = useState(false);
+  const updating = useRef(false);
   const [enginePhase, setEnginePhase] = useState<"checking" | "updating" | null>(null);
   const [activating, setActivating] = useState(false);
   const [engineUpdate, setEngineUpdate] = useState<{ engine: string; available: string } | null>(null);
@@ -100,7 +101,7 @@ export const FrameGenRow: FC<{
       if (result.blocker?.startsWith("in_use:")) return t("up.engine.busy", { name: engineName });
       return t(result.blocker === "proc_unreadable" ? "up.engine.failed" : "up.engine.deferred", { name: engineName });
     }
-    if (result.state === "failed") return t(["engine_check_failed", "engine_metadata", "engine_download_limit"].includes(result.code ?? "") ? "up.engine.updateFailed" : "up.engine.failed");
+    if (result.state === "failed") return t(["engine_network", "engine_metadata", "engine_download_limit"].includes(result.code ?? "") ? "up.engine.updateFailed" : "up.engine.failed");
     return null;
   };
   const reloadEngine = async (engine: string) => {
@@ -110,15 +111,19 @@ export const FrameGenRow: FC<{
   const updateEngine = async () => {
     if (current !== "mako" && current !== "mako5" && current !== "lsfg") return;
     const engine = current;
+    updating.current = true;
     setEnginePhase("updating");
     setMessage(null);
     try {
       const result = await refreshFrameGenEngine(engine, true);
-      if (result.state === "updated") { await reloadEngine(engine); setEngineUpdate(null); }
-      else setMessage(engineMessage(result));
+      if (result.state === "updated" || result.state === "current") {
+        setEngineUpdate(null);
+        await reloadEngine(engine).catch(() => setMessage(t("up.engine.failed")));
+      } else setMessage(engineMessage(result));
     } catch {
       setMessage(t("up.engine.updateFailed"));
     } finally {
+      updating.current = false;
       setEnginePhase(null);
     }
   };
@@ -160,6 +165,7 @@ export const FrameGenRow: FC<{
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = async () => {
+      if (updating.current) { timer = setTimeout(refresh, 30000); return; }
       setEnginePhase("checking");
       try {
         let result = await refreshFrameGenEngine(engine, false);

@@ -1,6 +1,9 @@
+import http.client
 import io
 import json
+import socket
 import tarfile
+import urllib.error
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -199,6 +202,14 @@ def test_idle_guard_matches_real_path_behind_home_symlink(tmp_path):
     assert blocker(service, 'mako5') == 'in_use:mako-fg-host'
 
 
+def test_idle_guard_finds_engine_mapped_after_a_huge_maps_prefix(service):
+    filler = b'7f00 r-xp 0 0:0 1 /usr/lib/libc.so.6\n' * 140000
+    assert len(filler) > 4 * 1024 * 1024
+    proc_file(service, 'comm', b'mako-fg-host\n')
+    proc_file(service, 'maps', filler + f'7f00 r-xp 0 0:0 1 {service.mako.prefix5}/lib/libmako-render.so\n'.encode())
+    assert blocker(service, 'mako5') == 'in_use:mako-fg-host'
+
+
 def test_idle_guard_matches_whole_path_components(service):
     proc_file(service, 'maps', f'{service.mako.prefix5}0/lib/x.so\n'.encode())
     service._ensure_engine_idle('mako5')
@@ -271,3 +282,13 @@ def test_prepare_skips_download_when_cached_file_matches(monkeypatch, tmp_path):
     first = engine_updates.prepare('mako', candidate, cache)
     second = engine_updates.prepare('mako', candidate, cache)
     assert fetch.call_count == 1 and first == second
+
+
+@pytest.mark.parametrize('error', [urllib.error.URLError('down'), socket.timeout('slow'), TimeoutError(), ConnectionResetError(),
+                                   http.client.IncompleteRead(b'')])
+def test_fetch_network_errors_carry_their_own_code(monkeypatch, error):
+    monkeypatch.undo()
+    monkeypatch.setattr(engine_updates.urllib.request, 'urlopen', Mock(side_effect=error))
+    with pytest.raises(engine_updates.UpdateError) as raised:
+        engine_updates.fetch('https://example.invalid/x', 10)
+    assert raised.value.code == 'engine_network'

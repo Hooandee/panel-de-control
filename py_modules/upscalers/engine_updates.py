@@ -3,10 +3,12 @@
 import hashlib
 import json
 import os
+import http.client
 import re
 import tarfile
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -35,13 +37,16 @@ def version(value):
 def fetch(url, limit):
     request = urllib.request.Request(url, headers={"User-Agent": "panel-de-control-upscalers"})
     started = time.monotonic()
-    with urllib.request.urlopen(request, timeout=10, context=ssl_context()) as response:
-        data = bytearray()
-        while chunk := response.read(min(65536, limit + 1 - len(data))):
-            data.extend(chunk)
-            if len(data) > limit or time.monotonic() - started > 45:
-                raise UpdateError("engine_download_limit")
-        return bytes(data)
+    try:
+        with urllib.request.urlopen(request, timeout=10, context=ssl_context()) as response:
+            data = bytearray()
+            while chunk := response.read(min(65536, limit + 1 - len(data))):
+                data.extend(chunk)
+                if len(data) > limit or time.monotonic() - started > 45:
+                    raise UpdateError("engine_download_limit")
+            return bytes(data)
+    except (urllib.error.URLError, http.client.HTTPException, OSError) as error:
+        raise UpdateError("engine_network") from error
 
 
 def discover(engine, current):

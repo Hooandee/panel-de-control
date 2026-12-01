@@ -217,7 +217,7 @@ _SUPPORT_AFTER_ACTION_S = 5
 _ENGINE_UPDATE_DELAY_S = 60
 _ENGINE_UPDATE_RETRY_S = 600
 _ENGINE_UPDATE_MAX_RETRIES = 18
-_ENGINE_RETRY_CODES = frozenset({"engine_check_failed", "engine_metadata"})
+_ENGINE_RETRY_CODES = frozenset({"engine_network", "engine_metadata"})
 _CHARGER_NOTICE_SNOOZE_S = 7 * 24 * 3600
 _CHARGER_NOTICE_TTL_S = 24 * 3600
 # Stable fields only: live readings would make every refresh look like a change.

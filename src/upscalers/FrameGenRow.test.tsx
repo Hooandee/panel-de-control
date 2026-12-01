@@ -323,7 +323,8 @@ it("offers a manual engine update when a newer build is available and applies it
 it.each([
   [{ state: "deferred", blocker: "game_running" }, "up.engine.gameRunning"],
   [{ state: "deferred", blocker: "proc_unreadable" }, "up.engine.failed"],
-  [{ state: "failed", code: "engine_check_failed", available: "5.5.0" }, "up.engine.updateFailed"],
+  [{ state: "failed", code: "engine_network", available: "5.5.0" }, "up.engine.updateFailed"],
+  [{ state: "failed", code: "engine_check_failed", available: "5.5.0" }, "up.engine.failed"],
   [{ state: "failed", code: "engine_checksum", available: "5.5.0" }, "up.engine.failed"],
 ] as const)("maps %j to %s", async (result, key) => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
@@ -333,6 +334,56 @@ it.each([
   render(<FrameGenRow {...v5Props} onOptiscaler={vi.fn()} />);
   fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako5" } });
   expect(await screen.findByText(key)).toBeTruthy();
+});
+it("treats a current result on manual update as updated: reloads and drops the button", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
+  api.getMakoStatus.mockResolvedValue(installedV5);
+  api.refreshFrameGenEngine.mockResolvedValueOnce({ state: "available", version: "5.0.0", available: "5.5.0" })
+    .mockResolvedValueOnce({ state: "deferred", version: "5.0.0", available: "5.5.0", blocker: "in_use:x" })
+    .mockResolvedValueOnce({ state: "current", version: "5.5.0" });
+  render(<FrameGenRow {...v5Props} onOptiscaler={vi.fn()} />);
+  fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako5" } });
+  fireEvent.click(await screen.findByRole("button", { name: "up.engine.update" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "up.engine.update" })).toBeNull());
+  expect(screen.queryByText("up.engine.updateFailed")).toBeNull();
+  expect(api.getMakoStatus.mock.calls.length).toBeGreaterThan(1);
+});
+it("does not report a download failure when the reload after an update fails", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
+  api.getMakoStatus.mockResolvedValue(installedV5);
+  api.refreshFrameGenEngine.mockResolvedValueOnce({ state: "available", version: "5.0.0", available: "5.5.0" })
+    .mockResolvedValueOnce({ state: "deferred", version: "5.0.0", available: "5.5.0", blocker: "in_use:x" })
+    .mockResolvedValueOnce({ state: "updated", version: "5.5.0" });
+  render(<FrameGenRow {...v5Props} onOptiscaler={vi.fn()} />);
+  fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako5" } });
+  const button = await screen.findByRole("button", { name: "up.engine.update" });
+  api.getMakoStatus.mockRejectedValue(new Error("rpc"));
+  fireEvent.click(button);
+  await waitFor(() => expect(screen.queryByRole("button", { name: "up.engine.update" })).toBeNull());
+  expect(await screen.findByText("up.engine.failed")).toBeTruthy();
+  expect(screen.queryByText("up.engine.updateFailed")).toBeNull();
+});
+it("skips the 30 s recheck tick while the update button is working", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
+    api.getMakoStatus.mockResolvedValue(installedV5);
+    let finish!: (value: any) => void;
+    api.refreshFrameGenEngine.mockResolvedValueOnce({ state: "available", version: "5.0.0", available: "5.5.0" })
+      .mockResolvedValueOnce({ state: "deferred", version: "5.0.0", available: "5.5.0", blocker: "in_use:x" })
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    render(<FrameGenRow {...v5Props} onOptiscaler={vi.fn()} />);
+    fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako5" } });
+    fireEvent.click(await screen.findByRole("button", { name: "up.engine.update" }));
+    await screen.findByRole("button", { name: "up.engine.downloading" });
+    const calls = api.refreshFrameGenEngine.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(31000);
+    expect(api.refreshFrameGenEngine.mock.calls.length).toBe(calls);
+    expect(screen.getByRole("button", { name: "up.engine.downloading" })).toBeTruthy();
+    finish({ state: "updated", version: "5.5.0" });
+  } finally {
+    vi.useRealTimers();
+  }
 });
 it("hides the engine update button when the installed engine is current", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
