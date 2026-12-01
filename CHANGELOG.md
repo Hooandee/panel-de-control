@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.101.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.0...panel-de-control-v0.101.1) (2026-12-01)
+
+
+### Español
+
+* Si seguías viendo Mako 5.0 aunque ya había salido la 5.5, ahora se actualiza bien. La actualización se quedaba esperando para siempre después de cerrar un juego, y con Lossless Scaling podía pasar lo mismo. Si no puede actualizarse sola, aparece el botón Actualizar a Mako 5.5, que te enseña la descarga y te dice qué lo impide si todavía no puede.
+* El selector de generación de frames muestra la versión nueva en cuanto termina de actualizarse, en vez de quedarse con la anterior.
+
+### English
+
+* If you kept seeing Mako 5.0 even though 5.5 was out, it now updates properly. The update waited forever after you closed a game, and the same could happen with Lossless Scaling. If it can't update by itself, an Update to Mako 5.5 button shows up, shows the download and tells you what's stopping it if it can't update yet.
+* The frame generation picker shows the new version as soon as the update finishes, instead of sticking to the old one.
+
+### Italiano
+
+* Se continuavi a vedere Mako 5.0 anche se era già uscito il 5.5, ora si aggiorna come si deve. L'aggiornamento restava in attesa per sempre dopo aver chiuso un gioco, e con Lossless Scaling poteva succedere lo stesso. Se non riesce ad aggiornarsi da solo, compare il pulsante Aggiorna a Mako 5.5, che ti mostra il download e ti dice cosa lo blocca se non può ancora farlo.
+* Il selettore della generazione dei frame mostra la versione nuova appena finisce l'aggiornamento, invece di restare su quella vecchia.
+
+### Deutsch
+
+* Wenn du weiter Mako 5.0 gesehen hast, obwohl 5.5 schon draußen war, aktualisiert es sich jetzt richtig. Das Update wartete nach dem Beenden eines Spiels ewig, und bei Lossless Scaling konnte das Gleiche passieren. Kann es sich nicht selbst aktualisieren, erscheint der Knopf Auf Mako 5.5 aktualisieren, der dir den Download zeigt und sagt, was ihn noch blockiert.
+* Die Auswahl der Frame-Generierung zeigt die neue Version, sobald das Update fertig ist, statt bei der alten zu bleiben.
+
+### Português (Brasil)
+
+* Se você continuava vendo o Mako 5.0 mesmo com o 5.5 já lançado, agora ele atualiza direito. A atualização ficava esperando para sempre depois de fechar um jogo, e com o Lossless Scaling podia acontecer o mesmo. Se ele não conseguir atualizar sozinho, aparece o botão Atualizar para Mako 5.5, que mostra o download e diz o que está impedindo se ainda não der.
+* O seletor de geração de quadros mostra a versão nova assim que a atualização termina, em vez de ficar na antiga.
+
+### Français
+
+* Si vous voyiez toujours Mako 5.0 alors que la 5.5 était sortie, il se met maintenant à jour correctement. La mise à jour attendait indéfiniment après la fermeture d'un jeu, et la même chose pouvait arriver avec Lossless Scaling. S'il ne peut pas se mettre à jour tout seul, le bouton Mettre à jour vers Mako 5.5 apparaît, montre le téléchargement et vous dit ce qui le bloque s'il ne peut pas encore le faire.
+* Le sélecteur de génération d'images affiche la nouvelle version dès que la mise à jour est terminée, au lieu de rester sur l'ancienne.
+
 ## [0.101.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.100.0...panel-de-control-v0.101.0) (2026-12-01)
 
 
