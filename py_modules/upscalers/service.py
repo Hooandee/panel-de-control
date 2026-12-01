@@ -388,10 +388,13 @@ class UpscalerService:
         """What Mako and Lossless Scaling do per game, for the list: neither shows up as an install."""
         summaries: dict[str, dict] = {}
         try:
-            for key, profile in (self.mako.status().get("profiles") or {}).items():
+            mako_status = self.mako.status()
+            for key, profile in (mako_status.get("profiles") or {}).items():
                 if isinstance(profile, dict):
+                    engine = 5 if profile.get("engine") == 5 else 4
                     summaries.setdefault(str(key), {})["mako"] = {
-                        "spatial": bool(profile.get("scaling_enabled")), "fg": bool(profile.get("enabled")), "engine": 5 if profile.get("engine") == 5 else 4,
+                        "spatial": bool(profile.get("scaling_enabled")), "fg": bool(profile.get("enabled")), "engine": engine,
+                        "version": mako.line_version(mako_status, engine),
                         "multiplier": profile.get("multiplier") if type(profile.get("multiplier")) is int else None}
         except Exception as error:  # noqa: BLE001 — the list still shows every scaler install without it
             if self.logger:
@@ -536,6 +539,8 @@ class UpscalerService:
         install = entry.get("install")
         automatic = None
         recipe_info = _recipe_info(recipe)
+        if recipe_info and recipe.game_config:
+            recipe_info["game_config_matches"] = game_config.matches(game_config.prefix_user(self.home, installed), recipe.game_config)
         if recipe_info and (installed.native or not analysis.get("inputs", {}).get(recipe_info["recommended_input"])):
             recipe_info["recommended_input"] = None
         if recipe_info and "luma" in recipe_info["needs"]:
@@ -548,6 +553,8 @@ class UpscalerService:
                 recipe_info["user_files"] = auto_recipes.user_files(automatic, self.user_files)
                 if automatic and auto_recipes.verbs(automatic):
                     recipe_info["windows_components"] = prefix_dependencies.status(self.home, installed, auto_recipes.verbs(automatic))["state"]
+                    if recipe_info["windows_components"] != "ready" and install and install.get("windows_components_error"):
+                        recipe_info["windows_components_error"] = install["windows_components_error"]
                 # A missing mod is a warning (recipe_info["needs"]), never a reason to refuse: the user may bring it.
                 recipe_info["blocked"] = False
             except auto_recipes.RecipeError:
@@ -582,13 +589,13 @@ class UpscalerService:
             "foreign_backup": {"at": entry["foreign_backup"]["at"]} if isinstance(entry.get("foreign_backup"), dict) else None,
             "fg_note": recipe.fg_note if recipe else None,
             "fg_plan": None if installed.native else selected["fg_plan"],
-            "mod": self._mod_status(appid, install),
+            "mod": self._mod_status(appid, install, Path(analysis["target"]).relative_to(installed.root).as_posix() if analysis["target"] else None),
             "mod_download": user_mods.DOWNLOADS.get(str(appid)),
         }
 
     # ---- a mod the user brings for one game --------------------------------
-    def _mod_status(self, appid: str, install) -> dict | None:
-        status = self.user_mods.status(appid)
+    def _mod_status(self, appid: str, install, target: str | None) -> dict | None:
+        status = self.user_mods.status(appid, install=install)
         installed_mod = install.get("mod") if isinstance(install, dict) else None
         if status is None:
             # Removed here, still in the game until the upscaler reinstalls.
@@ -597,7 +604,10 @@ class UpscalerService:
                         "applied": False, "removed": True}
             return None
         applied = isinstance(installed_mod, dict) and installed_mod.get("id") == status.get("id")
-        return {**{k: v for k, v in status.items() if k not in ("id", "target")}, "applied": applied}
+        hidden = {"id", "target"}
+        if status.get("target") != target:
+            hidden.add("tested_release")
+        return {**{k: v for k, v in status.items() if k not in hidden}, "applied": applied}
 
     def _mod_target(self, appid: str) -> tuple[games.Installed, str, set[str], set[str]]:
         installed = self._find(appid)
@@ -1081,6 +1091,8 @@ class UpscalerService:
                 except (prefix_dependencies.DependencyError, OSError) as error:
                     components_error = getattr(error, "code", type(error).__name__)
                     entry["windows_components"]["error"] = components_error
+                    if getattr(error, "detail", ""):
+                        entry["windows_components"]["detail"] = str(error.detail)[:300]
                     if components_error in ("running", "cancelled"):
                         raise
                     # The game files still go in: the game page says what is missing and offers to try again.
@@ -1089,6 +1101,8 @@ class UpscalerService:
                     checkpoint["recipe_dependencies"] = False
                     save(checkpoint)
                 if receipt:
+                    if receipt.get("msvcp140"):
+                        entry["windows_components"]["msvcp140"] = str(receipt["msvcp140"])[:40]
                     checkpoint["recipe_prefix"] = receipt
                     save(checkpoint)
                     prefix_dependencies.publish(receipt, installed.root, self.proc)
@@ -2407,7 +2421,7 @@ class UpscalerService:
                 asset = engine_updates.prepare("mako" if engine == "mako5" else engine, candidate, self.cache)
                 if engine in ("mako", "mako5"):
                     self.mako.install(self.cache, asset=asset, version=candidate["version"], before_commit=self._ensure_engine_idle,
-                                      line=5 if engine == "mako5" else 4)
+                                      line=5 if engine == "mako5" else 4, require_installed=True)
                 else:
                     with tempfile.TemporaryDirectory(prefix="lsfg-update-", dir=self.cache.root) as temp:
                         unpacked = Path(temp)
@@ -2418,6 +2432,8 @@ class UpscalerService:
                 return {"state": "updated", "version": candidate["version"]}
             except Exception as error:
                 code = getattr(error, "code", "engine_check_failed")
+                if code == "mako_not_installed":
+                    return result
                 state = "deferred" if code == "engine_deferred" else "failed"
                 self.record_action("global", "engine_update_" + engine, state, {"build": current}, code)
                 return {**result, "state": state}
@@ -2584,7 +2600,11 @@ class UpscalerService:
 
     def mako_runtime(self, appid: str) -> dict:
         try:
-            return self.mako.runtime(self._launch_owner(appid, mako_profile=True, claim=False))
+            key = self._launch_owner(appid, mako_profile=True, claim=False)
+            runtime = self.mako.runtime(key)
+            line = self.mako.profile_line(key) or (
+                5 if (runtime.get("applied") or {}).get("frame_generation_model") == "mako-fg" else 4)
+            return {**runtime, "engine": line, "version": self.mako.line_version(line)}
         except mako.MakoError as error:
             raise UpscalerError(error.code) from None
 

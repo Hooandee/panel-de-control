@@ -1,5 +1,6 @@
 """Graphics API of a Windows executable, read from its PE import tables."""
 
+import re
 import struct
 
 _GRAPHICS = {
@@ -12,6 +13,8 @@ _IMPORT_DIR = 1
 _DELAY_IMPORT_DIR = 13
 _MAX_DLLS = 512
 _MAX_RESOURCES = 8 * 1024 * 1024
+_FIXED_SIGNATURE = struct.pack("<I", 0xFEEF04BD)
+_VERSION_TEXT = re.compile(r"\d+(\.\d+){1,3}")
 VERSION_KEYS = ("ProductName", "FileDescription", "CompanyName", "OriginalFilename", "FileVersion", "ProductVersion")
 
 
@@ -84,27 +87,57 @@ def graphics_apis(path: str) -> list[str]:
     return sorted({api for dll, api in _GRAPHICS.items() if dll in names})
 
 
-def version_strings(path: str) -> dict[str, str]:
-    """ProductName and friends from the version resource; only the .rsrc section is read."""
+def _resource_section(path: str) -> bytes:
     try:
         with open(path, "rb") as handle:
             image = _Image(handle)
             if image.read(0, 2) != b"MZ":
-                return {}
+                return b""
             pe = struct.unpack("<I", image.read(0x3C, 4))[0]
             if image.read(pe, 4) != b"PE\0\0":
-                return {}
+                return b""
             sections, optional_size = struct.unpack("<H12xH", image.read(pe + 6, 16))
             table = pe + 24 + optional_size
-            raw = b""
             for index in range(sections):
                 header = image.read(table + index * 40, 40)
                 if header[:5] == b".rsrc":
                     raw_size, raw_offset = struct.unpack("<II", header[16:24])
-                    raw = image.read(raw_offset, min(raw_size, _MAX_RESOURCES))
-                    break
+                    return image.read(raw_offset, min(raw_size, _MAX_RESOURCES))
     except (OSError, ValueError, struct.error):
-        return {}
+        pass
+    return b""
+
+
+def fixed_file_version(path: str) -> str:
+    """Binary FileVersion (VS_FIXEDFILEINFO) as `a.b.c.d`, or '' when the image has none."""
+    raw = _resource_section(path)
+    start = 0
+    while (index := raw.find(_FIXED_SIGNATURE, start)) >= 0:
+        if index % 4 == 0 and index + 16 <= len(raw):
+            major_minor, build_revision = struct.unpack("<II", raw[index + 8:index + 16])
+            return f"{major_minor >> 16}.{major_minor & 0xFFFF}.{build_revision >> 16}.{build_revision & 0xFFFF}"
+        start = index + 1
+    return ""
+
+
+def is_wine_builtin(path: str) -> bool:
+    """Wine's placeholder DLLs carry this marker at offset 0x40."""
+    try:
+        with open(path, "rb") as handle:
+            handle.seek(0x40)
+            return b"Wine builtin DLL" in handle.read(0x10)
+    except OSError:
+        return False
+
+
+def file_version(path: str) -> str:
+    """The binary file version when present, else the FileVersion string."""
+    return fixed_file_version(path) or version_strings(path).get("FileVersion", "")
+
+
+def version_strings(path: str) -> dict[str, str]:
+    """ProductName and friends from the version resource; only the .rsrc section is read."""
+    raw = _resource_section(path)
     found: dict[str, str] = {}
     for key in VERSION_KEYS:
         needle = key.encode("utf-16-le") + b"\0\0"
@@ -114,9 +147,9 @@ def version_strings(path: str) -> dict[str, str]:
             _length, value_words, kind = struct.unpack("<HHH", raw[header:index])
             value = index + len(needle)
             value += (-(value - header)) % 4
-            if kind == 1 and 0 < value_words < 256:
+            if kind in (0, 1) and 0 < value_words < 256:
                 text = raw[value:value + value_words * 2].decode("utf-16-le", "replace").rstrip("\0").strip()
-                if text:
+                if text and (kind == 1 or _VERSION_TEXT.fullmatch(text)):
                     found[key] = text
                 break
             start = index + 1

@@ -1,5 +1,6 @@
 import hashlib
 import io
+import shutil
 import tarfile
 from types import SimpleNamespace
 
@@ -142,3 +143,19 @@ def test_failed_restore_reports_error_and_preserves_old_backup(setup, monkeypatc
     backups = list(manager.prefix.parent.glob('*-previous'))
     assert len(backups) == 1
     assert {name: (backups[0] / name).read_bytes() for name in mako.PAYLOAD} == old_files
+
+
+def test_update_never_reinstalls_a_line_uninstalled_meanwhile(setup):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    next_cache, asset = release(manager)
+
+    def ensure(*args):
+        shutil.rmtree(manager.prefix)
+        manager.manifest_path.unlink()
+        return next_cache.ensure()
+    racing = SimpleNamespace(ensure=ensure)
+    with pytest.raises(mako.MakoError, match="mako_not_installed"):
+        manager.install(racing, asset=asset, version="4.6.1", require_installed=True)
+    assert manager.status()["installed"] is False
+    assert not manager.prefix.exists()

@@ -38,6 +38,8 @@ Blocks are independent: nothing is inherited from one system to the other, inclu
 
 Increase a block's `revision` when changing its behavior and `catalog_version` when changing any catalog data. Keep sources on each game and release provenance on each asset. Recipes contain data only: scripts, shell commands and arbitrary Winetricks verbs are not accepted. Supported prerequisite verbs are `vcrun2022` and `msvcrt40`.
 
+The Decky picker reads verified setups from [the tested profiles catalog](../shared/upscalers/tested-profiles.json). After confirming an upscaler in gameplay, record the Steam app ID, device key, GPU, exact selectable package and model. Include the API, game menu option or mod when the result depends on them. A device can override the game's input. Record Mako spatial scaling with its observed render and output resolutions. Frame generation has its own controls. Both picker stars use this catalog.
+
 File mappings use `destination: archive member`, relative to the selected executable directory and archive root respectively. Paths cannot escape those roots. The installer must also reject archive symlinks and reparse points, verify downloads against the pinned hash and size, preserve unrelated files and roll back failed changes. Dependency files are merged first; the selected OptiScaler files take precedence for shared upscaler libraries.
 
 `exe` is optional: without it Panel's own analysis picks the executable, which Unreal games need because Steam starts a small launcher next to the real one.
@@ -57,6 +59,10 @@ Validate changes with `python -m pytest tests/test_upscalers_recipe_catalog.py t
 The canonical recipe path remains `game-recipes/games/<Steam appid>.json`, independent of runtime refactors. `tested_game_builds` and `tested_at` record observed game builds and the evidence date; they do not guarantee compatibility with every version. An optional `conditions.game_builds` in a block restricts application to listed builds. When that restriction exists, missing or different build IDs do not match. Without it, a game update alone does not disable the recipe. Pass the installed build as `Catalog.match(..., game_build=build_id)`.
 
 After a game update, verify prerequisites and launch behavior, append the observed build and update the evidence date. If changed files or configuration require a different recipe, update its mappings/settings, increment the block's revision and the catalog version, and re-run the catalog tests. Add a build restriction only when compatibility requires one.
+
+A fresh page starts with the game's recommended package. A star appears beside that option when its package and model have been tested in gameplay for the game and device and the required input and recipe are available. Installed settings, saved selections and pending installs take priority. Quality and frame generation remain independent choices. Before activating OptiScaler, the page can show the exact menu option to select in the game.
+
+Add tested packages to [the tested profiles catalog](../shared/upscalers/tested-profiles.json), which `src/upscalers/testedDefaults.ts` loads for the selector, using the Steam app ID, the device profile and GPU, the exact package and model, and any required recipe condition. Use the name from the game's menu for the input hint.
 
 `configuration` applies allowlisted INI keys while preserving unrelated settings. Remake sets `ReShade.ini` → `Luma.SRUserType=2` so Luma supplies DLSS input to OptiScaler even after a previous disabled selection. The installer stages this edit and includes it in its file rollback. A nonempty `INSTALL.BasePath` redirect is unsupported; an existing configuration is never silently replaced.
 

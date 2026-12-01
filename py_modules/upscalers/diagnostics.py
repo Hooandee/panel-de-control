@@ -378,10 +378,31 @@ def _chunk(path: Path, size: int, head: bool = False) -> list[str]:
         return []
 
 
+# Timestamp and pointers only; 0x8xxxxxxx stays because it is an HRESULT.
+_VARIABLE = re.compile(r"^\[\d[\d:.\-T ]*\]|0x(?!8[0-9a-f]{7}\b)[0-9a-f]{5,}", re.I)
+
+
 def _log_excerpt(target: Path) -> list[str]:
-    lines = _chunk(target / logread.LOG_NAME, logread.MAX_BYTES)
-    picked = [line[:LINE_CHARS] for line in lines if _NOTEWORTHY.search(line) and not _SKIP.search(line)]
-    return picked[-LOG_LINES:]
+    path = target / logread.LOG_NAME
+    try:
+        large = path.stat().st_size > logread.MAX_BYTES + logread.HEAD_BYTES
+    except OSError:
+        return []
+    # A huge log keeps its startup lines in the head; the tail alone can be one repeated query.
+    lines = (_chunk(path, logread.HEAD_BYTES, head=True)[:-1] if large else []) + \
+        (_chunk(path, logread.MAX_BYTES)[1:] if large else _chunk(path, logread.MAX_BYTES))
+    # Some games log the same query thousands of times in a row; one copy with a count keeps the startup lines in view.
+    runs: list[list] = []
+    for line in lines:
+        if not _NOTEWORTHY.search(line) or _SKIP.search(line):
+            continue
+        key = _VARIABLE.sub("#", line)
+        if runs and runs[-1][0] == key:
+            runs[-1][2] += 1
+        else:
+            runs.append([key, line[:LINE_CHARS], 1])
+    picked = [line if count == 1 else f"{line} (x{count})" for _, line, count in runs]
+    return picked if len(picked) <= LOG_LINES else picked[:LOG_LINES // 2] + picked[-(LOG_LINES - LOG_LINES // 2):]
 
 
 def _tail(path: Path) -> list[str]:
@@ -801,7 +822,9 @@ def windows_components(record) -> dict | None:
     attempts = [{"via": str(item.get("via"))[:40], "result": str(item.get("result"))[:40],
                  **({"detail": str(item["detail"])[:300]} if item.get("detail") else {})}
                 for item in record.get("attempts", [])[:8] if isinstance(item, dict)]
-    return {"at": record.get("at"), "error": str(record["error"])[:40] if record.get("error") else None, "attempts": attempts}
+    return {"at": record.get("at"), "error": str(record["error"])[:40] if record.get("error") else None, "attempts": attempts,
+            **({"detail": str(record["detail"])[:300]} if record.get("detail") else {}),
+            **({"msvcp140": str(record["msvcp140"])[:40]} if record.get("msvcp140") else {})}
 
 
 _CRASH_MAX_AGE_S = 14 * 24 * 3600

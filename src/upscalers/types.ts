@@ -55,7 +55,7 @@ export interface UpscalersOverview {
     mod_fg?: string | null }>;
   /** Mako and Lossless Scaling per game: they never show up as an install. */
   engines?: Record<string, {
-    mako?: { spatial: boolean; fg: boolean; multiplier: number | null; engine?: 4 | 5 };
+    mako?: { spatial: boolean; fg: boolean; multiplier: number | null; engine?: 4 | 5; version?: string | null };
     lossless?: { multiplier: number | null };
   }>;
   job: UpscalerJob | null;
@@ -151,6 +151,8 @@ export interface GameDetail {
     foreign_identity?: { engine: "helixsr" | "optiscaler" | "unknown"; variant: "dlss" | "fsr" | "unknown"; evidence: string[]; manifest_error: boolean } | null;
   };
   install: {
+    archive?: string;
+    components?: { id: string; version?: string }[];
     build: string;
     proxy: string;
     exe: string | null;
@@ -210,6 +212,7 @@ export interface UserFile {
 
 /** A mod the user brought for one game, installed beside the exe with OptiScaler. */
 export interface GameMod {
+  tested_release?: string;
   filename: string | null;
   count: number;
   files: string[];
@@ -230,12 +233,14 @@ export interface RecipeInfo {
   game_settings?: { setting: string; value: string }[];
   /** Panel sets a game setting itself on install (RDR2's API): the page only asks while it could not. */
   game_config?: boolean;
+  game_config_matches?: boolean;
   anr_settings?: { setting: string; value: string }[];
   fps_counter?: boolean;
   quality_on_exit?: boolean;
   recommended_input?: "dlss" | "fsr31" | "fsr2" | "xess" | null;
   luma_detected?: boolean;
   windows_components?: "ready" | "missing" | "pending" | "unknown";
+  windows_components_error?: string;
   automatic?: string[];
   automatic_builds?: string[];
   blocked?: boolean;

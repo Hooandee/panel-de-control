@@ -2,6 +2,15 @@
   "292030": {
     "name": "The Witcher 3: Wild Hunt",
     "profiles": {
+      "steam_deck_lcd": {
+        "gpu": "rdna2",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite",
+        "input": "xess",
+        "menuName": "XeSS",
+        "api": "d3d12",
+        "exe": "witcher3.exe"
+      },
       "legion_go_s": {
         "gpu": "rdna3",
         "build": "fsr-4.1.2-beta",

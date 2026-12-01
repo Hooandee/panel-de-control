@@ -22,9 +22,9 @@ import { saveMakoProfile } from "./makoProfile";
 import { transitionFrameGen, type FrameGenStep } from "./frameGenTransition";
 import { upscalerErrorCode } from "./errorCode";
 import { MakoControls } from "./MakoControls";
+import { makoName } from "./makoName";
 
 type Pick = "off" | FgRoute | "lsfg" | "mako" | "mako5";
-const MAKO_NAME = { mako: "Mako 4 Lossless", mako5: "Mako 5" } as const;
 const MULTIPLIERS = [2, 3, 4, 5, 6] as const;
 
 function showFrameGenIcon(element: HTMLSpanElement | null) {
@@ -77,6 +77,7 @@ export const FrameGenRow: FC<{
   const makoLeftover = useMakoLeftover(appid, liveAppid, !!isNonSteam);
   const profile = status?.profiles[appid] ?? null;
   const storedMako = mako?.profiles[appid] ?? null;
+  const makoNames = { mako: `${makoName(4, mako?.version)} Lossless`, mako5: makoName(5, mako?.v5?.version) } as const;
   const makoProfile = storedMako?.enabled === false ? null : storedMako;
   const lossless = !!status && status.lossless;
   const offer = fgOffer(routes, inputs, gpu, lossless || !!profile, installedRoute);
@@ -275,7 +276,7 @@ export const FrameGenRow: FC<{
   );
   const options: { value: Pick; label: ReactNode }[] = [
     { value: "off", label: optionLabel(t("up.fg.pick.off")) },
-    ...(mako ? (["mako5", "mako"] as const).map((value) => ({ value: value as Pick, label: optionLabel(MAKO_NAME[value], <GiSharkFin className="pdc-up-mako-icon" size={16} />) })) : []),
+    ...(mako ? (["mako5", "mako"] as const).map((value) => ({ value: value as Pick, label: optionLabel(makoNames[value], <GiSharkFin className="pdc-up-mako-icon" size={16} />) })) : []),
     ...offer.options.map((value) => ({ value: value as Pick, label:
       value === "lsfg" ? optionLabel("Lossless Scaling", <GiPlasticDuck className="pdc-up-lossless-icon" size={16} />) :
       value === "optiscaler" || value === "game" ? optionLabel(t("up.fg.pick.optiscaler"), <LuLayers className="pdc-up-optiscaler-icon" size={16} />) :
@@ -359,7 +360,7 @@ export const FrameGenRow: FC<{
         )}
         {(current !== "off" || !!profile || !!makoProfile || !!installedRoute) && !(current === "lsfg" && status?.foreign) && !(isMako && !makoProfile && makoLeftover.leftover) && (
           <ActionButton
-            label={enginePhase ? t(`up.engine.${enginePhase}`) : activating ? t("up.activating") : t(selectedActive || current === "off" ? "up.deactivate" : installedRoute || profile || makoProfile ? "up.save" : "up.activate", { name: isMako ? MAKO_NAME[current] : current === "off" && makoPick ? MAKO_NAME[makoPick] : current === "lsfg" || (current === "off" && profile) ? "Lossless Scaling" : t(`up.fg.pick.${current === "off" ? installedRoute ?? "optiscaler" : current}`) })}
+            label={enginePhase ? t(`up.engine.${enginePhase}`) : activating ? t("up.activating") : t(selectedActive || current === "off" ? "up.deactivate" : installedRoute || profile || makoProfile ? "up.save" : "up.activate", { name: isMako ? makoNames[current] : current === "off" && makoPick ? makoNames[makoPick] : current === "lsfg" || (current === "off" && profile) ? "Lossless Scaling" : t(`up.fg.pick.${current === "off" ? installedRoute ?? "optiscaler" : current}`) })}
             busy={busy || enginePhase !== null}
             disabled={disabled || (isMako ? (!selectedActive && (!mako?.supported || (makoEngine === 4 && !mako.dll) || mako.reason === "mako_identity_ambiguous" || (!makoProfile && !!installedRoute && !onApplyOptiscaler))) : current === "lsfg" ? (lsfgUnavailable || !profile && (!status?.dll || (!!installedRoute && !onApplyOptiscaler))) : !(current === "off" && (profile || makoProfile) && !installedRoute) && (!onApplyOptiscaler || optiscalerDisabled))}
             onPress={() => void applySelection()}
@@ -370,14 +371,14 @@ export const FrameGenRow: FC<{
             description={t("up.mako.notice.body")} dismissLabel={t("up.mako.notice.dismiss")}
             onDismiss={() => void dismissMakoNotice().then(setMako).catch(() => {})} />
         )}
-        {current === "lsfg" && branch?.supported && branch.available && branch.selected !== null && branch.selected !== "lsfg-vk" && (
+        {current === "lsfg" && !status?.arm && branch?.supported && branch.available && branch.selected !== null && branch.selected !== "lsfg-vk" && (
           <ActionButton label={t("up.lsfg.switchBranch")} busy={busy} disabled={disabled} onPress={() => void run(async () => {
             const next = await switchLosslessBranch(15000, branchAbort.current?.signal);
             setBranch(next);
             setMessage(t("up.lsfg.branchChanged"));
           })} />
         )}
-        {(needBranch || (current === "lsfg" && branch?.selected !== null && branch?.selected !== undefined && branch.selected !== "lsfg-vk")) && <Notice icon={<LuTriangleAlert size={16} />}>{t(branch?.selected === "lsfg-vk" ? "up.lsfg.branchWaiting" : "up.lsfg.needBranch")}</Notice>}
+        {(needBranch || (current === "lsfg" && !status?.arm && branch?.selected !== null && branch?.selected !== undefined && branch.selected !== "lsfg-vk")) && <Notice icon={<LuTriangleAlert size={16} />}>{t(branch?.selected === "lsfg-vk" ? "up.lsfg.branchWaiting" : "up.lsfg.needBranch")}</Notice>}
         {message && <span style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{message}</span>}
       </div>}
       {renderAdvanced?.(restore)}

@@ -904,7 +904,7 @@
  },
  "recipes": {
   "schema_version": 2,
-  "catalog_version": 19,
+  "catalog_version": 20,
   "assets": {
    "luma-ff7-800": {
     "id": "luma-ff7-800",
@@ -2466,6 +2466,15 @@
     "name": "Styx: Shards of Darkness",
     "statuses": {
      "linux": "tested",
+     "windows": "unknown"
+    },
+    "anti_cheat": false,
+    "signed_only": false
+   },
+   "3768760": {
+    "name": "007 First Light",
+    "statuses": {
+     "linux": "untested",
      "windows": "unknown"
     },
     "anti_cheat": false,
@@ -8779,6 +8788,61 @@
      "msvcrt40",
      "luma-ue"
     ]
+   },
+   "3768760|optiscaler|linux|x86_64": {
+    "appid": "3768760",
+    "name": "007 First Light",
+    "revision": 1,
+    "conditions": {
+     "engine": [
+      "optiscaler"
+     ],
+     "arch": [
+      "x86_64"
+     ]
+    },
+    "exe": "Retail/007FirstLight.exe",
+    "args": [],
+    "ini": {
+     "Log.LogLevel": "3"
+    },
+    "dependencies": [],
+    "source_urls": [
+     "https://github.com/optiscaler/OptiScaler/wiki"
+    ],
+    "tested_game_builds": [],
+    "tested_at": null,
+    "configuration": {},
+    "recommended_input": null,
+    "effective_api": "d3d12",
+    "quality_owner": "panel",
+    "recommended_build": null,
+    "optiscaler_root_files": [],
+    "reframework_upscaler": false,
+    "optiscaler_fg": true,
+    "game_settings": [
+     [
+      "Escalado de resolución",
+      "AMD FSR™ Upscaling"
+     ]
+    ],
+    "proxy": null,
+    "protect_dlls": false,
+    "legacy_ffx_swap": true,
+    "files": {},
+    "native_dlls": [],
+    "needs": [],
+    "anr_settings": [],
+    "game_config": [],
+    "mod_launch_exe": null,
+    "inject": null,
+    "mod_settings": {},
+    "mod_frame_generation": null,
+    "fg_note": null,
+    "notes": null,
+    "platform": "linux",
+    "status": "untested",
+    "ordered_dependencies": []
    },
    "403640|optiscaler|linux|x86_64": {
     "appid": "403640",

@@ -200,3 +200,17 @@ def test_idle_guard_refuses_unavailable_proc(service):
 
 def test_idle_guard_accepts_observed_idle_session(service):
     service._ensure_engine_idle()
+
+
+def test_prepare_skips_download_when_cached_file_matches(monkeypatch, tmp_path):
+    import hashlib
+    from upscalers.assets import AssetCache
+    content = b'archive'
+    candidate = {'url': 'https://github.com/eugeniosegala/MAKO/releases/download/render-v4.8.0/a.tar.xz', 'version': '4.8.0',
+                 'sha256': hashlib.sha256(content).hexdigest(), 'size': len(content)}
+    cache = AssetCache(tmp_path)
+    fetch = Mock(return_value=content)
+    monkeypatch.setattr(engine_updates, 'fetch', fetch)
+    first = engine_updates.prepare('mako', candidate, cache)
+    second = engine_updates.prepare('mako', candidate, cache)
+    assert fetch.call_count == 1 and first == second

@@ -450,3 +450,14 @@ def test_verified_prefix_waits_for_its_child_without_publishing_unsafe_state(con
     assert trace[-1]['via'] == 'prefix-settle'
     assert str(home) not in json.dumps(trace)
     assert 'private-argument' not in json.dumps(trace)
+
+
+def test_runtime_installed_by_steam_needs_no_reinstall(context, monkeypatch):
+    # Metaphor on a Steam Machine (report PDC-92NV): Steam's first launch put VC++ 14.51 in the prefix, with no winetricks log.
+    home, game, compat = context
+    for name in ('system32/msvcp140.dll', 'system32/vcruntime140.dll', 'syswow64/msvcrt40.dll'):
+        path = compat / 'pfx/drive_c/windows' / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b'MZruntime')
+    monkeypatch.setattr(pd, '_execute', lambda *args, **kwargs: pytest.fail('nothing to install'))
+    assert pd.prepare(str(home), game, ('vcrun2022', 'msvcrt40')) is None
