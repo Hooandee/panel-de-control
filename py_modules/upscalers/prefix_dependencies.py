@@ -268,26 +268,12 @@ def _dlls_ready(pfx, verb):
                for name in _DLLS[verb])
 
 
-def _recorded(pfx):
-    verbs = set()
-    try:
-        verbs.update((pfx / 'winetricks.log').read_text().splitlines())
-    except OSError:
-        pass
-    try:
-        verbs.update(json.loads((pfx / _MARKER).read_text())['verbs'])
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
-    return verbs
-
-
 def _verify(pfx, dependencies):
-    """Winetricks' log (or this module's own marker after the Steam redistributable) plus the files themselves."""
+    """The runtime files themselves: Steam's own first-launch install leaves no winetricks log or marker."""
     try:
-        verbs = _recorded(pfx)
         if 'vcrun2022' in dependencies and _numbers(_msvcp140_text(pfx)) < _MIN_MSVCP140:
             return False
-        return all(verb in verbs and _dlls_ready(pfx, verb) for verb in dependencies)
+        return all(_dlls_ready(pfx, verb) for verb in dependencies)
     except OSError:
         return False
 
