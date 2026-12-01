@@ -93,6 +93,7 @@ export const FrameGenRow: FC<{
   const engineInstalled = current === "mako" ? mako?.installed : current === "mako5" ? mako?.v5?.installed : current === "lsfg" ? status?.installed : false;
   const pendingUpdate = engineInstalled && engineUpdate?.engine === current ? engineUpdate.available : null;
   const updateName = !pendingUpdate ? "" : current === "lsfg" ? `Lossless Scaling ${pendingUpdate}` : current === "mako5" ? makoName(5, pendingUpdate) : `${makoName(4, pendingUpdate)} Lossless`;
+  const showUpdate = !!pendingUpdate && !(current === "lsfg" && status?.foreign);
   const engineMessage = (result: EngineUpdate) => {
     if (result.state === "deferred") return t(result.blocker === "game_running" || result.blocker?.startsWith("in_use:") ? "up.engine.busy" : "up.engine.deferred", { name: engineName });
     if (result.state === "failed") return t(result.available ? "up.engine.updateFailed" : "up.engine.failed");
@@ -390,14 +391,14 @@ export const FrameGenRow: FC<{
             <Row><ActionButton label={t("up.lsfg.adopt")} busy={busy} disabled={disabled || !status.dll} onPress={() => void run(async () => { const adopted = await adoptForeignLsfg(); setStatus(adopted); })} /></Row>
           </>
         )}
-        {pendingUpdate && !(current === "lsfg" && status?.foreign) && (
-          <Row><ActionButton label={t("up.engine.update", { name: updateName })} busy={enginePhase === "updating"} disabled={disabled || busy || enginePhase !== null} onPress={() => void updateEngine()} /></Row>
+        {showUpdate && (
+          <Row><ActionButton label={enginePhase === "updating" ? t("up.engine.downloading", { name: updateName }) : t("up.engine.update", { name: updateName })} busy={enginePhase === "updating"} disabled={disabled || busy || enginePhase !== null} onPress={() => void updateEngine()} /></Row>
         )}
         {(current !== "off" || !!profile || !!makoProfile || !!installedRoute) && !(current === "lsfg" && status?.foreign) && !(isMako && !makoProfile && makoLeftover.leftover) && (
           <ActionButton
-            label={enginePhase ? t(`up.engine.${enginePhase}`) : activating ? t("up.activating") : t(selectedActive || current === "off" ? "up.deactivate" : installedRoute || profile || makoProfile ? "up.save" : "up.activate", { name: isMako ? makoNames[current] : current === "off" && makoPick ? makoNames[makoPick] : current === "lsfg" || (current === "off" && profile) ? "Lossless Scaling" : t(`up.fg.pick.${current === "off" ? installedRoute ?? "optiscaler" : current}`) })}
-            busy={busy || enginePhase !== null}
-            disabled={disabled || (isMako ? (!selectedActive && (!mako?.supported || (makoEngine === 4 && !mako.dll) || mako.reason === "mako_identity_ambiguous" || (!makoProfile && !!installedRoute && !onApplyOptiscaler))) : current === "lsfg" ? (lsfgUnavailable || !profile && (!status?.dll || (!!installedRoute && !onApplyOptiscaler))) : !(current === "off" && (profile || makoProfile) && !installedRoute) && (!onApplyOptiscaler || optiscalerDisabled))}
+            label={enginePhase && !(showUpdate && enginePhase === "updating") ? t(`up.engine.${enginePhase}`) : activating ? t("up.activating") : t(selectedActive || current === "off" ? "up.deactivate" : installedRoute || profile || makoProfile ? "up.save" : "up.activate", { name: isMako ? makoNames[current] : current === "off" && makoPick ? makoNames[makoPick] : current === "lsfg" || (current === "off" && profile) ? "Lossless Scaling" : t(`up.fg.pick.${current === "off" ? installedRoute ?? "optiscaler" : current}`) })}
+            busy={busy || (enginePhase !== null && !(showUpdate && enginePhase === "updating"))}
+            disabled={disabled || enginePhase !== null || (isMako ? (!selectedActive && (!mako?.supported || (makoEngine === 4 && !mako.dll) || mako.reason === "mako_identity_ambiguous" || (!makoProfile && !!installedRoute && !onApplyOptiscaler))) : current === "lsfg" ? (lsfgUnavailable || !profile && (!status?.dll || (!!installedRoute && !onApplyOptiscaler))) : !(current === "off" && (profile || makoProfile) && !installedRoute) && (!onApplyOptiscaler || optiscalerDisabled))}
             onPress={() => void applySelection()}
           />
         )}

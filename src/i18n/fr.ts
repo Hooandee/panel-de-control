@@ -392,6 +392,7 @@ export const fr: Record<string, string> = {
   "up.engine.deferred": "Le moteur sera mis à jour à la fermeture du jeu.",
   "up.engine.failed": "Impossible de vérifier ou de mettre à jour le moteur.",
   "up.engine.update": "Mettre à jour vers {name}",
+  "up.engine.downloading": "Téléchargement de {name}…",
   "up.engine.busy": "Ferme le jeu qui utilise {name} et réessaie.",
   "up.engine.updateFailed": "Impossible de télécharger la mise à jour. Réessaie.",
   "up.deactivate": "Désactiver {name}",

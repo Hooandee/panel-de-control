@@ -313,6 +313,9 @@ it("offers a manual engine update when a newer build is available and applies it
   fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako5" } });
   expect(await screen.findByText("up.engine.busy")).toBeTruthy();
   fireEvent.click(await screen.findByRole("button", { name: "up.engine.update" }));
+  const downloading = await screen.findByRole("button", { name: "up.engine.downloading" });
+  expect(downloading).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "up.engine.updating" })).toBeNull();
   await waitFor(() => expect(screen.queryByRole("button", { name: "up.engine.update" })).toBeNull());
   expect(api.refreshFrameGenEngine.mock.calls[api.refreshFrameGenEngine.mock.calls.length - 1]).toEqual(["mako5", true]);
   expect(screen.queryByText("up.engine.busy")).toBeNull();

@@ -392,6 +392,7 @@ export const de: Record<string, string> = {
   "up.engine.deferred": "Die Engine wird aktualisiert, sobald du das Spiel schließt.",
   "up.engine.failed": "Die Engine konnte nicht geprüft oder aktualisiert werden.",
   "up.engine.update": "Auf {name} aktualisieren",
+  "up.engine.downloading": "{name} wird heruntergeladen…",
   "up.engine.busy": "Schließe das Spiel, das {name} verwendet, und versuche es erneut.",
   "up.engine.updateFailed": "Das Update konnte nicht heruntergeladen werden. Versuche es erneut.",
   "up.deactivate": "{name} deaktivieren",
