@@ -185,6 +185,10 @@ class Lsfg:
                 break
             current = current.parent
 
+    def _check_write_path(self, path: Path) -> None:
+        root = self.manifest_path.parent if path == self.manifest_path else self.home
+        self._safe_path(path, root)
+
     def _write_bytes(self, path: Path, content: bytes, publish=None) -> None:
         staged = self._stage_bytes(path, content)
         try:
@@ -193,6 +197,7 @@ class Lsfg:
             staged.unlink(missing_ok=True)
 
     def _stage_bytes(self, path: Path, content: bytes) -> Path:
+        self._check_write_path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         fd, name = tempfile.mkstemp(prefix=".lsfg-", dir=path.parent)
         staged = Path(name)
@@ -287,6 +292,7 @@ class Lsfg:
         failed = False
         for path in reversed(displaced | published):
             try:
+                self._check_write_path(path)
                 current = self._identity(path)
                 if path == self.manifest_path and path in displaced:
                     backup = displaced[path]
@@ -310,7 +316,7 @@ class Lsfg:
                     displaced[path].unlink()
                 elif self._identity(path) is not None:
                     failed = True
-            except OSError:
+            except (OSError, LsfgError):
                 failed = True
         return failed
 
@@ -332,6 +338,12 @@ class Lsfg:
 
             def publish(source: Path, target: Path) -> None:
                 relative = target.relative_to(self.local).as_posix() if self.local in target.parents else None
+                try:
+                    self._check_write_path(target)
+                except LsfgError:
+                    if relative:
+                        attempt["files"][relative] = "unsafe_path"
+                    raise
                 replace_manifest = target == self.manifest_path and target in known
                 if target in known:
                     old = displaced[target] = self._displace(target, keep_original=replace_manifest)

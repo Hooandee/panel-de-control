@@ -359,3 +359,24 @@ def test_update_keeps_profile_manifest_available_until_commit(installed, monkeyp
     monkeypatch.setattr(lsfg.os, 'replace', check_manifest(replace))
     monkeypatch.setattr(lsfg.os, 'link', check_manifest(link))
     assert engine.install(new, 'new')['profiles']['10']['multiplier'] == 3
+
+
+def test_rechecks_layer_parent_after_staging(installed, tmp_path):
+    engine, new = installed
+    lib = engine.local / 'lib'
+    moved = engine.local / 'previous-lib'
+    external = tmp_path / 'external-lib'
+    external.mkdir()
+    target = external / Path(lsfg.LAYER_FILES[0]).name
+    target.write_bytes((engine.local / lsfg.LAYER_FILES[0]).read_bytes())
+
+    def change_parent():
+        lib.rename(moved)
+        lib.symlink_to(external, target_is_directory=True)
+
+    original = target.read_bytes()
+    with pytest.raises(lsfg.LsfgError, match='lsfg_conflict'):
+        engine.install(new, 'new', before_commit=change_parent)
+
+    assert target.read_bytes() == original
+    assert list(external.iterdir()) == [target]
