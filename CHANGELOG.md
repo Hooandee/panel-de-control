@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.102.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.3...panel-de-control-v0.102.0) (2026-12-02)
+
+
+### Español
+
+* En Linux, al enviar un reporte puedes elegir UI / Interfaz si el problema está en la propia interfaz de Panel de Control. El reporte indica que se abrió desde el menú rápido de Steam.
+
+### English
+
+* On Linux, choose UI / Interface when reporting a problem with the Panel de Control interface. The report also records that it was opened from the Steam quick access menu.
+
+### Italiano
+
+* Su Linux, quando invii una segnalazione, puoi scegliere Interfaccia se il problema riguarda l'interfaccia di Panel de Control. La segnalazione indica anche che è stata aperta dal menu rapido di Steam.
+
+### Deutsch
+
+* Unter Linux kannst du beim Senden eines Berichts Benutzeroberfläche wählen, wenn das Problem die Oberfläche von Panel de Control betrifft. Der Bericht hält außerdem fest, dass du ihn über das Steam-Schnellzugriffsmenü geöffnet hast.
+
+### Português (Brasil)
+
+* No Linux, ao enviar um relato, você pode escolher Interface se o problema for na interface do Panel de Control. O relato também registra que foi aberto pelo menu de acesso rápido da Steam.
+
+### Français
+
+* Sous Linux, vous pouvez choisir Interface pour signaler un problème avec l'interface de Panel de Control. Le rapport indique aussi qu'il a été ouvert depuis le menu d'accès rapide de Steam.
+
 ## [0.101.3](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.2...panel-de-control-v0.101.3) (2026-12-02)
 
 
