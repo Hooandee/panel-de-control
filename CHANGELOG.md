@@ -3,10 +3,65 @@
 ## [0.101.2](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.1...panel-de-control-v0.101.2) (2026-12-02)
 
 
-### Bug Fixes
+### Español
 
-* **accessories:** detect the JSAUX PIXEL without a scene and resolve hashed game covers ([#1592](https://github.com/Hooandee/panel-de-control/issues/1592)) ([58fdf6f](https://github.com/Hooandee/panel-de-control/commit/58fdf6f8d9faaed9af9459232e533da18440a7a0))
-* **upscalers:** control Mako HDR per game and take over external MAKO setups ([#1581](https://github.com/Hooandee/panel-de-control/issues/1581)) ([a6075eb](https://github.com/Hooandee/panel-de-control/commit/a6075eb1200fd38fae9a6975b46ac781fb8f265e))
+* Si un juego se veía mal en HDR con Mako y no había forma de quitarlo, ahora cada juego tiene su opción HDR en Mako, apagada de serie. Solo aparece si tu pantalla tiene el HDR activado.
+* Si tenías el plugin oficial de MAKO, Panel te avisa de que no es compatible y con Usar Panel de Control pasa el juego a su propio Mako, con el HDR apagado.
+* La actualización de Mako ya no se queda atascada cuando GitHub limita las descargas: usa la versión verificada que trae el plugin.
+* Si Panel te pedía conectar la JSAUX PIXEL con la pantalla ya enchufada, ahora la detecta aunque todavía no hayas elegido escena, y Mostrar en el panel pone la primera.
+* Si la JSAUX PIXEL está enchufada pero no responde, Panel intenta recuperarla solo, te lo dice en vez de pedirte que la conectes y tienes un botón Reintentar.
+* Las portadas de juego que no salían en la JSAUX PIXEL ya aparecen, también las de juegos que no son de Steam si les has puesto arte propio.
+* La vista previa y las miniaturas de escenas ya no se salen de sus tarjetas, y la etiqueta de vista previa ya no tapa la escena.
+
+### English
+
+* If a game looked wrong in HDR with Mako and there was no way to turn it off, each game now has its own HDR option in Mako, off by default. It only shows up when your display has HDR turned on.
+* If you had the official MAKO plugin, Panel tells you it isn't compatible, and Use Panel de Control moves the game to Panel's own Mako with HDR off.
+* The Mako update no longer gets stuck when GitHub limits downloads: it uses the verified version that comes with the plugin.
+* If Panel asked you to connect the JSAUX PIXEL while it was already plugged in, it now finds it even before you pick a scene, and Show on the display sets the first one.
+* If the JSAUX PIXEL is plugged in but doesn't answer, Panel tries to bring it back by itself, tells you so instead of asking you to connect it, and gives you a Retry button.
+* Game covers that didn't show up on the JSAUX PIXEL now appear, including non-Steam games if you gave them your own art.
+* The preview and the scene thumbnails no longer spill out of their cards, and the preview label no longer covers the scene.
+
+### Italiano
+
+* Se un gioco si vedeva male in HDR con Mako e non c'era modo di toglierlo, ora ogni gioco ha la sua opzione HDR in Mako, spenta di default. Compare solo se il tuo schermo ha l'HDR attivo.
+* Se avevi il plugin ufficiale di MAKO, Panel ti avvisa che non è compatibile e con Usa Panel de Control passa il gioco al suo Mako, con l'HDR spento.
+* L'aggiornamento di Mako non si blocca più quando GitHub limita i download: usa la versione verificata inclusa nel plugin.
+* Se Panel ti chiedeva di collegare il JSAUX PIXEL con lo schermo già attaccato, ora lo trova anche prima che tu scelga una scena, e Mostra sullo schermo imposta la prima.
+* Se il JSAUX PIXEL è collegato ma non risponde, Panel prova a recuperarlo da solo, te lo dice invece di chiederti di collegarlo e hai un pulsante Riprova.
+* Le copertine dei giochi che non comparivano sul JSAUX PIXEL ora si vedono, anche quelle dei giochi non Steam se gli hai messo una tua immagine.
+* L'anteprima e le miniature delle scene non escono più dalle loro schede, e l'etichetta dell'anteprima non copre più la scena.
+
+### Deutsch
+
+* Wenn ein Spiel mit Mako in HDR falsch aussah und du es nicht abschalten konntest, hat jetzt jedes Spiel seine eigene HDR-Option in Mako, standardmäßig aus. Sie erscheint nur, wenn dein Bildschirm HDR eingeschaltet hat.
+* Wenn du das offizielle MAKO-Plugin hattest, sagt dir Panel, dass es nicht kompatibel ist, und Panel de Control verwenden stellt das Spiel auf Panels eigenes Mako um, mit HDR aus.
+* Das Mako-Update bleibt nicht mehr hängen, wenn GitHub Downloads begrenzt: Es nimmt die geprüfte Version, die im Plugin steckt.
+* Wenn Panel dich bat, das JSAUX PIXEL anzuschließen, obwohl es schon steckte, findet es das Display jetzt auch, bevor du eine Szene wählst, und Auf dem Display zeigen setzt die erste.
+* Wenn das JSAUX PIXEL angeschlossen ist, aber nicht antwortet, versucht Panel es selbst wiederherzustellen, sagt dir das, statt dich zum Anschließen aufzufordern, und gibt dir den Knopf Erneut versuchen.
+* Spielcover, die auf dem JSAUX PIXEL fehlten, erscheinen jetzt, auch bei Nicht-Steam-Spielen, wenn du ihnen eigene Bilder gegeben hast.
+* Vorschau und Szenen-Miniaturen ragen nicht mehr aus ihren Karten, und das Vorschau-Label verdeckt die Szene nicht mehr.
+
+### Português (Brasil)
+
+* Se um jogo ficava estranho em HDR com o Mako e não tinha como desligar, agora cada jogo tem sua própria opção de HDR no Mako, desligada por padrão. Ela só aparece se a sua tela estiver com o HDR ligado.
+* Se você tinha o plugin oficial do MAKO, o Panel avisa que ele não é compatível, e Usar o Panel de Control passa o jogo para o Mako do próprio Panel, com o HDR desligado.
+* A atualização do Mako não trava mais quando o GitHub limita os downloads: ela usa a versão verificada que vem com o plugin.
+* Se o Panel pedia para conectar a JSAUX PIXEL com a tela já plugada, agora ele encontra a tela mesmo antes de você escolher uma cena, e Mostrar na tela coloca a primeira.
+* Se a JSAUX PIXEL está plugada mas não responde, o Panel tenta recuperá-la sozinho, avisa você em vez de pedir para conectar e mostra um botão Tentar de novo.
+* As capas de jogo que não apareciam na JSAUX PIXEL agora aparecem, inclusive as de jogos fora da Steam se você colocou uma arte sua.
+* A prévia e as miniaturas das cenas não saem mais dos cartões, e a etiqueta da prévia não cobre mais a cena.
+
+### Français
+
+* Si un jeu s'affichait mal en HDR avec Mako sans moyen de le couper, chaque jeu a maintenant sa propre option HDR dans Mako, désactivée par défaut. Elle n'apparaît que si votre écran a le HDR activé.
+* Si vous aviez le plugin officiel MAKO, Panel vous prévient qu'il n'est pas compatible, et Utiliser Panel de Control fait passer le jeu sur le Mako de Panel, avec le HDR coupé.
+* La mise à jour de Mako ne reste plus bloquée quand GitHub limite les téléchargements : elle utilise la version vérifiée fournie avec le plugin.
+* Si Panel vous demandait de brancher le JSAUX PIXEL alors qu'il l'était déjà, il le trouve maintenant même avant que vous choisissiez une scène, et Afficher sur l'écran met la première.
+* Si le JSAUX PIXEL est branché mais ne répond pas, Panel essaie de le récupérer tout seul, vous le dit au lieu de vous demander de le brancher et vous propose un bouton Réessayer.
+* Les jaquettes de jeux qui n'apparaissaient pas sur le JSAUX PIXEL s'affichent maintenant, y compris celles des jeux hors Steam si vous leur avez mis votre propre image.
+* L'aperçu et les miniatures des scènes ne débordent plus de leurs cartes, et l'étiquette d'aperçu ne cache plus la scène.
 
 ## [0.101.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.0...panel-de-control-v0.101.1) (2026-12-01)
 
