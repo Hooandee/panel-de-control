@@ -44,15 +44,16 @@ export interface ArtCandidate { url: string; source: HeroSource }
 interface KindSpec {
   plain: string[];
   custom: string;
-  overviewFile: string;
+  /** Overview field holding the hashed path ("<hash>/file.jpg"); only some kinds have one. */
+  overviewFile?: string;
   /** The hashed asset name Steam serves for this kind (`hero` also matches `library_hero`). */
   hashedFiles: string[];
 }
 
 const KINDS: Record<ArtKind, KindSpec> = {
-  hero: { plain: ["library_hero.jpg"], custom: "GetCustomHeroImageURLs", overviewFile: "library_hero_filename", hashedFiles: ["library_hero.jpg"] },
-  logo: { plain: ["logo.png"], custom: "GetCustomLogoImageURLs", overviewFile: "library_logo_filename", hashedFiles: ["logo.png"] },
-  header: { plain: ["header.jpg"], custom: "GetCustomLandcapeImageURLs", overviewFile: "header_filename", hashedFiles: ["header.jpg"] },
+  hero: { plain: ["library_hero.jpg"], custom: "GetCustomHeroImageURLs", hashedFiles: ["library_hero.jpg"] },
+  logo: { plain: ["logo.png"], custom: "GetCustomLogoImageURLs", hashedFiles: ["logo.png"] },
+  header: { plain: ["header.jpg"], custom: "GetCustomLandcapeImageURLs", overviewFile: "header_filename", hashedFiles: ["header.jpg", "library_header.jpg"] },
   portrait: {
     plain: ["library_600x900.jpg", "library_capsule.jpg"],
     custom: "GetCustomVerticalCapsuleURLs",
@@ -99,11 +100,14 @@ export function artCandidates(appid: number | string, kind: ArtKind): ArtCandida
       if (kind === "hero") listed.push(...((g.appDetailsStore?.GetHeroImagesForAppId?.(id)?.rgHeroImages as unknown[] | undefined) ?? []));
       if (kind === "logo") listed.push(...((g.appDetailsStore?.GetLogoImagesForAppId?.(id)?.rgLogoImages as unknown[] | undefined) ?? []));
       if (kind === "portrait") {
-        listed.push(g.appStore?.GetCachedVerticalCapsuleURL?.(overview), g.appStore?.GetVerticalCapsuleURLForApp?.(overview));
+        for (const value of [g.appStore?.GetCachedVerticalCapsuleURL?.(overview), g.appStore?.GetVerticalCapsuleURLForApp?.(overview)]) {
+          if (Array.isArray(value)) listed.push(...value);
+          else listed.push(value);
+        }
       }
     } catch { /* details are unavailable until the game is opened */ }
     for (const entry of listed) add(hashedFromStoreUrl(entry, id, spec), "hashed");
-    const file = overview?.[spec.overviewFile];
+    const file = spec.overviewFile ? overview?.[spec.overviewFile] : undefined;
     const named = typeof file === "string" ? HASHED_FILENAME.exec(file) : null;
     if (named) add(`${LOOPBACK}/assets/${id}/${named[1]}/${named[2]}`, "hashed");
   } catch { /* the flat path still serves older art */ }
