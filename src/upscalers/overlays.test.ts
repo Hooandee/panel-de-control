@@ -5,7 +5,7 @@ vi.mock("@decky/ui", () => ({ findSP: () => null }));
 vi.mock("@decky/api", () => ({ routerHook: {}, callable: () => vi.fn(() => Promise.resolve()) }));
 
 import { renderHook } from "@testing-library/react";
-import { hostOf, isCollection, isHidden, publishOverview, tileOf, useInstalls } from "./overlays";
+import { OWN_BADGE_ATTR, hostOf, isCollection, isHidden, publishOverview, startCoverScan, tileOf, useInstalls } from "./overlays";
 import type { UpscalersOverview } from "./types";
 
 function box(el: Element, width: number, height: number): void {
@@ -235,5 +235,103 @@ describe("cover pill when FSR 4 fell back", () => {
     const badge = renderHook(() => useInstalls()).result.current["4732690"];
     expect(badge.state).toBe("active");
     expect(badge.label).toBe("FSR 4.1.2 Lite");
+  });
+});
+
+describe("incremental cover scan", () => {
+  const badge = { label: "FSR 4", short: "FSR 4", state: "active" } as never;
+  const map = { "292030": badge } as Record<string, never>;
+
+  function setup() {
+    vi.useFakeTimers();
+    document.body.innerHTML = "";
+    const reads = { n: 0 };
+    const addCard = (appid: string, parent: HTMLElement = document.body) => {
+      const card = document.createElement("div");
+      const img = document.createElement("img");
+      img.src = `https://steamloopback.host/assets/${appid}/library_capsule.jpg`;
+      card.appendChild(img);
+      for (const el of [card, img]) el.getBoundingClientRect = () => { reads.n++; return { x: 0, y: 0, left: 0, top: 0, width: 200, height: 300, right: 200, bottom: 300, toJSON: () => ({}) }; };
+      parent.appendChild(card);
+      return { card, img };
+    };
+    return { reads, addCard };
+  }
+  const pills = () => document.querySelectorAll(".pdc-up-badge").length;
+  const flush = async () => { await vi.advanceTimersByTimeAsync(600); };
+
+  it("marks an image that comes in after the first pass and leaves the others alone", async () => {
+    const { reads, addCard } = setup();
+    const first = addCard("292030");
+    const stop = startCoverScan(window, document, map);
+    expect(pills()).toBe(1);
+    const afterFirst = reads.n;
+    const second = addCard("292030");
+    addCard("999");
+    await flush();
+    expect(pills()).toBe(2);
+    expect(first.card.querySelector(".pdc-up-badge")).not.toBeNull();
+    expect(second.card.querySelector(".pdc-up-badge")).not.toBeNull();
+    // Only the new image with a labelled game was measured; the first one kept its verdict.
+    expect(reads.n - afterFirst).toBeLessThan(afterFirst * 3);
+    stop();
+    expect(pills()).toBe(0);
+    vi.useRealTimers();
+  });
+
+  it("does not reprocess an image whose src did not change, and does not poll the document", async () => {
+    const { reads, addCard } = setup();
+    addCard("292030");
+    const stop = startCoverScan(window, document, map);
+    const afterFirst = reads.n;
+    const other = document.createElement("p");
+    document.body.appendChild(other);
+    await flush();
+    other.textContent = "x";
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(reads.n).toBe(afterFirst);
+    stop();
+    vi.useRealTimers();
+  });
+
+  it("runs one pass for a burst of mutations", async () => {
+    const { reads, addCard } = setup();
+    const stop = startCoverScan(window, document, map);
+    const base = reads.n;
+    for (let i = 0; i < 6; i++) { addCard("292030"); await vi.advanceTimersByTimeAsync(100); }
+    expect(pills()).toBe(0);
+    await flush();
+    expect(pills()).toBe(6);
+    expect(reads.n).toBeGreaterThan(base);
+    const settled = reads.n;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(reads.n).toBe(settled);
+    stop();
+    vi.useRealTimers();
+  });
+
+  it("re-judges an image whose src changes", async () => {
+    const { addCard } = setup();
+    const { img } = addCard("111");
+    const stop = startCoverScan(window, document, map);
+    expect(pills()).toBe(0);
+    img.src = "https://steamloopback.host/assets/292030/library_capsule.jpg";
+    await flush();
+    expect(pills()).toBe(1);
+    stop();
+    vi.useRealTimers();
+  });
+
+  it("skips surfaces a theme marked as its own", async () => {
+    const { addCard } = setup();
+    const own = document.createElement("div");
+    own.setAttribute(OWN_BADGE_ATTR, "");
+    document.body.appendChild(own);
+    addCard("292030", own);
+    const stop = startCoverScan(window, document, map);
+    await flush();
+    expect(pills()).toBe(0);
+    stop();
+    vi.useRealTimers();
   });
 });
