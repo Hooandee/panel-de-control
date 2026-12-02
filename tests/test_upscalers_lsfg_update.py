@@ -272,3 +272,48 @@ def test_install_keeps_external_file_created_during_publish(tmp_path, monkeypatc
     assert target.read_bytes() == b'created by another writer'
     assert all(content is None for path, content in snapshot(engine).items() if path != target)
     assert engine.report()['installation']['state'] == 'rolled_back'
+
+
+def test_rollback_keeps_library_replaced_by_another_writer(installed, monkeypatch):
+    engine, new = installed
+    target = engine.local / lsfg.LAYER_FILES[0]
+    next_target = engine.local / lsfg.LAYER_FILES[1]
+    external = target.with_name('external.so')
+    external.write_bytes(b'other writer published after the first library')
+    before = snapshot(engine)
+    link = lsfg.os.link
+
+    def fail_link(source, destination, **kwargs):
+        if external.exists() and destination == next_target:
+            assert target.read_bytes() == (new / lsfg.LAYER_FILES[0]).read_bytes()
+            lsfg.os.replace(external, target)
+            raise OSError('disk failure')
+        return link(source, destination, **kwargs)
+
+    monkeypatch.setattr(lsfg.os, 'link', fail_link)
+    with pytest.raises(lsfg.LsfgError):
+        engine.install(new, 'new')
+
+    assert snapshot(engine) == {**before, target: b'other writer published after the first library'}
+    assert [path.read_bytes() for path in target.parent.glob('.lsfg-recovery-*')] == [before[target]]
+    assert engine.report()['installation']['state'] == 'rollback_failed'
+
+
+def test_update_verifies_library_displaced_at_publish(installed, monkeypatch):
+    engine, new = installed
+    target = engine.local / lsfg.LAYER_FILES[0]
+    replace = lsfg.os.replace
+    external = target.with_name('external.so')
+    external.write_bytes(b'other writer published during replacement')
+
+    def replace_with_external_change(source, destination):
+        if external.exists() and (source == target or destination == target):
+            replace(external, target)
+        return replace(source, destination)
+
+    monkeypatch.setattr(lsfg.os, 'replace', replace_with_external_change)
+    with pytest.raises(lsfg.LsfgError, match='lsfg_conflict'):
+        engine.install(new, 'new')
+
+    assert target.read_bytes() == b'other writer published during replacement'
+    assert engine.report()['installation']['files'][lsfg.LAYER_FILES[0]] == 'owned_modified'

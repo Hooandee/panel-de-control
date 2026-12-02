@@ -151,3 +151,31 @@ def test_lossless_conflict_and_recovery_survive_in_bundle(plugin, monkeypatch, t
     assert recovery["state"] == "done"
     assert recovery["files"][LAYER_FILES[3]] == "missing_owned"
     assert recovery["config_preserved"]
+
+
+def test_lossless_install_rpc_recreates_missing_toml_and_reports_recovery(plugin, monkeypatch, tmp_path):
+    import tomllib
+    from test_steam_cleaner_rpc import stub_other_report_sources
+    from test_upscalers_lsfg_update import payload
+    from upscalers.service import UpscalerService
+
+    stub_other_report_sources(plugin, monkeypatch)
+    service = UpscalerService(str(tmp_path / "home"), str(tmp_path / "state"), "rdna3")
+    monkeypatch.setattr(plugin, "_upscalers", lambda: service)
+    monkeypatch.setattr(plugin, "_init", lambda: None)
+    layer = payload(tmp_path / "archive", b"official")
+    monkeypatch.setattr(service.cache, "ensure", lambda *_args: layer)
+    asyncio.run(plugin.install_lsfg())
+    engine = service.lsfg
+    engine.set_game("1", "Game", {"multiplier": 3})
+    engine.config_path.unlink()
+
+    assert not asyncio.run(plugin.get_lsfg_status())["installed"]
+    status = asyncio.run(plugin.install_lsfg())
+
+    assert status["installed"]
+    assert status["profiles"]["1"]["multiplier"] == 3
+    assert tomllib.loads(engine.config_path.read_text())["profile"][0]["multiplier"] == 3
+    bundle = asyncio.run(plugin._build_report_bundle(["upscalers"], "", str(tmp_path), None, {}))
+    actions = bundle["state"]["upscalers"]["global_actions"]
+    assert actions[-1]["installation"]["config"] == "recreated"
