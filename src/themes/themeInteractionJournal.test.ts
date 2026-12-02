@@ -100,3 +100,49 @@ it("records the theme, the toggle direction and CSS Loader styles present at eac
     styles.forEach((style) => style.remove());
   }
 });
+
+it("distinguishes a live focus change from a hidden Duo Home across the update and its settled frame", () => {
+  vi.useFakeTimers();
+  const native = document.createElement("section");
+  native.id = "Main";
+  native.innerHTML = '<div role="listitem" data-id="fixture"></div>';
+  const home = document.createElement("div");
+  home.setAttribute("data-pdc-hyb-home", "");
+  const button = document.createElement("button");
+  home.append(button);
+  native.append(home);
+  document.body.append(native);
+  const nativeItem = native.querySelector("[role=listitem]")!;
+  for (const element of [home, nativeItem, button]) {
+    vi.spyOn(element, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 10, 200, 150));
+  }
+  const entries: Record<string, unknown>[] = [];
+  const stop = configureThemeInteractionJournal(() => [{ doc: document, surface: "main" }], async (_area, _action, detail) => {
+    entries.push(JSON.parse(detail));
+  });
+  const stateAt = (phase: string) => entries.find((entry) => entry.phase === phase);
+  try {
+    // The LCD report shows an active update, then a completed install and a focus change.
+    const complete = beginThemeObservation("installing", "hooandee-duo")!;
+    home.remove();
+    complete.checkpoint("preparing");
+    complete.checkpoint("reloading_css");
+    home.style.opacity = "0";
+    native.append(home);
+    complete(true);
+    vi.advanceTimersByTime(20);
+    button.addEventListener("vgp_onbuttondown", () => button.focus(), { once: true });
+    button.dispatchEvent(new CustomEvent("vgp_onbuttondown", { bubbles: true }));
+    vi.advanceTimersByTime(20);
+    expect(stateAt("preparing")).toMatchObject({ duoHome: "absent", steamHome: "visible" });
+    expect(stateAt("reloading_css")).toMatchObject({ duoHome: "absent" });
+    expect(stateAt("input_frame")).toMatchObject({ focusChanged: true, duoHome: "hidden", focus: "hidden" });
+    home.remove();
+    vi.advanceTimersByTime(4_000);
+    expect(stateAt("settled")).toMatchObject({ duoHome: "absent", steamHome: "visible" });
+  } finally {
+    stop();
+    native.remove();
+    vi.useRealTimers();
+  }
+});
