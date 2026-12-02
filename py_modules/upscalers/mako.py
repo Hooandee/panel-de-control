@@ -124,7 +124,7 @@ def _launcher_exposes_hdr(content):
 def display_hdr(home):
     """Whether the screen in use is an HDR one with HDR turned on, read from gamescope's X root as the Steam user; False when it cannot be read."""
     try:
-        sockets = sorted(name for name in os.listdir('/tmp/.X11-unix') if re.fullmatch(r'X[0-9]{1,3}', name))
+        sockets = sorted((name for name in os.listdir('/tmp/.X11-unix') if re.fullmatch(r'X[0-9]{1,3}', name)), key=lambda name: int(name[1:]))
     except OSError:
         return False
     for name in sockets[:4]:
@@ -288,6 +288,7 @@ class Mako:
             (prefix / name).is_file() and not (prefix / name).is_symlink() for name in payload) and set(files) == set(payload)
 
     def status(self):
+        screen_hdr = self._display_hdr()
         with self._lock:
             state = self._state()
             installed = self._installed(state)
@@ -313,7 +314,7 @@ class Mako:
                   'version': state['v5'].get('version', VERSION5) if installed5 else None}
             hdr_source = self._foreign_hdr()
             return {'installed': installed, 'ready': reason is None, 'reason': reason, 'v5': v5,
-                    'foreign_hdr': hdr_source is not None, 'foreign_hdr_source': hdr_source, 'display_hdr': self._display_hdr(),
+                    'foreign_hdr': hdr_source is not None, 'foreign_hdr_source': hdr_source, 'display_hdr': screen_hdr,
                     'notice_dismissed': state.get('notice_dismissed') is True,
                     'supported': supported, 'spatial_ready': supported and (installed or installed5), 'dll': bool(dll), 'version': state.get('version', VERSION) if installed else None,
                     'foreign': (self.home / '.local/bin/mako-run').exists() or (self.home / '.local/bin/mako-launch').exists(),
@@ -607,6 +608,7 @@ class Mako:
 
     def set_game(self, appid, name, config, exe=None):
         appid = _appid(appid)
+        screen_hdr = self._display_hdr(fresh=True) if config is not None else False
         with self._lock:
             state = self._state()
             path = self.config_root / appid / 'conf.toml'
@@ -675,7 +677,7 @@ class Mako:
                                 f'scaling_sharpness = {options["scaling_sharpness"]}\n')
                 self._validate(content, prefix=prefix)
                 launcher_content = LAUNCHER_HDR if options['hdr'] else LAUNCHER
-                state['profiles'][appid] = options | {'screen_hdr': self._display_hdr(fresh=True), 'hash': hashlib.sha256(content.encode()).hexdigest(),
+                state['profiles'][appid] = options | {'screen_hdr': screen_hdr, 'hash': hashlib.sha256(content.encode()).hexdigest(),
                                                      'launcher_hash': hashlib.sha256(launcher_content.encode()).hexdigest()}
                 paused.pop(appid, None)
                 state['paused'] = paused

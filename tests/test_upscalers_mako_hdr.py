@@ -282,6 +282,14 @@ def test_display_hdr_needs_an_hdr_screen_with_hdr_on(monkeypatch, supports, enab
     assert mako.display_hdr(Path('/home/deck')) is expected
 
 
+def test_display_hdr_probes_the_x_sockets_in_numeric_order(monkeypatch):
+    seen = []
+    monkeypatch.setattr(mako.os, "listdir", lambda path: ["X10", "X2", "X1"])
+    monkeypatch.setattr(mako.subprocess, "run", lambda argv, **kwargs: seen.append(argv[2]) or type("R", (), {"stdout": ""})())
+    mako.display_hdr(Path("/home/deck"))
+    assert seen == [":1", ":2", ":10"]
+
+
 def test_display_hdr_is_false_when_it_cannot_be_read(monkeypatch):
     monkeypatch.setattr(mako.os, "listdir", lambda path: (_ for _ in ()).throw(OSError()))
     assert mako.display_hdr(Path('/home/deck')) is False

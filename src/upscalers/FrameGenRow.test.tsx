@@ -225,6 +225,19 @@ it("replaces another tool's Mako setup with Panel's in one step, with a single n
   expect(patch.hdr).toBeUndefined();
   expect(api.managedLaunch.mock.calls[0][3]).toEqual({ env: { MAKO_PROFILE: "pdc-1" }, wrappers: ["/p/bin/mako-launch"] });
 });
+it("keeps the other plugin's setup and its notice when Mako cannot be installed", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
+  api.getMakoStatus.mockResolvedValue({ ...makoReady, installed: false });
+  api.installMako.mockRejectedValue(new Error("download"));
+  api.readAppDetails.mockResolvedValue({ launch: "~/.local/bin/mako-run %command%" });
+  render(<FrameGenRow {...baseProps} onOptiscaler={vi.fn()} />);
+  await screen.findByRole("option", { name: "Mako 4 Lossless" });
+  fireEvent.change(screen.getByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako" } });
+  fireEvent.click(await screen.findByRole("button", { name: "up.mako.usePanel" }));
+  expect(await screen.findByText("up.engine.failed")).toBeTruthy();
+  expect(api.writeLaunchOptions).not.toHaveBeenCalled();
+  expect(screen.getByText(/up\.mako\.foreign/)).toBeTruthy();
+});
 it("says the HDR comes from the other plugin in the same notice", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
   api.getMakoStatus.mockResolvedValue({ ...makoReady, foreign_hdr: true });

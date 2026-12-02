@@ -12,7 +12,7 @@ import { useI18n } from "../i18n";
 import { theme } from "../theme";
 import { readLosslessBranch, switchLosslessBranch, type LosslessBranchState } from "./losslessBranch";
 import { fgOffer } from "./model";
-import { ActionButton, Label, ListCard, ListRow, Note, Notice, PickerButton, Row } from "./parts";
+import { ActionButton, focusFirstIn, Label, ListCard, ListRow, Note, Notice, PickerButton, Row } from "./parts";
 import { FLOW_MODES, FLOW_PRESETS, FlowScale, flowMode, type FlowMode } from "./FlowScale";
 import type { FgRoute } from "./types";
 
@@ -55,6 +55,7 @@ export const FrameGenRow: FC<{
   const { t } = useI18n();
   const [status, setStatus] = useState<LsfgStatus | null>(null);
   const [mako, setMako] = useState<MakoStatus | null>(null);
+  const picker = useRef<HTMLDivElement>(null);
   const [branch, setBranch] = useState<LosslessBranchState | null>(null);
   const branchAbort = useRef<AbortController | null>(null);
   const [selection, setSelection] = useState<Pick | null>(null);
@@ -247,7 +248,6 @@ export const FrameGenRow: FC<{
   };
 
   const startMako = async (engine: 4 | 5) => {
-    await ensureMako(engine);
     const start: MakoProfile = engine === 5
       ? { engine: 5, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", fg_mode: "balanced", performance: false }
       : { engine: 4, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", performance: true };
@@ -285,12 +285,9 @@ export const FrameGenRow: FC<{
       if (selectedActive) { await saveMako(null); setSelection("off"); }
       else {
         if (!mako?.supported || (makoEngine === 4 && !mako.dll) || mako.reason === "mako_identity_ambiguous") return;
-        if (makoProfile) {
-          await ensureMako(makoEngine);
-          await saveMako({ ...makoProfile, engine: makoEngine }, true);
-          return;
-        }
-        await startMako(makoEngine);
+        await ensureMako(makoEngine);
+        if (makoProfile) await saveMako({ ...makoProfile, engine: makoEngine }, true);
+        else await startMako(makoEngine);
       }
       return;
     }
@@ -357,7 +354,7 @@ export const FrameGenRow: FC<{
       {showControls && <div style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>
         <Label>{t("up.fg.title")}</Label>
         {options.length > 1 && (
-          <PickerButton duo={duo} controlId={`${appid}:fg`} ready={status !== null}
+          <div ref={picker}><PickerButton duo={duo} controlId={`${appid}:fg`} ready={status !== null}
             label={t("up.fg.title")}
             value={current}
             disabled={blocked}
@@ -365,7 +362,7 @@ export const FrameGenRow: FC<{
             options={options}
             badge={current === "optiscaler" ? <ExperimentalBadge>{t("up.fg.experimental")}</ExperimentalBadge>
               : current === "anr" ? <ExperimentalBadge>{t("up.fg.beta")}</ExperimentalBadge> : undefined}
-          />
+          /></div>
         )}
         {isMako && selectedActive && makoProfile && <MakoControls appid={appid} duo={duo} showHdr={!!mako?.display_hdr} profile={makoProfile} disabled={blocked} onChange={(next) => void run(() => saveMako(next, true))} />}
         {isMako && mako?.reason === "mako_identity_ambiguous" && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.mako.identity")}</Notice>}
@@ -407,8 +404,15 @@ export const FrameGenRow: FC<{
         {showMakoLeftover(isMako, !!makoProfile, makoLeftover.leftover, mako?.foreign_hdr) && (
           <>
             <MakoForeignNotice hdr={mako?.foreign_hdr} />
+            {!isMako && !makoCanStart && <Notice icon={<LuTriangleAlert size={16} />}>{t(mako?.supported ? "up.mako.requirement" : "up.mako.unsupported")}</Notice>}
             <Row><ActionButton primary label={activating ? t("up.activating") : t("up.mako.usePanel")} busy={busy} disabled={disabled || gameRunning || !makoCanStart}
-              onPress={() => void run(async () => { await makoLeftover.clear(); await startMako(startEngine); setSelection(startEngine === 5 ? "mako5" : "mako"); }, true)} /></Row>
+              onPress={() => void run(async () => {
+                try { await ensureMako(startEngine); } catch { setMessage(t("up.engine.failed")); return; }
+                await makoLeftover.clear();
+                await startMako(startEngine);
+                setSelection(startEngine === 5 ? "mako5" : "mako");
+                focusFirstIn(picker.current);
+              }, true)} /></Row>
           </>
         )}
         {lsfgUnavailable && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.lsfg.armNoLayer")}</Notice>}
