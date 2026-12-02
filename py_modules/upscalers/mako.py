@@ -44,6 +44,7 @@ PAYLOAD5 = PAYLOAD + ("lib/mako-fg/version.json", "lib/mako-fg/mako-fg-host",
                       "lib/mako-fg/model/transport.spv", "lib/mako-fg/model/mixture.spv")
 FLOW = {"quality": 1.0, "balanced": 0.75, "performance": 0.5, "fastest": 0.25}
 FG_MODES = ("quality", "balanced", "performance", "extra-performance")
+LAUNCH_RECORDS = 4
 DEFAULTS = {"enabled": True, "engine": 4, "mode": "fixed", "multiplier": 2, "target_fps": 120,
             "max_multiplier": 3, "flow": "quality", "flow_scale": 0.75, "fg_mode": "balanced", "performance": False,
             "scaling_enabled": False, "scaling_factor": 1.5, "scaling_sharpness": 0.8, "hdr": False}
@@ -798,19 +799,39 @@ class Mako:
             return False
 
     @staticmethod
-    def _process_start_unix(ticks):
+    def _boot_time():
         try:
-            boot = next(int(line.split()[1]) for line in Path('/proc/stat').read_text().splitlines() if line.startswith('btime '))
-            return boot + ticks / os.sysconf('SC_CLK_TCK')
+            return next(int(line.split()[1]) for line in Path('/proc/stat').read_text().splitlines() if line.startswith('btime '))
         except (OSError, ValueError, StopIteration, IndexError):
             return None
 
-    def _launched(self, appid, pid, ticks):
+    @classmethod
+    def _process_start_unix(cls, ticks):
+        boot = cls._boot_time()
+        return None if boot is None else boot + ticks / os.sysconf('SC_CLK_TCK')
+
+    @staticmethod
+    def _launch_matches_runtime(launched, applied):
+        """What the process reports it applies must agree with the snapshot; a profile edited before it was first seen does not."""
+        if not isinstance(applied, dict):
+            return True
+        model = applied.get('frame_generation_model')
+        if model is not None and (model == 'mako-fg') != (launched['engine'] == 5):
+            return False
+        mode = applied.get('mako_fg_mode')
+        return not (launched['engine'] == 5 and mode is not None and mode != launched['fg_mode'])
+
+    def _launched(self, appid, pid, ticks, applied=None):
         """The engine and FG mode the running process read when it started; unknown once the profile was edited before it was first seen."""
         record_path = self.config_root / appid / 'launched.json'
-        record = _json(record_path)
-        if record.get('pid') == pid and record.get('ticks') == ticks and record.get('engine') in (4, 5):
-            return {'engine': record['engine'], 'fg_mode': record.get('fg_mode')}
+        boot = self._boot_time()
+        stored = _json(record_path)
+        records = stored.get('processes') if stored.get('boot') == boot and isinstance(stored.get('processes'), dict) else {}
+        key = f'{pid}:{ticks}'
+        record = records.get(key)
+        if isinstance(record, dict) and record.get('engine') in (4, 5):
+            launched = {'engine': record['engine'], 'fg_mode': record.get('fg_mode')}
+            return launched if self._launch_matches_runtime(launched, applied) else None
         conf = self.config_root / appid / 'conf.toml'
         started = self._process_start_unix(ticks)
         profile = self._state()['profiles'].get(appid)
@@ -818,11 +839,15 @@ class Mako:
             if started is None or not isinstance(profile, dict) or conf.stat().st_mtime > started + 1:
                 return None
             engine = 5 if profile.get('engine') == 5 else 4
-            fg_mode = profile.get('fg_mode') if engine == 5 else None
-            self._write(record_path, json.dumps({'pid': pid, 'ticks': ticks, 'engine': engine, 'fg_mode': fg_mode}))
+            launched = {'engine': engine, 'fg_mode': profile.get('fg_mode') if engine == 5 else None}
+            if not self._launch_matches_runtime(launched, applied):
+                return None
+            records[key] = launched
+            kept = dict(list(records.items())[-LAUNCH_RECORDS:])
+            self._write(record_path, json.dumps({'boot': boot, 'processes': kept}))
         except (OSError, MakoError):
             return None
-        return {'engine': engine, 'fg_mode': fg_mode}
+        return launched
 
     def runtime(self, appid):
         appid = _appid(appid)
@@ -904,7 +929,7 @@ class Mako:
                 'requested': projection(data.get('requested')), 'applied': projection(data.get('applied')),
                 'pending': {key: pending[key] for key in ('frame_generation_private', 'spatial_private', 'swapchain_recreation', 'process_restart')
                             if isinstance(pending, dict) and type(pending.get(key)) is bool},
-                'launched': self._launched(appid, data.get('pid'), data.get('process_start_ticks')),
+                'launched': self._launched(appid, data.get('pid'), data.get('process_start_ticks'), data.get('applied')),
                 'error': 'mako_runtime_error' if data.get('error') else None}
 
     def report(self):

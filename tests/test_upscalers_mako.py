@@ -684,11 +684,12 @@ def test_disabling_profile_with_missing_config_keeps_its_launcher_recoverable(se
     assert foreign.read_bytes() == b'foreign profile'
 
 
-def _write_runtime(manager, appid, pid=42, ticks=123):
+def _write_runtime(manager, appid, pid=42, ticks=123, updated=1000000, applied=None):
     path = manager.config_root / appid / f'runtime-state/{pid}-{appid}-frame-generation-1.json'
     write(path, json.dumps({'schema_version': 5, 'pid': pid, 'process_start_ticks': ticks, 'role': 'frame-generation',
-                            'updated_unix_ms': 1000000, 'frame_generation_active': True,
-                            'requested': {'name': 'pdc-' + appid}, 'applied': {'name': 'pdc-' + appid}, 'pending': {}}).encode())
+                            'updated_unix_ms': updated, 'frame_generation_active': True,
+                            'requested': {'name': 'pdc-' + appid}, 'applied': {'name': 'pdc-' + appid, **(applied or {})},
+                            'pending': {}}).encode())
 
 
 def test_runtime_reports_the_profile_the_process_launched_with(setup, monkeypatch):
@@ -720,3 +721,101 @@ def test_launch_snapshot_survives_edits_and_is_unknown_when_first_seen_after_one
     other = (manager.config_root / '123' / 'launched.json')
     other.unlink()
     assert manager.runtime('123')['launched'] is None
+
+
+@pytest.fixture
+def observed(setup, monkeypatch, tmp_path):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    archive = tmp_path / 'mako5.tar.xz'
+    with tarfile.open(archive, 'w:xz') as handle:
+        for name in mako.PAYLOAD5:
+            content = b'#!/bin/sh\nexit 0\n' if name.startswith('bin/') else b'payload'
+            info = tarfile.TarInfo('./' + name)
+            info.size = len(content)
+            handle.addfile(info, io.BytesIO(content))
+    monkeypatch.setattr(mako, 'ASSET5', SimpleNamespace(sha256=hashlib.sha256(archive.read_bytes()).hexdigest()))
+    manager.install(SimpleNamespace(ensure=lambda *args: archive), line=5)
+    manager.set_game('123', 'game', {'engine': 4})
+    starts = {}
+    monkeypatch.setattr(mako.time, 'time', lambda: 1000)
+    monkeypatch.setattr(manager, '_process_matches', lambda pid, ticks: True)
+    monkeypatch.setattr(manager, '_runtime_locked', lambda path: True)
+    monkeypatch.setattr(manager, '_process_start_unix', lambda ticks: starts.get(ticks, 4e9))
+    return manager, starts
+
+
+def test_a_relaunched_process_gets_its_own_snapshot(observed):
+    manager, starts = observed
+    _write_runtime(manager, '123', pid=42, ticks=123)
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None}
+    manager.set_game('123', 'game', {'engine': 5, 'fg_mode': 'performance'})
+    _write_runtime(manager, '123', pid=77, ticks=999, updated=1001000)
+    assert manager.runtime('123')['launched'] == {'engine': 5, 'fg_mode': 'performance'}
+
+
+def test_a_process_first_seen_after_an_edit_has_no_snapshot(observed):
+    manager, starts = observed
+    manager.set_game('123', 'game', {'engine': 5, 'fg_mode': 'performance'})
+    starts[999] = 1.0
+    _write_runtime(manager, '123', pid=77, ticks=999)
+    assert manager.runtime('123')['launched'] is None
+
+
+def test_processes_of_the_same_game_keep_separate_snapshots(observed):
+    manager, starts = observed
+    _write_runtime(manager, '123', pid=42, ticks=123, updated=1000000)
+    assert manager.runtime('123')['launched']['engine'] == 4
+    manager.set_game('123', 'game', {'engine': 5, 'fg_mode': 'balanced'})
+    _write_runtime(manager, '123', pid=43, ticks=124, updated=1001000)
+    assert manager.runtime('123')['launched']['engine'] == 5
+    _write_runtime(manager, '123', pid=42, ticks=123, updated=1002000)
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None}
+    _write_runtime(manager, '123', pid=43, ticks=124, updated=1003000)
+    assert manager.runtime('123')['launched'] == {'engine': 5, 'fg_mode': 'balanced'}
+
+
+def test_launch_snapshots_are_bounded(observed):
+    manager, starts = observed
+    for index in range(7):
+        manager.runtime('123')
+        _write_runtime(manager, '123', pid=100 + index, ticks=500 + index, updated=1000000 + index)
+        manager.runtime('123')
+    record = json.loads((manager.config_root / '123' / 'launched.json').read_text())
+    assert list(record['processes']) == [f'{100 + index}:{500 + index}' for index in range(3, 7)]
+
+
+def test_a_snapshot_the_runtime_contradicts_is_not_trusted(observed):
+    manager, starts = observed
+    _write_runtime(manager, '123', applied={'frame_generation_model': 'mako-fg'})
+    assert manager.runtime('123')['launched'] is None
+    assert not (manager.config_root / '123' / 'launched.json').exists()
+    manager.set_game('123', 'game', {'engine': 5, 'fg_mode': 'balanced'})
+    _write_runtime(manager, '123', pid=43, ticks=124, updated=1001000, applied={'frame_generation_model': 'mako-fg', 'mako_fg_mode': 'performance'})
+    assert manager.runtime('123')['launched'] is None
+    _write_runtime(manager, '123', pid=44, ticks=125, updated=1002000, applied={'frame_generation_model': 'mako-fg', 'mako_fg_mode': 'balanced'})
+    assert manager.runtime('123')['launched'] == {'engine': 5, 'fg_mode': 'balanced'}
+
+
+def test_snapshots_from_another_boot_are_ignored(observed, monkeypatch):
+    manager, starts = observed
+    boot = [100]
+    monkeypatch.setattr(manager, '_boot_time', lambda: boot[0])
+    _write_runtime(manager, '123')
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None}
+    manager.set_game('123', 'game', {'engine': 5, 'fg_mode': 'balanced'})
+    starts[123] = 1.0
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None}
+    boot[0] = 200
+    assert manager.runtime('123')['launched'] is None
+
+
+def test_process_start_is_boot_time_plus_ticks(monkeypatch):
+    stat = 'cpu  1 2 3\nbtime 1700000000\nprocesses 9\n'
+    monkeypatch.setattr(mako.Path, 'read_text', lambda self, *args, **kwargs: stat if str(self) == '/proc/stat' else '')
+    monkeypatch.setattr(mako.os, 'sysconf', lambda name: 100)
+    assert mako.Mako._process_start_unix(2500) == 1700000025
+    monkeypatch.setattr(mako.Path, 'read_text', lambda self, *args, **kwargs: 'cpu  1 2 3\n')
+    assert mako.Mako._process_start_unix(2500) is None
+    monkeypatch.setattr(mako.Path, 'read_text', lambda self, *args, **kwargs: (_ for _ in ()).throw(OSError()))
+    assert mako.Mako._process_start_unix(2500) is None

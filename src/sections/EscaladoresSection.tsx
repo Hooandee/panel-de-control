@@ -76,12 +76,7 @@ export const EscaladoresSection: FC = () => {
     setUpscalersSectionOpen(true);
     return () => setUpscalersSectionOpen(false);
   }, []);
-  const [returnedFrom, setReturnedFrom] = useState<number | null>(null);
-  const closeGame = useCallback(() => {
-    showGame(null);
-    setReturnedFrom(selectedAppid);
-    setSelectedAppid(null);
-  }, [selectedAppid]);
+  const [returnedFrom, setReturnedFrom] = useState<string | null>(null);
 
   const selection = useMemo(() => readUpscalersSelection(inventory?.appids ?? []), [overview, inventory]);
   const games = useMemo(() => {
@@ -103,12 +98,24 @@ export const EscaladoresSection: FC = () => {
   const { compat, checked, status } = useGameCompatibility(games, !!overview);
   const selected = games.find((game) => game.liveAppid === selectedAppid
     && (!compat[String(game.liveAppid)]?.unavailable || String(game.liveAppid) in (overview?.installs ?? {})));
+  const closeGame = useCallback(() => {
+    showGame(null);
+    setReturnedFrom(selected?.instanceKey ?? null);
+    setSelectedAppid(null);
+  }, [selected]);
   const rows = useMemo(() => games.filter((game) => {
     const id = String(game.liveAppid);
     if (!checked?.has(id)) return !game.isNonSteam;
     const reason = compat[id]?.unavailable;
     return !reason || !LIBRARY_ONLY_REASONS.has(reason);
   }), [games, compat, checked]);
+  const listShown = !!overview && !selected;
+  useEffect(() => {
+    if (!listShown || returnedFrom === null) return;
+    if (!rows.some((game) => game.instanceKey === returnedFrom)) { setReturnedFrom(null); return; }
+    const timer = setTimeout(() => setReturnedFrom(null), 1000);
+    return () => clearTimeout(timer);
+  }, [listShown]);
   const listed = useMemo(() => rows.filter((game) => !compat[String(game.liveAppid)]?.unavailable), [rows, compat]);
 
   useEffect(() => {
@@ -186,7 +193,7 @@ export const EscaladoresSection: FC = () => {
             const scaler = install ? (fallback ? (fallback.observed ?? t("up.fallback.coverNone", { from: fallback.requested })) : badgeLabel(build, install.options?.model, install.build).full) : engines?.mako?.spatial ? makoLabel : null;
             const active = scaler === makoLabel && frameGen?.startsWith(makoLabel) ? frameGen : [scaler, frameGen].filter(Boolean).join(" - ");
             return (
-              <FocusableCard key={game.instanceKey} focusOnMount={returnedFrom === game.liveAppid} onFocusRestored={() => setReturnedFrom(null)} onActivate={() => { if (!info?.unavailable || install) setSelectedAppid(game.liveAppid); }}>
+              <FocusableCard key={game.instanceKey} focusOnMount={returnedFrom === game.instanceKey} onFocusRestored={() => setReturnedFrom(null)} onActivate={() => { if (!info?.unavailable || install) setSelectedAppid(game.liveAppid); }}>
                 <GameCover urls={game.coverUrls} name={game.name} width={30} />
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ fontSize: theme.font.body, fontWeight: 600, color: theme.color.textPrimary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>

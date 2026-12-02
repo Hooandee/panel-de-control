@@ -68,6 +68,26 @@ it("returns to the list with focus requested on the row of the game it came from
   expect(flags.find(([, flag]) => flag === "true")![0]).toContain(games.find((game) => game.liveAppid === 2)!.name);
 });
 
+it("drops the focus request when the row it came from is not listed yet instead of jumping to it later", async () => {
+  const api = await import("../api");
+  games.push({ installed: false, liveAppid: 3, instanceKey: "3", name: "Shortcut", coverUrls: [], lastPlayed: 0, isNonSteam: true });
+  let answer: (value: unknown) => void = () => undefined;
+  vi.mocked(api.getUpscalersCompat).mockImplementation((ids) => ids.includes("3")
+    ? new Promise((resolve) => { answer = resolve; }) as never : Promise.resolve({}));
+  try {
+    await act(async () => { render(<EscaladoresSection />); });
+    await act(async () => { openUpscalersFor(3); });
+    await act(async () => { screen.getByText("back").click(); });
+    await act(async () => { answer({ "3": { inputs: ["DLSS"], native: false } }); });
+    const flags = Array.from(document.querySelectorAll("[data-focus-on-mount]")).map((el) => el.getAttribute("data-focus-on-mount"));
+    expect(flags).toHaveLength(3);
+    expect(flags).not.toContain("true");
+  } finally {
+    games.pop();
+    vi.mocked(api.getUpscalersCompat).mockImplementation(async () => ({}));
+  }
+});
+
 it("names Mako and Lossless in the list instead of the game's own techniques", async () => {
   const api = await import("../api");
   vi.mocked(api.getUpscalersOverview).mockResolvedValueOnce({ builds: [], installs: {}, job: null, preferred: "fsr",

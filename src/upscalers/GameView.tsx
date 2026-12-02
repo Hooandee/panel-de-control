@@ -968,6 +968,7 @@ export const GameView: FC<{
           live={live}
           onGenerating={setGenerating}
           focusCompare={compareClosed}
+          onCompareFocused={() => setCompareClosed(false)}
           onCompare={() => { setCompareClosed(false); setComparing(true); }}
         />
       )}

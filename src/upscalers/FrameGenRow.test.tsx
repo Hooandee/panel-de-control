@@ -691,6 +691,47 @@ describe("Mako restart notice", () => {
     await setFgMode("balanced"); await settle();
     expect(screen.queryByText("up.mako.restart")).toBeNull();
   });
+  it("keeps the controls enabled while it waits for Mako to reload", async () => {
+    api.getMakoRuntime.mockResolvedValue(running({ multiplier: 2 }));
+    await mountRunningMako();
+    await setMultiplier("3");
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect((await screen.findByRole("button", { name: "up.deactivate" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(api.getMakoRuntime).not.toHaveBeenCalled();
+  });
+  it("retries until Mako requests what was saved before deciding", async () => {
+    api.getMakoRuntime
+      .mockResolvedValueOnce({ ...running({}, { process_restart: true }), requested: { multiplier: 2 } })
+      .mockResolvedValue({ ...running({}), requested: { multiplier: 3 } });
+    await mountRunningMako();
+    await setMultiplier("3");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
+    expect(screen.queryByText("up.mako.restart")).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1200); });
+    expect(api.getMakoRuntime).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("up.mako.restart")).toBeNull();
+  });
+  it("shows the notice when Mako never requests what was saved", async () => {
+    api.getMakoRuntime.mockResolvedValue({ ...running({}, { process_restart: true }), requested: { multiplier: 2 } });
+    await mountRunningMako();
+    await setMultiplier("3");
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+    expect(api.getMakoRuntime.mock.calls.length).toBeGreaterThan(2);
+    expect(screen.getByText("up.mako.restart")).toBeTruthy();
+  });
+  it("drops the answer of an older save once a newer one was made", async () => {
+    let release: (value: unknown) => void = () => undefined;
+    api.getMakoRuntime
+      .mockReturnValueOnce(new Promise(resolve => { release = resolve; }))
+      .mockResolvedValue({ ...running({}), requested: { multiplier: 2 } });
+    await mountRunningMako();
+    await setMultiplier("3");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
+    await setMultiplier("2");
+    release({ ...running({}, { process_restart: true }), requested: { multiplier: 3 } });
+    await settle();
+    expect(screen.queryByText("up.mako.restart")).toBeNull();
+  });
   it("shows it when the engine differs from the launched one", async () => {
     api.getMakoRuntime.mockResolvedValue({ ...running({}), launched: { engine: 4, fg_mode: null } });
     await mountRunningMako();

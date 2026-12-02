@@ -81,12 +81,17 @@ it("keeps icons visible when Steam replaces the selected label after mount", asy
 });
 
 it("marks the in-button label as a label so the theme value rule does not style it", () => {
-  const { container } = render(<DuoDropdown {...props()} leading={<span data-pdc-duo-label style={{ fontSize: 14 }}>Modo</span>} onChange={vi.fn()} />);
+  const { container } = render(<DuoDropdown {...props()} leading={<span data-pdc-duo-label>Modo</span>} onChange={vi.fn()} />);
   const label = container.querySelector("[data-pdc-duo-label]") as HTMLElement, value = container.querySelector("[data-pdc-duo-value]") as HTMLElement;
   expect(label.textContent).toBe("Modo");
-  expect(label.style.fontSize).toBe("14px");
-  expect(value.textContent).toBe("quality");
+  expect(value.textContent).toBe("Calidad");
   expect(value.contains(label)).toBe(false);
   expect(label.hasAttribute("data-pdc-duo-value")).toBe(false);
   expect(value.hasAttribute("data-pdc-duo-label")).toBe(false);
+});
+
+it("keeps a readable minimum for the value next to a long label so the label wraps first", () => {
+  const { container } = render(<DuoDropdown {...props()} leading={<span data-pdc-duo-label>Bildwiederholfrequenz</span>} onChange={vi.fn()} />);
+  const value = container.querySelector("[data-pdc-duo-value]") as HTMLElement;
+  expect(value.style.minWidth).toMatch(/ch$/);
 });

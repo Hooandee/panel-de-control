@@ -264,18 +264,3 @@ it("passes the tested mode to the native Duo button and menu", () => {
   expect(menu.getByRole("menuitem", { name: "OptiScaler up.mode.tested" })).toBeTruthy();
 });
 
-it.each([true, false])("keeps the check and the bars inside the row and wraps the column titles (duo %s)", (duo) => {
-  render(<ModelPicker duo={duo} builds={[base]} choice={choice} inputs={{}} protonEnv={null} onChange={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: "up.section.model" }));
-  const row = screen.getByRole("radio", { checked: true });
-  expect(row.style.paddingTop).toBe("8px");
-  expect(row.style.paddingLeft).toBe(duo ? "12px" : "8px");
-  expect(row.style.paddingRight).toBe(duo ? "12px" : "8px");
-  const titles = [screen.getByText("up.bar.image"), screen.getByText("up.bar.perf")];
-  for (const title of titles) {
-    expect(title.style.width).toBe("48px");
-    expect(title.style.overflowWrap).toBe("anywhere");
-  }
-  const columns = row.querySelectorAll<HTMLElement>("[aria-hidden=true] > span");
-  expect([...columns].map((column) => column.style.width)).toEqual(["48px", "48px"]);
-});

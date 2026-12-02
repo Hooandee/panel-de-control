@@ -82,10 +82,12 @@ export const DuringPlay: FC<{
   onGenerating: (generating: boolean | null) => void;
   onCompare: () => void;
   focusCompare?: boolean;
-}> = ({ appid, optiscaler, fpsCounter = true, fg, live, onGenerating, onCompare, focusCompare }) => {
+  /** Called once the compare row took the focus, so a later remount does not take it again. */
+  onCompareFocused?: () => void;
+}> = ({ appid, optiscaler, fpsCounter = true, fg, live, onGenerating, onCompare, focusCompare, onCompareFocused }) => {
   const { t } = useI18n();
   const compareRow = useRef<HTMLDivElement>(null);
-  useDeferredFocus(compareRow, !!focusCompare);
+  useDeferredFocus(compareRow, !!focusCompare, () => onCompareFocused?.());
   const counter = useSyncExternalStore(subscribeFpsCounter, () => fpsCounterSnapshot(appid));
   const [pressing, setPressing] = useState<UpscalerKey | null>(null);
   const [failed, setFailed] = useState(false);
