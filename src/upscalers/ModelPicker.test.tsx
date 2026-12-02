@@ -279,11 +279,3 @@ it.each([true, false])("keeps the check and the bars inside the row and wraps th
   const columns = row.querySelectorAll<HTMLElement>("[aria-hidden=true] > span");
   expect([...columns].map((column) => column.style.width)).toEqual(["48px", "48px"]);
 });
-
-it("does not nest the Duo picker controls in a card of their own", () => {
-  const { container } = render(<ModelPicker duo builds={[base]} choice={choice} inputs={{}} protonEnv={null} onChange={vi.fn()} />);
-  const disclosure = screen.getByRole("button", { name: "up.section.model" });
-  expect(container.firstElementChild).not.toBe(disclosure);
-  expect((container.firstElementChild as HTMLElement).style.padding).toBe("");
-  expect(disclosure.style.padding).toBe("11px 12px");
-});

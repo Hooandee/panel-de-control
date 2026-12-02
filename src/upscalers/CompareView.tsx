@@ -2,10 +2,10 @@ import { Focusable, ModalRoot, SliderField } from "@decky/ui";
 import { useEffect, useRef, useState, type FC } from "react";
 
 import { captureUpscalerFrame } from "../api";
+import { useDeferredFocus } from "../hooks/useDeferredFocus";
 import { useI18n } from "../i18n";
 import { showModal } from "../navigation/showModal";
 import { theme } from "../theme";
-import { createThemeNavigationAccess } from "../themes/runtime/navigationAccess";
 import { setCompareGhost } from "./overlays";
 import { ActionButton, Label, Note, Row, SegmentRow, Spinner } from "./parts";
 import { holdPage } from "./pageMemory";
@@ -19,8 +19,6 @@ export interface Shot {
   upscaler?: string | null;
   image: string;
 }
-
-const navigation = createThemeNavigationAccess({ allowInactiveContext: true });
 
 const GHOST_LEVELS = { soft: 0.3, strong: 0.55 } as const;
 type Ghost = "off" | keyof typeof GHOST_LEVELS;
@@ -87,12 +85,7 @@ export const CompareView: FC<{
   const [ghost, setGhost] = useState<Ghost>(resumed?.ghost ?? "soft");
 
   const firstAction = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      if (firstAction.current?.isConnected) navigation.focus(firstAction.current);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, []);
+  useDeferredFocus(firstAction, true);
 
   useEffect(() => {
     kept = { appid, first, second, ghost };

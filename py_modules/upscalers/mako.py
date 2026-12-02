@@ -624,7 +624,7 @@ class Mako:
 
     def set_game(self, appid, name, config, exe=None):
         appid = _appid(appid)
-        self.runtime(appid)
+        self.runtime(appid)  # records what the running process launched with before this edit changes conf.toml
         screen_hdr = self._display_hdr(fresh=True) if config is not None else False
         with self._lock:
             state = self._state()

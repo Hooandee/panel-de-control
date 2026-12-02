@@ -102,13 +102,12 @@ export function ModelPicker({ builds, choice, inputs, protonEnv, disabled, onCha
   const selectedIndex = Math.max(0, options.findIndex(({ build, model }) => choice.build === build.id && currentModel === model));
   const currentDescription = mode === choiceMode && current
     ? [optionLabel(current, currentModel), testedLabel(current, currentModel)].filter(Boolean).join(". ") : undefined;
-  // Duo: the engine picker and the model disclosure are controls of their own (the focus ring is the control's edge,
-  // as in every other Duo picker), and the table is a list card whose rows span it; no card around a card.
+  // Duo: each control and the table are cards of their own, so the wrapper is not one (no card around a card).
   const inset = duo ? theme.space.md : theme.space.sm;
   const rating = { width: BAR_COLUMN, flexShrink: 0, textAlign: "center", overflowWrap: "anywhere", lineHeight: 1.15 } as const;
-  return <Focusable flow-children="column" style={duo
-    ? { display: "flex", flexDirection: "column", gap: theme.space.xs, fontSize: theme.font.caption, lineHeight: 1.35, minWidth: 0, overflowWrap: "normal", wordBreak: "normal" }
-    : { ...theme.card, padding: theme.space.sm, fontSize: theme.font.caption, lineHeight: 1.35, minWidth: 0, overflowWrap: "normal", wordBreak: "normal" }}>
+  return <Focusable flow-children="column" style={{
+    ...(duo ? { display: "flex", flexDirection: "column", gap: theme.space.xs } : { ...theme.card, padding: theme.space.sm }),
+    fontSize: theme.font.caption, lineHeight: 1.35, minWidth: 0, overflowWrap: "normal", wordBreak: "normal" }}>
     <PickerButton duo={duo} controlId={`${appid}:scaler-engine`} label={t("up.models.title")} value={mode} disabled={disabled}
       options={[
         modeOption("dll", "DLL", <LuFileCode className="pdc-up-dll-icon" aria-hidden size={16} />),

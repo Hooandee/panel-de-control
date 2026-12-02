@@ -2,14 +2,11 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FC } from "reac
 
 import { getUpscalerLive, type UpscalerKey } from "../api";
 import { useI18n } from "../i18n";
-import { createThemeNavigationAccess } from "../themes/runtime/navigationAccess";
+import { useDeferredFocus } from "../hooks/useDeferredFocus";
 import { pressUpscalerKeyInGame } from "./gameHotkey";
 import { fpsCounterSnapshot, subscribeFpsCounter, toggleFpsCounter } from "./fpsCounter";
 import type { ScalerFallback } from "./types";
-
 import { Label, ListCard, ListRow, Note } from "./parts";
-
-const navigation = createThemeNavigationAccess({ allowInactiveContext: true });
 
 const POLL_MS = 1500;
 
@@ -88,13 +85,7 @@ export const DuringPlay: FC<{
 }> = ({ appid, optiscaler, fpsCounter = true, fg, live, onGenerating, onCompare, focusCompare }) => {
   const { t } = useI18n();
   const compareRow = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!focusCompare) return;
-    const timer = window.setTimeout(() => {
-      if (compareRow.current?.isConnected) navigation.focus(compareRow.current);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [focusCompare]);
+  useDeferredFocus(compareRow, !!focusCompare);
   const counter = useSyncExternalStore(subscribeFpsCounter, () => fpsCounterSnapshot(appid));
   const [pressing, setPressing] = useState<UpscalerKey | null>(null);
   const [failed, setFailed] = useState(false);

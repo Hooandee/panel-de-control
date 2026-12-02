@@ -1,9 +1,7 @@
-import { FC, ReactNode, CSSProperties, useEffect, useRef, useState } from "react";
+import { FC, ReactNode, CSSProperties, useRef, useState } from "react";
 import { Focusable } from "@decky/ui";
-import { createThemeNavigationAccess } from "../themes/runtime/navigationAccess";
+import { useDeferredFocus } from "../hooks/useDeferredFocus";
 import { theme } from "../theme";
-
-const navigation = createThemeNavigationAccess({ allowInactiveContext: true });
 
 // Steam's default ring is too subtle on our custom-styled cards, so we draw an
 // explicit accent ring on gamepad focus (accent token → follows the accent).
@@ -23,17 +21,10 @@ export const FocusableCard: FC<{
 }> = ({ onActivate, emphasized, focusOnMount, onFocusRestored, style, children }) => {
   const [focused, setFocused] = useState(false);
   const element = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!focusOnMount) return;
-    const timer = window.setTimeout(() => {
-      const target = element.current;
-      if (!target?.isConnected) return;
-      navigation.focus(target);
-      target.scrollIntoView?.({ block: "nearest" });
-      onFocusRestored?.();
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [focusOnMount]);
+  useDeferredFocus(element, !!focusOnMount, (target) => {
+    target.scrollIntoView?.({ block: "nearest" });
+    onFocusRestored?.();
+  });
   const resting = emphasized ? `inset 0 0 0 1px ${theme.color.accent}66` : theme.card.boxShadow;
   return (
     <Focusable
