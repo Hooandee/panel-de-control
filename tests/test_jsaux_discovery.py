@@ -37,21 +37,21 @@ def test_the_usb_route_finds_the_tty_when_usb_serial_and_class_tty_are_empty(tmp
 def test_a_tty_below_the_tty_subdirectory_is_found(tmp_path):
     device = fremont(tmp_path, driver="cdc_acm", tty=None)
     (device / "7-1:1.0/tty/ttyACM0").mkdir(parents=True)
-    presence = detect.find_usb(tmp_path)
+    presence = detect.find_usb(tmp_path)[0]
     assert (presence.tty, presence.driver, presence.interfaces) == ("ttyACM0", "cdc_acm", ("7-1:1.0",))
 
 
 def test_usb_presence_without_a_tty_reports_the_driver(tmp_path):
     fremont(tmp_path, driver=None, tty=None)
     assert detect.find_panel(tmp_path) is None
-    presence = detect.find_usb(tmp_path)
+    presence = detect.find_usb(tmp_path)[0]
     assert (presence.driver, presence.tty) == (None, None)
 
 
 def test_other_usb_devices_are_ignored(tmp_path):
     device = fremont(tmp_path)
     (device / "idProduct").write_text("7524\n")
-    assert detect.find_usb(tmp_path) is None
+    assert detect.find_usb(tmp_path) == []
 
 
 def test_rebind_loads_the_module_when_missing_then_binds_the_interface(tmp_path):
@@ -63,7 +63,7 @@ def test_rebind_loads_the_module_when_missing_then_binds_the_interface(tmp_path)
         calls.append(argv)
         drivers.mkdir(parents=True)
 
-    presence = detect.find_usb(tmp_path)
+    presence = detect.find_usb(tmp_path)[0]
     assert detect.rebind_driver(presence, tmp_path, run) is None
     assert calls == [["modprobe", "ch341"]]
     assert (drivers / "bind").read_text() == "7-1:1.0"
@@ -75,7 +75,7 @@ def test_rebind_reports_the_failure(tmp_path):
     def run(argv, **kw):
         raise OSError("no modprobe")
 
-    assert detect.rebind_driver(detect.find_usb(tmp_path), tmp_path, run) == "no modprobe"
+    assert detect.rebind_driver(detect.find_usb(tmp_path)[0], tmp_path, run) == "no modprobe"
 
 
 class Usb:
@@ -260,3 +260,132 @@ def test_an_explicit_retry_skips_the_backoff(tmp_path):
     svc.retry_probe()
     advance(svc, clock, seconds=1)
     assert len(calls) == 6
+
+
+def test_unplugging_during_the_backoff_clears_the_stuck_state(tmp_path):
+    usb, svc, clock, _, calls = failing(tmp_path, None)
+    advance(svc, clock, seconds=1)
+    advance(svc, clock, seconds=6)
+    assert svc.state()["probe"] == "not_a_panel"
+    for path in sorted(usb.root.rglob("*"), reverse=True):
+        if "bus/usb/devices" in str(path) and (path.is_file() or path.is_symlink()):
+            path.unlink()
+    advance(svc, clock, seconds=6)
+    state = svc.state()
+    assert (state["probe"], state["handshake"]) == ("not_found", None)
+    usb.device = fremont(usb.root, devnum="8")
+    advance(svc, clock, seconds=6)
+    assert len(calls) == 6
+
+
+def test_a_slow_handshake_does_not_hold_the_lock(tmp_path):
+    import threading
+
+    usb = Usb(_mk(tmp_path))
+    started, release = threading.Event(), threading.Event()
+
+    def slow(link):
+        started.set()
+        release.wait(5)
+        return True
+
+    svc, clock, _ = build(tmp_path, usb, handshake=slow)
+    svc.set_scene("steady", {})
+    clock.t += 1
+    worker = threading.Thread(target=svc.tick)
+    worker.start()
+    assert started.wait(5)
+    done = threading.Thread(target=lambda: (svc.state(), svc.suspend(lambda: None)))
+    done.start()
+    done.join(2)
+    assert not done.is_alive()
+    release.set()
+    worker.join(5)
+    assert svc.state()["present"] is False
+
+
+def test_rebind_skips_the_bind_when_modprobe_already_bound_it(tmp_path):
+    device = fremont(tmp_path, driver=None, tty=None)
+    presence = detect.find_usb(tmp_path)[0]
+    drivers = tmp_path / "bus/usb/drivers/ch341"
+
+    def run(argv, **kw):
+        drivers.mkdir(parents=True)
+        os.symlink(drivers, device / "7-1:1.0/driver")
+
+    assert detect.rebind_driver(presence, tmp_path, run) is None
+    assert not (drivers / "bind").exists()
+
+
+def test_rebind_without_an_interface_is_a_clear_error(tmp_path):
+    presence = detect.UsbPresence("7-1", (), None, None)
+    assert detect.rebind_driver(presence, tmp_path, lambda *a, **k: None) == "no interface"
+
+
+def test_every_bridge_is_considered_in_numeric_port_order(tmp_path):
+    root = _mk(tmp_path)
+    fremont(root, port="7-10", driver=None, tty=None, devnum="3")
+    fremont(root, port="7-2", driver=None, tty=None, devnum="2")
+    assert [p.bus_port for p in detect.find_usb(root)] == ["7-2", "7-10"]
+    assert detect.find_panel(root) is None
+    (root / "bus/usb/devices/7-10/7-10:1.0/ttyUSB1").mkdir()
+    assert detect.find_panel(root).bus_port == "7-10"
+
+
+def test_each_unbound_bridge_is_rebound_once(tmp_path):
+    root = _mk(tmp_path)
+    fremont(root, port="7-2", driver=None, tty=None, devnum="2")
+    fremont(root, port="7-10", driver=None, tty=None, devnum="3")
+    usb = Usb.__new__(Usb)
+    usb.root, usb.kw, usb.rebinds, usb.rebind_result = root, {}, [], None
+    svc, clock, _ = build(tmp_path, usb)
+    advance(svc, clock, ticks=3)
+    assert sorted(usb.rebinds) == ["7-10:1.0", "7-2:1.0"]
+
+
+def test_a_transport_error_is_recorded_and_retried_at_the_first_backoff_step(tmp_path):
+    from accessories.jsaux_pixel.transport import TransportError
+
+    usb = Usb(_mk(tmp_path))
+    calls = []
+
+    def shake(link):
+        calls.append(1)
+        raise TransportError("read /dev/ttyUSB0: " + "x" * 80)
+
+    svc, clock, logs = build(tmp_path, usb, handshake=shake)
+    svc.set_scene("steady", {})
+    advance(svc, clock, seconds=1)
+    assert len(calls) == 1
+    outcome = svc.state()["handshake"]
+    assert outcome.startswith("error:read /dev/ttyUSB0") and len(outcome) <= 60
+    advance(svc, clock, seconds=29)
+    assert len(calls) == 1
+    advance(svc, clock, seconds=2)
+    advance(svc, clock, seconds=29)
+    assert len(calls) == 2
+
+
+def test_the_reply_stays_while_connected_and_goes_on_unplug_or_retry(tmp_path):
+    usb = Usb(_mk(tmp_path))
+    reply = codec.frame(1, codec.Cmd.ANIMATION, b"\x01")
+    svc, clock, _ = build(tmp_path, usb, handshake=lambda link: reply)
+    svc.set_scene("steady", {})
+    advance(svc, clock, ticks=2)
+    state = svc.state()
+    assert (state["present"], state["handshake"]) == (True, reply.hex())
+    assert state["usb_driver"] == "ch341"
+    svc.retry_probe()
+    assert svc.state()["handshake"] is None
+
+
+def test_a_suspend_before_the_rebind_cancels_it(tmp_path):
+    usb = Usb(_mk(tmp_path), driver=None, tty=None)
+    holder = {}
+
+    svc, clock, logs = build(tmp_path, usb)
+    real = svc._log
+    svc._log = lambda level, message, **f: (real(level, message, **f), holder["svc"].suspend(lambda: None) if message == "no_tty" else None)
+    holder["svc"] = svc
+    advance(svc, clock)
+    assert usb.rebinds == []

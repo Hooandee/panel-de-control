@@ -139,6 +139,29 @@ const TakeOverButton: FC<{ onDone: (ok: boolean) => void }> = ({ onDone }) => {
   );
 };
 
+const RETRY_ACK_MS = 1500;
+
+// The press stays visibly acknowledged for a moment even when the probe answers at once.
+const RetryButton: FC<{ onDone: () => void }> = ({ onDone }) => {
+  const { t } = useI18n();
+  const root = useRef<HTMLDivElement>(null);
+  useRefocusWhenRemoved(root);
+  const [retrying, setRetrying] = useState(false);
+  const retry = () => {
+    if (retrying) return;
+    setRetrying(true);
+    const wait = new Promise<void>((resolve) => setTimeout(resolve, RETRY_ACK_MS));
+    void Promise.all([retryAccessoryProbe().catch(() => undefined), wait]).then(() => { setRetrying(false); onDone(); });
+  };
+  return (
+    <div ref={root} style={{ marginTop: theme.space.xs }}>
+      <DialogButton onClick={retry} aria-disabled={retrying} style={{ opacity: retrying ? 0.5 : 1 }}>
+        {t(retrying ? "accessories.stuck.retrying" : "accessories.stuck.retry")}
+      </DialogButton>
+    </div>
+  );
+};
+
 const STUCK_PROBES: ReadonlyArray<AccessoriesState["probe"]> = ["no_tty", "not_a_panel", "open_failed"];
 
 const EmptyState: FC<{ busyBy: string | null; probe: AccessoriesState["probe"]; onTakeOver: () => void }> = ({ busyBy, probe, onTakeOver }) => {
@@ -156,13 +179,7 @@ const EmptyState: FC<{ busyBy: string | null; probe: AccessoriesState["probe"]; 
       <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.45 }}>
         {stuck ? t("accessories.stuck.body") : !busy ? t("accessories.empty.body") : official ? t("accessories.busy.body") : t("accessories.busy.other.body", { name: busyBy ?? "" })}
       </span>
-      {stuck && (
-        <div style={{ marginTop: theme.space.xs }}>
-          <DialogButton onClick={() => void retryAccessoryProbe().then(onTakeOver).catch(() => undefined)}>
-            {t("accessories.stuck.retry")}
-          </DialogButton>
-        </div>
-      )}
+      {stuck && <RetryButton onDone={onTakeOver} />}
       {official && <TakeOverButton onDone={(ok) => { setFailed(!ok); if (ok) onTakeOver(); }} />}
       {failed && <span style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{t("accessories.busy.failed")}</span>}
     </div>
