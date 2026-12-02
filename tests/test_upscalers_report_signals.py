@@ -66,7 +66,7 @@ def test_bundle_carries_the_mako_diagnostic_signals(plugin, monkeypatch, tmp_pat
         "engine": "mako5", "label": "Mako 5.1", "installed": "5.1.0", "available": "5.2.0", "phase": "checking",
         "message": "up.engine.updateFailed", "foreign_notice": True, "observed_at": 1700000000}
     assert upscalers["mako_launchers"] == {
-        "counts": {"panel": 1, "foreign": 1, "none": 2},
+        "status": "ok", "unreadable": 0, "counts": {"panel": 1, "foreign": 1, "none": 2},
         "games": [{"appid": 20, "family": "mako-run"}, {"appid": 10, "family": "panel"}]}
     rendered = json.dumps([bundle["environment"]["decky_plugins"]["related"], upscalers["frontend"]["frame_gen_row"],
                            upscalers["mako_launchers"], list(actions.values())])
@@ -131,3 +131,35 @@ def test_mako_install_done_event_carries_version_and_origin(plugin, monkeypatch,
     events = [e for e in service.state["global_actions"] if e["action"] in ("mako5_install", "engine_check_mako5")]
     assert [e["requested"] for e in events if e["action"] == "mako5_install" and e["state"] == "done"] == [{"build": mako.VERSION5, "source": "pinned"}]
     assert next(e for e in events if e["action"] == "engine_check_mako5")["requested"]["http_status"] == 403
+
+
+def test_launcher_scan_tells_unreadable_from_empty_and_reads_each_file_once(tmp_path, monkeypatch):
+    from steam_cleaner import vdf
+    from upscalers import diagnostics
+
+    home = _steam_home(tmp_path)
+    broken = home / ".local/share/Steam/userdata/2000/config"
+    broken.mkdir(parents=True)
+    (broken / "localconfig.vdf").write_text('"a" "1"\n"A" "2"\n')
+    reads = []
+    real = vdf.read_text
+    monkeypatch.setattr(vdf, "read_text", lambda path: reads.append(str(path)) or real(path))
+    result = diagnostics.mako_launchers(str(home))
+    assert result["status"] == "partial" and result["unreadable"] == 1 and result["counts"]["panel"] == 1
+    diagnostics._steam_config(str(home), "10")
+    diagnostics.mako_launchers(str(home))
+    assert len([path for path in reads if "/1000/" in path]) == 1
+
+    (home / ".local/share/Steam/userdata/1000/config/localconfig.vdf").write_text("{")
+    assert diagnostics.mako_launchers(str(home))["status"] == "unreadable"
+    assert diagnostics.mako_launchers(str(tmp_path / "nothing")) == {
+        "status": "ok", "unreadable": 0, "counts": {"panel": 0, "foreign": 0, "none": 0}, "games": []}
+
+
+def test_launcher_scan_is_skipped_when_the_report_budget_is_spent(tmp_path):
+    from upscalers.service import UpscalerService
+
+    home = tmp_path / "home"
+    home.mkdir()
+    service = UpscalerService(str(home), str(tmp_path / "state"), "rdna2")
+    assert service.report(None, budget_s=-1)["mako_launchers"] == {"status": "skipped_budget"}

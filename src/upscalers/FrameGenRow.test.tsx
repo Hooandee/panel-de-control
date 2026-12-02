@@ -395,9 +395,11 @@ it("publishes the row to the report as keys and versions, never as text", async 
   fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako5" } });
   await screen.findByText("up.engine.updateFailed");
   await waitFor(() => expect(readFrameGenContext().frame_gen_row).toEqual({
-    observed_at: expect.any(Number), engine: "mako5", label: "Mako 5.0", installed: "5.0.0", available: "5.5.0",
+    observed_at: expect.any(Number), appid: 1, engine: "mako5", label: "Mako 5.0", installed: "5.0.0", available: "5.5.0",
     phase: null, message: "up.engine.updateFailed", foreign_notice: false,
   }));
+  cleanup();
+  expect(readFrameGenContext()).toEqual({});
 });
 it("treats a current result on manual update as updated: reloads and drops the button", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });

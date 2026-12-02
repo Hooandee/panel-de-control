@@ -1183,10 +1183,11 @@ def test_decky_plugins_keeps_related_plugins_beyond_the_cap(tmp_path):
     for index in range(report_collector._MAX_DECKY_PLUGINS + 3):
         _plugin(tmp_path, f"p{index:03d}", name=f"p{index:03d}", version="1")
     _plugin(tmp_path, "zz-Decky-Framegen", name="Decky-Framegen", version="0.9.1")
+    _plugin(tmp_path, "zz-renamed", name="MAKO - Frame Generation", version="1.2.3")
 
     result = decky_plugins(str(tmp_path))
 
-    assert result["related"] == [{"name": "framegen", "version": "0.9.1"}]
+    assert result["related"] == [{"name": "framegen", "version": "0.9.1"}, {"name": "mako", "version": "1.2.3"}]
     assert len(result["plugins"]) == report_collector._MAX_DECKY_PLUGINS
 
 

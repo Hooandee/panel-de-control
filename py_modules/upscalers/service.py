@@ -247,7 +247,6 @@ class UpscalerService:
         self.mark_delay = MARK_DELAY_S
         self._pending_marks: dict[str, threading.Timer] = {}
         self._engine_checks = {}
-        self.install_origin: dict = {}
         self.engine_game_running = lambda: False
         self.launch_receipts = launch_state.LaunchReceipts(Path(state_dir))
         self.scaler_transitions = scaler_transition.Checkpoints(Path(state_dir))
@@ -2647,14 +2646,15 @@ class UpscalerService:
             profiles[appid] = profiles.pop(key)
         return {**status, "profiles": profiles}
 
-    def mako_install(self, line: int = 4) -> dict:
+    def mako_install(self, line: int = 4, origin: dict | None = None) -> dict:
+        """`origin`, when given, receives the installed build and where it came from."""
+        origin = origin if origin is not None else {}
         if line not in (4, 5):
             raise UpscalerError("mako_options")
-        self.install_origin = {}
         status = self.mako.status()
         line_status = status["v5"] if line == 5 else status
         if line_status["installed"]:
-            self.install_origin = {"build": line_status.get("version")}
+            origin["build"] = line_status.get("version")
             return status
         try:
             if line == 5:
@@ -2672,18 +2672,18 @@ class UpscalerService:
                 if asset:
                     try:
                         result = self.mako.install(self.cache, asset=asset, version=candidate["version"], line=5)
-                        self.install_origin = {"build": candidate["version"], "source": "latest"}
+                        origin.update(build=candidate["version"], source="latest")
                         return result
                     except mako.MakoError as error:  # a newer 5.x laid out differently: the pinned release still installs
                         self.record_action("global", "engine_check_mako5", "failed", {"build": mako.VERSION5}, error.code)
             result = self.mako.install(self.cache, line=line)
-            self.install_origin = {"build": mako.VERSION5 if line == 5 else mako.VERSION, "source": "pinned"}
+            origin.update(build=mako.VERSION5 if line == 5 else mako.VERSION, source="pinned")
             return result
         except (AssetError, mako.MakoError) as error:
             raise UpscalerError(error.code) from None
 
-    def mako5_install(self) -> dict:
-        return self.mako_install(5)
+    def mako5_install(self, origin: dict | None = None) -> dict:
+        return self.mako_install(5, origin)
 
     def mako_dismiss_notice(self) -> dict:
         return self.mako.dismiss_notice()
@@ -2877,7 +2877,6 @@ class UpscalerService:
             ("cached_assets", lambda: [a.id for a in catalog.ASSETS.values() if self.cache.ready(a)]),
             ("lsfg", self.lsfg.report),
             ("mako", self.mako.report),
-            ("mako_launchers", lambda: diagnostics.mako_launchers(self.home)),
             ("helixsr", lambda: {"downloaded": self.helix.ready(), "release": self.helix.release.name}),
         )
         for key, read in sections:
@@ -2886,6 +2885,14 @@ class UpscalerService:
                 result[key] = read()
             except Exception as error:
                 result[key] = {"error": type(error).__name__}
+        result["reading"] = "mako_launchers"
+        if time.monotonic() - started > budget_s:
+            result["mako_launchers"] = {"status": "skipped_budget"}
+        else:
+            try:
+                result["mako_launchers"] = diagnostics.mako_launchers(self.home)
+            except Exception as error:
+                result["mako_launchers"] = {"error": type(error).__name__}
         result.pop("reading", None)
         result["elapsed_ms"] = round((time.monotonic() - started) * 1000)
         return result

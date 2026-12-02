@@ -22,7 +22,7 @@ import { saveMakoProfile } from "./makoProfile";
 import { transitionFrameGen, type FrameGenStep } from "./frameGenTransition";
 import { upscalerErrorCode } from "./errorCode";
 import { MakoControls } from "./MakoControls";
-import { publishFrameGenRow } from "./frameGenContext";
+import { clearFrameGenRow, publishFrameGenRow } from "./frameGenContext";
 import { MakoForeignNotice } from "./MakoForeignNotice";
 import { makoName } from "./makoName";
 
@@ -203,8 +203,9 @@ export const FrameGenRow: FC<{
   const rowLabel = engineName || t(`up.fg.pick.${current}`);
   const rowInstalled = (current === "mako" ? mako?.version : current === "mako5" ? mako?.v5?.version : current === "lsfg" ? status?.version : null) ?? null;
   useEffect(() => {
-    publishFrameGenRow({ engine: current, label: rowLabel, installed: rowInstalled, available: pendingUpdate, phase: enginePhase, message: message?.key ?? null, foreign_notice: foreignNotice });
-  }, [current, rowLabel, rowInstalled, pendingUpdate, enginePhase, message?.key, foreignNotice]);
+    publishFrameGenRow({ appid: liveAppid, engine: current, label: rowLabel, installed: rowInstalled, available: pendingUpdate || null, phase: enginePhase, message: message?.key ?? null, foreign_notice: foreignNotice });
+  }, [liveAppid, current, rowLabel, rowInstalled, pendingUpdate, enginePhase, message?.key, foreignNotice]);
+  useEffect(() => () => clearFrameGenRow(liveAppid), [liveAppid]);
 
   const saveLsfg = async (next: Partial<LsfgProfile> | null) => {
     const result = await setLsfgGame(appid, next);

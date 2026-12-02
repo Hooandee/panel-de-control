@@ -365,6 +365,7 @@ def decky_plugins(plugins_dir: str | None) -> dict:
         return empty
     plugins = []
     related = []
+    scanned = 0
     truncated = False
     for entry in entries:
         try:
@@ -374,12 +375,15 @@ def decky_plugins(plugins_dir: str | None) -> dict:
             continue
         listed = len(plugins) < _MAX_DECKY_PLUGINS
         truncated = truncated or not listed
+        scanned += 1
+        if not listed and scanned > 4 * _MAX_DECKY_PLUGINS:
+            continue
         family = _related_plugin(entry.name)
+        name = _plugin_manifest_field(entry.path, "plugin.json", "name")
+        family = family or _related_plugin(name)
         if not listed and family is None:
             continue
-        name = _plugin_manifest_field(entry.path, "plugin.json", "name")
         version = _plugin_manifest_field(entry.path, "package.json", "version")
-        family = family or _related_plugin(name)
         if family and len(related) < 8:
             related.append({"name": family, "version": version})
         if listed:

@@ -1472,7 +1472,10 @@ class Plugin(AmbientRpc):
         if tracked:
             await loop.run_in_executor(None, lambda: service.record_action(appid, method, "started", requested))
         try:
-            result = await loop.run_in_executor(None, lambda: getattr(service, method)(*args))
+            origin: dict = {}
+            installing = method in ("mako_install", "mako5_install")
+            result = await loop.run_in_executor(
+                None, lambda: service.mako_install(5 if method == "mako5_install" else 4, origin) if installing else getattr(service, method)(*args))
         except Exception as error:
             code = error.code if isinstance(error, UpscalerError) else type(error).__name__
             if tracked:
@@ -1484,8 +1487,7 @@ class Plugin(AmbientRpc):
                 raise RuntimeError(error.code) from None
             raise
         if tracked:
-            if method in ("mako_install", "mako5_install"):
-                requested = {**requested, **getattr(service, "install_origin", {})}
+            requested = {**requested, **origin}
             await loop.run_in_executor(None, lambda: service.record_action(appid, method, "done", requested))
             _upscalers_journal("INFO", "action_done", action=method, appid=appid)
         return result

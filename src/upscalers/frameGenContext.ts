@@ -1,4 +1,5 @@
 export interface FrameGenSnapshot {
+  appid: number;
   observed_at: number;
   engine: string;
   label: string;
@@ -17,4 +18,8 @@ export function publishFrameGenRow(next: Omit<FrameGenSnapshot, "observed_at">) 
 
 export function readFrameGenContext() {
   return snapshot ? { frame_gen_row: snapshot } : {};
+}
+
+export function clearFrameGenRow(appid: number) {
+  if (snapshot?.appid === appid) snapshot = null;
 }

@@ -108,6 +108,8 @@ def _frame_gen_row(value: dict) -> dict:
     }
     if type(value.get("observed_at")) is int and 0 <= value["observed_at"] <= 4_294_967_295:
         result["observed_at"] = value["observed_at"]
+    if type(value.get("appid")) is int and 0 < value["appid"] < 2**31:
+        result["appid"] = value["appid"]
     return result
 
 
@@ -512,6 +514,28 @@ def provenance(installed) -> dict:
     return result
 
 
+_LOCALCONFIG_CACHE: dict[str, tuple[tuple[int, int], dict]] = {}
+
+
+def _localconfig_apps(path: Path) -> dict:
+    """The apps of one account's localconfig.vdf, parsed once per file change and shared by the readers below."""
+    try:
+        stat = path.stat()
+        stamp = (stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        stamp = None
+    cached = _LOCALCONFIG_CACHE.get(str(path))
+    if stamp and cached and cached[0] == stamp:
+        return cached[1]
+    apps = (vdf.read_text(path).get("userlocalconfigstore") or {}).get("software", {}).get("valve", {}).get("steam", {}).get("apps", {})
+    apps = apps if isinstance(apps, dict) else {}
+    if stamp:
+        if len(_LOCALCONFIG_CACHE) >= 4:
+            _LOCALCONFIG_CACHE.clear()
+        _LOCALCONFIG_CACHE[str(path)] = (stamp, apps)
+    return apps
+
+
 def _steam_config(home: str, appid: str) -> dict:
     """The compatibility tool and launch options Steam will actually use for the game."""
     result: dict = {}
@@ -530,9 +554,7 @@ def _steam_config(home: str, appid: str) -> dict:
             profiles = []
         for profile in profiles:
             try:
-                apps = (vdf.read_text(profile / "config/localconfig.vdf").get("userlocalconfigstore") or {}) \
-                    .get("software", {}).get("valve", {}).get("steam", {}).get("apps", {})
-                app = apps.get(appid) if isinstance(apps, dict) else None
+                app = _localconfig_apps(profile / "config/localconfig.vdf").get(appid)
                 if isinstance(app, dict) and "launchoptions" in app:
                     result["launch_diagnostics"] = launch_diagnostics(app["launchoptions"])
             except (OSError, ValueError, AttributeError):
@@ -555,6 +577,7 @@ def _mako_launch_family(options) -> str | None:
 def mako_launchers(home: str) -> dict:
     """How Steam launches each Steam game with Mako: Panel's setup, someone else's, or none. Public AppIDs only."""
     found: dict[int, str | None] = {}
+    read = unreadable = 0
     for root in games.steam_roots(home):
         try:
             profiles = [p for p in (root / "userdata").iterdir() if p.name.isdecimal()]
@@ -562,11 +585,14 @@ def mako_launchers(home: str) -> dict:
             continue
         for profile in profiles:
             try:
-                apps = (vdf.read_text(profile / "config/localconfig.vdf").get("userlocalconfigstore") or {}) \
-                    .get("software", {}).get("valve", {}).get("steam", {}).get("apps", {})
-            except (OSError, ValueError, AttributeError):
+                apps = _localconfig_apps(profile / "config/localconfig.vdf")
+            except FileNotFoundError:
                 continue
-            for appid, app in (apps.items() if isinstance(apps, dict) else ()):
+            except (OSError, ValueError):
+                unreadable += 1
+                continue
+            read += 1
+            for appid, app in apps.items():
                 if isinstance(app, dict) and re.fullmatch(r"[0-9]{1,10}", str(appid)) and 0 < int(appid) < 2**31:
                     family = _mako_launch_family(app.get("launchoptions"))
                     found[int(appid)] = family or found.get(int(appid))
@@ -574,7 +600,9 @@ def mako_launchers(home: str) -> dict:
     for family in found.values():
         counts["none" if family is None else "panel" if family == "panel" else "foreign"] += 1
     listed = sorted(((appid, family) for appid, family in found.items() if family is not None), key=lambda item: (item[1] == "panel", item[0]))
-    return {"counts": counts, "games": [{"appid": appid, "family": family} for appid, family in listed[:24]]}
+    status = "ok" if not unreadable else "partial" if read else "unreadable"
+    return {"status": status, "unreadable": unreadable, "counts": counts,
+            "games": [{"appid": appid, "family": family} for appid, family in listed[:24]]}
 
 
 def environment() -> dict:
