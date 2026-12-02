@@ -83,6 +83,7 @@ class Lsfg:
         self.config_path = self.home / CONFIG
         self.runtime_log = RuntimeLog(self.home)
         self._closed = False
+        self.installation: dict = {}
 
     # ---- state -------------------------------------------------------------------------------
     def _manifest(self) -> dict:
@@ -119,16 +120,22 @@ class Lsfg:
         if self.arm:
             return bool(self._manifest().get("native")) and self.native_layer()
         files = self._manifest()["files"]
-        return bool(files) and all((self.local / f).is_file() for f in files)
+        return all(f in files and (self.local / f).is_file() for f in LAYER_FILES)
 
     def _foreign(self) -> bool:
         """Another tool's layer or config: Panel reads it but never writes over it."""
         layer = not self.arm and (self.local / LAYER_FILES[2]).exists() and not self._manifest()["files"]
         try:
-            config = self.config_path.read_text(encoding="utf-8", errors="replace")
+            return layer or self._foreign_config()
         except OSError:
-            config = None
-        return layer or (config is not None and MARKER not in config.splitlines()[:1])
+            return layer
+
+    def _foreign_config(self) -> bool:
+        try:
+            with self.config_path.open(encoding="utf-8", errors="replace") as config:
+                return config.readline().rstrip("\r\n") != MARKER
+        except FileNotFoundError:
+            return False
 
     def status(self) -> dict:
         with self._lock:
@@ -159,7 +166,8 @@ class Lsfg:
             pass
 
     def report(self) -> dict:
-        return {**self.status(), "runtime_log": self.runtime_log.report()}
+        with self._lock:
+            return {**self.status(), "installation": self.installation, "runtime_log": self.runtime_log.report()}
 
     def close(self):
         self._closed = True
@@ -192,22 +200,40 @@ class Lsfg:
             staged.unlink(missing_ok=True)
             raise
 
-    def _check_owned(self, data: dict) -> None:
-        for path in [*(self.local / name for name in LAYER_FILES), self.config_path]:
-            self._safe_path(path, self.home)
-        self._safe_path(self.manifest_path, self.manifest_path.parent)
-        if self._foreign():
-            raise LsfgError("lsfg_foreign")
-        if self.arm:
-            return
-        for relative in LAYER_FILES:
+    def _installation_files(self, data: dict, archive: dict) -> dict:
+        files = self.installation["files"]
+        for relative, expected in archive.items():
             target = self.local / relative
-            if target.exists():
-                digest = data["files"].get(relative)
-                if not target.is_file() or not digest or sha256(target) != digest:
-                    raise LsfgError("lsfg_conflict")
-            elif relative in data["files"]:
+            try:
+                self._safe_path(target, self.home)
+            except LsfgError:
+                files[relative] = "unsafe_path"
+                raise
+            recorded = data["files"].get(relative)
+            if not target.exists():
+                files[relative] = "missing_owned" if recorded else "missing"
+            elif not target.is_file():
+                files[relative] = "not_regular"
                 raise LsfgError("lsfg_conflict")
+            else:
+                digest = sha256(target)
+                if recorded and digest == recorded:
+                    files[relative] = "owned"
+                elif digest == expected:
+                    files[relative] = "matches_archive"
+                elif recorded:
+                    files[relative] = "owned_modified"
+                    raise LsfgError("lsfg_conflict")
+                else:
+                    files[relative] = "untracked_mismatch"
+                    raise LsfgError("lsfg_foreign" if self._foreign() else "lsfg_conflict")
+        return files.copy()
+
+    def _check_config(self) -> bool:
+        self._safe_path(self.config_path, self.home)
+        if self._foreign_config():
+            raise LsfgError("lsfg_foreign")
+        return self.config_path.is_file()
 
     def install_native(self) -> dict:
         """ARM64: adopt the user's own v1 layer without touching it; only Panel's config is written."""
@@ -215,8 +241,8 @@ class Lsfg:
             if not self.arm or not self.native_layer():
                 raise LsfgError("lsfg_arm_no_layer")
             data = self._manifest()
-            self._check_owned(data)
-            preserve_config = bool(data.get("native")) and self.config_path.is_file()
+            self._safe_path(self.manifest_path, self.manifest_path.parent)
+            preserve_config = self._check_config() and bool(data.get("native"))
             data.update(native=True, version="native-v1")
             try:
                 self._save(data)
@@ -231,54 +257,89 @@ class Lsfg:
             raise LsfgError("lsfg_arm_no_layer")
         with self._lock:
             data = self._manifest()
-            self._check_owned(data)
-            preserve_config = bool(data["files"]) and self.config_path.is_file()
-            paths = [*(self.local / name for name in LAYER_FILES), self.config_path, self.manifest_path]
-            previous = {path: (path.read_bytes(), path.stat().st_mode & 0o777) if path.exists() else None
-                        for path in paths}
+            attempt = self.installation = {"state": "checking", "step": "config", "files": {}}
             staged = {}
-            publishing = False
+            published = {}
             try:
+                preserve_config = self._check_config()
+                attempt["step"] = "manifest"
+                self._safe_path(self.manifest_path, self.manifest_path.parent)
+                attempt["step"] = "archive"
                 files = {}
                 for relative in LAYER_FILES:
                     source = unpacked / relative
                     self._safe_path(source, unpacked)
                     if not source.is_file():
                         raise LsfgError("lsfg_archive")
+                    files[relative] = sha256(source)
+                attempt["step"] = "layer"
+                plan = self._installation_files(data, files)
+                retained = set()
+                for relative, state in plan.items():
                     target = self.local / relative
-                    staged[target] = self._stage_bytes(target, source.read_bytes())
-                    files[relative] = sha256(staged[target])
-                    if files[relative] != sha256(source):
+                    if state == "matches_archive" or (state == "owned" and files[relative] == data["files"][relative]):
+                        retained.add(relative)
+                        continue
+                    source = unpacked / relative
+                    staged[relative] = self._stage_bytes(target, source.read_bytes())
+                    if files[relative] != sha256(staged[relative]):
                         raise LsfgError("lsfg_archive")
                 if before_commit is not None:
                     before_commit()
-                self._check_owned(data)
-                publishing = True
-                for target, source in staged.items():
-                    os.replace(source, target)
+                attempt["step"] = "recheck"
+                if preserve_config != self._check_config() or plan != self._installation_files(data, files):
+                    raise LsfgError("lsfg_conflict")
+                attempt["step"] = "publish"
+                for relative, source in staged.items():
+                    target = self.local / relative
+                    if plan[relative].startswith("missing"):
+                        try:
+                            os.link(source, target)
+                        except FileExistsError:
+                            attempt["files"][relative] = "appeared"
+                            raise LsfgError("lsfg_conflict") from None
+                        published[target] = None
+                    else:
+                        old = (target.read_bytes(), target.stat().st_mode & 0o777)
+                        os.replace(source, target)
+                        published[target] = old
                 data.update(files=files, version=version)
+                if self.manifest_path.exists():
+                    published[self.manifest_path] = (self.manifest_path.read_bytes(), self.manifest_path.stat().st_mode & 0o777)
+                else:
+                    published[self.manifest_path] = None
                 self._save(data)
                 if not preserve_config:
-                    self._write_config(data)
+                    attempt["step"] = "publish_config"
+                    if self._check_config():
+                        raise LsfgError("lsfg_conflict")
+                    published[self.config_path] = None
+                    try:
+                        self._write_config(data, True)
+                    except FileExistsError:
+                        published.pop(self.config_path)
+                        raise LsfgError("lsfg_conflict") from None
+                attempt.update(state="done", step="complete", config_preserved=preserve_config, retained=sorted(retained))
             except Exception as error:
                 failed = False
-                if publishing:
-                    for path, old in previous.items():
-                        try:
-                            if old is None:
-                                path.unlink(missing_ok=True)
-                            else:
-                                restored = self._stage_bytes(path, old[0], old[1])
-                                try:
-                                    os.replace(restored, path)
-                                finally:
-                                    restored.unlink(missing_ok=True)
-                        except OSError:
-                            failed = True
-                if failed:
-                    raise LsfgError("lsfg_restore_failed") from error
-                if isinstance(error, OSError):
-                    raise LsfgError("lsfg_write_failed") from error
+                for path, old in reversed(published.items()):
+                    try:
+                        if old is None:
+                            path.unlink(missing_ok=True)
+                        else:
+                            restored = self._stage_bytes(path, old[0], old[1])
+                            try:
+                                os.replace(restored, path)
+                            finally:
+                                restored.unlink(missing_ok=True)
+                    except OSError:
+                        failed = True
+                code = ("lsfg_restore_failed" if failed else "lsfg_write_failed" if isinstance(error, OSError)
+                        else getattr(error, "code", type(error).__name__))
+                attempt.update(state="rollback_failed" if failed else "rolled_back" if published else "blocked",
+                               error=code)
+                if failed or isinstance(error, OSError):
+                    raise LsfgError(code) from error
                 raise
             finally:
                 for path in staged.values():
@@ -392,8 +453,8 @@ class Lsfg:
                        "LSFGVK_CONFIG": shlex.quote(str(self.config_path))}
             return {"env": env, "profile": data["profiles"].get(appid)}
 
-    def _write_config(self, data: dict) -> None:
-        if self._foreign():
+    def _write_config(self, data: dict, create_only: bool = False) -> None:
+        if not create_only and self._foreign():
             raise LsfgError("lsfg_foreign")
         if self.arm:
             return self._write_native_config(data)
@@ -419,7 +480,10 @@ class Lsfg:
             ]
         tmp = self._stage_bytes(self.config_path, ("\n".join(lines) + "\n").encode())
         try:
-            os.replace(tmp, self.config_path)
+            if create_only:
+                os.link(tmp, self.config_path)
+            else:
+                os.replace(tmp, self.config_path)
             self._watch_log()
         finally:
             tmp.unlink(missing_ok=True)

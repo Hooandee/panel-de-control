@@ -118,3 +118,36 @@ def test_slow_selector_inventory_does_not_block_or_queue_more_scans(plugin, monk
 
     assert asyncio.run(read()) == [{"appids": [3764200], "complete": False}] * 2
     assert calls == [("/library",)]
+
+
+def test_lossless_conflict_and_recovery_survive_in_bundle(plugin, monkeypatch, tmp_path):
+    import pytest
+    from test_steam_cleaner_rpc import stub_other_report_sources
+    from test_upscalers_lsfg_update import payload
+    from upscalers.lsfg import LAYER_FILES
+    from upscalers.service import UpscalerService
+
+    stub_other_report_sources(plugin, monkeypatch)
+    service = UpscalerService(str(tmp_path / "home"), str(tmp_path / "state"), "rdna3")
+    monkeypatch.setattr(plugin, "_upscalers", lambda: service)
+    monkeypatch.setattr(plugin, "_init", lambda: None)
+    layer = payload(tmp_path / "archive", b"official")
+    monkeypatch.setattr(service.cache, "ensure", lambda *_args: layer)
+    library, manifest = (service.lsfg.local / LAYER_FILES[index] for index in (0, 3))
+
+    asyncio.run(plugin.install_lsfg())
+    manifest.unlink()
+    library.write_bytes(b"external edit")
+    with pytest.raises(RuntimeError, match="lsfg_conflict"):
+        asyncio.run(plugin.install_lsfg())
+    library.write_bytes((layer / LAYER_FILES[0]).read_bytes())
+    assert asyncio.run(plugin.install_lsfg())["installed"]
+
+    bundle = asyncio.run(plugin._build_report_bundle(["upscalers"], "", str(tmp_path), None, {}))
+    report = bundle["state"]["upscalers"]
+    conflict, recovery = [event["installation"] for event in report["global_actions"] if "installation" in event][-2:]
+    assert conflict["state"] == "blocked"
+    assert conflict["files"][LAYER_FILES[0]] == "owned_modified"
+    assert recovery["state"] == "done"
+    assert recovery["files"][LAYER_FILES[3]] == "missing_owned"
+    assert recovery["config_preserved"]

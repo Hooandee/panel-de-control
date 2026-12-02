@@ -327,6 +327,8 @@ class UpscalerService:
                     **diagnostics.fields(profile, ("multiplier", "flow_scale", "performance"))}
             except Exception:
                 event["applied_lsfg"] = {"status": "unavailable"}
+        if action in ("lsfg_install", "lsfg_adopt_foreign") and state != "started" and self.lsfg.installation:
+            event["installation"] = self.lsfg.installation
         if action == "mako_game":
             try:
                 profile = self.mako_status(str(appid)).get("profiles", {}).get(str(appid))
@@ -2535,8 +2537,10 @@ class UpscalerService:
         return self.lsfg.status()
 
     def lsfg_install(self) -> dict:
-        if self.lsfg.status()["installed"]:
-            return self.lsfg.status()
+        self.lsfg.installation = {}
+        status = self.lsfg.status()
+        if status["installed"]:
+            return status
         if self.lsfg.arm:
             try:
                 return self.lsfg.install_native()
@@ -2557,6 +2561,7 @@ class UpscalerService:
             raise UpscalerError(error.code) from None
 
     def lsfg_adopt_foreign(self) -> dict:
+        self.lsfg.installation = {}
         try:
             self.lsfg.adopt_foreign()
         except lsfg.LsfgError as error:

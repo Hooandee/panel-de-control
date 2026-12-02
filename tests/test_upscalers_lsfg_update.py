@@ -197,3 +197,78 @@ def test_update_preserves_existing_config_bytes(installed):
     engine.config_path.write_bytes(content)
     engine.install(new, 'new')
     assert engine.config_path.read_bytes() == content
+
+
+@pytest.mark.parametrize('remaining', ['partial', 'none', 'matching_untracked'])
+def test_reinstall_after_layer_removal_keeps_reported_profiles(tmp_path, remaining):
+    import json
+    import tomllib
+
+    fixture = Path(__file__).parent / 'fixtures/upscalers/lsfg_recovery_profiles.json'
+    profiles = json.loads(fixture.read_text())['profiles']
+    engine = lsfg.Lsfg(str(tmp_path / 'home'), tmp_path / 'state', arm=False)
+    layer = payload(tmp_path / 'archive', b'official')
+    engine.install(layer, 'lsfg-vk-2.0.0')
+    for appid, profile in profiles.items():
+        engine.set_game(appid, profile['name'], profile, profile['exe'])
+    targets = [engine.local / name for name in lsfg.LAYER_FILES]
+    config = engine.config_path.read_bytes()
+    if remaining == 'matching_untracked':
+        engine.manifest_path.write_text(json.dumps({'files': {}, 'profiles': profiles}))
+    for target in targets[1:] if remaining != 'none' else targets:
+        target.unlink()
+    retained_inode = targets[0].stat().st_ino if remaining != 'none' else None
+
+    assert not engine.status()['installed']
+    result = engine.install(layer, 'lsfg-vk-2.0.0')
+
+    assert result['installed']
+    assert result['profiles'] == profiles
+    assert engine.config_path.read_bytes() == config
+    assert {row['name'] for row in tomllib.loads(config.decode())['profile']} == {'pdc-1', 'pdc-2'}
+    assert all(target.is_file() for target in targets)
+    if retained_inode is not None:
+        assert targets[0].stat().st_ino == retained_inode
+    attempt = engine.report()['installation']
+    assert attempt['state'] == 'done'
+    assert attempt['files'][lsfg.LAYER_FILES[0]] == {
+        'partial': 'owned', 'none': 'missing_owned', 'matching_untracked': 'matches_archive',
+    }[remaining]
+
+
+def test_reinstall_reports_untracked_conflict_without_overwriting(tmp_path):
+    engine = lsfg.Lsfg(str(tmp_path / 'home'), tmp_path / 'state', arm=False)
+    target = engine.local / lsfg.LAYER_FILES[1]
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b'unknown library')
+    layer = payload(tmp_path / 'archive', b'official')
+    before = snapshot(engine)
+
+    with pytest.raises(lsfg.LsfgError, match='lsfg_conflict'):
+        engine.install(layer, 'lsfg-vk-2.0.0')
+
+    assert snapshot(engine) == before
+    attempt = engine.report()['installation']
+    assert attempt['state'] == 'blocked'
+    assert attempt['files'][lsfg.LAYER_FILES[1]] == 'untracked_mismatch'
+
+
+@pytest.mark.parametrize('name', [lsfg.LAYER_FILES[1], lsfg.CONFIG])
+def test_install_keeps_external_file_created_during_publish(tmp_path, monkeypatch, name):
+    engine = lsfg.Lsfg(str(tmp_path / 'home'), tmp_path / 'state', arm=False)
+    layer = payload(tmp_path / 'archive', b'official')
+    target = engine.home / name if name == lsfg.CONFIG else engine.local / name
+    link = lsfg.os.link
+
+    def add_external_file(source, destination):
+        if destination == target:
+            target.write_bytes(b'created by another writer')
+        return link(source, destination)
+
+    monkeypatch.setattr(lsfg.os, 'link', add_external_file)
+    with pytest.raises(lsfg.LsfgError, match='lsfg_conflict'):
+        engine.install(layer, 'lsfg-vk-2.0.0')
+
+    assert target.read_bytes() == b'created by another writer'
+    assert all(content is None for path, content in snapshot(engine).items() if path != target)
+    assert engine.report()['installation']['state'] == 'rolled_back'
