@@ -3,9 +3,29 @@
 ## [0.101.3](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.2...panel-de-control-v0.101.3) (2026-12-02)
 
 
-### Bug Fixes
+### Español
 
-* **upscalers:** repair incomplete Lossless installations ([#1603](https://github.com/Hooandee/panel-de-control/issues/1603)) ([92511d7](https://github.com/Hooandee/panel-de-control/commit/92511d7957526da9867828c0291e68bfe6c66978))
+* Si ya tenías un juego configurado con Lossless Scaling y la instalación quedó a medias, abre su ficha y pulsa Reparar en Generación de frames. Se conservan el multiplicador, los demás ajustes y las opciones de lanzamiento.
+
+### English
+
+* If you'd already set up Lossless Scaling for a game and the installation was left incomplete, open the game's page and select Repair under Frame generation. Your multiplier, other settings and launch options stay as they were.
+
+### Italiano
+
+* Se avevi già configurato Lossless Scaling per un gioco e l'installazione è rimasta incompleta, apri la scheda del gioco e premi Ripara in Generazione di frame. Il moltiplicatore, le altre impostazioni e le opzioni di avvio restano come prima.
+
+### Deutsch
+
+* Wenn du Lossless Scaling schon für ein Spiel eingerichtet hast und die Installation unvollständig ist, öffne die Seite des Spiels und wähle unter Frame Generation den Punkt Reparieren. Dein Multiplikator, die übrigen Einstellungen und die Startoptionen bleiben erhalten.
+
+### Português (Brasil)
+
+* Se você já tinha configurado o Lossless Scaling para um jogo e a instalação ficou pela metade, abra a página do jogo e selecione Reparar em Geração de quadros. O multiplicador, os outros ajustes e as opções de inicialização ficam como estavam.
+
+### Français
+
+* Si vous aviez déjà configuré Lossless Scaling pour un jeu et que l'installation est incomplète, ouvrez la fiche du jeu et sélectionnez Réparer dans Génération d'images. Vous gardez votre multiplicateur, vos autres réglages et vos options de lancement.
 
 ## [0.101.2](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.1...panel-de-control-v0.101.2) (2026-12-02)
 
