@@ -71,10 +71,11 @@ export const Chip: FC<{ children: ReactNode }> = ({ children }) => (
   </span>
 );
 
-export const BAR_COLUMN = 64;
+/** Width of one rating column: the header label above it wraps inside the same width, so labels never overlap. */
+export const BAR_COLUMN = 48;
 
 export const Bars: FC<{ value: number }> = ({ value }) => (
-  <span style={{ display: "inline-flex", justifyContent: "center", gap: 2, width: BAR_COLUMN }}>
+  <span style={{ display: "inline-flex", justifyContent: "center", gap: 2, width: BAR_COLUMN, flexShrink: 0 }}>
     {[1, 2, 3].map((n) => (
       <span key={n} style={{ width: 10, height: 4, borderRadius: 2, background: "currentColor", opacity: n <= value ? 0.9 : 0.25 }} />
     ))}

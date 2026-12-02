@@ -9,7 +9,8 @@ const navigation = createThemeNavigationAccess({ allowInactiveContext: true });
 // explicit accent ring on gamepad focus (accent token → follows the accent).
 const focusRing = () => `inset 0 0 0 1px ${theme.color.accent}, 0 0 0 2px ${theme.color.accent}`;
 
-/** Card-styled Focusable with a clear focus ring. `emphasized` gives a resting
+/** Card-styled Focusable with a clear focus ring. Focus only paints the ring (box-shadow): it never scales or
+ *  resizes the row, so the list does not shift under the cursor. `emphasized` gives a resting
  *  accent-tinted outline (the "jugando ahora" card). */
 export const FocusableCard: FC<{
   onActivate: () => void;
@@ -48,9 +49,8 @@ export const FocusableCard: FC<{
         gap: theme.space.md,
         padding: `${theme.space.sm}px ${theme.space.md}px`,
         cursor: "pointer",
-        transition: "box-shadow 120ms ease, transform 120ms ease",
+        transition: "box-shadow 120ms ease",
         boxShadow: focused ? focusRing() : resting,
-        transform: focused ? "scale(1.01)" : "scale(1)",
         ...style,
       }}
     >
