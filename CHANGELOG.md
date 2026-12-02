@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.102.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.3...panel-de-control-v0.102.0) (2026-12-02)
+
+
+### Features
+
+* **report:** add UI as a report category and record its source ([#1602](https://github.com/Hooandee/panel-de-control/issues/1602)) ([09db49c](https://github.com/Hooandee/panel-de-control/commit/09db49c88a76c5b0867eac5b012e7093ef3a140b))
+
 ## [0.101.3](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.2...panel-de-control-v0.101.3) (2026-12-02)
 
 
