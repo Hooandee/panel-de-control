@@ -7,7 +7,7 @@ vi.mock("../i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("@decky/ui", () => ({ Focusable: ({ children, onCancel }: any) => <div data-testid="compare" onKeyDown={(event) => { if (event.key === "Escape") onCancel(event); }}>{children}</div>, ModalRoot: ({ children }: any) => <div>{children}</div>, SliderField: () => null }));
 vi.mock("../navigation/showModal", () => ({ showModal: vi.fn() }));
 vi.mock("./overlays", () => ({ setCompareGhost: vi.fn() }));
-const focus = vi.hoisted(() => vi.fn(() => true));
+const focus = vi.hoisted(() => vi.fn((_element: HTMLElement) => true));
 vi.mock("../themes/runtime/navigationAccess", () => ({ createThemeNavigationAccess: () => ({ focus, capture: vi.fn() }) }));
 vi.mock("./pageMemory", () => ({ holdPage: vi.fn() }));
 vi.mock("./parts", () => {
