@@ -1944,6 +1944,7 @@ export const fr: Record<string, string> = {
   "report.cat.launch": "Options de lancement",
   "report.cat.upscalers": "Upscalers",
   "report.cat.themes": "Thèmes",
+  "report.cat.ui": "Interface utilisateur",
   "report.cat.ambient": "Ambiance",
   "report.cat.accessories": "Accessoires",
   "report.cat.other": "Autre",

@@ -22,7 +22,7 @@ public sealed record ReportEnvironment(
 public static class ReportBundleBuilder
 {
     public const string App = "panel-de-control";
-    public const int Schema = 6;
+    public const int Schema = 7;
     public const int MaximumLogBytes = 200_000;
 
     // Model-wide identifiers that look like serials to the free-text rule but decide which bug applies.
@@ -50,6 +50,7 @@ public static class ReportBundleBuilder
             ["text"] = request.Text.Length > ReportRequest.MaximumTextLength
                 ? request.Text.Substring(0, ReportRequest.MaximumTextLength)
                 : request.Text,
+            ["report_ui"] = new JsonObject { ["surface"] = "windows_game_bar" },
             ["environment"] = new JsonObject
             {
                 ["platform"] = new JsonObject { ["os"] = "windows" },

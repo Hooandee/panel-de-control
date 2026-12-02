@@ -166,6 +166,7 @@ Si algo no va bien o echas algo en falta, lo más rápido es contármelo desde e
 **Ajustes → Enviar un reporte**. Puedes mandar un problema o una idea, y Panel adjunta solo la
 información técnica de tu equipo que necesito para entenderlo, sin nada personal. También puedes
 abrir un [issue](https://github.com/Hooandee/panel-de-control/issues) aquí en GitHub.
+Al describirlo, puedes elegir el área afectada, incluida **UI / Interfaz**.
 
 Si tienes un equipo que yo no tengo, tus reportes son lo que más me ayuda a pulirlo.
 

@@ -27,7 +27,7 @@ from pdc_report import connected_devices
 from sysfs import read_str
 
 # Bump when the bundle shape changes so consumers can adapt.
-SCHEMA = 6
+SCHEMA = 7
 
 _MAX_TEXT = 4000  # user free-text cap (defensive; the UI also limits it)
 
@@ -1716,6 +1716,7 @@ def build_bundle(
     stores: dict,
     logs: list,
     kind: str = "bug",
+    report_ui: dict | None = None,
     journal: dict | None = None,
     kernel: dict | None = None,
     sysfs: dict | None = None,
@@ -1724,12 +1725,16 @@ def build_bundle(
 ) -> dict:
     """Assemble the final bundle from already-fetched pieces and redact the whole
     thing again (logs are pre-redacted; this catches the rest)."""
+    report_surface = report_ui.get("surface") if isinstance(report_ui, dict) else None
+    if report_surface != "steam_qam":
+        report_surface = None
     bundle = {
         "schema": SCHEMA,
         "app": app,
         "kind": "feature" if kind == "feature" else "bug",
         "categories": list(categories or []),
         "text": (text or "")[:_MAX_TEXT],
+        **({"report_ui": {"surface": report_surface}} if report_surface else {}),
         "environment": environment or {},
         "capabilities": capabilities or {},
         "state": state or {},
