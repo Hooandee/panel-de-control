@@ -46,19 +46,16 @@ interface KindSpec {
   custom: string;
   /** Overview field holding the hashed path ("<hash>/file.jpg"); only some kinds have one. */
   overviewFile?: string;
-  /** The hashed asset name Steam serves for this kind (`hero` also matches `library_hero`). */
-  hashedFiles: string[];
 }
 
 const KINDS: Record<ArtKind, KindSpec> = {
-  hero: { plain: ["library_hero.jpg"], custom: "GetCustomHeroImageURLs", hashedFiles: ["library_hero.jpg"] },
-  logo: { plain: ["logo.png"], custom: "GetCustomLogoImageURLs", hashedFiles: ["logo.png"] },
-  header: { plain: ["header.jpg"], custom: "GetCustomLandcapeImageURLs", overviewFile: "header_filename", hashedFiles: ["header.jpg", "library_header.jpg"] },
+  hero: { plain: ["library_hero.jpg"], custom: "GetCustomHeroImageURLs" },
+  logo: { plain: ["logo.png"], custom: "GetCustomLogoImageURLs" },
+  header: { plain: ["header.jpg"], custom: "GetCustomLandcapeImageURLs", overviewFile: "header_filename" },
   portrait: {
     plain: ["library_600x900.jpg", "library_capsule.jpg"],
     custom: "GetCustomVerticalCapsuleURLs",
     overviewFile: "library_capsule_filename",
-    hashedFiles: ["library_600x900.jpg", "library_capsule.jpg"],
   },
 };
 
@@ -67,7 +64,7 @@ type Store = Record<string, ((...args: unknown[]) => unknown) | undefined>;
 function hashedFromStoreUrl(entry: unknown, id: number, spec: KindSpec): string | null {
   if (typeof entry !== "string") return null;
   const match = STORE_HASHED.exec(entry);
-  if (!match || match[1] !== String(id) || !spec.hashedFiles.includes(match[3])) return null;
+  if (!match || match[1] !== String(id) || !spec.plain.includes(match[3])) return null;
   return `${LOOPBACK}/assets/${id}/${match[2]}/${match[3]}`;
 }
 
@@ -99,12 +96,7 @@ export function artCandidates(appid: number | string, kind: ArtKind): ArtCandida
     try {
       if (kind === "hero") listed.push(...((g.appDetailsStore?.GetHeroImagesForAppId?.(id)?.rgHeroImages as unknown[] | undefined) ?? []));
       if (kind === "logo") listed.push(...((g.appDetailsStore?.GetLogoImagesForAppId?.(id)?.rgLogoImages as unknown[] | undefined) ?? []));
-      if (kind === "portrait") {
-        for (const value of [g.appStore?.GetCachedVerticalCapsuleURL?.(overview), g.appStore?.GetVerticalCapsuleURLForApp?.(overview)]) {
-          if (Array.isArray(value)) listed.push(...value);
-          else listed.push(value);
-        }
-      }
+      if (kind === "portrait") listed.push(...[g.appStore?.GetCachedVerticalCapsuleURL?.(overview), g.appStore?.GetVerticalCapsuleURLForApp?.(overview)].flat());
     } catch { /* details are unavailable until the game is opened */ }
     for (const entry of listed) add(hashedFromStoreUrl(entry, id, spec), "hashed");
     const file = spec.overviewFile ? overview?.[spec.overviewFile] : undefined;
@@ -115,10 +107,7 @@ export function artCandidates(appid: number | string, kind: ArtKind): ArtCandida
   return out;
 }
 
-/**
- * The hero Steam itself shows for a game. Custom art wins; store games whose art lives under a content
- * hash are not served at the plain `library_hero.jpg` path (404); shortcuts only have custom art.
- */
+/** The hero Steam itself shows for a game: the best of its candidates. */
 export function gameHero(appid: number | string): { url: string; source: HeroSource } {
   return artCandidates(appid, "hero")[0];
 }

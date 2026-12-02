@@ -7,8 +7,6 @@ import { coverCrop, PANEL_H, PANEL_W } from "./pixelFrames";
 
 const POLL_MS = 3000;
 const ART_ATTEMPTS = 5;
-// The library hero carries no title, so it only stands for the game with its logo on top, as
-// Steam's own library shows it; without a logo, the header has the name painted in.
 const LOAD_TIMEOUT_MS = 5000;
 const LOGO_MAX_W = 0.9;
 const LOGO_MAX_H = 0.6;
@@ -79,6 +77,8 @@ export function logoBox(logoW: number, logoH: number, width = PANEL_W, height = 
   return { x: (width - w) / 2, y: (height - h) / 2, w, h };
 }
 
+// The library hero carries no title, so it only stands for the game with its logo on top, as
+// Steam's own library shows it; without a logo, the header has the name painted in.
 async function heroWithLogo(liveAppid: number): Promise<PanelArt | null> {
   const [hero, logo] = await Promise.all([firstImage(artCandidates(liveAppid, "hero")), firstImage(artCandidates(liveAppid, "logo"))]);
   if (!hero || !logo) return null;
@@ -107,25 +107,35 @@ export async function panelArt(liveAppid: number): Promise<PanelArt | null> {
   return portrait ? { ...portrait, source: "portrait" } : null;
 }
 
-export function portraitPixels(liveAppid: number): Promise<{ rgb: string; origin: HeroSource } | null> {
-  return covered(liveAppid, "portrait", PORTRAIT_W);
+const portraitPixels = (liveAppid: number) => covered(liveAppid, "portrait", PORTRAIT_W);
+
+interface Session {
+  appid: string;
+  informed: boolean;
+  infoFailures: number;
+  portraitMisses: number;
+  portraitSettled: boolean;
+  portraitOrigin: HeroSource | null;
+  artSent: boolean;
+  artTries: number;
+  artMisses: number;
+  art: PanelArt | null;
+  reported: boolean;
 }
+
+const newSession = (appid: string): Session => ({
+  appid, informed: false, infoFailures: 0, portraitMisses: 0, portraitSettled: false, portraitOrigin: null,
+  artSent: false, artTries: 0, artMisses: 0, art: null, reported: false,
+});
 
 /** Sends the running game's art to the panel scenes; only on the Steam Machine. */
 export function startAccessoryArtWatcher(): () => void {
   let alive = true;
-  let sent: string | null = null;
-  let informed: string | null = null;
-  // Art Steam hasn't cached yet is asked for again a few times before giving up for the session.
-  const misses = new Map<string, number>();
-  let portraitMisses = 0;
-  let portraitSettled = false;
-  let portraitOrigin: HeroSource | null = null;
-  let artUsed: PanelArt | null = null;
-  let artTries = 0;
-  let reported = false;
   let supported: boolean | null = null;
   let busy = false;
+  // A game's session starts when it appears and ends when it stops, so a relaunch sends everything
+  // again. Art Steam hasn't cached yet is asked for again a few times before giving up.
+  let session: Session | null = null;
   const tick = async () => {
     if (!alive || busy) return;
     busy = true;
@@ -135,31 +145,58 @@ export function startAccessoryArtWatcher(): () => void {
       busy = false;
     }
   };
-  let stateFor: string | null = null;
-  let infoFailures = 0;
-  const resetSession = () => {
-    sent = null;
-    informed = null;
-    misses.clear();
-    portraitMisses = 0;
-    portraitSettled = false;
-    portraitOrigin = null;
-    artUsed = null;
-    artTries = 0;
-    reported = false;
-    stateFor = null;
-    infoFailures = 0;
+  const sendInfo = async (s: Session, liveAppid: number) => {
+    const first = !s.informed;
+    if (!first && s.portraitSettled) return;
+    s.informed = true;
+    const portrait = await portraitPixels(liveAppid);
+    if (!alive) return;
+    if (portrait) {
+      s.portraitSettled = true;
+      s.portraitOrigin = portrait.origin;
+    } else if (++s.portraitMisses >= ART_ATTEMPTS) {
+      s.portraitSettled = true;
+    }
+    if (!first && !portrait) return;
+    if (await sendGameInfo(s.appid, liveAppid, portrait?.rgb)) return;
+    s.portraitOrigin = null;
+    if (++s.infoFailures < ART_ATTEMPTS) {
+      s.informed = false;
+      s.portraitSettled = false;
+    } else {
+      s.portraitSettled = true;
+    }
   };
-  const report = (game: { liveAppid: number }) => {
+  const sendArt = async (s: Session, liveAppid: number) => {
+    if (s.artSent || s.artMisses >= ART_ATTEMPTS) return;
+    const art = await panelArt(liveAppid);
+    if (!alive) return;
+    s.artTries += 1;
+    let delivered = false;
+    if (art) {
+      try {
+        delivered = await accessoryEvent("game_art", { appid: s.appid, rgb: art.rgb });
+      } catch {
+        /* counted as a miss below */
+      }
+    }
+    if (art && delivered) {
+      s.artSent = true;
+      s.art = art;
+    } else {
+      s.artMisses += 1;
+    }
+  };
+  const report = (s: Session, liveAppid: number) => {
     const detail = JSON.stringify({
       scene: "panel",
-      appid: isStoreApp(String(game.liveAppid)) ? game.liveAppid : "shortcut",
-      art: artUsed?.source ?? "none",
-      art_origin: artUsed?.origin ?? "none",
-      portrait: portraitOrigin ? "portrait" : "none",
-      portrait_origin: portraitOrigin ?? "none",
-      art_tries: artTries,
-      portrait_tries: portraitMisses + (portraitOrigin ? 1 : 0),
+      appid: isStoreApp(String(liveAppid)) ? liveAppid : "shortcut",
+      art: s.art?.source ?? "none",
+      art_origin: s.art?.origin ?? "none",
+      portrait: s.portraitOrigin ? "portrait" : "none",
+      portrait_origin: s.portraitOrigin ?? "none",
+      art_tries: s.artTries,
+      portrait_tries: s.portraitMisses + (s.portraitOrigin ? 1 : 0),
     });
     void recordAmbientEvent("game_art", detail).catch(() => undefined);
   };
@@ -174,61 +211,18 @@ export function startAccessoryArtWatcher(): () => void {
     if (!supported) return;
     const game = readRunningGame();
     if (!game || !Number.isFinite(game.liveAppid)) {
-      // A relaunch of the same game is a new session: its info and art are sent again.
-      resetSession();
+      session = null;
       return;
     }
-    if (stateFor !== game.appid) {
-      resetSession();
-      stateFor = game.appid;
-    }
-    const first = game.appid !== informed;
-    if (first || (!portraitSettled && portraitMisses < ART_ATTEMPTS)) {
-      informed = game.appid;
-      const portrait = await portraitPixels(game.liveAppid);
-      if (!alive) return;
-      if (portrait) {
-        portraitSettled = true;
-        portraitOrigin = portrait.origin;
-      } else if (++portraitMisses >= ART_ATTEMPTS) {
-        portraitSettled = true;
-      }
-      if (first || portrait) {
-        if (!(await sendGameInfo(game.appid, game.liveAppid, portrait?.rgb))) {
-          portraitOrigin = null;
-          if (++infoFailures < ART_ATTEMPTS) {
-            informed = null;
-            portraitSettled = false;
-          } else {
-            portraitSettled = true;
-          }
-        }
-      }
-    }
-    const exhausted = (misses.get(game.appid) ?? 0) >= ART_ATTEMPTS;
-    if (game.appid !== sent && !exhausted) {
-      const art = await panelArt(game.liveAppid);
-      if (!alive) return;
-      artTries += 1;
-      let delivered = false;
-      if (art) {
-        try {
-          delivered = await accessoryEvent("game_art", { appid: game.appid, rgb: art.rgb });
-        } catch {
-          /* counted as a miss below */
-        }
-      }
-      if (art && delivered) {
-        sent = game.appid;
-        artUsed = art;
-      } else {
-        misses.set(game.appid, (misses.get(game.appid) ?? 0) + 1);
-      }
-    }
-    const artSettled = sent === game.appid || (misses.get(game.appid) ?? 0) >= ART_ATTEMPTS;
-    if (!reported && artSettled && portraitSettled) {
-      reported = true;
-      report(game);
+    if (session?.appid !== game.appid) session = newSession(game.appid);
+    const s = session;
+    await sendInfo(s, game.liveAppid);
+    if (!alive) return;
+    await sendArt(s, game.liveAppid);
+    if (!alive || s.reported) return;
+    if ((s.artSent || s.artMisses >= ART_ATTEMPTS) && s.portraitSettled) {
+      s.reported = true;
+      report(s, game.liveAppid);
     }
   };
   const timer = setInterval(() => void tick(), POLL_MS);

@@ -317,7 +317,7 @@ class PixelService:
             return {
                 "enabled": self._enabled,
                 "present": self._link is not None,
-                "detected": self._link is not None or bool(self._detected),
+                "detected": self._port is not None,
                 "probe": "connected" if self._link is not None else self._probe,
                 "port": self._port.dev if self._port else None,
                 "bus_port": self._port.bus_port if self._port else None,
@@ -416,16 +416,21 @@ class PixelService:
             self._note_detection(port)
             if port is None:
                 return
-            if busy and busy != self._busy_by:
-                self._log("INFO", "busy", holder=busy)
-            self._busy_by = busy
-            if busy:
-                self._held_elsewhere = True
-            self._probe = "busy" if busy else "idle_no_scene"
+            self._note_holder(busy)
+            if not busy:
+                self._probe = "idle_no_scene"
 
     def _busy_holder(self, port: PanelPort) -> str | None:
         holders = self._port_holders(port.dev)
         return (holders[0][1] or str(holders[0][0])) if holders else ("jsaux" if self._official_active() else None)
+
+    def _note_holder(self, busy: str | None) -> None:
+        if busy and busy != self._busy_by:
+            self._log("INFO", "busy", holder=busy)
+        self._busy_by = busy
+        if busy:
+            self._held_elsewhere = True
+            self._probe = "busy"
 
     def _note_detection(self, port: PanelPort | None) -> None:
         found = port is not None
@@ -449,14 +454,10 @@ class PixelService:
         if port is None:
             return False
         busy = self._busy_holder(port)
+        self._note_holder(busy)
         if busy:
-            if busy != self._busy_by:
-                self._log("INFO", "busy", holder=busy)
-            self._busy_by, self._port, self._held_elsewhere = busy, port, True
-            self._probe = "busy"
             self._next_probe = now + _BUSY_RECHECK_S
             return False
-        self._busy_by = None
         link = self._open_link(port)
         try:
             link.open()

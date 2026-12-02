@@ -576,21 +576,14 @@ def test_no_scene_reports_a_missing_panel_once(rig):
     assert [m for _, m, _ in logs].count("panel_not_found") == 1
 
 
-def test_no_scene_reports_who_holds_the_port(rig):
-    panel, _, _, make = rig
+def test_no_scene_reports_who_holds_the_port_and_logs_it_once(rig):
+    panel, clock, logs, make = rig
     panel.holders = [(321, "jsaux-matrix-dae")]
     svc = make()
     svc.tick()
     state = svc.state()
     assert (state["detected"], state["busy_by"], state["probe"]) == (True, "jsaux-matrix-dae", "busy")
     assert panel.sent == []
-
-
-def test_passive_probe_never_logs_a_busy_entry_without_a_holder(rig):
-    panel, clock, logs, make = rig
-    panel.holders = [(321, "jsaux-matrix-dae")]
-    svc = make()
-    svc.tick()
     panel.holders = []
     clock.t += 30
     svc.tick()
