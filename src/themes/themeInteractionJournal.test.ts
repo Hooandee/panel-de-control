@@ -105,14 +105,20 @@ it("distinguishes a live focus change from a hidden Duo Home across the update a
   vi.useFakeTimers();
   const native = document.createElement("section");
   native.id = "Main";
-  native.innerHTML = '<div role="listitem" data-id="fixture"></div>';
+  native.innerHTML = `
+    <div role="list" class="ReactVirtualized__Grid__innerScrollContainer">
+      <div role="listitem" data-id="outside"></div>
+      <div role="listitem" data-id="visible"></div>
+    </div>
+  `;
   const home = document.createElement("div");
   home.setAttribute("data-pdc-hyb-home", "");
   const button = document.createElement("button");
   home.append(button);
   native.append(home);
   document.body.append(native);
-  const nativeItem = native.querySelector("[role=listitem]")!;
+  const [outside, nativeItem] = native.querySelectorAll("[role=listitem]");
+  vi.spyOn(outside, "getBoundingClientRect").mockReturnValue(new DOMRect(-200, 10, 100, 150));
   for (const element of [home, nativeItem, button]) {
     vi.spyOn(element, "getBoundingClientRect").mockReturnValue(new DOMRect(10, 10, 200, 150));
   }

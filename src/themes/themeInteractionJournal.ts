@@ -1,3 +1,5 @@
+import { STEAM_HOME_ITEMS } from "./themeSurfaceReport";
+
 type Surface = { doc: Document; surface: "main" | "qam" };
 type Operation = "installing" | "activating" | "deactivating";
 type RecordEvent = (area: string, action: string, detail: string, ok: boolean) => Promise<unknown>;
@@ -41,6 +43,15 @@ function visibility(view: Window, element: Element | null): "absent" | "hidden" 
   return "visible";
 }
 
+function steamHomeVisibility(view: Window, doc: Document): "absent" | "hidden" | "visible" {
+  const items = doc.querySelectorAll(STEAM_HOME_ITEMS);
+  if (!items.length) return "absent";
+  for (const item of items) {
+    if (visibility(view, item) === "visible") return "visible";
+  }
+  return "hidden";
+}
+
 function duoMainState({ doc, surface }: Surface): Record<string, unknown> {
   const view = doc.defaultView;
   if (surface !== "main" || !view) return {};
@@ -48,7 +59,7 @@ function duoMainState({ doc, surface }: Surface): Record<string, unknown> {
     return {
       documentHidden: doc.hidden,
       duoHome: visibility(view, doc.querySelector("[data-pdc-hyb-home]")),
-      steamHome: visibility(view, doc.querySelector('#Main [role="listitem"][data-id]')),
+      steamHome: steamHomeVisibility(view, doc),
       nativeHomeMasked: Boolean(doc.querySelector("[data-pdc-hyb-host], [data-pdc-hyb-native-home]")),
       focus: visibility(view, doc.activeElement === doc.body ? null : doc.activeElement),
       launchCover: visibility(view, doc.querySelector("[data-pdc-hyb-launch]")),
