@@ -416,6 +416,7 @@ class PixelService:
             self._note_detection(port)
             if port is None:
                 return
+            self._next_probe = now + _BUSY_RECHECK_S
             self._note_holder(busy)
             if not busy:
                 self._probe = "idle_no_scene"
@@ -512,6 +513,7 @@ class PixelService:
         if self._link is not None:
             self._link.close()
         self._link = None
+        self._port = None
         self._probe = "not_found"
         self._next_probe = now + _RECONNECT_S
         self._rendered_key, self._valid_until = None, None

@@ -96,8 +96,12 @@ export function artCandidates(appid: number | string, kind: ArtKind): ArtCandida
     try {
       if (kind === "hero") listed.push(...((g.appDetailsStore?.GetHeroImagesForAppId?.(id)?.rgHeroImages as unknown[] | undefined) ?? []));
       if (kind === "logo") listed.push(...((g.appDetailsStore?.GetLogoImagesForAppId?.(id)?.rgLogoImages as unknown[] | undefined) ?? []));
-      if (kind === "portrait") listed.push(...[g.appStore?.GetCachedVerticalCapsuleURL?.(overview), g.appStore?.GetVerticalCapsuleURLForApp?.(overview)].flat());
     } catch { /* details are unavailable until the game is opened */ }
+    if (kind === "portrait") {
+      for (const getter of ["GetCachedVerticalCapsuleURL", "GetVerticalCapsuleURLForApp"]) {
+        try { listed.push(...[g.appStore?.[getter]?.(overview)].flat()); } catch { /* optional accessor */ }
+      }
+    }
     for (const entry of listed) add(hashedFromStoreUrl(entry, id, spec), "hashed");
     const file = spec.overviewFile ? overview?.[spec.overviewFile] : undefined;
     const named = typeof file === "string" ? HASHED_FILENAME.exec(file) : null;

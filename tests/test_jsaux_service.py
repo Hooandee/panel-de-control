@@ -630,3 +630,43 @@ def test_state_does_not_wait_on_a_slow_passive_probe(rig):
     assert done.wait(1)
     release.set()
     worker.join()
+
+
+def test_unplugging_a_connected_panel_clears_the_detection_and_replug_restores_it(rig):
+    panel, clock, _, make = rig
+    svc = make()
+    svc.set_scene("steady", {})
+    svc.tick()
+    assert svc.state()["detected"] is True
+    panel.unplugged = True
+    clock.t += 30
+    svc.tick()
+    state = svc.state()
+    assert (state["present"], state["detected"], state["port"], state["probe"]) == (False, False, None, "not_found")
+    panel.unplugged = False
+    clock.t += 30
+    svc.tick()
+    assert svc.state()["detected"] is True
+
+
+def test_passive_probe_rechecks_a_found_panel_slowly_and_a_missing_one_quickly(rig):
+    panel, clock, _, make = rig
+    finds = []
+    real_find = panel.find
+    panel.find = lambda: finds.append(1) or real_find()
+    svc = make()
+    svc.tick()
+    clock.t += service._RECONNECT_S + 1
+    svc.tick()
+    assert len(finds) == 1
+    clock.t += service._BUSY_RECHECK_S
+    svc.tick()
+    assert len(finds) == 2
+
+    panel.unplugged = True
+    clock.t += service._BUSY_RECHECK_S + 1
+    svc.tick()
+    n = len(finds)
+    clock.t += service._RECONNECT_S + 1
+    svc.tick()
+    assert len(finds) == n + 1

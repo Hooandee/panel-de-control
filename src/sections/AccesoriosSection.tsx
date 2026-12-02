@@ -187,8 +187,7 @@ export const AccesoriosSection: FC = () => {
       ? <PanelSectionRow><span style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{t("accessories.loadFailed")}</span></PanelSectionRow>
       : <PanelSectionRow><Loading /></PanelSectionRow>;
   }
-  const ready = state.detected && !state.present && !state.busy_by
-    && state.probe !== "not_a_panel" && state.probe !== "open_failed";
+  const ready = !state.present && state.probe === "idle_no_scene" && !state.busy_by;
   const status: Status = state.present ? "connected" : ready ? "detected" : state.busy_by ? "busy" : "searching";
   const current: Draft | null = draft ?? (state.scene ? { id: state.scene, options: state.options } : null);
   const meta = state.catalog.find((scene) => scene.id === current?.id);
