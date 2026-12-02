@@ -263,4 +263,3 @@ it("passes the tested mode to the native Duo button and menu", () => {
   expect(menu.getAllByRole("img", { name: "up.mode.tested" })).toHaveLength(1);
   expect(menu.getByRole("menuitem", { name: "OptiScaler up.mode.tested" })).toBeTruthy();
 });
-

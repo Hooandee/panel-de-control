@@ -4,6 +4,7 @@ import json
 import time
 import subprocess
 import tarfile
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -721,6 +722,28 @@ def test_launch_snapshot_survives_edits_and_is_unknown_when_first_seen_after_one
     other = (manager.config_root / '123' / 'launched.json')
     other.unlink()
     assert manager.runtime('123')['launched'] is None
+
+
+def test_concurrent_launch_snapshots_keep_every_process(setup, monkeypatch):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    manager.set_game('123', 'game', {'engine': 4})
+    monkeypatch.setattr(manager, '_process_start_unix', lambda ticks: 4e9)
+    write = manager._write
+
+    def slow_write(path, content):
+        time.sleep(0.15)
+        write(path, content)
+
+    monkeypatch.setattr(manager, '_write', slow_write)
+    threads = [threading.Thread(target=manager._launched, args=('123', pid, 7)) for pid in (41, 42)]
+    threads[0].start()
+    time.sleep(0.05)
+    threads[1].start()
+    for thread in threads:
+        thread.join()
+    processes = json.loads((manager.config_root / '123' / 'launched.json').read_text())['processes']
+    assert set(processes) == {'41:7', '42:7'}
 
 
 @pytest.fixture

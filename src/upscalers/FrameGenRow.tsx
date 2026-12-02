@@ -94,6 +94,8 @@ export const FrameGenRow: FC<{
   const [busy, setBusy] = useState(false);
   const restartCheck = useRef<{ before: Partial<MakoProfile> | null; saved: Partial<MakoProfile> | null } | null>(null);
   const restartToken = useRef(0);
+  const gameRunningNow = useRef(gameRunning);
+  gameRunningNow.current = gameRunning;
   useEffect(() => () => { restartToken.current += 1; }, []);
   const updating = useRef(false);
   const [enginePhase, setEnginePhase] = useState<"checking" | "updating" | null>(null);
@@ -265,7 +267,7 @@ export const FrameGenRow: FC<{
     } : { enabled: false };
     const before = storedMako;
     const saved = await saveMakoProfile(appid, liveAppid, patch, isNonSteam, reclaim);
-    restartCheck.current = gameRunning ? { before, saved } : null;
+    restartCheck.current = next && gameRunning ? { before, saved } : null;
   };
 
   /** Runs after `run` released the controls, so a slow Mako reload never keeps the dropdown disabled; a newer save drops older answers. */
@@ -279,7 +281,10 @@ export const FrameGenRow: FC<{
       if (token !== restartToken.current) return;
       if (makoReloaded(runtime, saved)) break;
     }
-    setMessage(makoNeedsRestart(runtime, before, saved) ? { key: "up.mako.restart" } : null);
+    // A game that closed while waiting has nothing left to restart; a message another action set is not this check's to touch.
+    const needs = makoNeedsRestart(runtime, before, saved) && (!!runtime?.observed || gameRunningNow.current);
+    const restart = "up.mako.restart";
+    setMessage(current => (needs ? (current === null ? { key: restart } : current) : current?.key === restart ? null : current));
   };
 
   // Puts back exactly what was stored, engine and spatial scaling included, not a fresh frame generation profile.
@@ -292,6 +297,7 @@ export const FrameGenRow: FC<{
     try {
       await work();
     } catch (error) {
+      restartCheck.current = null;
       const code = upscalerErrorCode(error);
       setMessage({ key: code === "mako_identity_ambiguous" ? "up.mako.identity" : code === "mako_foreign" ? "up.mako.foreignProfile" : code === "launch_failed" ? "up.lsfg.launchFailed" : ["mako_dll_missing", "mako_dll_incompatible"].includes(code) ? "up.mako.requirement" : "up.error.generic" });
     } finally {

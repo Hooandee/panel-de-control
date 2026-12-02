@@ -177,6 +177,7 @@ class Mako:
         self.config_root = self.home / '.config/panel-de-control/mako'
         self.manifest_path = Path(state_dir) / 'mako.json'
         self._lock = threading.RLock()
+        self._launch_locks = {}
         self._namespace_candidates = {}
         self._namespace_scan_at = float("-inf")
         self._hdr_seen = (float('-inf'), False)
@@ -823,6 +824,10 @@ class Mako:
 
     def _launched(self, appid, pid, ticks, applied=None):
         """The engine and FG mode the running process read when it started; unknown once the profile was edited before it was first seen."""
+        with self._launch_locks.setdefault(appid, threading.Lock()):
+            return self._launched_locked(appid, pid, ticks, applied)
+
+    def _launched_locked(self, appid, pid, ticks, applied):
         record_path = self.config_root / appid / 'launched.json'
         boot = self._boot_time()
         stored = _json(record_path)

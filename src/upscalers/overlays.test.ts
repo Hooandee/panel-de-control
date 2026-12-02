@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@decky/ui", () => ({ findSP: () => null }));
 vi.mock("@decky/api", () => ({ routerHook: {}, callable: () => vi.fn(() => Promise.resolve()) }));
@@ -279,7 +279,7 @@ describe("incremental cover scan", () => {
     vi.useRealTimers();
   });
 
-  it("does not reprocess an image whose src did not change, and does not poll the document", async () => {
+  it("does not reprocess an image whose src did not change on unrelated mutations", async () => {
     const { reads, addCard } = setup();
     addCard("292030");
     const stop = startCoverScan(window, document, map);
@@ -288,7 +288,7 @@ describe("incremental cover scan", () => {
     document.body.appendChild(other);
     await flush();
     other.textContent = "x";
-    await vi.advanceTimersByTimeAsync(20000);
+    await vi.advanceTimersByTimeAsync(2000);
     expect(reads.n).toBe(afterFirst);
     stop();
     vi.useRealTimers();
@@ -304,7 +304,7 @@ describe("incremental cover scan", () => {
     expect(pills()).toBe(6);
     expect(reads.n).toBeGreaterThan(base);
     const settled = reads.n;
-    await vi.advanceTimersByTimeAsync(5000);
+    await vi.advanceTimersByTimeAsync(2000);
     expect(reads.n).toBe(settled);
     stop();
     vi.useRealTimers();
@@ -333,5 +333,95 @@ describe("incremental cover scan", () => {
     expect(pills()).toBe(0);
     stop();
     vi.useRealTimers();
+  });
+});
+
+describe("cover scan re-checks", () => {
+  const badge = { label: "FSR 4", short: "FSR 4", state: "active" } as never;
+  const map = { "292030": badge } as Record<string, never>;
+  const rect = (w: number, h: number) => ({ x: 0, y: 0, left: 0, top: 0, width: w, height: h, right: w, bottom: h, toJSON: () => ({}) });
+
+  function make(width: number, appid = "292030") {
+    const size = { w: width, h: width * 1.5 };
+    const log: number[] = [];
+    const card = document.createElement("div");
+    const img = document.createElement("img");
+    img.src = `https://steamloopback.host/assets/${appid}/library_capsule.jpg`;
+    card.appendChild(img);
+    img.getBoundingClientRect = () => { log.push(Date.now()); return rect(size.w, size.h) as DOMRect; };
+    card.getBoundingClientRect = () => rect(size.w, size.h) as DOMRect;
+    document.body.appendChild(card);
+    return { card, img, size, log };
+  }
+  const gaps = (log: number[]) => {
+    const passes = log.filter((t, i) => i === 0 || t !== log[i - 1]);
+    return passes.slice(1).map((t, i) => t - passes[i]);
+  };
+
+  beforeEach(() => { vi.useFakeTimers(); document.body.innerHTML = ""; });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("backs the re-check off up to 30 s for art that stays too small", async () => {
+    const { log } = make(30);
+    const stop = startCoverScan(window, document, map);
+    await vi.advanceTimersByTimeAsync(120000);
+    const g = gaps(log);
+    expect(g.slice(0, 4)).toEqual([3000, 6000, 12000, 24000]);
+    expect(g[g.length - 1]).toBe(30000);
+    stop();
+  });
+
+  it("still re-checks while unrelated mutations keep waking the scan", async () => {
+    const { size } = make(30);
+    const stop = startCoverScan(window, document, map);
+    expect(document.querySelectorAll(".pdc-up-badge").length).toBe(0);
+    size.w = 200; size.h = 300;
+    for (let i = 0; i < 4; i++) {
+      document.body.appendChild(document.createElement("p"));
+      await vi.advanceTimersByTimeAsync(2000);
+    }
+    expect(document.querySelectorAll(".pdc-up-badge").length).toBe(1);
+    stop();
+  });
+
+  it("drops a pill whose cover shrinks without any node changing", async () => {
+    const { size } = make(200);
+    const stop = startCoverScan(window, document, map);
+    expect(document.querySelectorAll(".pdc-up-badge").length).toBe(1);
+    size.w = 20; size.h = 30;
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(document.querySelectorAll(".pdc-up-badge").length).toBe(0);
+    stop();
+  });
+
+  it("re-plans the pill and the size limit when the window resizes", async () => {
+    const wide = Object.getOwnPropertyDescriptor(window, "innerWidth");
+    Object.defineProperty(window, "innerWidth", { value: 1000, configurable: true });
+    const { size } = make(200);
+    const stop = startCoverScan(window, document, map);
+    const pill = () => document.querySelector(".pdc-up-badge");
+    expect(pill()?.getAttribute("data-size")).toBe("m");
+    size.w = 100; size.h = 150;
+    window.dispatchEvent(new Event("resize"));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(pill()?.getAttribute("data-size")).toBe("s");
+    // The art is now wider than 60% of a narrower window.
+    size.w = 200; size.h = 300;
+    Object.defineProperty(window, "innerWidth", { value: 300, configurable: true });
+    window.dispatchEvent(new Event("resize"));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(pill()).toBeNull();
+    stop();
+    if (wide) Object.defineProperty(window, "innerWidth", wide); else delete (window as { innerWidth?: number }).innerWidth;
+  });
+
+  it("clears the pill when a theme marks the surface as its own afterwards", async () => {
+    const { card } = make(200);
+    const stop = startCoverScan(window, document, map);
+    expect(document.querySelectorAll(".pdc-up-badge").length).toBe(1);
+    card.setAttribute(OWN_BADGE_ATTR, "");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(document.querySelectorAll(".pdc-up-badge").length).toBe(0);
+    stop();
   });
 });

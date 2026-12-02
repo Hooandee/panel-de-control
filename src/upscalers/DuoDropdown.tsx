@@ -80,7 +80,7 @@ export function DuoDropdown<T extends string>({ controlId, label, value, options
   const selected = options.find((option) => option.value === value)?.label;
   return <div ref={root} data-pdc-duo-dropdown={controlId} aria-label={label} style={{ width: "100%", maxWidth: "100%", minWidth: 0 }}>
     <Dropdown menuLabel={label} selectedOption={value} disabled={disabled || !ready}
-      renderButtonValue={(element) => <span style={{ display: "flex", alignItems: "center", justifyContent: badge || leading ? "space-between" : "center", gap: 6, width: "100%", textAlign: leading ? "left" : "center" }}>
+      renderButtonValue={(element) => <span style={{ display: "flex", alignItems: "center", justifyContent: badge || leading ? "space-between" : "center", gap: 6, width: "100%", minWidth: 0, overflow: "hidden", textAlign: leading ? "left" : "center" }}>
         {leading && <span style={{ flex: 1, minWidth: 0 }}>{leading}</span>}
         <span data-pdc-duo-value style={{ minWidth: "8ch", whiteSpace: "normal", overflowWrap: "anywhere" }}>{selected ?? element}</span>{badge && <span style={{ marginLeft: leading ? 0 : "auto", display: "inline-flex", alignItems: "center", flexShrink: 0 }}>{badge}</span>}</span>}
       rgOptions={options.map((option, index) => ({ data: option.value, label: <>{index === 0 && <style>{MENU_SPACING}</style>}<span data-pdc-up-option>{option.label}</span></> }))}

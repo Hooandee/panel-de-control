@@ -387,6 +387,11 @@ const RECHECKED = new Set(["size", "collapsed", "hidden", "no_tile"]);
 interface Face { img: HTMLImageElement; tile: HTMLElement; host: HTMLElement; badge: Badge; area: number }
 type Verdict = Face | string;
 
+function sameVerdict(a: Verdict, b: Verdict): boolean {
+  if (typeof a === "string" || typeof b === "string") return a === b;
+  return a.tile === b.tile && a.host === b.host && a.badge === b.badge;
+}
+
 /** What a tile showing a game's art needs: layout is read here and nowhere else, once per new or changed image. */
 function judge(img: HTMLImageElement, badge: Badge, view: Window, limit: number): Verdict {
   const box = img.getBoundingClientRect();
@@ -429,7 +434,7 @@ function pickFaces(known: Iterable<Face>): Map<HTMLElement, Face> {
  */
 export function startCoverScan(view: Window, doc: Document, map: Record<string, Badge>): () => void {
   const win = view as Window & typeof globalThis;
-  const limit = view.innerWidth * 0.6;
+  let limit = view.innerWidth * 0.6;
   const verdicts = new Map<HTMLImageElement, Verdict>();
   const placed = new Map<HTMLElement, string>();
   const dirty = new Set<HTMLImageElement>();
@@ -438,6 +443,8 @@ export function startCoverScan(view: Window, doc: Document, map: Record<string, 
   let idle = 0;
   let firstAt = 0;
   let recheckDelay = RECHECK_FIRST_MS;
+  let nextRecheckAt = 0;
+  let replan = false;
   let stopped = false;
 
   const collect = (node: Node) => {
@@ -455,13 +462,13 @@ export function startCoverScan(view: Window, doc: Document, map: Record<string, 
     return records.length > 0;
   };
 
-  const place = (faces: Map<HTMLElement, Face>) => {
+  const place = (faces: Map<HTMLElement, Face>, force: boolean) => {
     const hosts = new Set<HTMLElement>();
     const todo: Array<{ face: Face; key: string }> = [];
     for (const face of faces.values()) {
       hosts.add(face.host);
       const key = `${face.badge.label}|${face.badge.short}|${face.badge.state}`;
-      if (placed.get(face.host) === key && face.host.querySelector(`:scope > .${BADGE_CLASS}`)) continue;
+      if (!force && placed.get(face.host) === key && face.host.querySelector(`:scope > .${BADGE_CLASS}`)) continue;
       todo.push({ face, key });
     }
     for (const host of Array.from(placed.keys())) {
@@ -474,11 +481,16 @@ export function startCoverScan(view: Window, doc: Document, map: Record<string, 
     todo.forEach(({ face, key }, i) => { placeBadge(face, plans[i]); placed.set(face.host, key); });
   };
 
-  const pass = (fromMutation: boolean) => {
+  const pass = (fromTimer: boolean) => {
     idle = 0;
     if (stopped) return;
     ingest(observer.takeRecords());
-    let changed = dirty.size > 0;
+    const now = Date.now();
+    const due = fromTimer || (nextRecheckAt > 0 && now >= nextRecheckAt);
+    // Art that was too small, hidden or collapsed can turn into a tile, and a placed pill's cover can hide or shrink,
+    // without any node changing (a class flips).
+    if (due) for (const [img, v] of verdicts) if (typeof v !== "string" || RECHECKED.has(v)) dirty.add(img);
+    let changed = false;
     for (const img of Array.from(verdicts.keys())) {
       if (img.isConnected) continue;
       verdicts.delete(img);
@@ -486,36 +498,43 @@ export function startCoverScan(view: Window, doc: Document, map: Record<string, 
     }
     for (const img of Array.from(dirty)) {
       dirty.delete(img);
-      if (!img.isConnected) { verdicts.delete(img); continue; }
-      const appid = appidOf(img.src);
+      const prev = verdicts.get(img);
+      const appid = img.isConnected ? appidOf(img.src) : "";
       const badge = appid && !NOT_TILE.test(img.src) ? map[appid] : undefined;
-      if (!badge || img.closest(`[${OWN_BADGE_ATTR}]`)) { verdicts.delete(img); continue; }
-      verdicts.set(img, judge(img, badge, view, limit));
+      if (!badge || img.closest(`[${OWN_BADGE_ATTR}]`)) {
+        if (verdicts.delete(img)) changed = true;
+        continue;
+      }
+      const next = judge(img, badge, view, limit);
+      verdicts.set(img, next);
+      if (!prev || !sameVerdict(prev, next)) changed = true;
     }
     const faces = pickFaces(Array.from(verdicts.values()).filter((v): v is Face => typeof v !== "string"));
-    place(faces);
+    place(faces, due || replan);
+    replan = false;
     // Our own pills going in or out must not wake the observer again.
     observer.takeRecords();
     const skipped: Record<string, number> = {};
-    let rechecks = 0;
+    let watch = faces.size;
     for (const v of verdicts.values()) {
       if (typeof v !== "string") continue;
       skipped[v] = (skipped[v] ?? 0) + 1;
-      if (RECHECKED.has(v)) rechecks++;
+      if (RECHECKED.has(v)) watch++;
     }
     lastScan = { labelled: Object.keys(map).length, images: verdicts.size, placed: faces.size, skipped };
-    if (fromMutation || changed) recheckDelay = RECHECK_FIRST_MS;
-    else recheckDelay = Math.min(recheckDelay * 2, RECHECK_MAX_MS);
-    if (recheckTimer) view.clearTimeout(recheckTimer);
-    recheckTimer = 0;
-    // Art that was too small, hidden or collapsed can turn into a tile without any node changing (a class flips).
-    if (rechecks) {
-      recheckTimer = view.setTimeout(() => {
-        recheckTimer = 0;
-        for (const [img, v] of verdicts) if (typeof v === "string" && RECHECKED.has(v)) dirty.add(img);
-        pass(false);
-      }, recheckDelay);
+    if (!watch) {
+      if (recheckTimer) view.clearTimeout(recheckTimer);
+      recheckTimer = 0;
+      nextRecheckAt = 0;
+      return;
     }
+    // A mutation pass that changed no verdict leaves the pending re-check where it was; the backoff only grows when a re-check found nothing new.
+    if (!due && !changed && recheckTimer) return;
+    if (changed) recheckDelay = RECHECK_FIRST_MS;
+    else if (due) recheckDelay = Math.min(recheckDelay * 2, RECHECK_MAX_MS);
+    if (recheckTimer) view.clearTimeout(recheckTimer);
+    nextRecheckAt = now + recheckDelay;
+    recheckTimer = view.setTimeout(() => { recheckTimer = 0; pass(true); }, recheckDelay);
   };
 
   const wake = () => {
@@ -523,26 +542,33 @@ export function startCoverScan(view: Window, doc: Document, map: Record<string, 
     const now = Date.now();
     if (!settleTimer) firstAt = now;
     else view.clearTimeout(settleTimer);
-    if (recheckTimer) { view.clearTimeout(recheckTimer); recheckTimer = 0; }
     // Keep waiting while input keeps mutating, but never longer than MAX_WAIT_MS in a row.
     const delay = Math.max(0, Math.min(SETTLE_MS, MAX_WAIT_MS - (now - firstAt)));
     settleTimer = view.setTimeout(() => {
       settleTimer = 0;
-      if (win.requestIdleCallback) idle = win.requestIdleCallback(() => pass(true), { timeout: 500 });
-      else pass(true);
+      if (win.requestIdleCallback) idle = win.requestIdleCallback(() => pass(false), { timeout: 500 });
+      else pass(false);
     }, delay);
   };
 
   const observer = new win.MutationObserver((records: MutationRecord[]) => {
     if (ingest(records)) wake();
   });
-  observer.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
+  observer.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["src", OWN_BADGE_ATTR] });
   for (const img of Array.from(doc.querySelectorAll<HTMLImageElement>(IMAGE_SELECTOR))) dirty.add(img);
-  pass(true);
+  const onResize = () => {
+    limit = view.innerWidth * 0.6;
+    for (const img of verdicts.keys()) dirty.add(img);
+    replan = true;
+    wake();
+  };
+  view.addEventListener("resize", onResize);
+  pass(false);
 
   return () => {
     stopped = true;
     observer.disconnect();
+    view.removeEventListener("resize", onResize);
     if (settleTimer) view.clearTimeout(settleTimer);
     if (recheckTimer) view.clearTimeout(recheckTimer);
     if (idle && win.cancelIdleCallback) win.cancelIdleCallback(idle);
