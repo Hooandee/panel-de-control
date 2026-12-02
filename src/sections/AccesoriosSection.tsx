@@ -97,7 +97,7 @@ const Hero: FC<{
         </div>
         <StatusPill status={status} />
       </div>
-      <div style={{ position: "relative", marginTop: theme.space.xs }}>
+      <div style={{ position: "relative", marginTop: theme.space.xs, maxWidth: "100%" }}>
         <PixelPreview decoded={decoded} pitch={HERO_PITCH} animate label={title}
           style={{ opacity: power || !onPanel ? 1 : 0.45, transition: "opacity 240ms ease" }} />
         {badge && (
