@@ -22,6 +22,7 @@ import { saveMakoProfile } from "./makoProfile";
 import { transitionFrameGen, type FrameGenStep } from "./frameGenTransition";
 import { upscalerErrorCode } from "./errorCode";
 import { MakoControls } from "./MakoControls";
+import { MakoForeignNotice } from "./MakoForeignNotice";
 import { makoName } from "./makoName";
 
 type Pick = "off" | FgRoute | "lsfg" | "mako" | "mako5";
@@ -241,8 +242,12 @@ export const FrameGenRow: FC<{
     }
   };
 
-  const startMako = async (engine: 4 | 5) => {
+  const ensureMako = async (engine: 4 | 5) => {
     if (!(engine === 5 ? mako?.v5?.installed : mako?.installed)) setMako(await installMako(engine));
+  };
+
+  const startMako = async (engine: 4 | 5) => {
+    await ensureMako(engine);
     const start: MakoProfile = engine === 5
       ? { engine: 5, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", fg_mode: "balanced", performance: false }
       : { engine: 4, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", performance: true };
@@ -281,7 +286,7 @@ export const FrameGenRow: FC<{
       else {
         if (!mako?.supported || (makoEngine === 4 && !mako.dll) || mako.reason === "mako_identity_ambiguous") return;
         if (makoProfile) {
-          if (!(makoEngine === 5 ? mako.v5?.installed : mako.installed)) setMako(await installMako(makoEngine));
+          await ensureMako(makoEngine);
           await saveMako({ ...makoProfile, engine: makoEngine }, true);
           return;
         }
@@ -401,9 +406,7 @@ export const FrameGenRow: FC<{
         {current === "anr" && anrSettings.map((entry) => <Notice key={entry.setting} icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.recipe.gameSetting", entry)}</Notice>)}
         {showMakoLeftover(isMako, !!makoProfile, makoLeftover.leftover, mako?.foreign_hdr) && (
           <>
-            <Notice icon={mako?.foreign_hdr ? <LuTriangleAlert size={16} /> : <LuArrowLeftRight size={16} />} tone={mako?.foreign_hdr ? "warn" : undefined}>
-              {t("up.mako.foreign") + (mako?.foreign_hdr ? " " + t("up.mako.foreignHdr") : "")}
-            </Notice>
+            <MakoForeignNotice hdr={mako?.foreign_hdr} />
             <Row><ActionButton primary label={activating ? t("up.activating") : t("up.mako.usePanel")} busy={busy} disabled={disabled || gameRunning || !makoCanStart}
               onPress={() => void run(async () => { await makoLeftover.clear(); await startMako(startEngine); setSelection(startEngine === 5 ? "mako5" : "mako"); }, true)} /></Row>
           </>

@@ -441,11 +441,16 @@ def _install_root(apps: Path, state: dict) -> Path | None:
     return apps / "common" / installdir
 
 
-def _regular_bytes(path: str | Path, limit: int, *, nofollow: bool = False) -> bytes:
+def _regular_bytes(path: str | Path, limit: int, *, nofollow: bool = False, tail: bool = False) -> bytes:
+    """Up to limit+1 bytes of a regular file (its last limit bytes when tail)."""
     flags = os.O_NONBLOCK | (os.O_NOFOLLOW if nofollow else 0)
     with open(path, "rb", opener=lambda name, mode: os.open(name, mode | flags)) as source:
-        if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+        size = os.fstat(source.fileno())
+        if not stat.S_ISREG(size.st_mode):
             raise OSError("not_regular")
+        if tail:
+            source.seek(max(0, size.st_size - limit))
+            return source.read(limit)
         return source.read(limit + 1)
 
 

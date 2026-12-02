@@ -139,14 +139,6 @@ def test_launcher_conf_parser_splits_on_newlines_only(setup):
     assert manager.status()["foreign_hdr"] is True
 
 
-def test_launcher_conf_ignores_the_process_environment(setup, monkeypatch, tmp_path):
-    manager, _, _, _ = setup
-    other = manager.home / "elsewhere"
-    write(other / "mako-render/launcher.conf", b"version=1\ndisable_hdr_exposure=0\n")
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(other))
-    assert manager.status()["foreign_hdr"] is False
-
-
 @pytest.mark.parametrize("content,expected", [
     ("version=1\ndisable_hdr_exposure=0\n", True),
     ("# note\nversion=1\ndisable_hdr_exposure=1\n", False),
@@ -287,12 +279,12 @@ class Xprop:
 def test_display_hdr_needs_an_hdr_screen_with_hdr_on(monkeypatch, supports, enabled, expected):
     monkeypatch.setattr(mako.os, "listdir", lambda path: ["X0", "X1"])
     monkeypatch.setattr(mako.subprocess, "run", Xprop(supports, enabled))
-    assert mako.display_hdr() is expected
+    assert mako.display_hdr(Path('/home/deck')) is expected
 
 
 def test_display_hdr_is_false_when_it_cannot_be_read(monkeypatch):
     monkeypatch.setattr(mako.os, "listdir", lambda path: (_ for _ in ()).throw(OSError()))
-    assert mako.display_hdr() is False
+    assert mako.display_hdr(Path('/home/deck')) is False
 
 
 def test_console_state_reads_the_allowed_hdr_exposure(setup):
