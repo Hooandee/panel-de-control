@@ -8,7 +8,7 @@ import { SceneGallery } from "../accessories/SceneGallery";
 import { SceneOptions } from "../accessories/SceneOptions";
 import type { Block } from "../accessories/ComposerEditor";
 import { forgetPreviews, loadPreview, setSceneDraft, useAccessories, usePreviewEpoch, useSceneDraft } from "../accessories/useAccessories";
-import { pauseJsauxApp, setAccessoryLanguage } from "../api";
+import { pauseJsauxApp, retryAccessoryProbe, setAccessoryLanguage, type AccessoriesState } from "../api";
 import { FocusReturningDropdown } from "../components/FocusReturningDropdown";
 import { useRefocusWhenRemoved } from "../navigation/refocusWhenRemoved";
 import { Loading } from "../components/Loading";
@@ -139,20 +139,30 @@ const TakeOverButton: FC<{ onDone: (ok: boolean) => void }> = ({ onDone }) => {
   );
 };
 
-const EmptyState: FC<{ busyBy: string | null; onTakeOver: () => void }> = ({ busyBy, onTakeOver }) => {
+const STUCK_PROBES: ReadonlyArray<AccessoriesState["probe"]> = ["no_tty", "not_a_panel", "open_failed"];
+
+const EmptyState: FC<{ busyBy: string | null; probe: AccessoriesState["probe"]; onTakeOver: () => void }> = ({ busyBy, probe, onTakeOver }) => {
   const { t } = useI18n();
   const busy = !!busyBy;
+  const stuck = !busy && STUCK_PROBES.includes(probe);
   const official = !!busyBy && busyBy.startsWith("jsaux");
   const [failed, setFailed] = useState(false);
   return (
     <div style={{ ...theme.card, padding: theme.space.lg, display: "flex", flexDirection: "column", alignItems: "center", gap: theme.space.sm, textAlign: "center" }}>
-      <LuPlug size={28} color={busy ? theme.color.warn : theme.color.accent} />
+      <LuPlug size={28} color={busy || stuck ? theme.color.warn : theme.color.accent} />
       <span style={{ fontSize: theme.font.body, fontWeight: 700, color: theme.color.textPrimary }}>
-        {t(!busy ? "accessories.empty.title" : official ? "accessories.busy.title" : "accessories.busy.other.title")}
+        {t(stuck ? "accessories.stuck.title" : !busy ? "accessories.empty.title" : official ? "accessories.busy.title" : "accessories.busy.other.title")}
       </span>
       <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.45 }}>
-        {!busy ? t("accessories.empty.body") : official ? t("accessories.busy.body") : t("accessories.busy.other.body", { name: busyBy ?? "" })}
+        {stuck ? t("accessories.stuck.body") : !busy ? t("accessories.empty.body") : official ? t("accessories.busy.body") : t("accessories.busy.other.body", { name: busyBy ?? "" })}
       </span>
+      {stuck && (
+        <div style={{ marginTop: theme.space.xs }}>
+          <DialogButton onClick={() => void retryAccessoryProbe().then(onTakeOver).catch(() => undefined)}>
+            {t("accessories.stuck.retry")}
+          </DialogButton>
+        </div>
+      )}
       {official && <TakeOverButton onDone={(ok) => { setFailed(!ok); if (ok) onTakeOver(); }} />}
       {failed && <span style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{t("accessories.busy.failed")}</span>}
     </div>
@@ -226,7 +236,7 @@ export const AccesoriosSection: FC = () => {
         <div style={{ display: "flex", flexDirection: "column", gap: theme.space.section, marginTop: theme.space.sm }}>
           <Hero status={status} sceneId={current?.id ?? null} options={current?.options ?? {}} labelKey={meta?.labelKey}
             power={state.power && !state.night_active} onPanel={onPanel} canShow={state.present || ready} onShow={show} />
-          {!state.present && !ready && <EmptyState busyBy={state.busy_by} onTakeOver={() => void refresh()} />}
+          {!state.present && !ready && <EmptyState busyBy={state.busy_by} probe={state.probe} onTakeOver={() => void refresh()} />}
           {state.present && state.refused && onPanel === false && current?.id === state.scene
             && <span style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{t("accessories.tooLarge")}</span>}
         </div>
