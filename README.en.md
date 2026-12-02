@@ -67,6 +67,7 @@ FSR4, HDR, scaling and more, but only what your Proton version supports.
 When applicable, the game-menu hint appears above Activate.
 Pick an installed game to configure upscaling and frame generation. The list
 also recognizes games installed in other Steam library folders.
+If part of the Lossless Scaling installation is missing, Repair keeps the game's profile.
 
 🧹 **Cleanup.** See how much space your games' Shader Cache and prefixes take up and get it back in
 a moment.

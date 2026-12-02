@@ -1,0 +1,24 @@
+{
+  "profiles": {
+    "1": {
+      "name": "Game 1",
+      "multiplier": 2,
+      "flow": "balanced",
+      "flow_scale": 0.75,
+      "flow_manual": false,
+      "manual_scale": null,
+      "performance": true,
+      "exe": "Game1.exe"
+    },
+    "2": {
+      "name": "Game 2",
+      "multiplier": 2,
+      "flow": "balanced",
+      "flow_scale": 0.75,
+      "flow_manual": false,
+      "manual_scale": null,
+      "performance": true,
+      "exe": "Game2.exe"
+    }
+  }
+}
