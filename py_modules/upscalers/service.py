@@ -2667,7 +2667,7 @@ class UpscalerService:
                 except Exception as error:  # network or metadata failures (http.client errors included) fall back to the pinned release
                     http = getattr(error, "http", None) or {}
                     self.record_action("global", "engine_check_mako5", "failed", {"build": mako.VERSION5, **http}, getattr(error, "code", "engine_check_failed"))
-                    if self.logger:
+                    if getattr(self, "logger", None):
                         self.logger.warning("Upscaler engine=mako5 install discovery=%s %s", getattr(error, "code", "engine_check_failed"), _http_log(http))
                 if asset:
                     try:
