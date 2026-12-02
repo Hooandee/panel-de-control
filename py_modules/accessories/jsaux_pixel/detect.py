@@ -1,6 +1,8 @@
 """Find the panel's CH340 bridge and anything else holding it open."""
 
 import os
+import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,23 +25,106 @@ class PanelPort:
     session: str | None = None
 
 
+@dataclass(frozen=True)
+class UsbPresence:
+    """The bridge as USB sees it, whether or not a serial driver exposed a tty for it."""
+    bus_port: str
+    interfaces: tuple[str, ...]
+    driver: str | None
+    tty: str | None
+    session: str | None = None
+
+
 def find_panel(sys_root: Path = Path("/sys")) -> PanelPort | None:
-    links = Path(sys_root) / "bus/usb-serial/devices"
+    root = Path(sys_root)
+    for links in (root / "bus/usb-serial/devices", None):
+        for name, node in _serial_nodes(root, links):
+            try:
+                usb_device = node.resolve().parent.parent
+                vendor = (usb_device / "idVendor").read_text().strip()
+                product = (usb_device / "idProduct").read_text().strip()
+            except OSError:
+                continue
+            if (vendor, product) == (_VENDOR, _PRODUCT):
+                bus_port = usb_device.name
+                return PanelPort(f"/dev/{name}", bus_port, bus_port in STRONG_SUPPLY_PORTS, _session(usb_device))
+    presence = next((p for p in find_usb(root) if p.tty is not None), None)
+    if presence is not None:
+        return PanelPort(f"/dev/{presence.tty}", presence.bus_port, presence.bus_port in STRONG_SUPPLY_PORTS,
+                         presence.session)
+    return None
+
+
+def find_usb(sys_root: Path = Path("/sys")) -> list[UsbPresence]:
+    """Every bridge USB lists, ordered by bus and port numbers rather than by text."""
     try:
-        ttys = sorted(links.iterdir())
+        devices = list((Path(sys_root) / "bus/usb/devices").iterdir())
     except OSError:
-        return None
-    for link in ttys:
+        return []
+    found = []
+    for device in sorted(devices, key=lambda d: _port_order(d.name)):
+        if ":" in device.name:
+            continue
         try:
-            usb_device = link.resolve().parent.parent
-            vendor = (usb_device / "idVendor").read_text().strip()
-            product = (usb_device / "idProduct").read_text().strip()
+            if ((device / "idVendor").read_text().strip(), (device / "idProduct").read_text().strip()) != (_VENDOR, _PRODUCT):
+                continue
+            interfaces = sorted(entry for entry in device.iterdir() if ":" in entry.name and entry.is_dir())
         except OSError:
             continue
-        if (vendor, product) == (_VENDOR, _PRODUCT):
-            bus_port = usb_device.name
-            return PanelPort(f"/dev/{link.name}", bus_port, bus_port in STRONG_SUPPLY_PORTS, _session(usb_device))
+        driver = next((name for name in map(_driver_name, interfaces) if name), None)
+        tty = next((name for name in map(_tty_name, interfaces) if name), None)
+        found.append(UsbPresence(device.name, tuple(i.name for i in interfaces), driver, tty, _session(device)))
+    return found
+
+
+def _port_order(name: str) -> tuple:
+    return tuple(int(part) if part.isdigit() else -1 for part in name.replace("-", ".").split("."))
+
+
+def _driver_name(interface: Path) -> str | None:
+    try:
+        return os.readlink(interface / "driver").rsplit("/", 1)[-1]
+    except OSError:
+        return None
+
+
+def _tty_name(interface: Path) -> str | None:
+    try:
+        for parent in (interface, interface / "tty"):
+            for child in sorted(parent.iterdir()):
+                if child.name.startswith(("ttyUSB", "ttyACM")):
+                    return child.name
+    except OSError:
+        return None
     return None
+
+
+def rebind_driver(presence: UsbPresence, sys_root: Path = Path("/sys"),
+                  run: Callable[..., object] = subprocess.run) -> str | None:
+    """Hands an unbound interface to ch341; returns the error text, or None when it is bound."""
+    if not presence.interfaces:
+        return "no interface"
+    root = Path(sys_root)
+    drivers = root / "bus/usb/drivers/ch341"
+    try:
+        if not drivers.is_dir():
+            run(["modprobe", "ch341"], timeout=10, check=True, capture_output=True)
+        if _driver_name(root / "bus/usb/devices" / presence.bus_port / presence.interfaces[0]):
+            return None
+        (drivers / "bind").write_text(presence.interfaces[0])
+    except (OSError, subprocess.SubprocessError) as error:
+        return str(error) or type(error).__name__
+    return None
+
+
+def _serial_nodes(root: Path, links: Path | None) -> list[tuple[str, Path]]:
+    """usb-serial bindings first; the ttyUSB* `device` links resolve to the same port node."""
+    try:
+        if links is not None:
+            return [(link.name, link) for link in sorted(links.iterdir())]
+        return [(tty.name, tty / "device") for tty in sorted((root / "class/tty").glob("ttyUSB*"))]
+    except OSError:
+        return []
 
 
 def _session(usb_device: Path) -> str | None:

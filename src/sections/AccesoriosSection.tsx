@@ -8,7 +8,7 @@ import { SceneGallery } from "../accessories/SceneGallery";
 import { SceneOptions } from "../accessories/SceneOptions";
 import type { Block } from "../accessories/ComposerEditor";
 import { forgetPreviews, loadPreview, setSceneDraft, useAccessories, usePreviewEpoch, useSceneDraft } from "../accessories/useAccessories";
-import { pauseJsauxApp, setAccessoryLanguage } from "../api";
+import { pauseJsauxApp, retryAccessoryProbe, setAccessoryLanguage, type AccessoriesState } from "../api";
 import { FocusReturningDropdown } from "../components/FocusReturningDropdown";
 import { useRefocusWhenRemoved } from "../navigation/refocusWhenRemoved";
 import { Loading } from "../components/Loading";
@@ -43,11 +43,11 @@ const HALF_HOURS = Array.from({ length: 48 }, (_, i) => {
   return { data: value, label: value };
 });
 
-type Status = "connected" | "busy" | "searching";
+type Status = "connected" | "detected" | "busy" | "searching";
 
 const StatusPill: FC<{ status: Status }> = ({ status }) => {
   const { t } = useI18n();
-  const colour = status === "connected" ? theme.color.ok : status === "busy" ? theme.color.warn : theme.color.textMuted;
+  const colour = status === "connected" || status === "detected" ? theme.color.ok : status === "busy" ? theme.color.warn : theme.color.textMuted;
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 9px", borderRadius: 999,
       background: "rgba(255,255,255,0.06)", fontSize: theme.font.caption, fontWeight: 650, color: theme.color.textPrimary }}>
@@ -97,20 +97,20 @@ const Hero: FC<{
         </div>
         <StatusPill status={status} />
       </div>
-      <div style={{ position: "relative", marginTop: theme.space.xs }}>
-        <PixelPreview decoded={decoded} pitch={HERO_PITCH} animate label={title}
-          style={{ opacity: power || !onPanel ? 1 : 0.45, transition: "opacity 240ms ease" }} />
+      <PixelPreview decoded={decoded} pitch={HERO_PITCH} animate label={title}
+        style={{ marginTop: theme.space.xs, opacity: power || !onPanel ? 1 : 0.45, transition: "opacity 240ms ease" }} />
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space.sm, maxWidth: "100%" }}>
         {badge && (
-          <span style={{ position: "absolute", top: 8, left: 8, padding: "2px 8px", borderRadius: 999, fontSize: 10, fontWeight: 750,
+          <span style={{ flex: "0 0 auto", whiteSpace: "nowrap", padding: "2px 8px", borderRadius: 999, fontSize: 10, fontWeight: 750,
             letterSpacing: 0.4, textTransform: "uppercase", background: onPanel ? "rgba(126,224,160,0.92)" : `rgba(${theme.color.accentRgb},0.92)`,
             color: "#08110c" }}>
             {badge}
           </span>
         )}
+        <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: theme.font.body, fontWeight: 700, color: theme.color.textPrimary }}>
+          {onPanel && !power ? t("accessories.power.off") : title}
+        </span>
       </div>
-      <span style={{ fontSize: theme.font.body, fontWeight: 700, color: theme.color.textPrimary }}>
-        {onPanel && !power ? t("accessories.power.off") : title}
-      </span>
       {/* Stays mounted while the panel is briefly away: an unmounted focused button strands the gamepad. */}
       {sceneId && (
         <DialogButton onClick={show} aria-disabled={!canShow}
@@ -139,20 +139,47 @@ const TakeOverButton: FC<{ onDone: (ok: boolean) => void }> = ({ onDone }) => {
   );
 };
 
-const EmptyState: FC<{ busyBy: string | null; onTakeOver: () => void }> = ({ busyBy, onTakeOver }) => {
+const RETRY_ACK_MS = 1500;
+
+// The press stays visibly acknowledged for a moment even when the probe answers at once.
+const RetryButton: FC<{ onDone: () => void }> = ({ onDone }) => {
+  const { t } = useI18n();
+  const root = useRef<HTMLDivElement>(null);
+  useRefocusWhenRemoved(root);
+  const [retrying, setRetrying] = useState(false);
+  const retry = () => {
+    if (retrying) return;
+    setRetrying(true);
+    const wait = new Promise<void>((resolve) => setTimeout(resolve, RETRY_ACK_MS));
+    void Promise.all([retryAccessoryProbe().catch(() => undefined), wait]).then(() => { setRetrying(false); onDone(); });
+  };
+  return (
+    <div ref={root} style={{ marginTop: theme.space.xs }}>
+      <DialogButton onClick={retry} aria-disabled={retrying} style={{ opacity: retrying ? 0.5 : 1 }}>
+        {t(retrying ? "accessories.stuck.retrying" : "accessories.stuck.retry")}
+      </DialogButton>
+    </div>
+  );
+};
+
+const STUCK_PROBES: ReadonlyArray<AccessoriesState["probe"]> = ["no_tty", "not_a_panel", "open_failed"];
+
+const EmptyState: FC<{ busyBy: string | null; probe: AccessoriesState["probe"]; onTakeOver: () => void }> = ({ busyBy, probe, onTakeOver }) => {
   const { t } = useI18n();
   const busy = !!busyBy;
+  const stuck = !busy && STUCK_PROBES.includes(probe);
   const official = !!busyBy && busyBy.startsWith("jsaux");
   const [failed, setFailed] = useState(false);
   return (
     <div style={{ ...theme.card, padding: theme.space.lg, display: "flex", flexDirection: "column", alignItems: "center", gap: theme.space.sm, textAlign: "center" }}>
-      <LuPlug size={28} color={busy ? theme.color.warn : theme.color.accent} />
+      <LuPlug size={28} color={busy || stuck ? theme.color.warn : theme.color.accent} />
       <span style={{ fontSize: theme.font.body, fontWeight: 700, color: theme.color.textPrimary }}>
-        {t(!busy ? "accessories.empty.title" : official ? "accessories.busy.title" : "accessories.busy.other.title")}
+        {t(stuck ? "accessories.stuck.title" : !busy ? "accessories.empty.title" : official ? "accessories.busy.title" : "accessories.busy.other.title")}
       </span>
       <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.45 }}>
-        {!busy ? t("accessories.empty.body") : official ? t("accessories.busy.body") : t("accessories.busy.other.body", { name: busyBy ?? "" })}
+        {stuck ? t("accessories.stuck.body") : !busy ? t("accessories.empty.body") : official ? t("accessories.busy.body") : t("accessories.busy.other.body", { name: busyBy ?? "" })}
       </span>
+      {stuck && <RetryButton onDone={onTakeOver} />}
       {official && <TakeOverButton onDone={(ok) => { setFailed(!ok); if (ok) onTakeOver(); }} />}
       {failed && <span style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{t("accessories.busy.failed")}</span>}
     </div>
@@ -187,7 +214,8 @@ export const AccesoriosSection: FC = () => {
       ? <PanelSectionRow><span style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{t("accessories.loadFailed")}</span></PanelSectionRow>
       : <PanelSectionRow><Loading /></PanelSectionRow>;
   }
-  const status: Status = state.present ? "connected" : state.busy_by ? "busy" : "searching";
+  const ready = !state.present && state.probe === "idle_no_scene" && !state.busy_by;
+  const status: Status = state.present ? "connected" : ready ? "detected" : state.busy_by ? "busy" : "searching";
   const current: Draft | null = draft ?? (state.scene ? { id: state.scene, options: state.options } : null);
   const meta = state.catalog.find((scene) => scene.id === current?.id);
   // While the panel is lit, a scene only counts as shown once it was actually written: a write
@@ -224,8 +252,8 @@ export const AccesoriosSection: FC = () => {
       <PanelSectionRow>
         <div style={{ display: "flex", flexDirection: "column", gap: theme.space.section, marginTop: theme.space.sm }}>
           <Hero status={status} sceneId={current?.id ?? null} options={current?.options ?? {}} labelKey={meta?.labelKey}
-            power={state.power && !state.night_active} onPanel={onPanel} canShow={state.present} onShow={show} />
-          {!state.present && <EmptyState busyBy={state.busy_by} onTakeOver={() => void refresh()} />}
+            power={state.power && !state.night_active} onPanel={onPanel} canShow={state.present || ready} onShow={show} />
+          {!state.present && !ready && <EmptyState busyBy={state.busy_by} probe={state.probe} onTakeOver={() => void refresh()} />}
           {state.present && state.refused && onPanel === false && current?.id === state.scene
             && <span style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{t("accessories.tooLarge")}</span>}
         </div>

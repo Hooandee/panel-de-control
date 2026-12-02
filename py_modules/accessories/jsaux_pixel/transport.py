@@ -106,6 +106,12 @@ class Transport:
             self.close()
             raise TransportError(f"write {self.dev}: {_reason(error)}") from error
 
+    def flush_input(self) -> None:
+        try:
+            termios.tcflush(self._require(), termios.TCIFLUSH)
+        except (OSError, termios.error):
+            pass
+
     def request(self, data: bytes, timeout: float) -> bytes | None:
         self.send(data)
         fd = self._require()
@@ -137,6 +143,10 @@ def _reason(error: Exception) -> str:
     return getattr(error, "strerror", None) or (str(error.args[-1]) if error.args else repr(error))
 
 
+def handshake_reply(link: Transport, timeout: float = 1.5) -> bytes | None:
+    return link.request(_HANDSHAKE, timeout)
+
+
 def handshake(link: Transport, timeout: float = 1.5) -> bool:
-    reply = link.request(_HANDSHAKE, timeout)
+    reply = handshake_reply(link, timeout)
     return reply is not None and codec.is_reply(reply, 1, codec.Cmd.ANIMATION)

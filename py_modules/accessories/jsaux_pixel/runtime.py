@@ -54,6 +54,7 @@ def _run(argv: list[str], env: dict) -> int:
 class Runtime:
     def __init__(self, *, settings_dir: Path, device_key: str | None, log: Callable[..., None],
                  find_panel: Callable[[], detect.PanelPort | None] = detect.find_panel,
+                 find_usb: Callable[[], detect.UsbPresence | None] | None = None,
                  context_source: Callable[[], dict] | None = None,
                  system_metrics: Callable[[], dict] | None = None,
                  user_home: Path | str = "/home/deck",
@@ -81,6 +82,8 @@ class Runtime:
         self.service = PixelService(
             store_path=Path(settings_dir) / "accessories" / "jsaux_pixel.json",
             find_panel=find_panel,
+            find_usb=find_usb or (detect.find_usb if find_panel is detect.find_panel else (lambda: None)),
+            rebind=detect.rebind_driver,
             open_link=lambda port: transport.Transport(port.dev),
             port_holders=detect.port_holders,
             scenes={scene.id: scene for _, scene in self._entries},
@@ -92,6 +95,10 @@ class Runtime:
             zone=self._local_zone,
         )
         self.worker: Worker | None = None
+
+    def retry_probe(self) -> dict:
+        self.service.retry_probe()
+        return {}
 
     def start(self) -> None:
         if self.supported and self.worker is None:

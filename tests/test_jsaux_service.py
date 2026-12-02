@@ -541,3 +541,132 @@ def test_a_scene_chosen_during_a_game_wins_over_the_game_scene_until_the_game_en
         svc.tick()
         clock.t += 11
     assert svc.state()["showing"] == "hourly"
+
+
+def test_no_scene_probes_passively_and_exposes_the_detected_panel(rig):
+    panel, clock, logs, make = rig
+    panel.find = lambda: detect.PanelPort("/dev/ttyUSB0", "3-1", False, "3-1:3:2")
+    opened = []
+    svc = make()
+    svc._open_link = lambda port: opened.append(port) or FakeLink(panel)
+    svc.tick()
+    state = svc.state()
+    assert (state["detected"], state["present"], state["probe"]) == (True, False, "idle_no_scene")
+    assert (state["port"], state["bus_port"], state["busy_by"]) == ("/dev/ttyUSB0", "3-1", None)
+    assert opened == [] and panel.sent == []
+    for _ in range(3):
+        clock.t += 30
+        svc.tick()
+    assert [m for _, m, _ in logs].count("detected") == 1
+    svc.set_scene("steady", {})
+    svc.tick()
+    assert svc.state()["present"] is True and svc.state()["probe"] == "connected"
+    assert len(panel.uploads()) == 1
+
+
+def test_no_scene_reports_a_missing_panel_once(rig):
+    panel, clock, logs, make = rig
+    panel.unplugged = True
+    svc = make()
+    for _ in range(3):
+        svc.tick()
+        clock.t += 30
+    state = svc.state()
+    assert (state["detected"], state["probe"]) == (False, "not_found")
+    assert [m for _, m, _ in logs].count("panel_not_found") == 1
+
+
+def test_no_scene_reports_who_holds_the_port_and_logs_it_once(rig):
+    panel, clock, logs, make = rig
+    panel.holders = [(321, "jsaux-matrix-dae")]
+    svc = make()
+    svc.tick()
+    state = svc.state()
+    assert (state["detected"], state["busy_by"], state["probe"]) == (True, "jsaux-matrix-dae", "busy")
+    assert panel.sent == []
+    panel.holders = []
+    clock.t += 30
+    svc.tick()
+    assert svc.state()["busy_by"] is None
+    assert [f["holder"] for _, m, f in logs if m == "busy"] == ["jsaux-matrix-dae"]
+
+
+def test_open_link_without_any_scene_is_closed_by_the_passive_probe(rig):
+    panel, clock, logs, make = rig
+    svc = make()
+    svc.set_scene("steady", {})
+    svc.tick()
+    assert svc.state()["present"] is True
+    svc._scene_id = None
+    svc._governor.forget_shown()
+    clock.t += 30
+    svc.tick()
+    state = svc.state()
+    assert state["present"] is False and state["probe"] != "connected"
+    assert [m for _, m, _ in logs].count("disconnected") == 1
+    clock.t += 30
+    svc.tick()
+    state = svc.state()
+    assert (state["detected"], state["present"], state["probe"]) == (True, False, "idle_no_scene")
+
+
+def test_state_does_not_wait_on_a_slow_passive_probe(rig):
+    import threading
+
+    _, _, _, make = rig
+    entered, release = threading.Event(), threading.Event()
+
+    def slow():
+        entered.set()
+        release.wait(5)
+        return False
+
+    svc = make(official_active=slow)
+    worker = threading.Thread(target=svc.tick)
+    worker.start()
+    assert entered.wait(2)
+    done = threading.Event()
+    threading.Thread(target=lambda: (svc.state(), done.set())).start()
+    assert done.wait(1)
+    release.set()
+    worker.join()
+
+
+def test_unplugging_a_connected_panel_clears_the_detection_and_replug_restores_it(rig):
+    panel, clock, _, make = rig
+    svc = make()
+    svc.set_scene("steady", {})
+    svc.tick()
+    assert svc.state()["detected"] is True
+    panel.unplugged = True
+    clock.t += 30
+    svc.tick()
+    state = svc.state()
+    assert (state["present"], state["detected"], state["port"], state["probe"]) == (False, False, None, "not_found")
+    panel.unplugged = False
+    clock.t += 30
+    svc.tick()
+    assert svc.state()["detected"] is True
+
+
+def test_passive_probe_rechecks_a_found_panel_slowly_and_a_missing_one_quickly(rig):
+    panel, clock, _, make = rig
+    finds = []
+    real_find = panel.find
+    panel.find = lambda: finds.append(1) or real_find()
+    svc = make()
+    svc.tick()
+    clock.t += service._RECONNECT_S + 1
+    svc.tick()
+    assert len(finds) == 1
+    clock.t += service._BUSY_RECHECK_S
+    svc.tick()
+    assert len(finds) == 2
+
+    panel.unplugged = True
+    clock.t += service._BUSY_RECHECK_S + 1
+    svc.tick()
+    n = len(finds)
+    clock.t += service._RECONNECT_S + 1
+    svc.tick()
+    assert len(finds) == n + 1

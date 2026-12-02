@@ -273,9 +273,9 @@ _SUPPORT_SECTIONS: dict[str, tuple[tuple[str, tuple[str, ...] | None], ...]] = {
     "ambient": (("_support_ambient_state", None),),
     "accessories": (
         ("_accessories_report_state", (
-            "supported", "present", "busy_by", "port", "bus_port", "strong_supply", "scene", "options", "showing",
+            "supported", "present", "detected", "probe", "busy_by", "port", "bus_port", "strong_supply", "scene", "options", "showing",
             "brightness", "pwm", "power", "night", "night_active", "game_scene", "game_options", "alerts",
-            "on_suspend", "suspended", "last_upload", "writes",
+            "on_suspend", "suspended", "last_upload", "writes", "usb_driver", "handshake",
         )),
     ),
     "themes": (
@@ -11917,6 +11917,9 @@ class Plugin(AmbientRpc):
             if rpms:
                 readings["fan_rpm"] = max(rpms)
         return {"game": game, "metrics": readings}
+
+    async def retry_accessory_probe(self) -> dict:
+        return await self._pixel_call(self._pixel_runtime().retry_probe)
 
     async def pause_jsaux_app(self) -> dict:
         return await asyncio.to_thread(self._pixel_runtime().pause_official_app)

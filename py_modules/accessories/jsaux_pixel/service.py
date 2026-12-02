@@ -19,17 +19,24 @@ from pathlib import Path
 from json_store import atomic_json_save
 
 from . import codec, gif, power_guard
-from .detect import PanelPort
+from .detect import PanelPort, UsbPresence
 from .governor import Decision, Governor
 from .metrics import Stepper
 from .render.canvas import quantize
 from .scenes.base import Scene, SceneContext, Segment
-from .transport import TransportError, handshake as panel_handshake
+from .transport import TransportError, handshake_reply as panel_handshake
 from .scenes import words as scene_words
 
 _RECONNECT_S = 5.0
 _BUSY_RECHECK_S = 30.0
 _NOT_A_PANEL_RECHECK_S = 300.0
+_NOT_A_PANEL_BACKOFF_S = (30.0, 120.0)
+_HANDSHAKE_ATTEMPTS = 3
+_HANDSHAKE_GAP_S = 0.2
+_USB_CHECK_S = 5.0
+_REPLY_HEX_BYTES = 32
+_ERROR_OUTCOME_CHARS = 60
+_STUCK_PROBES = ("no_tty", "not_a_panel", "open_failed")
 _ACK_TIMEOUT_S = 2.0
 _FAILURE_BACKOFF_S = (30.0, 120.0, 480.0, 1800.0)
 _POWER_BACKOFF_S = (10.0, 30.0, 120.0, 300.0)
@@ -75,7 +82,9 @@ class PixelService:
                  log: Callable[..., None], clock: Callable[[], float] = time.time, enabled: bool = True,
                  sleep: Callable[[float], None] = time.sleep,
                  option_extras: Callable[[dict], dict] | None = None,
-                 handshake: Callable[[object], bool] = panel_handshake,
+                 handshake: Callable[[object], bytes | bool | None] = panel_handshake,
+                 find_usb: Callable[[], list[UsbPresence]] = lambda: [],
+                 rebind: Callable[[UsbPresence], str | None] = lambda presence: None,
                  official_active: Callable[[], bool] = lambda: False,
                  zone: Callable[[], tzinfo | None] = lambda: None):
         self._store_path = Path(store_path)
@@ -85,6 +94,15 @@ class PixelService:
         self._sleep = sleep
         self._option_extras = option_extras or (lambda options: {})
         self._handshake, self._official_active, self._zone = handshake, official_active, zone
+        self._find_usb, self._rebind = find_usb, rebind
+        self._stops = 0
+        self._usb: UsbPresence | None = None
+        self._usb_at = 0.0
+        self._rebound: set[str] = set()
+        self._no_tty_logged: dict[str, str | None] = {}
+        self._handshake_outcome: str | None = None
+        self._not_a_panel_fails = 0
+        self._not_a_panel_session: str | None = None
         self._held_elsewhere = False
         self._retry_at = 0.0
         self._failures = 0
@@ -98,6 +116,8 @@ class PixelService:
         self._seen_key = None
         self._lock = threading.RLock()
         self._port: PanelPort | None = None
+        self._detected: bool | None = None
+        self._probe = "idle_no_scene"
         self._link = None
         self._busy_by: str | None = None
         self._next_probe = 0.0
@@ -157,6 +177,7 @@ class PixelService:
             if scene_id == "composed":
                 self._last_layout = self._options.get("layout")
             self._chosen_in = self._running_appid
+            self._next_probe = 0.0
             self._user_changed()
             self._save()
 
@@ -172,6 +193,12 @@ class PixelService:
     def release_busy(self) -> None:
         with self._lock:
             self._busy_by, self._next_probe = None, 0.0
+
+    def retry_probe(self) -> None:
+        """An explicit retry from the UI: forget the backoff and allow one more driver rebind."""
+        with self._lock:
+            self._not_a_panel_fails, self._next_probe, self._usb_at = 0, 0.0, 0.0
+            self._rebound, self._handshake_outcome = set(), None
 
     def forget_shown(self) -> None:
         with self._lock:
@@ -314,6 +341,10 @@ class PixelService:
             return {
                 "enabled": self._enabled,
                 "present": self._link is not None,
+                "detected": self._port is not None,
+                "probe": "connected" if self._link is not None else self._probe,
+                "usb_driver": self._usb.driver if self._usb else None,
+                "handshake": self._handshake_outcome,
                 "port": self._port.dev if self._port else None,
                 "bus_port": self._port.bus_port if self._port else None,
                 "strong_supply": self._port.strong_supply if self._port else None,
@@ -353,7 +384,11 @@ class PixelService:
             # Steam announced a suspend that never came: the worker kept ticking without a gap.
             self._log("WARNING", "suspend_expired")
             self.resume()
-        if not self._enabled or (self._scene_id is None and self._game_scene is None and not self._holds_content()):
+        if not self._enabled:
+            return
+        self._check_usb()
+        if self._scene_id is None and self._game_scene is None and not self._holds_content():
+            self._passive_probe()
             return
         with self._lock:
             now = self._clock()
@@ -364,7 +399,13 @@ class PixelService:
             self._last_now = now
             if self._link is not None and not self._suspended and not self._still_present(now):
                 self._drop(now)
-            if self._link is None and (self._suspended or not self._connect(now)):
+            connecting = self._link is None
+            if connecting and self._suspended:
+                return
+        if connecting and not self._connect(now):
+            return
+        with self._lock:
+            if self._link is None:
                 return
             base = self._context(now)
             self._track_game(base.game, now)
@@ -384,61 +425,205 @@ class PixelService:
 
     def stop(self) -> None:
         with self._lock:
+            self._stops += 1
             if self._link is not None:
                 self._link.close()
             self._link = None
 
-    def _connect(self, now: float) -> bool:
-        if now < self._next_probe:
-            return False
-        self._next_probe = now + _RECONNECT_S
+    def _check_usb(self) -> None:
+        """Looks at USB itself, for diagnostics and, when no tty came up and no driver is bound,
+        to hand the interface to ch341 once per plug. Never opens the port, and the sysfs and
+        modprobe work runs outside the lock."""
+        with self._lock:
+            now = self._clock()
+            if now < self._usb_at:
+                return
+            self._usb_at = now + _USB_CHECK_S
+        found = self._find_usb()
+        todo = []
+        with self._lock:
+            chosen = next((p for p in found if p.tty is not None), found[0] if found else None)
+            previous, self._usb = self._usb, chosen
+            if not found:
+                self._no_tty_logged.clear()
+                self._rebound.clear()
+                if self._link is None and previous is not None and (self._probe in _STUCK_PROBES or self._not_a_panel_fails or self._handshake_outcome):
+                    self._probe, self._handshake_outcome = "not_found", None
+                    self._not_a_panel_fails, self._next_probe = 0, 0.0
+                return
+            if chosen is not None and self._not_a_panel_fails and chosen.session != self._not_a_panel_session:
+                self._not_a_panel_fails, self._next_probe = 0, 0.0
+            if self._link is not None or self._suspended:
+                return
+            for presence in found:
+                if presence.tty is not None:
+                    continue
+                key = presence.session or presence.bus_port
+                if self._no_tty_logged.get(key, "") != presence.driver:
+                    self._no_tty_logged[key] = presence.driver
+                    self._log("WARNING", "no_tty", bus_port=presence.bus_port, driver=presence.driver)
+                if presence.driver is None and key not in self._rebound:
+                    self._rebound.add(key)
+                    todo.append((key, presence))
+        for key, presence in todo:
+            with self._lock:
+                if self._suspended or self._link is not None:
+                    self._rebound.discard(key)
+                    continue
+            error = self._rebind(presence)
+            self._log("INFO" if error is None else "WARNING", "rebind", bus_port=presence.bus_port,
+                      result="ok" if error is None else "error", **({"error": error} if error else {}))
+            with self._lock:
+                self._usb_at = 0.0
+
+    def _passive_probe(self) -> None:
+        """Without a chosen scene the port is never opened or written: only whether the panel is
+        there and who holds it, so the UI can offer a first scene. The slow lookups run outside
+        the lock so state() and the RPCs never wait on them."""
+        with self._lock:
+            now = self._clock()
+            if self._link is not None:
+                self._drop(now)
+                return
+            if now < self._next_probe:
+                return
+            self._next_probe = now + _RECONNECT_S
         port = self._find_panel()
-        if port is None:
-            self._port = None
-            return False
-        holders = self._port_holders(port.dev)
-        busy = (holders[0][1] or str(holders[0][0])) if holders else ("jsaux" if self._official_active() else None)
-        if busy:
-            if busy != self._busy_by:
-                self._log("INFO", "busy", holder=busy)
-            self._busy_by, self._port, self._held_elsewhere = busy, port, True
+        busy = self._busy_holder(port) if port is not None else None
+        with self._lock:
+            if self._link is not None or self._scene_id is not None or self._game_scene is not None:
+                return
+            self._note_detection(port)
+            if port is None:
+                return
             self._next_probe = now + _BUSY_RECHECK_S
-            return False
-        self._busy_by = None
-        link = self._open_link(port)
+            self._note_holder(busy)
+            if not busy:
+                self._probe = "idle_no_scene"
+
+    def _busy_holder(self, port: PanelPort) -> str | None:
+        holders = self._port_holders(port.dev)
+        return (holders[0][1] or str(holders[0][0])) if holders else ("jsaux" if self._official_active() else None)
+
+    def _note_holder(self, busy: str | None) -> None:
+        if busy and busy != self._busy_by:
+            self._log("INFO", "busy", holder=busy)
+        self._busy_by = busy
+        if busy:
+            self._held_elsewhere = True
+            self._probe = "busy"
+
+    def _note_detection(self, port: PanelPort | None) -> None:
+        found = port is not None
+        if found != self._detected:
+            if found:
+                self._log("INFO", "detected", port=port.dev, bus_port=port.bus_port)
+            else:
+                self._log("INFO", "panel_not_found")
+        self._detected = found
+        self._port = port
+        if not found:
+            self._handshake_outcome, self._not_a_panel_fails = None, 0
+            self._busy_by = None
+            self._probe = "no_tty" if self._usb is not None and self._usb.tty is None else "not_found"
+
+    def _connect(self, now: float) -> bool:
+        """Opens the port and shakes hands without the lock, so state() and the RPCs never wait
+        on a silent bridge; the result is published only if nothing changed meanwhile."""
+        with self._lock:
+            if now < self._next_probe:
+                return False
+            self._next_probe = now + _RECONNECT_S
+            stops = self._stops
+        port = self._find_panel()
+        busy = self._busy_holder(port) if port is not None else None
+        with self._lock:
+            self._note_detection(port)
+            if port is None:
+                return False
+            self._note_holder(busy)
+            if busy:
+                self._next_probe = now + _BUSY_RECHECK_S
+                return False
+            link = self._open_link(port)
+        open_error = None
         try:
             link.open()
         except TransportError as error:
-            if str(error) != self._open_error:
-                self._log("WARNING", "open_failed", error=str(error))
-            self._open_error = str(error)
-            self._next_probe = now + _BUSY_RECHECK_S
-            return False
-        self._open_error = None
-        try:
-            is_panel = self._handshake(link)
-        except TransportError:
-            is_panel = False
-        if not is_panel:
-            link.close()
-            self._log("WARNING", "not_a_panel", port=port.dev, bus_port=port.bus_port)
-            self._next_probe = now + _NOT_A_PANEL_RECHECK_S
-            return False
-        self._port, self._link, self._brightness_sent, self._power_sent = port, link, None, None
-        self._presence_at = now + _PRESENCE_S
-        self._rendered_key, self._valid_until, self._consecutive_naks = None, None, 0
-        if self._held_elsewhere or port.session is None or port.session != self._panel_session:
-            self._governor.forget_shown()
-            self._held_elsewhere = False
-            # The panel is back on its firmware animation: putting the scene back is a restore,
-            # not a live write that a spent budget or an old failure streak could hold off.
-            self._restoring = True
-            self._retry_at, self._failures = 0.0, 0
-        if port.session != self._panel_session:
-            self._panel_session = port.session
-            self._save()
-        self._log("INFO", "connected", port=port.dev, bus_port=port.bus_port, strong=port.strong_supply)
-        return True
+            open_error = str(error)
+        outcome, attempts, is_panel = None, 0, False
+        if open_error is None:
+            is_panel, attempts, outcome = self._shake_hands(link)
+        with self._lock:
+            if open_error is not None:
+                if open_error != self._open_error:
+                    self._log("WARNING", "open_failed", error=open_error)
+                self._open_error = open_error
+                self._probe = "open_failed"
+                self._next_probe = now + _BUSY_RECHECK_S
+                return False
+            self._open_error = None
+            stale = (self._link is not None or self._suspended or not self._enabled or self._stops != stops
+                     or (self._scene_id is None and self._game_scene is None and not self._holds_content()))
+            if stale:
+                link.close()
+                return False
+            if port.session != self._not_a_panel_session:
+                self._not_a_panel_fails, self._not_a_panel_session = 0, port.session
+            self._handshake_outcome = outcome
+            if not is_panel:
+                link.close()
+                self._probe = "not_a_panel"
+                failed_io = bool(outcome and outcome.startswith("error:"))
+                step = 0 if failed_io else self._not_a_panel_fails
+                delay = _NOT_A_PANEL_BACKOFF_S[step] if step < len(_NOT_A_PANEL_BACKOFF_S) else _NOT_A_PANEL_RECHECK_S
+                if not failed_io:
+                    self._not_a_panel_fails += 1
+                self._log("WARNING", "not_a_panel", port=port.dev, bus_port=port.bus_port,
+                          reply=outcome, attempts=attempts, retry_in_s=delay)
+                self._next_probe = now + delay
+                return False
+            self._not_a_panel_fails = 0
+            self._port, self._link, self._brightness_sent, self._power_sent = port, link, None, None
+            self._presence_at = now + _PRESENCE_S
+            self._rendered_key, self._valid_until, self._consecutive_naks = None, None, 0
+            if self._held_elsewhere or port.session is None or port.session != self._panel_session:
+                self._governor.forget_shown()
+                self._held_elsewhere = False
+                # The panel is back on its firmware animation: putting the scene back is a restore,
+                # not a live write that a spent budget or an old failure streak could hold off.
+                self._restoring = True
+                self._retry_at, self._failures = 0.0, 0
+            if port.session != self._panel_session:
+                self._panel_session = port.session
+                self._save()
+            self._log("INFO", "connected", port=port.dev, bus_port=port.bus_port, strong=port.strong_supply)
+            return True
+
+    def _shake_hands(self, link) -> tuple[bool, int, str | None]:
+        """The bridge can need a moment after enumerating, so a silent first try is repeated.
+        Returns the verdict, the attempts made and the last reply (hex, "timeout" or "error:...")."""
+        outcome = "timeout"
+        attempts = 0
+        for attempts in range(1, _HANDSHAKE_ATTEMPTS + 1):
+            if attempts > 1:
+                self._sleep(_HANDSHAKE_GAP_S)
+                flush = getattr(link, "flush_input", None)
+                if flush is not None:
+                    flush()
+            try:
+                result = self._handshake(link)
+            except TransportError as error:
+                return False, attempts, f"error:{error}"[:_ERROR_OUTCOME_CHARS]
+            if isinstance(result, (bytes, bytearray)):
+                outcome = bytes(result[:_REPLY_HEX_BYTES]).hex()
+                if codec.is_reply(bytes(result), 1, codec.Cmd.ANIMATION):
+                    return True, attempts, outcome
+            elif result:
+                return True, attempts, None
+            else:
+                outcome = "timeout"
+        return False, attempts, outcome
 
     def _still_present(self, now: float) -> bool:
         """A replug while nothing is written goes unnoticed by the open fd, and the panel comes
@@ -457,6 +642,9 @@ class PixelService:
         if self._link is not None:
             self._link.close()
         self._link = None
+        self._port = None
+        self._probe = "not_found"
+        self._handshake_outcome = None
         self._next_probe = now + _RECONNECT_S
         self._rendered_key, self._valid_until = None, None
         self._log("INFO", "disconnected")

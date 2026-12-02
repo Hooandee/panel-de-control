@@ -65,7 +65,8 @@ export const PixelPreview: FC<{
   const frameStyle: CSSProperties = {
     position: "relative",
     width,
-    height,
+    maxWidth: "100%",
+    aspectRatio: `${PANEL_W} / ${PANEL_H}`,
     borderRadius: Math.max(6, pitch * 2),
     overflow: "hidden",
     background: FACE,
@@ -88,9 +89,9 @@ export const PixelPreview: FC<{
 
   return (
     <div aria-label={label} style={frameStyle}>
-      <canvas ref={base} width={width} height={height} style={{ position: "absolute", inset: 0 }} />
+      <canvas ref={base} width={width} height={height} style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />
       <canvas ref={bloom} width={width} height={height}
-        style={{ position: "absolute", inset: 0, filter: `blur(${Math.max(1.5, pitch * 0.9)}px)`, opacity: 0.55, mixBlendMode: "screen" }} />
+        style={{ position: "absolute", inset: 0, width: "100%", height: "100%", filter: `blur(${Math.max(1.5, pitch * 0.9)}px)`, opacity: 0.55, mixBlendMode: "screen" }} />
       {!decoded && <div style={{ position: "absolute", inset: 0, background: `linear-gradient(110deg, transparent 30%, rgba(255,255,255,0.04) 50%, transparent 70%)` }} />}
       <div style={{ position: "absolute", inset: 0, borderRadius: "inherit", boxShadow: `inset 0 0 ${pitch * 6}px rgba(0,0,0,0.55)`, pointerEvents: "none" }} />
     </div>

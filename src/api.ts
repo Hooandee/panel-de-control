@@ -1416,6 +1416,10 @@ export interface AccessoriesState {
   supported: boolean;
   enabled: boolean;
   present: boolean;
+  detected: boolean;
+  probe: "idle_no_scene" | "not_found" | "no_tty" | "busy" | "open_failed" | "not_a_panel" | "connected";
+  usb_driver: string | null;
+  handshake: string | null;
   port: string | null;
   bus_port: string | null;
   strong_supply: boolean | null;
@@ -1482,6 +1486,7 @@ export const saveAccessoryDrawing = callable<[drawing: { id?: string; name: stri
 export const deleteAccessoryDrawing = callable<[id: string], { ok: boolean }>("delete_accessory_drawing");
 export const readAccessoryImage = callable<[path: string], { ok: boolean; mime?: string; data?: string; error?: string }>("read_accessory_image");
 export const loadAccessoryDrawing = callable<[id: string], { ok: boolean; id?: string; name?: string; frames?: string[]; fps?: number }>("load_accessory_drawing");
+export const retryAccessoryProbe = callable<[], { ok: boolean }>("retry_accessory_probe");
 export const pauseJsauxApp = callable<[], { ok: boolean }>("pause_jsaux_app");
 export const setAccessoryNight = callable<[night: NightSchedule], AccessoriesState>("set_accessory_night");
 export const setAccessoryGameScene = callable<[sceneId: string | null, options?: Record<string, unknown>], AccessoriesState>("set_accessory_game_scene");
