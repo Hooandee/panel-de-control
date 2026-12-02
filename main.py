@@ -273,7 +273,7 @@ _SUPPORT_SECTIONS: dict[str, tuple[tuple[str, tuple[str, ...] | None], ...]] = {
     "ambient": (("_support_ambient_state", None),),
     "accessories": (
         ("_accessories_report_state", (
-            "supported", "present", "busy_by", "port", "bus_port", "strong_supply", "scene", "options", "showing",
+            "supported", "present", "detected", "probe", "busy_by", "port", "bus_port", "strong_supply", "scene", "options", "showing",
             "brightness", "pwm", "power", "night", "night_active", "game_scene", "game_options", "alerts",
             "on_suspend", "suspended", "last_upload", "writes",
         )),

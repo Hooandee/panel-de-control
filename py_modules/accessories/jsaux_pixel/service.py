@@ -398,21 +398,29 @@ class PixelService:
 
     def _passive_probe(self) -> None:
         """Without a chosen scene the port is never opened or written: only whether the panel is
-        there and who holds it, so the UI can offer a first scene."""
+        there and who holds it, so the UI can offer a first scene. The slow lookups run outside
+        the lock so state() and the RPCs never wait on them."""
         with self._lock:
             now = self._clock()
-            if self._link is not None or now < self._next_probe:
+            if self._link is not None:
+                self._drop(now)
+                return
+            if now < self._next_probe:
                 return
             self._next_probe = now + _RECONNECT_S
-            port = self._find_panel()
-            if port is None:
-                self._note_detection(None)
+        port = self._find_panel()
+        busy = self._busy_holder(port) if port is not None else None
+        with self._lock:
+            if self._link is not None or self._scene_id is not None or self._game_scene is not None:
                 return
             self._note_detection(port)
-            busy = self._busy_holder(port)
+            if port is None:
+                return
             if busy and busy != self._busy_by:
                 self._log("INFO", "busy", holder=busy)
             self._busy_by = busy
+            if busy:
+                self._held_elsewhere = True
             self._probe = "busy" if busy else "idle_no_scene"
 
     def _busy_holder(self, port: PanelPort) -> str | None:

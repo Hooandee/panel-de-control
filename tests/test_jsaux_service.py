@@ -596,3 +596,44 @@ def test_passive_probe_never_logs_a_busy_entry_without_a_holder(rig):
     svc.tick()
     assert svc.state()["busy_by"] is None
     assert [f["holder"] for _, m, f in logs if m == "busy"] == ["jsaux-matrix-dae"]
+
+
+def test_open_link_without_any_scene_is_closed_by_the_passive_probe(rig):
+    panel, clock, logs, make = rig
+    svc = make()
+    svc.set_scene("steady", {})
+    svc.tick()
+    assert svc.state()["present"] is True
+    svc._scene_id = None
+    svc._governor.forget_shown()
+    clock.t += 30
+    svc.tick()
+    state = svc.state()
+    assert state["present"] is False and state["probe"] != "connected"
+    assert [m for _, m, _ in logs].count("disconnected") == 1
+    clock.t += 30
+    svc.tick()
+    state = svc.state()
+    assert (state["detected"], state["present"], state["probe"]) == (True, False, "idle_no_scene")
+
+
+def test_state_does_not_wait_on_a_slow_passive_probe(rig):
+    import threading
+
+    _, _, _, make = rig
+    entered, release = threading.Event(), threading.Event()
+
+    def slow():
+        entered.set()
+        release.wait(5)
+        return False
+
+    svc = make(official_active=slow)
+    worker = threading.Thread(target=svc.tick)
+    worker.start()
+    assert entered.wait(2)
+    done = threading.Event()
+    threading.Thread(target=lambda: (svc.state(), done.set())).start()
+    assert done.wait(1)
+    release.set()
+    worker.join()
