@@ -43,11 +43,11 @@ const HALF_HOURS = Array.from({ length: 48 }, (_, i) => {
   return { data: value, label: value };
 });
 
-type Status = "connected" | "busy" | "searching";
+type Status = "connected" | "detected" | "busy" | "searching";
 
 const StatusPill: FC<{ status: Status }> = ({ status }) => {
   const { t } = useI18n();
-  const colour = status === "connected" ? theme.color.ok : status === "busy" ? theme.color.warn : theme.color.textMuted;
+  const colour = status === "connected" || status === "detected" ? theme.color.ok : status === "busy" ? theme.color.warn : theme.color.textMuted;
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 9px", borderRadius: 999,
       background: "rgba(255,255,255,0.06)", fontSize: theme.font.caption, fontWeight: 650, color: theme.color.textPrimary }}>
@@ -187,7 +187,9 @@ export const AccesoriosSection: FC = () => {
       ? <PanelSectionRow><span style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{t("accessories.loadFailed")}</span></PanelSectionRow>
       : <PanelSectionRow><Loading /></PanelSectionRow>;
   }
-  const status: Status = state.present ? "connected" : state.busy_by ? "busy" : "searching";
+  const ready = state.detected && !state.present && !state.busy_by
+    && state.probe !== "not_a_panel" && state.probe !== "open_failed";
+  const status: Status = state.present ? "connected" : ready ? "detected" : state.busy_by ? "busy" : "searching";
   const current: Draft | null = draft ?? (state.scene ? { id: state.scene, options: state.options } : null);
   const meta = state.catalog.find((scene) => scene.id === current?.id);
   // While the panel is lit, a scene only counts as shown once it was actually written: a write
@@ -224,8 +226,8 @@ export const AccesoriosSection: FC = () => {
       <PanelSectionRow>
         <div style={{ display: "flex", flexDirection: "column", gap: theme.space.section, marginTop: theme.space.sm }}>
           <Hero status={status} sceneId={current?.id ?? null} options={current?.options ?? {}} labelKey={meta?.labelKey}
-            power={state.power && !state.night_active} onPanel={onPanel} canShow={state.present} onShow={show} />
-          {!state.present && <EmptyState busyBy={state.busy_by} onTakeOver={() => void refresh()} />}
+            power={state.power && !state.night_active} onPanel={onPanel} canShow={state.present || ready} onShow={show} />
+          {!state.present && !ready && <EmptyState busyBy={state.busy_by} onTakeOver={() => void refresh()} />}
           {state.present && state.refused && onPanel === false && current?.id === state.scene
             && <span style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{t("accessories.tooLarge")}</span>}
         </div>

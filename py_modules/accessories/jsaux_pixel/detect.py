@@ -24,22 +24,29 @@ class PanelPort:
 
 
 def find_panel(sys_root: Path = Path("/sys")) -> PanelPort | None:
-    links = Path(sys_root) / "bus/usb-serial/devices"
-    try:
-        ttys = sorted(links.iterdir())
-    except OSError:
-        return None
-    for link in ttys:
-        try:
-            usb_device = link.resolve().parent.parent
-            vendor = (usb_device / "idVendor").read_text().strip()
-            product = (usb_device / "idProduct").read_text().strip()
-        except OSError:
-            continue
-        if (vendor, product) == (_VENDOR, _PRODUCT):
-            bus_port = usb_device.name
-            return PanelPort(f"/dev/{link.name}", bus_port, bus_port in STRONG_SUPPLY_PORTS, _session(usb_device))
+    root = Path(sys_root)
+    for links in (root / "bus/usb-serial/devices", None):
+        for name, node in _serial_nodes(root, links):
+            try:
+                usb_device = node.resolve().parent.parent
+                vendor = (usb_device / "idVendor").read_text().strip()
+                product = (usb_device / "idProduct").read_text().strip()
+            except OSError:
+                continue
+            if (vendor, product) == (_VENDOR, _PRODUCT):
+                bus_port = usb_device.name
+                return PanelPort(f"/dev/{name}", bus_port, bus_port in STRONG_SUPPLY_PORTS, _session(usb_device))
     return None
+
+
+def _serial_nodes(root: Path, links: Path | None) -> list[tuple[str, Path]]:
+    """usb-serial bindings first; the ttyUSB* `device` links resolve to the same port node."""
+    try:
+        if links is not None:
+            return [(link.name, link) for link in sorted(links.iterdir())]
+        return [(tty.name, tty / "device") for tty in sorted((root / "class/tty").glob("ttyUSB*"))]
+    except OSError:
+        return []
 
 
 def _session(usb_device: Path) -> str | None:

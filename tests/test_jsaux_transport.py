@@ -32,6 +32,17 @@ def test_supply_strength_follows_the_official_strong_port_list(tmp_path, bus_por
     assert detect.find_panel(_fake_usb_serial(tmp_path, bus_port=bus_port)).strong_supply is strong
 
 
+def test_finds_the_panel_through_the_tty_class_when_usb_serial_lists_nothing(tmp_path):
+    root = _fake_usb_serial(tmp_path, bus_port="3-1")
+    (root / "bus/usb-serial/devices/ttyUSB0").unlink()
+    tty = root / "class/tty/ttyUSB0"
+    tty.mkdir(parents=True)
+    (tty / "device").symlink_to(next((root / "devices").rglob("ttyUSB0")))
+    panel = detect.find_panel(root)
+    assert (panel.dev, panel.bus_port) == ("/dev/ttyUSB0", "3-1")
+    assert detect.find_panel(tmp_path / "missing") is None
+
+
 def test_other_usb_serial_adapters_are_ignored(tmp_path):
     assert detect.find_panel(_fake_usb_serial(tmp_path, vendor="0403", product="6001")) is None
     assert detect.find_panel(tmp_path / "missing") is None

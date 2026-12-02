@@ -98,6 +98,8 @@ class PixelService:
         self._seen_key = None
         self._lock = threading.RLock()
         self._port: PanelPort | None = None
+        self._detected: bool | None = None
+        self._probe = "idle_no_scene"
         self._link = None
         self._busy_by: str | None = None
         self._next_probe = 0.0
@@ -157,6 +159,7 @@ class PixelService:
             if scene_id == "composed":
                 self._last_layout = self._options.get("layout")
             self._chosen_in = self._running_appid
+            self._next_probe = 0.0
             self._user_changed()
             self._save()
 
@@ -314,6 +317,8 @@ class PixelService:
             return {
                 "enabled": self._enabled,
                 "present": self._link is not None,
+                "detected": self._link is not None or bool(self._detected),
+                "probe": "connected" if self._link is not None else self._probe,
                 "port": self._port.dev if self._port else None,
                 "bus_port": self._port.bus_port if self._port else None,
                 "strong_supply": self._port.strong_supply if self._port else None,
@@ -353,7 +358,10 @@ class PixelService:
             # Steam announced a suspend that never came: the worker kept ticking without a gap.
             self._log("WARNING", "suspend_expired")
             self.resume()
-        if not self._enabled or (self._scene_id is None and self._game_scene is None and not self._holds_content()):
+        if not self._enabled:
+            return
+        if self._scene_id is None and self._game_scene is None and not self._holds_content():
+            self._passive_probe()
             return
         with self._lock:
             now = self._clock()
@@ -388,20 +396,56 @@ class PixelService:
                 self._link.close()
             self._link = None
 
+    def _passive_probe(self) -> None:
+        """Without a chosen scene the port is never opened or written: only whether the panel is
+        there and who holds it, so the UI can offer a first scene."""
+        with self._lock:
+            now = self._clock()
+            if self._link is not None or now < self._next_probe:
+                return
+            self._next_probe = now + _RECONNECT_S
+            port = self._find_panel()
+            if port is None:
+                self._note_detection(None)
+                return
+            self._note_detection(port)
+            busy = self._busy_holder(port)
+            if busy and busy != self._busy_by:
+                self._log("INFO", "busy", holder=busy)
+            self._busy_by = busy
+            self._probe = "busy" if busy else "idle_no_scene"
+
+    def _busy_holder(self, port: PanelPort) -> str | None:
+        holders = self._port_holders(port.dev)
+        return (holders[0][1] or str(holders[0][0])) if holders else ("jsaux" if self._official_active() else None)
+
+    def _note_detection(self, port: PanelPort | None) -> None:
+        found = port is not None
+        if found != self._detected:
+            if found:
+                self._log("INFO", "detected", port=port.dev, bus_port=port.bus_port)
+            else:
+                self._log("INFO", "panel_not_found")
+        self._detected = found
+        self._port = port
+        if not found:
+            self._busy_by = None
+            self._probe = "not_found"
+
     def _connect(self, now: float) -> bool:
         if now < self._next_probe:
             return False
         self._next_probe = now + _RECONNECT_S
         port = self._find_panel()
+        self._note_detection(port)
         if port is None:
-            self._port = None
             return False
-        holders = self._port_holders(port.dev)
-        busy = (holders[0][1] or str(holders[0][0])) if holders else ("jsaux" if self._official_active() else None)
+        busy = self._busy_holder(port)
         if busy:
             if busy != self._busy_by:
                 self._log("INFO", "busy", holder=busy)
             self._busy_by, self._port, self._held_elsewhere = busy, port, True
+            self._probe = "busy"
             self._next_probe = now + _BUSY_RECHECK_S
             return False
         self._busy_by = None
@@ -412,6 +456,7 @@ class PixelService:
             if str(error) != self._open_error:
                 self._log("WARNING", "open_failed", error=str(error))
             self._open_error = str(error)
+            self._probe = "open_failed"
             self._next_probe = now + _BUSY_RECHECK_S
             return False
         self._open_error = None
@@ -421,6 +466,7 @@ class PixelService:
             is_panel = False
         if not is_panel:
             link.close()
+            self._probe = "not_a_panel"
             self._log("WARNING", "not_a_panel", port=port.dev, bus_port=port.bus_port)
             self._next_probe = now + _NOT_A_PANEL_RECHECK_S
             return False
@@ -457,6 +503,7 @@ class PixelService:
         if self._link is not None:
             self._link.close()
         self._link = None
+        self._probe = "not_found"
         self._next_probe = now + _RECONNECT_S
         self._rendered_key, self._valid_until = None, None
         self._log("INFO", "disconnected")

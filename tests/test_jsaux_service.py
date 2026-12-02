@@ -541,3 +541,58 @@ def test_a_scene_chosen_during_a_game_wins_over_the_game_scene_until_the_game_en
         svc.tick()
         clock.t += 11
     assert svc.state()["showing"] == "hourly"
+
+
+def test_no_scene_probes_passively_and_exposes_the_detected_panel(rig):
+    panel, clock, logs, make = rig
+    panel.find = lambda: detect.PanelPort("/dev/ttyUSB0", "3-1", False, "3-1:3:2")
+    opened = []
+    svc = make()
+    svc._open_link = lambda port: opened.append(port) or FakeLink(panel)
+    svc.tick()
+    state = svc.state()
+    assert (state["detected"], state["present"], state["probe"]) == (True, False, "idle_no_scene")
+    assert (state["port"], state["bus_port"], state["busy_by"]) == ("/dev/ttyUSB0", "3-1", None)
+    assert opened == [] and panel.sent == []
+    for _ in range(3):
+        clock.t += 30
+        svc.tick()
+    assert [m for _, m, _ in logs].count("detected") == 1
+    svc.set_scene("steady", {})
+    svc.tick()
+    assert svc.state()["present"] is True and svc.state()["probe"] == "connected"
+    assert len(panel.uploads()) == 1
+
+
+def test_no_scene_reports_a_missing_panel_once(rig):
+    panel, clock, logs, make = rig
+    panel.unplugged = True
+    svc = make()
+    for _ in range(3):
+        svc.tick()
+        clock.t += 30
+    state = svc.state()
+    assert (state["detected"], state["probe"]) == (False, "not_found")
+    assert [m for _, m, _ in logs].count("panel_not_found") == 1
+
+
+def test_no_scene_reports_who_holds_the_port(rig):
+    panel, _, _, make = rig
+    panel.holders = [(321, "jsaux-matrix-dae")]
+    svc = make()
+    svc.tick()
+    state = svc.state()
+    assert (state["detected"], state["busy_by"], state["probe"]) == (True, "jsaux-matrix-dae", "busy")
+    assert panel.sent == []
+
+
+def test_passive_probe_never_logs_a_busy_entry_without_a_holder(rig):
+    panel, clock, logs, make = rig
+    panel.holders = [(321, "jsaux-matrix-dae")]
+    svc = make()
+    svc.tick()
+    panel.holders = []
+    clock.t += 30
+    svc.tick()
+    assert svc.state()["busy_by"] is None
+    assert [f["holder"] for _, m, f in logs if m == "busy"] == ["jsaux-matrix-dae"]

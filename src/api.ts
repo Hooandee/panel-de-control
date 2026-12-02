@@ -1416,6 +1416,8 @@ export interface AccessoriesState {
   supported: boolean;
   enabled: boolean;
   present: boolean;
+  detected: boolean;
+  probe: "idle_no_scene" | "not_found" | "busy" | "open_failed" | "not_a_panel" | "connected";
   port: string | null;
   bus_port: string | null;
   strong_supply: boolean | null;

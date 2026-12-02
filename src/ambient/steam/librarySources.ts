@@ -26,7 +26,8 @@ export function libraryHeroUrl(appid: number | string): string {
 }
 
 const LOOPBACK = "https://steamloopback.host";
-const HASHED_HERO = /\/apps\/(\d+)\/([0-9a-f]{40})\/library_hero\.jpg/;
+const STORE_HASHED = /\/(?:apps|assets)\/(\d+)\/([0-9a-f]{40})\/([\w.-]+\.(?:jpe?g|png|webp))/;
+const HASHED_FILENAME = /^([0-9a-f]{40})\/([\w.-]+\.(?:jpe?g|png|webp))$/i;
 
 function loopbackArt(path: unknown): string | null {
   if (typeof path !== "string") return null;
@@ -37,30 +38,85 @@ function loopbackArt(path: unknown): string | null {
 }
 
 export type HeroSource = "custom" | "hashed" | "plain";
+export type ArtKind = "hero" | "logo" | "header" | "portrait";
+export interface ArtCandidate { url: string; source: HeroSource }
+
+interface KindSpec {
+  plain: string[];
+  custom: string;
+  overviewFile: string;
+  /** The hashed asset name Steam serves for this kind (`hero` also matches `library_hero`). */
+  hashedFiles: string[];
+}
+
+const KINDS: Record<ArtKind, KindSpec> = {
+  hero: { plain: ["library_hero.jpg"], custom: "GetCustomHeroImageURLs", overviewFile: "library_hero_filename", hashedFiles: ["library_hero.jpg"] },
+  logo: { plain: ["logo.png"], custom: "GetCustomLogoImageURLs", overviewFile: "library_logo_filename", hashedFiles: ["logo.png"] },
+  header: { plain: ["header.jpg"], custom: "GetCustomLandcapeImageURLs", overviewFile: "header_filename", hashedFiles: ["header.jpg"] },
+  portrait: {
+    plain: ["library_600x900.jpg", "library_capsule.jpg"],
+    custom: "GetCustomVerticalCapsuleURLs",
+    overviewFile: "library_capsule_filename",
+    hashedFiles: ["library_600x900.jpg", "library_capsule.jpg"],
+  },
+};
+
+type Store = Record<string, ((...args: unknown[]) => unknown) | undefined>;
+
+function hashedFromStoreUrl(entry: unknown, id: number, spec: KindSpec): string | null {
+  if (typeof entry !== "string") return null;
+  const match = STORE_HASHED.exec(entry);
+  if (!match || match[1] !== String(id) || !spec.hashedFiles.includes(match[3])) return null;
+  return `${LOOPBACK}/assets/${id}/${match[2]}/${match[3]}`;
+}
+
+/**
+ * Where Steam serves a game's art, best first: the user's custom art, the content-hashed path Steam's
+ * stores report (the flat path 404s for most current store art), then the flat `/assets/` path.
+ * Non-Steam shortcuts only have custom art. Steam versions can omit any of these stores.
+ */
+export function artCandidates(appid: number | string, kind: ArtKind): ArtCandidate[] {
+  const id = Number(appid);
+  const spec = KINDS[kind];
+  const out: ArtCandidate[] = [];
+  const add = (url: string | null, source: HeroSource) => {
+    if (url && !out.some((c) => c.url === url)) out.push({ url, source });
+  };
+  try {
+    const g = globalThis as unknown as {
+      appStore?: Store & { GetAppOverviewByAppID?(id: number): Record<string, unknown> | undefined };
+      appDetailsStore?: { GetHeroImagesForAppId?(id: number): { rgHeroImages?: unknown } | undefined; GetLogoImagesForAppId?(id: number): { rgLogoImages?: unknown } | undefined };
+    };
+    const overview = g.appStore?.GetAppOverviewByAppID?.(id);
+    if (overview) {
+      try {
+        const custom = g.appStore?.[spec.custom]?.(overview);
+        if (Array.isArray(custom)) for (const entry of custom) add(loopbackArt(entry), "custom");
+      } catch { /* optional accessor */ }
+    }
+    const listed: unknown[] = [];
+    try {
+      if (kind === "hero") listed.push(...((g.appDetailsStore?.GetHeroImagesForAppId?.(id)?.rgHeroImages as unknown[] | undefined) ?? []));
+      if (kind === "logo") listed.push(...((g.appDetailsStore?.GetLogoImagesForAppId?.(id)?.rgLogoImages as unknown[] | undefined) ?? []));
+      if (kind === "portrait") {
+        listed.push(g.appStore?.GetCachedVerticalCapsuleURL?.(overview), g.appStore?.GetVerticalCapsuleURLForApp?.(overview));
+      }
+    } catch { /* details are unavailable until the game is opened */ }
+    for (const entry of listed) add(hashedFromStoreUrl(entry, id, spec), "hashed");
+    const file = overview?.[spec.overviewFile];
+    const named = typeof file === "string" ? HASHED_FILENAME.exec(file) : null;
+    if (named) add(`${LOOPBACK}/assets/${id}/${named[1]}/${named[2]}`, "hashed");
+  } catch { /* the flat path still serves older art */ }
+  for (const file of spec.plain) add(`${LOOPBACK}/assets/${appid}/${file}`, "plain");
+  return out;
+}
 
 /**
  * The hero Steam itself shows for a game. Custom art wins; store games whose art lives under a content
  * hash are not served at the plain `library_hero.jpg` path (404); shortcuts only have custom art.
  */
 export function gameHero(appid: number | string): { url: string; source: HeroSource } {
-  try {
-    const id = Number(appid);
-    const g = globalThis as unknown as {
-      appStore?: { GetAppOverviewByAppID?(id: number): unknown; GetCustomHeroImageURLs?(overview: unknown): unknown };
-      appDetailsStore?: { GetHeroImagesForAppId?(id: number): { rgHeroImages?: unknown } | undefined };
-    };
-    const overview = g.appStore?.GetAppOverviewByAppID?.(id);
-    const custom = overview ? g.appStore?.GetCustomHeroImageURLs?.(overview) : null;
-    if (Array.isArray(custom)) for (const entry of custom) { const url = loopbackArt(entry); if (url) return { url, source: "custom" }; }
-    const heroes = g.appDetailsStore?.GetHeroImagesForAppId?.(id)?.rgHeroImages;
-    if (Array.isArray(heroes)) {
-      for (const entry of heroes) {
-        const hashed = typeof entry === "string" ? HASHED_HERO.exec(entry) : null;
-        if (hashed && hashed[1] === String(id)) return { url: `${LOOPBACK}/assets/${id}/${hashed[2]}/library_hero.jpg`, source: "hashed" };
-      }
-    }
-  } catch { /* Steam versions can omit these stores; the plain path still serves older art. */ }
-  return { url: libraryHeroUrl(appid), source: "plain" };
+  return artCandidates(appid, "hero")[0];
 }
 
 const APP_ART = /\/(?:assets|customimages)\/(\d+)(?:[_/.p])/;
