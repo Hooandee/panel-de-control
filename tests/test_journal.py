@@ -321,12 +321,12 @@ def test_watchdog_names_the_thread_working_while_the_loop_is_stuck(tmp_path):
     j = Journal(str(tmp_path), clock=lambda: 1_790_000_000.0)
     j.start()
     dog = LoopWatchdog(j, limit_s=3.0, clock=lambda: now[0])
-    stop = threading.Event()
+    stop = [False]
     started = threading.Event()
 
     def walk_game_folder():
         started.set()
-        while not stop.is_set():
+        while not stop[0]:
             sum(range(1000))
 
     worker = threading.Thread(target=walk_game_folder, name="upscalers_0")
@@ -336,7 +336,7 @@ def test_watchdog_names_the_thread_working_while_the_loop_is_stuck(tmp_path):
         now[0] = 104.0
         dog.check()
     finally:
-        stop.set()
+        stop[0] = True
         worker.join()
         j.stop()
     blocked = _lines(str(tmp_path))[0]

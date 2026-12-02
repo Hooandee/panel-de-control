@@ -10,6 +10,14 @@ import type { UpscalerStatus } from "./types";
 
 const navigation = createThemeNavigationAccess({ allowInactiveContext: true });
 
+/** Hands the gamepad focus to the first control inside `root`, for when the control that held it is about to disappear. */
+export function focusFirstIn(root: HTMLElement | null) {
+  window.setTimeout(() => {
+    const target = root?.querySelector<HTMLElement>("[role=button], button, .Focusable");
+    if (target?.isConnected) navigation.focus(target);
+  }, 50);
+}
+
 export const MOTION_CSS = `
 @keyframes pdc-up-spin { to { transform: rotate(360deg); } }
 @keyframes pdc-up-shimmer { 0% { opacity: .35; } 50% { opacity: .7; } 100% { opacity: .35; } }

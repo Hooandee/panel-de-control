@@ -16,8 +16,8 @@ import threading
 import time
 from pathlib import Path
 
-from controllers.detect import clean_env
-from user_session import session_for_uid, spawn_args
+from controllers.detect import resolve_bin
+from user_session import spawn_for_home
 
 from . import games, ownership
 from .assets import sha256
@@ -46,9 +46,20 @@ FLOW = {"quality": 1.0, "balanced": 0.75, "performance": 0.5, "fastest": 0.25}
 FG_MODES = ("quality", "balanced", "performance", "extra-performance")
 DEFAULTS = {"enabled": True, "engine": 4, "mode": "fixed", "multiplier": 2, "target_fps": 120,
             "max_multiplier": 3, "flow": "quality", "flow_scale": 0.75, "fg_mode": "balanced", "performance": False,
-            "scaling_enabled": False, "scaling_factor": 1.5, "scaling_sharpness": 0.8}
+            "scaling_enabled": False, "scaling_factor": 1.5, "scaling_sharpness": 0.8, "hdr": False}
 LOG = logging.getLogger(__name__)
 MAX_JSON = 128 * 1024
+MAX_PROBE = 64 * 1024
+CONSOLE_TAIL = 512 * 1024
+LAUNCHER_LEGACY = '# Managed by Panel de Control\n'
+LAUNCHER = LAUNCHER_LEGACY + 'version=1\ndisable_hdr_exposure=1\n'
+LAUNCHER_HDR = LAUNCHER_LEGACY + 'version=1\ndisable_hdr_exposure=0\n'
+HDR_CACHE_S = 5
+_WRAPPER_HDR = re.compile(r'^[ \t]*(?:export[ \t]+)?MAKO_DISABLE_HDR_EXPOSURE=["\']?([01])["\']?[ \t]*(?:#.*)?$', re.M)
+_LAUNCHER_KEYS = ('disable_hdr_exposure', 'disable_steam_overlay', 'enable_zink', 'zink_gamescope_composition', 'force_alsa_audio')
+_CONSOLE_STAMP = re.compile(r'^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] ')
+_CONSOLE_MODE = re.compile(r'MAKO Renderer: swapchain colour pipeline: .*?\bmode=([a-z0-9][a-z0-9-]{0,40})')
+_CONSOLE_POLICY = re.compile(r'MAKO Renderer: presentation policy: .*?\bhdr_exposure=(allowed|enabled|disabled)\b')
 
 
 def line_version(status, line):
@@ -71,6 +82,65 @@ def _json(path):
         return {}
 
 
+def _bounded(path, limit=MAX_PROBE, tail=False):
+    """Text of a regular file, never through a symlink, or None."""
+    try:
+        return games._regular_bytes(path, limit, nofollow=True, tail=tail)[:limit].decode('utf-8', 'replace')
+    except OSError:
+        return None
+
+
+def launcher_kind(content):
+    if content in (LAUNCHER, LAUNCHER_HDR):
+        return 'valid'
+    return 'legacy' if content == LAUNCHER_LEGACY else 'edited'
+
+
+def _launcher_exposes_hdr(content):
+    """Whether mako-launch would read this launcher.conf as asking for HDR exposure."""
+    version = False
+    hdr = None
+    seen = set()
+    for raw in content.split('\n'):
+        line = raw.strip(' \t\r\n')
+        if not line or line.startswith('#'):
+            continue
+        key, separator, value = line.partition('=')
+        key, value = key.strip(' \t\r\n'), value.strip(' \t\r\n')
+        if not separator or '=' in value or key in seen:
+            return False
+        seen.add(key)
+        if key == 'version':
+            if value != '1':
+                return False
+            version = True
+        elif key in _LAUNCHER_KEYS and value in ('0', '1'):
+            hdr = value if key == 'disable_hdr_exposure' else hdr
+        else:
+            return False
+    return version and hdr == '0'
+
+
+def display_hdr(home):
+    """Whether the screen in use is an HDR one with HDR turned on, read from gamescope's X root as the Steam user; False when it cannot be read."""
+    try:
+        sockets = sorted((name for name in os.listdir('/tmp/.X11-unix') if re.fullmatch(r'X[0-9]{1,3}', name)), key=lambda name: int(name[1:]))
+    except OSError:
+        return False
+    for name in sockets[:4]:
+        try:
+            spawned = spawn_for_home(home, [resolve_bin('xprop'), '-display', ':' + name[1:], '-root', 'GAMESCOPE_DISPLAY_SUPPORTS_HDR', 'GAMESCOPE_DISPLAY_HDR_ENABLED'])
+            if spawned is None:
+                return False
+            out = subprocess.run(spawned[0], capture_output=True, text=True, timeout=2, **spawned[1]).stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+        values = dict(re.findall(r'^(GAMESCOPE_DISPLAY_[A-Z_]+)\(CARDINAL\) = (\d+)$', out, re.M))
+        if 'GAMESCOPE_DISPLAY_SUPPORTS_HDR' in values:
+            return values['GAMESCOPE_DISPLAY_SUPPORTS_HDR'] == '1' and values.get('GAMESCOPE_DISPLAY_HDR_ENABLED') == '1'
+    return False
+
+
 def _appid(value):
     if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,20}", value):
         raise MakoError("mako_appid")
@@ -90,7 +160,7 @@ def _options(config):
         raise MakoError("mako_options")
     if result['engine'] not in (4, 5) or type(result['engine']) is not int or result['fg_mode'] not in FG_MODES:
         raise MakoError("mako_options")
-    if type(result['scaling_enabled']) is not bool:
+    if type(result['scaling_enabled']) is not bool or type(result['hdr']) is not bool:
         raise MakoError("mako_options")
     for key, lo, hi in (("scaling_factor", 1, 2), ("scaling_sharpness", 0, 1), ("flow_scale", 0.25, 1)):
         if type(result[key]) not in (int, float) or not math.isfinite(result[key]) or not lo <= result[key] <= hi:
@@ -108,6 +178,14 @@ class Mako:
         self._lock = threading.RLock()
         self._namespace_candidates = {}
         self._namespace_scan_at = float("-inf")
+        self._hdr_seen = (float('-inf'), False)
+
+    def _display_hdr(self, fresh=False):
+        at, value = self._hdr_seen
+        if fresh or time.monotonic() - at > HDR_CACHE_S:
+            value = display_hdr(self.home)
+            self._hdr_seen = (time.monotonic(), value)
+        return value
 
     def _state(self):
         state = _json(self.manifest_path)
@@ -210,6 +288,7 @@ class Mako:
             (prefix / name).is_file() and not (prefix / name).is_symlink() for name in payload) and set(files) == set(payload)
 
     def status(self):
+        screen_hdr = self._display_hdr()
         with self._lock:
             state = self._state()
             installed = self._installed(state)
@@ -233,11 +312,102 @@ class Mako:
             v5 = {'installed': installed5, 'ready': supported and installed5,
                   'reason': 'mako_arch' if not supported else None if installed5 else 'mako_not_installed',
                   'version': state['v5'].get('version', VERSION5) if installed5 else None}
+            hdr_source = self._foreign_hdr()
             return {'installed': installed, 'ready': reason is None, 'reason': reason, 'v5': v5,
+                    'foreign_hdr': hdr_source is not None, 'foreign_hdr_source': hdr_source, 'display_hdr': screen_hdr,
                     'notice_dismissed': state.get('notice_dismissed') is True,
                     'supported': supported, 'spatial_ready': supported and (installed or installed5), 'dll': bool(dll), 'version': state.get('version', VERSION) if installed else None,
                     'foreign': (self.home / '.local/bin/mako-run').exists() or (self.home / '.local/bin/mako-launch').exists(),
                     'profiles': profiles}
+
+    def _foreign_hdr(self):
+        """Where another Mako setup turns HDR exposure on (its wrapper or the user-level launcher.conf), if anywhere."""
+        wrapper = _bounded(self.home / '.local/bin/mako-run')
+        if wrapper is not None:
+            values = _WRAPPER_HDR.findall(wrapper)
+            if '0' in values:
+                return 'wrapper'
+        content = _bounded(self.home / '.config/mako-render/launcher.conf')
+        return 'launcher_conf' if content is not None and _launcher_exposes_hdr(content) else None
+
+    def _launcher_paths(self, state):
+        owned = {**(state.get('paused') if isinstance(state.get('paused'), dict) else {}), **state['profiles']}
+        return [(appid, entry) for appid, entry in list(owned.items())[:256]
+                if re.fullmatch(r'[0-9]{1,20}', str(appid)) and isinstance(entry, dict)]
+
+    def launcher_summary(self):
+        counts = {'valid': 0, 'legacy': 0, 'edited': 0, 'missing': 0}
+        for appid, _ in self._launcher_paths(self._state()):
+            content = _bounded(self.config_root / appid / 'launcher.conf', 4096)
+            counts['missing' if content is None else launcher_kind(content)] += 1
+        return counts
+
+    def hdr_summary(self):
+        """How many profiles have the HDR option on, and how many of all profiles were configured on an HDR screen."""
+        profiles = [entry for _, entry in self._launcher_paths(self._state())]
+        return {'profiles_hdr': sum(entry.get('hdr') is True for entry in profiles),
+                'configured_on_hdr_screen': sum(entry.get('screen_hdr') is True for entry in profiles)}
+
+    def migrate_launchers(self):
+        """Rewrites launcher.conf files that are still Panel's untouched legacy content; a hand-edited file stays as it is."""
+        with self._lock:
+            state = self._state()
+            legacy = hashlib.sha256(LAUNCHER_LEGACY.encode()).hexdigest()
+            current = hashlib.sha256(LAUNCHER.encode()).hexdigest()
+            changes = {}
+            updated = False
+            for appid, entry in self._launcher_paths(state):
+                path = self.config_root / appid / 'launcher.conf'
+                try:
+                    self._safe(path)
+                except MakoError:
+                    continue
+                if entry.get('launcher_hash') != legacy:
+                    continue
+                content = _bounded(path, 4096)
+                if content == LAUNCHER_LEGACY:
+                    changes[path] = LAUNCHER
+                elif content != LAUNCHER:
+                    continue
+                entry['launcher_hash'] = current
+                updated = True
+            if not updated:
+                return 0
+            self._persist_files(changes, state)
+            LOG.info('MAKO action=migrate_launchers count=%s', len(changes))
+            return len(changes)
+
+    def console_state(self, since):
+        """Swapchain mode and HDR exposure MAKO logged to Steam's console log since `since` (epoch seconds)."""
+        path = self.home / '.local/share/Steam/logs/console-linux.txt'
+        text = _bounded(path, CONSOLE_TAIL, tail=True)
+        if text is None:
+            return {}
+        lines = text.splitlines()
+        def stamp(line):
+            match = _CONSOLE_STAMP.match(line)
+            try:
+                return time.mktime(time.strptime(match.group(1), '%Y-%m-%d %H:%M:%S')) if match else None
+            except (ValueError, OverflowError):
+                return None
+        newest = next((value for value in map(stamp, reversed(lines)) if value is not None), None)
+        try:
+            skew = round((path.stat().st_mtime - newest) / 900) * 900 if newest is not None else 0
+        except OSError:
+            return {}
+        result = {}
+        for line in lines:
+            at = stamp(line)
+            if at is None or at + skew < since - 5:
+                continue
+            mode, policy = _CONSOLE_MODE.search(line), _CONSOLE_POLICY.search(line)
+            if mode:
+                result['swapchain_mode'] = mode.group(1)
+            if policy:
+                result['hdr_exposure'] = policy.group(1)
+            if 'mako-launch: ignoring invalid launcher configuration' in line:
+                result['launcher_conf_ignored'] = True
+        return result
 
     # Lock-free reads for the overlay poll: the manifest is replaced atomically and install holds the lock for seconds.
     def profile_line(self, appid):
@@ -383,19 +553,13 @@ class Mako:
         cli = prefix / 'bin/mako-cli'
         if not match or tuple(map(int, match.groups())) < PREPARE_FG_MIN or not cli.is_file():
             return
-        argv = [str(cli), 'prepare-mako-fg', '--background']
         try:
-            if os.geteuid() == 0:
-                session = session_for_uid(self.home.stat().st_uid)
-                if session is None:
-                    LOG.info('MAKO action=prepare_fg code=no_user_session')
-                    return
-                argv, env, identity = spawn_args(session, argv)
-                extra = {'env': env, **identity}
-            else:
-                extra = {'env': {**clean_env(), 'HOME': str(self.home)}}
-            subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             start_new_session=True, close_fds=True, **extra)
+            spawned = spawn_for_home(self.home, [str(cli), 'prepare-mako-fg', '--background'])
+            if spawned is None:
+                LOG.info('MAKO action=prepare_fg code=no_user_session')
+                return
+            subprocess.Popen(spawned[0], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True, close_fds=True, **spawned[1])
         except OSError:
             LOG.warning('MAKO action=prepare_fg code=spawn_failed')
 
@@ -444,6 +608,7 @@ class Mako:
 
     def set_game(self, appid, name, config, exe=None):
         appid = _appid(appid)
+        screen_hdr = self._display_hdr(fresh=True) if config is not None else False
         with self._lock:
             state = self._state()
             path = self.config_root / appid / 'conf.toml'
@@ -460,7 +625,10 @@ class Mako:
                 current = state['profiles'].get(appid, {})
                 if config is not None and not isinstance(config, dict):
                     raise MakoError('mako_options')
-                options = _options({key: current[key] for key in DEFAULTS if key in current} | config) if config is not None else None
+                kept = {key: current[key] for key in DEFAULTS if key in current}
+                if 'hdr' not in kept and isinstance(paused.get(appid), dict) and 'hdr' in paused[appid]:
+                    kept['hdr'] = paused[appid]['hdr']
+                options = _options(kept | config) if config is not None else None
                 if options and not options['enabled'] and not options['scaling_enabled']:
                     options = None
                 for owned, key in ((path, 'hash'), (launcher_config, 'launcher_hash')):
@@ -474,7 +642,7 @@ class Mako:
                         content = path.read_text().replace('frame_generation_enabled = true', 'frame_generation_enabled = false').replace('scaling_enabled = true', 'scaling_enabled = false')
                         changes[path] = content
                         paused[appid] = {'hash': hashlib.sha256(content.encode()).hexdigest(), 'launcher_hash': previous.get('launcher_hash'),
-                                         'engine': previous.get('engine', 4)}
+                                         'engine': previous.get('engine', 4), 'hdr': previous.get('hdr', False)}
                     state['paused'] = paused
                     state['profiles'].pop(appid, None)
                     self._event(state, 'remove', appid)
@@ -508,8 +676,8 @@ class Mako:
                                 f'scaling_factor = {options["scaling_factor"]}\n'
                                 f'scaling_sharpness = {options["scaling_sharpness"]}\n')
                 self._validate(content, prefix=prefix)
-                launcher_content = '# Managed by Panel de Control\n'
-                state['profiles'][appid] = options | {'hash': hashlib.sha256(content.encode()).hexdigest(),
+                launcher_content = LAUNCHER_HDR if options['hdr'] else LAUNCHER
+                state['profiles'][appid] = options | {'screen_hdr': screen_hdr, 'hash': hashlib.sha256(content.encode()).hexdigest(),
                                                      'launcher_hash': hashlib.sha256(launcher_content.encode()).hexdigest()}
                 paused.pop(appid, None)
                 state['paused'] = paused
@@ -675,7 +843,7 @@ class Mako:
         state = self._state()
         digest = state.get('asset_sha256')
         component = {'id': 'mako-render-' + str(state.get('version', VERSION)), 'sha256': '-'.join(digest[index:index + 4] for index in range(0, 64, 4))} if isinstance(digest, str) and re.fullmatch(r'[a-f0-9]{64}', digest) else None
-        return {**status, 'component': component, 'runtime': {appid: self.runtime(appid) for appid in list(status['profiles'])[:32]
+        return {**status, 'launcher_conf': self.launcher_summary(), 'component': component, 'runtime': {appid: self.runtime(appid) for appid in list(status['profiles'])[:32]
                                      if re.fullmatch(r'[0-9]{1,20}', appid)},
                 'events': self._report_events(state)}
 

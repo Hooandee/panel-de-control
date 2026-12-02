@@ -1472,7 +1472,10 @@ class Plugin(AmbientRpc):
         if tracked:
             await loop.run_in_executor(None, lambda: service.record_action(appid, method, "started", requested))
         try:
-            result = await loop.run_in_executor(None, lambda: getattr(service, method)(*args))
+            origin: dict = {}
+            installing = method in ("mako_install", "mako5_install")
+            result = await loop.run_in_executor(
+                None, lambda: service.mako_install(5 if method == "mako5_install" else 4, origin) if installing else getattr(service, method)(*args))
         except Exception as error:
             code = error.code if isinstance(error, UpscalerError) else type(error).__name__
             if tracked:
@@ -1484,6 +1487,7 @@ class Plugin(AmbientRpc):
                 raise RuntimeError(error.code) from None
             raise
         if tracked:
+            requested = {**requested, **origin}
             await loop.run_in_executor(None, lambda: service.record_action(appid, method, "done", requested))
             _upscalers_journal("INFO", "action_done", action=method, appid=appid)
         return result
@@ -3727,9 +3731,14 @@ class Plugin(AmbientRpc):
         try:
             plugins = report_collector.decky_plugins(str(self._decky_plugins_root()))
         except Exception:  # noqa: BLE001
-            plugins = {"status": "unavailable", "plugins": [], "truncated": False}
+            plugins = {"status": "unavailable", "plugins": [], "related": [], "truncated": False}
+        try:
+            utc_offset = time.localtime().tm_gmtoff // 60
+        except Exception:  # noqa: BLE001
+            utc_offset = None
         return {
             "plugin_version": read_version(),
+            "utc_offset": utc_offset,
             "decky_version": getattr(decky, "DECKY_VERSION", None),
             "device_key": getattr(self._device, "key", None),
             "product_name": read_str("/sys/class/dmi/id/product_name"),

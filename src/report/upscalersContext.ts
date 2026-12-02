@@ -1,6 +1,7 @@
 import { listInstalledGames } from "../launch/steamApi";
 import { readRunningGame } from "../tdp/runningGame";
 import { coverScan, readCoverBadges, readInGameMode, reportedAppids } from "../upscalers/overlays";
+import { readFrameGenContext } from "../upscalers/frameGenContext";
 import { readSelectorContext } from "../upscalers/selectorContext";
 
 const MAX_GAMES = 12;
@@ -69,7 +70,7 @@ export async function upscalersReportContext() {
       };
     }
   } catch {
-    return { collected_at, status: "unavailable", badges, ...readSelectorContext(), running: null, games: {} };
+    return { collected_at, status: "unavailable", badges, ...readSelectorContext(), ...readFrameGenContext(), running: null, games: {} };
   }
   const games: Record<string, SteamGameFacts> = {};
   let appids: string[] = [];
@@ -81,5 +82,5 @@ export async function upscalersReportContext() {
       if (details[index]) games[appid] = steamFacts(details[index]!, typeof userId === "string" ? userId : null);
     });
   } catch { /* the report still goes out with what the backend reads itself */ }
-  return { collected_at, status: "available", badges, ...readSelectorContext(appids), running, games };
+  return { collected_at, status: "available", badges, ...readSelectorContext(appids), ...readFrameGenContext(), running, games };
 }

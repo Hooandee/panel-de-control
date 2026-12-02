@@ -13,9 +13,10 @@ export const MakoControls: FC<{
   profile: MakoProfile;
   disabled: boolean;
   duo: boolean;
+  showHdr?: boolean;
   appid: string;
   onChange: (config: MakoProfile) => void;
-}> = ({ profile, disabled, duo, appid, onChange }) => {
+}> = ({ profile, disabled, duo, showHdr = false, appid, onChange }) => {
   const { t } = useI18n();
   const [target, setTarget] = useState(profile.target_fps);
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -59,5 +60,7 @@ export const MakoControls: FC<{
       onCommit={flow_scale => change({ ...profile, flow_scale })} />}
     {!mako5 && <ListRow label={t("up.lsfg.light")} caption={t("up.lsfg.lightHint")} on={profile.performance} disabled={disabled}
       onPress={() => change({ ...profile, performance: !profile.performance })} />}
+    {showHdr && <ListRow label={t("up.mako.hdr")} caption={t("up.mako.hdrHint")} on={!!profile.hdr} disabled={disabled}
+      onPress={() => change({ ...profile, hdr: !profile.hdr })} />}
   </ListCard>;
 };

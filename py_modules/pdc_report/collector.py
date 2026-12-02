@@ -343,8 +343,20 @@ def _plugin_manifest_field(folder: str, filename: str, key: str) -> str | None:
     return value[:_MAX_PLUGIN_FIELD] or None
 
 
+_RELATED_PLUGINS = (("mako", "mako"), ("lsfg", "lsfg-vk"), ("framegen", "framegen"))
+
+
+def _related_plugin(*names) -> str | None:
+    for name in names:
+        lowered = (name or "").lower()
+        for marker, family in _RELATED_PLUGINS:
+            if marker in lowered:
+                return family
+    return None
+
+
 def decky_plugins(plugins_dir: str | None) -> dict:
-    empty = {"status": "unavailable", "plugins": [], "truncated": False}
+    empty = {"status": "unavailable", "plugins": [], "related": [], "truncated": False}
     if not isinstance(plugins_dir, str) or not plugins_dir:
         return empty
     try:
@@ -352,6 +364,8 @@ def decky_plugins(plugins_dir: str | None) -> dict:
     except OSError:
         return empty
     plugins = []
+    related = []
+    scanned = 0
     truncated = False
     for entry in entries:
         try:
@@ -359,16 +373,23 @@ def decky_plugins(plugins_dir: str | None) -> dict:
                 continue
         except OSError:
             continue
-        if len(plugins) >= _MAX_DECKY_PLUGINS:
-            truncated = True
-            break
+        listed = len(plugins) < _MAX_DECKY_PLUGINS
+        truncated = truncated or not listed
+        scanned += 1
+        if not listed and scanned > 4 * _MAX_DECKY_PLUGINS:
+            continue
+        family = _related_plugin(entry.name)
         name = _plugin_manifest_field(entry.path, "plugin.json", "name")
-        plugins.append({
-            "name": name or entry.name[:_MAX_PLUGIN_FIELD],
-            "version": _plugin_manifest_field(entry.path, "package.json", "version"),
-        })
+        family = family or _related_plugin(name)
+        if not listed and family is None:
+            continue
+        version = _plugin_manifest_field(entry.path, "package.json", "version")
+        if family and len(related) < 8:
+            related.append({"name": family, "version": version})
+        if listed:
+            plugins.append({"name": name or entry.name[:_MAX_PLUGIN_FIELD], "version": version})
     plugins.sort(key=lambda plugin: plugin["name"].lower())
-    return {"status": "captured", "plugins": plugins, "truncated": truncated}
+    return {"status": "captured", "plugins": plugins, "related": related, "truncated": truncated}
 
 
 def _frontend_signal(line: str) -> tuple[str | None, bool]:
