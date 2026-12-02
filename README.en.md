@@ -163,6 +163,7 @@ If something isn't working or you're missing something, the quickest way to tell
 itself, in **Settings → Send a report**. You can send a problem or an idea, and Panel attaches only
 the technical info about your device that I need to understand it, nothing personal. You can also
 open an [issue](https://github.com/Hooandee/panel-de-control/issues) here on GitHub.
+When writing a report, you can choose the affected area, including **UI / Interface**.
 
 If you have a device I don't, your reports are what help me polish it the most.
 

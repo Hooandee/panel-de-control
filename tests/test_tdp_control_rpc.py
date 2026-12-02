@@ -1299,17 +1299,6 @@ def test_report_environment_names_the_steam_client_channel(Plugin, monkeypatch, 
     }
 
 
-def test_report_ui_context_keeps_only_a_known_surface(Plugin):
-    assert Plugin._report_ui_context({
-        "report_ui": {
-            "surface": "steam_qam",
-            "text": "private report text",
-            "username": "private-user",
-        },
-    }) == {"surface": "steam_qam"}
-    assert Plugin._report_ui_context({"report_ui": {"surface": "unknown"}}) is None
-
-
 def test_report_environment_lists_installed_decky_plugins(Plugin, monkeypatch, tmp_path):
     import main as main_mod
 

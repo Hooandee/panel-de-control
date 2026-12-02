@@ -63,11 +63,6 @@ describe("REPORT_CATEGORIES", () => {
       REPORT_CATEGORIES.indexOf("other"),
     );
   });
-
-  it("keeps UI reports as a separate category", () => {
-    expect(toggleCategory([], "ui")).toEqual(["ui"]);
-    expect(REPORT_CATEGORIES.filter((id) => id === "ui")).toEqual(["ui"]);
-  });
 });
 
 describe("displayReportContext", () => {

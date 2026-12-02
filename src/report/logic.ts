@@ -22,6 +22,8 @@ export const REPORT_CATEGORIES = [
   "other",
 ] as const;
 
+export const REPORT_UI_SURFACE = "steam_qam";
+
 export type ReportCategory = (typeof REPORT_CATEGORIES)[number];
 export type ReportKind = "bug" | "feature";
 
@@ -82,7 +84,7 @@ export function buildReportContext(
     qam,
     ...(steamPerformance ? { steam_performance: steamPerformance } : {}),
     steam_client_layout: steamClientLayoutReport(),
-    report_ui: { surface: "steam_qam" },
+    report_ui: { surface: REPORT_UI_SURFACE },
     report_kind: kind,
   };
 }

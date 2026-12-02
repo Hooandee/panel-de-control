@@ -9,6 +9,7 @@ import { theme } from "../theme";
 import { getDevice, submitReport, DeviceInfo, ReportResult } from "../api";
 import {
   REPORT_CATEGORIES,
+  REPORT_UI_SURFACE,
   ReportCategory,
   ReportKind,
   buildReportContext,
@@ -29,7 +30,6 @@ import { recordUiEvent } from "../system/uiEvents";
 type Phase = "form" | "sending" | "done" | "error";
 
 const gamepadNavigation = createThemeNavigationAccess();
-const REPORT_FORM_SURFACE = "steam_qam";
 
 const ReportKindCard: FC<{
   label: string;
@@ -247,7 +247,7 @@ const ReportBody: FC<ReportModalProps> = ({ closeModal, initialCategories = [] }
     const selectedNext = !selected.includes(id);
     setSelected((current) => toggleCategory(current, id));
     recordUiEvent("report", "category", {
-      surface: REPORT_FORM_SURFACE,
+      surface: REPORT_UI_SURFACE,
       category: id,
       selected: selectedNext,
     });
@@ -406,8 +406,8 @@ const ReportBody: FC<ReportModalProps> = ({ closeModal, initialCategories = [] }
         <TextField
           value={text}
           onChange={(e) => setText(e.target.value)}
-          onFocus={() => recordUiEvent("report", "text_focus", { surface: REPORT_FORM_SURFACE })}
-          onBlur={() => recordUiEvent("report", "text_blur", { surface: REPORT_FORM_SURFACE })}
+          onFocus={() => recordUiEvent("report", "text_focus", { surface: REPORT_UI_SURFACE })}
+          onBlur={() => recordUiEvent("report", "text_blur", { surface: REPORT_UI_SURFACE })}
         />
         {text.trim().length === 0 && (
           <div style={{ fontSize: `var(--pdc-modal-caption, ${theme.font.caption}px)`, color: theme.color.textMuted }}>

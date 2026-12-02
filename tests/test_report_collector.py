@@ -714,18 +714,24 @@ def test_build_bundle_marks_feature_without_changing_logs():
     assert feature["logs"] == bug["logs"] == logs
 
 
-def test_build_bundle_keeps_report_surface_as_a_fixed_diagnostic():
+def test_build_bundle_keeps_only_the_known_report_surface():
     bundle = build_bundle(
         app="panel-de-control",
         categories=["ui"],
         text="The form needs an interface category",
         environment={}, capabilities={}, state={}, stores={}, logs=[],
-        report_ui={"surface": "steam_qam"},
+        report_ui={
+            "surface": "steam_qam",
+            "text": "private report text",
+            "username": "private-user",
+        },
     )
 
     assert bundle["categories"] == ["ui"]
     assert bundle["report_ui"] == {"surface": "steam_qam"}
     assert bundle["schema"] == 7
+    assert "private report text" not in json.dumps(bundle)
+    assert "private-user" not in json.dumps(bundle)
 
 
 def test_build_bundle_truncates_long_text():

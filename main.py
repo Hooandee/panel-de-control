@@ -3238,7 +3238,7 @@ class Plugin(AmbientRpc):
                         "error": "bundle_incomplete",
                     },
                 },
-                report_ui=self._report_ui_context(context),
+                report_ui=context.get("report_ui") if isinstance(context, dict) else None,
                 stores={}, logs=[],
                 kind=report_kind,
                 home=home, hostname=hostname,
@@ -3265,15 +3265,6 @@ class Plugin(AmbientRpc):
         if isinstance(context, dict) and context.get("report_kind") == "feature":
             return "feature"
         return "bug"
-
-    @staticmethod
-    def _report_ui_context(context) -> dict | None:
-        if not isinstance(context, dict):
-            return None
-        report_ui = context.get("report_ui")
-        if isinstance(report_ui, dict) and report_ui.get("surface") == "steam_qam":
-            return {"surface": "steam_qam"}
-        return None
 
     def _redact_ids(self):
         """(home, hostname) used to scrub PII from the bundle. Guarded."""
@@ -3415,7 +3406,7 @@ class Plugin(AmbientRpc):
             categories=categories,
             text=text,
             kind=self._report_kind(context),
-            report_ui=self._report_ui_context(context),
+            report_ui=context.get("report_ui") if isinstance(context, dict) else None,
             environment=self._report_environment(context),
             capabilities=report_collector.capabilities_from(states),
             state=states,
