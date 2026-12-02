@@ -1471,15 +1471,23 @@ class Plugin(AmbientRpc):
             requested = {"key_action": str(args[1])[:40]}
         if tracked:
             await loop.run_in_executor(None, lambda: service.record_action(appid, method, "started", requested))
+        origin: dict = {}
+
+        def invoke():
+            if method in ("mako_install", "mako5_install"):
+                return service.mako_install(5 if method == "mako5_install" else 4, origin)
+            operation = getattr(service, method)
+            if method in ("lsfg_install", "lsfg_adopt_foreign"):
+                return operation(*args, origin=origin)
+            return operation(*args)
+
         try:
-            origin: dict = {}
-            installing = method in ("mako_install", "mako5_install")
-            result = await loop.run_in_executor(
-                None, lambda: service.mako_install(5 if method == "mako5_install" else 4, origin) if installing else getattr(service, method)(*args))
+            result = await loop.run_in_executor(None, invoke)
         except Exception as error:
             code = error.code if isinstance(error, UpscalerError) else type(error).__name__
             if tracked:
-                await loop.run_in_executor(None, lambda: service.record_action(appid, method, "error", requested, code))
+                detail = {"installation": origin["installation"]} if "installation" in origin else {}
+                await loop.run_in_executor(None, lambda: service.record_action(appid, method, "error", requested, code, **detail))
             lookup = getattr(error, "lookup", None)
             _upscalers_journal("WARNING", "refused", action=method, appid=appid, code=code,
                                **({"lookup": lookup} if lookup else {}))
@@ -1487,8 +1495,10 @@ class Plugin(AmbientRpc):
                 raise RuntimeError(error.code) from None
             raise
         if tracked:
+            installation = origin.pop("installation", None)
             requested = {**requested, **origin}
-            await loop.run_in_executor(None, lambda: service.record_action(appid, method, "done", requested))
+            detail = {"installation": installation} if installation else {}
+            await loop.run_in_executor(None, lambda: service.record_action(appid, method, "done", requested, **detail))
             _upscalers_journal("INFO", "action_done", action=method, appid=appid)
         return result
 

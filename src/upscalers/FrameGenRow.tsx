@@ -287,7 +287,8 @@ export const FrameGenRow: FC<{
     setSelection(pick);
     if (pick !== "lsfg" && pick !== "mako" && pick !== "mako5") onOptiscaler(pick === "off" ? "off" : "on", pick === "off" ? null : pick);
   };
-  const selectedActive = isMako ? makoPick === current : current === "lsfg" ? !!profile : current !== "off" && current === installedRoute && !profile && !makoProfile;
+  const lsfgNeedsRepair = current === "lsfg" && !!profile && !status?.installed;
+  const selectedActive = isMako ? makoPick === current : current === "lsfg" ? !!profile && !lsfgNeedsRepair : current !== "off" && current === installedRoute && !profile && !makoProfile;
   const applySelection = () => run(async () => {
     if (blocked) return;
     if (isMako) {
@@ -301,7 +302,9 @@ export const FrameGenRow: FC<{
       return;
     }
     if (current === "lsfg") {
-      if (profile) {
+      if (lsfgNeedsRepair) {
+        if (!status?.foreign && !status?.unavailable) setStatus(await installLsfg());
+      } else if (profile) {
         await saveLsfg(null);
         setSelection("off");
       } else if (!status?.foreign && status?.dll && (!installedRoute || onApplyOptiscaler)) {
@@ -326,6 +329,7 @@ export const FrameGenRow: FC<{
     }
   }, !selectedActive && current !== "off");
 
+  const action = lsfgNeedsRepair ? "up.repair" : selectedActive || current === "off" ? "up.deactivate" : installedRoute || profile || makoProfile ? "up.save" : "up.activate";
   const startEngine: 4 | 5 = isMako ? makoEngine : mako?.v5?.installed ? 5 : 4;
   const makoCanStart = !!mako?.supported && (startEngine === 5 || !!mako.dll) && mako.reason !== "mako_identity_ambiguous" && (!!makoProfile || !installedRoute || !!onApplyOptiscaler);
   const lsfgUnavailable = current === "lsfg" && !!status?.unavailable;
@@ -382,25 +386,25 @@ export const FrameGenRow: FC<{
               <PickerButton
                 duo={duo} controlId={`${appid}:multiplier`} showLabel label={t("up.lsfg.multiplier")}
                 value={String(profile.multiplier)}
-                disabled={blocked}
+                disabled={blocked || lsfgNeedsRepair || !!status?.foreign}
                 options={MULTIPLIERS.map((m) => ({ value: String(m), label: `×${m}` }))}
                 onChange={(m) => void run(() => saveLsfg({ ...profile, multiplier: Number(m) as LsfgProfile["multiplier"] }))}
               />
               <PickerButton
                 duo={duo} controlId={`${appid}:flow`} showLabel label={t("up.lsfg.flow")}
                 value={flowMode(profile)}
-                disabled={blocked}
+                disabled={blocked || lsfgNeedsRepair || !!status?.foreign}
                 options={FLOW_MODES.map((mode) => ({ value: mode, label: t(`up.lsfg.flow.${mode}`) }))}
                 onChange={(mode) => void run(() => saveLsfg(mode === "manual"
                   ? { ...profile, flow_manual: true, flow_scale: profile.manual_scale ?? profile.flow_scale }
                   : { ...profile, flow_manual: false, flow_scale: FLOW_PRESETS[mode as Exclude<FlowMode, "manual">], manual_scale: flowMode(profile) === "manual" ? profile.flow_scale : profile.manual_scale }))}
               />
               {flowMode(profile) === "manual" && <>
-                <FlowScale appid={appid} value={profile.flow_scale} disabled={blocked}
+                <FlowScale appid={appid} value={profile.flow_scale} disabled={blocked || lsfgNeedsRepair || !!status?.foreign}
                   onCommit={(flowScale) => void run(() => saveLsfg({ ...profile, flow_manual: true, flow_scale: flowScale, manual_scale: flowScale }))} />
                 <Note>{t("up.lsfg.flowScaleHint")}</Note>
               </>}
-            <ListRow label={t("up.lsfg.light")} caption={t("up.lsfg.lightHint")} on={profile.performance} disabled={blocked}
+            <ListRow label={t("up.lsfg.light")} caption={t("up.lsfg.lightHint")} on={profile.performance} disabled={blocked || lsfgNeedsRepair || !!status?.foreign}
               onPress={() => void run(() => saveLsfg({ ...profile, performance: !profile.performance }))} />
           </ListCard>
         )}
@@ -436,7 +440,7 @@ export const FrameGenRow: FC<{
         )}
         {(current !== "off" || !!profile || !!makoProfile || !!installedRoute) && !(current === "lsfg" && status?.foreign) && !(isMako && !makoProfile && makoLeftover.leftover) && (
           <ActionButton
-            label={enginePhase && !(showUpdate && enginePhase === "updating") ? t(`up.engine.${enginePhase}`) : activating ? t("up.activating") : t(selectedActive || current === "off" ? "up.deactivate" : installedRoute || profile || makoProfile ? "up.save" : "up.activate", { name: isMako ? makoNames[current] : current === "off" && makoPick ? makoNames[makoPick] : current === "lsfg" || (current === "off" && profile) ? "Lossless Scaling" : t(`up.fg.pick.${current === "off" ? installedRoute ?? "optiscaler" : current}`) })}
+            label={enginePhase && !(showUpdate && enginePhase === "updating") ? t(`up.engine.${enginePhase}`) : activating ? t("up.activating") : t(action, { name: isMako ? makoNames[current] : current === "off" && makoPick ? makoNames[makoPick] : current === "lsfg" || (current === "off" && profile) ? "Lossless Scaling" : t(`up.fg.pick.${current === "off" ? installedRoute ?? "optiscaler" : current}`) })}
             busy={busy || (enginePhase !== null && !(showUpdate && enginePhase === "updating"))}
             disabled={disabled || enginePhase !== null || (isMako ? (!selectedActive && (!mako?.supported || (makoEngine === 4 && !mako.dll) || mako.reason === "mako_identity_ambiguous" || (!makoProfile && !!installedRoute && !onApplyOptiscaler))) : current === "lsfg" ? (lsfgUnavailable || !profile && (!status?.dll || (!!installedRoute && !onApplyOptiscaler))) : !(current === "off" && (profile || makoProfile) && !installedRoute) && (!onApplyOptiscaler || optiscalerDisabled))}
             onPress={() => void applySelection()}

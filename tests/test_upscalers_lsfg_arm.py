@@ -137,13 +137,16 @@ def test_x86_keeps_the_v2_layer_config_and_launch_env(tmp_path):
 
 def test_service_never_downloads_the_x86_archive_on_arm(tmp_path, monkeypatch):
     home, engine = arm_engine(tmp_path)
+    service = service_module.UpscalerService(str(home), str(tmp_path / "service"), "rdna3")
+    service.lsfg = engine
+
+    def unexpected_download(*args, **kwargs):
+        pytest.fail("ARM must not download the x86 archive")
+
+    monkeypatch.setattr(service.cache, "ensure", unexpected_download)
     try:
-        calls = []
-        stub = type("S", (), {})()
-        stub.lsfg = engine
-        stub.cache = type("C", (), {"ensure": lambda *a, **k: calls.append(1)})()
         with pytest.raises(service_module.UpscalerError) as error:
-            service_module.UpscalerService.lsfg_install(stub)
-        assert error.value.code == "lsfg_arm_no_layer" and not calls
+            service.lsfg_install()
+        assert error.value.code == "lsfg_arm_no_layer"
     finally:
         engine.close()
