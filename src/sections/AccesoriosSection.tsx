@@ -97,20 +97,20 @@ const Hero: FC<{
         </div>
         <StatusPill status={status} />
       </div>
-      <div style={{ position: "relative", marginTop: theme.space.xs, maxWidth: "100%" }}>
-        <PixelPreview decoded={decoded} pitch={HERO_PITCH} animate label={title}
-          style={{ opacity: power || !onPanel ? 1 : 0.45, transition: "opacity 240ms ease" }} />
+      <PixelPreview decoded={decoded} pitch={HERO_PITCH} animate label={title}
+        style={{ marginTop: theme.space.xs, opacity: power || !onPanel ? 1 : 0.45, transition: "opacity 240ms ease" }} />
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space.sm, maxWidth: "100%" }}>
         {badge && (
-          <span style={{ position: "absolute", top: 8, left: 8, padding: "2px 8px", borderRadius: 999, fontSize: 10, fontWeight: 750,
+          <span style={{ flex: "0 0 auto", whiteSpace: "nowrap", padding: "2px 8px", borderRadius: 999, fontSize: 10, fontWeight: 750,
             letterSpacing: 0.4, textTransform: "uppercase", background: onPanel ? "rgba(126,224,160,0.92)" : `rgba(${theme.color.accentRgb},0.92)`,
             color: "#08110c" }}>
             {badge}
           </span>
         )}
+        <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: theme.font.body, fontWeight: 700, color: theme.color.textPrimary }}>
+          {onPanel && !power ? t("accessories.power.off") : title}
+        </span>
       </div>
-      <span style={{ fontSize: theme.font.body, fontWeight: 700, color: theme.color.textPrimary }}>
-        {onPanel && !power ? t("accessories.power.off") : title}
-      </span>
       {/* Stays mounted while the panel is briefly away: an unmounted focused button strands the gamepad. */}
       {sceneId && (
         <DialogButton onClick={show} aria-disabled={!canShow}
