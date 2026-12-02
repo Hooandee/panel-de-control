@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.101.2](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.1...panel-de-control-v0.101.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **accessories:** detect the JSAUX PIXEL without a scene and resolve hashed game covers ([#1592](https://github.com/Hooandee/panel-de-control/issues/1592)) ([58fdf6f](https://github.com/Hooandee/panel-de-control/commit/58fdf6f8d9faaed9af9459232e533da18440a7a0))
+* **upscalers:** control Mako HDR per game and take over external MAKO setups ([#1581](https://github.com/Hooandee/panel-de-control/issues/1581)) ([a6075eb](https://github.com/Hooandee/panel-de-control/commit/a6075eb1200fd38fae9a6975b46ac781fb8f265e))
+
 ## [0.101.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.0...panel-de-control-v0.101.1) (2026-12-01)
 
 
