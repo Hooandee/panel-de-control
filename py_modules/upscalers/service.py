@@ -306,14 +306,14 @@ class UpscalerService:
         except Exception:
             return {"key": str(key)[:120], "value_omitted": True}
 
-    def record_action(self, appid: str, action: str, state: str, requested=None, error=None) -> None:
+    def record_action(self, appid: str, action: str, state: str, requested=None, error=None, *, installation=None) -> None:
         try:
-            self._record_action(appid, action, state, requested, error)
+            self._record_action(appid, action, state, requested, error, installation=installation)
         except Exception:
             if self.logger:
                 self.logger.warning("Upscaler diagnostic history could not be recorded")
 
-    def _record_action(self, appid: str, action: str, state: str, requested=None, error=None) -> None:
+    def _record_action(self, appid: str, action: str, state: str, requested=None, error=None, *, installation=None) -> None:
         global_action = appid == "global"
         entry = {"actions": self.state.get("global_actions", [])} if global_action else self._game_state(str(appid))
         event = {"at": time.time(), "action": action[:60], "state": state,
@@ -327,8 +327,8 @@ class UpscalerService:
                     **diagnostics.fields(profile, ("multiplier", "flow_scale", "performance"))}
             except Exception:
                 event["applied_lsfg"] = {"status": "unavailable"}
-        if action in ("lsfg_install", "lsfg_adopt_foreign") and state != "started" and self.lsfg.installation:
-            event["installation"] = self.lsfg.installation
+        if installation:
+            event["installation"] = installation
         if action == "mako_game":
             try:
                 profile = self.mako_status(str(appid)).get("profiles", {}).get(str(appid))
@@ -2536,16 +2536,34 @@ class UpscalerService:
     def lsfg_status(self) -> dict:
         return self.lsfg.status()
 
-    def lsfg_install(self) -> dict:
-        self.lsfg.installation = {}
+    def lsfg_install(self, origin=None) -> dict:
+        return self._run_lsfg_install(origin)
+
+    def lsfg_adopt_foreign(self, origin=None) -> dict:
+        return self._run_lsfg_install(origin, adopt=True)
+
+    def _run_lsfg_install(self, origin, *, adopt=False) -> dict:
+        with self._engine_lock:
+            self.lsfg.installation = {}
+            try:
+                if adopt:
+                    self.lsfg.adopt_foreign()
+                return self._install_lsfg()
+            except lsfg.LsfgError as error:
+                raise UpscalerError(error.code) from None
+            finally:
+                if origin is not None and self.lsfg.installation:
+                    origin["installation"] = self.lsfg.installation
+
+    def _install_lsfg(self) -> dict:
         status = self.lsfg.status()
         if status["installed"]:
             return status
         if self.lsfg.arm:
-            try:
-                return self.lsfg.install_native()
-            except lsfg.LsfgError as error:
-                raise UpscalerError(error.code) from None
+            return self.lsfg.install_native()
+        repaired = self.lsfg.repair_config()
+        if repaired is not None:
+            return repaired
         asset = catalog.ASSETS[catalog.LSFG_ARCHIVE]
         try:
             unpacked = self.cache.ensure(asset, lambda _done: None, lambda: False)
@@ -2557,16 +2575,6 @@ class UpscalerService:
                 return self.lsfg.install(self.cache.unpack_again(asset), asset.id)
         except AssetError as error:
             raise UpscalerError(error.code) from None
-        except lsfg.LsfgError as error:
-            raise UpscalerError(error.code) from None
-
-    def lsfg_adopt_foreign(self) -> dict:
-        self.lsfg.installation = {}
-        try:
-            self.lsfg.adopt_foreign()
-        except lsfg.LsfgError as error:
-            raise UpscalerError(error.code) from None
-        return self.lsfg_install()
 
     def lsfg_restore_foreign(self) -> dict:
         try:

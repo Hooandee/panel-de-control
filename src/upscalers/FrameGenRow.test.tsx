@@ -14,7 +14,7 @@ vi.mock("../components/ExperimentalBadge", () => ({ ExperimentalBadge: ({ childr
 vi.mock("./parts", () => ({
   Note: ({ children }: any) => <div>{children}</div>,
   ActionButton: ({ label, onPress, disabled, busy }: any) => <button disabled={disabled || busy} onClick={onPress}>{label}</button>,
-  PickerButton: ({ label, value, options, onChange }: any) => <select aria-label={label} value={value} onChange={e => onChange(e.target.value)}>{options.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>,
+  PickerButton: ({ label, value, options, onChange, disabled }: any) => <select aria-label={label} value={value} disabled={disabled} onChange={e => onChange(e.target.value)}>{options.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>,
   Label: ({ children }: any) => <div>{children}</div>, ListCard: ({ children }: any) => <div>{children}</div>,
   ListRow: ({ label }: any) => <div>{label}</div>, Notice: ({ children }: any) => <div>{children}</div>, Row: ({ children }: any) => <div>{children}</div>,
 }));
@@ -555,4 +555,25 @@ it("says why Lossless is unavailable on ARM64 without a native layer", async () 
   fireEvent.change(select, { target: { value: "lsfg" } });
   expect(await screen.findByText("up.lsfg.armNoLayer")).toBeTruthy();
   expect(api.installLsfg).not.toHaveBeenCalled();
+});
+
+it("repairs incomplete Lossless from the saved profile without rewriting the game", async () => {
+  const saved = { ...foreign, foreign: false, profiles: { "1": lsfgProfile({ flow_scale: 1 }) } };
+  api.getLsfgStatus.mockResolvedValue(saved);
+  api.installLsfg.mockImplementation(async () => {
+    const repaired = { ...saved, installed: true };
+    api.getLsfgStatus.mockResolvedValue(repaired);
+    return repaired;
+  });
+  render(<FrameGenRow {...baseProps} onOptiscaler={vi.fn()} />);
+
+  const repair = await screen.findByRole("button", { name: "up.repair" });
+  expect((screen.getByRole("combobox", { name: "up.lsfg.multiplier" }) as HTMLSelectElement).disabled).toBe(true);
+  fireEvent.click(repair);
+
+  await screen.findByRole("button", { name: "up.deactivate" });
+  expect((screen.getByRole("combobox", { name: "up.lsfg.multiplier" }) as HTMLSelectElement).value).toBe("3");
+  expect(api.installLsfg).toHaveBeenCalledOnce();
+  expect(api.setLsfgGame).not.toHaveBeenCalled();
+  expect(api.managedLaunch).not.toHaveBeenCalled();
 });

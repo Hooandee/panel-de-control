@@ -317,3 +317,45 @@ def test_update_verifies_library_displaced_at_publish(installed, monkeypatch):
 
     assert target.read_bytes() == b'other writer published during replacement'
     assert engine.report()['installation']['files'][lsfg.LAYER_FILES[0]] == 'owned_modified'
+
+
+def test_repair_does_not_confirm_a_retained_file_changed_during_publish(installed, monkeypatch):
+    engine, _ = installed
+    archive = payload(engine.home.parent / 'same-version', b'old')
+    retained = engine.local / lsfg.LAYER_FILES[0]
+    missing = engine.local / lsfg.LAYER_FILES[1]
+    missing.unlink()
+    manifest = engine.manifest_path.read_bytes()
+    link = lsfg.os.link
+
+    def change_retained_file(source, destination, **kwargs):
+        link(source, destination, **kwargs)
+        if destination == missing:
+            retained.write_bytes(b'changed by another writer')
+
+    monkeypatch.setattr(lsfg.os, 'link', change_retained_file)
+    with pytest.raises(lsfg.LsfgError, match='lsfg_conflict'):
+        engine.install(archive, 'old')
+
+    assert retained.read_bytes() == b'changed by another writer'
+    assert not missing.exists()
+    assert engine.manifest_path.read_bytes() == manifest
+    assert engine.report()['installation']['state'] == 'rolled_back'
+
+
+def test_update_keeps_profile_manifest_available_until_commit(installed, monkeypatch):
+    engine, new = installed
+    previous = engine.manifest_path.read_bytes()
+    replace = lsfg.os.replace
+    link = lsfg.os.link
+
+    def check_manifest(publish):
+        def checked(source, destination, **kwargs):
+            if destination == engine.manifest_path:
+                assert engine.manifest_path.read_bytes() == previous
+            return publish(source, destination, **kwargs)
+        return checked
+
+    monkeypatch.setattr(lsfg.os, 'replace', check_manifest(replace))
+    monkeypatch.setattr(lsfg.os, 'link', check_manifest(link))
+    assert engine.install(new, 'new')['profiles']['10']['multiplier'] == 3
