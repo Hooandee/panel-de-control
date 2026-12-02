@@ -389,3 +389,29 @@ def test_a_suspend_before_the_rebind_cancels_it(tmp_path):
     holder["svc"] = svc
     advance(svc, clock)
     assert usb.rebinds == []
+
+
+def test_a_link_opened_while_unloading_is_closed_not_stored(tmp_path):
+    import threading
+
+    usb = Usb(_mk(tmp_path))
+    started, release = threading.Event(), threading.Event()
+    links = []
+
+    def slow(link):
+        links.append(link)
+        started.set()
+        release.wait(5)
+        return True
+
+    svc, clock, _ = build(tmp_path, usb, handshake=slow)
+    svc.set_scene("steady", {})
+    clock.t += 1
+    worker = threading.Thread(target=svc.tick)
+    worker.start()
+    assert started.wait(5)
+    svc.stop()
+    release.set()
+    worker.join(5)
+    assert svc.state()["present"] is False
+    assert links[0].is_open is False

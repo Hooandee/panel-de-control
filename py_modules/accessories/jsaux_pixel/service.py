@@ -95,6 +95,7 @@ class PixelService:
         self._option_extras = option_extras or (lambda options: {})
         self._handshake, self._official_active, self._zone = handshake, official_active, zone
         self._find_usb, self._rebind = find_usb, rebind
+        self._stops = 0
         self._usb: UsbPresence | None = None
         self._usb_at = 0.0
         self._rebound: set[str] = set()
@@ -424,6 +425,7 @@ class PixelService:
 
     def stop(self) -> None:
         with self._lock:
+            self._stops += 1
             if self._link is not None:
                 self._link.close()
             self._link = None
@@ -532,6 +534,7 @@ class PixelService:
             if now < self._next_probe:
                 return False
             self._next_probe = now + _RECONNECT_S
+            stops = self._stops
         port = self._find_panel()
         busy = self._busy_holder(port) if port is not None else None
         with self._lock:
@@ -560,7 +563,7 @@ class PixelService:
                 self._next_probe = now + _BUSY_RECHECK_S
                 return False
             self._open_error = None
-            stale = (self._link is not None or self._suspended or not self._enabled
+            stale = (self._link is not None or self._suspended or not self._enabled or self._stops != stops
                      or (self._scene_id is None and self._game_scene is None and not self._holds_content()))
             if stale:
                 link.close()
