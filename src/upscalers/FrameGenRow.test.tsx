@@ -19,6 +19,7 @@ vi.mock("./parts", () => ({
   ListRow: ({ label }: any) => <div>{label}</div>, Notice: ({ children }: any) => <div>{children}</div>, Row: ({ children }: any) => <div>{children}</div>,
 }));
 import { FrameGenRow } from "./FrameGenRow";
+import { readFrameGenContext } from "./frameGenContext";
 const foreign = { installed: false, foreign: true, lossless: true, dll: "/lossless/lsfg-vk.dll", profiles: {}, foreign_backup: false };
 beforeEach(() => {
   api.refreshFrameGenEngine.mockResolvedValue({ state: "current", version: "4.6.0" });
@@ -384,6 +385,19 @@ it.each([
   render(<FrameGenRow {...v5Props} onOptiscaler={vi.fn()} />);
   fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako5" } });
   expect(await screen.findByText(key)).toBeTruthy();
+});
+it("publishes the row to the report as keys and versions, never as text", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
+  api.getMakoStatus.mockResolvedValue(installedV5);
+  api.refreshFrameGenEngine.mockResolvedValueOnce({ state: "available", version: "5.0.0", available: "5.5.0" })
+    .mockResolvedValueOnce({ version: "5.0.0", state: "failed", code: "engine_network", available: "5.5.0" });
+  render(<FrameGenRow {...v5Props} onOptiscaler={vi.fn()} />);
+  fireEvent.change(await screen.findByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako5" } });
+  await screen.findByText("up.engine.updateFailed");
+  await waitFor(() => expect(readFrameGenContext().frame_gen_row).toEqual({
+    observed_at: expect.any(Number), engine: "mako5", label: "Mako 5.0", installed: "5.0.0", available: "5.5.0",
+    phase: null, message: "up.engine.updateFailed", foreign_notice: false,
+  }));
 });
 it("treats a current result on manual update as updated: reloads and drops the button", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });

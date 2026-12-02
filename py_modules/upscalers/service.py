@@ -247,6 +247,7 @@ class UpscalerService:
         self.mark_delay = MARK_DELAY_S
         self._pending_marks: dict[str, threading.Timer] = {}
         self._engine_checks = {}
+        self.install_origin: dict = {}
         self.engine_game_running = lambda: False
         self.launch_receipts = launch_state.LaunchReceipts(Path(state_dir))
         self.scaler_transitions = scaler_transition.Checkpoints(Path(state_dir))
@@ -2473,9 +2474,9 @@ class UpscalerService:
             if engine == "lsfg" and (status.get("foreign") or status.get("arm")) or engine != "lsfg" and not status.get("supported"):
                 return {**result, "state": "unmanaged"}
             try:
+                source = None
                 cached = self._engine_checks.get(engine)
                 if cached is None or cached[0] + 60 < time.monotonic() or cached[1] != current:
-                    source = None
                     try:
                         candidate = engine_updates.discover("mako" if engine == "mako5" else engine, current)
                     except engine_updates.UpdateError as error:
@@ -2483,24 +2484,25 @@ class UpscalerService:
                         if candidate is None:
                             raise
                         source = "pinned"
-                        self.record_action("global", "engine_check_" + engine, "done", {"build": current, "value": candidate["version"], "source": source})
+                        self.record_action("global", "engine_check_" + engine, "done", {"build": current, "value": candidate["version"], "source": source, **error.http})
                         if self.logger:
-                            self.logger.warning("Upscaler engine=%s current=%s discovery=%s using pinned=%s", engine, current, error.code, candidate["version"])
+                            self.logger.warning("Upscaler engine=%s current=%s discovery=%s using pinned=%s %s", engine, current, error.code, candidate["version"], _http_log(error.http))
                     else:
+                        source = "latest"
                         self._engine_checks[engine] = (time.monotonic(), current, candidate)
-                        self.record_action("global", "engine_check_" + engine, "done", {"build": current, "value": candidate["version"] if candidate else current})
+                        self.record_action("global", "engine_check_" + engine, "done", {"build": current, "value": candidate["version"] if candidate else current, "source": source})
                         if self.logger:
                             self.logger.info("Upscaler engine=%s current=%s available=%s", engine, current, candidate["version"] if candidate else "none")
                 else:
                     candidate = cached[2]
-                    source = None
+                    source = "latest"
                 if not candidate:
                     return result
                 result.update(state="available", available=candidate["version"])
                 if not apply or not status.get("installed"):
                     return result
                 self._ensure_engine_idle(engine)
-                self.record_action("global", "engine_update_" + engine, "started", {"build": candidate["version"], **({"source": source} if source else {})})
+                self.record_action("global", "engine_update_" + engine, "started", {"build": candidate["version"], "source": source})
                 asset = engine_updates.prepare("mako" if engine == "mako5" else engine, candidate, self.cache)
                 if engine in ("mako", "mako5"):
                     self.mako.install(self.cache, asset=asset, version=candidate["version"], before_commit=lambda: self._ensure_engine_idle(engine),
@@ -2511,7 +2513,7 @@ class UpscalerService:
                         engine_updates.unpack_lsfg(self.cache.file(asset), unpacked, lsfg.LAYER_FILES)
                         self.lsfg.install(unpacked, "lsfg-vk-" + candidate["version"], before_commit=lambda: self._ensure_engine_idle(engine))
                 self._engine_checks.pop(engine, None)
-                self.record_action("global", "engine_update_" + engine, "done", {"build": candidate["version"]})
+                self.record_action("global", "engine_update_" + engine, "done", {"build": candidate["version"], "source": source})
                 return {"state": "updated", "version": candidate["version"]}
             except Exception as error:
                 code = getattr(error, "code", "engine_check_failed")
@@ -2519,14 +2521,15 @@ class UpscalerService:
                     return result
                 if code == "engine_deferred":
                     blocker = str(getattr(error, "blocker", None) or "unknown")
-                    self.record_action("global", "engine_update_" + engine, "deferred", {"build": current, "blocker": blocker}, code)
+                    self.record_action("global", "engine_update_" + engine, "deferred", {"build": current, "blocker": blocker, "source": source}, code)
                     if self.logger:
                         self.logger.info("Upscaler engine=%s update deferred blocker=%s", engine, blocker)
                     return {**result, "state": "deferred", "blocker": blocker}
                 code = str(code)
-                self.record_action("global", "engine_update_" + engine, "failed", {"build": current}, code)
+                http = getattr(error, "http", None) or {}
+                self.record_action("global", "engine_update_" + engine, "failed", {"build": current, "source": source, **http}, code)
                 if self.logger:
-                    self.logger.warning("Upscaler engine=%s update failed code=%s", engine, code)
+                    self.logger.warning("Upscaler engine=%s update failed code=%s %s", engine, code, _http_log(http))
                 return {**result, "state": "failed", "code": code}
 
     def lsfg_status(self) -> dict:
@@ -2647,8 +2650,11 @@ class UpscalerService:
     def mako_install(self, line: int = 4) -> dict:
         if line not in (4, 5):
             raise UpscalerError("mako_options")
+        self.install_origin = {}
         status = self.mako.status()
-        if (status["v5"] if line == 5 else status)["installed"]:
+        line_status = status["v5"] if line == 5 else status
+        if line_status["installed"]:
+            self.install_origin = {"build": line_status.get("version")}
             return status
         try:
             if line == 5:
@@ -2659,13 +2665,20 @@ class UpscalerService:
                     if candidate:
                         asset = engine_updates.prepare("mako", candidate, self.cache)
                 except Exception as error:  # network or metadata failures (http.client errors included) fall back to the pinned release
-                    self.record_action("global", "engine_check_mako5", "failed", {"build": mako.VERSION5}, getattr(error, "code", "engine_check_failed"))
+                    http = getattr(error, "http", None) or {}
+                    self.record_action("global", "engine_check_mako5", "failed", {"build": mako.VERSION5, **http}, getattr(error, "code", "engine_check_failed"))
+                    if self.logger:
+                        self.logger.warning("Upscaler engine=mako5 install discovery=%s %s", getattr(error, "code", "engine_check_failed"), _http_log(http))
                 if asset:
                     try:
-                        return self.mako.install(self.cache, asset=asset, version=candidate["version"], line=5)
+                        result = self.mako.install(self.cache, asset=asset, version=candidate["version"], line=5)
+                        self.install_origin = {"build": candidate["version"], "source": "latest"}
+                        return result
                     except mako.MakoError as error:  # a newer 5.x laid out differently: the pinned release still installs
                         self.record_action("global", "engine_check_mako5", "failed", {"build": mako.VERSION5}, error.code)
-            return self.mako.install(self.cache, line=line)
+            result = self.mako.install(self.cache, line=line)
+            self.install_origin = {"build": mako.VERSION5 if line == 5 else mako.VERSION, "source": "pinned"}
+            return result
         except (AssetError, mako.MakoError) as error:
             raise UpscalerError(error.code) from None
 
@@ -2864,6 +2877,7 @@ class UpscalerService:
             ("cached_assets", lambda: [a.id for a in catalog.ASSETS.values() if self.cache.ready(a)]),
             ("lsfg", self.lsfg.report),
             ("mako", self.mako.report),
+            ("mako_launchers", lambda: diagnostics.mako_launchers(self.home)),
             ("helixsr", lambda: {"downloaded": self.helix.ready(), "release": self.helix.release.name}),
         )
         for key, read in sections:
@@ -2922,6 +2936,10 @@ class UpscalerService:
                 if isinstance(entry.get("install"), dict)
             },
         }
+
+
+def _http_log(http: dict) -> str:
+    return " ".join(f"{key}={http[key]}" for key in ("http_status", "rate_remaining", "rate_reset_s") if key in http)
 
 
 _ALWAYS_MANAGED = {

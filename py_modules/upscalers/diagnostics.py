@@ -28,7 +28,7 @@ LOG_LINES = 60
 LINE_CHARS = 220
 
 
-REQUEST_KEYS = ("build", "model", "quality", "fg", "fg_route", "proxy", "sharpness", "hud_fix", "confirm_anti_cheat", "key", "value", "key_action", "value_omitted", "multiplier", "flow", "flow_scale", "performance", "enabled", "mode", "target_fps", "max_multiplier", "int8", "scaling_enabled", "scaling_factor", "scaling_sharpness", "engine", "fg_mode", "blocker", "source")
+REQUEST_KEYS = ("build", "model", "quality", "fg", "fg_route", "proxy", "sharpness", "hud_fix", "confirm_anti_cheat", "key", "value", "key_action", "value_omitted", "multiplier", "flow", "flow_scale", "performance", "enabled", "mode", "target_fps", "max_multiplier", "int8", "scaling_enabled", "scaling_factor", "scaling_sharpness", "engine", "fg_mode", "blocker", "source", "http_status", "rate_remaining", "rate_reset_s")
 
 
 def fields(value, keys, limit=160):
@@ -93,6 +93,24 @@ def _selector_snapshot(value: dict) -> dict:
     return result
 
 
+def _frame_gen_row(value: dict) -> dict:
+    def text(key, pattern):
+        item = value.get(key)
+        return item if isinstance(item, str) and re.fullmatch(pattern, item) else None
+    result = {
+        "engine": text("engine", r"[a-z0-9_-]{1,20}"),
+        "label": text("label", r"[\w .\-]{1,40}"),
+        "installed": text("installed", r"[\w.\-]{1,24}"),
+        "available": text("available", r"[\w.\-]{1,24}"),
+        "phase": value.get("phase") if value.get("phase") in ("checking", "updating") else None,
+        "message": text("message", r"up\.[A-Za-z0-9_.]{1,60}"),
+        "foreign_notice": value.get("foreign_notice") is True,
+    }
+    if type(value.get("observed_at")) is int and 0 <= value["observed_at"] <= 4_294_967_295:
+        result["observed_at"] = value["observed_at"]
+    return result
+
+
 def frontend_context(value) -> dict:
     value = value if isinstance(value, dict) else {}
     running = value.get("running")
@@ -102,6 +120,8 @@ def frontend_context(value) -> dict:
         result["selector_status"] = value["selector_status"]
         if value["selector_status"] == "observed" and isinstance(value.get("selector"), dict):
             result["selector"] = _selector_snapshot(value["selector"])
+    if isinstance(value.get("frame_gen_row"), dict):
+        result["frame_gen_row"] = _frame_gen_row(value["frame_gen_row"])
     badges = value.get("badges") if isinstance(value.get("badges"), dict) else {}
     result["badges"] = {
         "covers": badges.get("covers") if isinstance(badges.get("covers"), bool) else None,
@@ -518,6 +538,43 @@ def _steam_config(home: str, appid: str) -> dict:
             except (OSError, ValueError, AttributeError):
                 continue
     return result
+
+
+def _mako_launch_family(options) -> str | None:
+    if not isinstance(options, str):
+        return None
+    options = options[:16384]
+    wrapper = re.search(r"mako-(run|launch|framegen)(?![\w-])", options)
+    if not wrapper and not re.search(r"\bMAKO_(?:CONFIG|PROFILE|LAUNCH_CONFIG)=", options):
+        return None
+    if "/panel-de-control/mako/" in options:
+        return "panel"
+    return f"mako-{wrapper[1]}" if wrapper and wrapper[1] in ("run", "launch") else "other"
+
+
+def mako_launchers(home: str) -> dict:
+    """How Steam launches each Steam game with Mako: Panel's setup, someone else's, or none. Public AppIDs only."""
+    found: dict[int, str | None] = {}
+    for root in games.steam_roots(home):
+        try:
+            profiles = [p for p in (root / "userdata").iterdir() if p.name.isdecimal()]
+        except OSError:
+            continue
+        for profile in profiles:
+            try:
+                apps = (vdf.read_text(profile / "config/localconfig.vdf").get("userlocalconfigstore") or {}) \
+                    .get("software", {}).get("valve", {}).get("steam", {}).get("apps", {})
+            except (OSError, ValueError, AttributeError):
+                continue
+            for appid, app in (apps.items() if isinstance(apps, dict) else ()):
+                if isinstance(app, dict) and re.fullmatch(r"[0-9]{1,10}", str(appid)) and 0 < int(appid) < 2**31:
+                    family = _mako_launch_family(app.get("launchoptions"))
+                    found[int(appid)] = family or found.get(int(appid))
+    counts = {"panel": 0, "foreign": 0, "none": 0}
+    for family in found.values():
+        counts["none" if family is None else "panel" if family == "panel" else "foreign"] += 1
+    listed = sorted(((appid, family) for appid, family in found.items() if family is not None), key=lambda item: (item[1] == "panel", item[0]))
+    return {"counts": counts, "games": [{"appid": appid, "family": family} for appid, family in listed[:24]]}
 
 
 def environment() -> dict:

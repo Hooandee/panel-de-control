@@ -21,10 +21,25 @@ MAX_ARCHIVE = 64 * 1024 * 1024
 
 
 class UpdateError(Exception):
-    def __init__(self, code, blocker=None):
+    def __init__(self, code, blocker=None, http=None):
         self.code = code
         self.blocker = blocker
+        self.http = http or {}
         super().__init__(code)
+
+
+def _http_state(error):
+    """HTTP status and GitHub's rate-limit headers, to tell a limit from a dead network."""
+    if not isinstance(error, urllib.error.HTTPError):
+        return {}
+    state = {"http_status": error.code}
+    for header, key in (("X-RateLimit-Remaining", "rate_remaining"), ("X-RateLimit-Reset", "rate_reset_s")):
+        value = (error.headers or {}).get(header)
+        if value is not None and re.fullmatch(r"\d{1,12}", value.strip()):
+            state[key] = int(value)
+    if "rate_reset_s" in state:
+        state["rate_reset_s"] = max(0, state["rate_reset_s"] - int(time.time()))
+    return state
 
 
 def version(value):
@@ -46,7 +61,7 @@ def fetch(url, limit):
                     raise UpdateError("engine_download_limit")
             return bytes(data)
     except (urllib.error.URLError, http.client.HTTPException, OSError) as error:
-        raise UpdateError("engine_network") from error
+        raise UpdateError("engine_network", http=_http_state(error)) from error
 
 
 def discover(engine, current):
