@@ -685,7 +685,7 @@ def test_build_bundle_shape_and_redaction():
         stores={"profiles": {}},
         logs=[{"name": "x.log", "text": "boom"}],
     )
-    assert b["schema"] == 6
+    assert b["schema"] == 7
     assert b["app"] == "panel-de-control"
     assert b["kind"] == "bug"
     assert b["categories"] == ["tdp", "fans"]
@@ -712,6 +712,20 @@ def test_build_bundle_marks_feature_without_changing_logs():
 
     assert feature["kind"] == "feature"
     assert feature["logs"] == bug["logs"] == logs
+
+
+def test_build_bundle_keeps_report_surface_as_a_fixed_diagnostic():
+    bundle = build_bundle(
+        app="panel-de-control",
+        categories=["ui"],
+        text="The form needs an interface category",
+        environment={}, capabilities={}, state={}, stores={}, logs=[],
+        report_ui={"surface": "steam_qam"},
+    )
+
+    assert bundle["categories"] == ["ui"]
+    assert bundle["report_ui"] == {"surface": "steam_qam"}
+    assert bundle["schema"] == 7
 
 
 def test_build_bundle_truncates_long_text():

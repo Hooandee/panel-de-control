@@ -41,10 +41,11 @@ describe("canSubmit", () => {
 
 describe("REPORT_CATEGORIES", () => {
   it("includes the expected ids", () => {
-    expect(REPORT_CATEGORIES).toContain("tdp");
-    expect(REPORT_CATEGORIES).toContain("cpu_gpu");
-    expect(REPORT_CATEGORIES).toContain("audio");
-    expect(REPORT_CATEGORIES).toContain("other");
+    expect(REPORT_CATEGORIES).toEqual([
+      "tdp", "auto_tdp", "cpu_gpu", "hud", "fans", "display", "controllers",
+      "battery", "system", "audio", "launch", "upscalers", "themes", "ui",
+      "ambient", "accessories", "other",
+    ]);
   });
 
   it("toggles CPU and GPU control reports", () => {
@@ -61,6 +62,11 @@ describe("REPORT_CATEGORIES", () => {
     expect(REPORT_CATEGORIES.indexOf("themes")).toBeLessThan(
       REPORT_CATEGORIES.indexOf("other"),
     );
+  });
+
+  it("keeps UI reports as a separate category", () => {
+    expect(toggleCategory([], "ui")).toEqual(["ui"]);
+    expect(REPORT_CATEGORIES.filter((id) => id === "ui")).toEqual(["ui"]);
   });
 });
 
@@ -111,6 +117,7 @@ describe("buildReportContext", () => {
       runningGame: { appid: "123" },
       qam: { rendered_count: 1, rendered_unique_count: 1 },
       steam_client_layout: { status: "unavailable", settings: {} },
+      report_ui: { surface: "steam_qam" },
       report_kind: "feature",
     });
   });
@@ -137,6 +144,7 @@ describe("buildReportContext", () => {
       runningGame: { appid: "123" },
       qam: { rendered_count: 9, rendered_unique_count: 8 },
       steam_client_layout: { status: "unavailable", settings: {} },
+      report_ui: { surface: "steam_qam" },
       report_kind: "bug",
     });
   });
@@ -177,6 +185,7 @@ describe("buildReportContext", () => {
       hud: { steam_overlay: steamOverlay },
       qam: { rendered_count: 1 },
       steam_client_layout: { status: "unavailable", settings: {} },
+      report_ui: { surface: "steam_qam" },
       report_kind: "bug",
     });
   });

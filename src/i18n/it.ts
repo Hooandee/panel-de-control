@@ -1770,6 +1770,7 @@ export const it: Record<string, string> = {
   "report.cat.upscalers": "Upscaler",
   "report.cat.other": "Altro",
   "report.cat.themes": "Temi",
+  "report.cat.ui": "Interfaccia utente",
   "report.cat.ambient": "Atmosfera",
   "report.cat.accessories": "Accessori",
   "report.section.describe": "Descrivi cosa è successo (obbligatorio)",

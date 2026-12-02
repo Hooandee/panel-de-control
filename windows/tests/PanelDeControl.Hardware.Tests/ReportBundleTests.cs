@@ -28,10 +28,11 @@ public sealed class ReportBundleTests : IDisposable
     {
         var bundle = Build(new JsonObject());
 
-        Assert.Equal(6, bundle["schema"]!.GetValue<int>());
+        Assert.Equal(7, bundle["schema"]!.GetValue<int>());
         Assert.Equal("panel-de-control", bundle["app"]!.GetValue<string>());
         Assert.Equal("bug", bundle["kind"]!.GetValue<string>());
         Assert.Equal("themes", bundle["categories"]![0]!.GetValue<string>());
+        Assert.Equal("windows_game_bar", bundle["report_ui"]!["surface"]!.GetValue<string>());
         Assert.Equal("windows", bundle["environment"]!["platform"]!["os"]!.GetValue<string>());
         Assert.Equal("ROG Xbox Ally X", bundle["environment"]!["product_name"]!.GetValue<string>());
         Assert.Equal("Hooandee Duo", bundle["state"]!["themes"]!["active"]!.GetValue<string>());

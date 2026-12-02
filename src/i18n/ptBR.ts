@@ -1944,6 +1944,7 @@ export const ptBR: Record<string, string> = {
   "report.cat.launch": "Opções de inicialização",
   "report.cat.upscalers": "Upscalers",
   "report.cat.themes": "Temas",
+  "report.cat.ui": "Interface do usuário",
   "report.cat.ambient": "Ambiente",
   "report.cat.accessories": "Acessórios",
   "report.cat.other": "Outro",

@@ -29,6 +29,7 @@ import { recordUiEvent } from "../system/uiEvents";
 type Phase = "form" | "sending" | "done" | "error";
 
 const gamepadNavigation = createThemeNavigationAccess();
+const REPORT_FORM_SURFACE = "steam_qam";
 
 const ReportKindCard: FC<{
   label: string;
@@ -242,6 +243,16 @@ const ReportBody: FC<ReportModalProps> = ({ closeModal, initialCategories = [] }
     setChoosingKind(false);
   };
 
+  const chooseCategory = (id: ReportCategory) => {
+    const selectedNext = !selected.includes(id);
+    setSelected((current) => toggleCategory(current, id));
+    recordUiEvent("report", "category", {
+      surface: REPORT_FORM_SURFACE,
+      category: id,
+      selected: selectedNext,
+    });
+  };
+
   useLayoutEffect(() => {
     if (!choosingKind || kind === null) return;
     const target = rootRef.current?.querySelector<HTMLElement>(
@@ -384,7 +395,7 @@ const ReportBody: FC<ReportModalProps> = ({ closeModal, initialCategories = [] }
               key={id}
               label={t(`report.cat.${id}`)}
               on={selected.includes(id)}
-              onClick={() => setSelected((s) => toggleCategory(s, id))}
+              onClick={() => chooseCategory(id)}
             />
           ))}
         </Focusable>
@@ -395,6 +406,8 @@ const ReportBody: FC<ReportModalProps> = ({ closeModal, initialCategories = [] }
         <TextField
           value={text}
           onChange={(e) => setText(e.target.value)}
+          onFocus={() => recordUiEvent("report", "text_focus", { surface: REPORT_FORM_SURFACE })}
+          onBlur={() => recordUiEvent("report", "text_blur", { surface: REPORT_FORM_SURFACE })}
         />
         {text.trim().length === 0 && (
           <div style={{ fontSize: `var(--pdc-modal-caption, ${theme.font.caption}px)`, color: theme.color.textMuted }}>
