@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.101.3](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.2...panel-de-control-v0.101.3) (2026-12-02)
+
+
+### Bug Fixes
+
+* **upscalers:** repair incomplete Lossless installations ([#1603](https://github.com/Hooandee/panel-de-control/issues/1603)) ([92511d7](https://github.com/Hooandee/panel-de-control/commit/92511d7957526da9867828c0291e68bfe6c66978))
+
 ## [0.101.2](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.1...panel-de-control-v0.101.2) (2026-12-02)
 
 
