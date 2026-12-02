@@ -136,6 +136,7 @@ export function startAccessoryArtWatcher(): () => void {
     }
   };
   let stateFor: string | null = null;
+  let infoFailures = 0;
   const resetSession = () => {
     sent = null;
     informed = null;
@@ -147,6 +148,7 @@ export function startAccessoryArtWatcher(): () => void {
     artTries = 0;
     reported = false;
     stateFor = null;
+    infoFailures = 0;
   };
   const report = (game: { liveAppid: number }) => {
     const detail = JSON.stringify({
@@ -193,10 +195,12 @@ export function startAccessoryArtWatcher(): () => void {
       }
       if (first || portrait) {
         if (!(await sendGameInfo(game.appid, game.liveAppid, portrait?.rgb))) {
-          informed = null;
-          if (portrait) {
+          portraitOrigin = null;
+          if (++infoFailures < ART_ATTEMPTS) {
+            informed = null;
             portraitSettled = false;
-            portraitOrigin = null;
+          } else {
+            portraitSettled = true;
           }
         }
       }
@@ -206,17 +210,19 @@ export function startAccessoryArtWatcher(): () => void {
       const art = await panelArt(game.liveAppid);
       if (!alive) return;
       artTries += 1;
-      if (!art) {
-        misses.set(game.appid, (misses.get(game.appid) ?? 0) + 1);
-      } else {
+      let delivered = false;
+      if (art) {
         try {
-          if (await accessoryEvent("game_art", { appid: game.appid, rgb: art.rgb })) {
-            sent = game.appid;
-            artUsed = art;
-          }
+          delivered = await accessoryEvent("game_art", { appid: game.appid, rgb: art.rgb });
         } catch {
-          /* retried on the next poll */
+          /* counted as a miss below */
         }
+      }
+      if (art && delivered) {
+        sent = game.appid;
+        artUsed = art;
+      } else {
+        misses.set(game.appid, (misses.get(game.appid) ?? 0) + 1);
       }
     }
     const artSettled = sent === game.appid || (misses.get(game.appid) ?? 0) >= ART_ATTEMPTS;

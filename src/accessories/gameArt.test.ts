@@ -135,4 +135,20 @@ describe("art watcher", () => {
     expect(mocks.recordAmbientEvent).toHaveBeenCalledTimes(2);
     expect(JSON.parse(mocks.recordAmbientEvent.mock.calls[1][1])).toMatchObject({ appid: 2 });
   });
+
+  it("stops reloading art after repeated delivery failures", async () => {
+    serves = () => "ok";
+    mocks.accessoryEvent.mockResolvedValue(false);
+    await run(3000 * 12);
+    expect(mocks.accessoryEvent).toHaveBeenCalledTimes(5);
+    mocks.accessoryEvent.mockResolvedValue(true);
+  });
+
+  it("stops reloading the portrait after repeated game info failures", async () => {
+    serves = () => "ok";
+    mocks.sendGameInfo.mockResolvedValue(false);
+    await run(3000 * 12);
+    expect(mocks.sendGameInfo).toHaveBeenCalledTimes(5);
+    mocks.sendGameInfo.mockResolvedValue(true);
+  });
 });
