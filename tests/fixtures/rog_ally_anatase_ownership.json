@@ -1,0 +1,52 @@
+{
+  "board_name": "RC71L",
+  "os_id": "anatase",
+  "rail_min": {
+    "pl1": 7,
+    "pl2": 15,
+    "pl3": 15
+  },
+  "rail_max": {
+    "pl1": 25,
+    "pl2": 30,
+    "pl3": 35
+  },
+  "ac_rail_max": {
+    "pl1": 30,
+    "pl2": 43,
+    "pl3": 53
+  },
+  "ac_default": {
+    "pl1": 30,
+    "pl2": 43,
+    "pl3": 53
+  },
+  "current_levels": {
+    "pl1": 8,
+    "pl2": 15,
+    "pl3": 15
+  },
+  "legacy_levels": {
+    "pl1": 5,
+    "pl2": 5,
+    "pl3": 5
+  },
+  "requested": {
+    "pl1": 8,
+    "pl2": 8,
+    "pl3": 8
+  },
+  "ownership": {
+    "detail": "firmware ownership recovery failed: firmware-attr:asus-armoury/pl1!EINVAL, firmware-attr:asus-armoury/pl2!EINVAL, firmware-attr:asus-armoury/pl3!EINVAL, firmware-attr:asus-armoury/pl3=15, firmware-attr:asus-armoury/pl2=15, firmware-attr:asus-armoury/pl1=8",
+    "profile": null,
+    "snapshot": {
+      "asus-nb-wmi/pl1": 5,
+      "asus-nb-wmi/pl2": 5,
+      "asus-nb-wmi/pl3": 5,
+      "firmware-attr:asus-armoury/pl1": 30,
+      "firmware-attr:asus-armoury/pl2": 43,
+      "firmware-attr:asus-armoury/pl3": 53
+    },
+    "state": "rollback_failed"
+  }
+}

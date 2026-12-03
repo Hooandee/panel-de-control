@@ -98,6 +98,8 @@ def _candidates(device, fallback, root, ryzenadj, os_id=None, desktop_cpu=False,
                 "firmware-asus-armoury.lock",
             ),
             restore_on_release=os_id == "anatase",
+            relinquish_failed_restore=os_id == "anatase",
+            clamp_ownership_snapshot=True,
             ownership_lock_path=_runtime_lock_path(
                 root,
                 "ownership-asus-armoury.lock",

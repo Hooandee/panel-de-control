@@ -91,6 +91,7 @@ class FirmwareAttrBackend(TDPBackend):
         restore_on_release=False,
         ownership_lock_path=None,
         relinquish_failed_restore=False,
+        clamp_ownership_snapshot=False,
         named_profile_owns_rails=False,
         optional_rails=None,
         probe_live_max_on_ac=False,
@@ -111,6 +112,7 @@ class FirmwareAttrBackend(TDPBackend):
         self._safety_lock = RuntimeSafetyLock(safety_lock_path)
         self._restore_on_release = bool(restore_on_release)
         self._relinquish_failed_restore = bool(relinquish_failed_restore)
+        self._clamp_ownership_snapshot = bool(clamp_ownership_snapshot)
         self.reselection_safe_after_use = self._restore_on_release
         self._ownership_lock = RuntimeSafetyLock(ownership_lock_path)
         self._named_profile_owns_rails = bool(named_profile_owns_rails)
@@ -454,6 +456,9 @@ class FirmwareAttrBackend(TDPBackend):
             snapshot = {current[label]: int(value) for label, value in saved.items()}
         except (TypeError, ValueError):
             return self._unrestorable(purpose, f"firmware {purpose} snapshot invalid")
+        adjusted = []
+        if purpose == "ownership" and self._clamp_ownership_snapshot:
+            snapshot, adjusted = self._snapshot_within_live_bounds(surfaces, snapshot)
         profile = payload.get("profile")
         if isinstance(profile, str) and not self._pp_dir:
             return self._unrestorable(purpose, f"firmware {purpose} profile unavailable")
@@ -527,7 +532,10 @@ class FirmwareAttrBackend(TDPBackend):
             self._owns_state = False
             self._ownership_recovery_pending = False
         self._write_circuit_open = None
-        return {"ok": True, "detail": f"firmware {purpose} recovered"}
+        detail = f"firmware {purpose} recovered"
+        if adjusted:
+            detail += "; snapshot clamped to live bounds: " + ", ".join(adjusted)
+        return {"ok": True, "detail": detail}
 
     def _retry_firmware_handoff(self, payload):
         detail = "firmware handoff not confirmed"
@@ -623,15 +631,22 @@ class FirmwareAttrBackend(TDPBackend):
         if restored["ok"] or not self._relinquish_failed_restore:
             return restored
         # A hand-back the firmware refuses must not cost the user TDP control.
-        if self.relinquish_ownership()["ok"]:
-            self._write_circuit_open = None
-            diary = journal.active
-            if diary is not None:
-                diary.write(
-                    "WARNING", "tdp", "ownership_relinquished",
-                    backend=self.name, detail=restored["detail"],
-                )
-        return restored
+        if not self.relinquish_ownership()["ok"]:
+            return restored
+        self._write_circuit_open = None
+        diary = journal.active
+        if diary is not None:
+            diary.write(
+                "WARNING", "tdp", "ownership_relinquished",
+                backend=self.name, detail=restored["detail"],
+            )
+        return {
+            "ok": True,
+            "relinquished": True,
+            "detail": "firmware ownership snapshot abandoned after failed restore ("
+            + restored["detail"]
+            + "); Panel resumes control",
+        }
 
     def relinquish_ownership(self):
         if self._runtime_lock_payload is not None:
@@ -745,6 +760,33 @@ class FirmwareAttrBackend(TDPBackend):
             if live_hi is not None and value > live_hi:
                 bounded[path] = live_hi
         return bounded
+
+    def _snapshot_within_live_bounds(self, surfaces, snapshot):
+        # asus-armoury keeps separate AC and battery caches (untouched ones read the AC
+        # default) and range-checks writes against the current source: a snapshot taken
+        # on the charger is EINVAL on every rail once restored on battery.
+        attrs = dict(_RAIL_ATTRS)
+        bounded = dict(snapshot)
+        adjusted = []
+        for surface, rail, path in surfaces:
+            value = bounded.get(path)
+            if surface != self.name or value is None:
+                continue
+            lo, hi = self._live_bounds(attrs[rail])
+            hi = self._effective_live_max(rail, hi)
+            lo = lo if lo is not None and lo > 0 else None
+            hi = hi if hi is not None and hi > 0 else None
+            if lo is not None and hi is not None and lo > hi:
+                continue
+            clamped = value
+            if lo is not None and clamped < lo:
+                clamped = lo
+            if hi is not None and clamped > hi:
+                clamped = hi
+            if clamped != value:
+                bounded[path] = clamped
+                adjusted.append(f"{self._surface_label(surface, rail)}={value}->{clamped}")
+        return bounded, adjusted
 
     def _failed_write_label(self, surface, rail):
         label = self._surface_label(surface, rail)
@@ -1067,11 +1109,14 @@ class FirmwareAttrBackend(TDPBackend):
             )
         first_claim = self._restore_on_release and self._owned_payload is None
         if first_claim:
+            owned = snapshot
+            if self._clamp_ownership_snapshot:
+                owned, _adjusted = self._snapshot_within_live_bounds(surfaces, snapshot)
             owned_payload = {
                 "state": "ownership_pending",
                 "detail": "firmware ownership snapshot pending",
                 "snapshot": {
-                    self._surface_label(surface, rail): snapshot[path]
+                    self._surface_label(surface, rail): owned[path]
                     for surface, rail, path in surfaces
                 },
                 "profile": previous_profile,
@@ -1390,7 +1435,8 @@ class FirmwareAttrBackend(TDPBackend):
                 return False
         if self._owned_payload is None:
             return not self._ownership_recovery_pending
-        return bool(self._restore_ownership()["ok"])
+        restored = self._restore_ownership()
+        return bool(restored["ok"] and not restored.get("relinquished"))
 
     def _observation_mismatches(self, observation, targets):
         bad = []

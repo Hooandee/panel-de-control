@@ -1,10 +1,14 @@
+import bladesCover from "../assets/blades-cover.jpg";
+import dekoCover from "../assets/deko-cover.jpg";
 import duoCover from "../assets/duo-cover.jpg";
 import eclipseCover from "../assets/eclipse-cover.jpg";
 import hooandeeCover from "../assets/hooandee-cover.jpg";
 import loboBlancoCover from "../assets/lobo-blanco-cover.jpg";
 import loopCover from "../assets/loop-cover.jpg";
 import luminousAtlasCover from "../assets/luminous-atlas-cover.jpg";
+import neonCover from "../assets/neon-cover.jpg";
 import terciopeloCover from "../assets/terciopelo-cover.jpg";
+import vaporCover from "../assets/vapor-cover.jpg";
 import vidaCover from "../assets/vida-cover.jpg";
 import type { Lang } from "../i18n/languages";
 import { localizePublishedText, type PublishedThemeRelease } from "./remotePublication";
@@ -15,11 +19,34 @@ import { localizePublishedText, type PublishedThemeRelease } from "./remotePubli
 interface ThemePresentation {
   cssLoaderName: string;
   cover: string;
+  // Vertical anchor of the cover (0 top, 100 bottom) when the card is a thin strip; centred when absent.
+  coverFocus?: number;
   tagline: Readonly<Record<Lang, string>>;
   description: Readonly<Record<Lang, string>>;
 }
 
 const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
+  "hooandee-blades": {
+    cssLoaderName: "Hooandee Blades",
+    cover: bladesCover,
+    coverFocus: 7,
+    tagline: {
+      es: "Revive el espíritu de Xbox 360",
+      en: "Relive the spirit of the Xbox 360",
+      it: "Rivivi lo spirito di Xbox 360",
+      de: "Erlebe den Geist der Xbox 360 neu",
+      "pt-BR": "Reviva o espírito do Xbox 360",
+      fr: "Revivez l'esprit de la Xbox 360",
+    },
+    description: {
+      es: "Hojas, colores y el mismo gusto de siempre. Así se veía Xbox 360, ahora con tus juegos.",
+      en: "The blades, the colours and that same old feel. This is how the Xbox 360 looked, now with your games.",
+      it: "Lame, colori e lo stesso gusto di sempre. Così era Xbox 360, ora con i tuoi giochi.",
+      de: "Blades, Farben und dasselbe Gefühl wie damals. So sah die Xbox 360 aus, jetzt mit deinen Spielen.",
+      "pt-BR": "Lâminas, cores e o mesmo gostinho de sempre. Assim era o Xbox 360, agora com os seus jogos.",
+      fr: "Des lames, des couleurs et le même plaisir qu'avant. Voilà à quoi ressemblait la Xbox 360, maintenant avec vos jeux.",
+    },
+  },
   "hooandee-vida": {
     cssLoaderName: "Hooandee Vida",
     cover: vidaCover,
@@ -180,6 +207,66 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
       fr: "Des touches argentées en peluche, des touches spéciales rouge sang avec leur propre rune et un médaillon de loup. Chaque pression sonne comme du métal et les runes s'allument au toucher.",
     },
   },
+  "hooandee-neon": {
+    cssLoaderName: "Hooandee Neon",
+    cover: neonCover,
+    tagline: {
+      es: "Teclado cyberpunk con tres estilos y ocho acentos",
+      en: "Cyberpunk keyboard with three styles and eight accents",
+      it: "Tastiera cyberpunk con tre stili e otto accenti",
+      de: "Cyberpunk-Tastatur mit drei Stilen und acht Akzenten",
+      "pt-BR": "Teclado cyberpunk com três estilos e oito destaques",
+      fr: "Clavier cyberpunk avec trois styles et huit accents",
+    },
+    description: {
+      es: "Teclado en pantalla de estilo cyberpunk. Estilo: Rótulo, Retícula y Chasis. Acento: Sirena (azul y rojo), Ácido (magenta y lima), Ocaso (ámbar y violeta), Jade (menta y rosa), Tormenta (violeta y cian), Brasa (naranja y turquesa), Dragón (oro y carmesí) y Glaciar (hielo y blanco). Opciones: Teclado vivo, Efectos al pulsar y Sonido (Apagado, Suave o Normal).",
+      en: "Cyberpunk-style on-screen keyboard. Style: Neon sign, Reticle and Chassis. Accent: Siren (blue and red), Acid (magenta and lime), Dusk (amber and violet), Jade (mint and pink), Storm (violet and cyan), Ember (orange and teal), Dragon (gold and crimson) and Glacier (ice and white). Options: Living keyboard, Press effects and Sound (Off, Soft or Normal).",
+      it: "Tastiera su schermo in stile cyberpunk. Stile: Insegna, Reticolo e Telaio. Accento: Sirena (blu e rosso), Acido (magenta e lime), Tramonto (ambra e viola), Giada (menta e rosa), Tempesta (viola e ciano), Brace (arancio e turchese), Drago (oro e cremisi) e Ghiacciaio (ghiaccio e bianco). Opzioni: Tastiera viva, Effetti alla pressione e Suono (Spento, Leggero o Normale).",
+      de: "Bildschirmtastatur im Cyberpunk-Stil. Stil: Leuchtschrift, Fadenkreuz und Chassis. Akzent: Sirene (Blau und Rot), Säure (Magenta und Limette), Abendrot (Bernstein und Violett), Jade (Minze und Rosa), Sturm (Violett und Cyan), Glut (Orange und Türkis), Drache (Gold und Karmesin) und Gletscher (Eis und Weiß). Optionen: Lebendige Tastatur, Effekte beim Drücken und Klang (Aus, Leise oder Normal).",
+      "pt-BR": "Teclado na tela em estilo cyberpunk. Estilo: Letreiro, Retícula e Chassi. Destaque: Sirene (azul e vermelho), Ácido (magenta e lima), Ocaso (âmbar e violeta), Jade (menta e rosa), Tempestade (violeta e ciano), Brasa (laranja e turquesa), Dragão (ouro e carmesim) e Geleira (gelo e branco). Opções: Teclado vivo, Efeitos ao tocar e Som (Desligado, Suave ou Normal).",
+      fr: "Clavier à l'écran de style cyberpunk. Style: Enseigne, Réticule et Châssis. Accent: Sirène (bleu et rouge), Acide (magenta et citron vert), Crépuscule (ambre et violet), Jade (menthe et rose), Orage (violet et cyan), Braise (orange et turquoise), Dragon (or et cramoisi) et Glacier (glace et blanc). Options: Clavier vivant, Effets à l'appui et Son (Désactivé, Doux ou Normal).",
+    },
+  },
+  "hooandee-vapor": {
+    cssLoaderName: "Hooandee Vapor",
+    cover: vaporCover,
+    tagline: {
+      es: "Teclado steampunk de latón con tres estilos y cuatro colores",
+      en: "Brass steampunk keyboard with three styles and four colours",
+      it: "Tastiera steampunk d'ottone con tre stili e quattro colori",
+      de: "Steampunk-Tastatur aus Messing mit drei Stilen und vier Farben",
+      "pt-BR": "Teclado steampunk de latão com três estilos e quatro cores",
+      fr: "Clavier steampunk en laiton avec trois styles et quatre couleurs",
+    },
+    description: {
+      es: "Teclado en pantalla de estilo steampunk con acabado de latón. Estilo: Plano y lacre, Caldera y Relojería. Colores: Lacre y esmalte, Cobre y pátina, Válvula y Imperial. Opciones: Efectos al pulsar y Sonido (Apagado, Suave o Normal).",
+      en: "Steampunk-style on-screen keyboard with a brass finish. Style: Blueprint and wax, Boiler and Clockwork. Colours: Wax and enamel, Copper and patina, Valve and Imperial. Options: Press effects and Sound (Off, Soft or Normal).",
+      it: "Tastiera su schermo in stile steampunk con finitura in ottone. Stile: Progetto e ceralacca, Caldaia e Orologeria. Colori: Ceralacca e smalto, Rame e patina, Valvola e Imperiale. Opzioni: Effetti alla pressione e Suono (Spento, Leggero o Normale).",
+      de: "Bildschirmtastatur im Steampunk-Stil mit Messingoberfläche. Stil: Blaupause und Siegellack, Kessel und Uhrwerk. Farben: Siegellack und Emaille, Kupfer und Patina, Röhre und Kaiserlich. Optionen: Effekte beim Drücken und Klang (Aus, Leise oder Normal).",
+      "pt-BR": "Teclado na tela em estilo steampunk com acabamento de latão. Estilo: Planta e lacre, Caldeira e Relojoaria. Cores: Lacre e esmalte, Cobre e pátina, Válvula e Imperial. Opções: Efeitos ao tocar e Som (Desligado, Suave ou Normal).",
+      fr: "Clavier à l'écran de style steampunk avec finition en laiton. Style: Plan et cire, Chaudière et Horlogerie. Couleurs: Cire et émail, Cuivre et patine, Lampe et Impérial. Options: Effets à l'appui et Son (Désactivé, Doux ou Normal).",
+    },
+  },
+  "hooandee-deko": {
+    cssLoaderName: "Hooandee Deko",
+    cover: dekoCover,
+    tagline: {
+      es: "Activa la skin DEX de Steam en el teclado",
+      en: "Turns on Steam's DEX skin on the keyboard",
+      it: "Attiva la skin DEX di Steam sulla tastiera",
+      de: "Aktiviert den DEX-Skin von Steam auf der Tastatur",
+      "pt-BR": "Ativa a skin DEX da Steam no teclado",
+      fr: "Active le skin DEX de Steam sur le clavier",
+    },
+    description: {
+      es: "Pone en el teclado en pantalla la skin DEX de Steam aunque tengas otra elegida. No tiene opciones.",
+      en: "Puts Steam's DEX skin on the on-screen keyboard even if you have another one selected. It has no options.",
+      it: "Mette sulla tastiera su schermo la skin DEX di Steam anche se ne hai scelta un'altra. Non ha opzioni.",
+      de: "Setzt den DEX-Skin von Steam auf die Bildschirmtastatur, auch wenn du einen anderen gewählt hast. Es gibt keine Optionen.",
+      "pt-BR": "Coloca no teclado na tela a skin DEX da Steam, mesmo que você tenha escolhido outra. Não tem opções.",
+      fr: "Met le skin DEX de Steam sur le clavier à l'écran, même si tu en as choisi un autre. Il n'a aucune option.",
+    },
+  },
 };
 
 function presentationFor(release: PublishedThemeRelease): ThemePresentation | undefined {
@@ -189,6 +276,10 @@ function presentationFor(release: PublishedThemeRelease): ThemePresentation | un
 
 export function themeCoverFor(release: PublishedThemeRelease): string | undefined {
   return presentationFor(release)?.cover;
+}
+
+export function themeCoverFocusFor(release: PublishedThemeRelease): number {
+  return presentationFor(release)?.coverFocus ?? 50;
 }
 
 export function themeDescriptionFor(release: PublishedThemeRelease, lang: Lang): string {
