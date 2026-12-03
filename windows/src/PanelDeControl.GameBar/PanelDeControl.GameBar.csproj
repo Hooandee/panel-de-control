@@ -129,6 +129,9 @@
     <Content Include="Assets\SplashScreen.png" />
     <Content Include="Assets\WidgetIcon.png" />
     <Content Include="Properties\Default.rd.xml" />
+    <Content Include="..\..\..\src\assets\blades-cover.jpg">
+      <Link>Assets\ThemeCovers\blades-cover.jpg</Link>
+    </Content>
     <Content Include="..\..\..\src\assets\duo-cover.jpg">
       <Link>Assets\ThemeCovers\duo-cover.jpg</Link>
     </Content>
