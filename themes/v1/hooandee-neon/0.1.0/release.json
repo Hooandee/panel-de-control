@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "catalogId": "hooandee-neon",
+  "cssLoaderName": "Hooandee Neon",
+  "version": "0.1.0",
+  "displayName": {
+    "es": "Neón",
+    "en": "Neón",
+    "it": "Neón"
+  },
+  "description": {
+    "es": "Teclado en pantalla de estilo cyberpunk. Estilo: Rótulo, Retícula y Chasis. Acento: Sirena (azul y rojo), Ácido (magenta y lima), Ocaso (ámbar y violeta), Jade (menta y rosa), Tormenta (violeta y cian), Brasa (naranja y turquesa), Dragón (oro y carmesí) y Glaciar (hielo y blanco). Opciones: Teclado vivo, Efectos al pulsar y Sonido (Apagado, Suave o Normal).",
+    "en": "Cyberpunk-style on-screen keyboard. Style: Neon sign, Reticle and Chassis. Accent: Siren (blue and red), Acid (magenta and lime), Dusk (amber and violet), Jade (mint and pink), Storm (violet and cyan), Ember (orange and teal), Dragon (gold and crimson) and Glacier (ice and white). Options: Living keyboard, Press effects and Sound (Off, Soft or Normal).",
+    "it": "Tastiera su schermo in stile cyberpunk. Stile: Insegna, Reticolo e Telaio. Accento: Sirena (blu e rosso), Acido (magenta e lime), Tramonto (ambra e viola), Giada (menta e rosa), Tempesta (viola e ciano), Brace (arancio e turchese), Drago (oro e cremisi) e Ghiacciaio (ghiaccio e bianco). Opzioni: Tastiera viva, Effetti alla pressione e Suono (Spento, Leggero o Normale)."
+  },
+  "author": "Hooandee",
+  "tags": [],
+  "artifact": {
+    "url": "https://hooandee.github.io/panel-de-control/themes/v1/hooandee-neon/0.1.0/theme.zip",
+    "size": 114515,
+    "sha256": "b17a1384d6d8afd56aee915e4fd6b1bf7ea9bda48c07bc69ba9aa651f5a500b6"
+  },
+  "minimumVersions": {
+    "panel": "0.103.0",
+    "cssLoader": "2.1.2",
+    "cssLoaderBackend": 9
+  },
+  "exclusiveGroup": "keyboard",
+  "notes": {
+    "es": "Cambia Estilo, Acento, Sonido y Efectos al pulsar desde las opciones del tema. La opción Teclado vivo se puede desactivar si prefieres las luces fijas.",
+    "en": "Change Style, Accent, Sound and Press effects from the theme options. The Living keyboard option can be turned off if you prefer static lights.",
+    "it": "Cambia Stile, Accento, Suono ed Effetti alla pressione dalle opzioni del tema. L'opzione Tastiera viva si può disattivare se preferisci le luci fisse."
+  }
+}
