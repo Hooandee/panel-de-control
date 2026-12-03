@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.103.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.102.0...panel-de-control-v0.103.0) (2026-12-03)
+
+
+### Features
+
+* **themes:** present Blades and three keyboards, and keep TDP after an update on the ROG Ally ([#1609](https://github.com/Hooandee/panel-de-control/issues/1609)) ([db691e0](https://github.com/Hooandee/panel-de-control/commit/db691e05a06c4c3643c8b4d712df02225c4ce52b))
+
 ## [0.102.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.3...panel-de-control-v0.102.0) (2026-12-02)
 
 
