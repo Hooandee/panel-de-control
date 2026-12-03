@@ -19,6 +19,8 @@ import { localizePublishedText, type PublishedThemeRelease } from "./remotePubli
 interface ThemePresentation {
   cssLoaderName: string;
   cover: string;
+  // Vertical anchor of the cover (0 top, 100 bottom) when the card is a thin strip; centred when absent.
+  coverFocus?: number;
   tagline: Readonly<Record<Lang, string>>;
   description: Readonly<Record<Lang, string>>;
 }
@@ -27,6 +29,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
   "hooandee-blades": {
     cssLoaderName: "Hooandee Blades",
     cover: bladesCover,
+    coverFocus: 7,
     tagline: {
       es: "Revive el espíritu de Xbox 360",
       en: "Relive the spirit of the Xbox 360",
@@ -273,6 +276,10 @@ function presentationFor(release: PublishedThemeRelease): ThemePresentation | un
 
 export function themeCoverFor(release: PublishedThemeRelease): string | undefined {
   return presentationFor(release)?.cover;
+}
+
+export function themeCoverFocusFor(release: PublishedThemeRelease): number {
+  return presentationFor(release)?.coverFocus ?? 50;
 }
 
 export function themeDescriptionFor(release: PublishedThemeRelease, lang: Lang): string {
