@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.103.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.102.0...panel-de-control-v0.103.0) (2026-12-03)
+
+
+### Español
+
+* Preparándonos para la salida de Blades, Deko, Neón y Vapor: en Temas ya tienen su portada y su descripción.
+* Al cambiar una opción de un tema en CSS Loader, el cambio se ve en cuanto cierras el menú rápido o abres el teclado.
+* En la ROG Ally con SteamOS, actualizar Panel de Control podía dejar el TDP como no disponible hasta reiniciar. Ya no pasa.
+
+### English
+
+* Getting ready for Blades, Deko, Neón and Vapor: they now have their cover and description in Themes.
+* When you change a theme option in CSS Loader, it shows as soon as you close the quick access menu or open the keyboard.
+* On the ROG Ally with SteamOS, updating Panel de Control could leave TDP unavailable until a restart. That no longer happens.
+
+### Italiano
+
+* Ci prepariamo all'arrivo di Blades, Deko, Neón e Vapor: in Temi hanno già la loro copertina e la loro descrizione.
+* Quando cambi un'opzione di un tema in CSS Loader, la modifica si vede appena chiudi il menu rapido o apri la tastiera.
+* Su ROG Ally con SteamOS, aggiornare Panel de Control poteva lasciare il TDP non disponibile fino al riavvio. Ora non succede più.
+
+### Deutsch
+
+* Wir bereiten Blades, Deko, Neón und Vapor vor: Unter Themes haben sie jetzt ihr Titelbild und ihre Beschreibung.
+* Wenn du eine Theme-Option in CSS Loader änderst, siehst du sie, sobald du das Schnellzugriffsmenü schließt oder die Tastatur öffnest.
+* Auf dem ROG Ally mit SteamOS konnte ein Update von Panel de Control die TDP bis zum Neustart unverfügbar machen. Das passiert nicht mehr.
+
+### Português (Brasil)
+
+* Preparando a chegada de Blades, Deko, Neón e Vapor: em Temas eles já têm capa e descrição.
+* Ao mudar uma opção de um tema no CSS Loader, a mudança aparece assim que você fecha o menu de acesso rápido ou abre o teclado.
+* No ROG Ally com SteamOS, atualizar o Panel de Control podia deixar o TDP indisponível até reiniciar. Isso não acontece mais.
+
+### Français
+
+* Nous préparons l'arrivée de Blades, Deko, Neón et Vapor : dans Thèmes, ils ont déjà leur image et leur description.
+* Quand vous changez une option d'un thème dans CSS Loader, le changement apparaît dès que vous fermez le menu d'accès rapide ou ouvrez le clavier.
+* Sur la ROG Ally sous SteamOS, mettre à jour Panel de Control pouvait rendre le TDP indisponible jusqu'au redémarrage. Ce n'est plus le cas.
+
 ## [0.102.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.3...panel-de-control-v0.102.0) (2026-12-02)
 
 
