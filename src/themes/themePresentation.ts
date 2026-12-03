@@ -1,3 +1,4 @@
+import bladesCover from "../assets/blades-cover.jpg";
 import duoCover from "../assets/duo-cover.jpg";
 import eclipseCover from "../assets/eclipse-cover.jpg";
 import hooandeeCover from "../assets/hooandee-cover.jpg";
@@ -20,6 +21,26 @@ interface ThemePresentation {
 }
 
 const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
+  "hooandee-blades": {
+    cssLoaderName: "Hooandee Blades",
+    cover: bladesCover,
+    tagline: {
+      es: "Revive el espíritu de Xbox 360",
+      en: "Relive the spirit of the Xbox 360",
+      it: "Rivivi lo spirito di Xbox 360",
+      de: "Erlebe den Geist der Xbox 360 neu",
+      "pt-BR": "Reviva o espírito do Xbox 360",
+      fr: "Revivez l'esprit de la Xbox 360",
+    },
+    description: {
+      es: "Hojas, colores y el mismo gusto de siempre. Así se veía Xbox 360, ahora con tus juegos.",
+      en: "The blades, the colours and that same old feel. This is how the Xbox 360 looked, now with your games.",
+      it: "Lame, colori e lo stesso gusto di sempre. Così era Xbox 360, ora con i tuoi giochi.",
+      de: "Blades, Farben und dasselbe Gefühl wie damals. So sah die Xbox 360 aus, jetzt mit deinen Spielen.",
+      "pt-BR": "Lâminas, cores e o mesmo gostinho de sempre. Assim era o Xbox 360, agora com os seus jogos.",
+      fr: "Des lames, des couleurs et le même plaisir qu'avant. Voilà à quoi ressemblait la Xbox 360, maintenant avec vos jeux.",
+    },
+  },
   "hooandee-vida": {
     cssLoaderName: "Hooandee Vida",
     cover: vidaCover,
