@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "catalogId": "hooandee-deko",
+  "cssLoaderName": "Hooandee Deko",
+  "version": "0.1.0",
+  "displayName": {
+    "es": "Deko",
+    "en": "Deko",
+    "it": "Deko"
+  },
+  "description": {
+    "es": "Pone en el teclado en pantalla la skin DEX de Steam aunque tengas otra elegida. No tiene opciones.",
+    "en": "Puts Steam's DEX skin on the on-screen keyboard even if you have another one selected. It has no options.",
+    "it": "Mette sulla tastiera su schermo la skin DEX di Steam anche se ne hai scelta un'altra. Non ha opzioni."
+  },
+  "author": "Hooandee",
+  "tags": [],
+  "artifact": {
+    "url": "https://hooandee.github.io/panel-de-control/themes/v1/hooandee-deko/0.1.0/theme.zip",
+    "size": 6710,
+    "sha256": "13df3f431d6c47cc8188a993ecf4c12652bf7e77d0924499ae671745631720da"
+  },
+  "minimumVersions": {
+    "panel": "0.103.0",
+    "cssLoader": "2.1.2",
+    "cssLoaderBackend": 9
+  },
+  "exclusiveGroup": "keyboard",
+  "notes": {
+    "es": "Al desactivarlo, el teclado vuelve a la skin que tengas elegida en Steam. No tiene opciones que configurar.",
+    "en": "When turned off, the keyboard goes back to the skin selected in Steam. There are no options to configure.",
+    "it": "Quando lo disattivi, la tastiera torna alla skin scelta in Steam. Non ci sono opzioni da configurare."
+  }
+}
