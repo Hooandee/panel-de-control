@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "catalogId": "hooandee-vapor",
+  "cssLoaderName": "Hooandee Vapor",
+  "version": "0.1.0",
+  "displayName": {
+    "es": "Vapor",
+    "en": "Vapor",
+    "it": "Vapor"
+  },
+  "description": {
+    "es": "Teclado en pantalla de estilo steampunk con acabado de latón. Estilo: Plano y lacre, Caldera y Relojería. Colores: Lacre y esmalte, Cobre y pátina, Válvula y Imperial. Opciones: Efectos al pulsar y Sonido (Apagado, Suave o Normal).",
+    "en": "Steampunk-style on-screen keyboard with a brass finish. Style: Blueprint and wax, Boiler and Clockwork. Colours: Wax and enamel, Copper and patina, Valve and Imperial. Options: Press effects and Sound (Off, Soft or Normal).",
+    "it": "Tastiera su schermo in stile steampunk con finitura in ottone. Stile: Progetto e ceralacca, Caldaia e Orologeria. Colori: Ceralacca e smalto, Rame e patina, Valvola e Imperiale. Opzioni: Effetti alla pressione e Suono (Spento, Leggero o Normale)."
+  },
+  "author": "Hooandee",
+  "tags": [],
+  "artifact": {
+    "url": "https://hooandee.github.io/panel-de-control/themes/v1/hooandee-vapor/0.1.0/theme.zip",
+    "size": 262392,
+    "sha256": "231fb8ef8c86e650f2fa8c8d67cc14a5d1e56c2b7c429ea240f6f9b81400b7d9"
+  },
+  "minimumVersions": {
+    "panel": "0.103.0",
+    "cssLoader": "2.1.2",
+    "cssLoaderBackend": 9
+  },
+  "exclusiveGroup": "keyboard",
+  "notes": {
+    "es": "Cada estilo tiene su propio sonido. Estilo y Colores se combinan libremente desde las opciones del tema.",
+    "en": "Each style has its own sound. Style and Colours can be combined freely from the theme options.",
+    "it": "Ogni stile ha il suo suono. Stile e Colori si combinano liberamente dalle opzioni del tema."
+  }
+}
