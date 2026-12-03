@@ -125,6 +125,36 @@
           }
         ]
       }
+    },
+    {
+      "schemaVersion": 1,
+      "catalogId": "hooandee-blades",
+      "cssLoaderName": "Hooandee Blades",
+      "displayName": {
+        "es": "Blades",
+        "en": "Blades",
+        "it": "Blades"
+      },
+      "description": {
+        "es": "Hojas, colores y el mismo gusto de siempre. Así se veía Xbox 360, ahora con tus juegos.",
+        "en": "The blades, the colours and that same old feel. This is how the Xbox 360 looked, now with your games.",
+        "it": "Lame, colori e lo stesso gusto di sempre. Così era Xbox 360, ora con i tuoi giochi."
+      },
+      "author": "Hooandee",
+      "tags": [],
+      "minimumVersions": {
+        "panel": "0.103.0"
+      },
+      "early": {
+        "version": "0.1.0",
+        "artifacts": [
+          {
+            "version": "0.1.0",
+            "size": 493475,
+            "sha256": "68286520d822b79893e4c2e9889f240c8f1d8c4788d70e516d0eb65c49663b17"
+          }
+        ]
+      }
     }
   ]
 }
