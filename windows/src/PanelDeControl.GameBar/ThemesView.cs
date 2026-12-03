@@ -198,9 +198,9 @@ public sealed class ThemesView : UserControl
         ["Hooandee Luminous Atlas"] = ("luminous-atlas-cover.jpg", 240.0 / 960),
         ["Hooandee Terciopelo"] = ("terciopelo-cover.jpg", 240.0 / 960),
         ["Hooandee Lobo Blanco"] = ("lobo-blanco-cover.jpg", 240.0 / 960),
-        ["Hooandee Neon"] = ("neon-cover.jpg", 240.0 / 960),
-        ["Hooandee Vapor"] = ("vapor-cover.jpg", 240.0 / 960),
-        ["Hooandee Deko"] = ("deko-cover.jpg", 240.0 / 960),
+        ["Hooandee Neon"] = ("neon-cover.jpg", 340.0 / 960),
+        ["Hooandee Vapor"] = ("vapor-cover.jpg", 340.0 / 960),
+        ["Hooandee Deko"] = ("deko-cover.jpg", 340.0 / 960),
     };
 
     private static FrameworkElement? BuildCover(string themeName)
