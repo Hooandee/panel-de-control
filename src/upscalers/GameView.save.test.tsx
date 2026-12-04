@@ -95,6 +95,18 @@ it("saves quality and sharpness with one button", async () => {
   expect(configureUpscaler).toHaveBeenCalledWith("777", expect.objectContaining({ quality: "balanced" }));
 });
 
+it("keeps the installed frame generation multiplier when saving image settings", async () => {
+  const detail = installed() as any;
+  state.detail = { ...detail, install: { ...detail.install, options: { ...detail.install.options, fg: "on", fg_route: "game", fg_multiplier: 2 } } };
+  await act(async () => { render(<GameView {...props} overview={{ ...overview, gpu: "intel", xemfg_available: true }} />); });
+  await act(async () => { state.frameProps.onOptiscaler("on", "optiscaler"); });
+  await act(async () => { state.frameProps.onMultiplier(4); });
+  await act(async () => { fireEvent.click(screen.getByText("change sharpness")); });
+  await act(async () => { fireEvent.click(screen.getByText("up.quality.balanced")); });
+  await act(async () => { fireEvent.click(screen.getByText("up.save")); });
+  expect(configureUpscaler).toHaveBeenCalledWith("777", expect.objectContaining({ quality: "balanced", fg: "on", fg_route: "game", fg_multiplier: 2 }));
+});
+
 it("hands the render size back to the game's own preset", async () => {
   // PDC-XKSZ (#1452)
   state.detail = installed();

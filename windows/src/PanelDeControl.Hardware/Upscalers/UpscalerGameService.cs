@@ -55,7 +55,6 @@ public sealed partial class UpscalerService
     private UpscalersResponse SetExe(string appId, string? exe)
     {
         var app = steam.Find(appId) ?? throw new UpscalerException("not_installed");
-        var oldExe = store.Exe(appId);
         string? relative = null;
         if (exe is not null)
         {
@@ -66,46 +65,51 @@ public sealed partial class UpscalerService
             }
         }
 
-        var stored = store.Install(appId);
-        var analysis = GameFolder.Analyze(fileSystem, app.Root, relative, Recipe(app)?.Exe);
-        if (stored is not null && analysis.Target is { } target && !SamePath(target, stored.Install.Target))
-        {
-            if (analysis.Foreign)
-            {
-                throw new UpscalerException("foreign");
-            }
-
-            var install = stored.Install;
-            var choice = install.Options;
-            var request = UpscalersRequest.Install(appId, install.Build, choice.Quality, choice.Model, true,
-                choice.Sharpness, choice.FrameGen, choice.FrameGenRoute, install.AntiCheatAccepted);
-            return BeginInstall(request, relative, oldExe, install.Target);
-        }
-
         lock (settingsLock)
         {
             EnsureNoJob(appId);
-            store.SetExe(appId, relative);
-            if (stored is not null)
+            var stored = store.Install(appId);
+            if (stored is null)
             {
-                if (!string.Equals(stored.Install.Exe, analysis.Exe, StringComparison.OrdinalIgnoreCase))
+                store.SetExe(appId, relative);
+            }
+            else
+            {
+                var install = stored.Install;
+                if (install.PreviousTarget is not null)
                 {
-                    stored.Install.Exe = analysis.Exe;
-                    stored.Install.VerificationSince = clock();
-                    store.SetInstall(appId, stored.Install, stored.InstalledAt);
-                    try
+                    GameGuards.EnsureClosed(app, runningImages());
+                    FinishExecutableMove(app.Root, appId, stored);
+                }
+                var analysis = Analyze(app, Recipe(app)?.Exe, relative);
+                var target = analysis.Target ?? throw new UpscalerException("no_exe");
+                if (install.Engine == "optiscaler" && !SamePath(target, install.Target))
+                {
+                    if (analysis.Foreign)
                     {
-                        store.AddHistory(appId, new UpscalerHistoryItem(clock(), stored.Install.Build,
-                            stored.Install.Proxy.Length > 0 ? stored.Install.Proxy : null,
-                            stored.Install.Engine == "dll" ? "not_run" : "pending", stored.Install.Exe, stored.Install.Options.Model));
+                        throw new UpscalerException("foreign");
                     }
-                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                    {
-                        log("upscalers.history", exception.GetType().Name);
-                    }
+
+                    var choice = install.Options;
+                    var request = UpscalersRequest.Install(appId, install.Build, choice.Quality, choice.Model, true,
+                        choice.Sharpness, choice.FrameGen, choice.FrameGenRoute, install.AntiCheatAccepted);
+                    return BeginInstall(request, changeExe: true, selectedExe: relative);
                 }
 
-                WriteRecord(stored.Install, stored.InstalledAt);
+                var changed = !string.Equals(install.Exe, analysis.Exe, StringComparison.OrdinalIgnoreCase);
+                if (changed)
+                {
+                    install.Exe = analysis.Exe;
+                    install.VerificationSince = clock();
+                }
+
+                store.SetExe(appId, relative, stored);
+                if (changed)
+                {
+                    StartInstallHistory(appId, install);
+                }
+
+                WriteRecord(install, stored.InstalledAt);
             }
         }
 

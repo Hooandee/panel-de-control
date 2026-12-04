@@ -258,25 +258,26 @@ class AssetCache:
                     if tool[0] == "bsdtar":
                         command += ["-C", str(staging)]
                     try:
-                        result = subprocess.run(command, capture_output=True, timeout=300, check=False,
-                                                env=clean_env(), stdin=subprocess.DEVNULL)
+                        result = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                                stdin=subprocess.DEVNULL, timeout=300, check=False, env=clean_env())
                     except (OSError, subprocess.TimeoutExpired) as error:
                         failure = "timeout" if isinstance(error, subprocess.TimeoutExpired) else "spawn_failed"
-                        fallback = True
                         if self.logger:
                             self.logger.warning("Upscaler asset extraction asset=%s tool=%s result=%s",
                                                 asset.id, tool[0], failure)
-                        shutil.rmtree(staging)
-                        staging.mkdir()
-                        continue
-                    result_kind = "success" if result.returncode == 0 else "exit_nonzero"
-                    if self.logger:
-                        self.logger.log(logging.INFO if result.returncode == 0 else logging.WARNING,
-                                        "Upscaler asset extraction asset=%s tool=%s result=%s rc=%s",
-                                        asset.id, tool[0], result_kind, result.returncode)
-                    if result.returncode == 0:
-                        break
-                    failure = "exit_nonzero"
+                    else:
+                        if result.returncode:
+                            failure = "exit_nonzero"
+                        elif any(path.is_file() for path in staging.rglob("*")):
+                            failure = ""
+                        else:
+                            failure = "empty_archive"
+                        if self.logger:
+                            self.logger.log(logging.WARNING if failure else logging.INFO,
+                                            "Upscaler asset extraction asset=%s tool=%s result=%s rc=%s",
+                                            asset.id, tool[0], failure or "success", result.returncode)
+                        if not failure:
+                            break
                     fallback = True
                     shutil.rmtree(staging)
                     staging.mkdir()

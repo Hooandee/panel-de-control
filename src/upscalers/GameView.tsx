@@ -342,7 +342,12 @@ export const GameView: FC<{
   const externalHelix = !install && detail?.analysis.foreign_identity?.engine === "helixsr";
   const installedOptiscaler = !!install && installedBuild?.way !== "fsr" && installedBuild?.engine !== "proton" && installedBuild?.engine !== "dll";
   const installedRoute = install?.options.fg_route ?? detail?.fg_plan?.route ?? detail?.fg_plan?.source ?? null;
-  const scalerChoice = { ...choice, fg: install?.options.fg ?? "off" as const, fg_route: install?.options.fg_route ?? null };
+  const scalerChoice = {
+    ...choice,
+    fg: install?.options.fg ?? "off" as const,
+    fg_route: install?.options.fg_route ?? null,
+    fg_multiplier: install?.options.fg_multiplier,
+  };
   // ANR FG only runs on OptiScaler 10: another version goes in without it.
   const dropsAnr = scalerChoice.fg_route === "anr" && !selected?.anr;
   // Accepting the anti-cheat warning sticks to the install it was given for, so reinstalling that game (a new mod or user

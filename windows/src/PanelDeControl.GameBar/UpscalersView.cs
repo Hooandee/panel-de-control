@@ -1201,11 +1201,18 @@ public sealed partial class UpscalersView : UserControl
         UpdateActionState();
     }
 
-    private async Task ResumeJobAsync(UpscalerJobStatus job)
+    private void TrackJob(UpscalerJobStatus job)
     {
         jobRunning = true;
         jobKind = job.Kind;
         jobAppId = job.AppId;
+        ShowProgress(job);
+        UpdateActionState();
+        StartPolling();
+    }
+
+    private async Task ResumeJobAsync(UpscalerJobStatus job)
+    {
         if (selectedAppId != job.AppId)
         {
             selectedAppId = job.AppId;
@@ -1214,8 +1221,7 @@ public sealed partial class UpscalersView : UserControl
             detail = null;
         }
 
-        ShowProgress(job);
-        StartPolling();
+        TrackJob(job);
         await LoadOverviewAsync();
         ShowProgress(job);
     }

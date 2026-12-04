@@ -61,3 +61,10 @@ def test_current_xefg_game_keeps_native_route(tmp_path, monkeypatch):
 
     assert "xefg_native_legacy" not in analysis
     assert "game" in plan["fg_plan"]["routes"]
+
+
+def test_legacy_xefg_keeps_compatible_native_frame_generation():
+    analysis = {"apis": ["d3d12"], "inputs": {"xefg": ["libxess_fg.dll"], "fsrfg": ["game-fg.dll"]},
+                "xefg_native_legacy": True}
+    plan = solution_plan.resolve("intel", analysis, generation=10)
+    assert solution_plan.requested_fg(plan, {"fg": "on", "fg_route": "game"})["input"] == "fsrfg"

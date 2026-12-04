@@ -218,7 +218,6 @@ FSR4_LOG = Path(__file__).parent / 'fixtures/upscalers/fsr4_lite_provider_gow_rd
 
 
 def test_driver_query_in_zero_dawn_does_not_name_the_rendering_provider(tmp_path):
-    # OptiScaler's active context showed FSR 4.1.2 INT8 Lite in this session.
     service, install = make_service(tmp_path,
         'OptiScaler v10.0.0-dev (a1e0e193) loaded\n'
         'Upscaler support - fsr4: int8 lite (forced), dlss: false\n'
@@ -232,6 +231,7 @@ def test_driver_query_in_zero_dawn_does_not_name_the_rendering_provider(tmp_path
     assert live['provider_confidence'] == 'family_only'
     observed = diagnostics.snapshot(install)['observed']
     assert (observed['provider_version'], observed['provider_model']) == (None, None)
+    assert observed['fsr4_model'] == 'int8 lite'
 
 
 @pytest.mark.parametrize('created', ['', '[I] init successful for XeSS, upscaler changed\n'])

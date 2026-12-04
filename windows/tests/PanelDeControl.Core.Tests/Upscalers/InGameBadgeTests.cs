@@ -87,7 +87,7 @@ public sealed class InGameBadgeTests : IDisposable
     {
         var pending = OptiScalerLog.Parse("[I] Creating new FSR 3.X upscaler\n"
             + "[I] FSR4DriverDll::QueryProvider amdxcffx64.dll provider for 10000: 4.1.1 *, id: 1, struct version: 2\n");
-        var facts = new InGameFacts { Label = "FSR 4.1.2 Lite", Active = true, Engine = "optiscaler", BuildFamily = "fsr",
+        var facts = new InGameFacts { Label = "FSR 4.1.2 Lite", Active = true, Engine = "optiscaler",
             Observation = OptiScalerLog.ProviderObservationOf(pending) };
         Assert.Equal("FSR", InGameContent.Lines(facts, new InGameText("es"))[0].Spans[0].Text);
 
@@ -106,7 +106,6 @@ public sealed class InGameBadgeTests : IDisposable
         {
             Label = "FSR 4.0.2",
             Active = true,
-            BuildFamily = "fsr",
             Observation = new ProviderObservation("xess", "XeSS", null, null, "optiscaler_log", "family_only"),
         };
 

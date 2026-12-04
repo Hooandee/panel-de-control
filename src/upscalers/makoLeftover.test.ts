@@ -53,6 +53,12 @@ it("only counts Mako that Panel did not add as a leftover", () => {
   const ours = { version: 1 as const, env: [], wrappers: { before: [], applied: ["/x/bin/mako-launch"], added: ["/x/bin/mako-launch"] } };
   expect(hasMakoLeftover("/x/bin/mako-launch %command%", ours)).toBe(false);
   expect(hasMakoLeftover("~/.local/bin/mako-run %command%", null)).toBe(true);
+  expect(hasMakoLeftover("~/.local/bin/mako-run %command%", ours)).toBe(true);
+  expect(hasMakoLeftover("'/x/bin/mako-launch' %command%", ours)).toBe(false);
+  expect(hasMakoLeftover("~/.local/bin/mako-run /x/bin/mako-launch %command%", ours)).toBe(true);
+  expect(hasMakoLeftover("~/.local/bin/mako-run gamemoderun %command%", {
+    ...ours, wrappers: { before: [], applied: ["gamemoderun"], added: ["gamemoderun"] },
+  })).toBe(true);
   expect(hasMakoLeftover("%command%", null)).toBe(false);
 });
 

@@ -181,7 +181,9 @@ def test_re4_paused_alternate_profile_keeps_foreign_files_and_reads_its_runtime(
     manager.install(cache)
     foreign_config = write(manager.config_root / '2050650' / 'conf.toml', b'foreign config')
     applied = manager.set_game('2050650', 'Resident Evil 4', {})
-    manager.set_game('2050650', 'Resident Evil 4', None)
+    assert 'previous_launch' not in applied
+    removed = manager.set_game('2050650', 'Resident Evil 4', None)
+    assert removed['previous_launch'] == {key: applied[key] for key in ('env', 'wrappers')}
     foreign_launcher = write(manager.config_root / '2050650' / 'launcher.conf', b'foreign launcher')
     assert manager._state()['paused']['2050650']['slot'] == 'panel'
     assert manager.set_game('2050650', 'Resident Evil 4', None)['profile'] is None
@@ -664,3 +666,19 @@ def test_mako5_prepares_fg_shaders_only_when_supported(setup, monkeypatch, tmp_p
     assert kwargs['start_new_session'] and kwargs['close_fds'] and kwargs['stdout'] is mako.subprocess.DEVNULL
     assert kwargs['env']['HOME'] == str(manager.home)
     assert 'LD_LIBRARY_PATH' not in kwargs['env']
+
+
+def test_disabling_profile_with_missing_config_keeps_its_launcher_recoverable(setup):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    foreign = write(manager.config_root / '123/conf.toml', b'foreign profile')
+    applied = manager.set_game('123', 'game', {})
+    config = Path(applied['env']['MAKO_CONFIG'])
+    config.unlink()
+
+    manager.set_game('123', 'game', None)
+    resumed = manager.set_game('123', 'game', {})
+
+    assert resumed['env']['MAKO_CONFIG'] == str(config)
+    assert config.is_file()
+    assert foreign.read_bytes() == b'foreign profile'

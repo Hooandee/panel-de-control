@@ -1578,7 +1578,11 @@ export interface MakoStatus { scaler_transition_pending?: boolean; spatial_ready
 export const getMakoStatus = callable<[appid?: string], MakoStatus>("get_mako_status");
 export const installMako = callable<[line?: 4 | 5], MakoStatus>("install_mako");
 export const dismissMakoNotice = callable<[], MakoStatus>("dismiss_mako_notice");
-export const setMakoGame = callable<[appid: string, config: Partial<MakoProfile> | null], { env: Record<string, string>; wrappers: string[]; profile: MakoProfile | null }>("set_mako_game");
+interface MakoLaunch { env: Record<string, string>; wrappers: string[] }
+export const setMakoGame = callable<[appid: string, config: Partial<MakoProfile> | null], MakoLaunch & {
+  profile: MakoProfile | null;
+  previous_launch?: MakoLaunch;
+}>("set_mako_game");
 export const getMakoRuntime = callable<[appid: string], { observed: boolean; active?: boolean | null; scaling_active?: boolean; spatial_resolution?: { render: [number, number]; output: [number, number] } | null; spatial_methods?: { requested_method?: string; active_method?: string }; scaling_inactive_reason?: "gamescope-presentation-target-no-headroom" | null; role?: string; requested?: Record<string, number | boolean | string>; applied?: Record<string, number | boolean | string>; pending?: Partial<Record<"frame_generation_private" | "spatial_private" | "swapchain_recreation" | "process_restart", boolean>>; error?: string | null; version?: string | null; engine?: 4 | 5 }>("get_mako_runtime");
 export const getUpscalerLaunchReceipt = callable<[appid: string, owner: string], import("./upscalers/launchOwnership").LaunchReceipt | null>("get_upscaler_launch_receipt");
 export const setUpscalerLaunchReceipt = callable<[appid: string, owner: string, receipt: import("./upscalers/launchOwnership").LaunchReceipt], boolean>("set_upscaler_launch_receipt");

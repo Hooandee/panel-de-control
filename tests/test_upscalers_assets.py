@@ -285,3 +285,22 @@ def test_lossless_installs_over_an_unpack_that_only_peeled_the_compression(tmp_p
     (stale / "layer.tar").write_bytes(b"what 7z leaves behind")
     (stale / ".complete").write_text(asset.sha256)
     assert service.lsfg_install()["installed"]
+
+
+def test_archive_retries_when_extractor_reports_success_without_files(tmp_path, monkeypatch):
+    digest = hashlib.sha256(VALID_7Z).hexdigest()
+    asset = Asset("probe", "representative.7z", digest, len(VALID_7Z), ("http://invalid",), archive=True)
+    cache = AssetCache(tmp_path)
+    cache.file(asset).parent.mkdir(parents=True)
+    cache.file(asset).write_bytes(VALID_7Z)
+    monkeypatch.setattr(assets, "resolve_bin", lambda name: f"/usr/bin/{name}")
+
+    def run(command, **kwargs):
+        if command[0].endswith("7z"):
+            staging = next(arg[2:] for arg in command if arg.startswith("-o"))
+            (assets.Path(staging) / "engine.txt").write_bytes(b"probe")
+        return assets.subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(assets.subprocess, "run", run)
+    unpacked = cache.ensure(asset, lambda _: None, lambda: False)
+    assert (unpacked / "engine.txt").read_bytes() == b"probe"

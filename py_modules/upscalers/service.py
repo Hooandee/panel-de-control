@@ -1062,11 +1062,12 @@ class UpscalerService:
         wiki_ini = wiki.resolve_settings(base_ini, recipe.wiki_settings) if recipe else {}
         panel = panel_ini(build, recipe, choice, fg_plan, bool(previous.get("anr")))
         panel = _int8_for_release(panel, self.latest.version(chosen[build.archive]))
-        managed = sorted(panel)
-        # The wiki's settings are a starting point the user may change in the editor; Panel's own keys win over them
-        # and hand edits from the advanced editor survive a repair or a new version.
-        overrides = {**{k: v for k, v in wiki_ini.items() if k not in panel}, **panel}
-        overrides.update({k: v for k, v in edited.items() if k not in panel})
+        managed = sorted(panel.keys() - _MFG_KEYS)
+        defaults = {**wiki_ini, **edited}
+        for key in _MFG_KEYS & panel.keys():
+            if key in defaults:
+                base_ini = ini.apply(base_ini, {key: defaults[key]})
+        overrides = {**defaults, **panel}
         image_overrides = {k: v for k, v in image_overrides.items() if k in image_settings.MANAGED_SHARPNESS_KEYS and ini.read(base_ini, k) is not None}
         if image_overrides:
             before_image = ini.apply(base_ini, overrides)
@@ -2992,7 +2993,11 @@ _ALWAYS_MANAGED = {
 def _managed_keys(install: dict) -> set[str]:
     build = catalog.BUILDS.get(str(install.get("build")))
     model_keys = {k for _, keys in (build.models if build else ()) for k in keys}
-    return {*_ALWAYS_MANAGED, *install.get("managed", []), *(build.ini if build else {}), *model_keys}
+    managed = set(install.get("managed", ())) - _MFG_KEYS
+    receipt = install.get("mfg_receipt")
+    if isinstance(receipt, dict) and receipt.get("key") in _MFG_KEYS:
+        managed.add(receipt["key"])
+    return {*_ALWAYS_MANAGED, *managed, *(build.ini if build else {}), *model_keys}
 
 
 def _owned_overrides(install: dict) -> list[str]:
@@ -3192,8 +3197,11 @@ def _requested_fg(solution, choice, gpu=None, arc_mfg=False):
     return plan
 
 
+_MFG_KEYS = {"XeFG.InterpolationCount", "XeFG.OverrideInterpolationCount"}
+
+
 def _mfg_receipt(text: str, changes: dict[str, str], previous: dict | None = None) -> dict | None:
-    for key in ("XeFG.InterpolationCount", "XeFG.OverrideInterpolationCount"):
+    for key in _MFG_KEYS:
         if key in changes:
             old = (previous.get("before") if previous and previous.get("key") == key
                    and ini.read(text, key) == previous.get("written") else ini.read(text, key))
@@ -3203,11 +3211,11 @@ def _mfg_receipt(text: str, changes: dict[str, str], previous: dict | None = Non
 
 def _mfg_restore(install: dict, text: str) -> dict[str, str]:
     receipt = install.get("mfg_receipt")
-    if not isinstance(receipt, dict) or receipt.get("key") not in (
-            "XeFG.InterpolationCount", "XeFG.OverrideInterpolationCount"):
+    if not isinstance(receipt, dict) or receipt.get("key") not in _MFG_KEYS:
         return {}
     key = receipt["key"]
-    return {key: receipt.get("before") or "auto"} if ini.read(text, key) == receipt.get("written") else {}
+    before = receipt.get("before")
+    return {key: before if isinstance(before, str) else "auto"} if ini.read(text, key) == receipt.get("written") else {}
 
 
 def _exists_nocase(root: Path, relative: str) -> bool:

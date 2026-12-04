@@ -139,3 +139,32 @@ it("puts its options back when they vanished from the launch options while the p
   expect(api.setUpscalerLaunchReceipt).toHaveBeenCalledWith("1", "mako", { version: 1, env: [], wrappers: { before: [], applied: [], added: [] } });
   expect(api.applyManagedLaunch).toHaveBeenCalled();
 });
+
+
+it.each(["ns:game", "321"])("removes a shortcut's prior Mako overlay using its stored launch identity (%s)", async appid => {
+  const identity = "765";
+  const config = `/home/deck/.config/panel-de-control/mako/${identity}-panel`;
+  const previous_launch = {
+    env: { MAKO_CONFIG: `${config}/conf.toml`, MAKO_PROFILE: `pdc-${identity}`, MAKO_LAUNCH_CONFIG: `${config}/launcher.conf` },
+    wrappers: ["/home/deck/.local/share/panel-de-control/mako/5/bin/mako-launch"],
+  };
+  const launch = planLaunchOverlay("MANGOHUD=1 %command% -dx12", previous_launch)!.value;
+  api.getMakoStatus.mockResolvedValue({ profiles: { [appid]: previous } });
+  api.getUpscalerLaunchReceipt.mockResolvedValue(null);
+  api.readAppDetails.mockResolvedValue({ launch });
+  api.setMakoGame.mockResolvedValue({ profile: null, env: {}, wrappers: [], previous_launch });
+  api.setUpscalerLaunchReceipt.mockResolvedValue(true);
+  await saveMakoProfile(appid, 321, null, true);
+  const adopted = api.setUpscalerLaunchReceipt.mock.calls[0]?.[2];
+  expect(adopted?.wrappers.added).toEqual(previous_launch.wrappers);
+  expect(planLaunchOverlay(launch, { env: {}, wrappers: [] }, adopted)?.value).toBe("MANGOHUD=1 %command% -dx12");
+
+  api.setUpscalerLaunchReceipt.mockClear();
+  api.readAppDetails.mockResolvedValue({ launch: launch.replace("/mako/5/", "/mako/4.6.0/") });
+  await saveMakoProfile(appid, 321, null, true);
+  expect(api.setUpscalerLaunchReceipt).not.toHaveBeenCalled();
+
+  api.readAppDetails.mockResolvedValue({ launch: launch.split(identity).join("766") });
+  await saveMakoProfile(appid, 321, null, true);
+  expect(api.setUpscalerLaunchReceipt).not.toHaveBeenCalled();
+});

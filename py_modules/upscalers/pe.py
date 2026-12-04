@@ -47,23 +47,28 @@ class _Image:
         return raw.decode("ascii", "replace").lower()
 
 
+def _directory_table(handle) -> tuple[_Image, int]:
+    image = _Image(handle)
+    if image.read(0, 2) != b"MZ":
+        raise ValueError("not_pe")
+    pe = struct.unpack("<I", image.read(0x3C, 4))[0]
+    if image.read(pe, 4) != b"PE\0\0":
+        raise ValueError("not_pe")
+    sections, optional_size = struct.unpack("<H12xH", image.read(pe + 6, 16))
+    optional = pe + 24
+    magic = struct.unpack("<H", image.read(optional, 2))[0]
+    directories = optional + (112 if magic == 0x20B else 96)
+    for index in range(sections):
+        header = image.read(optional + optional_size + index * 40, 40)
+        virtual_size, virtual, raw_size, raw = struct.unpack("<IIII", header[8:24])
+        image.sections.append((virtual, max(virtual_size, raw_size), raw))
+    return image, directories
+
+
 def imported_dlls(path: str) -> set[str]:
     """Lower-case names of every DLL the image imports, delay-loaded included."""
     with open(path, "rb") as handle:
-        image = _Image(handle)
-        if image.read(0, 2) != b"MZ":
-            raise ValueError("not_pe")
-        pe = struct.unpack("<I", image.read(0x3C, 4))[0]
-        if image.read(pe, 4) != b"PE\0\0":
-            raise ValueError("not_pe")
-        sections, optional_size = struct.unpack("<H12xH", image.read(pe + 6, 16))
-        optional = pe + 24
-        magic = struct.unpack("<H", image.read(optional, 2))[0]
-        directories = optional + (112 if magic == 0x20B else 96)
-        for index in range(sections):
-            header = image.read(optional + optional_size + index * 40, 40)
-            virtual_size, virtual, raw_size, raw = struct.unpack("<IIII", header[8:24])
-            image.sections.append((virtual, max(virtual_size, raw_size), raw))
+        image, directories = _directory_table(handle)
 
         names: set[str] = set()
         for directory, entry_size, name_field in ((_IMPORT_DIR, 20, 12), (_DELAY_IMPORT_DIR, 32, 4)):
@@ -85,20 +90,7 @@ def exported_names(path: str) -> set[str]:
     """Lower-case PE export names, bounded for untrusted or damaged game DLLs."""
     try:
         with open(path, "rb") as handle:
-            image = _Image(handle)
-            if image.read(0, 2) != b"MZ":
-                return set()
-            pe = struct.unpack("<I", image.read(0x3C, 4))[0]
-            if image.read(pe, 4) != b"PE\0\0":
-                return set()
-            sections, optional_size = struct.unpack("<H12xH", image.read(pe + 6, 16))
-            optional = pe + 24
-            magic = struct.unpack("<H", image.read(optional, 2))[0]
-            directories = optional + (112 if magic == 0x20B else 96)
-            for index in range(sections):
-                header = image.read(optional + optional_size + index * 40, 40)
-                virtual_size, virtual, raw_size, raw = struct.unpack("<IIII", header[8:24])
-                image.sections.append((virtual, max(virtual_size, raw_size), raw))
+            image, directories = _directory_table(handle)
             rva, size = struct.unpack("<II", image.read(directories + _EXPORT_DIR * 8, 8))
             start = image.offset(rva) if rva and size else None
             if start is None:

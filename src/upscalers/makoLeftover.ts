@@ -13,19 +13,26 @@ export function isMakoWrapper(token: string): boolean {
   return WRAPPERS.includes(token.replace(/^(["'])(.*)\1$/, "$2").split("/").pop() ?? "");
 }
 
-/** Mako in the launch options that Panel did not put there: another tool's setup for this game. */
-export function hasMakoLeftover(launch: string, receipt: LaunchReceipt | null | undefined): boolean {
-  return !receipt?.wrappers.added.length && configuredLaunchTools(launch).includes("Mako");
+function makoLaunchOwnership(launch: string, receipt: LaunchReceipt | null | undefined) {
+  const wrappers = parse(launch).wrappers.filter(isMakoWrapper);
+  const added = receipt?.wrappers.added ?? [];
+  const owns = (token: string) => added.some((entry) => unquote(entry) === unquote(token));
+  const managed = wrappers.some(owns);
+  const leftover = configuredLaunchTools(launch).includes("Mako") && (!managed || wrappers.some((token) => !owns(token)));
+  return { leftover, clearable: leftover && !managed };
 }
 
-/** The earlier-setup notice shows when Mako is picked, or whenever the leftover wrapper turns HDR on, whatever is picked. */
+export function hasMakoLeftover(launch: string, receipt: LaunchReceipt | null | undefined): boolean {
+  return makoLaunchOwnership(launch, receipt).leftover;
+}
+
 export function showMakoLeftover(isMako: boolean, hasProfile: boolean, leftover: boolean, foreignHdr: boolean | undefined): boolean {
   return !hasProfile && leftover && (isMako || !!foreignHdr);
 }
 
 const unquote = (value: string) => value.replace(/^(["'])(.*)\1$/, "$2");
 
-/** Panel's own Mako options as a fresh receipt, or null unless every Mako part is exactly Panel's (shortcuts use their launch identity as id). */
+/** For Steam shortcuts, the Mako profile carries the numeric launch identity. */
 export function adoptedMakoReceipt(launch: string, appid: string, desired: LaunchOverlay): LaunchReceipt | null {
   const parsed = parse(launch);
   if (parsed.malformed) return null;
@@ -39,7 +46,7 @@ export function adoptedMakoReceipt(launch: string, appid: string, desired: Launc
   const profile = `pdc-${id}`;
   const launcher = `${home}/.config/panel-de-control/mako/${id}${slot}/launcher.conf`;
   if (Object.keys(desired.env ?? {}).length && (!desired.env?.MAKO_CONFIG || !desired.env.MAKO_PROFILE)) return null;
-  if (/^[0-9]{1,20}$/.test(appid) ? id !== appid : unquote(desired.env?.MAKO_PROFILE ?? "") !== profile) return null;
+  if (!desired.env?.MAKO_PROFILE && id !== appid) return null;
   if (desired.env?.MAKO_CONFIG && unquote(desired.env.MAKO_CONFIG) !== config ||
       desired.env?.MAKO_PROFILE && unquote(desired.env.MAKO_PROFILE) !== profile ||
       desired.env?.MAKO_LAUNCH_CONFIG && unquote(desired.env.MAKO_LAUNCH_CONFIG) !== launcher) return null;
@@ -47,6 +54,7 @@ export function adoptedMakoReceipt(launch: string, appid: string, desired: Launc
   const wrapperPrefix = `${home}/.local/share/panel-de-control/mako/`;
   const wrapper = added.length === 1 ? unquote(added[0]) : "";
   if (!wrapper.startsWith(wrapperPrefix) || !["4.6.0/bin/mako-launch", "5/bin/mako-launch"].includes(wrapper.slice(wrapperPrefix.length))) return null;
+  if (desired.wrappers?.length && !desired.wrappers.some((expected) => unquote(expected) === wrapper)) return null;
   const at = parsed.wrappers.indexOf(added[0]);
   if (parsed.wrappers[at + 1]?.startsWith("-")) return null;
   if (unquote(env.find((entry) => entry.name === "MAKO_PROFILE")?.value ?? "") !== profile ||
@@ -77,9 +85,9 @@ export function withoutMako(launch: string): string | null {
   return value === serialize(parse(launch)) ? null : value;
 }
 
-export async function clearMakoLeftover(liveAppid: number, isNonSteam: boolean): Promise<boolean> {
-  const details = await readAppDetails(liveAppid);
-  const value = details ? withoutMako(details.launch) : null;
+async function clearMakoLeftover(appid: string, liveAppid: number, isNonSteam: boolean): Promise<boolean> {
+  const [details, receipt] = await Promise.all([readAppDetails(liveAppid), getUpscalerLaunchReceipt(appid, "mako")]);
+  const value = details && makoLaunchOwnership(details.launch, receipt).clearable ? withoutMako(details.launch) : null;
   let ok = false;
   if (value !== null && writeLaunchOptions(liveAppid, value, isNonSteam, true)) {
     // Steam takes a moment to hand the new options back.
@@ -92,27 +100,29 @@ export async function clearMakoLeftover(liveAppid: number, isNonSteam: boolean):
   return ok;
 }
 
+const NO_LEFTOVER = { leftover: false, clearable: false };
+
 export function useMakoLeftover(appid: string, liveAppid: number, isNonSteam: boolean) {
-  const [leftover, setLeftover] = useState(false);
+  const [ownership, setOwnership] = useState(NO_LEFTOVER);
   const check = useCallback(async () => {
     try {
       const [details, receipt] = await Promise.all([readAppDetails(liveAppid), getUpscalerLaunchReceipt(appid, "mako")]);
-      return !!details && hasMakoLeftover(details.launch, receipt);
-    } catch { return false; }
+      return details ? makoLaunchOwnership(details.launch, receipt) : NO_LEFTOVER;
+    } catch { return NO_LEFTOVER; }
   }, [appid, liveAppid]);
   useEffect(() => {
     let alive = true;
-    const refresh = () => { void check().then((next) => { if (alive) setLeftover(next); }); };
-    setLeftover(false);
+    const refresh = () => { void check().then((next) => { if (alive) setOwnership(next); }); };
+    setOwnership(NO_LEFTOVER);
     refresh();
     window.addEventListener("pdc-mako-changed", refresh);
     return () => { alive = false; window.removeEventListener("pdc-mako-changed", refresh); };
   }, [check]);
   const clear = useCallback(async () => {
-    const ok = await clearMakoLeftover(liveAppid, isNonSteam);
-    setLeftover(await check());
+    const ok = await clearMakoLeftover(appid, liveAppid, isNonSteam);
+    setOwnership(await check());
     window.dispatchEvent(new Event("pdc-mako-changed"));
     if (!ok) throw new Error("launch_failed");
-  }, [check, liveAppid, isNonSteam]);
-  return { leftover, clear };
+  }, [check, appid, liveAppid, isNonSteam]);
+  return { ...ownership, clear };
 }

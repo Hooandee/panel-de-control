@@ -152,6 +152,7 @@ public static class OptiScalerLog
         ("fg_context", new Regex(@"(FSRFG_Dx12::CreateContext D3D12_CreateContext result: 0|XeFG context created)", Options)),
         ("upscaler_ready", new Regex(@"init successful for (.+?), upscaler changed", Options)),
         ("fg", new Regex(@"(D3D12_Configure Enabled: true, result: (?:0\b|FFX_API_RETURN_OK)|SetEnabled: true, result: \w*SUCCESS|Nukem.{0,40}(?:initialized|loaded))", Options | RegexOptions.IgnoreCase)),
+        ("fsr4_model", new Regex(@"Upscaler support - fsr4: ([a-z0-9 ]+?)(?: \(forced\))?,", Options)),
         ("initial_resolution", new Regex(@"Render Resolution:\s*([0-9]{2,5})x([0-9]{2,5}),\s*Display Resolution\s*([0-9]{2,5})x([0-9]{2,5})", Options)),
     };
 
@@ -161,7 +162,6 @@ public static class OptiScalerLog
     private static readonly Regex FfxOtherContext = new(@"\bffxCreateContext_Dx12\b|\bCreating with (?:upscaling|main)_dx12\b", Options);
     private static readonly Regex ReadyFsr4 = new(@"^FSR (4\.[0-9]+\.[0-9]+)(?: (Lite|INT8|FP8))?\z", Options | RegexOptions.IgnoreCase);
     private static readonly Regex TextureFailurePattern = new(@"CreateSharedTexture Failed to get memory Win32 handle|Can't process Vulkan textures", Options);
-    private static readonly Regex Dx11TextureFailurePattern = new(@"Can't process Dx11 textures!", Options);
     private static readonly Regex Clock = new(@"^\[([0-9]{2}):([0-9]{2}):([0-9]{2})\.[0-9]+\]", Options);
     private static readonly Regex ErrorLine = new(@"\[(?:E|C)\]\s\s*(?:(?:`anonymous-namespace'::)?([A-Za-z_][\w:]{0,60}))?", Options);
     private static readonly Regex OldFsr = new(@"^(?:FSR (?:(2)\.(\d+)|(3)\.(\d+))(?:\.\d+)?)\z", Options);
@@ -407,7 +407,6 @@ public static class OptiScalerLog
                     case "upscaler":
                     case "upscaler_ready":
                         var selected = Clip(match.Groups[1].Value);
-                        // A ready profile name cannot overrule the driver context that was created.
                         var sameDriver = key == "upscaler_ready" && report.Fsr4Provider is not null
                             && ReadyFsr4.IsMatch(selected) && FsrFamily.IsMatch((report.Upscaler ?? string.Empty).ToLowerInvariant());
                         if ((key != "upscaler_ready" || selected != report.Upscaler) && !sameDriver)
@@ -434,6 +433,7 @@ public static class OptiScalerLog
                         var value = Clip(FirstGroup(match));
                         switch (key)
                         {
+                            case "fsr4_model": report.Fsr4Model = value; break;
                             case "version": report.Version = value; break;
                             case "proxy": report.Proxy = value; break;
                             case "gpu": report.Gpu = value; break;
@@ -476,7 +476,7 @@ public static class OptiScalerLog
                 report.Dx11MotionVectorsMissing = true;
             }
 
-            if (Dx11TextureFailurePattern.IsMatch(line))
+            if (line.IndexOf("Can't process Dx11 textures!", StringComparison.Ordinal) >= 0)
             {
                 report.Dx11TextureFailed = true;
             }

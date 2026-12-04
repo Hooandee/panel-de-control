@@ -2,16 +2,6 @@
 from . import catalog
 
 
-def _without_legacy_xefg(plan: dict | None, analysis: dict) -> dict | None:
-    if not plan or not analysis.get("xefg_native_legacy"):
-        return plan
-    routes = {name: value for name, value in plan["routes"].items() if value.get("input") != "xefg"}
-    if not routes:
-        return None
-    selected = plan["route"] if plan["route"] in routes else next(iter(routes))
-    return {**routes[selected], "route": selected, "routes": routes}
-
-
 def resolve(gpu, analysis, recipe=None, generation=9, engine="optiscaler", route=None, dependencies_ready=False):
     declared = getattr(recipe, "effective_api", None)
     forced = {value for argument in getattr(recipe, "args", ())
@@ -27,10 +17,12 @@ def resolve(gpu, analysis, recipe=None, generation=9, engine="optiscaler", route
     owner = getattr(recipe, "quality_owner", "panel") if engine == "optiscaler" else "game"
     recommended = getattr(recipe, "recommended_input", None)
     reconciled = bool(engine == "optiscaler" and dependencies_ready and recommended and getattr(recipe, "dependencies", ()))
-    offered = (catalog.fg_plan(gpu, analysis.get("inputs", {}), getattr(recipe, "fg", None),
+    inputs = analysis.get("inputs", {})
+    if analysis.get("xefg_native_legacy"):
+        inputs = {key: value for key, value in inputs.items() if key != "xefg"}
+    offered = (catalog.fg_plan(gpu, inputs, getattr(recipe, "fg", None),
                                generation, ["d3d12"], analysis.get("streamline"), route)
                if engine == "optiscaler" else None)
-    offered = _without_legacy_xefg(offered, analysis)
     # DLSS-G only exists on D3D12 and Vulkan: an exe that imports only d3d11 often loads D3D12 at runtime (Where Winds
     # Meet ships the Agility SDK in a subfolder), so only a recipe's API or a Vulkan-only game rules ANR out.
     no_dx12 = ("d3d12" not in forced) if forced else ("vulkan" in detected and "d3d12" not in detected)
@@ -39,9 +31,8 @@ def resolve(gpu, analysis, recipe=None, generation=9, engine="optiscaler", route
         offered = catalog.fg_route_plan({**offered, "routes": routes}, offered["route"]) if routes else None
     fg = None
     if engine == "optiscaler" and not conflict:
-        fg = catalog.fg_plan(gpu, analysis.get("inputs", {}), getattr(recipe, "fg", None),
+        fg = catalog.fg_plan(gpu, inputs, getattr(recipe, "fg", None),
                              generation, [api or "unknown"], analysis.get("streamline"), route)
-        fg = _without_legacy_xefg(fg, analysis)
         if fg and api != "d3d12":
             routes = {key: value for key, value in fg["routes"].items()
                       if key != "optiscaler" and value.get("input") not in ("fsrfg", "xefg")}

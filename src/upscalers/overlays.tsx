@@ -32,6 +32,17 @@ const COVER_IMAGE = /\/(?:assets|customimages|apps)\/(\d+)(?:\/|p\.|\.)/;
 type ProviderFamily = "fsr" | "xess" | "dlss";
 const PROVIDER_NAMES: Record<ProviderFamily, string> = { fsr: "FSR", xess: "XeSS", dlss: "DLSS" };
 
+const badgePill = {
+  background: theme.inGameBadge.surface,
+  borderRadius: theme.inGameBadge.radius,
+  padding: "3px 10px",
+  display: "flex",
+  gap: theme.space.sm,
+} as const;
+const badgeDetail = { color: theme.inGameBadge.detail } as const;
+const badgeResolution = { ...badgeDetail, fontVariantNumeric: "tabular-nums" } as const;
+const badgeWarning = { color: theme.inGameBadge.warn } as const;
+
 interface Badge {
   label: string;
   short: string;
@@ -69,7 +80,6 @@ function emit(): void {
   }
 }
 
-/** Publishes what Escaladores knows so covers and the in-game pill follow it without polling. */
 let makoLabels: Record<string, string> = {};
 
 function applyOverview(overview: UpscalersOverview): void {
@@ -575,28 +585,28 @@ export const InGameBadge: FC = () => {
             // Opaque on purpose: over a running game the translucent fill showed as bare text on a Steam Deck.
             position: "fixed", top: 10, left: "50%", zIndex: 2147483001, pointerEvents: "none",
             display: "flex", flexDirection: "column", alignItems: "center", gap: 4,
-            color: "#eef1f5", whiteSpace: "nowrap",
+            color: theme.inGameBadge.text, whiteSpace: "nowrap",
             font: "600 11px/15px 'Motiva Sans', 'Noto Sans', Arial, sans-serif",
             opacity: visible ? 0.92 : 0, transform: visible ? "translate(-50%, 0)" : "translate(-50%, -6px)",
-            transition: "opacity 320ms ease, transform 420ms cubic-bezier(.2,.8,.2,1)",
+            transition: theme.inGameBadge.transition,
           }}
         >
-          {scalerShown && <div style={{ background: "#15181e", borderRadius: 8, padding: "3px 10px", display: "flex", gap: 8 }}>
-            <span style={fallback ? { color: "#ffbe63" } : undefined}>{scalerLabel}</span>
-            {fsrProfile && <span style={{ color: theme.color.textMuted }}>{t("up.overlay.profile", { profile: fsrProfile })}</span>}
-            {resolution && <span style={{ color: "#9aa3ae", fontVariantNumeric: "tabular-nums" }}>{resolution[0]}p → {resolution[1]}p</span>}
+          {scalerShown && <div style={badgePill}>
+            <span style={fallback ? badgeWarning : undefined}>{scalerLabel}</span>
+            {fsrProfile && <span style={badgeDetail}>{t("up.overlay.profile", { profile: fsrProfile })}</span>}
+            {resolution && <span style={badgeResolution}>{resolution[0]}p → {resolution[1]}p</span>}
           </div>}
-          {makoSpatial && <div style={{ background: "#15181e", borderRadius: 8, padding: "3px 10px", display: "flex", gap: 8 }}>
-            <span>{makoLabel}</span><span style={{ color: "#9aa3ae", fontVariantNumeric: "tabular-nums" }}>{`${makoSpatial.render.join("×")} → ${makoSpatial.output.join("×")}`}</span>
+          {makoSpatial && <div style={badgePill}>
+            <span>{makoLabel}</span><span style={badgeResolution}>{`${makoSpatial.render.join("×")} → ${makoSpatial.output.join("×")}`}</span>
           </div>}
-          {makoResolutionWarning && <div style={{ background: "#15181e", borderRadius: 8, padding: "3px 10px", color: "#ffbe63" }}>
+          {makoResolutionWarning && <div style={{ ...badgePill, ...badgeWarning }}>
             {t("up.overlay.makoResolution")}
           </div>}
-          {makoMultiplier !== null && <div style={{ background: "#15181e", borderRadius: 8, padding: "3px 10px", display: "flex", gap: 8 }}>
-            <span>{`${makoLabel} ×${makoMultiplier}`}</span><span style={{ color: "#9aa3ae" }}>{t("up.overlay.generating")}</span>
+          {makoMultiplier !== null && <div style={badgePill}>
+            <span>{`${makoLabel} ×${makoMultiplier}`}</span><span style={badgeDetail}>{t("up.overlay.generating")}</span>
           </div>}
-          {fgLabel && <div style={{ background: "#15181e", borderRadius: 8, padding: "3px 10px", display: "flex", gap: 8 }}>
-            <span>{fgLabel}</span><span style={{ color: "#9aa3ae" }}>{fgState}</span>
+          {fgLabel && <div style={badgePill}>
+            <span>{fgLabel}</span><span style={badgeDetail}>{fgState}</span>
           </div>}
         </div>,
         host,
@@ -605,7 +615,6 @@ export const InGameBadge: FC = () => {
   );
 };
 
-/** Mounts covers and the in-game pill for the plugin's lifetime and loads the first overview. */
 export function startUpscalerOverlays(): () => void {
   const stopCounterSession = startFpsCounterSession();
   const covers = registerGlobal("PanelDeControlUpscalerCovers", CoverBadges);

@@ -28,12 +28,11 @@ public class InGameFactsReader
         }
 
         var label = UpscalerLabel.Badge(build, install.Options.Model) ?? install.Build;
-        var buildFamily = build is null ? null : build.Family == "xess" ? "xess" : "fsr";
         var frameGen = install.Options.FrameGen;
         var route = install.Options.FrameGenRoute;
         if (install.Engine == "dll")
         {
-            return new InGameFacts { Label = label, Engine = "dll", BuildFamily = buildFamily, FrameGen = frameGen, FrameGenRoute = route };
+            return new InGameFacts { Label = label, Engine = "dll", FrameGen = frameGen, FrameGenRoute = route };
         }
 
         if (install.Engine == "helixsr")
@@ -43,7 +42,6 @@ public class InGameFactsReader
             {
                 Label = label,
                 Engine = "helixsr",
-                BuildFamily = buildFamily,
                 Active = HelixLog.Verdict(facts) == OptiScalerLog.Active,
                 FrameGen = frameGen,
                 FrameGenRoute = route,
@@ -80,7 +78,6 @@ public class InGameFactsReader
             Label = label,
             Engine = install.Engine,
             Active = active,
-            BuildFamily = buildFamily,
             Observation = OptiScalerLog.ProviderObservationOf(report),
             Fallback = OptiScalerLog.FallbackOf(install.Engine, install.Build, report),
             RenderHeight = report.InitialResolution?.RenderHeight,

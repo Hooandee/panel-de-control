@@ -165,12 +165,7 @@ public sealed partial class UpscalersView
 
         if (response.Status == UpscalersResponseStatus.Ok && response.Job is { State: UpscalerJobStates.Running } job)
         {
-            jobRunning = true;
-            jobKind = "install";
-            jobAppId = appId;
-            ShowProgress(job);
-            UpdateActionState();
-            StartPolling();
+            TrackJob(job);
             return;
         }
 

@@ -92,6 +92,20 @@ it("offers XeMFG multiplier on Intel XeFG and applies the chosen value", async (
   rerender(<FrameGenRow {...props} gpu="intel" fgMultiplier={3} onOptiscaler={vi.fn()} />);
   expect(screen.queryByRole("combobox", { name: "up.lsfg.multiplier" })).toBeNull();
 });
+it("keeps the previous multiplier when an installed XeMFG route rejects the change", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, lossless: false, dll: null });
+  const draft = vi.fn();
+  const apply = vi.fn().mockRejectedValue(new Error("configure_failed"));
+  render(<FrameGenRow {...baseProps} gpu="intel" xemfgAvailable routes={{ game: { output: "xefg" } }}
+    optiscaler={{ fg: "on", route: "game" }} installedRoute="game" fgMultiplier={2}
+    onOptiscaler={vi.fn()} onMultiplier={draft} onApplyMultiplier={apply} />);
+  const picker = await screen.findByRole("combobox", { name: "up.lsfg.multiplier" }) as HTMLSelectElement;
+  fireEvent.change(picker, { target: { value: "4" } });
+  await screen.findByText("up.error.generic");
+  expect(apply).toHaveBeenCalledWith(4);
+  expect(draft).not.toHaveBeenCalled();
+  expect(picker.value).toBe("2");
+});
 it("keeps XeMFG selectable when the Intel game also has FSR frame generation", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, lossless: false, dll: null });
   render(<FrameGenRow {...baseProps} gpu="intel" xemfgAvailable routes={{ game: { input: "fsrfg", output: "xefg" } }} inputs={{ fsrfg: [] }} onOptiscaler={vi.fn()} />);

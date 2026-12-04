@@ -29,10 +29,11 @@ _FACTS = (
     # The game's XeFG stays its own when OptiScaler cannot take over its library: no log line, no End key.
     ("fg_blind", re.compile(r"XeFG passthrough: (false)\s*$")),
     ("fg_context", re.compile(r"(FSRFG_Dx12::CreateContext D3D12_CreateContext result: 0|XeFG context created)")),
-    ("xefg_max_interpolations", re.compile(r"XeFG_Dx12::CreateSwapchain1Internal Max supported interpolations: (\d+)")),
-    ("xefg_selected_interpolations", re.compile(r"XeFG_Dx12::Dispatch Interpolation count changed -?\d+ -> (\d+)")),
+    ("xefg_max_interpolations", re.compile(r"XeFG_Dx12::CreateSwapchain1Internal Max supported interpolations: ([0-8])\b")),
+    ("xefg_selected_interpolations", re.compile(r"XeFG_Dx12::Dispatch Interpolation count changed -?\d+ -> ([0-8])\b")),
     ("upscaler_ready", re.compile(r"init successful for (.+?), upscaler changed")),
     ("fg", re.compile(r"(D3D12_Configure Enabled: true, result: (?:0\b|FFX_API_RETURN_OK)|SetEnabled: true, result: \w*SUCCESS|Nukem.{0,40}(?:initialized|loaded))", re.I)),
+    ("fsr4_model", re.compile(r"Upscaler support - fsr4: ([a-z0-9 ]+?)(?: \(forced\))?,")),
     ("initial_resolution", re.compile(r"Render Resolution:\s*(\d{2,5})x(\d{2,5}),\s*Display Resolution\s*(\d{2,5})x(\d{2,5})")),
 )
 # The driver query lists a candidate. Only the successful result inside OptiScaler's own FFX creation selects it.
@@ -106,10 +107,9 @@ def read(target: Path, since: float | None = None) -> dict:
                 facts["input"] = "FSR" + match.group(1)
             elif key in ("upscaler", "d3d11_upscaler", "upscaler_ready"):
                 selected = match[1].strip()[:120]
-                # A ready profile name cannot overrule the driver context that was created.
                 same_driver = bool(key == "upscaler_ready" and facts.get("fsr4_provider")
                                    and _READY_FSR4.fullmatch(selected)
-                                   and re.match(r"^fsr(?: |[234]1$)", str(facts.get("upscaler") or "").casefold()))
+                                   and _provider_family(facts.get("upscaler")) == "fsr")
                 if (key != "upscaler_ready" or selected != facts.get("upscaler")) and not same_driver:
                     facts.pop("fsr4_provider", None)
                     ffx_dx12_context = False
@@ -126,9 +126,7 @@ def read(target: Path, since: float | None = None) -> dict:
                     "output": [int(match.group(3)), int(match.group(4))],
                 }
             elif key in ("xefg_max_interpolations", "xefg_selected_interpolations"):
-                value = int(match.group(1))
-                if 0 <= value <= 8:
-                    facts[key] = value
+                facts[key] = int(match[1])
             else:
                 facts[key] = next(g for g in match.groups() if g is not None).strip()[:120]
         if error := _ERROR.search(line):
@@ -164,16 +162,18 @@ def verdict(facts: dict) -> str:
     return "loaded"
 
 
-def provider_observation(facts: dict) -> dict:
-    family = None
-    available = bool(facts.get("present") and not facts.get("stale"))
-    token = facts.get("upscaler") if available else None
-    if isinstance(token, str):
-        token = token.casefold().strip()
+def _provider_family(name: str | None) -> str | None:
+    if isinstance(name, str):
+        token = name.casefold().strip()
         for candidate in ("fsr", "dlss", "xess"):
             if re.fullmatch(candidate + r"(?:[234]1?| [234](?:\.[0-9x]+)*(?:/4)?(?: (?:lite|int8|fp8))?)?", token):
-                family = candidate
-                break
+                return candidate
+    return None
+
+
+def provider_observation(facts: dict) -> dict:
+    available = bool(facts.get("present") and not facts.get("stale"))
+    family = _provider_family(facts.get("upscaler")) if available else None
     older = bool(_OLD_FSR.fullmatch(str(facts.get("upscaler") or "").strip()))
     ready = _READY_FSR4.fullmatch(str(facts.get("upscaler_ready") or "")) if family == "fsr" else None
     textures_usable = not (facts.get("texture_failure") or facts.get("dx11_texture_failed") or facts.get("dx11_motion_vectors_missing"))

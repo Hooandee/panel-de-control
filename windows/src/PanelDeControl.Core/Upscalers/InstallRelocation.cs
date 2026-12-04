@@ -16,6 +16,10 @@ public static class InstallRelocation
         }
 
         install.Target = Relocated(oldTarget, oldTarget, root);
+        if (install.PreviousTarget is { } previousTarget)
+        {
+            install.PreviousTarget = Relocated(previousTarget, oldTarget, root);
+        }
         install.ExeFolder = Relocated(install.ExeFolder, oldTarget, root);
         install.Log = Relocated(install.Log, oldTarget, root);
         install.HelixFile = Relocated(install.HelixFile, oldTarget, root);

@@ -317,6 +317,7 @@ def _snapshot(install, excerpt: bool = False) -> dict:
         if excerpt and install.get("target"):
             result["log_excerpt"] = _log_excerpt(Path(install["target"]))
     observed = fields(facts, ("present", "stale", "modified", "upscaler", "input", "fg", "errors", "unverifiable",
+                              "fsr4_model", "dx11_texture_failed", "dx11_motion_vectors_missing",
                               "xefg_max_interpolations", "xefg_selected_interpolations"))
     if facts.get("error_sources"):
         observed["error_sources"] = facts["error_sources"]

@@ -63,9 +63,6 @@ public sealed class InGameFacts
     /// <summary>The log shows the upscaler running. DLL mode has no log, so it never is.</summary>
     public bool Active { get; set; }
 
-    /// <summary>The family the installed build belongs to: <c>fsr</c> or <c>xess</c>.</summary>
-    public string? BuildFamily { get; set; }
-
     public ProviderObservation? Observation { get; set; }
 
     public Fsr4Fallback? Fallback { get; set; }
@@ -160,7 +157,6 @@ public static class InGameContent
 
     public static string FrameGenName(string? route) => route == "anr" ? "Apex ANR" : "OptiScaler";
 
-    /// <summary>The scaler the log identifies, with a version only when context creation proved it.</summary>
     public static string? ObservedProvider(InGameFacts facts)
     {
         if (facts.InstalledDll || facts.Observation is not { } observation || observation.Source != "optiscaler_log"

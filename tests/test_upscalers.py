@@ -2481,3 +2481,23 @@ def test_signed_only_recipe_never_resolves_a_newer_optiscaler(steam, fake_catalo
 def test_int8_flag_becomes_a_mode_from_optiscaler_095(steam, fake_catalog, proc, monkeypatch, tag, expected):
     text = _fsr411_install(steam, fake_catalog, proc, monkeypatch, _NewerOptiScaler(tag), False)
     assert expected in text
+
+
+def test_xemfg_reinstall_restores_advanced_editor_value(steam, fake_catalog, proc, monkeypatch):
+    home, game = steam
+    target = game / "bin/x64_dx12"
+    _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
+    monkeypatch.setitem(catalog.BUILDS, "fsr-test", replace(catalog.BUILDS["fsr-test"], gpus=("intel",)))
+    intel = UpscalerService(str(home), str(fake_catalog), "intel", proc=str(proc), arc_mfg=True)
+    choice = {"build": "fsr-test", "fg": "on", "fg_route": "game"}
+    intel.install(APPID, {**choice, "fg_multiplier": 3})
+    intel.configure(APPID, {"fg": "off"})
+    key = "XeFG.InterpolationCount"
+    intel.set_ini(APPID, key, "1")
+
+    intel.install(APPID, {**choice, "fg_multiplier": 4})
+    assert ini.read((target / "OptiScaler.ini").read_text(), key) == "3"
+    intel.configure(APPID, {"fg": "off"})
+
+    assert ini.read((target / "OptiScaler.ini").read_text(), key) == "1"
+    assert intel.set_ini(APPID, key, "2")["value"] == "2"

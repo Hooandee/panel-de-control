@@ -616,6 +616,12 @@ class Mako:
             if result.returncode != 0:
                 raise MakoError('mako_config_invalid')
 
+    def _launch_overlay(self, appid, path, engine):
+        prefix = self.prefix5 if engine == 5 else self.prefix
+        return {'env': {'MAKO_CONFIG': str(path), 'MAKO_PROFILE': 'pdc-' + appid,
+                        'MAKO_LAUNCH_CONFIG': str(path.with_name('launcher.conf'))},
+                'wrappers': [str(prefix / 'bin/mako-launch')]}
+
     def set_game(self, appid, name, config, exe=None):
         appid = _appid(appid)
         screen_hdr = self._display_hdr(fresh=True) if config is not None else False
@@ -661,21 +667,27 @@ class Mako:
                             self._profile_conflict(appid, owned, 'unowned')
                         if sha256(owned) != previous[key]:
                             self._profile_conflict(appid, owned, 'modified')
+                result = {}
+                if previous.get('hash') or previous.get('launcher_hash'):
+                    result['previous_launch'] = self._launch_overlay(appid, path, self._engine_of(appid, previous))
                 if options is None:
                     changes = {}
                     if path.exists():
-                        if path.stat().st_size > MAX_JSON:
-                            raise MakoError('mako_conflict')
                         content = path.read_text().replace('frame_generation_enabled = true', 'frame_generation_enabled = false').replace('scaling_enabled = true', 'scaling_enabled = false')
                         changes[path] = content
-                        paused[appid] = {'hash': hashlib.sha256(content.encode()).hexdigest(), 'launcher_hash': previous.get('launcher_hash'),
-                                         'slot': previous.get('slot'),
-                                         'engine': previous.get('engine', 4), 'hdr': previous.get('hdr', False)}
+                    if changes or launcher_config.exists():
+                        paused[appid] = {
+                            'hash': hashlib.sha256(changes[path].encode()).hexdigest() if changes else previous.get('hash'),
+                            'launcher_hash': previous.get('launcher_hash'),
+                            'slot': previous.get('slot'),
+                            'engine': previous.get('engine', 4),
+                            'hdr': previous.get('hdr', False),
+                        }
                     state['paused'] = paused
                     state['profiles'].pop(appid, None)
                     self._event(state, 'remove', appid)
                     self._persist_files(changes, state)
-                    return {'env': {}, 'wrappers': [], 'profile': None}
+                    return {**result, 'env': {}, 'wrappers': [], 'profile': None}
                 if platform.machine().lower() not in ('x86_64', 'amd64'):
                     raise MakoError('mako_arch')
                 if appid not in state['profiles'] and len(state['profiles']) + len(paused) >= 256 and appid not in paused:
@@ -712,9 +724,7 @@ class Mako:
                 state['paused'] = paused
                 self._event(state, 'configure', appid)
                 self._persist_files({path: content, launcher_config: launcher_content}, state)
-                return {'env': {'MAKO_CONFIG': str(path), 'MAKO_PROFILE': 'pdc-' + appid,
-                                'MAKO_LAUNCH_CONFIG': str(launcher_config)},
-                        'wrappers': [str(prefix / 'bin/mako-launch')], 'profile': options}
+                return {**result, **self._launch_overlay(appid, path, line), 'profile': options}
             except (OSError, MakoError) as error:
                 code = error.code if isinstance(error, MakoError) else 'mako_write_failed'
                 state = self._state()

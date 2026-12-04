@@ -35,6 +35,8 @@ public sealed class InstalledUpscaler
 
     public string? Exe { get; set; }
 
+    public string? PreviousTarget { get; set; }
+
     public UpscalerChoice Options { get; set; } = new();
 
     public string? FrameGenRoute { get; set; }
@@ -117,6 +119,7 @@ public sealed class UserModInstall
 
 public sealed class OptiScalerInstallRequest
 {
+    public bool MoveExecutable { get; set; }
     public string Build { get; set; } = "";
 
     public string? Proxy { get; set; }
@@ -127,10 +130,7 @@ public sealed class OptiScalerInstallRequest
 }
 
 /// <summary>
-/// Installs an OptiScaler build into one game with the steps of the Linux backend's <c>install</c>: every asset is
-/// downloaded and verified before the game is touched, the previous install comes out first, and the files go in
-/// through <see cref="GameFiles"/> so they can be restored exactly. Checks that depend on Windows itself (game running,
-/// Steam updating, protected folder) belong to the caller.
+/// Installs verified assets through <see cref="GameFiles"/>. The caller checks whether Steam or the game is running.
 /// </summary>
 public sealed class OptiScalerInstaller
 {
@@ -193,6 +193,12 @@ public sealed class OptiScalerInstaller
             throw new UpscalerException("anr_build");
         }
         var target = analysis.Target;
+        var moving = request.MoveExecutable && previous is { Engine: "optiscaler" }
+            && !string.Equals(Path.GetFullPath(previous.Target), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase);
+        if (moving && claimed(target))
+        {
+            throw new UpscalerException("foreign");
+        }
         var effective = UpscalerPlanner.ForGame(_catalog, build, Inputs(analysis), _gpu, recipe?.Dependencies ?? Array.Empty<string>());
         RequestedFrameGen(analysis, recipe, effective, request.Choice, automatic is not null);
 
@@ -284,7 +290,7 @@ public sealed class OptiScalerInstaller
         }
 
         GameCarry? panelLeft = null;
-        if (previous is not null)
+        if (previous is not null && !moving)
         {
             Uninstall(previous, false, out panelLeft);
             // Files the game replaced since (an update) stayed behind with stale backups: those copies go, the game's stay.
@@ -432,6 +438,7 @@ public sealed class OptiScalerInstaller
             Archive = effective.Archive,
             Proxy = proxy,
             Target = target,
+            PreviousTarget = moving ? previous!.Target : null,
             Exe = analysis.Exe,
             Options = Clean(request.Choice),
             FrameGenRoute = frameGen?.Route,
@@ -441,7 +448,7 @@ public sealed class OptiScalerInstaller
             Managed = panel.Select(pair => pair.Key).OrderBy(key => key, StringComparer.Ordinal).ToList(),
             Components = assets.Select(asset => new KeyValuePair<string, string>(asset.Id, chosen.TryGetValue(asset.Id, out var picked) ? picked.Sha256 : asset.Sha256)).ToList(),
             Origins = Origins(assets, chosen, pinnedOnly),
-            GameConfig = recipe is { GameConfig.Count: > 0 } ? GameConfigFiles.Carry(previous?.GameConfig, GameConfigFiles.Apply(_profile, recipe.GameConfig, _documents)).ToList() : Array.Empty<GameConfigRecord>(),
+            GameConfig = moving ? previous!.GameConfig : recipe is { GameConfig.Count: > 0 } ? GameConfigFiles.Carry(previous?.GameConfig, GameConfigFiles.Apply(_profile, recipe.GameConfig, _documents)).ToList() : Array.Empty<GameConfigRecord>(),
             Files = manifest.Files.Count,
             Mod = mod is { Sources.Count: > 0 } ? new KeyValuePair<string, string>(mod.Filename, mod.Id) : null,
             Edited = carried,

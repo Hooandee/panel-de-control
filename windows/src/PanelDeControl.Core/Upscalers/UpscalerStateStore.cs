@@ -157,21 +157,43 @@ public sealed class UpscalerStateStore
         }
     }
 
-    public void SetExe(string appId, string? exe)
+    public void SetExe(string appId, string? exe, StoredUpscaler? install = null)
+    {
+        lock (_lock)
+        {
+            Mutate(() => StoreSelection(appId, exe, install));
+        }
+    }
+
+    public void SaveInstallation(string appId, StoredUpscaler install, string? exe)
     {
         lock (_lock)
         {
             Mutate(() =>
             {
-                if (string.IsNullOrEmpty(exe))
+                StoreSelection(appId, exe, install);
+                if (install.Install.Engine == "optiscaler")
                 {
-                    _exes.Remove(appId);
-                }
-                else
-                {
-                    _exes[appId] = exe!;
+                    StoreImageReceipt(appId, install.Install.ImageReceipt);
                 }
             });
+        }
+    }
+
+    private void StoreSelection(string appId, string? exe, StoredUpscaler? install)
+    {
+        if (string.IsNullOrEmpty(exe))
+        {
+            _exes.Remove(appId);
+        }
+        else
+        {
+            _exes[appId] = exe!;
+        }
+
+        if (install is not null)
+        {
+            _installs[appId] = Copy(install);
         }
     }
 
@@ -256,20 +278,24 @@ public sealed class UpscalerStateStore
         {
             Mutate(() =>
             {
-                if (receipt is null)
-                {
-                    _imageReceipts.Remove(appId);
-                }
-                else
-                {
-                    _imageReceipts[appId] = receipt.Copy();
-                }
-
+                StoreImageReceipt(appId, receipt);
                 if (install is not null)
                 {
                     _installs[appId] = Copy(install);
                 }
             });
+        }
+    }
+
+    private void StoreImageReceipt(string appId, ImageSettingsReceipt? receipt)
+    {
+        if (receipt is null)
+        {
+            _imageReceipts.Remove(appId);
+        }
+        else
+        {
+            _imageReceipts[appId] = receipt.Copy();
         }
     }
 
@@ -679,6 +705,7 @@ public sealed class UpscalerStateStore
             Engine = Text(install.Get("engine")) ?? "optiscaler",
             Proxy = Text(install.Get("proxy")) ?? "",
             Target = target!,
+            PreviousTarget = Text(install.Get("previous_target")),
             Exe = Text(install.Get("exe")),
             Options = new UpscalerChoice
             {
@@ -761,6 +788,10 @@ public sealed class UpscalerStateStore
             Member("args", new DataArray(install.Args.Select(arg => (DataValue)new DataString(arg)).ToList())),
             Member("added_args", new DataArray(install.AddedArgs.Select(arg => (DataValue)new DataString(arg)).ToList())),
         };
+        if (install.PreviousTarget is { } previousTarget)
+        {
+            members.Add(Member("previous_target", new DataString(previousTarget)));
+        }
         if (install.VerificationSince is { } verificationSince)
         {
             members.Add(Member("verification_since", new DataNumber(null, verificationSince)));

@@ -418,8 +418,11 @@ export const FrameGenRow: FC<{
           <PickerButton duo={duo} controlId={`${appid}:xemfg`} showLabel label={t("up.lsfg.multiplier")}
             value={String(fgMultiplier)} disabled={blocked || optiscalerDisabled || gameRunning}
             options={([2, 3, 4] as const).map((value) => ({ value: String(value), label: `×${value}` }))}
-            onChange={(value) => { const multiplier = Number(value) as 2 | 3 | 4; onMultiplier?.(multiplier);
-              if (selectedActive && onApplyMultiplier) void run(() => onApplyMultiplier(multiplier)); }} />
+            onChange={(value) => {
+              const multiplier = Number(value) as 2 | 3 | 4;
+              if (selectedActive && onApplyMultiplier) void run(() => onApplyMultiplier(multiplier));
+              else onMultiplier?.(multiplier);
+            }} />
           <Note>{t("up.fg.xemfg.arcOnly")}</Note>
         </ListCard>}
         {current === "off" && offer.own && <Notice icon={<LuLayers size={16} />}>{t("up.fg.own", { name: t(`up.fg.own.${offer.own}`) })}</Notice>}
@@ -432,14 +435,14 @@ export const FrameGenRow: FC<{
           <>
             <MakoForeignNotice hdr={mako?.foreign_hdr} />
             {!isMako && !makoCanStart && <Notice icon={<LuTriangleAlert size={16} />}>{t(mako?.supported ? "up.mako.requirement" : "up.mako.unsupported")}</Notice>}
-            <Row><ActionButton primary label={activating ? t("up.activating") : t("up.mako.usePanel")} busy={busy} disabled={disabled || gameRunning || !makoCanStart}
+            {makoLeftover.clearable && <Row><ActionButton primary label={activating ? t("up.activating") : t("up.mako.usePanel")} busy={busy} disabled={disabled || gameRunning || !makoCanStart}
               onPress={() => void run(async () => {
                 try { await ensureMako(startEngine); } catch { setMessage({ key: "up.engine.failed" }); return; }
                 await makoLeftover.clear();
                 await startMako(startEngine);
                 setSelection(startEngine === 5 ? "mako5" : "mako");
                 focusFirstIn(picker.current);
-              }, true)} /></Row>
+              }, true)} /></Row>}
           </>
         )}
         {lsfgUnavailable && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.lsfg.armNoLayer")}</Notice>}
