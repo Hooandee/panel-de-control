@@ -1,10 +1,15 @@
 """The standalone DLSSG provider shipped in the verified HelixSR release."""
 
+import ctypes
+import os
 import re
 import stat
+import struct
+import sys
 import threading
 import zipfile
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 from . import catalog, games, ini
@@ -45,10 +50,46 @@ def ready(target: Path) -> bool:
         return False
 
 
+_STATX_BTIME = 0x0800
+_AT_EMPTY_PATH = 0x1000
+# linux/stat.h fixes struct statx at 256 bytes with stx_mask at 0x00 and stx_btime at 0x50.
+_STATX_MASK = struct.Struct("=I")
+_STATX_BIRTH = struct.Struct("=qI")
+
+
+@lru_cache(maxsize=1)
+def _statx():
+    if sys.platform != "linux":
+        return None
+    try:
+        call = ctypes.CDLL(None).statx
+    except (AttributeError, OSError):
+        return None
+    call.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_uint, ctypes.c_void_p)
+    call.restype = ctypes.c_int
+    return call
+
+
+def _created_at(file, info: os.stat_result) -> float | None:
+    native = getattr(info, "st_birthtime", None)
+    if native is not None:
+        return native
+    call = _statx()
+    if call is None:
+        return None
+    buffer = (ctypes.c_uint64 * 32)()
+    if call(file.fileno(), b"", _AT_EMPTY_PATH, _STATX_BTIME, ctypes.byref(buffer)):
+        return None
+    if not _STATX_MASK.unpack_from(buffer)[0] & _STATX_BTIME:
+        return None
+    seconds, nanoseconds = _STATX_BIRTH.unpack_from(buffer, 0x50)
+    return seconds + nanoseconds / 1e9
+
+
 @dataclass(frozen=True)
 class _LogCursor:
     start: float
-    inode: tuple[int, int] | None
+    inode: tuple[int, int]
     offset: int
     end: int
     loaded: bool = False
@@ -69,31 +110,35 @@ class RuntimeLogs:
         log = target / DIRECTORY / LOG
         with self._lock:
             try:
-                info = log.lstat()
-                if not stat.S_ISREG(info.st_mode):
-                    return "prepared"
-                inode, end = (info.st_dev, info.st_ino), info.st_size
+                flags = os.O_NONBLOCK | os.O_NOFOLLOW
+                with open(log, "rb", opener=lambda name, mode: os.open(name, mode | flags)) as file:
+                    return self._state(appid, file, since)
             except FileNotFoundError:
-                inode, end = None, 0
+                self._active.pop(appid, None)
             except OSError:
+                pass
+            return "prepared"
+
+    def _state(self, appid: str, file, since: float) -> str:
+        info = os.fstat(file.fileno())
+        if not stat.S_ISREG(info.st_mode):
+            return "prepared"
+        inode, end = (info.st_dev, info.st_ino), info.st_size
+        previous = self._active.get(appid)
+        if previous is None or previous.start != since or end < previous.end or previous.inode != inode:
+            created = _created_at(file, info)
+            # An old log can reappear with a recent mtime. Without birth time, only new bytes after this offset count.
+            fresh = created is not None and since <= created <= info.st_mtime
+            offset = 0 if fresh else end
+            previous = _LogCursor(since, inode, offset, offset)
+        loaded = previous.loaded
+        if not loaded and end > previous.end and info.st_mtime >= since:
+            position = max(previous.offset, end - 64 * 1024)
+            file.seek(position)
+            lines = file.read(end - position)
+            after = os.fstat(file.fileno())
+            if (after.st_size, after.st_mtime_ns) != (end, info.st_mtime_ns):
                 return "prepared"
-            previous = self._active.get(appid)
-            # Opening an existing log after a launch may see an append to data from an earlier process.
-            # Only bytes after the first observed offset (or in a log that then appeared) belong to this session.
-            if (previous is None or previous.start != since or end < previous.end
-                    or (previous.inode is not None and previous.inode != inode)):
-                self._active[appid] = _LogCursor(since, inode, end, end)
-                return "prepared"
-            loaded = previous.loaded
-            if inode is not None and end > previous.end and info.st_mtime >= since and not loaded:
-                try:
-                    limit = min(64 * 1024, end - previous.offset)
-                    lines = games._regular_bytes(log, limit, nofollow=True, tail=True)
-                    after = log.lstat()
-                    if (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns) != (*inode, end, info.st_mtime_ns):
-                        return "prepared"
-                    loaded = bool(_LOADED.search(lines))
-                except OSError:
-                    return "prepared"
-            self._active[appid] = _LogCursor(since, inode, previous.offset, end, loaded)
-            return "loaded" if loaded else "prepared"
+            loaded = bool(_LOADED.search(lines))
+        self._active[appid] = _LogCursor(since, inode, previous.offset, end, loaded)
+        return "loaded" if loaded else "prepared"

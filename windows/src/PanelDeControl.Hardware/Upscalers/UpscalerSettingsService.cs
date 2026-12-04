@@ -93,7 +93,9 @@ public sealed partial class UpscalerService
                     .RequestedFrameGen(analysis, recipe, effective, choice, automatic is not null);
             }
 
-            if (choice.FrameGen && UpscalerPlanner.IsFrameGenAddon(choice.FrameGenRoute) && choice.FrameGenRoute != install.InstalledFgProvider)
+            if (choice.FrameGen && UpscalerPlanner.IsFrameGenAddon(choice.FrameGenRoute)
+                && (choice.FrameGenRoute != install.InstalledFgProvider
+                    || (choice.FrameGenRoute == UpscalerPlanner.HelixFgRoute && !HelixFrameGenReady(install.Target))))
             {
                 // Its files only go in with an install on OptiScaler 10.
                 throw new UpscalerException(choice.FrameGenRoute == "anr" ? "anr_reinstall" : "helixsr_fg_reinstall");
@@ -581,6 +583,23 @@ public sealed partial class UpscalerService
             }
 
             return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    private static bool HelixFrameGenReady(string target)
+    {
+        try
+        {
+            var folder = Path.Combine(target, "OptiScaler", "custom", UpscalerPlanner.HelixFgProvider, "dlssg");
+            var provider = Path.Combine(folder, "nvngx_dlssg.dll");
+            var config = Path.Combine(folder, "helixsr.ini");
+            return PlainFile(provider) && PlainFile(config) && InsideWithoutLinks(provider, target) && InsideWithoutLinks(config, target)
+                && new FileInfo(config).Length <= 4096
+                && IniText.Read(File.ReadAllText(config, StrictUtf8), "DlssFrameGeneration.MaxGeneratedFrames") == "1";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {

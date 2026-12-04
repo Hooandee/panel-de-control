@@ -1636,8 +1636,10 @@ public sealed partial class UpscalerServiceTests : IDisposable
         }
     }
 
-    [Fact]
-    public async Task CleanWindowsInstallCanSelectHelixSrFrameGeneration()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CleanWindowsInstallCanSelectHelixSrFrameGeneration(bool missingDll)
     {
         var game = AddGame("100", "With DLSS Frame Generation");
         Write(Target(game), "nvngx_dlssg.dll", "game frame generation");
@@ -1672,6 +1674,20 @@ public sealed partial class UpscalerServiceTests : IDisposable
         Assert.Equal("helixsr-fg", installed.Options.FrameGenRoute);
         Assert.Equal("helixsr-fg", installed.InstalledFgProvider);
         Assert.Equal("helix fg", File.ReadAllText(Path.Combine(installed.Target, "OptiScaler/custom/HelixSR-FG/dlssg/nvngx_dlssg.dll")));
+
+        var provider = Path.Combine(installed.Target, "OptiScaler/custom/HelixSR-FG/dlssg");
+        if (missingDll)
+        {
+            File.Delete(Path.Combine(provider, "nvngx_dlssg.dll"));
+        }
+        else
+        {
+            Write(provider, "helixsr.ini", "[DlssFrameGeneration]\nMaxGeneratedFrames = 5\n");
+        }
+        var damaged = await Send(service, UpscalersRequest.Game("100"));
+        Assert.Equal(UpscalerGameStates.Missing, damaged.Game!.Install!.Status);
+        var configure = await Send(service, UpscalersRequest.Configure("100", "balanced", null, true, "helixsr-fg", null, true));
+        Assert.Equal((UpscalersResponseStatus.Rejected, "helixsr_fg_reinstall"), (configure.Status, configure.ErrorCode));
     }
 
     private void PrepareCache() => PrepareCache(Data.Catalog.Archives["optiscaler"]);

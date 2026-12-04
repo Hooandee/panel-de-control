@@ -1087,7 +1087,9 @@ public sealed partial class UpscalerService : IUpscalersController
     internal static bool IsInstalled(InstalledUpscaler install) =>
         install.Engine == "helixsr"
             ? HelixSr.HasMarker(install.Target) && install.HelixFile.Length > 0 && File.Exists(install.HelixFile)
-            : ManifestCheck.Presence(install.Target).Installed;
+            : ManifestCheck.Presence(install.Target).Installed
+                && (!install.Options.FrameGen || install.Options.FrameGenRoute != UpscalerPlanner.HelixFgRoute
+                    || HelixFrameGenReady(install.Target));
 
     private async Task<InstalledUpscaler> InstallHelixAsync(SteamApp app, UpscalerBuild build, UpscalerChoice choice, Func<GameAnalysis> analyze, InstalledUpscaler? previous, bool confirmAntiCheat, CancellationToken cancel)
     {

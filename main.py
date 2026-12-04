@@ -1602,8 +1602,13 @@ class Plugin(AmbientRpc):
                                           None if overrides is None else [str(o) for o in overrides],
                                           None if env is None else [str(k) for k in env])
 
-    async def begin_scaler_transition(self, appid: str) -> dict:
-        return await self._upscalers_call("begin_scaler_transition", str(appid))
+    async def begin_scaler_transition(self, appid: str, ge_live_appid: int | None = None, ge_non_steam: bool = False) -> dict:
+        ge_transition = None
+        if ge_live_appid is not None:
+            if type(ge_live_appid) is not int or not 0 < ge_live_appid <= 0xFFFFFFFF:
+                raise RuntimeError("transition_conflict")
+            ge_transition = {"live_appid": ge_live_appid, "non_steam": bool(ge_non_steam)}
+        return await self._upscalers_call("begin_scaler_transition", str(appid), ge_transition)
 
     async def finish_scaler_transition(self, appid: str, token: str, rollback: bool = False) -> dict | None:
         return await self._upscalers_call("finish_scaler_transition", str(appid), str(token), bool(rollback))

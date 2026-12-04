@@ -235,7 +235,9 @@ public sealed class InGameBadgeServiceTests : IDisposable
     [Fact]
     public void FactsCarryFrameGenerationAndAFallbackFromTheLog()
     {
-        Log("[12:00:00.000] Creating new FSR 3.1 upscaler\n[12:00:01.000] D3D12_Configure Enabled: true, result: 0\n");
+        Log("[12:00:00.000] Creating new FSR 3.1 upscaler\n"
+            + "[12:00:00.500] init successful for FSR 3.1.4, upscaler changed\n"
+            + "[12:00:01.000] D3D12_Configure Enabled: true, result: 0\n");
         var stored = new StoredUpscaler(
             new InstalledUpscaler
             {
@@ -250,7 +252,7 @@ public sealed class InGameBadgeServiceTests : IDisposable
 
         Assert.True(facts.Active);
         Assert.True(facts.Generating);
-        Assert.Equal("FSR 3.1", facts.Fallback!.Observed);
+        Assert.Equal("FSR 3.1.4", facts.Fallback!.Observed);
         Assert.Null(new InGameFactsReader(_ => false, "anr").Read(stored, null, Start));
     }
 

@@ -61,6 +61,7 @@ import { startAccessoryArtWatcher } from "./accessories/gameArt";
 import { startAccessorySteamEvents } from "./accessories/steamEvents";
 import { closeAccessoryEditor } from "./accessories/editorRoute";
 import { startCollectionsHeal } from "./steam/healCollections";
+import { resumeGeInstall } from "./upscalers/jobRunner";
 import { resumePendingInstalls } from "./upscalers/pendingInstall";
 import { startEcoAmbient } from "./system/ecoAmbient";
 import { startValueToast, refreshValueToast } from "./system/valueToast";
@@ -254,6 +255,7 @@ export default definePlugin(() => {
     () => (globalThis as { collectionStore?: object }).collectionStore,
     (healed) => recordUntilJournalOpen("steam", "collections_heal", JSON.stringify({ healed })),
   );
+  void resumeGeInstall();
   resumePendingInstalls();
   const stopSteamPerformanceOwnership = startSteamPerformanceOwnership();
   const stopSteamOverlayActivity = startSteamOverlayActivity();

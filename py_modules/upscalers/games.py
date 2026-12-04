@@ -74,6 +74,7 @@ class Installed:
     build_id: str | None = None
     # Why a shortcut is listed by Steam but has no game Panel can work on (a store game not installed).
     unavailable: str | None = None
+    manual_location: bool = False
 
 
 def steam_roots(home: str) -> list[Path]:
@@ -304,24 +305,38 @@ def _script_shortcut(home: str, appid: str, name: str, exe: str, launch_options:
     return Installed(appid, name, start, STATE_FULLY_INSTALLED, None, True, native=True)
 
 
-def shortcut_appid(home: str, key: str) -> str | None:
+def shortcut_appid(home: str, key: str, *, require_unique: bool = False) -> str | None:
     """The live appid of the non-Steam shortcut a stable `ns:<name>` key stands for."""
     wanted = " ".join(key[3:].lower().split())
+    matched = None
     for root in steam_roots(home):
         try:
             profiles = [p for p in (root / "userdata").iterdir() if p.name.isdecimal()]
+        except FileNotFoundError:
+            continue
         except OSError:
+            if require_unique:
+                return None
             continue
         for profile in profiles:
             try:
                 shortcuts = vdf.read_shortcuts(profile / "config/shortcuts.vdf", lenient=True)
+            except FileNotFoundError:
+                continue
             except (OSError, ValueError, UnicodeError):
+                if require_unique:
+                    return None
                 continue
             for entry in shortcuts.values() if isinstance(shortcuts, dict) else ():
                 if isinstance(entry, dict) and entry.get("appid") is not None \
                         and " ".join(str(entry.get("appname") or "").lower().split()) == wanted:
-                    return str(entry["appid"])
-    return None
+                    appid = str(entry["appid"])
+                    if not require_unique:
+                        return appid
+                    if not appid.isascii() or not appid.isdecimal() or matched not in (None, appid):
+                        return None
+                    matched = appid
+    return matched
 
 
 def find_shortcut(home: str, appid: str) -> Installed | None:
@@ -624,7 +639,7 @@ def recover_install(home: str, appid: str, path: Path, lookup: Counter) -> Insta
         flags = None
     build_id = str(state["buildid"]) if str(state.get("buildid", "")).isdecimal() else None
     return Installed(appid, str(state.get("name") or root.name), root, flags,
-                     expected.relative_to(root).as_posix(), build_id=build_id)
+                     expected.relative_to(root).as_posix(), build_id=build_id, manual_location=True)
 
 
 def _manual_game_state(apps: Path, appid: str, root: Path) -> dict | None:

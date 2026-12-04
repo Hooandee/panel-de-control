@@ -213,6 +213,7 @@ export function readLaunchOptionsSync(appid: number): string | null {
 
 export interface AppDetails {
   launch: string;
+  launchKnown?: false;
   /** Proton compat tool id + human label ("" when native / none). */
   compatName: string;
   compatDisplay: string;
@@ -225,6 +226,7 @@ function detailsOf(d: {
 }): AppDetails {
   return {
     launch: d?.strLaunchOptions ?? "",
+    ...(typeof d?.strLaunchOptions === "string" ? {} : { launchKnown: false as const }),
     compatName: d?.strCompatToolName ?? "",
     compatDisplay: d?.strCompatToolDisplayName ?? "",
   };

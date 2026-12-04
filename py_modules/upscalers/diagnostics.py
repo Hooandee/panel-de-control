@@ -521,7 +521,7 @@ def provenance(installed) -> dict:
     elif installed.shortcut:
         result['source'] = 'external_shortcut'
     else:
-        result.update(store='steam', launcher='steam', source='steam_manifest')
+        result.update(store='steam', launcher='steam', source='manual' if installed.manual_location else 'steam_manifest')
     return result
 
 

@@ -355,6 +355,7 @@ export const ptBR: Record<string, string> = {
   "up.ge.body": "Para usar o Panel de Control com {features}, desative o ajuste do GE-Proton nesta instalação. Ele será restaurado ao remover o upscaler se as opções de inicialização não mudarem.",
   "up.ge.replace": "Usar Panel de Control",
   "up.error.ge_upgrade_conflict": "O GE-Proton já ativou esse ajuste. Abra a página do jogo para escolher se quer substituí-lo.",
+  "up.error.ge_upgrade_unreadable": "Não foi possível verificar as opções de inicialização do Steam. Confira e tente novamente.",
   "up.error.ge_upgrade_cancelled": "Os ajustes do GE-Proton foram mantidos.",
   "up.error.native_vulkan_unavailable": "Vulkan nativo não está disponível para este jogo e upscaler.",
   "up.error.native_vulkan_reinstall": "Salve para reinstalar o upscaler com esta rota Vulkan.",

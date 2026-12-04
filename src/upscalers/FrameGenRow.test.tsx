@@ -630,3 +630,19 @@ it("offers HelixSR-FG alongside ANR and selects only on explicit activation", as
   fireEvent.click(screen.getByRole("button", { name: "up.activate" }));
   await waitFor(() => expect(apply).toHaveBeenCalledWith("on", "helixsr-fg"));
 });
+
+it("keeps the active Lossless profile when a running game would defer the OptiScaler switch", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, installed: true, foreign: false, profiles: { "1": { multiplier: 2, flow_scale: 0.75, performance: true } } });
+  api.setLsfgGame.mockResolvedValue({ env: {} });
+  const apply = vi.fn(async () => {});
+  render(<FrameGenRow {...baseProps} gameRunning routes={{ optiscaler: {} }} onOptiscaler={vi.fn()} onApplyOptiscaler={apply} />);
+  const select = await screen.findByRole("combobox", { name: "up.fg.title" });
+  fireEvent.change(select, { target: { value: "optiscaler" } });
+  const save = await screen.findByRole("button", { name: "up.save" });
+  if (!(save as HTMLButtonElement).disabled) {
+    fireEvent.click(save);
+    await screen.findByText("up.engine.gameRunning");
+  }
+  expect(api.setLsfgGame).not.toHaveBeenCalled();
+  expect(apply).not.toHaveBeenCalled();
+});

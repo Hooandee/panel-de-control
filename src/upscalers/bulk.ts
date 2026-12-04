@@ -19,6 +19,7 @@ function keep(options: Partial<UpscalerChoice> | undefined, build: string): Upsc
   return {
     build, quality: options?.quality ?? null, sharpness: options?.sharpness ?? "soft",
     fg: options?.fg ?? "off", fg_route: options?.fg_route ?? null, model: options?.model ?? null,
+    ...(options?.vulkan_native === true ? { vulkan_native: true } : {}),
   };
 }
 

@@ -244,6 +244,7 @@ class UpscalerService:
         self.mako = mako.Mako(home, Path(state_dir))
         self._session_wall: dict[str, deque] = {}
         self._helix_fg_logs = helixsr_fg.RuntimeLogs()
+        self._helix_fg_session: tuple[str, float] | None = None
         self._engine_lock = threading.RLock()
         self._image_lock = threading.RLock()
         self._state_lock = threading.RLock()
@@ -803,14 +804,22 @@ class UpscalerService:
                 raise UpscalerError("busy")
 
     def _begin(self, kind: str, appid: str) -> str:
+        try:
+            checkpoint = self.scaler_transitions.pending(appid) if kind == "install" else None
+        except scaler_transition.TransitionError as error:
+            raise UpscalerError(str(error)) from None
         with self._lock:
             if self._job and self._job.get("state") == "running":
                 raise UpscalerError("busy")
+            if self._job and self._job.get("ge_transition"):
+                raise UpscalerError("transition_pending")
             self._cancel.clear()
             self._job = {
                 "id": uuid.uuid4().hex[:12], "kind": kind, "appid": appid, "state": "running",
                 "phase": "prepare", "done": 0, "total": 0, "error": None, "started": time.time(),
             }
+            if checkpoint and checkpoint.get("ge_transition"):
+                self._job["ge_transition"] = checkpoint["ge_transition"]
             return self._job["id"]
 
     def cancel(self) -> dict | None:
@@ -838,7 +847,7 @@ class UpscalerService:
             job = self.job() or {}
             self.record_action(appid, operation.__name__, job.get("state", "unknown"), requested, job.get("error"))
 
-    def begin_scaler_transition(self, appid: str) -> dict:
+    def begin_scaler_transition(self, appid: str, ge_transition: dict | None = None) -> dict:
         with self._image_lock:
             installed = self._find(appid)
             if installed is None:
@@ -855,14 +864,15 @@ class UpscalerService:
                 if Path(pending["root"]) != installed.root.resolve():
                     raise UpscalerError("transition_conflict")
                 return {"token": pending["token"], "restore": pending["restore"],
-                        "previous_mako": pending.get("previous_mako"), "recovery": True}
+                        "previous_mako": pending.get("previous_mako"), "launch_receipt": pending.get("launch_receipt"),
+                        "ge_transition": pending.get("ge_transition"), "recovery": True}
             if installed.launcher:
                 raise UpscalerError("transition_unsupported")
             if games.update_state(installed.state_flags):
                 raise UpscalerError("updating")
             entry = self._game_state(appid)
             install = entry.get("install")
-            helix_removed = _is_helix(install)
+            helix_removed = _is_helix(install) and ge_transition is None
             if helix_removed:
                 # HelixSR comes out before the switch: a failed switch leaves the game's own FSR, not HelixSR.
                 entry["previous"] = diagnostics.snapshot(install, excerpt=True)
@@ -875,7 +885,8 @@ class UpscalerService:
                 entry["install"] = None
                 self._save()
                 install = None
-            if install and install.get("engine", "optiscaler") not in ("optiscaler", "dll"):
+            engine = install.get("engine", "optiscaler") if install else None
+            if engine not in (None, "optiscaler", "dll") and not (ge_transition and engine in ("proton", "helixsr")):
                 raise UpscalerError("transition_unsupported")
             # What HelixSR leaves behind is not another tool's setup.
             if not install and not helix_removed and not installed.native and self.game(appid)["analysis"]["foreign"]:
@@ -883,11 +894,15 @@ class UpscalerService:
             restore = {"overrides": _overrides(install) if install.get("engine") != "dll" else [],
                        "args": list(install.get("args", [])), "env": {}} if install else None
             try:
-                checkpoint = self.scaler_transitions.begin(appid, installed.root, entry, restore,
-                                                           install.get("target") if install else None,
+                launch_receipt = self.get_launch_receipt(appid, "upscaler")
+                target = install.get("target") if engine in ("optiscaler", "dll") else None
+                checkpoint = self.scaler_transitions.begin(appid, installed.root, entry, restore, target,
                                                            self.mako_status(appid).get("profiles", {}).get(appid),
-                                                           self._managed_configuration(install.get("target")) if install else {})
-                return {**checkpoint, "helix_removed": helix_removed}
+                                                           self._managed_configuration(target) if target else {},
+                                                           launch_receipt=launch_receipt,
+                                                           ge_transition=ge_transition)
+                return {**checkpoint, "helix_removed": helix_removed, "launch_receipt": launch_receipt,
+                        "ge_transition": ge_transition}
             except (scaler_transition.TransitionError, OSError, ValueError) as error:
                 code = str(error) if isinstance(error, scaler_transition.TransitionError) else "transition_conflict"
                 if helix_removed:
@@ -926,7 +941,7 @@ class UpscalerService:
                 try:
                     checkpoint = self.scaler_transitions.finish(appid, token, rollback)
                 except scaler_transition.TransitionError as error:
-                    if not rollback or str(error) != "transition_conflict":
+                    if not rollback or pending.get("ge_transition") or str(error) != "transition_conflict":
                         raise
                     # The game replaced files Panel had installed (an update or verify): those are the game's now,
                     # so the change is kept as it is instead of leaving the game stuck between two states.
@@ -935,6 +950,7 @@ class UpscalerService:
                     if receipt:
                         prefix_dependencies.finish(receipt, self.proc)
                     self.scaler_transitions.clear(appid)
+                    self._clear_ge_transition(appid)
                     return None
                 if rollback:
                     if receipt:
@@ -947,6 +963,7 @@ class UpscalerService:
                     prefix_dependencies.finish(receipt, self.proc)
 
                 self.scaler_transitions.clear(appid)
+                self._clear_ge_transition(appid)
                 return None
             except scaler_transition.TransitionError as error:
                 raise UpscalerError(str(error)) from None
@@ -954,6 +971,11 @@ class UpscalerService:
                 raise UpscalerError(error.code) from None
             except (OSError, ValueError):
                 raise UpscalerError("transition_conflict") from None
+
+    def _clear_ge_transition(self, appid: str) -> None:
+        with self._lock:
+            if self._job and self._job["appid"] == appid:
+                self._job.pop("ge_transition", None)
 
     # ---- install -------------------------------------------------------------
     def _guard(self, appid: str, confirm_anti_cheat: bool = False, engine: str | None = None) -> tuple[games.Installed, dict, Path]:
@@ -1078,7 +1100,7 @@ class UpscalerService:
             raise UpscalerError("mod_moved")
         # The mod's settings as the user left them: the old install takes those files away with it.
         kept_settings = {relative: _small_text(target / relative) for relative in (recipe.mod_settings if mod and recipe else {})}
-        left = self._replace(entry, installed)
+        left = self._replace(appid, entry, installed)
         # Files the game replaced since (an update) stayed behind with stale backups: those copies go, the game's stay.
         self._recover_orphan(target)
         if left is not None:
@@ -1360,7 +1382,7 @@ class UpscalerService:
             return
         appid = self._live_appid(record.get("appid"))
         record = {**record, "appid": appid}
-        self.session_started(appid)
+        self.session_started(appid, runtime=False)
         if record["outcome"] == "short":
             if not _game_ran(record):
                 return
@@ -1374,16 +1396,20 @@ class UpscalerService:
         with self._image_lock:
             self._mark_outcome(record)
 
-    def _live_appid(self, key) -> str:
+    def _live_appid(self, key, *, require_unique: bool = False) -> str:
         """Sessions of a non-Steam shortcut arrive under its stable `ns:<name>` key; the installs live under its appid."""
         key = str(key)
-        return (games.shortcut_appid(self.home, key) or key) if key.startswith("ns:") else key
+        return (games.shortcut_appid(self.home, key, require_unique=require_unique) or key) if key.startswith("ns:") else key
 
-    def session_started(self, appid) -> None:
+    def session_started(self, appid, *, runtime: bool = True) -> None:
         """A relaunch right after a short session is a restart (RestartAppIfNecessary, a bootstrapper), not a failure."""
-        self._session_wall.setdefault(str(appid), deque(maxlen=4)).append(time.time())
+        started = time.time()
+        self._session_wall.setdefault(str(appid), deque(maxlen=4)).append(started)
+        live_appid = self._live_appid(appid, require_unique=runtime)
         with self._state_lock:
-            timer = self._pending_marks.pop(self._live_appid(appid), None)
+            if runtime:
+                self._helix_fg_session = (live_appid, started) if live_appid.isdecimal() else None
+            timer = self._pending_marks.pop(live_appid, None)
         if timer is not None:
             timer.cancel()
 
@@ -1529,7 +1555,7 @@ class UpscalerService:
             raise UpscalerError("foreign")
         fetched, _chosen = self._fetch_assets(list(assets.values()))
         downloaded = {destination: fetched[asset.id] for destination, asset in assets.items()}
-        left = self._replace(entry, installed)
+        left = self._replace(appid, entry, installed)
         root = installed.root
         self._recover_orphan(root)
         if (root / games.MANIFEST_DIR).exists():
@@ -1600,7 +1626,7 @@ class UpscalerService:
                 paths, chosen = self._fetch_assets([pinned], {pinned.id})
                 self._helix("unpack", paths[pinned.id], pinned.sha256)
             shutil.rmtree(paths[pinned.id].parent, ignore_errors=True)
-        left = self._replace(entry, installed)
+        left = self._replace(appid, entry, installed)
         if left is not None:
             analysis = games.analyze(installed.root, entry.get("exe"), analysis["exe"])
         if analysis["foreign"]:
@@ -1655,7 +1681,7 @@ class UpscalerService:
         if "fsr31" not in analysis["inputs"]:
             raise UpscalerError("proton_no_fsr")
         entry = self._game_state(appid)
-        left = self._replace(entry, installed)
+        left = self._replace(appid, entry, installed)
         now = time.time()
         entry["install"] = {
             "build": build.id, "engine": "proton", "env": env, "proxy": None, "target": str(target),
@@ -1668,14 +1694,37 @@ class UpscalerService:
         self._save()
         return _with_leftovers({"files": 0, "overrides": [], "args": [], "env": {env: "1"}}, left)
 
-    def _replace(self, entry: dict, installed: games.Installed) -> dict | None:
+    def _replace(self, appid: str, entry: dict, installed: games.Installed) -> dict | None:
         """Take the game's current install out; what it left in the launch options comes back to undo."""
         old = entry.get("install")
         if not isinstance(old, dict):
             return None
         entry["previous"] = diagnostics.snapshot(old, excerpt=True)
         self._forget_mark(entry, old)
-        self._drop(old, installed.root)
+        pending = self.scaler_transitions.pending(appid) if _is_helix(old) else None
+        if pending and pending.get("ge_transition"):
+            root = installed.root.resolve()
+            old_target = Path(old["target"])
+            target = _relocated(old_target, old_target, root)
+            record = _relocated(Path(old["helix_file"]), old_target, root)
+            log = _relocated(Path(old["log"]), old_target, root)
+            if (not record.is_relative_to(root) or not record.is_file() or record.is_symlink()
+                    or record.parent.resolve() != record.parent):
+                raise UpscalerError("transition_conflict")
+            swaps = helixsr.recorded_swaps(record.parent)
+            if not swaps:
+                raise UpscalerError("transition_conflict")
+            paths = [record, record.with_name("helixsr.ini"), log, log.with_name(helixsr.HLX_FSR_LOG)]
+            paths.extend(path for pair in swaps for path in pair)
+            try:
+                with self.scaler_transitions.mutation(target, paths):
+                    self._drop(old, root)
+            except scaler_transition.TransitionError as error:
+                raise UpscalerError(str(error)) from None
+            except ValueError:
+                raise UpscalerError("transition_conflict") from None
+        else:
+            self._drop(old, installed.root)
         if old.get("launcher"):
             try:
                 self._launcher_overrides(installed, old, remove=True)
@@ -2498,8 +2547,8 @@ class UpscalerService:
         if options.get("fg") == "on" and options.get("fg_route") == catalog.HELIXSR_FG_ROUTE:
             generating, blind = None, True
             if addon == catalog.HELIXSR_FG_ROUTE:
-                starts = self._session_wall.get(appid)
-                since = max(starts[-1], diagnostics.verification_since(install) or 0) if starts else None
+                session = self._helix_fg_session
+                since = max(session[1], diagnostics.verification_since(install) or 0) if session and session[0] == appid else None
                 fg_provider_state = self._helix_fg_logs.state(appid, Path(install["target"]), since)
         return {"result": _verdict(install, facts), "resolution": facts.get("resolution"),
                 "initial_resolution": facts.get("initial_resolution"),

@@ -35,7 +35,7 @@ import { MakoScaling } from "./MakoScaling";
 import { getMakoStatus } from "../api";
 import { ImageControls, type ImageControlsHandle } from "./ImageControls";
 import { AdvancedIni } from "./AdvancedIni";
-import { clearInstallRequest, needsGeFrameGenInstall, onJobUpdate, readInstallJobId, readInstallRequest, startInstallJob, takeJobNotice, trackJob, waitForJobCompletion } from "./jobRunner";
+import { clearInstallRequest, needsGeFrameGenInstall, onJobUpdate, preflightGe, readInstallJobId, readInstallRequest, startInstallJob, takeJobNotice, trackJob, waitForJobCompletion } from "./jobRunner";
 import { DuringPlay, useUpscalerLive } from "./LivePanel";
 import { pressUpscalerKeyInGame } from "./gameHotkey";
 import { WikiFacts } from "./WikiFacts";
@@ -306,7 +306,9 @@ export const GameView: FC<{
   }), [appid, load, onChanged, t]);
 
   useEffect(() => {
-    if (job?.state === "running") trackJob(job, { appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam });
+    if (job && (job.state === "running" || job.ge_transition)) {
+      trackJob(job, { appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam });
+    }
   }, [job?.id]);
 
   const start = async (run: () => Promise<UpscalerJob>) => {
@@ -384,10 +386,11 @@ export const GameView: FC<{
     />, window, { strTitle: t("up.ge.title"), fnOnClose: () => queueMicrotask(() => resolve(false)) });
   });
   const interactiveInstall = (next: UpscalerChoice) => startInstallJob(jobGame, next, confirmGeTakeover);
-  const installSelected = () => interactiveInstall({
+  const selectedInstallChoice = (): UpscalerChoice => ({
     ...scalerChoice, ...(replacesFsr || dropsFgAddon ? { fg: "off" as const } : {}), confirm_anti_cheat: antiCheatAccepted,
     ...(selected?.engine === "proton" && protonEnv ? { env: protonEnv } : {}),
   });
+  const installSelected = () => interactiveInstall(selectedInstallChoice());
   const reinstall = () => start(installSelected);
   // A user file changed (here or while this page was closed): it goes into the installed game once nothing blocks it.
   useEffect(() => {
@@ -408,7 +411,19 @@ export const GameView: FC<{
     foreignPending.current = true;
     setForeignBusy(true);
     try {
-      await replaceForeignInstallation(() => adoptForeignUpscaler(appid), installSelected, start, async () => {
+      const next = selectedInstallChoice();
+      let approved: Awaited<ReturnType<typeof preflightGe>>;
+      await replaceForeignInstallation(async () => {
+        if (!detail.launcher) approved = await preflightGe(jobGame, next, confirmGeTakeover);
+        await adoptForeignUpscaler(appid);
+      }, async () => {
+        try {
+          return await startInstallJob(jobGame, next, undefined, approved);
+        } catch (error) {
+          if (["ge_upgrade_conflict", "ge_upgrade_unreadable"].includes(upscalerErrorCode(error))) await restoreForeignUpscaler(appid);
+          throw error;
+        }
+      }, start, async () => {
         await load();
         onChanged();
       });
@@ -421,11 +436,14 @@ export const GameView: FC<{
   const apply = async () => {
     trace("apply");
     if (gameRunning && !spatialInstalled && (!install || !sameBuild || modelChanged || nativeVulkanChanged || (qualityChanged && !!detail?.recipe_info?.quality_on_exit))) {
-      // The running game holds OptiScaler's files (and REFramework rewrites its quality on exit): it goes in as soon as it closes.
-      queueForGameExit({ appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam }, {
-        ...scalerChoice, ...(replacesFsr || dropsFgAddon ? { fg: "off" as const } : {}), confirm_anti_cheat: antiCheatAccepted,
-        ...(selected?.engine === "proton" && protonEnv ? { env: protonEnv } : {}),
-      });
+      const next = selectedInstallChoice();
+      try {
+        if (!detail?.launcher) await preflightGe(jobGame, next);
+      } catch (error) {
+        setMessage(errorText(t, upscalerErrorCode(error)));
+        return;
+      }
+      queueForGameExit(jobGame, next);
       setMessage(null);
       setApplied(null);
       return;
@@ -434,6 +452,12 @@ export const GameView: FC<{
       setMessage(null);
       setApplied(null);
       try {
+        if (!detail?.launcher && (scalerChoice.build.startsWith("fsr-4") || scalerChoice.fg === "on")
+          && await needsGeFrameGenInstall(jobGame, scalerChoice.fg === "on", scalerChoice.build)) {
+          if (gameRunning) throw new Error("ge_upgrade_conflict");
+          await reinstall();
+          return;
+        }
         const requestId = readInstallJobId(appid);
         const result = await configureUpscaler(appid, scalerChoice);
         if (modelChanged) setVerify(null);
@@ -460,7 +484,7 @@ export const GameView: FC<{
     const configureInstalled = !!install && (sameBuild || fg === "off");
     const fgSolution = detail?.solutions?.[configureInstalled ? install!.build : choice.build];
     const next = { ...(configureInstalled ? restoredChoice(install!.build, install!.options, builds, preferred) : choice), fg, fg_route, ...xemfgChoice };
-    const geReinstall = configureInstalled && await needsGeFrameGenInstall(jobGame, fg === "on");
+    const geReinstall = configureInstalled && !detail?.launcher && await needsGeFrameGenInstall(jobGame, fg === "on", next.build);
     if (configureInstalled && !geReinstall) {
       const requestId = readInstallJobId(appid);
       const recoveryOnly = fg === "off" && install?.options.fg === "on" && !!fgSolution
@@ -474,6 +498,8 @@ export const GameView: FC<{
       onChanged();
     } else if (fg === "on" || geReinstall) {
       if (gameRunning) {
+        if (geReinstall) throw new Error("ge_upgrade_conflict");
+        if (!detail?.launcher) await preflightGe(jobGame, next);
         queueForGameExit(jobGame, { ...next, confirm_anti_cheat: antiCheatAccepted });
         return;
       }
@@ -492,7 +518,7 @@ export const GameView: FC<{
     keepDraft.current = true;
     changeChoice(next);
     const provider = install?.fg_provider ?? (install?.anr || install?.options.fg_route === "anr" ? "anr" : null);
-    if (keep && provider === route && !(await needsGeFrameGenInstall(jobGame, true))) {
+    if (keep && provider === route && (detail?.launcher || !(await needsGeFrameGenInstall(jobGame, true, next.build)))) {
       try {
         const result = await configureUpscaler(appid, next);
         if (gameRunning) setApplied(result.live ? "now" : "restart");
@@ -787,7 +813,9 @@ export const GameView: FC<{
       {loadError === "not_installed" && (
         <>
           <Note tone="warn">{t("up.error.missingFolder")}</Note>
-          <Row><ActionButton label={t("up.exe.choose")} disabled={running} onPress={() => void pickExe()} /></Row>
+          {!game.isNonSteam && Number.isInteger(game.liveAppid) && game.liveAppid > 0 && game.liveAppid < 2 ** 31 && (
+            <Row><ActionButton label={t("up.exe.choose")} disabled={running} onPress={() => void pickExe()} /></Row>
+          )}
         </>
       )}
       {loadError && loadError !== "not_installed" && <Row><ActionButton label={t("load.retry")} onPress={() => void load(true)} /></Row>}

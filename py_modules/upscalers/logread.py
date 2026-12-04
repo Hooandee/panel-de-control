@@ -188,7 +188,6 @@ def _provider_family(name: str | None) -> str | None:
 def provider_observation(facts: dict) -> dict:
     available = bool(facts.get("present") and not facts.get("stale"))
     family = _provider_family(facts.get("upscaler")) if available else None
-    older = bool(_OLD_FSR.fullmatch(str(facts.get("upscaler") or "").strip()))
     ready = _READY_FSR4.fullmatch(str(facts.get("upscaler_ready") or "")) if family == "fsr" else None
     textures_usable = not (facts.get("texture_failure") or facts.get("dx11_texture_failed") or facts.get("dx11_motion_vectors_missing"))
     driver = facts.get("fsr4_provider") if family == "fsr" and textures_usable else None

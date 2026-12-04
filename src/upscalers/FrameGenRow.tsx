@@ -325,6 +325,10 @@ export const FrameGenRow: FC<{
     }
     if (!onApplyOptiscaler || optiscalerDisabled) return;
     const next = selectedActive ? "off" : current;
+    if (gameRunning && next !== "off" && (profile || makoProfile)) {
+      setMessage({ key: "up.engine.gameRunning" });
+      return;
+    }
     await transitionFrameGen([
       ...retireOther("opti"),
       { apply: () => onApplyOptiscaler(next === "off" ? "off" : "on", next === "off" ? null : next), restore: () => onApplyOptiscaler(installedRoute ? "on" : "off", installedRoute) },

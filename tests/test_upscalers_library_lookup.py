@@ -399,6 +399,7 @@ def test_silent_hill_2_recovers_the_selected_executable(steam_install, manifest_
     assert service.game(appid)["analysis"]["target"] == str(folder)
     report = service.diagnose(appid)
     assert report["steam_lookup"]["found_manual"] == 1
+    assert report["provenance"]["source"] == "manual"
     assert str(steamapps) not in json.dumps(report["steam_lookup"])
 
     restarted = UpscalerService(service.home, str(service.state_path.parent), "rdna2", proc=service.proc)

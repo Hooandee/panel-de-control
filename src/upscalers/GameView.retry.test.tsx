@@ -6,11 +6,18 @@ import type { GameEntry } from "../launch/steamApi";
 
 const state = vi.hoisted(() => ({ detail: null as unknown, job: null as unknown, nextId: 0, running: null as any, advancedRows: false, frameProps: null as any, verifyPending: undefined as (() => Promise<void>) | undefined, t: (key: string, _params?: Record<string, unknown>) => key }));
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: vi.fn() }));
+vi.mock("./scalerTransition", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./scalerTransition")>(),
+  prepareScalerTransition: vi.fn(async () => null),
+}));
 vi.mock("../api", () => ({
   getUpscalerModCandidates: vi.fn(async () => ({ folder: "/home/deck/Downloads", candidates: [] })),
   addUpscalerMod: vi.fn(),
+  adoptForeignUpscaler: vi.fn(),
+  getUpscalerLaunchReceipt: vi.fn(async () => null),
   removeUpscalerMod: vi.fn(),
   getMakoStatus: vi.fn(async () => ({ profiles: {} })),
+  setUpscalerLaunchReceipt: vi.fn(async () => true),
   getUpscalersGame: vi.fn(async () => {
     if (state.detail instanceof Error) throw state.detail;
     return state.detail;
@@ -74,7 +81,8 @@ import { openFilePicker } from "@decky/api";
 import { GameView } from "./GameView";
 import { pressUpscalerKeyInGame } from "./gameHotkey";
 import { recordUiEvent } from "../system/uiEvents";
-import { installUpscaler, configureUpscaler, getMakoStatus, refreshUpscalerWiki, setUpscalersExe, verifyUpscaler } from "../api";
+import { showModal } from "../navigation/showModal";
+import { adoptForeignUpscaler, installUpscaler, configureUpscaler, getMakoStatus, refreshUpscalerWiki, setUpscalersExe, verifyUpscaler } from "../api";
 import { readInstallRequest, startInstallJob, trackJob } from "./jobRunner";
 import { readAppDetails } from "../launch/steamApi";
 import { releasePage, showGame } from "./pageMemory";
@@ -638,4 +646,26 @@ it("returns to the recovered game when the picker remounts the panel during the 
 
   expect(await screen.findByTestId("selected-build")).toBeTruthy();
   expect(screen.queryByText("up.error.missingFolder")).toBeNull();
+});
+
+
+it("does not offer Steam executable recovery for a non-Steam shortcut", async () => {
+  state.detail = new Error("not_installed");
+  render(<GameView {...props} game={{ ...game, liveAppid: 2147483650, isNonSteam: true }} />);
+  await screen.findByText("up.error.missingFolder");
+  expect(screen.queryByRole("button", { name: "up.exe.choose" })).toBeNull();
+});
+
+it("asks about GE ownership before moving another installation and leaves it in place on cancel", async () => {
+  state.job = null;
+  state.detail = { analysis: { target: "/game", inputs: { dlss: true }, candidates: [], foreign: true }, history: [], install: null };
+  await act(async () => { render(<GameView {...props} />); });
+  vi.mocked(readAppDetails).mockResolvedValueOnce({ launch: "PROTON_FSR4_UPGRADE=1 %command%", compatName: "", compatDisplay: "" });
+  await act(async () => { fireEvent.click(screen.getByText("up.foreign.adopt")); });
+  const calls = vi.mocked(showModal).mock.calls;
+  const modal = calls[calls.length - 1]?.[0] as React.ReactElement<{ onCancel: () => void }>;
+  expect(modal).toBeTruthy();
+  await act(async () => modal.props.onCancel());
+  expect(adoptForeignUpscaler).not.toHaveBeenCalled();
+  expect(installUpscaler).not.toHaveBeenCalled();
 });
