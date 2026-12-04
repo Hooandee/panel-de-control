@@ -449,6 +449,9 @@ _LAUNCH_FG_ENV = {
 }
 
 
+_GE_PROTON_UPGRADES = {'PROTON_FSR4_UPGRADE', 'PROTON_MLFG_UPGRADE', 'PROTON_STREAMLINE_UPGRADE'}
+
+
 def launch_diagnostics(value) -> dict:
     result = {'command_placeholder': False, 'render_flags': [], 'wrappers': [],
               'dll_overrides': [], 'omitted_count': 0, 'reshade_redirected': False, 'framegen_env': {}}
@@ -460,6 +463,11 @@ def launch_diagnostics(value) -> dict:
         result['omitted_count'] = 1
         return result
     for token in tokens:
+        name, assignment, assigned = token.partition('=')
+        if assignment and name in _GE_PROTON_UPGRADES:
+            if not result['command_placeholder'] and '%command%' in tokens:
+                result['framegen_env'][name] = 'disabled' if assigned in ('', '0') else 'enabled'
+            continue
         if token == '%command%':
             result['command_placeholder'] = True
         elif token.lower() in ('-dx11', '-d3d11', '-dx12', '-d3d12'):

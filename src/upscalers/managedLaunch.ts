@@ -1,7 +1,7 @@
 import { getUpscalerLaunchReceipt, setUpscalerLaunchReceipt } from "../api";
 import { readAppDetails, writeLaunchOptions } from "../launch/steamApi";
 import { recordUiEvent } from "../system/uiEvents";
-import { planLaunchOverlay, type LaunchOverlay, type LaunchOverlayPlan, type LaunchReceipt } from "./launchOwnership";
+import { geLaunchOverlay, planLaunchOverlay, type GeLaunchPlan, type LaunchOverlay, type LaunchOverlayPlan, type LaunchReceipt } from "./launchOwnership";
 
 export interface ManagedLaunchResult {
   ok: boolean;
@@ -13,6 +13,7 @@ export interface ManagedLaunchOptions {
   transform?: (launch: string) => string | null;
   requireComplete?: boolean;
   beforeApply?: () => Promise<void>;
+  gePlan?: GeLaunchPlan;
 }
 
 const writing = new Set<string>();
@@ -50,10 +51,14 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
     pending = !!receipt?.pending;
     if (!details) return finish(false, "unreadable");
     const transformed = options.transform ? options.transform(details.launch) : details.launch;
-    const plan = transformed === null ? null : planLaunchOverlay(transformed, desired, receipt);
+    const overlay = transformed === null ? null : options.gePlan ? geLaunchOverlay(transformed, desired, receipt, options.gePlan) : desired;
+    const plan = transformed === null || overlay === null ? null : planLaunchOverlay(transformed, overlay, receipt);
     if (!plan) return finish(false, "ambiguous");
     preserved = plan.preserved;
     if (options.requireComplete && (preserved.env.length || preserved.wrappers.length)) return finish(false, "external_parameters");
+    if (options.gePlan?.requested.some((key) => overlay?.replaceEnv?.includes(key) && preserved.env.includes(key))) {
+      return finish(false, "external_parameters");
+    }
     if ((await readAppDetails(liveAppid))?.launch !== details.launch) return finish(false, "changed_during_read");
     await options.beforeApply?.();
     const nonSteam = options.isNonSteam ?? (appid.startsWith("ns:") || liveAppid > 0x7fffffff);

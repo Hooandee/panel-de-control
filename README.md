@@ -73,6 +73,9 @@ En juegos DirectX 12 compatibles con DLSS Frame Generation, puedes elegir HelixS
 [Notas de OptiScaler 0.9.5](https://github.com/optiscaler/OptiScaler/releases/tag/v0.9.5)
 En Linux, los perfiles compatibles con un plan Vulkan ofrecen Vulkan nativo en Avanzado. Es un
 ajuste experimental que usa el controlador Vulkan disponible. Al apagarlo recuperas el puente D3D12.
+Si las opciones de lanzamiento ya activan FSR 4 o generación de frames de GE-Proton, Panel conserva
+esos ajustes hasta que confirmes un reemplazo. Retirar el escalador recupera los valores que Panel
+sustituyó, siempre que no los hayas editado después.
 La lista también reconoce juegos instalados en otras bibliotecas de Steam.
 Si en Linux no se encuentra la carpeta del juego, usa «Elegir .exe a mano» y selecciona su ejecutable dentro de la biblioteca de Steam.
 Si falta parte de la instalación de Lossless Scaling, «Reparar» conserva el perfil del juego.

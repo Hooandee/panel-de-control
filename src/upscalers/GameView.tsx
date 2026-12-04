@@ -35,13 +35,14 @@ import { MakoScaling } from "./MakoScaling";
 import { getMakoStatus } from "../api";
 import { ImageControls, type ImageControlsHandle } from "./ImageControls";
 import { AdvancedIni } from "./AdvancedIni";
-import { clearInstallRequest, onJobUpdate, readInstallJobId, readInstallRequest, startInstallJob, takeJobNotice, trackJob, waitForJobCompletion } from "./jobRunner";
+import { clearInstallRequest, needsGeFrameGenInstall, onJobUpdate, readInstallJobId, readInstallRequest, startInstallJob, takeJobNotice, trackJob, waitForJobCompletion } from "./jobRunner";
 import { DuringPlay, useUpscalerLive } from "./LivePanel";
 import { pressUpscalerKeyInGame } from "./gameHotkey";
 import { WikiFacts } from "./WikiFacts";
 import { restartGame } from "./restartGame";
 import { cancelPendingInstall, holdForRestart, onPendingInstalls, pendingInstall, queueForGameExit, runPendingInstall, takePendingFailure } from "./pendingInstall";
 import { showModal } from "../navigation/showModal";
+import type { GeUpgrade } from "./launchOwnership";
 import { holdPage, onDraft, showGame, writeDraft, type PageDraft } from "./pageMemory";
 import { LaunchMixNotice } from "./LaunchMixNotice";
 import { JobProgress } from "./JobProgress";
@@ -316,6 +317,7 @@ export const GameView: FC<{
       setJob(started);
       trackJob(started, { appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam });
     } catch (error) {
+      if (upscalerErrorCode(error) === "ge_upgrade_cancelled") return;
       recordUiEvent("upscalers", "action_error", { appid, code: upscalerErrorCode(error) }, false);
       setMessage(errorText(t, upscalerErrorCode(error)));
       if (["transition_failed_clean", "transition_restore_failed"].includes(upscalerErrorCode(error))) { void load(); onChanged(); }
@@ -367,7 +369,22 @@ export const GameView: FC<{
     ?? (installedBuild?.engine !== "proton" && !!detail?.analysis.anti_cheat && detail?.analysis.anti_cheat_kind !== "signed_only"));
   const antiCheatAccepted = confirmAntiCheat || acceptedBefore;
   const antiCheatApplies = !!detail?.analysis.anti_cheat && !(selected?.engine && detail.analysis.anti_cheat_exempt?.includes(selected.engine));
-  const installSelected = () => startInstallJob({ appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam }, {
+  const jobGame = { appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam };
+  const confirmGeTakeover = (upgrades: GeUpgrade[]) => new Promise<boolean>((resolve) => {
+    holdPage();
+    const names = upgrades.map((key) => t(key === "PROTON_FSR4_UPGRADE" ? "up.ge.fsr" : "up.ge.mlfg"));
+    showModal(<ConfirmModal
+      strTitle={t("up.ge.title")}
+      strDescription={t("up.ge.body", { features: names.join(", ") })}
+      strOKButtonText={t("up.ge.replace")}
+      strCancelButtonText={t("up.bulk.cancel")}
+      onOK={() => resolve(true)}
+      onCancel={() => resolve(false)}
+      onEscKeypress={() => resolve(false)}
+    />, window, { strTitle: t("up.ge.title"), fnOnClose: () => queueMicrotask(() => resolve(false)) });
+  });
+  const interactiveInstall = (next: UpscalerChoice) => startInstallJob(jobGame, next, confirmGeTakeover);
+  const installSelected = () => interactiveInstall({
     ...scalerChoice, ...(replacesFsr || dropsFgAddon ? { fg: "off" as const } : {}), confirm_anti_cheat: antiCheatAccepted,
     ...(selected?.engine === "proton" && protonEnv ? { env: protonEnv } : {}),
   });
@@ -381,7 +398,7 @@ export const GameView: FC<{
     const request = job ? readInstallRequest(appid, job.id) : null;
     trace("retry", request ?? choice);
     return start(request
-      ? () => startInstallJob({ appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam }, request)
+      ? () => interactiveInstall(request)
       : installSelected);
   };
   const adoptAndInstall = async () => {
@@ -443,7 +460,8 @@ export const GameView: FC<{
     const configureInstalled = !!install && (sameBuild || fg === "off");
     const fgSolution = detail?.solutions?.[configureInstalled ? install!.build : choice.build];
     const next = { ...(configureInstalled ? restoredChoice(install!.build, install!.options, builds, preferred) : choice), fg, fg_route, ...xemfgChoice };
-    if (configureInstalled) {
+    const geReinstall = configureInstalled && await needsGeFrameGenInstall(jobGame, fg === "on");
+    if (configureInstalled && !geReinstall) {
       const requestId = readInstallJobId(appid);
       const recoveryOnly = fg === "off" && install?.options.fg === "on" && !!fgSolution
         && (!!fgSolution.blocked_reason || !installedRoute || !fgSolution.fg_plan?.routes?.[installedRoute]);
@@ -454,8 +472,12 @@ export const GameView: FC<{
       changeChoice({ ...choice, fg, fg_route, ...xemfgChoice });
       await load();
       onChanged();
-    } else if (fg === "on") {
-      const started = await startInstallJob({ appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam }, { ...next, confirm_anti_cheat: antiCheatAccepted });
+    } else if (fg === "on" || geReinstall) {
+      if (gameRunning) {
+        queueForGameExit(jobGame, { ...next, confirm_anti_cheat: antiCheatAccepted });
+        return;
+      }
+      const started = await interactiveInstall({ ...next, confirm_anti_cheat: antiCheatAccepted });
       setJob(started);
       await waitForJobCompletion(started.id);
     }
@@ -470,7 +492,7 @@ export const GameView: FC<{
     keepDraft.current = true;
     changeChoice(next);
     const provider = install?.fg_provider ?? (install?.anr || install?.options.fg_route === "anr" ? "anr" : null);
-    if (keep && provider === route) {
+    if (keep && provider === route && !(await needsGeFrameGenInstall(jobGame, true))) {
       try {
         const result = await configureUpscaler(appid, next);
         if (gameRunning) setApplied(result.live ? "now" : "restart");
@@ -481,7 +503,7 @@ export const GameView: FC<{
         if (upscalerErrorCode(error) !== (route === "anr" ? "anr_reinstall" : "helixsr_fg_reinstall")) throw error;
       }
     }
-    const started = await startInstallJob({ appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam }, { ...next, confirm_anti_cheat: antiCheatAccepted });
+    const started = await interactiveInstall({ ...next, confirm_anti_cheat: antiCheatAccepted });
     setJob(started);
     await waitForJobCompletion(started.id);
   };

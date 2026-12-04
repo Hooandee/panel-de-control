@@ -73,6 +73,9 @@ In compatible DirectX 12 games with DLSS Frame Generation, you can choose HelixS
 [OptiScaler 0.9.5 release notes](https://github.com/optiscaler/OptiScaler/releases/tag/v0.9.5)
 On Linux, supported profiles with a Vulkan game plan offer Native Vulkan in Advanced. This
 experimental option uses the available Vulkan driver. Turn it off to restore the D3D12 bridge.
+If your launch options already enable GE-Proton’s FSR 4 or frame generation, Panel keeps those
+settings until you confirm a replacement. Removing the upscaler restores the settings Panel
+replaced if you have left them unchanged.
 Pick an installed game to configure upscaling and frame generation. The list
 also recognizes games installed in other Steam library folders.
 On Linux, if the game folder can't be found, select **Choose .exe manually** and pick the game's executable inside its Steam library.
