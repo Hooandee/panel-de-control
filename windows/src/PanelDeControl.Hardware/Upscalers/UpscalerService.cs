@@ -412,7 +412,7 @@ public sealed partial class UpscalerService : IUpscalersController
         return needs is { Length: > 0 } ? needs : null;
     }
 
-    private UpscalersResponse BeginInstall(UpscalersRequest request)
+    private UpscalersResponse BeginInstall(UpscalersRequest request, string? requestedExe = null, string? oldExe = null, string? oldTarget = null)
     {
         var appId = request.AppId!;
         var build = data.Catalog.Build(request.Build!);
@@ -478,7 +478,8 @@ public sealed partial class UpscalerService : IUpscalersController
         {
             try
             {
-                await RunInstallAsync(app, build.Id, choice, resolved, automatic, request.AntiCheatConfirmed, cancel.Token).ConfigureAwait(false);
+                await RunInstallAsync(app, build.Id, choice, resolved, automatic, request.AntiCheatConfirmed, cancel.Token,
+                    requestedExe, oldExe, oldTarget).ConfigureAwait(false);
             }
             finally
             {
@@ -519,12 +520,18 @@ public sealed partial class UpscalerService : IUpscalersController
         return Ok(job: job);
     }
 
-    private async Task RunInstallAsync(SteamApp app, string buildId, UpscalerChoice choice, ResolvedRecipe? recipe, AutomaticRecipe? automatic, bool confirmAntiCheat, CancellationToken cancel)
+    private async Task RunInstallAsync(SteamApp app, string buildId, UpscalerChoice choice, ResolvedRecipe? recipe, AutomaticRecipe? automatic, bool confirmAntiCheat, CancellationToken cancel,
+        string? requestedExe = null, string? oldExe = null, string? oldTarget = null)
     {
         var appId = app.AppId;
         Record(appId, "install", "started", buildId, null);
         try
         {
+            if (oldTarget is not null)
+            {
+                store.SetExe(appId, requestedExe);
+            }
+
             jobs.Stage("prepare");
             var catalog = data.Catalog;
             var plan = catalog.Build(buildId)!;
@@ -636,6 +643,19 @@ public sealed partial class UpscalerService : IUpscalersController
         }
         catch (Exception exception)
         {
+            if (oldTarget is not null && store.Install(appId) is { } current
+                && SamePath(current.Install.Target, oldTarget) && IsInstalled(current.Install))
+            {
+                try
+                {
+                    store.SetExe(appId, oldExe);
+                }
+                catch (Exception rollback) when (rollback is IOException or UnauthorizedAccessException)
+                {
+                    log("upscalers.set_exe", "rollback: " + rollback.GetType().Name);
+                }
+            }
+
             Fail(appId, "install", buildId, exception);
         }
     }

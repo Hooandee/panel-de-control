@@ -103,7 +103,7 @@ public static class ExeOverride
         try
         {
             rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            full = Path.GetFullPath(Path.Combine(rootFull, exe.Replace('/', Path.DirectorySeparatorChar)));
+            full = Path.GetFullPath(Path.Combine(rootFull, exe.Replace('\\', '/').Replace('/', Path.DirectorySeparatorChar)));
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
         {

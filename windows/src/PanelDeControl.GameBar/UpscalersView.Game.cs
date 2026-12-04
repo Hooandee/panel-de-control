@@ -163,6 +163,17 @@ public sealed partial class UpscalersView
             return;
         }
 
+        if (response.Status == UpscalersResponseStatus.Ok && response.Job is { State: UpscalerJobStates.Running } job)
+        {
+            jobRunning = true;
+            jobKind = "install";
+            jobAppId = appId;
+            ShowProgress(job);
+            UpdateActionState();
+            StartPolling();
+            return;
+        }
+
         if (response.Status == UpscalersResponseStatus.Ok && response.Game is { } game)
         {
             detail = game;

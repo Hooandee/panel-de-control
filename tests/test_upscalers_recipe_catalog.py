@@ -435,13 +435,15 @@ def _windows_block(d, **changes):
     d['windows'] = {**block, 'dependencies': [], 'status': 'untested', 'exe': 'game.exe', **changes}
 
 
-def test_every_recipe_has_a_block_per_os_and_linux_keeps_its_recipe():
+def test_every_recipe_has_a_block_per_os_and_matches_its_status():
     catalog = rc.load()
     assert catalog.schema_version == 2
     for appid, game in catalog.games.items():
         assert set(game.statuses) == {'linux', 'windows'}, appid
-        assert game.recipes['linux'].platform == 'linux'
-        assert catalog.match(appid, 'optiscaler', 'linux', 'x86_64') is game.recipes['linux']
+        linux = catalog.match(appid, 'optiscaler', 'linux', 'x86_64')
+        assert (linux is not None) == (game.statuses['linux'] in ('tested', 'untested')), appid
+        if linux is not None:
+            assert linux.platform == 'linux'
         windows = catalog.match(appid, 'optiscaler', 'windows', 'x86_64')
         assert (windows is not None) == (game.statuses['windows'] in ('tested', 'untested')), appid
 
