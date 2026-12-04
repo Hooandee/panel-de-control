@@ -111,6 +111,70 @@ def test_re4_alternate_slot_will_not_take_a_second_foreign_profile(setup, caplog
     assert 'file=launcher.conf reason=unowned' in caplog.text
 
 
+@pytest.mark.parametrize('foreign_name', ['conf.toml', 'launcher.conf', 'directory', 'dangling_conf'])
+@pytest.mark.parametrize('line', [4, 5])
+def test_re4_isolates_a_foreign_symlink_without_following_it(setup, monkeypatch, tmp_path, caplog, foreign_name, line):
+    manager, cache, _, _ = setup
+    if line == 5:
+        monkeypatch.setattr(mako, 'ASSET5', mako.ASSET)
+        monkeypatch.setattr(mako, 'PAYLOAD5', mako.PAYLOAD)
+    manager.install(cache, line=line)
+    default = manager.config_root / '2050650'
+    if foreign_name == 'directory':
+        target = tmp_path / 'foreign_directory'
+        write(target / 'conf.toml', b'foreign directory profile')
+        default.parent.mkdir(parents=True, exist_ok=True)
+        default.symlink_to(target, target_is_directory=True)
+        link = default
+    else:
+        target = tmp_path / foreign_name
+        if foreign_name != 'dangling_conf':
+            write(target, b'foreign file profile')
+        default.mkdir(parents=True)
+        link = default / ('launcher.conf' if foreign_name == 'launcher.conf' else 'conf.toml')
+        link.symlink_to(target)
+    before = target.read_bytes() if target.is_file() else None
+    result = manager.set_game('2050650', 'Resident Evil 4', {'engine': line})
+    assert Path(result['env']['MAKO_CONFIG']).parent == manager.config_root / '2050650-panel'
+    assert 'reason=unowned_symlink' in caplog.text
+    assert link.is_symlink()
+    assert (target.read_bytes() if target.is_file() else None) == before
+
+
+def test_re4_rejects_symlink_in_shared_root_or_owned_profile(setup, tmp_path):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    external = tmp_path / 'external'
+    external.mkdir()
+    manager.config_root.parent.mkdir(parents=True, exist_ok=True)
+    manager.config_root.symlink_to(external, target_is_directory=True)
+    with pytest.raises(mako.MakoError, match='mako_conflict'):
+        manager.set_game('2050650', 'Resident Evil 4', {})
+    assert list(external.iterdir()) == []
+    manager.config_root.unlink()
+    result = manager.set_game('2050650', 'Resident Evil 4', {})
+    owned = Path(result['env']['MAKO_CONFIG'])
+    original = owned.read_bytes()
+    owned.unlink()
+    owned.symlink_to(write(external / 'config', b'foreign edit'))
+    with pytest.raises(mako.MakoError, match='mako_conflict'):
+        manager.set_game('2050650', 'Resident Evil 4', {})
+    assert (external / 'config').read_bytes() == b'foreign edit'
+    assert original != b'foreign edit'
+
+
+def test_re4_rejects_symlink_in_alternate_slot(setup, tmp_path):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    write(manager.config_root / '2050650/conf.toml', b'first foreign profile')
+    external = tmp_path / 'external'
+    write(external / 'conf.toml', b'second foreign profile')
+    (manager.config_root / '2050650-panel').symlink_to(external, target_is_directory=True)
+    with pytest.raises(mako.MakoError, match='mako_conflict'):
+        manager.set_game('2050650', 'Resident Evil 4', {})
+    assert (external / 'conf.toml').read_bytes() == b'second foreign profile'
+
+
 def test_re4_paused_alternate_profile_keeps_foreign_files_and_reads_its_runtime(setup, monkeypatch):
     manager, cache, _, _ = setup
     manager.install(cache)

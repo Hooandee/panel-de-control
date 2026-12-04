@@ -624,8 +624,7 @@ class Mako:
             path = self.config_root / appid / 'conf.toml'
             launcher_config = path.parent / 'launcher.conf'
             try:
-                self._safe(path)
-                self._safe(launcher_config)
+                self._safe(self.config_root)
                 paused = state.get('paused', {})
                 if not isinstance(paused, dict):
                     paused = {}
@@ -637,9 +636,12 @@ class Mako:
                     raise MakoError('mako_options')
                 if not previous and config is None:
                     return {'env': {}, 'wrappers': [], 'profile': None}
-                if not previous and (path.exists() or launcher_config.exists()):
-                    occupied = path if path.exists() else launcher_config
-                    LOG.warning('MAKO action=isolate appid=%s file=%s reason=unowned', appid, occupied.name)
+                occupied = (path.parent if path.parent.is_symlink() else
+                            path if path.is_symlink() or path.exists() else
+                            launcher_config if launcher_config.is_symlink() or launcher_config.exists() else None)
+                if not previous and occupied is not None:
+                    LOG.warning('MAKO action=isolate appid=%s file=%s reason=%s', appid, occupied.name,
+                                'unowned_symlink' if occupied.is_symlink() else 'unowned')
                     previous = {'slot': 'panel'}
                 path = self._profile_dir(appid, previous) / 'conf.toml'
                 launcher_config = path.parent / 'launcher.conf'
