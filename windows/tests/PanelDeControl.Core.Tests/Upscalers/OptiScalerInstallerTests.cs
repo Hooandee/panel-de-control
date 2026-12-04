@@ -8,6 +8,9 @@ namespace PanelDeControl.Core.Tests.Upscalers;
 public sealed class OptiScalerInstallerTests : IDisposable
 {
     private static readonly BuildCatalog Catalog = BuildCatalog.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Data", "Upscalers", "catalog.json")));
+    private const string StableSha = "77e3ed76bed04e1fb32bacb5a72799ff172f3da22ed5231c0cf3e84fe6761662";
+    private const string SignedSha = "575cb4df866116093df75af607e37fd70e10f5163e0f23fd5c804142e80ef0ad";
+    private static readonly string NewerSha = new('a', 64);
     private readonly string _root = Path.Combine(Path.GetTempPath(), "pdc-installer-" + Guid.NewGuid().ToString("N"));
     private readonly string _game;
     private readonly AssetCache _cache;
@@ -18,7 +21,7 @@ public sealed class OptiScalerInstallerTests : IDisposable
         Write(_game, "Binaries/Win64/Game.exe", "exe");
         Write(_game, "Binaries/Win64/amd_fidelityfx_dx12.dll", "game fsr 3.1");
         Write(_game, "Binaries/Win64/dxgi.dll", "game's own dxgi");
-        var release = Unpacked(Catalog.Asset("optiscaler-0.9.4")!);
+        var release = Unpacked(Catalog.Asset(Catalog.Archives["optiscaler"])!);
         Write(release, "OptiScaler.dll", "optiscaler");
         Write(release, "OptiScaler.ini", "[Upscalers]\r\nDx12Upscaler=auto\r\n\r\n[Log]\r\nLogLevel=0\r\n");
         Write(release, "setup_windows.bat", "bat");
@@ -26,6 +29,88 @@ public sealed class OptiScalerInstallerTests : IDisposable
         Write(release, "D3D12_Optiscaler/D3D12Core.dll", "agility");
         Write(_root, "cache/" + Catalog.Asset("amdxcffx64-4.1.1")!.Sha256 + "/" + Catalog.Asset("amdxcffx64-4.1.1")!.FileName, "int8");
         _cache = new AssetCache(Path.Combine(_root, "cache"), "/usr/bin/tar", new NoNetwork(), _ => long.MaxValue, new[] { TimeSpan.Zero });
+    }
+
+    [Theory]
+    [InlineData("0.9.4", true)]
+    [InlineData("0.9.6", false)]
+    [InlineData("0.9.6", true)]
+    public async Task GeneralInstallUsesVerifiedLatestWith095AsFallback(string knownVersion, bool available)
+    {
+        CacheStableArchive(StableSha, "stable fallback archive");
+        var remembered = knownVersion == "0.9.4" ? SignedSha : NewerSha;
+        if (remembered == NewerSha && available)
+        {
+            CacheStableArchive(NewerSha, "latest verified archive");
+        }
+
+        var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35", latest: RememberStableRelease(knownVersion, remembered));
+        var install = await installer.InstallAsync(Analysis, null, new OptiScalerInstallRequest { Build = "fsr-4.1.1" },
+            null, _ => false, null, CancellationToken.None);
+
+        Assert.Equal("optiscaler-0.9.5", install.Archive);
+        var usedLatest = remembered == NewerSha && available;
+        Assert.Contains(new KeyValuePair<string, string>(install.Archive, usedLatest ? NewerSha : StableSha), install.Components);
+        Assert.Equal(usedLatest ? "latest verified archive" : "stable fallback archive", File.ReadAllText(Path.Combine(install.Target, "dxgi.dll")));
+        Assert.Equal("1", IniText.Read(File.ReadAllText(Path.Combine(install.Target, "OptiScaler.ini")), "FSR.Fsr4ForceEnableInt8"));
+    }
+
+    [Fact]
+    public async Task SignedOnlyInstallKeeps094EvenWithAVerifiedNewerArchive()
+    {
+        CacheStableArchive(SignedSha, "signed compatibility archive");
+        CacheStableArchive(NewerSha, "latest verified archive");
+        var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35", latest: RememberStableRelease("0.9.6", NewerSha));
+        var request = new OptiScalerInstallRequest { Build = "fsr-4.1.1", ConfirmAntiCheat = true };
+        var install = await installer.InstallAsync(() => Analyzed(antiCheat: true, antiCheatKind: "signed_only"),
+            null, request, null, _ => false, null, CancellationToken.None);
+
+        Assert.Equal("optiscaler-0.9.4", install.Archive);
+        Assert.Contains(new KeyValuePair<string, string>(install.Archive, SignedSha), install.Components);
+        Assert.Equal("signed compatibility archive", File.ReadAllText(Path.Combine(install.Target, "dxgi.dll")));
+        Assert.Equal("true", IniText.Read(File.ReadAllText(Path.Combine(install.Target, "OptiScaler.ini")), "FSR.Fsr4ForceEnableInt8"));
+    }
+
+    [Theory]
+    [InlineData(false, "optiscaler-0.9.5")]
+    [InlineData(true, "optiscaler-0.9.4")]
+    public async Task Fsr315KeepsItsProviderIndexForTheInstalledArchive(bool signedOnly, string archive)
+    {
+        CacheStableArchive(SignedSha, "signed compatibility archive");
+        CacheStableArchive(StableSha, "stable fallback archive");
+        var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35");
+        var request = new OptiScalerInstallRequest { Build = "fsr-3.1", ConfirmAntiCheat = signedOnly };
+        var install = await installer.InstallAsync(() => Analyzed(antiCheat: signedOnly, antiCheatKind: signedOnly ? "signed_only" : null),
+            null, request, null, _ => false, null, CancellationToken.None);
+
+        Assert.Equal(archive, install.Archive);
+        var ini = File.ReadAllText(Path.Combine(install.Target, "OptiScaler.ini"));
+        Assert.Equal("0", IniText.Read(ini, "FSR.UpscalerIndex"));
+        Assert.Equal("false", IniText.Read(ini, "FSR.Fsr4Update"));
+        Assert.Equal("fsr31", IniText.Read(ini, "Upscalers.Dx12Upscaler"));
+    }
+
+    private void CacheStableArchive(string sha, string injector)
+    {
+        var folder = Path.Combine(_root, "cache", sha, "unpacked");
+        Write(folder, ".complete", sha);
+        Write(folder, "OptiScaler.dll", injector);
+        Write(folder, "OptiScaler.ini", "[FSR]\nFsr4ForceEnableInt8=auto\n");
+    }
+
+    private LatestReleases RememberStableRelease(string version, string sha)
+    {
+        var filename = $"Optiscaler_{version}-final.7z";
+        var cache = new Dictionary<string, object>
+        {
+            ["optiscaler-0.9.4"] = new { release = new
+            {
+                tag = "v" + version, filename, sha256 = sha, size = 1,
+                url = $"https://github.com/optiscaler/OptiScaler/releases/download/v{version}/{filename}",
+            } },
+        };
+        Write(_root, "latest-releases.json", System.Text.Json.JsonSerializer.Serialize(cache));
+        return new LatestReleases(Catalog.Tracks, Path.Combine(_root, "latest-releases.json"), new NoNetwork());
     }
 
     [Fact]
@@ -250,10 +335,10 @@ public sealed class OptiScalerInstallerTests : IDisposable
 
     private GameAnalysis Analysis() => Analyzed();
 
-    private GameAnalysis Analyzed(bool antiCheat = false) => new(
+    private GameAnalysis Analyzed(bool antiCheat = false, string? antiCheatKind = null) => new(
         Array.Empty<ExeCandidate>(), "Binaries/Win64/Game.exe", new[] { "d3d12", "dxgi" }, false, Path.Combine(_game, "Binaries", "Win64"),
         new[] { new KeyValuePair<string, IReadOnlyList<string>>("fsr31", new[] { "Binaries/Win64/amd_fidelityfx_dx12.dll" }) },
-        Array.Empty<string>(), null, antiCheat, false, null);
+        Array.Empty<string>(), null, antiCheat, false, null, antiCheatKind);
 
     private string Unpacked(UpscalerAsset asset)
     {

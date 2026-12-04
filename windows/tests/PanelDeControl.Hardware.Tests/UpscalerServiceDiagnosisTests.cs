@@ -150,8 +150,8 @@ public sealed partial class UpscalerServiceTests
         Assert.Equal(UpscalerJobStates.Done, service.Job!.State);
         Assert.Equal("newer optiscaler", File.ReadAllText(Path.Combine(Target(game), "dxgi.dll")));
         var components = new UpscalerStateStore(StatePath).Install("100")!.Install.Components.ToDictionary(pair => pair.Key, pair => pair.Value);
-        Assert.Equal(NewerSha, components["optiscaler-0.9.4"]);
-        Assert.All(components.Where(pair => pair.Key != "optiscaler-0.9.4"), pair => Assert.NotEqual(NewerSha, pair.Value));
+        Assert.Equal(NewerSha, components["optiscaler-0.9.5"]);
+        Assert.All(components.Where(pair => pair.Key != "optiscaler-0.9.5"), pair => Assert.NotEqual(NewerSha, pair.Value));
     }
 
     [Fact]
@@ -172,8 +172,8 @@ public sealed partial class UpscalerServiceTests
 
         Assert.Equal(UpscalerJobStates.Done, failing.Job!.State);
         Assert.Equal("optiscaler", File.ReadAllText(Path.Combine(Target(game), "dxgi.dll")));
-        var pinned = Data.Catalog.Asset("optiscaler-0.9.4")!.Sha256;
-        Assert.Equal(pinned, new UpscalerStateStore(StatePath).Install("200")!.Install.Components.Single(pair => pair.Key == "optiscaler-0.9.4").Value);
+        var pinned = Data.Catalog.Asset(Data.Catalog.Archives["optiscaler"])!.Sha256;
+        Assert.Equal(pinned, new UpscalerStateStore(StatePath).Install("200")!.Install.Components.Single(pair => pair.Key == "optiscaler-0.9.5").Value);
     }
 
     private void PrepareNewerCache()

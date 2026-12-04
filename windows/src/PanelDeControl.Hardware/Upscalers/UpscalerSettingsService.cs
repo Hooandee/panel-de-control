@@ -87,7 +87,8 @@ public sealed partial class UpscalerService
                 var automatic = AutomaticRecipe.Plan(data.Recipes, Recipe(app));
                 var analysis = Analyze(app, recipe?.Exe);
                 var inputs = analysis.Inputs.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-                var effective = UpscalerPlanner.ForGame(catalog, build, inputs, Gpu.Generation, recipe?.Dependencies ?? Array.Empty<string>());
+                var effective = UpscalerPlanner.ForGame(catalog, build, inputs, Gpu.Generation, recipe?.Dependencies ?? Array.Empty<string>(),
+                    UpscalerPlanner.RequiresSigned(analysis, recipe));
                 frameGen = new OptiScalerInstaller(catalog, cache, Gpu.Generation)
                     .RequestedFrameGen(analysis, recipe, effective, choice, automatic is not null);
             }

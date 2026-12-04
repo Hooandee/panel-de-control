@@ -162,7 +162,8 @@ def snapshot() -> dict:
     document = {
         "schema_version": 1,
         "catalog": {
-            "archives": {"optiscaler": catalog.OPTISCALER_ARCHIVE, "optiscaler_beta": catalog.OPTISCALER_BETA,
+            "archives": {"optiscaler": catalog.OPTISCALER_ARCHIVE, "optiscaler_signed": catalog.OPTISCALER_SIGNED,
+                         "optiscaler_beta": catalog.OPTISCALER_BETA,
                          "lsfg": catalog.LSFG_ARCHIVE, "helixsr": catalog.HELIXSR_ARCHIVE,
                          "optipatcher": catalog.OPTIPATCHER},
             "amd": list(catalog.AMD), "every_gpu": list(catalog.EVERY_GPU),

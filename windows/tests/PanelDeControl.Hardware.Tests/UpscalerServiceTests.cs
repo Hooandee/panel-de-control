@@ -550,7 +550,7 @@ public sealed partial class UpscalerServiceTests : IDisposable
         var game = AddGame("2344520", "Diablo IV");
         Write(Target(game), "Diablo IV.exe", "exe");
         Assert.True((await Service().HandleAsync(UpscalersRequest.Game("2344520"), CancellationToken.None)).Game!.AntiCheat);
-        var service = Service(prepare: PrepareCache);
+        var service = Service(prepare: () => PrepareCache(Data.Catalog.Archives["optiscaler_signed"]));
 
         await service.HandleAsync(UpscalersRequest.Install("2344520", "fsr-3.1", null, null, true), CancellationToken.None);
         await RunDeferredAsync();
@@ -560,7 +560,9 @@ public sealed partial class UpscalerServiceTests : IDisposable
         await service.HandleAsync(UpscalersRequest.Install("2344520", "fsr-3.1", null, null, true, confirmAntiCheat: true), CancellationToken.None);
         await RunDeferredAsync();
         Assert.Equal(UpscalerJobStates.Done, service.Job!.State);
-        Assert.True(new UpscalerStateStore(StatePath).Install("2344520")!.Install.AntiCheatAccepted);
+        var installed = new UpscalerStateStore(StatePath).Install("2344520")!.Install;
+        Assert.True(installed.AntiCheatAccepted);
+        Assert.Equal("optiscaler-0.9.4", installed.Archive);
     }
 
     private string AddEldenRing()
@@ -1633,9 +1635,11 @@ public sealed partial class UpscalerServiceTests : IDisposable
         }
     }
 
-    private void PrepareCache()
+    private void PrepareCache() => PrepareCache(Data.Catalog.Archives["optiscaler"]);
+
+    private void PrepareCache(string archiveId)
     {
-        var archive = Data.Catalog.Asset("optiscaler-0.9.4")!;
+        var archive = Data.Catalog.Asset(archiveId)!;
         var release = Path.Combine(root, "cache", archive.Sha256, "unpacked");
         Write(release, ".complete", archive.Sha256);
         Write(release, "OptiScaler.dll", "optiscaler");

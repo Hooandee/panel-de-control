@@ -80,10 +80,10 @@ def snapshot() -> dict:
     preferred = {f"{gpu}|{rec}": catalog.preferred_build(gpu, PlanRecipeBuild(rec))
                  for gpu, rec in product(GPUS, ["", "unknown-build", *catalog.BUILDS])}
     for_game = {}
-    for build, inputs, gpu, deps in product(builds, ("none", "fsr31", "fsr31-loader"), GPUS, ("", "luma")):
-        recipe = PlanRecipe(dependencies=("luma-ff7",) if deps else ())
-        shaped = catalog.for_game(build, INPUT_SETS[inputs], gpu, recipe)
-        for_game[f"{build.id}|{inputs}|{gpu}|{deps}"] = {"archive": shaped.archive, "extra_dir": shaped.extra_dir, "ini": shaped.ini}
+    for build, inputs, gpu, mode in product(builds, ("none", "fsr31", "fsr31-loader"), GPUS, ("", "luma", "signed")):
+        recipe = PlanRecipe(dependencies=("luma-ff7",)) if mode == "luma" else None
+        shaped = catalog.for_game(build, INPUT_SETS[inputs], gpu, recipe, require_signed=mode == "signed")
+        for_game[f"{build.id}|{inputs}|{gpu}|{mode}"] = {"archive": shaped.archive, "extra_dir": shaped.extra_dir, "ini": shaped.ini}
     models = {f"{build.id}|{model}": catalog.model_overrides(build, model or None)
               for build in builds for model in ("", "unknown", *(name for name, _ in build.models))}
     routes = {}

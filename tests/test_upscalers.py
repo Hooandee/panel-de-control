@@ -50,6 +50,7 @@ def fake_catalog(monkeypatch, tmp_path):
                           ini={"FSR.Fsr4Update": "true"}),
         "fsr-later": Build("fsr-later", "fsr", "4.1.2", ("rdna2",), 3, 3, available=False),
     }
+    monkeypatch.setattr(catalog, "OPTISCALER_SIGNED", archive.id)
     monkeypatch.setattr(catalog, "ASSETS", assets)
     monkeypatch.setattr(catalog, "BUILDS", builds)
 
@@ -453,11 +454,10 @@ def test_rdna2_411_uses_nightly_with_valve_provider_and_ffx_codes(api, expected)
         assert catalog.BUILDS[legacy_id].ini[key] == ("fsr31" if api == "Dx12" else "fsr31_12")
 
 
-def test_fsr315_selects_first_provider_of_094_without_driver_update():
+def test_fsr315_selects_first_provider_without_driver_update():
     build = catalog.BUILDS["fsr-3.1"]
     assert build.version == "3.1.5"
     assert build.archive == catalog.OPTISCALER_ARCHIVE
-    assert "v0.9.4/" in catalog.ASSETS[build.archive].urls[0]
     configured = ini.apply("[FSR]\nUpscalerIndex=1\nFsr4Update=true\n", build.ini)
     assert ini.read(configured, "FSR.UpscalerIndex") == "0"
     assert ini.read(configured, "FSR.Fsr4Update") == "false"

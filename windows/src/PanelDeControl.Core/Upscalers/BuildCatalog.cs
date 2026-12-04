@@ -106,7 +106,7 @@ public sealed class UpscalerBuild
 /// </summary>
 public sealed class BuildCatalog
 {
-    private static readonly string[] ArchiveRoles = { "optiscaler", "optiscaler_beta", "lsfg", "helixsr", "optipatcher" };
+    private static readonly string[] ArchiveRoles = { "optiscaler", "optiscaler_signed", "optiscaler_beta", "lsfg", "helixsr", "optipatcher" };
 
     private BuildCatalog()
     {
@@ -214,11 +214,13 @@ public sealed class BuildCatalog
         var tracks = new Dictionary<string, ReleaseTrack>(StringComparer.Ordinal);
         foreach (var member in ((DataObject)value).Members)
         {
-            var item = Fields(member.Value, new[] { "repo", "name" }, new[] { "prerelease" });
+            var item = Fields(member.Value, new[] { "repo", "name" }, new[] { "prerelease", "cache_key" });
             var repo = (item.Get("repo") as DataString)?.Value ?? "";
             Check(System.Text.RegularExpressions.Regex.IsMatch(repo, @"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\z")
                 && item.Get("name") is DataString { Value.Length: > 0 } && (item.Get("prerelease") is null || item.Get("prerelease") is DataBool), "invalid_track");
             var name = ((DataString)item.Get("name")!).Value;
+            Check(!item.Has("cache_key") || item.Get("cache_key") is DataString { Value.Length: > 0 }, "invalid_text");
+            var cacheKey = (item.Get("cache_key") as DataString)?.Value;
             try
             {
                 _ = new System.Text.RegularExpressions.Regex(name);
@@ -227,7 +229,7 @@ public sealed class BuildCatalog
             {
                 throw new DataFormatException("invalid_track");
             }
-            tracks[member.Key] = new ReleaseTrack(repo, name, item.Get("prerelease") is DataBool { Value: true });
+            tracks[member.Key] = new ReleaseTrack(repo, name, item.Get("prerelease") is DataBool { Value: true }, cacheKey);
         }
         return tracks;
     }

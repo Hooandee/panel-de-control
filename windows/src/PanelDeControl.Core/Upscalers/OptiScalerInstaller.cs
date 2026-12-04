@@ -192,6 +192,7 @@ public sealed class OptiScalerInstaller
         {
             throw new UpscalerException("anr_build");
         }
+        var requireSigned = UpscalerPlanner.RequiresSigned(analysis, recipe);
         var target = analysis.Target;
         var moving = request.MoveExecutable && previous is { Engine: "optiscaler" }
             && !string.Equals(Path.GetFullPath(previous.Target), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase);
@@ -199,13 +200,17 @@ public sealed class OptiScalerInstaller
         {
             throw new UpscalerException("foreign");
         }
-        var effective = UpscalerPlanner.ForGame(_catalog, build, Inputs(analysis), _gpu, recipe?.Dependencies ?? Array.Empty<string>());
+        var effective = UpscalerPlanner.ForGame(_catalog, build, Inputs(analysis), _gpu, recipe?.Dependencies ?? Array.Empty<string>(), requireSigned);
         RequestedFrameGen(analysis, recipe, effective, request.Choice, automatic is not null);
 
         // Everything is downloaded before the current install comes out: a failed or cancelled download leaves the
         // game exactly as it was.
         GameFiles.RecoverOrphan(target, claimed);
         var pinnedOnly = new HashSet<string>(StringComparer.Ordinal);
+        if (requireSigned)
+        {
+            pinnedOnly.Add(_catalog.Archives["optiscaler_signed"]);
+        }
         var chosen = new Dictionary<string, UpscalerAsset>(StringComparer.Ordinal);
         var first = Needed(effective, wantsAnr, recipe, automatic);
         var paths = await FetchAsync(first, pinnedOnly, chosen, progress, cancel, plan).ConfigureAwait(false);
@@ -303,7 +308,7 @@ public sealed class OptiScalerInstaller
         {
             throw new UpscalerException("foreign");
         }
-        effective = UpscalerPlanner.ForGame(_catalog, build, Inputs(analysis), _gpu, recipe?.Dependencies ?? Array.Empty<string>());
+        effective = UpscalerPlanner.ForGame(_catalog, build, Inputs(analysis), _gpu, recipe?.Dependencies ?? Array.Empty<string>(), requireSigned);
         var assets = Needed(effective, wantsAnr, recipe, automatic);
         if (assets.Any(asset => !paths.ContainsKey(asset.Id)))
         {
@@ -377,7 +382,8 @@ public sealed class OptiScalerInstaller
 
         var frameGen = RequestedFrameGen(analysis, recipe, effective, request.Choice, automatic is not null);
         var panel = PanelIni.Compute(_catalog, effective, recipe?.Ini, recipe?.OptiPatcher == true, request.Choice, frameGen, previous?.Anr == true);
-        panel = PanelIni.Int8ForRelease(panel, chosen.TryGetValue(archive.Id, out var pickedArchive) ? _latest?.Version(pickedArchive) : null);
+        var pickedArchive = chosen.TryGetValue(archive.Id, out var resolvedArchive) ? resolvedArchive : archive;
+        panel = PanelIni.Int8ForRelease(panel, _latest?.Version(pickedArchive), pickedArchive.FileName);
         // Hand edits from the advanced editor survive a repair or a new version; Panel's own keys win over them.
         var carried = UpscalerSettings.CarriedEdits(edited, panel.Select(pair => pair.Key));
         var beforeImage = IniText.Apply(IniText.Apply(baseIni, panel), carried);

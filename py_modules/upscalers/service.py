@@ -947,7 +947,7 @@ class UpscalerService:
             raise UpscalerError("recipe_unsupported")
         if automatic and not self.scaler_transitions.pending(appid):
             raise UpscalerError("recipe_transaction_required")
-        effective_build = catalog.for_game(build, analysis["inputs"], self.gpu, recipe)
+        effective_build = catalog.for_game(build, analysis["inputs"], self.gpu, recipe, require_signed=required)
         solution = solution_plan.resolve(self.gpu, analysis, recipe, catalog.ASSETS[effective_build.archive].generation,
                                          build.engine, choice.get("fg_route"), dependencies_ready=bool(automatic))
         _requested_fg(solution, choice, self.gpu, self.arc_mfg)
@@ -975,7 +975,7 @@ class UpscalerService:
         paths, chosen = self._fetch_assets(needed(effective_build, recipe), pinned_only)
         self._check_signatures(effective_build, needed(effective_build, recipe), paths, chosen)
         # Unsigned helpers nothing needs stay out only when the chosen build itself is signed; an unsigned build goes in whole.
-        required = required and catalog.build_signed(effective_build)
+        signed_package = required and catalog.build_signed(effective_build)
         if wants_anr:
             try:
                 _anr_sources(paths[catalog.ANR_FG], "")
@@ -1011,14 +1011,14 @@ class UpscalerService:
             proxy = next((name for name in games.PROXY_NAMES if name.casefold() not in mod_names and name != "d3d12.dll"), None)
             if proxy is None:
                 raise UpscalerError("mod_conflict")
-        build = catalog.for_game(build, analysis["inputs"], self.gpu, recipe)
+        build = catalog.for_game(build, analysis["inputs"], self.gpu, recipe, require_signed=required)
         assets = needed(build, recipe)
         if any(asset.id not in paths for asset in assets):
             if required:
                 pinned_only |= {asset.id for asset in assets}
             paths, chosen = self._fetch_assets(assets, pinned_only)
             self._check_signatures(build, assets, paths, chosen)
-            required = required and catalog.build_signed(build)
+            signed_package = required and catalog.build_signed(build)
 
         self._update_job(phase="copy")
         archive_asset = catalog.ASSETS[build.archive]
@@ -1026,7 +1026,7 @@ class UpscalerService:
         sources = _archive_sources(archive, archive_asset.generation)
         base_ini = sources.pop("OptiScaler.ini").read_text(encoding="utf-8", errors="replace")
         injector = sources.pop("OptiScaler.dll")
-        if required:
+        if signed_package:
             sources = self._signed_package(sources, target)
         if build.injector:
             injector = paths[build.injector]
@@ -1061,7 +1061,8 @@ class UpscalerService:
         fg_plan = _requested_fg(solution, choice, self.gpu, self.arc_mfg)
         wiki_ini = wiki.resolve_settings(base_ini, recipe.wiki_settings) if recipe else {}
         panel = panel_ini(build, recipe, choice, fg_plan, bool(previous.get("anr")))
-        panel = _int8_for_release(panel, self.latest.version(chosen[build.archive]))
+        picked_archive = chosen[build.archive]
+        panel = _int8_for_release(panel, self.latest.version(picked_archive), picked_archive.filename)
         managed = sorted(panel.keys() - _MFG_KEYS)
         defaults = {**wiki_ini, **edited}
         for key in _MFG_KEYS & panel.keys():
@@ -1167,7 +1168,7 @@ class UpscalerService:
             "recipe_configuration": dict(getattr(automatic, "configuration", {})) if automatic else {},
             "recipe_dependencies": list(automatic.dependencies) if automatic else [],
             "windows_components_error": components_error,
-            "components": diagnostics.components([self._component(chosen[asset.id]) for asset in assets]),
+            "components": diagnostics.components([self._component(chosen[asset.id], asset.id in pinned_only) for asset in assets]),
             "fg_plan": fg_plan,
             "mfg_receipt": _mfg_receipt(base_ini, panel),
             "anr": wants_anr,
@@ -1375,11 +1376,11 @@ class UpscalerService:
                 self._update_job(done=offset)
         return paths, chosen
 
-    def _component(self, asset: catalog.Asset) -> dict:
+    def _component(self, asset: catalog.Asset, pinned_only: bool = False) -> dict:
         """Which release went in for a tracked tool: the newest (with its tag) or the catalog's, and why."""
         item = {"id": asset.id, "sha256": asset.sha256}
         if self.latest.tracked(asset):
-            version = self.latest.version(asset)
+            version = None if pinned_only else self.latest.version(asset)
             item.update({"source": "latest", "version": version} if version else
                         {"source": "pinned", "fallback": self._fallbacks.get(asset.id, "unresolved")})
         return item
@@ -3013,10 +3014,11 @@ def _owned_env(install: dict) -> dict:
     return {install["env"]: None}
 
 
-def _int8_for_release(panel: dict, tag: str | None) -> dict:
+def _int8_for_release(panel: dict, tag: str | None, filename: str) -> dict:
     """OptiScaler 0.9.5 turned Fsr4ForceEnableInt8 from a boolean into a mode (1 = INT8); a boolean no longer enables it."""
     match = re.match(r"v?(\d+)\.(\d+)\.(\d+)", tag or "")
-    if match and panel.get("FSR.Fsr4ForceEnableInt8") == "true" and tuple(map(int, match.groups())) >= (0, 9, 5):
+    version = latest.stable_optiscaler_version(filename) or (tuple(map(int, match.groups())) if match else None)
+    if version and version >= (0, 9, 5) and panel.get("FSR.Fsr4ForceEnableInt8") == "true":
         return {**panel, "FSR.Fsr4ForceEnableInt8": "1"}
     return panel
 
@@ -3240,7 +3242,8 @@ def _with_root_files(sources: dict, prefix: str, names) -> dict:
 
 
 def _build_solution(gpu, analysis, recipe, build, automatic, blocked):
-    effective = catalog.for_game(build, analysis.get("inputs", {}), gpu, recipe)
+    required, _prefer = _signing(recipe, analysis)
+    effective = catalog.for_game(build, analysis.get("inputs", {}), gpu, recipe, require_signed=required)
     generation = catalog.ASSETS[effective.archive].generation if effective.archive else 9
     result = solution_plan.resolve(gpu, analysis, recipe, generation, build.engine, dependencies_ready=bool(automatic))
     if build.engine == "optiscaler" and blocked:

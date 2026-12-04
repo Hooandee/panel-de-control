@@ -94,8 +94,9 @@ public static class UpscalerPlanner
         bool requireSigned = false, bool preferSigned = false, IReadOnlyCollection<string>? failed = null)
     {
         failed ??= Array.Empty<string>();
+        bool Signed(UpscalerBuild build) => BuildSigned(catalog, SignedBuild(catalog, build, requireSigned));
         bool Usable(UpscalerBuild? build) => build is { Available: true } && !failed.Contains(build.Id)
-            && BuildSupported(build, gpu, device, requireSigned) && (!requireSigned || BuildSigned(catalog, build));
+            && BuildSupported(build, gpu, device, requireSigned) && (!requireSigned || Signed(build));
 
         var fallback = catalog.Preferred.TryGetValue(gpu, out var preferred) ? preferred : "fsr-3.1";
         var chosen = new[] { recommendedBuild is null ? null : catalog.Build(recommendedBuild), catalog.Build(fallback) }
@@ -109,7 +110,7 @@ public static class UpscalerPlanner
             (bool, bool, long, long) bestKey = default;
             foreach (var build in builds)
             {
-                var key = (requireSigned && BuildSigned(catalog, build), build.Family == family, build.Image, -build.Cost);
+                var key = (requireSigned && Signed(build), build.Family == family, build.Image, -build.Cost);
                 if (best is null || Compare(key, bestKey) > 0)
                 {
                     (best, bestKey) = (build, key);
@@ -121,8 +122,8 @@ public static class UpscalerPlanner
         if (preferSigned && chosen.Count > 0)
         {
             var top = chosen[0];
-            var peers = chosen.Concat(pool).Where(build => build.Family == top.Family && build.Image == top.Image && BuildSigned(catalog, build)).ToList();
-            if (peers.Count > 0 && !BuildSigned(catalog, top))
+            var peers = chosen.Concat(pool).Where(build => build.Family == top.Family && build.Image == top.Image && Signed(build)).ToList();
+            if (peers.Count > 0 && !Signed(top))
             {
                 return Best(peers);
             }
@@ -273,7 +274,7 @@ public static class UpscalerPlanner
     /// so XeSS, and FSR 3.1 away from AMD, move to OptiScaler 10 there; Luma's FSR 4.1.1 also needs 10.
     /// </summary>
     public static UpscalerBuild ForGame(BuildCatalog catalog, UpscalerBuild build, IReadOnlyDictionary<string, IReadOnlyList<string>> inputs,
-        string gpu, IReadOnlyCollection<string> recipeDependencies)
+        string gpu, IReadOnlyCollection<string> recipeDependencies, bool requireSigned = false)
     {
         var beta = catalog.Archives["optiscaler_beta"];
         if (build.Id == "fsr-4.1.1" && recipeDependencies.Any(dependency => dependency.StartsWith("luma-", StringComparison.Ordinal)))
@@ -289,12 +290,12 @@ public static class UpscalerPlanner
         }
         if (build.Archive != catalog.Archives["optiscaler"] || !(build.Id == "xess" || (build.Id == "fsr-3.1" && !catalog.Amd.Contains(gpu))))
         {
-            return build;
+            return SignedBuild(catalog, build, requireSigned);
         }
         var fsr31 = inputs.TryGetValue("fsr31", out var paths) ? paths : Array.Empty<string>();
         if (!fsr31.Any(path => FileName(path).ToLowerInvariant() == catalog.FfxLoader))
         {
-            return build;
+            return SignedBuild(catalog, build, requireSigned);
         }
         // The loader only hands the game's FSR to OptiScaler when OptiScaler offers an FSR 4 model it prefers.
         var ini = build.Ini.Where(pair => pair.Key != "FSR.Fsr4Update").ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
@@ -305,6 +306,14 @@ public static class UpscalerPlanner
         ini["FSR.Fsr4GpuSupport"] = "4";
         return Reshaped(build, beta, "OptiScaler", ini);
     }
+
+    public static bool RequiresSigned(GameAnalysis analysis, ResolvedRecipe? recipe) =>
+        recipe?.SignedOnly == true || analysis.AntiCheatKind == "signed_only";
+
+    private static UpscalerBuild SignedBuild(BuildCatalog catalog, UpscalerBuild build, bool required) =>
+        required && build.Archive == catalog.Archives["optiscaler"]
+            ? Reshaped(build, catalog.Archives["optiscaler_signed"], build.ExtraDir, build.Ini)
+            : build;
 
     /// <summary>
     /// Every frame generation path this game, GPU and OptiScaler generation can take. DLSSG via Streamline ranks
@@ -461,6 +470,7 @@ public static class UpscalerPlanner
         Engine = build.Engine,
         Way = build.Way,
         LegacyReplace = build.LegacyReplace,
+        PlatformAssets = build.PlatformAssets,
     };
 }
 

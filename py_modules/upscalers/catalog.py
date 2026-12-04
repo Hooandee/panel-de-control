@@ -40,7 +40,7 @@ def _read(path: Path = CATALOG_PATH) -> dict:
     return raw
 
 
-_ARCHIVE_ROLES = ("optiscaler", "optiscaler_beta", "lsfg", "helixsr", "optipatcher")
+_ARCHIVE_ROLES = ("optiscaler", "optiscaler_signed", "optiscaler_beta", "lsfg", "helixsr", "optipatcher")
 _UNREADABLE = (OSError, ValueError, KeyError, TypeError)
 # Set when the catalog could not be read: the rest of the plugin keeps working and Escaladores reports it unavailable.
 ERROR: str | None = None
@@ -60,6 +60,7 @@ except _UNREADABLE as _error:
     _RAW = None
     _ARCHIVES = dict.fromkeys(_ARCHIVE_ROLES, "")
 OPTISCALER_ARCHIVE = _ARCHIVES["optiscaler"]
+OPTISCALER_SIGNED = _ARCHIVES["optiscaler_signed"]
 OPTISCALER_BETA = _ARCHIVES["optiscaler_beta"]
 LSFG_ARCHIVE = _ARCHIVES["lsfg"]
 HELIXSR_ARCHIVE = _ARCHIVES["helixsr"]
@@ -85,6 +86,7 @@ class Track:
     repo: str
     name: str
     prerelease: bool = False
+    cache_key: str | None = None
 
 
 @dataclass(frozen=True)
@@ -166,14 +168,15 @@ def _build(item) -> Build:
 
 
 def _track(item) -> Track:
-    item = _fields(item, ("repo", "name"), ("prerelease",))
+    item = _fields(item, ("repo", "name"), ("prerelease", "cache_key"))
     _check(isinstance(item["repo"], str) and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", item["repo"]) is not None
            and type(item.get("prerelease", False)) is bool, "invalid_track")
+    cache_key = _text(item["cache_key"]) if "cache_key" in item else None
     try:
         re.compile(_text(item["name"]))
     except re.error:
         raise CatalogError("invalid_track") from None
-    return Track(item["repo"], item["name"], item.get("prerelease", False))
+    return Track(item["repo"], item["name"], item.get("prerelease", False), cache_key)
 
 
 def _parse(raw: dict) -> dict:
@@ -248,7 +251,7 @@ def anr_build(gpu: str) -> str | None:
     return name if anr_capable(BUILDS.get(str(name)), gpu) else None
 
 
-def for_game(build: Build, inputs: dict, gpu: str, recipe=None) -> Build:
+def for_game(build: Build, inputs: dict, gpu: str, recipe=None, *, require_signed: bool = False) -> Build:
     """The build as this game needs it. OptiScaler 0.9 never sees FSR calls made through the FidelityFX SDK 2
     loader (Witcher 3 kept its own FSR 3.1 on an MSI Claw), so XeSS, and FSR 3.1 away from AMD, move to 10 there."""
     if build.id == "fsr-4.1.1" and any(dep.startswith("luma-") for dep in getattr(recipe, "dependencies", ())):
@@ -257,15 +260,19 @@ def for_game(build: Build, inputs: dict, gpu: str, recipe=None) -> Build:
             "Upscalers.VulkanUpscaler": "ffx_12", "FSR.Fsr4GpuSupport": "2", "FSR.UpscalerIndex": "1",
         })
     if build.archive != OPTISCALER_ARCHIVE or not (build.id == "xess" or (build.id == "fsr-3.1" and gpu not in AMD)):
-        return build
+        return _signed_build(build, require_signed or signed_only(recipe))
     if not any(PurePosixPath(str(path)).name.lower() == FFX_LOADER for path in inputs.get("fsr31", ())):
-        return build
+        return _signed_build(build, require_signed or signed_only(recipe))
     # The loader only hands the game's FSR to OptiScaler when OptiScaler offers an FSR 4 model it prefers; with
     # `auto` on a GPU without FSR 4 nothing is offered and the game's FSR 3.1 runs untouched (MSI Claw, Witcher 3).
     ini = {key: value for key, value in build.ini.items() if key != "FSR.Fsr4Update"}
     if ini.get("Upscalers.VulkanUpscaler") == "fsr31":
         ini["Upscalers.VulkanUpscaler"] = "ffx"
     return replace(build, archive=OPTISCALER_BETA, extra_dir="OptiScaler", ini={**ini, "FSR.Fsr4GpuSupport": "4"})
+
+
+def _signed_build(build: Build, required: bool) -> Build:
+    return replace(build, archive=OPTISCALER_SIGNED) if required and build.archive == OPTISCALER_ARCHIVE else build
 
 
 def signed_only(recipe) -> bool:
@@ -310,9 +317,12 @@ def preferred_build(gpu: str, recipe=None, device: str = "", *, require_signed: 
     for them (or merely likes them), and never one that already closed this game early."""
     required = require_signed or signed_only(recipe)
 
+    def signed(build) -> bool:
+        return build_signed(_signed_build(build, required))
+
     def usable(build) -> bool:
         return bool(build and build.available and build.id not in failed
-                    and build_supported(build, gpu, device, recipe, require_signed=required) and (not required or build_signed(build)))
+                    and build_supported(build, gpu, device, recipe, require_signed=required) and (not required or signed(build)))
 
     default = PREFERRED.get(gpu, "fsr-3.1")
     ordered = [BUILDS.get(getattr(recipe, "recommended_build", None)), BUILDS.get(default)]
@@ -322,12 +332,12 @@ def preferred_build(gpu: str, recipe=None, device: str = "", *, require_signed: 
     family = getattr(BUILDS.get(default), "family", "")
 
     def best(builds):
-        return max(builds, key=lambda b: (required and build_signed(b), b.family == family, b.image, -b.cost)).id
+        return max(builds, key=lambda b: (required and signed(b), b.family == family, b.image, -b.cost)).id
 
     if prefer_signed and chosen:
         top = chosen[0]
-        peers = [b for b in (*chosen, *pool) if b.family == top.family and b.image == top.image and build_signed(b)]
-        if peers and not build_signed(top):
+        peers = [b for b in (*chosen, *pool) if b.family == top.family and b.image == top.image and signed(b)]
+        if peers and not signed(top):
             return best(peers)
     if chosen:
         return chosen[0].id
@@ -382,6 +392,7 @@ def may_fallback(build: Build, gpu: str) -> str | None:
 
 
 def describe(gpu: str, device: str = "", recipe=None, *, require_signed: bool = False) -> list[dict]:
+    required = require_signed or signed_only(recipe)
     return [
         {
             "id": build.id,
@@ -392,7 +403,7 @@ def describe(gpu: str, device: str = "", recipe=None, *, require_signed: bool = 
             "available": build.available,
             "channel": build.channel,
             "supported": build_supported(build, gpu, device, recipe, require_signed=require_signed),
-            "download_bytes": sum({asset.sha256: asset.size for asset in build_assets(build)}.values()) if build.available else 0,
+            "download_bytes": sum({asset.sha256: asset.size for asset in build_assets(_signed_build(build, required))}.values()) if build.available else 0,
             "models": [model for model, _ in build.models],
             "dll_names": list(build.replace) if build.engine == "dll" else [],
             "dll_legacy_names": list(build.legacy_replace) if build.engine == "dll" else [],

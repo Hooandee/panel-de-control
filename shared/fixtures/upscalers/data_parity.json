@@ -2,7 +2,8 @@
  "schema_version": 1,
  "catalog": {
   "archives": {
-   "optiscaler": "optiscaler-0.9.4",
+   "optiscaler": "optiscaler-0.9.5",
+   "optiscaler_signed": "optiscaler-0.9.4",
    "optiscaler_beta": "optiscaler-10-nightly",
    "lsfg": "lsfg-vk-2.0.0",
    "helixsr": "helixsr-3.2.0",
@@ -122,6 +123,19 @@
     "size": 55016448,
     "urls": [
      "https://github.com/optiscaler/OptiScaler/releases/download/v0.9.4/Optiscaler_0.9.4-final.20260718._MM.7z"
+    ],
+    "archive": true,
+    "member": null,
+    "generation": 9,
+    "signed": true
+   },
+   {
+    "id": "optiscaler-0.9.5",
+    "filename": "Optiscaler_0.9.5-final.20261116.7z",
+    "sha256": "77e3ed76bed04e1fb32bacb5a72799ff172f3da22ed5231c0cf3e84fe6761662",
+    "size": 70418897,
+    "urls": [
+     "https://github.com/optiscaler/OptiScaler/releases/download/v0.9.5/Optiscaler_0.9.5-final.20261116.7z"
     ],
     "archive": true,
     "member": null,
@@ -736,7 +750,7 @@
     },
     "injector": null,
     "available": true,
-    "archive": "optiscaler-0.9.4",
+    "archive": "optiscaler-0.9.5",
     "channel": "stable",
     "extra_dir": "",
     "models": [],
@@ -768,7 +782,7 @@
     },
     "injector": null,
     "available": true,
-    "archive": "optiscaler-0.9.4",
+    "archive": "optiscaler-0.9.5",
     "channel": "stable",
     "extra_dir": "",
     "models": [],
@@ -803,7 +817,7 @@
     },
     "injector": null,
     "available": true,
-    "archive": "optiscaler-0.9.4",
+    "archive": "optiscaler-0.9.5",
     "channel": "stable",
     "extra_dir": "",
     "models": [],
@@ -836,7 +850,7 @@
     },
     "injector": null,
     "available": true,
-    "archive": "optiscaler-0.9.4",
+    "archive": "optiscaler-0.9.5",
     "channel": "stable",
     "extra_dir": "",
     "models": [],
