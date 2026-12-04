@@ -67,6 +67,7 @@ Una estrella marca el modo y el modelo probados para ese juego y equipo, aunque 
 Cuando aplica, la ficha indica qué elegir en el juego justo encima de Activar.
 La lista también reconoce juegos instalados en otras bibliotecas de Steam.
 Si falta parte de la instalación de Lossless Scaling, «Reparar» conserva el perfil del juego.
+En Linux, si otro programa ya tiene una configuración de Mako para el juego, Panel de Control guarda la suya por separado. En Windows, al corregir la carpeta del ejecutable puedes trasladar allí el escalador instalado.
 
 🧹 **Limpieza.** Descubre cuánto ocupan la Shader Cache y los prefijos de tus juegos y recupera
 espacio en un momento.
