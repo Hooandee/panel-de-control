@@ -904,7 +904,7 @@
  },
  "recipes": {
   "schema_version": 2,
-  "catalog_version": 21,
+  "catalog_version": 22,
   "assets": {
    "luma-ff7-800": {
     "id": "luma-ff7-800",
@@ -2837,7 +2837,7 @@
    "637650": {
     "name": "FINAL FANTASY XV WINDOWS EDITION",
     "statuses": {
-     "linux": "untested",
+     "linux": "tested",
      "windows": "unknown"
     },
     "anti_cheat": false,
@@ -10671,7 +10671,7 @@
    "637650|optiscaler|linux|x86_64": {
     "appid": "637650",
     "name": "FINAL FANTASY XV WINDOWS EDITION",
-    "revision": 1,
+    "revision": 2,
     "conditions": {
      "engine": [
       "optiscaler"
@@ -10696,11 +10696,14 @@
      "https://github.com/Filoppi/Luma-Framework/wiki",
      "https://github.com/Winetricks/winetricks"
     ],
-    "tested_game_builds": [],
-    "tested_at": null,
+    "tested_game_builds": [
+     "6575095"
+    ],
+    "tested_at": "2026-12-04",
     "configuration": {
      "ReShade.ini": {
       "Luma.SRUserType": "2",
+      "Luma.SkipAPICompatibilityCheck": "1",
       "OVERLAY.TutorialProgress": "4"
      }
     },
@@ -10727,7 +10730,7 @@
     "fg_note": null,
     "notes": null,
     "platform": "linux",
-    "status": "untested",
+    "status": "tested",
     "ordered_dependencies": [
      "vcrun2022",
      "msvcrt40",
