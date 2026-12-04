@@ -53,7 +53,7 @@ def test_archive_extraction_tries_7z_after_bsdtar_failure_with_clean_env(tmp_pat
         if command[0].endswith("bsdtar"):
             staging = command[command.index("-C") + 1]
             (assets.Path(staging) / "stale.txt").write_bytes(b"partial")
-            return assets.subprocess.CompletedProcess(command, 2, b"", b"bad bsdtar")
+            return assets.subprocess.CompletedProcess(command, 2, b"private-member-name", b"/home/user/private/archive.7z: secret")
         staging = next(arg[2:] for arg in command if arg.startswith("-o"))
         (assets.Path(staging) / "engine.txt").write_bytes(b"probe")
         return assets.subprocess.CompletedProcess(command, 0, b"", b"")
@@ -66,8 +66,43 @@ def test_archive_extraction_tries_7z_after_bsdtar_failure_with_clean_env(tmp_pat
     assert [call[0][0] for call in calls] == ["/usr/bin/bsdtar", "/usr/bin/7z"]
     assert all(call[1]["env"].get("LD_LIBRARY_PATH") is None for call in calls)
     assert all(call[1]["stdin"] == assets.subprocess.DEVNULL for call in calls)
-    assert "tool=bsdtar rc=2 output=bad bsdtar" in caplog.text
-    assert "tool=7z rc=0" in caplog.text
+    assert "tool=bsdtar result=exit_nonzero rc=2" in caplog.text
+    assert "tool=7z result=success rc=0" in caplog.text
+    assert "result=recovered tool=7z" in caplog.text
+    assert "private-member-name" not in caplog.text
+    assert "/home/user/private" not in caplog.text
+    assert "secret" not in caplog.text
+
+
+def test_missing_extractors_report_a_closed_reason_without_archive_output(tmp_path, monkeypatch, caplog):
+    digest = hashlib.sha256(VALID_7Z).hexdigest()
+    asset = Asset("probe", "representative.7z", digest, len(VALID_7Z), ("http://invalid",), archive=True)
+    cache = AssetCache(tmp_path / "cache", logger=logging.getLogger(__name__))
+    cache.file(asset).parent.mkdir(parents=True)
+    cache.file(asset).write_bytes(VALID_7Z)
+    monkeypatch.setattr(assets, "resolve_bin", lambda name: name)
+    monkeypatch.setattr(assets.shutil, "which", lambda name: None)
+    with caplog.at_level(logging.INFO), pytest.raises(AssetError, match="unpack_failed"):
+        cache.ensure(asset, lambda _: None, lambda: False)
+    assert "tool=bsdtar result=unavailable" in caplog.text
+    assert "tool=7z result=unavailable" in caplog.text
+    assert "result=failed tool=none reason=no_tool" in caplog.text
+
+
+def test_missing_7z_member_reports_closed_reason(tmp_path, monkeypatch, caplog):
+    from pdc_platform.host_env import resolve_bin
+
+    if not any(os.path.isabs(resolve_bin(name)) for name in ("bsdtar", "7z")):
+        pytest.skip("no system 7z extractor")
+    digest = hashlib.sha256(VALID_7Z).hexdigest()
+    asset = Asset("probe", "representative.7z", digest, len(VALID_7Z), ("http://invalid",), member="secret.dll")
+    cache = AssetCache(tmp_path / "cache", logger=logging.getLogger(__name__))
+    cache.file(asset).parent.mkdir(parents=True)
+    cache.file(asset).write_bytes(VALID_7Z)
+    with caplog.at_level(logging.INFO), pytest.raises(AssetError, match="unpack_failed"):
+        cache.ensure(asset, lambda _: None, lambda: False)
+    assert "asset=probe result=failed reason=member_missing" in caplog.text
+    assert "secret.dll" not in caplog.text
 
 
 def test_7z_members_share_the_verified_unpack_and_keep_exact_paths(tmp_path, monkeypatch):
