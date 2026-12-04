@@ -34,8 +34,18 @@ public sealed class PlanParityTests
     {
         var build = UpscalerPlanner.ForGame(Catalog, Catalog.Build(parts[0])!, Inputs(parts[1]), parts[2],
             parts[3] == "luma" ? new[] { "luma-ff7" } : Array.Empty<string>(), requireSigned: parts[3] == "signed");
-        return new JsonObject { ["archive"] = build.Archive, ["extra_dir"] = build.ExtraDir, ["ini"] = Map(build.Ini) };
+        return new JsonObject { ["archive"] = build.Archive, ["version"] = build.Version, ["extra_dir"] = build.ExtraDir, ["ini"] = Map(build.Ini) };
     });
+
+    [Theory]
+    [InlineData(false, "4.1.2")]
+    [InlineData(true, "4.1.1")]
+    public void StableFsr4ProfileNamesTheModelVersionOfItsArchive(bool signedOnly, string version)
+    {
+        var build = UpscalerPlanner.ForGame(Catalog, Catalog.Build("fsr-4.1.1")!, Inputs("none"), "rdna3", Array.Empty<string>(), requireSigned: signedOnly);
+        Assert.Equal("fsr-4.1.1", build.Id);
+        Assert.Equal(version, build.Version);
+    }
 
     [Fact]
     public void ModelOverridesMatch()

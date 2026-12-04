@@ -41,19 +41,19 @@ export function lastOutputHeight(history: readonly Pick<HistoryEntry, "facts">[]
 }
 
 /** What runs, as short as a cover allows: the family and version, with Lite when FSR 4 runs its Lite model. */
-export function badgeLabel(build: Pick<BuildInfo, "family" | "version" | "models"> | undefined, model: string | null | undefined, fallback: string): { full: string; short: string } {
-  if (!build) return { full: fallback, short: fallback };
+export function badgeLabel(build: Pick<BuildInfo, "family" | "version" | "models"> | undefined, model: string | null | undefined, fallback: string, configuredVersion = build?.version): { full: string; short: string } {
+  if (!build || !configuredVersion) return { full: fallback, short: fallback };
   if (build.family === "proton") return { full: build.version, short: build.version };
   const family = build.family === "xess" ? "XeSS" : build.family === "helixsr" ? "HLX" : "FSR";
   const lite = build.models?.includes("lossy") ? " Lossy" : build.models?.includes("lite") && model !== "full" ? " Lite" : "";
-  const major = build.version.split(".")[0];
-  return { full: `${family} ${build.version}${lite}`.trim(), short: `${family} ${major}${lite}`.trim() };
+  const major = configuredVersion.split(".")[0];
+  return { full: `${family} ${configuredVersion}${lite}`.trim(), short: `${family} ${major}${lite}`.trim() };
 }
 
 /** What a card or the in-game pill says when the log shows the installed scaler is not the one running. */
 export function fallbackLine(fallback: ScalerFallback, t: (key: string, params?: Record<string, string | number>) => string): string {
   return fallback.observed
-    ? t("up.fallback.line", { from: fallback.requested, to: fallback.observed })
+    ? t(fallback.reason === "fsr3_active" ? "up.fallback.fsr3Active" : "up.fallback.line", { from: fallback.requested, to: fallback.observed })
     : t("up.fallback.lineNone", { from: fallback.requested });
 }
 

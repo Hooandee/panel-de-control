@@ -65,6 +65,11 @@ FSR4, HDR, scaling and more, but only what your Proton version supports.
 
 🎮 **Upscalers.** A star marks the tested mode and model for that game and device, even when you select others. On Steam Deck LCD, for example, it marks OptiScaler for Deep Rock Galactic and DLL for Resident Evil Requiem.
 When applicable, the game-menu hint appears above Activate.
+The badge distinguishes the configured profile from the upscaler confirmed by the log. It shows the
+version when OptiScaler logs its initialization or confirms that the DX12 driver context was created.
+If the log omits the variant, use OptiScaler’s watermark to identify FSR4-i8 (INT8), FSR4-i8-2
+(RDNA2 INT8), FSR4L-i8 (INT8 Lite), or FSR3.
+[OptiScaler 0.9.5 release notes](https://github.com/optiscaler/OptiScaler/releases/tag/v0.9.5)
 Pick an installed game to configure upscaling and frame generation. The list
 also recognizes games installed in other Steam library folders.
 If part of the Lossless Scaling installation is missing, Repair keeps the game's profile.

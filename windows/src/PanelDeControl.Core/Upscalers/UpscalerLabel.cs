@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
 namespace PanelDeControl.Core.Upscalers;
 
 /// <summary>What a build is called in a list or on a cover, as <c>badgeLabel</c> does on Linux.</summary>
@@ -22,4 +25,33 @@ public static class UpscalerLabel
 
     public static string? Badge(UpscalerBuild? build, string? model) =>
         build is null ? null : Badge(build.Family, build.Version, build.Models.Select(entry => entry.Id).ToArray(), model);
+
+    public static string? ConfiguredVersion(BuildCatalog catalog, InstalledUpscaler install)
+    {
+        var build = catalog.Build(install.Build);
+        if (build?.Id != "fsr-4.1.1")
+        {
+            return build?.Version;
+        }
+
+        if (install.Archive == catalog.Archives["optiscaler_beta"])
+        {
+            return "4.1.1";
+        }
+        if (install.Archive.Length > 0 && install.Archive != catalog.Archives["optiscaler_signed"])
+        {
+            return build.Version;
+        }
+
+        // Older receipts kept the 0.9.4 id even when the release resolver installed a newer archive.
+        var tag = install.Origins.TryGetValue(install.Archive, out var origin) ? origin.Version : null;
+        var match = Regex.Match(tag ?? string.Empty, @"^v?0\.9\.([0-9]+)(?:\D|$)", RegexOptions.CultureInvariant);
+        return match.Success && int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var patch) && patch >= 5
+            ? build.Version : "4.1.1";
+    }
+
+    public static string? Badge(BuildCatalog catalog, InstalledUpscaler install) =>
+        catalog.Build(install.Build) is { } build && ConfiguredVersion(catalog, install) is { } version
+            ? Badge(build.Family, version, build.Models.Select(entry => entry.Id).ToArray(), install.Options.Model)
+            : null;
 }

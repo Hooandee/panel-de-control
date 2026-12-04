@@ -545,6 +545,8 @@ export const ptBR: Record<string, string> = {
   "up.fallback.coverNone": "Sem {from}",
   "up.fallback.reason.vulkan_textures": "As texturas Vulkan do jogo não podem ir para o FSR 4",
   "up.fallback.reason.backend_changed": "O OptiScaler trocou para outro escalador ao iniciar",
+  "up.fallback.fsr3Active": "{to} ativo · perfil {from}",
+  "up.fallback.reason.fsr3_active": "O registro confirma que o FSR 3 foi inicializado",
   "up.status.none": "Sem upscaler",
   "up.quality.inGame": "A qualidade é escolhida no jogo",
   "up.quality.useInput": "Escolha {input} no jogo para mudá-la aqui",

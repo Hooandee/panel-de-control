@@ -62,6 +62,8 @@ def test_general_install_keeps_verified_latest_with_095_as_the_fallback(
     service.install(APPID, {"build": "fsr-4.1.1"})
     receipt = service.game(APPID)["install"]
     assert receipt["archive"] == "optiscaler-0.9.5"
+    assert receipt.get("configured_version") == "4.1.2"
+    assert service.overview()["installs"][APPID].get("configured_version") == "4.1.2"
     assert any(item["sha256"] == archive_sha for item in receipt["components"])
     target = steam[1] / "bin/x64_dx12"
     assert (target / "dxgi.dll").read_bytes() == injector
@@ -88,6 +90,8 @@ def test_signed_only_game_keeps_the_094_archive_without_resolving_latest(
     service.install(appid, {"build": "fsr-4.1.1", "confirm_anti_cheat": True})
     receipt = service.game(appid)["install"]
     assert receipt["archive"] == "optiscaler-0.9.4"
+    assert receipt.get("configured_version") == "4.1.1"
+    assert service.overview()["installs"][appid].get("configured_version") == "4.1.1"
     assert "releases/download/v0.9.4/" in catalog.ASSETS[receipt["archive"]].urls[0]
     assert any(item["sha256"] == SIGNED_SHA for item in receipt["components"])
     target = game / "bin/x64_dx12"
@@ -108,3 +112,11 @@ def test_fsr315_keeps_its_configuration_with_both_archives(steam, tmp_path, proc
     assert ini.read(config, "FSR.UpscalerIndex") == "0"
     assert ini.read(config, "FSR.Fsr4Update") == "false"
     assert ini.read(config, "Upscalers.Dx12Upscaler") == "fsr31"
+
+
+@pytest.mark.parametrize(("release", "profile"), [(None, "4.1.1"), ("v0.9.4", "4.1.1"), ("v0.9.5", "4.1.2")])
+def test_configured_version_recovers_the_label_of_an_older_receipt(release, profile):
+    receipt = {"build": "fsr-4.1.1", "archive": "optiscaler-0.9.4"}
+    if release:
+        receipt["components"] = [{"id": receipt["archive"], "version": release}]
+    assert catalog.configured_version(receipt) == profile

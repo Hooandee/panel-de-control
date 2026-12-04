@@ -75,6 +75,31 @@ it("shows the confirmed provider version and model when they differ from the pac
   expect(screen.getByText("up.fallback.line")).toBeTruthy();
   expect(screen.queryByText("FSR 4.1.2 INT8")).toBeNull();
 });
+it("names an initialized FSR 3 provider instead of the configured FSR 4 profile", () => {
+  publishOverview({ builds: [{ id: "fsr-4.1.1", family: "fsr", version: "4.1.2", engine: "optiscaler" }],
+    installs: { "1462040": { build: "fsr-4.1.1", status: "active", options: {} } } } as never);
+  vi.mocked(useOverlayLive).mockReturnValue({ live: {
+    result: "active", provider_family: "fsr", provider_name: "FSR", provider_version: "3.1.4",
+    provider_source: "optiscaler_log", provider_confidence: "log_provider",
+    fallback: { requested: "FSR 4", observed: "FSR 3.1.4", reason: "fsr3_active" },
+  }, lossless: null, makoName: null, makoSpatial: null, makoResolutionWarning: false, makoMultiplier: null });
+  render(<InGameBadge />);
+  expect(screen.getByText("up.fallback.fsr3Active")).toBeTruthy();
+  expect(screen.queryByText("Profile 4.1.2")).toBeNull();
+});
+
+it("keeps the configured label recorded for an older installed archive", () => {
+  publishOverview({ builds: [{ id: "fsr-4.1.1", family: "fsr", version: "4.1.2", engine: "optiscaler" }],
+    installs: { "1462040": { build: "fsr-4.1.1", configured_version: "4.1.1", status: "active", options: {} } } } as never);
+  vi.mocked(useOverlayLive).mockReturnValue({ live: {
+    result: "active", provider_family: "fsr", provider_name: "FSR", provider_version: null,
+    provider_source: "optiscaler_log", provider_confidence: "family_only",
+  }, lossless: null, makoName: null, makoSpatial: null, makoResolutionWarning: false, makoMultiplier: null });
+  render(<InGameBadge />);
+  expect(screen.getByText("Profile 4.1.1")).toBeTruthy();
+  expect(screen.queryByText("FSR 4.1.1")).toBeNull();
+});
+
 it("keeps Lossless configuration separate from confirmed Mako generation", () => {
   vi.mocked(useOverlayLive).mockReturnValue({ makoName: "Mako 5", live: null, makoSpatial: null, lossless: { name: "Game", multiplier: 2, flow_scale: 0.75, performance: true }, makoResolutionWarning: false, makoMultiplier: 2 });
   render(<InGameBadge />);

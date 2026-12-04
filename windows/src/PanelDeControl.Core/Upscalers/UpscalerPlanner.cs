@@ -199,28 +199,37 @@ public static class UpscalerPlanner
         return ids.Distinct(StringComparer.Ordinal).Select(id => catalog.Asset(id)!).ToList();
     }
 
-    public static IReadOnlyList<BuildDescription> Describe(BuildCatalog catalog, string gpu, string device = "") =>
-        catalog.Builds.Select(build => new BuildDescription
+    public static IReadOnlyList<BuildDescription> Describe(BuildCatalog catalog, string gpu, string device = "", bool requireSigned = false,
+        IReadOnlyCollection<string>? recipeDependencies = null)
+    {
+        var inputs = new Dictionary<string, IReadOnlyList<string>>();
+        var dependencies = recipeDependencies ?? Array.Empty<string>();
+        return catalog.Builds.Select(build =>
         {
-            Id = build.Id,
-            Family = build.Family,
-            Version = build.Version,
-            Image = build.Image,
-            Cost = build.Cost,
-            Available = build.Available,
-            Channel = build.Channel,
-            Supported = BuildSupported(build, gpu, device),
-            DownloadBytes = build.Available
-                ? BuildAssets(catalog, build).GroupBy(asset => asset.Sha256, StringComparer.Ordinal).Sum(group => group.Last().Size)
-                : 0,
-            Models = build.Models.Select(model => model.Id).ToList(),
-            DllNames = build.Engine == "dll" ? build.Replace.Keys.ToList() : new List<string>(),
-            DllLegacyNames = build.Engine == "dll" ? build.LegacyReplace.Keys.ToList() : new List<string>(),
-            Engine = build.Engine,
-            Way = build.Way.Length > 0 ? build.Way : null,
-            MayFallback = MayFallback(build, gpu),
-            Anr = AnrCapable(catalog, build, gpu),
+            var effective = ForGame(catalog, build, inputs, gpu, dependencies, requireSigned);
+            return new BuildDescription
+            {
+                Id = build.Id,
+                Family = build.Family,
+                Version = effective.Version,
+                Image = build.Image,
+                Cost = build.Cost,
+                Available = build.Available,
+                Channel = build.Channel,
+                Supported = BuildSupported(build, gpu, device, requireSigned),
+                DownloadBytes = build.Available
+                    ? BuildAssets(catalog, effective).GroupBy(asset => asset.Sha256, StringComparer.Ordinal).Sum(group => group.Last().Size)
+                    : 0,
+                Models = build.Models.Select(model => model.Id).ToList(),
+                DllNames = build.Engine == "dll" ? build.Replace.Keys.ToList() : new List<string>(),
+                DllLegacyNames = build.Engine == "dll" ? build.LegacyReplace.Keys.ToList() : new List<string>(),
+                Engine = build.Engine,
+                Way = build.Way.Length > 0 ? build.Way : null,
+                MayFallback = MayFallback(build, gpu),
+                Anr = AnrCapable(catalog, build, gpu),
+            };
         }).ToList();
+    }
 
     /// <summary>
     /// Whether a DLL-mode build has a replacement for every FidelityFX library the game ships (Linux's
@@ -286,7 +295,7 @@ public static class UpscalerPlanner
                 ["Upscalers.VulkanUpscaler"] = "ffx_12",
                 ["FSR.Fsr4GpuSupport"] = "2",
                 ["FSR.UpscalerIndex"] = "1",
-            });
+            }, version: "4.1.1");
         }
         if (build.Archive != catalog.Archives["optiscaler"] || !(build.Id == "xess" || (build.Id == "fsr-3.1" && !catalog.Amd.Contains(gpu))))
         {
@@ -312,7 +321,8 @@ public static class UpscalerPlanner
 
     private static UpscalerBuild SignedBuild(BuildCatalog catalog, UpscalerBuild build, bool required) =>
         required && build.Archive == catalog.Archives["optiscaler"]
-            ? Reshaped(build, catalog.Archives["optiscaler_signed"], build.ExtraDir, build.Ini)
+            ? Reshaped(build, catalog.Archives["optiscaler_signed"], build.ExtraDir, build.Ini,
+                build.Id == "fsr-4.1.1" ? "4.1.1" : null)
             : build;
 
     /// <summary>
@@ -450,11 +460,11 @@ public static class UpscalerPlanner
         return slash >= 0 ? path.Substring(slash + 1) : path;
     }
 
-    private static UpscalerBuild Reshaped(UpscalerBuild build, string archive, string extraDir, IReadOnlyDictionary<string, string> ini) => new()
+    private static UpscalerBuild Reshaped(UpscalerBuild build, string archive, string extraDir, IReadOnlyDictionary<string, string> ini, string? version = null) => new()
     {
         Id = build.Id,
         Family = build.Family,
-        Version = build.Version,
+        Version = version ?? build.Version,
         Gpus = build.Gpus,
         Image = build.Image,
         Cost = build.Cost,

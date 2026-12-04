@@ -253,14 +253,15 @@ public sealed partial class UpscalerService : IUpscalersController
 
         foreach (var appId in store.InstalledAppIds.Where(id => !seen.Contains(id)))
         {
+            var install = store.Install(appId)!.Install;
             rows.Add(new UpscalerGameSummary
             {
                 AppId = appId,
                 Name = appId,
                 State = UpscalerGameStates.Missing,
-                Build = store.Install(appId)!.Install.Build,
-                Version = data.Catalog.Build(store.Install(appId)!.Install.Build)?.Version,
-                Label = UpscalerLabel.Badge(data.Catalog.Build(store.Install(appId)!.Install.Build), store.Install(appId)!.Install.Options.Model),
+                Build = install.Build,
+                Version = UpscalerLabel.ConfiguredVersion(data.Catalog, install),
+                Label = UpscalerLabel.Badge(data.Catalog, install),
             });
         }
 
@@ -323,7 +324,9 @@ public sealed partial class UpscalerService : IUpscalersController
         }
 
         var generation = Gpu.Generation;
-        var builds = UpscalerPlanner.Describe(data.Catalog, generation, Device ?? "")
+        var wiki = Resolved(app, "optiscaler");
+        var requireSigned = UpscalerPlanner.RequiresSigned(analysis, wiki);
+        var builds = UpscalerPlanner.Describe(data.Catalog, generation, Device ?? "", requireSigned, wiki?.Dependencies)
             .Where(build => build.Available && (build.Engine == "optiscaler"
                 || (build.Engine == "helixsr" && OffersHelix(analysis))
                 || (build.Engine == "dll" && data.Catalog.Build(build.Id) is { } dll
@@ -340,7 +343,6 @@ public sealed partial class UpscalerService : IUpscalersController
                 Engine = build.Engine is "dll" or "helixsr" ? build.Engine : null,
             })
             .ToArray();
-        var wiki = Resolved(app, "optiscaler");
         var stored = store.Install(appId);
         var install = stored is not null ? InstallEntry(stored) : null;
         if (stored is not null && install?.Verdict is { } verdict && verdict != OptiScalerLog.NotRun)
@@ -393,7 +395,7 @@ public sealed partial class UpscalerService : IUpscalersController
                     Page = string.IsNullOrEmpty(wiki?.Page) ? null : wiki.Page,
                     Inject = recipe.Inject,
                 },
-            Preferred = NoAutomaticRecommendation(appId) ? "" : UpscalerPlanner.PreferredBuild(data.Catalog, generation, recipe?.RecommendedBuild, requireSigned: wiki?.SignedOnly == true),
+            Preferred = NoAutomaticRecommendation(appId) ? "" : UpscalerPlanner.PreferredBuild(data.Catalog, generation, recipe?.RecommendedBuild, requireSigned: requireSigned),
             Builds = builds,
             Install = install is not null
                 ? install
@@ -1451,8 +1453,8 @@ public sealed partial class UpscalerService : IUpscalersController
         {
             row.State = IsInstalled(stored.Install) ? UpscalerGameStates.Installed : UpscalerGameStates.Missing;
             row.Build = stored.Install.Build;
-            row.Version = data.Catalog.Build(stored.Install.Build)?.Version;
-            row.Label = UpscalerLabel.Badge(data.Catalog.Build(stored.Install.Build), stored.Install.Options.Model);
+            row.Version = UpscalerLabel.ConfiguredVersion(data.Catalog, stored.Install);
+            row.Label = UpscalerLabel.Badge(data.Catalog, stored.Install);
         }
 
         return row;
@@ -1469,7 +1471,7 @@ public sealed partial class UpscalerService : IUpscalersController
             Provider = verdict?.Provider,
             Fallback = verdict?.Fallback,
             Build = install.Build,
-            Version = data.Catalog.Build(install.Build)?.Version,
+            Version = UpscalerLabel.ConfiguredVersion(data.Catalog, install),
             Sharpness = install.Options.Sharpness,
             FrameGen = install.Options.FrameGen ? true : null,
             FrameGenRoute = install.Options.FrameGenRoute,
@@ -1485,7 +1487,7 @@ public sealed partial class UpscalerService : IUpscalersController
             Model = install.Options.Model,
             InstalledAt = (long)stored.InstalledAt,
             Status = IsInstalled(install) ? UpscalerGameStates.Installed : UpscalerGameStates.Missing,
-            Label = UpscalerLabel.Badge(data.Catalog.Build(install.Build), install.Options.Model),
+            Label = UpscalerLabel.Badge(data.Catalog, install),
             AddedArgs = install.AddedArgs.Count > 0 ? install.AddedArgs.ToArray() : null,
             MissingArgs = install.Args.Concat(install.Wrappers).Except(install.AddedArgs, StringComparer.Ordinal).ToArray() is { Length: > 0 } missing ? missing : null,
         };

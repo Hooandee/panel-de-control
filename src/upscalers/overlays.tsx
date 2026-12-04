@@ -86,7 +86,7 @@ function applyOverview(overview: UpscalersOverview): void {
   const next: Record<string, Badge> = {};
   for (const [appid, install] of Object.entries(overview.installs)) {
     const build = overview.builds.find((b) => b.id === install.build);
-    const label = badgeLabel(build, install.options?.model, install.build);
+    const label = badgeLabel(build, install.options?.model, install.build, install.configured_version ?? undefined);
     const fallback = install.fallback ?? null;
     // The cover must not announce FSR 4 while the log shows another scaler runs.
     const cover = fallback

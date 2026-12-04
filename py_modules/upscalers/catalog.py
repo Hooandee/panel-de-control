@@ -251,11 +251,15 @@ def anr_build(gpu: str) -> str | None:
     return name if anr_capable(BUILDS.get(str(name)), gpu) else None
 
 
+def has_luma_dependency(recipe) -> bool:
+    return any(dep.startswith("luma-") for dep in getattr(recipe, "dependencies", ()))
+
+
 def for_game(build: Build, inputs: dict, gpu: str, recipe=None, *, require_signed: bool = False) -> Build:
     """The build as this game needs it. OptiScaler 0.9 never sees FSR calls made through the FidelityFX SDK 2
     loader (Witcher 3 kept its own FSR 3.1 on an MSI Claw), so XeSS, and FSR 3.1 away from AMD, move to 10 there."""
-    if build.id == "fsr-4.1.1" and any(dep.startswith("luma-") for dep in getattr(recipe, "dependencies", ())):
-        return replace(build, archive=OPTISCALER_BETA, extra_dir="OptiScaler", ini={
+    if build.id == "fsr-4.1.1" and has_luma_dependency(recipe):
+        return replace(build, archive=OPTISCALER_BETA, version="4.1.1", extra_dir="OptiScaler", ini={
             "Upscalers.Dx12Upscaler": "ffx", "Upscalers.Dx11Upscaler": "ffx_12",
             "Upscalers.VulkanUpscaler": "ffx_12", "FSR.Fsr4GpuSupport": "2", "FSR.UpscalerIndex": "1",
         })
@@ -272,7 +276,24 @@ def for_game(build: Build, inputs: dict, gpu: str, recipe=None, *, require_signe
 
 
 def _signed_build(build: Build, required: bool) -> Build:
-    return replace(build, archive=OPTISCALER_SIGNED) if required and build.archive == OPTISCALER_ARCHIVE else build
+    if not required or build.archive != OPTISCALER_ARCHIVE:
+        return build
+    return replace(build, archive=OPTISCALER_SIGNED, version="4.1.1" if build.id == "fsr-4.1.1" else build.version)
+
+
+def configured_version(install: dict) -> str | None:
+    build = BUILDS.get(str(install.get("build")))
+    if build is None:
+        return None
+    archive = install.get("archive")
+    if build.id != "fsr-4.1.1" or (archive and archive not in (OPTISCALER_SIGNED, OPTISCALER_BETA)):
+        return build.version
+    if archive == OPTISCALER_BETA:
+        return "4.1.1"
+    # Older receipts keep the 0.9.4 id even when the release resolver installed a newer archive.
+    component = next((item for item in (install.get("components") or ()) if isinstance(item, dict) and item.get("id") == archive), {})
+    tag = re.match(r"v?0\.9\.([0-9]+)(?:\D|$)", str(component.get("version") or ""))
+    return build.version if tag and int(tag[1]) >= 5 else _signed_build(build, True).version
 
 
 def signed_only(recipe) -> bool:
@@ -397,13 +418,13 @@ def describe(gpu: str, device: str = "", recipe=None, *, require_signed: bool = 
         {
             "id": build.id,
             "family": build.family,
-            "version": build.version,
+            "version": effective.version,
             "image": build.image,
             "cost": build.cost,
             "available": build.available,
             "channel": build.channel,
             "supported": build_supported(build, gpu, device, recipe, require_signed=require_signed),
-            "download_bytes": sum({asset.sha256: asset.size for asset in build_assets(_signed_build(build, required))}.values()) if build.available else 0,
+            "download_bytes": sum({asset.sha256: asset.size for asset in build_assets(effective)}.values()) if build.available else 0,
             "models": [model for model, _ in build.models],
             "dll_names": list(build.replace) if build.engine == "dll" else [],
             "dll_legacy_names": list(build.legacy_replace) if build.engine == "dll" else [],
@@ -413,6 +434,7 @@ def describe(gpu: str, device: str = "", recipe=None, *, require_signed: bool = 
             "anr": anr_capable(build, gpu),
         }
         for build in BUILDS.values()
+        for effective in (for_game(build, {}, gpu, recipe, require_signed=required),)
     ]
 
 

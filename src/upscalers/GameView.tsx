@@ -579,7 +579,8 @@ export const GameView: FC<{
   const blockedBuilds = builds.filter((b) => b.available && b.supported && buildBlocker(b, inputs, protonEnv));
   const coming = builds.filter((b) => !b.available && b.supported);
   const preferredBuild = builds.find((b) => b.id === preferred && b.available && b.supported);
-  const runs = badgeLabel(installedBuild, install?.options.model, install?.build ?? "").full;
+  const runs = badgeLabel(installedBuild, install?.options.model, install?.build ?? "", install?.configured_version ?? undefined).full;
+  const optiProfile = installedBuild?.engine === "optiscaler" ? t("up.overlay.profile", { profile: runs }) : undefined;
   const uses = [...new Set(Object.keys(inputs).map((k) => INPUT_NAMES[k]).filter(Boolean))];
   // Turning the game's quality off goes back to Panel's last quality, not to Native.
   if (choice.quality && QUALITIES.includes(choice.quality)) panelQuality.current = choice.quality;
@@ -645,7 +646,7 @@ export const GameView: FC<{
           ) : playing ? (
             <div style={{ display: "flex", alignItems: "center", gap: theme.space.md }}>
               <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-                <StatusLine icon={<StatusIcon status={fallback ? "loaded" : status} />} title={fallback ? fallbackLine(fallback, t) : runs} sub={fallback ? t(`up.fallback.reason.${fallback.reason}`) : undefined} tone={fallback ? "warn" : undefined} />
+                <StatusLine icon={<StatusIcon status={fallback ? "loaded" : status} />} title={fallback ? fallbackLine(fallback, t) : optiProfile ?? runs} sub={fallback ? t(`up.fallback.reason.${fallback.reason}`) : undefined} tone={fallback ? "warn" : undefined} />
                 {live.render !== null && live.output !== null && (
                   <span style={{ fontSize: theme.font.caption + 2, color: theme.color.textMuted, fontVariantNumeric: "tabular-nums" }}>
                     {t("up.res.arrow", { from: live.render, to: live.output })}
@@ -665,10 +666,10 @@ export const GameView: FC<{
           ) : install ? (
             <StatusLine
               icon={<StatusIcon status={fallback ? "loaded" : status} />}
-              title={fallback ? fallbackLine(fallback, t) : status === "active" ? t("up.state.working", { name: runs }) : status === "broken" ? t("up.status.broken") : t("up.state.installed", { name: runs })}
+              title={fallback ? fallbackLine(fallback, t) : status === "active" ? t("up.state.working", { name: optiProfile ? "OptiScaler" : runs }) : status === "broken" ? t("up.status.broken") : t("up.state.installed", { name: runs })}
               sub={fallback ? t(`up.fallback.reason.${fallback.reason}`) : status === "active" && render && output
                 ? t(render < output ? "up.state.checked" : "up.state.checkedNative", { from: render, to: output })
-                : status === "active" ? undefined : installedBuild?.engine === "dll" && status === "not_run"
+                : status === "active" ? optiProfile : installedBuild?.engine === "dll" && status === "not_run"
                   ? t("up.status.dll_not_run") : status === "loaded" && avoidedFile
                     ? t("up.userFile.avoid", { version: avoidedFile.installed_version ?? "", recommended: avoidedFile.version })
                     : status === "loaded" && missingMod

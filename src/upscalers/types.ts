@@ -51,7 +51,7 @@ export interface UpscalersOverview {
   anr_build?: string | null;
   builds: BuildInfo[];
   cached: string[];
-  installs: Record<string, { build: string; proxy: string; status: UpscalerStatus; options?: Partial<UpscalerChoice>; fallback?: ScalerFallback | null;
+  installs: Record<string, { build: string; configured_version?: string | null; proxy: string; status: UpscalerStatus; options?: Partial<UpscalerChoice>; fallback?: ScalerFallback | null;
     /** Frame generation the recipe turns on inside the user's mod (ERSS-FG). */
     mod_fg?: string | null }>;
   /** Mako and Lossless Scaling per game: they never show up as an install. */
@@ -107,7 +107,7 @@ export interface UpscalerChoice {
 export interface ScalerFallback {
   requested: string;
   observed: string | null;
-  reason: "vulkan_textures" | "backend_changed";
+  reason: "vulkan_textures" | "backend_changed" | "fsr3_active";
 }
 
 export interface HistoryEntry {
@@ -154,6 +154,7 @@ export interface GameDetail {
   };
   install: {
     archive?: string;
+    configured_version?: string | null;
     components?: { id: string; version?: string }[];
     build: string;
     proxy: string;

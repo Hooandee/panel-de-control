@@ -364,6 +364,7 @@ class UpscalerService:
             if isinstance(install, dict):
                 installs[appid] = {
                     "build": install.get("build"),
+                    "configured_version": catalog.configured_version(install),
                     "proxy": install.get("proxy"),
                     "status": self._status(install, entry),
                     "options": install.get("options") or {},
@@ -583,7 +584,7 @@ class UpscalerService:
             "preferred": catalog.preferred_build(self.gpu, _recommending(recipe, automatic, bool(recipe_info and recipe_info.get("blocked"))),
                                                  self.device, require_signed=required, prefer_signed=prefer, failed=frozenset(failed)),
             "failed_builds": [{**item, "build": build_id} for build_id, item in failed.items()],
-            **({"builds": catalog.describe(self.gpu, self.device, recipe, require_signed=required)} if required else {}),
+            **({"builds": catalog.describe(self.gpu, self.device, recipe, require_signed=required)} if required or catalog.has_luma_dependency(recipe) else {}),
             "appid": appid,
             "name": installed.name,
             "updating": games.update_state(installed.state_flags),
@@ -592,7 +593,7 @@ class UpscalerService:
             "launcher": installed.launcher[0] if installed.launcher else None,
             "identity": identity,
             "analysis": analysis,
-            "install": {**install, "status": self._status(install, entry),
+            "install": {**install, "configured_version": catalog.configured_version(install), "status": self._status(install, entry),
                         "quality_check": _quality_check(install, _facts(install))} if isinstance(install, dict) else None,
             "history": entry.get("history", [])[-HISTORY_LIMIT:],
             "recipe": recipes.applies(recipe),
@@ -1327,8 +1328,9 @@ class UpscalerService:
             archive = components.get(install.get("archive")) or {}
             for build_id in builds:
                 known = catalog.BUILDS.get(build_id)
+                version = catalog.configured_version(install) if build_id == install.get("build") else known.version if known else None
                 marks[build_id] = {
-                    "version": archive.get("version") or (known.version if known else None), "archive": install.get("archive"),
+                    "version": archive.get("version") or version, "archive": install.get("archive"),
                     "sha256": archive.get("sha256"), "seconds": record.get("seconds"), "at": time.time()}
         if not marks:
             entry.pop("failed_builds", None)
