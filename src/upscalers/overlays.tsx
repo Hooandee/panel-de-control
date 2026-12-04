@@ -509,14 +509,20 @@ export const InGameBadge: FC = () => {
   }, []);
 
   useEffect(() => {
-    const doc = mainWindow()?.document;
-    if (!doc?.body) return;
-    doc.getElementById(HOST_ID)?.remove();
-    const node = doc.createElement("div");
-    node.id = HOST_ID;
-    doc.body.appendChild(node);
-    setHost(node);
-    return () => { node.remove(); };
+    let node: HTMLDivElement | null = null;
+    const connect = () => {
+      const doc = mainWindow()?.document;
+      if (!doc?.body || (node?.ownerDocument === doc && node.isConnected)) return;
+      node?.remove();
+      doc.getElementById(HOST_ID)?.remove();
+      node = doc.createElement("div");
+      node.id = HOST_ID;
+      doc.body.appendChild(node);
+      setHost(node);
+    };
+    connect();
+    const timer = setInterval(connect, 1500);
+    return () => { clearInterval(timer); node?.remove(); };
   }, []);
 
   const [startWindow, setStartWindow] = useState(false);
