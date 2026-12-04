@@ -175,7 +175,7 @@ export const GameView: FC<{
     recordUiEvent("upscalers", action, {
       appid, stage: action === "restart_result" ? "result" : "intent",
       build: next.build, model: next.model, quality: next.quality,
-      sharpness: next.sharpness, fg: next.fg, fg_route: next.fg_route,
+      sharpness: next.sharpness, fg: next.fg, fg_route: next.fg_route, fg_multiplier: next.fg_multiplier,
     }, ok);
   };
   const changeChoice = (next: UpscalerChoice) => {
@@ -416,13 +416,17 @@ export const GameView: FC<{
     await reinstall();
   };
 
-  const applyFrameGeneration = async (fg: "on" | "off", fg_route: UpscalerChoice["fg_route"]) => {
-    trace("frame_generation", { ...choice, fg, fg_route });
+  const applyFrameGeneration = async (fg: "on" | "off", fg_route: UpscalerChoice["fg_route"], multiplier?: 2 | 3 | 4) => {
+    const xeOutput = (routes[fg_route ?? "game"] as { output?: string } | undefined)?.output === "xefg";
+    const fg_multiplier = fg === "on" && overview.xemfg_available === true && overview.gpu === "intel" && xeOutput
+      ? multiplier ?? choice.fg_multiplier ?? install?.options.fg_multiplier ?? 2 : null;
+    const xemfgChoice = overview.xemfg_available === true ? { fg_multiplier } : {};
+    trace("frame_generation", { ...choice, fg, fg_route, fg_multiplier });
     if (blocked || running) throw new Error("blocked");
     if (fg === "on" && fg_route === "anr") return applyAnr();
     const configureInstalled = !!install && (sameBuild || fg === "off");
     const fgSolution = detail?.solutions?.[configureInstalled ? install!.build : choice.build];
-    const next = { ...(configureInstalled ? restoredChoice(install!.build, install!.options, builds, preferred) : choice), fg, fg_route };
+    const next = { ...(configureInstalled ? restoredChoice(install!.build, install!.options, builds, preferred) : choice), fg, fg_route, ...xemfgChoice };
     if (configureInstalled) {
       const requestId = readInstallJobId(appid);
       const recoveryOnly = fg === "off" && install?.options.fg === "on" && !!fgSolution
@@ -431,7 +435,7 @@ export const GameView: FC<{
       if (requestId) clearInstallRequest(appid, requestId);
       if (gameRunning) setApplied(result.live ? "now" : "restart");
       keepDraft.current = true;
-      changeChoice({ ...choice, fg, fg_route });
+      changeChoice({ ...choice, fg, fg_route, ...xemfgChoice });
       await load();
       onChanged();
     } else if (fg === "on") {
@@ -447,7 +451,7 @@ export const GameView: FC<{
     if (!target) throw new Error("anr_build");
     const keep = install?.build === target;
     const base = keep ? restoredChoice(install!.build, install!.options, builds, preferred) : { ...choice, build: target, model: null };
-    const next = { ...base, fg: "on" as const, fg_route: "anr" as const };
+    const next = { ...base, fg: "on" as const, fg_route: "anr" as const, ...(overview.xemfg_available === true ? { fg_multiplier: null } : {}) };
     keepDraft.current = true;
     changeChoice(next);
     if (keep && install?.options.fg_route === "anr") {
@@ -859,10 +863,14 @@ export const GameView: FC<{
           routes={detail.native || !selectedFgPlan || replacesFsr ? {} : routes}
           inputs={detail.native ? {} : inputs}
           optiscaler={{ fg: choice.fg ?? "off", route }}
+          fgMultiplier={choice.fg_multiplier ?? install?.options.fg_multiplier ?? 2}
           installedRoute={install?.options.fg === "on" ? install.options.fg_route ?? detail.fg_plan?.route ?? detail.fg_plan?.source ?? "game" : null}
           gpu={overview.gpu}
+          xemfgAvailable={overview.xemfg_available === true}
           anrSettings={detail.recipe_info?.anr_settings}
           onOptiscaler={(fg, fg_route) => changeChoice({ ...choice, fg, fg_route: fg_route ?? choice.fg_route ?? null })}
+          onMultiplier={(fg_multiplier) => changeChoice({ ...choice, fg_multiplier })}
+          onApplyMultiplier={(fg_multiplier) => applyFrameGeneration("on", route, fg_multiplier)}
           renderAdvanced={(restore) => detail.native ? restore && (
             <>
               <div role="separator" style={{ borderTop: `1px solid ${theme.color.hairline}`, marginTop: theme.space.md, paddingTop: theme.space.sm }} />

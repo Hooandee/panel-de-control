@@ -44,15 +44,19 @@ export const FrameGenRow: FC<{
   recommendedRoutes?: Partial<Record<FgRoute, unknown>>;
   inputs: Record<string, unknown>;
   optiscaler: { fg: "on" | "off"; route: FgRoute };
+  fgMultiplier?: 2 | 3 | 4;
   installedRoute: FgRoute | null;
   gpu: string;
+  xemfgAvailable?: boolean;
   renderAdvanced?: (restore: ReactNode) => ReactNode;
   onOptiscaler: (fg: "on" | "off", route: FgRoute | null) => void;
+  onMultiplier?: (multiplier: 2 | 3 | 4) => void;
+  onApplyMultiplier?: (multiplier: 2 | 3 | 4) => Promise<void>;
   onApplyOptiscaler?: (fg: "on" | "off", route: FgRoute | null) => Promise<void>;
   disabled?: boolean;
   optiscalerDisabled?: boolean;
   anrSettings?: { setting: string; value: string }[];
-}> = ({ anrSettings = [], appid, liveAppid, isNonSteam, gameRunning, routes, recommendedRoutes, inputs, optiscaler, installedRoute, gpu, onOptiscaler, onApplyOptiscaler, disabled = false, optiscalerDisabled = false, renderAdvanced, duo = false }) => {
+}> = ({ anrSettings = [], appid, liveAppid, isNonSteam, gameRunning, routes, recommendedRoutes, inputs, optiscaler, fgMultiplier = 2, installedRoute, gpu, xemfgAvailable = false, onOptiscaler, onMultiplier, onApplyMultiplier, onApplyOptiscaler, disabled = false, optiscalerDisabled = false, renderAdvanced, duo = false }) => {
   const { t } = useI18n();
   const [status, setStatus] = useState<LsfgStatus | null>(null);
   const [mako, setMako] = useState<MakoStatus | null>(null);
@@ -85,7 +89,7 @@ export const FrameGenRow: FC<{
   const makoNames = { mako: `${makoName(4, mako?.version)} Lossless`, mako5: makoName(5, mako?.v5?.version) } as const;
   const makoProfile = storedMako?.enabled === false ? null : storedMako;
   const lossless = !!status && status.lossless;
-  const offer = fgOffer(routes, inputs, gpu, lossless || !!profile, installedRoute);
+  const offer = fgOffer(routes, inputs, gpu, lossless || !!profile, installedRoute, xemfgAvailable);
   const gameInput = (routes.game as { input?: string } | undefined)?.input;
   const dlssBridge = !offer.own && (gameInput === "dlssg" || gameInput === "nukems");
   const makoPick = makoProfile ? (makoProfile.engine === 5 ? "mako5" : "mako") : null;
@@ -289,6 +293,8 @@ export const FrameGenRow: FC<{
   };
   const lsfgNeedsRepair = current === "lsfg" && !!profile && !status?.installed;
   const selectedActive = isMako ? makoPick === current : current === "lsfg" ? !!profile && !lsfgNeedsRepair : current !== "off" && current === installedRoute && !profile && !makoProfile;
+  const xemfg = xemfgAvailable && gpu === "intel" && (current === "game" || current === "optiscaler")
+    && (routes[current] as { output?: string } | undefined)?.output === "xefg";
   const applySelection = () => run(async () => {
     if (blocked) return;
     if (isMako) {
@@ -408,6 +414,14 @@ export const FrameGenRow: FC<{
               onPress={() => void run(() => saveLsfg({ ...profile, performance: !profile.performance }))} />
           </ListCard>
         )}
+        {xemfg && <ListCard>
+          <PickerButton duo={duo} controlId={`${appid}:xemfg`} showLabel label={t("up.lsfg.multiplier")}
+            value={String(fgMultiplier)} disabled={blocked || optiscalerDisabled || gameRunning}
+            options={([2, 3, 4] as const).map((value) => ({ value: String(value), label: `×${value}` }))}
+            onChange={(value) => { const multiplier = Number(value) as 2 | 3 | 4; onMultiplier?.(multiplier);
+              if (selectedActive && onApplyMultiplier) void run(() => onApplyMultiplier(multiplier)); }} />
+          <Note>{t("up.fg.xemfg.arcOnly")}</Note>
+        </ListCard>}
         {current === "off" && offer.own && <Notice icon={<LuLayers size={16} />}>{t("up.fg.own", { name: t(`up.fg.own.${offer.own}`) })}</Notice>}
         {(current === "game" || current === "optiscaler") && recommendedRoutes && !recommendedRoutes[current] && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.fg.notRecommended")}</Notice>}
         {current === "game" && dlssBridge && <Notice icon={<LuLayers size={16} />}>{t("up.fg.hint.dlss")}</Notice>}

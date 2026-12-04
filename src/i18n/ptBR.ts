@@ -350,6 +350,7 @@ export const ptBR: Record<string, string> = {
   "up.fg.own.dlss": "DLSS FG",
   "up.fg.hint.dlss": "Ative-a nas configurações gráficas do jogo (DLSS Frame Generation) com o Reflex desligado.",
   "up.fg.hint.opti": "Em alguns jogos o HUD pode aparecer com defeitos.",
+  "up.fg.xemfg.arcOnly": "XeMFG ×3/×4 exige Intel Arc e DirectX 12. Use o modo sem bordas; o multiplicador escolhido não comprova os quadros gerados.",
   "up.lsfg.multiplier": "Multiplicador",
   "up.lsfg.adopt": "Gerenciar pelo Panel de Control",
   "up.lsfg.restore": "Voltar à configuração anterior",
