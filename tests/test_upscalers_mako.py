@@ -67,24 +67,25 @@ def test_install_private_and_apply_preserve_foreign_configuration(setup):
 
 @pytest.mark.parametrize('foreign_name', ['conf.toml', 'launcher.conf'])
 @pytest.mark.parametrize('line', [4, 5])
-def test_re4_uses_private_slot_when_default_profile_is_foreign(setup, monkeypatch, caplog, foreign_name, line):
+@pytest.mark.parametrize(('appid', 'title'), [('2050650', 'Resident Evil 4'), ('637650', 'Final Fantasy XV')])
+def test_private_slot_when_default_profile_is_foreign(setup, monkeypatch, caplog, foreign_name, line, appid, title):
     manager, cache, _, _ = setup
     if line == 5:
         monkeypatch.setattr(mako, 'ASSET5', mako.ASSET)
         monkeypatch.setattr(mako, 'PAYLOAD5', mako.PAYLOAD)
     manager.install(cache, line=line)
-    foreign = write(manager.config_root / '2050650' / foreign_name, b'foreign profile')
-    assert manager.set_game('2050650', 'Resident Evil 4', None)['profile'] is None
+    foreign = write(manager.config_root / appid / foreign_name, b'foreign profile')
+    assert manager.set_game(appid, title, None)['profile'] is None
     assert foreign.read_bytes() == b'foreign profile'
-    result = manager.set_game('2050650', 'Resident Evil 4', {'engine': line})
+    result = manager.set_game(appid, title, {'engine': line})
     assert foreign.read_bytes() == b'foreign profile'
     assert f'file={foreign_name} reason=unowned' in caplog.text
-    assert Path(result['env']['MAKO_CONFIG']).parent == manager.config_root / '2050650-panel'
+    assert Path(result['env']['MAKO_CONFIG']).parent == manager.config_root / f'{appid}-panel'
     assert manager.launcher_summary()['valid'] == 1
-    assert manager.set_game('2050650', 'Resident Evil 4', None)['profile'] is None
+    assert manager.set_game(appid, title, None)['profile'] is None
     assert foreign.read_bytes() == b'foreign profile'
     manager.install(cache, line=line, version='4.6.1' if line == 4 else '5.5.1')
-    assert manager.set_game('2050650', 'Resident Evil 4', {'engine': line})['profile']['engine'] == line
+    assert manager.set_game(appid, title, {'engine': line})['profile']['engine'] == line
 
 
 @pytest.mark.parametrize('modified_name', ['conf.toml', 'launcher.conf'])
