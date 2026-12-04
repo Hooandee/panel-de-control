@@ -70,6 +70,8 @@ also recognizes games installed in other Steam library folders.
 If part of the Lossless Scaling installation is missing, Repair keeps the game's profile.
 On Linux, if another app already has a Mako configuration for the game, Panel de Control keeps its own configuration separate. On Windows, when you correct the game executable’s folder, you can move the installed upscaler there.
 
+With XeFG on Linux, the in-game view shows the limit reported by the runtime when it is below the selected multiplier. For Killer Instinct on Windows, the recommended profile uses native DX11 FSR 3.1.
+
 🧹 **Cleanup.** See how much space your games' Shader Cache and prefixes take up and get it back in
 a moment.
 
