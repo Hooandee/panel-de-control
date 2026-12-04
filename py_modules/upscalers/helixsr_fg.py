@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+import osinfo
+
 from . import catalog, games, ini
 
 DIRECTORY = Path("OptiScaler/custom") / catalog.HELIXSR_FG_PROVIDER / "dlssg"
@@ -20,7 +22,22 @@ CONFIG = "helixsr.ini"
 FILES = (PROVIDER_DLL, CONFIG)
 LOG = "helixsr_fg.log"
 MAX_GENERATED = "DlssFrameGeneration.MaxGeneratedFrames"
+HUDLESS = "FrameGen.DisableHudless"
 _LOADED = re.compile(rb"fg: HelixSR frame generation (?:runs on this GPU|built in \(multi-frame\))")
+
+
+def needs_backbuffer(appid: str, device: str) -> bool:
+    # Deep Rock Galactic supplies a HUD-less input that gives black interpolated frames on Jupiter.
+    return appid == "548430" and device == "steam_deck_lcd" and osinfo.read_os_id() == "steamos"
+
+
+def backbuffer_override(changes: dict[str, str], active: bool, current: str | None, before: str | None) -> str | None:
+    if active:
+        changes[HUDLESS] = "true" if before is None else current or "auto"
+        return (current or "auto") if before is None else before
+    if before is not None and changes.get(HUDLESS) != "false":
+        changes[HUDLESS] = before if current == "true" else current or "auto"
+    return None
 
 
 def payload(archive: Path) -> dict[str, bytes]:

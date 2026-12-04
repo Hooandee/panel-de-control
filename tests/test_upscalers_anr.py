@@ -302,6 +302,52 @@ def test_helix_fg_uses_only_the_official_addon_and_its_receipt(helix_fg_setup):
     assert not folder.exists()
 
 
+
+@pytest.mark.parametrize(("appid", "device", "os_id", "route", "expected"), [
+    ("548430", "steam_deck_lcd", "steamos", "helixsr-fg", "true"),
+    (APPID, "steam_deck_lcd", "steamos", "helixsr-fg", "auto"),
+    ("548430", "steam_deck_oled", "steamos", "helixsr-fg", "auto"),
+    ("548430", "steam_deck_lcd", "bazzite", "helixsr-fg", "auto"),
+    ("548430", "steam_deck_lcd", "steamos", "anr", "false"),
+])
+def test_helix_drg_hudless_workaround_installs_only_on_steam_deck_lcd(helix_fg_setup, monkeypatch, appid, device, os_id, route, expected):
+    service, game = helix_fg_setup
+    service.device = device
+    monkeypatch.setattr("osinfo.read_os_id", lambda: os_id)
+    if appid != APPID:
+        manifest = Path(service.home) / ".local/share/Steam/steamapps" / f"appmanifest_{APPID}.acf"
+        _write(manifest.with_name(f"appmanifest_{appid}.acf"), manifest.read_text().replace(APPID, appid))
+        manifest.unlink()
+        patcher = Asset(catalog.OPTIPATCHER, "OptiPatcher.asi", hashlib.sha256(b"patcher").hexdigest(), 7, ("http://invalid",))
+        monkeypatch.setitem(catalog.ASSETS, patcher.id, patcher)
+        _write(service.cache.file(patcher), b"patcher")
+
+    choice = {"build": "new", "fg": "on", "fg_route": route}
+    service.install(appid, choice)
+    path = game / "OptiScaler.ini"
+    key = "FrameGen.DisableHudless"
+    assert ini.read(path.read_text(), key) == expected
+
+    if expected == "true":
+        service.configure(appid, {"fg": "off"})
+        assert ini.read(path.read_text(), key) == "auto"
+        _write(path, ini.apply(path.read_text(), {key: "false"}))
+        service.configure(appid, choice)
+        assert ini.read(path.read_text(), key) == "true"
+        service.install(appid, choice)
+        assert ini.read(path.read_text(), key) == "true"
+        _write(path, ini.apply(path.read_text(), {"Custom.Value": "preserve"}))
+        service.configure(appid, {"fg": "on", "fg_route": "game"})
+        assert ini.read(path.read_text(), key) == "false"
+        assert ini.read(path.read_text(), "Custom.Value") == "preserve"
+        service.configure(appid, choice)
+        _write(path, ini.apply(path.read_text(), {key: "auto"}))
+        service.configure(appid, choice)
+        assert ini.read(path.read_text(), key) == "auto"
+        service.configure(appid, {"fg": "off"})
+        assert ini.read(path.read_text(), key) == "auto"
+
+
 def test_helix_fg_never_replaces_an_external_provider(helix_fg_setup):
     service, game = helix_fg_setup
     service.begin("install", APPID)

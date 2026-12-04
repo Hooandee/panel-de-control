@@ -1100,6 +1100,15 @@ class UpscalerService:
             raise UpscalerError("mod_moved")
         # The mod's settings as the user left them: the old install takes those files away with it.
         kept_settings = {relative: _small_text(target / relative) for relative in (recipe.mod_settings if mod and recipe else {})}
+        helix_backbuffer = wants_helix_fg and helixsr_fg.needs_backbuffer(appid, self.device)
+        hudless_before = previous.get("helix_hudless_before")
+        live_hudless = None
+        if (helix_backbuffer or hudless_before is not None) and previous.get("target"):
+            try:
+                text = image_settings.read(Path(previous["target"]) / "OptiScaler.ini", installed.root)
+                live_hudless = ini.read(text, helixsr_fg.HUDLESS)
+            except image_settings.SettingsError:
+                pass
         left = self._replace(appid, entry, installed)
         # Files the game replaced since (an update) stayed behind with stale backups: those copies go, the game's stay.
         self._recover_orphan(target)
@@ -1174,8 +1183,12 @@ class UpscalerService:
             panel["Upscalers.VulkanUpscaler"] = native_selector
         picked_archive = chosen[build.archive]
         panel = _int8_for_release(panel, self.latest.version(picked_archive), picked_archive.filename)
-        managed = sorted(panel.keys() - _MFG_KEYS)
         defaults = {**wiki_ini, **edited}
+        if helix_backbuffer or hudless_before is not None:
+            if live_hudless is None:
+                live_hudless = defaults.get(helixsr_fg.HUDLESS, ini.read(base_ini, helixsr_fg.HUDLESS))
+            hudless_before = helixsr_fg.backbuffer_override(panel, helix_backbuffer, live_hudless, hudless_before)
+        managed = sorted(panel.keys() - _MFG_KEYS)
         for key in _MFG_KEYS & panel.keys():
             if key in defaults:
                 base_ini = ini.apply(base_ini, {key: defaults[key]})
@@ -1290,6 +1303,7 @@ class UpscalerService:
             "components": diagnostics.components([self._component(chosen[asset.id], asset.id in pinned_only) for asset in assets]),
             "fg_plan": fg_plan,
             "mfg_receipt": _mfg_receipt(base_ini, panel),
+            **({"helix_hudless_before": hudless_before} if hudless_before is not None else {}),
             "anr": wants_anr,
             **({"fg_provider": fg_provider} if fg_provider else {}),
             "managed": managed,
@@ -1965,12 +1979,15 @@ class UpscalerService:
             path = Path(install["target"]) / "OptiScaler.ini"
             try:
                 text = path.read_text(encoding="utf-8", errors="replace")
-                path.write_text(ini.apply(text, {**catalog.fg_overrides(None, False, bool(catalog.installed_fg_provider(install))),
-                                                 **_mfg_restore(install, text)}), encoding="utf-8")
+                fg = catalog.fg_overrides(None, False, bool(catalog.installed_fg_provider(install)))
+                if (before := install.get("helix_hudless_before")) is not None:
+                    helixsr_fg.backbuffer_override(fg, False, ini.read(text, helixsr_fg.HUDLESS), before)
+                path.write_text(ini.apply(text, {**fg, **_mfg_restore(install, text)}), encoding="utf-8")
             except OSError:
                 raise UpscalerError("broken") from None
             _wrote_ini(install)
             install.pop("mfg_receipt", None)
+            install.pop("helix_hudless_before", None)
             install["options"] = {**current, "fg": "off", **({"fg_multiplier": None} if "fg_multiplier" in current else {})}
             self._save()
             return {"options": install["options"]}
@@ -2017,6 +2034,12 @@ class UpscalerService:
             install["solution"] = solution
         fg = catalog.fg_overrides(install.get("fg_plan"), choice.get("fg") == "on", bool(catalog.installed_fg_provider(install)),
                                   choice.get("fg_multiplier"))
+        helix_backbuffer = (fg.get("FrameGen.FGNvngxReplacement") == catalog.HELIXSR_FG_PROVIDER
+                            and helixsr_fg.needs_backbuffer(appid, self.device))
+        hudless_before = install.get("helix_hudless_before")
+        if helix_backbuffer or hudless_before is not None:
+            current_hudless = ini.read(text, helixsr_fg.HUDLESS)
+            hudless_before = helixsr_fg.backbuffer_override(fg, helix_backbuffer, current_hudless, hudless_before)
         restore = _mfg_restore(install, text)
         receipt = _mfg_receipt(text, fg, install.get("mfg_receipt"))
         build = catalog.BUILDS.get(install.get("build", ""))
@@ -2029,6 +2052,10 @@ class UpscalerService:
             install["mfg_receipt"] = receipt
         else:
             install.pop("mfg_receipt", None)
+        if hudless_before is not None:
+            install["helix_hudless_before"] = hudless_before
+        else:
+            install.pop("helix_hudless_before", None)
         if install.get("reframework_upscaler"):
             config = Path(install["target"]) / REFRAMEWORK_CONFIG
             if config.is_file() and not config.is_symlink():
