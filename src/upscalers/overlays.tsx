@@ -55,6 +55,17 @@ let engineCovers: Record<string, Badge> = {};
 let sectionOpen = false;
 let ghost: { image: string; opacity: number } | null = null;
 const listeners = new Set<() => void>();
+let overviewRequest = 0;
+let overviewPublished = 0;
+
+async function refreshOverview(accept: () => boolean): Promise<void> {
+  const request = ++overviewRequest;
+  const overview = await getUpscalersOverview();
+  if (accept() && request >= overviewPublished) {
+    overviewPublished = request;
+    applyOverview(overview);
+  }
+}
 
 function emit(): void {
   for (const listener of [...listeners]) {
@@ -65,7 +76,7 @@ function emit(): void {
 /** Publishes what Escaladores knows so covers and the in-game pill follow it without polling. */
 let makoLabels: Record<string, string> = {};
 
-export function publishOverview(overview: UpscalersOverview): void {
+function applyOverview(overview: UpscalersOverview): void {
   const next: Record<string, Badge> = {};
   for (const [appid, install] of Object.entries(overview.installs)) {
     const build = overview.builds.find((b) => b.id === install.build);
@@ -91,6 +102,11 @@ export function publishOverview(overview: UpscalersOverview): void {
   }
   engineCovers = covers;
   emit();
+}
+
+export function publishOverview(overview: UpscalersOverview): void {
+  overviewPublished = ++overviewRequest;
+  applyOverview(overview);
 }
 
 const NO_COVERS: Record<string, Badge> = {};
@@ -445,10 +461,20 @@ export const InGameBadge: FC = () => {
   const [inSection, setInSection] = useState(sectionOpen);
   const [ghostShot, setGhostShot] = useState(ghost);
   const [surface, setSurface] = useState<QamSurface | null>(null);
+  const lastRunningAppid = useRef(running?.liveAppid ?? null);
 
   useEffect(() => subscribeQamSurface(setSurface), []);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const badge = running ? map[String(running.liveAppid)] : undefined;
+  useEffect(() => {
+    const appid = running?.liveAppid ?? null;
+    if (appid === lastRunningAppid.current) return;
+    lastRunningAppid.current = appid;
+    if (!appid) return;
+    let active = true;
+    refreshOverview(() => active).catch(() => {});
+    return () => { active = false; };
+  }, [running?.liveAppid]);
   const live_ = useOverlayLive(running ? String(running.liveAppid) : null, !!badge);
   const { live, lossless, makoResolutionWarning, makoMultiplier, makoSpatial } = live_;
   // A spatial-only or idle runtime may not say which model it loaded; the profile's version still does.
@@ -580,7 +606,7 @@ export function startUpscalerOverlays(): () => void {
   let stopped = false;
   let retry = 0;
   const load = (attempt: number) => {
-    getUpscalersOverview().then((overview) => { if (!stopped) publishOverview(overview); }).catch(() => {
+    refreshOverview(() => !stopped).catch(() => {
       // Right after Steam starts the backend may not answer yet; covers would stay blank until Escaladores opened.
       if (stopped) return;
       retry = window.setTimeout(() => load(attempt + 1), OVERVIEW_RETRY_MS[Math.min(attempt, OVERVIEW_RETRY_MS.length - 1)]);
