@@ -351,6 +351,7 @@ export const fr: Record<string, string> = {
   "up.fg.hint.dlss": "Activez-la dans les réglages graphiques du jeu (DLSS Frame Generation) avec Reflex désactivé.",
   "up.fg.hint.opti": "Dans certains jeux, le HUD peut mal s'afficher.",
   "up.fg.xemfg.arcOnly": "XeMFG ×3/×4 nécessite Intel Arc et DirectX 12. Utilisez le mode sans bordure ; le multiplicateur choisi ne prouve pas que des images sont générées.",
+  "up.fg.xemfg.maxObserved": "XeFG annonce un maximum de ×{maximum} ; ×{requested} a été demandé. Cela ne mesure pas les images affichées.",
   "up.lsfg.multiplier": "Multiplicateur",
   "up.lsfg.adopt": "Le gérer depuis Panel de Control",
   "up.lsfg.restore": "Revenir à la configuration précédente",

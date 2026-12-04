@@ -2383,6 +2383,9 @@ class UpscalerService:
         return {"result": _verdict(install, facts), "resolution": facts.get("resolution"),
                 "initial_resolution": facts.get("initial_resolution"),
                 "resolution_source": facts.get("resolution_source", "unavailable"), "fg": generating, "fg_toggle": not blind,
+                "xefg_requested_multiplier": options.get("fg_multiplier"),
+                "xefg_max_multiplier": facts["xefg_max_interpolations"] + 1 if "xefg_max_interpolations" in facts else None,
+                "xefg_selected_multiplier": facts["xefg_selected_interpolations"] + 1 if "xefg_selected_interpolations" in facts else None,
                 "fallback": facts.get("fallback"),
                 **logread.provider_observation(facts if install.get("engine", "optiscaler") == "optiscaler" else {})}
 

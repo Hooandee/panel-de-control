@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 vi.mock("@decky/ui", () => ({ Navigation: { CloseSideMenus: vi.fn() } }));
 vi.mock("../api", () => ({ getUpscalerLive: vi.fn(), pressUpscalerKey: vi.fn() }));
-vi.mock("../i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+vi.mock("../i18n", () => ({ useI18n: () => ({ t: (key: string, values?: object) => values ? `${key}:${JSON.stringify(values)}` : key }) }));
 vi.mock("./gameHotkey", () => ({ pressUpscalerKeyInGame: vi.fn() }));
 vi.mock("./parts", () => ({
   Label: ({ children }: any) => <div>{children}</div>,
@@ -40,4 +40,9 @@ it("hides the FPS switch where OptiScaler can't draw its counter", () => {
   render(<DuringPlay {...props} fpsCounter={false} />);
   expect(screen.queryByText("up.play.fps")).toBeNull();
   expect(screen.getByText("up.play.menu")).toBeTruthy();
+});
+
+it("shows the XeFG device limit beside a higher requested multiplier", () => {
+  render(<DuringPlay {...props} fg live={{ ...props.live, requestedMultiplier: 4, maxMultiplier: 2 }} />);
+  expect(screen.getByText('up.fg.xemfg.maxObserved:{"maximum":2,"requested":4}')).toBeTruthy();
 });

@@ -719,6 +719,31 @@ def test_xemfg_multiplier_uses_the_published_xefg_keys_only_on_xefg():
     assert "XeFG.InterpolationCount" not in catalog.fg_overrides(amd, True)
 
 
+def test_xemfg_runtime_reports_requested_value_separately_from_device_limit(steam, fake_catalog, proc, monkeypatch):
+    _, game = steam
+    target = game / "bin/x64_dx12"
+    _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
+    monkeypatch.setitem(catalog.BUILDS, "fsr-test", replace(catalog.BUILDS["fsr-test"], gpus=("rdna2", "intel")))
+    service = UpscalerService(str(steam[0]), str(fake_catalog), "intel", proc=str(proc), arc_mfg=True)
+    service.install(APPID, {"build": "fsr-test", "fg": "on", "fg_route": "game", "fg_multiplier": 4})
+    _write(target / "OptiScaler.log", (
+        "[15:49:22.612234] [I] XeFG_Dx12::CreateSwapchainContext XeFG context created\n"
+        "[15:49:22.613035] [I] XeFG_Dx12::CreateSwapchain1Internal Max supported interpolations: 1\n"
+        "[15:49:23.396386] [I] XeFG_Dx12::CreateSwapchain1Internal XeFG swapchain created\n"
+        "[15:51:10.058021] [I] XeFG_Dx12::Activate SetEnabled: true, result: XEFG_SWAPCHAIN_RESULT_SUCCESS (0)\n"
+        "[15:51:10.062280] [I] XeFG_Dx12::Dispatch Interpolation count changed -1 -> 1\n"
+    ))
+
+    live = service.live(APPID)
+    assert live["xefg_requested_multiplier"] == 4
+    assert live["xefg_max_multiplier"] == 2
+    assert live["xefg_selected_multiplier"] == 2
+    observed = service.diagnose(APPID)["current"]["observed"]
+    assert observed["xefg_max_interpolations"] == 1
+    assert observed["xefg_selected_interpolations"] == 1
+    assert service.report()["games"][0]["current"]["applied"]["options"]["fg_multiplier"] == 4
+
+
 def test_xemfg_install_configure_and_report_only_for_intel(steam, fake_catalog, proc, monkeypatch):
     _, game = steam
     target = game / "bin/x64_dx12"

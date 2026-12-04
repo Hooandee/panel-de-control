@@ -29,6 +29,8 @@ _FACTS = (
     # The game's XeFG stays its own when OptiScaler cannot take over its library: no log line, no End key.
     ("fg_blind", re.compile(r"XeFG passthrough: (false)\s*$")),
     ("fg_context", re.compile(r"(FSRFG_Dx12::CreateContext D3D12_CreateContext result: 0|XeFG context created)")),
+    ("xefg_max_interpolations", re.compile(r"XeFG_Dx12::CreateSwapchain1Internal Max supported interpolations: (\d+)")),
+    ("xefg_selected_interpolations", re.compile(r"XeFG_Dx12::Dispatch Interpolation count changed -?\d+ -> (\d+)")),
     ("upscaler_ready", re.compile(r"init successful for (.+?), upscaler changed")),
     ("fg", re.compile(r"(D3D12_Configure Enabled: true, result: (?:0\b|FFX_API_RETURN_OK)|SetEnabled: true, result: \w*SUCCESS|Nukem.{0,40}(?:initialized|loaded))", re.I)),
     ("initial_resolution", re.compile(r"Render Resolution:\s*(\d{2,5})x(\d{2,5}),\s*Display Resolution\s*(\d{2,5})x(\d{2,5})")),
@@ -121,6 +123,10 @@ def read(target: Path, since: float | None = None) -> dict:
                     "render": [int(match.group(1)), int(match.group(2))],
                     "output": [int(match.group(3)), int(match.group(4))],
                 }
+            elif key in ("xefg_max_interpolations", "xefg_selected_interpolations"):
+                value = int(match.group(1))
+                if 0 <= value <= 8:
+                    facts[key] = value
             else:
                 facts[key] = next(g for g in match.groups() if g is not None).strip()[:120]
         if error := _ERROR.search(line):
