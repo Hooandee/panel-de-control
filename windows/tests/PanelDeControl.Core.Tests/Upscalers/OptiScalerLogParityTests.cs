@@ -134,6 +134,7 @@ public sealed class OptiScalerLogParityTests : IDisposable
         Put(facts, "proxy", report.Proxy);
         Put(facts, "gpu", report.Gpu);
         Put(facts, "upscaler", report.Upscaler);
+        Put(facts, "upscaler_ready", report.UpscalerReady);
         Put(facts, "input", report.Input);
         Put(facts, "fg_state", report.FrameGenerationState);
         Put(facts, "fg_blind", report.FrameGenerationBlind);

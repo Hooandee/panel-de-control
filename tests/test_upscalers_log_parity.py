@@ -29,6 +29,7 @@ FSR4 = "fsr-4.1.2-beta"
 VULKAN_FALLBACK = (LOGS / "vulkan_fsr4_fallback.log").read_text()
 D3D11_EXPOSURE = (LOGS / "d3d11_exposure_fallback.log").read_text()
 FSR4_PROVIDER = (LOGS / "fsr4_lite_provider_gow_rdna2.log").read_text()
+DRIVER_QUERY = "[I] FSR4DriverDll::QueryProvider amdxcffx64.dll provider for 10000: 4.1.1 *, id: 1, struct version: 2\n"
 LOADED_ONLY = ("[13:19:00.245658] [W] OptiScaler v0.9.4-final (7534ad0) loaded\n"
                "[13:19:00.252768] [I] CheckWorkingMode OptiScaler working as dxgi.dll, system dll loaded\n"
                "[13:19:07.990345] [E] hkD3D12CreateDevice ppDevice is nullptr\n")
@@ -88,6 +89,18 @@ CASES = [
     _case("d3d11-exposure-fallback", D3D11_EXPOSURE),
     _case("fsr4-provider-with-fsr3x-entry", FSR4_PROVIDER + "[I] Creating new FSR 3.X upscaler\n", requested=FSR4),
     _case("fsr4-provider-queried-but-not-run", FSR4_PROVIDER, requested=FSR4),
+    _case("fsr4-provider-enumerated-only", "[I] Upscaler support - fsr4: int8 lite (forced), dlss: false\n"
+          "[I] Creating new FSR 3.X upscaler\n" + DRIVER_QUERY, requested=FSR4),
+    _case("fsr4-driver-context-succeeds", "[I] Creating new FSR 3.X upscaler\n" + DRIVER_QUERY +
+          "[D] FFXFeatureDx12::InitFFX _createContext!\n"
+          "[I] FSR4DriverProviderDx12::CreateContext Created driver upscaler context, result: The operation was successful.\n", requested=FSR4),
+    _case("fsr4-driver-context-fails", "[I] Creating new FSR 3.X upscaler\n" + DRIVER_QUERY +
+          "[D] FFXFeatureDx12::InitFFX _createContext!\n"
+          "[I] FSR4DriverProviderDx12::CreateContext Created driver upscaler context, result: An error occurred.\n", requested=FSR4),
+    _case("fsr4-driver-version-beats-profile-name", "[I] Creating new FSR 3.X upscaler\n" + DRIVER_QUERY +
+          "[D] FFXFeatureDx12::InitFFX _createContext!\n"
+          "[I] FSR4DriverProviderDx12::CreateContext Created driver upscaler context, result: The operation was successful.\n"
+          "[I] FeatureProvider_Dx12::ChangeFeature init successful for FSR 4.1.2 Lite, upscaler changed\n", requested=FSR4),
     _case("fsr4-provider-then-xess", FSR4_PROVIDER + "[I] init successful for XeSS, upscaler changed\n"),
     _case("fsr4-provider-older-fsr31", FSR4_PROVIDER + "[I] Creating new FSR 3.1 upscaler\n", requested=FSR4),
     _case("fsr4-provider-texture-failure", FSR4_PROVIDER +
@@ -100,6 +113,8 @@ CASES = [
     _case("fsr4-model-fp8", "[I] Upscaler support - fsr4: fp8, dlss: false\n"
           "[I] FSR4DriverDll::QueryProvider amdxcffx64.dll provider for 10000: 4.1.0 *, id: 1\n[I] Creating new FSR 3.X/4 upscaler\n"),
     _case("fsr4-running-no-fallback", FSR4_RUNNING, requested=FSR4),
+    _case("fsr4-ready-int8", "[I] init successful for FSR 4.1.1 INT8, upscaler changed\n", requested=FSR4),
+    _case("fsr4-ready-fp8", "[I] init successful for FSR 4.1.2 FP8, upscaler changed\n", requested=FSR4),
     _case("fsr4-entry-fsr31-no-fallback", "[I] Creating new fsr31 upscaler\n[I] amdxcffx64.dll loaded\n", requested="fsr-4.1.1"),
     _case("vulkan-fsr4-fallback", VULKAN_FALLBACK, requested=FSR4),
     _case("vulkan-fallback-fsr3-install-asks-nothing", VULKAN_FALLBACK, requested="fsr-3.1"),
@@ -190,7 +205,14 @@ def test_cases_cover_every_verdict_and_provider_confidence():
     expected = [case["expected"] for case in snapshot()["cases"]]
     assert {item["verdict"] for item in expected} == {"not_run", "loaded", "active"}
     assert {item["provider_observation"]["provider_confidence"] for item in expected} == {"unknown", "family_only", "log_provider"}
-    assert {item["provider_observation"]["provider_model"] for item in expected} >= {"Lite", "INT8", "FP8", None}
+    observations = {case["name"]: case["expected"]["provider_observation"] for case in snapshot()["cases"]}
+    assert (observations["fsr4-driver-context-succeeds"]["provider_version"], observations["fsr4-driver-context-succeeds"]["provider_model"]) == ("4.1.1", None)
+    assert (observations["fsr4-provider-enumerated-only"]["provider_version"], observations["fsr4-provider-enumerated-only"]["provider_model"]) == (None, None)
+    assert observations["fsr4-driver-context-fails"]["provider_confidence"] == "family_only"
+    assert (observations["fsr4-driver-version-beats-profile-name"]["provider_version"], observations["fsr4-driver-version-beats-profile-name"]["provider_model"]) == ("4.1.1", None)
+    assert (observations["fsr4-running-no-fallback"]["provider_version"], observations["fsr4-running-no-fallback"]["provider_model"]) == ("4.1.2", "Lite")
+    assert (observations["fsr4-ready-int8"]["provider_version"], observations["fsr4-ready-int8"]["provider_model"]) == ("4.1.1", "INT8")
+    assert (observations["fsr4-ready-fp8"]["provider_version"], observations["fsr4-ready-fp8"]["provider_model"]) == ("4.1.2", "FP8")
     assert {item["anr_generating"] for item in expected} == {None, True, False}
     assert {item["fallback"]["reason"] for item in expected if item["fallback"]} == {"vulkan_textures", "backend_changed"}
 

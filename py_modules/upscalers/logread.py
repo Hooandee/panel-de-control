@@ -38,6 +38,7 @@ _DRIVER_DX12_VERSION = re.compile(r"FSR4DriverDll::QueryProvider amdxcffx64\.dll
 _DRIVER_DX12_RESULT = "FSR4DriverProviderDx12::CreateContext Created driver upscaler context, result: "
 _FFX_DX12_CONTEXT = "FFXFeatureDx12::InitFFX _createContext!"
 _FFX_OTHER_CONTEXT = re.compile(r"\bffxCreateContext_Dx12\b|\bCreating with (?:upscaling|main)_dx12\b")
+_READY_FSR4 = re.compile(r"FSR (4\.\d+\.\d+)(?: (Lite|INT8|FP8))?", re.I)
 # OptiScaler cannot hand a Vulkan game's textures to FSR 4 (D3D12 only) and drops to an older FSR.
 _TEXTURE_FAILURE = re.compile(r"CreateSharedTexture Failed to get memory Win32 handle|Can't process Vulkan textures")
 _CLOCK = re.compile(r"\[(\d{2}):(\d{2}):(\d{2})\.\d+\]")
@@ -102,10 +103,19 @@ def read(target: Path, since: float | None = None) -> dict:
             elif key == "fsr_input":
                 facts["input"] = "FSR" + match.group(1)
             elif key in ("upscaler", "d3d11_upscaler", "upscaler_ready"):
-                if key != "upscaler_ready" or match[1].strip() != facts.get("upscaler"):
+                selected = match[1].strip()[:120]
+                # A ready profile name cannot overrule the driver context that was created.
+                same_driver = bool(key == "upscaler_ready" and facts.get("fsr4_provider")
+                                   and _READY_FSR4.fullmatch(selected)
+                                   and str(facts.get("upscaler") or "").casefold().startswith("fsr "))
+                if (key != "upscaler_ready" or selected != facts.get("upscaler")) and not same_driver:
                     facts.pop("fsr4_provider", None)
                     ffx_dx12_context = False
-                facts["upscaler"] = match.group(1).strip()[:120]
+                facts["upscaler"] = selected
+                if key == "upscaler_ready":
+                    facts["upscaler_ready"] = facts["upscaler"]
+                else:
+                    facts.pop("upscaler_ready", None)
             elif key == "initial_resolution":
                 facts[key] = {
                     "render": [int(match.group(1)), int(match.group(2))],
@@ -149,15 +159,20 @@ def provider_observation(facts: dict) -> dict:
     if isinstance(token, str):
         token = token.casefold().strip()
         for candidate in ("fsr", "dlss", "xess"):
-            if re.fullmatch(candidate + r"(?:[234]1?| [234](?:\.[0-9x]+)*(?:/4)?(?: lite)?)?", token):
+            if re.fullmatch(candidate + r"(?:[234]1?| [234](?:\.[0-9x]+)*(?:/4)?(?: (?:lite|int8|fp8))?)?", token):
                 family = candidate
                 break
     older = bool(_OLD_FSR.fullmatch(str(facts.get("upscaler") or "").strip()))
-    version = facts.get("fsr4_provider") if family == "fsr" and not older and not facts.get("texture_failure") else None
+    ready = _READY_FSR4.fullmatch(str(facts.get("upscaler_ready") or "")) if family == "fsr" else None
+    driver = facts.get("fsr4_provider") if family == "fsr" and not older and not facts.get("texture_failure") else None
+    version = driver or (ready[1] if ready and not facts.get("texture_failure") else None)
+    model = ready[2].upper() if ready and ready[2] and version == ready[1] else None
+    if model == "LITE":
+        model = "Lite"
     return {"provider_family": family,
             "provider_name": {"fsr": "FSR", "dlss": "DLSS", "xess": "XeSS"}.get(family),
             "provider_version": version,
-            "provider_model": None,
+            "provider_model": model,
             "provider_source": "optiscaler_log" if available else "unavailable",
             "provider_confidence": "log_provider" if version else "family_only" if family else "unknown"}
 

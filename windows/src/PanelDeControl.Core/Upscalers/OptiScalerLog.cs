@@ -44,6 +44,8 @@ public sealed class OptiScalerLogReport
 
     public string? Upscaler { get; internal set; }
 
+    public string? UpscalerReady { get; internal set; }
+
     /// <summary>FSR2, FSR3 or XeSS: the entry point the game itself used; null when the log does not name one.</summary>
     public string? Input { get; internal set; }
 
@@ -142,13 +144,16 @@ public static class OptiScalerLog
         ("fg_input", new Regex(@"FrameGen\.FGInput: (\w+)", Options)),
         ("fg_blind", new Regex(@"XeFG passthrough: (false)\s*$", Options)),
         ("fg_context", new Regex(@"(FSRFG_Dx12::CreateContext D3D12_CreateContext result: 0|XeFG context created)", Options)),
-        ("upscaler", new Regex(@"init successful for (.+?), upscaler changed", Options)),
+        ("upscaler_ready", new Regex(@"init successful for (.+?), upscaler changed", Options)),
         ("fg", new Regex(@"(D3D12_Configure Enabled: true, result: (?:0\b|FFX_API_RETURN_OK)|SetEnabled: true, result: \w*SUCCESS|Nukem.{0,40}(?:initialized|loaded))", Options | RegexOptions.IgnoreCase)),
-        ("fsr4_model", new Regex(@"Upscaler support - fsr4: ([a-z0-9 ]+?)(?: \(forced\))?,", Options)),
-        ("fsr4_provider", new Regex(@"QueryProvider \S+ provider for 10000: (4\.\d+\.\d+) \*", Options)),
         ("initial_resolution", new Regex(@"Render Resolution:\s*([0-9]{2,5})x([0-9]{2,5}),\s*Display Resolution\s*([0-9]{2,5})x([0-9]{2,5})", Options)),
     };
 
+    private static readonly Regex DriverDx12Version = new(@"FSR4DriverDll::QueryProvider amdxcffx64\.dll provider for 10000: (4\.\d+\.\d+) \*", Options);
+    private const string DriverDx12Result = "FSR4DriverProviderDx12::CreateContext Created driver upscaler context, result: ";
+    private const string FfxDx12Context = "FFXFeatureDx12::InitFFX _createContext!";
+    private static readonly Regex FfxOtherContext = new(@"\bffxCreateContext_Dx12\b|\bCreating with (?:upscaling|main)_dx12\b", Options);
+    private static readonly Regex ReadyFsr4 = new(@"^FSR (4\.[0-9]+\.[0-9]+)(?: (Lite|INT8|FP8))?\z", Options | RegexOptions.IgnoreCase);
     private static readonly Regex TextureFailurePattern = new(@"CreateSharedTexture Failed to get memory Win32 handle|Can't process Vulkan textures", Options);
     private static readonly Regex Clock = new(@"^\[([0-9]{2}):([0-9]{2}):([0-9]{2})\.[0-9]+\]", Options);
     private static readonly Regex ErrorLine = new(@"\[(?:E|C)\]\s\s*(?:(?:`anonymous-namespace'::)?([A-Za-z_][\w:]{0,60}))?", Options);
@@ -234,8 +239,12 @@ public static class OptiScalerLog
         }
 
         var older = OldFsr.IsMatch((report.Upscaler ?? string.Empty).Trim());
-        var version = family == "fsr" && !older && !report.TextureFailure && !string.IsNullOrEmpty(report.Fsr4Provider) ? report.Fsr4Provider : null;
-        var model = version is null ? null : Fsr4Model(report.Fsr4Model);
+        var ready = family == "fsr" ? ReadyFsr4.Match(report.UpscalerReady ?? string.Empty) : Match.Empty;
+        var driver = family == "fsr" && !older && !report.TextureFailure ? report.Fsr4Provider : null;
+        var version = driver ?? (ready.Success && !report.TextureFailure ? ready.Groups[1].Value : null);
+        var model = ready.Success && ready.Groups[1].Value == version && ready.Groups[2].Success
+            ? ready.Groups[2].Value.ToLowerInvariant() switch { "lite" => "Lite", "int8" => "INT8", "fp8" => "FP8", _ => null }
+            : null;
         var name = family switch { "fsr" => "FSR", "dlss" => "DLSS", "xess" => "XeSS", _ => null };
         return new ProviderObservation(family, name, version, model, available ? "optiscaler_log" : "unavailable",
             version is not null ? "log_provider" : family is not null ? "family_only" : "unknown");
@@ -338,8 +347,34 @@ public static class OptiScalerLog
         var sources = new List<KeyValuePair<string, int>>();
         string? fgContext = null;
         string? fgInput = null;
+        string? driverVersion = null;
+        var ffxDx12Context = false;
         foreach (var line in SplitLines(text))
         {
+            var queried = DriverDx12Version.Match(line);
+            if (queried.Success)
+            {
+                driverVersion = queried.Groups[1].Value;
+            }
+            else if (line.IndexOf(FfxDx12Context, StringComparison.Ordinal) >= 0)
+            {
+                ffxDx12Context = true;
+                report.Fsr4Provider = null;
+            }
+            else if (line.IndexOf(DriverDx12Result, StringComparison.Ordinal) >= 0)
+            {
+                if (ffxDx12Context && driverVersion is not null && line.EndsWith(DriverDx12Result + "The operation was successful.", StringComparison.Ordinal))
+                {
+                    report.Fsr4Provider = driverVersion;
+                }
+
+                ffxDx12Context = false;
+            }
+            else if (FfxOtherContext.IsMatch(line))
+            {
+                ffxDx12Context = false;
+            }
+
             foreach (var (key, pattern) in Facts)
             {
                 var match = pattern.Match(line);
@@ -361,7 +396,19 @@ public static class OptiScalerLog
                         break;
                     case "d3d11_upscaler":
                     case "upscaler":
-                        report.Upscaler = Clip(match.Groups[1].Value);
+                    case "upscaler_ready":
+                        var selected = Clip(match.Groups[1].Value);
+                        // A ready profile name cannot overrule the driver context that was created.
+                        var sameDriver = key == "upscaler_ready" && report.Fsr4Provider is not null
+                            && ReadyFsr4.IsMatch(selected) && (report.Upscaler ?? string.Empty).StartsWith("FSR ", StringComparison.OrdinalIgnoreCase);
+                        if ((key != "upscaler_ready" || selected != report.Upscaler) && !sameDriver)
+                        {
+                            report.Fsr4Provider = null;
+                            ffxDx12Context = false;
+                        }
+
+                        report.Upscaler = selected;
+                        report.UpscalerReady = key == "upscaler_ready" ? selected : null;
                         break;
                     case "initial_resolution":
                         report.InitialResolution = new LogResolution(
@@ -380,8 +427,6 @@ public static class OptiScalerLog
                             case "fg_blind": report.FrameGenerationBlind = value; break;
                             case "fg_context": fgContext = value; break;
                             case "fg": report.FrameGeneration = value; break;
-                            case "fsr4_model": report.Fsr4Model = value; break;
-                            case "fsr4_provider": report.Fsr4Provider = value; break;
                         }
 
                         break;
@@ -423,16 +468,8 @@ public static class OptiScalerLog
         report.ErrorSources = sources.OrderByDescending(pair => pair.Value).Take(ErrorSourceLimit).ToList();
     }
 
-    private static string? Fsr4Model(string? model) => model switch
-    {
-        "int8 lite" => "Lite",
-        "int8" => "INT8",
-        "fp8" => "FP8",
-        _ => null,
-    };
-
     private static Regex ProviderFamily(string candidate) =>
-        new("^" + candidate + @"(?:[234]1?| [234](?:\.[0-9x]+)*(?:/4)?(?: lite)?)?\z", Options);
+        new("^" + candidate + @"(?:[234]1?| [234](?:\.[0-9x]+)*(?:/4)?(?: (?:lite|int8|fp8))?)?\z", Options);
 
     private static string FirstGroup(Match match)
     {

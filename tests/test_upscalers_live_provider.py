@@ -229,6 +229,14 @@ def test_fsr4_provider_query_alone_does_not_name_what_runs(tmp_path, created):
     assert live['provider_confidence'] != 'log_provider'
 
 
+def test_explicit_successful_fsr4_lite_names_version_and_model(tmp_path):
+    service, _ = make_service(tmp_path,
+        '[I] Creating new FSR 4.1.2 Lite upscaler\n'
+        '[I] FeatureProvider_Vk::ChangeFeature init successful for FSR 4.1.2 Lite, upscaler changed\n')
+    live = service.live('292030')
+    assert (live['provider_version'], live['provider_model'], live['provider_confidence']) == ('4.1.2', 'Lite', 'log_provider')
+
+
 @pytest.mark.parametrize('tail', [
     '[I] Creating new FSR 3.1 upscaler\n',
     "[I] Creating new FSR 3.X upscaler\n[E] Can't process Vulkan textures!\n",
