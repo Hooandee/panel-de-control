@@ -753,19 +753,13 @@ def analyze(root: Path, chosen_exe: str | None = None, recipe_exe: str | None = 
     )
     native_xefg = next((root / name for name in inputs["xefg"]
                         if target and (root / name).parent == target), None)
-    native_xefg_legacy = False
-    if native_xefg:
-        exports = pe.exported_names(str(native_xefg))
-        # OptiScaler 10's XeSS 3 DLL lacks this XeSS 2 entry point even when the game also exports the new API.
-        native_xefg_legacy = "xefgd3d12createcontext" in exports
-    return {
+    analysis = {
         "candidates": candidates[:6],
         "exe": selected["exe"] if selected else None,
         "apis": selected["apis"] if selected else [],
         "manual": manual,
         "target": str(target) if target else None,
         "inputs": {kind: sorted(paths)[:4] for kind, paths in inputs.items() if paths},
-        "xefg_native_legacy": native_xefg_legacy,
         "dll_targets": sorted(dll_targets),
         "streamline": streamline_major(root / sorted(inputs["streamline"])[0]) if inputs["streamline"] else None,
         "anti_cheat": anti_cheat or protected,
@@ -773,6 +767,10 @@ def analyze(root: Path, chosen_exe: str | None = None, recipe_exe: str | None = 
         "foreign": foreign,
         "foreign_identity": foreign_identity(target) if foreign else None,
     }
+    if native_xefg and "xefgd3d12createcontext" in pe.exported_names(str(native_xefg)):
+        # OptiScaler 10 lacks this XeSS 2 entry point even when the game also exports the new API.
+        analysis["xefg_native_legacy"] = True
+    return analysis
 
 
 def running_under(root: Path, proc: str = "/proc") -> bool:

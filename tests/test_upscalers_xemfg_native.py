@@ -59,5 +59,5 @@ def test_current_xefg_game_keeps_native_route(tmp_path, monkeypatch):
     analysis = games.analyze(root, recipe_exe="game.exe")
     plan = solution_plan.resolve("intel", analysis, generation=10)
 
-    assert analysis["xefg_native_legacy"] is False
+    assert "xefg_native_legacy" not in analysis
     assert "game" in plan["fg_plan"]["routes"]
