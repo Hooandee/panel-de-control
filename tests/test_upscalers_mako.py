@@ -65,6 +65,52 @@ def test_install_private_and_apply_preserve_foreign_configuration(setup):
     assert not (manager.home / '.local/share/vulkan/implicit_layer.d').exists()
 
 
+@pytest.mark.parametrize('foreign_name', ['conf.toml', 'launcher.conf'])
+@pytest.mark.parametrize('line', [4, 5])
+def test_re4_uses_private_slot_when_default_profile_is_foreign(setup, monkeypatch, caplog, foreign_name, line):
+    manager, cache, _, _ = setup
+    if line == 5:
+        monkeypatch.setattr(mako, 'ASSET5', mako.ASSET)
+        monkeypatch.setattr(mako, 'PAYLOAD5', mako.PAYLOAD)
+    manager.install(cache, line=line)
+    foreign = write(manager.config_root / '2050650' / foreign_name, b'foreign profile')
+    assert manager.set_game('2050650', 'Resident Evil 4', None)['profile'] is None
+    assert foreign.read_bytes() == b'foreign profile'
+    result = manager.set_game('2050650', 'Resident Evil 4', {'engine': line})
+    assert foreign.read_bytes() == b'foreign profile'
+    assert f'file={foreign_name} reason=unowned' in caplog.text
+    assert Path(result['env']['MAKO_CONFIG']).parent == manager.config_root / '2050650-panel'
+    assert manager.launcher_summary()['valid'] == 1
+    assert manager.set_game('2050650', 'Resident Evil 4', None)['profile'] is None
+    assert foreign.read_bytes() == b'foreign profile'
+    manager.install(cache, line=line, version='4.6.1' if line == 4 else '5.5.1')
+    assert manager.set_game('2050650', 'Resident Evil 4', {'engine': line})['profile']['engine'] == line
+
+
+@pytest.mark.parametrize('modified_name', ['conf.toml', 'launcher.conf'])
+def test_re4_does_not_replace_a_modified_owned_profile(setup, caplog, modified_name):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    result = manager.set_game('2050650', 'Resident Evil 4', {})
+    (Path(result['env']['MAKO_CONFIG']).parent / modified_name).write_text('external edit')
+    with pytest.raises(mako.MakoError, match='mako_conflict'):
+        manager.set_game('2050650', 'Resident Evil 4', {'engine': 4})
+    assert f'file={modified_name} reason=modified' in caplog.text
+    assert not (manager.config_root / '2050650-panel').exists()
+
+
+def test_re4_alternate_slot_will_not_take_a_second_foreign_profile(setup, caplog):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    original = write(manager.config_root / '2050650' / 'conf.toml', b'first foreign profile')
+    alternate = write(manager.config_root / '2050650-panel' / 'launcher.conf', b'second foreign profile')
+    with pytest.raises(mako.MakoError, match='mako_conflict'):
+        manager.set_game('2050650', 'Resident Evil 4', {})
+    assert original.read_bytes() == b'first foreign profile'
+    assert alternate.read_bytes() == b'second foreign profile'
+    assert 'file=launcher.conf reason=unowned' in caplog.text
+
+
 @pytest.mark.parametrize('config', [{'multiplier': 6}, {'target_fps': 241}, {'max_multiplier': 1}, {'performance': 1}, {'flow': 'random'}, {'mode': 'wrong'}, {'enabled': 'yes'}, {'sharpness': .8}])
 def test_reject_bad_config_before_changes(setup, config):
     manager, cache, _, _ = setup

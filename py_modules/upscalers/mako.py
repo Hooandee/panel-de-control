@@ -194,6 +194,7 @@ class Mako:
     def _safe(self, path):
         for parent in (path, *path.parents):
             if parent.is_symlink():
+                LOG.warning('MAKO action=conflict file=%s reason=symlink', path.name)
                 raise MakoError('mako_conflict')
             if parent == self.home or parent == self.manifest_path.parent:
                 break
@@ -211,6 +212,13 @@ class Mako:
         finally:
             if os.path.exists(temp):
                 os.unlink(temp)
+
+    def _profile_dir(self, appid, entry=None):
+        return self.config_root / (appid + '-panel' if isinstance(entry, dict) and entry.get('slot') == 'panel' else appid)
+
+    def _profile_conflict(self, appid, path, reason):
+        LOG.warning('MAKO action=conflict appid=%s file=%s reason=%s', appid, path.name, reason)
+        raise MakoError('mako_conflict')
 
     def _save(self, state):
         self._write(self.manifest_path, json.dumps(state, separators=(',', ':')))
@@ -277,7 +285,7 @@ class Mako:
             return profile['engine']
         # Paused profiles written before they recorded their engine: MAKO 5 configs name their model.
         try:
-            return 5 if 'frame_generation_model = "mako-fg"' in (self.config_root / appid / 'conf.toml').read_text() else 4
+            return 5 if 'frame_generation_model = "mako-fg"' in (self._profile_dir(appid, profile) / 'conf.toml').read_text() else 4
         except (OSError, UnicodeError):
             return 4
 
@@ -337,8 +345,8 @@ class Mako:
 
     def launcher_summary(self):
         counts = {'valid': 0, 'legacy': 0, 'edited': 0, 'missing': 0}
-        for appid, _ in self._launcher_paths(self._state()):
-            content = _bounded(self.config_root / appid / 'launcher.conf', 4096)
+        for appid, entry in self._launcher_paths(self._state()):
+            content = _bounded(self._profile_dir(appid, entry) / 'launcher.conf', 4096)
             counts['missing' if content is None else launcher_kind(content)] += 1
         return counts
 
@@ -357,7 +365,7 @@ class Mako:
             changes = {}
             updated = False
             for appid, entry in self._launcher_paths(state):
-                path = self.config_root / appid / 'launcher.conf'
+                path = self._profile_dir(appid, entry) / 'launcher.conf'
                 try:
                     self._safe(path)
                 except MakoError:
@@ -500,13 +508,15 @@ class Mako:
                     for appid, profile in mine.items():
                         if not isinstance(profile, dict) or not re.fullmatch(r'[0-9]{1,20}', appid):
                             raise MakoError('mako_conflict')
-                        config = self.config_root / appid / 'conf.toml'
+                        config = self._profile_dir(appid, profile) / 'conf.toml'
                         self._safe(config)
                         if not config.exists():
                             LOG.warning('MAKO action=update code=config_missing appid=%s', appid)
                             continue
-                        if config.stat().st_size > MAX_JSON or sha256(config) != profile.get('hash'):
-                            raise MakoError('mako_conflict')
+                        if config.stat().st_size > MAX_JSON:
+                            self._profile_conflict(appid, config, 'oversize')
+                        if sha256(config) != profile.get('hash'):
+                            self._profile_conflict(appid, config, 'modified')
                         self._validate(config.read_text(), prefix=staging)
                 if before_commit:
                     before_commit()
@@ -621,10 +631,20 @@ class Mako:
                     paused = {}
                 previous = state['profiles'].get(appid, paused.get(appid, {}))
                 if not isinstance(previous, dict):
-                    raise MakoError('mako_conflict')
+                    self._profile_conflict(appid, path, 'invalid_record')
                 current = state['profiles'].get(appid, {})
                 if config is not None and not isinstance(config, dict):
                     raise MakoError('mako_options')
+                if not previous and config is None:
+                    return {'env': {}, 'wrappers': [], 'profile': None}
+                if not previous and (path.exists() or launcher_config.exists()):
+                    occupied = path if path.exists() else launcher_config
+                    LOG.warning('MAKO action=isolate appid=%s file=%s reason=unowned', appid, occupied.name)
+                    previous = {'slot': 'panel'}
+                path = self._profile_dir(appid, previous) / 'conf.toml'
+                launcher_config = path.parent / 'launcher.conf'
+                self._safe(path)
+                self._safe(launcher_config)
                 kept = {key: current[key] for key in DEFAULTS if key in current}
                 if 'hdr' not in kept and isinstance(paused.get(appid), dict) and 'hdr' in paused[appid]:
                     kept['hdr'] = paused[appid]['hdr']
@@ -632,8 +652,13 @@ class Mako:
                 if options and not options['enabled'] and not options['scaling_enabled']:
                     options = None
                 for owned, key in ((path, 'hash'), (launcher_config, 'launcher_hash')):
-                    if owned.exists() and (not previous.get(key) or sha256(owned) != previous[key]):
-                        raise MakoError('mako_conflict')
+                    if owned.exists():
+                        if owned.stat().st_size > MAX_JSON:
+                            self._profile_conflict(appid, owned, 'oversize')
+                        if not previous.get(key):
+                            self._profile_conflict(appid, owned, 'unowned')
+                        if sha256(owned) != previous[key]:
+                            self._profile_conflict(appid, owned, 'modified')
                 if options is None:
                     changes = {}
                     if path.exists():
@@ -642,6 +667,7 @@ class Mako:
                         content = path.read_text().replace('frame_generation_enabled = true', 'frame_generation_enabled = false').replace('scaling_enabled = true', 'scaling_enabled = false')
                         changes[path] = content
                         paused[appid] = {'hash': hashlib.sha256(content.encode()).hexdigest(), 'launcher_hash': previous.get('launcher_hash'),
+                                         'slot': previous.get('slot'),
                                          'engine': previous.get('engine', 4), 'hdr': previous.get('hdr', False)}
                     state['paused'] = paused
                     state['profiles'].pop(appid, None)
@@ -678,7 +704,8 @@ class Mako:
                 self._validate(content, prefix=prefix)
                 launcher_content = LAUNCHER_HDR if options['hdr'] else LAUNCHER
                 state['profiles'][appid] = options | {'screen_hdr': screen_hdr, 'hash': hashlib.sha256(content.encode()).hexdigest(),
-                                                     'launcher_hash': hashlib.sha256(launcher_content.encode()).hexdigest()}
+                                                     'launcher_hash': hashlib.sha256(launcher_content.encode()).hexdigest(),
+                                                     'slot': previous.get('slot')}
                 paused.pop(appid, None)
                 state['paused'] = paused
                 self._event(state, 'configure', appid)
@@ -760,7 +787,8 @@ class Mako:
     def runtime(self, appid):
         appid = _appid(appid)
         empty = {'observed': False, 'active': None, 'rejections': {}}
-        directory = self.config_root / appid / 'runtime-state'
+        entry = self._state()['profiles'].get(appid)
+        directory = self._profile_dir(appid, entry) / 'runtime-state'
         try:
             self._safe(directory)
             paths = []

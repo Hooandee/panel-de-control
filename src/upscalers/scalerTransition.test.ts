@@ -45,6 +45,15 @@ it("restores files, owned launch changes and the complete Mako profile on failur
   expect(saveMakoProfile).toHaveBeenLastCalledWith("1", 1, previous, false);
   expect(api.finishScalerTransition).toHaveBeenLastCalledWith("1", "snapshot", false);
 });
+it("rolls back a XeSS to FSR switch without removing an unrelated Mako file", async () => {
+  api.getMakoStatus.mockResolvedValue({ profiles: {} });
+  api.beginScalerTransition.mockResolvedValue({ token: "snapshot", restore: { overrides: ["dxgi=n,b"], args: [] }, recovery: false, previous_mako: null });
+  api.finishScalerTransition.mockResolvedValueOnce({ overrides: ["dxgi=n,b"], args: [] }).mockResolvedValue(null);
+  const change = await prepareScalerTransition(game, "installed", true);
+  await change!.finish(false);
+  expect(saveMakoProfile).not.toHaveBeenCalled();
+  expect(api.finishScalerTransition).toHaveBeenLastCalledWith("1", "snapshot", false);
+});
 it("retains the checkpoint when launch restoration cannot be confirmed", async () => {
   api.finishScalerTransition.mockResolvedValue({ overrides: ["dxgi=n,b"], args: [] });
   vi.mocked(applyManagedLaunch).mockResolvedValue({ ok: false, pending: true, preserved: { env: [], wrappers: [] } });
