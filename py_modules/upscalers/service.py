@@ -235,7 +235,7 @@ class UpscalerService:
         self.search = identify.store_search
         self.press = keys.press
         self.state_path = Path(state_dir) / "state.json"
-        self.cache = AssetCache(Path(state_dir) / "cache")
+        self.cache = AssetCache(Path(state_dir) / "cache", logger=logger)
         self.latest = latest.Resolver(Path(state_dir), logger=logger)
         self._fallbacks: dict[str, str] = {}
         self.lsfg = lsfg.Lsfg(home, Path(state_dir))

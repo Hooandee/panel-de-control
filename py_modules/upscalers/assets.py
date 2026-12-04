@@ -2,6 +2,7 @@
 
 import hashlib
 import http.client
+import logging
 import os
 import shutil
 import subprocess
@@ -15,6 +16,7 @@ from pathlib import Path
 from typing import Callable
 
 from http_util import ssl_context
+from pdc_platform.host_env import clean_env, resolve_bin
 
 from .catalog import Asset
 
@@ -75,8 +77,9 @@ class AssetCache:
     _locks: dict[str, threading.Lock] = {}
     _locks_guard = threading.Lock()
 
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, logger=None):
         self.root = root
+        self.logger = logger
 
     def _lock(self, asset: Asset) -> threading.Lock:
         with AssetCache._locks_guard:
@@ -230,19 +233,44 @@ class AssetCache:
                 # 7z only peels the compression off a tarball and bsdtar is not on every distribution.
                 _untar(self.file(asset), staging)
             else:
+                failure = "no_tool"
                 for tool in (["bsdtar", "-xf"], ["7z", "x", "-y", f"-o{staging}"]):
-                    if shutil.which(tool[0]) is None:
+                    binary = resolve_bin(tool[0])
+                    if binary == tool[0]:
+                        binary = shutil.which(tool[0])
+                    if not binary:
                         continue
-                    command = [*tool, str(self.file(asset))]
+                    command = [binary, *tool[1:], str(self.file(asset))]
                     if tool[0] == "bsdtar":
                         command += ["-C", str(staging)]
-                    result = subprocess.run(command, capture_output=True, timeout=300, check=False)
+                    try:
+                        result = subprocess.run(command, capture_output=True, timeout=300, check=False,
+                                                env=clean_env(), stdin=subprocess.DEVNULL)
+                    except (OSError, subprocess.TimeoutExpired) as error:
+                        failure = f"{tool[0]}:{type(error).__name__}"
+                        if self.logger:
+                            self.logger.warning("Upscaler asset extraction asset=%s tool=%s error=%s",
+                                                asset.id, tool[0], type(error).__name__)
+                        shutil.rmtree(staging)
+                        staging.mkdir()
+                        continue
+                    output_bytes = result.stderr if result.returncode == 0 else (result.stderr or result.stdout)
+                    output = output_bytes.decode("utf-8", "replace")
+                    output = output.replace(str(self.file(asset)), "<archive>").replace(str(staging), "<staging>")
+                    output = " ".join(output.split())[-200:]
+                    if self.logger:
+                        self.logger.log(logging.INFO if result.returncode == 0 else logging.WARNING,
+                                        "Upscaler asset extraction asset=%s tool=%s rc=%s output=%s",
+                                        asset.id, tool[0], result.returncode, output or "-")
                     if result.returncode == 0:
                         break
+                    failure = f"{tool[0]}:exit_{result.returncode}"
+                    shutil.rmtree(staging)
+                    staging.mkdir()
                 else:
                     # Without bsdtar or 7z a ZIP still unpacks.
                     if not zipfile.is_zipfile(self.file(asset)):
-                        raise AssetError("unpack_failed")
+                        raise AssetError("unpack_failed", failure)
                     with zipfile.ZipFile(self.file(asset)) as archive:
                         if any(name.startswith("/") or ".." in Path(name).parts for name in archive.namelist()):
                             raise AssetError("unsafe_archive")
