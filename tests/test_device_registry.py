@@ -412,7 +412,10 @@ def test_a_radeon_rdna4_card_wins_over_an_igpu_listed_first(tmp_path, igpu, disc
 
 @pytest.mark.parametrize(("vendor", "device", "expected"), (
     ("0x8086", "0x64a0", True), ("0x8086", "0x56a0", True),
-    ("0x8086", "0xe20b", True), ("0x8086", "0x7d55", False),
+    ("0x8086", "0xe20b", True), ("0x8086", "0xb080", True),
+    ("0x8086", "0xb082", True), ("0x8086", "0xb081", True),
+    ("0x8086", "0x7d51", True), ("0x8086", "0xb090", False),
+    ("0x8086", "0x6420", False), ("0x8086", "0x7d55", False),
     ("0x8086", "0x9a49", False), ("0x1002", "0x64a0", False),
 ))
 def test_xemfg_requires_known_intel_arc_pci_id(vendor, device, expected):
