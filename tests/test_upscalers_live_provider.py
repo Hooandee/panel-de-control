@@ -31,6 +31,7 @@ def test_live_reports_observed_fsr_family_without_installed_version(tmp_path):
     assert live['provider_source'] == 'optiscaler_log'
     assert live['resolution'] is None
     assert live['resolution_source'] == 'initialization_only'
+    assert live['initial_resolution'] == {'render': [960, 540], 'output': [1920, 1080]}
     report = diagnostics.snapshot(install)
     assert report['applied']['build'] == 'fsr-4.1.1'
     assert report['observed']['initial_resolution'] == {'render': [960, 540], 'output': [1920, 1080]}
@@ -90,12 +91,26 @@ def test_initial_dimensions_do_not_become_live_after_provider_switch(tmp_path):
     assert live['provider_family'] == 'xess'
     assert live['resolution'] is None
     assert live['resolution_source'] == 'initialization_only'
+    assert live['initial_resolution'] == {'render': [960, 540], 'output': [1920, 1080]}
     verification = service.verify('292030')
     assert 'resolution' not in verification['facts']
     assert verification['facts']['initial_resolution']['render'] == [960, 540]
     assert entry['history'][-1]['facts']['initial_resolution']['render'] == [960, 540]
     assert 'resolution' not in entry['history'][-1]['facts']
     assert diagnostics.snapshot(install)['observed']['initial_resolution']['render'] == [960, 540]
+
+
+def test_ffxv_quality_change_reports_latest_initialization_without_claiming_runtime_resolution(tmp_path):
+    service, _ = make_service(tmp_path,
+        '[15:33:00.435185] [I] NVSDK_NGX_D3D11_CreateFeature Creating new FSR 3.X/4 w/Dx12 feature\n'
+        '[15:33:00.435277] [I] IFeature::SetInitParameters Render Resolution: 1920x1080, Display Resolution 1920x1080, Quality: 5\n'
+        '[15:35:58.891213] [I] NVSDK_NGX_D3D11_CreateFeature Creating new FSR 3.X/4 w/Dx12 feature\n'
+        '[15:35:58.891392] [I] IFeature::SetInitParameters Render Resolution: 1440x810, Display Resolution 1920x1080, Quality: 0\n')
+    live = service.live('292030')
+    assert live['result'] == 'active'
+    assert live['resolution'] is None
+    assert live['resolution_source'] == 'initialization_only'
+    assert live['initial_resolution'] == {'render': [1440, 810], 'output': [1920, 1080]}
 
 
 def test_missing_or_stale_dimensions_have_no_initial_or_current_readback(tmp_path):
