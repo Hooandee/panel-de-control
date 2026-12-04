@@ -111,6 +111,27 @@ def test_re4_alternate_slot_will_not_take_a_second_foreign_profile(setup, caplog
     assert 'file=launcher.conf reason=unowned' in caplog.text
 
 
+def test_re4_paused_alternate_profile_keeps_foreign_files_and_reads_its_runtime(setup, monkeypatch):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    foreign_config = write(manager.config_root / '2050650' / 'conf.toml', b'foreign config')
+    applied = manager.set_game('2050650', 'Resident Evil 4', {})
+    manager.set_game('2050650', 'Resident Evil 4', None)
+    foreign_launcher = write(manager.config_root / '2050650' / 'launcher.conf', b'foreign launcher')
+    assert manager._state()['paused']['2050650']['slot'] == 'panel'
+    assert manager.set_game('2050650', 'Resident Evil 4', None)['profile'] is None
+    assert manager.set_game('2050650', 'Resident Evil 4', {})['profile']['enabled'] is True
+    data = {'schema_version': 5, 'pid': 42, 'process_start_ticks': 7, 'role': 'frame-generation',
+            'updated_unix_ms': time.time() * 1000, 'requested': {'name': 'pdc-2050650'},
+            'frame_generation_active': True}
+    runtime = write(Path(applied['env']['MAKO_CONFIG']).parent / 'runtime-state/state.json', json.dumps(data).encode())
+    monkeypatch.setattr(manager, '_runtime_locked', lambda path: path == runtime)
+    monkeypatch.setattr(manager, '_process_matches', lambda pid, ticks: (pid, ticks) == (42, 7))
+    assert manager.runtime('2050650')['active'] is True
+    assert foreign_config.read_bytes() == b'foreign config'
+    assert foreign_launcher.read_bytes() == b'foreign launcher'
+
+
 @pytest.mark.parametrize('config', [{'multiplier': 6}, {'target_fps': 241}, {'max_multiplier': 1}, {'performance': 1}, {'flow': 'random'}, {'mode': 'wrong'}, {'enabled': 'yes'}, {'sharpness': .8}])
 def test_reject_bad_config_before_changes(setup, config):
     manager, cache, _, _ = setup

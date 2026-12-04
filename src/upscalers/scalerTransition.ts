@@ -35,7 +35,7 @@ export async function prepareScalerTransition(game: JobGame, direction: "mako" |
       }).catch(() => failed("launch"));
       if (!launch.ok) failed("launch");
     }
-    if (previous) await saveMakoProfile(game.appid, game.liveAppid, previous, game.isNonSteam).catch(() => failed("mako"));
+    await saveMakoProfile(game.appid, game.liveAppid, previous, game.isNonSteam).catch(() => failed("mako"));
     await finishScalerTransition(game.appid, token!, false).catch(() => failed("finalize"));
   };
   try {

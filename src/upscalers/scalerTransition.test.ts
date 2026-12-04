@@ -45,13 +45,33 @@ it("restores files, owned launch changes and the complete Mako profile on failur
   expect(saveMakoProfile).toHaveBeenLastCalledWith("1", 1, previous, false);
   expect(api.finishScalerTransition).toHaveBeenLastCalledWith("1", "snapshot", false);
 });
-it("rolls back a XeSS to FSR switch without removing an unrelated Mako file", async () => {
+it("rolls back a XeSS to FSR switch with a safe Mako no-op when no profile exists", async () => {
   api.getMakoStatus.mockResolvedValue({ profiles: {} });
   api.beginScalerTransition.mockResolvedValue({ token: "snapshot", restore: { overrides: ["dxgi=n,b"], args: [] }, recovery: false, previous_mako: null });
   api.finishScalerTransition.mockResolvedValueOnce({ overrides: ["dxgi=n,b"], args: [] }).mockResolvedValue(null);
   const change = await prepareScalerTransition(game, "installed", true);
   await change!.finish(false);
-  expect(saveMakoProfile).not.toHaveBeenCalled();
+  expect(saveMakoProfile).toHaveBeenCalledWith("1", 1, null, false);
+  expect(api.finishScalerTransition).toHaveBeenLastCalledWith("1", "snapshot", false);
+});
+it("removes a new Mako profile after finalizing the switch fails", async () => {
+  let liveProfile: unknown = null;
+  api.getMakoStatus.mockResolvedValue({ profiles: {} });
+  api.beginScalerTransition.mockResolvedValue({ token: "snapshot", restore: { overrides: ["dxgi=n,b"], args: ["-dx11"] }, recovery: false, previous_mako: null });
+  api.finishScalerTransition.mockRejectedValueOnce(new Error("transition_conflict"))
+    .mockResolvedValueOnce({ overrides: ["dxgi=n,b"], args: ["-dx11"], env: {} }).mockResolvedValue(null);
+  vi.mocked(saveMakoProfile).mockImplementation(async (_appid, _live, config) => { liveProfile = config; return null; });
+  const change = await prepareScalerTransition(game, "mako");
+  await saveMakoProfile(game.appid, game.liveAppid, { enabled: true }, game.isNonSteam);
+  expect(liveProfile).toEqual({ enabled: true });
+  await expect(change!.finish(true)).rejects.toThrow("transition_failed");
+  expect(liveProfile).toBeNull();
+  expect(saveMakoProfile).toHaveBeenLastCalledWith("1", 1, null, false);
+  const options = vi.mocked(applyManagedLaunch).mock.calls[0][4]!;
+  const restored = options.transform!("MANGOHUD=1 %command% -user");
+  expect(restored).toContain("MANGOHUD=1");
+  expect(restored).toContain("-dx11");
+  expect(restored).toContain("-user");
   expect(api.finishScalerTransition).toHaveBeenLastCalledWith("1", "snapshot", false);
 });
 it("retains the checkpoint when launch restoration cannot be confirmed", async () => {
