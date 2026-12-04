@@ -13,6 +13,7 @@ import { useGameInFront } from "./gameInFront";
 import { useOverlayLive } from "./useOverlayLive";
 import { startFpsCounterSession } from "./fpsCounter";
 import { onJobUpdate } from "./jobRunner";
+import { makoName } from "./makoName";
 import { badgeLabel, fallbackLine } from "./model";
 import type { BuildInfo, ScalerFallback, UpscalersOverview } from "./types";
 
@@ -44,6 +45,7 @@ interface Badge {
   provider: ProviderFamily | null;
   fg: boolean;
   fgRoute: string | null;
+  modFg: string | null;
   fallback: ScalerFallback | null;
 }
 
@@ -55,10 +57,14 @@ let ghost: { image: string; opacity: number } | null = null;
 const listeners = new Set<() => void>();
 
 function emit(): void {
-  for (const listener of listeners) listener();
+  for (const listener of [...listeners]) {
+    try { listener(); } catch { /* a theme's listener must not cut the broadcast */ }
+  }
 }
 
 /** Publishes what Escaladores knows so covers and the in-game pill follow it without polling. */
+let makoLabels: Record<string, string> = {};
+
 export function publishOverview(overview: UpscalersOverview): void {
   const next: Record<string, Badge> = {};
   for (const [appid, install] of Object.entries(overview.installs)) {
@@ -69,16 +75,19 @@ export function publishOverview(overview: UpscalersOverview): void {
     const cover = fallback
       ? { label: translate(fallback.observed ? "up.fallback.cover" : "up.fallback.coverNone", { from: fallback.requested, to: fallback.observed ?? "" }), short: fallback.observed ?? translate("up.fallback.coverNone", { from: fallback.requested, to: "" }), state: "fallback" }
       : { label: label.full, short: label.short, state: install.status };
-    next[appid] = { ...cover, build: install.build, engine: build?.engine ?? null, provider: providerOf(build), fg: install.options?.fg === "on", fgRoute: install.options?.fg_route ?? null, fallback };
+    next[appid] = { ...cover, build: install.build, engine: build?.engine ?? null, provider: providerOf(build), fg: install.options?.fg === "on", fgRoute: install.options?.fg_route ?? null, modFg: install.mod_fg ?? null, fallback };
   }
   installs = next;
+  makoLabels = Object.fromEntries(Object.entries(overview.engines ?? {}).flatMap(([appid, engines]) =>
+    engines.mako ? [[appid, makoName(engines.mako.engine === 5 ? 5 : 4, engines.mako.version)]] : []));
   const covers: Record<string, Badge> = {};
   for (const [appid, engines] of Object.entries(overview.engines ?? {})) {
     if (next[appid]) continue;
-    const label = engines.mako?.spatial ? "Mako"
-      : engines.mako?.fg ? `Mako${engines.mako.multiplier ? ` ×${engines.mako.multiplier}` : ""}`
+    const mako = makoLabels[appid] ?? "Mako";
+    const label = engines.mako?.spatial ? mako
+      : engines.mako?.fg ? `${mako}${engines.mako.multiplier ? ` ×${engines.mako.multiplier}` : ""}`
       : engines.lossless ? `Lossless${engines.lossless.multiplier ? ` ×${engines.lossless.multiplier}` : ""}` : null;
-    if (label) covers[appid] = { label, short: label, state: "pending", build: label.toLowerCase(), engine: null, provider: null, fg: false, fgRoute: null, fallback: null };
+    if (label) covers[appid] = { label, short: label, state: "pending", build: label.toLowerCase(), engine: null, provider: null, fg: false, fgRoute: null, modFg: null, fallback: null };
   }
   engineCovers = covers;
   emit();
@@ -97,6 +106,34 @@ function useCoverLabels(): Record<string, Badge> {
     return () => { listeners.delete(update); };
   }, []);
   return useMemo(() => shown ? { ...engines, ...installed } : NO_COVERS, [engines, installed, shown]);
+}
+
+export type CoverBadge = Pick<Badge, "label" | "short" | "state">;
+
+/** What the cover pill of a game says; null when none or when the user hides pills. */
+export function coverBadgeFor(appid: string): CoverBadge | null {
+  if (!readCoverBadges()) return null;
+  const badge = installs[appid] ?? engineCovers[appid];
+  return badge ? { label: badge.label, short: badge.short, state: badge.state } : null;
+}
+
+function coverBadgeSignature(): string {
+  if (!readCoverBadges()) return "";
+  const pick = (map: Record<string, Badge>) => Object.entries(map).map(([appid, b]) => `${appid}:${b.label}|${b.short}|${b.state}`).join(",");
+  return `${pick(engineCovers)};${pick(installs)}`;
+}
+
+/** Calls back only when a cover pill appears, goes or changes. */
+export function subscribeCoverBadges(listener: () => void): () => void {
+  let last = coverBadgeSignature();
+  const check = () => {
+    const next = coverBadgeSignature();
+    if (next === last) return;
+    last = next;
+    listener();
+  };
+  listeners.add(check);
+  return () => { listeners.delete(check); };
 }
 
 /** Games with a Panel upscaler or engine profile, for a report to describe. */
@@ -145,6 +182,14 @@ export function readCoverBadges(): boolean {
 export function writeCoverBadges(shown: boolean): void {
   writeString(COVERS_KEY, shown ? "on" : "off");
   emit();
+}
+
+export interface CoverScan { labelled: number; images: number; placed: number; skipped: Record<string, number> }
+let lastScan: CoverScan | null = null;
+
+/** What the last pass found; canvas-painted shelves leave `images` at 0 while `labelled` games exist. */
+export function coverScan(): CoverScan | null {
+  return lastScan;
 }
 
 function mainWindow(): Window | null {
@@ -301,7 +346,7 @@ export const CoverBadges: FC = () => {
   const map = useCoverLabels();
   useEffect(() => {
     // Nothing to mark: the previous run's cleanup already removed the pills.
-    if (!Object.keys(map).length) return;
+    if (!Object.keys(map).length) { lastScan = null; return; }
     const view = mainWindow();
     const doc = view?.document;
     if (!view || !doc?.body) return;
@@ -318,21 +363,25 @@ export const CoverBadges: FC = () => {
       const limit = view.innerWidth * 0.6;
       // A tile can hold several copies of the art (Gallery's reflection, crossfade layers); the largest is the face.
       const faces = new Map<HTMLElement, { img: HTMLImageElement; badge: Badge; area: number }>();
+      const skipped: Record<string, number> = {};
+      const skip = (reason: string) => { skipped[reason] = (skipped[reason] ?? 0) + 1; };
+      let images = 0;
       for (const img of Array.from(doc.querySelectorAll<HTMLImageElement>("img[src*='/assets/'], img[src*='/customimages/'], img[src*='/apps/']"))) {
         const appid = appidOf(img.src);
         if (!appid || NOT_TILE.test(img.src)) continue;
         const badge = map[appid];
         if (!badge) continue;
+        images++;
         const box = img.getBoundingClientRect();
-        if (box.width < 56 || box.height < 40 || box.width > limit) continue;
+        if (box.width < 56 || box.height < 40 || box.width > limit) { skip("size"); continue; }
         const tile = tileOf(img);
-        if (!tile) continue;
+        if (!tile) { skip("no_tile"); continue; }
         // Art parked in a collapsed wrapper has no card to sit on; the pill would float on its own.
         const tileBox = tile.getBoundingClientRect();
-        if (tileBox.width < box.width * 0.5 || tileBox.height < box.height * 0.5) continue;
-        if (ICON.test(img.src) && !isRound(tile, view)) continue;
-        if (isCollection(tile)) continue;
-        if (isHidden(img, view)) continue;
+        if (tileBox.width < box.width * 0.5 || tileBox.height < box.height * 0.5) { skip("collapsed"); continue; }
+        if (ICON.test(img.src) && !isRound(tile, view)) { skip("icon"); continue; }
+        if (isCollection(tile)) { skip("collection"); continue; }
+        if (isHidden(img, view)) { skip("hidden"); continue; }
         const area = box.width * box.height;
         const seen = faces.get(tile);
         if (!seen || area > seen.area) faces.set(tile, { img, badge, area });
@@ -349,6 +398,7 @@ export const CoverBadges: FC = () => {
         }
       }
       const hosts = new Set<Element>();
+      lastScan = { labelled: Object.keys(map).length, images, placed: faces.size, skipped };
       for (const [tile, face] of faces) {
         const host = hostOf(face.img, tile);
         hosts.add(host);
@@ -379,6 +429,7 @@ export const CoverBadges: FC = () => {
       for (const node of Array.from(doc.querySelectorAll(`.${BADGE_CLASS}`))) {
         if (node.parentElement) clearBadge(node.parentElement);
       }
+      lastScan = null;
     };
   }, [map]);
   return null;
@@ -398,7 +449,10 @@ export const InGameBadge: FC = () => {
   useEffect(() => subscribeQamSurface(setSurface), []);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const badge = running ? map[String(running.liveAppid)] : undefined;
-  const { live, lossless, makoResolutionWarning, makoMultiplier, makoSpatial } = useOverlayLive(running ? String(running.liveAppid) : null, !!badge);
+  const live_ = useOverlayLive(running ? String(running.liveAppid) : null, !!badge);
+  const { live, lossless, makoResolutionWarning, makoMultiplier, makoSpatial } = live_;
+  // A spatial-only or idle runtime may not say which model it loaded; the profile's version still does.
+  const makoLabel = live_.makoName ?? (running && makoLabels[String(running.liveAppid)]) ?? "Mako";
   const resolution = live?.resolution ? [live.resolution.render[1], live.resolution.output[1]] : null;
   const installedDll = badge?.engine === "dll" && badge.state === "not_run";
   const hasContent = installedDll || !!live || !!lossless || makoResolutionWarning || makoMultiplier !== null || !!makoSpatial;
@@ -407,13 +461,15 @@ export const InGameBadge: FC = () => {
   const observedName = live?.provider_name ?? (observedFamily ? PROVIDER_NAMES[observedFamily] : null);
   const observedProvider = otherProvider
     ? [observedName, live?.provider_version].filter(Boolean).join(" ")
-    : live?.provider_source === "optiscaler_log" && live.provider_name && live.provider_version
+    // The provider read from the log can differ from the build's version: it is evidence, not the build's name.
+    : live?.provider_source === "optiscaler_log" && live.provider_confidence !== "log_provider" && live.provider_name && live.provider_version
       ? `${live.provider_name} ${live.provider_version}` : null;
   const fallback = live ? live.fallback ?? null : badge?.fallback ?? null;
   const fgLabel = lossless
     ? `Lossless Scaling ×${lossless.multiplier} · ${t("up.lsfg.flowScale")} ${Math.round(lossless.flow_scale * 100)} %`
-    : badge?.fg ? t(`up.fg.pick.${badge.fgRoute ?? "optiscaler"}`) : null;
-  const fgState = lossless || live?.fg == null ? t("up.overlay.configured") : live.fg ? t("up.overlay.generating") : t("up.overlay.paused");
+    : badge?.fg ? t(`up.fg.pick.${badge.fgRoute ?? "optiscaler"}`) : badge?.modFg ?? null;
+  // OptiScaler's own FG reading says nothing about the frame generation a mod runs.
+  const fgState = lossless || live?.fg == null || (!badge?.fg && !!badge?.modFg) ? t("up.overlay.configured") : live.fg ? t("up.overlay.generating") : t("up.overlay.paused");
 
   useEffect(() => {
     const update = () => {
@@ -498,13 +554,13 @@ export const InGameBadge: FC = () => {
             {resolution && <span style={{ color: "#9aa3ae", fontVariantNumeric: "tabular-nums" }}>{resolution[0]}p → {resolution[1]}p</span>}
           </div>}
           {makoSpatial && <div style={{ background: "#15181e", borderRadius: 8, padding: "3px 10px", display: "flex", gap: 8 }}>
-            <span>Mako</span><span style={{ color: "#9aa3ae", fontVariantNumeric: "tabular-nums" }}>{`${makoSpatial.render.join("×")} → ${makoSpatial.output.join("×")}`}</span>
+            <span>{makoLabel}</span><span style={{ color: "#9aa3ae", fontVariantNumeric: "tabular-nums" }}>{`${makoSpatial.render.join("×")} → ${makoSpatial.output.join("×")}`}</span>
           </div>}
           {makoResolutionWarning && <div style={{ background: "#15181e", borderRadius: 8, padding: "3px 10px", color: "#ffbe63" }}>
             {t("up.overlay.makoResolution")}
           </div>}
           {makoMultiplier !== null && <div style={{ background: "#15181e", borderRadius: 8, padding: "3px 10px", display: "flex", gap: 8 }}>
-            <span>{`Mako ×${makoMultiplier}`}</span><span style={{ color: "#9aa3ae" }}>{t("up.overlay.generating")}</span>
+            <span>{`${makoLabel} ×${makoMultiplier}`}</span><span style={{ color: "#9aa3ae" }}>{t("up.overlay.generating")}</span>
           </div>}
           {fgLabel && <div style={{ background: "#15181e", borderRadius: 8, padding: "3px 10px", display: "flex", gap: 8 }}>
             <span>{fgLabel}</span><span style={{ color: "#9aa3ae" }}>{fgState}</span>

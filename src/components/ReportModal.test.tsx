@@ -80,8 +80,13 @@ vi.mock("@decky/ui", () => ({
     </form>
   ),
   showModal: (node: ReactNode) => { mocks.modal = node; },
-  TextField: ({ value, onChange }: { value: string; onChange: (event: unknown) => void }) => (
-    <input value={value} onChange={onChange} />
+  TextField: ({ value, onChange, onFocus, onBlur }: {
+    value: string;
+    onChange: (event: unknown) => void;
+    onFocus?: () => void;
+    onBlur?: () => void;
+  }) => (
+    <input value={value} onChange={onChange} onFocus={onFocus} onBlur={onBlur} />
   ),
 }));
 
@@ -121,8 +126,9 @@ describe("ReportModal request type", () => {
     };
     render(<Report />);
     fireEvent.click(screen.getByRole("radio", { name: "report.kind.bug" }));
-    fireEvent.click(screen.getByRole("button", { name: "report.cat.other" }));
+    fireEvent.click(screen.getByRole("button", { name: "report.cat.ui" }));
     const text = "Al escribir un reporte con teclado virtual, se cancela el reporte al pulsar intro";
+    fireEvent.focus(screen.getByRole("textbox"));
     fireEvent.change(screen.getByRole("textbox"), { target: { value: text } });
 
     await act(async () => {
@@ -133,14 +139,39 @@ describe("ReportModal request type", () => {
     expect(mocks.submitReport).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "report.send" }));
     await waitFor(() => expect(mocks.submitReport).toHaveBeenCalledWith(
-      ["other"], text, expect.objectContaining({ report_kind: "bug" }),
+      ["ui"], text, expect.objectContaining({
+        report_kind: "bug",
+        report_ui: { surface: "steam_qam" },
+      }),
     ));
     fireEvent.click(await screen.findByRole("button", { name: "report.close" }));
     expect(screen.getByText("Report closed")).toBeTruthy();
     setUiEventSink(null);
     expect(events).toContainEqual(["report", "confirm", "{}", true]);
     expect(events).toContainEqual(["report", "close", "{}", true]);
+    expect(events).toContainEqual(["report", "text_focus", '{"surface":"steam_qam"}', true]);
+    expect(events).toContainEqual(["report", "category", '{"surface":"steam_qam","category":"ui","selected":true}', true]);
     expect(JSON.stringify(events)).not.toContain(text);
+  });
+
+  it("records the form surface without the user's description", async () => {
+    const events: unknown[][] = [];
+    setUiEventSink((...args) => events.push(args));
+    openReportModal();
+    render(mocks.modal);
+    fireEvent.click(screen.getByRole("radio", { name: "report.kind.feature" }));
+    fireEvent.click(screen.getByRole("button", { name: "report.cat.ui" }));
+    const description = "private description that must not enter UI diagnostics";
+    fireEvent.focus(screen.getByRole("textbox"));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: description } });
+    fireEvent.blur(screen.getByRole("textbox"));
+    fireEvent.click(screen.getByRole("button", { name: "report.send" }));
+    await waitFor(() => expect(mocks.submitReport).toHaveBeenCalledWith(
+      ["ui"], description, expect.objectContaining({ report_ui: { surface: "steam_qam" } }),
+    ));
+    setUiEventSink(null);
+    expect(JSON.stringify(events)).not.toContain(description);
+    expect(events).toContainEqual(["report", "text_blur", '{"surface":"steam_qam"}', true]);
   });
 
   it("submits Escaladores with its separate running-game context", async () => {

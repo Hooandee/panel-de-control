@@ -70,6 +70,24 @@ def test_get_device_surfaces_experimental_flag(Plugin, monkeypatch):
     assert dev["is_generic"] is False
 
 
+def test_theme_device_key_uses_only_the_loaded_profile(Plugin, monkeypatch):
+    from device_profiles import DEVICE_TABLE, GENERIC
+
+    def unexpected_init():
+        pytest.fail("theme profile lookup must not initialize the plugin")
+
+    plugin = Plugin()
+    monkeypatch.setattr(plugin, "_init", unexpected_init)
+
+    assert asyncio.run(plugin.get_theme_device_profile_key()) is None
+
+    plugin._device = next(profile for profile in DEVICE_TABLE if profile.key == "onexplayer_apex")
+    assert asyncio.run(plugin.get_theme_device_profile_key()) == "onexplayer_apex"
+
+    plugin._device = GENERIC
+    assert asyncio.run(plugin.get_theme_device_profile_key()) is None
+
+
 def test_get_device_hides_unvalidated_experimental_ac_unlock(Plugin, monkeypatch):
     import device_registry
     import main

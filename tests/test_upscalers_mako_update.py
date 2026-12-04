@@ -1,5 +1,6 @@
 import hashlib
 import io
+import shutil
 import tarfile
 from types import SimpleNamespace
 
@@ -142,3 +143,37 @@ def test_failed_restore_reports_error_and_preserves_old_backup(setup, monkeypatc
     backups = list(manager.prefix.parent.glob('*-previous'))
     assert len(backups) == 1
     assert {name: (backups[0] / name).read_bytes() for name in mako.PAYLOAD} == old_files
+
+
+def test_update_never_reinstalls_a_line_uninstalled_meanwhile(setup):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    next_cache, asset = release(manager)
+
+    def ensure(*args):
+        shutil.rmtree(manager.prefix)
+        manager.manifest_path.unlink()
+        return next_cache.ensure()
+    racing = SimpleNamespace(ensure=ensure)
+    with pytest.raises(mako.MakoError, match="mako_not_installed"):
+        manager.install(racing, asset=asset, version="4.6.1", require_installed=True)
+    assert manager.status()["installed"] is False
+    assert not manager.prefix.exists()
+
+
+@pytest.mark.parametrize("paused", [False, True])
+def test_upgrade_skips_profile_whose_config_was_deleted(setup, caplog, paused):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    manager.set_game("123", "game", {})
+    manager.set_game("456", "other", {"target_fps": 61})
+    if paused:
+        manager.set_game("123", "game", {"enabled": False, "scaling_enabled": False})
+    config = manager.config_root / "123" / "conf.toml"
+    shutil.rmtree(config.parent)
+    next_cache, asset = release(manager)
+    with caplog.at_level("WARNING"):
+        result = manager.install(next_cache, asset=asset, version="4.6.1")
+    assert result["version"] == "4.6.1"
+    assert result["profiles"]["456"]["target_fps"] == 61
+    assert any("123" in record.getMessage() and "config_missing" in record.getMessage() for record in caplog.records)

@@ -82,11 +82,23 @@ def test_remove_without_reload_keeps_unload_fast(tmp_path):
     assert calls == [("daemon-reload",)]
 
 
+def test_force_remove_retries_reload_after_the_files_are_deleted(tmp_path):
+    results = iter([True, False, True])
+    guard = SleepCoreGuard(root=tmp_path, systemctl=lambda _: next(results))
+    assert guard.ensure()
+    assert not guard.remove(force_reload=True)
+    assert not guard.installed
+    assert guard.last_error == "daemon_reload_failed"
+    assert guard.remove(force_reload=True)
+    assert guard.last_error is None
+
+
 @pytest.mark.parametrize("active_cores", [4, 8])
 def test_sleep_unit_enables_smt_with_limited_or_all_physical_cores(tmp_path, active_cores):
     cpu = tmp_path / "sys/devices/system/cpu"
     (cpu / "smt").mkdir(parents=True)
     (cpu / "smt/control").write_text("off")
+    (cpu / "smt/active").write_text("1\n")
     for index in range(1, 16):
         (cpu / f"cpu{index}").mkdir()
         online = index < active_cores
@@ -94,7 +106,8 @@ def test_sleep_unit_enables_smt_with_limited_or_all_physical_cores(tmp_path, act
     line = next(row for row in UNIT_TEXT.splitlines() if row.startswith("ExecStart="))
     script = line.split("-c '", 1)[1].rsplit("'", 1)[0].replace("$$", "$")
     script = script.replace("/sys/devices/system/cpu", str(cpu))
-    subprocess.run(["/bin/sh", "-c", script], check=True)
+    result = subprocess.run(["/bin/sh", "-c", script], check=True, capture_output=True, text=True)
+    assert result.stdout.strip() == "pdc-sleep-cores rc=0 smt_active=1"
     assert (cpu / "smt/control").read_text().strip() == "on"
     assert all((cpu / f"cpu{i}/online").read_text().strip() == "1" for i in range(1, 16))
 

@@ -197,3 +197,186 @@ def test_update_preserves_existing_config_bytes(installed):
     engine.config_path.write_bytes(content)
     engine.install(new, 'new')
     assert engine.config_path.read_bytes() == content
+
+
+@pytest.mark.parametrize('remaining', ['partial', 'none', 'matching_untracked'])
+def test_reinstall_after_layer_removal_keeps_reported_profiles(tmp_path, remaining):
+    import json
+    import tomllib
+
+    fixture = Path(__file__).parent / 'fixtures/upscalers/lsfg_recovery_profiles.json'
+    profiles = json.loads(fixture.read_text())['profiles']
+    engine = lsfg.Lsfg(str(tmp_path / 'home'), tmp_path / 'state', arm=False)
+    layer = payload(tmp_path / 'archive', b'official')
+    engine.install(layer, 'lsfg-vk-2.0.0')
+    for appid, profile in profiles.items():
+        engine.set_game(appid, profile['name'], profile, profile['exe'])
+    targets = [engine.local / name for name in lsfg.LAYER_FILES]
+    config = engine.config_path.read_bytes()
+    if remaining == 'matching_untracked':
+        engine.manifest_path.write_text(json.dumps({'files': {}, 'profiles': profiles}))
+    for target in targets[1:] if remaining != 'none' else targets:
+        target.unlink()
+    retained_inode = targets[0].stat().st_ino if remaining != 'none' else None
+
+    assert not engine.status()['installed']
+    result = engine.install(layer, 'lsfg-vk-2.0.0')
+
+    assert result['installed']
+    assert result['profiles'] == profiles
+    assert engine.config_path.read_bytes() == config
+    assert {row['name'] for row in tomllib.loads(config.decode())['profile']} == {'pdc-1', 'pdc-2'}
+    assert all(target.is_file() for target in targets)
+    if retained_inode is not None:
+        assert targets[0].stat().st_ino == retained_inode
+    attempt = engine.report()['installation']
+    assert attempt['state'] == 'done'
+    assert attempt['files'][lsfg.LAYER_FILES[0]] == {
+        'partial': 'owned', 'none': 'missing_owned', 'matching_untracked': 'matches_archive',
+    }[remaining]
+
+
+def test_reinstall_reports_untracked_conflict_without_overwriting(tmp_path):
+    engine = lsfg.Lsfg(str(tmp_path / 'home'), tmp_path / 'state', arm=False)
+    target = engine.local / lsfg.LAYER_FILES[1]
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b'unknown library')
+    layer = payload(tmp_path / 'archive', b'official')
+    before = snapshot(engine)
+
+    with pytest.raises(lsfg.LsfgError, match='lsfg_conflict'):
+        engine.install(layer, 'lsfg-vk-2.0.0')
+
+    assert snapshot(engine) == before
+    attempt = engine.report()['installation']
+    assert attempt['state'] == 'blocked'
+    assert attempt['files'][lsfg.LAYER_FILES[1]] == 'untracked_mismatch'
+
+
+@pytest.mark.parametrize('name', [lsfg.LAYER_FILES[1], lsfg.CONFIG])
+def test_install_keeps_external_file_created_during_publish(tmp_path, monkeypatch, name):
+    engine = lsfg.Lsfg(str(tmp_path / 'home'), tmp_path / 'state', arm=False)
+    layer = payload(tmp_path / 'archive', b'official')
+    target = engine.home / name if name == lsfg.CONFIG else engine.local / name
+    link = lsfg.os.link
+
+    def add_external_file(source, destination):
+        if destination == target:
+            target.write_bytes(b'created by another writer')
+        return link(source, destination)
+
+    monkeypatch.setattr(lsfg.os, 'link', add_external_file)
+    with pytest.raises(lsfg.LsfgError, match='lsfg_conflict'):
+        engine.install(layer, 'lsfg-vk-2.0.0')
+
+    assert target.read_bytes() == b'created by another writer'
+    assert all(content is None for path, content in snapshot(engine).items() if path != target)
+    assert engine.report()['installation']['state'] == 'rolled_back'
+
+
+def test_rollback_keeps_library_replaced_by_another_writer(installed, monkeypatch):
+    engine, new = installed
+    target = engine.local / lsfg.LAYER_FILES[0]
+    next_target = engine.local / lsfg.LAYER_FILES[1]
+    external = target.with_name('external.so')
+    external.write_bytes(b'other writer published after the first library')
+    before = snapshot(engine)
+    link = lsfg.os.link
+
+    def fail_link(source, destination, **kwargs):
+        if external.exists() and destination == next_target:
+            assert target.read_bytes() == (new / lsfg.LAYER_FILES[0]).read_bytes()
+            lsfg.os.replace(external, target)
+            raise OSError('disk failure')
+        return link(source, destination, **kwargs)
+
+    monkeypatch.setattr(lsfg.os, 'link', fail_link)
+    with pytest.raises(lsfg.LsfgError):
+        engine.install(new, 'new')
+
+    assert snapshot(engine) == {**before, target: b'other writer published after the first library'}
+    assert [path.read_bytes() for path in target.parent.glob('.lsfg-recovery-*')] == [before[target]]
+    assert engine.report()['installation']['state'] == 'rollback_failed'
+
+
+def test_update_verifies_library_displaced_at_publish(installed, monkeypatch):
+    engine, new = installed
+    target = engine.local / lsfg.LAYER_FILES[0]
+    replace = lsfg.os.replace
+    external = target.with_name('external.so')
+    external.write_bytes(b'other writer published during replacement')
+
+    def replace_with_external_change(source, destination):
+        if external.exists() and (source == target or destination == target):
+            replace(external, target)
+        return replace(source, destination)
+
+    monkeypatch.setattr(lsfg.os, 'replace', replace_with_external_change)
+    with pytest.raises(lsfg.LsfgError, match='lsfg_conflict'):
+        engine.install(new, 'new')
+
+    assert target.read_bytes() == b'other writer published during replacement'
+    assert engine.report()['installation']['files'][lsfg.LAYER_FILES[0]] == 'owned_modified'
+
+
+def test_repair_does_not_confirm_a_retained_file_changed_during_publish(installed, monkeypatch):
+    engine, _ = installed
+    archive = payload(engine.home.parent / 'same-version', b'old')
+    retained = engine.local / lsfg.LAYER_FILES[0]
+    missing = engine.local / lsfg.LAYER_FILES[1]
+    missing.unlink()
+    manifest = engine.manifest_path.read_bytes()
+    link = lsfg.os.link
+
+    def change_retained_file(source, destination, **kwargs):
+        link(source, destination, **kwargs)
+        if destination == missing:
+            retained.write_bytes(b'changed by another writer')
+
+    monkeypatch.setattr(lsfg.os, 'link', change_retained_file)
+    with pytest.raises(lsfg.LsfgError, match='lsfg_conflict'):
+        engine.install(archive, 'old')
+
+    assert retained.read_bytes() == b'changed by another writer'
+    assert not missing.exists()
+    assert engine.manifest_path.read_bytes() == manifest
+    assert engine.report()['installation']['state'] == 'rolled_back'
+
+
+def test_update_keeps_profile_manifest_available_until_commit(installed, monkeypatch):
+    engine, new = installed
+    previous = engine.manifest_path.read_bytes()
+    replace = lsfg.os.replace
+    link = lsfg.os.link
+
+    def check_manifest(publish):
+        def checked(source, destination, **kwargs):
+            if destination == engine.manifest_path:
+                assert engine.manifest_path.read_bytes() == previous
+            return publish(source, destination, **kwargs)
+        return checked
+
+    monkeypatch.setattr(lsfg.os, 'replace', check_manifest(replace))
+    monkeypatch.setattr(lsfg.os, 'link', check_manifest(link))
+    assert engine.install(new, 'new')['profiles']['10']['multiplier'] == 3
+
+
+def test_rechecks_layer_parent_after_staging(installed, tmp_path):
+    engine, new = installed
+    lib = engine.local / 'lib'
+    moved = engine.local / 'previous-lib'
+    external = tmp_path / 'external-lib'
+    external.mkdir()
+    target = external / Path(lsfg.LAYER_FILES[0]).name
+    target.write_bytes((engine.local / lsfg.LAYER_FILES[0]).read_bytes())
+
+    def change_parent():
+        lib.rename(moved)
+        lib.symlink_to(external, target_is_directory=True)
+
+    original = target.read_bytes()
+    with pytest.raises(lsfg.LsfgError, match='lsfg_conflict'):
+        engine.install(new, 'new', before_commit=change_parent)
+
+    assert target.read_bytes() == original
+    assert list(external.iterdir()) == [target]

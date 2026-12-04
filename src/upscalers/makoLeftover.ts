@@ -18,6 +18,11 @@ export function hasMakoLeftover(launch: string, receipt: LaunchReceipt | null | 
   return !receipt?.wrappers.added.length && configuredLaunchTools(launch).includes("Mako");
 }
 
+/** The earlier-setup notice shows when Mako is picked, or whenever the leftover wrapper turns HDR on, whatever is picked. */
+export function showMakoLeftover(isMako: boolean, hasProfile: boolean, leftover: boolean, foreignHdr: boolean | undefined): boolean {
+  return !hasProfile && leftover && (isMako || !!foreignHdr);
+}
+
 const unquote = (value: string) => value.replace(/^(["'])(.*)\1$/, "$2");
 
 /** Whether a Mako value is exactly what Panel writes for profile `pdc-<id>`. */

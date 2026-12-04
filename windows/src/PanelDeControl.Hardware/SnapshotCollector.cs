@@ -55,7 +55,10 @@ public sealed class SnapshotCollector : IHardwareSnapshotProvider
     private readonly IHardwareReader hardwareReader;
     private readonly IPowerStatusReader powerReader;
     private readonly ISensorAccessProbe accessProbe;
+    private readonly object identityGate = new();
     private DeviceIdentity? cachedIdentity;
+
+    internal string? ProfileKey => ReadIdentity().Profile?.Key;
 
     public SnapshotCollector(
         IClock clock,
@@ -83,24 +86,27 @@ public sealed class SnapshotCollector : IHardwareSnapshotProvider
 
     private DeviceIdentity ReadIdentity()
     {
-        if (cachedIdentity is not null)
+        lock (identityGate)
         {
-            return cachedIdentity;
-        }
-
-        try
-        {
-            var identity = identityReader.Read();
-            if (identity.IsRecognized || identity.ProductName != DeviceIdentity.Unrecognized().ProductName)
+            if (cachedIdentity is not null)
             {
-                cachedIdentity = identity;
+                return cachedIdentity;
             }
 
-            return identity;
-        }
-        catch
-        {
-            return DeviceIdentity.Unrecognized();
+            try
+            {
+                var identity = identityReader.Read();
+                if (identity.IsRecognized || identity.ProductName != DeviceIdentity.Unrecognized().ProductName)
+                {
+                    cachedIdentity = identity;
+                }
+
+                return identity;
+            }
+            catch
+            {
+                return DeviceIdentity.Unrecognized();
+            }
         }
     }
 

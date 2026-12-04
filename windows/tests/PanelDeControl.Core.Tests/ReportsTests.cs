@@ -69,6 +69,49 @@ public sealed class ReportsTests
         Assert.Equal(error, exception.Message);
     }
 
+    [Theory]
+    [InlineData("upscalers")]
+    [InlineData("themes", "upscalers")]
+    public void RequestAcceptsThemesAndUpscalers(params string[] categories)
+    {
+        new ReportRequest(ReportKind.Bug, categories, "falla").Validate();
+    }
+
+    [Fact]
+    public void RequestRejectsRepeatedAreas()
+    {
+        var request = new ReportRequest(ReportKind.Bug, new[] { "upscalers", "upscalers" }, "falla");
+
+        Assert.Equal("report_categories_invalid", Assert.Throws<InvalidDataException>(request.Validate).Message);
+    }
+
+    [Fact]
+    public void RequestCarriesTheGameAndStillReadsWithoutIt()
+    {
+        var withGame = ReportWireCodec.DeserializeRequest(
+            ReportWireCodec.SerializeRequest(new ReportRequest(ReportKind.Bug, new[] { "upscalers" }, "no se aplica", "1245620")));
+        var wire = ReportWireCodec.SerializeRequest(new ReportRequest(ReportKind.Bug, new[] { "themes" }, "hola"));
+        var without = ReportWireCodec.DeserializeRequest(wire);
+
+        Assert.DoesNotContain("appid", wire);
+
+        Assert.Equal("1245620", withGame.AppId);
+        Assert.Null(without.AppId);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("12345678901")]
+    [InlineData("12a")]
+    [InlineData("-5")]
+    [InlineData("1 2")]
+    public void RequestRejectsAnAppIdThatIsNotASteamAppId(string appId)
+    {
+        var request = new ReportRequest(ReportKind.Bug, new[] { "upscalers" }, "falla", appId);
+
+        Assert.Equal("report_appid_invalid", Assert.Throws<InvalidDataException>(request.Validate).Message);
+    }
+
     [Fact]
     public void RequestRejectsTextOverTheLimit()
     {

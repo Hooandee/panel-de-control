@@ -26,7 +26,7 @@ export function DuoDropdown<T extends string>({ controlId, label, value, options
     const element = root.current;
     if (!element) return;
     const showIcons = () => {
-      element.querySelectorAll<SVGElement>(".pdc-up-mako-icon, .pdc-up-optiscaler-icon, .pdc-up-lossless-icon, .pdc-up-dll-icon")
+      element.querySelectorAll<SVGElement>(".pdc-up-mako-icon, .pdc-up-optiscaler-icon, .pdc-up-lossless-icon, .pdc-up-dll-icon, .pdc-up-anr-icon")
         .forEach((icon) => icon.style.setProperty("display", "inline-block", "important"));
     };
     showIcons();
@@ -75,9 +75,11 @@ export function DuoDropdown<T extends string>({ controlId, label, value, options
       clearTimeout(focusTimer);
     };
   }, [controlId, ready, disabled]);
+  // Steam keeps the label it rendered for the selected option, so a text change on the same value needs our own node.
+  const selected = options.find((option) => option.value === value)?.label;
   return <div ref={root} data-pdc-duo-dropdown={controlId} aria-label={label} style={{ width: "100%", maxWidth: "100%", minWidth: 0 }}>
     <Dropdown menuLabel={label} selectedOption={value} disabled={disabled || !ready}
-      renderButtonValue={(element) => <span style={{ display: "flex", alignItems: "center", justifyContent: badge ? "space-between" : "center", gap: 6, width: "100%", textAlign: "center" }}>{element}{badge && <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", flexShrink: 0 }}>{badge}</span>}</span>}
+      renderButtonValue={(element) => <span style={{ display: "flex", alignItems: "center", justifyContent: badge ? "space-between" : "center", gap: 6, width: "100%", textAlign: "center" }}>{selected ?? element}{badge && <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", flexShrink: 0 }}>{badge}</span>}</span>}
       rgOptions={options.map((option, index) => ({ data: option.value, label: <>{index === 0 && <style>{MENU_SPACING}</style>}<span data-pdc-up-option>{option.label}</span></> }))}
       onMenuWillOpen={(show) => { holdPage(); openDuoDropdown(controlId); show(); }}
       onChange={(option) => selectDuoDropdown(controlId, option.data)} />

@@ -27,7 +27,7 @@ from pdc_report import connected_devices
 from sysfs import read_str
 
 # Bump when the bundle shape changes so consumers can adapt.
-SCHEMA = 6
+SCHEMA = 7
 
 _MAX_TEXT = 4000  # user free-text cap (defensive; the UI also limits it)
 
@@ -176,7 +176,7 @@ def tail_logs(
 
 _PLUGIN_LOAD_ERROR = re.compile(r"Error loading plugin\b", re.I)
 _PLUGIN_LOAD_EXCEPTION = re.compile(
-    r"Error loading plugin\s+.+?\s+\([^)\r\n]{1,80}\)\s+"
+    r"Error loading plugin\s+(?P<name>.+?)\s+\([^)\r\n]{1,80}\)\s+"
     r"(?P<error>TypeError|ReferenceError|SyntaxError|Error)\b",
     re.I,
 )
@@ -343,8 +343,20 @@ def _plugin_manifest_field(folder: str, filename: str, key: str) -> str | None:
     return value[:_MAX_PLUGIN_FIELD] or None
 
 
+_RELATED_PLUGINS = (("mako", "mako"), ("lsfg", "lsfg-vk"), ("framegen", "framegen"))
+
+
+def _related_plugin(*names) -> str | None:
+    for name in names:
+        lowered = (name or "").lower()
+        for marker, family in _RELATED_PLUGINS:
+            if marker in lowered:
+                return family
+    return None
+
+
 def decky_plugins(plugins_dir: str | None) -> dict:
-    empty = {"status": "unavailable", "plugins": [], "truncated": False}
+    empty = {"status": "unavailable", "plugins": [], "related": [], "truncated": False}
     if not isinstance(plugins_dir, str) or not plugins_dir:
         return empty
     try:
@@ -352,6 +364,8 @@ def decky_plugins(plugins_dir: str | None) -> dict:
     except OSError:
         return empty
     plugins = []
+    related = []
+    scanned = 0
     truncated = False
     for entry in entries:
         try:
@@ -359,16 +373,23 @@ def decky_plugins(plugins_dir: str | None) -> dict:
                 continue
         except OSError:
             continue
-        if len(plugins) >= _MAX_DECKY_PLUGINS:
-            truncated = True
-            break
+        listed = len(plugins) < _MAX_DECKY_PLUGINS
+        truncated = truncated or not listed
+        scanned += 1
+        if not listed and scanned > 4 * _MAX_DECKY_PLUGINS:
+            continue
+        family = _related_plugin(entry.name)
         name = _plugin_manifest_field(entry.path, "plugin.json", "name")
-        plugins.append({
-            "name": name or entry.name[:_MAX_PLUGIN_FIELD],
-            "version": _plugin_manifest_field(entry.path, "package.json", "version"),
-        })
+        family = family or _related_plugin(name)
+        if not listed and family is None:
+            continue
+        version = _plugin_manifest_field(entry.path, "package.json", "version")
+        if family and len(related) < 8:
+            related.append({"name": family, "version": version})
+        if listed:
+            plugins.append({"name": name or entry.name[:_MAX_PLUGIN_FIELD], "version": version})
     plugins.sort(key=lambda plugin: plugin["name"].lower())
-    return {"status": "captured", "plugins": plugins, "truncated": truncated}
+    return {"status": "captured", "plugins": plugins, "related": related, "truncated": truncated}
 
 
 def _frontend_signal(line: str) -> tuple[str | None, bool]:
@@ -421,15 +442,17 @@ def _steam_ui_exception_detail(line: str) -> dict:
     return detail
 
 
+def _frontend_origin(plugin_name: str) -> str:
+    return _KNOWN_FRONTEND_ORIGINS.get(re.sub(r"[^a-z0-9]", "", plugin_name.lower()), "other_plugin")
+
+
 def _frontend_exception_detail(line: str) -> dict:
     error = _FRONTEND_EXCEPTION_TYPE.search(line)
     origin = "decky"
     match = _DECKY_ORIGIN.search(line)
     path = (match.group("path") if match else None) or ""
     if path.startswith("/plugins/"):
-        folder = urllib.parse.unquote(path[len("/plugins/"):].split("/", 1)[0])
-        slug = re.sub(r"[^a-z0-9]", "", folder.lower())
-        origin = _KNOWN_FRONTEND_ORIGINS.get(slug, "other_plugin")
+        origin = _frontend_origin(urllib.parse.unquote(path[len("/plugins/"):].split("/", 1)[0]))
     detail = {
         "error_type": error.group("error") if error else "unknown",
         "origin": origin,
@@ -544,8 +567,9 @@ def frontend_crash_diagnostics(
                 plugin = {
                     "error_type": _PLUGIN_ERROR_TYPES[match.group("error").lower()],
                     "source": source,
+                    "origin": _frontend_origin(match.group("name")),
                 }
-                key = (plugin["error_type"], source)
+                key = (plugin["error_type"], source, plugin["origin"])
                 if (
                     key not in seen_plugins
                     and len(plugin_load_errors) < _MAX_FRONTEND_SIGNALS
@@ -598,6 +622,48 @@ _LOADER_LIFECYCLE_GREP = (
     "(?i)still alive|SIGKILL|has been stopped in|already loaded|Shutting down|"
     "Loaded Panel|Failed to (start|unload)|Loop exited|socket_guard"
 )
+
+_SLEEP_USERSPACE_MESSAGES = {
+    "[main][INFO]: CEF has disconnected...": {"event": "cef_disconnected"},
+    "[CSS_Loader] Connected to Steam Browser": {"event": "steam_browser_connected"},
+    "[main][INFO]: Loading Decky frontend!": {"event": "decky_frontend_loading"},
+}
+for _rc in (0, 1):
+    for _state, _active in (("0", False), ("1", True), ("unknown", None)):
+        _SLEEP_USERSPACE_MESSAGES[f"pdc-sleep-cores rc={_rc} smt_active={_state}"] = {
+            "event": "sleep_core_guard", "ok": _rc == 0, "smt_active": _active,
+        }
+
+_SLEEP_USERSPACE_LIMIT = 24
+_SLEEP_USERSPACE_ARGS = [
+    "-u", "plugin_loader", "-u", "panel-de-control-sleep-cores.service",
+    "-o", "json", "--output-fields=MESSAGE",
+    "--grep", "^(?:" + "|".join(map(re.escape, _SLEEP_USERSPACE_MESSAGES)) + ")$",
+    "-n", str(_SLEEP_USERSPACE_LIMIT), "--reverse", "--no-pager",
+]
+
+
+def _sleep_userspace_events(text: str | None) -> list[dict] | None:
+    # journalctl --grep with JSON output exits 1 with no stderr for an empty match.
+    if text is not None and text.strip() in ("", "-- No entries --", "[exit 1]"):
+        return []
+    if text is None or text.startswith("[exit "):
+        return None
+    events = []
+    for line in text.splitlines()[:_SLEEP_USERSPACE_LIMIT]:
+        try:
+            row = json.loads(line)
+            event = _SLEEP_USERSPACE_MESSAGES[row["MESSAGE"]]
+            stamp = row["__REALTIME_TIMESTAMP"]
+            if not isinstance(stamp, str) or not re.fullmatch(r"[0-9]{1,18}", stamp):
+                continue
+        except (ValueError, TypeError, KeyError):
+            continue
+        events.append({"t": int(stamp) / 1_000_000, **event})
+    # --reverse selects the newest entries first even if the wall clock moved.
+    events.reverse()
+    return events or None
+
 
 # Split-lock traps from Steam's HTTP threads fill a whole tail on some kernels. journalctl
 # built without PCRE2 rejects --grep: those commands run again unfiltered.
@@ -668,10 +734,18 @@ _KERNEL_CMDS = {
         "--grep", _LOADER_LIFECYCLE_GREP,
         "-n", "80", "--no-pager",
     ],
+    # A Steam/gamescope crash shows in the plugin log only as "CEF has disconnected".
+    "session_crashes": [
+        "/usr/bin/journalctl", "-b", "-t", "systemd-coredump", "-t", "kernel",
+        "--grep", r"(?i)\((steam\w*|gamescope\S*)\) of user \d+ dumped core|(steam\w*|gamescope\S*)\[\d+\]:? (segfault|general protection fault)",
+        "-n", "40", "--no-pager",
+    ],
     "earlyoom": ["/usr/bin/journalctl", "-b", "-t", "earlyoom", "-n", "30", "--no-pager"],
     "previous_boot_earlyoom": [
         "/usr/bin/journalctl", "-b", "-1", "-t", "earlyoom", "-n", "30", "--no-pager",
     ],
+    "sleep_userspace": ["/usr/bin/journalctl", "-b", *_SLEEP_USERSPACE_ARGS],
+    "previous_boot_sleep_userspace": ["/usr/bin/journalctl", "-b", "-1", *_SLEEP_USERSPACE_ARGS],
     "sleep_inhibitors": ["/usr/bin/systemd-inhibit", "--list", "--no-pager"],
     "pm_wakeup_irq": ["/usr/bin/cat", "/sys/power/pm_wakeup_irq"],
 }
@@ -751,7 +825,9 @@ def kernel_logs(
                 text = run(cmd[:at - 1] + cmd[at + 1:])
         except Exception:  # noqa: BLE001
             text = None
-        if key == "controller_lifecycle":
+        if key in ("sleep_userspace", "previous_boot_sleep_userspace"):
+            out[key] = _sleep_userspace_events(text)
+        elif key == "controller_lifecycle":
             redacted = redact_text(text, home=home, hostname=hostname) if text else ""
             encoded = redacted.encode("utf-8")
             byte_limit = min(cap, _IP_LIFECYCLE_BYTES)
@@ -1640,6 +1716,7 @@ def build_bundle(
     stores: dict,
     logs: list,
     kind: str = "bug",
+    report_ui: dict | None = None,
     journal: dict | None = None,
     kernel: dict | None = None,
     sysfs: dict | None = None,
@@ -1648,12 +1725,16 @@ def build_bundle(
 ) -> dict:
     """Assemble the final bundle from already-fetched pieces and redact the whole
     thing again (logs are pre-redacted; this catches the rest)."""
+    report_surface = report_ui.get("surface") if isinstance(report_ui, dict) else None
+    if report_surface != "steam_qam":
+        report_surface = None
     bundle = {
         "schema": SCHEMA,
         "app": app,
         "kind": "feature" if kind == "feature" else "bug",
         "categories": list(categories or []),
         "text": (text or "")[:_MAX_TEXT],
+        **({"report_ui": {"surface": report_surface}} if report_surface else {}),
         "environment": environment or {},
         "capabilities": capabilities or {},
         "state": state or {},

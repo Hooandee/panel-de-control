@@ -16,6 +16,18 @@ describe("report translations", () => {
   });
 
   it.each([
+    ["es", "UI / Interfaz"],
+    ["en", "UI / Interface"],
+    ["it", "Interfaccia utente"],
+    ["de", "Benutzeroberfläche"],
+    ["pt-BR", "Interface do usuário"],
+    ["fr", "Interface utilisateur"],
+    ["ru", "Интерфейс"],
+  ] as const)("translates the UI category in %s", (lang, expected) => {
+    expect(translateForLang(lang, "report.cat.ui")).toBe(expected);
+  });
+
+  it.each([
     ["es", "Ambiente"], ["en", "Ambient"], ["it", "Atmosfera"],
     ["de", "Ambiente"], ["pt-BR", "Ambiente"], ["fr", "Ambiance"],
     ["ru", "Атмосфера"],

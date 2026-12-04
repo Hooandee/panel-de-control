@@ -18,14 +18,17 @@ public sealed class ReportController : IReportController
     private readonly IDeviceIdentityReader identityReader;
     private readonly ReportSender sender;
     private readonly Func<IReadOnlyList<ReportLogSource>> logs;
+    private readonly Func<string?, JsonNode?>? upscalers;
 
     public ReportController(
         Func<ThemesResponse> themes,
         Func<CapabilityInventory> capabilityInventory,
         IDeviceIdentityReader identityReader,
         ReportSender sender,
-        Func<IReadOnlyList<ReportLogSource>> logs)
+        Func<IReadOnlyList<ReportLogSource>> logs,
+        Func<string?, JsonNode?>? upscalers = null)
     {
+        this.upscalers = upscalers;
         this.themes = themes;
         this.capabilityInventory = capabilityInventory;
         this.identityReader = identityReader;
@@ -76,13 +79,14 @@ public sealed class ReportController : IReportController
         return ReportBundleBuilder.Build(
             request,
             environment,
-            Safe(() => JsonNode.Parse(ThemesWireCodec.SerializeResponse(themes()))),
+            request.Categories.Contains("themes") ? Safe(() => JsonNode.Parse(ThemesWireCodec.SerializeResponse(themes()))) : null,
             Safe(() => JsonNode.Parse(CapabilityWireCodec.Serialize(capabilityInventory()))),
             machine,
             logs(),
             new ReportRedactor(
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                Environment.MachineName));
+                Environment.MachineName),
+            upscalers is null || !request.Categories.Contains("upscalers") ? null : Safe(() => upscalers(request.AppId)));
     }
 
     /// <summary>Logs a report carries: the companion's and the widget's crash log.</summary>

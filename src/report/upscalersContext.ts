@@ -1,6 +1,8 @@
 import { listInstalledGames } from "../launch/steamApi";
 import { readRunningGame } from "../tdp/runningGame";
-import { readCoverBadges, readInGameMode, reportedAppids } from "../upscalers/overlays";
+import { coverScan, readCoverBadges, readInGameMode, reportedAppids } from "../upscalers/overlays";
+import { readFrameGenContext } from "../upscalers/frameGenContext";
+import { readSelectorContext } from "../upscalers/selectorContext";
 
 const MAX_GAMES = 12;
 const DETAILS_MS = 1500;
@@ -54,7 +56,7 @@ export function steamFacts(details: Details, userId: string | null): SteamGameFa
 
 export async function upscalersReportContext() {
   const collected_at = new Date().toISOString();
-  const badges = { covers: readCoverBadges(), in_game: readInGameMode() };
+  const badges = { covers: readCoverBadges(), in_game: readInGameMode(), cover_scan: coverScan() };
   let running: { stable_appid: string; live_appid: string; name: string; is_non_steam: boolean | null } | null = null;
   try {
     const current = readRunningGame();
@@ -68,16 +70,17 @@ export async function upscalersReportContext() {
       };
     }
   } catch {
-    return { collected_at, status: "unavailable", badges, running: null, games: {} };
+    return { collected_at, status: "unavailable", badges, ...readSelectorContext(), ...readFrameGenContext(), running: null, games: {} };
   }
   const games: Record<string, SteamGameFacts> = {};
+  let appids: string[] = [];
   try {
     const userId = (globalThis as any).App?.m_CurrentUser?.strSteamID ?? null;
-    const appids = [...new Set([...(running ? [running.live_appid] : []), ...reportedAppids()])].slice(0, MAX_GAMES);
+    appids = [...new Set([...(running ? [running.live_appid] : []), ...reportedAppids()])].slice(0, MAX_GAMES);
     const details = await Promise.all(appids.map((appid) => readDetails(Number(appid))));
     appids.forEach((appid, index) => {
       if (details[index]) games[appid] = steamFacts(details[index]!, typeof userId === "string" ? userId : null);
     });
   } catch { /* the report still goes out with what the backend reads itself */ }
-  return { collected_at, status: "available", badges, running, games };
+  return { collected_at, status: "available", badges, ...readSelectorContext(appids), ...readFrameGenContext(), running, games };
 }

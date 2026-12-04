@@ -1,5 +1,6 @@
 """Everything needed to explain a failing upscaler install from the support bundle alone."""
 
+import copy
 import math
 import os
 import platform
@@ -10,24 +11,24 @@ from pathlib import Path
 
 from steam_cleaner import vdf
 
-from . import games, helixsr, ini, logread, pe
+from . import catalog, games, helixsr, ini, logread, pe
 from .assets import sha256
 
 INI_KEYS = (
     "Upscalers.Dx11Upscaler", "Upscalers.Dx12Upscaler", "Upscalers.VulkanUpscaler",
     "FSR.Fsr4GpuSupport", "FSR.Fsr4Model", "FSR.Fsr4Update", "FSR.Fsr4ForceEnableInt8", "FSR.Fsr4ForceModel", "FSR.UpscalerIndex",
-    "FrameGen.Enabled", "FrameGen.FGInput", "FrameGen.FGOutput", "OptiFG.HUDFix",
+    "FrameGen.Enabled", "FrameGen.FGInput", "FrameGen.FGOutput", "FrameGen.FGNvngxReplacement", "FrameGen.DisableHudless", "OptiFG.HUDFix",
     *(f"QualityOverrides.QualityRatio{mode}" for mode in ("DLAA", "UltraQuality", "Quality", "Balanced", "Performance", "UltraPerformance")),
     "QualityOverrides.QualityRatioOverrideEnabled", "Sharpness.OverrideSharpness", "Sharpness.Sharpness", "CAS.Enabled", "CAS.MotionSharpnessEnabled", "HelixSR.Int8",
     "Plugins.LoadAsiPlugins", "Plugins.LoadCustomAmdxc64OnRdna2", "Spoofing.Dxgi", "Log.LogLevel",
 )
-_NOTEWORTHY = re.compile(r"\[(?:W|E|C)\]|Creating new|FSR4|Fsr4|FrameGen|FG |XeFG|Nukem|OptiFG|working as|Adapter Desc", re.I)
+_NOTEWORTHY = re.compile(r"\[(?:W|E|C)\]|Creating new|FSR4|Fsr4|FrameGen|FG |XeFG|Nukem|OptiFG|working as|Adapter Desc|custom|dlssg", re.I)
 _SKIP = re.compile(r"VulkanSpoofing|freely downloadable|GitHub :|Nexus  :|paid for these|MULTIPLAYER|-{10}")
 LOG_LINES = 60
 LINE_CHARS = 220
 
 
-REQUEST_KEYS = ("build", "model", "quality", "fg", "fg_route", "proxy", "sharpness", "hud_fix", "confirm_anti_cheat", "key", "value", "key_action", "value_omitted", "multiplier", "flow", "flow_scale", "performance", "enabled", "mode", "target_fps", "max_multiplier", "int8", "scaling_enabled", "scaling_factor", "scaling_sharpness")
+REQUEST_KEYS = ("build", "model", "quality", "fg", "fg_route", "proxy", "sharpness", "hud_fix", "confirm_anti_cheat", "key", "value", "key_action", "value_omitted", "multiplier", "flow", "flow_scale", "performance", "enabled", "mode", "target_fps", "max_multiplier", "int8", "scaling_enabled", "scaling_factor", "scaling_sharpness", "engine", "fg_mode", "blocker", "source", "http_status", "rate_remaining", "rate_reset_s")
 
 
 def fields(value, keys, limit=160):
@@ -64,16 +65,78 @@ def report_actions(actions) -> list[dict]:
     return result
 
 
+def _selector_snapshot(value: dict) -> dict:
+    result = {key: value[key] for key in ("steam_rows", "shortcut_rows", "filtered", "no_metadata", "not_game", "unreadable", "recovered")
+              if type(value.get(key)) is int and 0 <= value[key] <= 1_000_000}
+    if type(value.get("observed_at")) is int and 0 <= value["observed_at"] <= 4_294_967_295:
+        result["observed_at"] = value["observed_at"]
+    if "complete" in value and (value["complete"] is None or type(value["complete"]) is bool):
+        result["complete"] = value["complete"]
+    if value.get("compatibility") in ("pending", "ready", "partial"):
+        result["compatibility"] = value["compatibility"]
+    rejected = value.get("manifest_rejected")
+    if isinstance(rejected, dict):
+        result["manifest_rejected"] = {key: rejected[key] for key in ("not_installed", "no_folder", "invalid", "unreadable")
+                                       if type(rejected.get(key)) is int and 0 <= rejected[key] <= 1_000_000}
+    result["samples"] = []
+    samples = value.get("samples")
+    for sample in samples[:12] if isinstance(samples, list) else ():
+        if (isinstance(sample, dict) and type(sample.get("appid")) is int and 0 < sample["appid"] < 2**31
+                and type(sample.get("collection")) is bool and type(sample.get("manifest")) is bool
+                and sample.get("local") in ("true", "false", "missing", "unreadable") and sample.get("row") in ("visible", "unavailable")):
+            result["samples"].append({key: sample[key] for key in ("appid", "collection", "manifest", "local", "row")})
+    omissions = value.get("omissions")
+    if isinstance(omissions, list):
+        result["omissions"] = [{"appid": item["appid"], "reason": item["reason"]} for item in omissions[:12]
+                               if isinstance(item, dict) and type(item.get("appid")) is int and 0 < item["appid"] < 2**31
+                               and item.get("reason") in ("no_metadata", "unreadable")]
+    return result
+
+
+def _frame_gen_row(value: dict) -> dict:
+    def text(key, pattern):
+        item = value.get(key)
+        return item if isinstance(item, str) and re.fullmatch(pattern, item) else None
+    result = {
+        "engine": text("engine", r"[a-z0-9_-]{1,20}"),
+        "label": text("label", r"[\w .\-]{1,40}"),
+        "installed": text("installed", r"[\w.\-]{1,24}"),
+        "available": text("available", r"[\w.\-]{1,24}"),
+        "phase": value.get("phase") if value.get("phase") in ("checking", "updating") else None,
+        "message": text("message", r"up\.[A-Za-z0-9_.]{1,60}"),
+        "foreign_notice": value.get("foreign_notice") is True,
+    }
+    if type(value.get("observed_at")) is int and 0 <= value["observed_at"] <= 4_294_967_295:
+        result["observed_at"] = value["observed_at"]
+    if type(value.get("appid")) is int and 0 < value["appid"] < 2**31:
+        result["appid"] = value["appid"]
+    return result
+
+
 def frontend_context(value) -> dict:
     value = value if isinstance(value, dict) else {}
     running = value.get("running")
     result = {key: value[key][:40] for key in ("collected_at", "status") if isinstance(value.get(key), str)}
     result["status"] = result.get("status") if result.get("status") in ("available", "unavailable") else "unavailable"
+    if value.get("selector_status") in ("unopened", "failed", "observed"):
+        result["selector_status"] = value["selector_status"]
+        if value["selector_status"] == "observed" and isinstance(value.get("selector"), dict):
+            result["selector"] = _selector_snapshot(value["selector"])
+    if isinstance(value.get("frame_gen_row"), dict):
+        result["frame_gen_row"] = _frame_gen_row(value["frame_gen_row"])
     badges = value.get("badges") if isinstance(value.get("badges"), dict) else {}
     result["badges"] = {
         "covers": badges.get("covers") if isinstance(badges.get("covers"), bool) else None,
         "in_game": badges.get("in_game") if badges.get("in_game") in ("off", "start", "always") else None,
     }
+    scan = badges.get("cover_scan")
+    if isinstance(scan, dict):
+        counts = {key: scan[key] for key in ("labelled", "images", "placed") if type(scan.get(key)) is int and 0 <= scan[key] < 10**6}
+        skipped = scan.get("skipped") if isinstance(scan.get("skipped"), dict) else {}
+        counts["skipped"] = {key: value for key, value in skipped.items()
+                             if key in ("size", "no_tile", "collapsed", "icon", "collection", "hidden") and type(value) is int and 0 <= value < 10**6}
+        result["badges"]["cover_scan"] = counts
+    result["reported"] = bool(value)
     result["running"] = None
     if isinstance(running, dict):
         result["running"] = {key: running[key][:256] for key in ("stable_appid", "name") if isinstance(running.get(key), str)}
@@ -200,29 +263,30 @@ def solution(plan) -> dict | None:
     def fg_route(value):
         if not isinstance(value, dict):
             return None
-        return {"input": enum(value.get("input"), {"upscaler", "dlssg", "nukems", "fsrfg", "xefg"}),
-                "output": enum(value.get("output"), {"fsrfg", "xefg", "nukems"}),
-                "source": enum(value.get("source"), {"game", "optiscaler"}),
+        return {"input": enum(value.get("input"), {"upscaler", "dlssg", "nukems", "fsrfg", "xefg", "nvngxfg"}),
+                "output": enum(value.get("output"), {"fsrfg", "xefg", "nukems", "auto"}),
+                "source": enum(value.get("source"), {"game", "optiscaler", "anr"}),
                 "follows_game": value.get("follows_game") is True,
                 "experimental": value.get("experimental") is True}
     for key in ("fg_plan", "offered_fg_plan"):
         fg = plan.get(key)
         if isinstance(fg, dict):
             routes = fg.get("routes") if isinstance(fg.get("routes"), dict) else {}
-            result[key] = {**fg_route(fg), "route": enum(fg.get("route"), {"game", "optiscaler"}),
-                           "routes": {name: fg_route(routes[name]) for name in ("game", "optiscaler")
+            result[key] = {**fg_route(fg), "route": enum(fg.get("route"), {"game", "optiscaler", "anr"}),
+                           "routes": {name: fg_route(routes[name]) for name in ("game", "optiscaler", "anr")
                                       if isinstance(routes.get(name), dict)}}
     return result
 
 
-def snapshot(install) -> dict:
+def snapshot(install, excerpt: bool = False) -> dict:
+    """`excerpt` keeps the log lines too, for an install about to go: its log goes with it."""
     try:
-        return _snapshot(install)
+        return _snapshot(install, excerpt)
     except Exception as error:
         return {"at": time.time(), "observed": {"result": "unknown", "error": type(error).__name__}}
 
 
-def _snapshot(install) -> dict:
+def _snapshot(install, excerpt: bool = False) -> dict:
     result = {"at": time.time(), "applied": None, "observed": {"result": "not_installed"}}
     if not isinstance(install, dict):
         return result
@@ -249,7 +313,11 @@ def _snapshot(install) -> dict:
     else:
         facts = logread.read(Path(install.get("target", "")), since=verification_since(install))
         verdict = logread.verdict(facts)
+        if excerpt and install.get("target"):
+            result["log_excerpt"] = _log_excerpt(Path(install["target"]))
     observed = fields(facts, ("present", "stale", "modified", "upscaler", "input", "fg", "errors", "unverifiable"))
+    if facts.get("error_sources"):
+        observed["error_sources"] = facts["error_sources"]
     observed.update(result=verdict, source="game_log" if engine not in ("dll", "proton") else "unavailable",
                     injector_version=facts.get("version"),
                     **logread.provider_observation(facts if engine == "optiscaler" else {}))
@@ -321,28 +389,46 @@ def _manifest_check(target: Path) -> dict:
             "backups": manifest.get("backups", [])}
 
 
-def _log_excerpt(target: Path) -> list[str]:
+def _chunk(path: Path, size: int, head: bool = False) -> list[str]:
     try:
-        with open(target / logread.LOG_NAME, "rb") as handle:
-            handle.seek(0, os.SEEK_END)
-            size = handle.tell()
-            handle.seek(max(0, size - logread.MAX_BYTES))
-            lines = handle.read().decode("utf-8", "replace").splitlines()
+        with open(path, "rb") as handle:
+            if not head:
+                handle.seek(0, os.SEEK_END)
+                handle.seek(max(0, handle.tell() - size))
+            return handle.read(size).decode("utf-8", "replace").splitlines()
     except OSError:
         return []
-    picked = [line[:LINE_CHARS] for line in lines if _NOTEWORTHY.search(line) and not _SKIP.search(line)]
-    return picked[-LOG_LINES:]
+
+
+# Timestamp and pointers only; 0x8xxxxxxx stays because it is an HRESULT.
+_VARIABLE = re.compile(r"^\[\d[\d:.\-T ]*\]|0x(?!8[0-9a-f]{7}\b)[0-9a-f]{5,}", re.I)
+
+
+def _log_excerpt(target: Path) -> list[str]:
+    path = target / logread.LOG_NAME
+    try:
+        large = path.stat().st_size > logread.MAX_BYTES + logread.HEAD_BYTES
+    except OSError:
+        return []
+    # A huge log keeps its startup lines in the head; the tail alone can be one repeated query.
+    lines = (_chunk(path, logread.HEAD_BYTES, head=True)[:-1] if large else []) + \
+        (_chunk(path, logread.MAX_BYTES)[1:] if large else _chunk(path, logread.MAX_BYTES))
+    # Some games log the same query thousands of times in a row; one copy with a count keeps the startup lines in view.
+    runs: list[list] = []
+    for line in lines:
+        if not _NOTEWORTHY.search(line) or _SKIP.search(line):
+            continue
+        key = _VARIABLE.sub("#", line)
+        if runs and runs[-1][0] == key:
+            runs[-1][2] += 1
+        else:
+            runs.append([key, line[:LINE_CHARS], 1])
+    picked = [line if count == 1 else f"{line} (x{count})" for _, line, count in runs]
+    return picked if len(picked) <= LOG_LINES else picked[:LOG_LINES // 2] + picked[-(LOG_LINES - LOG_LINES // 2):]
 
 
 def _tail(path: Path) -> list[str]:
-    try:
-        with open(path, "rb") as handle:
-            handle.seek(0, os.SEEK_END)
-            handle.seek(max(0, handle.tell() - 64 * 1024))
-            lines = handle.read().decode("utf-8", "replace").splitlines()
-    except OSError:
-        return []
-    return [line[:LINE_CHARS] for line in lines[-LOG_LINES:]]
+    return [line[:LINE_CHARS] for line in _chunk(path, 64 * 1024)[-LOG_LINES:]]
 
 
 _LAUNCH_DLLS = {name.removesuffix('.dll').lower() for name in games.PROXY_NAMES} | {
@@ -428,6 +514,28 @@ def provenance(installed) -> dict:
     return result
 
 
+_LOCALCONFIG_CACHE: dict[str, tuple[tuple[int, int], dict]] = {}
+
+
+def _localconfig_apps(path: Path) -> dict:
+    """The apps of one account's localconfig.vdf, parsed once per file change and shared by the readers below."""
+    try:
+        stat = path.stat()
+        stamp = (stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        stamp = None
+    cached = _LOCALCONFIG_CACHE.get(str(path))
+    if stamp and cached and cached[0] == stamp:
+        return cached[1]
+    apps = (vdf.read_text(path).get("userlocalconfigstore") or {}).get("software", {}).get("valve", {}).get("steam", {}).get("apps", {})
+    apps = apps if isinstance(apps, dict) else {}
+    if stamp:
+        if len(_LOCALCONFIG_CACHE) >= 4:
+            _LOCALCONFIG_CACHE.clear()
+        _LOCALCONFIG_CACHE[str(path)] = (stamp, apps)
+    return apps
+
+
 def _steam_config(home: str, appid: str) -> dict:
     """The compatibility tool and launch options Steam will actually use for the game."""
     result: dict = {}
@@ -446,14 +554,55 @@ def _steam_config(home: str, appid: str) -> dict:
             profiles = []
         for profile in profiles:
             try:
-                apps = (vdf.read_text(profile / "config/localconfig.vdf").get("userlocalconfigstore") or {}) \
-                    .get("software", {}).get("valve", {}).get("steam", {}).get("apps", {})
-                app = apps.get(appid) if isinstance(apps, dict) else None
+                app = _localconfig_apps(profile / "config/localconfig.vdf").get(appid)
                 if isinstance(app, dict) and "launchoptions" in app:
                     result["launch_diagnostics"] = launch_diagnostics(app["launchoptions"])
             except (OSError, ValueError, AttributeError):
                 continue
     return result
+
+
+def _mako_launch_family(options) -> str | None:
+    if not isinstance(options, str):
+        return None
+    options = options[:16384]
+    wrapper = re.search(r"mako-(run|launch|framegen)(?![\w-])", options)
+    if not wrapper and not re.search(r"\bMAKO_(?:CONFIG|PROFILE|LAUNCH_CONFIG)=", options):
+        return None
+    if "/panel-de-control/mako/" in options:
+        return "panel"
+    return f"mako-{wrapper[1]}" if wrapper and wrapper[1] in ("run", "launch") else "other"
+
+
+def mako_launchers(home: str) -> dict:
+    """How Steam launches each Steam game with Mako: Panel's setup, someone else's, or none. Public AppIDs only."""
+    found: dict[int, str | None] = {}
+    read = unreadable = 0
+    for root in games.steam_roots(home):
+        try:
+            profiles = [p for p in (root / "userdata").iterdir() if p.name.isdecimal()]
+        except OSError:
+            continue
+        for profile in profiles:
+            try:
+                apps = _localconfig_apps(profile / "config/localconfig.vdf")
+            except FileNotFoundError:
+                continue
+            except (OSError, ValueError):
+                unreadable += 1
+                continue
+            read += 1
+            for appid, app in apps.items():
+                if isinstance(app, dict) and re.fullmatch(r"[0-9]{1,10}", str(appid)) and 0 < int(appid) < 2**31:
+                    family = _mako_launch_family(app.get("launchoptions"))
+                    found[int(appid)] = family or found.get(int(appid))
+    counts = {"panel": 0, "foreign": 0, "none": 0}
+    for family in found.values():
+        counts["none" if family is None else "panel" if family == "panel" else "foreign"] += 1
+    listed = sorted(((appid, family) for appid, family in found.items() if family is not None), key=lambda item: (item[1] == "panel", item[0]))
+    status = "ok" if not unreadable else "partial" if read else "unreadable"
+    return {"status": status, "unreadable": unreadable, "counts": counts,
+            "games": [{"appid": appid, "family": family} for appid, family in listed[:24]]}
 
 
 def environment() -> dict:
@@ -478,6 +627,8 @@ def _report_install(install):
     result['solution'] = solution(install.get('solution'))
     result['recipe_dependencies'] = [verb for verb in install.get('recipe_dependencies', [])[:16]
                                      if isinstance(verb, str) and re.fullmatch(r'[a-z0-9-]{1,80}', verb)]
+    result['game_config'] = [fields(entry, ('tag', 'value', 'before', 'state')) for entry in install.get('game_config', [])[:4]
+                             if isinstance(entry, dict)]
     result['native_dlls'] = [name for name in install.get('native_dlls', [])[:16]
                              if isinstance(name, str) and name.lower().removesuffix('.dll') in _LAUNCH_DLLS]
     return result
@@ -493,6 +644,33 @@ def _report_history(history):
         clean = fields(item, ('build', 'proxy', 'at', 'result', 'recipe', 'recipe_revision', 'game_build'))
         clean['facts'] = fields(item.get('facts'), ('present', 'stale', 'upscaler', 'input', 'fg', 'errors', 'version'))
         result.append(clean)
+    return result
+
+
+def recorded_state(appid: str, entry: dict) -> dict:
+    """Panel's own record of a game, read from memory only: no folder, log or Steam file is touched."""
+    return {"appid": appid, "scanned": False, "actions": report_actions(entry.get("actions")),
+            "previous": copy.deepcopy(entry.get("previous")), "install": _report_install(entry.get("install")),
+            "history": _report_history(entry.get("history")), "failed_builds": failed_builds(entry.get("failed_builds"))}
+
+
+def failed_builds(value) -> list[dict]:
+    """Builds that closed the game within the short window; only identifiers, versions and numbers travel."""
+    if not isinstance(value, dict):
+        return []
+    result = []
+    for build_id, item in list(value.items())[:8]:
+        if not (isinstance(build_id, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", build_id) and isinstance(item, dict)):
+            continue
+        row: dict = {"build": build_id}
+        for key in ("version", "archive"):
+            text = item.get(key)
+            if isinstance(text, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}", text):
+                row[key] = text
+        for key in ("seconds", "at"):
+            if isinstance(item.get(key), (int, float)) and not isinstance(item.get(key), bool):
+                row[key] = item[key]
+        result.append(row)
     return result
 
 
@@ -516,6 +694,7 @@ def game_report(home: str, appid: str, entry: dict, installed=None) -> dict:
         "current": snapshot(install),
         "install": _report_install(install),
         "history": _report_history(entry.get("history")),
+        "failed_builds": failed_builds(entry.get("failed_builds")),
         "steam": _steam_config(home, appid),
     }
     if install and install.get("engine") == "helixsr":
@@ -543,7 +722,32 @@ def game_report(home: str, appid: str, entry: dict, installed=None) -> dict:
             "log_facts": facts,
             "log_excerpt": _log_excerpt(target),
         })
+        if install.get("anr"):
+            report["anr_log"] = _anr_log(target)
     return report
+
+
+def _anr_log(target: Path) -> dict:
+    """ANR FG writes its own log per launch beside its provider; the newest is the one support asks for."""
+    folder = target / "OptiScaler" / "custom" / catalog.ANR_PROVIDER / "dlssg"
+    try:
+        logs = sorted(((path.stat().st_mtime, path) for path in folder.glob("nr_fg-*.log")), key=lambda item: item[0])
+    except OSError:
+        logs = []
+    provider = folder / "nvngx_dlssg.dll"
+    return {"provider": provider.is_file() and not provider.is_symlink(), "logs": len(logs),
+            "newest_at": logs[-1][0] if logs else None, "head": _anr_head(logs[-1][1]) if logs else [],
+            "tail": _tail(logs[-1][1]) if logs else []}
+
+
+# ANR's start-up says what it generates for (output size, format, GPU path); its pacing lines soon fill the tail.
+_ANR_HEAD = re.compile(r"\] \[(?:info|warn|warning|error)\] (?!step:|pacing:|slow evaluate)")
+ANR_HEAD_LINES = 20
+
+
+def _anr_head(path: Path) -> list[str]:
+    lines = _chunk(path, 32 * 1024, head=True)
+    return [line[:LINE_CHARS] for line in lines if _ANR_HEAD.search(line) and "DLSS-G provider in" not in line][:ANR_HEAD_LINES]
 
 
 # Files that load code into a game besides the game itself: whose they are is the first support question.
@@ -630,7 +834,7 @@ def game_files(installed, analysis: dict, owned: list[str]) -> dict:
     target = Path(analysis["target"]) if analysis.get("target") else None
     folders = list(dict.fromkeys(f for f in (target, root) if f is not None))
     result: dict = {"exe": analysis.get("exe"), "apis": list(analysis.get("apis") or [])[:6],
-                    "anti_cheat": bool(analysis.get("anti_cheat")),
+                    "anti_cheat": bool(analysis.get("anti_cheat")), "anti_cheat_kind": analysis.get("anti_cheat_kind"),
                     "foreign_identity": fields(analysis.get("foreign_identity"), ("engine", "variant", "manifest_error")),
                     "inputs": {}, "loaders": [], "store_files": []}
     result["reframework_upscaler"] = dict.fromkeys(_REFRAMEWORK_FIELDS)
@@ -673,8 +877,9 @@ def game_files(installed, analysis: dict, owned: list[str]) -> dict:
         for name in _STORE_FILES:
             if any(n.lower() == name.lower() for n in names):
                 result["store_files"].append(name)
-    # REFramework writes its own folder beside the dinput8.dll Panel placed: it comes with Panel's install.
-    if any(item["path"].lower().endswith("dinput8.dll") and item["owner"] == "panel" for item in result["loaders"]):
+    # REFramework writes its own folder beside the dinput8.dll (or ReShade64.dll) Panel placed: it comes with Panel's install.
+    if any(item["path"].lower().endswith(("dinput8.dll", "reshade64.dll")) and item["owner"] == "panel"
+           for item in result["loaders"]):
         for item in result["loaders"]:
             if item["dir"] and item["path"].lower().rsplit("/", 1)[-1] == "reframework":
                 item["owner"] = "panel_runtime"
@@ -702,7 +907,9 @@ def windows_components(record) -> dict | None:
     attempts = [{"via": str(item.get("via"))[:40], "result": str(item.get("result"))[:40],
                  **({"detail": str(item["detail"])[:300]} if item.get("detail") else {})}
                 for item in record.get("attempts", [])[:8] if isinstance(item, dict)]
-    return {"at": record.get("at"), "error": str(record["error"])[:40] if record.get("error") else None, "attempts": attempts}
+    return {"at": record.get("at"), "error": str(record["error"])[:40] if record.get("error") else None, "attempts": attempts,
+            **({"detail": str(record["detail"])[:300]} if record.get("detail") else {}),
+            **({"msvcp140": str(record["msvcp140"])[:40]} if record.get("msvcp140") else {})}
 
 
 _CRASH_MAX_AGE_S = 14 * 24 * 3600

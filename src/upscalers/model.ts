@@ -1,4 +1,5 @@
 import { addArg, getEnv, hasArg, parse, removeArg, serialize, setEnv } from "../launch/compose";
+import notices from "../../shared/upscalers/notices.json";
 import type { BuildInfo, FgRoute, HistoryEntry, Quality, ScalerFallback, UpscalerChoice } from "./types";
 
 const OVERRIDES = "WINEDLLOVERRIDES";
@@ -44,7 +45,7 @@ export function badgeLabel(build: Pick<BuildInfo, "family" | "version" | "models
   if (!build) return { full: fallback, short: fallback };
   if (build.family === "proton") return { full: build.version, short: build.version };
   const family = build.family === "xess" ? "XeSS" : build.family === "helixsr" ? "HLX" : "FSR";
-  const lite = build.models?.includes("lite") && model !== "full" ? " Lite" : "";
+  const lite = build.models?.includes("lossy") ? " Lossy" : build.models?.includes("lite") && model !== "full" ? " Lite" : "";
   const major = build.version.split(".")[0];
   return { full: `${family} ${build.version}${lite}`.trim(), short: `${family} ${major}${lite}`.trim() };
 }
@@ -61,6 +62,24 @@ export function buildLabel(build: Pick<BuildInfo, "family" | "version"> & { chan
     : build.family === "helixsr" ? `HLX ${build.version}`
     : build.family === "proton" ? `${build.version} (Proton)` : `FSR ${build.version}`;
   return build.channel === "beta" ? `${name} Beta` : name;
+}
+
+export function supportsDllTargets(build: BuildInfo, targets: string[]): boolean {
+  const provider = "amd_fidelityfx_upscaler_dx12.dll";
+  const loader = "amd_fidelityfx_loader_dx12.dll";
+  const files = build.dll_names ?? [];
+  if (!targets.length || !files.includes(provider)) return false;
+  const legacyFiles = new Set([...files, ...(build.dll_legacy_names ?? [])]);
+  const entries = targets.map(path => {
+    const separator = path.lastIndexOf("/");
+    return { directory: path.slice(0, separator + 1), name: path.slice(separator + 1).toLowerCase() };
+  });
+  const providerDirectories = new Set(entries.filter(entry => entry.name === provider || entry.name === "amd_fidelityfx_dx12.dll").map(entry => entry.directory));
+  return entries.every(({ directory, name }) => {
+    if (name === "amd_fidelityfx_dx12.dll") return legacyFiles.has(loader) && legacyFiles.has("amd_fidelityfx_framegeneration_dx12.dll");
+    if (name === loader) return files.includes(loader) || providerDirectories.has(directory);
+    return files.includes(name);
+  });
 }
 
 /** Why a build cannot go into this game, or null. HLX FSR 4 and Proton's FSR 4 only replace a game's own FSR 3.1. */
@@ -94,13 +113,11 @@ export function gameOutputHeight(history: readonly Pick<HistoryEntry, "facts">[]
 }
 
 /** Games whose page says something up front: a lost input, or a launch mode Panel sets for them. */
-const GAME_NOTICES: Record<string, string> = {
-  "3564740": "up.notice.dlssRemoved",
-  "4732690": "up.notice.dx11Launch",
-};
+const GAME_NOTICES: Record<string, string | { linux?: string; windows?: string }> = notices;
 
 export function gameNotice(steamAppid: string | number | null | undefined): string | null {
-  return steamAppid == null ? null : GAME_NOTICES[String(steamAppid)] ?? null;
+  const entry = steamAppid == null ? undefined : GAME_NOTICES[String(steamAppid)];
+  return (typeof entry === "string" ? entry : entry?.linux) ?? null;
 }
 
 /** The FSR 4 switch the game's Proton understands on this GPU, or null. */
@@ -270,6 +287,7 @@ export function fgOffer(
   const options: FgOption[] = [];
   if (!own && (gameInput === "dlssg" || gameInput === "nukems")) options.push("game");
   else if (!own && !routes.game && "optiscaler" in routes) options.push("optiscaler");
+  if ("anr" in routes) options.push("anr");
   if (installedRoute && !options.includes(installedRoute)) options.push(installedRoute);
   if (lossless) options.push("lsfg");
   return { own, options };

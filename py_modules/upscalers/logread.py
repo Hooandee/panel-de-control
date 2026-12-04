@@ -10,6 +10,7 @@ from pathlib import Path
 
 LOG_NAME = "OptiScaler.log"
 MAX_BYTES = 4 * 1024 * 1024
+HEAD_BYTES = 1024 * 1024
 
 _FACTS = (
     ("version", re.compile(r"OptiScaler\s+v?(\d+\.\d+[\w.\-]*)")),
@@ -30,12 +31,18 @@ _FACTS = (
     ("fg_context", re.compile(r"(FSRFG_Dx12::CreateContext D3D12_CreateContext result: 0|XeFG context created)")),
     ("upscaler", re.compile(r"init successful for (.+?), upscaler changed")),
     ("fg", re.compile(r"(D3D12_Configure Enabled: true, result: (?:0\b|FFX_API_RETURN_OK)|SetEnabled: true, result: \w*SUCCESS|Nukem.{0,40}(?:initialized|loaded))", re.I)),
+    # Queried while loading, whether or not FSR runs later: only names what an FSR feature runs.
+    ("fsr4_model", re.compile(r"Upscaler support - fsr4: ([a-z0-9 ]+?)(?: \(forced\))?,")),
+    ("fsr4_provider", re.compile(r"QueryProvider \S+ provider for 10000: (4\.\d+\.\d+) \*")),
     ("initial_resolution", re.compile(r"Render Resolution:\s*(\d{2,5})x(\d{2,5}),\s*Display Resolution\s*(\d{2,5})x(\d{2,5})")),
 )
 # OptiScaler cannot hand a Vulkan game's textures to FSR 4 (D3D12 only) and drops to an older FSR.
 _TEXTURE_FAILURE = re.compile(r"CreateSharedTexture Failed to get memory Win32 handle|Can't process Vulkan textures")
 _CLOCK = re.compile(r"\[(\d{2}):(\d{2}):(\d{2})\.\d+\]")
-_ERROR = re.compile(r"\[(?:E|C)\]\s")
+_FSR4_MODELS = {"int8 lite": "Lite", "int8": "INT8", "fp8": "FP8"}
+# An error line and, when it names one, the function that logged it (without OptiScaler's anonymous-namespace prefix).
+_ERROR = re.compile(r"\[(?:E|C)\]\s\s*(?:(?:`anonymous-namespace'::)?([A-Za-z_][\w:]{0,60}))?")
+ERROR_SOURCES = 6
 
 
 def read(target: Path, since: float | None = None) -> dict:
@@ -44,14 +51,19 @@ def read(target: Path, since: float | None = None) -> dict:
     try:
         stat = path.stat()
         with open(path, "rb") as handle:
-            if stat.st_size > MAX_BYTES:
+            if stat.st_size > MAX_BYTES + HEAD_BYTES:
+                # A chatty game buries the startup lines (version, upscaler, resolution) far from the tail.
+                head = handle.read(HEAD_BYTES)
+                head = head[:head.rfind(b"\n") + 1]
                 handle.seek(stat.st_size - MAX_BYTES)
-            text = handle.read().decode("utf-8", "replace")
+                text = head.decode("utf-8", "replace") + handle.read().decode("utf-8", "replace")
+            else:
+                text = handle.read().decode("utf-8", "replace")
     except OSError:
         return {"present": False}
 
     facts: dict = {"present": True, "modified": stat.st_mtime}
-    first = _CLOCK.match(text) if stat.st_size <= MAX_BYTES else None
+    first = _CLOCK.match(text)
     if first:
         # OptiScaler starts a fresh log at every launch and stamps lines with the time of day only.
         day = datetime.fromtimestamp(stat.st_mtime)
@@ -63,6 +75,7 @@ def read(target: Path, since: float | None = None) -> dict:
         facts["stale"] = True
         return facts
     errors = 0
+    sources: dict[str, int] = {}
     for line in text.splitlines():
         for key, pattern in _FACTS:
             match = pattern.search(line)
@@ -83,8 +96,10 @@ def read(target: Path, since: float | None = None) -> dict:
                 }
             else:
                 facts[key] = next(g for g in match.groups() if g is not None).strip()[:120]
-        if _ERROR.search(line):
+        if error := _ERROR.search(line):
             errors += 1
+            if error[1]:
+                sources[error[1]] = sources.get(error[1], 0) + 1
         if _TEXTURE_FAILURE.search(line):
             facts["texture_failure"] = True
     # OptiFG starts generating as soon as its context exists and logs no activation until toggled;
@@ -95,6 +110,8 @@ def read(target: Path, since: float | None = None) -> dict:
     facts.pop("fg_input", None)
     facts["resolution_source"] = "initialization_only" if "initial_resolution" in facts else "unavailable"
     facts["errors"] = errors
+    if sources:
+        facts["error_sources"] = dict(sorted(sources.items(), key=lambda item: -item[1])[:ERROR_SOURCES])
     return facts
 
 
@@ -118,11 +135,16 @@ def provider_observation(facts: dict) -> dict:
             if re.fullmatch(candidate + r"(?:[234]1?| [234](?:\.[0-9x]+)*(?:/4)?(?: lite)?)?", token):
                 family = candidate
                 break
+    # OptiScaler's FSR entry points (`fsr31`, `FSR 3.X`, `FSR 3.X/4`) run the FSR 4 provider it selected.
+    older = bool(_OLD_FSR.fullmatch(str(facts.get("upscaler") or "").strip()))
+    version = facts.get("fsr4_provider") if family == "fsr" and not older and not facts.get("texture_failure") else None
+    model = _FSR4_MODELS.get(str(facts.get("fsr4_model") or "")) if version else None
     return {"provider_family": family,
             "provider_name": {"fsr": "FSR", "dlss": "DLSS", "xess": "XeSS"}.get(family),
-            "provider_version": None,
+            "provider_version": version,
+            "provider_model": model,
             "provider_source": "optiscaler_log" if available else "unavailable",
-            "provider_confidence": "family_only" if family else "unknown"}
+            "provider_confidence": "log_provider" if version else "family_only" if family else "unknown"}
 
 
 _OLD_FSR = re.compile(r"FSR (?:(2)\.(\d+)|(3)\.(\d+))(?:\.\d+)?")
@@ -146,3 +168,33 @@ def fallback(install: dict, facts: dict) -> dict | None:
         return None
     observed = f"FSR {old[1] or old[3]}.{old[2] or old[4]}" if old else None
     return {"requested": "FSR 4", "observed": observed, "reason": "vulkan_textures" if texture else "backend_changed"}
+
+
+# ANR FG logs a pacing summary every 10 s while it evaluates; End stops the evaluations and the summaries.
+_ANR_PACING = re.compile(r"^\[(\d\d):(\d\d):(\d\d)\.\d+\] \[info\] pacing: \d+ real frames .*?evaluates ours (\d+)", re.M)
+_ANR_LINE = re.compile(r"^\[(\d\d):(\d\d):(\d\d)\.\d+\]", re.M)
+ANR_FRESH_S = 25
+
+
+def _clock_s(hours: str, minutes: str, seconds: str) -> int:
+    return int(hours) * 3600 + int(minutes) * 60 + int(seconds)
+
+
+def anr_generating(folder: Path, now: float) -> bool | None:
+    """Whether ANR FG generated in the last summaries of its newest log; None before it wrote one."""
+    try:
+        newest = max(folder.glob("nr_fg-*.log"), key=lambda path: path.stat().st_mtime)
+        modified = newest.stat().st_mtime
+        with open(newest, "rb") as handle:
+            handle.seek(0, 2)
+            handle.seek(max(0, handle.tell() - 64 * 1024))
+            tail = handle.read().decode("utf-8", "replace")
+    except (OSError, ValueError):
+        return None
+    summaries = _ANR_PACING.findall(tail)
+    if not summaries:
+        return None
+    *clock, ours = summaries[-1]
+    # Other lines may keep the file fresh after End: the summary itself must be among the newest.
+    since_summary = (_clock_s(*_ANR_LINE.findall(tail)[-1]) - _clock_s(*clock)) % 86400
+    return int(ours) > 0 and now - modified <= ANR_FRESH_S and since_summary <= ANR_FRESH_S
