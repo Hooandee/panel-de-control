@@ -129,6 +129,8 @@ describe("frame generation offer", () => {
   it("only points to the game's own generator when it already runs on this GPU", () => {
     expect(fgOffer({ game: { input: "fsrfg" }, optiscaler: {} }, { fsrfg: [] }, "rdna2", false)).toEqual({ own: "fsr", options: [] });
     expect(fgOffer({ game: { input: "xefg" } }, { xefg: [] }, "intel", true)).toEqual({ own: "xess", options: ["lsfg"] });
+    expect(fgOffer({ optiscaler: { input: "upscaler", output: "xefg" } }, { xefg: [] }, "intel", false, null, true))
+      .toEqual({ own: "xess", options: ["optiscaler"] });
     expect(fgOffer({ game: { input: "fsrfg", output: "xefg" } }, { fsrfg: [] }, "intel", false, null, true)).toEqual({ own: "fsr", options: ["game"] });
     expect(fgOffer({ game: { input: "dlssg" } }, { dlssg: [] }, "nvidia", false)).toEqual({ own: "dlss", options: [] });
   });
