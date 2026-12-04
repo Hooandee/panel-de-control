@@ -71,6 +71,8 @@ DX11_READY = "[I] init successful for fsr31, upscaler changed\n"
 
 
 CASES = [
+    _case("dx11-vectors-missing", DX11_READY + "[E] FSR31FeatureDx11::Evaluate MotionVectors not exist!!\n"),
+    _case("dx11-vectors-recovered", "[E] FSR31FeatureDx11::Evaluate MotionVectors not exist!!\n" + DX11_READY),
     _case("dx11-texture-failed", DX11_READY + DX11_FAILURE),
     _case("dx11-texture-recovered", DX11_READY + DX11_FAILURE * 3 + DX11_READY),
     _case("dx11-texture-relapsed", DX11_FAILURE + DX11_READY + DX11_FAILURE),
@@ -217,6 +219,7 @@ def test_cases_cover_every_verdict_and_provider_confidence():
     assert {item["verdict"] for item in expected} == {"not_run", "loaded", "active"}
     assert {item["provider_observation"]["provider_confidence"] for item in expected} == {"unknown", "family_only", "log_provider"}
     verdicts = {case["name"]: case["expected"]["verdict"] for case in snapshot()["cases"]}
+    assert (verdicts["dx11-vectors-missing"], verdicts["dx11-vectors-recovered"]) == ("loaded", "active")
     assert [verdicts[name] for name in ("dx11-texture-failed", "dx11-texture-recovered", "dx11-texture-relapsed")] == ["loaded", "active", "loaded"]
     observations = {case["name"]: case["expected"]["provider_observation"] for case in snapshot()["cases"]}
     assert (observations["fsr4-driver-context-succeeds"]["provider_version"], observations["fsr4-driver-context-succeeds"]["provider_model"]) == ("4.1.1", None)

@@ -116,6 +116,7 @@ def read(target: Path, since: float | None = None) -> dict:
                 facts["upscaler"] = selected
                 if key == "upscaler_ready":
                     facts.pop("dx11_texture_failed", None)
+                    facts.pop("dx11_motion_vectors_missing", None)
                     facts["upscaler_ready"] = facts["upscaler"]
                 else:
                     facts.pop("upscaler_ready", None)
@@ -136,6 +137,8 @@ def read(target: Path, since: float | None = None) -> dict:
                 sources[error[1]] = sources.get(error[1], 0) + 1
         if "Can't process Dx11 textures!" in line:
             facts["dx11_texture_failed"] = True
+        if "FSR31FeatureDx11::Evaluate MotionVectors not exist" in line:
+            facts["dx11_motion_vectors_missing"] = True
         if _TEXTURE_FAILURE.search(line):
             facts["texture_failure"] = True
     # OptiFG starts generating as soon as its context exists and logs no activation until toggled;
@@ -156,7 +159,7 @@ def verdict(facts: dict) -> str:
         return "not_run"
     if facts.get("stale"):
         return "not_run"
-    if facts.get("upscaler") and not facts.get("dx11_texture_failed"):
+    if facts.get("upscaler") and not (facts.get("dx11_texture_failed") or facts.get("dx11_motion_vectors_missing")):
         return "active"
     return "loaded"
 
@@ -173,7 +176,7 @@ def provider_observation(facts: dict) -> dict:
                 break
     older = bool(_OLD_FSR.fullmatch(str(facts.get("upscaler") or "").strip()))
     ready = _READY_FSR4.fullmatch(str(facts.get("upscaler_ready") or "")) if family == "fsr" else None
-    textures_usable = not (facts.get("texture_failure") or facts.get("dx11_texture_failed"))
+    textures_usable = not (facts.get("texture_failure") or facts.get("dx11_texture_failed") or facts.get("dx11_motion_vectors_missing"))
     driver = facts.get("fsr4_provider") if family == "fsr" and not older and textures_usable else None
     version = driver or (ready[1] if ready and textures_usable else None)
     model = ready[2].upper() if ready and ready[2] and version == ready[1] else None

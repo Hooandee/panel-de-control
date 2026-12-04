@@ -203,6 +203,8 @@ public sealed partial class UpscalerService
                     : null,
                 Fallback = fallback?.Observed,
                 TextureFailure = log.TextureFailure ? true : null,
+                Dx11TextureFailed = log.Dx11TextureFailed ? true : null,
+                Dx11MotionVectorsMissing = log.Dx11MotionVectorsMissing ? true : null,
                 Errors = log.Present ? log.Errors : null,
             };
             report.LogExcerpt = LogExcerpt(install.Target);

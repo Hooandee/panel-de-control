@@ -150,6 +150,11 @@ public sealed class OptiScalerLogParityTests : IDisposable
             };
         }
 
+        if (report.Dx11MotionVectorsMissing)
+        {
+            facts["dx11_motion_vectors_missing"] = true;
+        }
+
         if (report.Dx11TextureFailed)
         {
             facts["dx11_texture_failed"] = true;

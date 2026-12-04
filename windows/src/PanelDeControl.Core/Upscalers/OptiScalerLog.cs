@@ -67,6 +67,10 @@ public sealed class OptiScalerLogReport
 
     public bool Dx11TextureFailed { get; internal set; }
 
+    public bool Dx11MotionVectorsMissing { get; internal set; }
+
+    internal bool Dx11InputRejected => Dx11TextureFailed || Dx11MotionVectorsMissing;
+
     public string ResolutionSource { get; internal set; } = "unavailable";
 
     public int Errors { get; internal set; }
@@ -222,7 +226,7 @@ public static class OptiScalerLog
             return NotRun;
         }
 
-        return string.IsNullOrEmpty(report.Upscaler) || report.Dx11TextureFailed ? Loaded : Active;
+        return string.IsNullOrEmpty(report.Upscaler) || report.Dx11InputRejected ? Loaded : Active;
     }
 
     public static ProviderObservation ProviderObservationOf(OptiScalerLogReport report)
@@ -244,7 +248,7 @@ public static class OptiScalerLog
 
         var older = OldFsr.IsMatch((report.Upscaler ?? string.Empty).Trim());
         var ready = family == "fsr" ? ReadyFsr4.Match(report.UpscalerReady ?? string.Empty) : Match.Empty;
-        var textureInputsUsable = !report.TextureFailure && !report.Dx11TextureFailed;
+        var textureInputsUsable = !report.TextureFailure && !report.Dx11InputRejected;
         var driver = family == "fsr" && !older && textureInputsUsable ? report.Fsr4Provider : null;
         var version = driver ?? (ready.Success && textureInputsUsable ? ready.Groups[1].Value : null);
         var model = ready.Success && ready.Groups[1].Value == version && ready.Groups[2].Success
@@ -415,6 +419,7 @@ public static class OptiScalerLog
                         if (key == "upscaler_ready")
                         {
                             report.Dx11TextureFailed = false;
+                            report.Dx11MotionVectorsMissing = false;
                         }
 
                         report.Upscaler = selected;
@@ -466,6 +471,11 @@ public static class OptiScalerLog
             {
                 report.TextureFailure = true;
             }
+            if (line.IndexOf("FSR31FeatureDx11::Evaluate MotionVectors not exist", StringComparison.Ordinal) >= 0)
+            {
+                report.Dx11MotionVectorsMissing = true;
+            }
+
             if (Dx11TextureFailurePattern.IsMatch(line))
             {
                 report.Dx11TextureFailed = true;
