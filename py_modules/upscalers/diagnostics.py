@@ -11,7 +11,7 @@ from pathlib import Path
 
 from steam_cleaner import vdf
 
-from . import catalog, games, helixsr, ini, logread, pe
+from . import catalog, games, helixsr, helixsr_fg, ini, logread, pe
 from .assets import sha256
 
 INI_KEYS = (
@@ -266,15 +266,15 @@ def solution(plan) -> dict | None:
             return None
         return {"input": enum(value.get("input"), {"upscaler", "dlssg", "nukems", "fsrfg", "xefg", "nvngxfg"}),
                 "output": enum(value.get("output"), {"fsrfg", "xefg", "nukems", "auto"}),
-                "source": enum(value.get("source"), {"game", "optiscaler", "anr"}),
+                "source": enum(value.get("source"), {"game", "optiscaler", *catalog.FG_ADDONS}),
                 "follows_game": value.get("follows_game") is True,
                 "experimental": value.get("experimental") is True}
     for key in ("fg_plan", "offered_fg_plan"):
         fg = plan.get(key)
         if isinstance(fg, dict):
             routes = fg.get("routes") if isinstance(fg.get("routes"), dict) else {}
-            result[key] = {**fg_route(fg), "route": enum(fg.get("route"), {"game", "optiscaler", "anr"}),
-                           "routes": {name: fg_route(routes[name]) for name in ("game", "optiscaler", "anr")
+            result[key] = {**fg_route(fg), "route": enum(fg.get("route"), {"game", "optiscaler", *catalog.FG_ADDONS}),
+                           "routes": {name: fg_route(routes[name]) for name in ("game", "optiscaler", *catalog.FG_ADDONS)
                                       if isinstance(routes.get(name), dict)}}
     return result
 
@@ -726,8 +726,11 @@ def game_report(home: str, appid: str, entry: dict, installed=None) -> dict:
             "log_facts": facts,
             "log_excerpt": _log_excerpt(target),
         })
-        if install.get("anr"):
+        fg_provider = catalog.installed_fg_provider(install)
+        if fg_provider == "anr":
             report["anr_log"] = _anr_log(target)
+        elif fg_provider == catalog.HELIXSR_FG_ROUTE:
+            report["helixsr_fg"] = {"prepared": helixsr_fg.ready(target)}
     return report
 
 

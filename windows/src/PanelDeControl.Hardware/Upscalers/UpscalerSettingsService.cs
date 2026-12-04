@@ -93,10 +93,10 @@ public sealed partial class UpscalerService
                     .RequestedFrameGen(analysis, recipe, effective, choice, automatic is not null);
             }
 
-            if (choice.FrameGen && choice.FrameGenRoute == "anr" && !install.Anr)
+            if (choice.FrameGen && UpscalerPlanner.IsFrameGenAddon(choice.FrameGenRoute) && choice.FrameGenRoute != install.InstalledFgProvider)
             {
                 // Its files only go in with an install on OptiScaler 10.
-                throw new UpscalerException("anr_reinstall");
+                throw new UpscalerException(choice.FrameGenRoute == "anr" ? "anr_reinstall" : "helixsr_fg_reinstall");
             }
 
             if (running)

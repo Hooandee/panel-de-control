@@ -146,3 +146,17 @@ it("does not present an unloaded scaler as working beside an active Lossless", (
   expect(screen.getByText("Lossless Scaling ×2 · up.lsfg.flowScale 75 %")).toBeTruthy();
   expect(screen.queryByText("FSR 4.1.2")).toBeNull();
 });
+
+
+it.each(["prepared", "loaded"] as const)("shows HelixSR-FG as %s without claiming generic OptiScaler generation", (stage) => {
+  publishOverview({ builds: [{ id: "fsr-4.1.2-beta", family: "fsr", version: "4.1.2", engine: "optiscaler" }],
+    installs: { "1462040": { build: "fsr-4.1.2-beta", status: "active", options: { fg: "on", fg_route: "helixsr-fg" } } } } as never);
+  vi.mocked(useOverlayLive).mockReturnValue({ live: { result: "active", fg: true, fg_provider_state: stage }, lossless: null,
+    makoName: null, makoSpatial: null, makoResolutionWarning: false, makoMultiplier: null });
+
+  render(<InGameBadge />);
+
+  expect(screen.getByText("up.fg.pick.helixsr-fg").parentElement?.textContent)
+    .toContain(stage === "loaded" ? "up.overlay.fgLoaded" : "up.overlay.fgPrepared");
+  expect(screen.queryByText("up.overlay.generating")).toBeNull();
+});

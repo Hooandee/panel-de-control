@@ -64,7 +64,8 @@ export interface UpscalersOverview {
   catalog_error?: string | null;
 }
 
-export type FgRoute = "game" | "optiscaler" | "anr";
+export type FgAddonRoute = "anr" | "helixsr-fg";
+export type FgRoute = "game" | "optiscaler" | FgAddonRoute;
 
 export interface FgPlan {
   input: string;
@@ -163,6 +164,8 @@ export interface GameDetail {
     exe: string | null;
     installed_at: number;
     anti_cheat_accepted?: boolean;
+    fg_provider?: FgAddonRoute;
+    anr?: boolean;
     options: { quality: Quality | null; sharpness: Sharpness | null; fg?: "on" | "off"; fg_route?: FgRoute | null; fg_multiplier?: 2 | 3 | 4 | null; model?: string | null; vulkan_native?: boolean };
     status: UpscalerStatus;
     /** From the first launch after the quality last changed: whether the game asked OptiScaler for its size. */

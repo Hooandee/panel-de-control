@@ -608,6 +608,10 @@
   <data name="UpscalersRoute_game" xml:space="preserve"><value>Game's own</value></data>
   <data name="UpscalersRoute_optiscaler" xml:space="preserve"><value>OptiFG</value></data>
   <data name="UpscalersRoute_anr" xml:space="preserve"><value>Apex ANR</value></data>
+  <data name="UpscalersRoute_helixsr-fg" xml:space="preserve"><value>HelixSR-FG</value></data>
+  <data name="UpscalersErrHelixFgReinstall" xml:space="preserve"><value>Reinstall to add HelixSR-FG.</value></data>
+  <data name="UpscalersErrHelixFgLayout" xml:space="preserve"><value>The HelixSR-FG package does not contain its provider files.</value></data>
+  <data name="UpscalersErrHelixFgConflict" xml:space="preserve"><value>The game already has HelixSR-FG files that Panel de Control does not own.</value></data>
   <data name="UpscalersApply" xml:space="preserve"><value>Apply changes</value></data>
   <data name="UpscalersApplied" xml:space="preserve"><value>Saved</value></data>
   <data name="UpscalersAppliedNextLaunch" xml:space="preserve"><value>Saved. Restart the game to apply it</value></data>

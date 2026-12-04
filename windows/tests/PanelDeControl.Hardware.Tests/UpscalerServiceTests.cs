@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.IO.Pipes;
 using System.Net;
 using System.Text;
@@ -1633,6 +1634,44 @@ public sealed partial class UpscalerServiceTests : IDisposable
         {
             await job();
         }
+    }
+
+    [Fact]
+    public async Task CleanWindowsInstallCanSelectHelixSrFrameGeneration()
+    {
+        var game = AddGame("100", "With DLSS Frame Generation");
+        Write(Target(game), "nvngx_dlssg.dll", "game frame generation");
+        var service = Service(prepare: () =>
+        {
+            PrepareCache(Data.Catalog.Archives["optiscaler_beta"]);
+            var helix = Data.Catalog.Asset(Data.Catalog.Archives["helixsr"])!;
+            var zipPath = Path.Combine(root, "cache", helix.Sha256, helix.FileName);
+            Directory.CreateDirectory(Path.GetDirectoryName(zipPath)!);
+            using var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create);
+            var source = Path.GetFileNameWithoutExtension(zipPath) + "/helixsr-scaler/OptiScaler/custom/HelixSR-FG/dlssg/";
+            using (var writer = new StreamWriter(zip.CreateEntry(source + "nvngx_dlssg.dll").Open()))
+            {
+                writer.Write("helix fg");
+            }
+            using (var writer = new StreamWriter(zip.CreateEntry(source + "helixsr.ini").Open()))
+            {
+                writer.Write("[DlssFrameGeneration]\nMaxGeneratedFrames = 5\n");
+            }
+        });
+        var detail = (await service.HandleAsync(UpscalersRequest.Game("100"), CancellationToken.None)).Game!;
+        Assert.Equal(new[] { "anr", "helixsr-fg" }, detail.FgAddonRoutes);
+        var request = detail.InstallRequest("fsr-4.1.1", "quality", null, true, false, "helixsr-fg");
+        Assert.Equal("fsr-4.1.2-beta", request.Build);
+        Assert.True(request.FrameGen);
+
+        await service.HandleAsync(request, CancellationToken.None);
+        await RunDeferredAsync();
+
+        Assert.Equal(UpscalerJobStates.Done, service.Job?.State);
+        var installed = new UpscalerStateStore(StatePath).Install("100")!.Install;
+        Assert.Equal("helixsr-fg", installed.Options.FrameGenRoute);
+        Assert.Equal("helixsr-fg", installed.InstalledFgProvider);
+        Assert.Equal("helix fg", File.ReadAllText(Path.Combine(installed.Target, "OptiScaler/custom/HelixSR-FG/dlssg/nvngx_dlssg.dll")));
     }
 
     private void PrepareCache() => PrepareCache(Data.Catalog.Archives["optiscaler"]);

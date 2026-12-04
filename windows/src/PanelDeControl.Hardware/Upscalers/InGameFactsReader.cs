@@ -68,7 +68,11 @@ public class InGameFactsReader
             }
         }
 
-        if (install.Anr && frameGen && route == "anr")
+        if (frameGen && route == UpscalerPlanner.HelixFgRoute)
+        {
+            generating = null;
+        }
+        else if (install.InstalledFgProvider == "anr" && frameGen && route == "anr")
         {
             generating = AnrGenerating(install.Target, now.UtcDateTime);
         }

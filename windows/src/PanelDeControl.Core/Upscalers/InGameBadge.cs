@@ -155,7 +155,12 @@ public static class InGameContent
         return lines;
     }
 
-    public static string FrameGenName(string? route) => route == "anr" ? "Apex ANR" : "OptiScaler";
+    public static string FrameGenName(string? route) => route switch
+    {
+        "anr" => "Apex ANR",
+        UpscalerPlanner.HelixFgRoute => UpscalerPlanner.HelixFgProvider,
+        _ => "OptiScaler",
+    };
 
     public static string? ObservedProvider(InGameFacts facts)
     {

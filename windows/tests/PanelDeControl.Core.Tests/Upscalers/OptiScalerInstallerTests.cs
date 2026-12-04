@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using PanelDeControl.Core.Upscalers;
 using Xunit;
 using PanelDeControl.TestSupport;
@@ -307,6 +308,66 @@ public sealed class OptiScalerInstallerTests : IDisposable
         Assert.Equal("anr fg", File.ReadAllText(Path.Combine(custom, "dlssg", "nvngx_dlssg.dll")));
         Assert.Equal("model", File.ReadAllText(Path.Combine(custom, "models", "fg.bin")));
         OptiScalerInstaller.Uninstall(install);
+        Assert.Equal(before, Snapshot(_game));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HelixSrFrameGenInstallsOnlyItsAddonAndRemovesItExactly(bool foreignFile)
+    {
+        var nightly = Unpacked(Catalog.Asset(Catalog.Archives["optiscaler_beta"])!);
+        Write(nightly, "OptiScaler.dll", "optiscaler 10");
+        Write(nightly, "OptiScaler.ini", "[Upscalers]\nDx12Upscaler=auto\n");
+        const string relative = "OptiScaler/custom/HelixSR-FG/dlssg";
+        var custom = Path.Combine(_game, "Binaries", "Win64", relative);
+        if (foreignFile)
+        {
+            Write(custom, "helixsr.ini", "externally managed");
+        }
+        var before = Snapshot(_game);
+        var addOn = Catalog.Asset(Catalog.Archives["helixsr"])!;
+        var zipPath = _cache.FilePath(addOn);
+        Directory.CreateDirectory(Path.GetDirectoryName(zipPath)!);
+        using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            var package = Path.GetFileNameWithoutExtension(zipPath) + "/helixsr-scaler/";
+            void Add(string name, string content)
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(package + name).Open());
+                writer.Write(content);
+            }
+            Add(relative + "/nvngx_dlssg.dll", "helix fg");
+            Add(relative + "/helixsr.ini", "[DlssFrameGeneration]\nMaxGeneratedFrames = 5\n");
+            Add("OptiScaler.dll", "other engine");
+        }
+        var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35");
+
+        Task<InstalledUpscaler> Install() => installer.InstallAsync(Dlss, null, new OptiScalerInstallRequest
+        {
+            Build = "fsr-4.1.2-beta",
+            Choice = new UpscalerChoice { FrameGen = true, FrameGenRoute = "helixsr-fg" },
+        }, null, _ => false, null, CancellationToken.None);
+
+        if (foreignFile)
+        {
+            var error = await Assert.ThrowsAsync<UpscalerException>(Install);
+            Assert.Equal("helixsr_fg_conflict", error.Code);
+            Assert.Equal(before, Snapshot(_game));
+            return;
+        }
+
+        var install = await Install();
+        Assert.False(Directory.Exists(_cache.Unpacked(addOn)));
+        Assert.Equal("helix fg", File.ReadAllText(Path.Combine(custom, "nvngx_dlssg.dll")));
+        Assert.Equal("1", IniText.Read(File.ReadAllText(Path.Combine(custom, "helixsr.ini")), "DlssFrameGeneration.MaxGeneratedFrames"));
+        Assert.Equal("optiscaler 10", File.ReadAllText(Path.Combine(install.Target, "dxgi.dll")));
+        var ini = File.ReadAllText(Path.Combine(install.Target, "OptiScaler.ini"));
+        Assert.Equal("nvngxfg", IniText.Read(ini, "FrameGen.FGInput"));
+        Assert.Equal("HelixSR-FG", IniText.Read(ini, "FrameGen.FGNvngxReplacement"));
+        Assert.Equal("helixsr-fg", install.InstalledFgProvider);
+        Assert.False(install.Anr);
+        Assert.Empty(OptiScalerInstaller.Uninstall(install));
         Assert.Equal(before, Snapshot(_game));
     }
 

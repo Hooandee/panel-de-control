@@ -260,6 +260,11 @@ public static class UpscalerPlanner
         });
     }
 
+    public const string HelixFgRoute = "helixsr-fg";
+    public const string HelixFgProvider = "HelixSR-FG";
+
+    public static bool IsFrameGenAddon(string? route) => route is "anr" or HelixFgRoute;
+
     public static bool AnrCapable(BuildCatalog catalog, UpscalerBuild? build, string gpu) =>
         build is { Engine: "optiscaler", Available: true } && catalog.AnrBuilds.ContainsKey(gpu) && build.Gpus.Contains(gpu)
         && (catalog.Asset(build.Archive)?.Generation ?? 0) >= 10;
@@ -379,6 +384,7 @@ public static class UpscalerPlanner
         if (inputs.ContainsKey("dlssg") && dx12 && AnrBuild(catalog, gpu) is not null)
         {
             routes.Add(new("anr", new FrameGenRoute("nvngxfg", "auto", true, "anr", true, catalog.AnrProvider)));
+            routes.Add(new(HelixFgRoute, new FrameGenRoute("nvngxfg", "auto", true, HelixFgRoute, true, HelixFgProvider)));
         }
         return routes;
     }
@@ -425,7 +431,7 @@ public static class UpscalerPlanner
                 ["FrameGen.FGInput"] = "nofg",
                 ["FrameGen.FGOutput"] = "nofg",
             };
-            AddAnrReplacement(overrides, provider, anrFiles);
+            AddAddonReplacement(overrides, provider, anrFiles);
             return overrides;
         }
         overrides = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -434,7 +440,7 @@ public static class UpscalerPlanner
             ["FrameGen.FGInput"] = plan.Selected.Input,
             ["FrameGen.FGOutput"] = plan.Selected.Output,
         };
-        AddAnrReplacement(overrides, provider, anrFiles);
+        AddAddonReplacement(overrides, provider, anrFiles);
         if (plan.Selected.Input == "upscaler")
         {
             overrides["OptiFG.HUDFix"] = "true";
@@ -442,16 +448,16 @@ public static class UpscalerPlanner
         return overrides;
     }
 
-    // Only where ANR is or was: leaving it hands DLSSG back to OptiScaler's default. ANR draws the HUD over the
-    // HUD-less colour itself, so OptiScaler must not strip it.
-    private static void AddAnrReplacement(Dictionary<string, string> overrides, string? provider, bool anrFiles)
+    private static void AddAddonReplacement(Dictionary<string, string> overrides, string? provider, bool addonFiles)
     {
-        if (provider is null && !anrFiles)
+        if (provider is null && !addonFiles)
         {
             return;
         }
+
         overrides["FrameGen.FGNvngxReplacement"] = provider ?? "auto";
-        overrides["FrameGen.DisableHudless"] = provider is not null ? "false" : "auto";
+        // ANR draws the HUD itself and needs the HUD-less colour left intact.
+        overrides["FrameGen.DisableHudless"] = provider is not null && provider != HelixFgProvider ? "false" : "auto";
     }
 
     private static string FileName(string path)

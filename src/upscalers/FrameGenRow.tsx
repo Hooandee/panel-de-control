@@ -11,7 +11,7 @@ import { NoticeCard } from "../components/NoticeCard";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
 import { readLosslessBranch, switchLosslessBranch, type LosslessBranchState } from "./losslessBranch";
-import { fgOffer } from "./model";
+import { fgAddonRoute, fgOffer } from "./model";
 import { ActionButton, focusFirstIn, Label, ListCard, ListRow, Note, Notice, PickerButton, Row } from "./parts";
 import { FLOW_MODES, FLOW_PRESETS, FlowScale, flowMode, type FlowMode } from "./FlowScale";
 import type { FgRoute } from "./types";
@@ -355,7 +355,7 @@ export const FrameGenRow: FC<{
     ...offer.options.map((value) => ({ value: value as Pick, label:
       value === "lsfg" ? optionLabel("Lossless Scaling", <GiPlasticDuck className="pdc-up-lossless-icon" size={16} />) :
       value === "optiscaler" || value === "game" ? optionLabel(t("up.fg.pick.optiscaler"), <LuLayers className="pdc-up-optiscaler-icon" size={16} />) :
-      value === "anr" ? optionLabel(t("up.fg.pick.anr"), <LuSparkles className="pdc-up-anr-icon" size={16} />) :
+      fgAddonRoute(value) ? optionLabel(t(`up.fg.pick.${value}`), <LuSparkles className="pdc-up-anr-icon" size={16} />) :
       optionLabel(t(`up.fg.pick.${value}`)),
     })),
   ];
@@ -380,7 +380,7 @@ export const FrameGenRow: FC<{
             onChange={(pick) => void choose(pick)}
             options={options}
             badge={current === "optiscaler" ? <ExperimentalBadge>{t("up.fg.experimental")}</ExperimentalBadge>
-              : current === "anr" ? <ExperimentalBadge>{t("up.fg.beta")}</ExperimentalBadge> : undefined}
+              : fgAddonRoute(current) ? <ExperimentalBadge>{t("up.fg.beta")}</ExperimentalBadge> : undefined}
           /></div>
         )}
         {isMako && selectedActive && makoProfile && <MakoControls appid={appid} duo={duo} showHdr={!!mako?.display_hdr} profile={makoProfile} disabled={blocked} onChange={(next) => void run(() => saveMako(next, true))} />}
@@ -430,6 +430,7 @@ export const FrameGenRow: FC<{
         {current === "game" && dlssBridge && <Notice icon={<LuLayers size={16} />}>{t("up.fg.hint.dlss")}</Notice>}
         {current === "optiscaler" && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.fg.hint.opti")}</Notice>}
         {current === "anr" && <Notice icon={<LuSparkles size={16} />}>{t(installedRoute === "anr" ? "up.fg.hint.anrGame" : "up.fg.hint.anr")}</Notice>}
+        {current === "helixsr-fg" && <Notice icon={<LuSparkles size={16} />}>{t(installedRoute === "helixsr-fg" ? "up.fg.hint.anrGame" : "up.fg.hint.helixsr-fg")}</Notice>}
         {current === "anr" && anrSettings.map((entry) => <Notice key={entry.setting} icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.recipe.gameSetting", entry)}</Notice>)}
         {foreignNotice && (
           <>

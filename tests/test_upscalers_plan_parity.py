@@ -92,7 +92,7 @@ def snapshot() -> dict:
             gpu, INPUT_SETS[inputs], API_SETS[apis], streamline, generation)
     plans = {}
     for gpu, inputs, apis, recipe_fg, generation, route in product(
-            ("rdna3", "intel", "nvidia"), INPUT_SETS, range(3), ("", "fsrfg"), (9, 10), ("", "game", "bogus")):
+            ("rdna3", "intel", "nvidia"), INPUT_SETS, range(3), ("", "fsrfg"), (9, 10), ("", "game", "bogus", "helixsr-fg")):
         plan = catalog.fg_plan(gpu, INPUT_SETS[inputs], {"input": recipe_fg} if recipe_fg else None, generation,
                                API_SETS[apis], 2, route or None)
         key = f"{gpu}|{inputs}|{apis}|{recipe_fg}|{generation}|{route}"
@@ -100,7 +100,7 @@ def snapshot() -> dict:
                       "switched": catalog.fg_route_plan(plan, "optiscaler")}
     solutions = {}
     for gpu, recipe, analysis, generation, engine, route, ready in product(
-            ("rdna3", "intel", "nvidia"), RECIPES, ANALYSES, (9, 10), ("optiscaler", "dll"), ("", "optiscaler"), (False, True)):
+            ("rdna3", "intel", "nvidia"), RECIPES, ANALYSES, (9, 10), ("optiscaler", "dll"), ("", "optiscaler", "helixsr-fg"), (False, True)):
         plan = solution_plan.resolve(gpu, ANALYSES[analysis], RECIPES[recipe], generation, engine, route or None, ready)
         requested = {fg: solution_plan.requested_fg(plan, {"fg": fg, **({"fg_route": route} if route else {})}) for fg in ("on", "off")}
         solutions[f"{gpu}|{recipe}|{analysis}|{generation}|{engine}|{route}|{int(ready)}"] = {"plan": plan, "requested": requested}

@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using static PanelDeControl.Core.Upscalers.InstallPaths;
 
@@ -46,6 +47,10 @@ public sealed class InstalledUpscaler
 
     /// <summary>Whether the Apex Neural Rendering FG add-on went in beside OptiScaler.</summary>
     public bool Anr { get; set; }
+
+    public string? FgProvider { get; set; }
+
+    public string? InstalledFgProvider => FgProvider ?? (Anr ? "anr" : null);
 
     /// <summary>The user confirmed installing on a game with anti-cheat.</summary>
     public bool AntiCheatAccepted { get; set; }
@@ -187,8 +192,15 @@ public sealed class OptiScalerInstaller
         {
             throw new UpscalerException("anti_cheat");
         }
-        var wantsAnr = request.Choice.FrameGen && request.Choice.FrameGenRoute == "anr";
-        if (wantsAnr && !UpscalerPlanner.AnrCapable(_catalog, build, _gpu))
+        var route = request.Choice.FrameGen ? request.Choice.FrameGenRoute : null;
+        var addonRoute = UpscalerPlanner.IsFrameGenAddon(route) ? route : null;
+        var addon = addonRoute switch
+        {
+            "anr" => _catalog.Asset(_catalog.AnrFrameGen),
+            UpscalerPlanner.HelixFgRoute => _catalog.Asset(_catalog.Archives["helixsr"]),
+            _ => null,
+        };
+        if (addonRoute is not null && (addon is null || !UpscalerPlanner.AnrCapable(_catalog, build, _gpu)))
         {
             throw new UpscalerException("anr_build");
         }
@@ -211,8 +223,12 @@ public sealed class OptiScalerInstaller
         {
             pinnedOnly.Add(_catalog.Archives["optiscaler_signed"]);
         }
+        if (addonRoute == UpscalerPlanner.HelixFgRoute && addon is not null)
+        {
+            pinnedOnly.Add(addon.Id);
+        }
         var chosen = new Dictionary<string, UpscalerAsset>(StringComparer.Ordinal);
-        var first = Needed(effective, wantsAnr, recipe, automatic);
+        var first = Needed(effective, addon, recipe, automatic);
         var paths = await FetchAsync(first, pinnedOnly, chosen, progress, cancel, plan).ConfigureAwait(false);
         var releaseAsset = _catalog.Asset(effective.Archive)!;
         try
@@ -227,19 +243,25 @@ public sealed class OptiScalerInstaller
             paths = await FetchAsync(first, pinnedOnly, chosen, progress, cancel).ConfigureAwait(false);
             OptiScalerSources(paths[releaseAsset.Id], releaseAsset.Generation);
         }
-        if (wantsAnr)
+        using var preparedHelix = addonRoute == UpscalerPlanner.HelixFgRoute && addon is not null
+            ? PrepareHelixAddon(paths[addon.Id], effective.ExtraDir) : null;
+        if (preparedHelix is not null)
+        {
+            EnsureHelixAddonDestinations(target, preparedHelix.Sources);
+        }
+        else if (addon is not null)
         {
             try
             {
-                AnrSources(paths[_catalog.AnrFrameGen], "");
+                AnrSources(paths[addon.Id], effective.ExtraDir);
             }
-            catch (UpscalerException) when (Newer(chosen, _catalog.AnrFrameGen))
+            catch (UpscalerException) when (Newer(chosen, addon.Id))
             {
                 // A newer add-on laid out differently: the catalog's own release, before the game is touched.
-                Reject(chosen, _catalog.AnrFrameGen);
-                pinnedOnly.Add(_catalog.AnrFrameGen);
+                Reject(chosen, addon.Id);
+                pinnedOnly.Add(addon.Id);
                 paths = await FetchAsync(first, pinnedOnly, chosen, progress, cancel).ConfigureAwait(false);
-                AnrSources(paths[_catalog.AnrFrameGen], "");
+                AnrSources(paths[addon.Id], effective.ExtraDir);
             }
         }
         try
@@ -309,7 +331,7 @@ public sealed class OptiScalerInstaller
             throw new UpscalerException("foreign");
         }
         effective = UpscalerPlanner.ForGame(_catalog, build, Inputs(analysis), _gpu, recipe?.Dependencies ?? Array.Empty<string>(), requireSigned);
-        var assets = Needed(effective, wantsAnr, recipe, automatic);
+        var assets = Needed(effective, addon, recipe, automatic);
         if (assets.Any(asset => !paths.ContainsKey(asset.Id)))
         {
             // The previous install is already out of the game: this fetch finishes the swap.
@@ -361,12 +383,15 @@ public sealed class OptiScalerInstaller
             }
         }
 
-        if (wantsAnr)
+        IReadOnlyList<KeyValuePair<string, string>> addonSources = (IReadOnlyList<KeyValuePair<string, string>>?)preparedHelix?.Sources ?? (addon is null
+            ? Array.Empty<KeyValuePair<string, string>>() : AnrSources(paths[addon.Id], effective.ExtraDir));
+        if (preparedHelix is not null)
         {
-            foreach (var pair in AnrSources(paths[_catalog.AnrFrameGen], prefix))
-            {
-                Put(ordered, pair.Key, pair.Value);
-            }
+            EnsureHelixAddonDestinations(target, addonSources);
+        }
+        foreach (var pair in addonSources)
+        {
+            Put(ordered, pair.Key, pair.Value);
         }
 
         var owned = new List<string>();
@@ -381,7 +406,8 @@ public sealed class OptiScalerInstaller
         }
 
         var frameGen = RequestedFrameGen(analysis, recipe, effective, request.Choice, automatic is not null);
-        var panel = PanelIni.Compute(_catalog, effective, recipe?.Ini, recipe?.OptiPatcher == true, request.Choice, frameGen, previous?.Anr == true);
+        var panel = PanelIni.Compute(_catalog, effective, recipe?.Ini, recipe?.OptiPatcher == true, request.Choice, frameGen,
+            previous?.InstalledFgProvider is not null);
         var pickedArchive = chosen.TryGetValue(archive.Id, out var resolvedArchive) ? resolvedArchive : archive;
         panel = PanelIni.Int8ForRelease(panel, _latest?.Version(pickedArchive), pickedArchive.FileName);
         // Hand edits from the advanced editor survive a repair or a new version; Panel's own keys win over them.
@@ -448,7 +474,8 @@ public sealed class OptiScalerInstaller
             Exe = analysis.Exe,
             Options = Clean(request.Choice),
             FrameGenRoute = frameGen?.Route,
-            Anr = wantsAnr,
+            Anr = addonRoute == "anr",
+            FgProvider = addonRoute,
             AntiCheatAccepted = analysis.AntiCheat && request.ConfirmAntiCheat,
             Args = recipe?.Args ?? Array.Empty<string>(),
             Managed = panel.Select(pair => pair.Key).OrderBy(key => key, StringComparer.Ordinal).ToList(),
@@ -551,17 +578,7 @@ public sealed class OptiScalerInstaller
     public FrameGenPlan? RequestedFrameGen(GameAnalysis analysis, ResolvedRecipe? recipe, UpscalerBuild effective, UpscalerChoice choice,
         bool dependenciesReady)
     {
-        var generation = _catalog.Asset(effective.Archive)!.Generation;
-        var plan = SolutionPlan.Resolve(_catalog, _gpu, new PlanAnalysis { Apis = analysis.Apis, Inputs = Inputs(analysis), Streamline = analysis.Streamline },
-            recipe is null ? null : new PlanRecipe
-            {
-                Args = recipe.Args,
-                EffectiveApi = recipe.EffectiveApi,
-                QualityOwner = recipe.QualityOwner,
-                RecommendedInput = recipe.RecommendedInput,
-                Dependencies = recipe.Dependencies,
-            },
-            generation, effective.Engine, choice.FrameGenRoute, dependenciesReady);
+        var plan = FrameGenSolution(analysis, recipe, effective, choice.FrameGenRoute, dependenciesReady);
         var requested = SolutionPlan.RequestedFrameGen(plan, choice.FrameGen, choice.FrameGenRoute);
         if (choice.FrameGen && requested is null)
         {
@@ -570,7 +587,24 @@ public sealed class OptiScalerInstaller
         return requested;
     }
 
-    private IReadOnlyList<UpscalerAsset> Needed(UpscalerBuild build, bool anr, ResolvedRecipe? recipe, AutomaticRecipe? automatic)
+    public SolutionPlanResult FrameGenSolution(GameAnalysis analysis, ResolvedRecipe? recipe, UpscalerBuild effective, string? route = null,
+        bool dependenciesReady = false)
+    {
+        var generation = _catalog.Asset(effective.Archive)!.Generation;
+        return SolutionPlan.Resolve(_catalog, _gpu, new PlanAnalysis { Apis = analysis.Apis, Inputs = Inputs(analysis), Streamline = analysis.Streamline },
+            recipe is null ? null : new PlanRecipe
+            {
+                Args = recipe.Args,
+                EffectiveApi = recipe.EffectiveApi,
+                QualityOwner = recipe.QualityOwner,
+                RecommendedInput = recipe.RecommendedInput,
+                Dependencies = recipe.Dependencies,
+                OptiScalerFrameGen = recipe.OptiScalerFrameGeneration,
+            },
+            generation, effective.Engine, route, dependenciesReady);
+    }
+
+    private IReadOnlyList<UpscalerAsset> Needed(UpscalerBuild build, UpscalerAsset? addOn, ResolvedRecipe? recipe, AutomaticRecipe? automatic)
     {
         var assets = UpscalerPlanner.BuildAssets(_catalog, build).ToList();
         foreach (var id in recipe?.Files.Values.Distinct(StringComparer.Ordinal) ?? Enumerable.Empty<string>())
@@ -585,7 +619,7 @@ public sealed class OptiScalerInstaller
         {
             assets.Add(optiPatcher);
         }
-        if (anr && _catalog.Asset(_catalog.AnrFrameGen) is { } addOn && !assets.Contains(addOn))
+        if (addOn is not null && !assets.Contains(addOn))
         {
             assets.Add(addOn);
         }
@@ -599,9 +633,9 @@ public sealed class OptiScalerInstaller
         return assets;
     }
 
-    /// <summary>ANR's provider folder as OptiScaler 10 finds it: <c>custom/&lt;provider&gt;/</c> next to OptiScaler.dll.</summary>
-    private IReadOnlyList<KeyValuePair<string, string>> AnrSources(string unpacked, string prefix)
+    private IReadOnlyList<KeyValuePair<string, string>> AnrSources(string unpacked, string extraDir)
     {
+        var prefix = extraDir.Length > 0 ? extraDir + "/" : "";
         var root = Path.Combine(unpacked, _catalog.AnrProvider);
         if (!File.Exists(Path.Combine(root, "dlssg", "nvngx_dlssg.dll")))
         {
@@ -612,6 +646,80 @@ public sealed class OptiScalerInstaller
             .Select(path => new KeyValuePair<string, string>(
                 prefix + "custom/" + _catalog.AnrProvider + "/" + path.Substring(root.Length + 1).Replace(Path.DirectorySeparatorChar, '/'), path))
             .ToList();
+    }
+
+    private static PreparedHelixAddon PrepareHelixAddon(string path, string extraDir)
+    {
+        var prepared = new PreparedHelixAddon();
+        try
+        {
+            Directory.CreateDirectory(prepared.DirectoryPath);
+            using var zip = ZipFile.OpenRead(path);
+            var relative = "custom/" + UpscalerPlanner.HelixFgProvider + "/dlssg/";
+            var prefix = extraDir.Length > 0 ? extraDir + "/" : "";
+            var input = Path.GetFileNameWithoutExtension(path) + "/helixsr-scaler/OptiScaler/" + relative;
+            foreach (var (name, maximumBytes) in new[] { ("nvngx_dlssg.dll", 16 * 1024 * 1024), ("helixsr.ini", 64 * 1024) })
+            {
+                var entries = zip.Entries.Where(entry => entry.FullName == input + name).ToArray();
+                if (entries.Length != 1 || entries[0].Length <= 0 || entries[0].Length > maximumBytes)
+                {
+                    throw new UpscalerException("helixsr_fg_layout");
+                }
+                var destination = Path.Combine(prepared.DirectoryPath, name);
+                using (var source = entries[0].Open())
+                using (var extracted = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    source.CopyTo(extracted);
+                }
+                if (name == "helixsr.ini")
+                {
+                    var text = File.ReadAllText(destination, new UTF8Encoding(false, false));
+                    File.WriteAllText(destination, IniText.Apply(text, new[]
+                    {
+                        new KeyValuePair<string, string>("DlssFrameGeneration.MaxGeneratedFrames", "1"),
+                    }), new UTF8Encoding(false));
+                }
+                prepared.Sources.Add(new KeyValuePair<string, string>(prefix + relative + name, destination));
+            }
+            return prepared;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or UpscalerException)
+        {
+            prepared.Dispose();
+            throw new UpscalerException("helixsr_fg_layout");
+        }
+    }
+
+    private sealed class PreparedHelixAddon : IDisposable
+    {
+        public string DirectoryPath { get; } = Path.Combine(Path.GetTempPath(), "pdc-helix-fg-" + Guid.NewGuid().ToString("N"));
+
+        public List<KeyValuePair<string, string>> Sources { get; } = new();
+
+        public void Dispose()
+        {
+            try
+            {
+                Directory.Delete(DirectoryPath, true);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    private static void EnsureHelixAddonDestinations(string target, IReadOnlyList<KeyValuePair<string, string>> sources)
+    {
+        var manifest = GameFiles.ReadManifest(target);
+        foreach (var pair in sources)
+        {
+            var destination = Path.Combine(target, pair.Key.Replace('/', Path.DirectorySeparatorChar));
+            if (Directory.Exists(destination) || IsLink(destination)
+                || (File.Exists(destination) && (manifest?.Hash(pair.Key) is not { } expected || GameFiles.Sha256(destination) != expected)))
+            {
+                throw new UpscalerException("helixsr_fg_conflict");
+            }
+        }
     }
 
     private async Task<Dictionary<string, string>> FetchAsync(IReadOnlyList<UpscalerAsset> assets, ISet<string> pinnedOnly, IDictionary<string, UpscalerAsset> chosen,
@@ -686,7 +794,7 @@ public sealed class OptiScalerInstaller
         Quality = choice.Quality is not null && _catalog.QualityRatios.ContainsKey(choice.Quality) ? choice.Quality : null,
         Sharpness = choice.Sharpness is not null && _catalog.Sharpness.ContainsKey(choice.Sharpness) ? choice.Sharpness : null,
         FrameGen = choice.FrameGen,
-        FrameGenRoute = choice.FrameGenRoute is "game" or "optiscaler" or "anr" ? choice.FrameGenRoute : null,
+        FrameGenRoute = choice.FrameGenRoute is "game" or "optiscaler" or "anr" or UpscalerPlanner.HelixFgRoute ? choice.FrameGenRoute : null,
         Model = string.IsNullOrEmpty(choice.Model) ? null : choice.Model,
     };
 

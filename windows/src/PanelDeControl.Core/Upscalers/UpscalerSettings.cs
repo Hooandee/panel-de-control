@@ -57,7 +57,7 @@ public static class UpscalerSettings
         return Merge(
             PanelIni.OptionOverrides(catalog, choice, reset: true),
             UpscalerPlanner.ModelOverrides(build, choice.Model),
-            UpscalerPlanner.FrameGenOverrides(frameGen, choice.FrameGen, install.Anr),
+            UpscalerPlanner.FrameGenOverrides(frameGen, choice.FrameGen, install.InstalledFgProvider is not null),
             ImageOverrides(install, text));
     }
 
@@ -67,7 +67,7 @@ public static class UpscalerSettings
 
     /// <summary>Only turning frame generation off, so nothing else is re-planned (<c>only_disable</c>).</summary>
     public static IReadOnlyList<KeyValuePair<string, string>> FrameGenOff(InstalledUpscaler install) =>
-        UpscalerPlanner.FrameGenOverrides(null, false, install.Anr).ToList();
+        UpscalerPlanner.FrameGenOverrides(null, false, install.InstalledFgProvider is not null).ToList();
 
     /// <summary>The user's hand edits that survive a reinstall: never one of Panel's own keys.</summary>
     public static IReadOnlyList<KeyValuePair<string, string>> CarriedEdits(IReadOnlyList<KeyValuePair<string, string>> edited, IEnumerable<string> panel)

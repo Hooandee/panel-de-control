@@ -236,6 +236,9 @@ FFX_LOADER = _DATA["ffx_loader"]
 ANR_FG = _DATA["anr_fg"]
 # OptiScaler 10 loads an nvngx_dlssg replacement from `custom/<name>/dlssg/`; ANR FG takes the game's DLSS-FG calls.
 ANR_PROVIDER = _DATA["anr_provider"]
+HELIXSR_FG_ROUTE = "helixsr-fg"
+HELIXSR_FG_PROVIDER = "HelixSR-FG"
+FG_ADDONS = {"anr": ANR_PROVIDER, HELIXSR_FG_ROUTE: HELIXSR_FG_PROVIDER}
 # ANR FG needs OptiScaler 10; on these GPUs Panel pairs it with FSR 4.1.2 on OptiScaler 10.
 ANR_BUILDS = _DATA["anr_builds"]
 
@@ -249,6 +252,11 @@ def anr_build(gpu: str) -> str | None:
     """The build ANR FG goes in with when the game isn't already on OptiScaler 10."""
     name = ANR_BUILDS.get(gpu)
     return name if anr_capable(BUILDS.get(str(name)), gpu) else None
+
+
+def installed_fg_provider(install: dict) -> str | None:
+    route = install.get("fg_provider")
+    return route if isinstance(route, str) and route in FG_ADDONS else "anr" if install.get("anr") else None
 
 
 def has_luma_dependency(recipe) -> bool:
@@ -484,8 +492,9 @@ def fg_routes(gpu: str, inputs: dict, apis: list | tuple = (), streamline: int |
                                 "source": "optiscaler", "experimental": True}
     # Offered whatever the build: choosing it moves the game to OptiScaler 10 (`anr_build`).
     if "dlssg" in inputs and dx12 and anr_build(gpu):
-        routes["anr"] = {"input": "nvngxfg", "output": "auto", "follows_game": True, "source": "anr",
-                         "experimental": True, "provider": ANR_PROVIDER}
+        for name, provider in FG_ADDONS.items():
+            routes[name] = {"input": "nvngxfg", "output": "auto", "follows_game": True, "source": name,
+                            "experimental": True, "provider": provider}
     return routes
 
 
@@ -514,7 +523,7 @@ def fg_overrides(plan: dict | None, enabled: bool, anr_files: bool = False,
     # Only where ANR is or was: leaving it hands DLSSG back to OptiScaler's default. ANR draws the HUD over the
     # HUD-less colour itself, so OptiScaler must not strip it.
     replacement = ({"FrameGen.FGNvngxReplacement": provider or "auto",
-                    "FrameGen.DisableHudless": "false" if provider else "auto"} if provider or anr_files else {})
+                    "FrameGen.DisableHudless": "false" if provider and provider != HELIXSR_FG_PROVIDER else "auto"} if provider or anr_files else {})
     if not enabled or not plan:
         return {"FrameGen.Enabled": "false", "FrameGen.FGInput": "nofg", "FrameGen.FGOutput": "nofg", **replacement}
     enabled = "auto" if plan.get("follows_game") else "true"

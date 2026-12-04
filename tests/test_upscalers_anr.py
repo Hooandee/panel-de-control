@@ -1,4 +1,6 @@
 import hashlib
+import io
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -218,3 +220,95 @@ def test_report_keeps_the_anr_header_the_pacing_tail_pushes_out(anr_setup):
     log = diagnostics.game_report(service.home, APPID, service.state["games"][APPID])["anr_log"]
     assert log["head"] == ANR_HEAD
     assert all("pacing" in line for line in log["tail"])
+
+
+HELIX_FG = "OptiScaler/custom/HelixSR-FG/dlssg"
+
+
+@pytest.fixture
+def helix_fg_setup(anr_setup, monkeypatch):
+    service, game = anr_setup
+    content = io.BytesIO()
+    filename = "HelixSR-3.4.1.zip"
+    member_root = f"{Path(filename).stem}/helixsr-scaler"
+    with zipfile.ZipFile(content, "w") as archive:
+        archive.writestr(f"{member_root}/{HELIX_FG}/nvngx_dlssg.dll", b"helix")
+        archive.writestr(f"{member_root}/{HELIX_FG}/helixsr.ini", "[DlssFrameGeneration]\nMaxGeneratedFrames = 5\n")
+        archive.writestr(f"{member_root}/setup.sh", "must never run")
+    data = content.getvalue()
+    asset = Asset(catalog.HELIXSR_ARCHIVE, filename, hashlib.sha256(data).hexdigest(), len(data), ("http://invalid",))
+    monkeypatch.setitem(catalog.ASSETS, asset.id, asset)
+    _write(service.cache.file(asset), data)
+    return service, game
+
+
+def test_helix_fg_has_the_same_offer_as_anr_and_is_never_the_default():
+    for gpu, apis, inputs in (("rdna3", ["d3d12"], DLSSG), ("rdna3", ["vulkan"], DLSSG),
+                              ("intel", ["d3d12"], DLSSG), ("rdna3", ["d3d12"], {})):
+        solution = solution_plan.resolve(gpu, {"inputs": inputs, "apis": apis, "streamline": 2}, generation=10)
+        offered = solution["offered_fg_plan"] or {}
+        routes = offered.get("routes", {})
+        assert ("helixsr-fg" in routes) == ("anr" in routes)
+        assert offered.get("route") != "helixsr-fg"
+    solution = solution_plan.resolve("rdna3", {"inputs": DLSSG, "apis": ["d3d12"], "streamline": 2}, generation=10)
+    selected = solution_plan.requested_fg(solution, {"fg": "on", "fg_route": "helixsr-fg"})
+    assert selected["provider"] == "HelixSR-FG" and selected["input"] == "nvngxfg"
+
+
+def test_helix_fg_uses_only_the_official_addon_and_its_receipt(helix_fg_setup):
+    service, game = helix_fg_setup
+    service.begin("install", APPID)
+    service.install(APPID, {"build": "new", "fg": "on", "fg_route": "helixsr-fg"})
+
+    folder = game / HELIX_FG
+    assert (folder / "nvngx_dlssg.dll").read_bytes() == b"helix"
+    assert ini.read((folder / "helixsr.ini").read_text(), "DlssFrameGeneration.MaxGeneratedFrames") == "1"
+    assert not (game / PROVIDER).exists()
+    assert not list(game.rglob("setup.sh"))
+    assert ini.read((game / "OptiScaler.ini").read_text(), "FrameGen.FGNvngxReplacement") == "HelixSR-FG"
+    assert service.state["games"][APPID]["install"]["fg_provider"] == "helixsr-fg"
+    assert service.live(APPID)["fg_provider_state"] == "prepared"
+    assert service.live(APPID)["fg"] is None
+    assert diagnostics.game_report(service.home, APPID, service.state["games"][APPID])["helixsr_fg"]["prepared"]
+    service.session_started("ns:wizard")
+    log = _write(folder / "helixsr_fg.log", "fg: HelixSR frame generation runs on this GPU\n")
+    assert service.live(APPID)["fg_provider_state"] == "prepared"
+    service.session_started(APPID)
+    assert service.live(APPID)["fg_provider_state"] == "prepared"
+    with log.open("a") as out:
+        out.write("fg: waiting for the game\n")
+    assert service.live(APPID)["fg_provider_state"] == "prepared"
+    with log.open("a") as out:
+        out.write("fg: HelixSR frame generation runs on this GPU\n")
+    assert service.live(APPID)["fg_provider_state"] == "loaded"
+    assert service.live(APPID)["fg"] is None
+    service.session_started(APPID)
+    assert service.live(APPID)["fg_provider_state"] == "prepared"
+
+    (folder / "nvngx_dlssg.dll").unlink()
+    assert service.game(APPID)["install"]["status"] == "broken"
+    with pytest.raises(UpscalerError) as refused:
+        service.configure(APPID, {"fg": "on", "fg_route": "helixsr-fg"})
+    assert refused.value.code == "helixsr_fg_reinstall"
+    service.install(APPID, {"build": "new", "fg": "on", "fg_route": "helixsr-fg"})
+    assert service.game(APPID)["install"]["status"] != "broken"
+
+    service.configure(APPID, {"fg": "off"})
+    assert ini.read((game / "OptiScaler.ini").read_text(), "FrameGen.FGNvngxReplacement") == "auto"
+    service.configure(APPID, {"fg": "on", "fg_route": "helixsr-fg"})
+    assert ini.read((game / "OptiScaler.ini").read_text(), "FrameGen.FGNvngxReplacement") == "HelixSR-FG"
+
+    service.uninstall(APPID)
+    assert not folder.exists()
+
+
+def test_helix_fg_never_replaces_an_external_provider(helix_fg_setup):
+    service, game = helix_fg_setup
+    service.begin("install", APPID)
+    service.install(APPID, {"build": "new", "fg": "on", "fg_route": "anr"})
+    foreign = _write(game / HELIX_FG / "nvngx_dlssg.dll", b"external")
+    with pytest.raises(UpscalerError) as refused:
+        service.install(APPID, {"build": "new", "fg": "on", "fg_route": "helixsr-fg"})
+    assert refused.value.code == "helixsr_fg_conflict"
+    assert foreign.read_bytes() == b"external"
+    assert (game / PROVIDER / "nvngx_dlssg.dll").read_bytes() == b"anr"

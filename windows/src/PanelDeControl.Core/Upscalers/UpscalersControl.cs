@@ -158,7 +158,7 @@ public sealed class UpscalersRequest
         Experimental = experimental;
     }
 
-    private static readonly string[] FrameGenRoutes = { "game", "optiscaler", "anr" };
+    private static readonly string[] FrameGenRoutes = { "game", "optiscaler", "anr", UpscalerPlanner.HelixFgRoute };
 
     [DataMember(Name = "operation", Order = 1, IsRequired = true)]
     public UpscalersOperation Operation { get; private set; }
@@ -718,6 +718,10 @@ public sealed class UpscalerBuildEntry
     /// <summary><c>dll</c> for the DLL mode, which swaps the game's own FidelityFX libraries; absent for OptiScaler.</summary>
     [DataMember(Name = "engine", Order = 8, EmitDefaultValue = false)]
     public string? Engine { get; set; }
+
+    [DataMember(Name = "fg_addon_capable", Order = 9, EmitDefaultValue = false)]
+    public bool FgAddonCapable { get; set; }
+
 }
 
 [DataContract]
@@ -799,6 +803,10 @@ public sealed class UpscalerInstallEntry
     /// <summary>What Panel did with each setting the recipe puts in the game's config file.</summary>
     [DataMember(Name = "game_config", Order = 22, EmitDefaultValue = false)]
     public UpscalerGameConfigState[]? GameConfig { get; set; }
+
+    [DataMember(Name = "fg_provider", Order = 29, EmitDefaultValue = false)]
+    public string? FgProvider { get; set; }
+
 }
 
 [DataContract]
@@ -851,6 +859,37 @@ public sealed class UpscalerGameDetail
     /// <summary>Where to get the mod the game's wiki entry asks for, when it is a free download.</summary>
     [DataMember(Name = "mod_download", Order = 23, EmitDefaultValue = false)]
     public string? ModDownload { get; set; }
+
+    [DataMember(Name = "fg_addon_build", Order = 24, EmitDefaultValue = false)]
+    public string? FgAddonBuild { get; set; }
+
+    [DataMember(Name = "fg_addon_routes", Order = 25, EmitDefaultValue = false)]
+    public string[]? FgAddonRoutes { get; set; }
+
+    public UpscalersRequest InstallRequest(string build, string? quality, string? model, bool experimental, bool confirmAntiCheat,
+        string? addon)
+    {
+        var selection = Builds.FirstOrDefault(entry => entry.Id == build);
+        var route = selection is not null && (selection.Engine is null or "optiscaler") && FgAddonRoutes?.Contains(addon) == true
+            ? addon : null;
+        if (route is not null && selection?.FgAddonCapable != true)
+        {
+            var alternative = Builds.FirstOrDefault(entry => entry.Id == FgAddonBuild && entry.FgAddonCapable);
+            if (alternative is not null)
+            {
+                build = alternative.Id;
+                model = null;
+            }
+            else
+            {
+                route = null;
+            }
+        }
+
+        return UpscalersRequest.Install(Game.AppId, build, quality, model, experimental,
+            frameGen: route is not null, frameGenRoute: route, confirmAntiCheat: confirmAntiCheat);
+    }
+
 }
 
 [DataContract]

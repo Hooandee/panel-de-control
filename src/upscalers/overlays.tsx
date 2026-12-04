@@ -505,7 +505,10 @@ export const InGameBadge: FC = () => {
     ? `Lossless Scaling ×${lossless.multiplier} · ${t("up.lsfg.flowScale")} ${Math.round(lossless.flow_scale * 100)} %`
     : badge?.fg ? t(`up.fg.pick.${badge.fgRoute ?? "optiscaler"}`) : badge?.modFg ?? null;
   // OptiScaler's own FG reading says nothing about the frame generation a mod runs.
-  const fgState = lossless || live?.fg == null || (!badge?.fg && !!badge?.modFg) ? t("up.overlay.configured") : live.fg ? t("up.overlay.generating") : t("up.overlay.paused");
+  const fgState = badge?.fg && badge.fgRoute === "helixsr-fg" && !lossless
+    ? t(live?.fg_provider_state === "loaded" ? "up.overlay.fgLoaded"
+      : live?.fg_provider_state === "prepared" ? "up.overlay.fgPrepared" : "up.overlay.configured")
+    : lossless || live?.fg == null || (!badge?.fg && !!badge?.modFg) ? t("up.overlay.configured") : live.fg ? t("up.overlay.generating") : t("up.overlay.paused");
 
   useEffect(() => {
     const update = () => {

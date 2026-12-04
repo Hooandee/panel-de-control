@@ -69,6 +69,7 @@ The badge distinguishes the configured profile from the upscaler confirmed by th
 version when OptiScaler logs its initialization or confirms that the DX12 driver context was created.
 If the log omits the variant, use OptiScaler’s watermark to identify FSR4-i8 (INT8), FSR4-i8-2
 (RDNA2 INT8), FSR4L-i8 (INT8 Lite), or FSR3.
+In compatible DirectX 12 games with DLSS Frame Generation, you can choose HelixSR-FG ×2 alongside Apex ANR. Enable DLSS Frame Generation in the game.
 [OptiScaler 0.9.5 release notes](https://github.com/optiscaler/OptiScaler/releases/tag/v0.9.5)
 On Linux, supported profiles with a Vulkan game plan offer Native Vulkan in Advanced. This
 experimental option uses the available Vulkan driver. Turn it off to restore the D3D12 bridge.

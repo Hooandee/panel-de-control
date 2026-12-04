@@ -613,3 +613,20 @@ it("repairs incomplete Lossless from the saved profile without rewriting the gam
   expect(api.setLsfgGame).not.toHaveBeenCalled();
   expect(api.managedLaunch).not.toHaveBeenCalled();
 });
+
+
+it("offers HelixSR-FG alongside ANR and selects only on explicit activation", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, lossless: false, dll: null });
+  const apply = vi.fn(async () => {});
+  render(<FrameGenRow {...baseProps} gpu="rdna3" routes={{ game: { input: "dlssg" }, anr: {}, "helixsr-fg": {} }}
+    inputs={{ dlssg: [] }} onOptiscaler={vi.fn()} onApplyOptiscaler={apply} />);
+
+  const picker = await screen.findByRole("combobox", { name: "up.fg.title" });
+  expect(screen.getByRole("option", { name: "up.fg.pick.anr" })).toBeTruthy();
+  expect(screen.getByRole("option", { name: "up.fg.pick.helixsr-fg" })).toBeTruthy();
+  expect((picker as HTMLSelectElement).value).toBe("off");
+  fireEvent.change(picker, { target: { value: "helixsr-fg" } });
+  expect(apply).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "up.activate" }));
+  await waitFor(() => expect(apply).toHaveBeenCalledWith("on", "helixsr-fg"));
+});

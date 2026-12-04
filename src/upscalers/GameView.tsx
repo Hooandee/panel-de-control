@@ -28,7 +28,7 @@ import { theme } from "../theme";
 import {
   QUALITIES, badgeLabel, buildLabel, defaultChoice, lastOutputHeight, megabytes, renderHeight,
   buildBlocker, gameNotice, gameOutputHeight, protonFsr4Env, restoredChoice, steamMachineStrain,
-  fallbackLine,
+  fallbackLine, fgAddonRoute,
 } from "./model";
 import { scalerSwitching } from "./scalerTransition";
 import { MakoScaling } from "./MakoScaling";
@@ -56,7 +56,7 @@ import { replaceForeignInstallation } from "./foreignReplacement";
 import {
   ActionButton, Fold, Label, ListCard, ListRow, Note, Notice, Row, SegmentRow, Skeleton, Spinner, statusColor,
 } from "./parts";
-import type { BuildInfo, GameDetail, Quality, UpscalerChoice, UpscalerJob, UpscalerStatus, UpscalersOverview, VerifyResult } from "./types";
+import type { BuildInfo, FgAddonRoute, GameDetail, Quality, UpscalerChoice, UpscalerJob, UpscalerStatus, UpscalersOverview, VerifyResult } from "./types";
 import { upscalerErrorCode } from "./errorCode";
 
 const INPUT_NAMES: Record<string, string> = { dlss: "DLSS", fsr31: "FSR 3.1", fsr2: "FSR 2", xess: "XeSS" };
@@ -360,8 +360,7 @@ export const GameView: FC<{
     fg_route: install?.options.fg_route ?? null,
     fg_multiplier: install?.options.fg_multiplier,
   };
-  // ANR FG only runs on OptiScaler 10: another version goes in without it.
-  const dropsAnr = scalerChoice.fg_route === "anr" && !selected?.anr;
+  const dropsFgAddon = fgAddonRoute(scalerChoice.fg_route) && !selected?.anr;
   // Accepting the anti-cheat warning sticks to the install it was given for, so reinstalling that game (a new mod or user
   // file, another version) doesn't ask again; installs from before the flag existed only went in after the warning.
   const acceptedBefore = !!install && (install.anti_cheat_accepted
@@ -369,7 +368,7 @@ export const GameView: FC<{
   const antiCheatAccepted = confirmAntiCheat || acceptedBefore;
   const antiCheatApplies = !!detail?.analysis.anti_cheat && !(selected?.engine && detail.analysis.anti_cheat_exempt?.includes(selected.engine));
   const installSelected = () => startInstallJob({ appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam }, {
-    ...scalerChoice, ...(replacesFsr || dropsAnr ? { fg: "off" as const } : {}), confirm_anti_cheat: antiCheatAccepted,
+    ...scalerChoice, ...(replacesFsr || dropsFgAddon ? { fg: "off" as const } : {}), confirm_anti_cheat: antiCheatAccepted,
     ...(selected?.engine === "proton" && protonEnv ? { env: protonEnv } : {}),
   });
   const reinstall = () => start(installSelected);
@@ -407,7 +406,7 @@ export const GameView: FC<{
     if (gameRunning && !spatialInstalled && (!install || !sameBuild || modelChanged || nativeVulkanChanged || (qualityChanged && !!detail?.recipe_info?.quality_on_exit))) {
       // The running game holds OptiScaler's files (and REFramework rewrites its quality on exit): it goes in as soon as it closes.
       queueForGameExit({ appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam }, {
-        ...scalerChoice, ...(replacesFsr || dropsAnr ? { fg: "off" as const } : {}), confirm_anti_cheat: antiCheatAccepted,
+        ...scalerChoice, ...(replacesFsr || dropsFgAddon ? { fg: "off" as const } : {}), confirm_anti_cheat: antiCheatAccepted,
         ...(selected?.engine === "proton" && protonEnv ? { env: protonEnv } : {}),
       });
       setMessage(null);
@@ -440,7 +439,7 @@ export const GameView: FC<{
     const xemfgChoice = overview.xemfg_available === true ? { fg_multiplier } : {};
     trace("frame_generation", { ...choice, fg, fg_route, fg_multiplier });
     if (blocked || running) throw new Error("blocked");
-    if (fg === "on" && fg_route === "anr") return applyAnr();
+    if (fg === "on" && fgAddonRoute(fg_route)) return applyFgAddon(fg_route);
     const configureInstalled = !!install && (sameBuild || fg === "off");
     const fgSolution = detail?.solutions?.[configureInstalled ? install!.build : choice.build];
     const next = { ...(configureInstalled ? restoredChoice(install!.build, install!.options, builds, preferred) : choice), fg, fg_route, ...xemfgChoice };
@@ -462,16 +461,16 @@ export const GameView: FC<{
     }
   };
 
-  /** ANR FG: Panel picks the OptiScaler 10 build it runs with (FSR 4.1.2) and installs its provider beside it. */
-  const applyAnr = async () => {
+  const applyFgAddon = async (route: FgAddonRoute) => {
     const target = installedBuild?.anr ? installedBuild.id : overview.anr_build;
-    if (!target) throw new Error("anr_build");
+    if (!target) throw new Error(route === "anr" ? "anr_build" : "helixsr_fg_build");
     const keep = install?.build === target;
     const base = keep ? restoredChoice(install!.build, install!.options, builds, preferred) : { ...choice, build: target, model: null };
-    const next = { ...base, fg: "on" as const, fg_route: "anr" as const, ...(overview.xemfg_available === true ? { fg_multiplier: null } : {}) };
+    const next = { ...base, fg: "on" as const, fg_route: route, ...(overview.xemfg_available === true ? { fg_multiplier: null } : {}) };
     keepDraft.current = true;
     changeChoice(next);
-    if (keep && install?.options.fg_route === "anr") {
+    const provider = install?.fg_provider ?? (install?.anr || install?.options.fg_route === "anr" ? "anr" : null);
+    if (keep && provider === route) {
       try {
         const result = await configureUpscaler(appid, next);
         if (gameRunning) setApplied(result.live ? "now" : "restart");
@@ -479,8 +478,7 @@ export const GameView: FC<{
         onChanged();
         return;
       } catch (error) {
-        // A reinstall with frame generation off took ANR's files out: they go back in with a new install.
-        if (upscalerErrorCode(error) !== "anr_reinstall") throw error;
+        if (upscalerErrorCode(error) !== (route === "anr" ? "anr_reinstall" : "helixsr_fg_reinstall")) throw error;
       }
     }
     const started = await startInstallJob({ appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam }, { ...next, confirm_anti_cheat: antiCheatAccepted });
