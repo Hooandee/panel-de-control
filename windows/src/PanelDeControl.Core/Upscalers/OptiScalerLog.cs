@@ -65,7 +65,7 @@ public sealed class OptiScalerLogReport
 
     public bool TextureFailure { get; internal set; }
 
-    public int Dx11TextureFailures { get; internal set; }
+    public bool Dx11TextureFailed { get; internal set; }
 
     public string ResolutionSource { get; internal set; } = "unavailable";
 
@@ -222,7 +222,7 @@ public static class OptiScalerLog
             return NotRun;
         }
 
-        return string.IsNullOrEmpty(report.Upscaler) || report.Dx11TextureFailures >= 3 ? Loaded : Active;
+        return string.IsNullOrEmpty(report.Upscaler) || report.Dx11TextureFailed ? Loaded : Active;
     }
 
     public static ProviderObservation ProviderObservationOf(OptiScalerLogReport report)
@@ -244,7 +244,7 @@ public static class OptiScalerLog
 
         var older = OldFsr.IsMatch((report.Upscaler ?? string.Empty).Trim());
         var ready = family == "fsr" ? ReadyFsr4.Match(report.UpscalerReady ?? string.Empty) : Match.Empty;
-        var textureInputsUsable = !report.TextureFailure && report.Dx11TextureFailures < 3;
+        var textureInputsUsable = !report.TextureFailure && !report.Dx11TextureFailed;
         var driver = family == "fsr" && !older && textureInputsUsable ? report.Fsr4Provider : null;
         var version = driver ?? (ready.Success && textureInputsUsable ? ready.Groups[1].Value : null);
         var model = ready.Success && ready.Groups[1].Value == version && ready.Groups[2].Success
@@ -412,6 +412,11 @@ public static class OptiScalerLog
                             ffxDx12Context = false;
                         }
 
+                        if (key == "upscaler_ready")
+                        {
+                            report.Dx11TextureFailed = false;
+                        }
+
                         report.Upscaler = selected;
                         report.UpscalerReady = key == "upscaler_ready" ? selected : null;
                         break;
@@ -463,7 +468,7 @@ public static class OptiScalerLog
             }
             if (Dx11TextureFailurePattern.IsMatch(line))
             {
-                report.Dx11TextureFailures++;
+                report.Dx11TextureFailed = true;
             }
         }
 

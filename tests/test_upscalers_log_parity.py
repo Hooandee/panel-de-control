@@ -66,7 +66,14 @@ SPAM = "[13:20:00.000000] [I] spam spam spam spam\n"
 HEAD_ONLY = "[13:19:00.000000] [W] OptiScaler v0.9.4-final loaded\n" + FSR31.split("\n", 3)[3]
 
 
+DX11_FAILURE = "[E] FSR31FeatureDx11on12::Evaluate Can't process Dx11 textures!\n"
+DX11_READY = "[I] init successful for fsr31, upscaler changed\n"
+
+
 CASES = [
+    _case("dx11-texture-failed", DX11_READY + DX11_FAILURE),
+    _case("dx11-texture-recovered", DX11_READY + DX11_FAILURE * 3 + DX11_READY),
+    _case("dx11-texture-relapsed", DX11_FAILURE + DX11_READY + DX11_FAILURE),
     _case("no-log", None),
     _case("stale-log-is-not-run", FSR31, since=MTIME + 100),
     _case("log-newer-than-install", FSR31, since=MTIME - 100),
@@ -209,6 +216,8 @@ def test_cases_cover_every_verdict_and_provider_confidence():
     expected = [case["expected"] for case in snapshot()["cases"]]
     assert {item["verdict"] for item in expected} == {"not_run", "loaded", "active"}
     assert {item["provider_observation"]["provider_confidence"] for item in expected} == {"unknown", "family_only", "log_provider"}
+    verdicts = {case["name"]: case["expected"]["verdict"] for case in snapshot()["cases"]}
+    assert [verdicts[name] for name in ("dx11-texture-failed", "dx11-texture-recovered", "dx11-texture-relapsed")] == ["loaded", "active", "loaded"]
     observations = {case["name"]: case["expected"]["provider_observation"] for case in snapshot()["cases"]}
     assert (observations["fsr4-driver-context-succeeds"]["provider_version"], observations["fsr4-driver-context-succeeds"]["provider_model"]) == ("4.1.1", None)
     assert (observations["fsr4-provider-enumerated-only"]["provider_version"], observations["fsr4-provider-enumerated-only"]["provider_model"]) == (None, None)

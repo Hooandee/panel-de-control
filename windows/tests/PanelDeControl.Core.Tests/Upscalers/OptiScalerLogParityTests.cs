@@ -24,24 +24,6 @@ public sealed class OptiScalerLogParityTests : IDisposable
     [Fact]
     public void FixtureHoldsEveryKindOfCase() => Assert.True(Fixture["cases"]!.AsArray().Count >= 50);
 
-    [Fact]
-    public void RepeatedDx11TextureFailuresDoNotCountAsActiveUpscaling()
-    {
-        var report = OptiScalerLog.Parse("""
-            [16:15:39.239034] [I] NVSDK_NGX_D3D11_CreateFeature Creating new fsr31_12 feature
-            [16:15:41.515454] [E] FSR31FeatureDx11on12::Evaluate Can't process Dx11 textures!
-            [16:15:41.802614] [E] FSR31FeatureDx11on12::Evaluate Can't process Dx11 textures!
-            [16:15:41.807920] [E] FSR31FeatureDx11on12::Evaluate Can't process Dx11 textures!
-            """);
-
-        Assert.Equal(OptiScalerLog.Loaded, OptiScalerLog.Verdict(report));
-        var transient = OptiScalerLog.Parse("""
-            [16:15:39.239034] [I] NVSDK_NGX_D3D11_CreateFeature Creating new fsr31_12 feature
-            [16:15:41.515454] [E] FSR31FeatureDx11on12::Evaluate Can't process Dx11 textures!
-            """);
-        Assert.Equal(OptiScalerLog.Active, OptiScalerLog.Verdict(transient));
-    }
-
     [Theory]
     [MemberData(nameof(Cases))]
     public void ReadsLikeTheLinuxBackend(string name)
@@ -166,6 +148,11 @@ public sealed class OptiScalerLogParityTests : IDisposable
                 ["render"] = new JsonArray(resolution.RenderWidth, resolution.RenderHeight),
                 ["output"] = new JsonArray(resolution.OutputWidth, resolution.OutputHeight),
             };
+        }
+
+        if (report.Dx11TextureFailed)
+        {
+            facts["dx11_texture_failed"] = true;
         }
 
         if (report.TextureFailure)
