@@ -233,6 +233,7 @@ public sealed class RecipeCatalog
         ["ReShade.ini"] = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["Luma.SRUserType"] = new[] { "2" },
+            ["Luma.SkipAPICompatibilityCheck"] = new[] { "1" },
             ["OVERLAY.TutorialProgress"] = new[] { "4" },
         },
     };

@@ -1,8 +1,8 @@
 {
   "name": "FINAL FANTASY XV WINDOWS EDITION",
   "linux": {
-    "status": "untested",
-    "revision": 1,
+    "status": "tested",
+    "revision": 2,
     "conditions": {
       "engine": [
         "optiscaler"
@@ -27,9 +27,14 @@
       "https://github.com/Filoppi/Luma-Framework/wiki",
       "https://github.com/Winetricks/winetricks"
     ],
+    "tested_game_builds": [
+      "6575095"
+    ],
+    "tested_at": "2026-12-04",
     "configuration": {
       "ReShade.ini": {
         "Luma.SRUserType": "2",
+        "Luma.SkipAPICompatibilityCheck": "1",
         "OVERLAY.TutorialProgress": "4"
       }
     },

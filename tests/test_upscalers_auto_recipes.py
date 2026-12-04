@@ -218,6 +218,26 @@ def test_remake_marks_reshade_tutorial_done_and_takes_it_back(tmp_path):
     assert 'TutorialProgress' not in restored and 'SRUserType=0' in restored
 
 
+def test_ffxv_skips_dx11_warning_and_restores_third_party_reshade_settings(tmp_path):
+    from upscalers import auto_recipes, recipe_catalog
+    selected = recipe_catalog.bundled().match('637650', 'optiscaler', 'linux', 'x86_64')
+    game, staging = tmp_path / 'game', tmp_path / 'staging'
+    game.mkdir(), staging.mkdir()
+    original = ('[Luma]\nSRUserType=0\nSkipAPICompatibilityCheck=0\n'
+                '[GENERAL]\nEffectSearchPaths=.\\\n[OVERLAY]\nTutorialProgress=0\n')
+    (game / 'ReShade.ini').write_text(original)
+    (game / 'backup.ini').write_text(original)
+    prepared = auto_recipes.configured_sources(selected, game, staging)
+    configured = prepared['ReShade.ini'].read_text()
+    assert 'SkipAPICompatibilityCheck=1' in configured
+    assert '[GENERAL]\nEffectSearchPaths=.\\\n' in configured
+    assert (game / 'ReShade.ini').read_text() == original
+
+    (game / 'ReShade.ini').write_text(configured + '[APP]\nPresets=1\n')
+    auto_recipes.restore_configuration(game / 'ReShade.ini', game / 'backup.ini', selected.configuration['ReShade.ini'])
+    assert (game / 'ReShade.ini').read_text() == original + '[APP]\nPresets=1\n'
+
+
 def test_recipe_without_proton_prerequisites_never_touches_the_prefix(automatic, steam, monkeypatch):
     service, calls, _ = automatic
     monkeypatch.setattr(auto_recipes, 'verbs', lambda selected: ())

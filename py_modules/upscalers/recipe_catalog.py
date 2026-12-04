@@ -32,7 +32,7 @@ _WORD = re.compile(r'[A-Za-z0-9_]+\Z')
 _NEEDS = ('reframework', 'nvngx_dlss', 'anti_cheat_off', 'luma', 'mod')
 _VERSION = re.compile(r'[0-9]+(?:\.[0-9]+){0,3}\Z')
 # TutorialProgress=4 marks ReShade's tutorial done: otherwise its splash stays over the game until Home is pressed.
-_CONFIGURATION = {'ReShade.ini': {'Luma.SRUserType': {'2'}, 'OVERLAY.TutorialProgress': {'4'}}}
+_CONFIGURATION = {'ReShade.ini': {'Luma.SRUserType': {'2'}, 'Luma.SkipAPICompatibilityCheck': {'1'}, 'OVERLAY.TutorialProgress': {'4'}}}
 
 
 class CatalogError(ValueError):

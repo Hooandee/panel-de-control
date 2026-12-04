@@ -40,7 +40,11 @@ def test_final_fantasy_xv_uses_official_luma_without_replacing_reshade_proxy():
     catalog = rc.load()
     game = catalog.match('637650', 'optiscaler', 'linux', 'x86_64')
     assert game.exe == 'ffxv_s.exe'
-    assert game.status == 'untested'
+    assert game.status == 'tested'
+    assert game.tested_game_builds == ('6575095',)
+    assert game.tested_at == '2026-12-04'
+    assert game.configuration['ReShade.ini'] == {
+        'Luma.SRUserType': '2', 'Luma.SkipAPICompatibilityCheck': '1', 'OVERLAY.TutorialProgress': '4'}
     assert game.effective_api == 'd3d11'
     assert [d.id for d in catalog.dependency_order(game.dependencies, 'linux')] == ['vcrun2022', 'msvcrt40', 'luma-ffxv']
     asset = catalog.assets['luma-ffxv-840']
@@ -120,7 +124,7 @@ def test_recipe_preserves_wiki_and_existing_rules():
     assert recipe.dependencies == ('luma-ff7', 'vcrun2022', 'msvcrt40')
     assert 'luma' in recipe.needs
     assert recipe.catalog_revision == 5
-    assert recipe.catalog_version == 21
+    assert recipe.catalog_version == 22
     assert '-dx11' in recipe.args
     assert not recipes.recipe_for('1462040', engine='dll', platform='linux', arch='x86_64').dependencies
     assert recipes.recipe_for('292030', platform='linux', arch='x86_64').exe == 'bin/x64_dx12/witcher3.exe'
