@@ -393,7 +393,7 @@ public sealed partial class UpscalerService : IUpscalersController
                     Page = string.IsNullOrEmpty(wiki?.Page) ? null : wiki.Page,
                     Inject = recipe.Inject,
                 },
-            Preferred = UpscalerPlanner.PreferredBuild(data.Catalog, generation, recipe?.RecommendedBuild, requireSigned: wiki?.SignedOnly == true),
+            Preferred = NoAutomaticRecommendation(appId) ? "" : UpscalerPlanner.PreferredBuild(data.Catalog, generation, recipe?.RecommendedBuild, requireSigned: wiki?.SignedOnly == true),
             Builds = builds,
             Install = install is not null
                 ? install
@@ -1549,6 +1549,11 @@ public sealed partial class UpscalerService : IUpscalersController
     }
 
     private GameRecipe? Recipe(SteamApp app) => data.Recipes?.Match(app.AppId, "optiscaler", Platform, Arch, app.BuildId);
+
+    private bool NoAutomaticRecommendation(string appId) => data.Recipes is { } catalog
+        && catalog.Games.TryGetValue(appId, out var game)
+        && game.Statuses.TryGetValue(Platform, out var status)
+        && status == "not_applicable";
 
     private ResolvedRecipe? Resolved(SteamApp app, string engine) =>
         data.Resolver.Resolve(app.AppId, engine, Platform, Arch, app.BuildId, fileSystem, app.Root);

@@ -4,24 +4,6 @@
     "status": "unknown"
   },
   "windows": {
-    "status": "untested",
-    "revision": 2,
-    "conditions": {
-      "engine": ["optiscaler"],
-      "arch": ["x86_64"]
-    },
-    "exe": "KILLERINSTINCTX64_R.EXE",
-    "args": [],
-    "ini": {
-      "Inputs.UseFsr2Dx11Inputs": "true",
-      "Inputs.Fsr2Pattern": "true"
-    },
-    "dependencies": [],
-    "source_urls": ["https://github.com/optiscaler/OptiScaler/blob/v0.9.4/OptiScaler.ini"],
-    "recommended_input": "fsr2",
-    "effective_api": "d3d11",
-    "quality_owner": "game",
-    "optiscaler_fg": false,
-    "recommended_build": "fsr-3.1"
+    "status": "not_applicable"
   }
 }

@@ -2793,7 +2793,7 @@
     "name": "Killer Instinct",
     "statuses": {
      "linux": "unknown",
-     "windows": "untested"
+     "windows": "not_applicable"
     },
     "anti_cheat": false,
     "signed_only": false
@@ -10352,57 +10352,6 @@
      "msvcrt40",
      "luma-ue"
     ]
-   },
-   "577940|optiscaler|windows|x86_64": {
-    "appid": "577940",
-    "name": "Killer Instinct",
-    "revision": 2,
-    "conditions": {
-     "engine": [
-      "optiscaler"
-     ],
-     "arch": [
-      "x86_64"
-     ]
-    },
-    "exe": "KILLERINSTINCTX64_R.EXE",
-    "args": [],
-    "ini": {
-     "Inputs.UseFsr2Dx11Inputs": "true",
-     "Inputs.Fsr2Pattern": "true"
-    },
-    "dependencies": [],
-    "source_urls": [
-     "https://github.com/optiscaler/OptiScaler/blob/v0.9.4/OptiScaler.ini"
-    ],
-    "tested_game_builds": [],
-    "tested_at": null,
-    "configuration": {},
-    "recommended_input": "fsr2",
-    "effective_api": "d3d11",
-    "quality_owner": "game",
-    "recommended_build": "fsr-3.1",
-    "optiscaler_root_files": [],
-    "reframework_upscaler": false,
-    "optiscaler_fg": false,
-    "game_settings": [],
-    "proxy": null,
-    "protect_dlls": false,
-    "legacy_ffx_swap": true,
-    "files": {},
-    "native_dlls": [],
-    "needs": [],
-    "anr_settings": [],
-    "game_config": [],
-    "mod_launch_exe": null,
-    "inject": null,
-    "mod_settings": {},
-    "mod_frame_generation": null,
-    "fg_note": null,
-    "notes": null,
-    "platform": "windows",
-    "status": "untested",
-    "ordered_dependencies": []
    },
    "601150|optiscaler|linux|x86_64": {
     "appid": "601150",

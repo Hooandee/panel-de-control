@@ -1286,23 +1286,24 @@ public sealed partial class UpscalerServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task KillerInstinctRecipeTargetsItsDx11Fsr2Input()
+    public async Task KillerInstinctKeepsManualBuildsButRecommendsNoReplacement()
     {
         var game = AddGame("577940", "Killer Instinct");
+        Directory.Delete(Target(game), recursive: true);
         Write(game, "KILLERINSTINCTX64_R.EXE", "ffxFsr2ContextCreate ffxFsr2GetInterfaceDX11");
         var service = Service(prepare: PrepareCache);
         var before = (await Send(service, UpscalersRequest.Game("577940"))).Game!;
         Assert.Equal("KILLERINSTINCTX64_R.EXE", before.Exe);
-        Assert.Equal("fsr-3.1", before.Preferred);
+        Assert.Contains(before.Inputs, input => input.Kind == "fsr2");
+        Assert.Equal("", before.Preferred);
+        Assert.Null(before.Recipe);
+        Assert.Contains(before.Builds, build => build.Id == "fsr-3.1");
+        var compatibility = (await Send(service, UpscalersRequest.Compat(new[] { "577940" }))).Compat!;
+        Assert.Equal("", Assert.Single(compatibility.Games).Preferred);
 
         await Send(service, UpscalersRequest.Install("577940", "fsr-3.1", null, null, true));
         await RunDeferredAsync();
-
         Assert.True(File.Exists(Path.Combine(game, "dxgi.dll")));
-        var ini = File.ReadAllText(Path.Combine(game, "OptiScaler.ini"));
-        Assert.Equal("fsr31", IniText.Read(ini, "Upscalers.Dx11Upscaler"));
-        Assert.Equal("true", IniText.Read(ini, "Inputs.UseFsr2Dx11Inputs"));
-        Assert.Equal("true", IniText.Read(ini, "Inputs.Fsr2Pattern"));
     }
 
     [Fact]

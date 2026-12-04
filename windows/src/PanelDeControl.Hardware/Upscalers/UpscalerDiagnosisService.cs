@@ -425,7 +425,7 @@ public sealed partial class UpscalerService
             {
                 AppId = appId,
                 Inputs = analysis.Inputs.Select(input => input.Key).ToArray(),
-                Preferred = UpscalerPlanner.PreferredBuild(data.Catalog, Gpu.Generation, Automatic(recipe).Plan?.Recipe.RecommendedBuild),
+                Preferred = NoAutomaticRecommendation(appId) ? "" : UpscalerPlanner.PreferredBuild(data.Catalog, Gpu.Generation, Automatic(recipe).Plan?.Recipe.RecommendedBuild),
             });
         }
 
