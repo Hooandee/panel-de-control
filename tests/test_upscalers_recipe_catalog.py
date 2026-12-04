@@ -36,6 +36,23 @@ def test_pinned_remake_and_dependency_order():
     assert 'dxgi.dll' not in files
 
 
+def test_final_fantasy_xv_uses_official_luma_without_replacing_reshade_proxy():
+    catalog = rc.load()
+    game = catalog.match('637650', 'optiscaler', 'linux', 'x86_64')
+    assert game.exe == 'ffxv_s.exe'
+    assert game.status == 'untested'
+    assert game.effective_api == 'd3d11'
+    assert [d.id for d in catalog.dependency_order(game.dependencies, 'linux')] == ['vcrun2022', 'msvcrt40', 'luma-ffxv']
+    asset = catalog.assets['luma-ffxv-840']
+    assert asset.sha256 == '2f0ac566c56b20844e67552d8a7e83ad402f924c24378aeca0ccd0cc6c865bed'
+    assert asset.size == 136742268
+    files = catalog.dependencies['luma-ffxv'].files
+    assert files['ReShade64.dll'] == 'dxgi.dll'
+    assert files['Luma-Final Fantasy XV.addon'] == 'Luma-Final Fantasy XV.addon'
+    assert 'dxgi.dll' not in files
+    assert 'luma' in recipes.recipe_for('637650', platform='linux', arch='x86_64').needs
+
+
 def test_pinned_persona_5_royal_uses_luma_dlss_through_optiscaler():
     catalog = rc.load()
     game = catalog.match('1687950', 'optiscaler', 'linux', 'x86_64')
@@ -103,11 +120,11 @@ def test_recipe_preserves_wiki_and_existing_rules():
     assert recipe.dependencies == ('luma-ff7', 'vcrun2022', 'msvcrt40')
     assert 'luma' in recipe.needs
     assert recipe.catalog_revision == 5
-    assert recipe.catalog_version == 20
+    assert recipe.catalog_version == 21
     assert '-dx11' in recipe.args
     assert not recipes.recipe_for('1462040', engine='dll', platform='linux', arch='x86_64').dependencies
-    assert recipes.recipe_for('292030').exe == 'bin/x64_dx12/witcher3.exe'
-    assert recipes.recipe_for('870780').ini['Spoofing.Dxgi'] == 'false'
+    assert recipes.recipe_for('292030', platform='linux', arch='x86_64').exe == 'bin/x64_dx12/witcher3.exe'
+    assert recipes.recipe_for('870780', platform='linux', arch='x86_64').ini['Spoofing.Dxgi'] == 'false'
 
 
 @pytest.mark.parametrize('filename,change', [
