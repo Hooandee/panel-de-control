@@ -380,6 +380,7 @@ export const it: Record<string, string> = {
   "up.version.recommended": "{name} (consigliata)",
   "up.exe": "Eseguibile del gioco",
   "up.exe.auto": "Automatico",
+  "up.exe.choose": "Scegli il file .exe manualmente",
   "up.remove.caption": "Lascia il gioco esattamente com'era",
   "up.error.dll_no_target": "Nessuna DLL FSR sostituibile trovata.",
   "up.error.dll_unsupported": "Questa DLL non corrisponde ai file del gioco.",

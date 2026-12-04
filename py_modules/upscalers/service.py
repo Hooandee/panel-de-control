@@ -478,8 +478,31 @@ class UpscalerService:
         return result
 
     def _locate(self, appid: str, lookup: Counter | None = None) -> games.Installed | None:
-        hint = (self.state["games"].get(appid) or {}).get("shortcut_hint")
-        return games.find_installed(self.home, appid, lookup) or games.from_hint(appid, hint, self.home)
+        entry = self.state["games"].get(appid) or {}
+        installed = games.find_installed(self.home, appid, lookup) or games.from_hint(appid, entry.get("shortcut_hint"), self.home)
+        if installed is not None or not isinstance(entry.get("manual_root"), str) or not isinstance(entry.get("exe"), str):
+            return installed
+        counts = Counter() if lookup is None else lookup
+        root = Path(entry["manual_root"])
+        selected = Path(entry["exe"])
+        if selected.is_absolute() or self._manual_root_claimed(appid, root):
+            counts["manual_claimed"] += 1
+            return None
+        recovered = games.recover_install(self.home, appid, root / selected, counts)
+        if recovered is not None and recovered.root == root:
+            counts["found_manual"] += 1
+            return recovered
+        return None
+
+    def _manual_root_claimed(self, appid: str, root: Path) -> bool:
+        for other, entry in tuple(self.state["games"].items()):
+            if other == appid or not isinstance(entry, dict):
+                continue
+            installed = entry.get("install")
+            target = installed.get("target") if isinstance(installed, dict) else None
+            if entry.get("manual_root") == str(root) or (isinstance(target, str) and Path(target).is_relative_to(root)):
+                return True
+        return False
 
     def _find(self, appid: str, lookup: Counter | None = None) -> games.Installed | None:
         installed = self._locate(appid, lookup)
@@ -709,19 +732,49 @@ class UpscalerService:
         return self.game(appid)
 
     def set_exe(self, appid: str, exe: str | None) -> dict:
-        installed = self._find(appid)
-        if installed is None:
-            raise UpscalerError("not_installed")
-        entry = self._game_state(appid)
+        self._idle()
+        lookup = Counter()
+        installed = self._find(appid, lookup)
+        recovered_root = None
         if exe is None:
-            entry.pop("exe", None)
+            if installed is None and not (self.state["games"].get(appid) or {}).get("manual_root"):
+                raise UpscalerError("not_installed")
+            relative = None
+        elif installed is None or lookup["found_manual"]:
+            if installed is not None:
+                path = installed.root / exe
+            else:
+                path = Path(exe)
+            recovered = games.recover_install(self.home, appid, path, lookup)
+            if recovered is None or (installed is not None and recovered.root != installed.root):
+                error = UpscalerError("invalid_exe")
+                error.lookup = dict(lookup)
+                raise error
+            recovered_root, relative = recovered.root, recovered.exe
         else:
-            path = Path(exe)
-            resolved = (path if path.is_absolute() else installed.root / path).resolve()
-            if not resolved.is_file() or not resolved.is_relative_to(installed.root.resolve()) or resolved.suffix.lower() != ".exe":
-                raise UpscalerError("invalid_exe")
-            entry["exe"] = resolved.relative_to(installed.root.resolve()).as_posix()
-        self._save()
+            try:
+                root = installed.root.resolve(strict=True)
+                resolved = (installed.root / exe).resolve(strict=True)
+                relative = resolved.relative_to(root).as_posix()
+                if not resolved.is_file() or resolved.suffix.lower() != ".exe":
+                    raise ValueError("invalid_exe")
+            except (OSError, ValueError, RuntimeError):
+                raise UpscalerError("invalid_exe") from None
+        with self._state_lock:
+            if recovered_root is not None and self._manual_root_claimed(appid, recovered_root):
+                error = UpscalerError("invalid_exe")
+                error.lookup = {**lookup, "manual_claimed": 1}
+                raise error
+            entry = self._game_state(appid)
+            if relative is None:
+                entry.pop("exe", None)
+            else:
+                entry["exe"] = relative
+            if recovered_root is None:
+                entry.pop("manual_root", None)
+            else:
+                entry["manual_root"] = str(recovered_root)
+            self._save()
         return self.game(appid)
 
     # ---- jobs ----------------------------------------------------------------

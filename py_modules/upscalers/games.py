@@ -10,6 +10,7 @@ import time
 from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 from steam_cleaner import vdf
@@ -64,7 +65,7 @@ class Installed:
     appid: str
     name: str
     root: Path
-    state_flags: int
+    state_flags: int | None
     exe: str | None = None
     shortcut: bool = False
     native: bool = False
@@ -255,9 +256,9 @@ def library_summary(home: str) -> dict:
     return {**counts, "sources": dict(Counter(sources.values()))}
 
 
-def update_state(flags: int) -> str | None:
+def update_state(flags: int | None) -> str | None:
     """None when Steam has nothing pending, else `running` (downloading) or `pending`."""
-    if flags == STATE_FULLY_INSTALLED:
+    if flags is None or flags == STATE_FULLY_INSTALLED:
         return None
     return "running" if flags & STATE_UPDATE_RUNNING else "pending"
 
@@ -419,10 +420,9 @@ def linux_build(root: Path, build_id: str | None = None) -> bool:
     return result
 
 
-def _lenient_manifest(manifest: Path) -> dict:
+def _lenient_manifest(raw: bytes) -> dict:
     """The few top-level fields Panel needs from a manifest the strict reader refused; Steam still loads it."""
-    with open(manifest, "rb") as source:
-        text = source.read(vdf.MAX_BYTES).decode("utf-8", errors="replace")
+    text = raw.decode("utf-8", errors="replace")
     opening = text.find("{")
     nested = text.find("{", opening + 1)
     top = text[opening + 1:nested if nested > opening else len(text)]
@@ -527,7 +527,8 @@ def _manifest_game(library: Path, appid: str, contained: bool = False) -> tuple[
         return "manifest_unreadable", None
     except ValueError:
         try:
-            state = _lenient_manifest(manifest)
+            with manifest.open("rb") as source:
+                state = _lenient_manifest(source.read(vdf.MAX_BYTES))
         except OSError:
             return "manifest_unreadable", None
     if not isinstance(state, dict) or state.get("appid", appid) != appid:
@@ -582,6 +583,92 @@ def find_installed(home: str, appid: str, lookup: Counter | None = None) -> Inst
                 counts["found_discovery"] += 1
                 return installed
     return find_shortcut(home, appid)
+
+
+def recover_install(home: str, appid: str, path: Path, lookup: Counter) -> Installed | None:
+    if not re.fullmatch(r"[1-9][0-9]{0,9}", appid) or int(appid) >= STEAM_APPID_LIMIT:
+        lookup["manual_invalid_appid"] += 1
+        return None
+    if not path.is_absolute() or ".." in path.parts or path.suffix.lower() != ".exe":
+        lookup["manual_invalid_exe"] += 1
+        return None
+    candidates = {_real(parent.parent.parent): parent for parent in path.parents
+                  if parent.name == "common" and parent.parent.name == "steamapps"}
+    library = next((root for root, _ in _available_libraries(home, Counter()) if root in candidates), None)
+    if library is None:
+        lookup["manual_unknown_library"] += 1
+        return None
+    relative = path.relative_to(candidates[library])
+    if len(relative.parts) < 2 or relative.parts[0].startswith(".") or relative.parts[0].lower() in _SKIP_DIRS:
+        lookup["manual_outside_game"] += 1
+        return None
+    apps = library / "steamapps"
+    common = apps / "common"
+    root = common / relative.parts[0]
+    expected = common / relative
+    try:
+        # A library may have a mount alias; its steamapps tree must not redirect a game write elsewhere.
+        if path.resolve(strict=True) != expected or not _regular_bytes(expected, 2, nofollow=True).startswith(b"MZ"):
+            lookup["manual_invalid_exe"] += 1
+            return None
+        state = _manual_game_state(apps, appid, root)
+    except (OSError, ValueError, RuntimeError):
+        lookup["manual_unreadable"] += 1
+        return None
+    if state is None:
+        lookup["manual_claimed"] += 1
+        return None
+    try:
+        flags = int(state.get("stateflags", ""))
+    except (TypeError, ValueError):
+        flags = None
+    build_id = str(state["buildid"]) if str(state.get("buildid", "")).isdecimal() else None
+    return Installed(appid, str(state.get("name") or root.name), root, flags,
+                     expected.relative_to(root).as_posix(), build_id=build_id)
+
+
+def _manual_game_state(apps: Path, appid: str, root: Path) -> dict | None:
+    selected = {}
+    with os.scandir(apps) as manifests:
+        for entry in manifests:
+            match = re.fullmatch(r"appmanifest_([1-9][0-9]{0,9})\.acf", entry.name)
+            if not match:
+                continue
+            try:
+                manifest = Path(entry.path)
+                if entry.is_symlink():
+                    manifest = manifest.resolve(strict=True)
+                    if not manifest.is_relative_to(apps):
+                        raise ValueError("external_manifest")
+                info = manifest.stat()
+                if not stat.S_ISREG(info.st_mode):
+                    continue
+                stamp = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+                state = _manual_manifest(manifest, stamp)
+            except OSError:
+                continue
+            if match[1] == appid and state.get("appid", appid) == appid:
+                selected = state
+                continue
+            claimed = _install_root(apps, state)
+            if claimed is not None and (claimed.name.casefold() == root.name.casefold()
+                                        or (claimed.is_symlink() and _real(claimed) == root)):
+                return None
+    return selected
+
+
+@lru_cache(maxsize=1024)
+def _manual_manifest(path: Path, _stamp: tuple[int, ...]) -> dict:
+    raw = _regular_bytes(path, vdf.MAX_BYTES, nofollow=True)
+    raw = raw[:vdf.MAX_BYTES]
+    try:
+        state = vdf.parse_text(raw).get("appstate")
+    except ValueError:
+        state = _lenient_manifest(raw)
+    if not isinstance(state, dict):
+        return {}
+    return {key: value for key in ("appid", "name", "installdir", "stateflags", "buildid")
+            if isinstance(value := state.get(key), str) and len(value) <= 1024}
 
 
 def _walk(root: Path):

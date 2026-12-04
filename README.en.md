@@ -72,6 +72,7 @@ If the log omits the variant, use OptiScaler’s watermark to identify FSR4-i8 (
 [OptiScaler 0.9.5 release notes](https://github.com/optiscaler/OptiScaler/releases/tag/v0.9.5)
 Pick an installed game to configure upscaling and frame generation. The list
 also recognizes games installed in other Steam library folders.
+On Linux, if the game folder can't be found, select **Choose .exe manually** and pick the game's executable inside its Steam library.
 If part of the Lossless Scaling installation is missing, Repair keeps the game's profile.
 On Linux, if another app already has a Mako configuration for the game, Panel de Control keeps its own configuration separate. On Windows, when you choose an executable in another folder, Panel de Control verifies the new OptiScaler installation before removing the previous one. In DLL mode, choosing an executable keeps the installed libraries in place.
 

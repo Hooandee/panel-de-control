@@ -690,6 +690,7 @@ def game_report(home: str, appid: str, entry: dict, installed=None) -> dict:
         "native": installed.native if installed else None,
         "unavailable": installed.unavailable if installed else None,
         "manual_exe_selected": bool(entry.get("exe")),
+        "manual_game_location": bool(entry.get("manual_root")),
         "identity": fields(entry.get("identity"), ("steam_appid", "name", "source")),
         "launcher": list(installed.launcher) if installed and installed.launcher else None,
         "actions": report_actions(entry.get("actions")),

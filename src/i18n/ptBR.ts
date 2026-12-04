@@ -380,6 +380,7 @@ export const ptBR: Record<string, string> = {
   "up.version.recommended": "{name} (recomendada)",
   "up.exe": "Executável do jogo",
   "up.exe.auto": "Automático",
+  "up.exe.choose": "Escolher .exe manualmente",
   "up.remove.caption": "Deixa o jogo exatamente como estava",
   "up.error.dll_no_target": "Nenhuma DLL FSR substituível encontrada.",
   "up.error.dll_unsupported": "Esta DLL não corresponde aos arquivos deste jogo.",

@@ -63,6 +63,7 @@ const INPUT_NAMES: Record<string, string> = { dlss: "DLSS", fsr31: "FSR 3.1", fs
 
 // Games whose saved changes wait for the next launch; kept across leaving the page until the game closes.
 const savedForNextLaunch = new Set<string>();
+const pendingExePicks = new Map<string, Promise<GameDetail | null>>();
 const RETRYABLE = new Set(["download_failed", "hash_mismatch", "size_mismatch", "no_space", "helixsr_failed"]);
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
@@ -249,8 +250,14 @@ export const GameView: FC<{
 
   const load = useCallback(async (background = false) => {
     try {
-      const hint = game.isNonSteam ? await readShortcutHint(game.liveAppid, game.name) : null;
-      const next = await getUpscalersGame(appid, hint);
+      let picked: GameDetail | null = null;
+      try {
+        picked = await pendingExePicks.get(appid) ?? null;
+      } catch (error) {
+        if (mounted.current) setMessage(errorText(t, upscalerErrorCode(error)));
+      }
+      const hint = !picked && game.isNonSteam ? await readShortcutHint(game.liveAppid, game.name) : null;
+      const next = picked ?? await getUpscalersGame(appid, hint);
       if (!mounted.current) return;
       setDetail(next);
       setLoadError(null);
@@ -264,7 +271,7 @@ export const GameView: FC<{
     } catch (error) {
       if (mounted.current) setLoadError(upscalerErrorCode(error));
     }
-  }, [appid, overview.preferred, overview.builds, game.isNonSteam, game.liveAppid, game.name]);
+  }, [appid, overview.preferred, overview.builds, game.isNonSteam, game.liveAppid, game.name, t]);
 
   useEffect(() => {
     mounted.current = true;
@@ -546,13 +553,42 @@ export const GameView: FC<{
   };
 
   const pickExe = async () => {
+    if (pendingExePicks.has(appid)) return;
     holdPage();
-    const picked = await openFilePicker(0 as never, detail?.analysis.target ?? "/home", true, true, undefined, ["exe"]).catch(() => null);
-    if (!picked?.realpath) return;
+    const selection = openFilePicker(0 as never, detail?.analysis.target ?? "/home", true, true, undefined, ["exe"])
+      .catch(() => null)
+      .then((picked) => {
+        if (!picked?.realpath) return null;
+        return setUpscalersExe(appid, picked.path?.startsWith("/") ? picked.path : picked.realpath);
+      });
+    pendingExePicks.set(appid, selection);
     try {
-      setDetail(await setUpscalersExe(appid, picked.realpath));
-    } catch {
-      setMessage(t("up.error.invalid_exe"));
+      const next = await selection;
+      if (next && mounted.current) {
+        setDetail(next);
+        setLoadError(null);
+        setMessage(null);
+      }
+    } catch (error) {
+      if (mounted.current) setMessage(errorText(t, upscalerErrorCode(error)));
+    } finally {
+      pendingExePicks.delete(appid);
+    }
+  };
+
+  const clearExe = async () => {
+    try {
+      const next = await setUpscalersExe(appid, null);
+      if (mounted.current) setDetail(next);
+    } catch (error) {
+      if (!mounted.current) return;
+      const code = upscalerErrorCode(error);
+      if (code === "not_installed") {
+        setDetail(null);
+        setLoadError(code);
+      } else {
+        setMessage(errorText(t, code));
+      }
     }
   };
 
@@ -723,7 +759,12 @@ export const GameView: FC<{
           <Spinner size={12} /> {t("up.detect.analyzing")}
         </div>
       )}
-      {loadError === "not_installed" && <Note tone="warn">{t("up.error.missingFolder")}</Note>}
+      {loadError === "not_installed" && (
+        <>
+          <Note tone="warn">{t("up.error.missingFolder")}</Note>
+          <Row><ActionButton label={t("up.exe.choose")} disabled={running} onPress={() => void pickExe()} /></Row>
+        </>
+      )}
       {loadError && loadError !== "not_installed" && <Row><ActionButton label={t("load.retry")} onPress={() => void load(true)} /></Row>}
 
       {detail && !detail.native && (
@@ -906,7 +947,7 @@ export const GameView: FC<{
                       onPress={() => void pickExe()}
                     />
                     {detail.analysis.manual && (
-                      <ListRow label={t("up.detect.auto")} disabled={running} onPress={async () => setDetail(await setUpscalersExe(appid, null))} />
+                      <ListRow label={t("up.detect.auto")} disabled={running} onPress={() => void clearExe()} />
                     )}
                     {install && !running && <ListRow label={t("up.verify")} chevron busy={verifying} onPress={() => void check()} />}
                     {install && !running && (

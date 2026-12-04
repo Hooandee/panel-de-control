@@ -11,7 +11,11 @@ vi.mock("../api", () => ({
   addUpscalerMod: vi.fn(),
   removeUpscalerMod: vi.fn(),
   getMakoStatus: vi.fn(async () => ({ profiles: {} })),
-  getUpscalersGame: vi.fn(async () => state.detail),
+  getUpscalersGame: vi.fn(async () => {
+    if (state.detail instanceof Error) throw state.detail;
+    return state.detail;
+  }),
+  setUpscalersExe: vi.fn(),
   getUpscalersJob: vi.fn(async () => state.job),
   installUpscaler: vi.fn(async () => {
     state.job = { id: `ui-retry-${++state.nextId}`, appid: "777", kind: "install", state: "running", phase: "download", done: 0, total: 100 };
@@ -66,10 +70,11 @@ vi.mock("./ModelPicker", () => ({ ModelPicker: ({ choice, onChange, onPendingCho
   <button onClick={() => onChange({ ...choice, build: "fsr-lite", model: null })}>choose Lite</button>
 </> }));
 
+import { openFilePicker } from "@decky/api";
 import { GameView } from "./GameView";
 import { pressUpscalerKeyInGame } from "./gameHotkey";
 import { recordUiEvent } from "../system/uiEvents";
-import { installUpscaler, configureUpscaler, getMakoStatus, refreshUpscalerWiki, verifyUpscaler } from "../api";
+import { installUpscaler, configureUpscaler, getMakoStatus, refreshUpscalerWiki, setUpscalersExe, verifyUpscaler } from "../api";
 import { readInstallRequest, startInstallJob, trackJob } from "./jobRunner";
 import { readAppDetails } from "../launch/steamApi";
 import { releasePage, showGame } from "./pageMemory";
@@ -588,4 +593,49 @@ it.each([
     recipe_info: { needs: ["luma"], automatic: ["Luma"], windows_components: "missing", windows_components_error: error } };
   await act(async () => { render(<GameView {...props} />); });
   expect(screen.queryByText(key)).toBeTruthy();
+});
+
+
+it("offers the executable picker after Steam lookup fails and preserves the page on cancel", async () => {
+  const reported = { ...game, liveAppid: 2124490, name: "SILENT HILL 2" };
+  state.detail = new Error("not_installed");
+  vi.mocked(openFilePicker).mockRejectedValueOnce(new Error("cancelled"));
+
+  const page = render(<GameView {...props} game={reported} />);
+  await screen.findByText("up.error.missingFolder");
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "up.exe.choose" })); });
+
+  expect(openFilePicker).toHaveBeenCalledOnce();
+  expect(setUpscalersExe).not.toHaveBeenCalled();
+  expect(screen.getByText("up.error.missingFolder")).toBeTruthy();
+  page.unmount();
+  render(<GameView {...props} game={reported} />);
+  expect(await screen.findByRole("button", { name: "up.exe.choose" })).toBeTruthy();
+});
+
+it("returns to the recovered game when the picker remounts the panel during the save", async () => {
+  const reported = { ...game, liveAppid: 2124490, name: "SILENT HILL 2" };
+  const path = "/home/deck/Steam/steamapps/common/SILENT HILL 2/shproto.exe";
+  state.detail = new Error("not_installed");
+  vi.mocked(openFilePicker).mockResolvedValueOnce({ path, realpath: path });
+  let finish!: () => void;
+  vi.mocked(setUpscalersExe).mockImplementationOnce(async () => {
+    await new Promise<void>((resolve) => { finish = resolve; });
+    const detail = { appid: "2124490", analysis: { target: path.replace(/\/[^/]+$/, ""), exe: "shproto.exe", manual: true, inputs: {}, candidates: [] },
+      history: [], install: null } as unknown as GameDetail;
+    state.detail = detail;
+    return detail;
+  });
+
+  const page = render(<GameView {...props} game={reported} />);
+  const button = await screen.findByRole("button", { name: "up.exe.choose" });
+  await act(async () => { fireEvent.click(button); });
+  expect(setUpscalersExe).toHaveBeenCalledWith("2124490", path);
+
+  page.unmount();
+  render(<GameView {...props} game={reported} />);
+  await act(async () => { finish(); });
+
+  expect(await screen.findByTestId("selected-build")).toBeTruthy();
+  expect(screen.queryByText("up.error.missingFolder")).toBeNull();
 });
