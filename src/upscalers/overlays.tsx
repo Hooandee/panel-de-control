@@ -490,7 +490,7 @@ export const InGameBadge: FC = () => {
   const fsrProfile = !fallback && live?.provider_confidence !== "log_provider" && observedProvider === PROVIDER_NAMES.fsr
     ? badge?.fsrProfile : undefined;
   const scalerLabel = fallback ? fallbackLine(fallback, t)
-    : fsrProfile ? t("up.overlay.active", { provider: PROVIDER_NAMES.fsr }) : observedProvider ?? badge?.label;
+    : observedProvider ?? (badge?.engine === "optiscaler" && live ? "OptiScaler" : badge?.label);
   const fgLabel = lossless
     ? `Lossless Scaling ×${lossless.multiplier} · ${t("up.lsfg.flowScale")} ${Math.round(lossless.flow_scale * 100)} %`
     : badge?.fg ? t(`up.fg.pick.${badge.fgRoute ?? "optiscaler"}`) : badge?.modFg ?? null;

@@ -160,9 +160,10 @@ public static class OptiScalerLog
     private static readonly Regex OldFsr = new(@"^(?:FSR (?:(2)\.(\d+)|(3)\.(\d+))(?:\.\d+)?)\z", Options);
     private static readonly Regex AnrPacing = new(@"^\[([0-9]{2}):([0-9]{2}):([0-9]{2})\.[0-9]+\] \[info\] pacing: [0-9]+ real frames .*?evaluates ours ([0-9]+)", Options | RegexOptions.Multiline);
     private static readonly Regex AnrLine = new(@"^\[([0-9]{2}):([0-9]{2}):([0-9]{2})\.[0-9]+\]", Options | RegexOptions.Multiline);
+    private static readonly Regex FsrFamily = ProviderFamily("fsr");
     private static readonly (string Family, Regex Pattern)[] ProviderFamilies =
     {
-        ("fsr", ProviderFamily("fsr")),
+        ("fsr", FsrFamily),
         ("dlss", ProviderFamily("dlss")),
         ("xess", ProviderFamily("xess")),
     };
@@ -400,7 +401,7 @@ public static class OptiScalerLog
                         var selected = Clip(match.Groups[1].Value);
                         // A ready profile name cannot overrule the driver context that was created.
                         var sameDriver = key == "upscaler_ready" && report.Fsr4Provider is not null
-                            && ReadyFsr4.IsMatch(selected) && (report.Upscaler ?? string.Empty).StartsWith("FSR ", StringComparison.OrdinalIgnoreCase);
+                            && ReadyFsr4.IsMatch(selected) && FsrFamily.IsMatch((report.Upscaler ?? string.Empty).ToLowerInvariant());
                         if ((key != "upscaler_ready" || selected != report.Upscaler) && !sameDriver)
                         {
                             report.Fsr4Provider = null;

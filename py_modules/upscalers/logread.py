@@ -107,7 +107,7 @@ def read(target: Path, since: float | None = None) -> dict:
                 # A ready profile name cannot overrule the driver context that was created.
                 same_driver = bool(key == "upscaler_ready" and facts.get("fsr4_provider")
                                    and _READY_FSR4.fullmatch(selected)
-                                   and str(facts.get("upscaler") or "").casefold().startswith("fsr "))
+                                   and re.match(r"^fsr(?: |[234]1$)", str(facts.get("upscaler") or "").casefold()))
                 if (key != "upscaler_ready" or selected != facts.get("upscaler")) and not same_driver:
                     facts.pop("fsr4_provider", None)
                     ffx_dx12_context = False

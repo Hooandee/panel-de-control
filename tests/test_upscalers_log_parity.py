@@ -101,6 +101,10 @@ CASES = [
           "[D] FFXFeatureDx12::InitFFX _createContext!\n"
           "[I] FSR4DriverProviderDx12::CreateContext Created driver upscaler context, result: The operation was successful.\n"
           "[I] FeatureProvider_Dx12::ChangeFeature init successful for FSR 4.1.2 Lite, upscaler changed\n", requested=FSR4),
+    _case("fsr31-driver-version-beats-profile-name", "[I] Creating new fsr31 upscaler\n" + DRIVER_QUERY +
+          "[D] FFXFeatureDx12::InitFFX _createContext!\n"
+          "[I] FSR4DriverProviderDx12::CreateContext Created driver upscaler context, result: The operation was successful.\n"
+          "[I] FeatureProvider_Dx12::ChangeFeature init successful for FSR 4.1.2 Lite, upscaler changed\n", requested=FSR4),
     _case("fsr4-provider-then-xess", FSR4_PROVIDER + "[I] init successful for XeSS, upscaler changed\n"),
     _case("fsr4-provider-older-fsr31", FSR4_PROVIDER + "[I] Creating new FSR 3.1 upscaler\n", requested=FSR4),
     _case("fsr4-provider-texture-failure", FSR4_PROVIDER +
@@ -210,6 +214,7 @@ def test_cases_cover_every_verdict_and_provider_confidence():
     assert (observations["fsr4-provider-enumerated-only"]["provider_version"], observations["fsr4-provider-enumerated-only"]["provider_model"]) == (None, None)
     assert observations["fsr4-driver-context-fails"]["provider_confidence"] == "family_only"
     assert (observations["fsr4-driver-version-beats-profile-name"]["provider_version"], observations["fsr4-driver-version-beats-profile-name"]["provider_model"]) == ("4.1.1", None)
+    assert (observations["fsr31-driver-version-beats-profile-name"]["provider_version"], observations["fsr31-driver-version-beats-profile-name"]["provider_model"]) == ("4.1.1", None)
     assert (observations["fsr4-running-no-fallback"]["provider_version"], observations["fsr4-running-no-fallback"]["provider_model"]) == ("4.1.2", "Lite")
     assert (observations["fsr4-ready-int8"]["provider_version"], observations["fsr4-ready-int8"]["provider_model"]) == ("4.1.1", "INT8")
     assert (observations["fsr4-ready-fp8"]["provider_version"], observations["fsr4-ready-fp8"]["provider_model"]) == ("4.1.2", "FP8")

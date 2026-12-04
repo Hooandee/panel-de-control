@@ -48,7 +48,8 @@ it.each([true, false])("shows the observed family when the log only proves a fam
     installs: { "1462040": { build: "fsr-4.1.2-beta", status: "active", options: { model: "lite" } } } } as never);
   vi.mocked(useOverlayLive).mockReturnValue({ live: { result: "active", resolution: { render: [960, 540], output: [1920, 1080] }, provider_name: "FSR", provider_version: null, provider_source: "optiscaler_log", provider_confidence: "family_only" }, lossless: null, makoName: "Mako 5", makoSpatial: null, makoResolutionWarning: false, makoMultiplier: null });
   render(<InGameBadge />);
-  expect(screen.getByText(listed ? "FSR active" : "FSR").parentElement?.textContent).toContain("540p → 1080p");
+  expect(screen.getByText("FSR").parentElement?.textContent).toContain("540p → 1080p");
+  expect(screen.queryByText("FSR active")).toBeNull();
   expect(!!screen.queryByText("Profile 4.1.2 Lite")).toBe(listed);
   expect(screen.queryByText("FSR 4.1.2 Lite")).toBeNull();
   expect(screen.queryByText("FSR 4.1.1")).toBeNull();
@@ -66,7 +67,7 @@ it("shows the confirmed provider version and model when they differ from the pac
   expect(screen.queryByText("up.overlay.configured")).toBeNull();
   vi.mocked(useOverlayLive).mockReturnValue({ ...state, live: { ...state.live, provider_source: "unavailable" } });
   rerender(<InGameBadge />);
-  expect(screen.getByText("FSR 4.1.1")).toBeTruthy();
+  expect(screen.getByText("OptiScaler")).toBeTruthy();
   expect(screen.queryByText("up.overlay.configured")).toBeNull();
   vi.mocked(useOverlayLive).mockReturnValue({ ...state, live: { ...state.live,
     fallback: { requested: "FSR 4", observed: "FSR 3.1", reason: "backend_changed" } } });
@@ -109,7 +110,7 @@ it("separates the selected profile when older logs only identify the provider fa
     installs: { "1462040": { build: "fsr-build", status: "active", options: {} } } } as never);
   vi.mocked(useOverlayLive).mockReturnValue({ live: { result: "active", provider_family: "fsr", provider_name: "FSR", provider_version: null, provider_source: "optiscaler_log" }, lossless: null, makoName: "Mako 5", makoSpatial: null, makoResolutionWarning: false, makoMultiplier: null });
   render(<InGameBadge />);
-  expect(screen.getByText("FSR active")).toBeTruthy();
+  expect(screen.getByText("FSR")).toBeTruthy();
   expect(screen.getByText("Profile 4.1.2")).toBeTruthy();
 });
 it("does not present an unloaded scaler as working beside an active Lossless", () => {
