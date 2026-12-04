@@ -117,6 +117,7 @@ def test_the_overview_says_when_the_catalog_is_unavailable(monkeypatch):
     service = UpscalerService.__new__(UpscalerService)
     service.state = {"games": {}}
     service.gpu, service.device, service.drm = "rdna3", "", None
+    service.arc_mfg = False
     service.cache = SimpleNamespace(ready=lambda asset: False)
     service.helix = SimpleNamespace(ready=lambda: False)
     service.job = lambda: None
