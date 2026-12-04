@@ -5,6 +5,7 @@ vi.mock("../api", () => api);
 vi.mock("../launch/steamApi", () => api);
 vi.mock("./managedLaunch", () => api);
 import { saveMakoProfile } from "./makoProfile";
+import { planLaunchOverlay } from "./launchOwnership";
 const previous = { enabled: true, scaling_enabled: true, scaling_factor: 1.5, scaling_sharpness: 0.3, mode: "fixed", multiplier: 3, target_fps: 120, max_multiplier: 3, flow: "quality", performance: false };
 beforeEach(() => {
   vi.resetAllMocks();
@@ -76,6 +77,32 @@ it("takes back Panel's own Mako options when its receipt no longer matches them,
   });
   expect(api.applyManagedLaunch).toHaveBeenCalled();
 });
+it.each(["", "-panel"] as const)("adopts a lost receipt before removing Mako from slot %s", async slot => {
+  const id = "2050650";
+  const config = `/home/deck/.config/panel-de-control/mako/${id}${slot}`;
+  const wrapper = "/home/deck/.local/share/panel-de-control/mako/5/bin/mako-launch";
+  const launch = planLaunchOverlay("MANGOHUD=1 %command% -dx12", {
+    env: { MAKO_CONFIG: `${config}/conf.toml`, MAKO_PROFILE: `pdc-${id}`, MAKO_LAUNCH_CONFIG: `${config}/launcher.conf` },
+    wrappers: [wrapper],
+  })!.value;
+  api.getMakoStatus.mockResolvedValue({ profiles: { [id]: previous } });
+  api.getUpscalerLaunchReceipt.mockResolvedValue(null);
+  api.readAppDetails.mockResolvedValue({ launch });
+  api.setMakoGame.mockResolvedValue({ profile: null, env: {}, wrappers: [] });
+  api.setUpscalerLaunchReceipt.mockResolvedValue(true);
+  await saveMakoProfile(id, Number(id), null);
+  const adopted = api.setUpscalerLaunchReceipt.mock.calls[0]?.[2];
+  expect(adopted?.wrappers.added).toEqual([wrapper]);
+  expect(planLaunchOverlay(launch, { env: {}, wrappers: [] }, adopted)?.value).toBe("MANGOHUD=1 %command% -dx12");
+});
+it("does not adopt a third-party profile when removing Mako", async () => {
+  api.getMakoStatus.mockResolvedValue({ profiles: { "2050650": previous } });
+  api.getUpscalerLaunchReceipt.mockResolvedValue(null);
+  api.readAppDetails.mockResolvedValue({ launch: "MAKO_CONFIG=/home/deck/.config/panel-de-control/mako/2050651/conf.toml MAKO_PROFILE=pdc-2050651 /home/deck/.local/share/panel-de-control/mako/5/bin/mako-launch %command%" });
+  api.setMakoGame.mockResolvedValue({ profile: null, env: {}, wrappers: [] });
+  await saveMakoProfile("2050650", 2050650, null);
+  expect(api.setUpscalerLaunchReceipt).not.toHaveBeenCalled();
+});
 it("never takes over options that are not Mako's, nor a Mako wrapper the user gave flags", async () => {
   api.getUpscalerLaunchReceipt.mockResolvedValue(null);
   const own = "/h/.local/share/panel-de-control/mako/4.6.0/bin/mako-launch";
@@ -94,11 +121,12 @@ it("never takes over options that are not Mako's, nor a Mako wrapper the user ga
 
 it("takes back a shortcut's Mako options, whose profile is its launch identity", async () => {
   const id = "1234567890123";
-  api.readAppDetails.mockResolvedValue({ launch: `MAKO_CONFIG=/h/.config/panel-de-control/mako/${id}/conf.toml MAKO_PROFILE=pdc-${id} /h/.local/share/panel-de-control/mako/4.6.0/bin/mako-launch %command%` });
+  const config = `/h/.config/panel-de-control/mako/${id}/conf.toml`;
+  api.readAppDetails.mockResolvedValue({ launch: `MAKO_CONFIG=${config} MAKO_PROFILE=pdc-${id} /h/.local/share/panel-de-control/mako/4.6.0/bin/mako-launch %command%` });
   api.getMakoStatus.mockResolvedValue({ profiles: { "ns:game": previous } });
   api.getUpscalerLaunchReceipt.mockResolvedValue({ version: 1, env: [], wrappers: { before: [], applied: ["/old/mako-launch"], added: ["/old/mako-launch"] } });
   api.setUpscalerLaunchReceipt.mockResolvedValue(true);
-  api.setMakoGame.mockResolvedValue({ profile: { ...previous, enabled: false }, env: { MAKO_PROFILE: "pdc-1234567890123" }, wrappers: ["/h/.local/share/panel-de-control/mako/4.6.0/bin/mako-launch"] });
+  api.setMakoGame.mockResolvedValue({ profile: { ...previous, enabled: false }, env: { MAKO_CONFIG: config, MAKO_PROFILE: `pdc-${id}` }, wrappers: ["/h/.local/share/panel-de-control/mako/4.6.0/bin/mako-launch"] });
   await saveMakoProfile("ns:game", 3456789012, { enabled: false }, true);
   expect(api.setUpscalerLaunchReceipt).toHaveBeenCalledWith("ns:game", "mako", expect.objectContaining({ wrappers: expect.objectContaining({ added: ["/h/.local/share/panel-de-control/mako/4.6.0/bin/mako-launch"] }) }));
 });

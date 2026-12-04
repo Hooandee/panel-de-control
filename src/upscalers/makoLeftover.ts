@@ -4,7 +4,7 @@ import { parse, serialize, setEnv } from "../launch/compose";
 import { readAppDetails, writeLaunchOptions } from "../launch/steamApi";
 import { recordUiEvent } from "../system/uiEvents";
 import { configuredLaunchTools } from "./launchTools";
-import type { LaunchReceipt } from "./launchOwnership";
+import type { LaunchOverlay, LaunchReceipt } from "./launchOwnership";
 
 const WRAPPERS = ["mako-run", "mako-launch", "mako-framegen"];
 const ENVS = ["MAKO_CONFIG", "MAKO_PROFILE"];
@@ -25,27 +25,33 @@ export function showMakoLeftover(isMako: boolean, hasProfile: boolean, leftover:
 
 const unquote = (value: string) => value.replace(/^(["'])(.*)\1$/, "$2");
 
-/** Whether a Mako value is exactly what Panel writes for profile `pdc-<id>`. */
-function isPanelMakoValue(name: string, value: string, id: string): boolean {
-  const plain = unquote(value);
-  const folder = `/panel-de-control/mako/${id}/`;
-  if (name === "MAKO_PROFILE") return plain === `pdc-${id}`;
-  if (name === "MAKO_CONFIG") return plain.endsWith(`${folder}conf.toml`);
-  if (name === "MAKO_LAUNCH_CONFIG") return plain.endsWith(`${folder}launcher.conf`);
-  return false;
-}
-
 /** Panel's own Mako options as a fresh receipt, or null unless every Mako part is exactly Panel's (shortcuts use their launch identity as id). */
-export function adoptedMakoReceipt(launch: string): LaunchReceipt | null {
+export function adoptedMakoReceipt(launch: string, appid: string, desired: LaunchOverlay): LaunchReceipt | null {
   const parsed = parse(launch);
   if (parsed.malformed) return null;
+  const env = parsed.envs.filter((entry) => entry.name.startsWith("MAKO_"));
+  if (new Set(env.map((entry) => entry.name)).size !== env.length) return null;
+  const config = unquote(env.find((entry) => entry.name === "MAKO_CONFIG")?.value ?? "");
+  const match = config.match(/^(.+)\/\.config\/panel-de-control\/mako\/([0-9]{1,20})(-panel)?\/conf\.toml$/);
+  if (!match) return null;
+  const [, home, id, slot = ""] = match;
+  if (!home.startsWith("/") || home.split("/").slice(1).some((part) => !part || part === "." || part === "..")) return null;
+  const profile = `pdc-${id}`;
+  const launcher = `${home}/.config/panel-de-control/mako/${id}${slot}/launcher.conf`;
+  if (Object.keys(desired.env ?? {}).length && (!desired.env?.MAKO_CONFIG || !desired.env.MAKO_PROFILE)) return null;
+  if (/^[0-9]{1,20}$/.test(appid) ? id !== appid : unquote(desired.env?.MAKO_PROFILE ?? "") !== profile) return null;
+  if (desired.env?.MAKO_CONFIG && unquote(desired.env.MAKO_CONFIG) !== config ||
+      desired.env?.MAKO_PROFILE && unquote(desired.env.MAKO_PROFILE) !== profile ||
+      desired.env?.MAKO_LAUNCH_CONFIG && unquote(desired.env.MAKO_LAUNCH_CONFIG) !== launcher) return null;
   const added = parsed.wrappers.filter(isMakoWrapper);
-  if (added.length !== 1 || !/\/panel-de-control\/mako\/[^/]+\/bin\/mako-launch$/.test(unquote(added[0]))) return null;
+  const wrapperPrefix = `${home}/.local/share/panel-de-control/mako/`;
+  const wrapper = added.length === 1 ? unquote(added[0]) : "";
+  if (!wrapper.startsWith(wrapperPrefix) || !["4.6.0/bin/mako-launch", "5/bin/mako-launch"].includes(wrapper.slice(wrapperPrefix.length))) return null;
   const at = parsed.wrappers.indexOf(added[0]);
   if (parsed.wrappers[at + 1]?.startsWith("-")) return null;
-  const env = parsed.envs.filter((entry) => entry.name.startsWith("MAKO_"));
-  const id = unquote(env.find((entry) => entry.name === "MAKO_PROFILE")?.value ?? "").match(/^pdc-([A-Za-z0-9_.:-]+)$/)?.[1];
-  if (!id || !env.every((entry) => isPanelMakoValue(entry.name, entry.value, id))) return null;
+  if (unquote(env.find((entry) => entry.name === "MAKO_PROFILE")?.value ?? "") !== profile ||
+      !env.every((entry) => entry.name === "MAKO_CONFIG" || entry.name === "MAKO_PROFILE" ||
+        entry.name === "MAKO_LAUNCH_CONFIG" && unquote(entry.value) === launcher)) return null;
   return {
     version: 1,
     env: env.map((entry) => ({ name: entry.name, before: null, applied: entry.value })),
