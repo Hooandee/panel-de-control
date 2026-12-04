@@ -47,6 +47,7 @@ vi.mock("./platform/power", () => ({ createPowerPort: () => ({}) }));
 vi.mock("./themes/qamCoverWatch", () => ({ watchQamCover: vi.fn(() => () => {}) }));
 vi.mock("./components/ThemeHealth", () => ({ openThemeHealthModal: vi.fn() }));
 vi.mock("./api", () => ({
+  getUpscalersJob: vi.fn(async () => null),
   getDuoArtwork: vi.fn(async () => ({})),
   getThemeArtwork: vi.fn(async () => ({})),
   setThemeArtwork: vi.fn(async () => ({ ok: true })),
