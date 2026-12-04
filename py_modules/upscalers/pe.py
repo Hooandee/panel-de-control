@@ -10,8 +10,10 @@ _GRAPHICS = {
     "dxgi.dll": "dxgi",
 }
 _IMPORT_DIR = 1
+_EXPORT_DIR = 0
 _DELAY_IMPORT_DIR = 13
 _MAX_DLLS = 512
+_MAX_EXPORTS = 4096
 _MAX_RESOURCES = 8 * 1024 * 1024
 _FIXED_SIGNATURE = struct.pack("<I", 0xFEEF04BD)
 _VERSION_TEXT = re.compile(r"\d+(\.\d+){1,3}")
@@ -77,6 +79,40 @@ def imported_dlls(path: str) -> set[str]:
                 if name:
                     names.add(name)
         return names
+
+
+def exported_names(path: str) -> set[str]:
+    """Lower-case PE export names, bounded for untrusted or damaged game DLLs."""
+    try:
+        with open(path, "rb") as handle:
+            image = _Image(handle)
+            if image.read(0, 2) != b"MZ":
+                return set()
+            pe = struct.unpack("<I", image.read(0x3C, 4))[0]
+            if image.read(pe, 4) != b"PE\0\0":
+                return set()
+            sections, optional_size = struct.unpack("<H12xH", image.read(pe + 6, 16))
+            optional = pe + 24
+            magic = struct.unpack("<H", image.read(optional, 2))[0]
+            directories = optional + (112 if magic == 0x20B else 96)
+            for index in range(sections):
+                header = image.read(optional + optional_size + index * 40, 40)
+                virtual_size, virtual, raw_size, raw = struct.unpack("<IIII", header[8:24])
+                image.sections.append((virtual, max(virtual_size, raw_size), raw))
+            rva, size = struct.unpack("<II", image.read(directories + _EXPORT_DIR * 8, 8))
+            start = image.offset(rva) if rva and size else None
+            if start is None:
+                return set()
+            directory = image.read(start, 40)
+            count, names_rva = struct.unpack_from("<I4xI", directory, 24)
+            table = image.offset(names_rva)
+            if table is None or count > _MAX_EXPORTS:
+                return set()
+            pointers = image.read(table, count * 4)
+            return {name for index in range(count)
+                    if (name := image.string(struct.unpack_from("<I", pointers, index * 4)[0]))}
+    except (OSError, ValueError, struct.error):
+        return set()
 
 
 def graphics_apis(path: str) -> list[str]:
