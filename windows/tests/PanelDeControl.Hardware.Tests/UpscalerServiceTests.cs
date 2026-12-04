@@ -1293,12 +1293,14 @@ public sealed partial class UpscalerServiceTests : IDisposable
         var service = Service(prepare: PrepareCache);
         var before = (await Send(service, UpscalersRequest.Game("577940"))).Game!;
         Assert.Equal("KILLERINSTINCTX64_R.EXE", before.Exe);
+        Assert.Equal("fsr-3.1", before.Preferred);
 
         await Send(service, UpscalersRequest.Install("577940", "fsr-3.1", null, null, true));
         await RunDeferredAsync();
 
         Assert.True(File.Exists(Path.Combine(game, "dxgi.dll")));
         var ini = File.ReadAllText(Path.Combine(game, "OptiScaler.ini"));
+        Assert.Equal("fsr31", IniText.Read(ini, "Upscalers.Dx11Upscaler"));
         Assert.Equal("true", IniText.Read(ini, "Inputs.UseFsr2Dx11Inputs"));
         Assert.Equal("true", IniText.Read(ini, "Inputs.Fsr2Pattern"));
     }

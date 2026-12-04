@@ -65,6 +65,8 @@ public sealed class OptiScalerLogReport
 
     public bool TextureFailure { get; internal set; }
 
+    public int Dx11TextureFailures { get; internal set; }
+
     public string ResolutionSource { get; internal set; } = "unavailable";
 
     public int Errors { get; internal set; }
@@ -155,6 +157,7 @@ public static class OptiScalerLog
     private static readonly Regex FfxOtherContext = new(@"\bffxCreateContext_Dx12\b|\bCreating with (?:upscaling|main)_dx12\b", Options);
     private static readonly Regex ReadyFsr4 = new(@"^FSR (4\.[0-9]+\.[0-9]+)(?: (Lite|INT8|FP8))?\z", Options | RegexOptions.IgnoreCase);
     private static readonly Regex TextureFailurePattern = new(@"CreateSharedTexture Failed to get memory Win32 handle|Can't process Vulkan textures", Options);
+    private static readonly Regex Dx11TextureFailurePattern = new(@"Can't process Dx11 textures!", Options);
     private static readonly Regex Clock = new(@"^\[([0-9]{2}):([0-9]{2}):([0-9]{2})\.[0-9]+\]", Options);
     private static readonly Regex ErrorLine = new(@"\[(?:E|C)\]\s\s*(?:(?:`anonymous-namespace'::)?([A-Za-z_][\w:]{0,60}))?", Options);
     private static readonly Regex OldFsr = new(@"^(?:FSR (?:(2)\.(\d+)|(3)\.(\d+))(?:\.\d+)?)\z", Options);
@@ -219,7 +222,7 @@ public static class OptiScalerLog
             return NotRun;
         }
 
-        return string.IsNullOrEmpty(report.Upscaler) ? Loaded : Active;
+        return string.IsNullOrEmpty(report.Upscaler) || report.Dx11TextureFailures >= 3 ? Loaded : Active;
     }
 
     public static ProviderObservation ProviderObservationOf(OptiScalerLogReport report)
@@ -241,8 +244,9 @@ public static class OptiScalerLog
 
         var older = OldFsr.IsMatch((report.Upscaler ?? string.Empty).Trim());
         var ready = family == "fsr" ? ReadyFsr4.Match(report.UpscalerReady ?? string.Empty) : Match.Empty;
-        var driver = family == "fsr" && !older && !report.TextureFailure ? report.Fsr4Provider : null;
-        var version = driver ?? (ready.Success && !report.TextureFailure ? ready.Groups[1].Value : null);
+        var textureInputsUsable = !report.TextureFailure && report.Dx11TextureFailures < 3;
+        var driver = family == "fsr" && !older && textureInputsUsable ? report.Fsr4Provider : null;
+        var version = driver ?? (ready.Success && textureInputsUsable ? ready.Groups[1].Value : null);
         var model = ready.Success && ready.Groups[1].Value == version && ready.Groups[2].Success
             ? ready.Groups[2].Value.ToLowerInvariant() switch { "lite" => "Lite", "int8" => "INT8", "fp8" => "FP8", _ => null }
             : null;
@@ -456,6 +460,10 @@ public static class OptiScalerLog
             if (TextureFailurePattern.IsMatch(line))
             {
                 report.TextureFailure = true;
+            }
+            if (Dx11TextureFailurePattern.IsMatch(line))
+            {
+                report.Dx11TextureFailures++;
             }
         }
 
