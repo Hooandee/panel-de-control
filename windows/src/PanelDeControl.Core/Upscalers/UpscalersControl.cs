@@ -832,6 +832,9 @@ public sealed class UpscalerGameDetail
     [DataMember(Name = "preferred", Order = 8, EmitDefaultValue = false)]
     public string? Preferred { get; set; }
 
+    /// <summary>An explicitly empty recommendation leaves the choice to the player. Older responses can omit it.</summary>
+    public bool RequiresManualBuild => Preferred == string.Empty;
+
     [DataMember(Name = "builds", Order = 9, IsRequired = true)]
     public UpscalerBuildEntry[] Builds { get; set; } = new UpscalerBuildEntry[0];
 

@@ -67,6 +67,20 @@ public sealed class UpscalerEnginesTests
         Assert.Equal(("dll-y", null), UpscalerEngines.Recommended(detail, "dll", null));
     }
 
+    [Fact]
+    public void ExplicitlyManualGamesRequireAChoiceEvenAfterChangingEngine()
+    {
+        var detail = Detail();
+        detail.Preferred = string.Empty;
+        var tested = new TestedDefault("opti-a", "lite", "optiscaler");
+
+        Assert.Null(TestedDefaults.OpenBuild(detail, null, tested));
+        Assert.Null(UpscalerEngines.Recommended(detail, "dll", tested));
+        Assert.Equal("dll-a", TestedDefaults.OpenBuild(detail, "dll-a", tested));
+        detail.Install = new UpscalerInstallEntry { Build = "opti-b", Status = UpscalerGameStates.Installed };
+        Assert.Equal("opti-b", TestedDefaults.OpenBuild(detail, null, tested));
+    }
+
     private static UpscalerGameDetail Detail() => new() { Builds = Builds(), Preferred = "opti-a" };
 
     private static UpscalerBuildEntry[] Builds() => new[]
