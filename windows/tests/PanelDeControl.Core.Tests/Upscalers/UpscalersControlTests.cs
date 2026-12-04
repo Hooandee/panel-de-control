@@ -364,4 +364,21 @@ public sealed class UpscalersControlTests
     {
         Assert.Equal(expected, UpscalerLabel.Badge(family, version, models, model));
     }
+
+    [Theory]
+    [InlineData("fsr-4.1.1", "optiscaler-0.9.5", "4.1.2", "FSR 4.1.2 INT8")]
+    [InlineData("fsr-4.1.1", "optiscaler-0.9.4", "4.1.1", "FSR 4.1.1")]
+    [InlineData("fsr-4.1.2-dll", "optiscaler-0.9.4", "4.1.2", "FSR 4.1.2")]
+    public void UpscalerLabelUsesTheStableArchiveForInt8(string build, string archive, string version, string label)
+    {
+        var catalog = BuildCatalog.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Data", "Upscalers", "catalog.json")));
+        var install = new InstalledUpscaler { Build = build, Archive = archive };
+        Assert.Equal(version, UpscalerLabel.ConfiguredVersion(catalog, install));
+        Assert.Equal(label, UpscalerLabel.Badge(catalog, install));
+        if (archive == "optiscaler-0.9.5")
+        {
+            Assert.Equal(label, UpscalerLabel.Badge(catalog.Build(build), null));
+        }
+    }
+
 }

@@ -40,14 +40,18 @@ export function lastOutputHeight(history: readonly Pick<HistoryEntry, "facts">[]
   return undefined;
 }
 
+function stableInt8Suffix(build: { id?: string }, version: string): string {
+  return build.id === "fsr-4.1.1" && version === "4.1.2" ? " INT8" : "";
+}
+
 /** What runs, as short as a cover allows: the family and version, with Lite when FSR 4 runs its Lite model. */
-export function badgeLabel(build: Pick<BuildInfo, "family" | "version" | "models"> | undefined, model: string | null | undefined, fallback: string, configuredVersion = build?.version): { full: string; short: string } {
+export function badgeLabel(build: Pick<BuildInfo, "family" | "version" | "models"> & { id?: string } | undefined, model: string | null | undefined, fallback: string, configuredVersion = build?.version): { full: string; short: string } {
   if (!build || !configuredVersion) return { full: fallback, short: fallback };
   if (build.family === "proton") return { full: build.version, short: build.version };
   const family = build.family === "xess" ? "XeSS" : build.family === "helixsr" ? "HLX" : "FSR";
   const lite = build.models?.includes("lossy") ? " Lossy" : build.models?.includes("lite") && model !== "full" ? " Lite" : "";
   const major = configuredVersion.split(".")[0];
-  return { full: `${family} ${configuredVersion}${lite}`.trim(), short: `${family} ${major}${lite}`.trim() };
+  return { full: `${family} ${configuredVersion}${lite}${stableInt8Suffix(build, configuredVersion)}`.trim(), short: `${family} ${major}${lite}`.trim() };
 }
 
 /** What a card or the in-game pill says when the log shows the installed scaler is not the one running. */
@@ -57,10 +61,10 @@ export function fallbackLine(fallback: ScalerFallback, t: (key: string, params?:
     : t("up.fallback.lineNone", { from: fallback.requested });
 }
 
-export function buildLabel(build: Pick<BuildInfo, "family" | "version"> & { channel?: BuildInfo["channel"] }): string {
+export function buildLabel(build: Pick<BuildInfo, "family" | "version"> & { id?: string; channel?: BuildInfo["channel"] }): string {
   const name = build.family === "xess" ? `XeSS ${build.version}`
     : build.family === "helixsr" ? `HLX ${build.version}`
-    : build.family === "proton" ? `${build.version} (Proton)` : `FSR ${build.version}`;
+    : build.family === "proton" ? `${build.version} (Proton)` : `FSR ${build.version}${stableInt8Suffix(build, build.version)}`;
   return build.channel === "beta" ? `${name} Beta` : name;
 }
 

@@ -24,7 +24,13 @@ public static class UpscalerLabel
     }
 
     public static string? Badge(UpscalerBuild? build, string? model) =>
-        build is null ? null : Badge(build.Family, build.Version, build.Models.Select(entry => entry.Id).ToArray(), model);
+        build is null ? null : Badge(build, build.Version, model);
+
+    private static string Badge(UpscalerBuild build, string version, string? model)
+    {
+        var labelVersion = build.Id == "fsr-4.1.1" && version == "4.1.2" ? version + " INT8" : version;
+        return Badge(build.Family, labelVersion, build.Models.Select(entry => entry.Id).ToArray(), model);
+    }
 
     public static string? ConfiguredVersion(BuildCatalog catalog, InstalledUpscaler install)
     {
@@ -52,6 +58,6 @@ public static class UpscalerLabel
 
     public static string? Badge(BuildCatalog catalog, InstalledUpscaler install) =>
         catalog.Build(install.Build) is { } build && ConfiguredVersion(catalog, install) is { } version
-            ? Badge(build.Family, version, build.Models.Select(entry => entry.Id).ToArray(), install.Options.Model)
+            ? Badge(build, version, install.Options.Model)
             : null;
 }
