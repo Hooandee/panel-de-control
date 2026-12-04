@@ -88,6 +88,7 @@ export interface ResolvedSolution {
   recipe_revision: number | null;
   inputs?: Record<string, string[]>;
   input_reconciled?: boolean;
+  vulkan_native_available?: boolean;
   recommended_input?: string | null;
 }
 
@@ -100,6 +101,7 @@ export interface UpscalerChoice {
   fg_multiplier?: 2 | 3 | 4 | null;
   model?: string | null;
   confirm_anti_cheat?: boolean;
+  vulkan_native?: boolean;
   env?: string;
 }
 
@@ -161,7 +163,7 @@ export interface GameDetail {
     exe: string | null;
     installed_at: number;
     anti_cheat_accepted?: boolean;
-    options: { quality: Quality | null; sharpness: Sharpness | null; fg?: "on" | "off"; fg_route?: FgRoute | null; fg_multiplier?: 2 | 3 | 4 | null; model?: string | null };
+    options: { quality: Quality | null; sharpness: Sharpness | null; fg?: "on" | "off"; fg_route?: FgRoute | null; fg_multiplier?: 2 | 3 | 4 | null; model?: string | null; vulkan_native?: boolean };
     status: UpscalerStatus;
     /** From the first launch after the quality last changed: whether the game asked OptiScaler for its size. */
     quality_check?: { result: "respected" | "ignored"; input: string | null; ratio: number } | null;

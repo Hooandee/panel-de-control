@@ -70,6 +70,8 @@ version when OptiScaler logs its initialization or confirms that the DX12 driver
 If the log omits the variant, use OptiScaler’s watermark to identify FSR4-i8 (INT8), FSR4-i8-2
 (RDNA2 INT8), FSR4L-i8 (INT8 Lite), or FSR3.
 [OptiScaler 0.9.5 release notes](https://github.com/optiscaler/OptiScaler/releases/tag/v0.9.5)
+On Linux, supported profiles with a Vulkan game plan offer Native Vulkan in Advanced. This
+experimental option uses the available Vulkan driver. Turn it off to restore the D3D12 bridge.
 Pick an installed game to configure upscaling and frame generation. The list
 also recognizes games installed in other Steam library folders.
 On Linux, if the game folder can't be found, select **Choose .exe manually** and pick the game's executable inside its Steam library.

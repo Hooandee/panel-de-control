@@ -348,3 +348,21 @@ it("never sends the EasyAntiCheat confirmation for a Proton install without show
   expect(screen.getByText("up.error.anti_cheat")).toBeTruthy();
   expect(installUpscaler).not.toHaveBeenCalledWith("777", expect.objectContaining({ confirm_anti_cheat: true }));
 });
+
+it("saves the native Vulkan switch through the same build installation", async () => {
+  const { installUpscaler } = await import("../api");
+  await forgetRequests();
+  state.advancedRows = true;
+  state.detail = { ...installed(), solutions: { "fsr-4.1.1": {
+    effective_api: "vulkan", api_source: "recipe", quality: { owner: "panel" }, vulkan_native_available: true,
+  } } };
+  try {
+    await act(async () => { render(<GameView {...props} draft={{ choice: { build: "fsr-4.1.1", quality: "native", sharpness: null }, advanced: true }} />); });
+    await act(async () => { fireEvent.click(screen.getByText("up.vulkan.native")); });
+    await act(async () => { fireEvent.click(screen.getByText("up.save")); });
+    expect(installUpscaler).toHaveBeenCalledWith("777", expect.objectContaining({ build: "fsr-4.1.1", vulkan_native: true }));
+    expect(configureUpscaler).not.toHaveBeenCalled();
+  } finally {
+    state.advancedRows = false;
+  }
+});

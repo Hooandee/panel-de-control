@@ -275,6 +275,16 @@ def for_game(build: Build, inputs: dict, gpu: str, recipe=None, *, require_signe
     return replace(build, archive=OPTISCALER_BETA, extra_dir="OptiScaler", ini={**ini, "FSR.Fsr4GpuSupport": "4"})
 
 
+def native_vulkan_selector(build: Build, api: str | None, gpu: str, require_signed: bool) -> str | None:
+    if api != "vulkan" or require_signed or gpu not in AMD or gpu not in build.gpus:
+        return None
+    if build.id == "fsr-4.1.1" and build.archive == OPTISCALER_ARCHIVE:
+        return "fsr31"
+    if build.id == "fsr-4.1.2-beta" and build.archive == OPTISCALER_BETA:
+        return "ffx"
+    return None
+
+
 def _signed_build(build: Build, required: bool) -> Build:
     if not required or build.archive != OPTISCALER_ARCHIVE:
         return build

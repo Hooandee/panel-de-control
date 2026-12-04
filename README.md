@@ -70,6 +70,8 @@ cuando OptiScaler registra su inicialización o confirma la creación del contex
 Si el registro omite la variante, consulta la marca de agua de OptiScaler para identificar FSR4-i8
 (INT8), FSR4-i8-2 (INT8 RDNA2), FSR4L-i8 (INT8 Lite) o FSR3.
 [Notas de OptiScaler 0.9.5](https://github.com/optiscaler/OptiScaler/releases/tag/v0.9.5)
+En Linux, los perfiles compatibles con un plan Vulkan ofrecen Vulkan nativo en Avanzado. Es un
+ajuste experimental que usa el controlador Vulkan disponible. Al apagarlo recuperas el puente D3D12.
 La lista también reconoce juegos instalados en otras bibliotecas de Steam.
 Si en Linux no se encuentra la carpeta del juego, usa «Elegir .exe a mano» y selecciona su ejecutable dentro de la biblioteca de Steam.
 Si falta parte de la instalación de Lossless Scaling, «Reparar» conserva el perfil del juego.

@@ -328,6 +328,9 @@ export const GameView: FC<{
   const status = install?.status ?? null;
   const sameBuild = install?.build === choice.build;
   const solution = detail?.solutions?.[choice.build] ?? (detail?.install?.build === choice.build ? detail.solution : null);
+  const nativeVulkanAvailable = !!solution?.vulkan_native_available;
+  const nativeVulkan = !!choice.vulkan_native && nativeVulkanAvailable;
+  const nativeVulkanChanged = !!install?.options.vulkan_native !== nativeVulkan;
   const qualityMode = qualityControl(detail, solution, sameBuild);
   const qualityChanged = qualityMode.mode === "panel" && install?.options.quality !== choice.quality;
   const modelChanged = (install?.options.model ?? builds.find((build) => build.id === install?.build)?.models?.[0] ?? null)
@@ -336,8 +339,9 @@ export const GameView: FC<{
     && Object.values(detail.analysis.inputs).every((files) => !files?.length);
   const avoidedFile = detail?.recipe_info?.user_files?.find((file) => file.state === "avoid");
   const awaitingExit = !!queued && queued.build === choice.build && (queued.model ?? null) === (choice.model ?? null)
+    && !!queued.vulkan_native === nativeVulkan
     && (!detail?.recipe_info?.quality_on_exit || (queued.quality ?? null) === (choice.quality ?? null));
-  const dirty = !awaitingExit && (spatialInstalled || !install || !sameBuild || qualityChanged || install.options.sharpness !== choice.sharpness || modelChanged);
+  const dirty = !awaitingExit && (spatialInstalled || !install || !sameBuild || qualityChanged || install.options.sharpness !== choice.sharpness || modelChanged || nativeVulkanChanged);
   const selectedFgPlan = solution ? solution.offered_fg_plan ?? solution.fg_plan : detail?.fg_plan;
   const routes = selectedFgPlan?.routes ?? {};
   const route = choice.fg_route ?? (selectedFgPlan?.route ?? selectedFgPlan?.source ?? "game");
@@ -351,6 +355,7 @@ export const GameView: FC<{
   const installedRoute = install?.options.fg_route ?? detail?.fg_plan?.route ?? detail?.fg_plan?.source ?? null;
   const scalerChoice = {
     ...choice,
+    vulkan_native: nativeVulkan || undefined,
     fg: install?.options.fg ?? "off" as const,
     fg_route: install?.options.fg_route ?? null,
     fg_multiplier: install?.options.fg_multiplier,
@@ -399,7 +404,7 @@ export const GameView: FC<{
 
   const apply = async () => {
     trace("apply");
-    if (gameRunning && !spatialInstalled && (!install || !sameBuild || modelChanged || (qualityChanged && !!detail?.recipe_info?.quality_on_exit))) {
+    if (gameRunning && !spatialInstalled && (!install || !sameBuild || modelChanged || nativeVulkanChanged || (qualityChanged && !!detail?.recipe_info?.quality_on_exit))) {
       // The running game holds OptiScaler's files (and REFramework rewrites its quality on exit): it goes in as soon as it closes.
       queueForGameExit({ appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam }, {
         ...scalerChoice, ...(replacesFsr || dropsAnr ? { fg: "off" as const } : {}), confirm_anti_cheat: antiCheatAccepted,
@@ -409,7 +414,7 @@ export const GameView: FC<{
       setApplied(null);
       return;
     }
-    if (install && sameBuild && !spatialInstalled) {
+    if (install && sameBuild && !spatialInstalled && !nativeVulkanChanged) {
       setMessage(null);
       setApplied(null);
       try {
@@ -938,6 +943,8 @@ export const GameView: FC<{
                     {playing && installedOptiscaler && detail.recipe_info?.fps_counter !== false && (
                       <ListRow label={t("up.play.fpsStyle")} chevron onPress={() => void nextCounterStyle()} />
                     )}
+                    {nativeVulkanAvailable && <ListRow label={t("up.vulkan.native")} caption={t("up.vulkan.native.caption")}
+                      on={nativeVulkan} disabled={running || foreignBusy} onPress={() => changeChoice({ ...choice, vulkan_native: !nativeVulkan })} />}
                     {installedOptiscaler && !running && <AdvancedIni appid={appid} />}
                     <ListRow
                       label={t("up.exe")}

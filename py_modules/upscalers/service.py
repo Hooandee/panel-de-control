@@ -975,6 +975,9 @@ class UpscalerService:
         build = catalog.BUILDS.get(str(choice.get("build")))
         if build is None or not build.available:
             raise UpscalerError("unknown_build")
+        native_requested = choice.get("vulkan_native") is True
+        if native_requested and build.engine != "optiscaler":
+            raise UpscalerError("native_vulkan_unavailable")
         if self.scaler_transitions.pending(appid) and build.engine not in ("optiscaler", "dll"):
             raise UpscalerError("transition_unsupported")
         if build.engine == "dll":
@@ -1004,6 +1007,9 @@ class UpscalerService:
         effective_build = catalog.for_game(build, analysis["inputs"], self.gpu, recipe, require_signed=required)
         solution = solution_plan.resolve(self.gpu, analysis, recipe, catalog.ASSETS[effective_build.archive].generation,
                                          build.engine, choice.get("fg_route"), dependencies_ready=bool(automatic))
+        native_selector = catalog.native_vulkan_selector(effective_build, solution["effective_api"], self.gpu, required) if native_requested else None
+        if native_requested and native_selector is None:
+            raise UpscalerError("native_vulkan_unavailable")
         _requested_fg(solution, choice, self.gpu, self.arc_mfg)
         previous = entry.get("install") if isinstance(entry.get("install"), dict) else {}
         edited = previous.get("edited", {}) if previous.get("engine", "optiscaler") == "optiscaler" else {}
@@ -1115,6 +1121,8 @@ class UpscalerService:
         fg_plan = _requested_fg(solution, choice, self.gpu, self.arc_mfg)
         wiki_ini = wiki.resolve_settings(base_ini, recipe.wiki_settings) if recipe else {}
         panel = panel_ini(build, recipe, choice, fg_plan, bool(previous.get("anr")))
+        if native_selector:
+            panel["Upscalers.VulkanUpscaler"] = native_selector
         picked_archive = chosen[build.archive]
         panel = _int8_for_release(panel, self.latest.version(picked_archive), picked_archive.filename)
         managed = sorted(panel.keys() - _MFG_KEYS)
@@ -1854,6 +1862,10 @@ class UpscalerService:
             raise UpscalerError("dll_no_options")
         installed = self._find(appid)
         current = install.get("options") or {}
+        if "vulkan_native" in choice and (choice["vulkan_native"] is True) != bool(current.get("vulkan_native")):
+            raise UpscalerError("native_vulkan_reinstall")
+        if current.get("vulkan_native"):
+            choice = {**choice, "vulkan_native": True}
         unchanged = {**current, "build": install.get("build"), "proxy": install.get("proxy")}
         only_disable = (install.get("engine", "optiscaler") == "optiscaler"
                         and current.get("fg") == "on" and choice.get("fg") == "off"
@@ -3303,6 +3315,8 @@ def _build_solution(gpu, analysis, recipe, build, automatic, blocked):
     result = solution_plan.resolve(gpu, analysis, recipe, generation, build.engine, dependencies_ready=bool(automatic))
     if build.engine == "optiscaler" and blocked:
         result["blocked_reason"] = "recipe_unresolved"
+    if not blocked and catalog.native_vulkan_selector(effective, result["effective_api"], gpu, required):
+        result["vulkan_native_available"] = True
     return result
 
 
@@ -3354,6 +3368,7 @@ def _clean_options(choice: dict) -> dict:
         **({"fg_multiplier": choice.get("fg_multiplier") if type(choice.get("fg_multiplier")) is int and choice.get("fg_multiplier") in (2, 3, 4) else None}
            if "fg_multiplier" in choice else {}),
         "model": choice.get("model") if isinstance(choice.get("model"), str) and choice.get("model") else None,
+        **({"vulkan_native": True} if choice.get("vulkan_native") is True else {}),
     }
 
 
