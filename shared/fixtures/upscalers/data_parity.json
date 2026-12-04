@@ -78,11 +78,11 @@
    },
    {
     "id": "helixsr-3.2.0",
-    "filename": "HelixSR-3.2.0.zip",
-    "sha256": "a4e83da8b4335a886197aef10e8f8a8947a2e32e5e1eebfdf060ff00724c17c7",
-    "size": 217396302,
+    "filename": "HelixSR-3.4.1.zip",
+    "sha256": "31ab3fcee0aa385712c123c6717dc579c60aeaeff40f705dbe91753f96ac46da",
+    "size": 294792182,
     "urls": [
-     "https://github.com/lonewolf0622/HelixSR/releases/download/v3.2.0/HelixSR-3.2.0.zip"
+     "https://github.com/lonewolf0622/HelixSR/releases/download/v3.4.1/HelixSR-3.4.1.zip"
     ],
     "archive": false,
     "member": null,
@@ -130,11 +130,11 @@
    },
    {
     "id": "optiscaler-10-nightly",
-    "filename": "OptiScaler_v10.0.0-pre1_20261102.7z",
-    "sha256": "7465483deac95ccc93cf05efc9e883e00c03d3186ea79304c076c800bc399501",
-    "size": 72315137,
+    "filename": "OptiScaler_v10.0.0-pre1_20261204_9e0e8b71.7z",
+    "sha256": "ec3cb32417ce7538708c0cc073efea0bb62e5da9d1b5b7d3a679363a6ed4889f",
+    "size": 72673908,
     "urls": [
-     "https://github.com/optiscaler/OptiScaler-nightly/releases/download/nightly-20261102/OptiScaler_v10.0.0-pre1_20261102.7z"
+     "https://github.com/optiscaler/OptiScaler-nightly/releases/download/nightly-20261204/OptiScaler_v10.0.0-pre1_20261204_9e0e8b71.7z"
     ],
     "archive": true,
     "member": null,
@@ -143,11 +143,11 @@
    },
    {
     "id": "anr-fg-addon",
-    "filename": "anr-fg-V.B19-addon.zip",
-    "sha256": "70107373e0f9744875fcbb7f46133432202ce7f132fdfff14259b8a85fba3f13",
-    "size": 3418118,
+    "filename": "anr-fg-V.B20-addon.zip",
+    "sha256": "750885d982b0e58e815004da698999f3b85f20c84a28c33cc15ae54e555f70ae",
+    "size": 4130422,
     "urls": [
-     "https://github.com/apex-compute/ANR/releases/download/FG-V.B19/anr-fg-V.B19-addon.zip"
+     "https://github.com/apex-compute/ANR/releases/download/FG-V.B20/anr-fg-V.B20-addon.zip"
     ],
     "archive": true,
     "member": null,

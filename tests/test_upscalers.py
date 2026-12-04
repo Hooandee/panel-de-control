@@ -440,7 +440,7 @@ def test_rdna2_411_uses_nightly_with_valve_provider_and_ffx_codes(api, expected)
     build = catalog.BUILDS["fsr-4.1.1-rdna2"]
     assert not build.injector
     assert build.archive == catalog.OPTISCALER_BETA
-    assert "nightly-20261102/" in catalog.ASSETS[build.archive].urls[0]
+    assert "nightly-20261204/" in catalog.ASSETS[build.archive].urls[0]
     assert build.extra_dir == "OptiScaler"
     assert build.assets == ("amdxcffx64-4.1.1-valve", "amdxc64-rdna2")
     assert build.ini["FSR.Fsr4GpuSupport"] == "2"
