@@ -724,10 +724,16 @@ def test_xemfg_install_configure_and_report_only_for_intel(steam, fake_catalog, 
     target = game / "bin/x64_dx12"
     _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
     monkeypatch.setitem(catalog.BUILDS, "fsr-test", replace(catalog.BUILDS["fsr-test"], gpus=("rdna2", "intel")))
-    intel = UpscalerService(str(steam[0]), str(fake_catalog), "intel", proc=str(proc))
+    old_intel = UpscalerService(str(steam[0]), str(fake_catalog), "intel", proc=str(proc))
+    assert old_intel.overview()["xemfg_available"] is False
+    with pytest.raises(UpscalerError, match="xemfg_unavailable"):
+        old_intel.install(APPID, {"build": "fsr-test", "fg": "on", "fg_route": "game", "fg_multiplier": 3})
+    intel = UpscalerService(str(steam[0]), str(fake_catalog), "intel", proc=str(proc), arc_mfg=True)
+    assert intel.overview()["xemfg_available"] is True
     intel.install(APPID, {"build": "fsr-test", "fg": "on", "fg_route": "game", "fg_multiplier": 3})
     path = target / "OptiScaler.ini"
     assert ini.read(path.read_text(), "XeFG.InterpolationCount") == "2"
+    path.write_text(ini.apply(path.read_text(), {"XeFG.OverrideInterpolationCount": "7"}))
     assert intel.game(APPID)["install"]["options"]["fg_multiplier"] == 3
     assert intel.diagnose(APPID)["current"]["applied"]["ini"]["XeFG.InterpolationCount"] == "2"
     report = intel.report()
@@ -737,6 +743,7 @@ def test_xemfg_install_configure_and_report_only_for_intel(steam, fake_catalog, 
     assert ini.read(path.read_text(), "XeFG.InterpolationCount") == "3"
     intel.configure(APPID, {"fg": "off"})
     assert ini.read(path.read_text(), "XeFG.InterpolationCount") == "auto"
+    assert ini.read(path.read_text(), "XeFG.OverrideInterpolationCount") == "7"
     intel.uninstall(APPID)
     report_fixture = json.loads((Path(__file__).parent / "fixtures/upscalers/xemfg_1453.json").read_text())
     assert (report_fixture["product_name"], report_fixture["device"], report_fixture["appid"]) == ("83E1", "legion_go", "1091500")
@@ -744,6 +751,19 @@ def test_xemfg_install_configure_and_report_only_for_intel(steam, fake_catalog, 
     with pytest.raises(UpscalerError, match="xemfg_unavailable"):
         amd.install(APPID, {"build": "fsr-test", "fg": "on", "fg_route": "game", "fg_multiplier": 3})
     assert not path.exists()
+
+
+def test_xemfg_does_not_replace_a_later_manual_ini_value(steam, fake_catalog, proc, monkeypatch):
+    _, game = steam
+    target = game / "bin/x64_dx12"
+    _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
+    monkeypatch.setitem(catalog.BUILDS, "fsr-test", replace(catalog.BUILDS["fsr-test"], gpus=("rdna2", "intel")))
+    intel = UpscalerService(str(steam[0]), str(fake_catalog), "intel", proc=str(proc), arc_mfg=True)
+    intel.install(APPID, {"build": "fsr-test", "fg": "on", "fg_route": "game", "fg_multiplier": 3})
+    path = target / "OptiScaler.ini"
+    path.write_text(ini.apply(path.read_text(), {"XeFG.InterpolationCount": "1"}))
+    intel.configure(APPID, {"fg": "off"})
+    assert ini.read(path.read_text(), "XeFG.InterpolationCount") == "1"
 
 
 def test_optifg_is_a_choice_and_never_offered_without_dx12():

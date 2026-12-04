@@ -1429,11 +1429,13 @@ class Plugin(AmbientRpc):
 
     def _create_upscalers(self) -> UpscalerService:
         chip = self._chip or self._device.chip
+        gpu = device_registry.gpu_facts(self._device.vendor, chip, "/")
         service = UpscalerService(
             _user_home(),
             os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "upscalers"),
-            device_registry.gpu_facts(self._device.vendor, chip, "/")["generation"],
+            gpu["generation"],
             logger=decky.logger, device=self._device.key,
+            arc_mfg=device_registry.intel_arc_mfg(gpu["pci"]),
         )
         service.engine_game_running = lambda: bool(getattr(self, "_current_appid", None))
         self._upscaler_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="upscalers")

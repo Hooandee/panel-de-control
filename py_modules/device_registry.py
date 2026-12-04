@@ -197,6 +197,22 @@ def gpu_pci(root: str = "/") -> list[dict]:
     return found
 
 
+_ARC_MFG_IDS = frozenset(f"0x{value:04x}" for value in (
+    # DG2 (Arc A), Lunar Lake Arc 140V, and BMG (Arc B), as identified by Intel's Linux PCI table.
+    0x56A0, 0x56A1, 0x56A2, 0x56A3, 0x56A4, 0x56A5, 0x56A6,
+    0x56B0, 0x56B1, 0x56B2, 0x56B3, 0x56BA, 0x56BB, 0x56BC, 0x56BD, 0x56BE, 0x56BF,
+    0x5690, 0x5691, 0x5692, 0x5693, 0x5694, 0x5695, 0x5696, 0x5697,
+    0x64A0,
+    0xE202, 0xE209, 0xE20B, 0xE20C, 0xE20D, 0xE210, 0xE211, 0xE212, 0xE216,
+    0xE220, 0xE221, 0xE222, 0xE223,
+))
+
+
+def intel_arc_mfg(pci: list[dict]) -> bool:
+    return any(card.get("vendor") == "0x8086" and card.get("device") in _ARC_MFG_IDS
+               for card in pci)
+
+
 def gpu_facts(vendor: str, chip: str, root: str = "/") -> dict:
     """The generation Panel uses and where it came from: the chip's name, its PCI id, or neither."""
     by_name = gpu_generation(vendor, chip)
