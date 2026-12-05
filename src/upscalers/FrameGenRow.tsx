@@ -44,7 +44,9 @@ function makoNeedsRestart(runtime: MakoRuntime | null, before: Partial<MakoProfi
   if (launchedHdr !== !!saved.hdr) return true;
   if (launched) return launched.engine !== engine || (engine === 5 && launched.fg_mode !== (saved.fg_mode ?? null));
   const running = runtime.applied?.frame_generation_model === "mako-fg" ? 5 : 4;
-  return engine !== running || (engine === 5 && !!before && before.fg_mode !== saved.fg_mode);
+  const appliedMode = runtime.applied?.mako_fg_mode;
+  const modeChanged = appliedMode !== undefined ? appliedMode !== saved.fg_mode : !!before && before.fg_mode !== saved.fg_mode;
+  return engine !== running || (engine === 5 && modeChanged);
 }
 
 /** True once the running Mako reports the saved profile as its requested one (nothing to compare when it reports none). */
@@ -252,6 +254,7 @@ export const FrameGenRow: FC<{
       const applied = await applyManagedLaunch(appid, liveAppid, "lsfg", { env: result.env }, { isNonSteam, requireComplete: next !== null });
       pending = !!applied.pending;
       if (!applied.ok) throw new Error("launch_failed");
+      window.dispatchEvent(new Event("pdc-lsfg-changed"));
       if (applied.preserved.env.length || applied.preserved.wrappers.length) setMessage({ key: "up.launch.preserved" });
       else if (gameRunning && next) setMessage({ key: "up.lsfg.restart" });
     } catch (error) {
@@ -261,6 +264,7 @@ export const FrameGenRow: FC<{
   };
 
   const saveMako = async (next: Partial<MakoProfile> | null, reclaim = false) => {
+    restartToken.current += 1;
     const patch = next ? {
       enabled: true, engine: next.engine ?? 4, mode: next.mode, multiplier: next.multiplier, target_fps: next.target_fps,
       max_multiplier: next.max_multiplier, flow: next.flow, performance: next.performance,

@@ -239,7 +239,12 @@ export const GameView: FC<{
     };
     refresh();
     window.addEventListener("pdc-mako-changed", refresh);
-    return () => { generation++; window.removeEventListener("pdc-mako-changed", refresh); };
+    window.addEventListener("pdc-lsfg-changed", refresh);
+    return () => {
+      generation++;
+      window.removeEventListener("pdc-mako-changed", refresh);
+      window.removeEventListener("pdc-lsfg-changed", refresh);
+    };
   }, [game.liveAppid]);
   const capabilities = useProtonCapabilities(compat ?? "", compat === null);
   const protonEnv = capabilities.status === "ready"

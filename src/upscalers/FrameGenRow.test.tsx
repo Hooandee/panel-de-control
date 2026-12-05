@@ -649,8 +649,8 @@ it("keeps the active Lossless profile when a running game would defer the OptiSc
 
 const running = (applied: Record<string, unknown>, pending: Record<string, boolean> = {}) => ({ observed: true, applied: { frame_generation_model: "mako-fg", ...applied }, pending });
 let mounted: ReturnType<typeof render>;
-async function mountRunningMako() {
-  const start = { enabled: true, engine: 5 as const, mode: "fixed" as const, multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced" as const, fg_mode: "balanced" as const, performance: false };
+async function mountRunningMako(fgMode = "balanced") {
+  const start = { enabled: true, engine: 5 as const, mode: "fixed" as const, multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced" as const, fg_mode: fgMode, performance: false };
   let stored: Record<string, unknown> = start;
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
   api.getMakoStatus.mockImplementation(async () => ({ ...makoReady, version: "4.6.0", display_hdr: true, v5: { installed: true, ready: true, reason: null, version: "5.5.0" }, profiles: { "1": stored } }));
@@ -743,6 +743,24 @@ describe("Mako restart notice", () => {
     await settle();
     expect(screen.queryByText("up.mako.restart")).toBeNull();
   });
+  it("drops a pending Mako restart answer after deactivation", async () => {
+    let release!: (value: unknown) => void;
+    api.getMakoRuntime.mockReturnValueOnce(new Promise(resolve => { release = resolve; }));
+    await mountRunningMako();
+    await setMultiplier("3");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
+    expect(api.getMakoRuntime).toHaveBeenCalledOnce();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "up.deactivate" })); });
+    expect((screen.getByRole("combobox", { name: "up.fg.title" }) as HTMLSelectElement).value).toBe("off");
+    await act(async () => { release(running({}, { process_restart: true })); });
+    expect(screen.queryByText("up.mako.restart")).toBeNull();
+  });
+  it("keeps the restart notice when the saved mode differs from the applied mode without a launch snapshot", async () => {
+    api.getMakoRuntime.mockResolvedValue(running({ mako_fg_mode: "balanced" }));
+    await mountRunningMako("performance");
+    await setMultiplier("3"); await settle();
+    expect(screen.getByText("up.mako.restart")).toBeTruthy();
+  });
   it("shows it when the engine differs from the launched one", async () => {
     api.getMakoRuntime.mockResolvedValue({ ...running({}), launched: { engine: 4, fg_mode: null } });
     await mountRunningMako();
@@ -758,6 +776,29 @@ describe("Mako restart notice", () => {
     await setMultiplier("2"); await settle();
     expect(screen.getByText("up.mako.restart")).toBeTruthy();
   });
+});
+
+it("announces both confirmed Lossless launch changes from the frame generation row", async () => {
+  const ready = { ...foreign, installed: true, foreign: false };
+  api.getLsfgStatus.mockResolvedValue(ready);
+  api.setLsfgGame.mockImplementation(async (_appid, profile) => {
+    api.getLsfgStatus.mockResolvedValue({ ...ready, profiles: profile ? { "1": profile } : {} });
+    return { env: profile ? { LSFGVK_PROFILE: "pdc-1" } : {} };
+  });
+  const changed = vi.fn();
+  window.addEventListener("pdc-lsfg-changed", changed);
+  try {
+    render(<FrameGenRow {...baseProps} onOptiscaler={vi.fn()} />);
+    await screen.findByRole("option", { name: "Lossless Scaling" });
+    fireEvent.change(screen.getByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg" } });
+    const activate = await screen.findByRole("button", { name: "up.activate" });
+    await act(async () => { fireEvent.click(activate); });
+    const deactivate = await screen.findByRole("button", { name: "up.deactivate" });
+    await act(async () => { fireEvent.click(deactivate); });
+    expect(changed).toHaveBeenCalledTimes(2);
+  } finally {
+    window.removeEventListener("pdc-lsfg-changed", changed);
+  }
 });
 
 describe("Mako restart notice against other messages", () => {
