@@ -153,6 +153,7 @@ public static class UpscalersReportSection
             ["appid"] = appId,
             ["build"] = install.Build,
             ["engine"] = install.Engine,
+            ["optiscaler_release"] = install.Options.OptiScalerRelease,
             ["proxy"] = install.Proxy,
             ["installed_at"] = stored.InstalledAt,
             ["manifest"] = new JsonObject

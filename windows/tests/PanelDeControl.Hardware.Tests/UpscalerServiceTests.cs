@@ -488,6 +488,37 @@ public sealed partial class UpscalerServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ReinstallAndConfigureKeepTheGamesOptiScalerRelease()
+    {
+        var game = AddGame("100", "Plain");
+        var nightly = Data.Catalog.Archives["optiscaler_beta"];
+        var service = Service(prepare: () =>
+        {
+            PrepareCache();
+            PrepareCache(nightly);
+        });
+        var request = UpscalersRequest.Install("100", "fsr-3.1", null, null, true, optiScalerRelease: "nightly");
+        Assert.Equal(UpscalersResponseStatus.Ok, (await Send(service, request)).Status);
+        await RunDeferredAsync();
+        Assert.Equal(UpscalerJobStates.Done, service.Job!.State);
+
+        var configure = await Send(service, UpscalersRequest.Configure("100", "balanced", null, false, null, null, true));
+        Assert.Equal("nightly", configure.Options!.OptiScalerRelease);
+        await Send(service, UpscalersRequest.Install("100", "fsr-3.1", null, null, true));
+        await RunDeferredAsync();
+        Assert.Equal(UpscalerJobStates.Done, service.Job!.State);
+        var receipt = PanelInstallRecord.Read(Target(game))!.Install;
+        Assert.Equal((nightly, "nightly"), (receipt.Archive, receipt.Options.OptiScalerRelease));
+        Assert.Equal("nightly", (await Send(service, UpscalersRequest.Game("100"))).Game!.Install!.OptiScalerRelease);
+
+        await Send(service, UpscalersRequest.Install("100", "fsr-3.1", null, null, true, optiScalerRelease: "recommended"));
+        await RunDeferredAsync();
+        Assert.Equal(UpscalerJobStates.Done, service.Job!.State);
+        receipt = PanelInstallRecord.Read(Target(game))!.Install;
+        Assert.Equal((Data.Catalog.Archives["optiscaler"], "recommended"), (receipt.Archive, receipt.Options.OptiScalerRelease));
+    }
+
+    [Fact]
     public async Task ARefusedRequestNeverLeavesAJobRunning()
     {
         AddGame("100", "Plain");

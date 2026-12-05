@@ -13,6 +13,10 @@ public sealed class UpscalersControlTests
         Assert.Equal(UpscalersOperation.Install, install.Operation);
         Assert.Equal(("1245620", "fsr-3.1", "performance", "int8"), (install.AppId, install.Build, install.Quality, install.Model));
         Assert.True(install.ExperimentalEnabled);
+        var nightly = UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true, optiScalerRelease: "nightly");
+        var wire = UpscalersWireCodec.SerializeRequest(nightly);
+        Assert.Contains("\"optiscaler_release\":\"nightly\"", wire);
+        Assert.Equal("nightly", UpscalersWireCodec.DeserializeRequest(wire).OptiScalerRelease);
 
         var plain = UpscalersWireCodec.DeserializeRequest(UpscalersWireCodec.SerializeRequest(UpscalersRequest.Overview()));
         Assert.Equal(UpscalersOperation.Overview, plain.Operation);

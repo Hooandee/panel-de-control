@@ -42,7 +42,9 @@ public static class UpscalerLabel
 
         if (install.Archive == catalog.Archives["optiscaler_beta"])
         {
-            return "4.1.1";
+            return install.Options.OptiScalerRelease == "nightly"
+                && install.Components.All(component => component.Key != "amdxcffx64-4.1.1")
+                ? build.Version : "4.1.1";
         }
         if (install.Archive.Length > 0 && install.Archive != catalog.Archives["optiscaler_signed"])
         {

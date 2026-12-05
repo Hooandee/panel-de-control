@@ -1009,8 +1009,10 @@ class UpscalerService:
         fg_provider = route if choice.get("fg") == "on" and isinstance(route, str) and route in catalog.FG_ADDONS else None
         wants_anr = fg_provider == "anr"
         wants_helix_fg = fg_provider == catalog.HELIXSR_FG_ROUTE
-        if fg_provider and not catalog.anr_capable(build, self.gpu):
-            raise UpscalerError("anr_build" if wants_anr else "helixsr_fg_build")
+        if build.engine != "optiscaler":
+            if fg_provider:
+                raise UpscalerError("anr_build" if wants_anr else "helixsr_fg_build")
+            choice = {key: value for key, value in choice.items() if key != "optiscaler_release"}
 
         if self.scaler_transitions.pending(appid) and build.engine not in ("optiscaler", "dll"):
             raise UpscalerError("transition_unsupported")
@@ -1026,6 +1028,27 @@ class UpscalerService:
         entry = self._game_state(appid)
         recipe = self._recipe(appid, self._identity(installed, entry), installed)
         required, _prefer = _signing(recipe, analysis)
+        previous = entry.get("install") if isinstance(entry.get("install"), dict) else {}
+        previous_options = previous.get("options") or {}
+        release = choice.get("optiscaler_release")
+        if release not in catalog.OPTISCALER_RELEASES:
+            release = previous_options.get("optiscaler_release")
+        if release in catalog.OPTISCALER_RELEASES:
+            choice = {**choice, "optiscaler_release": release}
+        else:
+            release = "recommended"
+
+        try:
+            effective_build = catalog.for_install(build, analysis["inputs"], self.gpu, recipe, require_signed=required,
+                                                  optiscaler_release=release)
+        except catalog.CatalogError as error:
+            raise UpscalerError(str(error)) from None
+        if fg_provider:
+            if required or release == "stable":
+                raise UpscalerError("optiscaler_release_unsupported")
+            provider_build = effective_build if release == "nightly" else build
+            if not catalog.anr_capable(provider_build, self.gpu) or (wants_helix_fg and not catalog.anr_capable(effective_build, self.gpu)):
+                raise UpscalerError("anr_build" if wants_anr else "helixsr_fg_build")
         try:
             automatic = auto_recipes.plan(recipe, installed)
         except auto_recipes.RecipeError as error:
@@ -1034,17 +1057,20 @@ class UpscalerService:
             raise UpscalerError("recipe_unsupported")
         if automatic and not self.scaler_transitions.pending(appid):
             raise UpscalerError("recipe_transaction_required")
-        effective_build = catalog.for_game(build, analysis["inputs"], self.gpu, recipe, require_signed=required)
+        if (required or release == "stable") and self.gpu == "intel" and choice.get("fg") == "on":
+            nightly_fg = solution_plan.resolve(self.gpu, analysis, recipe, 10, build.engine, choice.get("fg_route"),
+                                               dependencies_ready=bool(automatic))
+            plan = solution_plan.requested_fg(nightly_fg, choice)
+            multiplier = choice.get("fg_multiplier")
+            arc_mfg = self.arc_mfg and type(multiplier) is int and multiplier in (2, 3, 4)
+            if plan and (plan.get("input") == "xefg" or (plan.get("output") == "xefg" and arc_mfg)):
+                raise UpscalerError("optiscaler_release_unsupported")
         solution = solution_plan.resolve(self.gpu, analysis, recipe, catalog.ASSETS[effective_build.archive].generation,
                                          build.engine, choice.get("fg_route"), dependencies_ready=bool(automatic))
         native_selector = catalog.native_vulkan_selector(effective_build, solution["effective_api"], self.gpu, required) if native_requested else None
         if native_requested and native_selector is None:
             raise UpscalerError("native_vulkan_unavailable")
         _requested_fg(solution, choice, self.gpu, self.arc_mfg)
-        previous = entry.get("install") if isinstance(entry.get("install"), dict) else {}
-        if wants_helix_fg:
-            if not catalog.anr_capable(effective_build, self.gpu):
-                raise UpscalerError("helixsr_fg_build")
         edited = previous.get("edited", {}) if previous.get("engine", "optiscaler") == "optiscaler" else {}
         image_overrides = previous.get("image_overrides", {}) if previous.get("engine", "optiscaler") == "optiscaler" else {}
         if image_overrides:
@@ -1126,7 +1152,8 @@ class UpscalerService:
             proxy = next((name for name in games.PROXY_NAMES if name.casefold() not in mod_names and name != "d3d12.dll"), None)
             if proxy is None:
                 raise UpscalerError("mod_conflict")
-        build = catalog.for_game(build, analysis["inputs"], self.gpu, recipe, require_signed=required)
+        build = (catalog.for_game(build, analysis["inputs"], self.gpu, recipe, require_signed=required)
+                 if required or release == "recommended" else effective_build)
         assets = needed(build, recipe)
         if any(asset.id not in paths for asset in assets):
             if required:
@@ -1981,7 +2008,7 @@ class UpscalerService:
         unchanged = {**current, "build": install.get("build"), "proxy": install.get("proxy")}
         only_disable = (install.get("engine", "optiscaler") == "optiscaler"
                         and current.get("fg") == "on" and choice.get("fg") == "off"
-                        and all(key == "fg" or key in unchanged and value == unchanged[key]
+                        and all(key in ("fg", "optiscaler_release") or key in unchanged and value == unchanged[key]
                                 for key, value in choice.items()))
         if only_disable:
             if installed and games.running_under(installed.root, self.proc):
@@ -2029,7 +2056,7 @@ class UpscalerService:
                 self._save()
             return result
         if _is_helix(install) or install.get("engine") == "proton":
-            install["options"] = _clean_options({**choice, "fg": "off"})
+            install["options"] = _clean_options({**choice, "fg": "off"}, current)
             self._save()
             return {"options": install["options"]}
         path = Path(install["target"]) / "OptiScaler.ini"
@@ -2070,11 +2097,12 @@ class UpscalerService:
         if install.get("reframework_upscaler"):
             config = Path(install["target"]) / REFRAMEWORK_CONFIG
             if config.is_file() and not config.is_symlink():
-                current = config.read_text(encoding="utf-8", errors="replace")
-                config.write_text(_with_keys(current, _reframework_upscaler_keys(choice)), encoding="utf-8")
-        if _clean_options(choice).get("quality") != (install.get("options") or {}).get("quality"):
+                config_text = config.read_text(encoding="utf-8", errors="replace")
+                config.write_text(_with_keys(config_text, _reframework_upscaler_keys(choice)), encoding="utf-8")
+        options = _clean_options(choice, current)
+        if options["quality"] != current.get("quality"):
             install["quality_at"] = time.time()
-        install["options"] = _clean_options(choice)
+        install["options"] = options
         if model_changed:
             now = time.time()
             install["verification_since"] = now
@@ -2088,7 +2116,7 @@ class UpscalerService:
         """Quality and sharpness while the game runs: OptiScaler reads its INI only at start, so the change is saved
         for the next launch (the panel offers to restart the game); anything else waits for the game to close."""
         current = _clean_options(install.get("options") or {})
-        wanted = _clean_options({**current, **choice})
+        wanted = _clean_options({**current, **choice}, current)
         # REFramework rewrites its own config on exit, so its upscaler quality can only change with the game closed.
         if _is_helix(install) or install.get("engine") == "proton" or any(
                 wanted.get(k) != current.get(k) for k in ("fg", "fg_route", "fg_multiplier", "model")) or (
@@ -3518,10 +3546,12 @@ def _wrote_ini(install: dict) -> None:
     install["ini_written"] = None if written.get("missing") else {"at": time.time(), "values": written}
 
 
-def _clean_options(choice: dict) -> dict:
+def _clean_options(choice: dict, installed_options: dict | None = None) -> dict:
     quality = choice.get("quality")
     sharpness = choice.get("sharpness")
+    release = (choice if installed_options is None else installed_options).get("optiscaler_release")
     return {
+        **({"optiscaler_release": release} if release in catalog.OPTISCALER_RELEASES else {}),
         "quality": quality if quality in catalog.QUALITY_RATIOS else None,
         "sharpness": sharpness if sharpness in catalog.SHARPNESS else None,
         "fg": "on" if choice.get("fg") == "on" else "off",
