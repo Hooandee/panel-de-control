@@ -205,6 +205,7 @@
       <Version>4.3.0</Version>
     </PackageReference>
     <ProjectReference Include="../PanelDeControl.Core/PanelDeControl.Core.csproj" />
+    <EmbeddedResource Include="../../../shared/upscalers/catalog.json" Link="Upscalers/catalog.json" LogicalName="PanelDeControl.GameBar.Upscalers.catalog.json" />
   </ItemGroup>
 
   <Target Name="PublishHardwareBroker" BeforeTargets="PrepareForBuild">

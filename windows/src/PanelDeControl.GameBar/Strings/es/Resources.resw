@@ -603,6 +603,12 @@
   <data name="UpscalersAdvanced" xml:space="preserve"><value>Avanzado</value></data>
   <data name="UpscalersExe" xml:space="preserve"><value>Ejecutable del juego</value></data>
   <data name="UpscalersApis" xml:space="preserve"><value>API gráficas</value></data>
+  <data name="UpscalersOptiScalerRelease" xml:space="preserve"><value>Versión de OptiScaler</value></data>
+  <data name="UpscalersOptiScalerStable" xml:space="preserve"><value>Estable</value></data>
+  <data name="UpscalersOptiScalerNightly" xml:space="preserve"><value>Nightly</value></data>
+  <data name="UpscalersOptiScalerReinstall" xml:space="preserve"><value>Reinstalar OptiScaler</value></data>
+  <data name="UpscalersOptiScalerInstalled" xml:space="preserve"><value>Instalada: {0}</value></data>
+  <data name="UpscalersErrOptiScalerRelease" xml:space="preserve"><value>La configuración de este juego no admite la versión de OptiScaler seleccionada.</value></data>
   <data name="UpscalersSettingsTitle" xml:space="preserve"><value>Ajustes sin reinstalar</value></data>
   <data name="UpscalersFrameGen" xml:space="preserve"><value>Generación de frames</value></data>
   <data name="UpscalersRoute_game" xml:space="preserve"><value>Del juego</value></data>

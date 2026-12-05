@@ -18,6 +18,8 @@ public sealed class UpscalersClient
 
     public Task<UpscalersResponse> GameAsync(string appId) => SendAsync(UpscalersRequest.Game(appId));
 
+    public Task<UpscalersResponse> DiagnoseAsync(string appId) => SendAsync(UpscalersRequest.Diagnose(appId));
+
     public Task<UpscalersResponse> CoverAsync(string appId) => SendAsync(UpscalersRequest.Cover(appId));
 
     public Task<UpscalersResponse> JobAsync() => SendAsync(UpscalersRequest.Job());

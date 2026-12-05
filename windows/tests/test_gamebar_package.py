@@ -942,6 +942,16 @@ class EnergyCardTests(unittest.TestCase):
 
 
 class UpscalersViewTests(unittest.TestCase):
+    def test_optiscaler_release_is_applied_by_the_install_job(self):
+        view = (PROJECT_DIR / "UpscalersView.cs").read_text(encoding="utf-8")
+        settings = (PROJECT_DIR / "UpscalersView.Settings.cs").read_text(encoding="utf-8")
+        self.assertIn("advancedPanel.Children.Add(BuildReleasePicker())", view)
+        self.assertIn("optiScalerRelease: selectedRelease", view)
+        handler = re.search(r"void ReinstallRelease_Click\(.*?\n    }\n", settings, re.S).group(0)
+        self.assertIn("RunGameJobAsync(appId, request)", handler)
+        self.assertIn('optiScalerRelease: selectedRelease', handler)
+        self.assertIn("DiagnoseAsync(appId)", settings)
+
     def test_switching_engine_does_not_refill_the_engine_box_inside_its_own_event(self):
         code = (PROJECT_DIR / "UpscalersView.cs").read_text(encoding="utf-8")
         handler = re.search(r"void EngineBox_SelectionChanged\(.*?\n    }\n", code, re.S).group(0)

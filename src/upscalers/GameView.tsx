@@ -28,7 +28,7 @@ import { theme } from "../theme";
 import {
   QUALITIES, badgeLabel, buildLabel, defaultChoice, lastOutputHeight, megabytes, renderHeight,
   buildBlocker, gameNotice, gameOutputHeight, protonFsr4Env, restoredChoice, steamMachineStrain,
-  fallbackLine, fgAddonRoute,
+  fallbackLine, fgAddonRoute, installedOptiscalerVersion,
 } from "./model";
 import { scalerSwitching } from "./scalerTransition";
 import { MakoScaling } from "./MakoScaling";
@@ -55,9 +55,9 @@ import { UserFiles } from "./UserFiles";
 import { markPendingReinstall, takePendingReinstall } from "./userFileWatch";
 import { replaceForeignInstallation } from "./foreignReplacement";
 import {
-  ActionButton, Fold, Label, ListCard, ListRow, Note, Notice, Row, SegmentRow, Skeleton, Spinner, statusColor,
+  ActionButton, Fold, Label, ListCard, ListRow, Note, Notice, PickerButton, Row, SegmentRow, Skeleton, Spinner, statusColor,
 } from "./parts";
-import type { BuildInfo, FgAddonRoute, GameDetail, Quality, UpscalerChoice, UpscalerJob, UpscalerStatus, UpscalersOverview, VerifyResult } from "./types";
+import type { BuildInfo, FgAddonRoute, GameDetail, OptiScalerRelease, Quality, UpscalerChoice, UpscalerJob, UpscalerStatus, UpscalersOverview, VerifyResult } from "./types";
 import { upscalerErrorCode } from "./errorCode";
 
 const INPUT_NAMES: Record<string, string> = { dlss: "DLSS", fsr31: "FSR 3.1", fsr2: "FSR 2", xess: "XeSS" };
@@ -65,6 +65,7 @@ const INPUT_NAMES: Record<string, string> = { dlss: "DLSS", fsr31: "FSR 3.1", fs
 // Games whose saved changes wait for the next launch; kept across leaving the page until the game closes.
 const savedForNextLaunch = new Set<string>();
 const pendingExePicks = new Map<string, Promise<GameDetail | null>>();
+const OPTISCALER_RELEASES: readonly OptiScalerRelease[] = ["recommended", "stable", "nightly"];
 const RETRYABLE = new Set(["download_failed", "hash_mismatch", "size_mismatch", "no_space", "helixsr_failed"]);
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
@@ -331,7 +332,15 @@ export const GameView: FC<{
   const builds = detail?.builds ?? overview.builds;
   const status = install?.status ?? null;
   const sameBuild = install?.build === choice.build;
-  const solution = detail?.solutions?.[choice.build] ?? (detail?.install?.build === choice.build ? detail.solution : null);
+  const selected = builds.find((b) => b.id === choice.build);
+  const release = choice.optiscaler_release ?? "recommended";
+  const releaseChanged = (selected?.engine ?? "optiscaler") === "optiscaler"
+    && release !== (install?.options.optiscaler_release ?? "recommended");
+  const proposedSolution = detail?.solutions?.[choice.build] ?? (sameBuild ? detail?.solution : null);
+  const appliedSolution = sameBuild && !releaseChanged ? install?.solution : null;
+  const solution = appliedSolution && proposedSolution
+    ? { ...proposedSolution, fg_plan: appliedSolution.fg_plan, offered_fg_plan: appliedSolution.offered_fg_plan }
+    : appliedSolution ?? proposedSolution;
   const nativeVulkanAvailable = !!solution?.vulkan_native_available;
   const nativeVulkan = !!choice.vulkan_native && nativeVulkanAvailable;
   const nativeVulkanChanged = !!install?.options.vulkan_native !== nativeVulkan;
@@ -343,13 +352,12 @@ export const GameView: FC<{
     && Object.values(detail.analysis.inputs).every((files) => !files?.length);
   const avoidedFile = detail?.recipe_info?.user_files?.find((file) => file.state === "avoid");
   const awaitingExit = !!queued && queued.build === choice.build && (queued.model ?? null) === (choice.model ?? null)
-    && !!queued.vulkan_native === nativeVulkan
+    && !!queued.vulkan_native === nativeVulkan && (queued.optiscaler_release ?? "recommended") === release
     && (!detail?.recipe_info?.quality_on_exit || (queued.quality ?? null) === (choice.quality ?? null));
-  const dirty = !awaitingExit && (spatialInstalled || !install || !sameBuild || qualityChanged || install.options.sharpness !== choice.sharpness || modelChanged || nativeVulkanChanged);
+  const dirty = !awaitingExit && (spatialInstalled || !install || !sameBuild || qualityChanged || install.options.sharpness !== choice.sharpness || modelChanged || nativeVulkanChanged || releaseChanged);
   const selectedFgPlan = solution ? solution.offered_fg_plan ?? solution.fg_plan : detail?.fg_plan;
   const routes = selectedFgPlan?.routes ?? {};
   const route = choice.fg_route ?? (selectedFgPlan?.route ?? selectedFgPlan?.source ?? "game");
-  const selected = builds.find((b) => b.id === choice.build);
   const selectedModels = selected?.models;
   const helix = selected?.engine === "helixsr";
   const replacesFsr = selected?.way === "fsr" || selected?.engine === "proton" || selected?.engine === "dll";
@@ -364,7 +372,7 @@ export const GameView: FC<{
     fg_route: install?.options.fg_route ?? null,
     fg_multiplier: install?.options.fg_multiplier,
   };
-  const dropsFgAddon = fgAddonRoute(scalerChoice.fg_route) && !selected?.anr;
+  const dropsFgAddon = fgAddonRoute(scalerChoice.fg_route) && !selected?.anr && release !== "nightly" && !(sameBuild && releaseChanged);
   // Accepting the anti-cheat warning sticks to the install it was given for, so reinstalling that game (a new mod or user
   // file, another version) doesn't ask again; installs from before the flag existed only went in after the warning.
   const acceptedBefore = !!install && (install.anti_cheat_accepted
@@ -435,7 +443,7 @@ export const GameView: FC<{
 
   const apply = async () => {
     trace("apply");
-    if (gameRunning && !spatialInstalled && (!install || !sameBuild || modelChanged || nativeVulkanChanged || (qualityChanged && !!detail?.recipe_info?.quality_on_exit))) {
+    if (gameRunning && !spatialInstalled && (!install || !sameBuild || modelChanged || nativeVulkanChanged || releaseChanged || (qualityChanged && !!detail?.recipe_info?.quality_on_exit))) {
       const next = selectedInstallChoice();
       try {
         if (!detail?.launcher) await preflightGe(jobGame, next);
@@ -448,7 +456,7 @@ export const GameView: FC<{
       setApplied(null);
       return;
     }
-    if (install && sameBuild && !spatialInstalled && !nativeVulkanChanged) {
+    if (install && sameBuild && !spatialInstalled && !nativeVulkanChanged && !releaseChanged) {
       setMessage(null);
       setApplied(null);
       try {
@@ -481,8 +489,8 @@ export const GameView: FC<{
     trace("frame_generation", { ...choice, fg, fg_route, fg_multiplier });
     if (blocked || running) throw new Error("blocked");
     if (fg === "on" && fgAddonRoute(fg_route)) return applyFgAddon(fg_route);
-    const configureInstalled = !!install && (sameBuild || fg === "off");
-    const fgSolution = detail?.solutions?.[configureInstalled ? install!.build : choice.build];
+    const configureInstalled = !!install && ((sameBuild && !releaseChanged) || fg === "off");
+    const fgSolution = configureInstalled ? install.solution ?? detail?.solutions?.[install.build] : solution;
     const next = { ...(configureInstalled ? restoredChoice(install!.build, install!.options, builds, preferred) : choice), fg, fg_route, ...xemfgChoice };
     const geReinstall = configureInstalled && !detail?.launcher && await needsGeFrameGenInstall(jobGame, fg === "on", next.build);
     if (configureInstalled && !geReinstall) {
@@ -510,7 +518,9 @@ export const GameView: FC<{
   };
 
   const applyFgAddon = async (route: FgAddonRoute) => {
-    const target = installedBuild?.anr ? installedBuild.id : overview.anr_build;
+    const nightlySupportsRoute = install?.options.optiscaler_release === "nightly"
+      && !!install.solution?.offered_fg_plan?.routes?.[route];
+    const target = nightlySupportsRoute ? install.build : installedBuild?.anr ? installedBuild.id : overview.anr_build;
     if (!target) throw new Error(route === "anr" ? "anr_build" : "helixsr_fg_build");
     const keep = install?.build === target;
     const base = keep ? restoredChoice(install!.build, install!.options, builds, preferred) : { ...choice, build: target, model: null };
@@ -667,6 +677,7 @@ export const GameView: FC<{
   const coming = builds.filter((b) => !b.available && b.supported);
   const preferredBuild = builds.find((b) => b.id === preferred && b.available && b.supported);
   const runs = badgeLabel(installedBuild, install?.options.model, install?.build ?? "", install?.configured_version ?? undefined).full;
+  const installedReleaseVersion = installedOptiscaler ? installedOptiscalerVersion(install) : undefined;
   const optiProfile = installedBuild?.engine === "optiscaler" ? t("up.overlay.profile", { profile: runs }) : undefined;
   const uses = [...new Set(Object.keys(inputs).map((k) => INPUT_NAMES[k]).filter(Boolean))];
   // Turning the game's quality off goes back to Panel's last quality, not to Native.
@@ -991,6 +1002,14 @@ export const GameView: FC<{
                     {playing && installedOptiscaler && detail.recipe_info?.fps_counter !== false && (
                       <ListRow label={t("up.play.fpsStyle")} chevron onPress={() => void nextCounterStyle()} />
                     )}
+                    {optiscalerRecipe && (
+                      <PickerButton duo={duo} controlId={`${appid}:optiscaler-release`} showLabel
+                        label={t("up.optiscalerRelease.title")} value={release}
+                        options={OPTISCALER_RELEASES.map((value) => ({ value, label: t(`up.optiscalerRelease.${value}`) }))}
+                        disabled={running || foreignBusy || detail.analysis.anti_cheat_kind === "signed_only"}
+                        onChange={(optiscaler_release) => changeChoice({ ...choice, optiscaler_release })} />
+                    )}
+                    {installedReleaseVersion && <Note>{t("up.optiscalerRelease.installed", { version: installedReleaseVersion })}</Note>}
                     {nativeVulkanAvailable && <ListRow label={t("up.vulkan.native")} caption={t("up.vulkan.native.caption")}
                       on={nativeVulkan} disabled={running || foreignBusy} onPress={() => changeChoice({ ...choice, vulkan_native: !nativeVulkan })} />}
                     {installedOptiscaler && !running && <AdvancedIni appid={appid} />}

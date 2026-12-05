@@ -94,6 +94,8 @@ export interface ResolvedSolution {
   recommended_input?: string | null;
 }
 
+export type OptiScalerRelease = "recommended" | "stable" | "nightly";
+
 export interface UpscalerChoice {
   build: string;
   quality: Quality | null;
@@ -104,6 +106,7 @@ export interface UpscalerChoice {
   model?: string | null;
   confirm_anti_cheat?: boolean;
   vulkan_native?: boolean;
+  optiscaler_release?: OptiScalerRelease;
   env?: string;
 }
 
@@ -159,7 +162,8 @@ export interface GameDetail {
   install: {
     archive?: string;
     configured_version?: string | null;
-    components?: { id: string; version?: string }[];
+    components?: { id: string; sha256?: string; version?: string }[];
+    solution?: ResolvedSolution | null;
     build: string;
     proxy: string;
     exe: string | null;
@@ -167,7 +171,7 @@ export interface GameDetail {
     anti_cheat_accepted?: boolean;
     fg_provider?: FgAddonRoute;
     anr?: boolean;
-    options: { quality: Quality | null; sharpness: Sharpness | null; fg?: "on" | "off"; fg_route?: FgRoute | null; fg_multiplier?: 2 | 3 | 4 | null; model?: string | null; vulkan_native?: boolean };
+    options: { quality: Quality | null; sharpness: Sharpness | null; fg?: "on" | "off"; fg_route?: FgRoute | null; fg_multiplier?: 2 | 3 | 4 | null; model?: string | null; vulkan_native?: boolean; optiscaler_release?: OptiScalerRelease };
     status: UpscalerStatus;
     /** From the first launch after the quality last changed: whether the game asked OptiScaler for its size. */
     quality_check?: { result: "respected" | "ignored"; input: string | null; ratio: number } | null;

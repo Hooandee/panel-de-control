@@ -63,7 +63,12 @@ vi.mock("./FrameGenRow", () => ({ FrameGenRow: (props: any) => { state.frameProp
 vi.mock("./parts", () => {
   const Box = ({ children }: any) => <div>{children}</div>;
   return { Row: Box, Note: Box, Label: Box, ListCard: Box, Notice: Box, Skeleton: () => null, Spinner: () => null,
-    Fold: () => null,
+    Fold: ({ label, onToggle }: any) => state.advancedRows ? <button onClick={onToggle}>{label}</button> : null,
+    PickerButton: ({ label, value, options, onChange, disabled }: any) => <label>{label}
+      <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} disabled={disabled}>
+        {options.map((option: any) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+    </label>,
     ListRow: ({ label, onPress }: any) => state.advancedRows ? <button onClick={onPress}>{label}</button> : null, SegmentRow: ({ options, onChange }: any) => <div>{options.map((o: any) => <button key={o.value} onClick={() => onChange?.(o.value)}>{o.label}</button>)}</div>, statusColor: () => "",
     ActionButton: ({ label, onPress, disabled }: any) => <button disabled={disabled} onClick={onPress}>{label}</button> };
 });
@@ -81,7 +86,7 @@ import { GameView } from "./GameView";
 import { configureUpscaler, installUpscaler } from "../api";
 import { releasePage } from "./pageMemory";
 
-const build = { family: "fsr", image: 1, cost: 1, available: true, supported: true, download_bytes: 100 };
+const build = { family: "fsr" as const, image: 1, cost: 1, available: true, supported: true, download_bytes: 100 };
 const overview = { preferred: "fsr-4.1.1", gpu: "rdna2", display: [1920, 1200], job: null,
   builds: [{ ...build, id: "fsr-4.1.1", version: "4.1.1" }] } as unknown as UpscalersOverview;
 const game = { liveAppid: 777, name: "Remake", isNonSteam: false, coverUrls: [] } as unknown as GameEntry;
@@ -377,6 +382,79 @@ it("saves the native Vulkan switch through the same build installation", async (
   } finally {
     state.advancedRows = false;
   }
+});
+
+it("saves an OptiScaler release change through a same-build reinstall from Advanced", async () => {
+  await forgetRequests();
+  state.advancedRows = true;
+  state.detail = installed();
+  try {
+    await act(async () => { render(<GameView {...props} />); });
+    expect(screen.queryByLabelText("up.optiscalerRelease.title")).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByText("up.advanced")); });
+    const picker = screen.getByLabelText("up.optiscalerRelease.title") as HTMLSelectElement;
+    expect(picker.value).toBe("recommended");
+    expect(Array.from(picker.options, (option) => option.value)).toEqual(["recommended", "stable", "nightly"]);
+    await act(async () => { fireEvent.change(picker, { target: { value: "nightly" } }); });
+    await act(async () => { fireEvent.click(screen.getByText("up.save")); });
+    expect(installUpscaler).toHaveBeenCalledWith("777", expect.objectContaining({ build: "fsr-4.1.1", optiscaler_release: "nightly" }));
+    expect(configureUpscaler).not.toHaveBeenCalled();
+  } finally {
+    state.advancedRows = false;
+    await forgetRequests();
+  }
+});
+
+it("shows the receipt version and XeFG route until changing back to Recommended", async () => {
+  await forgetRequests();
+  state.advancedRows = true;
+  const translate = state.t;
+  state.t = (key, params) => key === "up.optiscalerRelease.installed" ? String(params?.version) : key;
+  const detail = installed();
+  const proposed = { quality: { owner: "panel" }, fg_plan: null, offered_fg_plan: null };
+  const xefg = { input: "xefg", output: "xefg", source: "game" };
+  state.detail = { ...detail, solutions: { "fsr-4.1.1": proposed }, install: {
+    ...detail.install, archive: "optiscaler-10-nightly", configured_version: "4.1.2",
+    components: [{ id: "optiscaler-10-nightly", version: "nightly-20261205" }],
+    solution: { ...proposed, offered_fg_plan: { route: "game", routes: { game: xefg } } },
+    options: { ...detail.install?.options, optiscaler_release: "nightly" },
+  } };
+  try {
+    await act(async () => { render(<GameView {...props} />); });
+    await act(async () => { fireEvent.click(screen.getByText("up.advanced")); });
+    const picker = screen.getByLabelText("up.optiscalerRelease.title") as HTMLSelectElement;
+    expect(picker.value).toBe("nightly");
+    expect(screen.getByText("nightly-20261205")).toBeTruthy();
+    expect(state.frameProps.routes.game).toMatchObject(xefg);
+    await act(async () => { fireEvent.change(picker, { target: { value: "recommended" } }); });
+    expect(state.frameProps.routes.game).toBeUndefined();
+    expect(screen.getByText("nightly-20261205")).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByText("up.save")); });
+    expect(installUpscaler).toHaveBeenCalledWith("777", expect.objectContaining({ optiscaler_release: "recommended" }));
+    expect(configureUpscaler).not.toHaveBeenCalled();
+  } finally {
+    state.t = translate;
+    state.advancedRows = false;
+    await forgetRequests();
+  }
+});
+
+it.each(["anr", "helixsr-fg"] as const)("keeps the Nightly build when enabling %s from its applied plan", async (route) => {
+  await forgetRequests();
+  const detail = installed();
+  const applied = { quality: { owner: "panel" }, offered_fg_plan: { routes: { [route]: { source: route } } } };
+  state.detail = { ...detail, install: { ...detail.install, build: "fsr-3.1", solution: applied,
+    options: { ...detail.install?.options, optiscaler_release: "nightly", model: "full" } } };
+  const builds = [
+    { ...build, id: "fsr-3.1", version: "3.1.5", engine: "optiscaler" as const, anr: false },
+    { ...build, id: "fsr-4.1.2-beta", version: "4.1.2", engine: "optiscaler" as const, anr: true },
+  ];
+  vi.mocked(installUpscaler).mockRejectedValueOnce(new Error("stop_after_request"));
+  await act(async () => { render(<GameView {...props} overview={{ ...overview, builds, anr_build: "fsr-4.1.2-beta" }} />); });
+  await act(async () => { await expect(state.frameProps.onApplyOptiscaler("on", route)).rejects.toThrow("stop_after_request"); });
+  expect(installUpscaler).toHaveBeenCalledWith("777", expect.objectContaining({
+    build: "fsr-3.1", model: "full", optiscaler_release: "nightly", fg: "on", fg_route: route,
+  }));
 });
 
 it("rejects ambiguous Steam options before fast frame generation configuration", async () => {

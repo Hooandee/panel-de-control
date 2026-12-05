@@ -230,6 +230,7 @@ public sealed partial class UpscalersView : UserControl
             advancedPanel.Children.Add(line);
         }
 
+        advancedPanel.Children.Add(BuildReleasePicker());
         advancedPanel.Children.Add(BuildVerifyButton());
         advancedPanel.Children.Add(BuildExeEditor());
         advancedPanel.Children.Add(BuildSourcesEditor());
@@ -547,6 +548,10 @@ public sealed partial class UpscalersView : UserControl
         tested = null;
         selectedBuild = null;
         selectedModel = null;
+        selectedRelease = "recommended";
+        installedReleaseText.Text = string.Empty;
+        diagnosedRelease = null;
+        signedReleaseReceipt = false;
         antiCheatToggle.IsOn = false;
         ShowResult(string.Empty, true);
         RenderView();
@@ -589,6 +594,10 @@ public sealed partial class UpscalersView : UserControl
         if (advancedOpen)
         {
             _ = LoadIniAsync();
+            if (selectedAppId is { } appId)
+            {
+                _ = LoadReleaseAsync(appId);
+            }
         }
     }
 
@@ -615,6 +624,16 @@ public sealed partial class UpscalersView : UserControl
         {
             detail = response.Game;
             var installed = detail.Install;
+            installedReleaseText.Text = string.Empty;
+            signedReleaseReceipt = false;
+            if (installed is not null)
+            {
+                selectedRelease = installed.OptiScalerRelease ?? "recommended";
+            }
+            if (advancedOpen)
+            {
+                _ = LoadReleaseAsync(appId);
+            }
             tested = TestedDefaults.For(detail, gpuFamily);
             selectedBuild = TestedDefaults.OpenBuild(detail, selectedBuild, tested);
             var models = detail.Builds.FirstOrDefault(entry => entry.Id == selectedBuild)?.Models ?? Array.Empty<string>();
@@ -779,7 +798,7 @@ public sealed partial class UpscalersView : UserControl
     {
         var exe = detail?.Exe;
         var apis = detail is null ? Array.Empty<string>() : detail.Apis.Where(api => !string.Equals(api, "dxgi", StringComparison.OrdinalIgnoreCase)).ToArray();
-        var any = !string.IsNullOrEmpty(exe) || apis.Length > 0 || detail?.Install is { Build.Length: > 0 };
+        var any = !string.IsNullOrEmpty(exe) || apis.Length > 0 || detail?.Install is { Build.Length: > 0 } || OffersReleasePicker;
         advancedButton.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
         advancedButton.Content = (advancedOpen ? "▾  " : "▸  ") + Localized("UpscalersAdvanced");
         AutomationProperties.SetName(advancedButton, Localized("UpscalersAdvanced"));
@@ -1171,16 +1190,30 @@ public sealed partial class UpscalersView : UserControl
         }
 
         var appId = selectedAppId;
-        var installing = detail.Install is null;
+        UpscalersRequest? request = null;
+        if (detail.Install is null)
+        {
+            request = detail.InstallRequest(selectedBuild ?? string.Empty, selectedQuality, selectedModel, Experimental,
+                AntiCheatConfirmed(), selectedRoute);
+            if (OffersReleasePicker)
+            {
+                request = UpscalersRequest.Install(appId, request.Build!, request.Quality, request.Model, Experimental,
+                    request.Sharpness, request.FrameGen == true, request.FrameGenRoute, request.AntiCheatConfirmed, optiScalerRelease: selectedRelease);
+            }
+        }
+        await RunGameJobAsync(appId, request);
+    }
+
+    private async Task RunGameJobAsync(string appId, UpscalersRequest? install)
+    {
         ShowResult(string.Empty, true);
         jobRunning = true;
-        jobKind = installing ? "install" : "uninstall";
+        jobKind = install is not null ? "install" : "uninstall";
         jobAppId = appId;
         ShowProgress(null);
         UpdateActionState();
-        var response = installing
-            ? await client.InstallAsync(detail.InstallRequest(selectedBuild ?? string.Empty, selectedQuality, selectedModel, Experimental,
-                AntiCheatConfirmed(), selectedRoute))
+        var response = install is not null
+            ? await client.InstallAsync(install)
             : await client.UninstallAsync(appId, Experimental);
         if (response.Status == UpscalersResponseStatus.Ok && response.Job is { } job)
         {
@@ -1424,6 +1457,7 @@ public sealed partial class UpscalersView : UserControl
             "helixsr_failed" => "UpscalersErrHelixFailed",
             "helixsr_missing" => "UpscalersErrHelixMissing",
             "install_unverified" => "UpscalersErrInstallUnverified",
+            "optiscaler_release_unsupported" => "UpscalersErrOptiScalerRelease",
             "files_kept" => "UpscalersErrFilesKept",
             "no_exe" => "UpscalersErrNoExe",
             "no_builds" => "UpscalersErrNoBuilds",

@@ -1,5 +1,7 @@
 using System;
+using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using PanelDeControl.Core.Upscalers;
 using Windows.UI.Text;
@@ -33,6 +35,25 @@ public sealed partial class UpscalersView
     private readonly TextBox iniValueBox = new();
     private readonly TextBlock iniHint = new();
     private readonly Button iniSaveButton = new();
+    private readonly VisibleStackPanel releasePicker = new() { Spacing = 6, Visibility = Visibility.Collapsed };
+    private readonly ComboBox releaseBox = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly Button reinstallReleaseButton = new();
+    private TextBlock installedReleaseText = null!;
+    private string selectedRelease = "recommended";
+    private UpscalerInstallEntry? diagnosedRelease;
+    private bool signedReleaseReceipt;
+    private static readonly Lazy<BuildCatalog?> ReleaseCatalog = new(() =>
+    {
+        using var stream = typeof(UpscalersView).Assembly.GetManifestResourceStream("PanelDeControl.GameBar.Upscalers.catalog.json");
+        if (stream is null)
+        {
+            return null;
+        }
+        using var reader = new StreamReader(stream);
+        return BuildCatalog.Parse(reader.ReadToEnd());
+    });
+    private static readonly Regex PinnedVersion = new(@"^OptiScaler_v?(\d+\.\d+\.\d+(?:-pre\d+)?)(?:_(\d{8}))?",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private UpscalerImageSettings? image;
     private UpscalerIniSection[]? iniSchema;
     // Null keeps the planner's own route, as Linux does until the user picks one.
@@ -99,6 +120,109 @@ public sealed partial class UpscalersView
         settingsCard = Card(settingsPanel);
         settingsCard.Visibility = Visibility.Collapsed;
         return settingsCard;
+    }
+
+    private UIElement BuildReleasePicker()
+    {
+        releaseBox.Header = Localized("UpscalersOptiScalerRelease");
+        releaseBox.Items.Add(new ComboBoxItem { Tag = "recommended", Content = Localized("UpscalersRecommended") });
+        releaseBox.Items.Add(new ComboBoxItem { Tag = "stable", Content = Localized("UpscalersOptiScalerStable") });
+        releaseBox.Items.Add(new ComboBoxItem { Tag = "nightly", Content = Localized("UpscalersOptiScalerNightly") });
+        releaseBox.SelectionChanged += (_, _) =>
+        {
+            if (releaseBox.SelectedItem is ComboBoxItem { Tag: string release } && release != selectedRelease)
+            {
+                selectedRelease = release;
+                RenderReleasePicker();
+            }
+        };
+        Prepare(reinstallReleaseButton, "UpscalersOptiScalerReinstall", ReinstallRelease_Click);
+        installedReleaseText = Muted(string.Empty);
+        CollapseWhenEmpty(installedReleaseText);
+        releasePicker.Children.Add(releaseBox);
+        releasePicker.Children.Add(installedReleaseText);
+        releasePicker.Children.Add(reinstallReleaseButton);
+        return releasePicker;
+    }
+
+    private bool OffersReleasePicker => detail?.Install is { Engine: "optiscaler", Build.Length: > 0 }
+        || detail is { Install: null } && detail.Builds.Any(build => build.Id == selectedBuild && build.Engine is null or "optiscaler");
+
+    private void RenderReleasePicker()
+    {
+        releasePicker.Visibility = OffersReleasePicker ? Visibility.Visible : Visibility.Collapsed;
+        if (!OffersReleasePicker)
+        {
+            return;
+        }
+
+        var install = detail?.Install;
+        var idle = !jobRunning && !settingsBusy && !loadingGame && !signedReleaseReceipt;
+        releaseBox.SelectedItem = releaseBox.Items.OfType<ComboBoxItem>().FirstOrDefault(item => Equals(item.Tag, selectedRelease));
+        releaseBox.IsEnabled = idle;
+        reinstallReleaseButton.Visibility = install is null ? Visibility.Collapsed : Visibility.Visible;
+        reinstallReleaseButton.IsEnabled = idle && detail?.Game is { Running: not true, Updating: false }
+            && selectedRelease != (install?.OptiScalerRelease ?? "recommended");
+    }
+
+    private async Task LoadReleaseAsync(string appId)
+    {
+        if (detail?.Install is not { Engine: "optiscaler", Build.Length: > 0 } install || ReferenceEquals(diagnosedRelease, install))
+        {
+            return;
+        }
+
+        diagnosedRelease = install;
+        var result = await client.DiagnoseAsync(appId);
+        if (appId != selectedAppId || !ReferenceEquals(detail?.Install, install))
+        {
+            return;
+        }
+
+        var diagnosis = result.Diagnosis;
+        if (diagnosis?.Install is not { Archive: { Length: > 0 } archive } receipt)
+        {
+            diagnosedRelease = null;
+            return;
+        }
+
+        var component = receipt.Components.FirstOrDefault(item => item.Id == archive);
+        var catalog = ReleaseCatalog.Value;
+        var asset = catalog?.Asset(archive);
+        var pinned = asset is not null && component is not null
+            && string.Equals(asset.Sha256, component.Sha256.Replace("-", ""), StringComparison.OrdinalIgnoreCase);
+        signedReleaseReceipt = pinned && asset!.Id == catalog!.Archives["optiscaler_signed"]
+            && install.AntiCheatAccepted == true;
+        RenderReleasePicker();
+        if (!receipt.Installed)
+        {
+            return;
+        }
+
+        var observed = diagnosis.LogFacts is { Stale: false } log ? log.Version : null;
+        var version = component?.Version ?? observed;
+        if (version is null && pinned)
+        {
+            var match = PinnedVersion.Match(asset!.FileName);
+            if (match.Success)
+            {
+                version = match.Groups[2].Success ? $"{match.Groups[1].Value} ({match.Groups[2].Value})" : match.Groups[1].Value;
+            }
+        }
+        installedReleaseText.Text = version is null ? string.Empty : string.Format(Localized("UpscalersOptiScalerInstalled"), version);
+    }
+
+    private async void ReinstallRelease_Click(object sender, RoutedEventArgs args)
+    {
+        if (jobRunning || settingsBusy || !reinstallReleaseButton.IsEnabled
+            || detail?.Install is not { Engine: "optiscaler" } install || selectedAppId is not { } appId)
+        {
+            return;
+        }
+
+        var request = UpscalersRequest.Install(appId, install.Build, install.Quality, install.Model, Experimental,
+            install.Sharpness, install.FrameGen == true, install.FrameGenRoute, AntiCheatConfirmed(), optiScalerRelease: selectedRelease);
+        await RunGameJobAsync(appId, request);
     }
 
     private UIElement BuildIniEditor()
@@ -239,6 +363,7 @@ public sealed partial class UpscalersView
         imageRestoreButton.IsEnabled = idle;
         iniPanel.Visibility = OptiScalerInstalled && iniSchema is not null ? Visibility.Visible : Visibility.Collapsed;
         iniSaveButton.IsEnabled = idle;
+        RenderReleasePicker();
         if (settingsBusy)
         {
             actionButton.IsEnabled = false;

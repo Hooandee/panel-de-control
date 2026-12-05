@@ -1,6 +1,7 @@
 import { addArg, getEnv, hasArg, parse, removeArg, serialize, setEnv } from "../launch/compose";
+import catalog from "../../shared/upscalers/catalog.json";
 import notices from "../../shared/upscalers/notices.json";
-import type { BuildInfo, FgAddonRoute, FgRoute, HistoryEntry, Quality, ScalerFallback, UpscalerChoice } from "./types";
+import type { BuildInfo, FgAddonRoute, FgRoute, GameDetail, HistoryEntry, Quality, ScalerFallback, UpscalerChoice } from "./types";
 
 const OVERRIDES = "WINEDLLOVERRIDES";
 
@@ -15,6 +16,16 @@ export function defaultChoice(preferred: string, fg: "on" | "off" = "off"): Upsc
 export function restoredChoice(build: string, options: Omit<UpscalerChoice, "build">, builds: BuildInfo[], preferred: string): UpscalerChoice {
   const known = builds.find((b) => b.id === build);
   return { ...options, build: known?.available ? build : preferred };
+}
+
+export function installedOptiscalerVersion(install: GameDetail["install"]): string | undefined {
+  const component = install?.components?.find((item) => item.id === install?.archive);
+  if (!component) return undefined;
+  if (component.version) return component.version;
+  const pinned = catalog.assets.find((asset) => asset.id === component.id && asset.sha256 === component.sha256);
+  const match = pinned?.filename.match(/^OptiScaler_v?(\d+\.\d+\.\d+(?:-pre\d+)?)(?:_(\d{8}))?/i);
+  if (match) return match[2] ? `${match[1]} (${match[2]})` : match[1];
+  return undefined;
 }
 
 /** Whether a version shows in the picker and whether it carries the "may not run" line. On an AMD GPU nothing is
