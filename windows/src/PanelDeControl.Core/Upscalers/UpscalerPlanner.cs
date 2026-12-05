@@ -320,17 +320,21 @@ public static class UpscalerPlanner
                 "fsr31_12" when pair.Key.StartsWith("Upscalers.", StringComparison.Ordinal) => "ffx_12",
                 _ => pair.Value,
             }, StringComparer.Ordinal);
-        if ((effective.Id == "fsr-3.1" && !ini.ContainsKey("FSR.Fsr4GpuSupport")) || (effective.Id == "fsr-4.1.1" && generation < 10))
+        if (effective.Id == "fsr-3.1" && !ini.ContainsKey("FSR.Fsr4GpuSupport"))
         {
             ini["FSR.UpscalerIndex"] = "1";
         }
-        if (generation < 10 && effective.Id is ("fsr-4.1.1" or "fsr-4.0.2c"))
-        {
-            ini["FSR.Fsr4GpuSupport"] = "2";
-        }
-        if (effective.Id == "fsr-4.0.2c")
+        else if (effective.Id is "fsr-4.1.1" or "fsr-4.0.2c")
         {
             ini["FSR.UpscalerIndex"] = "0";
+            if (effective.Id == "fsr-4.1.1" && gpu == "rdna4")
+            {
+                ini.Remove("FSR.Fsr4GpuSupport");
+            }
+            else
+            {
+                ini["FSR.Fsr4GpuSupport"] = "2";
+            }
         }
         return Reshaped(effective, catalog.Archives["optiscaler_beta"], "OptiScaler", ini);
     }

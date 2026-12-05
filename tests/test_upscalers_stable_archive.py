@@ -213,8 +213,11 @@ def test_signed_only_ignores_nightly_and_has_no_unsigned_fallback(steam, tmp_pat
     assert service.game(APPID)["install"]["archive"] == catalog.OPTISCALER_SIGNED
 
 
-def test_fsr4_profile_sets_its_own_ini_and_layout_when_switching_back_to_stable(steam, tmp_path, proc, monkeypatch):
+@pytest.mark.parametrize(('gpu', 'gpu_support'), [('rdna3', '2'), ('rdna4', None)])
+def test_fsr4_profile_sets_its_own_ini_and_layout_when_switching_back_to_stable(
+        steam, tmp_path, proc, monkeypatch, gpu, gpu_support):
     service = _setup(steam, tmp_path, proc, monkeypatch)
+    service.gpu = gpu
     service.latest.fetch = lambda _url: "[]"
     nightly = catalog.ASSETS[catalog.OPTISCALER_BETA]
     _cached_release(service.cache.root, nightly.sha256, b"nightly archive")
@@ -225,7 +228,8 @@ def test_fsr4_profile_sets_its_own_ini_and_layout_when_switching_back_to_stable(
     text = (target / "OptiScaler.ini").read_text()
     assert ini.read(text, "Upscalers.Dx12Upscaler") == "ffx"
     assert ini.read(text, "Upscalers.Dx11Upscaler") == "ffx_12"
-    assert ini.read(text, "FSR.Fsr4GpuSupport") == "2"
+    assert ini.read(text, "FSR.Fsr4GpuSupport") == gpu_support
+    assert ini.read(text, "FSR.UpscalerIndex") == "0"
     assert ini.read(text, "FSR.Fsr4Update") is None
     assert service.game(APPID)["install"]["configured_version"] == "4.1.2"
 

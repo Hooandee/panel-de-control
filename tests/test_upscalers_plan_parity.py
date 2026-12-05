@@ -90,7 +90,7 @@ def snapshot() -> dict:
     releases = {}
     release_builds = ("fsr-3.1", "xess", "fsr-4.0.2c", "fsr-4.1.1", "fsr-4.1.1-rdna2", "fsr-4.1.2-beta", "fsr-4.1.2-dll")
     for build_id, inputs, gpu, mode, release in product(
-            release_builds, ("none", "fsr31-loader"), ("rdna3", "intel"), ("", "luma", "signed"),
+            release_builds, ("none", "fsr31-loader"), ("rdna3", "rdna4", "intel"), ("", "luma", "signed"),
             catalog.OPTISCALER_RELEASES):
         recipe = PlanRecipe(dependencies=("luma-ff7",)) if mode == "luma" else None
         case = f"{build_id}|{inputs}|{gpu}|{mode}|{release}"

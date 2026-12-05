@@ -304,10 +304,10 @@ def for_install(build: Build, inputs: dict, gpu: str, recipe=None, *, require_si
         raise CatalogError("optiscaler_release_unsupported")
     if optiscaler_release != "nightly":
         return effective
-    return replace(effective, archive=OPTISCALER_BETA, extra_dir="OptiScaler", ini=_nightly_ini(effective))
+    return replace(effective, archive=OPTISCALER_BETA, extra_dir="OptiScaler", ini=_nightly_ini(effective, gpu))
 
 
-def _nightly_ini(build: Build) -> dict[str, str]:
+def _nightly_ini(build: Build, gpu: str) -> dict[str, str]:
     values = {key: value for key, value in build.ini.items()
               if key not in ("FSR.Fsr4Update", "FSR.Fsr4ForceEnableInt8")}
     for name in ("Dx11Upscaler", "Dx12Upscaler", "VulkanUpscaler"):
@@ -319,8 +319,11 @@ def _nightly_ini(build: Build) -> dict[str, str]:
     if build.id == "fsr-3.1" and "FSR.Fsr4GpuSupport" not in values:
         values["FSR.UpscalerIndex"] = "1"
     elif build.id in ("fsr-4.1.1", "fsr-4.0.2c"):
-        values["FSR.Fsr4GpuSupport"] = "2"
-        values["FSR.UpscalerIndex"] = "1" if build.id == "fsr-4.1.1" else "0"
+        values["FSR.UpscalerIndex"] = "0"
+        if build.id == "fsr-4.1.1" and gpu == "rdna4":
+            values.pop("FSR.Fsr4GpuSupport", None)
+        else:
+            values["FSR.Fsr4GpuSupport"] = "2"
     return values
 
 
