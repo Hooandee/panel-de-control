@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.104.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.103.0...panel-de-control-v0.104.0) (2026-12-05)
+
+
+### Features
+
+* **upscalers:** refresh providers and add native Vulkan and HelixSR frame generation ([#1619](https://github.com/Hooandee/panel-de-control/issues/1619)) ([8a31fc5](https://github.com/Hooandee/panel-de-control/commit/8a31fc5afb02ff3619c59ee41937aea49ab8a249))
+* **upscalers:** repair game updates and correct failing OptiScaler versions automatically ([#1625](https://github.com/Hooandee/panel-de-control/issues/1625)) ([6a4e778](https://github.com/Hooandee/panel-de-control/commit/6a4e7784518039b42c886f5efa7284fb2591cea3))
+
+
+### Bug Fixes
+
+* **upscalers:** Duo pickers, focus fixes and Mako restart notice ([#1567](https://github.com/Hooandee/panel-de-control/issues/1567)) ([da9250c](https://github.com/Hooandee/panel-de-control/commit/da9250c2f4c45aebc5fa1be8bad6a0dcf3dcb7c9))
+* **upscalers:** read HelixSR-FG session logs without trusting file clocks ([#1627](https://github.com/Hooandee/panel-de-control/issues/1627)) ([a1c7678](https://github.com/Hooandee/panel-de-control/commit/a1c76780ba97530ac39c97618f3eb202488932fd))
+* **upscalers:** repair game installs, isolate frame generation profiles and report runtime limits ([#1617](https://github.com/Hooandee/panel-de-control/issues/1617)) ([fc9b0e2](https://github.com/Hooandee/panel-de-control/commit/fc9b0e21b242648c8a7d565c10960f016990e417))
+
 ## [0.103.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.102.0...panel-de-control-v0.103.0) (2026-12-03)
 
 
