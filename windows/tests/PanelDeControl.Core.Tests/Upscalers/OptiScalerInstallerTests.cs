@@ -312,13 +312,14 @@ public sealed class OptiScalerInstallerTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task HelixSrFrameGenInstallsOnlyItsAddonAndRemovesItExactly(bool foreignFile)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task HelixSrFrameGenInstallsOnlyItsAddonAndRemovesItExactly(bool foreignFile, bool deepRockGalactic)
     {
         var nightly = Unpacked(Catalog.Asset(Catalog.Archives["optiscaler_beta"])!);
         Write(nightly, "OptiScaler.dll", "optiscaler 10");
-        Write(nightly, "OptiScaler.ini", "[Upscalers]\nDx12Upscaler=auto\n");
+        Write(nightly, "OptiScaler.ini", "[Upscalers]\nDx12Upscaler=auto\n[FrameGen]\nDisableHudless=false\n");
         const string relative = "OptiScaler/custom/HelixSR-FG/dlssg";
         var custom = Path.Combine(_game, "Binaries", "Win64", relative);
         if (foreignFile)
@@ -343,7 +344,14 @@ public sealed class OptiScalerInstallerTests : IDisposable
         }
         var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35");
 
-        Task<InstalledUpscaler> Install() => installer.InstallAsync(Dlss, null, new OptiScalerInstallRequest
+        var recipes = Path.Combine(AppContext.BaseDirectory, "Data", "GameRecipes");
+        var files = Directory.EnumerateFiles(recipes, "*.json", SearchOption.AllDirectories)
+            .Where(file => Path.GetFileName(file) != "schema.json")
+            .ToDictionary(file => Path.GetRelativePath(recipes, file).Replace('\\', '/'), File.ReadAllBytes);
+        var recipe = deepRockGalactic ? new RecipeResolver(RecipeCatalog.Load(files))
+            .Resolve("548430", "optiscaler", "windows", "x86_64", null, new InMemoryFileSystem(windows: true), _game) : null;
+
+        Task<InstalledUpscaler> Install() => installer.InstallAsync(Dlss, recipe, new OptiScalerInstallRequest
         {
             Build = "fsr-4.1.2-beta",
             Choice = new UpscalerChoice { FrameGen = true, FrameGenRoute = "helixsr-fg" },
@@ -365,6 +373,17 @@ public sealed class OptiScalerInstallerTests : IDisposable
         var ini = File.ReadAllText(Path.Combine(install.Target, "OptiScaler.ini"));
         Assert.Equal("nvngxfg", IniText.Read(ini, "FrameGen.FGInput"));
         Assert.Equal("HelixSR-FG", IniText.Read(ini, "FrameGen.FGNvngxReplacement"));
+        Assert.Equal(deepRockGalactic ? "true" : "auto", IniText.Read(ini, UpscalerSettings.DisableHudless));
+        if (deepRockGalactic)
+        {
+            var state = new UpscalerStateStore(Path.Combine(_root, "state.json"));
+            state.SetInstall("548430", install, 1);
+            var prior = state.Install("548430")!.Install.HelixHudlessBefore;
+            Assert.Equal("false", prior);
+            var off = UpscalerSettings.HelixColorOverrides(UpscalerSettings.FrameGenOff(install), false, "true", prior, out var receipt);
+            Assert.Equal("false", IniText.Read(IniText.Apply(ini, off), UpscalerSettings.DisableHudless));
+            Assert.Null(receipt);
+        }
         Assert.Equal("helixsr-fg", install.InstalledFgProvider);
         Assert.False(install.Anr);
         Assert.Empty(OptiScalerInstaller.Uninstall(install));

@@ -69,6 +69,27 @@ public static class UpscalerSettings
     public static IReadOnlyList<KeyValuePair<string, string>> FrameGenOff(InstalledUpscaler install) =>
         UpscalerPlanner.FrameGenOverrides(null, false, install.InstalledFgProvider is not null).ToList();
 
+    public const string DisableHudless = "FrameGen.DisableHudless";
+
+    public static bool HelixUsesFinalImage(ResolvedRecipe? recipe, FrameGenPlan? plan, bool enabled) =>
+        enabled && recipe?.HelixSrFgUseFinalImage == true && plan?.Selected.Provider == UpscalerPlanner.HelixFgProvider;
+
+    public static IReadOnlyList<KeyValuePair<string, string>> HelixColorOverrides(IReadOnlyList<KeyValuePair<string, string>> overrides,
+        bool active, string? current, string? before, out string? receipt)
+    {
+        receipt = active ? before ?? current ?? "auto" : null;
+        string? value = null;
+        if (active)
+        {
+            value = before is null ? "true" : current ?? "auto";
+        }
+        else if (before is not null && !overrides.Any(pair => pair.Key == DisableHudless && pair.Value == "false"))
+        {
+            value = current == "true" ? before : current ?? "auto";
+        }
+        return value is null ? overrides : Merge(overrides, new[] { new KeyValuePair<string, string>(DisableHudless, value) });
+    }
+
     /// <summary>The user's hand edits that survive a reinstall: never one of Panel's own keys.</summary>
     public static IReadOnlyList<KeyValuePair<string, string>> CarriedEdits(IReadOnlyList<KeyValuePair<string, string>> edited, IEnumerable<string> panel)
     {

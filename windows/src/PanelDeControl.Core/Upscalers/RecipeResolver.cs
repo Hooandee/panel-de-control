@@ -82,6 +82,8 @@ public sealed class ResolvedRecipe
 
     public bool OptiScalerFrameGeneration { get; internal set; } = true;
 
+    public bool HelixSrFgUseFinalImage { get; internal set; }
+
     public IReadOnlyList<KeyValuePair<string, string>> GameSettings { get; internal set; } = Array.Empty<KeyValuePair<string, string>>();
 
     public IReadOnlyList<KeyValuePair<string, string>> AnrSettings { get; internal set; } = Array.Empty<KeyValuePair<string, string>>();
@@ -324,6 +326,7 @@ public sealed class RecipeResolver
             OptiScalerRootFiles = entry.OptiScalerRootFiles,
             ReframeworkUpscaler = entry.ReframeworkUpscaler,
             OptiScalerFrameGeneration = entry.OptiScalerFrameGeneration,
+            HelixSrFgUseFinalImage = entry.HelixSrFgUseFinalImage,
             GameSettings = entry.GameSettings,
         };
     }

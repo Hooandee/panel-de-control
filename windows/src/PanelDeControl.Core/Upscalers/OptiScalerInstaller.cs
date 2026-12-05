@@ -50,6 +50,8 @@ public sealed class InstalledUpscaler
 
     public string? FgProvider { get; set; }
 
+    public string? HelixHudlessBefore { get; set; }
+
     public string? InstalledFgProvider => FgProvider ?? (Anr ? "anr" : null);
 
     /// <summary>The user confirmed installing on a game with anti-cheat.</summary>
@@ -294,6 +296,10 @@ public sealed class OptiScalerInstaller
         var imageKept = optiScalerBefore && previous!.ImageOverrides.Count > 0 && ReadIni(previous.Target) is { } oldIni
             ? UpscalerSettings.ImageOverrides(previous, oldIni)
             : Array.Empty<KeyValuePair<string, string>>();
+        var helixColorBefore = previous?.HelixHudlessBefore;
+        var liveHudless = optiScalerBefore && (addonRoute == UpscalerPlanner.HelixFgRoute && recipe?.HelixSrFgUseFinalImage == true
+            || helixColorBefore is not null) && ReadIni(previous!.Target) is { } liveIni
+            ? IniText.Read(liveIni, UpscalerSettings.DisableHudless) : null;
         // Conflicts that do not depend on the game folder refuse before the previous install comes out.
         var proxy = request.Proxy ?? (recipe?.Proxy is { } named && _catalog.Proxies.Contains(named) ? named : null) ?? DefaultProxy;
         var modSources = mod?.Sources ?? Array.Empty<KeyValuePair<string, string>>();
@@ -410,6 +416,13 @@ public sealed class OptiScalerInstaller
             previous?.InstalledFgProvider is not null);
         var pickedArchive = chosen.TryGetValue(archive.Id, out var resolvedArchive) ? resolvedArchive : archive;
         panel = PanelIni.Int8ForRelease(panel, _latest?.Version(pickedArchive), pickedArchive.FileName);
+        var helixColor = UpscalerSettings.HelixUsesFinalImage(recipe, frameGen, request.Choice.FrameGen);
+        if (helixColor || helixColorBefore is not null)
+        {
+            var currentHudless = liveHudless ?? edited.FirstOrDefault(pair => pair.Key == UpscalerSettings.DisableHudless).Value
+                ?? IniText.Read(baseIni, UpscalerSettings.DisableHudless);
+            panel = UpscalerSettings.HelixColorOverrides(panel, helixColor, currentHudless, helixColorBefore, out helixColorBefore);
+        }
         // Hand edits from the advanced editor survive a repair or a new version; Panel's own keys win over them.
         var carried = UpscalerSettings.CarriedEdits(edited, panel.Select(pair => pair.Key));
         var beforeImage = IniText.Apply(IniText.Apply(baseIni, panel), carried);
@@ -476,6 +489,7 @@ public sealed class OptiScalerInstaller
             FrameGenRoute = frameGen?.Route,
             Anr = addonRoute == "anr",
             FgProvider = addonRoute,
+            HelixHudlessBefore = helixColorBefore,
             AntiCheatAccepted = analysis.AntiCheat && request.ConfirmAntiCheat,
             Args = recipe?.Args ?? Array.Empty<string>(),
             Managed = panel.Select(pair => pair.Key).OrderBy(key => key, StringComparer.Ordinal).ToList(),

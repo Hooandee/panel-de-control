@@ -67,7 +67,10 @@ public sealed partial class UpscalerService
                 }
 
                 var text = ReadIni(install.Target, app.Root, strict: false);
-                WriteIni(install.Target, app.Root, text, IniText.Apply(text, UpscalerSettings.FrameGenOff(install)));
+                var off = UpscalerSettings.HelixColorOverrides(UpscalerSettings.FrameGenOff(install), false,
+                    IniText.Read(text, UpscalerSettings.DisableHudless), install.HelixHudlessBefore, out _);
+                WriteIni(install.Target, app.Root, text, IniText.Apply(text, off));
+                install.HelixHudlessBefore = null;
                 install.Options = Copy(current, frameGen: false);
                 WroteIni(install, app.Root);
                 SaveInstall(appId, install, stored.InstalledAt);
@@ -114,7 +117,12 @@ public sealed partial class UpscalerService
             }
 
             var before = ReadIni(install.Target, app.Root, strict: false);
-            WriteIni(install.Target, app.Root, before, IniText.Apply(before, UpscalerSettings.ConfigureOverrides(catalog, install, choice, frameGen, before)));
+            var overrides = UpscalerSettings.ConfigureOverrides(catalog, install, choice, frameGen, before);
+            var helixColor = UpscalerSettings.HelixUsesFinalImage(recipe, frameGen, choice.FrameGen);
+            overrides = UpscalerSettings.HelixColorOverrides(overrides, helixColor, IniText.Read(before, UpscalerSettings.DisableHudless),
+                install.HelixHudlessBefore, out var helixColorBefore);
+            WriteIni(install.Target, app.Root, before, IniText.Apply(before, overrides));
+            install.HelixHudlessBefore = helixColorBefore;
             WroteIni(install, app.Root);
             if (recipe?.ReframeworkUpscaler == true)
             {

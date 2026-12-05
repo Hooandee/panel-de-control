@@ -303,17 +303,15 @@ def test_helix_fg_uses_only_the_official_addon_and_its_receipt(helix_fg_setup):
 
 
 
-@pytest.mark.parametrize(("appid", "device", "os_id", "route", "expected"), [
-    ("548430", "steam_deck_lcd", "steamos", "helixsr-fg", "true"),
-    (APPID, "steam_deck_lcd", "steamos", "helixsr-fg", "auto"),
-    ("548430", "steam_deck_oled", "steamos", "helixsr-fg", "auto"),
-    ("548430", "steam_deck_lcd", "bazzite", "helixsr-fg", "auto"),
-    ("548430", "steam_deck_lcd", "steamos", "anr", "false"),
+@pytest.mark.parametrize(("appid", "route", "expected"), [
+    ("548430", "helixsr-fg", "true"),
+    (APPID, "helixsr-fg", "auto"),
+    ("548430", "anr", "false"),
 ])
-def test_helix_drg_hudless_workaround_installs_only_on_steam_deck_lcd(helix_fg_setup, monkeypatch, appid, device, os_id, route, expected):
+def test_helix_drg_final_image_follows_the_recipe(helix_fg_setup, monkeypatch, appid, route, expected):
     service, game = helix_fg_setup
-    service.device = device
-    monkeypatch.setattr("osinfo.read_os_id", lambda: os_id)
+    monkeypatch.setattr(recipe_catalog, "bundled", recipe_catalog.load)
+    monkeypatch.setattr(recipe_catalog.host_platform, "system", lambda: "Linux")
     if appid != APPID:
         manifest = Path(service.home) / ".local/share/Steam/steamapps" / f"appmanifest_{APPID}.acf"
         _write(manifest.with_name(f"appmanifest_{appid}.acf"), manifest.read_text().replace(APPID, appid))

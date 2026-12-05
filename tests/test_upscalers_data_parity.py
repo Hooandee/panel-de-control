@@ -62,6 +62,8 @@ RECIPE_CASES = [
     {"id": "unknown-engine", "file": "games/1462040.json", "op": "set", "path": ["windows", "conditions", "engine"], "value": ["warp"]},
     {"id": "zero-revision", "file": "games/1462040.json", "op": "set", "path": ["windows", "revision"], "value": 0},
     {"id": "anti-cheat-as-text", "file": "games/2344520.json", "op": "set", "path": ["anti_cheat"], "value": "yes"},
+    {"id": "helixsr-final-image-as-text", "file": "games/548430.json", "op": "set",
+     "path": ["windows", "helixsr_fg_use_final_image"], "value": "true"},
     {"id": "bad-effective-api", "file": "games/1462040.json", "op": "set", "path": ["windows", "effective_api"], "value": "d3d9"},
     {"id": "missing-dependency", "file": "games/1462040.json", "op": "set", "path": ["windows", "dependencies"], "value": ["nope"]},
     {"id": "runtime-page-host", "file": "dependencies.json", "op": "set", "path": ["vc-redist-x64", "page_url"],

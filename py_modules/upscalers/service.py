@@ -1100,7 +1100,7 @@ class UpscalerService:
             raise UpscalerError("mod_moved")
         # The mod's settings as the user left them: the old install takes those files away with it.
         kept_settings = {relative: _small_text(target / relative) for relative in (recipe.mod_settings if mod and recipe else {})}
-        helix_backbuffer = wants_helix_fg and helixsr_fg.needs_backbuffer(appid, self.device)
+        helix_backbuffer = wants_helix_fg and helixsr_fg.needs_backbuffer(recipe)
         hudless_before = previous.get("helix_hudless_before")
         live_hudless = None
         if (helix_backbuffer or hudless_before is not None) and previous.get("target"):
@@ -1991,6 +1991,7 @@ class UpscalerService:
             install["options"] = {**current, "fg": "off", **({"fg_multiplier": None} if "fg_multiplier" in current else {})}
             self._save()
             return {"options": install["options"]}
+        recipe = None
         solution = None
         if installed and not installed.native and install.get("engine", "optiscaler") == "optiscaler":
             recipe = self._recipe(appid, self._identity(installed, entry), installed)
@@ -2035,7 +2036,7 @@ class UpscalerService:
         fg = catalog.fg_overrides(install.get("fg_plan"), choice.get("fg") == "on", bool(catalog.installed_fg_provider(install)),
                                   choice.get("fg_multiplier"))
         helix_backbuffer = (fg.get("FrameGen.FGNvngxReplacement") == catalog.HELIXSR_FG_PROVIDER
-                            and helixsr_fg.needs_backbuffer(appid, self.device))
+                            and helixsr_fg.needs_backbuffer(recipe))
         hudless_before = install.get("helix_hudless_before")
         if helix_backbuffer or hudless_before is not None:
             current_hudless = ini.read(text, helixsr_fg.HUDLESS)

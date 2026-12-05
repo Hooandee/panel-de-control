@@ -78,6 +78,7 @@ public sealed class RecipeResolverTests
         ["recommended_input"] = recipe.RecommendedInput, ["effective_api"] = recipe.EffectiveApi, ["quality_owner"] = recipe.QualityOwner,
         ["recommended_build"] = recipe.RecommendedBuild, ["optiscaler_root_files"] = List(recipe.OptiScalerRootFiles),
         ["reframework_upscaler"] = recipe.ReframeworkUpscaler, ["optiscaler_fg"] = recipe.OptiScalerFrameGeneration,
+        ["helixsr_fg_use_final_image"] = recipe.HelixSrFgUseFinalImage,
         ["game_settings"] = Pairs(recipe.GameSettings), ["anr_settings"] = Pairs(recipe.AnrSettings),
         ["mod_launch_exe"] = recipe.ModLaunchExe is { } launch ? new JsonArray(launch.Key, launch.Value) : null,
         ["mod_settings"] = new JsonObject(recipe.ModSettings.Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, Map(pair.Value)))),

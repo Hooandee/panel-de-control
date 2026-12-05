@@ -2,7 +2,7 @@
   "name": "Deep Rock Galactic",
   "linux": {
     "status": "tested",
-    "revision": 1,
+    "revision": 2,
     "conditions": {
       "engine": [
         "optiscaler",
@@ -17,6 +17,7 @@
       "-dx12"
     ],
     "ini": {},
+    "helixsr_fg_use_final_image": true,
     "dependencies": [],
     "source_urls": [
       "https://github.com/optiscaler/OptiScaler/wiki"
@@ -31,7 +32,7 @@
   },
   "windows": {
     "status": "untested",
-    "revision": 1,
+    "revision": 2,
     "conditions": {
       "engine": [
         "optiscaler",
@@ -46,6 +47,7 @@
       "-dx12"
     ],
     "ini": {},
+    "helixsr_fg_use_final_image": true,
     "dependencies": [],
     "source_urls": [
       "https://github.com/optiscaler/OptiScaler/wiki"
