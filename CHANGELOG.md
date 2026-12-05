@@ -8,10 +8,10 @@
 * Pulsar Activar en Escaladores ahora es más automático. Si para tu juego y tu equipo hay una combinación ya probada, la ficha empieza con ella.
 * Si una actualización del juego pisa los archivos del escalador, Panel de Control lo vuelve a instalar solo, una vez, con el juego cerrado y con tus mismos ajustes.
 * Si una versión de OptiScaler hace que el juego se cierre o que FSR 4 acabe funcionando como FSR 3, Panel de Control prueba sola otra versión en la siguiente partida y te lo dice. Si ninguna funciona, deja todo como estaba.
-* Nueva generación de frames HelixSR-FG ×2 en los juegos que traen la de DLSS. La pastilla dice si está preparada o cargada, nunca que genera sin pruebas.
+* Nueva generación de frames HelixSR-FG ×2 en los juegos que traen la de DLSS. El banner sobre el juego dice si está preparada o cargada, nunca que genera sin pruebas.
 * Nueva opción Vulkan nativo, en pruebas, para juegos Vulkan donde FSR 4 no recibía la imagen. En DOOM: The Dark Ages pasa de cerrarse a funcionar con FSR 4.
 * OptiScaler, HelixSR y la generación de frames de Apex están al día. FSR 4.1.2 llega de forma oficial a más gráficas AMD y la de Apex ya funciona en juegos HDR.
-* La versión de FSR que ves es la que corre de verdad. Donde antes ponía FSR 4.1.1 ahora pone FSR 4.1.2 INT8, y si el juego cae a FSR 3, la ficha y la pastilla lo dicen.
+* La versión de FSR que ves es la que corre de verdad. Donde antes ponía FSR 4.1.1 ahora pone FSR 4.1.2 INT8, y si el juego cae a FSR 3, la ficha y el banner sobre el juego lo dicen.
 * Si Steam apunta a una carpeta del juego que ya no existe, ahora puedes elegir el .exe a mano en vez de quedarte sin opciones.
 * Si ya usas el FSR 4 o la generación de frames de GE-Proton, Panel de Control te pregunta antes de sustituirlos y los deja como estaban al quitar el escalador.
 * Final Fantasy XV ya se puede escalar con FSR 4 con un solo botón. Al quitarlo, ReShade vuelve a tus ajustes de antes.
@@ -28,10 +28,10 @@
 * Turning on an upscaler in Upscalers is now more automatic. If there is an already tested setup for your game and your device, the game page starts with it.
 * If a game update overwrites the upscaler files, Panel de Control installs it again on its own, once, with the game closed and with your same settings.
 * If an OptiScaler version makes the game close or makes FSR 4 end up running as FSR 3, Panel de Control tries another version by itself on the next play session and tells you. If none works, it puts everything back as it was.
-* New HelixSR-FG ×2 frame generation in games that ship DLSS frame generation. The badge says whether it is ready or loaded, never that it is generating without proof.
+* New HelixSR-FG ×2 frame generation in games that ship DLSS frame generation. The in-game banner says whether it is ready or loaded, never that it is generating without proof.
 * New Native Vulkan option, in testing, for Vulkan games where FSR 4 was not getting the image. DOOM: The Dark Ages goes from closing to working with FSR 4.
 * OptiScaler, HelixSR and Apex frame generation are up to date. FSR 4.1.2 officially reaches more AMD graphics, and Apex frame generation now works in HDR games.
-* The FSR version you see is the one that really runs. Where it used to say FSR 4.1.1 it now says FSR 4.1.2 INT8, and if the game falls back to FSR 3, the game page and the badge say so.
+* The FSR version you see is the one that really runs. Where it used to say FSR 4.1.1 it now says FSR 4.1.2 INT8, and if the game falls back to FSR 3, the game page and the in-game banner say so.
 * If Steam points to a game folder that no longer exists, you can now pick the .exe by hand instead of being left with no options.
 * If you already use GE-Proton's FSR 4 or frame generation, Panel de Control asks before replacing them and puts them back when you remove the upscaler.
 * Final Fantasy XV can now be upscaled with FSR 4 with a single button. Removing it brings ReShade back to your previous settings.
@@ -48,10 +48,10 @@
 * Premere Attiva in Upscaler ora è più automatico. Se per il tuo gioco e il tuo dispositivo c'è una combinazione già provata, la scheda parte da quella.
 * Se un aggiornamento del gioco sovrascrive i file dell'upscaler, Panel de Control lo reinstalla da solo, una volta, a gioco chiuso e con le stesse impostazioni.
 * Se una versione di OptiScaler fa chiudere il gioco o fa finire FSR 4 a funzionare come FSR 3, Panel de Control prova da solo un'altra versione alla partita successiva e te lo dice. Se nessuna funziona, rimette tutto com'era.
-* Nuova generazione di frame HelixSR-FG ×2 nei giochi che hanno quella di DLSS. Il badge dice se è pronta o caricata, mai che sta generando senza prove.
+* Nuova generazione di frame HelixSR-FG ×2 nei giochi che hanno quella di DLSS. Il banner sul gioco dice se è pronta o caricata, mai che sta generando senza prove.
 * Nuova opzione Vulkan nativo, in prova, per i giochi Vulkan in cui FSR 4 non riceveva l'immagine. DOOM: The Dark Ages passa dal chiudersi al funzionare con FSR 4.
 * OptiScaler, HelixSR e la generazione di frame di Apex sono aggiornati. FSR 4.1.2 arriva ufficialmente su più schede AMD e quella di Apex ora funziona nei giochi HDR.
-* La versione di FSR che vedi è quella che gira davvero. Dove prima c'era FSR 4.1.1 ora c'è FSR 4.1.2 INT8, e se il gioco ripiega su FSR 3, la scheda e il badge lo dicono.
+* La versione di FSR che vedi è quella che gira davvero. Dove prima c'era FSR 4.1.1 ora c'è FSR 4.1.2 INT8, e se il gioco ripiega su FSR 3, la scheda e il banner sul gioco lo dicono.
 * Se Steam punta a una cartella del gioco che non esiste più, ora puoi scegliere l'.exe a mano invece di restare senza opzioni.
 * Se usi già FSR 4 o la generazione di frame di GE-Proton, Panel de Control ti chiede prima di sostituirli e li rimette com'erano quando togli l'upscaler.
 * Final Fantasy XV ora si può scalare con FSR 4 con un solo pulsante. Togliendolo, ReShade torna alle tue impostazioni di prima.
@@ -68,10 +68,10 @@
 * Aktivieren in Upscaler ist jetzt automatischer. Gibt es für dein Spiel und dein Gerät eine bereits getestete Kombination, startet die Spielseite damit.
 * Überschreibt ein Spielupdate die Upscaler-Dateien, installiert Panel de Control ihn von selbst neu, einmal, bei geschlossenem Spiel und mit deinen Einstellungen.
 * Wenn eine OptiScaler-Version das Spiel schließt oder FSR 4 am Ende wie FSR 3 läuft, probiert Panel de Control beim nächsten Spielen von selbst eine andere Version und sagt es dir. Funktioniert keine, bleibt alles wie vorher.
-* Neue Frame-Generierung HelixSR-FG ×2 in Spielen, die DLSS-Frame-Generierung mitbringen. Das Abzeichen zeigt, ob sie bereit oder geladen ist, und behauptet nie ohne Beleg, dass sie generiert.
+* Neue Frame-Generierung HelixSR-FG ×2 in Spielen, die DLSS-Frame-Generierung mitbringen. Das Banner im Spiel zeigt, ob sie bereit oder geladen ist, und behauptet nie ohne Beleg, dass sie generiert.
 * Neue Option Natives Vulkan, im Test, für Vulkan-Spiele, in denen FSR 4 das Bild nicht bekam. DOOM: The Dark Ages stürzt nicht mehr ab und läuft mit FSR 4.
 * OptiScaler, HelixSR und die Frame-Generierung von Apex sind aktuell. FSR 4.1.2 kommt offiziell auf mehr AMD-Grafikchips, und die von Apex funktioniert jetzt in HDR-Spielen.
-* Die angezeigte FSR-Version ist die, die wirklich läuft. Wo vorher FSR 4.1.1 stand, steht jetzt FSR 4.1.2 INT8, und fällt das Spiel auf FSR 3 zurück, sagen es Spielseite und Abzeichen.
+* Die angezeigte FSR-Version ist die, die wirklich läuft. Wo vorher FSR 4.1.1 stand, steht jetzt FSR 4.1.2 INT8, und fällt das Spiel auf FSR 3 zurück, sagen es Spielseite und Banner im Spiel.
 * Zeigt Steam auf einen Spielordner, den es nicht mehr gibt, kannst du die .exe jetzt von Hand wählen, statt ohne Optionen dazustehen.
 * Nutzt du schon FSR 4 oder die Frame-Generierung von GE-Proton, fragt Panel de Control, bevor es sie ersetzt, und stellt sie beim Entfernen des Upscalers wieder her.
 * Final Fantasy XV lässt sich jetzt mit einem Knopf per FSR 4 hochskalieren. Beim Entfernen kehrt ReShade zu deinen vorherigen Einstellungen zurück.
@@ -88,10 +88,10 @@
 * Apertar Ativar em Upscalers agora é mais automático. Se existe uma combinação já testada para o seu jogo e o seu aparelho, a ficha começa com ela.
 * Se uma atualização do jogo sobrescreve os arquivos do escalador, o Panel de Control instala de novo sozinho, uma vez, com o jogo fechado e com os mesmos ajustes.
 * Se uma versão do OptiScaler faz o jogo fechar ou faz o FSR 4 acabar rodando como FSR 3, o Panel de Control tenta sozinho outra versão na próxima partida e avisa você. Se nenhuma funcionar, deixa tudo como estava.
-* Nova geração de quadros HelixSR-FG ×2 nos jogos que trazem a do DLSS. O selo diz se ela está pronta ou carregada, nunca que está gerando sem provas.
+* Nova geração de quadros HelixSR-FG ×2 nos jogos que trazem a do DLSS. O banner no jogo diz se ela está pronta ou carregada, nunca que está gerando sem provas.
 * Nova opção Vulkan nativo, em teste, para jogos Vulkan em que o FSR 4 não recebia a imagem. DOOM: The Dark Ages deixa de fechar e funciona com FSR 4.
 * OptiScaler, HelixSR e a geração de quadros da Apex estão atualizados. O FSR 4.1.2 chega oficialmente a mais placas AMD e a da Apex agora funciona em jogos HDR.
-* A versão do FSR que você vê é a que roda de verdade. Onde antes aparecia FSR 4.1.1 agora aparece FSR 4.1.2 INT8, e se o jogo cair para FSR 3, a ficha e o selo avisam.
+* A versão do FSR que você vê é a que roda de verdade. Onde antes aparecia FSR 4.1.1 agora aparece FSR 4.1.2 INT8, e se o jogo cair para FSR 3, a ficha e o banner no jogo avisam.
 * Se a Steam aponta para uma pasta do jogo que não existe mais, agora você pode escolher o .exe na mão em vez de ficar sem opções.
 * Se você já usa o FSR 4 ou a geração de quadros do GE-Proton, o Panel de Control pergunta antes de substituí-los e os devolve ao remover o escalador.
 * Final Fantasy XV agora pode ser escalado com FSR 4 com um único botão. Ao remover, o ReShade volta aos seus ajustes anteriores.
@@ -108,10 +108,10 @@
 * Appuyer sur Activer dans Upscalers est maintenant plus automatique. S'il existe une combinaison déjà testée pour votre jeu et votre appareil, la fiche commence avec elle.
 * Si une mise à jour du jeu écrase les fichiers de l'upscaler, Panel de Control le réinstalle tout seul, une fois, jeu fermé et avec vos mêmes réglages.
 * Si une version d'OptiScaler fait fermer le jeu ou fait tourner FSR 4 comme FSR 3, Panel de Control essaie tout seul une autre version à la partie suivante et vous le dit. Si aucune ne marche, tout revient comme avant.
-* Nouvelle génération d'images HelixSR-FG ×2 dans les jeux qui proposent celle de DLSS. Le badge indique si elle est prête ou chargée, jamais qu'elle génère sans preuve.
+* Nouvelle génération d'images HelixSR-FG ×2 dans les jeux qui proposent celle de DLSS. La bannière en jeu indique si elle est prête ou chargée, jamais qu'elle génère sans preuve.
 * Nouvelle option Vulkan natif, en test, pour les jeux Vulkan où FSR 4 ne recevait pas l'image. DOOM : The Dark Ages ne se ferme plus et fonctionne avec FSR 4.
 * OptiScaler, HelixSR et la génération d'images d'Apex sont à jour. FSR 4.1.2 arrive officiellement sur plus de cartes AMD, et celle d'Apex fonctionne maintenant dans les jeux HDR.
-* La version de FSR affichée est celle qui tourne vraiment. Là où il y avait FSR 4.1.1, il y a maintenant FSR 4.1.2 INT8, et si le jeu revient à FSR 3, la fiche et le badge le disent.
+* La version de FSR affichée est celle qui tourne vraiment. Là où il y avait FSR 4.1.1, il y a maintenant FSR 4.1.2 INT8, et si le jeu revient à FSR 3, la fiche et la bannière en jeu le disent.
 * Si Steam pointe vers un dossier de jeu qui n'existe plus, vous pouvez maintenant choisir l'.exe à la main au lieu de rester sans solution.
 * Si vous utilisez déjà le FSR 4 ou la génération d'images de GE-Proton, Panel de Control vous demande avant de les remplacer et les remet en place quand vous retirez l'upscaler.
 * Final Fantasy XV peut maintenant être mis à l'échelle avec FSR 4 en un seul bouton. En le retirant, ReShade retrouve vos réglages d'avant.
