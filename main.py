@@ -1768,6 +1768,8 @@ class Plugin(AmbientRpc):
         if service is not None:
             service.cancel()
             service.lsfg.close()
+            if close_helix_fg_logs := getattr(service, "close_helix_fg_logs", None):
+                close_helix_fg_logs()
         executor = getattr(self, "_upscaler_executor", None)
         if executor is not None:
             executor.shutdown(wait=False, cancel_futures=True)

@@ -1420,17 +1420,22 @@ class UpscalerService:
         started = time.time()
         self._session_wall.setdefault(str(appid), deque(maxlen=4)).append(started)
         live_appid = self._live_appid(appid, require_unique=runtime)
-        start = None
-        if runtime and live_appid.isdecimal():
-            install = (self.state["games"].get(live_appid) or {}).get("install")
-            if isinstance(install, dict) and catalog.installed_fg_provider(install) == catalog.HELIXSR_FG_ROUTE:
-                start = helixsr_fg.snapshot(Path(install["target"]))
+        if runtime:
+            target = None
+            if live_appid.isdecimal():
+                install = (self.state["games"].get(live_appid) or {}).get("install")
+                if isinstance(install, dict) and catalog.installed_fg_provider(install) == catalog.HELIXSR_FG_ROUTE:
+                    target = Path(install["target"])
+            start = self._helix_fg_logs.begin(target, started)
         with self._state_lock:
             if runtime:
                 self._helix_fg_session = (live_appid, started, start) if live_appid.isdecimal() else None
             timer = self._pending_marks.pop(live_appid, None)
         if timer is not None:
             timer.cancel()
+
+    def close_helix_fg_logs(self) -> None:
+        self._helix_fg_logs.close()
 
     def _fire_mark(self, appid: str, record: dict) -> None:
         with self._state_lock:

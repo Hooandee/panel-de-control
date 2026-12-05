@@ -1,11 +1,15 @@
 """The standalone DLSSG provider shipped in the verified HelixSR release."""
 
+import ctypes
 import os
 import re
 import stat
+import struct
+import sys
 import threading
 import zipfile
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 from . import catalog, games, ini
@@ -62,12 +66,28 @@ def ready(target: Path) -> bool:
 
 
 NO_FILE: tuple = ()
+_IN_CREATE = 0x00000100
+_IN_REPLACED = 0x000002C0  # MOVED_FROM, MOVED_TO, DELETE.
+_IN_WATCH_LOST = 0x0000CC00  # DELETE_SELF, MOVE_SELF, Q_OVERFLOW, IGNORED.
+_IN_ONLYDIR_NOFOLLOW = 0x03000000
+_INOTIFY_EVENT = struct.Struct("iIII")
+
+
+@lru_cache(maxsize=1)
+def _inotify():
+    if sys.platform != "linux":
+        return None
+    try:
+        libc = ctypes.CDLL(None)
+        libc.inotify_init1.argtypes = (ctypes.c_int,)
+        libc.inotify_add_watch.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32)
+    except (AttributeError, OSError):
+        return None
+    return libc
 
 
 def snapshot(target: Path) -> tuple | None:
-    """(dev, ino, size) of the log at session start; NO_FILE if absent; None if the provider is not installed."""
-    if not ready(target):
-        return None
+    """(dev, ino, size) of the log at session start; NO_FILE if absent; None if unobservable."""
     try:
         info = os.lstat(target / DIRECTORY / LOG)
     except FileNotFoundError:
@@ -90,6 +110,61 @@ class RuntimeLogs:
     def __init__(self):
         self._active: dict[str, _LogCursor] = {}
         self._lock = threading.Lock()
+        self._watch_lock = threading.Lock()
+        self._watch = None
+        self._watch_session: tuple[Path, float] | None = None
+
+    def begin(self, target: Path | None, since: float) -> tuple | None:
+        with self._watch_lock:
+            if self._watch is not None:
+                self._watch.close()
+                self._watch = None
+            self._watch_session = None
+            if target is None:
+                return None
+            libc = _inotify()
+            if libc is not None:
+                fd = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+                if fd >= 0:
+                    folder = os.fsencode(target / DIRECTORY)
+                    events = _IN_CREATE | _IN_REPLACED | _IN_WATCH_LOST | _IN_ONLYDIR_NOFOLLOW
+                    if libc.inotify_add_watch(fd, folder, events) >= 0:
+                        self._watch = os.fdopen(fd, "rb", buffering=0)
+                        self._watch_session = (target, since)
+                    else:
+                        os.close(fd)
+            return snapshot(target)
+
+    def close(self) -> None:
+        self.begin(None, 0.0)
+
+    def _file_event(self, target: Path, since: float) -> bool | None:
+        with self._watch_lock:
+            if self._watch is None or self._watch_session != (target, since):
+                return None
+            created = None
+            for _ in range(4):
+                try:
+                    events = self._watch.read(16 * 1024)
+                except OSError:
+                    break
+                if not events:
+                    return created
+                position = 0
+                while position + _INOTIFY_EVENT.size <= len(events):
+                    _, mask, _, name_length = _INOTIFY_EVENT.unpack_from(events, position)
+                    if mask & _IN_WATCH_LOST:
+                        self._watch.close()
+                        self._watch = None
+                        return None
+                    position += _INOTIFY_EVENT.size
+                    if events[position:position + name_length].partition(b"\0")[0] == os.fsencode(LOG):
+                        created = bool(mask & _IN_CREATE)
+                    position += name_length
+            # A partial event history cannot establish which inode owns the pathname.
+            self._watch.close()
+            self._watch = None
+            return None
 
     def state(self, appid: str, target: Path, since: float | None, start: tuple | None = None) -> str | None:
         if not ready(target):
@@ -103,27 +178,36 @@ class RuntimeLogs:
             try:
                 flags = os.O_NONBLOCK | os.O_NOFOLLOW
                 with open(log, "rb", opener=lambda name, mode: os.open(name, mode | flags)) as file:
-                    return self._state(appid, file, since, start)
+                    return self._state(appid, target, file, since, start)
             except FileNotFoundError:
                 self._active.pop(appid, None)
             except OSError:
                 pass
             return "prepared"
 
-    def _state(self, appid: str, file, since: float, start: tuple | None) -> str:
+    def _state(self, appid: str, target: Path, file, since: float, start: tuple | None) -> str:
         info = os.fstat(file.fileno())
         if not stat.S_ISREG(info.st_mode):
             return "prepared"
         inode, end = (info.st_dev, info.st_ino), info.st_size
+        created = self._file_event(target, since) if start is not None else None
+        if created is not None:
+            current = os.lstat(target / DIRECTORY / LOG)
+            if (current.st_dev, current.st_ino) != inode:
+                return "prepared"
         previous = self._active.get(appid)
-        if previous is None or previous.start != since or end < previous.end or previous.inode != inode:
-            truncated = previous is not None and previous.start == since and end < previous.end
-            if start is None and not truncated:
-                offset = end
-            elif truncated or start == NO_FILE or start[:2] != inode or end < start[2]:
+        same_file = previous is not None and previous.start == since and previous.inode == inode
+        if not same_file or end < previous.end or created is not None:
+            if created is not None:
+                offset = 0 if created and info.st_nlink == 1 else end
+            elif same_file and end < previous.end:
+                offset = 0
+            elif start and start[:2] == inode and end >= start[2]:
+                offset = start[2]
+            elif start is not None and getattr(info, "st_birthtime", 0) > since and info.st_nlink == 1:
                 offset = 0
             else:
-                offset = start[2]
+                offset = end
             previous = _LogCursor(since, inode, offset, offset)
         loaded = previous.loaded
         if not loaded and end > previous.end:

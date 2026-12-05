@@ -382,6 +382,24 @@ def test_helix_fg_recognizes_new_logs_before_poll_and_after_rotation(helix_fg_se
     assert service.live(APPID)["fg_provider_state"] == "prepared"
 
 
+def test_helix_fg_ignores_a_stale_external_log_renamed_after_session_start(helix_fg_setup):
+    service, game = helix_fg_setup
+    service.begin("install", APPID)
+    service.install(APPID, {"build": "new", "fg": "on", "fg_route": "helixsr-fg"})
+    marker = "fg: HelixSR frame generation runs on this GPU\n"
+    stale = _write(game / "old-helixsr_fg.log", marker)
+    log = game / HELIX_FG / "helixsr_fg.log"
+    assert not log.exists()
+
+    service.session_started(APPID)
+    stale.rename(log)
+    assert service.live(APPID)["fg_provider_state"] == "prepared"
+
+    with log.open("a") as out:
+        out.write(marker)
+    assert service.live(APPID)["fg_provider_state"] == "loaded"
+
+
 def test_helix_fg_uses_only_an_unambiguous_shortcut_session(helix_fg_setup, monkeypatch):
     service, game = helix_fg_setup
     service.begin("install", APPID)
@@ -408,13 +426,28 @@ def test_helix_fg_uses_only_an_unambiguous_shortcut_session(helix_fg_setup, monk
     assert service.live(second)["fg_provider_state"] == "prepared"
 
 
-def test_helix_fg_recognizes_a_new_log_whose_file_clock_is_behind_the_session(helix_fg_setup):
+def test_helix_fg_recognizes_a_new_log_whose_file_clock_is_behind_the_session(helix_fg_setup, monkeypatch):
+    from types import SimpleNamespace
+
     service, game = helix_fg_setup
     service.begin("install", APPID)
     service.install(APPID, {"build": "new", "fg": "on", "fg_route": "helixsr-fg"})
     service.session_started(APPID)
     log = _write(game / HELIX_FG / "helixsr_fg.log", "fg: HelixSR frame generation runs on this GPU\n")
     past = time.time() - 60
+    created = log.stat()
+    if os.uname().sysname == "Darwin":
+        real_fstat = helixsr_fg.os.fstat
+
+        def fstat(fd):
+            info = real_fstat(fd)
+            if (info.st_dev, info.st_ino) != (created.st_dev, created.st_ino):
+                return info
+            return SimpleNamespace(st_mode=info.st_mode, st_dev=info.st_dev, st_ino=info.st_ino,
+                                   st_nlink=info.st_nlink, st_size=info.st_size, st_mtime_ns=info.st_mtime_ns,
+                                   st_birthtime=created.st_birthtime)
+
+        monkeypatch.setattr(helixsr_fg.os, "fstat", fstat)
     os.utime(log, (past, past))
     assert service.live(APPID)["fg_provider_state"] == "loaded"
 
