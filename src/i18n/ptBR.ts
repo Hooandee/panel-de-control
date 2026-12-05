@@ -638,7 +638,6 @@ export const ptBR: Record<string, string> = {
   "up.mako.fgMode.performance": "Desempenho",
   "up.mako.fgMode.extra-performance": "Desempenho extra",
   "up.mako.restart": "Reinicie o jogo para aplicar estas alterações.",
-  "up.launch.mixed": "Configuração combinada",
   "up.launch.preserved": "As opções de inicialização que não são gerenciadas pelo Panel de Control foram preservadas.",
   "up.helix.foreign": "Instalado fora do Panel de Control",
   "up.mako.foreignProfile": "Foi encontrado um perfil externo do MAKO. Ele é preservado e não pode ser controlado aqui.",
