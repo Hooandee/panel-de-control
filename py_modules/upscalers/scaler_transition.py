@@ -278,20 +278,37 @@ class Checkpoints:
         data = self._load(appid)
         if not data or data.get("token") != token:
             raise TransitionError("transition_token")
+        if not rollback and "restoring" in data:
+            raise TransitionError("transition_pending")
         if rollback:
             if "mutating" in data:
                 self._record_mutation(data, interrupted=True)
+            pending = data.pop("restoring", None)
+            changed = pending is not None
+            if pending is not None:
+                if not isinstance(pending, str) or pending not in data["files"]:
+                    raise TransitionError("transition_conflict")
+                item = data["files"][pending]
+                current = self._fingerprint(self._path(data, pending))
+                if current != item["before"] and current != item["expected"]:
+                    raise TransitionError("transition_conflict")
+                item["expected"] = current
             self._verify(data)
             for relative, item in data["files"].items():
                 path = self._path(data, relative)
                 before = item["before"]
                 if item.get("preserve") or before == item["expected"]:
                     continue
+                # One path is in flight. Its progress can be saved with the intent for the next path.
+                data["restoring"] = relative
+                self._save(data)
                 if before is None:
-                    path.unlink(missing_ok=True)
+                    if self._fingerprint(path) != item["expected"]:
+                        raise TransitionError("transition_conflict")
+                    path.unlink()
                 else:
                     source = self._folder(appid) / "files" / item["key"]
-                    if self._fingerprint(source)["sha256"] != before["sha256"]:
+                    if not source.is_file() or source.is_symlink() or source.parent.is_symlink():
                         raise TransitionError("transition_conflict")
                     path.parent.mkdir(parents=True, exist_ok=True)
                     temp = path.with_name(".pdc-restore-" + uuid.uuid4().hex)
@@ -300,10 +317,15 @@ class Checkpoints:
                         os.chmod(temp, before["mode"])
                         if (temp.stat().st_uid, temp.stat().st_gid) != (before["uid"], before["gid"]):
                             os.chown(temp, before["uid"], before["gid"])
+                        if self._fingerprint(temp) != before or self._fingerprint(path) != item["expected"]:
+                            raise TransitionError("transition_conflict")
                         os.replace(temp, path)
                     finally:
                         temp.unlink(missing_ok=True)
-                item["expected"] = self._fingerprint(path)
+                item["expected"] = before
+                data.pop("restoring")
+                changed = True
+            if changed:
                 self._save(data)
             for relative, existed in sorted(data["directories"].items(), key=lambda pair: len(pair[0]), reverse=True):
                 if not existed:
