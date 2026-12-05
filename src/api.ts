@@ -4,7 +4,8 @@ import { callable } from "@decky/api";
 import type { LaunchTools } from "./launch/catalog";
 import type { CleanerPlan, CleanerResult, CleanerState } from "./cleaner/types";
 import type { ProtonPlan, ProtonResult, ProtonState } from "./cleaner/protonTypes";
-import type { GameDetail, IniSection, UpscalerChoice, UpscalerJob, UpscalersOverview, VerifyResult } from "./upscalers/types";
+import { UPSCALERS_OVERVIEW_EVENT } from "./upscalers/types";
+import type { AutoRepairResult, GameDetail, IniSection, UpscalerChoice, UpscalerJob, UpscalersOverview, VerifyResult } from "./upscalers/types";
 
 // callable<[arg types], ReturnType>("exact_backend_method_name")
 // Names must match the Python `async def` on the Plugin class exactly.
@@ -1524,7 +1525,21 @@ export const setThemeArtwork = callable<[store: import("./themes/artwork").Theme
 
 export interface SelectorInventory { appids: number[]; complete: boolean; rejected?: Record<string, number> }
 export const getUpscalersSelectorInstalls = callable<[libraries: string[]], SelectorInventory>("get_upscalers_selector_installs");
-export const getUpscalersOverview = callable<[], UpscalersOverview>("get_upscalers_overview");
+const readUpscalersOverview = callable<[], UpscalersOverview>("get_upscalers_overview");
+let overviewRequest = 0;
+let latestOverviewRequest = 0;
+
+export async function getUpscalersOverview(): Promise<UpscalersOverview> {
+  const request = ++overviewRequest;
+  const overview = await readUpscalersOverview();
+  if (request > latestOverviewRequest) {
+    latestOverviewRequest = request;
+    window.dispatchEvent(new CustomEvent(UPSCALERS_OVERVIEW_EVENT, { detail: overview }));
+  }
+  return overview;
+}
+
+export const recordAutoRepair = callable<[appid: string, result: AutoRepairResult, buildid?: string], boolean>("record_auto_repair");
 export interface GameCompat { native: boolean; inputs: string[]; preferred?: string; unavailable?: string }
 export const getUpscalersCompat = callable<[appids: string[], libraries?: string[]], Record<string, GameCompat>>("get_upscalers_compat");
 export const searchUpscalerGames = callable<[term: string], { id: number; name: string }[]>("search_upscaler_games");
@@ -1539,7 +1554,7 @@ export const removeUpscalerMod = callable<[appid: string], GameDetail>("remove_u
 export const setUpscalersExe = callable<[appid: string, exe: string | null], GameDetail>("set_upscalers_exe");
 export const installUpscaler = callable<[appid: string, choice: UpscalerChoice], UpscalerJob>("install_upscaler");
 export const recordUpscalerArgs = callable<[appid: string, args: string[], overrides?: string[], env?: string[]], { added_args: string[] }>("record_upscaler_args");
-export const beginScalerTransition = callable<[appid: string, geLiveAppid?: number, geNonSteam?: boolean], { token: string; restore: UpscalerJob["result"] | null; recovery: boolean; previous_mako: MakoProfile | null; helix_removed?: boolean; launch_receipt?: import("./upscalers/launchOwnership").LaunchReceipt | null; ge_transition?: UpscalerJob["ge_transition"] }>("begin_scaler_transition");
+export const beginScalerTransition = callable<[appid: string, geLiveAppid?: number | null, geNonSteam?: boolean, autoRepairBuildid?: string | null, recoveryToken?: string | null, autoCorrectionTicket?: string | null], { token: string; restore: UpscalerJob["result"] | null; recovery: boolean; previous_mako: MakoProfile | null; helix_removed?: boolean; launch_receipt?: import("./upscalers/launchOwnership").LaunchReceipt | null; ge_transition?: UpscalerJob["ge_transition"] }>("begin_scaler_transition");
 export const finishScalerTransition = callable<[appid: string, token: string, rollback: boolean], UpscalerJob["result"] | null>("finish_scaler_transition");
 export const uninstallUpscaler = callable<[appid: string], UpscalerJob>("uninstall_upscaler");
 export const configureUpscaler = callable<[appid: string, choice: UpscalerChoice | { fg: "off" }], { options: UpscalerChoice; live?: boolean }>("configure_upscaler");

@@ -8,18 +8,22 @@
   ],
   "rpcs": {
     "get_upscalers_overview": {
-      "windows": "done",
-      "op": "overview"
+      "windows": "partial",
+      "op": "overview",
+      "note": "reports auto_correction for an eligible closed game when its OptiScaler log confirms a fallback"
+    },
+    "record_auto_repair": {
+      "windows": "pending"
     },
     "get_upscalers_game": {
       "windows": "partial",
       "op": "game",
-      "note": "verdict, history, dependencies and launch args; the INI editor and image settings answer through their own operations"
+      "note": "verdict, history, dependencies, launch args and auto_correction for a confirmed OptiScaler fallback after the game closes; the INI editor and image settings answer through their own operations"
     },
     "install_upscaler": {
       "windows": "partial",
       "op": "install",
-      "note": "optiscaler (with sharpness, FG route, ANR, recipe game_files packages, ReShade.ini configuration and game_config settings), dll and helixsr (HLX FSR 4 through HelixSR's own bridge run with python.org's embeddable Python Panel downloads); a tracked asset (OptiScaler, the recipe's and ANR packages, HelixSR) goes in at its newest published release verified by the SHA-256 digest GitHub publishes, from the same 6 hour cache as Linux, and falls back to the catalog's pinned asset when the lookup or that download fails or the add-on or recipe package of the new release is laid out differently; the DLL mode has no tracked asset; a game folder moved to another library still removes and reinstalls cleanly (the stored folders are mapped to the current one); the files a user brings (a mod and recipe user_files) go in with the next OptiScaler install; a game with anti-cheat installs only with confirm_anti_cheat and the install records anti_cheat_accepted"
+      "note": "optiscaler (with sharpness, FG route, ANR, recipe game_files packages, ReShade.ini configuration and game_config settings), dll and helixsr (HLX FSR 4 through HelixSR's own bridge run with python.org's embeddable Python Panel downloads); a tracked asset (OptiScaler, the recipe's and ANR packages, HelixSR) goes in at its newest published release verified by the SHA-256 digest GitHub publishes, from the same 6 hour cache as Linux, and falls back to the catalog's pinned asset when the lookup or that download fails or the add-on or recipe package of the new release is laid out differently; the DLL mode has no tracked asset; a game folder moved to another library still removes and reinstalls cleanly (the stored folders are mapped to the current one); the files a user brings (a mod and recipe user_files) go in with the next OptiScaler install; a game with anti-cheat installs only with confirm_anti_cheat and the install records anti_cheat_accepted; OptiScaler alone accepts optiscaler_release (recommended, stable or nightly), preserves it across reinstalls and bulk installs, and records the actual archive; signed-only games use the signed pin and explicit Stable rejects v10-only builds and frame generation routes with optiscaler_release_unsupported"
     },
     "uninstall_upscaler": {
       "windows": "done",
@@ -192,6 +196,18 @@
     },
     "dismiss_mako_notice": {
       "windows": "not_applicable"
+    }
+  },
+  "features": {
+    "auto_correction": {
+      "decision": {
+        "windows": "partial",
+        "fixture": "shared/fixtures/upscalers/auto_correction.json",
+        "note": "matches the Python decision; Windows supplies confirmed log fallbacks, while short-session detection and native Vulkan are unavailable"
+      },
+      "execution": {
+        "windows": "pending"
+      }
     }
   },
   "windows_only_ops": [

@@ -59,6 +59,7 @@ import {
 } from "./parts";
 import type { BuildInfo, FgAddonRoute, GameDetail, Quality, UpscalerChoice, UpscalerJob, UpscalerStatus, UpscalersOverview, VerifyResult } from "./types";
 import { upscalerErrorCode } from "./errorCode";
+import { onAutoRepairFinished } from "./autoRepair";
 
 const INPUT_NAMES: Record<string, string> = { dlss: "DLSS", fsr31: "FSR 3.1", fsr2: "FSR 2", xess: "XeSS" };
 
@@ -162,13 +163,13 @@ export const GameView: FC<{
     return () => { generation++; window.removeEventListener("resize", refresh); window.removeEventListener("pdc-mako-changed", refresh); };
   }, [checkSpatial, appid, game.liveAppid]);
   const tested = testedDefault(detail, appid, overview, checkSpatial ? spatialOutput : null, reshadeRedirected);
-  const preferred = initialBuild(detail?.preferred ?? overview.preferred, tested, detail?.analysis.anti_cheat_kind === "signed_only");
+  const { build: preferred, model: testedModel } = initialBuild(detail?.preferred ?? overview.preferred, tested,
+    !!detail?.install || detail?.analysis.anti_cheat_kind === "signed_only");
   const testedSpatial = tested?.mode === "mako";
   useEffect(() => {
     if (!detail || detail.install || spatialSelected.current !== undefined || hasLocalChoice.current || pendingInstall(appid) || readInstallRequest(appid)) return;
     setSpatial(spatialInstalled || testedSpatial);
   }, [appid, detail, spatialInstalled, testedSpatial]);
-  const testedModel = tested && tested.mode !== "mako" && tested.build === preferred && tested.model === "lite" ? "lite" : null;
   useEffect(() => {
     if (!detail || detail.install || hasLocalChoice.current || pendingInstall(appid) || readInstallRequest(appid)) return;
     setChoice({ ...defaultChoice(preferred), model: testedModel });
@@ -205,7 +206,7 @@ export const GameView: FC<{
   const job = trackedJob?.appid === appid ? trackedJob : null;
   const [message, setMessage] = useState<string | null>(() => {
     const notice = takeJobNotice(appid);
-    if (job?.state === "error") return jobErrorText(t, job);
+    if (job?.state === "error" && !job.automatic) return jobErrorText(t, job);
     return notice ? t(notice.key, notice.params) : null;
   });
   const [verify, setVerify] = useState<VerifyResult | null>(null);
@@ -280,6 +281,10 @@ export const GameView: FC<{
     return () => { mounted.current = false; };
   }, [load]);
 
+  useEffect(() => onAutoRepairFinished((repairedAppid) => {
+    if (repairedAppid === appid && mounted.current) void load(true);
+  }), [appid, load]);
+
   const [wikiUpdating, setWikiUpdating] = useState(false);
   useEffect(() => {
     let done = false;
@@ -295,6 +300,11 @@ export const GameView: FC<{
     if (next.appid !== appid || !mounted.current) return;
     setJob(next);
     if (!finished) return;
+    if (next.automatic) {
+      void load(true);
+      onChanged();
+      return;
+    }
     takeJobNotice(appid);
     if (next.state === "error") {
       setMessage(jobErrorText(t, next));
@@ -306,7 +316,7 @@ export const GameView: FC<{
   }), [appid, load, onChanged, t]);
 
   useEffect(() => {
-    if (job && (job.state === "running" || job.ge_transition)) {
+    if (job && !job.automatic && (job.state === "running" || job.ge_transition)) {
       trackJob(job, { appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam });
     }
   }, [job?.id]);
@@ -357,8 +367,9 @@ export const GameView: FC<{
   const externalHelix = !install && detail?.analysis.foreign_identity?.engine === "helixsr";
   const installedOptiscaler = !!install && installedBuild?.way !== "fsr" && installedBuild?.engine !== "proton" && installedBuild?.engine !== "dll";
   const installedRoute = install?.options.fg_route ?? detail?.fg_plan?.route ?? detail?.fg_plan?.source ?? null;
+  const { optiscaler_release, ...scalerOptions } = choice;
   const scalerChoice = {
-    ...choice,
+    ...scalerOptions,
     vulkan_native: nativeVulkan || undefined,
     fg: install?.options.fg ?? "off" as const,
     fg_route: install?.options.fg_route ?? null,
@@ -483,7 +494,9 @@ export const GameView: FC<{
     if (fg === "on" && fgAddonRoute(fg_route)) return applyFgAddon(fg_route);
     const configureInstalled = !!install && (sameBuild || fg === "off");
     const fgSolution = detail?.solutions?.[configureInstalled ? install!.build : choice.build];
-    const next = { ...(configureInstalled ? restoredChoice(install!.build, install!.options, builds, preferred) : choice), fg, fg_route, ...xemfgChoice };
+    const base = configureInstalled ? restoredChoice(install!.build, install!.options, builds, preferred) : choice;
+    const { optiscaler_release, ...options } = base;
+    const next = { ...options, fg, fg_route, ...xemfgChoice };
     const geReinstall = configureInstalled && !detail?.launcher && await needsGeFrameGenInstall(jobGame, fg === "on", next.build);
     if (configureInstalled && !geReinstall) {
       const requestId = readInstallJobId(appid);
@@ -514,7 +527,8 @@ export const GameView: FC<{
     if (!target) throw new Error(route === "anr" ? "anr_build" : "helixsr_fg_build");
     const keep = install?.build === target;
     const base = keep ? restoredChoice(install!.build, install!.options, builds, preferred) : { ...choice, build: target, model: null };
-    const next = { ...base, fg: "on" as const, fg_route: route, ...(overview.xemfg_available === true ? { fg_multiplier: null } : {}) };
+    const { optiscaler_release, ...options } = base;
+    const next = { ...options, fg: "on" as const, fg_route: route, ...(overview.xemfg_available === true ? { fg_multiplier: null } : {}) };
     keepDraft.current = true;
     changeChoice(next);
     const provider = install?.fg_provider ?? (install?.anr || install?.options.fg_route === "anr" ? "anr" : null);
@@ -770,6 +784,13 @@ export const GameView: FC<{
               title={t("up.state.none")}
             />
           )}
+          {detail.auto_correction?.state === "exhausted" && <Note tone="warn">
+            {t(detail.auto_correction.reason === "vulkan_textures" ? "up.autoCorrection.vulkanExhausted" : "up.autoCorrection.exhausted")}
+          </Note>}
+          {(detail.auto_correction?.state === "testing" || detail.auto_correction?.state === "applied") && (
+            <Note>{t(detail.auto_correction.reason === "vulkan_textures" ? "up.autoCorrection.vulkan" : "up.autoCorrection.release")}</Note>
+          )}
+          {install && status !== "broken" && detail.auto_repair_attempt?.result === "success" && <Note>{t("up.autoRepair.success")}</Note>}
           <LaunchMixNotice liveAppid={game.liveAppid} scaler={install ? runs : detail.analysis.foreign_identity?.engine === "helixsr" ? "HelixSR" : null} />
           {!detail.native && !externalHelix && <ModelPicker onPendingChoice={setPendingModel} gpu={overview.gpu} duo={duo} appid={appid} spatial={spatial} onSpatial={selectSpatial} builds={builds} choice={choice} inputs={inputs} protonEnv={protonEnv} dllTargets={detail.analysis.dll_targets}
             disabled={running || foreignBusy} onChange={changeChoice} testedDefault={tested} />}
@@ -1039,7 +1060,7 @@ export const GameView: FC<{
       {running && job && <JobProgress job={job} />}
       {running && <Row><ActionButton label={t("up.cancel")} onPress={async () => { await cancelUpscalersJob(); }} /></Row>}
       {message && <InView><Note tone="warn">{message}</Note></InView>}
-      {!running && job?.state === "error" && job.kind === "install" && RETRYABLE.has(job.error ?? "") && (
+      {!running && job?.state === "error" && !job.automatic && job.kind === "install" && RETRYABLE.has(job.error ?? "") && (
         <Row><ActionButton label={t("up.retry")} onPress={retry} /></Row>
       )}
 

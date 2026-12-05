@@ -737,9 +737,7 @@
     ],
     "image": 3,
     "cost": 2,
-    "assets": [
-     "amdxcffx64-4.1.1"
-    ],
+    "assets": [],
     "replace": {},
     "ini": {
      "Upscalers.Dx12Upscaler": "fsr31",

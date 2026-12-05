@@ -283,6 +283,62 @@ public static class UpscalerPlanner
         return new Dictionary<string, string>(chosen.Ini.ToDictionary(pair => pair.Key, pair => pair.Value), StringComparer.Ordinal);
     }
 
+    private const string Fsr411Provider = "amdxcffx64-4.1.1";
+
+    public static UpscalerBuild ForInstall(BuildCatalog catalog, UpscalerBuild build, IReadOnlyDictionary<string, IReadOnlyList<string>> inputs,
+        string gpu, IReadOnlyCollection<string> recipeDependencies, bool requireSigned = false, string? optiScalerRelease = null)
+    {
+        if (build.Engine != "optiscaler")
+        {
+            return build;
+        }
+        if (requireSigned)
+        {
+            if (catalog.Asset(build.Archive)?.Generation >= 10 || (build.Id == "fsr-4.1.1"
+                && recipeDependencies.Any(dependency => dependency.StartsWith("luma-", StringComparison.Ordinal))))
+            {
+                throw new UpscalerException("optiscaler_release_unsupported");
+            }
+            return ForGame(catalog, build, inputs, gpu, recipeDependencies, requireSigned);
+        }
+        var effective = ForGame(catalog, build, inputs, gpu, recipeDependencies);
+
+        var generation = catalog.Asset(effective.Archive)!.Generation;
+        if (optiScalerRelease == "stable" && generation >= 10)
+        {
+            throw new UpscalerException("optiscaler_release_unsupported");
+        }
+        if (optiScalerRelease != "nightly")
+        {
+            return effective;
+        }
+
+        var ini = effective.Ini.Where(pair => pair.Key is not ("FSR.Fsr4Update" or "FSR.Fsr4ForceEnableInt8"))
+            .ToDictionary(pair => pair.Key, pair => pair.Value switch
+            {
+                "fsr31" when pair.Key is "Upscalers.Dx12Upscaler" or "Upscalers.VulkanUpscaler" => "ffx",
+                "fsr31_12" when pair.Key.StartsWith("Upscalers.", StringComparison.Ordinal) => "ffx_12",
+                _ => pair.Value,
+            }, StringComparer.Ordinal);
+        if (effective.Id == "fsr-3.1" && !ini.ContainsKey("FSR.Fsr4GpuSupport"))
+        {
+            ini["FSR.UpscalerIndex"] = "1";
+        }
+        else if (effective.Id is "fsr-4.1.1" or "fsr-4.0.2c")
+        {
+            ini["FSR.UpscalerIndex"] = "0";
+            if (effective.Id == "fsr-4.1.1" && gpu == "rdna4")
+            {
+                ini.Remove("FSR.Fsr4GpuSupport");
+            }
+            else
+            {
+                ini["FSR.Fsr4GpuSupport"] = "2";
+            }
+        }
+        return Reshaped(effective, catalog.Archives["optiscaler_beta"], "OptiScaler", ini);
+    }
+
     /// <summary>
     /// The build as this game needs it. OptiScaler 0.9 never sees FSR calls made through the FidelityFX SDK 2 loader,
     /// so XeSS, and FSR 3.1 away from AMD, move to OptiScaler 10 there; Luma's FSR 4.1.1 also needs 10.
@@ -290,6 +346,10 @@ public static class UpscalerPlanner
     public static UpscalerBuild ForGame(BuildCatalog catalog, UpscalerBuild build, IReadOnlyDictionary<string, IReadOnlyList<string>> inputs,
         string gpu, IReadOnlyCollection<string> recipeDependencies, bool requireSigned = false)
     {
+        if (requireSigned)
+        {
+            return SignedBuild(catalog, build, true);
+        }
         var beta = catalog.Archives["optiscaler_beta"];
         if (build.Id == "fsr-4.1.1" && recipeDependencies.Any(dependency => dependency.StartsWith("luma-", StringComparison.Ordinal)))
         {
@@ -300,16 +360,16 @@ public static class UpscalerPlanner
                 ["Upscalers.VulkanUpscaler"] = "ffx_12",
                 ["FSR.Fsr4GpuSupport"] = "2",
                 ["FSR.UpscalerIndex"] = "1",
-            }, version: "4.1.1");
+            }, version: "4.1.1", assets: build.Assets.Append(Fsr411Provider).ToArray());
         }
         if (build.Archive != catalog.Archives["optiscaler"] || !(build.Id == "xess" || (build.Id == "fsr-3.1" && !catalog.Amd.Contains(gpu))))
         {
-            return SignedBuild(catalog, build, requireSigned);
+            return build;
         }
         var fsr31 = inputs.TryGetValue("fsr31", out var paths) ? paths : Array.Empty<string>();
         if (!fsr31.Any(path => FileName(path).ToLowerInvariant() == catalog.FfxLoader))
         {
-            return SignedBuild(catalog, build, requireSigned);
+            return build;
         }
         // The loader only hands the game's FSR to OptiScaler when OptiScaler offers an FSR 4 model it prefers.
         var ini = build.Ini.Where(pair => pair.Key != "FSR.Fsr4Update").ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
@@ -321,14 +381,23 @@ public static class UpscalerPlanner
         return Reshaped(build, beta, "OptiScaler", ini);
     }
 
+    public static string? CleanOptiScalerRelease(string? release) =>
+        release is "recommended" or "stable" or "nightly" ? release : null;
+
     public static bool RequiresSigned(GameAnalysis analysis, ResolvedRecipe? recipe) =>
         recipe?.SignedOnly == true || analysis.AntiCheatKind == "signed_only";
 
-    private static UpscalerBuild SignedBuild(BuildCatalog catalog, UpscalerBuild build, bool required) =>
-        required && build.Archive == catalog.Archives["optiscaler"]
-            ? Reshaped(build, catalog.Archives["optiscaler_signed"], build.ExtraDir, build.Ini,
-                build.Id == "fsr-4.1.1" ? "4.1.1" : null)
-            : build;
+    private static UpscalerBuild SignedBuild(BuildCatalog catalog, UpscalerBuild build, bool required)
+    {
+        if (!required || build.Archive != catalog.Archives["optiscaler"])
+        {
+            return build;
+        }
+        var archive = catalog.Archives["optiscaler_signed"];
+        return build.Id == "fsr-4.1.1"
+            ? Reshaped(build, archive, build.ExtraDir, build.Ini, "4.1.1", build.Assets.Append(Fsr411Provider).ToArray())
+            : Reshaped(build, archive, build.ExtraDir, build.Ini);
+    }
 
     /// <summary>
     /// Every frame generation path this game, GPU and OptiScaler generation can take. DLSSG via Streamline ranks
@@ -466,7 +535,8 @@ public static class UpscalerPlanner
         return slash >= 0 ? path.Substring(slash + 1) : path;
     }
 
-    private static UpscalerBuild Reshaped(UpscalerBuild build, string archive, string extraDir, IReadOnlyDictionary<string, string> ini, string? version = null) => new()
+    private static UpscalerBuild Reshaped(UpscalerBuild build, string archive, string extraDir, IReadOnlyDictionary<string, string> ini,
+        string? version = null, IReadOnlyList<string>? assets = null) => new()
     {
         Id = build.Id,
         Family = build.Family,
@@ -474,7 +544,7 @@ public static class UpscalerPlanner
         Gpus = build.Gpus,
         Image = build.Image,
         Cost = build.Cost,
-        Assets = build.Assets,
+        Assets = assets ?? build.Assets,
         Replace = build.Replace,
         Ini = ini,
         Injector = build.Injector,

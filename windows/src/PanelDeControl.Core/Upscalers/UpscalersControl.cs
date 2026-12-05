@@ -240,6 +240,9 @@ public sealed class UpscalersRequest
     [DataMember(Name = "url", Order = 22, EmitDefaultValue = false)]
     public string? Url { get; private set; }
 
+    [DataMember(Name = "optiscaler_release", Order = 23, EmitDefaultValue = false)]
+    public string? OptiScalerRelease { get; private set; }
+
     public const int MaximumUrlLength = 2048;
 
     public const int MaximumCompatAppids = 100;
@@ -261,13 +264,15 @@ public sealed class UpscalersRequest
     public static UpscalersRequest Cover(string appId) => new(UpscalersOperation.Cover, appId: appId);
 
     public static UpscalersRequest Install(string appId, string build, string? quality, string? model, bool experimental,
-        string? sharpness = null, bool frameGen = false, string? frameGenRoute = null, bool confirmAntiCheat = false) =>
+        string? sharpness = null, bool frameGen = false, string? frameGenRoute = null, bool confirmAntiCheat = false,
+        string? optiScalerRelease = null) =>
         new(UpscalersOperation.Install, appId, build, quality, model, experimental)
         {
             Sharpness = sharpness,
             FrameGen = frameGen ? true : null,
             FrameGenRoute = frameGenRoute,
             ConfirmAntiCheat = confirmAntiCheat ? true : null,
+            OptiScalerRelease = optiScalerRelease,
         };
 
     public static UpscalersRequest Uninstall(string appId, bool experimental) =>
@@ -357,7 +362,9 @@ public sealed class UpscalersRequest
         var noChoice = Absent(Build) && Absent(Quality) && Absent(Model) && noFrameGen;
         bool Printable(string? field, int limit) => field is { Length: > 0 } && field.Length <= limit && !field.Any(char.IsControl);
         var appId = AppId is { Length: > 0 and <= MaximumAppIdLength } && AppId.All(character => character is >= '0' and <= '9');
-        var valid = (ConfirmAntiCheat is null || Operation == UpscalersOperation.Install) && Operation switch
+        var valid = (ConfirmAntiCheat is null || Operation == UpscalersOperation.Install)
+            && (OptiScalerRelease is null || Operation == UpscalersOperation.Install && UpscalerPlanner.CleanOptiScalerRelease(OptiScalerRelease) is not null)
+            && Operation switch
         {
             UpscalersOperation.Overview or UpscalersOperation.Job =>
                 Absent(AppId) && Absent(Build) && Absent(Quality) && Absent(Model) && Experimental is null && noFrameGen,
@@ -444,6 +451,9 @@ public sealed class UpscalerGameSummary
     /// <summary>What the installed build is called, as the Linux pill says it (<c>FSR 4.1.2 Lite</c>): never the build id.</summary>
     [DataMember(Name = "label", Order = 9, EmitDefaultValue = false)]
     public string? Label { get; set; }
+
+    [DataMember(Name = "auto_correction", Order = 10, EmitDefaultValue = false)]
+    public UpscalerAutoCorrection? AutoCorrection { get; set; }
 }
 
 [DataContract]
@@ -807,6 +817,8 @@ public sealed class UpscalerInstallEntry
     [DataMember(Name = "fg_provider", Order = 29, EmitDefaultValue = false)]
     public string? FgProvider { get; set; }
 
+    [DataMember(Name = "optiscaler_release", Order = 30, EmitDefaultValue = false)]
+    public string? OptiScalerRelease { get; set; }
 }
 
 [DataContract]
@@ -865,6 +877,9 @@ public sealed class UpscalerGameDetail
 
     [DataMember(Name = "fg_addon_routes", Order = 25, EmitDefaultValue = false)]
     public string[]? FgAddonRoutes { get; set; }
+
+    [DataMember(Name = "auto_correction", Order = 26, EmitDefaultValue = false)]
+    public UpscalerAutoCorrection? AutoCorrection { get; set; }
 
     public UpscalersRequest InstallRequest(string build, string? quality, string? model, bool experimental, bool confirmAntiCheat,
         string? addon)
@@ -978,6 +993,9 @@ public sealed class UpscalerOptions
     [DataMember(Name = "live", Order = 6, EmitDefaultValue = false)]
     public bool? Live { get; set; }
 
+    [DataMember(Name = "optiscaler_release", Order = 7, EmitDefaultValue = false)]
+    public string? OptiScalerRelease { get; set; }
+
     public static UpscalerOptions From(UpscalerChoice choice, bool? live = null) => new()
     {
         Quality = choice.Quality,
@@ -986,6 +1004,7 @@ public sealed class UpscalerOptions
         FrameGenRoute = choice.FrameGenRoute,
         Model = choice.Model,
         Live = live,
+        OptiScalerRelease = choice.OptiScalerRelease,
     };
 }
 

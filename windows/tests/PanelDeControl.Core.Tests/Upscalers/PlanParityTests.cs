@@ -34,7 +34,31 @@ public sealed class PlanParityTests
     {
         var build = UpscalerPlanner.ForGame(Catalog, Catalog.Build(parts[0])!, Inputs(parts[1]), parts[2],
             parts[3] == "luma" ? new[] { "luma-ff7" } : Array.Empty<string>(), requireSigned: parts[3] == "signed");
-        return new JsonObject { ["archive"] = build.Archive, ["version"] = build.Version, ["extra_dir"] = build.ExtraDir, ["ini"] = Map(build.Ini) };
+        return new JsonObject
+        {
+            ["archive"] = build.Archive, ["version"] = build.Version, ["extra_dir"] = build.ExtraDir,
+            ["ini"] = Map(build.Ini), ["assets"] = List(build.Assets),
+        };
+    });
+
+    [Fact]
+    public void ReleasesMatch() => Check("releases", (key, parts) =>
+    {
+        try
+        {
+            var build = UpscalerPlanner.ForInstall(Catalog, Catalog.Build(parts[0])!, Inputs(parts[1]), parts[2],
+                parts[3] == "luma" ? new[] { "luma-ff7" } : Array.Empty<string>(), requireSigned: parts[3] == "signed",
+                optiScalerRelease: parts[4]);
+            return new JsonObject
+            {
+                ["archive"] = build.Archive, ["version"] = build.Version, ["extra_dir"] = build.ExtraDir,
+                ["ini"] = Map(build.Ini), ["assets"] = List(build.Assets),
+            };
+        }
+        catch (UpscalerException error)
+        {
+            return new JsonObject { ["error"] = error.Code };
+        }
     });
 
     [Theory]
@@ -45,6 +69,17 @@ public sealed class PlanParityTests
         var build = UpscalerPlanner.ForGame(Catalog, Catalog.Build("fsr-4.1.1")!, Inputs("none"), "rdna3", Array.Empty<string>(), requireSigned: signedOnly);
         Assert.Equal("fsr-4.1.1", build.Id);
         Assert.Equal(version, build.Version);
+    }
+
+    [Theory]
+    [InlineData("rdna3", "2")]
+    [InlineData("rdna4", null)]
+    public void NightlyFsr4ProfileSelectsFsr4AndUsesTheGpuModel(string gpu, string? gpuSupport)
+    {
+        var build = UpscalerPlanner.ForInstall(Catalog, Catalog.Build("fsr-4.1.1")!, Inputs("none"), gpu,
+            Array.Empty<string>(), optiScalerRelease: "nightly");
+        Assert.Equal(gpuSupport, build.Ini.GetValueOrDefault("FSR.Fsr4GpuSupport"));
+        Assert.Equal("0", build.Ini["FSR.UpscalerIndex"]);
     }
 
     [Fact]

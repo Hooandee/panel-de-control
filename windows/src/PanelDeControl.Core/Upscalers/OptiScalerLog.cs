@@ -46,6 +46,12 @@ public sealed class OptiScalerLogReport
 
     public string? UpscalerReady { get; internal set; }
 
+    public string? FsrUpscalerIndex { get; internal set; }
+
+    public string? Dx12Upscaler { get; internal set; }
+
+    public bool Fsr3SdkSelected { get; internal set; }
+
     /// <summary>FSR2, FSR3 or XeSS: the entry point the game itself used; null when the log does not name one.</summary>
     public string? Input { get; internal set; }
 
@@ -145,7 +151,9 @@ public static class OptiScalerLog
         ("d3d11_upscaler", new Regex(@"NVSDK_NGX_D3D11_CreateFeature Creating new (.+?)(?: w/Dx1[12])? feature", Options)),
         ("xess_input", new Regex(@"(?:^|\]\s+)hk_xess(?:D3D11|D3D12|VK)Execute\s*$", Options)),
         ("fsr_input", new Regex(@"\bffxFsr([23])ContextCreate_(?:Dx11|Dx12|Vk) context created:", Options)),
-        ("ffx_input", new Regex(@"(ffxCreateContext_Dx12) context created", Options)),
+        ("ffx_input", new Regex(@"\bffxCreateContext_Dx12 context created(?:: ([0-9A-Fa-f]+)\b)?", Options)),
+        ("fsr_upscaler_index", new Regex(@"\[I\] FSR\.UpscalerIndex: (\w+)$", Options)),
+        ("dx12_upscaler", new Regex(@"\[I\] Upscalers\.Dx12Upscaler: (\w+)$", Options)),
         ("fg_state", new Regex(@"D3D12_Configure Enabled: (true|false), result|SetEnabled: (true|false), result", Options)),
         ("fg_input", new Regex(@"FrameGen\.FGInput: (\w+)", Options)),
         ("fg_blind", new Regex(@"XeFG passthrough: (false)\s*$", Options)),
@@ -160,6 +168,7 @@ public static class OptiScalerLog
     private const string DriverDx12Result = "FSR4DriverProviderDx12::CreateContext Created driver upscaler context, result: ";
     private const string FfxDx12Context = "FFXFeatureDx12::InitFFX _createContext!";
     private static readonly Regex FfxOtherContext = new(@"\bffxCreateContext_Dx12\b|\bCreating with (?:upscaling|main)_dx12\b", Options);
+    private static readonly Regex FfxDx12Created = new(@"\bCreateDLSSContext context created: ([0-9A-Fa-f]+)$", Options);
     private static readonly Regex ReadyFsr3 = new(@"^FSR (3\.[0-9]+(?:\.[0-9]+)?)\z", Options | RegexOptions.IgnoreCase);
     private static readonly Regex ReadyFsr4 = new(@"^FSR (4\.[0-9]+\.[0-9]+)(?: (Lite|INT8|FP8))?\z", Options | RegexOptions.IgnoreCase);
     private static readonly Regex TextureFailurePattern = new(@"CreateSharedTexture Failed to get memory Win32 handle|Can't process Vulkan textures", Options);
@@ -271,8 +280,18 @@ public static class OptiScalerLog
 
     private static string? ActiveFsr3(OptiScalerLogReport report)
     {
+        if (report.Fsr4Provider is not null || report.Dx11InputRejected)
+        {
+            return null;
+        }
+
         var ready = ReadyFsr3.Match(report.UpscalerReady ?? string.Empty);
-        return report.Fsr4Provider is null && !report.Dx11InputRejected && ready.Success ? ready.Groups[1].Value : null;
+        if (ready.Success)
+        {
+            return ready.Groups[1].Value;
+        }
+
+        return report.Fsr3SdkSelected && !report.TextureFailure ? "3" : null;
     }
 
     /// <summary>FSR 4 was installed (<paramref name="build"/> starts with "fsr-4") but the log shows an older FSR; null when nothing says so.</summary>
@@ -372,12 +391,29 @@ public static class OptiScalerLog
         string? fgInput = null;
         string? driverVersion = null;
         var ffxDx12Context = false;
+        string? ffxInputContext = null;
+        var ffxSdkBackend = false;
+        var ffxSdkLoaded = false;
+        var driverUnavailable = false;
         foreach (var line in SplitLines(text))
         {
             var queried = DriverDx12Version.Match(line);
             if (queried.Success)
             {
                 driverVersion = queried.Groups[1].Value;
+                driverUnavailable = false;
+            }
+            else if (line.Contains("LoadDriverDll Failed to load amdxcffx64.dll"))
+            {
+                driverUnavailable = true;
+            }
+            else if (line.Contains("FfxApiProxy::InitFfxDx12_SR LoadResult:"))
+            {
+                ffxSdkLoaded = line.EndsWith("LoadResult: true", StringComparison.Ordinal);
+            }
+            else if (line.Contains("FFXFeatureDx12::FFXFeatureDx12 amd_fidelityfx_dx12.dll methods loaded!"))
+            {
+                ffxSdkBackend = true;
             }
             else if (line.IndexOf(FfxDx12Context, StringComparison.Ordinal) >= 0)
             {
@@ -411,6 +447,13 @@ public static class OptiScalerLog
                 {
                     case "ffx_input":
                         report.Input = "FSR3";
+                        ffxInputContext = match.Groups[1].Success ? match.Groups[1].Value : null;
+                        break;
+                    case "fsr_upscaler_index":
+                        report.FsrUpscalerIndex = match.Groups[1].Value;
+                        break;
+                    case "dx12_upscaler":
+                        report.Dx12Upscaler = match.Groups[1].Value;
                         break;
                     case "xess_input":
                         report.Input = "XeSS";
@@ -422,6 +465,8 @@ public static class OptiScalerLog
                     case "upscaler":
                     case "upscaler_ready":
                         var selected = Clip(match.Groups[1].Value);
+                        ffxSdkBackend = false;
+                        report.Fsr3SdkSelected = false;
                         var sameDriver = key == "upscaler_ready" && report.Fsr4Provider is not null
                             && ReadyFsr4.IsMatch(selected) && FsrFamily.IsMatch((report.Upscaler ?? string.Empty).ToLowerInvariant());
                         if ((key != "upscaler_ready" || selected != report.Upscaler) && !sameDriver)
@@ -465,6 +510,15 @@ public static class OptiScalerLog
 
                         break;
                 }
+            }
+
+            // The driver can insert another FSR 4 ahead of FSR 3 in the SDK's version list.
+            if (ffxSdkBackend && ffxSdkLoaded && driverUnavailable && report.Upscaler == "FSR 3.X"
+                && report.Dx12Upscaler == "ffx" && report.Version?.StartsWith("10.", StringComparison.Ordinal) == true
+                && report.FsrUpscalerIndex == "1" && FfxDx12Created.Match(line) is { Success: true } created
+                && created.Groups[1].Value == ffxInputContext)
+            {
+                report.Fsr3SdkSelected = true;
             }
 
             var error = ErrorLine.Match(line);

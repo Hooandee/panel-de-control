@@ -701,9 +701,6 @@
       "image": 3,
       "cost": 2,
       "archive": "optiscaler-0.9.5",
-      "assets": [
-        "amdxcffx64-4.1.1"
-      ],
       "ini": {
         "Upscalers.Dx12Upscaler": "fsr31",
         "Upscalers.Dx11Upscaler": "fsr31_12",

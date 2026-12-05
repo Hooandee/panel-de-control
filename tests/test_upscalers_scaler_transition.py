@@ -239,3 +239,93 @@ def test_status_exposes_pending_recovery_after_restart(steam, fake_catalog, proc
     assert restarted.mako_status(APPID)['scaler_transition_pending'] is True
     restarted.finish_scaler_transition(APPID, checkpoint['token'], False)
     assert restarted.mako_status(APPID)['scaler_transition_pending'] is False
+
+
+def test_rollback_survives_a_cut_after_replacing_and_another_after_unlinking(steam, fake_catalog, proc, monkeypatch):
+    from upscalers import scaler_transition
+
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test', 'proxy': 'winmm.dll', 'quality': 'balanced'})
+    service.record_added_args(APPID, [], ['winmm=n,b'])
+    target = steam[1] / 'bin/x64_dx12'
+    before = files(steam[1])
+    entry = copy.deepcopy(service.state['games'][APPID])
+    checkpoint = service.begin_scaler_transition(APPID, {'live_appid': int(APPID), 'non_steam': False})
+    token = checkpoint['token']
+    service.install(APPID, {'build': 'fsr-test', 'quality': 'performance'})
+    _write(steam[1] / 'unrelated-user-file', b'keep')
+
+    class Interrupted(BaseException):
+        pass
+
+    replace = scaler_transition.os.replace
+    unlink = Path.unlink
+
+    def stop_after_replace(source, destination):
+        replace(source, destination)
+        if Path(destination) == target / 'winmm.dll':
+            raise Interrupted()
+
+    def stop_after_unlink(path, *args, **kwargs):
+        unlink(path, *args, **kwargs)
+        if path == target / 'dxgi.dll':
+            raise Interrupted()
+
+    with monkeypatch.context() as first_cut:
+        first_cut.setattr(scaler_transition.os, 'replace', stop_after_replace)
+        with pytest.raises(Interrupted):
+            service.finish_scaler_transition(APPID, token, True)
+    assert (target / 'winmm.dll').read_bytes() == b'injector'
+
+    restarted = _service(steam, fake_catalog, proc)
+    with pytest.raises(UpscalerError, match='transition_pending'):
+        restarted.finish_scaler_transition(APPID, token, False)
+    with monkeypatch.context() as second_cut:
+        second_cut.setattr(Path, 'unlink', stop_after_unlink)
+        with pytest.raises(Interrupted):
+            restarted.finish_scaler_transition(APPID, token, True)
+    assert not (target / 'dxgi.dll').exists()
+
+    restarted = _service(steam, fake_catalog, proc)
+    result = restarted.finish_scaler_transition(APPID, token, True)
+    assert result['overrides'] == ['winmm=n,b']
+    assert files(steam[1]) == {**before, 'unrelated-user-file': b'keep'}
+    assert restarted.state['games'][APPID] == entry
+    assert restarted.finish_scaler_transition(APPID, token, True) == result
+    assert files(steam[1]) == {**before, 'unrelated-user-file': b'keep'}
+    restarted.finish_scaler_transition(APPID, token, False)
+    assert restarted.scaler_transitions.pending(APPID) is None
+
+
+def test_pending_restore_never_replaces_external_bytes_at_that_path(steam, fake_catalog, proc, monkeypatch):
+    from upscalers import scaler_transition
+
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test', 'proxy': 'winmm.dll'})
+    target = steam[1] / 'bin/x64_dx12'
+    checkpoint = service.begin_scaler_transition(APPID, {'live_appid': int(APPID), 'non_steam': False})
+    token = checkpoint['token']
+    service.install(APPID, {'build': 'fsr-test'})
+    replace = scaler_transition.os.replace
+
+    class Interrupted(BaseException):
+        pass
+
+    def stop_after_replace(source, destination):
+        replace(source, destination)
+        if Path(destination) == target / 'winmm.dll':
+            raise Interrupted()
+
+    with monkeypatch.context() as cut:
+        cut.setattr(scaler_transition.os, 'replace', stop_after_replace)
+        with pytest.raises(Interrupted):
+            service.finish_scaler_transition(APPID, token, True)
+    original_backup = files(service.scaler_transitions._folder(APPID) / 'files')
+    external = _write(target / 'winmm.dll', b'external update')
+
+    restarted = _service(steam, fake_catalog, proc)
+    with pytest.raises(UpscalerError, match='transition_conflict'):
+        restarted.finish_scaler_transition(APPID, token, True)
+    assert external.read_bytes() == b'external update'
+    assert files(restarted.scaler_transitions._folder(APPID) / 'files') == original_backup
+    assert restarted.state['games'][APPID]['install']['proxy'] == 'dxgi.dll'

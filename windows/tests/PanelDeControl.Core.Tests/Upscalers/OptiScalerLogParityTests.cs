@@ -94,6 +94,20 @@ public sealed class OptiScalerLogParityTests : IDisposable
         Assert.Equal(expected["anr_generating"]?.GetValue<bool>(), anr);
     }
 
+    [Theory]
+    [InlineData("horizon-fsr4-sdk-index-0", null)]
+    [InlineData("horizon-fsr3-sdk-index-1", "fsr3_active")]
+    [InlineData("horizon-fsr3-unfinished", null)]
+    [InlineData("horizon-fsr3-driver-may-be-available", null)]
+    [InlineData("horizon-fsr3-index-meant-for-older-version", null)]
+    [InlineData("horizon-fsr3-wrong-context", null)]
+    public void HorizonFsrFallbackUsesTheSdkSelectionAfterContextCreation(string name, string? reason)
+    {
+        var fixture = Fixture["cases"]!.AsArray().Single(item => item!["name"]!.GetValue<string>() == name)!;
+        var report = OptiScalerLog.Parse(fixture["log"]!.GetValue<string>());
+        Assert.Equal(reason, OptiScalerLog.FallbackOf("optiscaler", "fsr-4.1.1", report)?.Reason);
+    }
+
     [Fact]
     public void ALogOfAnotherDayStartedTheDayBefore()
     {
@@ -135,6 +149,13 @@ public sealed class OptiScalerLogParityTests : IDisposable
         Put(facts, "gpu", report.Gpu);
         Put(facts, "upscaler", report.Upscaler);
         Put(facts, "upscaler_ready", report.UpscalerReady);
+        Put(facts, "fsr_upscaler_index", report.FsrUpscalerIndex);
+        Put(facts, "dx12_upscaler", report.Dx12Upscaler);
+        if (report.Fsr3SdkSelected)
+        {
+            facts["fsr3_sdk_selected"] = true;
+        }
+
         Put(facts, "input", report.Input);
         Put(facts, "fg_state", report.FrameGenerationState);
         Put(facts, "fg_blind", report.FrameGenerationBlind);

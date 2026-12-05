@@ -29,6 +29,8 @@ FSR4 = "fsr-4.1.2-beta"
 VULKAN_FALLBACK = (LOGS / "vulkan_fsr4_fallback.log").read_text()
 D3D11_EXPOSURE = (LOGS / "d3d11_exposure_fallback.log").read_text()
 FSR4_PROVIDER = (LOGS / "fsr4_lite_provider_gow_rdna2.log").read_text()
+HORIZON_FSR4 = (LOGS / "horizon_fsr4_index0.txt").read_text()
+HORIZON_FSR3 = (LOGS / "horizon_fsr4_index1.txt").read_text()
 DRIVER_QUERY = "[I] FSR4DriverDll::QueryProvider amdxcffx64.dll provider for 10000: 4.1.1 *, id: 1, struct version: 2\n"
 LOADED_ONLY = ("[13:19:00.245658] [W] OptiScaler v0.9.4-final (7534ad0) loaded\n"
                "[13:19:00.252768] [I] CheckWorkingMode OptiScaler working as dxgi.dll, system dll loaded\n"
@@ -85,6 +87,16 @@ CASES = [
     _case("loaded-only", LOADED_ONLY),
     _case("active-fsr31", FSR31),
     _case("active-fsr31-install-asks-fsr3", FSR31, requested="fsr-3.1"),
+    _case("horizon-fsr4-sdk-index-0", HORIZON_FSR4, requested="fsr-4.1.1"),
+    _case("horizon-fsr3-sdk-index-1", HORIZON_FSR3, requested="fsr-4.1.1"),
+    _case("horizon-fsr3-unfinished", "\n".join(HORIZON_FSR3.splitlines()[:-1]), requested="fsr-4.1.1"),
+    _case("horizon-fsr3-driver-may-be-available", "\n".join(
+        line for line in HORIZON_FSR3.splitlines() if "Failed to load amdxcffx64.dll" not in line), requested="fsr-4.1.1"),
+    _case("horizon-fsr3-index-meant-for-older-version", HORIZON_FSR3.replace("v10.0.0-dev", "v0.9.4-final"),
+          requested="fsr-4.1.1"),
+    _case("horizon-fsr3-wrong-context", HORIZON_FSR3.replace("CreateDLSSContext context created: 1EE8",
+          "CreateDLSSContext context created: 1EE9"), requested="fsr-4.1.1"),
+    _case("horizon-fsr3-stale", HORIZON_FSR3, requested="fsr-4.1.1", since=MTIME + 1),
     _case("optiscaler-10-fsr-3x", OPTISCALER10),
     _case("fsr-input-is-not-dlss", "[I] ffxCreateContext_Dx12 context created: 1EE8\n"
           "[I] CreateDLSSContext renderWidth: 936, maxWidth: 1440, ratio: 1.5384616\n"
@@ -257,6 +269,14 @@ def test_only_a_live_initialized_fsr3_context_counts_as_fsr3_fallback():
     assert cases["numbered-fsr3-then-xess"]["provider_observation"]["provider_name"] == "XeSS"
     assert cases["numbered-fsr3-from-previous-launch"]["provider_observation"]["provider_name"] is None
     assert cases["fsr4-driver-context-fails"]["provider_observation"]["provider_version"] is None
+
+
+def test_horizon_sdk_fallback_requires_the_running_dx12_context_and_its_startup_index():
+    cases = {case["name"]: _expected(case) for case in CASES if case["name"].startswith("horizon-")}
+    assert cases.pop("horizon-fsr3-sdk-index-1")["fallback"] == {
+        "requested": "FSR 4", "observed": "FSR 3", "reason": "fsr3_active",
+    }
+    assert all(case["fallback"] is None for case in cases.values())
 
 
 if __name__ == "__main__" and "--write" in sys.argv:

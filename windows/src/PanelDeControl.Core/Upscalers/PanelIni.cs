@@ -13,7 +13,11 @@ public sealed class UpscalerChoice
 
     public string? FrameGenRoute { get; set; }
 
+    public int? FrameGenMultiplier { get; set; }
+
     public string? Model { get; set; }
+
+    public string? OptiScalerRelease { get; set; }
 }
 
 /// <summary>The OptiScaler.ini keys Panel owns for an install, in the order they are written (<c>panel_ini</c>).</summary>

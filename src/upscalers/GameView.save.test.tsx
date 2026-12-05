@@ -102,6 +102,26 @@ it("saves quality and sharpness with one button", async () => {
   expect(configureUpscaler).toHaveBeenCalledWith("777", expect.objectContaining({ quality: "balanced" }));
 });
 
+it("shows the Vulkan native exhausted correction message instead of the version message", async () => {
+  const detail = installed() as any;
+  detail.auto_correction = { state: "exhausted", reason: "vulkan_textures" };
+  state.detail = detail;
+  await act(async () => { render(<GameView {...props} />); });
+  expect(screen.getByText("up.autoCorrection.vulkanExhausted")).toBeTruthy();
+  expect(screen.queryByText("up.autoCorrection.exhausted")).toBeNull();
+  expect(screen.queryByText("up.autoCorrection.vulkan")).toBeNull();
+});
+
+it("keeps the existing exhausted message for version correction reasons", async () => {
+  const detail = installed() as any;
+  detail.auto_correction = { state: "exhausted", reason: "short_session" };
+  state.detail = detail;
+  await act(async () => { render(<GameView {...props} />); });
+  expect(screen.getByText("up.autoCorrection.exhausted").textContent).toBe("up.autoCorrection.exhausted");
+  expect(screen.queryByText("up.autoCorrection.vulkanExhausted")).toBeNull();
+  expect(screen.queryByText("up.autoCorrection.vulkan")).toBeNull();
+});
+
 it("keeps the installed frame generation multiplier when saving image settings", async () => {
   const detail = installed() as any;
   state.detail = { ...detail, install: { ...detail.install, options: { ...detail.install.options, fg: "on", fg_route: "game", fg_multiplier: 2 } } };
@@ -238,6 +258,16 @@ it("saves a new version chosen while playing for when the game closes, and keeps
   expect(screen.getByText("up.live.appliedOnExit")).toBeTruthy();
   await act(async () => { fireEvent.click(screen.getAllByText("up.discard")[0]); });
   state.running = null;
+});
+
+it("does not send the old OptiScaler release when changing build", async () => {
+  state.running = null;
+  const detail = installed() as any;
+  state.detail = { ...detail, install: { ...detail.install, options: { ...detail.install.options, optiscaler_release: "stable" } } };
+  await act(async () => { render(<GameView {...props} overview={{ ...overview, builds: [...overview.builds, { ...build, id: "fsr-4.0.2c", version: "4.0.2c" }] } as unknown as UpscalersOverview} />); });
+  await act(async () => { fireEvent.click(screen.getByText("choose 402")); });
+  await act(async () => { fireEvent.click(screen.getByText("up.save")); });
+  expect(installUpscaler).toHaveBeenCalledWith("777", expect.not.objectContaining({ optiscaler_release: "stable" }));
 });
 
 it("saves a quality chosen while playing a REFramework game for when the game closes", async () => {
@@ -387,4 +417,14 @@ it("rejects ambiguous Steam options before fast frame generation configuration",
   await expect(state.frameProps.onApplyOptiscaler("on", "optiscaler")).rejects.toThrow("ge_upgrade_unreadable");
   expect(configureUpscaler).not.toHaveBeenCalled();
   expect(installUpscaler).not.toHaveBeenCalled();
+});
+
+it.each(["removed", "broken"])("does not display yesterday's repair notice for a %s installation", async (status) => {
+  const detail = installed("broken");
+  state.detail = {
+    ...detail, install: status === "removed" ? null : detail.install,
+    auto_repair_attempt: { result: "success", buildid: "410", at: 1 },
+  };
+  await act(async () => { render(<GameView {...props} />); });
+  expect(screen.queryByText("up.autoRepair.success")).toBeNull();
 });
