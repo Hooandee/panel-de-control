@@ -69,8 +69,10 @@ def test_repair_keeps_proxy_nulls_and_hides_obsolete_success(steam, fake_catalog
     assert "auto_repair_attempt" not in service.game(APPID)
 
 
-@pytest.mark.parametrize("failure", ["running", "copy"])
-def test_failure_after_removing_the_old_install_restores_it(steam, fake_catalog, proc, monkeypatch, failure):
+@pytest.mark.parametrize(("failure", "restart"), [
+    ("running", False), ("running", True), ("updating", False), ("updating", True), ("copy", False),
+])
+def test_failure_after_removing_the_old_install_restores_it(steam, fake_catalog, proc, monkeypatch, failure, restart):
     service, target = _installed(steam, fake_catalog, proc, steam_updated=True, proxy="winmm.dll", quality="performance")
     (target / "OptiScaler.ini").unlink()
     assert service.record_auto_repair(APPID, "pending", "100")
@@ -78,23 +80,71 @@ def test_failure_after_removing_the_old_install_restores_it(steam, fake_catalog,
     original = service.state["games"][APPID]["install"]["installed_at"]
     manifest = (target / games.MANIFEST_DIR / "manifest.json").read_bytes()
 
-    def remove_then_start(*args):
+    process = proc / "4242/cmdline"
+
+    def remove_then_block(*args):
         result = replace(*args)
         if failure == "running":
-            _write(proc / "4242/cmdline", str(target / "witcher3.exe"))
+            _write(process, str(target / "witcher3.exe"))
+        elif failure == "updating":
+            _steam_build(steam, "101", flags=260)
         return result
 
-    monkeypatch.setattr(service, "_replace", remove_then_start)
+    monkeypatch.setattr(service, "_replace", remove_then_block)
     if failure == "copy":
         def fail_copy(*args, **kwargs):
             raise OSError("disk failure")
         monkeypatch.setattr(service, "_apply_files", fail_copy)
-    with pytest.raises((OSError, UpscalerError), match="disk failure|running"):
+    with pytest.raises((OSError, UpscalerError), match="disk failure|running|update_pending"):
         service.install(APPID, {"build": "fsr-test", "auto_repair_buildid": "100"})
+    if failure != "copy":
+        assert not (target / "winmm.dll").exists()
+        assert not (target / "OptiScaler.ini").exists()
+        assert service.scaler_transitions.pending(APPID)["launch_failed"]
+        if restart:
+            service = _service(steam, fake_catalog, proc)
+        service.overview()
+        assert not (target / "winmm.dll").exists()
+        assert service.scaler_transitions.pending(APPID)
+        if failure == "running":
+            process.unlink()
+        else:
+            _steam_build(steam, "101")
+        status = service.overview()["installs"][APPID]
+        assert status["auto_repair_attempt"]["result"] == "skipped"
+        assert service.scaler_transitions.pending(APPID) is None
     assert service.state["games"][APPID]["install"]["installed_at"] == original
     assert (target / "winmm.dll").read_bytes() == b"injector"
     assert (target / games.MANIFEST_DIR / "manifest.json").read_bytes() == manifest
     assert not (target / "OptiScaler.ini").exists()
+
+
+def test_frontend_automatic_rollback_waits_for_steam_update(steam, fake_catalog, proc, monkeypatch):
+    service, target = _installed(steam, fake_catalog, proc, steam_updated=True, proxy="winmm.dll")
+    (target / "OptiScaler.ini").unlink()
+    assert service.record_auto_repair(APPID, "pending", "100")
+    checkpoint = service.begin_scaler_transition(APPID, auto_repair_buildid="100")
+    replace = service._replace
+
+    def remove_then_update(*args):
+        result = replace(*args)
+        _steam_build(steam, "101", flags=260)
+        return result
+
+    monkeypatch.setattr(service, "_replace", remove_then_update)
+    with pytest.raises(UpscalerError, match="update_pending"):
+        service.install(APPID, {"build": "fsr-test", "auto_repair_buildid": "100"})
+    with pytest.raises(UpscalerError, match="busy"):
+        service.finish_scaler_transition(APPID, checkpoint["token"], rollback=True)
+    assert not (target / "winmm.dll").exists()
+    assert "auto_recovery" not in service.overview()["installs"].get(APPID, {})
+
+    _steam_build(steam, "101")
+    assert service.overview()["installs"][APPID]["auto_recovery"]["token"] == "100"
+    service.finish_scaler_transition(APPID, checkpoint["token"], rollback=True)
+    service.finish_scaler_transition(APPID, checkpoint["token"])
+    assert service.record_auto_repair(APPID, "skipped", "100")
+    assert (target / "winmm.dll").read_bytes() == b"injector"
 
 
 def _pending_correction(service, *, state="pending", reason="short_session", trial=False):
@@ -551,6 +601,41 @@ def test_legacy_direct_dll_install_detects_a_verified_steam_replacement(steam, d
         assert not summary["auto_repair"]
         assert not service.record_auto_repair(APPID, "pending", "200")
         assert replaced.read_bytes() == b"new original"
+
+
+def test_direct_dll_replacement_on_the_same_steam_build_is_broken_and_stays_manual(steam, dll_catalog, proc, monkeypatch):
+    from upscalers import service as service_module
+
+    service = _service(steam, dll_catalog, proc)
+    _steam_build(steam, "100")
+    service.install(APPID, {"build": "dll-test"})
+    path = steam[1] / "bin/x64_dx12/amd_fidelityfx_upscaler_dx12.dll"
+    original = path.read_bytes()
+    path.write_bytes(b"DLL replaced without a new Steam build")
+    sha256 = service_module.sha256
+    hashed = []
+
+    def track_hash(candidate):
+        if candidate == path:
+            hashed.append(candidate)
+        return sha256(candidate)
+
+    monkeypatch.setattr(service_module, "sha256", track_hash)
+    assert service.game(APPID)["install"]["status"] == "broken"
+    summary = service.overview()["installs"][APPID]
+    assert summary["status"] == "broken"
+    assert not summary["auto_repair"]
+    assert not service.record_auto_repair(APPID, "pending", "100")
+    assert len(hashed) == 1
+
+    process = _write(proc / "4242/cmdline", str(path.with_name("witcher3.exe")))
+    path.write_bytes(original)
+    service.overview()
+    service.game(APPID)
+    assert len(hashed) == 1
+    process.unlink()
+    assert service.overview()["installs"][APPID]["status"] == "not_run"
+    assert len(hashed) == 2
 
 
 def test_automatic_begin_never_uses_another_operation_ticket(steam, fake_catalog, proc):
