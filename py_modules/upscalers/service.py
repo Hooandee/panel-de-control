@@ -516,11 +516,20 @@ class UpscalerService:
         return all(options.get(key, False if key == "vulkan_native" else "recommended") == value
                    for key, value in wanted.items())
 
-    def _auto_checkpoint(self, appid: str) -> dict | None:
+    def _auto_checkpoint(self, appid: str, *, allow_corrupt: bool = False, strict: bool = False) -> dict | None:
         try:
             return self.scaler_transitions.pending(appid)
-        except scaler_transition.TransitionError:
-            return {}
+        except scaler_transition.TransitionError as error:
+            code = str(error)
+        except AttributeError as error:
+            if error.name != "get" or (error.obj is not None and not isinstance(error.obj, (list, str, int, float))):
+                raise
+            code = "transition_conflict"
+        if allow_corrupt and code == "transition_conflict":
+            return None
+        if strict:
+            raise UpscalerError(code) from None
+        return {}
 
     def _guard_auto_checkpoint(self, appid: str, checkpoint: dict | None, automatic: dict | None) -> None:
         if checkpoint is None or checkpoint and checkpoint.get("automatic") == automatic:
@@ -531,17 +540,13 @@ class UpscalerService:
         raise UpscalerError("busy")
 
     @contextmanager
-    def _manual_scaler_change(self, appid: str):
-        if not self._image_lock.acquire(blocking=False):
-            raise UpscalerError("busy")
-        try:
+    def _manual_scaler_change(self, appid: str, *, allow_corrupt: bool = False):
+        with self._image_lock:
             job = self.job() or {}
             if job.get("appid") == appid and job.get("automatic") and job.get("state") == "running":
                 raise UpscalerError("busy")
-            self._guard_auto_checkpoint(appid, self._auto_checkpoint(appid), None)
+            self._guard_auto_checkpoint(appid, self._auto_checkpoint(appid, allow_corrupt=allow_corrupt), None)
             yield
-        finally:
-            self._image_lock.release()
 
     def _reconcile_automatic(self) -> dict:
         recovery = {}
@@ -1314,8 +1319,10 @@ class UpscalerService:
                 self._job.update(fields)
 
     def begin(self, kind: str, appid: str, choice: dict | None = None) -> str:
-        self._idle()
-        if not self._image_lock.acquire(blocking=False):
+        automatic = _auto_operation(choice)
+        if automatic:
+            self._idle()
+        if not self._image_lock.acquire(blocking=not automatic):
             raise UpscalerError("busy")
         try:
             return self._begin(kind, appid, choice)
@@ -1329,11 +1336,8 @@ class UpscalerService:
                 raise UpscalerError("busy")
 
     def _begin(self, kind: str, appid: str, choice: dict | None = None) -> str:
-        try:
-            checkpoint = self.scaler_transitions.pending(appid)
-        except scaler_transition.TransitionError as error:
-            raise UpscalerError(str(error)) from None
         automatic = _auto_operation(choice)
+        checkpoint = self._auto_checkpoint(appid, allow_corrupt=not automatic and kind == "uninstall", strict=True)
         self._guard_auto_checkpoint(appid, checkpoint, automatic)
         with self._lock:
             if self._job and self._job.get("state") == "running":
@@ -2857,7 +2861,7 @@ class UpscalerService:
 
     # ---- options, uninstall, verify -----------------------------------------
     def configure(self, appid: str, choice: dict) -> dict:
-        with self._manual_scaler_change(appid):
+        with self._manual_scaler_change(appid, allow_corrupt=True):
             return self._configure(appid, choice)
 
     def _configure(self, appid: str, choice: dict) -> dict:
@@ -3242,7 +3246,7 @@ class UpscalerService:
         return {"key": dotted, "value": value}
 
     def uninstall(self, appid: str) -> dict:
-        with self._manual_scaler_change(appid):
+        with self._manual_scaler_change(appid, allow_corrupt=True):
             return self._uninstall(appid)
 
     def _uninstall(self, appid: str) -> dict:

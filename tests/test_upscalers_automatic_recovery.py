@@ -637,7 +637,7 @@ def test_manual_mutators_cannot_report_success_while_a_checkpoint_can_restore(st
     assert restarted.overview()["installs"][APPID]["options"]["quality"] == "performance"
 
 
-def test_rpc_job_reservation_runs_off_the_event_loop_and_rejects_busy_immediately(plugin, steam, fake_catalog, proc, monkeypatch):
+def test_rpc_job_reservation_runs_off_the_event_loop_and_checks_busy_after_lock(plugin, steam, fake_catalog, proc, monkeypatch):
     service, _ = _installed(steam, fake_catalog, proc)
     service.begin("install", APPID)
     monkeypatch.setattr(plugin, "_upscaler_service", service, raising=False)
@@ -651,8 +651,13 @@ def test_rpc_job_reservation_runs_off_the_event_loop_and_rejects_busy_immediatel
     monkeypatch.setattr(service, "begin", reserve)
 
     async def request():
+        pending = asyncio.create_task(plugin.uninstall_upscaler(APPID))
+        pulse = asyncio.create_task(asyncio.sleep(0.02))
+        await pulse
+        assert not pending.done()
+        release.set()
         with pytest.raises(RuntimeError, match="busy"):
-            await plugin.uninstall_upscaler(APPID)
+            await asyncio.wait_for(pending, timeout=2)
         assert (await plugin.get_upscalers_job())["state"] == "running"
 
     event_loop_thread = threading.get_ident()
@@ -673,3 +678,159 @@ def test_rpc_job_reservation_runs_off_the_event_loop_and_rejects_busy_immediatel
     finally:
         release.set()
         worker.join(timeout=3)
+
+
+def test_manual_begin_waits_for_an_unbusy_image_lock_without_blocking_asyncio(steam, fake_catalog, proc):
+    service, _ = _installed(steam, fake_catalog, proc)
+    ready = threading.Event()
+    release = threading.Event()
+
+    def hold_image_lock():
+        with service._image_lock:
+            ready.set()
+            release.wait(timeout=3)
+
+    worker = threading.Thread(target=hold_image_lock)
+    worker.start()
+    try:
+        assert ready.wait(timeout=1)
+
+        async def request():
+            pending = asyncio.create_task(asyncio.to_thread(service.begin, "install", APPID))
+            pulse = asyncio.create_task(asyncio.sleep(0.02))
+            await pulse
+            assert not pending.done()
+            release.set()
+            return await asyncio.wait_for(pending, timeout=2)
+
+        job_id = asyncio.run(asyncio.wait_for(request(), timeout=3))
+        assert service.job()["id"] == job_id
+        assert service.job()["state"] == "running"
+    finally:
+        release.set()
+        worker.join(timeout=3)
+
+
+@pytest.mark.parametrize("method", ["configure", "uninstall"])
+def test_manual_mutators_wait_for_an_unbusy_image_lock(steam, fake_catalog, proc, method):
+    service, _ = _installed(steam, fake_catalog, proc, quality="balanced")
+    ready = threading.Event()
+    release = threading.Event()
+    finished = threading.Event()
+    outcome = {}
+
+    def hold_image_lock():
+        with service._image_lock:
+            ready.set()
+            release.wait(timeout=3)
+
+    def mutate():
+        try:
+            if method == "configure":
+                outcome["value"] = service.configure(APPID, {"quality": "performance"})
+            else:
+                outcome["value"] = service.uninstall(APPID)
+        except Exception as error:
+            outcome["error"] = error
+        finally:
+            finished.set()
+
+    holder = threading.Thread(target=hold_image_lock)
+    holder.start()
+    try:
+        assert ready.wait(timeout=1)
+        operation = threading.Thread(target=mutate)
+        operation.start()
+        time.sleep(0.05)
+        assert not finished.is_set()
+        release.set()
+        operation.join(timeout=3)
+        assert finished.is_set()
+        assert "error" not in outcome
+        if method == "configure":
+            assert outcome["value"]["options"]["quality"] == "performance"
+        else:
+            assert service.game(APPID)["install"] is None
+    finally:
+        release.set()
+        holder.join(timeout=3)
+
+
+def test_automatic_begin_does_not_wait_for_an_image_lock(steam, fake_catalog, proc):
+    service, target = _installed(steam, fake_catalog, proc, steam_updated=True)
+    (target / "dxgi.dll").unlink()
+    assert service.record_auto_repair(APPID, "pending", "100")
+    ready = threading.Event()
+    release = threading.Event()
+
+    def hold_image_lock():
+        with service._image_lock:
+            ready.set()
+            release.wait(timeout=3)
+
+    worker = threading.Thread(target=hold_image_lock)
+    worker.start()
+    try:
+        assert ready.wait(timeout=1)
+
+        async def request():
+            pending = asyncio.create_task(asyncio.to_thread(
+                service.begin, "install", APPID, {"build": "fsr-test", "auto_repair_buildid": "100"},
+            ))
+            with pytest.raises(UpscalerError, match="busy"):
+                await asyncio.wait_for(pending, timeout=1)
+
+        asyncio.run(asyncio.wait_for(request(), timeout=1))
+    finally:
+        release.set()
+        worker.join(timeout=3)
+
+
+@pytest.mark.parametrize("contents", ["{", "null", "[]", "{}"])
+def test_configure_ignores_a_corrupt_or_non_checkpoint_json(steam, fake_catalog, proc, contents):
+    service, _ = _installed(steam, fake_catalog, proc, quality="balanced")
+    _write(service.scaler_transitions._folder(APPID) / "checkpoint.json", contents)
+    result = service.configure(APPID, {"quality": "performance"})
+    assert result["options"]["quality"] == "performance"
+
+
+def test_uninstall_ignores_an_invalid_checkpoint_json(steam, fake_catalog, proc):
+    service, _ = _installed(steam, fake_catalog, proc)
+    _write(service.scaler_transitions._folder(APPID) / "checkpoint.json", "{")
+    service.uninstall(APPID)
+    assert service.game(APPID)["install"] is None
+
+
+@pytest.mark.parametrize("contents", ["{", "null", "[]", "{}"])
+def test_manual_begin_uninstall_ignores_a_corrupt_or_non_checkpoint_json(steam, fake_catalog, proc, contents):
+    service, _ = _installed(steam, fake_catalog, proc)
+    _write(service.scaler_transitions._folder(APPID) / "checkpoint.json", contents)
+    job = service.begin("uninstall", APPID)
+    assert service.job()["id"] == job
+
+
+def test_rpc_uninstall_begin_and_run_ignore_invalid_checkpoint_json(plugin, steam, fake_catalog, proc, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    service, _ = _installed(steam, fake_catalog, proc)
+    _write(service.scaler_transitions._folder(APPID) / "checkpoint.json", "{")
+    monkeypatch.setattr(plugin, "_upscaler_service", service, raising=False)
+    executor = ThreadPoolExecutor(max_workers=1)
+    monkeypatch.setattr(plugin, "_upscaler_executor", executor, raising=False)
+
+    async def uninstall():
+        job = await plugin.uninstall_upscaler(APPID)
+        assert job["appid"] == APPID
+        for _ in range(300):
+            current = service.job()
+            if current["state"] != "running":
+                return current
+            await asyncio.sleep(0.01)
+        raise AssertionError("uninstall job did not finish")
+
+    try:
+        job = asyncio.run(asyncio.wait_for(uninstall(), timeout=4))
+        assert job["state"] == "done", job
+        assert service.game(APPID)["install"] is None
+    finally:
+        executor.shutdown(wait=True)
