@@ -53,6 +53,7 @@ public sealed partial class UpscalerService
                 FrameGen = request.FrameGen == true,
                 FrameGenRoute = request.FrameGenRoute,
                 Model = request.Model,
+                OptiScalerRelease = install.Options.OptiScalerRelease,
             };
             var current = install.Options;
             var running = GameGuards.IsRunningUnder(app.Root, runningImages());
@@ -93,7 +94,7 @@ public sealed partial class UpscalerService
                 var effective = UpscalerPlanner.ForGame(catalog, build, inputs, Gpu.Generation, recipe?.Dependencies ?? Array.Empty<string>(),
                     UpscalerPlanner.RequiresSigned(analysis, recipe));
                 frameGen = new OptiScalerInstaller(catalog, cache, Gpu.Generation)
-                    .RequestedFrameGen(analysis, recipe, effective, choice, automatic is not null);
+                    .RequestedFrameGen(analysis, recipe, effective, choice, automatic is not null, catalog.Asset(install.Archive)?.Generation);
             }
 
             if (choice.FrameGen && UpscalerPlanner.IsFrameGenAddon(choice.FrameGenRoute)
@@ -648,6 +649,7 @@ public sealed partial class UpscalerService
         FrameGen = frameGen,
         FrameGenRoute = choice.FrameGenRoute,
         Model = choice.Model,
+        OptiScalerRelease = choice.OptiScalerRelease,
     };
 
     private static bool SameMapping(IReadOnlyDictionary<string, string> left, IReadOnlyDictionary<string, string> right) =>

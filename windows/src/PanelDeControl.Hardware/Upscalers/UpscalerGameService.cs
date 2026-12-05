@@ -92,7 +92,7 @@ public sealed partial class UpscalerService
 
                     var choice = install.Options;
                     var request = UpscalersRequest.Install(appId, install.Build, choice.Quality, choice.Model, true,
-                        choice.Sharpness, choice.FrameGen, choice.FrameGenRoute, install.AntiCheatAccepted);
+                        choice.Sharpness, choice.FrameGen, choice.FrameGenRoute, install.AntiCheatAccepted, choice.OptiScalerRelease);
                     return BeginInstall(request, changeExe: true, selectedExe: relative);
                 }
 

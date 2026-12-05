@@ -264,11 +264,14 @@ def has_luma_dependency(recipe) -> bool:
 
 
 _FSR411_PROVIDER = "amdxcffx64-4.1.1"
+OPTISCALER_RELEASES = ("recommended", "stable", "nightly")
 
 
 def for_game(build: Build, inputs: dict, gpu: str, recipe=None, *, require_signed: bool = False) -> Build:
     """The build as this game needs it. OptiScaler 0.9 never sees FSR calls made through the FidelityFX SDK 2
     loader (Witcher 3 kept its own FSR 3.1 on an MSI Claw), so XeSS, and FSR 3.1 away from AMD, move to 10 there."""
+    if require_signed or signed_only(recipe):
+        return _signed_build(build, True)
     if build.id == "fsr-4.1.1" and has_luma_dependency(recipe):
         return replace(build, archive=OPTISCALER_BETA, version="4.1.1", extra_dir="OptiScaler",
                        assets=(*build.assets, _FSR411_PROVIDER), ini={
@@ -276,9 +279,9 @@ def for_game(build: Build, inputs: dict, gpu: str, recipe=None, *, require_signe
             "Upscalers.VulkanUpscaler": "ffx_12", "FSR.Fsr4GpuSupport": "2", "FSR.UpscalerIndex": "1",
         })
     if build.archive != OPTISCALER_ARCHIVE or not (build.id == "xess" or (build.id == "fsr-3.1" and gpu not in AMD)):
-        return _signed_build(build, require_signed or signed_only(recipe))
+        return build
     if not any(PurePosixPath(str(path)).name.lower() == FFX_LOADER for path in inputs.get("fsr31", ())):
-        return _signed_build(build, require_signed or signed_only(recipe))
+        return build
     # The loader only hands the game's FSR to OptiScaler when OptiScaler offers an FSR 4 model it prefers; with
     # `auto` on a GPU without FSR 4 nothing is offered and the game's FSR 3.1 runs untouched (MSI Claw, Witcher 3).
     ini = {key: value for key, value in build.ini.items() if key != "FSR.Fsr4Update"}
@@ -287,12 +290,47 @@ def for_game(build: Build, inputs: dict, gpu: str, recipe=None, *, require_signe
     return replace(build, archive=OPTISCALER_BETA, extra_dir="OptiScaler", ini={**ini, "FSR.Fsr4GpuSupport": "4"})
 
 
+def for_install(build: Build, inputs: dict, gpu: str, recipe=None, *, require_signed: bool = False,
+                optiscaler_release: str = "recommended") -> Build:
+    if build.engine != "optiscaler":
+        return build
+    if require_signed or signed_only(recipe):
+        if ASSETS[build.archive].generation >= 10 or (build.id == "fsr-4.1.1" and has_luma_dependency(recipe)):
+            raise CatalogError("optiscaler_release_unsupported")
+        return for_game(build, inputs, gpu, recipe, require_signed=True)
+    effective = for_game(build, inputs, gpu, recipe)
+    generation = ASSETS[effective.archive].generation
+    if optiscaler_release == "stable" and generation >= 10:
+        raise CatalogError("optiscaler_release_unsupported")
+    if optiscaler_release != "nightly":
+        return effective
+    return replace(effective, archive=OPTISCALER_BETA, extra_dir="OptiScaler", ini=_nightly_ini(effective))
+
+
+def _nightly_ini(build: Build) -> dict[str, str]:
+    values = {key: value for key, value in build.ini.items()
+              if key not in ("FSR.Fsr4Update", "FSR.Fsr4ForceEnableInt8")}
+    for name in ("Dx11Upscaler", "Dx12Upscaler", "VulkanUpscaler"):
+        key = f"Upscalers.{name}"
+        if values.get(key) == "fsr31_12":
+            values[key] = "ffx_12"
+        elif name != "Dx11Upscaler" and values.get(key) == "fsr31":
+            values[key] = "ffx"
+    if build.id == "fsr-3.1" and "FSR.Fsr4GpuSupport" not in values:
+        values["FSR.UpscalerIndex"] = "1"
+    elif build.id in ("fsr-4.1.1", "fsr-4.0.2c"):
+        values["FSR.Fsr4GpuSupport"] = "2"
+        values["FSR.UpscalerIndex"] = "1" if build.id == "fsr-4.1.1" else "0"
+    return values
+
+
 def native_vulkan_selector(build: Build, api: str | None, gpu: str, require_signed: bool) -> str | None:
     if api != "vulkan" or require_signed or gpu not in AMD or gpu not in build.gpus:
         return None
     if build.id == "fsr-4.1.1" and build.archive == OPTISCALER_ARCHIVE:
         return "fsr31"
-    if build.id == "fsr-4.1.2-beta" and build.archive == OPTISCALER_BETA:
+    if build.archive == OPTISCALER_BETA and (build.id == "fsr-4.1.2-beta"
+                                           or (build.id == "fsr-4.1.1" and build.version == "4.1.2")):
         return "ffx"
     return None
 
@@ -313,6 +351,10 @@ def configured_version(install: dict) -> str | None:
     if build.id != "fsr-4.1.1" or (archive and archive not in (OPTISCALER_SIGNED, OPTISCALER_BETA)):
         return build.version
     if archive == OPTISCALER_BETA:
+        nightly_requested = (install.get("options") or {}).get("optiscaler_release") == "nightly"
+        if nightly_requested and not any(item.get("id") == _FSR411_PROVIDER
+                                         for item in (install.get("components") or ()) if isinstance(item, dict)):
+            return build.version
         return "4.1.1"
     # Older receipts keep the 0.9.4 id even when the release resolver installed a newer archive.
     component = next((item for item in (install.get("components") or ()) if isinstance(item, dict) and item.get("id") == archive), {})

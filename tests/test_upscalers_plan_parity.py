@@ -87,6 +87,21 @@ def snapshot() -> dict:
             "archive": shaped.archive, "version": shaped.version, "extra_dir": shaped.extra_dir, "ini": shaped.ini,
             "assets": shaped.assets,
         }
+    releases = {}
+    release_builds = ("fsr-3.1", "xess", "fsr-4.0.2c", "fsr-4.1.1", "fsr-4.1.1-rdna2", "fsr-4.1.2-beta", "fsr-4.1.2-dll")
+    for build_id, inputs, gpu, mode, release in product(
+            release_builds, ("none", "fsr31-loader"), ("rdna3", "intel"), ("", "luma", "signed"),
+            catalog.OPTISCALER_RELEASES):
+        recipe = PlanRecipe(dependencies=("luma-ff7",)) if mode == "luma" else None
+        case = f"{build_id}|{inputs}|{gpu}|{mode}|{release}"
+        try:
+            effective = catalog.for_install(catalog.BUILDS[build_id], INPUT_SETS[inputs], gpu, recipe,
+                                            require_signed=mode == "signed", optiscaler_release=release)
+        except catalog.CatalogError as error:
+            releases[case] = {"error": str(error)}
+        else:
+            releases[case] = {"archive": effective.archive, "version": effective.version, "extra_dir": effective.extra_dir,
+                              "ini": effective.ini, "assets": effective.assets}
     models = {f"{build.id}|{model}": catalog.model_overrides(build, model or None)
               for build in builds for model in ("", "unknown", *(name for name, _ in build.models))}
     routes = {}
@@ -112,7 +127,7 @@ def snapshot() -> dict:
         "gpus": list(GPUS), "devices": list(DEVICES), "input_sets": INPUT_SETS, "api_sets": [list(apis) for apis in API_SETS],
         "recipes": {key: (asdict(value) if value else None) for key, value in RECIPES.items()},
         "analyses": ANALYSES,
-        "describe": _table(describe), "preferred": preferred, "for_game": _table(for_game), "models": models,
+        "describe": _table(describe), "preferred": preferred, "for_game": _table(for_game), "releases": _table(releases), "models": models,
         "fg_routes": _table(routes), "fg_plans": _table(plans), "solutions": _table(solutions),
     }
     return json.loads(json.dumps(document))

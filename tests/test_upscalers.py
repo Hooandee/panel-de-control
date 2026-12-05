@@ -2016,6 +2016,21 @@ def test_reframework_quality_waits_for_the_game_to_close(steam, fake_catalog, pr
     assert service.configure(APPID, {"build": "fsr-test", "quality": "quality", "sharpness": "high"})["live"] is False
 
 
+def test_reframework_quality_keeps_the_optiscaler_release(steam, fake_catalog, proc):
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {"build": "fsr-test", "quality": "quality", "optiscaler_release": "stable"})
+    install = service.game(APPID)["install"]
+    service._game_state(APPID)["install"]["reframework_upscaler"] = True
+    config = _write(Path(install["target"]) / "re2_fw_config.txt", "TemporalUpscaler_UpscaleQuality=2\n")
+
+    result = service.configure(APPID, {"build": "fsr-test", "quality": "performance"})
+
+    assert "TemporalUpscaler_UpscaleQuality=0" in config.read_text()
+    assert result["options"]["quality"] == "performance"
+    assert result["options"]["optiscaler_release"] == "stable"
+    assert service.game(APPID)["install"]["options"] == result["options"]
+
+
 def test_quality_change_while_running_keeps_the_other_options(steam, fake_catalog, proc):
     home, game = steam
     service = _service(steam, fake_catalog, proc)

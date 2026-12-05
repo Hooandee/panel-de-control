@@ -714,6 +714,7 @@ public sealed class UpscalerStateStore
                 FrameGen = Text(options?.Get("fg")) == "on",
                 FrameGenRoute = Text(options?.Get("fg_route")),
                 Model = Text(options?.Get("model")),
+                OptiScalerRelease = UpscalerPlanner.CleanOptiScalerRelease(Text(options?.Get("optiscaler_release"))),
             },
             FrameGenRoute = Text(install.Get("fg_route")),
             DllTargets = install.Get("dll_targets") is DataArray targets
@@ -765,6 +766,18 @@ public sealed class UpscalerStateStore
     {
         var install = stored.Install;
         var options = install.Options;
+        var optionMembers = new List<KeyValuePair<string, DataValue>>
+        {
+            Member("quality", Optional(options.Quality)),
+            Member("sharpness", Optional(options.Sharpness)),
+            Member("fg", new DataString(options.FrameGen ? "on" : "off")),
+            Member("fg_route", Optional(options.FrameGenRoute)),
+            Member("model", Optional(options.Model)),
+        };
+        if (options.OptiScalerRelease is { } release)
+        {
+            optionMembers.Add(Member("optiscaler_release", new DataString(release)));
+        }
         var members = new List<KeyValuePair<string, DataValue>>
         {
             Member("build", new DataString(install.Build)),
@@ -774,14 +787,7 @@ public sealed class UpscalerStateStore
             Member("target", new DataString(install.Target)),
             Member("exe", Optional(install.Exe)),
             Member("installed_at", new DataNumber(null, stored.InstalledAt)),
-            Member("options", new DataObject(new[]
-            {
-                Member("quality", Optional(options.Quality)),
-                Member("sharpness", Optional(options.Sharpness)),
-                Member("fg", new DataString(options.FrameGen ? "on" : "off")),
-                Member("fg_route", Optional(options.FrameGenRoute)),
-                Member("model", Optional(options.Model)),
-            })),
+            Member("options", new DataObject(optionMembers)),
             Member("components", new DataArray(install.Components.Select(pair => (DataValue)new DataObject(ComponentMembers(pair, install.Origins))).ToList())),
             Member("managed", new DataArray(install.Managed.Select(key => (DataValue)new DataString(key)).ToList())),
             Member("dll_targets", new DataArray(install.DllTargets.Select(path => (DataValue)new DataString(path)).ToList())),

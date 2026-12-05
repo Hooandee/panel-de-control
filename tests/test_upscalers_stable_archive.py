@@ -5,6 +5,7 @@ import pytest
 from test_upscalers import APPID, _service, _write, proc, steam  # noqa: F401
 from upscalers import catalog, games, ini
 from upscalers.assets import AssetError
+from upscalers.service import UpscalerError
 
 STABLE_SHA = "77e3ed76bed04e1fb32bacb5a72799ff172f3da22ed5231c0cf3e84fe6761662"
 SIGNED_SHA = "575cb4df866116093df75af607e37fd70e10f5163e0f23fd5c804142e80ef0ad"
@@ -124,3 +125,133 @@ def test_configured_version_recovers_the_label_of_an_older_receipt(release, prof
     if release:
         receipt["components"] = [{"id": receipt["archive"], "version": release}]
     assert catalog.configured_version(receipt) == profile
+
+
+@pytest.mark.parametrize("latest", [False, True])
+def test_explicit_nightly_is_installed_and_preserved_on_reinstall(steam, tmp_path, proc, monkeypatch, latest):
+    service = _setup(steam, tmp_path, proc, monkeypatch)
+    nightly = catalog.ASSETS[catalog.OPTISCALER_BETA]
+    sha = NEWER_SHA if latest else nightly.sha256
+    _cached_release(service.cache.root, sha, b"nightly archive")
+    _write(service.cache.root / sha / "unpacked/OptiScaler/helper.dll", b"nightly layout")
+    filename = "OptiScaler_v10.0.0-pre1_test.7z"
+    service.latest.fetch = lambda url: json.dumps([{"tag_name": "nightly-test", "prerelease": True, "assets": [{
+        "name": filename, "digest": f"sha256:{sha}", "size": 1,
+        "browser_download_url": f"https://github.com/optiscaler/OptiScaler-nightly/releases/download/nightly-test/{filename}",
+    }]}]) if latest and url.endswith("/OptiScaler-nightly/releases?per_page=10") else "[]"
+
+    service.install(APPID, {"build": "fsr-3.1", "optiscaler_release": "nightly"})
+    target = steam[1] / "bin/x64_dx12"
+    assert (target / "dxgi.dll").read_bytes() == b"nightly archive"
+    assert (target / "OptiScaler/helper.dll").read_bytes() == b"nightly layout"
+    text = (target / "OptiScaler.ini").read_text()
+    assert ini.read(text, "Upscalers.Dx12Upscaler") == "ffx"
+    assert ini.read(text, "Upscalers.Dx11Upscaler") == "fsr31"
+    assert ini.read(text, "Upscalers.VulkanUpscaler") == "ffx"
+    assert ini.read(text, "FSR.UpscalerIndex") == "1"
+    assert ini.read(text, "FSR.Fsr4Update") is None
+    receipt = service.game(APPID)["install"]
+    assert receipt["options"]["optiscaler_release"] == "nightly"
+    component = next(item for item in receipt["components"] if item["id"] == nightly.id)
+    assert component["sha256"] == sha
+    assert component["source"] == ("latest" if latest else "pinned")
+
+    service.configure(APPID, {"quality": "performance"})
+    service.install(APPID, {"build": "xess"})
+    receipt = service.game(APPID)["install"]
+    assert receipt["archive"] == nightly.id
+    assert receipt["options"]["optiscaler_release"] == "nightly"
+
+    service.install(APPID, {"build": "xess", "optiscaler_release": "recommended"})
+    receipt = service.game(APPID)["install"]
+    assert receipt["archive"] == catalog.OPTISCALER_ARCHIVE
+    assert receipt["options"]["optiscaler_release"] == "recommended"
+
+
+@pytest.mark.parametrize(("build", "options", "gpu"), [
+    ("fsr-4.1.2-beta", {}, "rdna3"),
+    ("fsr-4.1.1-rdna2", {}, "rdna2"),
+    ("fsr-4.1.1", {"fg": "on", "fg_route": "anr"}, "rdna3"),
+    ("fsr-4.1.1", {"fg": "on", "fg_route": "helixsr-fg"}, "rdna3"),
+    ("xess", {"fg": "on", "fg_route": "game"}, "intel"),
+    ("xess", {"fg": "on", "fg_route": "optiscaler", "fg_multiplier": 3}, "intel"),
+])
+def test_stable_rejects_builds_and_routes_that_need_v10_without_taking_out_the_install(
+        steam, tmp_path, proc, monkeypatch, build, options, gpu):
+    service = _setup(steam, tmp_path, proc, monkeypatch)
+    service.latest.fetch = lambda _url: "[]"
+    service.install(APPID, {"build": "fsr-3.1"})
+    receipt = service.game(APPID)["install"]
+    target = steam[1] / "bin/x64_dx12"
+    before = {path: path.read_bytes() for path in target.rglob("*") if path.is_file()}
+    service.gpu = gpu
+    if gpu == "intel":
+        service.arc_mfg = True
+        _write(target / "libxess_fg.dll", b"game XeFG")
+        before[target / "libxess_fg.dll"] = b"game XeFG"
+        monkeypatch.setattr(games.pe, "graphics_apis", lambda _path: ["d3d12"])
+        monkeypatch.setattr(games.pe, "exported_names", lambda _path: {"xefgswapchaind3d12createcontext"})
+    with pytest.raises(UpscalerError) as refused:
+        service.install(APPID, {"build": build, "optiscaler_release": "stable", **options})
+    assert refused.value.code == "optiscaler_release_unsupported"
+    assert {path: path.read_bytes() for path in target.rglob("*") if path.is_file()} == before
+    assert service.state["games"][APPID]["install"]["archive"] == receipt["archive"]
+
+
+def test_signed_only_ignores_nightly_and_has_no_unsigned_fallback(steam, tmp_path, proc, monkeypatch):
+    service = _setup(steam, tmp_path, proc, monkeypatch)
+    _write(steam[1] / "BlizzardError/ReportedBugs/crash.dmp")
+    service.latest.fetch = lambda _url: pytest.fail("signed installation must keep the pinned archive")
+    service.install(APPID, {"build": "fsr-4.1.1", "optiscaler_release": "nightly", "confirm_anti_cheat": True})
+    receipt = service.game(APPID)["install"]
+    assert receipt["archive"] == catalog.OPTISCALER_SIGNED
+    assert receipt["options"]["optiscaler_release"] == "nightly"
+
+    with pytest.raises(UpscalerError) as refused:
+        service.install(APPID, {"build": "fsr-4.1.2-beta", "confirm_anti_cheat": True})
+    assert refused.value.code == "optiscaler_release_unsupported"
+    assert service.game(APPID)["install"]["archive"] == catalog.OPTISCALER_SIGNED
+
+
+def test_fsr4_profile_sets_its_own_ini_and_layout_when_switching_back_to_stable(steam, tmp_path, proc, monkeypatch):
+    service = _setup(steam, tmp_path, proc, monkeypatch)
+    service.latest.fetch = lambda _url: "[]"
+    nightly = catalog.ASSETS[catalog.OPTISCALER_BETA]
+    _cached_release(service.cache.root, nightly.sha256, b"nightly archive")
+    _write(service.cache.root / nightly.sha256 / "unpacked/OptiScaler/helper.dll", b"nightly layout")
+    target = steam[1] / "bin/x64_dx12"
+
+    service.install(APPID, {"build": "fsr-4.1.1", "optiscaler_release": "nightly"})
+    text = (target / "OptiScaler.ini").read_text()
+    assert ini.read(text, "Upscalers.Dx12Upscaler") == "ffx"
+    assert ini.read(text, "Upscalers.Dx11Upscaler") == "ffx_12"
+    assert ini.read(text, "FSR.Fsr4GpuSupport") == "2"
+    assert ini.read(text, "FSR.Fsr4Update") is None
+    assert service.game(APPID)["install"]["configured_version"] == "4.1.2"
+
+    service.install(APPID, {"build": "fsr-4.1.1", "optiscaler_release": "stable"})
+    text = (target / "OptiScaler.ini").read_text()
+    assert ini.read(text, "Upscalers.Dx12Upscaler") == "fsr31"
+    assert ini.read(text, "Upscalers.Dx11Upscaler") == "fsr31_12"
+    assert ini.read(text, "FSR.Fsr4GpuSupport") is None
+    assert ini.read(text, "FSR.Fsr4Update") == "true"
+    assert not (target / "OptiScaler/helper.dll").exists()
+    assert service.game(APPID)["install"]["options"]["optiscaler_release"] == "stable"
+
+
+def test_nightly_receipt_and_diagnose_report_the_installed_xefg_route(steam, tmp_path, proc, monkeypatch):
+    service = _setup(steam, tmp_path, proc, monkeypatch)
+    service.latest.fetch = lambda _url: "[]"
+    service.gpu = "intel"
+    nightly = catalog.ASSETS[catalog.OPTISCALER_BETA]
+    _cached_release(service.cache.root, nightly.sha256, b"nightly archive")
+    _write(steam[1] / "bin/x64_dx12/libxess_fg.dll", b"game XeFG")
+    monkeypatch.setattr(games.pe, "graphics_apis", lambda _path: ["d3d12"])
+    monkeypatch.setattr(games.pe, "exported_names", lambda _path: {"xefgswapchaind3d12createcontext"})
+
+    service.install(APPID, {"build": "xess", "optiscaler_release": "nightly", "fg": "on", "fg_route": "game"})
+
+    applied = service.game(APPID)["install"]["solution"]
+    assert applied["offered_fg_plan"]["routes"]["game"]["input"] == "xefg"
+    report = service.diagnose(APPID)
+    assert report["solution"]["offered_fg_plan"]["routes"]["game"]["input"] == "xefg"
