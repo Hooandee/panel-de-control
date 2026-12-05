@@ -244,7 +244,7 @@ class UpscalerService:
         self.mako = mako.Mako(home, Path(state_dir))
         self._session_wall: dict[str, deque] = {}
         self._helix_fg_logs = helixsr_fg.RuntimeLogs()
-        self._helix_fg_session: tuple[str, float] | None = None
+        self._helix_fg_session: tuple[str, float, tuple | None] | None = None
         self._engine_lock = threading.RLock()
         self._image_lock = threading.RLock()
         self._state_lock = threading.RLock()
@@ -1420,12 +1420,22 @@ class UpscalerService:
         started = time.time()
         self._session_wall.setdefault(str(appid), deque(maxlen=4)).append(started)
         live_appid = self._live_appid(appid, require_unique=runtime)
+        if runtime:
+            target = None
+            if live_appid.isdecimal():
+                install = (self.state["games"].get(live_appid) or {}).get("install")
+                if isinstance(install, dict) and catalog.installed_fg_provider(install) == catalog.HELIXSR_FG_ROUTE:
+                    target = Path(install["target"])
+            start = self._helix_fg_logs.begin(target, started)
         with self._state_lock:
             if runtime:
-                self._helix_fg_session = (live_appid, started) if live_appid.isdecimal() else None
+                self._helix_fg_session = (live_appid, started, start) if live_appid.isdecimal() else None
             timer = self._pending_marks.pop(live_appid, None)
         if timer is not None:
             timer.cancel()
+
+    def close_helix_fg_logs(self) -> None:
+        self._helix_fg_logs.close()
 
     def _fire_mark(self, appid: str, record: dict) -> None:
         with self._state_lock:
@@ -2577,7 +2587,7 @@ class UpscalerService:
             if addon == catalog.HELIXSR_FG_ROUTE:
                 session = self._helix_fg_session
                 since = max(session[1], diagnostics.verification_since(install) or 0) if session and session[0] == appid else None
-                fg_provider_state = self._helix_fg_logs.state(appid, Path(install["target"]), since)
+                fg_provider_state = self._helix_fg_logs.state(appid, Path(install["target"]), since, session[2] if session else None)
         return {"result": _verdict(install, facts), "resolution": facts.get("resolution"),
                 "initial_resolution": facts.get("initial_resolution"),
                 "resolution_source": facts.get("resolution_source", "unavailable"), "fg": generating, "fg_toggle": not blind,
