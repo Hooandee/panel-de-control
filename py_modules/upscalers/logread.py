@@ -23,7 +23,9 @@ _FACTS = (
     # CreateDLSSContext is also an internal helper for XeSS and FSR, so only identify their API entry points.
     ("xess_input", re.compile(r"(?:^|\]\s+)hk_xess(?:D3D11|D3D12|VK)Execute\s*$")),
     ("fsr_input", re.compile(r"\bffxFsr([23])ContextCreate_(?:Dx11|Dx12|Vk) context created:")),
-    ("ffx_input", re.compile(r"(ffxCreateContext_Dx12) context created")),
+    ("ffx_input", re.compile(r"\bffxCreateContext_Dx12 context created(?:: ([0-9A-Fa-f]+)\b)?")),
+    ("fsr_upscaler_index", re.compile(r"\[I\] FSR\.UpscalerIndex: (\w+)$")),
+    ("dx12_upscaler", re.compile(r"\[I\] Upscalers\.Dx12Upscaler: (\w+)$")),
     ("fg_state", re.compile(r"D3D12_Configure Enabled: (true|false), result|SetEnabled: (true|false), result")),
     ("fg_input", re.compile(r"FrameGen\.FGInput: (\w+)")),
     # The game's XeFG stays its own when OptiScaler cannot take over its library: no log line, no End key.
@@ -41,6 +43,7 @@ _DRIVER_DX12_VERSION = re.compile(r"FSR4DriverDll::QueryProvider amdxcffx64\.dll
 _DRIVER_DX12_RESULT = "FSR4DriverProviderDx12::CreateContext Created driver upscaler context, result: "
 _FFX_DX12_CONTEXT = "FFXFeatureDx12::InitFFX _createContext!"
 _FFX_OTHER_CONTEXT = re.compile(r"\bffxCreateContext_Dx12\b|\bCreating with (?:upscaling|main)_dx12\b")
+_FFX_DX12_CREATED = re.compile(r"\bCreateDLSSContext context created: ([0-9A-Fa-f]+)$")
 _READY_FSR3 = re.compile(r"FSR (3\.[0-9]+(?:\.[0-9]+)?)", re.I)
 _READY_FSR4 = re.compile(r"FSR (4\.\d+\.\d+)(?: (Lite|INT8|FP8))?", re.I)
 # OptiScaler cannot hand a Vulkan game's textures to FSR 4 (D3D12 only) and drops to an older FSR.
@@ -90,9 +93,20 @@ def read(target: Path, since: float | None = None) -> dict:
     sources: dict[str, int] = {}
     driver_version = None
     ffx_dx12_context = False
+    ffx_input_context = None
+    ffx_sdk_backend = False
+    ffx_sdk_loaded = False
+    driver_unavailable = False
     for line in text.splitlines():
         if match := _DRIVER_DX12_VERSION.search(line):
             driver_version = match[1]
+            driver_unavailable = False
+        elif "LoadDriverDll Failed to load amdxcffx64.dll" in line:
+            driver_unavailable = True
+        elif "FfxApiProxy::InitFfxDx12_SR LoadResult:" in line:
+            ffx_sdk_loaded = line.endswith("LoadResult: true")
+        elif "FFXFeatureDx12::FFXFeatureDx12 amd_fidelityfx_dx12.dll methods loaded!" in line:
+            ffx_sdk_backend = True
         elif _FFX_DX12_CONTEXT in line:
             ffx_dx12_context = True
             facts.pop("fsr4_provider", None)
@@ -109,12 +123,15 @@ def read(target: Path, since: float | None = None) -> dict:
                 continue
             if key == "ffx_input":
                 facts["input"] = "FSR3"
+                ffx_input_context = match[1]
             elif key == "xess_input":
                 facts["input"] = "XeSS"
             elif key == "fsr_input":
                 facts["input"] = "FSR" + match.group(1)
             elif key in ("upscaler", "d3d11_upscaler", "upscaler_ready"):
                 selected = match[1].strip()[:120]
+                ffx_sdk_backend = False
+                facts.pop("fsr3_sdk_selected", None)
                 same_driver = bool(key == "upscaler_ready" and facts.get("fsr4_provider")
                                    and _READY_FSR4.fullmatch(selected)
                                    and _provider_family(facts.get("upscaler")) == "fsr")
@@ -139,6 +156,12 @@ def read(target: Path, since: float | None = None) -> dict:
                 facts[key] = int(match[1])
             else:
                 facts[key] = next(g for g in match.groups() if g is not None).strip()[:120]
+        # The driver can insert another FSR 4 ahead of FSR 3 in the SDK's version list.
+        if (ffx_sdk_backend and ffx_sdk_loaded and driver_unavailable and facts.get("upscaler") == "FSR 3.X"
+                and facts.get("dx12_upscaler") == "ffx" and str(facts.get("version", "")).startswith("10.")
+                and facts.get("fsr_upscaler_index") == "1" and (created := _FFX_DX12_CREATED.search(line))
+                and created[1] == ffx_input_context):
+            facts["fsr3_sdk_selected"] = True
         if error := _ERROR.search(line):
             errors += 1
             if error[1]:
@@ -211,7 +234,9 @@ def _active_fsr3(facts: dict) -> str | None:
     if facts.get("fsr4_provider") or facts.get("dx11_texture_failed") or facts.get("dx11_motion_vectors_missing"):
         return None
     ready = _READY_FSR3.fullmatch(str(facts.get("upscaler_ready") or ""))
-    return ready[1] if ready else None
+    if ready:
+        return ready[1]
+    return "3" if facts.get("fsr3_sdk_selected") and not facts.get("texture_failure") else None
 
 
 def fallback(install: dict, facts: dict) -> dict | None:

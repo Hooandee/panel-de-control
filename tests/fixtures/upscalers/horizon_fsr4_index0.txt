@@ -1,0 +1,10 @@
+[15:41:58.719996] [W] OptiScaler v10.0.0-dev (f20aa6b9) (20261205_125738) loaded
+[15:41:58.720107] [I] Upscalers.Dx12Upscaler: ffx
+[15:41:58.720136] [I] FSR.UpscalerIndex: 0
+[15:41:58.794178] [I] FfxApiProxy::InitFfxDx12_SR LoadResult: true
+[15:43:03.759347] [I] ffxCreateContext_Dx12 context created: 1EE8
+[15:43:03.759451] [I] TryCreateOptiFeature Creating FSR 3.X upscaler feature
+[15:43:03.759579] [I] FFXFeatureDx12::FFXFeatureDx12 amd_fidelityfx_dx12.dll methods loaded!
+[15:43:03.760391] [W] `anonymous-namespace'::LoadDriverDll Failed to load amdxcffx64.dll
+[15:43:03.761042] [I] FFXFeatureDx12::InitFFX Using OptiScaler auto exposure instead of FSR's
+[15:43:03.803793] [I] CreateDLSSContext context created: 1EE8
