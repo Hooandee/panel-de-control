@@ -9,13 +9,14 @@ import json
 import re
 import time
 import urllib.request
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from pathlib import Path
 
 from http_util import ssl_context
 from json_store import atomic_json_save
 
-from .catalog import Asset
+from . import catalog
+from .catalog import Asset, Track
 
 API = "https://api.github.com/repos/{repo}/releases?per_page=10"
 FRESH_S = 6 * 3600
@@ -25,31 +26,7 @@ LIMIT = 8 * 1024 * 1024
 MAX_SIZE = 1024 * 1024 * 1024
 
 
-@dataclass(frozen=True)
-class Track:
-    repo: str
-    name: str
-    prerelease: bool = False
-
-
-# Only tools whose newest release keeps the layout Panel installs; user-chosen FSR versions stay pinned.
-TRACKS: dict[str, Track] = {
-    "optiscaler-0.9.4": Track("optiscaler/OptiScaler", r"Optiscaler_0\.9\.\d+[^/]*\.7z"),
-    "optiscaler-10-nightly": Track("optiscaler/OptiScaler-nightly", r"OptiScaler_v10\.\d+\.\d+[^/]*\.7z", prerelease=True),
-    "reframework-nightly": Track("praydog/REFramework-nightly", r"REFramework\.zip"),
-    "optipatcher-0.42": Track("optiscaler/OptiPatcher", r"OptiPatcher_v\d+\.\d+\.asi"),
-    "luma-ff7-800": Track("Filoppi/Luma-Framework", r"Luma-Final_Fantasy_VII_Remake\.zip"),
-    "luma-p5r-825": Track("Filoppi/Luma-Framework", r"Luma-Persona_5_Royal\.zip"),
-    "luma-mrf-840": Track("Filoppi/Luma-Framework", r"Luma-Metaphor_ReFantazio\.zip"),
-    "luma-gbfr-840": Track("Filoppi/Luma-Framework", r"Luma-Granblue_Fantasy_Relink\.zip"),
-    "luma-qb-840": Track("Filoppi/Luma-Framework", r"Luma-Quantum_Break\.zip"),
-    "luma-prey-840": Track("Filoppi/Luma-Framework", r"Luma-Prey\.zip"),
-    "luma-dh2-840": Track("Filoppi/Luma-Framework", r"Luma-Dishonored_2\.zip"),
-    "luma-wd2-840": Track("Filoppi/Luma-Framework", r"Luma-Watch_Dogs_2\.zip"),
-    "luma-ue-840": Track("Filoppi/Luma-Framework", r"Luma-Unreal_Engine\.zip"),
-    "helixsr-3.2.0": Track("lonewolf0622/HelixSR", r"HelixSR-3\.\d+\.\d+\.zip"),
-    "anr-fg-addon": Track("apex-compute/ANR", r"anr-fg-V\.B\d+-addon\.zip"),
-}
+TRACKS = catalog.TRACKS
 
 
 def _fetch(url: str) -> bytes:
@@ -85,6 +62,11 @@ def newest(releases, track: Track) -> dict | None:
     return max(found, key=lambda item: item["published"]) if found else None
 
 
+def stable_optiscaler_version(filename: str) -> tuple[int, ...] | None:
+    match = re.match(r"Optiscaler_(0\.9\.\d+)[^0-9]", filename, re.IGNORECASE)
+    return tuple(map(int, match[1].split("."))) if match else None
+
+
 class Resolver:
     def __init__(self, state_dir, fetch=None, clock=time.time, logger=None):
         self.path = Path(state_dir) / "latest-releases.json"
@@ -116,7 +98,7 @@ class Resolver:
         track = TRACKS.get(asset.id)
         if track is None:
             return asset
-        known = self._load().setdefault(asset.id, {})
+        known = self._load().setdefault(track.cache_key or asset.id, {})
         candidate = known.get("release")
         checked = known.get("checked")
         failed = float(known.get("failed") or 0)
@@ -133,9 +115,15 @@ class Resolver:
                     self.logger.info(f"Latest {asset.id} unavailable ({type(error).__name__}); using the last known")
         if not candidate or candidate.get("sha256") == asset.sha256:
             return asset
+        pinned_version = stable_optiscaler_version(asset.filename)
+        candidate_version = stable_optiscaler_version(candidate["filename"])
+        if pinned_version and candidate_version and candidate_version < pinned_version:
+            return asset
         return replace(asset, filename=candidate["filename"], sha256=candidate["sha256"], size=candidate["size"],
                        urls=(candidate["url"],))
 
     def version(self, asset: Asset) -> str | None:
-        release = self._load().get(asset.id, {}).get("release") or {}
+        track = TRACKS.get(asset.id)
+        key = track.cache_key if track and track.cache_key else asset.id
+        release = self._load().get(key, {}).get("release") or {}
         return release.get("tag") if release.get("sha256") == asset.sha256 else None

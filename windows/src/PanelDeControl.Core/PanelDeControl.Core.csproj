@@ -3,4 +3,11 @@
     <TargetFramework>netstandard2.0</TargetFramework>
     <RootNamespace>PanelDeControl.Core</RootNamespace>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="../../../shared/upscalers/notices.json" Link="Upscalers/notices.json" LogicalName="PanelDeControl.Core.Upscalers.notices.json" />
+    <EmbeddedResource Include="../../../shared/upscalers/tested-profiles.json" Link="Upscalers/tested-profiles.json" LogicalName="PanelDeControl.Core.Upscalers.tested-profiles.json" />
+    <EmbeddedResource Include="../../../shared/upscalers/user_mods.json" Link="Upscalers/user_mods.json" LogicalName="PanelDeControl.Core.Upscalers.user_mods.json" />
+    <EmbeddedResource Include="../../../shared/upscalers/user_file_patterns.json" Link="Upscalers/user_file_patterns.json" LogicalName="PanelDeControl.Core.Upscalers.user_file_patterns.json" />
+  </ItemGroup>
 </Project>

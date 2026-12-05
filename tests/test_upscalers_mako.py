@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import time
 import subprocess
 import tarfile
 from pathlib import Path
@@ -40,6 +41,7 @@ def setup(tmp_path, monkeypatch):
         kwargs['stdout'].write(b'{"schema_version":1,"compatible":true}')
         return SimpleNamespace(returncode=0)
     monkeypatch.setattr(mako.subprocess, 'run', inspect)
+    monkeypatch.setattr(mako.subprocess, 'Popen', lambda *args, **kwargs: None)
     return manager, cache, dll, calls
 
 
@@ -61,6 +63,140 @@ def test_install_private_and_apply_preserve_foreign_configuration(setup):
     assert manager.status()['ready'] is True
     assert manager.status()['profiles']['123']['enabled'] is True
     assert not (manager.home / '.local/share/vulkan/implicit_layer.d').exists()
+
+
+@pytest.mark.parametrize('foreign_name', ['conf.toml', 'launcher.conf'])
+@pytest.mark.parametrize('line', [4, 5])
+@pytest.mark.parametrize(('appid', 'title'), [('2050650', 'Resident Evil 4'), ('637650', 'Final Fantasy XV')])
+def test_private_slot_when_default_profile_is_foreign(setup, monkeypatch, caplog, foreign_name, line, appid, title):
+    manager, cache, _, _ = setup
+    if line == 5:
+        monkeypatch.setattr(mako, 'ASSET5', mako.ASSET)
+        monkeypatch.setattr(mako, 'PAYLOAD5', mako.PAYLOAD)
+    manager.install(cache, line=line)
+    foreign = write(manager.config_root / appid / foreign_name, b'foreign profile')
+    assert manager.set_game(appid, title, None)['profile'] is None
+    assert foreign.read_bytes() == b'foreign profile'
+    result = manager.set_game(appid, title, {'engine': line})
+    assert foreign.read_bytes() == b'foreign profile'
+    assert f'file={foreign_name} reason=unowned' in caplog.text
+    assert Path(result['env']['MAKO_CONFIG']).parent == manager.config_root / f'{appid}-panel'
+    assert manager.launcher_summary()['valid'] == 1
+    assert manager.set_game(appid, title, None)['profile'] is None
+    assert foreign.read_bytes() == b'foreign profile'
+    manager.install(cache, line=line, version='4.6.1' if line == 4 else '5.5.1')
+    assert manager.set_game(appid, title, {'engine': line})['profile']['engine'] == line
+
+
+@pytest.mark.parametrize('modified_name', ['conf.toml', 'launcher.conf'])
+def test_re4_does_not_replace_a_modified_owned_profile(setup, caplog, modified_name):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    result = manager.set_game('2050650', 'Resident Evil 4', {})
+    (Path(result['env']['MAKO_CONFIG']).parent / modified_name).write_text('external edit')
+    with pytest.raises(mako.MakoError, match='mako_conflict'):
+        manager.set_game('2050650', 'Resident Evil 4', {'engine': 4})
+    assert f'file={modified_name} reason=modified' in caplog.text
+    assert not (manager.config_root / '2050650-panel').exists()
+
+
+def test_re4_alternate_slot_will_not_take_a_second_foreign_profile(setup, caplog):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    original = write(manager.config_root / '2050650' / 'conf.toml', b'first foreign profile')
+    alternate = write(manager.config_root / '2050650-panel' / 'launcher.conf', b'second foreign profile')
+    with pytest.raises(mako.MakoError, match='mako_conflict'):
+        manager.set_game('2050650', 'Resident Evil 4', {})
+    assert original.read_bytes() == b'first foreign profile'
+    assert alternate.read_bytes() == b'second foreign profile'
+    assert 'file=launcher.conf reason=unowned' in caplog.text
+
+
+@pytest.mark.parametrize('foreign_name', ['conf.toml', 'launcher.conf', 'directory', 'dangling_conf'])
+@pytest.mark.parametrize('line', [4, 5])
+def test_re4_isolates_a_foreign_symlink_without_following_it(setup, monkeypatch, tmp_path, caplog, foreign_name, line):
+    manager, cache, _, _ = setup
+    if line == 5:
+        monkeypatch.setattr(mako, 'ASSET5', mako.ASSET)
+        monkeypatch.setattr(mako, 'PAYLOAD5', mako.PAYLOAD)
+    manager.install(cache, line=line)
+    default = manager.config_root / '2050650'
+    if foreign_name == 'directory':
+        target = tmp_path / 'foreign_directory'
+        write(target / 'conf.toml', b'foreign directory profile')
+        default.parent.mkdir(parents=True, exist_ok=True)
+        default.symlink_to(target, target_is_directory=True)
+        link = default
+    else:
+        target = tmp_path / foreign_name
+        if foreign_name != 'dangling_conf':
+            write(target, b'foreign file profile')
+        default.mkdir(parents=True)
+        link = default / ('launcher.conf' if foreign_name == 'launcher.conf' else 'conf.toml')
+        link.symlink_to(target)
+    before = target.read_bytes() if target.is_file() else None
+    result = manager.set_game('2050650', 'Resident Evil 4', {'engine': line})
+    assert Path(result['env']['MAKO_CONFIG']).parent == manager.config_root / '2050650-panel'
+    assert 'reason=unowned_symlink' in caplog.text
+    assert link.is_symlink()
+    assert (target.read_bytes() if target.is_file() else None) == before
+
+
+def test_re4_rejects_symlink_in_shared_root_or_owned_profile(setup, tmp_path):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    external = tmp_path / 'external'
+    external.mkdir()
+    manager.config_root.parent.mkdir(parents=True, exist_ok=True)
+    manager.config_root.symlink_to(external, target_is_directory=True)
+    with pytest.raises(mako.MakoError, match='mako_conflict'):
+        manager.set_game('2050650', 'Resident Evil 4', {})
+    assert list(external.iterdir()) == []
+    manager.config_root.unlink()
+    result = manager.set_game('2050650', 'Resident Evil 4', {})
+    owned = Path(result['env']['MAKO_CONFIG'])
+    original = owned.read_bytes()
+    owned.unlink()
+    owned.symlink_to(write(external / 'config', b'foreign edit'))
+    with pytest.raises(mako.MakoError, match='mako_conflict'):
+        manager.set_game('2050650', 'Resident Evil 4', {})
+    assert (external / 'config').read_bytes() == b'foreign edit'
+    assert original != b'foreign edit'
+
+
+def test_re4_rejects_symlink_in_alternate_slot(setup, tmp_path):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    write(manager.config_root / '2050650/conf.toml', b'first foreign profile')
+    external = tmp_path / 'external'
+    write(external / 'conf.toml', b'second foreign profile')
+    (manager.config_root / '2050650-panel').symlink_to(external, target_is_directory=True)
+    with pytest.raises(mako.MakoError, match='mako_conflict'):
+        manager.set_game('2050650', 'Resident Evil 4', {})
+    assert (external / 'conf.toml').read_bytes() == b'second foreign profile'
+
+
+def test_re4_paused_alternate_profile_keeps_foreign_files_and_reads_its_runtime(setup, monkeypatch):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    foreign_config = write(manager.config_root / '2050650' / 'conf.toml', b'foreign config')
+    applied = manager.set_game('2050650', 'Resident Evil 4', {})
+    assert 'previous_launch' not in applied
+    removed = manager.set_game('2050650', 'Resident Evil 4', None)
+    assert removed['previous_launch'] == {key: applied[key] for key in ('env', 'wrappers')}
+    foreign_launcher = write(manager.config_root / '2050650' / 'launcher.conf', b'foreign launcher')
+    assert manager._state()['paused']['2050650']['slot'] == 'panel'
+    assert manager.set_game('2050650', 'Resident Evil 4', None)['profile'] is None
+    assert manager.set_game('2050650', 'Resident Evil 4', {})['profile']['enabled'] is True
+    data = {'schema_version': 5, 'pid': 42, 'process_start_ticks': 7, 'role': 'frame-generation',
+            'updated_unix_ms': time.time() * 1000, 'requested': {'name': 'pdc-2050650'},
+            'frame_generation_active': True}
+    runtime = write(Path(applied['env']['MAKO_CONFIG']).parent / 'runtime-state/state.json', json.dumps(data).encode())
+    monkeypatch.setattr(manager, '_runtime_locked', lambda path: path == runtime)
+    monkeypatch.setattr(manager, '_process_matches', lambda pid, ticks: (pid, ticks) == (42, 7))
+    assert manager.runtime('2050650')['active'] is True
+    assert foreign_config.read_bytes() == b'foreign config'
+    assert foreign_launcher.read_bytes() == b'foreign launcher'
 
 
 @pytest.mark.parametrize('config', [{'multiplier': 6}, {'target_fps': 241}, {'max_multiplier': 1}, {'performance': 1}, {'flow': 'random'}, {'mode': 'wrong'}, {'enabled': 'yes'}, {'sharpness': .8}])
@@ -324,7 +460,45 @@ def test_runtime_rejections_keep_identity_protections(setup, monkeypatch, change
     def unexpected_lookup(*args):
         pytest.fail('Rejected state must not trigger a process scan')
     monkeypatch.setattr(manager, '_process_matches', unexpected_lookup)
-    assert manager.runtime('123') == {'observed': False, 'active': None, 'rejections': {reason: 1}}
+    result = manager.runtime('123')
+    last_run = result.pop('last_run', None)
+    assert result == {'observed': False, 'active': None, 'rejections': {reason: 1}}
+    assert (last_run is not None) == (reason == 'writer_unlocked')
+
+
+def test_unlocked_writer_reports_that_the_layer_ran_and_ended(setup, monkeypatch):
+    manager, _, _, _ = setup
+    ended = (time.time() - 90) * 1000
+    data = {'schema_version': 5, 'pid': 3714, 'process_start_ticks': 898084, 'role': 'frame-generation',
+            'updated_unix_ms': ended, 'requested': {'name': 'pdc-870780'}, 'frame_generation_active': True}
+    write(manager.config_root / '870780/runtime-state/state.json', json.dumps(data).encode())
+    monkeypatch.setattr(manager, '_runtime_locked', lambda path: False)
+    result = manager.runtime('870780')
+    assert result['observed'] is False
+    assert result['rejections'] == {'writer_unlocked': 1}
+    assert result['last_run'] == {'role': 'frame-generation', 'ended_s_ago': pytest.approx(90, abs=3),
+                                  'active': True, 'error': False, 'writer_lock': 'released'}
+
+
+def test_lock_held_by_another_process_is_not_reported_as_ended(setup, monkeypatch):
+    manager, _, _, _ = setup
+    data = {'schema_version': 5, 'pid': 3714, 'process_start_ticks': 898084, 'role': 'frame-generation',
+            'updated_unix_ms': (time.time() - 30) * 1000, 'requested': {'name': 'pdc-870780'},
+            'frame_generation_active': True}
+    write(manager.config_root / '870780/runtime-state/state.json', json.dumps(data).encode())
+    monkeypatch.setattr(manager, '_runtime_locked', lambda path: True)
+    monkeypatch.setattr(manager, '_process_matches', lambda pid, ticks: False)
+    result = manager.runtime('870780')
+    assert result['rejections'] == {'process_identity': 1}
+    assert 'last_run' not in result
+    assert result['last_seen'] == {'role': 'frame-generation', 'active': True, 'error': False,
+                                   'writer_lock': 'held', 'process_identity': 'unmatched',
+                                   'state_age_s': pytest.approx(30, abs=3)}
+
+
+def test_runtime_without_state_file_has_no_last_run(setup):
+    manager, _, _, _ = setup
+    assert 'last_run' not in manager.runtime('870780')
 
 
 def test_namespace_scan_limit_fails_closed(setup, monkeypatch):
@@ -354,7 +528,7 @@ def test_mako5_installs_beside_mako4_and_needs_no_dll(setup, monkeypatch, tmp_pa
     manager.install(SimpleNamespace(ensure=lambda *args: archive), line=5)
     dll.unlink()
     status = manager.status()
-    assert status['installed'] and status['v5'] == {'installed': True, 'ready': True, 'reason': None, 'version': '5.0.0'}
+    assert status['installed'] and status['v5'] == {'installed': True, 'ready': True, 'reason': None, 'version': mako.VERSION5}
     assert (manager.prefix5 / 'lib/mako-fg/mako-fg-host').stat().st_mode & 0o111
     result = manager.set_game('7', 'Game', {'engine': 5, 'fg_mode': 'performance', 'flow': 'manual', 'flow_scale': 0.6})
     config = Path(result['env']['MAKO_CONFIG']).read_text()
@@ -381,7 +555,7 @@ def test_mako5_install_falls_back_to_pinned_release_when_lookup_breaks(monkeypat
     installs, actions = [], []
     manager = SimpleNamespace(status=lambda: {'installed': True, 'v5': {'installed': False}},
                               install=lambda cache, **kwargs: installs.append(kwargs) or 'installed')
-    service = SimpleNamespace(mako=manager, cache=object(), record_action=lambda *args: actions.append(args))
+    service = SimpleNamespace(mako=manager, cache=object(), logger=None, record_action=lambda *args: actions.append(args))
     def broken(*args):
         raise http.client.IncompleteRead(b'')
     monkeypatch.setattr(engine_updates, 'discover', broken)
@@ -399,7 +573,7 @@ def test_mako5_install_falls_back_to_pinned_release_when_the_newest_has_another_
             raise mako.MakoError('mako_archive')
         return 'installed'
     manager = SimpleNamespace(status=lambda: {'installed': True, 'v5': {'installed': False}}, install=install)
-    service = SimpleNamespace(mako=manager, cache=object(), record_action=lambda *args: None)
+    service = SimpleNamespace(mako=manager, cache=object(), logger=None, record_action=lambda *args: None)
     monkeypatch.setattr(engine_updates, 'discover', lambda *args: {'version': '5.9.0'})
     monkeypatch.setattr(engine_updates, 'prepare', lambda *args: object())
     assert UpscalerService.mako_install(service, 5) == 'installed'
@@ -468,3 +642,43 @@ def test_install_still_refuses_symlinked_prefix(setup, tmp_path):
     with pytest.raises(mako.MakoError, match='mako_conflict'):
         manager.install(cache)
     assert list(elsewhere.iterdir()) == []
+
+
+@pytest.mark.parametrize('version, spawned', [('5.5.0', True), ('5.0.0', False)])
+def test_mako5_prepares_fg_shaders_only_when_supported(setup, monkeypatch, tmp_path, version, spawned):
+    manager, _, _, _ = setup
+    archive = tmp_path / 'mako5.tar.xz'
+    with tarfile.open(archive, 'w:xz') as handle:
+        for name in mako.PAYLOAD5:
+            content = b'#!/bin/sh\nexit 0\n' if name.startswith('bin/') else b'payload'
+            info = tarfile.TarInfo('./' + name)
+            info.size = len(content)
+            handle.addfile(info, io.BytesIO(content))
+    asset = SimpleNamespace(sha256=hashlib.sha256(archive.read_bytes()).hexdigest())
+    launched = []
+    monkeypatch.setattr(mako.subprocess, 'Popen', lambda argv, **kwargs: launched.append((argv, kwargs)))
+    manager.install(SimpleNamespace(ensure=lambda *args: archive), asset=asset, version=version, line=5)
+    if not spawned:
+        assert launched == []
+        return
+    (argv, kwargs), = launched
+    assert argv == [str(manager.prefix5 / 'bin/mako-cli'), 'prepare-mako-fg', '--background']
+    assert kwargs['start_new_session'] and kwargs['close_fds'] and kwargs['stdout'] is mako.subprocess.DEVNULL
+    assert kwargs['env']['HOME'] == str(manager.home)
+    assert 'LD_LIBRARY_PATH' not in kwargs['env']
+
+
+def test_disabling_profile_with_missing_config_keeps_its_launcher_recoverable(setup):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    foreign = write(manager.config_root / '123/conf.toml', b'foreign profile')
+    applied = manager.set_game('123', 'game', {})
+    config = Path(applied['env']['MAKO_CONFIG'])
+    config.unlink()
+
+    manager.set_game('123', 'game', None)
+    resumed = manager.set_game('123', 'game', {})
+
+    assert resumed['env']['MAKO_CONFIG'] == str(config)
+    assert config.is_file()
+    assert foreign.read_bytes() == b'foreign profile'

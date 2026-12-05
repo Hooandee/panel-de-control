@@ -1,3 +1,4 @@
+import re
 import json
 import os
 import types
@@ -338,12 +339,29 @@ def test_frontend_crash_diagnostics_names_plugin_and_crash(tmp_path):
         {
             "error_type": "TypeError",
             "source": "cef_log.previous.txt",
+            "origin": "panel",
         }
     ]
     assert {signal["kind"] for signal in diagnostics["signals"]} == {
         "plugin_load_error",
         "shared_context_crash",
     }
+
+
+def test_plugin_load_error_names_a_known_plugin_by_fixed_origin(tmp_path):
+    # PDC-AHYE: 17 load errors under Decky 4.0.0-pre1 without saying whether CSS Loader was one.
+    current = tmp_path / "cef_log.txt"
+    _write(
+        current,
+        "Decky PluginLoader: Error loading plugin CSS Loader (v2.1.3) TypeError: boom\n"
+        "Decky PluginLoader: Error loading plugin CSS Loader (v2.1.3) TypeError: boom\n",
+    )
+
+    diagnostics = frontend_crash_diagnostics([str(current)])
+
+    assert diagnostics["plugin_load_errors"] == [
+        {"error_type": "TypeError", "source": "cef_log.txt", "origin": "css_loader"},
+    ]
 
 
 def test_frontend_crash_diagnostics_does_not_parse_error_from_plugin_name(tmp_path):
@@ -359,8 +377,8 @@ def test_frontend_crash_diagnostics_does_not_parse_error_from_plugin_name(tmp_pa
     diagnostics = frontend_crash_diagnostics([str(previous)])
 
     assert diagnostics["plugin_load_errors"] == [
-        {"error_type": "TypeError", "source": "cef_log.previous.txt"},
-        {"error_type": "ReferenceError", "source": "cef_log.previous.txt"},
+        {"error_type": "TypeError", "source": "cef_log.previous.txt", "origin": "other_plugin"},
+        {"error_type": "ReferenceError", "source": "cef_log.previous.txt", "origin": "other_plugin"},
     ]
 
 
@@ -418,8 +436,9 @@ def test_frontend_crash_diagnostics_never_includes_free_form_cef_text(tmp_path):
     ):
         assert secret not in serialized
     assert diagnostics["plugin_load_errors"] == [
-        {"error_type": "TypeError", "source": "cef_log.previous.txt"},
-        {"error_type": "ReferenceError", "source": "cef_log.previous.txt"},
+        {"error_type": "TypeError", "source": "cef_log.previous.txt", "origin": "panel"},
+        {"error_type": "TypeError", "source": "cef_log.previous.txt", "origin": "other_plugin"},
+        {"error_type": "ReferenceError", "source": "cef_log.previous.txt", "origin": "other_plugin"},
     ]
     assert all("line" not in signal for signal in diagnostics["signals"])
 
@@ -666,7 +685,7 @@ def test_build_bundle_shape_and_redaction():
         stores={"profiles": {}},
         logs=[{"name": "x.log", "text": "boom"}],
     )
-    assert b["schema"] == 6
+    assert b["schema"] == 7
     assert b["app"] == "panel-de-control"
     assert b["kind"] == "bug"
     assert b["categories"] == ["tdp", "fans"]
@@ -693,6 +712,26 @@ def test_build_bundle_marks_feature_without_changing_logs():
 
     assert feature["kind"] == "feature"
     assert feature["logs"] == bug["logs"] == logs
+
+
+def test_build_bundle_keeps_only_the_known_report_surface():
+    bundle = build_bundle(
+        app="panel-de-control",
+        categories=["ui"],
+        text="The form needs an interface category",
+        environment={}, capabilities={}, state={}, stores={}, logs=[],
+        report_ui={
+            "surface": "steam_qam",
+            "text": "private report text",
+            "username": "private-user",
+        },
+    )
+
+    assert bundle["categories"] == ["ui"]
+    assert bundle["report_ui"] == {"surface": "steam_qam"}
+    assert bundle["schema"] == 7
+    assert "private report text" not in json.dumps(bundle)
+    assert "private-user" not in json.dumps(bundle)
 
 
 def test_build_bundle_truncates_long_text():
@@ -1126,6 +1165,7 @@ def test_decky_plugins_lists_every_installed_plugin_with_its_version(tmp_path):
             {"name": "Panel de Control", "version": "0.57.2"},
             {"name": "PowerTools", "version": "2.0.3"},
         ],
+        "related": [],
         "truncated": False,
     }
 
@@ -1159,10 +1199,23 @@ def test_decky_plugins_caps_the_list(tmp_path):
     assert result["truncated"] is True
 
 
+def test_decky_plugins_keeps_related_plugins_beyond_the_cap(tmp_path):
+    for index in range(report_collector._MAX_DECKY_PLUGINS + 3):
+        _plugin(tmp_path, f"p{index:03d}", name=f"p{index:03d}", version="1")
+    _plugin(tmp_path, "zz-Decky-Framegen", name="Decky-Framegen", version="0.9.1")
+    _plugin(tmp_path, "zz-renamed", name="MAKO - Frame Generation", version="1.2.3")
+
+    result = decky_plugins(str(tmp_path))
+
+    assert result["related"] == [{"name": "framegen", "version": "0.9.1"}, {"name": "mako", "version": "1.2.3"}]
+    assert len(result["plugins"]) == report_collector._MAX_DECKY_PLUGINS
+
+
 def test_decky_plugins_missing_dir_is_unavailable():
     assert decky_plugins("/nonexistent/plugins") == {
         "status": "unavailable",
         "plugins": [],
+        "related": [],
         "truncated": False,
     }
     assert decky_plugins(None)["status"] == "unavailable"
@@ -1477,6 +1530,29 @@ def test_kernel_logs_keep_decky_stop_and_earlyoom_evidence_across_a_forced_reboo
     assert "PluginLoader" in out["previous_boot_earlyoom"]
 
 
+def test_loader_lifecycle_keeps_update_and_service_failure_in_both_boots():
+    messages = (
+        "[Updater][INFO]: Setting the executable flag with chcon returned 1",
+        "[Updater][INFO]: Updated loader installation.",
+        "[Updater][INFO]: Restarting loader for update.",
+        "plugin_loader.service: Main process exited, code=exited, status=203/EXEC",
+        "Started plugin_loader.service - SteamDeck Plugin Loader.",
+    )
+    noise = "[Updater][INFO]: Updated remote version information"
+    commands = {key: report_collector._KERNEL_CMDS[key]
+                for key in ("loader_lifecycle", "previous_boot_loader")}
+
+    def run(cmd):
+        if cmd in commands.values():
+            pattern = cmd[cmd.index("--grep") + 1]
+            return "\n".join(line for line in (*messages, noise) if re.search(pattern, line))
+        return None
+
+    logs = kernel_logs(run)
+    for key in commands:
+        assert logs[key].splitlines() == list(messages)
+
+
 
 def test_sysfs_snapshot_ps5_fan_and_gpufreq(tmp_path):
     root = str(tmp_path)
@@ -1711,3 +1787,22 @@ def test_bundle_keeps_only_observed_sleep_events_by_boot():
     missing = kernel_logs(lambda cmd: report_collector.capture_command(cmd, run=journalctl))
     assert missing["sleep_userspace"] == []
     assert missing["previous_boot_sleep_userspace"] is None
+
+
+def test_kernel_logs_capture_session_crashes_behind_a_cef_disconnect():
+    cmd = report_collector._KERNEL_CMDS["session_crashes"]
+    pattern = re.compile(cmd[cmd.index("--grep") + 1])
+    assert pattern.search("Process 13440 (gamescope-wl) of user 1000 dumped core.")
+    assert pattern.search("steamwebhelper[5120]: segfault at 0 ip 0000 sp 0000 error 4")
+    assert pattern.search("traps: gamescope-wl[2211] general protection fault ip:7f1c sp:7ffd error:0 in libc.so.6")
+    assert not pattern.search("Process 9001 (MonsterHunterRi) of user 1000 dumped core.")
+    assert not pattern.search("wine64-preloader[812]: segfault at 10 ip 0000 sp 0000 error 6")
+
+    def run(argv):
+        if argv == cmd:
+            return ("systemd-coredump[14702]: Process 13440 (gamescope-wl) of user 1000 "
+                    "dumped core.")
+        return None
+
+    out = kernel_logs(run)
+    assert "gamescope-wl" in out["session_crashes"]

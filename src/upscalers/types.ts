@@ -32,6 +32,7 @@ export interface UpscalerJob {
   done: number;
   total: number;
   error: string | null;
+  ge_transition?: { live_appid: number; non_steam: boolean };
   leftover?: { removed_overrides: string[]; removed_args: string[]; env: Record<string, string | null> };
   result?: {
     overrides?: string[]; args?: string[]; kept?: string[]; launcher?: "heroic" | "lutris" | "portproton";
@@ -43,6 +44,7 @@ export interface UpscalerJob {
 
 export interface UpscalersOverview {
   gpu: string;
+  xemfg_available?: boolean;
   device?: string;
   display: [number, number] | null;
   preferred: string;
@@ -50,19 +52,21 @@ export interface UpscalersOverview {
   anr_build?: string | null;
   builds: BuildInfo[];
   cached: string[];
-  installs: Record<string, { build: string; proxy: string; status: UpscalerStatus; options?: Partial<UpscalerChoice>; fallback?: ScalerFallback | null;
+  installs: Record<string, { build: string; configured_version?: string | null; proxy: string; status: UpscalerStatus; options?: Partial<UpscalerChoice>; fallback?: ScalerFallback | null;
     /** Frame generation the recipe turns on inside the user's mod (ERSS-FG). */
     mod_fg?: string | null }>;
   /** Mako and Lossless Scaling per game: they never show up as an install. */
   engines?: Record<string, {
-    mako?: { spatial: boolean; fg: boolean; multiplier: number | null; engine?: 4 | 5 };
+    mako?: { spatial: boolean; fg: boolean; multiplier: number | null; engine?: 4 | 5; version?: string | null };
     lossless?: { multiplier: number | null };
   }>;
   job: UpscalerJob | null;
   helixsr?: { downloaded: boolean };
+  catalog_error?: string | null;
 }
 
-export type FgRoute = "game" | "optiscaler" | "anr";
+export type FgAddonRoute = "anr" | "helixsr-fg";
+export type FgRoute = "game" | "optiscaler" | FgAddonRoute;
 
 export interface FgPlan {
   input: string;
@@ -86,6 +90,7 @@ export interface ResolvedSolution {
   recipe_revision: number | null;
   inputs?: Record<string, string[]>;
   input_reconciled?: boolean;
+  vulkan_native_available?: boolean;
   recommended_input?: string | null;
 }
 
@@ -95,8 +100,10 @@ export interface UpscalerChoice {
   sharpness: Sharpness | null;
   fg?: "on" | "off";
   fg_route?: FgRoute | null;
+  fg_multiplier?: 2 | 3 | 4 | null;
   model?: string | null;
   confirm_anti_cheat?: boolean;
+  vulkan_native?: boolean;
   env?: string;
 }
 
@@ -104,7 +111,7 @@ export interface UpscalerChoice {
 export interface ScalerFallback {
   requested: string;
   observed: string | null;
-  reason: "vulkan_textures" | "backend_changed";
+  reason: "vulkan_textures" | "backend_changed" | "fsr3_active";
 }
 
 export interface HistoryEntry {
@@ -116,8 +123,18 @@ export interface HistoryEntry {
   facts?: { fallback?: ScalerFallback; fg?: string; upscaler?: string; fsr4?: string; version?: string; resolution?: { render: number[]; output: number[] }; initial_resolution?: { render: number[]; output: number[] } };
 }
 
+/** A build that closed the game within the short window of a launch with Panel's injection active. */
+export interface FailedBuild {
+  build: string;
+  version?: string | null;
+  seconds?: number | null;
+  at?: number;
+}
+
 export interface GameDetail {
   preferred?: string;
+  failed_builds?: FailedBuild[];
+  builds?: BuildInfo[];
   solution?: ResolvedSolution | null;
   solutions?: Record<string, ResolvedSolution>;
   appid: string;
@@ -132,16 +149,25 @@ export interface GameDetail {
     target: string | null;
     inputs: Partial<Record<"fsr31" | "fsr2" | "dlss" | "xess" | "streamline", string[]>>;
     anti_cheat: boolean;
+    /** `signed_only`: the protection closes the game on unsigned code; `warn`: a plain anti-cheat. */
+    anti_cheat_kind?: "signed_only" | "warn" | null;
+    /** Engines that write nothing into the game and skip the warning when it comes from a recipe. */
+    anti_cheat_exempt?: string[];
     foreign: boolean;
     foreign_identity?: { engine: "helixsr" | "optiscaler" | "unknown"; variant: "dlss" | "fsr" | "unknown"; evidence: string[]; manifest_error: boolean } | null;
   };
   install: {
+    archive?: string;
+    configured_version?: string | null;
+    components?: { id: string; version?: string }[];
     build: string;
     proxy: string;
     exe: string | null;
     installed_at: number;
     anti_cheat_accepted?: boolean;
-    options: { quality: Quality | null; sharpness: Sharpness | null; fg?: "on" | "off"; fg_route?: FgRoute | null; model?: string | null };
+    fg_provider?: FgAddonRoute;
+    anr?: boolean;
+    options: { quality: Quality | null; sharpness: Sharpness | null; fg?: "on" | "off"; fg_route?: FgRoute | null; fg_multiplier?: 2 | 3 | 4 | null; model?: string | null; vulkan_native?: boolean };
     status: UpscalerStatus;
     /** From the first launch after the quality last changed: whether the game asked OptiScaler for its size. */
     quality_check?: { result: "respected" | "ignored"; input: string | null; ratio: number } | null;
@@ -195,6 +221,7 @@ export interface UserFile {
 
 /** A mod the user brought for one game, installed beside the exe with OptiScaler. */
 export interface GameMod {
+  tested_release?: string;
   filename: string | null;
   count: number;
   files: string[];
@@ -215,12 +242,14 @@ export interface RecipeInfo {
   game_settings?: { setting: string; value: string }[];
   /** Panel sets a game setting itself on install (RDR2's API): the page only asks while it could not. */
   game_config?: boolean;
+  game_config_matches?: boolean;
   anr_settings?: { setting: string; value: string }[];
   fps_counter?: boolean;
   quality_on_exit?: boolean;
   recommended_input?: "dlss" | "fsr31" | "fsr2" | "xess" | null;
   luma_detected?: boolean;
   windows_components?: "ready" | "missing" | "pending" | "unknown";
+  windows_components_error?: string;
   automatic?: string[];
   automatic_builds?: string[];
   blocked?: boolean;

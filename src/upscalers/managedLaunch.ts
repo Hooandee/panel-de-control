@@ -1,7 +1,7 @@
 import { getUpscalerLaunchReceipt, setUpscalerLaunchReceipt } from "../api";
 import { readAppDetails, writeLaunchOptions } from "../launch/steamApi";
 import { recordUiEvent } from "../system/uiEvents";
-import { planLaunchOverlay, type LaunchOverlay, type LaunchOverlayPlan, type LaunchReceipt } from "./launchOwnership";
+import { GE_OVERLAP_KEYS, geLaunchOverlay, planLaunchOverlay, type GeLaunchPlan, type LaunchOverlay, type LaunchOverlayPlan, type LaunchReceipt } from "./launchOwnership";
 
 export interface ManagedLaunchResult {
   ok: boolean;
@@ -13,6 +13,8 @@ export interface ManagedLaunchOptions {
   transform?: (launch: string) => string | null;
   requireComplete?: boolean;
   beforeApply?: () => Promise<void>;
+  gePlan?: GeLaunchPlan;
+  rollbackGe?: { prior: LaunchReceipt["env"]; launchUnchanged: boolean };
 }
 
 const writing = new Set<string>();
@@ -48,19 +50,32 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
   try {
     const [details, receipt] = await Promise.all([readAppDetails(liveAppid), getUpscalerLaunchReceipt(appid, owner)]);
     pending = !!receipt?.pending;
-    if (!details) return finish(false, "unreadable");
+    if (options.rollbackGe?.launchUnchanged && !options.rollbackGe.prior.length
+      && !receipt?.env.length && !receipt?.wrappers.added.length && !pending) return finish(true, "unchanged");
+    if (!details || ((options.gePlan || options.rollbackGe) && details.launchKnown === false)) return finish(false, "unreadable");
     const transformed = options.transform ? options.transform(details.launch) : details.launch;
-    const plan = transformed === null ? null : planLaunchOverlay(transformed, desired, receipt);
+    const overlay = transformed === null ? null : options.gePlan ? geLaunchOverlay(details.launch, desired, receipt, options.gePlan) : desired;
+    const plan = transformed === null || overlay === null ? null : planLaunchOverlay(transformed, overlay, receipt, options.rollbackGe?.prior);
     if (!plan) return finish(false, "ambiguous");
     preserved = plan.preserved;
-    if (options.requireComplete && (preserved.env.length || preserved.wrappers.length)) return finish(false, "external_parameters");
-    if ((await readAppDetails(liveAppid))?.launch !== details.launch) return finish(false, "changed_during_read");
+    const externalEnv = options.rollbackGe
+      ? preserved.env.filter((name) => !GE_OVERLAP_KEYS.some((key) => key === name))
+      : preserved.env;
+    if (options.requireComplete && (externalEnv.length || preserved.wrappers.length)) return finish(false, "external_parameters");
+    if (options.gePlan?.requested.some((key) => overlay?.replaceEnv?.includes(key) && preserved.env.includes(key))) {
+      return finish(false, "external_parameters");
+    }
+    const matchesInitial = async () => {
+      const current = await readAppDetails(liveAppid).catch(() => null);
+      return current?.launch === details.launch && (!(options.gePlan || options.rollbackGe) || current.launchKnown !== false);
+    };
+    if (!await matchesInitial()) return finish(false, "changed_during_read");
     await options.beforeApply?.();
     const nonSteam = options.isNonSteam ?? (appid.startsWith("ns:") || liveAppid > 0x7fffffff);
     if (plan.value !== details.launch) {
       const savedIntent = await setUpscalerLaunchReceipt(appid, owner, intentReceipt(receipt, plan.receipt)).catch(() => false);
       if (!savedIntent) return finish(false, "intent_failed");
-      if ((await readAppDetails(liveAppid).catch(() => null))?.launch !== details.launch) {
+      if (!await matchesInitial()) {
         await setUpscalerLaunchReceipt(appid, owner, receipt ?? { version: 1, env: [], wrappers: { before: [], applied: [], added: [] } }).catch(() => false);
         return finish(false, "changed_before_write");
       }

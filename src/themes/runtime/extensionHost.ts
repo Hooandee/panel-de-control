@@ -113,11 +113,19 @@ export interface ThemeExtensionQamAccess {
   subscribe(listener: (doc: Document) => void): () => void;
 }
 
+export interface ThemeExtensionDeviceAccess {
+  /** Panel profile key, or null if the device is unrecognized or unavailable. */
+  getProfileKey(): Promise<string | null>;
+  /** Delivers changes after registration when the host observes them. */
+  subscribe?(listener: (profileKey: string | null) => void): () => void;
+}
+
 export interface ThemeExtensionMountContextV1 {
   artwork?: Readonly<ThemeArtworkAccess>;
   theme: Readonly<CssLoaderTheme>;
   document: Document;
   host: Readonly<ThemeExtensionHostDescriptor>;
+  device?: Readonly<ThemeExtensionDeviceAccess>;
   qam?: never;
   ambient?: Readonly<ThemeExtensionAmbientAccess>;
   navigation?: Readonly<Pick<ThemeExtensionNavigationAccess, "focus">>;
@@ -138,6 +146,7 @@ export interface ThemeExtensionMountContextV2 {
   theme: Readonly<CssLoaderTheme>;
   document: Document;
   host: Readonly<ThemeExtensionHostDescriptor>;
+  device?: Readonly<ThemeExtensionDeviceAccess>;
   qam: Readonly<ThemeExtensionQamAccess>;
   library?: Readonly<ThemeExtensionLibraryAccess>;
   navigation?: Readonly<ThemeExtensionNavigationAccess>;
@@ -199,6 +208,7 @@ interface ThemeExtensionRuntimeHostOptions {
   ambient?: AmbientChannelProvider;
   storage?: ThemeStorageProvider;
   games?: Readonly<ThemeExtensionGamesAccess>;
+  device?: Readonly<ThemeExtensionDeviceAccess>;
   groups?: Readonly<ThemeGroupsAccess>;
   actions?: ThemeActionsProvider;
   /** Turns a theme off in CSS Loader; absent where Panel cannot write CSS Loader state (Windows). */
@@ -386,10 +396,27 @@ function freezePatch(patch: CssLoaderPatch): Readonly<CssLoaderPatch> {
   return Object.freeze({ ...patch, options: Object.freeze([...patch.options]) });
 }
 
+function scopedDevice(device: Readonly<ThemeExtensionDeviceAccess>, scope: MountScope): Readonly<ThemeExtensionDeviceAccess> {
+  const subscribe = device.subscribe;
+  const access: ThemeExtensionDeviceAccess = {
+    async getProfileKey() {
+      try {
+        return await device.getProfileKey();
+      } catch {
+        return null;
+      }
+    },
+    ...(subscribe ? { subscribe: (listener) => scope.track(subscribe.call(device, listener)) } : {}),
+  };
+  return Object.freeze(access);
+}
+
 // A game the theme froze thaws when the theme goes, not only when the backend's deadline passes.
 function scopedGames(games: Readonly<ThemeExtensionGamesAccess>, scope: MountScope): Readonly<ThemeExtensionGamesAccess> {
   let release: (() => void) | null = null;
   const forceClose = games.forceClose;
+  const upscalerBadge = games.upscalerBadge;
+  const onBadges = games.onUpscalerBadges;
   return Object.freeze({
     ...(forceClose ? { forceClose: (appid: number | string) => forceClose.call(games, appid) } : {}),
     pause: (ms: number) => {
@@ -399,6 +426,8 @@ function scopedGames(games: Readonly<ThemeExtensionGamesAccess>, scope: MountSco
     resume: () => games.resume(),
     howLongToBeat: (appid: number | string, name: string) => games.howLongToBeat(appid, name),
     protonDb: (appid: number | string) => games.protonDb(appid),
+    ...(upscalerBadge ? { upscalerBadge: (appid: number | string) => upscalerBadge.call(games, appid) } : {}),
+    ...(onBadges ? { onUpscalerBadges: (listener: () => void) => scope.track(onBadges.call(games, listener)) } : {}),
   });
 }
 
@@ -513,6 +542,7 @@ export class ThemeExtensionRuntimeHost {
   private readonly ambient: AmbientChannelProvider | undefined;
   private readonly storage: ThemeStorageProvider | undefined;
   private readonly games: Readonly<ThemeExtensionGamesAccess> | undefined;
+  private readonly device: Readonly<ThemeExtensionDeviceAccess> | undefined;
   private readonly groups: Readonly<ThemeGroupsAccess> | undefined;
   private readonly actions: ThemeActionsProvider | undefined;
   private readonly payloadRequests = new Map<string, Promise<ThemeExtensionPayload>>();
@@ -543,6 +573,7 @@ export class ThemeExtensionRuntimeHost {
     ambient,
     storage,
     games,
+    device,
     groups,
     actions,
     retireTheme,
@@ -552,6 +583,7 @@ export class ThemeExtensionRuntimeHost {
     this.actions = actions;
     this.storage = storage;
     this.games = games;
+    this.device = device;
     this.groups = groups;
     this.artwork = artwork;
     this.options = options ? new ThemeOptionsChannel(options, (code) => this.log(code)) : undefined;
@@ -645,6 +677,10 @@ export class ThemeExtensionRuntimeHost {
     };
     void request.then(release, release);
     return request;
+  }
+
+  hasRuntimes(): boolean {
+    return !this.disposed && (this.active.size > 0 || this.pending.size > 0);
   }
 
   dispose(): void {
@@ -850,6 +886,7 @@ export class ThemeExtensionRuntimeHost {
         host: HOST_DESCRIPTOR,
         ...(scoped ? { ambient: scoped.access } : {}),
         ...(this.storage ? { storage: this.storage.forTheme(selection.descriptor.catalogId) } : {}),
+        ...(this.device ? { device: scopedDevice(this.device, scope) } : {}),
         ...(this.games ? { games: scopedGames(this.games, scope) } : {}),
         ...(this.groups ? { groups: scopedGroups(this.groups, scope) } : {}),
         ...(this.actions ? { actions: scopedActions(this.actions, selection.descriptor.catalogId, scope) } : {}),

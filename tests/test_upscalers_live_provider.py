@@ -31,6 +31,7 @@ def test_live_reports_observed_fsr_family_without_installed_version(tmp_path):
     assert live['provider_source'] == 'optiscaler_log'
     assert live['resolution'] is None
     assert live['resolution_source'] == 'initialization_only'
+    assert live['initial_resolution'] == {'render': [960, 540], 'output': [1920, 1080]}
     report = diagnostics.snapshot(install)
     assert report['applied']['build'] == 'fsr-4.1.1'
     assert report['observed']['initial_resolution'] == {'render': [960, 540], 'output': [1920, 1080]}
@@ -90,12 +91,26 @@ def test_initial_dimensions_do_not_become_live_after_provider_switch(tmp_path):
     assert live['provider_family'] == 'xess'
     assert live['resolution'] is None
     assert live['resolution_source'] == 'initialization_only'
+    assert live['initial_resolution'] == {'render': [960, 540], 'output': [1920, 1080]}
     verification = service.verify('292030')
     assert 'resolution' not in verification['facts']
     assert verification['facts']['initial_resolution']['render'] == [960, 540]
     assert entry['history'][-1]['facts']['initial_resolution']['render'] == [960, 540]
     assert 'resolution' not in entry['history'][-1]['facts']
     assert diagnostics.snapshot(install)['observed']['initial_resolution']['render'] == [960, 540]
+
+
+def test_ffxv_quality_change_reports_latest_initialization_without_claiming_runtime_resolution(tmp_path):
+    service, _ = make_service(tmp_path,
+        '[15:33:00.435185] [I] NVSDK_NGX_D3D11_CreateFeature Creating new FSR 3.X/4 w/Dx12 feature\n'
+        '[15:33:00.435277] [I] IFeature::SetInitParameters Render Resolution: 1920x1080, Display Resolution 1920x1080, Quality: 5\n'
+        '[15:35:58.891213] [I] NVSDK_NGX_D3D11_CreateFeature Creating new FSR 3.X/4 w/Dx12 feature\n'
+        '[15:35:58.891392] [I] IFeature::SetInitParameters Render Resolution: 1440x810, Display Resolution 1920x1080, Quality: 0\n')
+    live = service.live('292030')
+    assert live['result'] == 'active'
+    assert live['resolution'] is None
+    assert live['resolution_source'] == 'initialization_only'
+    assert live['initial_resolution'] == {'render': [1440, 810], 'output': [1920, 1080]}
 
 
 def test_missing_or_stale_dimensions_have_no_initial_or_current_readback(tmp_path):
@@ -202,14 +217,21 @@ def test_unattributed_context_names_do_not_prove_input(tmp_path, marker):
 FSR4_LOG = Path(__file__).parent / 'fixtures/upscalers/fsr4_lite_provider_gow_rdna2.log'
 
 
-def test_fsr4_provider_from_the_log_names_the_version_behind_the_fsr31_entry(tmp_path):
-    # PDC-K4XG (#1411)
-    service, install = make_service(tmp_path, FSR4_LOG.read_text() + '[I] Creating new FSR 3.X upscaler\n')
+def test_driver_query_in_zero_dawn_does_not_name_the_rendering_provider(tmp_path):
+    service, install = make_service(tmp_path,
+        'OptiScaler v10.0.0-dev (a1e0e193) loaded\n'
+        'Upscaler support - fsr4: int8 lite (forced), dlss: false\n'
+        '[I] TryCreateOptiFeature Creating FSR 3.X upscaler feature\n'
+        '[I] FSR4DriverDll::QueryProvider amdxcffx64.dll provider for 10000: 4.1.1 *, id: F5A5CA1E81001001, struct version: 2\n'
+        '[I] FeatureProvider_Dx12::ChangeFeature Creating new FSR 3.X upscaler\n'
+        "[I] FFXFeatureDx12::InitFFX Using OptiScaler auto exposure instead of FSR's\n"
+        '[I] FeatureProvider_Dx12::ChangeFeature init successful for FSR 3.X, upscaler changed\n')
     live = service.live('292030')
-    assert (live['provider_family'], live['provider_version'], live['provider_model']) == ('fsr', '4.1.1', 'Lite')
-    assert live['provider_confidence'] == 'log_provider'
+    assert (live['provider_family'], live['provider_version'], live['provider_model']) == ('fsr', None, None)
+    assert live['provider_confidence'] == 'family_only'
     observed = diagnostics.snapshot(install)['observed']
-    assert (observed['provider_version'], observed['provider_model']) == ('4.1.1', 'Lite')
+    assert (observed['provider_version'], observed['provider_model']) == (None, None)
+    assert observed['fsr4_model'] == 'int8 lite'
 
 
 @pytest.mark.parametrize('created', ['', '[I] init successful for XeSS, upscaler changed\n'])
@@ -222,6 +244,14 @@ def test_fsr4_provider_query_alone_does_not_name_what_runs(tmp_path, created):
     assert live['provider_confidence'] != 'log_provider'
 
 
+def test_explicit_successful_fsr4_lite_names_version_and_model(tmp_path):
+    service, _ = make_service(tmp_path,
+        '[I] Creating new FSR 4.1.2 Lite upscaler\n'
+        '[I] FeatureProvider_Vk::ChangeFeature init successful for FSR 4.1.2 Lite, upscaler changed\n')
+    live = service.live('292030')
+    assert (live['provider_version'], live['provider_model'], live['provider_confidence']) == ('4.1.2', 'Lite', 'log_provider')
+
+
 @pytest.mark.parametrize('tail', [
     '[I] Creating new FSR 3.1 upscaler\n',
     "[I] Creating new FSR 3.X upscaler\n[E] Can't process Vulkan textures!\n",
@@ -231,7 +261,19 @@ def test_fsr4_provider_is_not_claimed_when_an_older_fsr_runs(tmp_path, tail):
     assert service.live('292030')['provider_version'] is None
 
 
-def test_only_the_upscaler_effect_names_the_fsr4_provider(tmp_path):
-    other = '[I] FSR4DriverDll::QueryProvider amdxcffx64.dll provider for 20000: 4.0.9 *, id: 1, struct version: 2\n'
-    service, _ = make_service(tmp_path, FSR4_LOG.read_text() + other + '[I] Creating new FSR 3.X upscaler\n')
-    assert service.live('292030')['provider_version'] == '4.1.1'
+@pytest.mark.parametrize(('scope', 'result', 'tail', 'expected'), [
+    (True, 'The operation was successful.', '', '4.1.1'),
+    (False, 'The operation was successful.', '', None),
+    (True, 'An error occurred that is not further specified.', '', None),
+    (True, 'The operation was successful.', '[I] Creating new FSR 3.X upscaler\n', None),
+])
+def test_only_successful_driver_creation_inside_the_optiscaler_context_confirms_a_version(tmp_path, scope, result, tail, expected):
+    service, _ = make_service(tmp_path,
+        '[I] FSR4DriverDll::QueryProvider amdxcffx64.dll provider for 10000: 4.1.1 *, id: 1, struct version: 2\n'
+        '[I] TryCreateOptiFeature Creating FSR 3.X upscaler feature\n'
+        + ('[D] FFXFeatureDx12::InitFFX _createContext!\n' if scope else '')
+        + f'[I] FSR4DriverProviderDx12::CreateContext Created driver upscaler context, result: {result}\n'
+        + tail)
+    live = service.live('292030')
+    assert live['provider_version'] == expected
+    assert live['provider_model'] is None

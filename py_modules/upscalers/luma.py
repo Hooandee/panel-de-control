@@ -17,6 +17,9 @@ class _Mod(NamedTuple):
 
 # Keyed by the catalog dependency that installs each Luma package; a game's recipe says which one it uses.
 _MODS = {
+    "luma-ffxv": _Mod('Luma-Final Fantasy XV.addon',
+                       'Luma/Final Fantasy XV/Luma_FFXV_MotionVec_Decode.hlsl',
+                       (b'FFXV Luma mod - about and credits section',)),
     "luma-ff7": _Mod('Luma-Final Fantasy VII Remake.addon',
                      'Luma/Final Fantasy VII Remake/Luma_FF7R_Output_SDR_Tonemap.hlsl',
                      (b'Final Fantasy VII Remake Luma mod', b'Luma for "Final Fantasy VII Remake" is developed by ')),
@@ -41,7 +44,8 @@ _MODS = {
 
 def _mod(appid: str) -> _Mod | None:
     game = recipe_catalog.bundled().games.get(str(appid))
-    return next((_MODS[dep] for dep in game.dependencies if dep in _MODS), None) if game else None
+    recipes = game.recipes.values() if game else ()
+    return next((_MODS[dep] for recipe in recipes for dep in recipe.dependencies if dep in _MODS), None)
 
 
 def _file(root: Path, target: Path, name: str, limit: int) -> Path | None:

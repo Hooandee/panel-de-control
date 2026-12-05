@@ -7,6 +7,7 @@ vi.mock("../api", () => mocks);
 vi.mock("./scalerTransition", () => mocks);
 vi.mock("./makoProfile", () => mocks);
 vi.mock("./managedLaunch", () => mocks);
+vi.mock("../launch/steamApi", () => ({ readAppDetails: vi.fn(async () => ({ launch: "" })) }));
 import { saveExclusiveMakoProfile, startInstallJob, waitForJobCompletion } from "./jobRunner";
 const game = { appid: "1462040", liveAppid: 1462040, isNonSteam: false };
 let job: any;

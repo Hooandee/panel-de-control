@@ -63,7 +63,25 @@ salen, dónde y con qué colores.
 explicación. FSR4, HDR, escalado y compañía, pero solo lo que tu versión de Proton soporta.
 
 🎮 **Escaladores.** Elige un juego instalado para configurar su escalado y la generación de frames.
+Una estrella marca el modo y el modelo probados para ese juego y equipo, aunque elijas otros. Por ejemplo, en Steam Deck LCD marca OptiScaler en Deep Rock Galactic y DLL en Resident Evil Requiem.
+Cuando aplica, la ficha indica qué elegir en el juego justo encima de Activar.
+La píldora distingue el perfil configurado del escalador que confirma el registro. La versión aparece
+cuando OptiScaler registra su inicialización o confirma la creación del contexto DX12 del controlador.
+Si el registro omite la variante, consulta la marca de agua de OptiScaler para identificar FSR4-i8
+(INT8), FSR4-i8-2 (INT8 RDNA2), FSR4L-i8 (INT8 Lite) o FSR3.
+En juegos DirectX 12 compatibles con DLSS Frame Generation, puedes elegir HelixSR-FG ×2 junto a Apex ANR. Activa DLSS Frame Generation dentro del juego.
+[Notas de OptiScaler 0.9.5](https://github.com/optiscaler/OptiScaler/releases/tag/v0.9.5)
+En Linux, los perfiles compatibles con un plan Vulkan ofrecen Vulkan nativo en Avanzado. Es un
+ajuste experimental que usa el controlador Vulkan disponible. Al apagarlo recuperas el puente D3D12.
+Si las opciones de lanzamiento ya activan FSR 4 o generación de frames de GE-Proton, Panel conserva
+esos ajustes hasta que confirmes un reemplazo. Retirar el escalador recupera los valores que Panel
+sustituyó, siempre que no los hayas editado después.
 La lista también reconoce juegos instalados en otras bibliotecas de Steam.
+Si en Linux no se encuentra la carpeta del juego, usa «Elegir .exe a mano» y selecciona su ejecutable dentro de la biblioteca de Steam.
+Si falta parte de la instalación de Lossless Scaling, «Reparar» conserva el perfil del juego.
+En Linux, si otro programa ya tiene una configuración de Mako para el juego, Panel de Control guarda la suya por separado. En Windows, si eliges un ejecutable de otra carpeta, Panel de Control comprueba la nueva instalación de OptiScaler antes de retirar la anterior. En modo DLL, la elección conserva las bibliotecas ya instaladas.
+
+Con XeFG en Linux, la vista en partida muestra el límite que comunica el motor cuando es inferior al multiplicador elegido. Killer Instinct para Windows conserva su FSR 2 integrado. Panel de Control deja la selección de un reemplazo en modo manual. El diagnóstico indica cuándo el juego rechaza texturas o no entrega vectores de movimiento.
 
 🧹 **Limpieza.** Descubre cuánto ocupan la Shader Cache y los prefijos de tus juegos y recupera
 espacio en un momento.
@@ -73,10 +91,16 @@ tele que sigue sonando mientras juegas. Más abajo te lo cuento.
 
 ✨ **Temas.** Cambia la cara de Steam por completo con temas que se instalan y se actualizan desde
 el propio Panel. Los que están en acceso anticipado salen con la etiqueta Early y se instalan
-desde su zip.
+desde su zip. Los temas compatibles pueden mostrar tu modelo de portátil en pantalla.
 
 🎮 **Mandos.** Remapeo de botones que se entiende con Handheld Daemon e InputPlumber. Todavía en
 beta.
+
+🟪 **Accesorios.** Si llevas la carcasa JSAUX PIXEL en la Steam Machine, Panel la controla sin
+instalar nada más: relojes, arte animado, la carátula y los datos del juego al que estás jugando,
+el tiempo de tu ciudad, una mascota que reacciona a lo que haces y un modo dibujo para crear y
+animar lo tuyo con el mando. Las animaciones corren solas en la pantalla, así que su memoria
+apenas se toca. Experimental.
 
 🧩 **A tu manera.** Ordena y oculta pestañas, crea tus propias vistas y elige el color de acento.
 Todo se maneja con el mando, y las actualizaciones llegan solas al menú rápido.
@@ -84,8 +108,8 @@ Todo se maneja con el mando, y las actualizaciones llegan solas al menú rápido
 ## 📺 Ambiente
 
 Pon de fondo en Inicio tus fotos, tus vídeos o el arte de tus juegos, y al pasar por un juego deja
-que suene su banda sonora o se vea su tráiler. Si no se leen bien las portadas, difumina u oscurece
-el fondo, o añade una viñeta, con la intensidad que quieras.
+que suene su banda sonora o se vea su tráiler, y elige cuál de los dos manda. Si no se leen bien las
+portadas, difumina u oscurece el fondo, o añade una viñeta, con la intensidad que quieras.
 
 Si has elegido conservar el fondo de un tema, Ambiente te permite recuperarlo para Panel con
 **Mostrar el mío igualmente**, sin perder tus imágenes ni la configuración.
@@ -115,7 +139,8 @@ la de arriba.
 Panel llega a Windows en early access, como widget de Xbox Game Bar y como app. Los temas ya
 funcionan en el Big Picture de Steam igual que en Linux, sin CSS Loader: se instalan, se activan y
 se ajustan desde el propio Panel. El resto de secciones enseña lo que lee tu equipo y se irá abriendo
-poco a poco. Si algo no funciona como esperabas, desde Ajustes puedes mandarme un reporte.
+poco a poco. En Temas eliges el aspecto del propio Panel: Cristal, Instrumento o Editorial. Si algo
+no funciona como esperabas, desde Ajustes puedes mandarme un reporte.
 
 ## 🕹️ Equipos
 
@@ -126,6 +151,19 @@ AYN Odin 3, AYN Odin 2 Portal, Retroid Pocket 5, Retroid Pocket Nova y Anbernic 
 Pero muchas más han recibido soporte: OneXFly Apex, GPD Win 5, GPD Win Mini, AOKZOE A1X, MSI Claw A8, MSI Claw 8 EX AI+,
 OneXPlayer X2 Mini Pro y unas cuantas más, incluso PC de sobremesa, la Steam Machine y la PS5 con Linux. Si tu
 equipo no está en la lista, Panel mira qué se puede controlar en él y te enseña eso.
+
+En Linux, Panel reconoce la **AYANEO FLIP 1S DS** y muestra las RPM del ventilador
+si el kernel las publica mediante `ayaneo_ec`. En una instalación nueva, el control
+de TDP empieza activado. Al actualizar se conserva la preferencia guardada en Ajustes.
+Usa un solo gestor de TDP a la vez. Auto-TDP y el mantenimiento del TDP con batería
+baja tienen ajustes independientes. El ajuste de batería baja cede mientras Auto-TDP está activo. Panel usa RyzenAdj sin modificar
+y limita a 25 W los valores de STAPM, PPT rápido y PPT lento que aplica, tanto con
+batería como con cargador. Guarda los límites exactos antes de tomar el control
+y puede restaurarlos aunque superen los 25 W. Si cambia la fuente de alimentación
+o no se puede confirmar, Panel no escribe los límites guardados hasta confirmar
+de nuevo la fuente original. Esto restaura los valores guardados, no los de
+fábrica. Los controles de CPU, GPU y ventilador quedan a cargo del sistema o de
+las herramientas que ya uses.
 
 ## 📦 Instalación
 
@@ -143,6 +181,7 @@ Si algo no va bien o echas algo en falta, lo más rápido es contármelo desde e
 **Ajustes → Enviar un reporte**. Puedes mandar un problema o una idea, y Panel adjunta solo la
 información técnica de tu equipo que necesito para entenderlo, sin nada personal. También puedes
 abrir un [issue](https://github.com/Hooandee/panel-de-control/issues) aquí en GitHub.
+Al describirlo, puedes elegir el área afectada, incluida **UI / Interfaz**.
 
 Si tienes un equipo que yo no tengo, tus reportes son lo que más me ayuda a pulirlo.
 
@@ -150,6 +189,11 @@ Si tienes un equipo que yo no tengo, tus reportes son lo que más me ayuda a pul
 
 Panel aprende de cómo juegas para afinar sus sugerencias, pero todo se queda en tu equipo. Puedes
 desactivarlo o borrarlo cuando quieras desde Ajustes.
+
+Si pones la escena del tiempo en la pantalla JSAUX PIXEL, Panel consulta en Open-Meteo el tiempo
+de la ciudad que eliges. Es lo único que sale del equipo, y solo mientras esa escena está puesta.
+Si pulsas «Usar mi ubicación» al buscar ciudad, Panel pregunta a ipwho.is una ciudad aproximada
+según tu IP, solo esa vez.
 
 > [!WARNING]
 > Panel funciona con permisos de root y cambia ajustes de potencia, temperatura y firmware. Está

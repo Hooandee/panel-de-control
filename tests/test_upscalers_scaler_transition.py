@@ -49,6 +49,35 @@ def test_new_dll_install_rollback_restores_original_bytes_and_cleanup(steam, dll
     service.finish_scaler_transition(APPID, checkpoint['token'], False)
 
 
+
+def test_detached_ge_job_keeps_the_checkpoint_and_previous_receipt_until_rollback(steam, fake_catalog, proc):
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test', 'quality': 'balanced'})
+    before = files(steam[1])
+    receipt = {'version': 1, 'env': [{'name': 'PROTON_FSR4_UPGRADE', 'before': '1', 'applied': '0'}],
+               'wrappers': {'before': [], 'applied': [], 'added': []}}
+    service.set_launch_receipt(APPID, 'upscaler', receipt)
+    identity = {'live_appid': int(APPID), 'non_steam': False}
+    checkpoint = service.begin_scaler_transition(APPID, identity)
+    job = service.begin('install', APPID)
+    service.run(service.install, APPID, {'build': 'fsr-test', 'quality': 'performance'})
+    assert service.job()['id'] == job
+    assert service.job()['state'] == 'done'
+    assert service.job()['ge_transition'] == identity
+    with pytest.raises(UpscalerError, match='transition_pending'):
+        service.begin('install', APPID)
+    pending = service.begin_scaler_transition(APPID)
+    assert pending['recovery']
+    assert pending['token'] == checkpoint['token']
+    assert pending['launch_receipt'] == receipt
+    service.finish_scaler_transition(APPID, pending['token'], True)
+    assert files(steam[1]) == before
+    assert service.job()['ge_transition'] == identity
+    service.finish_scaler_transition(APPID, pending['token'], False)
+    assert 'ge_transition' not in service.job()
+    assert service.scaler_transitions.pending(APPID) is None
+
+
 def test_commit_keeps_new_install(steam, fake_catalog, proc):
     service = _service(steam, fake_catalog, proc)
     checkpoint = service.begin_scaler_transition(APPID)

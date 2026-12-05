@@ -1,6 +1,6 @@
 import { uninstallUpscaler, type GameCompat } from "../api";
 import type { GameEntry } from "../launch/steamApi";
-import { defaultChoice } from "./model";
+import { defaultChoice, fgAddonRoute } from "./model";
 import { onJobUpdate, startInstallJob, trackJob, type JobUpdate } from "./jobRunner";
 import type { UpscalerChoice, UpscalerJob, UpscalersOverview } from "./types";
 import { upscalerErrorCode } from "./errorCode";
@@ -19,6 +19,7 @@ function keep(options: Partial<UpscalerChoice> | undefined, build: string): Upsc
   return {
     build, quality: options?.quality ?? null, sharpness: options?.sharpness ?? "soft",
     fg: options?.fg ?? "off", fg_route: options?.fg_route ?? null, model: options?.model ?? null,
+    ...(options?.vulkan_native === true ? { vulkan_native: true } : {}),
   };
 }
 
@@ -35,8 +36,7 @@ export function bulkSteps(action: BulkAction, games: GameEntry[], overview: Upsc
     }
     if (!install || !optiscaler(overview, install.build)) return [];
     if (action === "repair") return install.status === "broken" ? [{ game, choice: keep(install.options, install.build) }] : [];
-    // ANR keeps the game on the OptiScaler 10 build it went in with.
-    if (install.options?.fg === "on" && install.options.fg_route === "anr") return [];
+    if (install.options?.fg === "on" && fgAddonRoute(install.options.fg_route)) return [];
     return preferred && install.build !== preferred.id && optiscaler(overview, preferred.id)
       ? [{ game, choice: keep(install.options, preferred.id) }] : [];
   });

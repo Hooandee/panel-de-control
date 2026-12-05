@@ -5,6 +5,7 @@ import { createThemeExtensionClient } from "../themeExtensionClient";
 import {
   ThemeExtensionRuntimeHost,
   type AmbientChannelProvider,
+  type ThemeExtensionDeviceAccess,
   type ThemeExtensionExport,
   type ThemeExtensionQamAccess,
 } from "./extensionHost";
@@ -24,14 +25,19 @@ import type { ThemeOptionsWriter } from "./themeOptions";
 interface RuntimeManagerLike {
   reconcile(snapshot: CssLoaderSnapshot, runtimeInstallHold?: string): void;
   refreshDescriptors?(): Promise<void>;
+  hasRuntimes?(): boolean;
   dispose(): void;
 }
 
 export interface SteamRuntimeBridge {
   reconcile(snapshot: CssLoaderSnapshot, runtimeInstallHold?: string): void;
   refreshDescriptors(): void;
+  hasRuntimes(): boolean;
   dispose(): void;
 }
+
+// CSS Loader never announces option changes; one moment's burst of signals becomes a single read.
+const REFRESH_MOMENT_SETTLE_MS = 250;
 
 function nodeTouchesCssLoaderStyle(node: Node): boolean {
   if (node.nodeType === node.ELEMENT_NODE) {
@@ -139,6 +145,7 @@ export function createSteamRuntimeBridge(
     refreshDescriptors() {
       void manager?.refreshDescriptors?.();
     },
+    hasRuntimes: () => manager?.hasRuntimes?.() ?? false,
     dispose: release,
   };
 }
@@ -160,11 +167,14 @@ interface ThemesRuntimeOptions {
   // A reinstall can replace a theme's extension without changing its name or version, which is
   // all the CSS Loader inventory carries.
   subscribePackageChanges?(listener: () => void): () => void;
+  /** Moments a theme option has likely just changed (QAM closed, keyboard opened); each rereads CSS Loader once. */
+  subscribeRefreshMoments?(listener: () => void): () => void;
   library?: Readonly<ThemeExtensionLibraryAccess>;
   navigation?: Readonly<ThemeExtensionNavigationAccess>;
   ambient?: AmbientChannelProvider;
   storage?: ThemeStorageProvider;
   games?: Readonly<ThemeExtensionGamesAccess>;
+  device?: Readonly<ThemeExtensionDeviceAccess>;
   groups?: Readonly<ThemeGroupsAccess>;
   actions?: ThemeActionsProvider;
   /** Turns a theme off in CSS Loader; omitted where Panel cannot (Windows). */
@@ -187,6 +197,7 @@ export function startThemesRuntime({
   getQamDocument,
   subscribeQamDocument,
   subscribePackageChanges,
+  subscribeRefreshMoments,
   library = createThemeLibraryAccess(),
   navigation = createThemeNavigationAccess(),
   evaluate,
@@ -195,6 +206,7 @@ export function startThemesRuntime({
   ambient,
   storage,
   games,
+  device,
   groups,
   actions,
   retireTheme,
@@ -218,6 +230,7 @@ export function startThemesRuntime({
       ambient,
       storage,
       games,
+      device,
       groups,
       actions,
       retireTheme,
@@ -233,6 +246,14 @@ export function startThemesRuntime({
   const unsubscribe = client.subscribe(reconcile, 30_000);
   const stopPackageWatch = subscribePackageChanges?.(() => bridge.refreshDescriptors());
   let stopped = false;
+  let momentTimer: ReturnType<typeof setTimeout> | undefined;
+  const stopMoments = subscribeRefreshMoments?.(() => {
+    if (stopped || momentTimer !== undefined || !bridge.hasRuntimes()) return;
+    momentTimer = setTimeout(() => {
+      momentTimer = undefined;
+      if (!stopped) void client.refresh();
+    }, REFRESH_MOMENT_SETTLE_MS);
+  });
   reconcile();
 
   return () => {
@@ -240,6 +261,8 @@ export function startThemesRuntime({
     stopped = true;
     unsubscribe();
     stopPackageWatch?.();
+    stopMoments?.();
+    if (momentTimer !== undefined) clearTimeout(momentTimer);
     bridge.dispose();
   };
 }

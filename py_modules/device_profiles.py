@@ -80,6 +80,9 @@ class DeviceProfile:
     # Floor (watts) below which the measured-power watchdog will not flag an overshoot.
     # APUs with a high baseline draw under 3D load use this to prevent false trips.
     measured_floor_w: float = 0.0
+    # Leave CPU, GPU and fan controls with the system. A capped backend can still manage TDP.
+    monitor_only_power_fans: bool = False
+    capped_ryzenadj_max_w: int | None = None
 
 
 # Conservative, safe fallback when detection fails - visibly generic.
@@ -239,6 +242,11 @@ DEVICE_TABLE = (
                   8, 15, 35, 35,
                   dmi_matches=(DmiMatch("AYANEO 3", "AYANEO"),),
                   experimental=True),
+    DeviceProfile("ayaneo_flip_1s_ds", "AYANEO FLIP 1S DS",
+                  "AMD Ryzen AI 9 HX 370", "amd",
+                  4, 15, 25, 25,
+                  dmi_matches=(DmiMatch("FLIP 1S DS", "AYANEO"),),
+                  experimental=True, monitor_only_power_fans=True, capped_ryzenadj_max_w=25),
     DeviceProfile("aokzoe_a1x", "AOKZOE A1X", "AMD Ryzen AI 9 HX 370", "amd",
                   4, 18, 30, 30, match_names=("AOKZOE A1X",), experimental=True,
                   tdp_presets=(12, 18, 30, 30)),

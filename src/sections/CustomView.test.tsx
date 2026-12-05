@@ -7,6 +7,7 @@ const context = vi.hoisted(() => ({
   desktop: false,
   blocks: ["autoTdp", "desktopPower"],
   monitorOnly: false,
+  cappedDevice: false,
 }));
 
 vi.mock("@decky/api", () => ({ callable: () => () => Promise.resolve() }));
@@ -20,6 +21,9 @@ vi.mock("../customize/viewStore", () => ({
   }],
 }));
 vi.mock("../customize/modules", () => ({ useModules: () => new Set<string>() }));
+vi.mock("../system/useDevice", () => ({
+  useDevice: () => context.cappedDevice ? { monitor_only_power_fans: true, capped_ryzenadj_max_w: 25 } : null,
+}));
 vi.mock("../desktop/useDesktop", () => ({
   useDesktopState: () => ({ state: { enabled: context.desktop } }),
 }));
@@ -60,6 +64,8 @@ const AutoTdp: FC = () => <div>handheld-auto-tdp</div>;
 const DesktopPower: FC = () => <div>desktop-power</div>;
 const SteamPerformance: FC = () => <div>steam-performance</div>;
 const TdpWatts: FC = () => <div>tdp-watts-block</div>;
+registerBlock("gpu", { sectionId: "system", Component: () => <div>gpu-clock</div> });
+registerBlock("curve", { sectionId: "fans", Component: () => <div>fan-curve</div> });
 registerBlock("tdpWatts", { sectionId: "power", Component: TdpWatts });
 registerBlock("autoTdp", { sectionId: "power", Component: AutoTdp });
 registerBlock("desktopPower", { sectionId: "power", Component: DesktopPower });
@@ -70,6 +76,7 @@ describe("CustomView machine-specific blocks", () => {
     context.desktop = false;
     context.blocks = ["autoTdp", "desktopPower"];
     context.monitorOnly = false;
+    context.cappedDevice = false;
     cleanup();
   });
 
@@ -128,6 +135,17 @@ describe("CustomView machine-specific blocks", () => {
     expect(screen.getByText("tdp-watts-block")).toBeTruthy();
     expect(screen.getByTestId("power-provider")).toBeTruthy();
     expect(screen.getByText("profile-selector")).toBeTruthy();
+  });
+
+  it("keeps the capped TDP block and skips saved GPU and fan controls", () => {
+    context.blocks = ["gpu", "curve", "tdpWatts"];
+    context.cappedDevice = true;
+
+    render(<CustomView viewId="mixed" />);
+
+    expect(screen.getByText("tdp-watts-block")).toBeTruthy();
+    expect(screen.queryByText("gpu-clock")).toBeNull();
+    expect(screen.queryByText("fan-curve")).toBeNull();
   });
 
   it("leaves the control-off notice to the watts block itself", () => {

@@ -146,7 +146,7 @@ class Checkpoints:
                 data["directories"].setdefault(name, parent.is_dir())
         self._save(data)
 
-    def begin(self, appid, root, entry, restore, target=None, previous_mako=None, configuration=()):
+    def begin(self, appid, root, entry, restore, target=None, previous_mako=None, configuration=(), *, launch_receipt=None, ge_transition=None):
         if self._load(appid) is not None:
             raise TransitionError("transition_pending")
         folder = self._folder(appid)
@@ -158,6 +158,7 @@ class Checkpoints:
         folder.mkdir(mode=0o700)
         data = {"appid": str(appid), "token": uuid.uuid4().hex, "root": str(root), "root_alias": root_alias, "entry": copy.deepcopy(entry),
                 "restore": copy.deepcopy(restore), "previous_mako": copy.deepcopy(previous_mako), "files": {}, "directories": {}, "metadata": []}
+        data.update(launch_receipt=launch_receipt, ge_transition=ge_transition)
         try:
             self._save(data)
             if target is not None:

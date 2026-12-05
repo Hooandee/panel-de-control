@@ -47,6 +47,17 @@ def _write(path: Path, text: str) -> None:
     ownership.own_like(path.parent, [path])
 
 
+def matches(user: Path | None, entries) -> bool:
+    if user is None or not entries:
+        return False
+    for relative, tag, value in entries:
+        text = _read(user / relative)
+        match = _element(tag).search(text) if text is not None else None
+        if not match or match[2] != value:
+            return False
+    return True
+
+
 def apply(user: Path | None, entries) -> list[dict]:
     records = []
     for relative, tag, value in entries:
@@ -67,6 +78,19 @@ def apply(user: Path | None, entries) -> list[dict]:
         except OSError:
             record["state"] = "failed"
     return records
+
+
+def carry(previous, records: list[dict]) -> list[dict]:
+    """A reinstall that left Panel's earlier edit in place finds it as `already`: the user's original value stays the one to put back."""
+    earlier = {(record.get("file"), record.get("tag")): record for record in previous or ()
+               if isinstance(record, dict) and record.get("state") == "set"}
+    carried = []
+    for record in records:
+        before = earlier.get((record["file"], record["tag"]))
+        if record["state"] == "already" and before and before.get("path") == record.get("path"):
+            record = {**record, "state": "set", "before": before.get("before", "")}
+        carried.append(record)
+    return carried
 
 
 def restore(records) -> None:

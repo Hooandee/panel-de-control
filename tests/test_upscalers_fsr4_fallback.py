@@ -56,7 +56,7 @@ def test_a_texture_failure_alone_is_a_fallback_with_no_observed_scaler(tmp_path)
 def test_a_numbered_fsr2_without_error_is_a_fallback_for_another_reason(tmp_path):
     (tmp_path / logread.LOG_NAME).write_text('[I] init successful for FSR 3.1.4, upscaler changed\n')
     assert logread.fallback({'engine': 'optiscaler', 'build': 'fsr-4.0.2c'}, logread.read(tmp_path)) == {
-        'requested': 'FSR 4', 'observed': 'FSR 3.1', 'reason': 'backend_changed'}
+        'requested': 'FSR 4', 'observed': 'FSR 3.1.4', 'reason': 'fsr3_active'}
 
 
 def test_dll_and_proton_installs_are_never_judged_from_a_log(tmp_path):
