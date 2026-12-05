@@ -563,6 +563,7 @@ export const de: Record<string, string> = {
   "up.autoRepair.success": "Panel hat den Upscaler nach dem Spielupdate neu installiert.",
   "up.autoCorrection.release": "Panel hat die OptiScaler-Version gewechselt, weil die vorherige Version in diesem Spiel nicht funktionierte.",
   "up.autoCorrection.vulkan": "Panel hat natives Vulkan aktiviert, weil FSR 4 kein Bild erhielt.",
+  "up.autoCorrection.vulkanExhausted": "Natives Vulkan hat das Problem in diesem Spiel nicht behoben.",
   "up.autoCorrection.exhausted": "Keine OptiScaler-Version hat in diesem Spiel funktioniert.",
   "up.fallback.line": "{from} in diesem Spiel nicht verfügbar · nutzt {to}",
   "up.fallback.lineNone": "{from} in diesem Spiel nicht verfügbar",

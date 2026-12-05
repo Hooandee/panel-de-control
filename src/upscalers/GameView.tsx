@@ -784,7 +784,9 @@ export const GameView: FC<{
               title={t("up.state.none")}
             />
           )}
-          {detail.auto_correction?.state === "exhausted" && <Note tone="warn">{t("up.autoCorrection.exhausted")}</Note>}
+          {detail.auto_correction?.state === "exhausted" && <Note tone="warn">
+            {t(detail.auto_correction.reason === "vulkan_textures" ? "up.autoCorrection.vulkanExhausted" : "up.autoCorrection.exhausted")}
+          </Note>}
           {(detail.auto_correction?.state === "testing" || detail.auto_correction?.state === "applied") && (
             <Note>{t(detail.auto_correction.reason === "vulkan_textures" ? "up.autoCorrection.vulkan" : "up.autoCorrection.release")}</Note>
           )}
