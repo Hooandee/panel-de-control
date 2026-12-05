@@ -741,6 +741,7 @@ export const fr: Record<string, string> = {
   "up.error.transition_failed": "Impossible de changer d’upscaler. Le précédent a été restauré.",
   "up.error.transition_failed_clean": "Impossible de changer d’upscaler. HelixSR avait déjà été retiré, le jeu utilise donc son propre FSR.",
   "up.error.transition_restore_failed": "La restauration a échoué. Réessayez après avoir fermé le jeu.",
+  "up.error.transition_interrupted": "Une installation inachevée a été annulée. Appliquez-la de nouveau.",
   "up.error.transition_conflict": "Des fichiers du jeu ont changé. Ils ont été conservés sans être écrasés.",
   "up.error.transition_unsupported": "Cette installation ne permet pas de changer automatiquement d’upscaler.",
   "up.error.transition_recovered": "L’upscaler précédent a été restauré. Appliquez à nouveau le changement.",

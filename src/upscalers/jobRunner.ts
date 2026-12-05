@@ -120,7 +120,8 @@ export function trackJob(job: UpscalerJob, game: JobGame, request?: UpscalerChoi
       try {
         const checkpoint = await prepareScalerTransition(game, "installed", true);
         await checkpoint?.finish(false);
-        throw new Error("transition_restore_failed");
+        next = { ...next, state: "error", error: "transition_interrupted" };
+        notice = { key: "up.error.transition_interrupted" };
       } catch (error) {
         const code = error instanceof Error ? error.message : "transition_restore_failed";
         if (code === "running" || code === "busy") {

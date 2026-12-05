@@ -316,6 +316,29 @@ describe("GE-Proton ownership", () => {
     }
   });
 
+  it.each([
+    ["rollback succeeds", undefined, "transition_interrupted"],
+    ["rollback fails", new Error("transition_restore_failed"), "transition_restore_failed"],
+  ])("reports a resumed install after %s", async (_name, failure, code) => {
+    vi.useFakeTimers();
+    try {
+      const job = { id: `ge-resumed-${code}`, appid: "1", kind: "install", state: "running", ge_transition: { live_appid: 1, non_steam: false } } as const;
+      state.job = { ...job, state: "done" } as never;
+      const finish = vi.fn(async () => { if (failure) throw failure; });
+      vi.mocked(prepareScalerTransition).mockResolvedValueOnce({ finish, previousRemoved: false });
+      const updates: Array<{ job: { state: string; error?: string }; notice: { key: string } | null; finished?: boolean }> = [];
+      const stop = onJobUpdate((update) => { if (update.job.id === job.id && update.finished) updates.push(update as never); });
+      await resumeGeInstall();
+      await vi.advanceTimersByTimeAsync(300);
+      stop();
+      expect(finish).toHaveBeenCalledWith(false);
+      expect(updates[0].job).toMatchObject({ state: "error", error: code });
+      expect(updates[0].notice).toEqual({ key: `up.error.${code}` });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("leaves the previous GE receipt in place when a repair reports leftover launch options", async () => {
     vi.useFakeTimers();
     try {

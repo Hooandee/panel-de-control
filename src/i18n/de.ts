@@ -741,6 +741,7 @@ export const de: Record<string, string> = {
   "up.error.transition_failed": "Upscaler-Wechsel fehlgeschlagen. Der vorherige wurde wiederhergestellt.",
   "up.error.transition_failed_clean": "Der Upscaler konnte nicht gewechselt werden. HelixSR wurde bereits entfernt, daher nutzt das Spiel sein eigenes FSR.",
   "up.error.transition_restore_failed": "Wiederherstellung nicht abgeschlossen. Versuche es bei geschlossenem Spiel erneut.",
+  "up.error.transition_interrupted": "Eine unvollständige Installation wurde rückgängig gemacht. Wende sie erneut an.",
   "up.error.transition_conflict": "Spieldateien wurden geändert. Sie wurden nicht überschrieben.",
   "up.error.transition_unsupported": "Diese Installation unterstützt keinen automatischen Upscaler-Wechsel.",
   "up.error.transition_recovered": "Der vorherige Upscaler wurde wiederhergestellt. Wende die Änderung erneut an.",
