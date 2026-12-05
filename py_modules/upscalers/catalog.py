@@ -465,7 +465,8 @@ def fg_route_plan(plan: dict | None, route: str | None) -> dict | None:
     return {**plan["routes"][route], "route": route, "routes": plan["routes"]}
 
 
-def fg_overrides(plan: dict | None, enabled: bool, anr_files: bool = False) -> dict[str, str]:
+def fg_overrides(plan: dict | None, enabled: bool, anr_files: bool = False,
+                 multiplier: int | None = None) -> dict[str, str]:
     provider = plan.get("provider") if enabled and plan else None
     # Only where ANR is or was: leaving it hands DLSSG back to OptiScaler's default. ANR draws the HUD over the
     # HUD-less colour itself, so OptiScaler must not strip it.
@@ -476,6 +477,9 @@ def fg_overrides(plan: dict | None, enabled: bool, anr_files: bool = False) -> d
     enabled = "auto" if plan.get("follows_game") else "true"
     overrides = {"FrameGen.Enabled": enabled, "FrameGen.FGInput": plan["input"], "FrameGen.FGOutput": plan["output"],
                  **replacement}
+    if multiplier is not None and plan["output"] == "xefg":
+        key = "XeFG.OverrideInterpolationCount" if plan["input"] == "xefg" else "XeFG.InterpolationCount"
+        overrides[key] = str(multiplier - 1)
     if plan["input"] == "upscaler":
         overrides["OptiFG.HUDFix"] = "true"
     return overrides

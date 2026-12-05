@@ -18,6 +18,7 @@ INI_KEYS = (
     "Upscalers.Dx11Upscaler", "Upscalers.Dx12Upscaler", "Upscalers.VulkanUpscaler",
     "FSR.Fsr4GpuSupport", "FSR.Fsr4Model", "FSR.Fsr4Update", "FSR.Fsr4ForceEnableInt8", "FSR.Fsr4ForceModel", "FSR.UpscalerIndex",
     "FrameGen.Enabled", "FrameGen.FGInput", "FrameGen.FGOutput", "FrameGen.FGNvngxReplacement", "FrameGen.DisableHudless", "OptiFG.HUDFix",
+    "XeFG.InterpolationCount", "XeFG.OverrideInterpolationCount",
     *(f"QualityOverrides.QualityRatio{mode}" for mode in ("DLAA", "UltraQuality", "Quality", "Balanced", "Performance", "UltraPerformance")),
     "QualityOverrides.QualityRatioOverrideEnabled", "Sharpness.OverrideSharpness", "Sharpness.Sharpness", "CAS.Enabled", "CAS.MotionSharpnessEnabled", "HelixSR.Int8",
     "Plugins.LoadAsiPlugins", "Plugins.LoadCustomAmdxc64OnRdna2", "Spoofing.Dxgi", "Log.LogLevel",
@@ -28,7 +29,7 @@ LOG_LINES = 60
 LINE_CHARS = 220
 
 
-REQUEST_KEYS = ("build", "model", "quality", "fg", "fg_route", "proxy", "sharpness", "hud_fix", "confirm_anti_cheat", "key", "value", "key_action", "value_omitted", "multiplier", "flow", "flow_scale", "performance", "enabled", "mode", "target_fps", "max_multiplier", "int8", "scaling_enabled", "scaling_factor", "scaling_sharpness", "engine", "fg_mode", "blocker", "source", "http_status", "rate_remaining", "rate_reset_s")
+REQUEST_KEYS = ("build", "model", "quality", "fg", "fg_route", "fg_multiplier", "proxy", "sharpness", "hud_fix", "confirm_anti_cheat", "key", "value", "key_action", "value_omitted", "multiplier", "flow", "flow_scale", "performance", "enabled", "mode", "target_fps", "max_multiplier", "int8", "scaling_enabled", "scaling_factor", "scaling_sharpness", "engine", "fg_mode", "blocker", "source", "http_status", "rate_remaining", "rate_reset_s")
 
 
 def fields(value, keys, limit=160):
@@ -315,7 +316,9 @@ def _snapshot(install, excerpt: bool = False) -> dict:
         verdict = logread.verdict(facts)
         if excerpt and install.get("target"):
             result["log_excerpt"] = _log_excerpt(Path(install["target"]))
-    observed = fields(facts, ("present", "stale", "modified", "upscaler", "input", "fg", "errors", "unverifiable"))
+    observed = fields(facts, ("present", "stale", "modified", "upscaler", "input", "fg", "errors", "unverifiable",
+                              "fsr4_model", "dx11_texture_failed", "dx11_motion_vectors_missing",
+                              "xefg_max_interpolations", "xefg_selected_interpolations"))
     if facts.get("error_sources"):
         observed["error_sources"] = facts["error_sources"]
     observed.update(result=verdict, source="game_log" if engine not in ("dll", "proton") else "unavailable",

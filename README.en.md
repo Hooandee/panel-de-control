@@ -68,6 +68,9 @@ When applicable, the game-menu hint appears above Activate.
 Pick an installed game to configure upscaling and frame generation. The list
 also recognizes games installed in other Steam library folders.
 If part of the Lossless Scaling installation is missing, Repair keeps the game's profile.
+On Linux, if another app already has a Mako configuration for the game, Panel de Control keeps its own configuration separate. On Windows, when you choose an executable in another folder, Panel de Control verifies the new OptiScaler installation before removing the previous one. In DLL mode, choosing an executable keeps the installed libraries in place.
+
+With XeFG on Linux, the in-game view shows the limit reported by the runtime when it is below the selected multiplier. Killer Instinct on Windows retains its built-in FSR 2. Panel de Control leaves replacement selection to the player. Diagnostics identify rejected textures and missing motion vectors.
 
 🧹 **Cleanup.** See how much space your games' Shader Cache and prefixes take up and get it back in
 a moment.

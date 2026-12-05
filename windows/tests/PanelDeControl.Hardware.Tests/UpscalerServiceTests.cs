@@ -1194,6 +1194,7 @@ public sealed partial class UpscalerServiceTests : IDisposable
         Assert.Equal("not_installed", (await Send(service, UpscalersRequest.SetExe("999", "Tools/Alt.exe", true))).ErrorCode);
         Assert.Null(new UpscalerStateStore(StatePath).Exe("100"));
         var picked = await Send(service, UpscalersRequest.SetExe("100", @"Tools\Alt.exe", true));
+        Assert.True(picked.Game is not null, $"{picked.Status}: {picked.ErrorCode}");
         Assert.Equal("Tools/Alt.exe", picked.Game!.Exe);
         Assert.Equal("Tools/Alt.exe", new UpscalerStateStore(StatePath).Exe("100"));
         Assert.Contains("\"exe\": \"Tools/Alt.exe\"", File.ReadAllText(StatePath));
@@ -1211,6 +1212,211 @@ public sealed partial class UpscalerServiceTests : IDisposable
         var cleared = await Send(service, UpscalersRequest.SetExe("100", null, true));
         Assert.Equal("Binaries/Win64/Game.exe", cleared.Game!.Exe);
         Assert.Null(new UpscalerStateStore(StatePath).Exe("100"));
+    }
+
+    [Fact]
+    public async Task ChangingExeAfterInstallMovesTheProxyAndResetsVerification()
+    {
+        var game = AddGame("100", "Plain");
+        Write(game, "Other/Alt.exe", "alt");
+        var oldTarget = Target(game);
+        var newTarget = Path.Combine(game, "Other");
+        var service = Service(prepare: PrepareCache);
+        await Send(service, UpscalersRequest.Install("100", "fsr-3.1", "performance", null, true));
+        await RunDeferredAsync();
+        Assert.True(File.Exists(Path.Combine(oldTarget, "dxgi.dll")));
+
+        var changed = await Send(service, UpscalersRequest.SetExe("100", "Other/Alt.exe", true));
+        Assert.Equal(UpscalerJobStates.Running, changed.Job?.State);
+        await RunDeferredAsync();
+
+        Assert.Equal(UpscalerJobStates.Done, service.Job?.State);
+        Assert.False(File.Exists(Path.Combine(oldTarget, "dxgi.dll")));
+        Assert.False(File.Exists(Path.Combine(oldTarget, ".pdc-upscaler", "manifest.json")));
+        Assert.True(File.Exists(Path.Combine(newTarget, "dxgi.dll")));
+        Assert.True(File.Exists(Path.Combine(newTarget, ".pdc-upscaler", "manifest.json")));
+        var detail = (await Send(service, UpscalersRequest.Game("100"))).Game!;
+        Assert.Equal("Other/Alt.exe", detail.Install?.Exe);
+        Assert.Equal("not_run", detail.Install?.Verdict);
+    }
+
+    [Fact]
+    public async Task ChangingExeKeepsTheWorkingSelectionWhileDownloadingAndAfterCancellation()
+    {
+        var game = AddGame("100", "Plain");
+        Write(game, "Other/Alt.exe", "alt");
+        var started = new TaskCompletionSource();
+        var service = Service(prepare: PrepareCache, network: new HangingNetwork(started));
+        await Send(service, UpscalersRequest.Install("100", "fsr-3.1", "performance", null, true));
+        await RunDeferredAsync();
+        Directory.Delete(Path.Combine(root, "cache"), recursive: true);
+
+        var changed = await Send(service, UpscalersRequest.SetExe("100", "Other/Alt.exe", true));
+        Assert.Equal(UpscalerJobStates.Running, changed.Job?.State);
+        var finished = RunDeferredAsync();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var selectionDuringDownload = new UpscalerStateStore(StatePath).Exe("100");
+        await Send(service, UpscalersRequest.Cancel(true));
+        await finished.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Null(selectionDuringDownload);
+        Assert.Null(new UpscalerStateStore(StatePath).Exe("100"));
+        Assert.True(File.Exists(Path.Combine(Target(game), "dxgi.dll")));
+    }
+
+    [Fact]
+    public async Task ChangingExePreservesTheWorkingInstallWhenTheDestinationCannotBeWritten()
+    {
+        var game = AddGame("100", "Plain");
+        Write(game, "Other/Alt.exe", "alt");
+        Write(game, "Other/.pdc-upscaler", "existing file");
+        var service = Service(prepare: PrepareCache);
+        await Send(service, UpscalersRequest.Install("100", "fsr-3.1", "performance", null, true));
+        await RunDeferredAsync();
+        var before = Snapshot(game);
+
+        var move = await Send(service, UpscalersRequest.SetExe("100", "Other/Alt.exe", true));
+        Assert.Equal(UpscalerJobStates.Running, move.Job?.State);
+        await RunDeferredAsync();
+
+        Assert.Equal(UpscalerJobStates.Error, service.Job?.State);
+        Assert.Equal(before, Snapshot(game));
+        var state = new UpscalerStateStore(StatePath);
+        Assert.Null(state.Exe("100"));
+        Assert.Equal(Path.GetFullPath(Target(game)), Path.GetFullPath(state.Install("100")!.Install.Target!));
+    }
+
+    [Fact]
+    public async Task ChoosingAnExeForAGameWideDllInstallKeepsThePatchedLibraries()
+    {
+        var game = AddGame("100", "Plain");
+        Write(game, "Other/Alt.exe", "alt");
+        var service = Service(prepare: PrepareDllCache);
+        await Send(service, UpscalersRequest.Install("100", "fsr-4.1.2-dll", null, null, true));
+        await RunDeferredAsync();
+        var before = File.GetLastWriteTimeUtc(Path.Combine(game, ".pdc-upscaler", "manifest.json"));
+
+        var selected = await Send(service, UpscalersRequest.SetExe("100", "Other/Alt.exe", true));
+
+        Assert.Equal("Other/Alt.exe", selected.Game?.Install?.Exe);
+        Assert.Equal(before, File.GetLastWriteTimeUtc(Path.Combine(game, ".pdc-upscaler", "manifest.json")));
+        Assert.Equal(Path.GetFullPath(game), Path.GetFullPath(new UpscalerStateStore(StatePath).Install("100")!.Install.Target!));
+    }
+
+    [Fact]
+    public async Task ChoosingTheSameExeRetriesCleanupAfterTheOldProxyWasLocked()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var game = AddGame("100", "Plain");
+        Write(game, "Other/Alt.exe", "alt");
+        var service = Service(prepare: PrepareCache);
+        await Send(service, UpscalersRequest.Install("100", "fsr-3.1", "performance", null, true));
+        await RunDeferredAsync();
+        var oldProxy = Path.Combine(Target(game), "dxgi.dll");
+        using (File.Open(oldProxy, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            await Send(service, UpscalersRequest.SetExe("100", "Other/Alt.exe", true));
+            await RunDeferredAsync();
+            Assert.Equal(UpscalerJobStates.Error, service.Job?.State);
+            Assert.Equal(Path.GetFullPath(Target(game)), Path.GetFullPath(new UpscalerStateStore(StatePath).Install("100")!.Install.PreviousTarget!));
+        }
+
+        var retry = await Send(Service(), UpscalersRequest.SetExe("100", "Other/Alt.exe", true));
+        Assert.Equal("Other/Alt.exe", retry.Game?.Install?.Exe);
+        Assert.Null(new UpscalerStateStore(StatePath).Install("100")?.Install.PreviousTarget);
+        Assert.False(File.Exists(oldProxy));
+        Assert.True(File.Exists(Path.Combine(game, "Other", "dxgi.dll")));
+    }
+
+    [Fact]
+    public async Task ChangingExePreservesADestinationClaimedByAnotherGame()
+    {
+        var game = AddGame("100", "Plain");
+        Write(game, "Other/Alt.exe", "alt");
+        var destination = Path.Combine(game, "Other");
+        var service = Service(prepare: PrepareCache);
+        await Send(service, UpscalersRequest.Install("100", "fsr-3.1", "performance", null, true));
+        await RunDeferredAsync();
+        WriteManifest(destination);
+        var other = Service(seed: state => state.SetInstall("200", Install("fsr-3.1", destination), 1));
+        var before = Snapshot(game);
+
+        await Send(other, UpscalersRequest.SetExe("100", "Other/Alt.exe", true));
+        await RunDeferredAsync();
+
+        Assert.Equal("foreign", other.Job?.Error);
+        Assert.Equal(before, Snapshot(game));
+        Assert.Equal(Path.GetFullPath(Target(game)), Path.GetFullPath(new UpscalerStateStore(StatePath).Install("100")!.Install.Target!));
+    }
+
+    [Fact]
+    public async Task ChangingExeRefusesForeignTargetBeforeRemovingTheWorkingProxy()
+    {
+        var game = AddGame("100", "Plain");
+        Write(game, "Other/Alt.exe", "alt");
+        Write(game, "Other/OptiScaler.log", "another tool");
+        var service = Service(prepare: PrepareCache);
+        await Send(service, UpscalersRequest.Install("100", "fsr-3.1", "performance", null, true));
+        await RunDeferredAsync();
+
+        var changed = await Send(service, UpscalersRequest.SetExe("100", "Other/Alt.exe", true));
+
+        Assert.Equal("foreign", changed.ErrorCode);
+        Assert.True(File.Exists(Path.Combine(Target(game), "dxgi.dll")));
+        Assert.Null(new UpscalerStateStore(StatePath).Exe("100"));
+    }
+
+    [Fact]
+    public async Task ChangingExeInTheSameFolderKeepsTheProxyAndResetsItsVerdict()
+    {
+        var game = AddGame("100", "Plain");
+        var now = DateTimeOffset.UtcNow.AddMinutes(-2).ToUnixTimeSeconds();
+        var service = Service(prepare: PrepareCache, clock: () => now);
+        await Send(service, UpscalersRequest.Install("100", "fsr-3.1", "performance", null, true));
+        await RunDeferredAsync();
+        Write(Target(game), "Alt.exe", "alt");
+        var logPath = Path.Combine(Target(game), "OptiScaler.log");
+        File.WriteAllText(logPath,
+            "[13:19:00.245658] [W] OptiScaler v0.9.4-final (7534ad0) loaded\n" +
+            "[13:21:05.132848] [I] NVSDK_NGX_D3D12_CreateFeature Creating new fsr31 upscaler\n");
+        File.SetLastWriteTimeUtc(logPath, DateTimeOffset.FromUnixTimeSeconds(now + 10).UtcDateTime);
+        Assert.Equal("active", (await Send(service, UpscalersRequest.Verify("100"))).Verify!.Result);
+        now += 30;
+
+        var changed = await Send(service, UpscalersRequest.SetExe("100", "Binaries/Win64/Alt.exe", true));
+
+        Assert.Equal(UpscalersResponseStatus.Ok, changed.Status);
+        Assert.True(File.Exists(Path.Combine(Target(game), "dxgi.dll")));
+        var stored = new UpscalerStateStore(StatePath);
+        Assert.Equal("Binaries/Win64/Alt.exe", stored.Install("100")!.Install.Exe);
+        Assert.NotNull(stored.Install("100")!.Install.VerificationSince);
+        Assert.Equal("pending", stored.History("100").Last().Result);
+        Assert.Equal("not_run", (await Send(service, UpscalersRequest.Verify("100"))).Verify!.Result);
+    }
+
+    [Fact]
+    public async Task KillerInstinctKeepsManualBuildsButRecommendsNoReplacement()
+    {
+        var game = AddGame("577940", "Killer Instinct");
+        Directory.Delete(Target(game), recursive: true);
+        Write(game, "KILLERINSTINCTX64_R.EXE", "ffxFsr2ContextCreate ffxFsr2GetInterfaceDX11");
+        var service = Service(prepare: PrepareCache);
+        var before = (await Send(service, UpscalersRequest.Game("577940"))).Game!;
+        Assert.Equal("KILLERINSTINCTX64_R.EXE", before.Exe);
+        Assert.Contains(before.Inputs, input => input.Kind == "fsr2");
+        Assert.Equal("", before.Preferred);
+        Assert.Null(before.Recipe);
+        Assert.Contains(before.Builds, build => build.Id == "fsr-3.1");
+        var compatibility = (await Send(service, UpscalersRequest.Compat(new[] { "577940" }))).Compat!;
+        Assert.Equal("", Assert.Single(compatibility.Games).Preferred);
+
+        await Send(service, UpscalersRequest.Install("577940", "fsr-3.1", null, null, true));
+        await RunDeferredAsync();
+        Assert.True(File.Exists(Path.Combine(game, "dxgi.dll")));
     }
 
     [Fact]
@@ -1384,7 +1590,8 @@ public sealed partial class UpscalerServiceTests : IDisposable
 
     private UpscalerService Service(Action<UpscalerStateStore>? seed = null, Action? prepare = null, GpuFamilyResult? gpu = null, Func<byte[], int, ScaledCover?>? scaleCover = null,
         ISteamLaunchOptions? launchOptions = null, HelixSr? helix = null, bool noHelix = false, HttpMessageHandler? network = null,
-        UpscalerData? data = null, IUserArchive? archive = null, LatestReleases? latest = null, Action<Uri>? openPage = null, IFilePicker? picker = null)
+        UpscalerData? data = null, IUserArchive? archive = null, LatestReleases? latest = null, Action<Uri>? openPage = null, IFilePicker? picker = null,
+        Func<double>? clock = null)
     {
         var store = new UpscalerStateStore(StatePath);
         seed?.Invoke(store);
@@ -1398,7 +1605,7 @@ public sealed partial class UpscalerServiceTests : IDisposable
             () => running.ToList(),
             () => gpu ?? new GpuFamilyResult("rdna35", "name"),
             () => "rog_ally_x",
-            () => 1000,
+            clock ?? (() => 1000),
             (_, _) => { },
             job =>
             {

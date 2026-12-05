@@ -131,7 +131,7 @@ public static class GameFiles
     }
 
     /// <summary>Clear what no install claims: an interrupted install, or a removal that kept files the game replaced.</summary>
-    public static void RecoverOrphan(string target, Func<string, bool> claimed)
+    public static void RecoverOrphan(string target, Func<string, bool> claimed, bool final = false)
     {
         var meta = Path.Combine(target, GameManifest.Folder);
         if (IsLink(meta) || !Directory.Exists(meta) || Exists(Path.Combine(meta, HelixMarker)) || claimed(target))
@@ -143,7 +143,7 @@ public static class GameFiles
             if (File.Exists(Path.Combine(meta, GameManifest.FileName)))
             {
                 var failed = new List<Exception>();
-                RemoveFiles(target, failed: failed);
+                RemoveFiles(target, final: final, failed: failed);
                 if (failed.Count > 0)
                 {
                     // A file that would not come out may still be Panel's over a backed-up original: the backup stays with it.

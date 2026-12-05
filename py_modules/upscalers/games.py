@@ -751,7 +751,8 @@ def analyze(root: Path, chosen_exe: str | None = None, recipe_exe: str | None = 
     foreign = bool(target) and not (target / MANIFEST_DIR).exists() and any(
         (target / marker).exists() for marker in FOREIGN_MARKERS
     )
-    return {
+    native_xefg = (root / name for name in sorted(inputs["xefg"]) if (root / name).parent == target)
+    analysis = {
         "candidates": candidates[:6],
         "exe": selected["exe"] if selected else None,
         "apis": selected["apis"] if selected else [],
@@ -765,6 +766,10 @@ def analyze(root: Path, chosen_exe: str | None = None, recipe_exe: str | None = 
         "foreign": foreign,
         "foreign_identity": foreign_identity(target) if foreign else None,
     }
+    if any(path.is_file() and "xefgd3d12createcontext" in pe.exported_names(str(path)) for path in native_xefg):
+        # OptiScaler 10 lacks this XeSS 2 entry point even when the game also exports the new API.
+        analysis["xefg_native_legacy"] = True
+    return analysis
 
 
 def running_under(root: Path, proc: str = "/proc") -> bool:

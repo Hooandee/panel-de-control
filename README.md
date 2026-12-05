@@ -67,6 +67,9 @@ Una estrella marca el modo y el modelo probados para ese juego y equipo, aunque 
 Cuando aplica, la ficha indica qué elegir en el juego justo encima de Activar.
 La lista también reconoce juegos instalados en otras bibliotecas de Steam.
 Si falta parte de la instalación de Lossless Scaling, «Reparar» conserva el perfil del juego.
+En Linux, si otro programa ya tiene una configuración de Mako para el juego, Panel de Control guarda la suya por separado. En Windows, si eliges un ejecutable de otra carpeta, Panel de Control comprueba la nueva instalación de OptiScaler antes de retirar la anterior. En modo DLL, la elección conserva las bibliotecas ya instaladas.
+
+Con XeFG en Linux, la vista en partida muestra el límite que comunica el motor cuando es inferior al multiplicador elegido. Killer Instinct para Windows conserva su FSR 2 integrado. Panel de Control deja la selección de un reemplazo en modo manual. El diagnóstico indica cuándo el juego rechaza texturas o no entrega vectores de movimiento.
 
 🧹 **Limpieza.** Descubre cuánto ocupan la Shader Cache y los prefijos de tus juegos y recupera
 espacio en un momento.

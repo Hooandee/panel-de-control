@@ -393,7 +393,7 @@ public sealed partial class UpscalerService : IUpscalersController
                     Page = string.IsNullOrEmpty(wiki?.Page) ? null : wiki.Page,
                     Inject = recipe.Inject,
                 },
-            Preferred = UpscalerPlanner.PreferredBuild(data.Catalog, generation, recipe?.RecommendedBuild, requireSigned: wiki?.SignedOnly == true),
+            Preferred = NoAutomaticRecommendation(appId) ? "" : UpscalerPlanner.PreferredBuild(data.Catalog, generation, recipe?.RecommendedBuild, requireSigned: wiki?.SignedOnly == true),
             Builds = builds,
             Install = install is not null
                 ? install
@@ -412,7 +412,7 @@ public sealed partial class UpscalerService : IUpscalersController
         return needs is { Length: > 0 } ? needs : null;
     }
 
-    private UpscalersResponse BeginInstall(UpscalersRequest request)
+    private UpscalersResponse BeginInstall(UpscalersRequest request, bool changeExe = false, string? selectedExe = null)
     {
         var appId = request.AppId!;
         var build = data.Catalog.Build(request.Build!);
@@ -450,7 +450,7 @@ public sealed partial class UpscalerService : IUpscalersController
         var recipe = Recipe(app);
         var automatic = build.Engine == "optiscaler" ? AutomaticRecipe.Plan(data.Recipes, recipe) : null;
         var resolved = Resolved(app, build.Engine);
-        if (build.Engine == "helixsr" && !OffersHelix(Scan(app, recipe)))
+        if (build.Engine == "helixsr" && !OffersHelix(changeExe ? Analyze(app, recipe?.Exe, selectedExe) : Scan(app, recipe)))
         {
             throw new UpscalerException("helixsr_no_fsr");
         }
@@ -461,10 +461,14 @@ public sealed partial class UpscalerService : IUpscalersController
         CancellationTokenSource cancel;
         lock (settingsLock)
         {
+            if (!changeExe)
+            {
+                selectedExe = store.Exe(appId);
+            }
+
             job = jobs.Begin("install", appId);
             cancel = NewJobCancel();
         }
-
 
         var choice = new UpscalerChoice
         {
@@ -478,7 +482,8 @@ public sealed partial class UpscalerService : IUpscalersController
         {
             try
             {
-                await RunInstallAsync(app, build.Id, choice, resolved, automatic, request.AntiCheatConfirmed, cancel.Token).ConfigureAwait(false);
+                await RunInstallAsync(app, build.Id, choice, resolved, automatic, request.AntiCheatConfirmed, cancel.Token,
+                    selectedExe, changeExe).ConfigureAwait(false);
             }
             finally
             {
@@ -519,7 +524,8 @@ public sealed partial class UpscalerService : IUpscalersController
         return Ok(job: job);
     }
 
-    private async Task RunInstallAsync(SteamApp app, string buildId, UpscalerChoice choice, ResolvedRecipe? recipe, AutomaticRecipe? automatic, bool confirmAntiCheat, CancellationToken cancel)
+    private async Task RunInstallAsync(SteamApp app, string buildId, UpscalerChoice choice, ResolvedRecipe? recipe, AutomaticRecipe? automatic, bool confirmAntiCheat, CancellationToken cancel,
+        string? selectedExe, bool changeExe)
     {
         var appId = app.AppId;
         Record(appId, "install", "started", buildId, null);
@@ -539,6 +545,7 @@ public sealed partial class UpscalerService : IUpscalersController
                     await RelocateWrappersAsync(appId, previous.Install, wrappers, previous.InstalledAt).ConfigureAwait(false);
                     store.SetInstall(appId, previous.Install, previous.InstalledAt);
                 }
+                FinishExecutableMove(app.Root, appId, previous);
             }
 
             var helixRemoved = false;
@@ -574,63 +581,45 @@ public sealed partial class UpscalerService : IUpscalersController
 
             // Once HelixSR is out nothing may stop halfway: the game would be left with no upscaler at all.
             var installCancel = helixRemoved ? CancellationToken.None : cancel;
+            GameAnalysis AnalyzeSelection() => Analyze(app, recipe?.Exe, selectedExe);
             var install = plan.Engine == "helixsr"
-                ? await InstallHelixAsync(app, plan, choice, recipe, previous?.Install, confirmAntiCheat, installCancel).ConfigureAwait(false)
-                : await InstallOptiScalerAsync(app, plan, choice, recipe, automatic, previous?.Install, confirmAntiCheat, installCancel).ConfigureAwait(false);
+                ? await InstallHelixAsync(app, plan, choice, AnalyzeSelection, previous?.Install, confirmAntiCheat, installCancel).ConfigureAwait(false)
+                : await InstallOptiScalerAsync(app, plan, choice, recipe, automatic, AnalyzeSelection, previous?.Install, changeExe, confirmAntiCheat, installCancel).ConfigureAwait(false);
             install.AddedArgs = previous?.Install.AddedArgs ?? Array.Empty<string>();
             KeepCarry(install.Target, null);
             install.Wrappers = LaunchWrappers(app, install, recipe);
+            var saved = new StoredUpscaler(install, clock());
             try
             {
-                var installedAt = clock();
-                WroteIni(install, app.Root);
-                if (install.Engine == "optiscaler")
+                if (!IsInstalled(install))
                 {
-                    store.SetImageReceipt(appId, install.ImageReceipt, new StoredUpscaler(install, installedAt));
+                    throw new UpscalerException("install_unverified");
+                }
+                WroteIni(install, app.Root);
+                store.SaveInstallation(appId, saved, selectedExe);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or UpscalerException)
+            {
+                if (install.PreviousTarget is not null)
+                {
+                    GameFiles.Remove(install.Target, final: true);
                 }
                 else
                 {
-                    store.SetInstall(appId, install, installedAt);
+                    await RemoveInstallAsync(app.Root, install).ConfigureAwait(false);
                 }
-
-                WriteRecord(install, installedAt);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                await RemoveInstallAsync(app.Root, install).ConfigureAwait(false);
+                if (exception is UpscalerException)
+                {
+                    throw;
+                }
                 throw new UpscalerException("state_save_failed", exception.GetType().Name);
             }
 
-            if (!IsInstalled(install))
-            {
-                if (install.Engine == "helixsr")
-                {
-                    try
-                    {
-                        await RemoveInstallAsync(app.Root, install).ConfigureAwait(false);
-                    }
-                    catch (Exception removal) when (removal is UpscalerException or IOException or UnauthorizedAccessException)
-                    {
-                        log("upscalers.helix", "removal after an unverified install: " + removal.GetType().Name);
-                    }
-                }
-
-                store.ClearInstall(appId);
-                throw new UpscalerException("install_unverified");
-            }
-
+            WriteRecord(install, saved.InstalledAt);
+            FinishExecutableMove(app.Root, appId, saved);
             jobs.Stage("launch");
             await ApplyLaunchArgsAsync(appId, install).ConfigureAwait(false);
-            try
-            {
-                store.AddHistory(appId, new UpscalerHistoryItem(clock(), install.Build, install.Proxy.Length > 0 ? install.Proxy : null,
-                    install.Engine == "dll" ? "not_run" : "pending", install.Exe, install.Options.Model));
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                log("upscalers.history", exception.GetType().Name);
-            }
-
+            StartInstallHistory(appId, install);
             Record(appId, "install", "done", install.Build, null);
             jobs.Finish();
         }
@@ -640,7 +629,42 @@ public sealed partial class UpscalerService : IUpscalersController
         }
     }
 
-    private async Task<InstalledUpscaler> InstallOptiScalerAsync(SteamApp app, UpscalerBuild plan, UpscalerChoice choice, ResolvedRecipe? recipe, AutomaticRecipe? automatic, InstalledUpscaler? previous, bool confirmAntiCheat, CancellationToken cancel)
+    private void FinishExecutableMove(string root, string appId, StoredUpscaler stored)
+    {
+        if (stored.Install.PreviousTarget is not { } oldTarget)
+        {
+            return;
+        }
+
+        var relative = Path.GetRelativePath(root, oldTarget);
+        if (Path.IsPathRooted(relative) || relative.Split(Path.DirectorySeparatorChar).Contains("..")
+            || HasLink(root, relative.Replace(Path.DirectorySeparatorChar, '/')) || SamePath(oldTarget, stored.Install.Target)
+            || store.InstalledAppIds.Any(other => other != appId && SamePath(store.Install(other)?.Install.Target, oldTarget)))
+        {
+            throw new UpscalerException("unsafe_folder");
+        }
+
+        // Game-wide settings belong to the new install. Only retire the old folder's files.
+        GameFiles.RecoverOrphan(oldTarget, _ => false, final: true);
+        stored.Install.PreviousTarget = null;
+        store.SetInstall(appId, stored.Install, stored.InstalledAt);
+        WriteRecord(stored.Install, stored.InstalledAt);
+    }
+
+    private void StartInstallHistory(string appId, InstalledUpscaler install)
+    {
+        try
+        {
+            store.AddHistory(appId, new UpscalerHistoryItem(clock(), install.Build, install.Proxy.Length > 0 ? install.Proxy : null,
+                install.Engine == "dll" ? "not_run" : "pending", install.Exe, install.Options.Model));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            log("upscalers.history", exception.GetType().Name);
+        }
+    }
+
+    private async Task<InstalledUpscaler> InstallOptiScalerAsync(SteamApp app, UpscalerBuild plan, UpscalerChoice choice, ResolvedRecipe? recipe, AutomaticRecipe? automatic, Func<GameAnalysis> analyze, InstalledUpscaler? previous, bool changeExe, bool confirmAntiCheat, CancellationToken cancel)
     {
         var catalog = data.Catalog;
         var buildId = plan.Id;
@@ -667,7 +691,7 @@ public sealed partial class UpscalerService : IUpscalersController
             ? await new DllInstaller(catalog, cache).InstallAsync(
                 buildId,
                 app.Root,
-                () => Analyze(app, recipe?.Exe),
+                analyze,
                 recipe?.LegacyFfxSwap ?? true,
                 previous,
                 confirmAntiCheat,
@@ -677,9 +701,9 @@ public sealed partial class UpscalerService : IUpscalersController
                 CarriedIn,
                 carry => PreviousRemoved(app.AppId, previous!, carry)).ConfigureAwait(false)
             : await new OptiScalerInstaller(catalog, cache, Gpu.Generation, latest: latest).InstallAsync(
-                () => Analyze(app, recipe?.Exe),
+                analyze,
                 recipe,
-                new OptiScalerInstallRequest { Build = buildId, Choice = choice, ConfirmAntiCheat = confirmAntiCheat },
+                new OptiScalerInstallRequest { Build = buildId, Choice = choice, ConfirmAntiCheat = confirmAntiCheat, MoveExecutable = changeExe },
                 previous,
                 folder => store.InstalledAppIds.Any(other => SamePath(store.Install(other)?.Install.Target, folder)),
                 progress,
@@ -730,6 +754,7 @@ public sealed partial class UpscalerService : IUpscalersController
             {
                 var wrappers = stored.Install.Wrappers;
                 InstallRelocation.Apply(stored.Install, moved.Root);
+                FinishExecutableMove(moved.Root, appId, stored);
                 await RelocateWrappersAsync(appId, stored.Install, wrappers, stored.InstalledAt).ConfigureAwait(false);
             }
 
@@ -1055,10 +1080,10 @@ public sealed partial class UpscalerService : IUpscalersController
             ? HelixSr.HasMarker(install.Target) && install.HelixFile.Length > 0 && File.Exists(install.HelixFile)
             : ManifestCheck.Presence(install.Target).Installed;
 
-    private async Task<InstalledUpscaler> InstallHelixAsync(SteamApp app, UpscalerBuild build, UpscalerChoice choice, ResolvedRecipe? recipe, InstalledUpscaler? previous, bool confirmAntiCheat, CancellationToken cancel)
+    private async Task<InstalledUpscaler> InstallHelixAsync(SteamApp app, UpscalerBuild build, UpscalerChoice choice, Func<GameAnalysis> analyze, InstalledUpscaler? previous, bool confirmAntiCheat, CancellationToken cancel)
     {
         var runner = helix ?? throw new UpscalerException("engine_unsupported");
-        var analysis = Analyze(app, recipe?.Exe);
+        var analysis = analyze();
         var target = analysis.Target ?? throw new UpscalerException("no_exe");
         if (analysis.AntiCheat && !confirmAntiCheat)
         {
@@ -1083,7 +1108,7 @@ public sealed partial class UpscalerService : IUpscalersController
             }
 
             GameFiles.RecoverOrphan(target, _ => false);
-            analysis = Analyze(app, recipe?.Exe);
+            analysis = analyze();
             target = analysis.Target ?? throw new UpscalerException("no_exe");
         }
 
@@ -1530,12 +1555,19 @@ public sealed partial class UpscalerService : IUpscalersController
 
     private GameRecipe? Recipe(SteamApp app) => data.Recipes?.Match(app.AppId, "optiscaler", Platform, Arch, app.BuildId);
 
+    private bool NoAutomaticRecommendation(string appId) => data.Recipes is { } catalog
+        && catalog.Games.TryGetValue(appId, out var game)
+        && game.Statuses.TryGetValue(Platform, out var status)
+        && status == "not_applicable";
+
     private ResolvedRecipe? Resolved(SteamApp app, string engine) =>
         data.Resolver.Resolve(app.AppId, engine, Platform, Arch, app.BuildId, fileSystem, app.Root);
 
-    private GameAnalysis Analyze(SteamApp app, string? exe)
+    private GameAnalysis Analyze(SteamApp app, string? exe) => Analyze(app, exe, store.Exe(app.AppId));
+
+    private GameAnalysis Analyze(SteamApp app, string? exe, string? selectedExe)
     {
-        var analysis = GameFolder.Analyze(fileSystem, app.Root, store.Exe(app.AppId), exe);
+        var analysis = GameFolder.Analyze(fileSystem, app.Root, selectedExe, exe);
         return Resolved(app, "optiscaler")?.AntiCheat == true ? analysis.WithRecipeAntiCheat() : analysis;
     }
 

@@ -224,9 +224,10 @@ def _overrides(install: dict) -> list[str]:
 
 
 class UpscalerService:
-    def __init__(self, home: str, state_dir: str, gpu: str, logger=None, proc: str = "/proc", drm: str = "/sys/class/drm", device: str = ""):
+    def __init__(self, home: str, state_dir: str, gpu: str, logger=None, proc: str = "/proc", drm: str = "/sys/class/drm", device: str = "", arc_mfg: bool = False):
         self.home = home
         self.gpu = gpu
+        self.arc_mfg = gpu == "intel" and arc_mfg
         self.device = device
         self.logger = logger
         self._unactionable_logged: dict = {}
@@ -235,7 +236,7 @@ class UpscalerService:
         self.search = identify.store_search
         self.press = keys.press
         self.state_path = Path(state_dir) / "state.json"
-        self.cache = AssetCache(Path(state_dir) / "cache")
+        self.cache = AssetCache(Path(state_dir) / "cache", logger=logger)
         self.latest = latest.Resolver(Path(state_dir), logger=logger)
         self._fallbacks: dict[str, str] = {}
         self.lsfg = lsfg.Lsfg(home, Path(state_dir))
@@ -371,6 +372,7 @@ class UpscalerService:
                 }
         return {
             "gpu": self.gpu,
+            "xemfg_available": self.arc_mfg,
             "device": self.device,
             "display": panel_resolution(self.drm),
             "preferred": catalog.preferred_build(self.gpu),
@@ -948,7 +950,7 @@ class UpscalerService:
         effective_build = catalog.for_game(build, analysis["inputs"], self.gpu, recipe)
         solution = solution_plan.resolve(self.gpu, analysis, recipe, catalog.ASSETS[effective_build.archive].generation,
                                          build.engine, choice.get("fg_route"), dependencies_ready=bool(automatic))
-        _requested_fg(solution, choice)
+        _requested_fg(solution, choice, self.gpu, self.arc_mfg)
         previous = entry.get("install") if isinstance(entry.get("install"), dict) else {}
         edited = previous.get("edited", {}) if previous.get("engine", "optiscaler") == "optiscaler" else {}
         image_overrides = previous.get("image_overrides", {}) if previous.get("engine", "optiscaler") == "optiscaler" else {}
@@ -1056,15 +1058,16 @@ class UpscalerService:
             raise UpscalerError("mod_conflict")
         sources = {**mod_sources, **sources}
         solution = solution_plan.resolve(self.gpu, analysis, recipe, archive_asset.generation, build.engine, choice.get("fg_route"), dependencies_ready=bool(automatic))
-        fg_plan = _requested_fg(solution, choice)
+        fg_plan = _requested_fg(solution, choice, self.gpu, self.arc_mfg)
         wiki_ini = wiki.resolve_settings(base_ini, recipe.wiki_settings) if recipe else {}
         panel = panel_ini(build, recipe, choice, fg_plan, bool(previous.get("anr")))
         panel = _int8_for_release(panel, self.latest.version(chosen[build.archive]))
-        managed = sorted(panel)
-        # The wiki's settings are a starting point the user may change in the editor; Panel's own keys win over them
-        # and hand edits from the advanced editor survive a repair or a new version.
-        overrides = {**{k: v for k, v in wiki_ini.items() if k not in panel}, **panel}
-        overrides.update({k: v for k, v in edited.items() if k not in panel})
+        managed = sorted(panel.keys() - _MFG_KEYS)
+        defaults = {**wiki_ini, **edited}
+        for key in _MFG_KEYS & panel.keys():
+            if key in defaults:
+                base_ini = ini.apply(base_ini, {key: defaults[key]})
+        overrides = {**defaults, **panel}
         image_overrides = {k: v for k, v in image_overrides.items() if k in image_settings.MANAGED_SHARPNESS_KEYS and ini.read(base_ini, k) is not None}
         if image_overrides:
             before_image = ini.apply(base_ini, overrides)
@@ -1166,6 +1169,7 @@ class UpscalerService:
             "windows_components_error": components_error,
             "components": diagnostics.components([self._component(chosen[asset.id]) for asset in assets]),
             "fg_plan": fg_plan,
+            "mfg_receipt": _mfg_receipt(base_ini, panel),
             "anr": wants_anr,
             "managed": managed,
             "edited": dict(edited),
@@ -1805,11 +1809,13 @@ class UpscalerService:
             path = Path(install["target"]) / "OptiScaler.ini"
             try:
                 text = path.read_text(encoding="utf-8", errors="replace")
-                path.write_text(ini.apply(text, catalog.fg_overrides(None, False, bool(install.get("anr")))), encoding="utf-8")
+                path.write_text(ini.apply(text, {**catalog.fg_overrides(None, False, bool(install.get("anr"))),
+                                                 **_mfg_restore(install, text)}), encoding="utf-8")
             except OSError:
                 raise UpscalerError("broken") from None
             _wrote_ini(install)
-            install["options"] = {**current, "fg": "off"}
+            install.pop("mfg_receipt", None)
+            install["options"] = {**current, "fg": "off", **({"fg_multiplier": None} if "fg_multiplier" in current else {})}
             self._save()
             return {"options": install["options"]}
         solution = None
@@ -1823,7 +1829,7 @@ class UpscalerService:
             solution = solution_plan.resolve(self.gpu, analysis, recipe, _generation(install), route=choice.get("fg_route"),
                                              dependencies_ready=bool(automatic))
         if solution:
-            _requested_fg(solution, choice)
+            _requested_fg(solution, choice, self.gpu, self.arc_mfg)
         if choice.get("fg") == "on" and choice.get("fg_route") == "anr" and not install.get("anr"):
             # Its files only go in with an install on OptiScaler 10.
             raise UpscalerError("anr_reinstall")
@@ -1842,16 +1848,26 @@ class UpscalerService:
             text = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             raise UpscalerError("broken") from None
-        plan = _requested_fg(solution, choice) if solution else install.get("fg_plan")
+        plan = _requested_fg(solution, choice, self.gpu, self.arc_mfg) if solution else install.get("fg_plan")
+        if choice.get("fg_multiplier") is not None and not self.arc_mfg:
+            raise UpscalerError("xemfg_unavailable")
         install["fg_plan"] = catalog.fg_route_plan(plan, choice.get("fg_route"))
         if solution:
             install["solution"] = solution
-        fg = catalog.fg_overrides(install.get("fg_plan"), choice.get("fg") == "on", bool(install.get("anr")))
+        fg = catalog.fg_overrides(install.get("fg_plan"), choice.get("fg") == "on", bool(install.get("anr")),
+                                  choice.get("fg_multiplier"))
+        restore = _mfg_restore(install, text)
+        receipt = _mfg_receipt(text, fg, install.get("mfg_receipt"))
         build = catalog.BUILDS.get(install.get("build", ""))
         model = catalog.model_overrides(build, choice.get("model"))
         model_changed = model != catalog.model_overrides(build, install.get("options", {}).get("model"))
-        path.write_text(ini.apply(text, {**_option_overrides(choice, reset=True), **model, **fg, **_image_overrides(install, text)}), encoding="utf-8")
+        path.write_text(ini.apply(text, {**_option_overrides(choice, reset=True), **model, **restore, **fg,
+                                         **_image_overrides(install, text)}), encoding="utf-8")
         _wrote_ini(install)
+        if receipt:
+            install["mfg_receipt"] = receipt
+        else:
+            install.pop("mfg_receipt", None)
         if install.get("reframework_upscaler"):
             config = Path(install["target"]) / REFRAMEWORK_CONFIG
             if config.is_file() and not config.is_symlink():
@@ -1876,7 +1892,7 @@ class UpscalerService:
         wanted = _clean_options({**current, **choice})
         # REFramework rewrites its own config on exit, so its upscaler quality can only change with the game closed.
         if _is_helix(install) or install.get("engine") == "proton" or any(
-                wanted.get(k) != current.get(k) for k in ("fg", "fg_route", "model")) or (
+                wanted.get(k) != current.get(k) for k in ("fg", "fg_route", "fg_multiplier", "model")) or (
                 install.get("reframework_upscaler") and wanted.get("quality") != current.get("quality")):
             raise UpscalerError("running")
         path = Path(install["target"]) / "OptiScaler.ini"
@@ -2366,7 +2382,11 @@ class UpscalerService:
             folder = Path(install["target"]) / "OptiScaler" / "custom" / catalog.ANR_PROVIDER / "dlssg"
             generating = logread.anr_generating(folder, time.time())
         return {"result": _verdict(install, facts), "resolution": facts.get("resolution"),
+                "initial_resolution": facts.get("initial_resolution"),
                 "resolution_source": facts.get("resolution_source", "unavailable"), "fg": generating, "fg_toggle": not blind,
+                "xefg_requested_multiplier": options.get("fg_multiplier"),
+                "xefg_max_multiplier": facts["xefg_max_interpolations"] + 1 if "xefg_max_interpolations" in facts else None,
+                "xefg_selected_multiplier": facts["xefg_selected_interpolations"] + 1 if "xefg_selected_interpolations" in facts else None,
                 "fallback": facts.get("fallback"),
                 **logread.provider_observation(facts if install.get("engine", "optiscaler") == "optiscaler" else {})}
 
@@ -2973,7 +2993,11 @@ _ALWAYS_MANAGED = {
 def _managed_keys(install: dict) -> set[str]:
     build = catalog.BUILDS.get(str(install.get("build")))
     model_keys = {k for _, keys in (build.models if build else ()) for k in keys}
-    return {*_ALWAYS_MANAGED, *install.get("managed", []), *(build.ini if build else {}), *model_keys}
+    managed = set(install.get("managed", ())) - _MFG_KEYS
+    receipt = install.get("mfg_receipt")
+    if isinstance(receipt, dict) and receipt.get("key") in _MFG_KEYS:
+        managed.add(receipt["key"])
+    return {*_ALWAYS_MANAGED, *managed, *(build.ini if build else {}), *model_keys}
 
 
 def _owned_overrides(install: dict) -> list[str]:
@@ -3161,11 +3185,37 @@ def _verdict(install: dict, facts: dict) -> str:
     return helixsr.verdict(facts) if _is_helix(install) else logread.verdict(facts)
 
 
-def _requested_fg(solution, choice):
+def _requested_fg(solution, choice, gpu=None, arc_mfg=False):
     plan = solution_plan.requested_fg(solution, choice)
     if choice.get("fg") == "on" and plan is None:
         raise UpscalerError("fg_route_unavailable")
+    multiplier = choice.get("fg_multiplier")
+    if multiplier is not None and (type(multiplier) is not int or multiplier not in (2, 3, 4)
+                                   or choice.get("fg") != "on" or gpu != "intel" or not arc_mfg
+                                   or not plan or plan.get("output") != "xefg"):
+        raise UpscalerError("xemfg_unavailable")
     return plan
+
+
+_MFG_KEYS = {"XeFG.InterpolationCount", "XeFG.OverrideInterpolationCount"}
+
+
+def _mfg_receipt(text: str, changes: dict[str, str], previous: dict | None = None) -> dict | None:
+    for key in _MFG_KEYS:
+        if key in changes:
+            old = (previous.get("before") if previous and previous.get("key") == key
+                   and ini.read(text, key) == previous.get("written") else ini.read(text, key))
+            return {"key": key, "before": old, "written": changes[key]}
+    return None
+
+
+def _mfg_restore(install: dict, text: str) -> dict[str, str]:
+    receipt = install.get("mfg_receipt")
+    if not isinstance(receipt, dict) or receipt.get("key") not in _MFG_KEYS:
+        return {}
+    key = receipt["key"]
+    before = receipt.get("before")
+    return {key: before if isinstance(before, str) else "auto"} if ini.read(text, key) == receipt.get("written") else {}
 
 
 def _exists_nocase(root: Path, relative: str) -> bool:
@@ -3243,6 +3293,8 @@ def _clean_options(choice: dict) -> dict:
         "sharpness": sharpness if sharpness in catalog.SHARPNESS else None,
         "fg": "on" if choice.get("fg") == "on" else "off",
         "fg_route": choice.get("fg_route") if choice.get("fg_route") in ("game", "optiscaler", "anr") else None,
+        **({"fg_multiplier": choice.get("fg_multiplier") if type(choice.get("fg_multiplier")) is int and choice.get("fg_multiplier") in (2, 3, 4) else None}
+           if "fg_multiplier" in choice else {}),
         "model": choice.get("model") if isinstance(choice.get("model"), str) and choice.get("model") else None,
     }
 
@@ -3259,7 +3311,7 @@ def panel_ini(build, recipe, choice: dict, fg_plan, anr_files: bool = False) -> 
         **catalog.BASE_INI, **build.ini, **(recipe.ini if recipe else {}), **_option_overrides(choice),
         **({"Plugins.LoadAsiPlugins": "true"} if recipe and recipe.optipatcher else {}),
         **catalog.model_overrides(build, choice.get("model")),
-        **catalog.fg_overrides(fg_plan, choice.get("fg") == "on", anr_files),
+        **catalog.fg_overrides(fg_plan, choice.get("fg") == "on", anr_files, choice.get("fg_multiplier")),
     }
 
 

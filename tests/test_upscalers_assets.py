@@ -1,5 +1,8 @@
+import base64
 import hashlib
 import io
+import logging
+import os
 from collections import namedtuple
 
 import pytest
@@ -9,6 +12,97 @@ from upscalers.assets import AssetCache, AssetError
 from upscalers.catalog import Asset
 
 PAYLOAD = bytes(range(256)) * 4096
+VALID_7Z = base64.b64decode(
+    "N3q8ryccAAP+etsgDwAAAAAAAABsAAAAAAAAAHcvIH0AOByKIZXeU/5f//zN0AABBAYAAQkPAAcLAQABIwMBAQVdAACAAAwFAAgKASpvXtcAAAUBERcAZQBuAGcAaQBuAGUALgB0AHgAdAAAABQKAQCAd9jp7IPdARIKAQCAd9jp7IPdARMKAQAPddjp7IPdARUGAQAggKSBAAA="
+)
+
+
+def test_valid_7z_extracts_with_reduced_path_and_logs_the_extractor(tmp_path, monkeypatch, caplog):
+    from pdc_platform.host_env import resolve_bin
+
+    if not any(os.path.isabs(resolve_bin(name)) for name in ("bsdtar", "7z")):
+        pytest.skip("no system 7z extractor")
+    digest = hashlib.sha256(VALID_7Z).hexdigest()
+    asset = Asset("probe", "representative.7z", digest, len(VALID_7Z), ("http://invalid",), archive=True)
+    for path in ("/usr/bin:/bin", ""):
+        monkeypatch.setenv("PATH", path)
+        cache = AssetCache(tmp_path / ("normal" if path else "reduced"), logger=logging.getLogger(__name__))
+        cache.file(asset).parent.mkdir(parents=True)
+        cache.file(asset).write_bytes(VALID_7Z)
+        with caplog.at_level(logging.INFO):
+            unpacked = cache.ensure(asset, lambda _: None, lambda: False)
+        assert (unpacked / "engine.txt").read_bytes() == b"probe"
+    assert "asset=probe" in caplog.text
+    assert "tool=" in caplog.text
+    assert "rc=0" in caplog.text
+
+
+def test_archive_extraction_tries_7z_after_bsdtar_failure_with_clean_env(tmp_path, monkeypatch, caplog):
+    digest = hashlib.sha256(VALID_7Z).hexdigest()
+    asset = Asset("probe", "representative.7z", digest, len(VALID_7Z), ("http://invalid",), archive=True)
+    cache = AssetCache(tmp_path / "cache", logger=logging.getLogger(__name__))
+    cache.file(asset).parent.mkdir(parents=True)
+    cache.file(asset).write_bytes(VALID_7Z)
+    monkeypatch.setattr(assets, "resolve_bin", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/frozen")
+    monkeypatch.delenv("LD_LIBRARY_PATH_ORIG", raising=False)
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append((command, kwargs))
+        if command[0].endswith("bsdtar"):
+            staging = command[command.index("-C") + 1]
+            (assets.Path(staging) / "stale.txt").write_bytes(b"partial")
+            return assets.subprocess.CompletedProcess(command, 2, b"private-member-name", b"/home/user/private/archive.7z: secret")
+        staging = next(arg[2:] for arg in command if arg.startswith("-o"))
+        (assets.Path(staging) / "engine.txt").write_bytes(b"probe")
+        return assets.subprocess.CompletedProcess(command, 0, b"", b"")
+
+    monkeypatch.setattr(assets.subprocess, "run", run)
+    with caplog.at_level(logging.INFO):
+        unpacked = cache.ensure(asset, lambda _: None, lambda: False)
+    assert (unpacked / "engine.txt").read_bytes() == b"probe"
+    assert not (unpacked / "stale.txt").exists()
+    assert [call[0][0] for call in calls] == ["/usr/bin/bsdtar", "/usr/bin/7z"]
+    assert all(call[1]["env"].get("LD_LIBRARY_PATH") is None for call in calls)
+    assert all(call[1]["stdin"] == assets.subprocess.DEVNULL for call in calls)
+    assert "tool=bsdtar result=exit_nonzero rc=2" in caplog.text
+    assert "tool=7z result=success rc=0" in caplog.text
+    assert "result=recovered tool=7z" in caplog.text
+    assert "private-member-name" not in caplog.text
+    assert "/home/user/private" not in caplog.text
+    assert "secret" not in caplog.text
+
+
+def test_missing_extractors_report_a_closed_reason_without_archive_output(tmp_path, monkeypatch, caplog):
+    digest = hashlib.sha256(VALID_7Z).hexdigest()
+    asset = Asset("probe", "representative.7z", digest, len(VALID_7Z), ("http://invalid",), archive=True)
+    cache = AssetCache(tmp_path / "cache", logger=logging.getLogger(__name__))
+    cache.file(asset).parent.mkdir(parents=True)
+    cache.file(asset).write_bytes(VALID_7Z)
+    monkeypatch.setattr(assets, "resolve_bin", lambda name: name)
+    monkeypatch.setattr(assets.shutil, "which", lambda name: None)
+    with caplog.at_level(logging.INFO), pytest.raises(AssetError, match="unpack_failed"):
+        cache.ensure(asset, lambda _: None, lambda: False)
+    assert "tool=bsdtar result=unavailable" in caplog.text
+    assert "tool=7z result=unavailable" in caplog.text
+    assert "result=failed tool=none reason=no_tool" in caplog.text
+
+
+def test_missing_7z_member_reports_closed_reason(tmp_path, monkeypatch, caplog):
+    from pdc_platform.host_env import resolve_bin
+
+    if not any(os.path.isabs(resolve_bin(name)) for name in ("bsdtar", "7z")):
+        pytest.skip("no system 7z extractor")
+    digest = hashlib.sha256(VALID_7Z).hexdigest()
+    asset = Asset("probe", "representative.7z", digest, len(VALID_7Z), ("http://invalid",), member="secret.dll")
+    cache = AssetCache(tmp_path / "cache", logger=logging.getLogger(__name__))
+    cache.file(asset).parent.mkdir(parents=True)
+    cache.file(asset).write_bytes(VALID_7Z)
+    with caplog.at_level(logging.INFO), pytest.raises(AssetError, match="unpack_failed"):
+        cache.ensure(asset, lambda _: None, lambda: False)
+    assert "asset=probe result=failed reason=member_missing" in caplog.text
+    assert "secret.dll" not in caplog.text
 
 
 def test_7z_members_share_the_verified_unpack_and_keep_exact_paths(tmp_path, monkeypatch):
@@ -191,3 +285,22 @@ def test_lossless_installs_over_an_unpack_that_only_peeled_the_compression(tmp_p
     (stale / "layer.tar").write_bytes(b"what 7z leaves behind")
     (stale / ".complete").write_text(asset.sha256)
     assert service.lsfg_install()["installed"]
+
+
+def test_archive_retries_when_extractor_reports_success_without_files(tmp_path, monkeypatch):
+    digest = hashlib.sha256(VALID_7Z).hexdigest()
+    asset = Asset("probe", "representative.7z", digest, len(VALID_7Z), ("http://invalid",), archive=True)
+    cache = AssetCache(tmp_path)
+    cache.file(asset).parent.mkdir(parents=True)
+    cache.file(asset).write_bytes(VALID_7Z)
+    monkeypatch.setattr(assets, "resolve_bin", lambda name: f"/usr/bin/{name}")
+
+    def run(command, **kwargs):
+        if command[0].endswith("7z"):
+            staging = next(arg[2:] for arg in command if arg.startswith("-o"))
+            (assets.Path(staging) / "engine.txt").write_bytes(b"probe")
+        return assets.subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(assets.subprocess, "run", run)
+    unpacked = cache.ensure(asset, lambda _: None, lambda: False)
+    assert (unpacked / "engine.txt").read_bytes() == b"probe"

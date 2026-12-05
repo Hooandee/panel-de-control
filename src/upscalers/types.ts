@@ -43,6 +43,7 @@ export interface UpscalerJob {
 
 export interface UpscalersOverview {
   gpu: string;
+  xemfg_available?: boolean;
   device?: string;
   display: [number, number] | null;
   preferred: string;
@@ -96,6 +97,7 @@ export interface UpscalerChoice {
   sharpness: Sharpness | null;
   fg?: "on" | "off";
   fg_route?: FgRoute | null;
+  fg_multiplier?: 2 | 3 | 4 | null;
   model?: string | null;
   confirm_anti_cheat?: boolean;
   env?: string;
@@ -158,7 +160,7 @@ export interface GameDetail {
     exe: string | null;
     installed_at: number;
     anti_cheat_accepted?: boolean;
-    options: { quality: Quality | null; sharpness: Sharpness | null; fg?: "on" | "off"; fg_route?: FgRoute | null; model?: string | null };
+    options: { quality: Quality | null; sharpness: Sharpness | null; fg?: "on" | "off"; fg_route?: FgRoute | null; fg_multiplier?: 2 | 3 | 4 | null; model?: string | null };
     status: UpscalerStatus;
     /** From the first launch after the quality last changed: whether the game asked OptiScaler for its size. */
     quality_check?: { result: "respected" | "ignored"; input: string | null; ratio: number } | null;

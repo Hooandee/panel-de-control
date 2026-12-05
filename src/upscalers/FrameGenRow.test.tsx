@@ -77,6 +77,42 @@ it("retains advanced options when there are no frame generation controls", () =>
 });
 
 const baseProps = { appid: "1", liveAppid: 1, isNonSteam: false, gameRunning: false, routes: {}, inputs: {}, optiscaler: { fg: "off" as const, route: "game" as const }, installedRoute: null, gpu: "amd" };
+it("offers XeMFG multiplier on Intel XeFG and applies the chosen value", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, lossless: false, dll: null });
+  const apply = vi.fn(async () => {});
+  const routes = { game: { input: "fsrfg", output: "xefg" } };
+  const props = { ...baseProps, routes, optiscaler: { fg: "on" as const, route: "game" as const }, installedRoute: "game" as const };
+  const { rerender } = render(<FrameGenRow {...props} gpu="intel" xemfgAvailable fgMultiplier={2} onOptiscaler={vi.fn()} onApplyMultiplier={apply} />);
+  const picker = await screen.findByRole("combobox", { name: "up.lsfg.multiplier" });
+  fireEvent.change(picker, { target: { value: "3" } });
+  await waitFor(() => expect(apply).toHaveBeenCalledWith(3));
+  expect(screen.getByText("up.fg.xemfg.arcOnly")).toBeTruthy();
+  rerender(<FrameGenRow {...props} gpu="rdna3" xemfgAvailable fgMultiplier={3} onOptiscaler={vi.fn()} />);
+  expect(screen.queryByRole("combobox", { name: "up.lsfg.multiplier" })).toBeNull();
+  rerender(<FrameGenRow {...props} gpu="intel" fgMultiplier={3} onOptiscaler={vi.fn()} />);
+  expect(screen.queryByRole("combobox", { name: "up.lsfg.multiplier" })).toBeNull();
+});
+it("keeps the previous multiplier when an installed XeMFG route rejects the change", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, lossless: false, dll: null });
+  const draft = vi.fn();
+  const apply = vi.fn().mockRejectedValue(new Error("configure_failed"));
+  render(<FrameGenRow {...baseProps} gpu="intel" xemfgAvailable routes={{ game: { output: "xefg" } }}
+    optiscaler={{ fg: "on", route: "game" }} installedRoute="game" fgMultiplier={2}
+    onOptiscaler={vi.fn()} onMultiplier={draft} onApplyMultiplier={apply} />);
+  const picker = await screen.findByRole("combobox", { name: "up.lsfg.multiplier" }) as HTMLSelectElement;
+  fireEvent.change(picker, { target: { value: "4" } });
+  await screen.findByText("up.error.generic");
+  expect(apply).toHaveBeenCalledWith(4);
+  expect(draft).not.toHaveBeenCalled();
+  expect(picker.value).toBe("2");
+});
+it("keeps XeMFG selectable when the Intel game also has FSR frame generation", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, lossless: false, dll: null });
+  render(<FrameGenRow {...baseProps} gpu="intel" xemfgAvailable routes={{ game: { input: "fsrfg", output: "xefg" } }} inputs={{ fsrfg: [] }} onOptiscaler={vi.fn()} />);
+  const select = await screen.findByRole("combobox", { name: "up.fg.title" });
+  fireEvent.change(select, { target: { value: "game" } });
+  expect(await screen.findByRole("combobox", { name: "up.lsfg.multiplier" })).toBeTruthy();
+});
 it("only activates managed Lossless after pressing Activate", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, installed: true, foreign: false });
   api.setLsfgGame.mockResolvedValue({ env: {} });

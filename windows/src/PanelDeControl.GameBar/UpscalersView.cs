@@ -888,7 +888,8 @@ public sealed partial class UpscalersView : UserControl
             return;
         }
 
-        var engine = refreshEngines ? RenderEngines() : UpscalerEngines.Current(detail, selectedBuild) ?? UpscalerEngines.OptiScaler;
+        var engine = refreshEngines ? RenderEngines()
+            : (engineBox.SelectedItem as ComboBoxItem)?.Tag as string ?? UpscalerEngines.OptiScaler;
         foreach (var option in Options(engine))
         {
             var text = new StackPanel();
@@ -956,14 +957,14 @@ public sealed partial class UpscalersView : UserControl
     private void EngineBox_SelectionChanged(object sender, SelectionChangedEventArgs args)
     {
         if (renderingEngines || jobRunning || detail is null || engineBox.SelectedItem is not ComboBoxItem { Tag: string engine }
-            || UpscalerEngines.Current(detail, selectedBuild) == engine
-            || UpscalerEngines.Recommended(detail, engine, tested) is not { } start)
+            || (selectedBuild is not null && UpscalerEngines.Current(detail, selectedBuild) == engine))
         {
             return;
         }
 
-        selectedBuild = start.Build;
-        selectedModel = start.Model;
+        var start = UpscalerEngines.Recommended(detail, engine, tested);
+        selectedBuild = start?.Build;
+        selectedModel = start?.Model;
         ClearResult();
         // Refilling the engine box from inside its own SelectionChanged takes the widget down.
         RenderBuilds(refreshEngines: false);
@@ -1200,11 +1201,18 @@ public sealed partial class UpscalersView : UserControl
         UpdateActionState();
     }
 
-    private async Task ResumeJobAsync(UpscalerJobStatus job)
+    private void TrackJob(UpscalerJobStatus job)
     {
         jobRunning = true;
         jobKind = job.Kind;
         jobAppId = job.AppId;
+        ShowProgress(job);
+        UpdateActionState();
+        StartPolling();
+    }
+
+    private async Task ResumeJobAsync(UpscalerJobStatus job)
+    {
         if (selectedAppId != job.AppId)
         {
             selectedAppId = job.AppId;
@@ -1213,8 +1221,7 @@ public sealed partial class UpscalersView : UserControl
             detail = null;
         }
 
-        ShowProgress(job);
-        StartPolling();
+        TrackJob(job);
         await LoadOverviewAsync();
         ShowProgress(job);
     }

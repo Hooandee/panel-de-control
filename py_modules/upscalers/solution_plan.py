@@ -17,7 +17,10 @@ def resolve(gpu, analysis, recipe=None, generation=9, engine="optiscaler", route
     owner = getattr(recipe, "quality_owner", "panel") if engine == "optiscaler" else "game"
     recommended = getattr(recipe, "recommended_input", None)
     reconciled = bool(engine == "optiscaler" and dependencies_ready and recommended and getattr(recipe, "dependencies", ()))
-    offered = (catalog.fg_plan(gpu, analysis.get("inputs", {}), getattr(recipe, "fg", None),
+    inputs = analysis.get("inputs", {})
+    if analysis.get("xefg_native_legacy"):
+        inputs = {key: value for key, value in inputs.items() if key != "xefg"}
+    offered = (catalog.fg_plan(gpu, inputs, getattr(recipe, "fg", None),
                                generation, ["d3d12"], analysis.get("streamline"), route)
                if engine == "optiscaler" else None)
     # DLSS-G only exists on D3D12 and Vulkan: an exe that imports only d3d11 often loads D3D12 at runtime (Where Winds
@@ -28,7 +31,7 @@ def resolve(gpu, analysis, recipe=None, generation=9, engine="optiscaler", route
         offered = catalog.fg_route_plan({**offered, "routes": routes}, offered["route"]) if routes else None
     fg = None
     if engine == "optiscaler" and not conflict:
-        fg = catalog.fg_plan(gpu, analysis.get("inputs", {}), getattr(recipe, "fg", None),
+        fg = catalog.fg_plan(gpu, inputs, getattr(recipe, "fg", None),
                              generation, [api or "unknown"], analysis.get("streamline"), route)
         if fg and api != "d3d12":
             routes = {key: value for key, value in fg["routes"].items()

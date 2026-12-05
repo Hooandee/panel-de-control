@@ -260,6 +260,12 @@ public sealed class UpscalerDiagnosisLog
 
     [DataMember(Name = "errors", Order = 12, EmitDefaultValue = false)]
     public int? Errors { get; set; }
+
+    [DataMember(Name = "dx11_texture_failed", Order = 13, EmitDefaultValue = false)]
+    public bool? Dx11TextureFailed { get; set; }
+
+    [DataMember(Name = "dx11_motion_vectors_missing", Order = 14, EmitDefaultValue = false)]
+    public bool? Dx11MotionVectorsMissing { get; set; }
 }
 
 [DataContract]

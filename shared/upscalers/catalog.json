@@ -133,6 +133,10 @@
     "anr-fg-addon": {
       "repo": "apex-compute/ANR",
       "name": "anr-fg-V\\.B\\d+-addon\\.zip"
+    },
+    "luma-ffxv-840": {
+      "repo": "Filoppi/Luma-Framework",
+      "name": "Luma-Final_Fantasy_XV\\.zip"
     }
   },
   "notes": {

@@ -17,6 +17,9 @@ export interface UpscalerLive {
   canPause: boolean;
   active: boolean;
   fallback?: ScalerFallback | null;
+  requestedMultiplier?: number | null;
+  maxMultiplier?: number | null;
+  selectedMultiplier?: number | null;
 }
 
 /** What the running game reports through OptiScaler's log, polled while the page is open. */
@@ -51,6 +54,9 @@ export function useUpscalerLive(appid: string, enabled: boolean, onActive?: () =
         canPause: next.fg_toggle !== false,
         active: next.result === "active",
         fallback: next.fallback ?? null,
+        requestedMultiplier: next.xefg_requested_multiplier ?? null,
+        maxMultiplier: next.xefg_max_multiplier ?? null,
+        selectedMultiplier: next.xefg_selected_multiplier ?? null,
       });
     };
     void read();
@@ -115,6 +121,11 @@ export const DuringPlay: FC<{
             disabled={counter.busy || (pressing !== null && pressing !== "fg")} onPress={() => void press("fg")} />
         )}
       </ListCard>
+      {fg && live.requestedMultiplier != null && live.maxMultiplier != null && (
+        <Note tone={live.requestedMultiplier > live.maxMultiplier ? "warn" : undefined}>
+          {t("up.fg.xemfg.maxObserved", { maximum: live.maxMultiplier, requested: live.requestedMultiplier })}
+        </Note>
+      )}
       {(failed || counter.failed) && <Note tone="warn">{t("up.live.failed")}</Note>}
     </>
   );

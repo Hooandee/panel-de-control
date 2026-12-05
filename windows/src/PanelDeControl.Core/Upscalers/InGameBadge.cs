@@ -63,9 +63,6 @@ public sealed class InGameFacts
     /// <summary>The log shows the upscaler running. DLL mode has no log, so it never is.</summary>
     public bool Active { get; set; }
 
-    /// <summary>The family the installed build belongs to: <c>fsr</c> or <c>xess</c>.</summary>
-    public string? BuildFamily { get; set; }
-
     public ProviderObservation? Observation { get; set; }
 
     public Fsr4Fallback? Fallback { get; set; }
@@ -137,7 +134,7 @@ public static class InGameContent
         {
             facts.Fallback is { } fallback
                 ? new BadgeSpan(text.Fallback(fallback), BadgeTone.Warn)
-                : new BadgeSpan(ObservedProvider(facts) ?? facts.Label, BadgeTone.Normal),
+                : new BadgeSpan(ObservedProvider(facts) ?? (facts.Engine == "optiscaler" ? "OptiScaler" : facts.Label), BadgeTone.Normal),
         };
         lines.Add(new BadgeLine(first));
         if (facts.FrameGen)
@@ -160,25 +157,17 @@ public static class InGameContent
 
     public static string FrameGenName(string? route) => route == "anr" ? "Apex ANR" : "OptiScaler";
 
-    /// <summary>The scaler the log shows when it is another one than the build's, or a version the build's name does not carry.</summary>
     public static string? ObservedProvider(InGameFacts facts)
     {
-        if (facts.Observation is not { } observation)
+        if (facts.InstalledDll || facts.Observation is not { } observation || observation.Source != "optiscaler_log"
+            || string.IsNullOrEmpty(observation.Name))
         {
             return null;
         }
 
-        var other = !string.IsNullOrEmpty(observation.Family) && !string.IsNullOrEmpty(facts.BuildFamily)
-            && !facts.InstalledDll && observation.Family != facts.BuildFamily;
-        if (other)
-        {
-            return string.Join(" ", new[] { observation.Name, observation.Version }.Where(part => !string.IsNullOrEmpty(part)));
-        }
-
-        return observation.Source == "optiscaler_log" && observation.Confidence != "log_provider"
-            && !string.IsNullOrEmpty(observation.Name) && !string.IsNullOrEmpty(observation.Version)
-            ? observation.Name + " " + observation.Version
-            : null;
+        var version = observation.Confidence == "log_provider" ? observation.Version : null;
+        var model = version is not null ? observation.Model : null;
+        return string.Join(" ", new[] { observation.Name, version, model }.Where(part => !string.IsNullOrEmpty(part)));
     }
 }
 

@@ -134,6 +134,7 @@ public sealed class OptiScalerLogParityTests : IDisposable
         Put(facts, "proxy", report.Proxy);
         Put(facts, "gpu", report.Gpu);
         Put(facts, "upscaler", report.Upscaler);
+        Put(facts, "upscaler_ready", report.UpscalerReady);
         Put(facts, "input", report.Input);
         Put(facts, "fg_state", report.FrameGenerationState);
         Put(facts, "fg_blind", report.FrameGenerationBlind);
@@ -147,6 +148,16 @@ public sealed class OptiScalerLogParityTests : IDisposable
                 ["render"] = new JsonArray(resolution.RenderWidth, resolution.RenderHeight),
                 ["output"] = new JsonArray(resolution.OutputWidth, resolution.OutputHeight),
             };
+        }
+
+        if (report.Dx11MotionVectorsMissing)
+        {
+            facts["dx11_motion_vectors_missing"] = true;
+        }
+
+        if (report.Dx11TextureFailed)
+        {
+            facts["dx11_texture_failed"] = true;
         }
 
         if (report.TextureFailure)

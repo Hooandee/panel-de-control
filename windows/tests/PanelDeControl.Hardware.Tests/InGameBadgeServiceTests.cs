@@ -55,7 +55,7 @@ public sealed class InGameBadgeServiceTests : IDisposable
         var frame = Assert.IsType<OverlayFrame>(overlay.Last);
         Assert.Equal(new IntPtr(77), frame.GameWindow);
         Assert.Equal(
-            new[] { UpscalerLabel.Badge(Data.Catalog.Build("fsr-4.1.2-beta"), null)! },
+            new[] { "FSR" },
             frame.Lines[0].Spans.Select(span => span.Text));
 
         now = Start.AddSeconds(9.5);
@@ -80,6 +80,46 @@ public sealed class InGameBadgeServiceTests : IDisposable
         front = null;
         service.Tick();
         Assert.Null(overlay.Last);
+    }
+
+    [Fact]
+    public void LogsTheObservedGameProcessAndExecutableSelectionOncePerRun()
+    {
+        store.SetInstall("100", new InstalledUpscaler
+        {
+            Build = "fsr-4.1.1",
+            Engine = "optiscaler",
+            Target = Path.Combine(game, "Binaries"),
+            Exe = "Binaries/Game.exe",
+            Proxy = "dxgi.dll",
+        }, 1);
+        store.SetExe("100", "Other/Alt.exe");
+        var lines = new List<(string Event, string Detail)>();
+        var service = new InGameBadgeService(
+            store, Data, () => new Dictionary<string, string> { ["100"] = game }, overlay, () => front,
+            new InGameFactsReader(_ => true, "anr"), () => now, new InGameText("en"),
+            (eventName, detail) => lines.Add((eventName, detail)));
+
+        InFront(Path.Combine(game, "Binaries", "Game.exe"));
+        service.Tick();
+        service.Tick();
+
+        var first = Assert.Single(lines);
+        Assert.Equal("upscalers.game_seen", first.Event);
+        Assert.Contains("appid=100", first.Detail);
+        Assert.Contains("process=Game.exe", first.Detail);
+        Assert.Contains("installed=Game.exe", first.Detail);
+        Assert.Contains("selected=Alt.exe", first.Detail);
+        Assert.Contains("folder_match=yes", first.Detail);
+        Assert.Contains("exe_match=yes", first.Detail);
+        Assert.DoesNotContain(root, first.Detail);
+
+        InFront(Path.Combine(game, "Other", "Alt.exe"), 11);
+        service.Tick();
+
+        Assert.Equal(2, lines.Count);
+        Assert.Contains("folder_match=no", lines[1].Detail);
+        Assert.Contains("exe_match=no", lines[1].Detail);
     }
 
     [Fact]

@@ -214,8 +214,8 @@ export function PickerButton<T extends string>({ label, value, options, onChange
   const description = [current?.valueLabel, current?.description].filter(Boolean).join(". ");
   const toggle = () => { if (!disabled) { if (open) close(); else setOpen(true); } };
   if (duo) return <div style={{ ...theme.card, minWidth: 0, maxWidth: "100%", display: "flex", alignItems: "center", gap: theme.space.xs, padding: theme.space.sm }}>
-    {showLabel && <span style={{ flex: 1, minWidth: 0, fontSize: theme.font.body }}>{label}</span>}
-    <div style={{ flex: showLabel ? "0 1 112px" : 1, minWidth: 0, maxWidth: "100%" }}>
+    {showLabel && <span style={{ flex: 1, minWidth: 0, fontSize: theme.font.body, overflowWrap: "anywhere" }}>{label}</span>}
+    <div style={{ flex: showLabel ? "0 1 52%" : 1, minWidth: 0, maxWidth: "100%" }}>
     <DuoDropdown controlId={controlId ?? label} label={label} value={value} disabled={disabled} ready={ready} badge={badge}
       options={options.map((option) => ({ value: option.value, label: option.caption
         ? <span style={{ display: "flex", flexDirection: "column" }}>{option.label}<span style={{ fontSize: theme.font.caption }}>{option.caption}</span></span>

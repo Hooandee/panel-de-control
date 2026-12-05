@@ -9,13 +9,14 @@ import { OverGameComposition } from "../platform/overGameComposition";
 import { subscribeQamSurface, type QamSurface } from "../platform/qamSurface";
 import { readString, writeString } from "../system/pdcStorage";
 import { useRunningGame } from "../tdp/useRunningGame";
+import { theme } from "../theme";
 import { useGameInFront } from "./gameInFront";
 import { useOverlayLive } from "./useOverlayLive";
 import { startFpsCounterSession } from "./fpsCounter";
 import { onJobUpdate } from "./jobRunner";
 import { makoName } from "./makoName";
 import { badgeLabel, fallbackLine } from "./model";
-import type { BuildInfo, ScalerFallback, UpscalersOverview } from "./types";
+import type { ScalerFallback, UpscalersOverview } from "./types";
 
 export type InGameMode = "off" | "start" | "always";
 export const IN_GAME_MODES: InGameMode[] = ["off", "start", "always"];
@@ -31,10 +32,16 @@ const COVER_IMAGE = /\/(?:assets|customimages|apps)\/(\d+)(?:\/|p\.|\.)/;
 type ProviderFamily = "fsr" | "xess" | "dlss";
 const PROVIDER_NAMES: Record<ProviderFamily, string> = { fsr: "FSR", xess: "XeSS", dlss: "DLSS" };
 
-function providerOf(build: BuildInfo | undefined): ProviderFamily | null {
-  if (!build) return null;
-  return build.family === "xess" ? "xess" : "fsr";
-}
+const badgePill = {
+  background: theme.inGameBadge.surface,
+  borderRadius: theme.inGameBadge.radius,
+  padding: "3px 10px",
+  display: "flex",
+  gap: theme.space.sm,
+} as const;
+const badgeDetail = { color: theme.inGameBadge.detail } as const;
+const badgeResolution = { ...badgeDetail, fontVariantNumeric: "tabular-nums" } as const;
+const badgeWarning = { color: theme.inGameBadge.warn } as const;
 
 interface Badge {
   label: string;
@@ -42,7 +49,7 @@ interface Badge {
   state: string;
   build: string;
   engine: string | null;
-  provider: ProviderFamily | null;
+  fsrProfile?: string;
   fg: boolean;
   fgRoute: string | null;
   modFg: string | null;
@@ -55,6 +62,17 @@ let engineCovers: Record<string, Badge> = {};
 let sectionOpen = false;
 let ghost: { image: string; opacity: number } | null = null;
 const listeners = new Set<() => void>();
+let overviewRequest = 0;
+let overviewPublished = 0;
+
+async function refreshOverview(accept: () => boolean): Promise<void> {
+  const request = ++overviewRequest;
+  const overview = await getUpscalersOverview();
+  if (accept() && request >= overviewPublished) {
+    overviewPublished = request;
+    applyOverview(overview);
+  }
+}
 
 function emit(): void {
   for (const listener of [...listeners]) {
@@ -62,10 +80,9 @@ function emit(): void {
   }
 }
 
-/** Publishes what Escaladores knows so covers and the in-game pill follow it without polling. */
 let makoLabels: Record<string, string> = {};
 
-export function publishOverview(overview: UpscalersOverview): void {
+function applyOverview(overview: UpscalersOverview): void {
   const next: Record<string, Badge> = {};
   for (const [appid, install] of Object.entries(overview.installs)) {
     const build = overview.builds.find((b) => b.id === install.build);
@@ -75,7 +92,9 @@ export function publishOverview(overview: UpscalersOverview): void {
     const cover = fallback
       ? { label: translate(fallback.observed ? "up.fallback.cover" : "up.fallback.coverNone", { from: fallback.requested, to: fallback.observed ?? "" }), short: fallback.observed ?? translate("up.fallback.coverNone", { from: fallback.requested, to: "" }), state: "fallback" }
       : { label: label.full, short: label.short, state: install.status };
-    next[appid] = { ...cover, build: install.build, engine: build?.engine ?? null, provider: providerOf(build), fg: install.options?.fg === "on", fgRoute: install.options?.fg_route ?? null, modFg: install.mod_fg ?? null, fallback };
+    const fsrProfile = build?.engine === "optiscaler" && build.family === "fsr"
+      ? label.full.slice(PROVIDER_NAMES.fsr.length).trimStart() : undefined;
+    next[appid] = { ...cover, build: install.build, engine: build?.engine ?? null, fsrProfile, fg: install.options?.fg === "on", fgRoute: install.options?.fg_route ?? null, modFg: install.mod_fg ?? null, fallback };
   }
   installs = next;
   makoLabels = Object.fromEntries(Object.entries(overview.engines ?? {}).flatMap(([appid, engines]) =>
@@ -87,10 +106,15 @@ export function publishOverview(overview: UpscalersOverview): void {
     const label = engines.mako?.spatial ? mako
       : engines.mako?.fg ? `${mako}${engines.mako.multiplier ? ` ×${engines.mako.multiplier}` : ""}`
       : engines.lossless ? `Lossless${engines.lossless.multiplier ? ` ×${engines.lossless.multiplier}` : ""}` : null;
-    if (label) covers[appid] = { label, short: label, state: "pending", build: label.toLowerCase(), engine: null, provider: null, fg: false, fgRoute: null, modFg: null, fallback: null };
+    if (label) covers[appid] = { label, short: label, state: "pending", build: label.toLowerCase(), engine: null, fg: false, fgRoute: null, modFg: null, fallback: null };
   }
   engineCovers = covers;
   emit();
+}
+
+export function publishOverview(overview: UpscalersOverview): void {
+  overviewPublished = ++overviewRequest;
+  applyOverview(overview);
 }
 
 const NO_COVERS: Record<string, Badge> = {};
@@ -445,10 +469,20 @@ export const InGameBadge: FC = () => {
   const [inSection, setInSection] = useState(sectionOpen);
   const [ghostShot, setGhostShot] = useState(ghost);
   const [surface, setSurface] = useState<QamSurface | null>(null);
+  const lastRunningAppid = useRef(running?.liveAppid ?? null);
 
   useEffect(() => subscribeQamSurface(setSurface), []);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const badge = running ? map[String(running.liveAppid)] : undefined;
+  useEffect(() => {
+    const appid = running?.liveAppid ?? null;
+    if (appid === lastRunningAppid.current) return;
+    lastRunningAppid.current = appid;
+    if (!appid) return;
+    let active = true;
+    refreshOverview(() => active).catch(() => {});
+    return () => { active = false; };
+  }, [running?.liveAppid]);
   const live_ = useOverlayLive(running ? String(running.liveAppid) : null, !!badge);
   const { live, lossless, makoResolutionWarning, makoMultiplier, makoSpatial } = live_;
   // A spatial-only or idle runtime may not say which model it loaded; the profile's version still does.
@@ -457,14 +491,16 @@ export const InGameBadge: FC = () => {
   const installedDll = badge?.engine === "dll" && badge.state === "not_run";
   const hasContent = installedDll || !!live || !!lossless || makoResolutionWarning || makoMultiplier !== null || !!makoSpatial;
   const observedFamily = live?.provider_family ?? null;
-  const otherProvider = !!observedFamily && !!badge?.provider && badge.engine !== "dll" && observedFamily !== badge.provider;
   const observedName = live?.provider_name ?? (observedFamily ? PROVIDER_NAMES[observedFamily] : null);
-  const observedProvider = otherProvider
-    ? [observedName, live?.provider_version].filter(Boolean).join(" ")
-    // The provider read from the log can differ from the build's version: it is evidence, not the build's name.
-    : live?.provider_source === "optiscaler_log" && live.provider_confidence !== "log_provider" && live.provider_name && live.provider_version
-      ? `${live.provider_name} ${live.provider_version}` : null;
+  const observedVersion = live?.provider_confidence === "log_provider" ? live.provider_version : null;
+  const observedProvider = badge && (!badge.engine || badge.engine === "optiscaler") && live?.provider_source === "optiscaler_log" && observedName
+    ? [observedName, observedVersion, observedVersion && live.provider_model].filter(Boolean).join(" ")
+    : null;
   const fallback = live ? live.fallback ?? null : badge?.fallback ?? null;
+  const fsrProfile = !fallback && live?.provider_confidence !== "log_provider" && observedProvider === PROVIDER_NAMES.fsr
+    ? badge?.fsrProfile : undefined;
+  const scalerLabel = fallback ? fallbackLine(fallback, t)
+    : observedProvider ?? (badge?.engine === "optiscaler" && live ? "OptiScaler" : badge?.label);
   const fgLabel = lossless
     ? `Lossless Scaling ×${lossless.multiplier} · ${t("up.lsfg.flowScale")} ${Math.round(lossless.flow_scale * 100)} %`
     : badge?.fg ? t(`up.fg.pick.${badge.fgRoute ?? "optiscaler"}`) : badge?.modFg ?? null;
@@ -483,14 +519,20 @@ export const InGameBadge: FC = () => {
   }, []);
 
   useEffect(() => {
-    const doc = mainWindow()?.document;
-    if (!doc?.body) return;
-    doc.getElementById(HOST_ID)?.remove();
-    const node = doc.createElement("div");
-    node.id = HOST_ID;
-    doc.body.appendChild(node);
-    setHost(node);
-    return () => { node.remove(); };
+    let node: HTMLDivElement | null = null;
+    const connect = () => {
+      const doc = mainWindow()?.document;
+      if (!doc?.body || (node?.ownerDocument === doc && node.isConnected)) return;
+      node?.remove();
+      doc.getElementById(HOST_ID)?.remove();
+      node = doc.createElement("div");
+      node.id = HOST_ID;
+      doc.body.appendChild(node);
+      setHost(node);
+    };
+    connect();
+    const timer = setInterval(connect, 1500);
+    return () => { clearInterval(timer); node?.remove(); };
   }, []);
 
   const [startWindow, setStartWindow] = useState(false);
@@ -543,27 +585,28 @@ export const InGameBadge: FC = () => {
             // Opaque on purpose: over a running game the translucent fill showed as bare text on a Steam Deck.
             position: "fixed", top: 10, left: "50%", zIndex: 2147483001, pointerEvents: "none",
             display: "flex", flexDirection: "column", alignItems: "center", gap: 4,
-            color: "#eef1f5", whiteSpace: "nowrap",
+            color: theme.inGameBadge.text, whiteSpace: "nowrap",
             font: "600 11px/15px 'Motiva Sans', 'Noto Sans', Arial, sans-serif",
             opacity: visible ? 0.92 : 0, transform: visible ? "translate(-50%, 0)" : "translate(-50%, -6px)",
-            transition: "opacity 320ms ease, transform 420ms cubic-bezier(.2,.8,.2,1)",
+            transition: theme.inGameBadge.transition,
           }}
         >
-          {scalerShown && <div style={{ background: "#15181e", borderRadius: 8, padding: "3px 10px", display: "flex", gap: 8 }}>
-            <span style={fallback ? { color: "#ffbe63" } : undefined}>{fallback ? fallbackLine(fallback, t) : observedProvider ?? badge!.label}</span>
-            {resolution && <span style={{ color: "#9aa3ae", fontVariantNumeric: "tabular-nums" }}>{resolution[0]}p → {resolution[1]}p</span>}
+          {scalerShown && <div style={badgePill}>
+            <span style={fallback ? badgeWarning : undefined}>{scalerLabel}</span>
+            {fsrProfile && <span style={badgeDetail}>{t("up.overlay.profile", { profile: fsrProfile })}</span>}
+            {resolution && <span style={badgeResolution}>{resolution[0]}p → {resolution[1]}p</span>}
           </div>}
-          {makoSpatial && <div style={{ background: "#15181e", borderRadius: 8, padding: "3px 10px", display: "flex", gap: 8 }}>
-            <span>{makoLabel}</span><span style={{ color: "#9aa3ae", fontVariantNumeric: "tabular-nums" }}>{`${makoSpatial.render.join("×")} → ${makoSpatial.output.join("×")}`}</span>
+          {makoSpatial && <div style={badgePill}>
+            <span>{makoLabel}</span><span style={badgeResolution}>{`${makoSpatial.render.join("×")} → ${makoSpatial.output.join("×")}`}</span>
           </div>}
-          {makoResolutionWarning && <div style={{ background: "#15181e", borderRadius: 8, padding: "3px 10px", color: "#ffbe63" }}>
+          {makoResolutionWarning && <div style={{ ...badgePill, ...badgeWarning }}>
             {t("up.overlay.makoResolution")}
           </div>}
-          {makoMultiplier !== null && <div style={{ background: "#15181e", borderRadius: 8, padding: "3px 10px", display: "flex", gap: 8 }}>
-            <span>{`${makoLabel} ×${makoMultiplier}`}</span><span style={{ color: "#9aa3ae" }}>{t("up.overlay.generating")}</span>
+          {makoMultiplier !== null && <div style={badgePill}>
+            <span>{`${makoLabel} ×${makoMultiplier}`}</span><span style={badgeDetail}>{t("up.overlay.generating")}</span>
           </div>}
-          {fgLabel && <div style={{ background: "#15181e", borderRadius: 8, padding: "3px 10px", display: "flex", gap: 8 }}>
-            <span>{fgLabel}</span><span style={{ color: "#9aa3ae" }}>{fgState}</span>
+          {fgLabel && <div style={badgePill}>
+            <span>{fgLabel}</span><span style={badgeDetail}>{fgState}</span>
           </div>}
         </div>,
         host,
@@ -572,7 +615,6 @@ export const InGameBadge: FC = () => {
   );
 };
 
-/** Mounts covers and the in-game pill for the plugin's lifetime and loads the first overview. */
 export function startUpscalerOverlays(): () => void {
   const stopCounterSession = startFpsCounterSession();
   const covers = registerGlobal("PanelDeControlUpscalerCovers", CoverBadges);
@@ -580,7 +622,7 @@ export function startUpscalerOverlays(): () => void {
   let stopped = false;
   let retry = 0;
   const load = (attempt: number) => {
-    getUpscalersOverview().then((overview) => { if (!stopped) publishOverview(overview); }).catch(() => {
+    refreshOverview(() => !stopped).catch(() => {
       // Right after Steam starts the backend may not answer yet; covers would stay blank until Escaladores opened.
       if (stopped) return;
       retry = window.setTimeout(() => load(attempt + 1), OVERVIEW_RETRY_MS[Math.min(attempt, OVERVIEW_RETRY_MS.length - 1)]);

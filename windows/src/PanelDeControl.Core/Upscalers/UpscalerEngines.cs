@@ -32,6 +32,11 @@ public static class UpscalerEngines
     /// </summary>
     public static (string Build, string? Model)? Recommended(UpscalerGameDetail detail, string engine, TestedDefault? tested)
     {
+        if (detail.RequiresManualBuild)
+        {
+            return null;
+        }
+
         var offered = BuildsOf(detail.Builds, engine);
         var build = offered.FirstOrDefault(entry => entry.Id == tested?.Build)
             ?? offered.FirstOrDefault(entry => entry.Id == detail.Preferred)

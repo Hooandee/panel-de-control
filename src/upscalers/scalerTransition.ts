@@ -3,6 +3,7 @@ import { applyManagedLaunch } from "./managedLaunch";
 import { saveMakoProfile } from "./makoProfile";
 import { launchAfterJob } from "./model";
 import type { JobGame } from "./jobRunner";
+import { recordUiEvent } from "../system/uiEvents";
 
 const switching = new Set<string>();
 export const scalerSwitching = (appid: string) => switching.has(appid);
@@ -21,17 +22,21 @@ export async function prepareScalerTransition(game: JobGame, direction: "mako" |
   let token: string | null = null;
   let previousRemoved = false;
   const rollback = async () => {
-    const restore = await finishScalerTransition(game.appid, token!, true);
+    const failed = (stage: string) => {
+      recordUiEvent("upscalers", "scaler_transition_restore", { appid: game.appid, stage }, false);
+      throw new Error("transition_restore_failed");
+    };
+    const restore = await finishScalerTransition(game.appid, token!, true).catch(() => failed("checkpoint"));
     if (restore) {
       const env = Object.fromEntries(Object.entries(restore.env ?? {}).filter((pair): pair is [string, string] => pair[1] !== null));
       const launch = await applyManagedLaunch(game.appid, game.liveAppid, "upscaler", { env }, {
         isNonSteam: game.isNonSteam, requireComplete: true,
         transform: value => launchAfterJob(value, { ...restore, env: undefined }, "install")?.value ?? null,
-      });
-      if (!launch.ok) throw new Error("transition_restore_failed");
+      }).catch(() => failed("launch"));
+      if (!launch.ok) failed("launch");
     }
-    await saveMakoProfile(game.appid, game.liveAppid, previous, game.isNonSteam);
-    await finishScalerTransition(game.appid, token!, false);
+    await saveMakoProfile(game.appid, game.liveAppid, previous, game.isNonSteam).catch(() => failed("mako"));
+    await finishScalerTransition(game.appid, token!, false).catch(() => failed("finalize"));
   };
   try {
     const status = await getMakoStatus(game.appid);

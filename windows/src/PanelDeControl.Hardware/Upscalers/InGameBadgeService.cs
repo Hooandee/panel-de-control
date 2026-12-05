@@ -49,7 +49,9 @@ public sealed class InGameBadgeService
     private readonly InGameFactsReader reader;
     private readonly Func<DateTimeOffset> now;
     private readonly InGameText text;
+    private readonly Action<string, string> log;
     private readonly InGameBadgePolicy policy = new();
+    private readonly HashSet<string> observedRuns = new(StringComparer.Ordinal);
 
     private IReadOnlyDictionary<string, string> roots = new Dictionary<string, string>();
     private DateTimeOffset rootsAt = DateTimeOffset.MinValue;
@@ -69,7 +71,8 @@ public sealed class InGameBadgeService
         Func<ForegroundProcess?> foreground,
         InGameFactsReader reader,
         Func<DateTimeOffset>? now = null,
-        InGameText? text = null)
+        InGameText? text = null,
+        Action<string, string>? log = null)
     {
         this.store = store;
         this.data = data;
@@ -79,6 +82,7 @@ public sealed class InGameBadgeService
         this.reader = reader;
         this.now = now ?? (() => DateTimeOffset.UtcNow);
         this.text = text ?? InGameText.ForCulture(CultureInfo.CurrentUICulture);
+        this.log = log ?? CompanionLog.Write;
     }
 
     public async Task RunAsync(CancellationToken cancellationToken)
@@ -130,6 +134,22 @@ public sealed class InGameBadgeService
 
         var time = now();
         var run = appId + ":" + current.ProcessId.ToString(CultureInfo.InvariantCulture);
+        if (observedRuns.Count >= 64)
+        {
+            observedRuns.Clear();
+        }
+
+        if (observedRuns.Add(run))
+        {
+            var process = Path.GetFileName(current.Image);
+            var installed = Path.GetFileName(stored.Install.Exe);
+            var selected = Path.GetFileName(store.Exe(appId));
+            var folder = Path.GetDirectoryName(current.Image);
+            var folderMatch = folder is not null && InjectPolicy.SamePath(folder, stored.Install.Target);
+            var exeMatch = !string.IsNullOrEmpty(installed) && string.Equals(process, installed, StringComparison.OrdinalIgnoreCase);
+            log("upscalers.game_seen", $"appid={appId} pid={current.ProcessId} process={process} installed={installed ?? "-"} selected={selected ?? "-"} folder_match={(folderMatch ? "yes" : "no")} exe_match={(exeMatch ? "yes" : "no")} proxy={stored.Install.Proxy}");
+        }
+
         if (!policy.CanShow(time, mode, run))
         {
             overlay.Present(null);

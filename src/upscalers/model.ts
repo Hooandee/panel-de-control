@@ -275,18 +275,19 @@ export type OwnFg = "fsr" | "xess" | "dlss";
 /**
  * What Panel de Control can add to a game's frame generation. A generator the game already runs on this GPU
  * needs no option, only where to turn it on; DLSS FG off NVIDIA goes through OptiScaler, and OptiScaler's own
- * only when the game brings none.
+ * when the game brings none or an Arc game's XeFG input cannot be used by OptiScaler.
  */
 export function fgOffer(
-  routes: Partial<Record<FgRoute, unknown>>, inputs: Record<string, unknown>, gpu: string, lossless: boolean, installedRoute: FgRoute | null = null,
+  routes: Partial<Record<FgRoute, unknown>>, inputs: Record<string, unknown>, gpu: string, lossless: boolean, installedRoute: FgRoute | null = null, xemfgAvailable = false,
 ): { own: OwnFg | null; options: FgOption[] } {
   const own: OwnFg | null = gpu === "intel" && "xefg" in inputs ? "xess"
     : "fsrfg" in inputs ? "fsr"
     : gpu === "nvidia" && "dlssg" in inputs ? "dlss" : null;
   const gameInput = (routes.game as { input?: string } | undefined)?.input;
+  const gameOutput = (routes.game as { output?: string } | undefined)?.output;
   const options: FgOption[] = [];
-  if (!own && (gameInput === "dlssg" || gameInput === "nukems")) options.push("game");
-  else if (!own && !routes.game && "optiscaler" in routes) options.push("optiscaler");
+  if ((xemfgAvailable && gpu === "intel" && gameOutput === "xefg") || (!own && (gameInput === "dlssg" || gameInput === "nukems"))) options.push("game");
+  else if (!routes.game && "optiscaler" in routes && (!own || (xemfgAvailable && own === "xess"))) options.push("optiscaler");
   if ("anr" in routes) options.push("anr");
   if (installedRoute && !options.includes(installedRoute)) options.push(installedRoute);
   if (lossless) options.push("lsfg");

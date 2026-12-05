@@ -72,14 +72,31 @@ public sealed class InGameBadgeTests : IDisposable
     }
 
     [Fact]
-    public void FirstLineIsTheBuildLabelWithoutAResolutionPanelCannotFollowLive()
+    public void UnknownOptiScalerProviderHasANeutralLabel()
     {
         var lines = InGameContent.Lines(
             new InGameFacts { Label = "FSR 4.0.2", Active = true, RenderHeight = 720, OutputHeight = 1440 },
             new InGameText("en-US"));
 
         var span = Assert.Single(Assert.Single(lines).Spans);
-        Assert.Equal(("FSR 4.0.2", BadgeTone.Normal), (span.Text, span.Tone));
+        Assert.Equal(("OptiScaler", BadgeTone.Normal), (span.Text, span.Tone));
+    }
+
+    [Fact]
+    public void FsrCreationIsNeutralUntilTheDriverContextSucceeds()
+    {
+        var pending = OptiScalerLog.Parse("[I] Creating new FSR 3.X upscaler\n"
+            + "[I] FSR4DriverDll::QueryProvider amdxcffx64.dll provider for 10000: 4.1.1 *, id: 1, struct version: 2\n");
+        var facts = new InGameFacts { Label = "FSR 4.1.2 Lite", Active = true, Engine = "optiscaler",
+            Observation = OptiScalerLog.ProviderObservationOf(pending) };
+        Assert.Equal("FSR", InGameContent.Lines(facts, new InGameText("es"))[0].Spans[0].Text);
+
+        var proven = OptiScalerLog.Parse("[I] Creating new FSR 3.X upscaler\n"
+            + "[I] FSR4DriverDll::QueryProvider amdxcffx64.dll provider for 10000: 4.1.1 *, id: 1, struct version: 2\n"
+            + "[D] FFXFeatureDx12::InitFFX _createContext!\n"
+            + "[I] FSR4DriverProviderDx12::CreateContext Created driver upscaler context, result: The operation was successful.\n");
+        facts.Observation = OptiScalerLog.ProviderObservationOf(proven);
+        Assert.Equal("FSR 4.1.1", InGameContent.Lines(facts, new InGameText("es"))[0].Spans[0].Text);
     }
 
     [Fact]
@@ -89,14 +106,13 @@ public sealed class InGameBadgeTests : IDisposable
         {
             Label = "FSR 4.0.2",
             Active = true,
-            BuildFamily = "fsr",
             Observation = new ProviderObservation("xess", "XeSS", null, null, "optiscaler_log", "family_only"),
         };
 
         Assert.Equal("XeSS", InGameContent.Lines(facts, new InGameText("en"))[0].Spans[0].Text);
 
         facts.Observation = new ProviderObservation("fsr", "FSR", "4.0.2", "FP8", "optiscaler_log", "log_provider");
-        Assert.Equal("FSR 4.0.2", InGameContent.Lines(facts, new InGameText("en"))[0].Spans[0].Text);
+        Assert.Equal("FSR 4.0.2 FP8", InGameContent.Lines(facts, new InGameText("en"))[0].Spans[0].Text);
     }
 
     [Fact]
