@@ -359,6 +359,7 @@ export const it: Record<string, string> = {
   "up.error.ge_upgrade_cancelled": "Le impostazioni di GE-Proton sono state mantenute.",
   "up.error.native_vulkan_unavailable": "Vulkan nativo non è disponibile per questo gioco e upscaler.",
   "up.error.native_vulkan_reinstall": "Salva per reinstallare l’upscaler con questa modalità Vulkan.",
+  "up.error.optiscaler_release_unsupported": "Il canale di OptiScaler selezionato non supporta questa versione o configurazione della generazione di fotogrammi.",
   "up.error.anr_build": "ANR richiede OptiScaler 10, che non è disponibile per questa GPU.",
   "up.fg.pick.optiscaler": "OptiScaler",
   "up.fg.pick.lsfg.caption": "Funziona in qualsiasi gioco, con un po' più di latenza",

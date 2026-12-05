@@ -151,18 +151,18 @@ def test_explicit_nightly_is_installed_and_preserved_on_reinstall(steam, tmp_pat
     assert ini.read(text, "FSR.UpscalerIndex") == "1"
     assert ini.read(text, "FSR.Fsr4Update") is None
     receipt = service.game(APPID)["install"]
-    assert receipt["options"]["optiscaler_release"] == "nightly"
     component = next(item for item in receipt["components"] if item["id"] == nightly.id)
     assert component["sha256"] == sha
     assert component["source"] == ("latest" if latest else "pinned")
+    assert receipt["options"]["optiscaler_release"] == "nightly"
 
     service.configure(APPID, {"quality": "performance"})
-    service.install(APPID, {"build": "xess"})
+    service.install(APPID, {"build": "fsr-3.1"})
     receipt = service.game(APPID)["install"]
     assert receipt["archive"] == nightly.id
     assert receipt["options"]["optiscaler_release"] == "nightly"
 
-    service.install(APPID, {"build": "xess", "optiscaler_release": "recommended"})
+    service.install(APPID, {"build": "xess"})
     receipt = service.game(APPID)["install"]
     assert receipt["archive"] == catalog.OPTISCALER_ARCHIVE
     assert receipt["options"]["optiscaler_release"] == "recommended"
@@ -259,3 +259,23 @@ def test_nightly_receipt_and_diagnose_report_the_installed_xefg_route(steam, tmp
     assert applied["offered_fg_plan"]["routes"]["game"]["input"] == "xefg"
     report = service.diagnose(APPID)
     assert report["solution"]["offered_fg_plan"]["routes"]["game"]["input"] == "xefg"
+
+
+def test_xefg_choice_after_stable_install_uses_v10_without_explicit_channel(steam, tmp_path, proc, monkeypatch):
+    service = _setup(steam, tmp_path, proc, monkeypatch)
+    service.latest.fetch = lambda _url: "[]"
+    service.gpu = "intel"
+    nightly = catalog.ASSETS[catalog.OPTISCALER_BETA]
+    _cached_release(service.cache.root, nightly.sha256, b"nightly archive")
+    game_xefg = _write(steam[1] / "bin/x64_dx12/libxess_fg.dll", b"game XeFG")
+    monkeypatch.setattr(games.pe, "graphics_apis", lambda _path: ["d3d12"])
+    monkeypatch.setattr(games.pe, "exported_names", lambda _path: {"xefgswapchaind3d12createcontext"})
+
+    service.install(APPID, {"build": "xess", "optiscaler_release": "stable"})
+    assert game_xefg.read_bytes() == b"game XeFG"
+    service.install(APPID, {"build": "xess", "fg": "on", "fg_route": "game"})
+
+    receipt = service.game(APPID)["install"]
+    assert receipt["options"]["optiscaler_release"] == "recommended"
+    assert receipt["archive"] == nightly.id
+    assert receipt["solution"]["offered_fg_plan"]["routes"]["game"]["input"] == "xefg"

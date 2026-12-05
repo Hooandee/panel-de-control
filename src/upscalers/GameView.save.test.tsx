@@ -240,6 +240,16 @@ it("saves a new version chosen while playing for when the game closes, and keeps
   state.running = null;
 });
 
+it("does not send the old OptiScaler release when changing build", async () => {
+  state.running = null;
+  const detail = installed() as any;
+  state.detail = { ...detail, install: { ...detail.install, options: { ...detail.install.options, optiscaler_release: "stable" } } };
+  await act(async () => { render(<GameView {...props} overview={{ ...overview, builds: [...overview.builds, { ...build, id: "fsr-4.0.2c", version: "4.0.2c" }] } as unknown as UpscalersOverview} />); });
+  await act(async () => { fireEvent.click(screen.getByText("choose 402")); });
+  await act(async () => { fireEvent.click(screen.getByText("up.save")); });
+  expect(installUpscaler).toHaveBeenCalledWith("777", expect.not.objectContaining({ optiscaler_release: "stable" }));
+});
+
 it("saves a quality chosen while playing a REFramework game for when the game closes", async () => {
   state.running = { liveAppid: 777 };
   const detail = installed();

@@ -165,6 +165,14 @@ describe("launch options the user already had", () => {
     expect(restoredChoice("fsr-4.1.2-beta", options, builds, "xess").build).toBe("fsr-4.1.2-beta");
     expect(restoredChoice("old", options, builds, "xess").build).toBe("xess");
   });
+
+  it("drops the OptiScaler release when the installed build is no longer available", () => {
+    const builds = [{ id: "fsr-4.1.1", available: false }] as unknown as Parameters<typeof restoredChoice>[2];
+    const options = { quality: "balanced" as const, sharpness: null, optiscaler_release: "stable" as const };
+    expect(restoredChoice("fsr-4.1.1", options, builds, "xess")).toEqual({
+      build: "xess", quality: "balanced", sharpness: null, optiscaler_release: undefined,
+    });
+  });
 });
 
 it("keeps previously installed routes available for user choice", () => {

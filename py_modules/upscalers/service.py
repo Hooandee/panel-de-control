@@ -1597,9 +1597,20 @@ class UpscalerService:
             raise UpscalerError("anti_cheat")
         previous = entry.get("install") if isinstance(entry.get("install"), dict) else {}
         previous_options = previous.get("options") or {}
+        wants_xefg_v10 = False
+        if self.gpu == "intel" and choice.get("fg") == "on":
+            nightly_fg = solution_plan.resolve(self.gpu, analysis, recipe, 10, build.engine, route)
+            plan = solution_plan.requested_fg(nightly_fg, choice)
+            multiplier = choice.get("fg_multiplier")
+            arc_mfg = self.arc_mfg and type(multiplier) is int and multiplier in (2, 3, 4)
+            wants_xefg_v10 = bool(plan and (plan.get("input") == "xefg" or (plan.get("output") == "xefg" and arc_mfg)))
         release = choice.get("optiscaler_release")
-        if release not in catalog.OPTISCALER_RELEASES:
-            release = previous_options.get("optiscaler_release")
+        inherited_release = previous_options.get("optiscaler_release")
+        if release not in catalog.OPTISCALER_RELEASES and inherited_release in catalog.OPTISCALER_RELEASES:
+            recommended_build = catalog.for_game(build, analysis["inputs"], self.gpu, recipe, require_signed=required)
+            keep_release = (previous.get("build") == build.id and not fg_provider and not wants_xefg_v10
+                            and catalog.ASSETS[recommended_build.archive].generation < 10)
+            release = inherited_release if keep_release else "recommended"
         if release in catalog.OPTISCALER_RELEASES:
             choice = {**choice, "optiscaler_release": release}
         else:
@@ -1608,6 +1619,8 @@ class UpscalerService:
         try:
             effective_build = catalog.for_install(build, analysis["inputs"], self.gpu, recipe, require_signed=required,
                                                   optiscaler_release=release)
+            if wants_xefg_v10 and release == "recommended" and not required and catalog.ASSETS[effective_build.archive].generation < 10:
+                effective_build = catalog.for_install(build, analysis["inputs"], self.gpu, recipe, optiscaler_release="nightly")
         except catalog.CatalogError as error:
             raise UpscalerError(str(error)) from None
         if fg_provider:
@@ -1624,14 +1637,8 @@ class UpscalerService:
             raise UpscalerError("recipe_unsupported")
         if automatic and not self.scaler_transitions.pending(appid):
             raise UpscalerError("recipe_transaction_required")
-        if (required or release == "stable") and self.gpu == "intel" and choice.get("fg") == "on":
-            nightly_fg = solution_plan.resolve(self.gpu, analysis, recipe, 10, build.engine, choice.get("fg_route"),
-                                               dependencies_ready=bool(automatic))
-            plan = solution_plan.requested_fg(nightly_fg, choice)
-            multiplier = choice.get("fg_multiplier")
-            arc_mfg = self.arc_mfg and type(multiplier) is int and multiplier in (2, 3, 4)
-            if plan and (plan.get("input") == "xefg" or (plan.get("output") == "xefg" and arc_mfg)):
-                raise UpscalerError("optiscaler_release_unsupported")
+        if wants_xefg_v10 and (required or release == "stable"):
+            raise UpscalerError("optiscaler_release_unsupported")
         solution = solution_plan.resolve(self.gpu, analysis, recipe, catalog.ASSETS[effective_build.archive].generation,
                                          build.engine, choice.get("fg_route"), dependencies_ready=bool(automatic))
         native_selector = catalog.native_vulkan_selector(effective_build, solution["effective_api"], self.gpu, required) if native_requested else None
@@ -1723,7 +1730,7 @@ class UpscalerService:
             if proxy is None:
                 raise UpscalerError("mod_conflict")
         build = (catalog.for_game(build, analysis["inputs"], self.gpu, recipe, require_signed=required)
-                 if required or release == "recommended" else effective_build)
+                 if required or (release == "recommended" and not wants_xefg_v10) else effective_build)
         assets = needed(build, recipe)
         if any(asset.id not in paths for asset in assets):
             if required:

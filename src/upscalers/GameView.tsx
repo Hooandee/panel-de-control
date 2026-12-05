@@ -367,8 +367,9 @@ export const GameView: FC<{
   const externalHelix = !install && detail?.analysis.foreign_identity?.engine === "helixsr";
   const installedOptiscaler = !!install && installedBuild?.way !== "fsr" && installedBuild?.engine !== "proton" && installedBuild?.engine !== "dll";
   const installedRoute = install?.options.fg_route ?? detail?.fg_plan?.route ?? detail?.fg_plan?.source ?? null;
+  const { optiscaler_release, ...scalerOptions } = choice;
   const scalerChoice = {
-    ...choice,
+    ...scalerOptions,
     vulkan_native: nativeVulkan || undefined,
     fg: install?.options.fg ?? "off" as const,
     fg_route: install?.options.fg_route ?? null,
@@ -493,7 +494,9 @@ export const GameView: FC<{
     if (fg === "on" && fgAddonRoute(fg_route)) return applyFgAddon(fg_route);
     const configureInstalled = !!install && (sameBuild || fg === "off");
     const fgSolution = detail?.solutions?.[configureInstalled ? install!.build : choice.build];
-    const next = { ...(configureInstalled ? restoredChoice(install!.build, install!.options, builds, preferred) : choice), fg, fg_route, ...xemfgChoice };
+    const base = configureInstalled ? restoredChoice(install!.build, install!.options, builds, preferred) : choice;
+    const { optiscaler_release, ...options } = base;
+    const next = { ...options, fg, fg_route, ...xemfgChoice };
     const geReinstall = configureInstalled && !detail?.launcher && await needsGeFrameGenInstall(jobGame, fg === "on", next.build);
     if (configureInstalled && !geReinstall) {
       const requestId = readInstallJobId(appid);
@@ -524,7 +527,8 @@ export const GameView: FC<{
     if (!target) throw new Error(route === "anr" ? "anr_build" : "helixsr_fg_build");
     const keep = install?.build === target;
     const base = keep ? restoredChoice(install!.build, install!.options, builds, preferred) : { ...choice, build: target, model: null };
-    const next = { ...base, fg: "on" as const, fg_route: route, ...(overview.xemfg_available === true ? { fg_multiplier: null } : {}) };
+    const { optiscaler_release, ...options } = base;
+    const next = { ...options, fg: "on" as const, fg_route: route, ...(overview.xemfg_available === true ? { fg_multiplier: null } : {}) };
     keepDraft.current = true;
     changeChoice(next);
     const provider = install?.fg_provider ?? (install?.anr || install?.options.fg_route === "anr" ? "anr" : null);

@@ -14,7 +14,9 @@ export function defaultChoice(preferred: string, fg: "on" | "off" = "off"): Upsc
 /** An install's choice as the page starts from: its own build while it still exists, else the recommended one. */
 export function restoredChoice(build: string, options: Omit<UpscalerChoice, "build">, builds: BuildInfo[], preferred: string): UpscalerChoice {
   const known = builds.find((b) => b.id === build);
-  return { ...options, build: known?.available ? build : preferred };
+  if (known?.available || build === preferred) return { ...options, build };
+  const { optiscaler_release, ...rest } = options;
+  return { ...rest, build: preferred };
 }
 
 /** Whether a version shows in the picker and whether it carries the "may not run" line. On an AMD GPU nothing is
