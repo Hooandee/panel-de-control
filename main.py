@@ -1509,7 +1509,11 @@ class Plugin(AmbientRpc):
         loop = asyncio.get_running_loop()
         service = await loop.run_in_executor(None, self._upscalers)
         try:
-            service.begin(kind, appid)
+            choice = args[0] if kind == "install" and args and isinstance(args[0], dict) else None
+            if choice and (choice.get("auto_repair_buildid") or choice.get("auto_correction_ticket")):
+                service.begin(kind, appid, choice)
+            else:
+                service.begin(kind, appid)
         except UpscalerError as error:
             code = error.code
             await loop.run_in_executor(None, lambda: service.record_action(appid, kind, "refused", args[0] if args else None, code))
@@ -1605,12 +1609,17 @@ class Plugin(AmbientRpc):
                                           None if overrides is None else [str(o) for o in overrides],
                                           None if env is None else [str(k) for k in env])
 
-    async def begin_scaler_transition(self, appid: str, ge_live_appid: int | None = None, ge_non_steam: bool = False) -> dict:
+    async def begin_scaler_transition(self, appid: str, ge_live_appid: int | None = None, ge_non_steam: bool = False,
+                                     auto_repair_buildid: str | None = None, recovery_token: str | None = None,
+                                     auto_correction_ticket: str | None = None) -> dict:
         ge_transition = None
         if ge_live_appid is not None:
             if type(ge_live_appid) is not int or not 0 < ge_live_appid <= 0xFFFFFFFF:
                 raise RuntimeError("transition_conflict")
             ge_transition = {"live_appid": ge_live_appid, "non_steam": bool(ge_non_steam)}
+        if any(value is not None for value in (auto_repair_buildid, recovery_token, auto_correction_ticket)):
+            return await self._upscalers_call("begin_scaler_transition", str(appid), ge_transition,
+                                             auto_repair_buildid, recovery_token, auto_correction_ticket)
         return await self._upscalers_call("begin_scaler_transition", str(appid), ge_transition)
 
     async def finish_scaler_transition(self, appid: str, token: str, rollback: bool = False) -> dict | None:

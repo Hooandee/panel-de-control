@@ -146,7 +146,7 @@ class Checkpoints:
                 data["directories"].setdefault(name, parent.is_dir())
         self._save(data)
 
-    def begin(self, appid, root, entry, restore, target=None, previous_mako=None, configuration=(), *, launch_receipt=None, ge_transition=None):
+    def begin(self, appid, root, entry, restore, target=None, previous_mako=None, configuration=(), *, launch_receipt=None, ge_transition=None, automatic=None, backend_automatic=False):
         if self._load(appid) is not None:
             raise TransitionError("transition_pending")
         folder = self._folder(appid)
@@ -159,6 +159,8 @@ class Checkpoints:
         data = {"appid": str(appid), "token": uuid.uuid4().hex, "root": str(root), "root_alias": root_alias, "entry": copy.deepcopy(entry),
                 "restore": copy.deepcopy(restore), "previous_mako": copy.deepcopy(previous_mako), "files": {}, "directories": {}, "metadata": []}
         data.update(launch_receipt=launch_receipt, ge_transition=ge_transition)
+        if automatic:
+            data.update(automatic=automatic, backend_automatic=backend_automatic)
         try:
             self._save(data)
             if target is not None:
@@ -169,15 +171,19 @@ class Checkpoints:
                 manifest_path = self._path(data, relative + "/manifest.json")
                 manifest = json.loads(manifest_path.read_text())
                 paths = self._metadata_files(data)
+                backups = manifest.get("backups", [])
                 for name, digest in manifest.get("files", {}).items():
                     path = self._path(data, (target / name).relative_to(root).as_posix())
                     current = self._fingerprint(path)
-                    if current is None or (digest is not None and current["sha256"] != digest and name not in configuration
-                                           and not _volatile(name)):
+                    if current is None:
+                        if not automatic or automatic["kind"] != "repair":
+                            raise TransitionError("transition_conflict")
+                    elif (digest is not None and current["sha256"] != digest and name not in configuration
+                          and not _volatile(name) and not (automatic and automatic["kind"] == "repair" and name in backups)):
                         raise TransitionError("transition_conflict")
                     paths.add(path.relative_to(root).as_posix())
-                for name in manifest.get("backups", []):
-                    self._path(data, (target / name).relative_to(root).as_posix())
+                for name in backups:
+                    paths.add((target / name).relative_to(root).as_posix())
                 for name in ("OptiScaler.log",):
                     paths.add((target / name).relative_to(root).as_posix())
                 self._capture(data, paths)
@@ -190,7 +196,7 @@ class Checkpoints:
         return self._load(appid)
 
     @contextmanager
-    def mutation(self, target, names):
+    def mutation(self, target, names, *, sources=None, ini_text=None):
         original_target = Path(target).absolute()
         target = original_target.resolve()
         matches = []
@@ -213,7 +219,7 @@ class Checkpoints:
                         raise TransitionError("transition_unsafe_path")
                     matches.append(data)
         if not matches:
-            yield
+            yield False
             return
         if len(matches) != 1:
             raise TransitionError("transition_conflict")
@@ -227,28 +233,60 @@ class Checkpoints:
             data["metadata"].append(meta)
         paths = {(target / name).relative_to(data["root"]).as_posix() for name in names}
         self._capture(data, paths | self._metadata_files(data))
-        try:
-            yield
-        finally:
-            for relative in self._metadata_files(data) - data["files"].keys():
-                data["files"][relative] = {"before": None, "expected": None, "key": hashlib.sha256(relative.encode()).hexdigest()}
-                for parent in self._path(data, relative).parents:
-                    if parent == Path(data["root"]):
-                        break
-                    data["directories"].setdefault(parent.relative_to(data["root"]).as_posix(), False)
-            for relative, item in data["files"].items():
-                item["expected"] = self._fingerprint(self._path(data, relative))
+        automatic = bool(data.get("automatic"))
+        if automatic:
+            hashes = {}
+            for relative in paths:
+                name = self._path(data, relative).relative_to(target).as_posix()
+                if sources is not None and name in sources:
+                    hashes[relative] = self._fingerprint(sources[name])["sha256"]
+                elif sources is None:
+                    saved = data["files"].get(meta + "/backup/" + name, {}).get("expected")
+                    hashes[relative] = saved["sha256"] if saved else None
+                else:
+                    hashes[relative] = hashlib.sha256(ini_text.encode("utf-8")).hexdigest() if name == "OptiScaler.ini" and ini_text is not None else None
+            data["mutating"] = hashes
             self._save(data)
+        try:
+            yield automatic
+        finally:
+            self._record_mutation(data)
+
+    def _record_mutation(self, data, interrupted=False):
+        metadata = self._metadata_files(data)
+        for relative in metadata - data["files"].keys():
+            data["files"][relative] = {"before": None, "expected": None, "key": hashlib.sha256(relative.encode()).hexdigest()}
+            for parent in self._path(data, relative).parents:
+                if parent == Path(data["root"]):
+                    break
+                data["directories"].setdefault(parent.relative_to(data["root"]).as_posix(), False)
+        mutating = data.pop("mutating", {})
+        for relative, item in data["files"].items():
+            current = self._fingerprint(self._path(data, relative))
+            if interrupted and current != item["expected"]:
+                if relative not in mutating and relative not in metadata and not any(
+                        relative.startswith(folder + "/") for folder in data["metadata"]):
+                    continue
+                # A non-journal file modified to a value the interrupted operation could not write belongs to the game.
+                if (relative in mutating and current is not None and current["sha256"] != mutating[relative]
+                        and not _volatile(relative)):
+                    item["preserve"] = True
+            item["expected"] = current
+        self._save(data)
 
     def finish(self, appid, token, rollback):
         data = self._load(appid)
         if not data or data.get("token") != token:
             raise TransitionError("transition_token")
         if rollback:
+            if "mutating" in data:
+                self._record_mutation(data, interrupted=True)
             self._verify(data)
             for relative, item in data["files"].items():
                 path = self._path(data, relative)
                 before = item["before"]
+                if item.get("preserve") or before == item["expected"]:
+                    continue
                 if before is None:
                     path.unlink(missing_ok=True)
                 else:
