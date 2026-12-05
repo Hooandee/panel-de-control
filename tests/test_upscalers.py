@@ -39,12 +39,14 @@ def steam(tmp_path):
 
 @pytest.fixture
 def fake_catalog(monkeypatch, tmp_path):
-    def asset(asset_id, filename, content, archive=False):
-        return Asset(asset_id, filename, hashlib.sha256(content).hexdigest(), len(content), ("http://invalid",), archive)
+    def asset(asset_id, filename, content, archive=False, generation=9):
+        return Asset(asset_id, filename, hashlib.sha256(content).hexdigest(), len(content), ("http://invalid",), archive,
+                     generation=generation)
 
     archive = asset(catalog.OPTISCALER_ARCHIVE, "opti.7z", b"archive", archive=True)
+    nightly = asset(catalog.OPTISCALER_BETA, "opti-nightly.7z", b"nightly archive", archive=True, generation=10)
     extra = asset("extra", "amdxcffx64.dll", b"provider")
-    assets = {a.id: a for a in (archive, extra)}
+    assets = {a.id: a for a in (archive, nightly, extra)}
     builds = {
         "fsr-test": Build("fsr-test", "fsr", "4.1.1", ("rdna2",), 3, 3, assets=("extra",),
                           ini={"FSR.Fsr4Update": "true"}),
@@ -62,6 +64,11 @@ def fake_catalog(monkeypatch, tmp_path):
     _write(unpacked / "D3D12_Optiscaler/D3D12Core.dll", b"core")
     _write(unpacked / "setup_linux.sh", b"junk")
     _write(unpacked / ".complete", archive.sha256)
+    nightly_unpacked = state / "cache" / nightly.sha256 / "unpacked"
+    _write(nightly_unpacked / "OptiScaler.dll", b"nightly injector")
+    _write(nightly_unpacked / "OptiScaler.ini", "[Upscalers]\nDx12Upscaler=auto\n")
+    _write(nightly_unpacked / "OptiScaler/helper.dll", b"nightly layout")
+    _write(nightly_unpacked / ".complete", nightly.sha256)
     _write(state / "cache" / extra.sha256 / extra.filename, b"provider")
     return state
 
@@ -470,6 +477,7 @@ def test_auto_repair_is_claimed_once_and_survives_reinstallation_and_restart(ste
 def test_auto_repair_requires_a_closed_game_with_a_complete_steam_build(steam, fake_catalog, proc, buildid, flags, running):
     _, game = steam
     service = _service(steam, fake_catalog, proc)
+    _steam_build(steam, "99")
     service.install(APPID, {"build": "fsr-test"})
     (game / "bin/x64_dx12/dxgi.dll").unlink()
     _steam_build(steam, "100")
@@ -486,6 +494,7 @@ def test_auto_repair_requires_a_closed_game_with_a_complete_steam_build(steam, f
 def test_auto_repair_does_not_finish_a_newer_reservation_with_an_old_buildid(steam, fake_catalog, proc):
     _, game = steam
     service = _service(steam, fake_catalog, proc)
+    _steam_build(steam, "99")
     service.install(APPID, {"build": "fsr-test"})
     (game / "bin/x64_dx12/dxgi.dll").unlink()
     _steam_build(steam, "100")
@@ -510,6 +519,7 @@ def test_old_auto_repair_reservation_does_not_block_manual_install(steam, fake_c
     _, game = steam
     proxy = game / "bin/x64_dx12/dxgi.dll"
     service = _service(steam, fake_catalog, proc)
+    _steam_build(steam, "99")
     service.install(APPID, {"build": "fsr-test"})
     _steam_build(steam, "100")
     proxy.unlink()
@@ -528,6 +538,7 @@ def test_auto_repair_preserves_a_manual_reinstall_completed_after_the_claim(stea
     _, game = steam
     proxy = game / "bin/x64_dx12/dxgi.dll"
     service = _service(steam, fake_catalog, proc)
+    _steam_build(steam, "99")
     service.install(APPID, {"build": "fsr-test", "quality": "balanced"})
     _steam_build(steam, "100")
     proxy.unlink()
@@ -543,6 +554,7 @@ def test_auto_repair_keeps_the_installed_xemfg_multiplier(steam, fake_catalog, p
     _, game = steam
     target = game / "bin/x64_dx12"
     _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
+    _steam_build(steam, "99")
     monkeypatch.setitem(catalog.BUILDS, "fsr-test", replace(catalog.BUILDS["fsr-test"], gpus=("rdna2", "intel")))
     service = UpscalerService(str(steam[0]), str(fake_catalog), "intel", proc=str(proc), arc_mfg=True)
     choice = {"build": "fsr-test", "fg": "on", "fg_route": "game"}
@@ -560,6 +572,7 @@ def test_auto_repair_rechecks_that_the_game_stays_closed_after_download(steam, f
     _, game = steam
     proxy = game / "bin/x64_dx12/dxgi.dll"
     service = _service(steam, fake_catalog, proc)
+    _steam_build(steam, "99")
     service.install(APPID, {"build": "fsr-test"})
     _steam_build(steam, "100")
     proxy.unlink()
@@ -883,6 +896,7 @@ def test_xemfg_runtime_reports_requested_value_separately_from_device_limit(stea
     _, game = steam
     target = game / "bin/x64_dx12"
     _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
+    _steam_build(steam, "99")
     monkeypatch.setitem(catalog.BUILDS, "fsr-test", replace(catalog.BUILDS["fsr-test"], gpus=("rdna2", "intel")))
     service = UpscalerService(str(steam[0]), str(fake_catalog), "intel", proc=str(proc), arc_mfg=True)
     service.install(APPID, {"build": "fsr-test", "fg": "on", "fg_route": "game", "fg_multiplier": 4})
@@ -908,6 +922,7 @@ def test_xemfg_install_configure_and_report_only_for_intel(steam, fake_catalog, 
     _, game = steam
     target = game / "bin/x64_dx12"
     _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
+    _steam_build(steam, "99")
     monkeypatch.setitem(catalog.BUILDS, "fsr-test", replace(catalog.BUILDS["fsr-test"], gpus=("rdna2", "intel")))
     old_intel = UpscalerService(str(steam[0]), str(fake_catalog), "intel", proc=str(proc))
     assert old_intel.overview()["xemfg_available"] is False
@@ -942,6 +957,7 @@ def test_xemfg_does_not_replace_a_later_manual_ini_value(steam, fake_catalog, pr
     _, game = steam
     target = game / "bin/x64_dx12"
     _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
+    _steam_build(steam, "99")
     monkeypatch.setitem(catalog.BUILDS, "fsr-test", replace(catalog.BUILDS["fsr-test"], gpus=("rdna2", "intel")))
     intel = UpscalerService(str(steam[0]), str(fake_catalog), "intel", proc=str(proc), arc_mfg=True)
     intel.install(APPID, {"build": "fsr-test", "fg": "on", "fg_route": "game", "fg_multiplier": 3})
@@ -2719,6 +2735,7 @@ def test_xemfg_reinstall_restores_advanced_editor_value(steam, fake_catalog, pro
     home, game = steam
     target = game / "bin/x64_dx12"
     _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
+    _steam_build(steam, "99")
     monkeypatch.setitem(catalog.BUILDS, "fsr-test", replace(catalog.BUILDS["fsr-test"], gpus=("intel",)))
     intel = UpscalerService(str(home), str(fake_catalog), "intel", proc=str(proc), arc_mfg=True)
     choice = {"build": "fsr-test", "fg": "on", "fg_route": "game"}

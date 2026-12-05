@@ -446,7 +446,10 @@ class UpscalerService:
         if self._auto_checkpoint(appid) is not None:
             return None
         buildid = installed.build_id
-        if not buildid or not buildid.lstrip("0") or buildid in entry.get("auto_repair_buildids", ()):
+        previous_build = install.get("game_build")
+        if (not buildid or not buildid.isdecimal() or not buildid.lstrip("0")
+                or not isinstance(previous_build, str) or not previous_build.isdecimal() or not previous_build.lstrip("0")
+                or buildid.lstrip("0") == previous_build.lstrip("0") or buildid in entry.get("auto_repair_buildids", ())):
             return None
         return None if games.running_under(installed.root, self.proc) else buildid
 
@@ -1439,6 +1442,11 @@ class UpscalerService:
         if games.running_under(current.root, self.proc):
             raise UpscalerError("running")
         if install:
+            previous_build = install.get("game_build")
+            if (not buildid.isdecimal() or not buildid.lstrip("0")
+                    or not isinstance(previous_build, str) or not previous_build.isdecimal() or not previous_build.lstrip("0")
+                    or buildid.lstrip("0") == previous_build.lstrip("0")):
+                raise UpscalerError("update_pending")
             target = _installed_target(install, current.root)
             if target is None or not _managed_manifest(target):
                 raise UpscalerError("transition_conflict")

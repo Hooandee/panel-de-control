@@ -13,17 +13,19 @@ from upscalers import games
 from upscalers.service import UpscalerError
 
 
-def _installed(steam, fake_catalog, proc, **options):
+def _installed(steam, fake_catalog, proc, *, steam_updated=False, **options):
     service = _service(steam, fake_catalog, proc)
     service.mark_delay = 0
-    _steam_build(steam, "100")
+    _steam_build(steam, "99" if steam_updated else "100")
     service.install(APPID, {"build": "fsr-test", **options})
+    if steam_updated:
+        _steam_build(steam, "100")
     return service, steam[1] / "bin/x64_dx12"
 
 
 @pytest.mark.parametrize("filename", ["dxgi.dll", "OptiScaler.ini", "D3D12_Optiscaler/D3D12Core.dll"])
 def test_missing_managed_file_repairs_through_launch_checkpoint(steam, fake_catalog, proc, filename):
-    service, target = _installed(steam, fake_catalog, proc)
+    service, target = _installed(steam, fake_catalog, proc, steam_updated=True)
     (target / filename).unlink()
     assert service.overview()["installs"][APPID]["auto_repair"] is True
     assert service.record_auto_repair(APPID, "pending", "100")
@@ -35,8 +37,24 @@ def test_missing_managed_file_repairs_through_launch_checkpoint(steam, fake_cata
     assert service.game(APPID)["auto_repair_attempt"]["result"] == "success"
 
 
+def test_missing_managed_file_requires_a_newer_steam_build_for_auto_repair(steam, fake_catalog, proc):
+    service, target = _installed(steam, fake_catalog, proc)
+    (target / "dxgi.dll").unlink()
+
+    summary = service.overview()["installs"][APPID]
+    assert summary["status"] == "broken"
+    assert not summary["auto_repair"]
+
+    _steam_build(steam, "100")
+    assert not service.overview()["installs"][APPID]["auto_repair"]
+    _steam_build(steam, "200")
+    summary = service.overview()["installs"][APPID]
+    assert summary["auto_repair"]
+    assert summary["auto_repair_buildid"] == "200"
+
+
 def test_repair_keeps_proxy_nulls_and_hides_obsolete_success(steam, fake_catalog, proc):
-    service, target = _installed(steam, fake_catalog, proc, proxy="winmm.dll", quality="performance")
+    service, target = _installed(steam, fake_catalog, proc, steam_updated=True, proxy="winmm.dll", quality="performance")
     (target / "winmm.dll").unlink()
     assert service.record_auto_repair(APPID, "pending", "100")
     service.install(APPID, {"build": "fsr-test", "proxy": "dxgi.dll", "sharpness": "soft", "auto_repair_buildid": "100"})
@@ -53,7 +71,7 @@ def test_repair_keeps_proxy_nulls_and_hides_obsolete_success(steam, fake_catalog
 
 @pytest.mark.parametrize("failure", ["running", "copy"])
 def test_failure_after_removing_the_old_install_restores_it(steam, fake_catalog, proc, monkeypatch, failure):
-    service, target = _installed(steam, fake_catalog, proc, proxy="winmm.dll", quality="performance")
+    service, target = _installed(steam, fake_catalog, proc, steam_updated=True, proxy="winmm.dll", quality="performance")
     (target / "OptiScaler.ini").unlink()
     assert service.record_auto_repair(APPID, "pending", "100")
     replace = service._replace
@@ -126,7 +144,7 @@ def test_ambiguous_shortcut_never_attributes_outcome_to_another_game(steam, fake
 
 @pytest.mark.parametrize("written", ["none", "manual", "automatic", "confirmed"])
 def test_repair_after_restart_requires_confirmation_of_launch_options(steam, fake_catalog, proc, written):
-    service, target = _installed(steam, fake_catalog, proc)
+    service, target = _installed(steam, fake_catalog, proc, steam_updated=True)
     (target / "dxgi.dll").unlink()
     assert service.record_auto_repair(APPID, "pending", "100")
     if written != "none":
@@ -178,7 +196,7 @@ def test_attached_session_needs_real_game_exit_and_a_correlated_fallback(steam, 
 
 
 def test_repair_keeps_the_steam_replacement_as_the_original_on_uninstall(steam, fake_catalog, proc):
-    service, target = _installed(steam, fake_catalog, proc)
+    service, target = _installed(steam, fake_catalog, proc, steam_updated=True)
     (target / "dxgi.dll").unlink()
     original = _write(target / "amd_fidelityfx_upscaler_dx12.dll", b"new steam original")
     assert service.record_auto_repair(APPID, "pending", "100")
@@ -210,7 +228,7 @@ def test_rollback_of_a_trial_keeps_manual_quality_and_proxy(steam, fake_catalog,
 
 
 def test_interrupted_removal_recovers_the_previous_install_on_restart(steam, fake_catalog, proc, monkeypatch):
-    service, target = _installed(steam, fake_catalog, proc, proxy="winmm.dll")
+    service, target = _installed(steam, fake_catalog, proc, steam_updated=True, proxy="winmm.dll")
     (target / "OptiScaler.ini").unlink()
     assert service.record_auto_repair(APPID, "pending", "100")
     manifest = (target / games.MANIFEST_DIR / "manifest.json").read_bytes()
@@ -246,9 +264,10 @@ def test_explicit_launch_failure_cannot_be_promoted_by_a_file_receipt(steam, fak
     service, target = _installed(steam, fake_catalog, proc)
     choice = {"build": "fsr-test"}
     if kind == "repair":
+        _steam_build(steam, "200")
         (target / "dxgi.dll").unlink()
-        assert service.record_auto_repair(APPID, "pending", "100")
-        choice["auto_repair_buildid"] = "100"
+        assert service.record_auto_repair(APPID, "pending", "200")
+        choice["auto_repair_buildid"] = "200"
     else:
         _pending_correction(service)
         assert service.record_auto_repair(APPID, "correction_pending", "ticket")
@@ -257,7 +276,7 @@ def test_explicit_launch_failure_cannot_be_promoted_by_a_file_receipt(steam, fak
     summary = service.overview()["installs"][APPID]
     if kind == "repair":
         assert summary["auto_repair_attempt"]["result"] == "pending"
-        assert service.record_auto_repair(APPID, "skipped", "100")
+        assert service.record_auto_repair(APPID, "skipped", "200")
         assert service.overview()["installs"][APPID]["auto_repair_attempt"]["result"] == "skipped"
     else:
         assert summary["auto_correction"]["state"] == "applying"
@@ -270,7 +289,7 @@ def test_finishing_a_long_job_leaves_time_for_the_frontend_confirmation(steam, f
 
     elapsed = 100
     monkeypatch.setattr(service_module.time, "monotonic", lambda: elapsed)
-    service, target = _installed(steam, fake_catalog, proc)
+    service, target = _installed(steam, fake_catalog, proc, steam_updated=True)
     (target / "dxgi.dll").unlink()
     assert service.record_auto_repair(APPID, "pending", "100")
     choice = {"build": "fsr-test", "auto_repair_buildid": "100"}
@@ -287,9 +306,10 @@ def test_finishing_a_long_job_leaves_time_for_the_frontend_confirmation(steam, f
 def test_an_automatic_claim_never_consumes_or_rolls_back_a_manual_checkpoint(steam, fake_catalog, proc, kind, manual_first):
     service, target = _installed(steam, fake_catalog, proc)
     if kind == "repair":
+        _steam_build(steam, "200")
         (target / "dxgi.dll").unlink()
-        claim = ("pending", "100")
-        request = {"auto_repair_buildid": "100"}
+        claim = ("pending", "200")
+        request = {"auto_repair_buildid": "200"}
     else:
         _pending_correction(service)
         claim = ("correction_pending", "ticket")
@@ -317,7 +337,7 @@ def test_an_automatic_claim_never_consumes_or_rolls_back_a_manual_checkpoint(ste
 
 
 def test_backend_install_never_adopts_a_manual_checkpoint(steam, fake_catalog, proc):
-    service, target = _installed(steam, fake_catalog, proc)
+    service, target = _installed(steam, fake_catalog, proc, steam_updated=True)
     (target / "dxgi.dll").unlink()
     assert service.record_auto_repair(APPID, "pending", "100")
     _write(target / "dxgi.dll", b"injector")
@@ -408,25 +428,34 @@ def test_repair_detection_accepts_a_library_alias_but_not_a_link_inside_the_game
     assert foreign.read_bytes() == b"unrelated user file"
 
 
-def test_legacy_direct_dll_install_detects_a_verified_steam_replacement(steam, dll_catalog, proc):
+@pytest.mark.parametrize("known_build", [False, True])
+def test_legacy_direct_dll_install_detects_a_verified_steam_replacement(steam, dll_catalog, proc, known_build):
     service = _service(steam, dll_catalog, proc)
+    if known_build:
+        _steam_build(steam, "100")
     service.install(APPID, {"build": "dll-test"})
     install = service.state["games"][APPID]["install"]
-    install.pop("game_build", None)
+    if not known_build:
+        install.pop("game_build", None)
     replaced = _write(steam[1] / "bin/x64_dx12/amd_fidelityfx_upscaler_dx12.dll", b"new original")
     _steam_build(steam, "200")
     summary = service.overview()["installs"][APPID]
     assert summary["status"] == "broken"
-    assert summary["auto_repair"]
-    assert service.record_auto_repair(APPID, "pending", "200")
-    service.install(APPID, {"build": "dll-test", "auto_repair_buildid": "200"})
-    assert service.record_auto_repair(APPID, "success", "200")
-    service.uninstall(APPID)
-    assert replaced.read_bytes() == b"new original"
+    if known_build:
+        assert summary["auto_repair"]
+        assert service.record_auto_repair(APPID, "pending", "200")
+        service.install(APPID, {"build": "dll-test", "auto_repair_buildid": "200"})
+        assert service.record_auto_repair(APPID, "success", "200")
+        service.uninstall(APPID)
+        assert replaced.read_bytes() == b"new original"
+    else:
+        assert not summary["auto_repair"]
+        assert not service.record_auto_repair(APPID, "pending", "200")
+        assert replaced.read_bytes() == b"new original"
 
 
 def test_automatic_begin_never_uses_another_operation_ticket(steam, fake_catalog, proc):
-    service, target = _installed(steam, fake_catalog, proc)
+    service, target = _installed(steam, fake_catalog, proc, steam_updated=True)
     (target / "dxgi.dll").unlink()
     assert service.record_auto_repair(APPID, "pending", "100")
     entry = service.state["games"][APPID]
@@ -441,7 +470,7 @@ def test_automatic_begin_never_uses_another_operation_ticket(steam, fake_catalog
 
 
 def test_failed_launch_waits_for_game_exit_before_restoring_without_expiring_the_claim(steam, fake_catalog, proc):
-    service, target = _installed(steam, fake_catalog, proc)
+    service, target = _installed(steam, fake_catalog, proc, steam_updated=True)
     (target / "dxgi.dll").unlink()
     assert service.record_auto_repair(APPID, "pending", "100")
     service.install(APPID, {"build": "fsr-test", "auto_repair_buildid": "100"})
@@ -457,10 +486,11 @@ def test_failed_launch_waits_for_game_exit_before_restoring_without_expiring_the
     assert service.scaler_transitions.pending(APPID) is None
 
 
-def _repair_waiting_for_launch_ack(service, target):
+def _repair_waiting_for_launch_ack(service, target, steam):
+    _steam_build(steam, "200")
     (target / "D3D12_Optiscaler/D3D12Core.dll").unlink()
-    assert service.record_auto_repair(APPID, "pending", "100")
-    request = {"build": "fsr-test", "auto_repair_buildid": "100"}
+    assert service.record_auto_repair(APPID, "pending", "200")
+    request = {"build": "fsr-test", "auto_repair_buildid": "200"}
     service.begin("install", APPID, request)
     service.run(service.install, APPID, request)
     assert service.job()["state"] == "done"
@@ -468,7 +498,7 @@ def _repair_waiting_for_launch_ack(service, target):
 
 def test_bulk_uninstall_waits_for_rollback_after_lost_ack_and_stays_uninstalled_after_restart(steam, fake_catalog, proc):
     service, target = _installed(steam, fake_catalog, proc, proxy="winmm.dll")
-    _repair_waiting_for_launch_ack(service, target)
+    _repair_waiting_for_launch_ack(service, target, steam)
     with pytest.raises(UpscalerError, match="busy"):
         service.begin("uninstall", APPID)
 
@@ -496,13 +526,13 @@ def test_bulk_uninstall_waits_for_rollback_after_lost_ack_and_stays_uninstalled_
 ])
 def test_manual_mutators_cannot_report_success_while_a_checkpoint_can_restore(steam, fake_catalog, proc, method, args):
     service, target = _installed(steam, fake_catalog, proc, quality="balanced")
-    _repair_waiting_for_launch_ack(service, target)
+    _repair_waiting_for_launch_ack(service, target, steam)
     text = (target / "OptiScaler.ini").read_bytes()
     with pytest.raises(UpscalerError, match="busy"):
         getattr(service, method)(APPID, *args)
     assert (target / "OptiScaler.ini").read_bytes() == text
     assert service.game(APPID)["install"]["options"]["quality"] == "balanced"
-    assert service.record_auto_repair(APPID, "success", "100")
+    assert service.record_auto_repair(APPID, "success", "200")
     assert service.configure(APPID, {"quality": "performance"})["options"]["quality"] == "performance"
     restarted = _service(steam, fake_catalog, proc)
     assert restarted.overview()["installs"][APPID]["options"]["quality"] == "performance"
