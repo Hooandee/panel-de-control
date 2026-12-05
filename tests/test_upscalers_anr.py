@@ -431,3 +431,9 @@ def test_helix_fg_uses_only_new_appends_without_creation_time(helix_fg_setup, mo
     with log.open("a") as out:
         out.write(marker)
     assert service.live(APPID)["fg_provider_state"] == "loaded"
+
+
+def test_session_start_does_not_create_state_for_games_without_upscalers(helix_fg_setup):
+    service, _game = helix_fg_setup
+    service.session_started("4242")
+    assert "4242" not in service.state["games"]

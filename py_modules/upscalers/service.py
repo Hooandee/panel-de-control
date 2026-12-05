@@ -1422,7 +1422,7 @@ class UpscalerService:
         live_appid = self._live_appid(appid, require_unique=runtime)
         start = None
         if runtime and live_appid.isdecimal():
-            install = self._game_state(live_appid).get("install")
+            install = (self.state["games"].get(live_appid) or {}).get("install")
             if isinstance(install, dict) and catalog.installed_fg_provider(install) == catalog.HELIXSR_FG_ROUTE:
                 start = helixsr_fg.snapshot(Path(install["target"]))
         with self._state_lock:
