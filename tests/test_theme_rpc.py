@@ -693,8 +693,11 @@ def test_theme_interaction_survives_a_restart_and_a_late_report(theme_rpc, tmp_p
     yesterday = time.time() - 2 * 86400
     diary = main.journal.Journal(directory, clock=lambda: yesterday)
     monkeypatch.setattr(main.journal, "active", diary)
-    detail = json.dumps({"attempt": 1, "operation": "installing", "phase": "input_frame",
-                         "surface": "main", "elapsedMs": 750, "focusChanged": True})
+    detail = json.dumps({"attempt": 1, "operation": "installing", "theme": "hooandee-duo",
+                         "phase": "input_frame", "surface": "main", "elapsedMs": 3976,
+                         "focusChanged": True, "documentHidden": False, "duoHome": "hidden",
+                         "steamHome": "hidden", "nativeHomeMasked": True, "focus": "hidden",
+                         "launchCover": "absent", "accountCover": "absent"}, separators=(",", ":"))
     diary.start()
     try:
         asyncio.run(plugin.prepare_early_theme_install("/private-picker-folder/theme.zip"))

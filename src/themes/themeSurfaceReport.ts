@@ -1,5 +1,5 @@
 // Report-time geometry and native web navigation, without titles, app ids, paths or URL contents.
-const HOME_ITEMS = '#Main [role="list"].ReactVirtualized__Grid__innerScrollContainer > [role="listitem"][data-id]';
+export const STEAM_HOME_ITEMS = '#Main [role="list"].ReactVirtualized__Grid__innerScrollContainer > [role="listitem"][data-id]';
 const LIBRARY_ITEM = "GoToLibrary";
 
 type UrlKind = "blank" | "store" | "community" | "http" | "other";
@@ -90,7 +90,7 @@ export function themeSurfaceReport(view: Window | null | undefined): SurfaceRepo
   const report: SurfaceReport = { vw: Math.round(view.innerWidth), vh: Math.round(view.innerHeight) };
   const navigation = navigationReport();
   if (navigation) report.navigation = navigation;
-  const items = [...doc.querySelectorAll(HOME_ITEMS)];
+  const items = [...doc.querySelectorAll(STEAM_HOME_ITEMS)];
   report.home_items = items.length;
   // A Home host wider than the window (Steam's «Fondo ampliado» lays Home out sideways) breaks themes that size
   // themselves from it: Loop 0.1.1 drew its shelf millions of pixels wide.
