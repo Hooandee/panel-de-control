@@ -162,13 +162,13 @@ export const GameView: FC<{
     return () => { generation++; window.removeEventListener("resize", refresh); window.removeEventListener("pdc-mako-changed", refresh); };
   }, [checkSpatial, appid, game.liveAppid]);
   const tested = testedDefault(detail, appid, overview, checkSpatial ? spatialOutput : null, reshadeRedirected);
-  const preferred = initialBuild(detail?.preferred ?? overview.preferred, tested, detail?.analysis.anti_cheat_kind === "signed_only");
+  const { build: preferred, model: testedModel } = initialBuild(detail?.preferred ?? overview.preferred, tested,
+    !!detail?.install || detail?.analysis.anti_cheat_kind === "signed_only");
   const testedSpatial = tested?.mode === "mako";
   useEffect(() => {
     if (!detail || detail.install || spatialSelected.current !== undefined || hasLocalChoice.current || pendingInstall(appid) || readInstallRequest(appid)) return;
     setSpatial(spatialInstalled || testedSpatial);
   }, [appid, detail, spatialInstalled, testedSpatial]);
-  const testedModel = tested && tested.mode !== "mako" && tested.build === preferred && tested.model === "lite" ? "lite" : null;
   useEffect(() => {
     if (!detail || detail.install || hasLocalChoice.current || pendingInstall(appid) || readInstallRequest(appid)) return;
     setChoice({ ...defaultChoice(preferred), model: testedModel });

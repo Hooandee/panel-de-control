@@ -64,10 +64,9 @@ export function needsManualGameConfig(detail: GameDetail): boolean {
 
 type Hardware = Pick<UpscalersOverview, "builds" | "device" | "gpu">;
 
-export function initialBuild(preferred: string, tested?: TestedDefault, keepPreferred = false): string {
-  if (keepPreferred || !tested || tested.mode === "mako" || tested.model !== "lite") return preferred;
-  const preferLite = preferred === "fsr-4.1.1" || preferred === "fsr-4.1.2-beta";
-  return preferLite && tested.build.startsWith("fsr-4.1.2") ? tested.build : preferred;
+export function initialBuild(preferred: string, tested?: TestedDefault, keepPreferred = false): TestedModel {
+  if (keepPreferred || !tested || tested.mode === "mako") return { build: preferred, model: null };
+  return { build: tested.build, model: tested.model };
 }
 
 export function testedDefault(detail: GameDetail | null, appid: string, overview: Hardware, spatialOutput: [number, number] | null = null, reshadeRedirected = false): TestedDefault | undefined {
