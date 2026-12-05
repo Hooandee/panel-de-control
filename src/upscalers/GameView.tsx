@@ -206,7 +206,7 @@ export const GameView: FC<{
   const job = trackedJob?.appid === appid ? trackedJob : null;
   const [message, setMessage] = useState<string | null>(() => {
     const notice = takeJobNotice(appid);
-    if (job?.state === "error") return jobErrorText(t, job);
+    if (job?.state === "error" && !job.automatic) return jobErrorText(t, job);
     return notice ? t(notice.key, notice.params) : null;
   });
   const [verify, setVerify] = useState<VerifyResult | null>(null);
@@ -300,6 +300,11 @@ export const GameView: FC<{
     if (next.appid !== appid || !mounted.current) return;
     setJob(next);
     if (!finished) return;
+    if (next.automatic) {
+      void load(true);
+      onChanged();
+      return;
+    }
     takeJobNotice(appid);
     if (next.state === "error") {
       setMessage(jobErrorText(t, next));
@@ -311,7 +316,7 @@ export const GameView: FC<{
   }), [appid, load, onChanged, t]);
 
   useEffect(() => {
-    if (job && (job.state === "running" || job.ge_transition)) {
+    if (job && !job.automatic && (job.state === "running" || job.ge_transition)) {
       trackJob(job, { appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam });
     }
   }, [job?.id]);
@@ -779,7 +784,7 @@ export const GameView: FC<{
           {(detail.auto_correction?.state === "testing" || detail.auto_correction?.state === "applied") && (
             <Note>{t(detail.auto_correction.reason === "vulkan_textures" ? "up.autoCorrection.vulkan" : "up.autoCorrection.release")}</Note>
           )}
-          {detail.auto_repair_attempt?.result === "success" && <Note>{t("up.autoRepair.success")}</Note>}
+          {install && status !== "broken" && detail.auto_repair_attempt?.result === "success" && <Note>{t("up.autoRepair.success")}</Note>}
           <LaunchMixNotice liveAppid={game.liveAppid} scaler={install ? runs : detail.analysis.foreign_identity?.engine === "helixsr" ? "HelixSR" : null} />
           {!detail.native && !externalHelix && <ModelPicker onPendingChoice={setPendingModel} gpu={overview.gpu} duo={duo} appid={appid} spatial={spatial} onSpatial={selectSpatial} builds={builds} choice={choice} inputs={inputs} protonEnv={protonEnv} dllTargets={detail.analysis.dll_targets}
             disabled={running || foreignBusy} onChange={changeChoice} testedDefault={tested} />}
@@ -1049,7 +1054,7 @@ export const GameView: FC<{
       {running && job && <JobProgress job={job} />}
       {running && <Row><ActionButton label={t("up.cancel")} onPress={async () => { await cancelUpscalersJob(); }} /></Row>}
       {message && <InView><Note tone="warn">{message}</Note></InView>}
-      {!running && job?.state === "error" && job.kind === "install" && RETRYABLE.has(job.error ?? "") && (
+      {!running && job?.state === "error" && !job.automatic && job.kind === "install" && RETRYABLE.has(job.error ?? "") && (
         <Row><ActionButton label={t("up.retry")} onPress={retry} /></Row>
       )}
 

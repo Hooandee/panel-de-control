@@ -117,3 +117,14 @@ it("says HelixSR is gone when the switch fails before handing over", async () =>
   vi.mocked(saveMakoProfile).mockRejectedValueOnce(new Error("launch_failed"));
   await expect(prepareScalerTransition(game, "installed", true)).rejects.toThrow("transition_failed_clean");
 });
+
+it("does not turn off spatial Mako to carry out an automatic reinstall", async () => {
+  const transition = prepareScalerTransition(game, "installed", true, false, { repairToken: "410" }).then((result) => {
+    result?.detach?.();
+    return result;
+  });
+  await expect(transition).rejects.toThrow("transition_conflict");
+  expect(api.beginScalerTransition).not.toHaveBeenCalled();
+  expect(saveMakoProfile).not.toHaveBeenCalled();
+  expect(scalerSwitching(game.appid)).toBe(false);
+});

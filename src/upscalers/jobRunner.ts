@@ -6,9 +6,12 @@ import { applyManagedLaunch } from "./managedLaunch";
 import { readAppDetails } from "../launch/steamApi";
 import { parse } from "../launch/compose";
 import { geOverlaps, geUpgradesFor, readableGeLaunch, type GeLaunchPlan, type GeUpgrade } from "./launchOwnership";
+import { upscalerErrorCode } from "./errorCode";
+import { withUpscalerRpcDeadline } from "./rpcDeadline";
 import type { UpscalerChoice, UpscalerJob } from "./types";
 
 const POLL_MS = 250;
+const MAX_MISSED_STATUS_READS = 3;
 
 export interface JobGame { appid: string; liveAppid: number; isNonSteam: boolean }
 export type JobNotice = { key: string; params?: Record<string, string | number> } | null;
@@ -81,21 +84,48 @@ export async function needsGeFrameGenInstall(game: JobGame, enabled: boolean, bu
   return overlaps.some(({ name, owned }) => name === "PROTON_MLFG_UPGRADE" ? enabled !== owned : !owned);
 }
 
-export async function startInstallJob(game: JobGame, choice: UpscalerChoice, confirmGe?: ConfirmGeTakeover, approved?: GeLaunchPlan): Promise<UpscalerJob> {
+export async function startInstallJob(game: JobGame, choice: UpscalerChoice, confirmGe?: ConfirmGeTakeover, approved?: GeLaunchPlan, signal?: AbortSignal): Promise<UpscalerJob> {
   const request = { ...choice };
-  const detail = await getUpscalersGame(game.appid);
-  const gePlan = detail?.launcher ? undefined : await preflightGe(game, request, confirmGe, approved);
+  const repairToken = request.auto_repair_buildid;
+  const correctionToken = request.auto_correction_ticket;
+  const automatic = repairToken ? { kind: "repair" as const, token: repairToken }
+    : correctionToken ? { kind: "correction" as const, token: correctionToken } : undefined;
+  const describe = getUpscalersGame(game.appid);
+  const detail = await (automatic ? withUpscalerRpcDeadline(describe) : describe);
+  const preflight = detail?.launcher ? Promise.resolve(undefined) : preflightGe(game, request, confirmGe, approved);
+  const gePlan = await (automatic ? withUpscalerRpcDeadline(preflight) : preflight);
   const required = !!gePlan || !!detail?.recipe_info?.automatic_builds?.includes(request.build);
-  const transition = await prepareScalerTransition(game, "installed", required, !!gePlan);
-  try {
-    const job = await installUpscaler(game.appid, { ...request });
-    if (transition) transitions.set(job.id, transition);
-    trackJob(job, game, request, gePlan);
-    return job;
-  } catch (error) {
+  signal?.throwIfAborted();
+  const transition = automatic
+    ? await prepareScalerTransition(game, "installed", required, !!gePlan, { repairToken, correctionToken })
+    : await prepareScalerTransition(game, "installed", required, !!gePlan);
+  if (signal?.aborted) {
     await transition?.finish(false);
-    throw transition?.previousRemoved ? new Error("transition_failed_clean") : error;
+    signal.throwIfAborted();
   }
+  let job: UpscalerJob;
+  try {
+    const installing = installUpscaler(game.appid, { ...request });
+    job = await (automatic ? withUpscalerRpcDeadline(installing) : installing);
+  } catch (error) {
+    if (!automatic) {
+      await transition?.finish(false);
+      throw transition?.previousRemoved ? new Error("transition_failed_clean") : error;
+    }
+    const current = await withUpscalerRpcDeadline(getUpscalersJob()).catch(() => undefined);
+    if (current?.appid !== game.appid || current.automatic?.kind !== automatic.kind || current.automatic.token !== automatic.token) {
+      transition?.detach?.();
+      if (current === undefined || upscalerErrorCode(error) === "job_status_unavailable") {
+        throw new Error("job_status_unavailable");
+      }
+      throw error;
+    }
+    job = current;
+  }
+  if (automatic && !job.automatic) job = { ...job, automatic };
+  if (transition) transitions.set(job.id, transition);
+  trackJob(job, game, automatic ? undefined : request, gePlan);
+  return job;
 }
 
 /** Follows a job to the end even when the Quick Access Menu closes, then writes the game's launch options. */
@@ -105,27 +135,57 @@ export function trackJob(job: UpscalerJob, game: JobGame, request?: UpscalerChoi
   if (tracked.has(job.id)) return;
   tracked.add(job.id);
   if (unseenNotices.get(job.appid)?.jobId !== job.id) unseenNotices.delete(job.appid);
-  let finishing = false;
-  const timer = globalThis.setInterval(async () => {
-    let next = await getUpscalersJob().catch(() => null);
-    if (finishing || !next || next.id !== job.id) return;
-    if (next.state === "running") {
-      emit({ job: next, finished: false, notice: null });
+  let missedStatusReads = 0;
+  const later = () => globalThis.setTimeout(poll, POLL_MS);
+  const close = (next: UpscalerJob, notice: JobNotice) => {
+    tracked.delete(job.id);
+    if (next.state === "done" || job.automatic) clearInstallRequest(job.appid, job.id);
+    if (notice && !job.automatic) unseenNotices.set(job.appid, { jobId: job.id, notice });
+    emit({ job: next, finished: true, notice });
+  };
+  const lost = (error: string) => {
+    const transition = transitions.get(job.id);
+    transitions.delete(job.id);
+    transition?.detach?.();
+    close({ ...job, state: "error", error }, null);
+  };
+  async function poll() {
+    let next = await withUpscalerRpcDeadline(getUpscalersJob()).catch(() => undefined);
+    if (next === undefined) {
+      if (++missedStatusReads < MAX_MISSED_STATUS_READS) later();
+      else lost("job_status_unavailable");
       return;
     }
-    finishing = true;
+    missedStatusReads = 0;
+    if (!next || next.id !== job.id) {
+      lost("job_replaced");
+      return;
+    }
+    if (job.automatic && !next.automatic) next = { ...next, automatic: job.automatic };
+    if (next.state === "running") {
+      emit({ job: next, finished: false, notice: null });
+      later();
+      return;
+    }
     const transition = transitions.get(job.id);
     let notice: JobNotice = null;
-    if (next.ge_transition && !transition) {
+    if ((next.ge_transition || next.automatic?.frontend_transition) && !transition) {
       try {
-        const checkpoint = await prepareScalerTransition(game, "installed", true);
+        const checkpoint = next.automatic
+          ? await prepareScalerTransition(game, "installed", true, false, { recoveryToken: next.automatic.token })
+          : await prepareScalerTransition(game, "installed", true);
         await checkpoint?.finish(false);
         next = { ...next, state: "error", error: "transition_interrupted" };
         notice = { key: "up.error.transition_interrupted" };
       } catch (error) {
-        const code = error instanceof Error ? error.message : "transition_restore_failed";
-        if (code === "running" || code === "busy") {
-          finishing = false;
+        const code = upscalerErrorCode(error);
+        const busy = code === "running" || code === "busy";
+        if (job.automatic && (busy || code === "transition_token" || code === "job_status_unavailable")) {
+          lost("job_status_unavailable");
+          return;
+        }
+        if (busy) {
+          later();
           return;
         }
         next = { ...next, state: "error", error: code };
@@ -153,17 +213,14 @@ export function trackJob(job: UpscalerJob, game: JobGame, request?: UpscalerChoi
         }
       }
     }
-    globalThis.clearInterval(timer);
-    tracked.delete(job.id);
-    if (next.state === "done") clearInstallRequest(job.appid, job.id);
-    if (notice) unseenNotices.set(job.appid, { jobId: job.id, notice });
-    emit({ job: next, finished: true, notice });
-  }, POLL_MS);
+    close(next, notice);
+  }
+  later();
 }
 
 export async function resumeGeInstall(): Promise<void> {
   const job = await getUpscalersJob().catch(() => null);
-  if (job?.ge_transition) {
+  if (job?.ge_transition && !job.automatic) {
     trackJob(job, { appid: job.appid, liveAppid: job.ge_transition.live_appid, isNonSteam: job.ge_transition.non_steam });
   }
 }
@@ -203,8 +260,12 @@ async function applyLaunch(job: UpscalerJob, game: JobGame, gePlan?: GeLaunchPla
   const managed = await applyManagedLaunch(game.appid, game.liveAppid, "upscaler", { env, wrappers }, {
     isNonSteam: game.isNonSteam,
     ...(kind === "install" && job.state === "done" ? { gePlan } : {}),
+    boundedRpc: !!job.automatic,
     ...(kind === "install" && job.state === "done" && transitions.has(job.id)
-      ? { beforeApply: () => recordUpscalerArgs(game.appid, added, addedOverrides, []).then(() => undefined) } : {}),
+      ? { beforeApply: () => {
+        const recording = recordUpscalerArgs(game.appid, added, addedOverrides, []);
+        return (job.automatic ? withUpscalerRpcDeadline(recording) : recording).then(() => undefined);
+      } } : {}),
     transform: (launch) => {
       const next = launchAfterJob(launch, { ...result, env: undefined }, kind);
       if (!next) return null;
@@ -222,7 +283,8 @@ async function applyLaunch(job: UpscalerJob, game: JobGame, gePlan?: GeLaunchPla
     return { key: "up.error.generic" };
   }
   if (kind === "install" && job.state === "done" && !transitions.has(job.id)) {
-    await recordUpscalerArgs(game.appid, added, addedOverrides, []).catch(() => undefined);
+    const recording = recordUpscalerArgs(game.appid, added, addedOverrides, []);
+    await (job.automatic ? withUpscalerRpcDeadline(recording) : recording).catch(() => undefined);
   }
   return result.kept?.length ? { key: "up.kept", params: { count: result.kept.length } } : null;
 }

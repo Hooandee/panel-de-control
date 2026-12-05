@@ -388,3 +388,13 @@ it("rejects ambiguous Steam options before fast frame generation configuration",
   expect(configureUpscaler).not.toHaveBeenCalled();
   expect(installUpscaler).not.toHaveBeenCalled();
 });
+
+it.each(["removed", "broken"])("does not display yesterday's repair notice for a %s installation", async (status) => {
+  const detail = installed("broken");
+  state.detail = {
+    ...detail, install: status === "removed" ? null : detail.install,
+    auto_repair_attempt: { result: "success", buildid: "410", at: 1 },
+  };
+  await act(async () => { render(<GameView {...props} />); });
+  expect(screen.queryByText("up.autoRepair.success")).toBeNull();
+});

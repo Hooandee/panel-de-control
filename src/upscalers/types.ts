@@ -33,6 +33,7 @@ export interface UpscalerJob {
   total: number;
   error: string | null;
   ge_transition?: { live_appid: number; non_steam: boolean };
+  automatic?: AutomaticUpscalerJob;
   leftover?: { removed_overrides: string[]; removed_args: string[]; env: Record<string, string | null> };
   result?: {
     overrides?: string[]; args?: string[]; kept?: string[]; launcher?: "heroic" | "lutris" | "portproton";
@@ -48,6 +49,12 @@ declare global {
   interface WindowEventMap {
     [UPSCALERS_OVERVIEW_EVENT]: CustomEvent<UpscalersOverview>;
   }
+}
+
+export interface AutomaticUpscalerJob {
+  kind: "repair" | "correction";
+  token: string;
+  frontend_transition?: boolean;
 }
 
 export type AutoRepairResult = "pending" | "success" | "skipped"
@@ -87,6 +94,7 @@ export interface UpscalersOverview {
   cached: string[];
   installs: Record<string, { build: string; configured_version?: string | null; proxy: string; status: UpscalerStatus; options?: Partial<UpscalerChoice>; fallback?: ScalerFallback | null;
     auto_repair?: boolean; auto_repair_buildid?: string; auto_repair_attempt?: AutoRepairAttempt; auto_correction?: AutoCorrection;
+    auto_recovery?: AutomaticUpscalerJob & { shortcut: boolean };
     /** Frame generation the recipe turns on inside the user's mod (ERSS-FG). */
     mod_fg?: string | null }>;
   /** Mako and Lossless Scaling per game: they never show up as an install. */
@@ -131,6 +139,7 @@ export interface ResolvedSolution {
 export interface UpscalerChoice {
   build: string;
   auto_repair_buildid?: string;
+  proxy?: string;
   auto_correction_ticket?: string;
   optiscaler_release?: OptiScalerRelease;
   quality: Quality | null;
