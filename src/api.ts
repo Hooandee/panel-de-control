@@ -4,7 +4,8 @@ import { callable } from "@decky/api";
 import type { LaunchTools } from "./launch/catalog";
 import type { CleanerPlan, CleanerResult, CleanerState } from "./cleaner/types";
 import type { ProtonPlan, ProtonResult, ProtonState } from "./cleaner/protonTypes";
-import type { GameDetail, IniSection, UpscalerChoice, UpscalerJob, UpscalersOverview, VerifyResult } from "./upscalers/types";
+import { UPSCALERS_OVERVIEW_EVENT } from "./upscalers/types";
+import type { AutoRepairResult, GameDetail, IniSection, UpscalerChoice, UpscalerJob, UpscalersOverview, VerifyResult } from "./upscalers/types";
 
 // callable<[arg types], ReturnType>("exact_backend_method_name")
 // Names must match the Python `async def` on the Plugin class exactly.
@@ -1524,7 +1525,21 @@ export const setThemeArtwork = callable<[store: import("./themes/artwork").Theme
 
 export interface SelectorInventory { appids: number[]; complete: boolean; rejected?: Record<string, number> }
 export const getUpscalersSelectorInstalls = callable<[libraries: string[]], SelectorInventory>("get_upscalers_selector_installs");
-export const getUpscalersOverview = callable<[], UpscalersOverview>("get_upscalers_overview");
+const readUpscalersOverview = callable<[], UpscalersOverview>("get_upscalers_overview");
+let overviewRequest = 0;
+let latestOverviewRequest = 0;
+
+export async function getUpscalersOverview(): Promise<UpscalersOverview> {
+  const request = ++overviewRequest;
+  const overview = await readUpscalersOverview();
+  if (request > latestOverviewRequest) {
+    latestOverviewRequest = request;
+    window.dispatchEvent(new CustomEvent(UPSCALERS_OVERVIEW_EVENT, { detail: overview }));
+  }
+  return overview;
+}
+
+export const recordAutoRepair = callable<[appid: string, result: AutoRepairResult, buildid?: string], boolean>("record_auto_repair");
 export interface GameCompat { native: boolean; inputs: string[]; preferred?: string; unavailable?: string }
 export const getUpscalersCompat = callable<[appids: string[], libraries?: string[]], Record<string, GameCompat>>("get_upscalers_compat");
 export const searchUpscalerGames = callable<[term: string], { id: number; name: string }[]>("search_upscaler_games");

@@ -63,6 +63,7 @@ import { closeAccessoryEditor } from "./accessories/editorRoute";
 import { startCollectionsHeal } from "./steam/healCollections";
 import { resumeGeInstall } from "./upscalers/jobRunner";
 import { resumePendingInstalls } from "./upscalers/pendingInstall";
+import { startAutoRepair } from "./upscalers/autoRepair";
 import { startEcoAmbient } from "./system/ecoAmbient";
 import { startValueToast, refreshValueToast } from "./system/valueToast";
 import { hydratePrefs, onPrefsHealed, prefsHydrated, readString, writeString } from "./system/pdcStorage";
@@ -271,6 +272,7 @@ export default definePlugin(() => {
     onClick: () => openThemeHealthModal(),
   }));
   const standardLifecycle = new AbortController();
+  startAutoRepair(standardLifecycle.signal);
   const releaseArtworkHost = configureArtworkHost({ read: getDuoArtwork, write: setDuoArtwork });
   const releaseVidaArtworkHost = vidaArtwork.configureHost({
     read: () => getThemeArtwork("vida"),

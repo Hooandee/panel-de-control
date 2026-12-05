@@ -559,6 +559,7 @@ export const ptBR: Record<string, string> = {
   "up.status.not_run": "Jogue um pouco para verificar",
   "up.status.dll_not_run": "Confira a versão nas configurações do jogo",
   "up.status.broken": "Precisa de reparo",
+  "up.autoRepair.success": "O Panel reinstalou o upscaler após a atualização do jogo.",
   "up.fallback.line": "{from} indisponível neste jogo · usando {to}",
   "up.fallback.lineNone": "{from} indisponível neste jogo",
   "up.fallback.cover": "{to} · sem {from}",

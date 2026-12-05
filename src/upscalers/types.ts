@@ -42,6 +42,22 @@ export interface UpscalerJob {
   };
 }
 
+export const UPSCALERS_OVERVIEW_EVENT = "pdc-upscalers-overview";
+
+declare global {
+  interface WindowEventMap {
+    [UPSCALERS_OVERVIEW_EVENT]: CustomEvent<UpscalersOverview>;
+  }
+}
+
+export type AutoRepairResult = "pending" | "success" | "skipped";
+
+export interface AutoRepairAttempt {
+  buildid: string;
+  at: number;
+  result: AutoRepairResult;
+}
+
 export interface UpscalersOverview {
   gpu: string;
   xemfg_available?: boolean;
@@ -53,6 +69,7 @@ export interface UpscalersOverview {
   builds: BuildInfo[];
   cached: string[];
   installs: Record<string, { build: string; configured_version?: string | null; proxy: string; status: UpscalerStatus; options?: Partial<UpscalerChoice>; fallback?: ScalerFallback | null;
+    auto_repair?: boolean; auto_repair_buildid?: string; auto_repair_attempt?: AutoRepairAttempt;
     /** Frame generation the recipe turns on inside the user's mod (ERSS-FG). */
     mod_fg?: string | null }>;
   /** Mako and Lossless Scaling per game: they never show up as an install. */
@@ -96,6 +113,7 @@ export interface ResolvedSolution {
 
 export interface UpscalerChoice {
   build: string;
+  auto_repair_buildid?: string;
   quality: Quality | null;
   sharpness: Sharpness | null;
   fg?: "on" | "off";
@@ -132,6 +150,7 @@ export interface FailedBuild {
 }
 
 export interface GameDetail {
+  auto_repair_attempt?: AutoRepairAttempt;
   preferred?: string;
   failed_builds?: FailedBuild[];
   builds?: BuildInfo[];

@@ -418,6 +418,166 @@ def test_broken_when_a_game_update_removes_the_proxy(steam, fake_catalog, proc):
     assert service.overview()["installs"][APPID]["status"] == "broken"
 
 
+def _steam_build(steam, buildid, flags=4):
+    manifest = steam[0] / f".local/share/Steam/steamapps/appmanifest_{APPID}.acf"
+    _write(manifest, f'''"AppState" {{ "appid" "{APPID}" "name" "Witcher" "installdir" "Witcher"
+            "StateFlags" "{flags}" "buildid" "{buildid}" }}''')
+
+
+def test_auto_repair_is_claimed_once_and_survives_reinstallation_and_restart(steam, fake_catalog, proc):
+    _, game = steam
+    proxy = game / "bin/x64_dx12/dxgi.dll"
+    service = _service(steam, fake_catalog, proc)
+    _steam_build(steam, "100")
+    service.install(APPID, {"build": "fsr-test"})
+    _steam_build(steam, "200")
+    proxy.unlink()
+    summary = service.overview()["installs"][APPID]
+    assert summary["auto_repair"] is True
+    assert summary["auto_repair_buildid"] == "200"
+
+    start = threading.Barrier(2)
+    results = []
+
+    def claim():
+        start.wait()
+        results.append(service.record_auto_repair(APPID, "pending"))
+
+    workers = [threading.Thread(target=claim) for _ in range(2)]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(timeout=3)
+    assert sorted(results) == [False, True]
+    pending = service.game(APPID)["auto_repair_attempt"]
+    assert pending == {"buildid": "200", "at": pending["at"], "result": "pending"}
+    assert pending["at"] > 0
+
+    service.install(APPID, {"build": "fsr-test", "auto_repair_buildid": "200"})
+    assert proxy.is_file()
+    assert "auto_repair_buildid" not in service.game(APPID)["install"]["options"]
+    assert service.record_auto_repair(APPID, "success") is True
+    service = _service(steam, fake_catalog, proc)
+    proxy.unlink()
+    summary = service.overview()["installs"][APPID]
+    assert summary["auto_repair"] is False
+    assert summary["auto_repair_attempt"] == service.game(APPID)["auto_repair_attempt"] == {**pending, "result": "success"}
+    assert service.record_auto_repair(APPID, "pending") is False
+
+
+@pytest.mark.parametrize(("buildid", "flags", "running"), [("", 4, False), ("0", 4, False), ("200", 6, False),
+                                                           ("200", 260, False), ("200", 4, True)])
+def test_auto_repair_requires_a_closed_game_with_a_complete_steam_build(steam, fake_catalog, proc, buildid, flags, running):
+    _, game = steam
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {"build": "fsr-test"})
+    (game / "bin/x64_dx12/dxgi.dll").unlink()
+    _steam_build(steam, "100")
+    assert service.overview()["installs"][APPID]["auto_repair"] is True
+
+    _steam_build(steam, buildid, flags)
+    if running:
+        _write(proc / "4242/cmdline", f"{game}/bin/x64_dx12/witcher3.exe")
+    assert service.overview()["installs"][APPID]["auto_repair"] is False
+    assert service.record_auto_repair(APPID, "pending") is False
+    assert "auto_repair_attempt" not in service.game(APPID)
+
+
+def test_auto_repair_does_not_finish_a_newer_reservation_with_an_old_buildid(steam, fake_catalog, proc):
+    _, game = steam
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {"build": "fsr-test"})
+    (game / "bin/x64_dx12/dxgi.dll").unlink()
+    _steam_build(steam, "100")
+    assert service.record_auto_repair(APPID, "success") is False
+    assert service.record_auto_repair(APPID, "pending", "100") is True
+
+    _steam_build(steam, "200")
+    assert service.record_auto_repair(APPID, "pending", "100") is False
+    assert service.record_auto_repair(APPID, "pending", "200") is True
+    assert service.record_auto_repair(APPID, "skipped", "100") is False
+    assert service.game(APPID)["auto_repair_attempt"]["buildid"] == "200"
+
+    service = _service(steam, fake_catalog, proc)
+    assert service.record_auto_repair(APPID, "pending") is False
+    _steam_build(steam, "100")
+    assert service.record_auto_repair(APPID, "pending") is False
+    _steam_build(steam, "300")
+    assert service.record_auto_repair(APPID, "pending") is True
+
+
+def test_old_auto_repair_reservation_does_not_block_manual_install(steam, fake_catalog, proc):
+    _, game = steam
+    proxy = game / "bin/x64_dx12/dxgi.dll"
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {"build": "fsr-test"})
+    _steam_build(steam, "100")
+    proxy.unlink()
+    assert service.record_auto_repair(APPID, "pending", "100") is True
+
+    _steam_build(steam, "200")
+    with pytest.raises(UpscalerError, match="update_pending"):
+        service.install(APPID, {"build": "fsr-test", "auto_repair_buildid": "100"})
+    service.install(APPID, {"build": "fsr-test"})
+    assert proxy.is_file()
+    assert service.record_auto_repair(APPID, "skipped", "100") is True
+    assert service.game(APPID)["auto_repair_attempt"]["buildid"] == "100"
+
+
+def test_auto_repair_preserves_a_manual_reinstall_completed_after_the_claim(steam, fake_catalog, proc):
+    _, game = steam
+    proxy = game / "bin/x64_dx12/dxgi.dll"
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {"build": "fsr-test", "quality": "balanced"})
+    _steam_build(steam, "100")
+    proxy.unlink()
+    assert service.record_auto_repair(APPID, "pending", "100") is True
+
+    service.install(APPID, {"build": "fsr-test", "quality": "performance"})
+    with pytest.raises(UpscalerError, match="transition_conflict"):
+        service.install(APPID, {"build": "fsr-test", "quality": "balanced", "auto_repair_buildid": "100"})
+    assert service.game(APPID)["install"]["options"]["quality"] == "performance"
+
+
+def test_auto_repair_keeps_the_installed_xemfg_multiplier(steam, fake_catalog, proc, monkeypatch):
+    _, game = steam
+    target = game / "bin/x64_dx12"
+    _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
+    monkeypatch.setitem(catalog.BUILDS, "fsr-test", replace(catalog.BUILDS["fsr-test"], gpus=("rdna2", "intel")))
+    service = UpscalerService(str(steam[0]), str(fake_catalog), "intel", proc=str(proc), arc_mfg=True)
+    choice = {"build": "fsr-test", "fg": "on", "fg_route": "game"}
+    service.install(APPID, {**choice, "fg_multiplier": 4})
+
+    _steam_build(steam, "100")
+    (target / "dxgi.dll").unlink()
+    assert service.record_auto_repair(APPID, "pending", "100") is True
+    service.install(APPID, {**choice, "auto_repair_buildid": "100"})
+    assert ini.read((target / "OptiScaler.ini").read_text(), "XeFG.InterpolationCount") == "3"
+    assert service.game(APPID)["install"]["options"]["fg_multiplier"] == 4
+
+
+def test_auto_repair_rechecks_that_the_game_stays_closed_after_download(steam, fake_catalog, proc, monkeypatch):
+    _, game = steam
+    proxy = game / "bin/x64_dx12/dxgi.dll"
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {"build": "fsr-test"})
+    _steam_build(steam, "100")
+    proxy.unlink()
+    assert service.record_auto_repair(APPID, "pending") is True
+
+    fetch = service._fetch_assets
+
+    def open_game(*args):
+        assets = fetch(*args)
+        _write(proc / "4242/cmdline", f"{game}/bin/x64_dx12/witcher3.exe")
+        return assets
+
+    monkeypatch.setattr(service, "_fetch_assets", open_game)
+    with pytest.raises(UpscalerError, match="running"):
+        service.install(APPID, {"build": "fsr-test", "auto_repair_buildid": "100"})
+    assert not proxy.exists()
+
+
 def test_catalog_hashes_are_well_formed_and_every_build_resolves():
     for asset in catalog.ASSETS.values():
         assert len(asset.sha256) == 64 and asset.urls

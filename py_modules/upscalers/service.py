@@ -362,17 +362,23 @@ class UpscalerService:
 
     def overview(self) -> dict:
         installs = {}
-        for appid, entry in self.state["games"].items():
+        for appid, entry in tuple(self.state["games"].items()):
             install = entry.get("install")
             if isinstance(install, dict):
+                status = self._status(install, entry)
+                attempt = entry.get("auto_repair_attempt")
+                repair_build = self._auto_repair_build(appid, entry) if status == "broken" else None
                 installs[appid] = {
                     "build": install.get("build"),
                     "configured_version": catalog.configured_version(install),
                     "proxy": install.get("proxy"),
-                    "status": self._status(install, entry),
+                    "status": status,
                     "options": install.get("options") or {},
                     "fallback": self._last_fallback(install, entry),
                     "mod_fg": self._mod_frame_generation(appid, install),
+                    "auto_repair": repair_build is not None,
+                    **({"auto_repair_buildid": repair_build} if repair_build is not None else {}),
+                    **({"auto_repair_attempt": attempt} if isinstance(attempt, dict) else {}),
                 }
         return {
             "gpu": self.gpu,
@@ -389,6 +395,57 @@ class UpscalerService:
             "helixsr": {"downloaded": self.helix.ready()},
             "catalog_error": catalog.ERROR,
         }
+
+    def _auto_repair_build(self, appid: str, entry: dict) -> str | None:
+        job = self.job() or {}
+        if job.get("appid") == appid and job.get("state") == "running":
+            return None
+        installed = self._find(appid)
+        if installed is None or installed.shortcut or installed.state_flags != games.STATE_FULLY_INSTALLED:
+            return None
+        buildid = installed.build_id
+        if not buildid or not buildid.lstrip("0") or buildid in entry.get("auto_repair_buildids", ()):
+            return None
+        return None if games.running_under(installed.root, self.proc) else buildid
+
+    def record_auto_repair(self, appid: str, result: str, buildid: str | None = None) -> bool:
+        if result not in ("pending", "success", "skipped"):
+            return False
+        with self._state_lock:
+            entry = self.state["games"].get(appid)
+            if entry is None:
+                return False
+            previous = entry.get("auto_repair_attempt")
+            if result == "pending":
+                install = entry.get("install")
+                if not isinstance(install, dict) or self._status(install, entry) != "broken":
+                    return False
+                candidate = self._auto_repair_build(appid, entry)
+                if candidate is None or (buildid is not None and buildid != candidate):
+                    return False
+                attempted = entry.get("auto_repair_buildids", [])
+                entry["auto_repair_buildids"] = [*attempted, candidate]
+                entry["auto_repair_attempt"] = {"buildid": candidate, "at": time.time(), "result": "pending"}
+                try:
+                    self._save()
+                except OSError:
+                    entry["auto_repair_buildids"] = attempted
+                    if previous is None:
+                        entry.pop("auto_repair_attempt", None)
+                    else:
+                        entry["auto_repair_attempt"] = previous
+                    raise
+            else:
+                if (not isinstance(previous, dict) or previous.get("result") != "pending"
+                        or (buildid is not None and buildid != previous.get("buildid"))):
+                    return False
+                entry["auto_repair_attempt"] = {**previous, "result": result}
+                try:
+                    self._save()
+                except OSError:
+                    entry["auto_repair_attempt"] = previous
+                    raise
+            return True
 
     @staticmethod
     def _last_fallback(install: dict, entry: dict) -> dict | None:
@@ -608,6 +665,7 @@ class UpscalerService:
             solutions[candidate.id] = _build_solution(self.gpu, analysis, recipe, candidate, automatic,
                                                       bool(recipe_info and recipe_info.get("blocked")))
         selected = solutions.get((install or {}).get("build")) or solution_plan.resolve(self.gpu, analysis, recipe)
+        attempt = entry.get("auto_repair_attempt")
         return {
             "solution": selected, "solutions": solutions,
             "preferred": catalog.preferred_build(self.gpu, _recommending(recipe, automatic, bool(recipe_info and recipe_info.get("blocked"))),
@@ -624,6 +682,7 @@ class UpscalerService:
             "analysis": analysis,
             "install": {**install, "configured_version": catalog.configured_version(install), "status": self._status(install, entry),
                         "quality_check": _quality_check(install, _facts(install))} if isinstance(install, dict) else None,
+            **({"auto_repair_attempt": attempt} if isinstance(attempt, dict) else {}),
             "history": entry.get("history", [])[-HISTORY_LIMIT:],
             "recipe": recipes.applies(recipe),
             "recipe_info": recipe_info,
@@ -956,8 +1015,14 @@ class UpscalerService:
                     if receipt:
                         checkpoint["recipe_prefix"] = receipt
                         self.scaler_transitions._save(checkpoint)
-                    self.state["games"][appid] = copy.deepcopy(checkpoint["entry"])
-                    self._save()
+                    with self._state_lock:
+                        restored = copy.deepcopy(checkpoint["entry"])
+                        current = self.state["games"].get(appid, {})
+                        for key in ("auto_repair_attempt", "auto_repair_buildids"):
+                            if key in current:
+                                restored[key] = current[key]
+                        self.state["games"][appid] = restored
+                        self._save()
                     return checkpoint.get("rollback_result")
                 if receipt:
                     prefix_dependencies.finish(receipt, self.proc)
@@ -978,6 +1043,19 @@ class UpscalerService:
                 self._job.pop("ge_transition", None)
 
     # ---- install -------------------------------------------------------------
+    def _guard_auto_repair(self, appid: str, buildid: str | None, root: Path | None = None) -> None:
+        if buildid is None:
+            return
+        attempt = self.state["games"].get(appid, {}).get("auto_repair_attempt") or {}
+        if attempt.get("result") != "pending" or attempt.get("buildid") != buildid:
+            raise UpscalerError("update_pending")
+        current = self._find(appid)
+        if (current is None or current.build_id != buildid or current.state_flags != games.STATE_FULLY_INSTALLED
+                or (root is not None and current.root != root)):
+            raise UpscalerError("update_pending")
+        if games.running_under(current.root, self.proc):
+            raise UpscalerError("running")
+
     def _guard(self, appid: str, confirm_anti_cheat: bool = False, engine: str | None = None) -> tuple[games.Installed, dict, Path]:
         installed = self._find(appid)
         if installed is None:
@@ -999,6 +1077,17 @@ class UpscalerService:
         return installed, analysis, Path(analysis["target"])
 
     def install(self, appid: str, choice: dict) -> dict:
+        auto_repair_buildid = choice.get("auto_repair_buildid")
+        if auto_repair_buildid is not None:
+            self._guard_auto_repair(appid, auto_repair_buildid)
+            entry = self.state["games"].get(appid, {})
+            installed_upscaler = entry.get("install")
+            if (not isinstance(installed_upscaler, dict) or installed_upscaler.get("build") != choice.get("build")
+                    or self._status(installed_upscaler, entry) != "broken"):
+                raise UpscalerError("transition_conflict")
+            stored_multiplier = (installed_upscaler.get("options") or {}).get("fg_multiplier")
+            if stored_multiplier is not None and "fg_multiplier" not in choice:
+                choice = {**choice, "fg_multiplier": stored_multiplier}
         build = catalog.BUILDS.get(str(choice.get("build")))
         if build is None or not build.available:
             raise UpscalerError("unknown_build")
@@ -1135,7 +1224,7 @@ class UpscalerService:
                 live_hudless = ini.read(text, helixsr_fg.HUDLESS)
             except image_settings.SettingsError:
                 pass
-        left = self._replace(appid, entry, installed)
+        left = self._replace(appid, entry, installed, auto_repair_buildid)
         # Files the game replaced since (an update) stayed behind with stale backups: those copies go, the game's stay.
         self._recover_orphan(target)
         if left is not None:
@@ -1308,6 +1397,7 @@ class UpscalerService:
                     source = directory / name
                     source.write_bytes(content)
                     sources[(helixsr_fg.DIRECTORY / name).as_posix()] = source
+            self._guard_auto_repair(appid, auto_repair_buildid, installed.root)
             manifest = self._apply(target, sources, ini.apply(base_ini, overrides),
                                    getattr(automatic, "configuration", {}) if automatic else {}, owned=owned,
                                    protect=bool(recipe and recipe.protect_dlls))
@@ -1606,7 +1696,7 @@ class UpscalerService:
             raise UpscalerError("foreign")
         fetched, _chosen = self._fetch_assets(list(assets.values()))
         downloaded = {destination: fetched[asset.id] for destination, asset in assets.items()}
-        left = self._replace(appid, entry, installed)
+        left = self._replace(appid, entry, installed, choice.get("auto_repair_buildid"))
         root = installed.root
         self._recover_orphan(root)
         if (root / games.MANIFEST_DIR).exists():
@@ -1677,7 +1767,7 @@ class UpscalerService:
                 paths, chosen = self._fetch_assets([pinned], {pinned.id})
                 self._helix("unpack", paths[pinned.id], pinned.sha256)
             shutil.rmtree(paths[pinned.id].parent, ignore_errors=True)
-        left = self._replace(appid, entry, installed)
+        left = self._replace(appid, entry, installed, choice.get("auto_repair_buildid"))
         if left is not None:
             analysis = games.analyze(installed.root, entry.get("exe"), analysis["exe"])
         if analysis["foreign"]:
@@ -1732,7 +1822,7 @@ class UpscalerService:
         if "fsr31" not in analysis["inputs"]:
             raise UpscalerError("proton_no_fsr")
         entry = self._game_state(appid)
-        left = self._replace(appid, entry, installed)
+        left = self._replace(appid, entry, installed, choice.get("auto_repair_buildid"))
         now = time.time()
         entry["install"] = {
             "build": build.id, "engine": "proton", "env": env, "proxy": None, "target": str(target),
@@ -1745,8 +1835,9 @@ class UpscalerService:
         self._save()
         return _with_leftovers({"files": 0, "overrides": [], "args": [], "env": {env: "1"}}, left)
 
-    def _replace(self, appid: str, entry: dict, installed: games.Installed) -> dict | None:
+    def _replace(self, appid: str, entry: dict, installed: games.Installed, auto_repair_buildid: str | None = None) -> dict | None:
         """Take the game's current install out; what it left in the launch options comes back to undo."""
+        self._guard_auto_repair(appid, auto_repair_buildid, installed.root)
         old = entry.get("install")
         if not isinstance(old, dict):
             return None

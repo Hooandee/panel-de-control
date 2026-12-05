@@ -1530,6 +1530,9 @@ class Plugin(AmbientRpc):
     async def get_upscalers_overview(self) -> dict:
         return await self._upscalers_call("overview")
 
+    async def record_auto_repair(self, appid: str, result: str, buildid: str | None = None) -> bool:
+        return await self._upscalers_call("record_auto_repair", str(appid), result, buildid)
+
     async def get_upscalers_selector_installs(self, libraries: list | None = None) -> dict:
         folders = tuple(path for path in (libraries[:32] if isinstance(libraries, list) else ()) if isinstance(path, str))
         pending = getattr(self, "_selector_inventory", None)

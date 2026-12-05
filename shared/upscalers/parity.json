@@ -11,6 +11,9 @@
       "windows": "done",
       "op": "overview"
     },
+    "record_auto_repair": {
+      "windows": "pending"
+    },
     "get_upscalers_game": {
       "windows": "partial",
       "op": "game",

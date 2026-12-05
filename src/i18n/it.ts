@@ -559,6 +559,7 @@ export const it: Record<string, string> = {
   "up.status.not_run": "Gioca un po' per verificarlo",
   "up.status.dll_not_run": "Controlla la versione nelle impostazioni del gioco",
   "up.status.broken": "Va riparato",
+  "up.autoRepair.success": "Panel ha reinstallato l’upscaler dopo l’aggiornamento del gioco.",
   "up.fallback.line": "{from} non disponibile in questo gioco · uso {to}",
   "up.fallback.lineNone": "{from} non disponibile in questo gioco",
   "up.fallback.cover": "{to} · senza {from}",

@@ -59,6 +59,7 @@ import {
 } from "./parts";
 import type { BuildInfo, FgAddonRoute, GameDetail, Quality, UpscalerChoice, UpscalerJob, UpscalerStatus, UpscalersOverview, VerifyResult } from "./types";
 import { upscalerErrorCode } from "./errorCode";
+import { onAutoRepairFinished } from "./autoRepair";
 
 const INPUT_NAMES: Record<string, string> = { dlss: "DLSS", fsr31: "FSR 3.1", fsr2: "FSR 2", xess: "XeSS" };
 
@@ -279,6 +280,10 @@ export const GameView: FC<{
     void load(true);
     return () => { mounted.current = false; };
   }, [load]);
+
+  useEffect(() => onAutoRepairFinished((repairedAppid) => {
+    if (repairedAppid === appid && mounted.current) void load(true);
+  }), [appid, load]);
 
   const [wikiUpdating, setWikiUpdating] = useState(false);
   useEffect(() => {
@@ -770,6 +775,7 @@ export const GameView: FC<{
               title={t("up.state.none")}
             />
           )}
+          {detail.auto_repair_attempt?.result === "success" && <Note>{t("up.autoRepair.success")}</Note>}
           <LaunchMixNotice liveAppid={game.liveAppid} scaler={install ? runs : detail.analysis.foreign_identity?.engine === "helixsr" ? "HelixSR" : null} />
           {!detail.native && !externalHelix && <ModelPicker onPendingChoice={setPendingModel} gpu={overview.gpu} duo={duo} appid={appid} spatial={spatial} onSpatial={selectSpatial} builds={builds} choice={choice} inputs={inputs} protonEnv={protonEnv} dllTargets={detail.analysis.dll_targets}
             disabled={running || foreignBusy} onChange={changeChoice} testedDefault={tested} />}
