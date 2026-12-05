@@ -283,6 +283,7 @@ class UpscalerService:
         self._compat: dict[str, tuple[float, bool]] = {}
         self._job: dict | None = None
         self._auto_claims: dict[tuple[str, str, str], float] = {}
+        self._steam_file_checks: dict[str, tuple[tuple, bool]] = {}
         self._deferred_corrections: dict[str, dict] = {}
         self._cancel = threading.Event()
         self.state = self._load()
@@ -384,16 +385,21 @@ class UpscalerService:
         return recipe.mod_frame_generation if recipe and install.get("mod") else None
 
     def overview(self) -> dict:
-        recovery = self._reconcile_automatic()
-        self._settle_deferred_corrections()
+        recovery = {}
+        if self.state["games"]:
+            recovery = self._reconcile_automatic()
+            self._settle_deferred_corrections()
         installs = {}
         for appid, entry in tuple(self.state["games"].items()):
             restore = recovery.get(appid)
             install = entry.get("install") or (restore or {}).get("install")
             if isinstance(install, dict):
-                status = self._status(install, entry)
+                installed = self._find(appid) if not restore and (install.get("game_build") or install.get("engine") == "dll") else None
+                status = self._status(install, entry, check_dll=False)
+                if installed and self._steam_overwrote_files(appid, install, installed):
+                    status = "broken"
                 attempt = _repair_view(entry, install)
-                repair_build = self._auto_repair_build(appid, entry) if status == "broken" and not restore else None
+                repair_build = self._auto_repair_build(appid, entry, installed) if status == "broken" and not restore else None
                 correction = _correction_view(entry, install)
                 installs[appid] = {
                     "build": install.get("build"),
@@ -425,21 +431,68 @@ class UpscalerService:
             "catalog_error": catalog.ERROR,
         }
 
-    def _auto_repair_build(self, appid: str, entry: dict) -> str | None:
+    def _auto_repair_build(self, appid: str, entry: dict, installed: games.Installed | None = None) -> str | None:
         job = self.job() or {}
-        if job.get("appid") == appid and job.get("state") == "running":
+        if job.get("state") == "running":
             return None
-        installed = self._find(appid)
+        installed = installed or self._find(appid)
         if installed is None or installed.shortcut or installed.state_flags != games.STATE_FULLY_INSTALLED:
+            return None
+        install = entry.get("install") or {}
+        target = _installed_target(install, installed.root)
+        if target is None or not _managed_manifest(target):
+            return None
+        if self._auto_checkpoint(appid) is not None:
             return None
         buildid = installed.build_id
         if not buildid or not buildid.lstrip("0") or buildid in entry.get("auto_repair_buildids", ()):
             return None
         return None if games.running_under(installed.root, self.proc) else buildid
 
+    def _steam_overwrote_files(self, appid: str, install: dict, installed: games.Installed) -> bool:
+        buildid = installed.build_id
+        previous_build = install.get("game_build")
+        if (not buildid or buildid == previous_build or installed.shortcut or installed.state_flags != games.STATE_FULLY_INSTALLED
+                or not previous_build and install.get("engine") != "dll"):
+            return False
+        target = _installed_target(install, installed.root)
+        if target is None:
+            return False
+        manifest = _managed_manifest(target)
+        if not manifest:
+            return False
+        stamp = [buildid, install.get("installed_at"), target]
+        candidates = []
+        storage = target / games.MANIFEST_DIR / "backup"
+        for name in manifest.get("backups", []):
+            path, original = target / name, storage / name
+            digest = manifest["files"].get(name)
+            if not digest or path.suffix.casefold() != ".dll":
+                continue
+            try:
+                if path.resolve() != path or original.resolve() != original or not original.is_file() or not path.is_file():
+                    continue
+                info = path.stat()
+            except (OSError, RuntimeError):
+                continue
+            stamp.append((name, digest, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns))
+            candidates.append((path, digest))
+        key = tuple(stamp)
+        if not candidates or games.running_under(installed.root, self.proc):
+            return False
+        previous = self._steam_file_checks.get(appid)
+        if previous is not None and previous[0] == key:
+            return previous[1]
+        try:
+            changed = any(sha256(path) != digest for path, digest in candidates)
+        except OSError:
+            return False
+        self._steam_file_checks[appid] = (key, changed)
+        return changed
+
     def _auto_receipt_matches(self, entry: dict, automatic: dict) -> bool:
         install = entry.get("install") or {}
-        if not install or self._status(install, entry) == "broken":
+        if not install or self._status(install, entry, check_dll=False) == "broken":
             return False
         if automatic["kind"] == "repair":
             return install.get("automatic") == automatic
@@ -455,11 +508,19 @@ class UpscalerService:
         return all(options.get(key, False if key == "vulkan_native" else "recommended") == value
                    for key, value in wanted.items())
 
-    def _auto_checkpoint_pending(self, appid: str, automatic: dict) -> bool:
+    def _auto_checkpoint(self, appid: str) -> dict | None:
         try:
-            return (self.scaler_transitions.pending(appid) or {}).get("automatic") == automatic
+            return self.scaler_transitions.pending(appid)
         except scaler_transition.TransitionError:
-            return True
+            return {}
+
+    def _guard_auto_checkpoint(self, appid: str, checkpoint: dict | None, automatic: dict | None) -> None:
+        if not checkpoint or checkpoint.get("automatic") == automatic:
+            return
+        if automatic:
+            result = "skipped" if automatic["kind"] == "repair" else "correction_skipped"
+            self.record_auto_repair(appid, result, automatic["token"])
+        raise UpscalerError("busy")
 
     def _reconcile_automatic(self) -> dict:
         recovery = {}
@@ -482,23 +543,14 @@ class UpscalerService:
                     try:
                         checkpoint = self.scaler_transitions.pending(appid)
                         if (time.monotonic() < self._auto_claims.get((appid, kind, token), 0)
-                                and (checkpoint or not self._auto_receipt_matches(entry, automatic))):
+                                and not (checkpoint and checkpoint.get("automatic") == automatic and checkpoint.get("launch_failed"))):
                             continue
                         if checkpoint and checkpoint.get("automatic") == automatic:
                             if not checkpoint.get("backend_automatic"):
                                 recovery[appid] = {"operation": {**automatic, "shortcut": bool(correction.get("shortcut"))},
                                                    "install": checkpoint["entry"].get("install")}
                                 continue
-                            installed = self._find(appid)
-                            if (installed is None or installed.root.resolve() != Path(checkpoint["root"])
-                                    or games.running_under(installed.root, self.proc)):
-                                continue
-                            if self._auto_receipt_matches(entry, automatic):
-                                self.scaler_transitions.clear(appid)
-                            else:
-                                self._restore_automatic(appid, checkpoint, installed)
-                        result = "success" if self._auto_receipt_matches(self.state["games"].get(appid, {}), automatic) else "skipped"
-                        self.record_auto_repair(appid, result if kind == "repair" else f"correction_{result}", token)
+                        self.record_auto_repair(appid, "skipped" if kind == "repair" else "correction_skipped", token)
                     except (UpscalerError, scaler_transition.TransitionError, prefix_dependencies.DependencyError, OSError, ValueError):
                         if self.logger:
                             self.logger.warning("Pending automatic scaler operation could not recover")
@@ -507,6 +559,55 @@ class UpscalerService:
         return recovery
 
     def record_auto_repair(self, appid: str, result: str, buildid: str | None = None) -> bool:
+        if result not in ("pending", "success", "skipped", "correction_pending", "correction_success", "correction_skipped"):
+            return False
+        if not self._image_lock.acquire(blocking=False):
+            return False
+        try:
+            if not self._settle_backend_auto_checkpoint(appid, result, buildid):
+                return False
+            return self._record_auto_result(appid, result, buildid)
+        finally:
+            self._image_lock.release()
+
+    def _settle_backend_auto_checkpoint(self, appid: str, result: str, token: str | None) -> bool:
+        if result in ("pending", "correction_pending"):
+            return True
+        checkpoint = self._auto_checkpoint(appid)
+        if not checkpoint or not checkpoint.get("backend_automatic"):
+            return True
+        entry = self.state["games"].get(appid) or {}
+        if result.startswith("correction_"):
+            claim = entry.get("auto_correction") or {}
+            automatic = {"kind": "correction", "token": claim.get("ticket")}
+            active = claim.get("state") in ("applying", "rolling_back")
+        else:
+            claim = entry.get("auto_repair_attempt") or {}
+            automatic = {"kind": "repair", "token": claim.get("buildid")}
+            active = claim.get("result") == "pending"
+        if checkpoint.get("automatic") != automatic or not active or token not in (None, automatic["token"]):
+            return True
+        if (self.job() or {}).get("state") == "running":
+            return False
+        installed = self._find(appid)
+        if installed is None or installed.root.resolve() != Path(checkpoint["root"]) or games.update_state(installed.state_flags):
+            return False
+        if result.endswith("success"):
+            if checkpoint.get("launch_failed") or not self._auto_receipt_matches(entry, automatic):
+                return False
+            if receipt := checkpoint.get("recipe_prefix"):
+                prefix_dependencies.finish(receipt, self.proc)
+            self.scaler_transitions.clear(appid)
+        else:
+            if games.running_under(installed.root, self.proc):
+                if not checkpoint.get("launch_failed"):
+                    checkpoint["launch_failed"] = True
+                    self.scaler_transitions._save(checkpoint)
+                return False
+            self._restore_automatic(appid, checkpoint, installed)
+        return True
+
+    def _record_auto_result(self, appid: str, result: str, buildid: str | None) -> bool:
         if result in ("correction_pending", "correction_success", "correction_skipped"):
             return self._record_auto_correction(appid, result, buildid)
         if result not in ("pending", "success", "skipped"):
@@ -518,9 +619,13 @@ class UpscalerService:
             previous = entry.get("auto_repair_attempt")
             if result == "pending":
                 install = entry.get("install")
-                if not isinstance(install, dict) or self._status(install, entry) != "broken":
+                if not isinstance(install, dict):
                     return False
-                candidate = self._auto_repair_build(appid, entry)
+                installed = self._find(appid)
+                candidate = self._auto_repair_build(appid, entry, installed)
+                if (candidate is None or (self._status(install, entry, check_dll=False) != "broken"
+                                          and not self._steam_overwrote_files(appid, install, installed))):
+                    return False
                 if candidate is None or (buildid is not None and buildid != candidate):
                     return False
                 attempted = entry.get("auto_repair_buildids", [])
@@ -542,15 +647,21 @@ class UpscalerService:
                 if previous.get("result") != "pending":
                     return previous.get("result") == result
                 automatic = {"kind": "repair", "token": previous["buildid"]}
-                if self._auto_checkpoint_pending(appid, automatic):
+                checkpoint = self._auto_checkpoint(appid)
+                if checkpoint is not None and (not checkpoint or checkpoint.get("automatic") == automatic):
                     return False
-                written = self._auto_receipt_matches(entry, automatic)
-                if result == "success" and not written:
+                if result == "success" and (checkpoint or not self._auto_receipt_matches(entry, automatic)):
                     return False
-                entry["auto_repair_attempt"] = {**previous, "result": "success" if written else "skipped"}
+                attempted = entry.get("auto_repair_buildids", [])
+                if checkpoint and not self._auto_receipt_matches(entry, automatic):
+                    entry["auto_repair_buildids"] = [token for token in attempted if token != previous["buildid"]]
+                    entry.pop("auto_repair_attempt")
+                else:
+                    entry["auto_repair_attempt"] = {**previous, "result": result}
                 try:
                     self._save()
                 except OSError:
+                    entry["auto_repair_buildids"] = attempted
                     entry["auto_repair_attempt"] = previous
                     raise
             claim_key = (appid, "repair", candidate if result == "pending" else previous["buildid"])
@@ -589,7 +700,8 @@ class UpscalerService:
             state = previous["state"]
             install = entry.get("install") or {}
             if result == "correction_pending" and state in ("pending", "rollback_pending"):
-                if install.get("installed_at") != previous["source_at"] or (self.job() or {}).get("state") == "running":
+                if (install.get("installed_at") != previous["source_at"] or (self.job() or {}).get("state") == "running"
+                        or self._auto_checkpoint(appid) is not None):
                     return False
                 context = self._correction_context(appid, entry, install)
                 if not context:
@@ -608,16 +720,23 @@ class UpscalerService:
                     correction["state"] = "rolling_back"
             elif state in ("applying", "rolling_back") and result in ("correction_success", "correction_skipped"):
                 automatic = {"kind": "correction", "token": ticket}
-                if (self.job() or {}).get("state") == "running" or self._auto_checkpoint_pending(appid, automatic):
+                checkpoint = self._auto_checkpoint(appid)
+                if (checkpoint is not None and (not checkpoint or checkpoint.get("automatic") == automatic)
+                        or checkpoint is None and (self.job() or {}).get("state") == "running"):
                     return False
                 written = previous.get("written_at")
-                matched = self._auto_receipt_matches(entry, automatic)
-                if result == "correction_success" and not matched:
-                    return False
-                if matched:
+                if result == "correction_success":
+                    if checkpoint or not self._auto_receipt_matches(entry, automatic):
+                        return False
                     correction["state"] = "testing" if state == "applying" else "exhausted"
                     if state == "rolling_back":
                         correction["result"] = "exhausted"
+                elif checkpoint and written is None:
+                    correction["state"] = "pending" if state == "applying" else "rollback_pending"
+                    if state == "applying" and previous_attempts:
+                        build, reason = previous["build"], previous["reason"]
+                        entry["auto_correction_attempts"] = {**previous_attempts, build: [item for item in previous_attempts.get(build, ())
+                                                                                       if item != reason]}
                 else:
                     correction["state"] = "skipped"
                 if written is not None:
@@ -677,9 +796,12 @@ class UpscalerService:
                 self.logger.info(f"Lossless summary unavailable: {type(error).__name__}")
         return summaries
 
-    def _status(self, install: dict, entry: dict) -> str:
+    def _status(self, install: dict, entry: dict, *, check_dll: bool = True) -> str:
         target = Path(install.get("target", ""))
         if install.get("engine") == "dll":
+            if not check_dll:
+                manifest = _managed_manifest(target)
+                return "not_run" if manifest and all((target / name).is_file() for name in manifest["files"]) else "broken"
             manifest = diagnostics._manifest_check(target)
             return "not_run" if manifest.get("present") and manifest.get("files") and not manifest.get("missing") and not manifest.get("changed") else "broken"
         if install.get("engine") == "proton":
@@ -861,7 +983,13 @@ class UpscalerService:
             solutions[candidate.id] = _build_solution(self.gpu, analysis, recipe, candidate, automatic,
                                                       bool(recipe_info and recipe_info.get("blocked")))
         selected = solutions.get((install or {}).get("build")) or solution_plan.resolve(self.gpu, analysis, recipe)
-        status = self._status(install, entry) if isinstance(install, dict) else None
+        status = None
+        if isinstance(install, dict):
+            check_dll = (install.get("engine") == "dll" and not installed.build_id
+                         and not games.running_under(installed.root, self.proc))
+            status = self._status(install, entry, check_dll=check_dll)
+            if self._steam_overwrote_files(appid, install, installed):
+                status = "broken"
         attempt = _repair_view(entry, install)
         correction = _correction_view(entry, install)
         return {
@@ -1066,6 +1194,8 @@ class UpscalerService:
             checkpoint = self.scaler_transitions.pending(appid) if kind == "install" else None
         except scaler_transition.TransitionError as error:
             raise UpscalerError(str(error)) from None
+        automatic = _auto_operation(choice)
+        self._guard_auto_checkpoint(appid, checkpoint, automatic)
         with self._lock:
             if self._job and self._job.get("state") == "running":
                 raise UpscalerError("busy")
@@ -1076,7 +1206,7 @@ class UpscalerService:
                 "id": uuid.uuid4().hex[:12], "kind": kind, "appid": appid, "state": "running",
                 "phase": "prepare", "done": 0, "total": 0, "error": None, "started": time.time(),
             }
-            if automatic := _auto_operation(choice):
+            if automatic:
                 self._job["automatic"] = {**automatic, "frontend_transition": checkpoint is not None}
             if checkpoint and checkpoint.get("ge_transition"):
                 self._job["ge_transition"] = checkpoint["ge_transition"]
@@ -1093,6 +1223,9 @@ class UpscalerService:
         self.record_action(appid, operation.__name__, "started", requested)
         try:
             result = operation(*args)
+            if automatic := _auto_operation(requested):
+                with self._state_lock:
+                    self._auto_claims[(appid, automatic["kind"], automatic["token"])] = time.monotonic() + AUTO_CLAIM_TIMEOUT_S
             self._update_job(state="done", phase="done", result=result)
         except (UpscalerError, AssetError) as error:
             detail = getattr(error, "detail", "")
@@ -1122,16 +1255,18 @@ class UpscalerService:
                 pending = self.scaler_transitions.pending(appid)
             except scaler_transition.TransitionError as error:
                 raise UpscalerError(str(error)) from None
+            automatic = _auto_operation({"auto_repair_buildid": auto_repair_buildid, "auto_correction_ticket": auto_correction_ticket})
             if recovery_token and (not pending or (pending.get("automatic") or {}).get("token") != recovery_token):
                 raise UpscalerError("transition_token")
             if pending:
+                if not recovery_token:
+                    self._guard_auto_checkpoint(appid, pending, automatic)
                 if Path(pending["root"]) != installed.root.resolve():
                     raise UpscalerError("transition_conflict")
                 return {"token": pending["token"], "restore": pending["restore"],
                         "previous_mako": pending.get("previous_mako"), "launch_receipt": pending.get("launch_receipt"),
                         "ge_transition": pending.get("ge_transition"), "recovery": True}
             self._guard_auto_repair(appid, auto_repair_buildid, installed.root)
-            automatic = _auto_operation({"auto_repair_buildid": auto_repair_buildid, "auto_correction_ticket": auto_correction_ticket})
             if auto_correction_ticket:
                 correction = self.state["games"].get(appid, {}).get("auto_correction") or {}
                 if (correction.get("ticket") != auto_correction_ticket
@@ -1234,6 +1369,8 @@ class UpscalerService:
                         for key in ("auto_repair_attempt", "auto_repair_buildids", "auto_correction", "auto_correction_attempts"):
                             if key in current:
                                 restored[key] = current[key]
+                            else:
+                                restored.pop(key, None)
                         self.state["games"][appid] = restored
                         self._save()
                     return checkpoint.get("rollback_result")
@@ -1241,9 +1378,6 @@ class UpscalerService:
                     prefix_dependencies.finish(receipt, self.proc)
 
                 self.scaler_transitions.clear(appid)
-                if automatic := checkpoint.get("automatic"):
-                    with self._state_lock:
-                        self._auto_claims.pop((appid, automatic["kind"], automatic["token"]), None)
                 self._clear_ge_transition(appid)
                 return None
             except scaler_transition.TransitionError as error:
@@ -1276,7 +1410,7 @@ class UpscalerService:
         if attempt.get("result") != "pending" or attempt.get("buildid") != buildid:
             raise UpscalerError("update_pending")
         install = self.state["games"].get(appid, {}).get("install")
-        if install and attempt.get("source_at", install["installed_at"]) != install["installed_at"]:
+        if install and attempt.get("source_at", install.get("installed_at")) != install.get("installed_at"):
             raise UpscalerError("transition_conflict")
         current = self._find(appid)
         if (current is None or current.build_id != buildid or current.state_flags != games.STATE_FULLY_INSTALLED
@@ -1284,6 +1418,10 @@ class UpscalerService:
             raise UpscalerError("update_pending")
         if games.running_under(current.root, self.proc):
             raise UpscalerError("running")
+        if install:
+            target = _installed_target(install, current.root)
+            if target is None or not _managed_manifest(target):
+                raise UpscalerError("transition_conflict")
 
     def _guard(self, appid: str, confirm_anti_cheat: bool = False, engine: str | None = None) -> tuple[games.Installed, dict, Path]:
         installed = self._find(appid)
@@ -1341,6 +1479,7 @@ class UpscalerService:
                     raise UpscalerError("transition_conflict")
                 self._guard_correction_write(appid, correction, installed)
             checkpoint = self.scaler_transitions.pending(appid)
+            self._guard_auto_checkpoint(appid, checkpoint, automatic)
             if checkpoint is None:
                 previous = entry.get("install") or {}
                 if not previous or previous.get("engine") in ("proton", "helixsr") or installed.launcher:
@@ -1353,26 +1492,17 @@ class UpscalerService:
                 except scaler_transition.TransitionError as error:
                     raise UpscalerError(str(error)) from None
                 checkpoint = self.scaler_transitions.pending(appid)
-            if (checkpoint.get("automatic", automatic) != automatic
-                    or Path(checkpoint["root"]) != installed.root.resolve()
+            if (Path(checkpoint["root"]) != installed.root.resolve()
                     or (checkpoint["entry"].get("install") or {}).get("installed_at")
                     != (entry.get("install") or {}).get("installed_at")):
                 raise UpscalerError("transition_conflict")
-            checkpoint["automatic"] = automatic
-            self.scaler_transitions._save(checkpoint)
         try:
-            result = self._install(appid, choice, automatic)
+            return self._install(appid, choice, automatic)
         except Exception:
             checkpoint = self.scaler_transitions.pending(appid)
             if checkpoint:
                 self._restore_automatic(appid, checkpoint, installed)
             raise
-        if checkpoint.get("backend_automatic"):
-            checkpoint = self.scaler_transitions.pending(appid)
-            if receipt := checkpoint.get("recipe_prefix"):
-                prefix_dependencies.finish(receipt, self.proc)
-            self.scaler_transitions.clear(appid)
-        return result
 
     def _install(self, appid: str, choice: dict, automatic_operation: dict | None = None) -> dict:
         correction = None
@@ -1403,8 +1533,10 @@ class UpscalerService:
             self._guard_auto_repair(appid, auto_repair_buildid)
             entry = self.state["games"].get(appid, {})
             installed_upscaler = entry.get("install")
+            installed = self._find(appid)
             if (not isinstance(installed_upscaler, dict) or installed_upscaler.get("build") != choice.get("build")
-                    or self._status(installed_upscaler, entry) != "broken"):
+                    or (self._status(installed_upscaler, entry, check_dll=False) != "broken"
+                        and (installed is None or not self._steam_overwrote_files(appid, installed_upscaler, installed)))):
                 raise UpscalerError("transition_conflict")
             choice = {**(installed_upscaler.get("options") or {}), "build": installed_upscaler["build"],
                       "proxy": installed_upscaler.get("proxy"), "auto_repair_buildid": auto_repair_buildid}
@@ -2181,7 +2313,7 @@ class UpscalerService:
         now = time.time()
         entry["install"] = {
             "build": build.id, "engine": "dll", "way": "fsr", "proxy": None,
-            "target": str(root), "exe": analysis["exe"], "dll_targets": targets,
+            "target": str(root), "exe": analysis["exe"], "dll_targets": targets, "game_build": installed.build_id,
             "installed_at": now, "options": _clean_options({"fg": "off"}),
             **({"automatic": _auto_operation(choice)} if repair_buildid is not None else {}),
             "native_dlls": [], "fg_plan": None, "args": [], "added_args": [],
@@ -3876,15 +4008,61 @@ AUTO_CLAIM_TIMEOUT_S = 120
 MARK_DELAY_S = 30
 
 
-def _all_managed_files_present(target: Path, proxy: str) -> bool:
+def _installed_target(install: dict, root: Path) -> Path | None:
+    target = Path(install.get("target", ""))
     try:
-        manifest = json.loads((target / games.MANIFEST_DIR / "manifest.json").read_text())
-        files = manifest.get("files")
-        return (not manifest.get("incomplete") and isinstance(files, dict) and proxy in files
-                and all(Path(name).parts and not Path(name).is_absolute() and ".." not in Path(name).parts
-                        and (target / name).is_file() for name in files))
-    except (OSError, ValueError, AttributeError):
+        canonical_root = root.resolve()
+        if target.is_relative_to(root):
+            canonical_target = canonical_root / target.relative_to(root)
+        elif target.is_relative_to(canonical_root):
+            canonical_target = target
+        else:
+            return None
+        return canonical_target if target.resolve() == canonical_target else None
+    except (OSError, RuntimeError):
+        return None
+
+
+def _read_managed_manifest(target: Path) -> dict | None:
+    try:
+        path = target / games.MANIFEST_DIR / "manifest.json"
+        if path.is_symlink() or path.parent.is_symlink():
+            return None
+        manifest = json.loads(path.read_text())
+        return manifest if isinstance(manifest, dict) and not manifest.get("incomplete") else None
+    except (OSError, ValueError):
+        return None
+
+
+def _safe_managed_name(name) -> bool:
+    return isinstance(name, str) and bool(Path(name).parts) and not Path(name).is_absolute() and ".." not in Path(name).parts
+
+
+def _managed_manifest(target: Path) -> dict | None:
+    manifest = _read_managed_manifest(target)
+    if manifest is None:
+        return None
+    files, backups = manifest.get("files"), manifest.get("backups", [])
+    if (not isinstance(files, dict) or not files or not isinstance(backups, list)
+            or not all(_safe_managed_name(name) for name in (*files, *backups))
+            or not all(digest is None and name == "OptiScaler.ini"
+                       or isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest)
+                       for name, digest in files.items())):
+        return None
+    return manifest
+
+
+def _all_managed_files_present(target: Path, proxy: str) -> bool:
+    if not _safe_managed_name(proxy) or not (target / proxy).is_file() or not (target / "OptiScaler.ini").is_file():
         return False
+    manifest = _read_managed_manifest(target)
+    if manifest is None:
+        return False
+    if "files" not in manifest:
+        return True
+    files = manifest["files"]
+    return (isinstance(files, dict) and proxy in files
+            and all(_safe_managed_name(name) and (target / name).is_file() for name in files))
 
 
 def _auto_operation(choice: dict | None) -> dict | None:
