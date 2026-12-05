@@ -116,7 +116,7 @@ public sealed class Fsr4Fallback
 
     public string? Observed { get; }
 
-    /// <summary>"vulkan_textures" or "backend_changed".</summary>
+    /// <summary>"vulkan_textures", "backend_changed" or "fsr3_active".</summary>
     public string Reason { get; }
 }
 
@@ -160,8 +160,12 @@ public static class OptiScalerLog
     private const string DriverDx12Result = "FSR4DriverProviderDx12::CreateContext Created driver upscaler context, result: ";
     private const string FfxDx12Context = "FFXFeatureDx12::InitFFX _createContext!";
     private static readonly Regex FfxOtherContext = new(@"\bffxCreateContext_Dx12\b|\bCreating with (?:upscaling|main)_dx12\b", Options);
+    private static readonly Regex ReadyFsr3 = new(@"^FSR (3\.[0-9]+(?:\.[0-9]+)?)\z", Options | RegexOptions.IgnoreCase);
     private static readonly Regex ReadyFsr4 = new(@"^FSR (4\.[0-9]+\.[0-9]+)(?: (Lite|INT8|FP8))?\z", Options | RegexOptions.IgnoreCase);
     private static readonly Regex TextureFailurePattern = new(@"CreateSharedTexture Failed to get memory Win32 handle|Can't process Vulkan textures", Options);
+    private static readonly Regex Dx11TextureFailurePattern = new(@"Can't process Dx11 textures!", Options);
+    private static readonly Regex LogStart = new(@"^(?:\[\d{2}:\d{2}:\d{2}\.\d+\] )?\[[IWE]\] OptiScaler v?\d+\.\d+[^\r\n]*\bloaded[ \t]*\r?$",
+        Options | RegexOptions.Multiline | RegexOptions.RightToLeft);
     private static readonly Regex Clock = new(@"^\[([0-9]{2}):([0-9]{2}):([0-9]{2})\.[0-9]+\]", Options);
     private static readonly Regex ErrorLine = new(@"\[(?:E|C)\]\s\s*(?:(?:`anonymous-namespace'::)?([A-Za-z_][\w:]{0,60}))?", Options);
     private static readonly Regex OldFsr = new(@"^(?:FSR (?:(2)\.(\d+)|(3)\.(\d+))(?:\.\d+)?)\z", Options);
@@ -198,6 +202,7 @@ public static class OptiScalerLog
             return new OptiScalerLogReport();
         }
 
+        text = LatestSession(text);
         var report = new OptiScalerLogReport { Present = true, Modified = modifiedUtc };
         report.Started = StartOfLog(text, modifiedUtc);
 
@@ -215,8 +220,14 @@ public static class OptiScalerLog
     public static OptiScalerLogReport Parse(string text)
     {
         var report = new OptiScalerLogReport { Present = true };
-        Parse(text, report);
+        Parse(LatestSession(text), report);
         return report;
+    }
+
+    private static string LatestSession(string text)
+    {
+        var header = LogStart.Match(text);
+        return header.Success ? text.Substring(header.Index) : text;
     }
 
     public static string Verdict(OptiScalerLogReport report)
@@ -246,17 +257,22 @@ public static class OptiScalerLog
             }
         }
 
-        var older = OldFsr.IsMatch((report.Upscaler ?? string.Empty).Trim());
         var ready = family == "fsr" ? ReadyFsr4.Match(report.UpscalerReady ?? string.Empty) : Match.Empty;
         var textureInputsUsable = !report.TextureFailure && !report.Dx11InputRejected;
-        var driver = family == "fsr" && !older && textureInputsUsable ? report.Fsr4Provider : null;
-        var version = driver ?? (ready.Success && textureInputsUsable ? ready.Groups[1].Value : null);
+        var driver = family == "fsr" && textureInputsUsable ? report.Fsr4Provider : null;
+        var version = driver ?? (ready.Success && textureInputsUsable ? ready.Groups[1].Value : family == "fsr" ? ActiveFsr3(report) : null);
         var model = ready.Success && ready.Groups[1].Value == version && ready.Groups[2].Success
             ? ready.Groups[2].Value.ToLowerInvariant() switch { "lite" => "Lite", "int8" => "INT8", "fp8" => "FP8", _ => null }
             : null;
         var name = family switch { "fsr" => "FSR", "dlss" => "DLSS", "xess" => "XeSS", _ => null };
         return new ProviderObservation(family, name, version, model, available ? "optiscaler_log" : "unavailable",
             version is not null ? "log_provider" : family is not null ? "family_only" : "unknown");
+    }
+
+    private static string? ActiveFsr3(OptiScalerLogReport report)
+    {
+        var ready = ReadyFsr3.Match(report.UpscalerReady ?? string.Empty);
+        return report.Fsr4Provider is null && !report.Dx11InputRejected && ready.Success ? ready.Groups[1].Value : null;
     }
 
     /// <summary>FSR 4 was installed (<paramref name="build"/> starts with "fsr-4") but the log shows an older FSR; null when nothing says so.</summary>
@@ -278,21 +294,19 @@ public static class OptiScalerLog
             return null;
         }
 
-        var old = OldFsr.Match(token);
-        if (!old.Success && !report.TextureFailure)
+        if (ActiveFsr3(report) is { } fsr3)
+        {
+            return new Fsr4Fallback("FSR " + fsr3, "fsr3_active");
+        }
+
+        var old = OldFsr.Match(report.UpscalerReady ?? string.Empty);
+        var fsr2 = old.Groups[2].Success ? old.Groups[2].Value : null;
+        if (fsr2 is null && !report.TextureFailure)
         {
             return null;
         }
 
-        string? observed = null;
-        if (old.Success)
-        {
-            var major = old.Groups[1].Success ? old.Groups[1].Value : old.Groups[3].Value;
-            var minor = old.Groups[2].Success ? old.Groups[2].Value : old.Groups[4].Value;
-            observed = "FSR " + major + "." + minor;
-        }
-
-        return new Fsr4Fallback(observed, report.TextureFailure ? "vulkan_textures" : "backend_changed");
+        return new Fsr4Fallback(fsr2 is null ? null : "FSR 2." + fsr2, report.TextureFailure ? "vulkan_textures" : "backend_changed");
     }
 
     /// <summary>Whether ANR FG generated in the last summaries of its newest <c>nr_fg-*.log</c>; null before it wrote one.</summary>
@@ -375,6 +389,7 @@ public static class OptiScalerLog
                 if (ffxDx12Context && driverVersion is not null && line.EndsWith(DriverDx12Result + "The operation was successful.", StringComparison.Ordinal))
                 {
                     report.Fsr4Provider = driverVersion;
+                    report.TextureFailure = false;
                 }
 
                 ffxDx12Context = false;
@@ -419,6 +434,10 @@ public static class OptiScalerLog
                         {
                             report.Dx11TextureFailed = false;
                             report.Dx11MotionVectorsMissing = false;
+                            if (ReadyFsr4.IsMatch(selected))
+                            {
+                                report.TextureFailure = false;
+                            }
                         }
 
                         report.Upscaler = selected;
@@ -470,6 +489,10 @@ public static class OptiScalerLog
             if (TextureFailurePattern.IsMatch(line))
             {
                 report.TextureFailure = true;
+                if (ReadyFsr3.IsMatch(report.UpscalerReady ?? string.Empty))
+                {
+                    report.UpscalerReady = null;
+                }
             }
             if (line.IndexOf("FSR31FeatureDx11::Evaluate MotionVectors not exist", StringComparison.Ordinal) >= 0)
             {

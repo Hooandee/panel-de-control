@@ -23,7 +23,7 @@ public sealed class RecipeInstallTests : IDisposable
         _game = Path.Combine(_root, "Game");
         Write(_game, "Binaries/Win64/Game.exe", "exe");
         Write(_game, "Binaries/Win64/amd_fidelityfx_dx12.dll", "game fsr 3.1");
-        var release = Path.Combine(_root, "cache", Catalog.Asset("optiscaler-0.9.4")!.Sha256, "unpacked");
+        var release = Path.Combine(_root, "cache", Catalog.Asset(Catalog.Archives["optiscaler"])!.Sha256, "unpacked");
         Write(release, ".complete", "x");
         Write(release, "OptiScaler.dll", "optiscaler");
         Write(release, "OptiScaler.ini", "[Upscalers]\r\nDx12Upscaler=auto\r\n");

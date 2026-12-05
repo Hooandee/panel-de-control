@@ -88,9 +88,9 @@ public static class SolutionPlan
         // DLSS-G only exists on D3D12 and Vulkan: an exe that imports only d3d11 often loads D3D12 at runtime, so only a
         // recipe's API or a Vulkan-only game rules ANR out.
         var noDx12 = forced.Count > 0 ? !forced.Contains("d3d12") : detected.Contains("vulkan") && !detected.Contains("d3d12");
-        if (offered is not null && offered.Has("anr") && noDx12)
+        if (offered is not null && noDx12)
         {
-            var kept = offered.Routes.Where(pair => pair.Key != "anr").ToList();
+            var kept = offered.Routes.Where(pair => !UpscalerPlanner.IsFrameGenAddon(pair.Key)).ToList();
             offered = kept.Count == 0 ? null
                 : new FrameGenPlan(kept.Any(pair => pair.Key == offered.Route) ? offered.Route : kept[0].Key, kept);
         }

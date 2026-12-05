@@ -26,9 +26,10 @@ def resolve(gpu, analysis, recipe=None, generation=9, engine="optiscaler", route
     # DLSS-G only exists on D3D12 and Vulkan: an exe that imports only d3d11 often loads D3D12 at runtime (Where Winds
     # Meet ships the Agility SDK in a subfolder), so only a recipe's API or a Vulkan-only game rules ANR out.
     no_dx12 = ("d3d12" not in forced) if forced else ("vulkan" in detected and "d3d12" not in detected)
-    if offered and "anr" in offered["routes"] and no_dx12:
-        routes = {key: value for key, value in offered["routes"].items() if key != "anr"}
-        offered = catalog.fg_route_plan({**offered, "routes": routes}, offered["route"]) if routes else None
+    if offered and no_dx12:
+        routes = {key: value for key, value in offered["routes"].items() if key not in catalog.FG_ADDONS}
+        selected = offered["route"] if offered["route"] in routes else next(iter(routes), None)
+        offered = catalog.fg_route_plan({**offered, "routes": routes}, selected) if selected else None
     fg = None
     if engine == "optiscaler" and not conflict:
         fg = catalog.fg_plan(gpu, inputs, getattr(recipe, "fg", None),

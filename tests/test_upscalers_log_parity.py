@@ -46,6 +46,8 @@ OPTISCALER10 = ("[00:05:24.702753] [W] OptiScaler v10.0.0-dev (ab379b25) (202611
                 "[00:06:04.046456] [I] IFeature::SetInitParameters Render Resolution: 936x624, Display Resolution 1440x960, Quality: 1\n")
 FSR4_RUNNING = ("[I] NVSDK_NGX_VULKAN_CreateFeature1 Creating new FSR 3.X/4 w/Dx12 upscaler\n"
                 "[I] FeatureProvider_Vk::ChangeFeature init successful for FSR 4.1.2 Lite, upscaler changed\n")
+FSR3_RUNNING = "[I] init successful for FSR 3.1.4, upscaler changed\n"
+FSR3_ATTEMPT = "[I] Creating new FSR 3.1.4 upscaler\n"
 OPTIFG = "[I] FrameGen.FGInput: {}\n[I] FSRFG_Dx12::CreateContext D3D12_CreateContext result: 0\n"
 ANR_START = "[16:38:04.831] [info] frame generation feature: 3840x2160\n"
 ANR_PACING = ("[16:40:57.540] [info] pacing: 274 real frames in 10.0 s, interval median 36.45 ms; "
@@ -133,10 +135,18 @@ CASES = [
     _case("vulkan-fallback-fsr3-install-asks-nothing", VULKAN_FALLBACK, requested="fsr-3.1"),
     _case("vulkan-fallback-xess-install-asks-nothing", VULKAN_FALLBACK, requested="xess"),
     _case("fsr2-without-fsr4-request", "[I] init successful for FSR 2.2.1, upscaler changed\n", requested="fsr-3.1"),
+    _case("fsr2-with-fsr4-request", "[I] init successful for FSR 2.2.1, upscaler changed\n", requested=FSR4),
     _case("failed-once-then-fsr4-runs", VULKAN_FALLBACK + FSR4_RUNNING.replace("FSR 4.1.2 Lite", "FSR 4.1.2"), requested=FSR4),
     _case("texture-failure-alone", "[I] Creating new FSR 3.X/4 w/Dx12 upscaler\n"
           "[E] IFeature_VkwDx12::Evaluate Can't process Vulkan textures!\n", requested=FSR4),
-    _case("numbered-fsr3-is-backend-changed", "[I] init successful for FSR 3.1.4, upscaler changed\n", requested="fsr-4.0.2c"),
+    _case("numbered-fsr3-initialized", FSR4_RUNNING + FSR3_RUNNING, requested=FSR4),
+    _case("numbered-fsr3-only-attempted", FSR3_ATTEMPT, requested=FSR4),
+    _case("numbered-fsr3-then-fsr4", VULKAN_FALLBACK + FSR3_RUNNING + FSR4_RUNNING, requested=FSR4),
+    _case("numbered-fsr3-then-driver-fsr4", FSR3_RUNNING + DRIVER_QUERY +
+          "[D] FFXFeatureDx12::InitFFX _createContext!\n"
+          "[I] FSR4DriverProviderDx12::CreateContext Created driver upscaler context, result: The operation was successful.\n", requested=FSR4),
+    _case("numbered-fsr3-then-xess", FSR3_RUNNING + "[I] init successful for XeSS, upscaler changed\n", requested=FSR4),
+    _case("numbered-fsr3-from-previous-launch", LOADED_ONLY + FSR3_RUNNING + LOADED_ONLY, requested=FSR4),
     _case("fsr4-requested-no-log-evidence", LOADED_ONLY, requested=FSR4),
     _case("fsr4-requested-stale-log", VULKAN_FALLBACK, requested=FSR4, since=MTIME + 1),
     _case("optifg-context-from-upscaler-input", OPTIFG.format("upscaler")),
@@ -231,7 +241,22 @@ def test_cases_cover_every_verdict_and_provider_confidence():
     assert (observations["fsr4-ready-int8"]["provider_version"], observations["fsr4-ready-int8"]["provider_model"]) == ("4.1.1", "INT8")
     assert (observations["fsr4-ready-fp8"]["provider_version"], observations["fsr4-ready-fp8"]["provider_model"]) == ("4.1.2", "FP8")
     assert {item["anr_generating"] for item in expected} == {None, True, False}
-    assert {item["fallback"]["reason"] for item in expected if item["fallback"]} == {"vulkan_textures", "backend_changed"}
+    assert {item["fallback"]["reason"] for item in expected if item["fallback"]} == {"vulkan_textures", "backend_changed", "fsr3_active"}
+
+
+def test_only_a_live_initialized_fsr3_context_counts_as_fsr3_fallback():
+    cases = {case["name"]: case["expected"] for case in snapshot()["cases"]}
+    confirmed = cases["numbered-fsr3-initialized"]
+    assert confirmed["fallback"] == {"requested": "FSR 4", "observed": "FSR 3.1.4", "reason": "fsr3_active"}
+    assert confirmed["provider_observation"]["provider_version"] == "3.1.4"
+    for name in ("numbered-fsr3-only-attempted", "numbered-fsr3-then-fsr4", "numbered-fsr3-then-xess",
+                 "numbered-fsr3-then-driver-fsr4", "numbered-fsr3-from-previous-launch", "fsr4-driver-context-fails"):
+        assert cases[name]["fallback"] is None
+    assert cases["numbered-fsr3-then-fsr4"]["provider_observation"]["provider_version"] == "4.1.2"
+    assert cases["numbered-fsr3-then-driver-fsr4"]["provider_observation"]["provider_version"] == "4.1.1"
+    assert cases["numbered-fsr3-then-xess"]["provider_observation"]["provider_name"] == "XeSS"
+    assert cases["numbered-fsr3-from-previous-launch"]["provider_observation"]["provider_name"] is None
+    assert cases["fsr4-driver-context-fails"]["provider_observation"]["provider_version"] is None
 
 
 if __name__ == "__main__" and "--write" in sys.argv:

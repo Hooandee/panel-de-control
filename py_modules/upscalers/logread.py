@@ -41,10 +41,12 @@ _DRIVER_DX12_VERSION = re.compile(r"FSR4DriverDll::QueryProvider amdxcffx64\.dll
 _DRIVER_DX12_RESULT = "FSR4DriverProviderDx12::CreateContext Created driver upscaler context, result: "
 _FFX_DX12_CONTEXT = "FFXFeatureDx12::InitFFX _createContext!"
 _FFX_OTHER_CONTEXT = re.compile(r"\bffxCreateContext_Dx12\b|\bCreating with (?:upscaling|main)_dx12\b")
+_READY_FSR3 = re.compile(r"FSR (3\.[0-9]+(?:\.[0-9]+)?)", re.I)
 _READY_FSR4 = re.compile(r"FSR (4\.\d+\.\d+)(?: (Lite|INT8|FP8))?", re.I)
 # OptiScaler cannot hand a Vulkan game's textures to FSR 4 (D3D12 only) and drops to an older FSR.
 _TEXTURE_FAILURE = re.compile(r"CreateSharedTexture Failed to get memory Win32 handle|Can't process Vulkan textures")
 _CLOCK = re.compile(r"\[(\d{2}):(\d{2}):(\d{2})\.\d+\]")
+_LOG_START = re.compile(r"^(?:\[\d{2}:\d{2}:\d{2}\.\d+\] )?\[[IWE]\] OptiScaler v?\d+\.\d+[^\r\n]*\bloaded[ \t]*\r?$", re.M)
 # An error line and, when it names one, the function that logged it (without OptiScaler's anonymous-namespace prefix).
 _ERROR = re.compile(r"\[(?:E|C)\]\s\s*(?:(?:`anonymous-namespace'::)?([A-Za-z_][\w:]{0,60}))?")
 ERROR_SOURCES = 6
@@ -66,6 +68,11 @@ def read(target: Path, since: float | None = None) -> dict:
                 text = handle.read().decode("utf-8", "replace")
     except OSError:
         return {"present": False}
+
+    start = 0
+    for header in _LOG_START.finditer(text):
+        start = header.start()
+    text = text[start:]
 
     facts: dict = {"present": True, "modified": stat.st_mtime}
     first = _CLOCK.match(text)
@@ -92,6 +99,7 @@ def read(target: Path, since: float | None = None) -> dict:
         elif _DRIVER_DX12_RESULT in line:
             if ffx_dx12_context and driver_version and line.endswith(_DRIVER_DX12_RESULT + "The operation was successful."):
                 facts["fsr4_provider"] = driver_version
+                facts.pop("texture_failure", None)
             ffx_dx12_context = False
         elif _FFX_OTHER_CONTEXT.search(line):
             ffx_dx12_context = False
@@ -117,7 +125,9 @@ def read(target: Path, since: float | None = None) -> dict:
                 if key == "upscaler_ready":
                     facts.pop("dx11_texture_failed", None)
                     facts.pop("dx11_motion_vectors_missing", None)
-                    facts["upscaler_ready"] = facts["upscaler"]
+                    if _READY_FSR4.fullmatch(selected):
+                        facts.pop("texture_failure", None)
+                    facts["upscaler_ready"] = selected
                 else:
                     facts.pop("upscaler_ready", None)
             elif key == "initial_resolution":
@@ -139,6 +149,8 @@ def read(target: Path, since: float | None = None) -> dict:
             facts["dx11_motion_vectors_missing"] = True
         if _TEXTURE_FAILURE.search(line):
             facts["texture_failure"] = True
+            if _READY_FSR3.fullmatch(str(facts.get("upscaler_ready") or "")):
+                facts.pop("upscaler_ready", None)
     # OptiFG starts generating as soon as its context exists and logs no activation until toggled;
     # inputs from the game's own generator wait for the game to switch it on.
     context = facts.pop("fg_context", None)
@@ -163,22 +175,24 @@ def verdict(facts: dict) -> str:
 
 
 def _provider_family(name: str | None) -> str | None:
+    family = None
     if isinstance(name, str):
         token = name.casefold().strip()
         for candidate in ("fsr", "dlss", "xess"):
             if re.fullmatch(candidate + r"(?:[234]1?| [234](?:\.[0-9x]+)*(?:/4)?(?: (?:lite|int8|fp8))?)?", token):
-                return candidate
-    return None
+                family = candidate
+                break
+    return family
 
 
 def provider_observation(facts: dict) -> dict:
     available = bool(facts.get("present") and not facts.get("stale"))
     family = _provider_family(facts.get("upscaler")) if available else None
-    older = bool(_OLD_FSR.fullmatch(str(facts.get("upscaler") or "").strip()))
     ready = _READY_FSR4.fullmatch(str(facts.get("upscaler_ready") or "")) if family == "fsr" else None
     textures_usable = not (facts.get("texture_failure") or facts.get("dx11_texture_failed") or facts.get("dx11_motion_vectors_missing"))
-    driver = facts.get("fsr4_provider") if family == "fsr" and not older and textures_usable else None
-    version = driver or (ready[1] if ready and textures_usable else None)
+    driver = facts.get("fsr4_provider") if family == "fsr" and textures_usable else None
+    fsr3 = _active_fsr3(facts) if family == "fsr" else None
+    version = driver or (ready[1] if ready and textures_usable else fsr3)
     model = ready[2].upper() if ready and ready[2] and version == ready[1] else None
     if model == "LITE":
         model = "Lite"
@@ -193,6 +207,13 @@ def provider_observation(facts: dict) -> dict:
 _OLD_FSR = re.compile(r"FSR (?:(2)\.(\d+)|(3)\.(\d+))(?:\.\d+)?")
 
 
+def _active_fsr3(facts: dict) -> str | None:
+    if facts.get("fsr4_provider") or facts.get("dx11_texture_failed") or facts.get("dx11_motion_vectors_missing"):
+        return None
+    ready = _READY_FSR3.fullmatch(str(facts.get("upscaler_ready") or ""))
+    return ready[1] if ready else None
+
+
 def fallback(install: dict, facts: dict) -> dict | None:
     """FSR 4 was installed but the log shows OptiScaler running an older FSR (or failing to feed it textures).
 
@@ -205,11 +226,14 @@ def fallback(install: dict, facts: dict) -> dict | None:
     token = str(facts.get("upscaler") or "").strip()
     if token.startswith("FSR 4"):
         return None
-    old = _OLD_FSR.fullmatch(token)
+    if fsr3 := _active_fsr3(facts):
+        return {"requested": "FSR 4", "observed": f"FSR {fsr3}", "reason": "fsr3_active"}
+    old = _OLD_FSR.fullmatch(str(facts.get("upscaler_ready") or ""))
     texture = bool(facts.get("texture_failure"))
-    if not old and not texture:
+    fsr2 = old[2] if old else None
+    if not fsr2 and not texture:
         return None
-    observed = f"FSR {old[1] or old[3]}.{old[2] or old[4]}" if old else None
+    observed = f"FSR 2.{fsr2}" if fsr2 else None
     return {"requested": "FSR 4", "observed": observed, "reason": "vulkan_textures" if texture else "backend_changed"}
 
 

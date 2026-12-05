@@ -67,7 +67,10 @@ public sealed partial class UpscalerService
                 }
 
                 var text = ReadIni(install.Target, app.Root, strict: false);
-                WriteIni(install.Target, app.Root, text, IniText.Apply(text, UpscalerSettings.FrameGenOff(install)));
+                var off = UpscalerSettings.HelixColorOverrides(UpscalerSettings.FrameGenOff(install), false,
+                    IniText.Read(text, UpscalerSettings.DisableHudless), install.HelixHudlessBefore, out _);
+                WriteIni(install.Target, app.Root, text, IniText.Apply(text, off));
+                install.HelixHudlessBefore = null;
                 install.Options = Copy(current, frameGen: false);
                 WroteIni(install, app.Root);
                 SaveInstall(appId, install, stored.InstalledAt);
@@ -87,15 +90,18 @@ public sealed partial class UpscalerService
                 var automatic = AutomaticRecipe.Plan(data.Recipes, Recipe(app));
                 var analysis = Analyze(app, recipe?.Exe);
                 var inputs = analysis.Inputs.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-                var effective = UpscalerPlanner.ForGame(catalog, build, inputs, Gpu.Generation, recipe?.Dependencies ?? Array.Empty<string>());
+                var effective = UpscalerPlanner.ForGame(catalog, build, inputs, Gpu.Generation, recipe?.Dependencies ?? Array.Empty<string>(),
+                    UpscalerPlanner.RequiresSigned(analysis, recipe));
                 frameGen = new OptiScalerInstaller(catalog, cache, Gpu.Generation)
                     .RequestedFrameGen(analysis, recipe, effective, choice, automatic is not null);
             }
 
-            if (choice.FrameGen && choice.FrameGenRoute == "anr" && !install.Anr)
+            if (choice.FrameGen && UpscalerPlanner.IsFrameGenAddon(choice.FrameGenRoute)
+                && (choice.FrameGenRoute != install.InstalledFgProvider
+                    || (choice.FrameGenRoute == UpscalerPlanner.HelixFgRoute && !HelixFrameGenReady(install.Target))))
             {
                 // Its files only go in with an install on OptiScaler 10.
-                throw new UpscalerException("anr_reinstall");
+                throw new UpscalerException(choice.FrameGenRoute == "anr" ? "anr_reinstall" : "helixsr_fg_reinstall");
             }
 
             if (running)
@@ -111,7 +117,12 @@ public sealed partial class UpscalerService
             }
 
             var before = ReadIni(install.Target, app.Root, strict: false);
-            WriteIni(install.Target, app.Root, before, IniText.Apply(before, UpscalerSettings.ConfigureOverrides(catalog, install, choice, frameGen, before)));
+            var overrides = UpscalerSettings.ConfigureOverrides(catalog, install, choice, frameGen, before);
+            var helixColor = UpscalerSettings.HelixUsesFinalImage(recipe, frameGen, choice.FrameGen);
+            overrides = UpscalerSettings.HelixColorOverrides(overrides, helixColor, IniText.Read(before, UpscalerSettings.DisableHudless),
+                install.HelixHudlessBefore, out var helixColorBefore);
+            WriteIni(install.Target, app.Root, before, IniText.Apply(before, overrides));
+            install.HelixHudlessBefore = helixColorBefore;
             WroteIni(install, app.Root);
             if (recipe?.ReframeworkUpscaler == true)
             {
@@ -580,6 +591,23 @@ public sealed partial class UpscalerService
             }
 
             return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    private static bool HelixFrameGenReady(string target)
+    {
+        try
+        {
+            var folder = Path.Combine(target, "OptiScaler", "custom", UpscalerPlanner.HelixFgProvider, "dlssg");
+            var provider = Path.Combine(folder, "nvngx_dlssg.dll");
+            var config = Path.Combine(folder, "helixsr.ini");
+            return PlainFile(provider) && PlainFile(config) && InsideWithoutLinks(provider, target) && InsideWithoutLinks(config, target)
+                && new FileInfo(config).Length <= 4096
+                && IniText.Read(File.ReadAllText(config, StrictUtf8), "DlssFrameGeneration.MaxGeneratedFrames") == "1";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {

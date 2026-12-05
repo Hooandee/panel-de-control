@@ -65,8 +65,20 @@ FSR4, HDR, scaling and more, but only what your Proton version supports.
 
 🎮 **Upscalers.** A star marks the tested mode and model for that game and device, even when you select others. On Steam Deck LCD, for example, it marks OptiScaler for Deep Rock Galactic and DLL for Resident Evil Requiem.
 When applicable, the game-menu hint appears above Activate.
+The badge distinguishes the configured profile from the upscaler confirmed by the log. It shows the
+version when OptiScaler logs its initialization or confirms that the DX12 driver context was created.
+If the log omits the variant, use OptiScaler’s watermark to identify FSR4-i8 (INT8), FSR4-i8-2
+(RDNA2 INT8), FSR4L-i8 (INT8 Lite), or FSR3.
+In compatible DirectX 12 games with DLSS Frame Generation, you can choose HelixSR-FG ×2 alongside Apex ANR. Enable DLSS Frame Generation in the game.
+[OptiScaler 0.9.5 release notes](https://github.com/optiscaler/OptiScaler/releases/tag/v0.9.5)
+On Linux, supported profiles with a Vulkan game plan offer Native Vulkan in Advanced. This
+experimental option uses the available Vulkan driver. Turn it off to restore the D3D12 bridge.
+If your launch options already enable GE-Proton’s FSR 4 or frame generation, Panel keeps those
+settings until you confirm a replacement. Removing the upscaler restores the settings Panel
+replaced if you have left them unchanged.
 Pick an installed game to configure upscaling and frame generation. The list
 also recognizes games installed in other Steam library folders.
+On Linux, if the game folder can't be found, select **Choose .exe manually** and pick the game's executable inside its Steam library.
 If part of the Lossless Scaling installation is missing, Repair keeps the game's profile.
 On Linux, if another app already has a Mako configuration for the game, Panel de Control keeps its own configuration separate. On Windows, when you choose an executable in another folder, Panel de Control verifies the new OptiScaler installation before removing the previous one. In DLL mode, choosing an executable keeps the installed libraries in place.
 

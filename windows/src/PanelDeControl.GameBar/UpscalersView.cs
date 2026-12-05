@@ -1179,7 +1179,8 @@ public sealed partial class UpscalersView : UserControl
         ShowProgress(null);
         UpdateActionState();
         var response = installing
-            ? await client.InstallAsync(appId, selectedBuild ?? string.Empty, selectedQuality, selectedModel, Experimental, AntiCheatConfirmed())
+            ? await client.InstallAsync(detail.InstallRequest(selectedBuild ?? string.Empty, selectedQuality, selectedModel, Experimental,
+                AntiCheatConfirmed(), selectedRoute))
             : await client.UninstallAsync(appId, Experimental);
         if (response.Status == UpscalersResponseStatus.Ok && response.Job is { } job)
         {

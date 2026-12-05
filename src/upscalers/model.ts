@@ -1,6 +1,6 @@
 import { addArg, getEnv, hasArg, parse, removeArg, serialize, setEnv } from "../launch/compose";
 import notices from "../../shared/upscalers/notices.json";
-import type { BuildInfo, FgRoute, HistoryEntry, Quality, ScalerFallback, UpscalerChoice } from "./types";
+import type { BuildInfo, FgAddonRoute, FgRoute, HistoryEntry, Quality, ScalerFallback, UpscalerChoice } from "./types";
 
 const OVERRIDES = "WINEDLLOVERRIDES";
 
@@ -40,27 +40,31 @@ export function lastOutputHeight(history: readonly Pick<HistoryEntry, "facts">[]
   return undefined;
 }
 
+function stableInt8Suffix(build: { id?: string }, version: string): string {
+  return build.id === "fsr-4.1.1" && version === "4.1.2" ? " INT8" : "";
+}
+
 /** What runs, as short as a cover allows: the family and version, with Lite when FSR 4 runs its Lite model. */
-export function badgeLabel(build: Pick<BuildInfo, "family" | "version" | "models"> | undefined, model: string | null | undefined, fallback: string): { full: string; short: string } {
-  if (!build) return { full: fallback, short: fallback };
+export function badgeLabel(build: Pick<BuildInfo, "family" | "version" | "models"> & { id?: string } | undefined, model: string | null | undefined, fallback: string, configuredVersion = build?.version): { full: string; short: string } {
+  if (!build || !configuredVersion) return { full: fallback, short: fallback };
   if (build.family === "proton") return { full: build.version, short: build.version };
   const family = build.family === "xess" ? "XeSS" : build.family === "helixsr" ? "HLX" : "FSR";
   const lite = build.models?.includes("lossy") ? " Lossy" : build.models?.includes("lite") && model !== "full" ? " Lite" : "";
-  const major = build.version.split(".")[0];
-  return { full: `${family} ${build.version}${lite}`.trim(), short: `${family} ${major}${lite}`.trim() };
+  const major = configuredVersion.split(".")[0];
+  return { full: `${family} ${configuredVersion}${lite}${stableInt8Suffix(build, configuredVersion)}`.trim(), short: `${family} ${major}${lite}`.trim() };
 }
 
 /** What a card or the in-game pill says when the log shows the installed scaler is not the one running. */
 export function fallbackLine(fallback: ScalerFallback, t: (key: string, params?: Record<string, string | number>) => string): string {
   return fallback.observed
-    ? t("up.fallback.line", { from: fallback.requested, to: fallback.observed })
+    ? t(fallback.reason === "fsr3_active" ? "up.fallback.fsr3Active" : "up.fallback.line", { from: fallback.requested, to: fallback.observed })
     : t("up.fallback.lineNone", { from: fallback.requested });
 }
 
-export function buildLabel(build: Pick<BuildInfo, "family" | "version"> & { channel?: BuildInfo["channel"] }): string {
+export function buildLabel(build: Pick<BuildInfo, "family" | "version"> & { id?: string; channel?: BuildInfo["channel"] }): string {
   const name = build.family === "xess" ? `XeSS ${build.version}`
     : build.family === "helixsr" ? `HLX ${build.version}`
-    : build.family === "proton" ? `${build.version} (Proton)` : `FSR ${build.version}`;
+    : build.family === "proton" ? `${build.version} (Proton)` : `FSR ${build.version}${stableInt8Suffix(build, build.version)}`;
   return build.channel === "beta" ? `${name} Beta` : name;
 }
 
@@ -269,6 +273,10 @@ export function downloadPace(previous: PaceSample, current: PaceSample, total: n
   return { rate, eta: rate > 0 ? Math.ceil((total - current.done) / rate) : null };
 }
 
+export function fgAddonRoute(route: string | null | undefined): route is FgAddonRoute {
+  return route === "anr" || route === "helixsr-fg";
+}
+
 export type FgOption = FgRoute | "lsfg";
 export type OwnFg = "fsr" | "xess" | "dlss";
 
@@ -289,6 +297,7 @@ export function fgOffer(
   if ((xemfgAvailable && gpu === "intel" && gameOutput === "xefg") || (!own && (gameInput === "dlssg" || gameInput === "nukems"))) options.push("game");
   else if (!routes.game && "optiscaler" in routes && (!own || (xemfgAvailable && own === "xess"))) options.push("optiscaler");
   if ("anr" in routes) options.push("anr");
+  if ("helixsr-fg" in routes) options.push("helixsr-fg");
   if (installedRoute && !options.includes(installedRoute)) options.push(installedRoute);
   if (lossless) options.push("lsfg");
   return { own, options };

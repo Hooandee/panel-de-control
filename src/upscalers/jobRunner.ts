@@ -1,8 +1,11 @@
-import { getUpscalersGame, getUpscalersJob, installUpscaler, uninstallUpscaler, recordUpscalerArgs, type MakoProfile } from "../api";
+import { getUpscalerLaunchReceipt, getUpscalersGame, getUpscalersJob, installUpscaler, uninstallUpscaler, recordUpscalerArgs, type MakoProfile } from "../api";
 import { prepareScalerTransition, type ScalerTransition } from "./scalerTransition";
 import { saveMakoProfile } from "./makoProfile";
 import { launchAfterJob } from "./model";
 import { applyManagedLaunch } from "./managedLaunch";
+import { readAppDetails } from "../launch/steamApi";
+import { parse } from "../launch/compose";
+import { geOverlaps, geUpgradesFor, readableGeLaunch, type GeLaunchPlan, type GeUpgrade } from "./launchOwnership";
 import type { UpscalerChoice, UpscalerJob } from "./types";
 
 const POLL_MS = 250;
@@ -37,14 +40,57 @@ export function clearInstallRequest(appid: string, jobId: string): void {
   if (installRequests.get(appid)?.jobId === jobId) installRequests.delete(appid);
 }
 
-export async function startInstallJob(game: JobGame, choice: UpscalerChoice): Promise<UpscalerJob> {
+type ConfirmGeTakeover = (upgrades: GeUpgrade[]) => Promise<boolean>;
+
+async function readGeLaunch(game: JobGame, requested: GeUpgrade[]): Promise<string> {
+  const details = await readAppDetails(game.liveAppid).catch(() => null);
+  if (typeof details?.launch !== "string" || details.launchKnown === false || !readableGeLaunch(details.launch, requested)) throw new Error("ge_upgrade_unreadable");
+  return details.launch;
+}
+
+async function currentGeOverlaps(game: JobGame, requested: GeUpgrade[]) {
+  const launch = await readGeLaunch(game, requested);
+  const related = requested.some((key) => parse(launch).envs.some((entry) => entry.name === key));
+  const previous = related ? await getUpscalerLaunchReceipt(game.appid, "upscaler") : null;
+  return geOverlaps(launch, requested, previous);
+}
+
+export async function preflightGe(game: JobGame, choice: UpscalerChoice, confirm?: ConfirmGeTakeover, approved?: GeLaunchPlan): Promise<GeLaunchPlan | undefined> {
+  const requested = geUpgradesFor(choice);
+  if (!requested.length) return undefined;
+  const overlaps = await currentGeOverlaps(game, requested);
+  const external = overlaps.filter(({ owned }) => !owned);
+  if (approved) {
+    if (overlaps.some(({ name, value, owned }) => approved.expected[name] !== value || (!owned && approved.owned?.includes(name)))) {
+      throw new Error("ge_upgrade_conflict");
+    }
+  } else if (external.length) {
+    if (!confirm) throw new Error("ge_upgrade_conflict");
+    if (!(await confirm(external.map(({ name }) => name)))) throw new Error("ge_upgrade_cancelled");
+  }
+  return {
+    requested, expected: Object.fromEntries(overlaps.map(({ name, value }) => [name, value])),
+    owned: overlaps.filter(({ owned }) => owned).map(({ name }) => name),
+  };
+}
+
+export async function needsGeFrameGenInstall(game: JobGame, enabled: boolean, build?: string): Promise<boolean> {
+  const requested: GeUpgrade[] = ["PROTON_MLFG_UPGRADE"];
+  if (build?.startsWith("fsr-4")) requested.push("PROTON_FSR4_UPGRADE");
+  const overlaps = await currentGeOverlaps(game, requested);
+  return overlaps.some(({ name, owned }) => name === "PROTON_MLFG_UPGRADE" ? enabled !== owned : !owned);
+}
+
+export async function startInstallJob(game: JobGame, choice: UpscalerChoice, confirmGe?: ConfirmGeTakeover, approved?: GeLaunchPlan): Promise<UpscalerJob> {
   const request = { ...choice };
   const detail = await getUpscalersGame(game.appid);
-  const transition = await prepareScalerTransition(game, "installed", !!detail?.recipe_info?.automatic_builds?.includes(request.build));
+  const gePlan = detail?.launcher ? undefined : await preflightGe(game, request, confirmGe, approved);
+  const required = !!gePlan || !!detail?.recipe_info?.automatic_builds?.includes(request.build);
+  const transition = await prepareScalerTransition(game, "installed", required, !!gePlan);
   try {
     const job = await installUpscaler(game.appid, { ...request });
     if (transition) transitions.set(job.id, transition);
-    trackJob(job, game, request);
+    trackJob(job, game, request, gePlan);
     return job;
   } catch (error) {
     await transition?.finish(false);
@@ -53,7 +99,7 @@ export async function startInstallJob(game: JobGame, choice: UpscalerChoice): Pr
 }
 
 /** Follows a job to the end even when the Quick Access Menu closes, then writes the game's launch options. */
-export function trackJob(job: UpscalerJob, game: JobGame, request?: UpscalerChoice): void {
+export function trackJob(job: UpscalerJob, game: JobGame, request?: UpscalerChoice, gePlan?: GeLaunchPlan): void {
   if (request && job.kind === "install") installRequests.set(job.appid, { jobId: job.id, choice: { ...request } });
   else if (installRequests.get(job.appid)?.jobId !== job.id) installRequests.delete(job.appid);
   if (tracked.has(job.id)) return;
@@ -68,28 +114,58 @@ export function trackJob(job: UpscalerJob, game: JobGame, request?: UpscalerChoi
       return;
     }
     finishing = true;
-    globalThis.clearInterval(timer);
-    let notice = await applyLaunch(next, game).catch(() => ({ key: "up.error.generic" }));
     const transition = transitions.get(job.id);
-    if (transition) {
-      transitions.delete(job.id);
-      const success = next.state === "done" && !!next.result && !notice;
+    let notice: JobNotice = null;
+    if (next.ge_transition && !transition) {
       try {
-        await transition.finish(success);
-        if (!success && transition.previousRemoved) {
-          next = { ...next, state: "error", error: "transition_failed_clean" };
-          notice = { key: "up.error.transition_failed_clean" };
-        } else if (!success && next.state === "done") next = { ...next, state: "error", error: "transition_failed" };
+        const checkpoint = await prepareScalerTransition(game, "installed", true);
+        await checkpoint?.finish(false);
+        next = { ...next, state: "error", error: "transition_interrupted" };
+        notice = { key: "up.error.transition_interrupted" };
       } catch (error) {
-        next = { ...next, state: "error", error: error instanceof Error ? error.message : "transition_restore_failed" };
+        const code = error instanceof Error ? error.message : "transition_restore_failed";
+        if (code === "running" || code === "busy") {
+          finishing = false;
+          return;
+        }
+        next = { ...next, state: "error", error: code };
         notice = { key: `up.error.${next.error}` };
       }
+    } else {
+      if (!transition || next.state === "done") {
+        notice = await applyLaunch(next, game, gePlan).catch(() => ({ key: "up.error.generic" }));
+      }
+      if (transition) {
+        transitions.delete(job.id);
+        const success = next.state === "done" && !!next.result && !notice;
+        try {
+          await transition.finish(success);
+          if (!success && transition.previousRemoved) {
+            next = { ...next, state: "error", error: "transition_failed_clean" };
+            notice = { key: "up.error.transition_failed_clean" };
+          } else if (!success && next.state === "done") {
+            next = { ...next, state: "error", error: "transition_failed" };
+            if (gePlan) notice = null;
+          }
+        } catch (error) {
+          next = { ...next, state: "error", error: error instanceof Error ? error.message : "transition_restore_failed" };
+          notice = { key: `up.error.${next.error}` };
+        }
+      }
     }
+    globalThis.clearInterval(timer);
     tracked.delete(job.id);
     if (next.state === "done") clearInstallRequest(job.appid, job.id);
     if (notice) unseenNotices.set(job.appid, { jobId: job.id, notice });
     emit({ job: next, finished: true, notice });
   }, POLL_MS);
+}
+
+export async function resumeGeInstall(): Promise<void> {
+  const job = await getUpscalersJob().catch(() => null);
+  if (job?.ge_transition) {
+    trackJob(job, { appid: job.appid, liveAppid: job.ge_transition.live_appid, isNonSteam: job.ge_transition.non_steam });
+  }
 }
 
 export function onJobUpdate(listener: (update: JobUpdate) => void): () => void {
@@ -114,10 +190,10 @@ function emit(update: JobUpdate) {
   for (const listener of listeners) listener(update);
 }
 
-async function applyLaunch(job: UpscalerJob, game: JobGame): Promise<JobNotice> {
+async function applyLaunch(job: UpscalerJob, game: JobGame, gePlan?: GeLaunchPlan): Promise<JobNotice> {
   const result = job.state === "done" ? job.result : job.leftover ? { overrides: [], args: [], ...job.leftover } : undefined;
   if (!result || result.launcher) return result?.kept?.length ? { key: "up.kept", params: { count: result.kept.length } } : null;
-  if (!result.overrides && !result.env && !job.leftover) return null;
+  if (!result.overrides && !result.env && !job.leftover && !gePlan) return null;
   const kind = job.state === "done" ? job.kind : "install";
   const env = kind === "install" ? Object.fromEntries(Object.entries(result.env ?? {}).filter((pair): pair is [string, string] => pair[1] !== null)) : {};
   // Anything else (an uninstall, an install without them) takes Panel's wrappers out again through the receipt.
@@ -126,6 +202,7 @@ async function applyLaunch(job: UpscalerJob, game: JobGame): Promise<JobNotice> 
   let addedOverrides: string[] = [];
   const managed = await applyManagedLaunch(game.appid, game.liveAppid, "upscaler", { env, wrappers }, {
     isNonSteam: game.isNonSteam,
+    ...(kind === "install" && job.state === "done" ? { gePlan } : {}),
     ...(kind === "install" && job.state === "done" && transitions.has(job.id)
       ? { beforeApply: () => recordUpscalerArgs(game.appid, added, addedOverrides, []).then(() => undefined) } : {}),
     transform: (launch) => {

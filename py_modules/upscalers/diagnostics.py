@@ -11,7 +11,7 @@ from pathlib import Path
 
 from steam_cleaner import vdf
 
-from . import catalog, games, helixsr, ini, logread, pe
+from . import catalog, games, helixsr, helixsr_fg, ini, logread, pe
 from .assets import sha256
 
 INI_KEYS = (
@@ -29,7 +29,7 @@ LOG_LINES = 60
 LINE_CHARS = 220
 
 
-REQUEST_KEYS = ("build", "model", "quality", "fg", "fg_route", "fg_multiplier", "proxy", "sharpness", "hud_fix", "confirm_anti_cheat", "key", "value", "key_action", "value_omitted", "multiplier", "flow", "flow_scale", "performance", "enabled", "mode", "target_fps", "max_multiplier", "int8", "scaling_enabled", "scaling_factor", "scaling_sharpness", "engine", "fg_mode", "blocker", "source", "http_status", "rate_remaining", "rate_reset_s")
+REQUEST_KEYS = ("build", "model", "quality", "fg", "fg_route", "fg_multiplier", "vulkan_native", "proxy", "sharpness", "hud_fix", "confirm_anti_cheat", "key", "value", "key_action", "value_omitted", "multiplier", "flow", "flow_scale", "performance", "enabled", "mode", "target_fps", "max_multiplier", "int8", "scaling_enabled", "scaling_factor", "scaling_sharpness", "engine", "fg_mode", "blocker", "source", "http_status", "rate_remaining", "rate_reset_s")
 
 
 def fields(value, keys, limit=160):
@@ -266,15 +266,15 @@ def solution(plan) -> dict | None:
             return None
         return {"input": enum(value.get("input"), {"upscaler", "dlssg", "nukems", "fsrfg", "xefg", "nvngxfg"}),
                 "output": enum(value.get("output"), {"fsrfg", "xefg", "nukems", "auto"}),
-                "source": enum(value.get("source"), {"game", "optiscaler", "anr"}),
+                "source": enum(value.get("source"), {"game", "optiscaler", *catalog.FG_ADDONS}),
                 "follows_game": value.get("follows_game") is True,
                 "experimental": value.get("experimental") is True}
     for key in ("fg_plan", "offered_fg_plan"):
         fg = plan.get(key)
         if isinstance(fg, dict):
             routes = fg.get("routes") if isinstance(fg.get("routes"), dict) else {}
-            result[key] = {**fg_route(fg), "route": enum(fg.get("route"), {"game", "optiscaler", "anr"}),
-                           "routes": {name: fg_route(routes[name]) for name in ("game", "optiscaler", "anr")
+            result[key] = {**fg_route(fg), "route": enum(fg.get("route"), {"game", "optiscaler", *catalog.FG_ADDONS}),
+                           "routes": {name: fg_route(routes[name]) for name in ("game", "optiscaler", *catalog.FG_ADDONS)
                                       if isinstance(routes.get(name), dict)}}
     return result
 
@@ -449,6 +449,9 @@ _LAUNCH_FG_ENV = {
 }
 
 
+_GE_PROTON_UPGRADES = {'PROTON_FSR4_UPGRADE', 'PROTON_MLFG_UPGRADE', 'PROTON_STREAMLINE_UPGRADE'}
+
+
 def launch_diagnostics(value) -> dict:
     result = {'command_placeholder': False, 'render_flags': [], 'wrappers': [],
               'dll_overrides': [], 'omitted_count': 0, 'reshade_redirected': False, 'framegen_env': {}}
@@ -460,6 +463,11 @@ def launch_diagnostics(value) -> dict:
         result['omitted_count'] = 1
         return result
     for token in tokens:
+        name, assignment, assigned = token.partition('=')
+        if assignment and name in _GE_PROTON_UPGRADES:
+            if not result['command_placeholder'] and '%command%' in tokens:
+                result['framegen_env'][name] = 'disabled' if assigned in ('', '0') else 'enabled'
+            continue
         if token == '%command%':
             result['command_placeholder'] = True
         elif token.lower() in ('-dx11', '-d3d11', '-dx12', '-d3d12'):
@@ -513,7 +521,7 @@ def provenance(installed) -> dict:
     elif installed.shortcut:
         result['source'] = 'external_shortcut'
     else:
-        result.update(store='steam', launcher='steam', source='steam_manifest')
+        result.update(store='steam', launcher='steam', source='manual' if installed.manual_location else 'steam_manifest')
     return result
 
 
@@ -690,6 +698,7 @@ def game_report(home: str, appid: str, entry: dict, installed=None) -> dict:
         "native": installed.native if installed else None,
         "unavailable": installed.unavailable if installed else None,
         "manual_exe_selected": bool(entry.get("exe")),
+        "manual_game_location": bool(entry.get("manual_root")),
         "identity": fields(entry.get("identity"), ("steam_appid", "name", "source")),
         "launcher": list(installed.launcher) if installed and installed.launcher else None,
         "actions": report_actions(entry.get("actions")),
@@ -725,8 +734,11 @@ def game_report(home: str, appid: str, entry: dict, installed=None) -> dict:
             "log_facts": facts,
             "log_excerpt": _log_excerpt(target),
         })
-        if install.get("anr"):
+        fg_provider = catalog.installed_fg_provider(install)
+        if fg_provider == "anr":
             report["anr_log"] = _anr_log(target)
+        elif fg_provider == catalog.HELIXSR_FG_ROUTE:
+            report["helixsr_fg"] = {"prepared": helixsr_fg.ready(target)}
     return report
 
 

@@ -286,7 +286,7 @@ def test_a_build_swapped_after_the_old_install_is_measured_and_still_installs(st
     _write(unpacked / ".complete", later.sha256)
     calls = []
 
-    def swap(build, *args):
+    def swap(build, *args, **kwargs):
         calls.append(build.id)
         return build if len(calls) == 1 else replace(build, archive=later.id)
 

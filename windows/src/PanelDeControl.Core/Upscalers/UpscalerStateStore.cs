@@ -720,6 +720,8 @@ public sealed class UpscalerStateStore
                 ? targets.Items.OfType<DataString>().Select(item => item.Value).ToList()
                 : new List<string>(),
             Anr = install.Get("anr") is DataBool { Value: true },
+            FgProvider = Text(install.Get("fg_provider")) is { } provider && UpscalerPlanner.IsFrameGenAddon(provider) ? provider : null,
+            HelixHudlessBefore = Text(install.Get("helix_hudless_before")),
             AntiCheatAccepted = install.Get("anti_cheat_accepted") is DataBool { Value: true },
             Args = DataValue.StringItems(install.Get("args")),
             AddedArgs = DataValue.StringItems(install.Get("added_args")),
@@ -791,6 +793,14 @@ public sealed class UpscalerStateStore
         if (install.PreviousTarget is { } previousTarget)
         {
             members.Add(Member("previous_target", new DataString(previousTarget)));
+        }
+        if (install.FgProvider is { } provider)
+        {
+            members.Add(Member("fg_provider", new DataString(provider)));
+        }
+        if (install.HelixHudlessBefore is { } hudlessBefore)
+        {
+            members.Add(Member("helix_hudless_before", new DataString(hudlessBefore)));
         }
         if (install.VerificationSince is { } verificationSince)
         {

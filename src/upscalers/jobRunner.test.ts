@@ -16,7 +16,8 @@ vi.mock("../launch/steamApi", () => ({
   writeLaunchOptions: vi.fn((_id: number, value: string) => { state.launch = value; return true; }),
 }));
 
-import { onJobUpdate, readInstallRequest, startInstallJob, takeJobNotice, trackJob, waitForJobCompletion } from "./jobRunner";
+import { prepareScalerTransition } from "./scalerTransition";
+import { needsGeFrameGenInstall, onJobUpdate, readInstallRequest, resumeGeInstall, startInstallJob, takeJobNotice, trackJob, waitForJobCompletion } from "./jobRunner";
 import { transitionFrameGen } from "./frameGenTransition";
 import { installUpscaler } from "../api";
 import { readAppDetails } from "../launch/steamApi";
@@ -230,4 +231,158 @@ it("keeps a closing launch notice for a page opened later, once, until the game'
   state.job = { id: "unseen-c", appid: target.appid, kind: "uninstall", state: "done" };
   await vi.advanceTimersByTimeAsync(300);
   vi.useRealTimers();
+});
+
+describe("GE-Proton ownership", () => {
+  const request: UpscalerChoice = { build: "fsr-4.1.1", quality: "native", sharpness: null, fg: "on" };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.launch = 'PROTON_FSR4_UPGRADE="1" PROTON_MLFG_UPGRADE=false PROTON_STREAMLINE_UPGRADE=1 %command% --keep';
+  });
+
+  it("keeps the existing GE-Proton owners unless the user explicitly replaces them", async () => {
+    state.job = { id: "ge-default", appid: "1", kind: "install", state: "running" };
+    await expect(startInstallJob(game, request)).rejects.toThrow("ge_upgrade_conflict");
+    expect(installUpscaler).not.toHaveBeenCalled();
+    const confirm = vi.fn(async () => false);
+    await expect(startInstallJob(game, request, confirm)).rejects.toThrow("ge_upgrade_cancelled");
+    expect(confirm).toHaveBeenCalledWith(["PROTON_FSR4_UPGRADE", "PROTON_MLFG_UPGRADE"]);
+    expect(installUpscaler).not.toHaveBeenCalled();
+    expect(state.launch).toContain('PROTON_FSR4_UPGRADE="1" PROTON_MLFG_UPGRADE=false PROTON_STREAMLINE_UPGRADE=1');
+  });
+
+  it("leaves Streamline alone and does not ask when both overlapping settings are explicitly disabled", async () => {
+    state.launch = `PROTON_FSR4_UPGRADE="0" PROTON_MLFG_UPGRADE='' PROTON_STREAMLINE_UPGRADE=1 %command%`;
+    state.job = { id: "ge-streamline-only", appid: "1", kind: "install", state: "running" };
+    const confirm = vi.fn(async () => true);
+    await startInstallJob(game, request, confirm);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(installUpscaler).toHaveBeenCalledOnce();
+  });
+
+  it.each([null, "missing-property", "sh -c 'PROTON_MLFG_UPGRADE=1 %command%'"])("blocks installation and fast configure when Steam options cannot be read safely (%s)", async (launch) => {
+    state.job = { id: "ge-unreadable", appid: "1", kind: "install", state: "running" };
+    if (launch === null || launch === "missing-property") {
+      const details = launch === null ? null : { launch: "", launchKnown: false, compatName: "", compatDisplay: "" } as const;
+      vi.mocked(readAppDetails).mockResolvedValueOnce(details).mockResolvedValueOnce(details);
+    } else state.launch = launch;
+    await expect(startInstallJob(game, request)).rejects.toThrow("ge_upgrade_unreadable");
+    await expect(needsGeFrameGenInstall(game, true)).rejects.toThrow("ge_upgrade_unreadable");
+    expect(installUpscaler).not.toHaveBeenCalled();
+  });
+
+  it("ignores GE-like arguments after the Steam command", async () => {
+    state.launch = "%command% --note PROTON_MLFG_UPGRADE=1";
+    expect(await needsGeFrameGenInstall(game, true)).toBe(false);
+  });
+
+  it.each(["fsr-4.1.1", "fsr-4.1.2-dll"])("rolls back %s when GE activates during download", async (build) => {
+    vi.useFakeTimers();
+    try {
+      state.launch = "%command%";
+      state.job = { id: `ge-during-${build}`, appid: "1", kind: "install", state: "running" };
+      const finish = vi.fn(async () => {});
+      vi.mocked(prepareScalerTransition).mockImplementationOnce(async (_game, _direction, required) =>
+        required ? { finish, previousRemoved: false } : null);
+      const job = await startInstallJob(game, { ...request, build });
+      const outcome = waitForJobCompletion(job.id).then(() => "done", () => "error");
+      state.launch = "PROTON_FSR4_UPGRADE=1 %command%";
+      state.job = { ...job, state: "done", result: { overrides: [], args: [] } };
+      await vi.advanceTimersByTimeAsync(300);
+      expect(await outcome).toBe("error");
+      expect(finish).toHaveBeenCalledWith(false);
+      expect(state.launch).toBe("PROTON_FSR4_UPGRADE=1 %command%");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("recovers a guarded job when the frontend loses its confirmation", async () => {
+    vi.useFakeTimers();
+    try {
+      state.launch = "PROTON_FSR4_UPGRADE=1 %command%";
+      const job = { id: "ge-reattached", appid: "1", kind: "install", state: "done", ge_transition: { live_appid: 1, non_steam: false }, result: { overrides: ["dxgi=n,b"], args: [] } } as const;
+      state.job = job;
+      vi.mocked(prepareScalerTransition).mockRejectedValueOnce(new Error("transition_recovered"));
+      await resumeGeInstall();
+      const outcome = waitForJobCompletion(job.id).then(() => "done", () => "error");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(await outcome).toBe("error");
+      expect(prepareScalerTransition).toHaveBeenCalledWith(game, "installed", true);
+      expect(state.launch).toBe("PROTON_FSR4_UPGRADE=1 %command%");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["rollback succeeds", undefined, "transition_interrupted"],
+    ["rollback fails", new Error("transition_restore_failed"), "transition_restore_failed"],
+  ])("reports a resumed install after %s", async (_name, failure, code) => {
+    vi.useFakeTimers();
+    try {
+      const job = { id: `ge-resumed-${code}`, appid: "1", kind: "install", state: "running", ge_transition: { live_appid: 1, non_steam: false } } as const;
+      state.job = { ...job, state: "done" } as never;
+      const finish = vi.fn(async () => { if (failure) throw failure; });
+      vi.mocked(prepareScalerTransition).mockResolvedValueOnce({ finish, previousRemoved: false });
+      const updates: Array<{ job: { state: string; error?: string }; notice: { key: string } | null; finished?: boolean }> = [];
+      const stop = onJobUpdate((update) => { if (update.job.id === job.id && update.finished) updates.push(update as never); });
+      await resumeGeInstall();
+      await vi.advanceTimersByTimeAsync(300);
+      stop();
+      expect(finish).toHaveBeenCalledWith(false);
+      expect(updates[0].job).toMatchObject({ state: "error", error: code });
+      expect(updates[0].notice).toEqual({ key: `up.error.${code}` });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves the previous GE receipt in place when a repair reports leftover launch options", async () => {
+    vi.useFakeTimers();
+    try {
+      state.launch = "PROTON_FSR4_UPGRADE=0 %command%";
+      state.receipt = { version: 1, env: [{ name: "PROTON_FSR4_UPGRADE", before: "1", applied: "0" }], wrappers: { before: [], applied: [], added: [] } };
+      state.job = { id: "ge-repair", appid: "1", kind: "install", state: "running" };
+      const finish = vi.fn(async () => {});
+      vi.mocked(prepareScalerTransition).mockResolvedValueOnce({ finish, previousRemoved: false });
+      const job = await startInstallJob(game, request);
+      const outcome = waitForJobCompletion(job.id).catch(() => undefined);
+      state.job = { ...job, state: "error", error: "copy_failed", leftover: { env: {}, removed_overrides: [], removed_args: [] } };
+      await vi.advanceTimersByTimeAsync(300);
+      await outcome;
+      expect(finish).toHaveBeenCalledWith(false);
+      expect(state.launch).toBe("PROTON_FSR4_UPGRADE=0 %command%");
+      expect(state.receipt?.env).toEqual([{ name: "PROTON_FSR4_UPGRADE", before: "1", applied: "0" }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("uses a reversible receipt for explicit replacement and keeps later edits", async () => {
+    vi.useFakeTimers();
+    try {
+      state.job = { id: "ge-confirmed", appid: "1", kind: "install", state: "running" };
+      const job = await startInstallJob(game, request, async () => true);
+      const completed = waitForJobCompletion(job.id);
+      state.job = { ...job, state: "done", result: { overrides: ["dxgi=n,b"], args: [] } };
+      await vi.advanceTimersByTimeAsync(300);
+      await completed;
+      expect(state.launch).toContain("PROTON_FSR4_UPGRADE=0 PROTON_MLFG_UPGRADE=0 PROTON_STREAMLINE_UPGRADE=1");
+      expect(state.receipt?.env).toEqual([
+        { name: "PROTON_FSR4_UPGRADE", before: '"1"', applied: "0" },
+        { name: "PROTON_MLFG_UPGRADE", before: "false", applied: "0" },
+      ]);
+
+      state.launch = state.launch.replace("PROTON_MLFG_UPGRADE=0", "PROTON_MLFG_UPGRADE=manual");
+      const uninstall = { id: "ge-remove", appid: "1", kind: "uninstall", state: "running" } as const;
+      trackJob(uninstall as never, game);
+      state.job = { ...uninstall, state: "done", result: { overrides: ["dxgi=n,b"], args: [] } };
+      await vi.advanceTimersByTimeAsync(300);
+      expect(state.launch).toContain('PROTON_FSR4_UPGRADE="1" PROTON_MLFG_UPGRADE=manual PROTON_STREAMLINE_UPGRADE=1');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

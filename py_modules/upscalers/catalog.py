@@ -40,7 +40,7 @@ def _read(path: Path = CATALOG_PATH) -> dict:
     return raw
 
 
-_ARCHIVE_ROLES = ("optiscaler", "optiscaler_beta", "lsfg", "helixsr", "optipatcher")
+_ARCHIVE_ROLES = ("optiscaler", "optiscaler_signed", "optiscaler_beta", "lsfg", "helixsr", "optipatcher")
 _UNREADABLE = (OSError, ValueError, KeyError, TypeError)
 # Set when the catalog could not be read: the rest of the plugin keeps working and Escaladores reports it unavailable.
 ERROR: str | None = None
@@ -60,6 +60,7 @@ except _UNREADABLE as _error:
     _RAW = None
     _ARCHIVES = dict.fromkeys(_ARCHIVE_ROLES, "")
 OPTISCALER_ARCHIVE = _ARCHIVES["optiscaler"]
+OPTISCALER_SIGNED = _ARCHIVES["optiscaler_signed"]
 OPTISCALER_BETA = _ARCHIVES["optiscaler_beta"]
 LSFG_ARCHIVE = _ARCHIVES["lsfg"]
 HELIXSR_ARCHIVE = _ARCHIVES["helixsr"]
@@ -85,6 +86,7 @@ class Track:
     repo: str
     name: str
     prerelease: bool = False
+    cache_key: str | None = None
 
 
 @dataclass(frozen=True)
@@ -166,14 +168,15 @@ def _build(item) -> Build:
 
 
 def _track(item) -> Track:
-    item = _fields(item, ("repo", "name"), ("prerelease",))
+    item = _fields(item, ("repo", "name"), ("prerelease", "cache_key"))
     _check(isinstance(item["repo"], str) and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", item["repo"]) is not None
            and type(item.get("prerelease", False)) is bool, "invalid_track")
+    cache_key = _text(item["cache_key"]) if "cache_key" in item else None
     try:
         re.compile(_text(item["name"]))
     except re.error:
         raise CatalogError("invalid_track") from None
-    return Track(item["repo"], item["name"], item.get("prerelease", False))
+    return Track(item["repo"], item["name"], item.get("prerelease", False), cache_key)
 
 
 def _parse(raw: dict) -> dict:
@@ -233,6 +236,9 @@ FFX_LOADER = _DATA["ffx_loader"]
 ANR_FG = _DATA["anr_fg"]
 # OptiScaler 10 loads an nvngx_dlssg replacement from `custom/<name>/dlssg/`; ANR FG takes the game's DLSS-FG calls.
 ANR_PROVIDER = _DATA["anr_provider"]
+HELIXSR_FG_ROUTE = "helixsr-fg"
+HELIXSR_FG_PROVIDER = "HelixSR-FG"
+FG_ADDONS = {"anr": ANR_PROVIDER, HELIXSR_FG_ROUTE: HELIXSR_FG_PROVIDER}
 # ANR FG needs OptiScaler 10; on these GPUs Panel pairs it with FSR 4.1.2 on OptiScaler 10.
 ANR_BUILDS = _DATA["anr_builds"]
 
@@ -248,24 +254,64 @@ def anr_build(gpu: str) -> str | None:
     return name if anr_capable(BUILDS.get(str(name)), gpu) else None
 
 
-def for_game(build: Build, inputs: dict, gpu: str, recipe=None) -> Build:
+def installed_fg_provider(install: dict) -> str | None:
+    route = install.get("fg_provider")
+    return route if isinstance(route, str) and route in FG_ADDONS else "anr" if install.get("anr") else None
+
+
+def has_luma_dependency(recipe) -> bool:
+    return any(dep.startswith("luma-") for dep in getattr(recipe, "dependencies", ()))
+
+
+def for_game(build: Build, inputs: dict, gpu: str, recipe=None, *, require_signed: bool = False) -> Build:
     """The build as this game needs it. OptiScaler 0.9 never sees FSR calls made through the FidelityFX SDK 2
     loader (Witcher 3 kept its own FSR 3.1 on an MSI Claw), so XeSS, and FSR 3.1 away from AMD, move to 10 there."""
-    if build.id == "fsr-4.1.1" and any(dep.startswith("luma-") for dep in getattr(recipe, "dependencies", ())):
-        return replace(build, archive=OPTISCALER_BETA, extra_dir="OptiScaler", ini={
+    if build.id == "fsr-4.1.1" and has_luma_dependency(recipe):
+        return replace(build, archive=OPTISCALER_BETA, version="4.1.1", extra_dir="OptiScaler", ini={
             "Upscalers.Dx12Upscaler": "ffx", "Upscalers.Dx11Upscaler": "ffx_12",
             "Upscalers.VulkanUpscaler": "ffx_12", "FSR.Fsr4GpuSupport": "2", "FSR.UpscalerIndex": "1",
         })
     if build.archive != OPTISCALER_ARCHIVE or not (build.id == "xess" or (build.id == "fsr-3.1" and gpu not in AMD)):
-        return build
+        return _signed_build(build, require_signed or signed_only(recipe))
     if not any(PurePosixPath(str(path)).name.lower() == FFX_LOADER for path in inputs.get("fsr31", ())):
-        return build
+        return _signed_build(build, require_signed or signed_only(recipe))
     # The loader only hands the game's FSR to OptiScaler when OptiScaler offers an FSR 4 model it prefers; with
     # `auto` on a GPU without FSR 4 nothing is offered and the game's FSR 3.1 runs untouched (MSI Claw, Witcher 3).
     ini = {key: value for key, value in build.ini.items() if key != "FSR.Fsr4Update"}
     if ini.get("Upscalers.VulkanUpscaler") == "fsr31":
         ini["Upscalers.VulkanUpscaler"] = "ffx"
     return replace(build, archive=OPTISCALER_BETA, extra_dir="OptiScaler", ini={**ini, "FSR.Fsr4GpuSupport": "4"})
+
+
+def native_vulkan_selector(build: Build, api: str | None, gpu: str, require_signed: bool) -> str | None:
+    if api != "vulkan" or require_signed or gpu not in AMD or gpu not in build.gpus:
+        return None
+    if build.id == "fsr-4.1.1" and build.archive == OPTISCALER_ARCHIVE:
+        return "fsr31"
+    if build.id == "fsr-4.1.2-beta" and build.archive == OPTISCALER_BETA:
+        return "ffx"
+    return None
+
+
+def _signed_build(build: Build, required: bool) -> Build:
+    if not required or build.archive != OPTISCALER_ARCHIVE:
+        return build
+    return replace(build, archive=OPTISCALER_SIGNED, version="4.1.1" if build.id == "fsr-4.1.1" else build.version)
+
+
+def configured_version(install: dict) -> str | None:
+    build = BUILDS.get(str(install.get("build")))
+    if build is None:
+        return None
+    archive = install.get("archive")
+    if build.id != "fsr-4.1.1" or (archive and archive not in (OPTISCALER_SIGNED, OPTISCALER_BETA)):
+        return build.version
+    if archive == OPTISCALER_BETA:
+        return "4.1.1"
+    # Older receipts keep the 0.9.4 id even when the release resolver installed a newer archive.
+    component = next((item for item in (install.get("components") or ()) if isinstance(item, dict) and item.get("id") == archive), {})
+    tag = re.match(r"v?0\.9\.([0-9]+)(?:\D|$)", str(component.get("version") or ""))
+    return build.version if tag and int(tag[1]) >= 5 else _signed_build(build, True).version
 
 
 def signed_only(recipe) -> bool:
@@ -310,9 +356,12 @@ def preferred_build(gpu: str, recipe=None, device: str = "", *, require_signed: 
     for them (or merely likes them), and never one that already closed this game early."""
     required = require_signed or signed_only(recipe)
 
+    def signed(build) -> bool:
+        return build_signed(_signed_build(build, required))
+
     def usable(build) -> bool:
         return bool(build and build.available and build.id not in failed
-                    and build_supported(build, gpu, device, recipe, require_signed=required) and (not required or build_signed(build)))
+                    and build_supported(build, gpu, device, recipe, require_signed=required) and (not required or signed(build)))
 
     default = PREFERRED.get(gpu, "fsr-3.1")
     ordered = [BUILDS.get(getattr(recipe, "recommended_build", None)), BUILDS.get(default)]
@@ -322,12 +371,12 @@ def preferred_build(gpu: str, recipe=None, device: str = "", *, require_signed: 
     family = getattr(BUILDS.get(default), "family", "")
 
     def best(builds):
-        return max(builds, key=lambda b: (required and build_signed(b), b.family == family, b.image, -b.cost)).id
+        return max(builds, key=lambda b: (required and signed(b), b.family == family, b.image, -b.cost)).id
 
     if prefer_signed and chosen:
         top = chosen[0]
-        peers = [b for b in (*chosen, *pool) if b.family == top.family and b.image == top.image and build_signed(b)]
-        if peers and not build_signed(top):
+        peers = [b for b in (*chosen, *pool) if b.family == top.family and b.image == top.image and signed(b)]
+        if peers and not signed(top):
             return best(peers)
     if chosen:
         return chosen[0].id
@@ -382,17 +431,18 @@ def may_fallback(build: Build, gpu: str) -> str | None:
 
 
 def describe(gpu: str, device: str = "", recipe=None, *, require_signed: bool = False) -> list[dict]:
+    required = require_signed or signed_only(recipe)
     return [
         {
             "id": build.id,
             "family": build.family,
-            "version": build.version,
+            "version": effective.version,
             "image": build.image,
             "cost": build.cost,
             "available": build.available,
             "channel": build.channel,
             "supported": build_supported(build, gpu, device, recipe, require_signed=require_signed),
-            "download_bytes": sum({asset.sha256: asset.size for asset in build_assets(build)}.values()) if build.available else 0,
+            "download_bytes": sum({asset.sha256: asset.size for asset in build_assets(effective)}.values()) if build.available else 0,
             "models": [model for model, _ in build.models],
             "dll_names": list(build.replace) if build.engine == "dll" else [],
             "dll_legacy_names": list(build.legacy_replace) if build.engine == "dll" else [],
@@ -402,6 +452,7 @@ def describe(gpu: str, device: str = "", recipe=None, *, require_signed: bool = 
             "anr": anr_capable(build, gpu),
         }
         for build in BUILDS.values()
+        for effective in (for_game(build, {}, gpu, recipe, require_signed=required),)
     ]
 
 
@@ -441,8 +492,9 @@ def fg_routes(gpu: str, inputs: dict, apis: list | tuple = (), streamline: int |
                                 "source": "optiscaler", "experimental": True}
     # Offered whatever the build: choosing it moves the game to OptiScaler 10 (`anr_build`).
     if "dlssg" in inputs and dx12 and anr_build(gpu):
-        routes["anr"] = {"input": "nvngxfg", "output": "auto", "follows_game": True, "source": "anr",
-                         "experimental": True, "provider": ANR_PROVIDER}
+        for name, provider in FG_ADDONS.items():
+            routes[name] = {"input": "nvngxfg", "output": "auto", "follows_game": True, "source": name,
+                            "experimental": True, "provider": provider}
     return routes
 
 
@@ -471,7 +523,7 @@ def fg_overrides(plan: dict | None, enabled: bool, anr_files: bool = False,
     # Only where ANR is or was: leaving it hands DLSSG back to OptiScaler's default. ANR draws the HUD over the
     # HUD-less colour itself, so OptiScaler must not strip it.
     replacement = ({"FrameGen.FGNvngxReplacement": provider or "auto",
-                    "FrameGen.DisableHudless": "false" if provider else "auto"} if provider or anr_files else {})
+                    "FrameGen.DisableHudless": "false" if provider and provider != HELIXSR_FG_PROVIDER else "auto"} if provider or anr_files else {})
     if not enabled or not plan:
         return {"FrameGen.Enabled": "false", "FrameGen.FGInput": "nofg", "FrameGen.FGOutput": "nofg", **replacement}
     enabled = "auto" if plan.get("follows_game") else "true"

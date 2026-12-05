@@ -100,6 +100,22 @@ describe("managed launch receipt", () => {
     expect(writeLaunchOptions).not.toHaveBeenCalled();
   });
 
+  it.each(["0", "1", "manual"])("restores prior GE ownership while respecting a changed value (%s)", async (value) => {
+    const prior = [{ name: "PROTON_FSR4_UPGRADE", before: "1", applied: "0" }];
+    state.launch = `PROTON_FSR4_UPGRADE=${value} PROTON_MLFG_UPGRADE=0 %command% --keep`;
+    state.receipt = {
+      version: 1,
+      env: [{ name: "PROTON_MLFG_UPGRADE", before: "1", applied: "0" }],
+      wrappers: { before: [], applied: [], added: [] },
+    };
+    const result = await applyManagedLaunch("1", 1, "upscaler", {}, {
+      requireComplete: true, rollbackGe: { prior, launchUnchanged: false },
+    });
+    expect(result.ok).toBe(true);
+    expect(state.launch).toBe(`PROTON_FSR4_UPGRADE=${value === "manual" ? "manual" : "0"} PROTON_MLFG_UPGRADE=1 %command% --keep`);
+    expect(state.receipt?.env).toEqual(value === "manual" ? [] : prior);
+  });
+
   it("writes a legacy transformation and managed env atomically", async () => {
     expect((await applyManagedLaunch("1", 1, "upscaler", { env: { FSR4_UPGRADE: "1" } }, { transform: (value) => value.replace("-dx12", "-dx11") })).ok).toBe(true);
     expect(state.launch).toBe("FSR4_UPGRADE=1 %command% -dx11");

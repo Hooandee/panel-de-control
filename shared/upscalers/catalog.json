@@ -1,7 +1,8 @@
 {
   "schema_version": 1,
   "archives": {
-    "optiscaler": "optiscaler-0.9.4",
+    "optiscaler": "optiscaler-0.9.5",
+    "optiscaler_signed": "optiscaler-0.9.4",
     "optiscaler_beta": "optiscaler-10-nightly",
     "lsfg": "lsfg-vk-2.0.0",
     "helixsr": "helixsr-3.2.0",
@@ -74,6 +75,11 @@
   },
   "tracks": {
     "optiscaler-0.9.4": {
+      "repo": "optiscaler/OptiScaler",
+      "name": "Optiscaler_0\\.9\\.\\d+[^/]*\\.7z"
+    },
+    "optiscaler-0.9.5": {
+      "cache_key": "optiscaler-0.9.4",
       "repo": "optiscaler/OptiScaler",
       "name": "Optiscaler_0\\.9\\.\\d+[^/]*\\.7z"
     },
@@ -157,11 +163,11 @@
     },
     {
       "id": "helixsr-3.2.0",
-      "filename": "HelixSR-3.2.0.zip",
-      "sha256": "a4e83da8b4335a886197aef10e8f8a8947a2e32e5e1eebfdf060ff00724c17c7",
-      "size": 217396302,
+      "filename": "HelixSR-3.4.1.zip",
+      "sha256": "31ab3fcee0aa385712c123c6717dc579c60aeaeff40f705dbe91753f96ac46da",
+      "size": 294792182,
       "urls": [
-        "https://github.com/lonewolf0622/HelixSR/releases/download/v3.2.0/HelixSR-3.2.0.zip"
+        "https://github.com/lonewolf0622/HelixSR/releases/download/v3.4.1/HelixSR-3.4.1.zip"
       ],
       "archive": false,
       "note": "Official release, unmodified (HelixSR Freeware License). Only HLX FSR 4 (prebuilt, from AMD's MIT FSR SDK) is offered: HLX DLSS needs NVIDIA's DLSS DLL taken apart for AMD, which NVIDIA's licence forbids."
@@ -200,12 +206,23 @@
       "signed": true
     },
     {
-      "id": "optiscaler-10-nightly",
-      "filename": "OptiScaler_v10.0.0-pre1_20261102.7z",
-      "sha256": "7465483deac95ccc93cf05efc9e883e00c03d3186ea79304c076c800bc399501",
-      "size": 72315137,
+      "id": "optiscaler-0.9.5",
+      "filename": "Optiscaler_0.9.5-final.20261116.7z",
+      "sha256": "77e3ed76bed04e1fb32bacb5a72799ff172f3da22ed5231c0cf3e84fe6761662",
+      "size": 70418897,
       "urls": [
-        "https://github.com/optiscaler/OptiScaler-nightly/releases/download/nightly-20261102/OptiScaler_v10.0.0-pre1_20261102.7z"
+        "https://github.com/optiscaler/OptiScaler/releases/download/v0.9.5/Optiscaler_0.9.5-final.20261116.7z"
+      ],
+      "archive": true,
+      "signed": true
+    },
+    {
+      "id": "optiscaler-10-nightly",
+      "filename": "OptiScaler_v10.0.0-pre1_20261204_9e0e8b71.7z",
+      "sha256": "ec3cb32417ce7538708c0cc073efea0bb62e5da9d1b5b7d3a679363a6ed4889f",
+      "size": 72673908,
+      "urls": [
+        "https://github.com/optiscaler/OptiScaler-nightly/releases/download/nightly-20261204/OptiScaler_v10.0.0-pre1_20261204_9e0e8b71.7z"
       ],
       "archive": true,
       "generation": 10,
@@ -213,11 +230,11 @@
     },
     {
       "id": "anr-fg-addon",
-      "filename": "anr-fg-V.B19-addon.zip",
-      "sha256": "70107373e0f9744875fcbb7f46133432202ce7f132fdfff14259b8a85fba3f13",
-      "size": 3418118,
+      "filename": "anr-fg-V.B20-addon.zip",
+      "sha256": "750885d982b0e58e815004da698999f3b85f20c84a28c33cc15ae54e555f70ae",
+      "size": 4130422,
       "urls": [
-        "https://github.com/apex-compute/ANR/releases/download/FG-V.B19/anr-fg-V.B19-addon.zip"
+        "https://github.com/apex-compute/ANR/releases/download/FG-V.B20/anr-fg-V.B20-addon.zip"
       ],
       "archive": true,
       "generation": 10,
@@ -674,7 +691,7 @@
     {
       "id": "fsr-4.1.1",
       "family": "fsr",
-      "version": "4.1.1",
+      "version": "4.1.2",
       "engine": "optiscaler",
       "gpus": [
         "rdna3",
@@ -683,7 +700,7 @@
       ],
       "image": 3,
       "cost": 2,
-      "archive": "optiscaler-0.9.4",
+      "archive": "optiscaler-0.9.5",
       "assets": [
         "amdxcffx64-4.1.1"
       ],
@@ -708,7 +725,7 @@
       ],
       "image": 2,
       "cost": 3,
-      "archive": "optiscaler-0.9.4",
+      "archive": "optiscaler-0.9.5",
       "replace": {
         "amd_fidelityfx_upscaler_dx12.dll": "fsr-4.0.2c-int8"
       },
@@ -735,7 +752,7 @@
       ],
       "image": 1,
       "cost": 1,
-      "archive": "optiscaler-0.9.4",
+      "archive": "optiscaler-0.9.5",
       "ini": {
         "Upscalers.Dx12Upscaler": "fsr31",
         "Upscalers.Dx11Upscaler": "fsr31",
@@ -760,7 +777,7 @@
       ],
       "image": 2,
       "cost": 2,
-      "archive": "optiscaler-0.9.4",
+      "archive": "optiscaler-0.9.5",
       "ini": {
         "Upscalers.Dx12Upscaler": "xess",
         "Upscalers.Dx11Upscaler": "xess_12",

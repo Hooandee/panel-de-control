@@ -24,9 +24,9 @@ public sealed partial class UpscalerServiceTests
         Assert.Equal(UpscalerJobStates.Done, service.Job!.State);
         Assert.Equal("optiscaler", File.ReadAllText(Path.Combine(Target(game), "dxgi.dll")));
         var install = new UpscalerStateStore(StatePath).Install("100")!.Install;
-        var pinned = Data.Catalog.Asset("optiscaler-0.9.4")!.Sha256;
-        Assert.Equal(pinned, install.Components.Single(pair => pair.Key == "optiscaler-0.9.4").Value);
-        var origin = install.Origins["optiscaler-0.9.4"];
+        var pinned = Data.Catalog.Asset(Data.Catalog.Archives["optiscaler"])!.Sha256;
+        Assert.Equal(pinned, install.Components.Single(pair => pair.Key == "optiscaler-0.9.5").Value);
+        var origin = install.Origins["optiscaler-0.9.5"];
         Assert.Equal(("pinned", "layout"), (origin.Source, origin.Fallback));
 
         await service.HandleAsync(UpscalersRequest.Install("100", "fsr-3.1", "performance", null, true), CancellationToken.None);
@@ -34,8 +34,8 @@ public sealed partial class UpscalerServiceTests
 
         Assert.Equal(UpscalerJobStates.Done, service.Job!.State);
         Assert.Equal(("pinned", "unresolved"), (
-            new UpscalerStateStore(StatePath).Install("100")!.Install.Origins["optiscaler-0.9.4"].Source,
-            new UpscalerStateStore(StatePath).Install("100")!.Install.Origins["optiscaler-0.9.4"].Fallback));
+            new UpscalerStateStore(StatePath).Install("100")!.Install.Origins["optiscaler-0.9.5"].Source,
+            new UpscalerStateStore(StatePath).Install("100")!.Install.Origins["optiscaler-0.9.5"].Fallback));
     }
 
     [Fact]
@@ -50,7 +50,7 @@ public sealed partial class UpscalerServiceTests
         await service.HandleAsync(UpscalersRequest.Install("100", "fsr-3.1", "performance", null, true), CancellationToken.None);
         await RunDeferredAsync();
 
-        var component = (await Send(Service(), UpscalersRequest.Diagnose("100"))).Diagnosis!.Install!.Components.Single(item => item.Id == "optiscaler-0.9.4");
+        var component = (await Send(Service(), UpscalersRequest.Diagnose("100"))).Diagnosis!.Install!.Components.Single(item => item.Id == "optiscaler-0.9.5");
 
         Assert.Equal(("latest", "v0.9.9"), (component.Source, component.Version));
     }

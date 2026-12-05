@@ -50,6 +50,7 @@ def fake_catalog(monkeypatch, tmp_path):
                           ini={"FSR.Fsr4Update": "true"}),
         "fsr-later": Build("fsr-later", "fsr", "4.1.2", ("rdna2",), 3, 3, available=False),
     }
+    monkeypatch.setattr(catalog, "OPTISCALER_SIGNED", archive.id)
     monkeypatch.setattr(catalog, "ASSETS", assets)
     monkeypatch.setattr(catalog, "BUILDS", builds)
 
@@ -440,7 +441,7 @@ def test_rdna2_411_uses_nightly_with_valve_provider_and_ffx_codes(api, expected)
     build = catalog.BUILDS["fsr-4.1.1-rdna2"]
     assert not build.injector
     assert build.archive == catalog.OPTISCALER_BETA
-    assert "nightly-20261102/" in catalog.ASSETS[build.archive].urls[0]
+    assert "nightly-20261204/" in catalog.ASSETS[build.archive].urls[0]
     assert build.extra_dir == "OptiScaler"
     assert build.assets == ("amdxcffx64-4.1.1-valve", "amdxc64-rdna2")
     assert build.ini["FSR.Fsr4GpuSupport"] == "2"
@@ -453,11 +454,10 @@ def test_rdna2_411_uses_nightly_with_valve_provider_and_ffx_codes(api, expected)
         assert catalog.BUILDS[legacy_id].ini[key] == ("fsr31" if api == "Dx12" else "fsr31_12")
 
 
-def test_fsr315_selects_first_provider_of_094_without_driver_update():
+def test_fsr315_selects_first_provider_without_driver_update():
     build = catalog.BUILDS["fsr-3.1"]
     assert build.version == "3.1.5"
     assert build.archive == catalog.OPTISCALER_ARCHIVE
-    assert "v0.9.4/" in catalog.ASSETS[build.archive].urls[0]
     configured = ini.apply("[FSR]\nUpscalerIndex=1\nFsr4Update=true\n", build.ini)
     assert ini.read(configured, "FSR.UpscalerIndex") == "0"
     assert ini.read(configured, "FSR.Fsr4Update") == "false"
@@ -1410,6 +1410,19 @@ def test_proton_fsr4_only_asks_proton_through_launch_options(steam, proton_catal
         service.install(APPID, {"build": "proton-fsr4", "env": "LD_PRELOAD"})
 
 
+
+def test_guarded_install_can_switch_from_proton_fsr4_to_optiscaler(steam, proton_catalog, proc):
+    service = _service(steam, proton_catalog, proc)
+    service.install(APPID, {"build": "proton-fsr4", "env": "PROTON_FSR4_UPGRADE"})
+    checkpoint = service.begin_scaler_transition(APPID, {"live_appid": int(APPID), "non_steam": False})
+    service.begin("install", APPID)
+    service.run(service.install, APPID, {"build": "fsr-test"})
+    assert service.job()["state"] == "done"
+    assert service.job()["result"]["env"] == {"PROTON_FSR4_UPGRADE": None}
+    service.finish_scaler_transition(APPID, checkpoint["token"])
+    assert service.game(APPID)["install"]["build"] == "fsr-test"
+
+
 def test_proton_fsr4_needs_the_games_fsr_31(steam, proton_catalog, proc):
     _, game = steam
     (game / "bin/x64_dx12/amd_fidelityfx_upscaler_dx12.dll").unlink()
@@ -1689,6 +1702,49 @@ def test_a_failed_switch_still_reports_what_the_old_install_left(steam, helix_ca
     job = service.job()
     assert job["state"] == "error" and job["leftover"]["removed_overrides"] == ["dxgi=n,b"]
     assert service.game(APPID)["install"] is None
+
+
+
+def test_guarded_install_preserves_helixsr_when_download_fails(steam, helix_catalog, proc, monkeypatch):
+    service = _service(steam, helix_catalog, proc)
+    service.helix = FakeHelix()
+    service.install(APPID, {"build": "hlx-fsr4"})
+    record = steam[1] / "bin/x64_dx12/helixsr-install.json"
+    before = record.read_bytes()
+    checkpoint = service.begin_scaler_transition(APPID, {"live_appid": int(APPID), "non_steam": False})
+
+    def failed(*args, **kwargs):
+        raise UpscalerError("download_failed")
+
+    monkeypatch.setattr(service, "_fetch_assets", failed)
+    service.begin("install", APPID)
+    service.run(service.install, APPID, {"build": "fsr-test"})
+    assert service.job()["error"] == "download_failed"
+    service.finish_scaler_transition(APPID, checkpoint["token"], True)
+    service.finish_scaler_transition(APPID, checkpoint["token"])
+    assert service.helix.calls == [("install",)]
+    assert record.read_bytes() == before
+    assert service.game(APPID)["install"]["build"] == "hlx-fsr4"
+
+
+def test_guarded_install_can_roll_back_after_helixsr_has_been_replaced(steam, helix_catalog, proc):
+    service = _service(steam, helix_catalog, proc)
+    service.helix = FakeHelix()
+    service.install(APPID, {"build": "hlx-fsr4"})
+    target = steam[1] / "bin/x64_dx12"
+    name = "amd_fidelityfx_upscaler_dx12.dll"
+    _write(target / name, b"MZ HLX-FSR-4")
+    _write(target / "helixsr-install.json", json.dumps({"files": [name]}))
+    service.helix = GoneHelix()
+    before = {path.relative_to(target): path.read_bytes() for path in target.rglob("*") if path.is_file()}
+    checkpoint = service.begin_scaler_transition(APPID, {"live_appid": int(APPID), "non_steam": False})
+    service.begin("install", APPID)
+    service.run(service.install, APPID, {"build": "fsr-test"})
+    assert service.job()["state"] == "done"
+    service.finish_scaler_transition(APPID, checkpoint["token"], True)
+    service.finish_scaler_transition(APPID, checkpoint["token"])
+    assert {path.relative_to(target): path.read_bytes() for path in target.rglob("*") if path.is_file()} == before
+    assert service.game(APPID)["install"]["build"] == "hlx-fsr4"
 
 
 def test_helixsr_comes_out_even_when_its_release_is_gone(steam, helix_catalog, proc):

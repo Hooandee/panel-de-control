@@ -269,7 +269,8 @@ public sealed partial class UpscalerService
         var resolved = Resolved(app, "optiscaler");
         var (automatic, blocked) = Automatic(Recipe(app));
         var inputs = analysis.Inputs.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        var effective = UpscalerPlanner.ForGame(data.Catalog, build, inputs, Gpu.Generation, resolved?.Dependencies ?? Array.Empty<string>());
+        var effective = UpscalerPlanner.ForGame(data.Catalog, build, inputs, Gpu.Generation, resolved?.Dependencies ?? Array.Empty<string>(),
+            UpscalerPlanner.RequiresSigned(analysis, resolved));
         var generation = data.Catalog.Asset(effective.Archive)?.Generation ?? 9;
         var plan = SolutionPlan.Resolve(
             data.Catalog,

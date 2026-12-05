@@ -253,14 +253,15 @@ public sealed partial class UpscalerService : IUpscalersController
 
         foreach (var appId in store.InstalledAppIds.Where(id => !seen.Contains(id)))
         {
+            var install = store.Install(appId)!.Install;
             rows.Add(new UpscalerGameSummary
             {
                 AppId = appId,
                 Name = appId,
                 State = UpscalerGameStates.Missing,
-                Build = store.Install(appId)!.Install.Build,
-                Version = data.Catalog.Build(store.Install(appId)!.Install.Build)?.Version,
-                Label = UpscalerLabel.Badge(data.Catalog.Build(store.Install(appId)!.Install.Build), store.Install(appId)!.Install.Options.Model),
+                Build = install.Build,
+                Version = UpscalerLabel.ConfiguredVersion(data.Catalog, install),
+                Label = UpscalerLabel.Badge(data.Catalog, install),
             });
         }
 
@@ -323,7 +324,13 @@ public sealed partial class UpscalerService : IUpscalersController
         }
 
         var generation = Gpu.Generation;
-        var builds = UpscalerPlanner.Describe(data.Catalog, generation, Device ?? "")
+        var wiki = Resolved(app, "optiscaler");
+        var requireSigned = UpscalerPlanner.RequiresSigned(analysis, wiki);
+        var addonBuild = data.Catalog.Build(UpscalerPlanner.AnrBuild(data.Catalog, generation) ?? "");
+        var addonRoutes = addonBuild is null ? null : new OptiScalerInstaller(data.Catalog, cache, generation)
+            .FrameGenSolution(analysis, wiki, addonBuild).OfferedFrameGenPlan?.Routes
+            .Select(pair => pair.Key).Where(UpscalerPlanner.IsFrameGenAddon).ToArray();
+        var builds = UpscalerPlanner.Describe(data.Catalog, generation, Device ?? "", requireSigned, wiki?.Dependencies)
             .Where(build => build.Available && (build.Engine == "optiscaler"
                 || (build.Engine == "helixsr" && OffersHelix(analysis))
                 || (build.Engine == "dll" && data.Catalog.Build(build.Id) is { } dll
@@ -337,10 +344,10 @@ public sealed partial class UpscalerService : IUpscalersController
                 DownloadBytes = build.DownloadBytes + PlatformBytes(build.Id),
                 Models = build.Models.ToArray(),
                 Supported = build.Supported,
+                FgAddonCapable = build.Anr,
                 Engine = build.Engine is "dll" or "helixsr" ? build.Engine : null,
             })
             .ToArray();
-        var wiki = Resolved(app, "optiscaler");
         var stored = store.Install(appId);
         var install = stored is not null ? InstallEntry(stored) : null;
         if (stored is not null && install?.Verdict is { } verdict && verdict != OptiScalerLog.NotRun)
@@ -393,8 +400,10 @@ public sealed partial class UpscalerService : IUpscalersController
                     Page = string.IsNullOrEmpty(wiki?.Page) ? null : wiki.Page,
                     Inject = recipe.Inject,
                 },
-            Preferred = NoAutomaticRecommendation(appId) ? "" : UpscalerPlanner.PreferredBuild(data.Catalog, generation, recipe?.RecommendedBuild, requireSigned: wiki?.SignedOnly == true),
+            Preferred = NoAutomaticRecommendation(appId) ? "" : UpscalerPlanner.PreferredBuild(data.Catalog, generation, recipe?.RecommendedBuild, requireSigned: requireSigned),
             Builds = builds,
+            FgAddonBuild = addonRoutes is { Length: > 0 } ? addonBuild?.Id : null,
+            FgAddonRoutes = addonRoutes is { Length: > 0 } ? addonRoutes : null,
             Install = install is not null
                 ? install
                 : summary.State == UpscalerGameStates.PanelUnknown
@@ -441,7 +450,7 @@ public sealed partial class UpscalerService : IUpscalersController
             throw new UpscalerException("invalid_sharpness");
         }
 
-        if (request.FrameGen == true && request.FrameGenRoute == "anr" && !UpscalerPlanner.AnrCapable(data.Catalog, build, Gpu.Generation))
+        if (request.FrameGen == true && UpscalerPlanner.IsFrameGenAddon(request.FrameGenRoute) && !UpscalerPlanner.AnrCapable(data.Catalog, build, Gpu.Generation))
         {
             throw new UpscalerException("anr_build");
         }
@@ -1078,7 +1087,9 @@ public sealed partial class UpscalerService : IUpscalersController
     internal static bool IsInstalled(InstalledUpscaler install) =>
         install.Engine == "helixsr"
             ? HelixSr.HasMarker(install.Target) && install.HelixFile.Length > 0 && File.Exists(install.HelixFile)
-            : ManifestCheck.Presence(install.Target).Installed;
+            : ManifestCheck.Presence(install.Target).Installed
+                && (!install.Options.FrameGen || install.Options.FrameGenRoute != UpscalerPlanner.HelixFgRoute
+                    || HelixFrameGenReady(install.Target));
 
     private async Task<InstalledUpscaler> InstallHelixAsync(SteamApp app, UpscalerBuild build, UpscalerChoice choice, Func<GameAnalysis> analyze, InstalledUpscaler? previous, bool confirmAntiCheat, CancellationToken cancel)
     {
@@ -1451,8 +1462,8 @@ public sealed partial class UpscalerService : IUpscalersController
         {
             row.State = IsInstalled(stored.Install) ? UpscalerGameStates.Installed : UpscalerGameStates.Missing;
             row.Build = stored.Install.Build;
-            row.Version = data.Catalog.Build(stored.Install.Build)?.Version;
-            row.Label = UpscalerLabel.Badge(data.Catalog.Build(stored.Install.Build), stored.Install.Options.Model);
+            row.Version = UpscalerLabel.ConfiguredVersion(data.Catalog, stored.Install);
+            row.Label = UpscalerLabel.Badge(data.Catalog, stored.Install);
         }
 
         return row;
@@ -1469,12 +1480,13 @@ public sealed partial class UpscalerService : IUpscalersController
             Provider = verdict?.Provider,
             Fallback = verdict?.Fallback,
             Build = install.Build,
-            Version = data.Catalog.Build(install.Build)?.Version,
+            Version = UpscalerLabel.ConfiguredVersion(data.Catalog, install),
             Sharpness = install.Options.Sharpness,
             FrameGen = install.Options.FrameGen ? true : null,
             FrameGenRoute = install.Options.FrameGenRoute,
             Engine = install.Engine,
             Anr = install.Anr ? true : null,
+            FgProvider = install.InstalledFgProvider,
             AntiCheatAccepted = install.AntiCheatAccepted ? true : null,
             GameConfig = install.GameConfig.Count > 0
                 ? install.GameConfig.Select(item => new UpscalerGameConfigState { Tag = item.Tag, State = item.State }).ToArray()
@@ -1485,7 +1497,7 @@ public sealed partial class UpscalerService : IUpscalersController
             Model = install.Options.Model,
             InstalledAt = (long)stored.InstalledAt,
             Status = IsInstalled(install) ? UpscalerGameStates.Installed : UpscalerGameStates.Missing,
-            Label = UpscalerLabel.Badge(data.Catalog.Build(install.Build), install.Options.Model),
+            Label = UpscalerLabel.Badge(data.Catalog, install),
             AddedArgs = install.AddedArgs.Count > 0 ? install.AddedArgs.ToArray() : null,
             MissingArgs = install.Args.Concat(install.Wrappers).Except(install.AddedArgs, StringComparer.Ordinal).ToArray() is { Length: > 0 } missing ? missing : null,
         };

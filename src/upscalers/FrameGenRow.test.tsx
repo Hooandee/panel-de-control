@@ -613,3 +613,36 @@ it("repairs incomplete Lossless from the saved profile without rewriting the gam
   expect(api.setLsfgGame).not.toHaveBeenCalled();
   expect(api.managedLaunch).not.toHaveBeenCalled();
 });
+
+
+it("offers HelixSR-FG alongside ANR and selects only on explicit activation", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, lossless: false, dll: null });
+  const apply = vi.fn(async () => {});
+  render(<FrameGenRow {...baseProps} gpu="rdna3" routes={{ game: { input: "dlssg" }, anr: {}, "helixsr-fg": {} }}
+    inputs={{ dlssg: [] }} onOptiscaler={vi.fn()} onApplyOptiscaler={apply} />);
+
+  const picker = await screen.findByRole("combobox", { name: "up.fg.title" });
+  expect(screen.getByRole("option", { name: "up.fg.pick.anr" })).toBeTruthy();
+  expect(screen.getByRole("option", { name: "up.fg.pick.helixsr-fg" })).toBeTruthy();
+  expect((picker as HTMLSelectElement).value).toBe("off");
+  fireEvent.change(picker, { target: { value: "helixsr-fg" } });
+  expect(apply).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "up.activate" }));
+  await waitFor(() => expect(apply).toHaveBeenCalledWith("on", "helixsr-fg"));
+});
+
+it("keeps the active Lossless profile when a running game would defer the OptiScaler switch", async () => {
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, installed: true, foreign: false, profiles: { "1": { multiplier: 2, flow_scale: 0.75, performance: true } } });
+  api.setLsfgGame.mockResolvedValue({ env: {} });
+  const apply = vi.fn(async () => {});
+  render(<FrameGenRow {...baseProps} gameRunning routes={{ optiscaler: {} }} onOptiscaler={vi.fn()} onApplyOptiscaler={apply} />);
+  const select = await screen.findByRole("combobox", { name: "up.fg.title" });
+  fireEvent.change(select, { target: { value: "optiscaler" } });
+  const save = await screen.findByRole("button", { name: "up.save" });
+  if (!(save as HTMLButtonElement).disabled) {
+    fireEvent.click(save);
+    await screen.findByText("up.engine.gameRunning");
+  }
+  expect(api.setLsfgGame).not.toHaveBeenCalled();
+  expect(apply).not.toHaveBeenCalled();
+});

@@ -94,8 +94,9 @@ public static class UpscalerPlanner
         bool requireSigned = false, bool preferSigned = false, IReadOnlyCollection<string>? failed = null)
     {
         failed ??= Array.Empty<string>();
+        bool Signed(UpscalerBuild build) => BuildSigned(catalog, SignedBuild(catalog, build, requireSigned));
         bool Usable(UpscalerBuild? build) => build is { Available: true } && !failed.Contains(build.Id)
-            && BuildSupported(build, gpu, device, requireSigned) && (!requireSigned || BuildSigned(catalog, build));
+            && BuildSupported(build, gpu, device, requireSigned) && (!requireSigned || Signed(build));
 
         var fallback = catalog.Preferred.TryGetValue(gpu, out var preferred) ? preferred : "fsr-3.1";
         var chosen = new[] { recommendedBuild is null ? null : catalog.Build(recommendedBuild), catalog.Build(fallback) }
@@ -109,7 +110,7 @@ public static class UpscalerPlanner
             (bool, bool, long, long) bestKey = default;
             foreach (var build in builds)
             {
-                var key = (requireSigned && BuildSigned(catalog, build), build.Family == family, build.Image, -build.Cost);
+                var key = (requireSigned && Signed(build), build.Family == family, build.Image, -build.Cost);
                 if (best is null || Compare(key, bestKey) > 0)
                 {
                     (best, bestKey) = (build, key);
@@ -121,8 +122,8 @@ public static class UpscalerPlanner
         if (preferSigned && chosen.Count > 0)
         {
             var top = chosen[0];
-            var peers = chosen.Concat(pool).Where(build => build.Family == top.Family && build.Image == top.Image && BuildSigned(catalog, build)).ToList();
-            if (peers.Count > 0 && !BuildSigned(catalog, top))
+            var peers = chosen.Concat(pool).Where(build => build.Family == top.Family && build.Image == top.Image && Signed(build)).ToList();
+            if (peers.Count > 0 && !Signed(top))
             {
                 return Best(peers);
             }
@@ -198,28 +199,37 @@ public static class UpscalerPlanner
         return ids.Distinct(StringComparer.Ordinal).Select(id => catalog.Asset(id)!).ToList();
     }
 
-    public static IReadOnlyList<BuildDescription> Describe(BuildCatalog catalog, string gpu, string device = "") =>
-        catalog.Builds.Select(build => new BuildDescription
+    public static IReadOnlyList<BuildDescription> Describe(BuildCatalog catalog, string gpu, string device = "", bool requireSigned = false,
+        IReadOnlyCollection<string>? recipeDependencies = null)
+    {
+        var inputs = new Dictionary<string, IReadOnlyList<string>>();
+        var dependencies = recipeDependencies ?? Array.Empty<string>();
+        return catalog.Builds.Select(build =>
         {
-            Id = build.Id,
-            Family = build.Family,
-            Version = build.Version,
-            Image = build.Image,
-            Cost = build.Cost,
-            Available = build.Available,
-            Channel = build.Channel,
-            Supported = BuildSupported(build, gpu, device),
-            DownloadBytes = build.Available
-                ? BuildAssets(catalog, build).GroupBy(asset => asset.Sha256, StringComparer.Ordinal).Sum(group => group.Last().Size)
-                : 0,
-            Models = build.Models.Select(model => model.Id).ToList(),
-            DllNames = build.Engine == "dll" ? build.Replace.Keys.ToList() : new List<string>(),
-            DllLegacyNames = build.Engine == "dll" ? build.LegacyReplace.Keys.ToList() : new List<string>(),
-            Engine = build.Engine,
-            Way = build.Way.Length > 0 ? build.Way : null,
-            MayFallback = MayFallback(build, gpu),
-            Anr = AnrCapable(catalog, build, gpu),
+            var effective = ForGame(catalog, build, inputs, gpu, dependencies, requireSigned);
+            return new BuildDescription
+            {
+                Id = build.Id,
+                Family = build.Family,
+                Version = effective.Version,
+                Image = build.Image,
+                Cost = build.Cost,
+                Available = build.Available,
+                Channel = build.Channel,
+                Supported = BuildSupported(build, gpu, device, requireSigned),
+                DownloadBytes = build.Available
+                    ? BuildAssets(catalog, effective).GroupBy(asset => asset.Sha256, StringComparer.Ordinal).Sum(group => group.Last().Size)
+                    : 0,
+                Models = build.Models.Select(model => model.Id).ToList(),
+                DllNames = build.Engine == "dll" ? build.Replace.Keys.ToList() : new List<string>(),
+                DllLegacyNames = build.Engine == "dll" ? build.LegacyReplace.Keys.ToList() : new List<string>(),
+                Engine = build.Engine,
+                Way = build.Way.Length > 0 ? build.Way : null,
+                MayFallback = MayFallback(build, gpu),
+                Anr = AnrCapable(catalog, build, gpu),
+            };
         }).ToList();
+    }
 
     /// <summary>
     /// Whether a DLL-mode build has a replacement for every FidelityFX library the game ships (Linux's
@@ -250,6 +260,11 @@ public static class UpscalerPlanner
         });
     }
 
+    public const string HelixFgRoute = "helixsr-fg";
+    public const string HelixFgProvider = "HelixSR-FG";
+
+    public static bool IsFrameGenAddon(string? route) => route is "anr" or HelixFgRoute;
+
     public static bool AnrCapable(BuildCatalog catalog, UpscalerBuild? build, string gpu) =>
         build is { Engine: "optiscaler", Available: true } && catalog.AnrBuilds.ContainsKey(gpu) && build.Gpus.Contains(gpu)
         && (catalog.Asset(build.Archive)?.Generation ?? 0) >= 10;
@@ -273,7 +288,7 @@ public static class UpscalerPlanner
     /// so XeSS, and FSR 3.1 away from AMD, move to OptiScaler 10 there; Luma's FSR 4.1.1 also needs 10.
     /// </summary>
     public static UpscalerBuild ForGame(BuildCatalog catalog, UpscalerBuild build, IReadOnlyDictionary<string, IReadOnlyList<string>> inputs,
-        string gpu, IReadOnlyCollection<string> recipeDependencies)
+        string gpu, IReadOnlyCollection<string> recipeDependencies, bool requireSigned = false)
     {
         var beta = catalog.Archives["optiscaler_beta"];
         if (build.Id == "fsr-4.1.1" && recipeDependencies.Any(dependency => dependency.StartsWith("luma-", StringComparison.Ordinal)))
@@ -285,16 +300,16 @@ public static class UpscalerPlanner
                 ["Upscalers.VulkanUpscaler"] = "ffx_12",
                 ["FSR.Fsr4GpuSupport"] = "2",
                 ["FSR.UpscalerIndex"] = "1",
-            });
+            }, version: "4.1.1");
         }
         if (build.Archive != catalog.Archives["optiscaler"] || !(build.Id == "xess" || (build.Id == "fsr-3.1" && !catalog.Amd.Contains(gpu))))
         {
-            return build;
+            return SignedBuild(catalog, build, requireSigned);
         }
         var fsr31 = inputs.TryGetValue("fsr31", out var paths) ? paths : Array.Empty<string>();
         if (!fsr31.Any(path => FileName(path).ToLowerInvariant() == catalog.FfxLoader))
         {
-            return build;
+            return SignedBuild(catalog, build, requireSigned);
         }
         // The loader only hands the game's FSR to OptiScaler when OptiScaler offers an FSR 4 model it prefers.
         var ini = build.Ini.Where(pair => pair.Key != "FSR.Fsr4Update").ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
@@ -305,6 +320,15 @@ public static class UpscalerPlanner
         ini["FSR.Fsr4GpuSupport"] = "4";
         return Reshaped(build, beta, "OptiScaler", ini);
     }
+
+    public static bool RequiresSigned(GameAnalysis analysis, ResolvedRecipe? recipe) =>
+        recipe?.SignedOnly == true || analysis.AntiCheatKind == "signed_only";
+
+    private static UpscalerBuild SignedBuild(BuildCatalog catalog, UpscalerBuild build, bool required) =>
+        required && build.Archive == catalog.Archives["optiscaler"]
+            ? Reshaped(build, catalog.Archives["optiscaler_signed"], build.ExtraDir, build.Ini,
+                build.Id == "fsr-4.1.1" ? "4.1.1" : null)
+            : build;
 
     /// <summary>
     /// Every frame generation path this game, GPU and OptiScaler generation can take. DLSSG via Streamline ranks
@@ -360,6 +384,7 @@ public static class UpscalerPlanner
         if (inputs.ContainsKey("dlssg") && dx12 && AnrBuild(catalog, gpu) is not null)
         {
             routes.Add(new("anr", new FrameGenRoute("nvngxfg", "auto", true, "anr", true, catalog.AnrProvider)));
+            routes.Add(new(HelixFgRoute, new FrameGenRoute("nvngxfg", "auto", true, HelixFgRoute, true, HelixFgProvider)));
         }
         return routes;
     }
@@ -406,7 +431,7 @@ public static class UpscalerPlanner
                 ["FrameGen.FGInput"] = "nofg",
                 ["FrameGen.FGOutput"] = "nofg",
             };
-            AddAnrReplacement(overrides, provider, anrFiles);
+            AddAddonReplacement(overrides, provider, anrFiles);
             return overrides;
         }
         overrides = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -415,7 +440,7 @@ public static class UpscalerPlanner
             ["FrameGen.FGInput"] = plan.Selected.Input,
             ["FrameGen.FGOutput"] = plan.Selected.Output,
         };
-        AddAnrReplacement(overrides, provider, anrFiles);
+        AddAddonReplacement(overrides, provider, anrFiles);
         if (plan.Selected.Input == "upscaler")
         {
             overrides["OptiFG.HUDFix"] = "true";
@@ -423,16 +448,16 @@ public static class UpscalerPlanner
         return overrides;
     }
 
-    // Only where ANR is or was: leaving it hands DLSSG back to OptiScaler's default. ANR draws the HUD over the
-    // HUD-less colour itself, so OptiScaler must not strip it.
-    private static void AddAnrReplacement(Dictionary<string, string> overrides, string? provider, bool anrFiles)
+    private static void AddAddonReplacement(Dictionary<string, string> overrides, string? provider, bool addonFiles)
     {
-        if (provider is null && !anrFiles)
+        if (provider is null && !addonFiles)
         {
             return;
         }
+
         overrides["FrameGen.FGNvngxReplacement"] = provider ?? "auto";
-        overrides["FrameGen.DisableHudless"] = provider is not null ? "false" : "auto";
+        // ANR draws the HUD itself and needs the HUD-less colour left intact.
+        overrides["FrameGen.DisableHudless"] = provider is not null && provider != HelixFgProvider ? "false" : "auto";
     }
 
     private static string FileName(string path)
@@ -441,11 +466,11 @@ public static class UpscalerPlanner
         return slash >= 0 ? path.Substring(slash + 1) : path;
     }
 
-    private static UpscalerBuild Reshaped(UpscalerBuild build, string archive, string extraDir, IReadOnlyDictionary<string, string> ini) => new()
+    private static UpscalerBuild Reshaped(UpscalerBuild build, string archive, string extraDir, IReadOnlyDictionary<string, string> ini, string? version = null) => new()
     {
         Id = build.Id,
         Family = build.Family,
-        Version = build.Version,
+        Version = version ?? build.Version,
         Gpus = build.Gpus,
         Image = build.Image,
         Cost = build.Cost,
@@ -461,6 +486,7 @@ public static class UpscalerPlanner
         Engine = build.Engine,
         Way = build.Way,
         LegacyReplace = build.LegacyReplace,
+        PlatformAssets = build.PlatformAssets,
     };
 }
 

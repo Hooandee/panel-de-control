@@ -86,12 +86,12 @@ public sealed class InGameText
 {
     private static readonly Dictionary<string, string[]> Table = new(StringComparer.Ordinal)
     {
-        ["es"] = new[] { "{0} no disponible en este juego · usando {1}", "{0} no disponible en este juego", "Generando frames", "Pausado", "Configurado" },
-        ["en"] = new[] { "{0} not available in this game · using {1}", "{0} not available in this game", "Generating frames", "Paused", "Configured" },
-        ["de"] = new[] { "{0} in diesem Spiel nicht verfügbar · nutzt {1}", "{0} in diesem Spiel nicht verfügbar", "Frames werden generiert", "Pausiert", "Konfiguriert" },
-        ["fr"] = new[] { "{0} indisponible dans ce jeu · utilise {1}", "{0} indisponible dans ce jeu", "Génération de frames active", "En pause", "Configuré" },
-        ["it"] = new[] { "{0} non disponibile in questo gioco · uso {1}", "{0} non disponibile in questo gioco", "Generazione di frame attiva", "In pausa", "Configurato" },
-        ["pt"] = new[] { "{0} indisponível neste jogo · usando {1}", "{0} indisponível neste jogo", "Gerando frames", "Pausado", "Configurado" },
+        ["es"] = new[] { "{0} no disponible en este juego · usando {1}", "{0} no disponible en este juego", "Generando frames", "Pausado", "Configurado", "{1} activo · perfil {0}" },
+        ["en"] = new[] { "{0} not available in this game · using {1}", "{0} not available in this game", "Generating frames", "Paused", "Configured", "{1} active · {0} profile" },
+        ["de"] = new[] { "{0} in diesem Spiel nicht verfügbar · nutzt {1}", "{0} in diesem Spiel nicht verfügbar", "Frames werden generiert", "Pausiert", "Konfiguriert", "{1} aktiv · Profil {0}" },
+        ["fr"] = new[] { "{0} indisponible dans ce jeu · utilise {1}", "{0} indisponible dans ce jeu", "Génération de frames active", "En pause", "Configuré", "{1} actif · profil {0}" },
+        ["it"] = new[] { "{0} non disponibile in questo gioco · uso {1}", "{0} non disponibile in questo gioco", "Generazione di frame attiva", "In pausa", "Configurato", "{1} attivo · profilo {0}" },
+        ["pt"] = new[] { "{0} indisponível neste jogo · usando {1}", "{0} indisponível neste jogo", "Gerando frames", "Pausado", "Configurado", "{1} ativo · perfil {0}" },
     };
 
     private readonly string[] words;
@@ -106,7 +106,7 @@ public sealed class InGameText
 
     public string Fallback(Fsr4Fallback fallback) => string.Format(
         CultureInfo.InvariantCulture,
-        fallback.Observed is null ? words[1] : words[0],
+        fallback.Observed is null ? words[1] : fallback.Reason == "fsr3_active" ? words[5] : words[0],
         fallback.Requested,
         fallback.Observed);
 
@@ -155,7 +155,12 @@ public static class InGameContent
         return lines;
     }
 
-    public static string FrameGenName(string? route) => route == "anr" ? "Apex ANR" : "OptiScaler";
+    public static string FrameGenName(string? route) => route switch
+    {
+        "anr" => "Apex ANR",
+        UpscalerPlanner.HelixFgRoute => UpscalerPlanner.HelixFgProvider,
+        _ => "OptiScaler",
+    };
 
     public static string? ObservedProvider(InGameFacts facts)
     {

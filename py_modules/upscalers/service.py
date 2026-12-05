@@ -11,12 +11,13 @@ import threading
 import tempfile
 import time
 import uuid
+import zipfile
 from collections import Counter
 from pathlib import Path
 
 from json_store import atomic_json_save
 
-from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, game_config, games, helixsr, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, user_deps, user_mods, wiki
+from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, game_config, games, helixsr, helixsr_fg, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, user_deps, user_mods, wiki
 from .assets import AssetCache, AssetError, sha256
 
 HISTORY_LIMIT = 20
@@ -242,6 +243,8 @@ class UpscalerService:
         self.lsfg = lsfg.Lsfg(home, Path(state_dir))
         self.mako = mako.Mako(home, Path(state_dir))
         self._session_wall: dict[str, deque] = {}
+        self._helix_fg_logs = helixsr_fg.RuntimeLogs()
+        self._helix_fg_session: tuple[str, float] | None = None
         self._engine_lock = threading.RLock()
         self._image_lock = threading.RLock()
         self._state_lock = threading.RLock()
@@ -364,6 +367,7 @@ class UpscalerService:
             if isinstance(install, dict):
                 installs[appid] = {
                     "build": install.get("build"),
+                    "configured_version": catalog.configured_version(install),
                     "proxy": install.get("proxy"),
                     "status": self._status(install, entry),
                     "options": install.get("options") or {},
@@ -437,6 +441,9 @@ class UpscalerService:
         proxy = install.get("proxy") or ""
         if not (target / games.MANIFEST_DIR / "manifest.json").is_file() or not (target / proxy).is_file():
             return "broken"
+        options = install.get("options") or {}
+        if options.get("fg") == "on" and options.get("fg_route") == catalog.HELIXSR_FG_ROUTE and not helixsr_fg.ready(target):
+            return "broken"
         history = entry.get("history") or []
         return history[-1].get("result", "pending") if history else "pending"
 
@@ -477,8 +484,31 @@ class UpscalerService:
         return result
 
     def _locate(self, appid: str, lookup: Counter | None = None) -> games.Installed | None:
-        hint = (self.state["games"].get(appid) or {}).get("shortcut_hint")
-        return games.find_installed(self.home, appid, lookup) or games.from_hint(appid, hint, self.home)
+        entry = self.state["games"].get(appid) or {}
+        installed = games.find_installed(self.home, appid, lookup) or games.from_hint(appid, entry.get("shortcut_hint"), self.home)
+        if installed is not None or not isinstance(entry.get("manual_root"), str) or not isinstance(entry.get("exe"), str):
+            return installed
+        counts = Counter() if lookup is None else lookup
+        root = Path(entry["manual_root"])
+        selected = Path(entry["exe"])
+        if selected.is_absolute() or self._manual_root_claimed(appid, root):
+            counts["manual_claimed"] += 1
+            return None
+        recovered = games.recover_install(self.home, appid, root / selected, counts)
+        if recovered is not None and recovered.root == root:
+            counts["found_manual"] += 1
+            return recovered
+        return None
+
+    def _manual_root_claimed(self, appid: str, root: Path) -> bool:
+        for other, entry in tuple(self.state["games"].items()):
+            if other == appid or not isinstance(entry, dict):
+                continue
+            installed = entry.get("install")
+            target = installed.get("target") if isinstance(installed, dict) else None
+            if entry.get("manual_root") == str(root) or (isinstance(target, str) and Path(target).is_relative_to(root)):
+                return True
+        return False
 
     def _find(self, appid: str, lookup: Counter | None = None) -> games.Installed | None:
         installed = self._locate(appid, lookup)
@@ -583,7 +613,7 @@ class UpscalerService:
             "preferred": catalog.preferred_build(self.gpu, _recommending(recipe, automatic, bool(recipe_info and recipe_info.get("blocked"))),
                                                  self.device, require_signed=required, prefer_signed=prefer, failed=frozenset(failed)),
             "failed_builds": [{**item, "build": build_id} for build_id, item in failed.items()],
-            **({"builds": catalog.describe(self.gpu, self.device, recipe, require_signed=required)} if required else {}),
+            **({"builds": catalog.describe(self.gpu, self.device, recipe, require_signed=required)} if required or catalog.has_luma_dependency(recipe) else {}),
             "appid": appid,
             "name": installed.name,
             "updating": games.update_state(installed.state_flags),
@@ -592,7 +622,7 @@ class UpscalerService:
             "launcher": installed.launcher[0] if installed.launcher else None,
             "identity": identity,
             "analysis": analysis,
-            "install": {**install, "status": self._status(install, entry),
+            "install": {**install, "configured_version": catalog.configured_version(install), "status": self._status(install, entry),
                         "quality_check": _quality_check(install, _facts(install))} if isinstance(install, dict) else None,
             "history": entry.get("history", [])[-HISTORY_LIMIT:],
             "recipe": recipes.applies(recipe),
@@ -708,19 +738,49 @@ class UpscalerService:
         return self.game(appid)
 
     def set_exe(self, appid: str, exe: str | None) -> dict:
-        installed = self._find(appid)
-        if installed is None:
-            raise UpscalerError("not_installed")
-        entry = self._game_state(appid)
+        self._idle()
+        lookup = Counter()
+        installed = self._find(appid, lookup)
+        recovered_root = None
         if exe is None:
-            entry.pop("exe", None)
+            if installed is None and not (self.state["games"].get(appid) or {}).get("manual_root"):
+                raise UpscalerError("not_installed")
+            relative = None
+        elif installed is None or lookup["found_manual"]:
+            if installed is not None:
+                path = installed.root / exe
+            else:
+                path = Path(exe)
+            recovered = games.recover_install(self.home, appid, path, lookup)
+            if recovered is None or (installed is not None and recovered.root != installed.root):
+                error = UpscalerError("invalid_exe")
+                error.lookup = dict(lookup)
+                raise error
+            recovered_root, relative = recovered.root, recovered.exe
         else:
-            path = Path(exe)
-            resolved = (path if path.is_absolute() else installed.root / path).resolve()
-            if not resolved.is_file() or not resolved.is_relative_to(installed.root.resolve()) or resolved.suffix.lower() != ".exe":
-                raise UpscalerError("invalid_exe")
-            entry["exe"] = resolved.relative_to(installed.root.resolve()).as_posix()
-        self._save()
+            try:
+                root = installed.root.resolve(strict=True)
+                resolved = (installed.root / exe).resolve(strict=True)
+                relative = resolved.relative_to(root).as_posix()
+                if not resolved.is_file() or resolved.suffix.lower() != ".exe":
+                    raise ValueError("invalid_exe")
+            except (OSError, ValueError, RuntimeError):
+                raise UpscalerError("invalid_exe") from None
+        with self._state_lock:
+            if recovered_root is not None and self._manual_root_claimed(appid, recovered_root):
+                error = UpscalerError("invalid_exe")
+                error.lookup = {**lookup, "manual_claimed": 1}
+                raise error
+            entry = self._game_state(appid)
+            if relative is None:
+                entry.pop("exe", None)
+            else:
+                entry["exe"] = relative
+            if recovered_root is None:
+                entry.pop("manual_root", None)
+            else:
+                entry["manual_root"] = str(recovered_root)
+            self._save()
         return self.game(appid)
 
     # ---- jobs ----------------------------------------------------------------
@@ -744,14 +804,22 @@ class UpscalerService:
                 raise UpscalerError("busy")
 
     def _begin(self, kind: str, appid: str) -> str:
+        try:
+            checkpoint = self.scaler_transitions.pending(appid) if kind == "install" else None
+        except scaler_transition.TransitionError as error:
+            raise UpscalerError(str(error)) from None
         with self._lock:
             if self._job and self._job.get("state") == "running":
                 raise UpscalerError("busy")
+            if self._job and self._job.get("ge_transition"):
+                raise UpscalerError("transition_pending")
             self._cancel.clear()
             self._job = {
                 "id": uuid.uuid4().hex[:12], "kind": kind, "appid": appid, "state": "running",
                 "phase": "prepare", "done": 0, "total": 0, "error": None, "started": time.time(),
             }
+            if checkpoint and checkpoint.get("ge_transition"):
+                self._job["ge_transition"] = checkpoint["ge_transition"]
             return self._job["id"]
 
     def cancel(self) -> dict | None:
@@ -779,7 +847,7 @@ class UpscalerService:
             job = self.job() or {}
             self.record_action(appid, operation.__name__, job.get("state", "unknown"), requested, job.get("error"))
 
-    def begin_scaler_transition(self, appid: str) -> dict:
+    def begin_scaler_transition(self, appid: str, ge_transition: dict | None = None) -> dict:
         with self._image_lock:
             installed = self._find(appid)
             if installed is None:
@@ -796,14 +864,15 @@ class UpscalerService:
                 if Path(pending["root"]) != installed.root.resolve():
                     raise UpscalerError("transition_conflict")
                 return {"token": pending["token"], "restore": pending["restore"],
-                        "previous_mako": pending.get("previous_mako"), "recovery": True}
+                        "previous_mako": pending.get("previous_mako"), "launch_receipt": pending.get("launch_receipt"),
+                        "ge_transition": pending.get("ge_transition"), "recovery": True}
             if installed.launcher:
                 raise UpscalerError("transition_unsupported")
             if games.update_state(installed.state_flags):
                 raise UpscalerError("updating")
             entry = self._game_state(appid)
             install = entry.get("install")
-            helix_removed = _is_helix(install)
+            helix_removed = _is_helix(install) and ge_transition is None
             if helix_removed:
                 # HelixSR comes out before the switch: a failed switch leaves the game's own FSR, not HelixSR.
                 entry["previous"] = diagnostics.snapshot(install, excerpt=True)
@@ -816,7 +885,8 @@ class UpscalerService:
                 entry["install"] = None
                 self._save()
                 install = None
-            if install and install.get("engine", "optiscaler") not in ("optiscaler", "dll"):
+            engine = install.get("engine", "optiscaler") if install else None
+            if engine not in (None, "optiscaler", "dll") and not (ge_transition and engine in ("proton", "helixsr")):
                 raise UpscalerError("transition_unsupported")
             # What HelixSR leaves behind is not another tool's setup.
             if not install and not helix_removed and not installed.native and self.game(appid)["analysis"]["foreign"]:
@@ -824,11 +894,15 @@ class UpscalerService:
             restore = {"overrides": _overrides(install) if install.get("engine") != "dll" else [],
                        "args": list(install.get("args", [])), "env": {}} if install else None
             try:
-                checkpoint = self.scaler_transitions.begin(appid, installed.root, entry, restore,
-                                                           install.get("target") if install else None,
+                launch_receipt = self.get_launch_receipt(appid, "upscaler")
+                target = install.get("target") if engine in ("optiscaler", "dll") else None
+                checkpoint = self.scaler_transitions.begin(appid, installed.root, entry, restore, target,
                                                            self.mako_status(appid).get("profiles", {}).get(appid),
-                                                           self._managed_configuration(install.get("target")) if install else {})
-                return {**checkpoint, "helix_removed": helix_removed}
+                                                           self._managed_configuration(target) if target else {},
+                                                           launch_receipt=launch_receipt,
+                                                           ge_transition=ge_transition)
+                return {**checkpoint, "helix_removed": helix_removed, "launch_receipt": launch_receipt,
+                        "ge_transition": ge_transition}
             except (scaler_transition.TransitionError, OSError, ValueError) as error:
                 code = str(error) if isinstance(error, scaler_transition.TransitionError) else "transition_conflict"
                 if helix_removed:
@@ -867,7 +941,7 @@ class UpscalerService:
                 try:
                     checkpoint = self.scaler_transitions.finish(appid, token, rollback)
                 except scaler_transition.TransitionError as error:
-                    if not rollback or str(error) != "transition_conflict":
+                    if not rollback or pending.get("ge_transition") or str(error) != "transition_conflict":
                         raise
                     # The game replaced files Panel had installed (an update or verify): those are the game's now,
                     # so the change is kept as it is instead of leaving the game stuck between two states.
@@ -876,6 +950,7 @@ class UpscalerService:
                     if receipt:
                         prefix_dependencies.finish(receipt, self.proc)
                     self.scaler_transitions.clear(appid)
+                    self._clear_ge_transition(appid)
                     return None
                 if rollback:
                     if receipt:
@@ -888,6 +963,7 @@ class UpscalerService:
                     prefix_dependencies.finish(receipt, self.proc)
 
                 self.scaler_transitions.clear(appid)
+                self._clear_ge_transition(appid)
                 return None
             except scaler_transition.TransitionError as error:
                 raise UpscalerError(str(error)) from None
@@ -895,6 +971,11 @@ class UpscalerService:
                 raise UpscalerError(error.code) from None
             except (OSError, ValueError):
                 raise UpscalerError("transition_conflict") from None
+
+    def _clear_ge_transition(self, appid: str) -> None:
+        with self._lock:
+            if self._job and self._job["appid"] == appid:
+                self._job.pop("ge_transition", None)
 
     # ---- install -------------------------------------------------------------
     def _guard(self, appid: str, confirm_anti_cheat: bool = False, engine: str | None = None) -> tuple[games.Installed, dict, Path]:
@@ -921,6 +1002,16 @@ class UpscalerService:
         build = catalog.BUILDS.get(str(choice.get("build")))
         if build is None or not build.available:
             raise UpscalerError("unknown_build")
+        native_requested = choice.get("vulkan_native") is True
+        if native_requested and build.engine != "optiscaler":
+            raise UpscalerError("native_vulkan_unavailable")
+        route = choice.get("fg_route")
+        fg_provider = route if choice.get("fg") == "on" and isinstance(route, str) and route in catalog.FG_ADDONS else None
+        wants_anr = fg_provider == "anr"
+        wants_helix_fg = fg_provider == catalog.HELIXSR_FG_ROUTE
+        if fg_provider and not catalog.anr_capable(build, self.gpu):
+            raise UpscalerError("anr_build" if wants_anr else "helixsr_fg_build")
+
         if self.scaler_transitions.pending(appid) and build.engine not in ("optiscaler", "dll"):
             raise UpscalerError("transition_unsupported")
         if build.engine == "dll":
@@ -931,10 +1022,6 @@ class UpscalerService:
             return self._install_proton(appid, build, choice)
         if choice.get("proxy") and str(choice["proxy"]) not in catalog.PROXIES:
             raise UpscalerError("invalid_proxy")
-        wants_anr = choice.get("fg") == "on" and choice.get("fg_route") == "anr"
-        if wants_anr and not catalog.anr_capable(build, self.gpu):
-            raise UpscalerError("anr_build")
-
         installed, analysis, target = self._guard(appid, bool(choice.get("confirm_anti_cheat")), build.engine)
         entry = self._game_state(appid)
         recipe = self._recipe(appid, self._identity(installed, entry), installed)
@@ -947,11 +1034,17 @@ class UpscalerService:
             raise UpscalerError("recipe_unsupported")
         if automatic and not self.scaler_transitions.pending(appid):
             raise UpscalerError("recipe_transaction_required")
-        effective_build = catalog.for_game(build, analysis["inputs"], self.gpu, recipe)
+        effective_build = catalog.for_game(build, analysis["inputs"], self.gpu, recipe, require_signed=required)
         solution = solution_plan.resolve(self.gpu, analysis, recipe, catalog.ASSETS[effective_build.archive].generation,
                                          build.engine, choice.get("fg_route"), dependencies_ready=bool(automatic))
+        native_selector = catalog.native_vulkan_selector(effective_build, solution["effective_api"], self.gpu, required) if native_requested else None
+        if native_requested and native_selector is None:
+            raise UpscalerError("native_vulkan_unavailable")
         _requested_fg(solution, choice, self.gpu, self.arc_mfg)
         previous = entry.get("install") if isinstance(entry.get("install"), dict) else {}
+        if wants_helix_fg:
+            if not catalog.anr_capable(effective_build, self.gpu):
+                raise UpscalerError("helixsr_fg_build")
         edited = previous.get("edited", {}) if previous.get("engine", "optiscaler") == "optiscaler" else {}
         image_overrides = previous.get("image_overrides", {}) if previous.get("engine", "optiscaler") == "optiscaler" else {}
         if image_overrides:
@@ -965,17 +1058,23 @@ class UpscalerService:
                     result.append(catalog.ASSETS[catalog.OPTIPATCHER])
             if wants_anr:
                 result.append(catalog.ASSETS[catalog.ANR_FG])
+            elif wants_helix_fg:
+                result.append(catalog.ASSETS[catalog.HELIXSR_ARCHIVE])
             return result + auto_recipes.assets(automatic)
 
         # Everything is downloaded before the current install comes out: a failed or cancelled download leaves
         # the game exactly as it was.
         self._recover_orphan(target)
+        if wants_helix_fg:
+            _guard_helix_fg_files(target, previous)
         # A signed-only recipe is validated against the catalog's own files: a newer OptiScaler fails to hook the signed FSR 4.
         pinned_only: set[str] = {asset.id for asset in needed(effective_build, recipe)} if required else set()
+        if wants_helix_fg:
+            pinned_only.add(catalog.HELIXSR_ARCHIVE)
         paths, chosen = self._fetch_assets(needed(effective_build, recipe), pinned_only)
         self._check_signatures(effective_build, needed(effective_build, recipe), paths, chosen)
         # Unsigned helpers nothing needs stay out only when the chosen build itself is signed; an unsigned build goes in whole.
-        required = required and catalog.build_signed(effective_build)
+        signed_package = required and catalog.build_signed(effective_build)
         if wants_anr:
             try:
                 _anr_sources(paths[catalog.ANR_FG], "")
@@ -989,12 +1088,28 @@ class UpscalerService:
         except auto_recipes.RecipeError:
             pinned_only |= {asset.id for asset in auto_recipes.assets(automatic)}
             paths, chosen = self._fetch_assets(needed(effective_build, recipe), pinned_only)
+        provider_payload = {}
+        if wants_helix_fg:
+            try:
+                provider_payload = helixsr_fg.payload(paths[catalog.HELIXSR_ARCHIVE])
+            except (OSError, ValueError, zipfile.BadZipFile):
+                raise UpscalerError("helixsr_fg_layout") from None
+            _guard_helix_fg_files(target, previous)
         mod = self.user_mods.status(appid)
         if mod and mod.get("target") != Path(analysis["target"]).relative_to(installed.root).as_posix():
             raise UpscalerError("mod_moved")
         # The mod's settings as the user left them: the old install takes those files away with it.
         kept_settings = {relative: _small_text(target / relative) for relative in (recipe.mod_settings if mod and recipe else {})}
-        left = self._replace(entry, installed)
+        helix_backbuffer = wants_helix_fg and helixsr_fg.needs_backbuffer(recipe)
+        hudless_before = previous.get("helix_hudless_before")
+        live_hudless = None
+        if (helix_backbuffer or hudless_before is not None) and previous.get("target"):
+            try:
+                text = image_settings.read(Path(previous["target"]) / "OptiScaler.ini", installed.root)
+                live_hudless = ini.read(text, helixsr_fg.HUDLESS)
+            except image_settings.SettingsError:
+                pass
+        left = self._replace(appid, entry, installed)
         # Files the game replaced since (an update) stayed behind with stale backups: those copies go, the game's stay.
         self._recover_orphan(target)
         if left is not None:
@@ -1011,14 +1126,14 @@ class UpscalerService:
             proxy = next((name for name in games.PROXY_NAMES if name.casefold() not in mod_names and name != "d3d12.dll"), None)
             if proxy is None:
                 raise UpscalerError("mod_conflict")
-        build = catalog.for_game(build, analysis["inputs"], self.gpu, recipe)
+        build = catalog.for_game(build, analysis["inputs"], self.gpu, recipe, require_signed=required)
         assets = needed(build, recipe)
         if any(asset.id not in paths for asset in assets):
             if required:
                 pinned_only |= {asset.id for asset in assets}
             paths, chosen = self._fetch_assets(assets, pinned_only)
             self._check_signatures(build, assets, paths, chosen)
-            required = required and catalog.build_signed(build)
+            signed_package = required and catalog.build_signed(build)
 
         self._update_job(phase="copy")
         archive_asset = catalog.ASSETS[build.archive]
@@ -1026,7 +1141,7 @@ class UpscalerService:
         sources = _archive_sources(archive, archive_asset.generation)
         base_ini = sources.pop("OptiScaler.ini").read_text(encoding="utf-8", errors="replace")
         injector = sources.pop("OptiScaler.dll")
-        if required:
+        if signed_package:
             sources = self._signed_package(sources, target)
         if build.injector:
             injector = paths[build.injector]
@@ -1053,17 +1168,27 @@ class UpscalerService:
             raise UpscalerError(error.code) from None
         extra.update(recipe_files)
         sources = {**recipe_files, **sources}
-        panel_names = {name.casefold() for name in (*sources, "OptiScaler.ini")}
+        provider_names = {(helixsr_fg.DIRECTORY / name).as_posix().casefold() for name in provider_payload}
+        if provider_names.intersection(name.casefold() for name in sources):
+            raise UpscalerError("helixsr_fg_conflict")
+        panel_names = {name.casefold() for name in (*sources, "OptiScaler.ini")} | provider_names
         if any(name.casefold() in panel_names for name in mod_sources):
             raise UpscalerError("mod_conflict")
         sources = {**mod_sources, **sources}
         solution = solution_plan.resolve(self.gpu, analysis, recipe, archive_asset.generation, build.engine, choice.get("fg_route"), dependencies_ready=bool(automatic))
         fg_plan = _requested_fg(solution, choice, self.gpu, self.arc_mfg)
         wiki_ini = wiki.resolve_settings(base_ini, recipe.wiki_settings) if recipe else {}
-        panel = panel_ini(build, recipe, choice, fg_plan, bool(previous.get("anr")))
-        panel = _int8_for_release(panel, self.latest.version(chosen[build.archive]))
-        managed = sorted(panel.keys() - _MFG_KEYS)
+        panel = panel_ini(build, recipe, choice, fg_plan, bool(catalog.installed_fg_provider(previous)))
+        if native_selector:
+            panel["Upscalers.VulkanUpscaler"] = native_selector
+        picked_archive = chosen[build.archive]
+        panel = _int8_for_release(panel, self.latest.version(picked_archive), picked_archive.filename)
         defaults = {**wiki_ini, **edited}
+        if helix_backbuffer or hudless_before is not None:
+            if live_hudless is None:
+                live_hudless = defaults.get(helixsr_fg.HUDLESS, ini.read(base_ini, helixsr_fg.HUDLESS))
+            hudless_before = helixsr_fg.backbuffer_override(panel, helix_backbuffer, live_hudless, hudless_before)
+        managed = sorted(panel.keys() - _MFG_KEYS)
         for key in _MFG_KEYS & panel.keys():
             if key in defaults:
                 base_ini = ini.apply(base_ini, {key: defaults[key]})
@@ -1148,6 +1273,14 @@ class UpscalerService:
                 seed.write_text(ini.apply(text, changes), encoding="utf-8")
                 sources[relative] = seed
                 owned.add(relative)
+            if provider_payload:
+                _guard_helix_fg_files(target, {})
+                directory = Path(prepared) / catalog.HELIXSR_FG_ROUTE
+                directory.mkdir()
+                for name, content in provider_payload.items():
+                    source = directory / name
+                    source.write_bytes(content)
+                    sources[(helixsr_fg.DIRECTORY / name).as_posix()] = source
             manifest = self._apply(target, sources, ini.apply(base_ini, overrides),
                                    getattr(automatic, "configuration", {}) if automatic else {}, owned=owned,
                                    protect=bool(recipe and recipe.protect_dlls))
@@ -1167,10 +1300,12 @@ class UpscalerService:
             "recipe_configuration": dict(getattr(automatic, "configuration", {})) if automatic else {},
             "recipe_dependencies": list(automatic.dependencies) if automatic else [],
             "windows_components_error": components_error,
-            "components": diagnostics.components([self._component(chosen[asset.id]) for asset in assets]),
+            "components": diagnostics.components([self._component(chosen[asset.id], asset.id in pinned_only) for asset in assets]),
             "fg_plan": fg_plan,
             "mfg_receipt": _mfg_receipt(base_ini, panel),
+            **({"helix_hudless_before": hudless_before} if hudless_before is not None else {}),
             "anr": wants_anr,
+            **({"fg_provider": fg_provider} if fg_provider else {}),
             "managed": managed,
             "edited": dict(edited),
             "image_overrides": dict(image_overrides),
@@ -1261,7 +1396,7 @@ class UpscalerService:
             return
         appid = self._live_appid(record.get("appid"))
         record = {**record, "appid": appid}
-        self.session_started(appid)
+        self.session_started(appid, runtime=False)
         if record["outcome"] == "short":
             if not _game_ran(record):
                 return
@@ -1275,16 +1410,20 @@ class UpscalerService:
         with self._image_lock:
             self._mark_outcome(record)
 
-    def _live_appid(self, key) -> str:
+    def _live_appid(self, key, *, require_unique: bool = False) -> str:
         """Sessions of a non-Steam shortcut arrive under its stable `ns:<name>` key; the installs live under its appid."""
         key = str(key)
-        return (games.shortcut_appid(self.home, key) or key) if key.startswith("ns:") else key
+        return (games.shortcut_appid(self.home, key, require_unique=require_unique) or key) if key.startswith("ns:") else key
 
-    def session_started(self, appid) -> None:
+    def session_started(self, appid, *, runtime: bool = True) -> None:
         """A relaunch right after a short session is a restart (RestartAppIfNecessary, a bootstrapper), not a failure."""
-        self._session_wall.setdefault(str(appid), deque(maxlen=4)).append(time.time())
+        started = time.time()
+        self._session_wall.setdefault(str(appid), deque(maxlen=4)).append(started)
+        live_appid = self._live_appid(appid, require_unique=runtime)
         with self._state_lock:
-            timer = self._pending_marks.pop(self._live_appid(appid), None)
+            if runtime:
+                self._helix_fg_session = (live_appid, started) if live_appid.isdecimal() else None
+            timer = self._pending_marks.pop(live_appid, None)
         if timer is not None:
             timer.cancel()
 
@@ -1326,8 +1465,9 @@ class UpscalerService:
             archive = components.get(install.get("archive")) or {}
             for build_id in builds:
                 known = catalog.BUILDS.get(build_id)
+                version = catalog.configured_version(install) if build_id == install.get("build") else known.version if known else None
                 marks[build_id] = {
-                    "version": archive.get("version") or (known.version if known else None), "archive": install.get("archive"),
+                    "version": archive.get("version") or version, "archive": install.get("archive"),
                     "sha256": archive.get("sha256"), "seconds": record.get("seconds"), "at": time.time()}
         if not marks:
             entry.pop("failed_builds", None)
@@ -1346,7 +1486,7 @@ class UpscalerService:
         """Each asset at its newest verified release, falling back to the catalog's own when that one fails."""
         unique = list({asset.id: asset for asset in assets}.values())
         self._fallbacks.update({asset.id: "layout" for asset in unique
-                                if asset.id in pinned_only and self.latest.tracked(asset)})
+                                if asset.id in pinned_only and asset.id != catalog.HELIXSR_ARCHIVE and self.latest.tracked(asset)})
         if any(self.latest.tracked(asset) and asset.id not in pinned_only for asset in unique):
             self._update_job(phase="resolve", total=0, done=0)
         chosen = {asset.id: asset if asset.id in pinned_only else self.latest.resolve(asset) for asset in unique}
@@ -1375,11 +1515,14 @@ class UpscalerService:
                 self._update_job(done=offset)
         return paths, chosen
 
-    def _component(self, asset: catalog.Asset) -> dict:
+    def _component(self, asset: catalog.Asset, pinned_only: bool = False) -> dict:
         """Which release went in for a tracked tool: the newest (with its tag) or the catalog's, and why."""
         item = {"id": asset.id, "sha256": asset.sha256}
         if self.latest.tracked(asset):
-            version = self.latest.version(asset)
+            if pinned_only and asset.id == catalog.HELIXSR_ARCHIVE:
+                version = re.fullmatch(r"HelixSR-(\d+\.\d+\.\d+)\.zip", asset.filename)
+                return {**item, "source": "pinned", **({"version": version[1]} if version else {})}
+            version = None if pinned_only else self.latest.version(asset)
             item.update({"source": "latest", "version": version} if version else
                         {"source": "pinned", "fallback": self._fallbacks.get(asset.id, "unresolved")})
         return item
@@ -1426,7 +1569,7 @@ class UpscalerService:
             raise UpscalerError("foreign")
         fetched, _chosen = self._fetch_assets(list(assets.values()))
         downloaded = {destination: fetched[asset.id] for destination, asset in assets.items()}
-        left = self._replace(entry, installed)
+        left = self._replace(appid, entry, installed)
         root = installed.root
         self._recover_orphan(root)
         if (root / games.MANIFEST_DIR).exists():
@@ -1497,7 +1640,7 @@ class UpscalerService:
                 paths, chosen = self._fetch_assets([pinned], {pinned.id})
                 self._helix("unpack", paths[pinned.id], pinned.sha256)
             shutil.rmtree(paths[pinned.id].parent, ignore_errors=True)
-        left = self._replace(entry, installed)
+        left = self._replace(appid, entry, installed)
         if left is not None:
             analysis = games.analyze(installed.root, entry.get("exe"), analysis["exe"])
         if analysis["foreign"]:
@@ -1552,7 +1695,7 @@ class UpscalerService:
         if "fsr31" not in analysis["inputs"]:
             raise UpscalerError("proton_no_fsr")
         entry = self._game_state(appid)
-        left = self._replace(entry, installed)
+        left = self._replace(appid, entry, installed)
         now = time.time()
         entry["install"] = {
             "build": build.id, "engine": "proton", "env": env, "proxy": None, "target": str(target),
@@ -1565,14 +1708,37 @@ class UpscalerService:
         self._save()
         return _with_leftovers({"files": 0, "overrides": [], "args": [], "env": {env: "1"}}, left)
 
-    def _replace(self, entry: dict, installed: games.Installed) -> dict | None:
+    def _replace(self, appid: str, entry: dict, installed: games.Installed) -> dict | None:
         """Take the game's current install out; what it left in the launch options comes back to undo."""
         old = entry.get("install")
         if not isinstance(old, dict):
             return None
         entry["previous"] = diagnostics.snapshot(old, excerpt=True)
         self._forget_mark(entry, old)
-        self._drop(old, installed.root)
+        pending = self.scaler_transitions.pending(appid) if _is_helix(old) else None
+        if pending and pending.get("ge_transition"):
+            root = installed.root.resolve()
+            old_target = Path(old["target"])
+            target = _relocated(old_target, old_target, root)
+            record = _relocated(Path(old["helix_file"]), old_target, root)
+            log = _relocated(Path(old["log"]), old_target, root)
+            if (not record.is_relative_to(root) or not record.is_file() or record.is_symlink()
+                    or record.parent.resolve() != record.parent):
+                raise UpscalerError("transition_conflict")
+            swaps = helixsr.recorded_swaps(record.parent)
+            if not swaps:
+                raise UpscalerError("transition_conflict")
+            paths = [record, record.with_name("helixsr.ini"), log, log.with_name(helixsr.HLX_FSR_LOG)]
+            paths.extend(path for pair in swaps for path in pair)
+            try:
+                with self.scaler_transitions.mutation(target, paths):
+                    self._drop(old, root)
+            except scaler_transition.TransitionError as error:
+                raise UpscalerError(str(error)) from None
+            except ValueError:
+                raise UpscalerError("transition_conflict") from None
+        else:
+            self._drop(old, installed.root)
         if old.get("launcher"):
             try:
                 self._launcher_overrides(installed, old, remove=True)
@@ -1798,6 +1964,10 @@ class UpscalerService:
             raise UpscalerError("dll_no_options")
         installed = self._find(appid)
         current = install.get("options") or {}
+        if "vulkan_native" in choice and (choice["vulkan_native"] is True) != bool(current.get("vulkan_native")):
+            raise UpscalerError("native_vulkan_reinstall")
+        if current.get("vulkan_native"):
+            choice = {**choice, "vulkan_native": True}
         unchanged = {**current, "build": install.get("build"), "proxy": install.get("proxy")}
         only_disable = (install.get("engine", "optiscaler") == "optiscaler"
                         and current.get("fg") == "on" and choice.get("fg") == "off"
@@ -1809,15 +1979,19 @@ class UpscalerService:
             path = Path(install["target"]) / "OptiScaler.ini"
             try:
                 text = path.read_text(encoding="utf-8", errors="replace")
-                path.write_text(ini.apply(text, {**catalog.fg_overrides(None, False, bool(install.get("anr"))),
-                                                 **_mfg_restore(install, text)}), encoding="utf-8")
+                fg = catalog.fg_overrides(None, False, bool(catalog.installed_fg_provider(install)))
+                if (before := install.get("helix_hudless_before")) is not None:
+                    helixsr_fg.backbuffer_override(fg, False, ini.read(text, helixsr_fg.HUDLESS), before)
+                path.write_text(ini.apply(text, {**fg, **_mfg_restore(install, text)}), encoding="utf-8")
             except OSError:
                 raise UpscalerError("broken") from None
             _wrote_ini(install)
             install.pop("mfg_receipt", None)
+            install.pop("helix_hudless_before", None)
             install["options"] = {**current, "fg": "off", **({"fg_multiplier": None} if "fg_multiplier" in current else {})}
             self._save()
             return {"options": install["options"]}
+        recipe = None
         solution = None
         if installed and not installed.native and install.get("engine", "optiscaler") == "optiscaler":
             recipe = self._recipe(appid, self._identity(installed, entry), installed)
@@ -1830,9 +2004,14 @@ class UpscalerService:
                                              dependencies_ready=bool(automatic))
         if solution:
             _requested_fg(solution, choice, self.gpu, self.arc_mfg)
-        if choice.get("fg") == "on" and choice.get("fg_route") == "anr" and not install.get("anr"):
-            # Its files only go in with an install on OptiScaler 10.
-            raise UpscalerError("anr_reinstall")
+        requested_route = choice.get("fg_route")
+        provider = catalog.installed_fg_provider(install)
+        if choice.get("fg") == "on":
+            if requested_route == "anr" and provider != "anr":
+                raise UpscalerError("anr_reinstall")
+            if requested_route == catalog.HELIXSR_FG_ROUTE and (
+                    provider != requested_route or not helixsr_fg.ready(Path(install["target"]))):
+                raise UpscalerError("helixsr_fg_reinstall")
         if installed and games.running_under(installed.root, self.proc):
             result = self._configure_running(install, choice)
             if solution:
@@ -1854,8 +2033,14 @@ class UpscalerService:
         install["fg_plan"] = catalog.fg_route_plan(plan, choice.get("fg_route"))
         if solution:
             install["solution"] = solution
-        fg = catalog.fg_overrides(install.get("fg_plan"), choice.get("fg") == "on", bool(install.get("anr")),
+        fg = catalog.fg_overrides(install.get("fg_plan"), choice.get("fg") == "on", bool(catalog.installed_fg_provider(install)),
                                   choice.get("fg_multiplier"))
+        helix_backbuffer = (fg.get("FrameGen.FGNvngxReplacement") == catalog.HELIXSR_FG_PROVIDER
+                            and helixsr_fg.needs_backbuffer(recipe))
+        hudless_before = install.get("helix_hudless_before")
+        if helix_backbuffer or hudless_before is not None:
+            current_hudless = ini.read(text, helixsr_fg.HUDLESS)
+            hudless_before = helixsr_fg.backbuffer_override(fg, helix_backbuffer, current_hudless, hudless_before)
         restore = _mfg_restore(install, text)
         receipt = _mfg_receipt(text, fg, install.get("mfg_receipt"))
         build = catalog.BUILDS.get(install.get("build", ""))
@@ -1868,6 +2053,10 @@ class UpscalerService:
             install["mfg_receipt"] = receipt
         else:
             install.pop("mfg_receipt", None)
+        if hudless_before is not None:
+            install["helix_hudless_before"] = hudless_before
+        else:
+            install.pop("helix_hudless_before", None)
         if install.get("reframework_upscaler"):
             config = Path(install["target"]) / REFRAMEWORK_CONFIG
             if config.is_file() and not config.is_symlink():
@@ -2378,12 +2567,21 @@ class UpscalerService:
         elif not blind and facts.get("fg"):
             generating = True
         options = install.get("options") or {}
-        if install.get("anr") and options.get("fg") == "on" and options.get("fg_route") == "anr":
+        addon = catalog.installed_fg_provider(install)
+        fg_provider_state = None
+        if addon == "anr" and options.get("fg") == "on" and options.get("fg_route") == "anr":
             folder = Path(install["target"]) / "OptiScaler" / "custom" / catalog.ANR_PROVIDER / "dlssg"
             generating = logread.anr_generating(folder, time.time())
+        if options.get("fg") == "on" and options.get("fg_route") == catalog.HELIXSR_FG_ROUTE:
+            generating, blind = None, True
+            if addon == catalog.HELIXSR_FG_ROUTE:
+                session = self._helix_fg_session
+                since = max(session[1], diagnostics.verification_since(install) or 0) if session and session[0] == appid else None
+                fg_provider_state = self._helix_fg_logs.state(appid, Path(install["target"]), since)
         return {"result": _verdict(install, facts), "resolution": facts.get("resolution"),
                 "initial_resolution": facts.get("initial_resolution"),
                 "resolution_source": facts.get("resolution_source", "unavailable"), "fg": generating, "fg_toggle": not blind,
+                **({"fg_provider_state": fg_provider_state} if fg_provider_state else {}),
                 "xefg_requested_multiplier": options.get("fg_multiplier"),
                 "xefg_max_multiplier": facts["xefg_max_interpolations"] + 1 if "xefg_max_interpolations" in facts else None,
                 "xefg_selected_multiplier": facts["xefg_selected_interpolations"] + 1 if "xefg_selected_interpolations" in facts else None,
@@ -3013,10 +3211,11 @@ def _owned_env(install: dict) -> dict:
     return {install["env"]: None}
 
 
-def _int8_for_release(panel: dict, tag: str | None) -> dict:
+def _int8_for_release(panel: dict, tag: str | None, filename: str) -> dict:
     """OptiScaler 0.9.5 turned Fsr4ForceEnableInt8 from a boolean into a mode (1 = INT8); a boolean no longer enables it."""
     match = re.match(r"v?(\d+)\.(\d+)\.(\d+)", tag or "")
-    if match and panel.get("FSR.Fsr4ForceEnableInt8") == "true" and tuple(map(int, match.groups())) >= (0, 9, 5):
+    version = latest.stable_optiscaler_version(filename) or (tuple(map(int, match.groups())) if match else None)
+    if version and version >= (0, 9, 5) and panel.get("FSR.Fsr4ForceEnableInt8") == "true":
         return {**panel, "FSR.Fsr4ForceEnableInt8": "1"}
     return panel
 
@@ -3240,11 +3439,14 @@ def _with_root_files(sources: dict, prefix: str, names) -> dict:
 
 
 def _build_solution(gpu, analysis, recipe, build, automatic, blocked):
-    effective = catalog.for_game(build, analysis.get("inputs", {}), gpu, recipe)
+    required, _prefer = _signing(recipe, analysis)
+    effective = catalog.for_game(build, analysis.get("inputs", {}), gpu, recipe, require_signed=required)
     generation = catalog.ASSETS[effective.archive].generation if effective.archive else 9
     result = solution_plan.resolve(gpu, analysis, recipe, generation, build.engine, dependencies_ready=bool(automatic))
     if build.engine == "optiscaler" and blocked:
         result["blocked_reason"] = "recipe_unresolved"
+    if not blocked and catalog.native_vulkan_selector(effective, result["effective_api"], gpu, required):
+        result["vulkan_native_available"] = True
     return result
 
 
@@ -3267,6 +3469,27 @@ def _archive_sources(archive: Path, generation: int) -> dict[str, Path]:
             if item.is_file() and item.suffix.lower() != ".bat":
                 sources[item.relative_to(archive).as_posix()] = item
     return sources
+
+
+def _guard_helix_fg_files(target: Path, previous: dict) -> None:
+    owned = {}
+    if previous.get("target") == str(target) and catalog.installed_fg_provider(previous) == catalog.HELIXSR_FG_ROUTE:
+        record = target / games.MANIFEST_DIR / "manifest.json"
+        if not record.parent.is_symlink() and not record.is_symlink():
+            try:
+                manifest = json.loads(record.read_text())
+                files = manifest.get("files")
+                owned = files if isinstance(files, dict) else {}
+            except (OSError, ValueError, AttributeError):
+                pass
+    for name in helixsr_fg.FILES:
+        relative = helixsr_fg.DIRECTORY / name
+        path = target / relative
+        if path.is_symlink() or any((target / parent).is_symlink() for parent in relative.parents):
+            raise UpscalerError("helixsr_fg_conflict")
+        if path.exists() and (not path.is_file() or not owned.get(relative.as_posix())
+                              or sha256(path) != owned[relative.as_posix()]):
+            raise UpscalerError("helixsr_fg_conflict")
 
 
 def _anr_sources(unpacked: Path, prefix: str) -> dict[str, Path]:
@@ -3292,10 +3515,11 @@ def _clean_options(choice: dict) -> dict:
         "quality": quality if quality in catalog.QUALITY_RATIOS else None,
         "sharpness": sharpness if sharpness in catalog.SHARPNESS else None,
         "fg": "on" if choice.get("fg") == "on" else "off",
-        "fg_route": choice.get("fg_route") if choice.get("fg_route") in ("game", "optiscaler", "anr") else None,
+        "fg_route": choice.get("fg_route") if choice.get("fg_route") in ("game", "optiscaler", *catalog.FG_ADDONS) else None,
         **({"fg_multiplier": choice.get("fg_multiplier") if type(choice.get("fg_multiplier")) is int and choice.get("fg_multiplier") in (2, 3, 4) else None}
            if "fg_multiplier" in choice else {}),
         "model": choice.get("model") if isinstance(choice.get("model"), str) and choice.get("model") else None,
+        **({"vulkan_native": True} if choice.get("vulkan_native") is True else {}),
     }
 
 
