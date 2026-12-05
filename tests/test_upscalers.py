@@ -2480,8 +2480,8 @@ def test_signed_only_install_writes_only_signed_pieces(steam, fake_catalog, proc
     monkeypatch.setitem(catalog.ASSETS, "extra", replace(catalog.ASSETS["extra"], signed=True))
     monkeypatch.setitem(catalog.ASSETS, "loose", replace(catalog.ASSETS["extra"], id="loose", signed=False))
     monkeypatch.setitem(catalog.BUILDS, "unsigned", replace(catalog.BUILDS["fsr-test"], id="unsigned", assets=("loose",)))
-    real = REAL_BUILDS["fsr-4.1.1"]
-    monkeypatch.setitem(catalog.BUILDS, "fsr-4.1.1", replace(real, assets=("extra",)))
+    monkeypatch.setitem(catalog.ASSETS, "amdxcffx64-4.1.1", replace(catalog.ASSETS["extra"], id="amdxcffx64-4.1.1"))
+    monkeypatch.setitem(catalog.BUILDS, "fsr-4.1.1", REAL_BUILDS["fsr-4.1.1"])
     base = recipes.RECIPES.get(APPID) or recipes.Recipe(APPID)
     monkeypatch.setattr(recipes, "RECIPES", {**recipes.RECIPES, APPID: replace(base, anti_cheat=True, signed_only=True)})
     service = _service(steam, fake_catalog, proc)
@@ -2519,7 +2519,8 @@ def _fsr411_install(steam, fake_catalog, proc, monkeypatch, latest, signed):
     _, game = steam
     monkeypatch.setitem(catalog.ASSETS, catalog.OPTISCALER_ARCHIVE, replace(catalog.ASSETS[catalog.OPTISCALER_ARCHIVE], signed=True))
     monkeypatch.setitem(catalog.ASSETS, "extra", replace(catalog.ASSETS["extra"], signed=True))
-    monkeypatch.setitem(catalog.BUILDS, "fsr-4.1.1", replace(REAL_BUILDS["fsr-4.1.1"], assets=("extra",)))
+    monkeypatch.setitem(catalog.ASSETS, "amdxcffx64-4.1.1", replace(catalog.ASSETS["extra"], id="amdxcffx64-4.1.1"))
+    monkeypatch.setitem(catalog.BUILDS, "fsr-4.1.1", REAL_BUILDS["fsr-4.1.1"])
     base = recipes.RECIPES.get(APPID) or recipes.Recipe(APPID)
     monkeypatch.setattr(recipes, "RECIPES", {**recipes.RECIPES, APPID: replace(base, anti_cheat=True, signed_only=signed)})
     service = _service(steam, fake_catalog, proc)

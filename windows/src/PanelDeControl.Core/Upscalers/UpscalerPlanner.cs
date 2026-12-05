@@ -283,6 +283,8 @@ public static class UpscalerPlanner
         return new Dictionary<string, string>(chosen.Ini.ToDictionary(pair => pair.Key, pair => pair.Value), StringComparer.Ordinal);
     }
 
+    private const string Fsr411Provider = "amdxcffx64-4.1.1";
+
     /// <summary>
     /// The build as this game needs it. OptiScaler 0.9 never sees FSR calls made through the FidelityFX SDK 2 loader,
     /// so XeSS, and FSR 3.1 away from AMD, move to OptiScaler 10 there; Luma's FSR 4.1.1 also needs 10.
@@ -300,7 +302,7 @@ public static class UpscalerPlanner
                 ["Upscalers.VulkanUpscaler"] = "ffx_12",
                 ["FSR.Fsr4GpuSupport"] = "2",
                 ["FSR.UpscalerIndex"] = "1",
-            }, version: "4.1.1");
+            }, version: "4.1.1", assets: build.Assets.Append(Fsr411Provider).ToArray());
         }
         if (build.Archive != catalog.Archives["optiscaler"] || !(build.Id == "xess" || (build.Id == "fsr-3.1" && !catalog.Amd.Contains(gpu))))
         {
@@ -324,11 +326,17 @@ public static class UpscalerPlanner
     public static bool RequiresSigned(GameAnalysis analysis, ResolvedRecipe? recipe) =>
         recipe?.SignedOnly == true || analysis.AntiCheatKind == "signed_only";
 
-    private static UpscalerBuild SignedBuild(BuildCatalog catalog, UpscalerBuild build, bool required) =>
-        required && build.Archive == catalog.Archives["optiscaler"]
-            ? Reshaped(build, catalog.Archives["optiscaler_signed"], build.ExtraDir, build.Ini,
-                build.Id == "fsr-4.1.1" ? "4.1.1" : null)
-            : build;
+    private static UpscalerBuild SignedBuild(BuildCatalog catalog, UpscalerBuild build, bool required)
+    {
+        if (!required || build.Archive != catalog.Archives["optiscaler"])
+        {
+            return build;
+        }
+        var archive = catalog.Archives["optiscaler_signed"];
+        return build.Id == "fsr-4.1.1"
+            ? Reshaped(build, archive, build.ExtraDir, build.Ini, "4.1.1", build.Assets.Append(Fsr411Provider).ToArray())
+            : Reshaped(build, archive, build.ExtraDir, build.Ini);
+    }
 
     /// <summary>
     /// Every frame generation path this game, GPU and OptiScaler generation can take. DLSSG via Streamline ranks
@@ -466,7 +474,8 @@ public static class UpscalerPlanner
         return slash >= 0 ? path.Substring(slash + 1) : path;
     }
 
-    private static UpscalerBuild Reshaped(UpscalerBuild build, string archive, string extraDir, IReadOnlyDictionary<string, string> ini, string? version = null) => new()
+    private static UpscalerBuild Reshaped(UpscalerBuild build, string archive, string extraDir, IReadOnlyDictionary<string, string> ini,
+        string? version = null, IReadOnlyList<string>? assets = null) => new()
     {
         Id = build.Id,
         Family = build.Family,
@@ -474,7 +483,7 @@ public static class UpscalerPlanner
         Gpus = build.Gpus,
         Image = build.Image,
         Cost = build.Cost,
-        Assets = build.Assets,
+        Assets = assets ?? build.Assets,
         Replace = build.Replace,
         Ini = ini,
         Injector = build.Injector,

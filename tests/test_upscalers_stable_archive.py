@@ -67,6 +67,8 @@ def test_general_install_keeps_verified_latest_with_095_as_the_fallback(
     assert any(item["sha256"] == archive_sha for item in receipt["components"])
     target = steam[1] / "bin/x64_dx12"
     assert (target / "dxgi.dll").read_bytes() == injector
+    assert not (target / "amdxcffx64.dll").exists()
+    assert all(item["id"] != "amdxcffx64-4.1.1" for item in receipt["components"])
     assert ini.read((target / "OptiScaler.ini").read_text(), "FSR.Fsr4ForceEnableInt8") == "1"
 
 
@@ -96,6 +98,8 @@ def test_signed_only_game_keeps_the_094_archive_without_resolving_latest(
     assert any(item["sha256"] == SIGNED_SHA for item in receipt["components"])
     target = game / "bin/x64_dx12"
     assert (target / "dxgi.dll").read_bytes() == b"signed compatibility archive"
+    assert (target / "amdxcffx64.dll").read_bytes() == b"signed FFX helper"
+    assert any(item["id"] == "amdxcffx64-4.1.1" for item in receipt["components"])
     assert ini.read((target / "OptiScaler.ini").read_text(), "FSR.Fsr4ForceEnableInt8") == "true"
 
 
