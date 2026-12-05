@@ -97,7 +97,7 @@ def test_failure_after_removing_the_old_install_restores_it(steam, fake_catalog,
     assert not (target / "OptiScaler.ini").exists()
 
 
-def _pending_correction(service, *, state="pending", reason="short_session"):
+def _pending_correction(service, *, state="pending", reason="short_session", trial=False):
     entry = service.state["games"][APPID]
     receipt = entry["install"]
     entry["auto_correction"] = {
@@ -108,6 +108,12 @@ def _pending_correction(service, *, state="pending", reason="short_session"):
         "shortcut": False,
     }
     service._save()
+    if trial:
+        assert service.record_auto_repair(APPID, "correction_pending", "ticket")
+        service.install(APPID, {"build": "fsr-test", "auto_correction_ticket": "ticket"})
+        assert service.record_auto_repair(APPID, "correction_success", "ticket")
+        failed_trial = _session(service, outcome="short")
+        service.session_outcome(failed_trial)
 
 
 def _session(service, appid=APPID, *, outcome="normal", start="launch", ended_by="game_stopped"):
@@ -172,7 +178,8 @@ def test_orphaned_correction_does_not_infer_launch_confirmation(steam, fake_cata
             entry["install"]["options"]["optiscaler_release"] = "nightly"
         service._save()
     restarted = _service(steam, fake_catalog, proc)
-    assert restarted.overview()["installs"][APPID]["auto_correction"]["state"] == "skipped"
+    expected = "rollback_pending" if state == "rolling_back" else "skipped"
+    assert restarted.overview()["installs"][APPID]["auto_correction"]["state"] == expected
 
 
 def test_attached_session_needs_real_game_exit_and_a_correlated_fallback(steam, fake_catalog, proc, monkeypatch):
@@ -225,6 +232,98 @@ def test_rollback_of_a_trial_keeps_manual_quality_and_proxy(steam, fake_catalog,
     assert receipt["options"]["quality"] == "performance"
     assert receipt["options"]["optiscaler_release"] == "recommended"
     assert receipt["proxy"] == "winmm.dll"
+
+
+@pytest.mark.parametrize(("state", "expected"), [("pending", False), ("rollback_pending", True)])
+def test_rollback_pending_can_be_claimed_after_a_game_update_but_pending_cannot(
+        steam, fake_catalog, proc, state, expected):
+    service, _ = _installed(steam, fake_catalog, proc)
+    if state == "rollback_pending":
+        _pending_correction(service, trial=True)
+    else:
+        _pending_correction(service, state=state)
+    _steam_build(steam, "200")
+
+    ticket = service.state["games"][APPID]["auto_correction"]["ticket"]
+    assert service.record_auto_repair(APPID, "correction_pending", ticket) is expected
+
+
+@pytest.mark.parametrize(("failed_attempts", "manual_change"), [(1, False), (4, False), (4, True)])
+def test_rollback_retries_restore_original_install(
+        steam, fake_catalog, proc, monkeypatch, failed_attempts, manual_change):
+    from upscalers import catalog, ini
+
+    service, target = _installed(steam, fake_catalog, proc, proxy="dxgi.dll", quality="balanced")
+    original_receipt = dict(service.game(APPID)["install"])
+    original_files = {name: (target / name).read_bytes() for name in ("dxgi.dll", "OptiScaler.ini")}
+
+    _pending_correction(service, trial=True)
+    correction = service.state["games"][APPID]["auto_correction"]
+    assert correction["state"] == "rollback_pending"
+    _steam_build(steam, "200")
+    trial_receipt = dict(service.game(APPID)["install"])
+    trial_files = {name: (target / name).read_bytes() for name in original_files}
+    assert trial_receipt["archive"] == catalog.OPTISCALER_BETA
+    assert trial_receipt["archive"] != original_receipt["archive"]
+    assert trial_receipt["options"]["optiscaler_release"] == "nightly"
+    assert trial_files["dxgi.dll"] != original_files["dxgi.dll"]
+    if manual_change:
+        service.configure(APPID, {**trial_receipt["options"], "quality": "performance"})
+        trial_receipt = dict(service.game(APPID)["install"])
+        trial_files = {name: (target / name).read_bytes() for name in original_files}
+    apply_files = service._apply_files
+
+    for attempt in range(failed_attempts):
+        correction = service.state["games"][APPID]["auto_correction"]
+        ticket = correction["ticket"]
+        assert service.record_auto_repair(APPID, "correction_pending", ticket)
+
+        def fail_write(*args, **kwargs):
+            raise OSError("temporary write failure")
+
+        monkeypatch.setattr(service, "_apply_files", fail_write)
+        with pytest.raises(OSError, match="temporary write failure"):
+            service.install(APPID, {"build": "fsr-test", "auto_correction_ticket": ticket})
+        monkeypatch.setattr(service, "_apply_files", apply_files)
+        assert service.record_auto_repair(APPID, "correction_skipped", ticket)
+        correction = service.state["games"][APPID]["auto_correction"]
+        if attempt + 1 < failed_attempts:
+            assert correction["state"] == "rollback_pending"
+            assert correction["ticket"] != ticket
+
+    correction = service.state["games"][APPID]["auto_correction"]
+    if failed_attempts == 1:
+        assert correction["state"] == "rollback_pending"
+        ticket = correction["ticket"]
+        assert service.record_auto_repair(APPID, "correction_pending", ticket)
+        service.install(APPID, {"build": "fsr-test", "auto_correction_ticket": ticket})
+        assert service.record_auto_repair(APPID, "correction_success", ticket)
+        receipt = service.game(APPID)["install"]
+        assert receipt["archive"] == original_receipt["archive"]
+        original_release = original_receipt["options"].get("optiscaler_release", "recommended")
+        assert receipt["options"].get("optiscaler_release", "recommended") == original_release
+        assert receipt["options"]["quality"] == original_receipt["options"]["quality"]
+        assert receipt["proxy"] == original_receipt["proxy"]
+        assert {name: (target / name).read_bytes() for name in original_files} == original_files
+    else:
+        assert correction["state"] == "exhausted"
+        assert correction["result"] == "exhausted"
+        receipt = service.game(APPID)["install"]
+        if manual_change:
+            assert receipt["archive"] == original_receipt["archive"]
+            original_release = original_receipt["options"].get("optiscaler_release", "recommended")
+            assert receipt["options"].get("optiscaler_release", "recommended") == original_release
+            assert receipt["options"]["quality"] == "performance"
+            assert ini.read((target / "OptiScaler.ini").read_text(), "QualityOverrides.QualityRatioPerformance") == "2.00"
+            assert receipt["proxy"] == original_receipt["proxy"]
+            assert (target / "dxgi.dll").read_bytes() == original_files["dxgi.dll"]
+        else:
+            assert receipt["archive"] == original_receipt["archive"]
+            original_release = original_receipt["options"].get("optiscaler_release", "recommended")
+            assert receipt["options"].get("optiscaler_release", "recommended") == original_release
+            assert receipt["options"]["quality"] == original_receipt["options"]["quality"]
+            assert receipt["proxy"] == original_receipt["proxy"]
+            assert {name: (target / name).read_bytes() for name in original_files} == original_files
 
 
 def test_interrupted_removal_recovers_the_previous_install_on_restart(steam, fake_catalog, proc, monkeypatch):

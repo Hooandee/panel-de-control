@@ -276,6 +276,7 @@ class UpscalerService:
         self.engine_game_running = lambda: False
         self.launch_receipts = launch_state.LaunchReceipts(Path(state_dir))
         self.scaler_transitions = scaler_transition.Checkpoints(Path(state_dir))
+        self.correction_trials = scaler_transition.Checkpoints(Path(state_dir) / "correction-trials")
         self.helix = helixsr.HelixSR(home)
         self.wiki = wiki.WikiCache(Path(state_dir))
         self.user_files = user_deps.Store(Path(state_dir) / "user-files")
@@ -440,6 +441,9 @@ class UpscalerService:
         if installed is None or installed.shortcut or installed.state_flags != games.STATE_FULLY_INSTALLED:
             return None
         install = entry.get("install") or {}
+        correction = entry.get("auto_correction") or {}
+        if correction.get("state") in ("rollback_pending", "rolling_back") and correction.get("source_at") == install.get("installed_at"):
+            return None
         target = _installed_target(install, installed.root)
         if target is None or not _managed_manifest(target):
             return None
@@ -567,7 +571,12 @@ class UpscalerService:
                                 recovery[appid] = {"operation": {**automatic, "shortcut": bool(correction.get("shortcut"))},
                                                    "install": checkpoint["entry"].get("install")}
                                 continue
-                        self.record_auto_repair(appid, "skipped" if kind == "repair" else "correction_skipped", token)
+                        trial = (self.correction_trials.pending(appid) if checkpoint is None and kind == "correction"
+                                 and correction["state"] == "applying" else None)
+                        if trial and trial.get("automatic") == automatic:
+                            self.record_auto_repair(appid, "correction_success", token)
+                        else:
+                            self.record_auto_repair(appid, "skipped" if kind == "repair" else "correction_skipped", token)
                     except (UpscalerError, scaler_transition.TransitionError, prefix_dependencies.DependencyError, OSError, ValueError):
                         if self.logger:
                             self.logger.warning("Pending automatic scaler operation could not recover")
@@ -612,6 +621,9 @@ class UpscalerService:
         if result.endswith("success"):
             if checkpoint.get("launch_failed") or not self._auto_receipt_matches(entry, automatic):
                 return False
+            if result == "correction_success" and claim["state"] == "applying":
+                self.finish_scaler_transition(appid, checkpoint["token"])
+                return True
             if receipt := checkpoint.get("recipe_prefix"):
                 prefix_dependencies.finish(receipt, self.proc)
             self.scaler_transitions.clear(appid)
@@ -724,7 +736,8 @@ class UpscalerService:
                 if not context:
                     return False
                 installed, _, _ = context
-                if installed.build_id != previous["steam_buildid"] or games.running_under(installed.root, self.proc):
+                if ((state == "pending" and installed.build_id != previous["steam_buildid"])
+                        or games.running_under(installed.root, self.proc)):
                     return False
                 if state == "pending":
                     build, reason = previous["build"], previous["reason"]
@@ -733,13 +746,17 @@ class UpscalerService:
                         return False
                     entry["auto_correction_attempts"] = {**attempts, build: [*attempts.get(build, ()), reason]}
                     correction["state"] = "applying"
-                else:
+                elif correction.get("rollback_failures", 0) <= AUTO_ROLLBACK_RETRIES:
                     correction["state"] = "rolling_back"
+                    correction["steam_buildid"] = installed.build_id
             elif state in ("applying", "rolling_back") and result in ("correction_success", "correction_skipped"):
                 automatic = {"kind": "correction", "token": ticket}
                 checkpoint = self._auto_checkpoint(appid)
+                job = self.job() or {}
+                writing = job.get("state") == "running" and (state != "rolling_back" or (
+                    job.get("appid") == appid and (job.get("automatic") or {}).get("token") == ticket))
                 if (checkpoint is not None and (not checkpoint or checkpoint.get("automatic") == automatic)
-                        or checkpoint is None and (self.job() or {}).get("state") == "running"):
+                        or checkpoint is None and writing):
                     return False
                 written = previous.get("written_at")
                 if result == "correction_success":
@@ -748,16 +765,23 @@ class UpscalerService:
                     correction["state"] = "testing" if state == "applying" else "exhausted"
                     if state == "rolling_back":
                         correction["result"] = "exhausted"
+                    else:
+                        correction["trial_ticket"] = ticket
+                elif state == "rolling_back":
+                    correction["state"] = "rollback_pending"
+                    correction["ticket"] = uuid.uuid4().hex
+                    correction["rollback_failures"] = previous.get("rollback_failures", 0) + 1
                 elif checkpoint and written is None:
-                    correction["state"] = "pending" if state == "applying" else "rollback_pending"
-                    if state == "applying" and previous_attempts:
+                    correction["state"] = "pending"
+                    if previous_attempts:
                         build, reason = previous["build"], previous["reason"]
                         entry["auto_correction_attempts"] = {**previous_attempts, build: [item for item in previous_attempts.get(build, ())
                                                                                        if item != reason]}
                 else:
                     correction["state"] = "skipped"
                 if written is not None:
-                    correction["source_at"] = written
+                    if install.get("installed_at") == written:
+                        correction["source_at"] = written
                     correction.pop("written_at", None)
             else:
                 return (result == "correction_success" and state in ("testing", "applied", "exhausted")
@@ -773,11 +797,103 @@ class UpscalerService:
                     entry["auto_correction_attempts"] = previous_attempts
                 raise
             claim_key = (appid, "correction", ticket)
-            if result == "correction_pending":
+            if result == "correction_pending" and correction["state"] in ("applying", "rolling_back"):
                 self._auto_claims[claim_key] = time.monotonic() + AUTO_CLAIM_TIMEOUT_S
-            else:
-                self._auto_claims.pop(claim_key, None)
-            return True
+                return True
+            self._auto_claims.pop(claim_key, None)
+            if correction["state"] == "exhausted":
+                self.correction_trials.clear(appid)
+            if correction["state"] != "rollback_pending" or correction.get("rollback_failures", 0) <= AUTO_ROLLBACK_RETRIES:
+                return result != "correction_pending"
+            if (self.job() or {}).get("state") == "running" or self._auto_checkpoint(appid) is not None:
+                return result != "correction_pending"
+            context = self._correction_context(appid, entry, install)
+            if not context or games.running_under(context[0].root, self.proc):
+                return result != "correction_pending"
+            try:
+                trial = self.correction_trials.pending(appid)
+                if (not trial or trial.get("automatic", {}).get("token") != correction.get("trial_ticket")
+                        or trial.get("trial_install_at") != install.get("installed_at")
+                        or Path(trial["root"]) != context[0].root.resolve()):
+                    return result != "correction_pending"
+                original = copy.deepcopy(trial["entry"]["install"])
+                current_options = install.get("options") or {}
+                trial_options = trial["trial_options"].get("options") or {}
+                option_changes = {key for key, value in current_options.items() if trial_options.get(key) != value}
+                for field in ("options", "edited", "image_overrides"):
+                    before = trial["trial_options"].get(field) or {}
+                    current = install.get(field) or {}
+                    if before != current:
+                        original[field] = {key: value for key, value in (original.get(field) or {}).items()
+                                           if before.get(key) == current.get(key)}
+                        original[field].update({key: value for key, value in current.items() if before.get(key) != value})
+                ini_path = Path(original["target"]) / "OptiScaler.ini"
+                relative_ini = ini_path.resolve().relative_to(trial["root"]).as_posix()
+                ini_snapshot = trial["files"].get(relative_ini)
+                if not ini_snapshot or not ini_snapshot["before"]:
+                    return result != "correction_pending"
+                if option_changes & {"fg", "fg_route", "fg_multiplier"}:
+                    installed, recipe, analysis = context
+                    solution = solution_plan.resolve(self.gpu, analysis, recipe, _generation(original),
+                                                     route=current_options.get("fg_route"))
+                    plan = _requested_fg(solution, current_options, self.gpu, self.arc_mfg)
+                    original.update(solution=solution, fg_plan=plan)
+                if "ini_changes" not in trial:
+                    allowed = {**(install.get("edited") or {}), **(install.get("image_overrides") or {})}
+                    if option_changes & {"quality", "sharpness"}:
+                        allowed.update(_option_overrides(current_options, reset=True))
+                    if "model" in option_changes:
+                        allowed.update(catalog.model_overrides(catalog.BUILDS.get(install["build"]), current_options.get("model")))
+                    if option_changes & {"fg", "fg_route", "fg_multiplier"}:
+                        allowed.update(catalog.fg_overrides(original["fg_plan"], current_options.get("fg") == "on",
+                                                          multiplier=current_options.get("fg_multiplier")))
+                    base_ini = _small_text(self.correction_trials._folder(appid) / "files" / ini_snapshot["key"])
+                    managed = _managed_keys(original) | _managed_keys(install)
+                    supported = {f'{section["name"]}.{key["key"]}': key["choices"]
+                                 for section in ini.schema(base_ini) for key in section["keys"]}
+                    current_ini = _small_text(self.correction_trials._path(trial, relative_ini))
+                    trial["ini_changes"] = {}
+                    for section in ini.schema(current_ini):
+                        for key in section["keys"]:
+                            dotted = f'{section["name"]}.{key["key"]}'
+                            value = key["value"]
+                            if ini.read(trial["trial_ini"], dotted) != value and (allowed.get(dotted) == value or (
+                                    dotted in supported and dotted not in managed and (not supported[dotted] or value in supported[dotted]))):
+                                trial["ini_changes"][dotted] = value
+                # Files replaced during the trial belong to Steam or the user, not to the restoring checkpoint.
+                for relative, item in trial["files"].items():
+                    if relative in (relative_ini, trial.get("restoring")) or any(relative.startswith(f"{folder}/") for folder in trial["metadata"]):
+                        continue
+                    path = self.correction_trials._path(trial, relative)
+                    current = self.correction_trials._fingerprint(path)
+                    if current != item["expected"] and path.name.casefold() != "optiscaler.log":
+                        item["expected"] = current
+                        item["preserve"] = True
+                self.correction_trials._save(trial)
+                observed = self._find(appid)
+                if (observed is None or observed.root != context[0].root or observed.build_id != context[0].build_id
+                        or observed.state_flags != games.STATE_FULLY_INSTALLED or games.running_under(observed.root, self.proc)):
+                    return result != "correction_pending"
+                self.correction_trials.finish(appid, trial["token"], True)
+                if trial["ini_changes"]:
+                    installed, _, _ = context
+                    text = image_settings.read(ini_path, installed.root)
+                    image_settings.write(ini_path, installed.root, text, ini.apply(text, trial["ini_changes"]))
+                    _wrote_ini(original)
+                entry["install"] = original
+                entry["auto_correction"] = {**correction, "state": "exhausted", "result": "exhausted",
+                                            "source_at": original["installed_at"]}
+                try:
+                    self._save()
+                except OSError:
+                    entry["install"] = install
+                    entry["auto_correction"] = correction
+                    raise
+                self.correction_trials.clear(appid)
+            except (OSError, ValueError, UpscalerError, scaler_transition.TransitionError, image_settings.SettingsError):
+                if self.logger:
+                    self.logger.warning("Could not restore the original scaler after exhausting rollback attempts")
+            return result != "correction_pending"
 
     @staticmethod
     def _last_fallback(install: dict, entry: dict) -> dict | None:
@@ -1400,7 +1516,22 @@ class UpscalerService:
                 if receipt:
                     prefix_dependencies.finish(receipt, self.proc)
 
-                self.scaler_transitions.clear(appid)
+                entry = self._game_state(appid)
+                correction = entry.get("auto_correction") or {}
+                automatic = pending.get("automatic") or {}
+                if ("rollback_result" not in pending and automatic.get("kind") == "correction"
+                        and correction.get("state") == "applying" and self._auto_receipt_matches(entry, automatic)):
+                    install = entry["install"]
+                    pending["trial_install_at"] = install["installed_at"]
+                    pending["trial_options"] = {key: install.get(key) for key in ("options", "edited", "image_overrides")}
+                    relative_ini = (Path(install["target"]).resolve() / "OptiScaler.ini").relative_to(pending["root"]).as_posix()
+                    pending["trial_ini"] = _small_text(self.scaler_transitions._path(pending, relative_ini))
+                    self.scaler_transitions._save(pending)
+                    self.correction_trials.directory.mkdir(parents=True, exist_ok=True)
+                    self.correction_trials.clear(appid)
+                    os.replace(self.scaler_transitions._folder(appid), self.correction_trials._folder(appid))
+                else:
+                    self.scaler_transitions.clear(appid)
                 self._clear_ge_transition(appid)
                 return None
             except scaler_transition.TransitionError as error:
@@ -2186,6 +2317,8 @@ class UpscalerService:
                     and entry.get("auto_correction") is (previous or None)):
                 entry["auto_correction"] = correction
                 self._save()
+                if correction["state"] == "applied":
+                    self.correction_trials.clear(appid)
 
     def _apply_outcome(self, entry: dict, record: dict, builds: set[str]) -> None:
         marks = entry.setdefault("failed_builds", {})
@@ -4056,6 +4189,7 @@ def _recipe_anti_cheat(analysis: dict, recipe) -> dict:
 
 _INJECTED_ENGINES = frozenset({"optiscaler", "dll", "helixsr"})
 AUTO_CLAIM_TIMEOUT_S = 120
+AUTO_ROLLBACK_RETRIES = 3
 MARK_DELAY_S = 30
 
 
