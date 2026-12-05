@@ -17,11 +17,11 @@ vi.mock("../launch/steamApi", () => ({
 }));
 
 import { prepareScalerTransition } from "./scalerTransition";
-import { needsGeFrameGenInstall, onJobUpdate, readInstallRequest, resumeGeInstall, startInstallJob, takeJobNotice, trackJob, waitForJobCompletion } from "./jobRunner";
+import { needsGeFrameGenInstall, onJobUpdate, readInstallRequest, resumeGeInstall, startInstallJob, takeJobNotice, trackJob, waitForJobCompletion, type JobUpdate } from "./jobRunner";
 import { transitionFrameGen } from "./frameGenTransition";
-import { installUpscaler } from "../api";
+import { getUpscalersJob, installUpscaler } from "../api";
 import { readAppDetails } from "../launch/steamApi";
-import type { UpscalerChoice } from "./types";
+import type { UpscalerChoice, UpscalerJob } from "./types";
 
 const game = { appid: "1", liveAppid: 1, isNonSteam: false };
 beforeEach(() => { state.receipt = null; });
@@ -86,6 +86,95 @@ it("completes a generator transition after the matching job and launch write fin
 
 describe("jobRunner", () => {
   afterEach(() => vi.useRealTimers());
+
+  it.each(["three failed status reads", "a different job id"])("keeps following a manual job after %s", async (interruption) => {
+    vi.useFakeTimers();
+    const id = `manual-${interruption}`;
+    const manual: UpscalerJob = { id, appid: "1", kind: "uninstall", state: "running",
+      phase: "download", done: 0, total: 1, error: null };
+    state.job = manual;
+    const updates: JobUpdate[] = [];
+    const stop = onJobUpdate((update) => updates.push(update));
+    trackJob(manual, game);
+    let outcome = "waiting";
+    const completion = waitForJobCompletion(id).then(() => { outcome = "done"; }, (error) => { outcome = error.message; });
+
+    if (interruption === "three failed status reads") {
+      vi.mocked(getUpscalersJob)
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockRejectedValueOnce(new Error("offline"));
+      await vi.advanceTimersByTimeAsync(750);
+    } else {
+      state.job = { ...manual, id: `${id}-replacement` };
+      await vi.advanceTimersByTimeAsync(250);
+    }
+    expect(outcome).toBe("waiting");
+    expect(updates.some((update) => update.finished)).toBe(false);
+
+    state.job = { ...manual, state: "done", result: { launcher: "heroic" } };
+    await vi.advanceTimersByTimeAsync(1000);
+    await completion;
+    expect(outcome).toBe("done");
+    expect(updates.find((update) => update.finished)?.job).toMatchObject({ id, state: "done" });
+    stop();
+  });
+
+  it("lets a later manual status read finish while an earlier read is hanging", async () => {
+    vi.useFakeTimers();
+    const manual: UpscalerJob = { id: "manual-late-read", appid: "1", kind: "uninstall", state: "running",
+      phase: "download", done: 0, total: 1, error: null };
+    state.job = manual;
+    let release!: (job: UpscalerJob | null) => void;
+    vi.mocked(getUpscalersJob).mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
+    const finished: JobUpdate[] = [];
+    const stop = onJobUpdate((update) => { if (update.job.id === manual.id && update.finished) finished.push(update); });
+    trackJob(manual, game);
+    let outcome = "waiting";
+    const completion = waitForJobCompletion(manual.id).then(() => { outcome = "done"; }, (error) => { outcome = error.message; });
+
+    await vi.advanceTimersByTimeAsync(250);
+    expect(getUpscalersJob).toHaveBeenCalled();
+    state.job = { ...manual, state: "done", result: { launcher: "heroic" } };
+    await vi.advanceTimersByTimeAsync(250);
+    await completion;
+    expect(outcome).toBe("done");
+    expect(finished).toHaveLength(1);
+
+    release(manual);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(finished).toHaveLength(1);
+    stop();
+  });
+
+  it.each([
+    ["three failed status reads", "job_status_unavailable"],
+    ["a different job id", "job_replaced"],
+  ] as const)("abandons an automatic job after %s", async (interruption, error) => {
+    vi.useFakeTimers();
+    const id = `automatic-${interruption}`;
+    const automatic: UpscalerJob = { id, appid: "1", kind: "install", state: "running",
+      phase: "download", done: 0, total: 1, error: null,
+      automatic: { kind: "repair", token: "repair-ticket" } };
+    state.job = automatic;
+    const updates: JobUpdate[] = [];
+    const stop = onJobUpdate((update) => updates.push(update));
+    trackJob(automatic, game);
+
+    if (interruption === "three failed status reads") {
+      vi.mocked(getUpscalersJob)
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockRejectedValueOnce(new Error("offline"));
+      await vi.advanceTimersByTimeAsync(750);
+    } else {
+      state.job = { ...automatic, id: `${id}-replacement` };
+      await vi.advanceTimersByTimeAsync(250);
+    }
+    expect(updates.find((update) => update.finished)?.job).toMatchObject({ id, state: "error", error });
+    stop();
+  });
 
   it("writes launch options when the job ends, with nobody watching", async () => {
     vi.useFakeTimers();

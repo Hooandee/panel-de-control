@@ -135,9 +135,13 @@ export function trackJob(job: UpscalerJob, game: JobGame, request?: UpscalerChoi
   if (tracked.has(job.id)) return;
   tracked.add(job.id);
   if (unseenNotices.get(job.appid)?.jobId !== job.id) unseenNotices.delete(job.appid);
+  const automatic = !!job.automatic;
   let missedStatusReads = 0;
-  const later = () => globalThis.setTimeout(poll, POLL_MS);
+  let finishing = false;
+  const timer = automatic ? undefined : globalThis.setInterval(poll, POLL_MS);
+  const later = () => { if (automatic) globalThis.setTimeout(poll, POLL_MS); };
   const close = (next: UpscalerJob, notice: JobNotice) => {
+    if (timer !== undefined) globalThis.clearInterval(timer);
     tracked.delete(job.id);
     if (next.state === "done" || job.automatic) clearInstallRequest(job.appid, job.id);
     if (notice && !job.automatic) unseenNotices.set(job.appid, { jobId: job.id, notice });
@@ -150,15 +154,19 @@ export function trackJob(job: UpscalerJob, game: JobGame, request?: UpscalerChoi
     close({ ...job, state: "error", error }, null);
   };
   async function poll() {
-    let next = await withUpscalerRpcDeadline(getUpscalersJob()).catch(() => undefined);
+    const reading = getUpscalersJob();
+    let next = await (automatic ? withUpscalerRpcDeadline(reading) : reading).catch(() => undefined);
+    if (finishing) return;
     if (next === undefined) {
-      if (++missedStatusReads < MAX_MISSED_STATUS_READS) later();
-      else lost("job_status_unavailable");
+      if (automatic) {
+        if (++missedStatusReads < MAX_MISSED_STATUS_READS) later();
+        else lost("job_status_unavailable");
+      }
       return;
     }
     missedStatusReads = 0;
     if (!next || next.id !== job.id) {
-      lost("job_replaced");
+      if (automatic) lost("job_replaced");
       return;
     }
     if (job.automatic && !next.automatic) next = { ...next, automatic: job.automatic };
@@ -167,6 +175,7 @@ export function trackJob(job: UpscalerJob, game: JobGame, request?: UpscalerChoi
       later();
       return;
     }
+    finishing = true;
     const transition = transitions.get(job.id);
     let notice: JobNotice = null;
     if ((next.ge_transition || next.automatic?.frontend_transition) && !transition) {
@@ -178,13 +187,15 @@ export function trackJob(job: UpscalerJob, game: JobGame, request?: UpscalerChoi
         next = { ...next, state: "error", error: "transition_interrupted" };
         notice = { key: "up.error.transition_interrupted" };
       } catch (error) {
-        const code = upscalerErrorCode(error);
+        const code = automatic ? upscalerErrorCode(error)
+          : error instanceof Error ? error.message : "transition_restore_failed";
         const busy = code === "running" || code === "busy";
-        if (job.automatic && (busy || code === "transition_token" || code === "job_status_unavailable")) {
+        if (automatic && (busy || code === "transition_token" || code === "job_status_unavailable")) {
           lost("job_status_unavailable");
           return;
         }
         if (busy) {
+          finishing = false;
           later();
           return;
         }
