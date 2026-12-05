@@ -13,6 +13,8 @@ public sealed class UpscalerChoice
 
     public string? FrameGenRoute { get; set; }
 
+    public int? FrameGenMultiplier { get; set; }
+
     public string? Model { get; set; }
 
     public string? OptiScalerRelease { get; set; }

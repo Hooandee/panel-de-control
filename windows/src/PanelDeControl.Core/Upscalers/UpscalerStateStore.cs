@@ -713,6 +713,8 @@ public sealed class UpscalerStateStore
                 Sharpness = Text(options?.Get("sharpness")),
                 FrameGen = Text(options?.Get("fg")) == "on",
                 FrameGenRoute = Text(options?.Get("fg_route")),
+                FrameGenMultiplier = options?.Get("fg_multiplier") is DataNumber { Integer: { } multiplier }
+                    && multiplier >= 2 && multiplier <= 4 ? (int)multiplier : null,
                 Model = Text(options?.Get("model")),
                 OptiScalerRelease = UpscalerPlanner.CleanOptiScalerRelease(Text(options?.Get("optiscaler_release"))),
             },
@@ -774,6 +776,11 @@ public sealed class UpscalerStateStore
             Member("fg_route", Optional(options.FrameGenRoute)),
             Member("model", Optional(options.Model)),
         };
+        if (options.FrameGenMultiplier is 2 or 3 or 4)
+        {
+            var multiplier = options.FrameGenMultiplier.Value;
+            optionMembers.Add(Member("fg_multiplier", new DataNumber(multiplier, multiplier)));
+        }
         if (options.OptiScalerRelease is { } release)
         {
             optionMembers.Add(Member("optiscaler_release", new DataString(release)));

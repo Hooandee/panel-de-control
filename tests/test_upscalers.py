@@ -14,6 +14,9 @@ from upscalers.catalog import Asset, Build
 from upscalers.service import UpscalerError, UpscalerService
 
 APPID = "292030"
+_AUTO_CORRECTION_FG_CASES = json.loads(
+    (Path(__file__).parents[1] / "shared/fixtures/upscalers/auto_correction.json").read_text()
+)["fg_release_cases"]
 
 
 def _write(path: Path, data: bytes | str = b"x") -> Path:
@@ -2750,3 +2753,79 @@ def test_xemfg_reinstall_restores_advanced_editor_value(steam, fake_catalog, pro
 
     assert ini.read((target / "OptiScaler.ini").read_text(), key) == "1"
     assert intel.set_ini(APPID, key, "2")["value"] == "2"
+
+
+@pytest.mark.parametrize(
+    "case", [item for item in _AUTO_CORRECTION_FG_CASES if item["name"].startswith("arc-xefg-")],
+    ids=lambda item: item["name"],
+)
+def test_auto_correction_uses_fg_release_eligibility(steam, fake_catalog, proc, monkeypatch, case):
+    from upscalers import logread
+
+    home, game = steam
+    for paths in case["input"]["analysis"]["inputs"].values():
+        for path in paths:
+            _write(game / path, b"game frame generation")
+    monkeypatch.setitem(catalog.BUILDS, "fsr-test", replace(catalog.BUILDS["fsr-test"], gpus=("intel",)))
+    service = UpscalerService(str(home), str(fake_catalog), "intel", proc=str(proc),
+                              arc_mfg=case["input"]["arc_mfg"])
+    service.search = lambda term: []
+    options = case["input"]["options"]
+    choice = {"build": "fsr-test", "optiscaler_release": "nightly", "fg": "on" if options["fg"] else "off",
+              "fg_route": options["fg_route"], "fg_multiplier": options["fg_multiplier"]}
+    service.install(APPID, choice)
+    if options["fg"]:
+        assert service.game(APPID)["install"]["fg_plan"]["output"] == "xefg"
+    else:
+        assert service.game(APPID)["install"]["fg_plan"] is None
+
+    monkeypatch.setattr(logread, "fallback", lambda *_: {"reason": case["input"]["fallback"]})
+    service.session_started(APPID)
+    record = {"appid": APPID, "start": "launch", "ended_by": "game_stopped", "seconds": 120,
+              "outcome": "normal", "process": [{"names": ["witcher3.exe"]}],
+              "injections": service.session_injections(APPID)}
+    service.session_outcome(record)
+    correction = service.game(APPID).get("auto_correction")
+    if case["expected"] is None:
+        assert correction is None
+    else:
+        assert {key: correction[key] for key in ("from", "to", "reason", "state")} == case["expected"]
+
+
+def test_helixsr_fg_eligibility_uses_effective_release_build(steam, fake_catalog, proc, monkeypatch):
+    case = next(item for item in _AUTO_CORRECTION_FG_CASES if item["name"] == "helixsr-fg-effective-build")
+    home, game = steam
+    _write(game / "bin/x64_dx12/nvngx_dlssg.dll", b"game frame generation")
+    _write(game / "bin/x64_dx12/sl.interposer.dll", b"streamline")
+    monkeypatch.setitem(catalog.BUILDS, "fsr-test", replace(catalog.BUILDS["fsr-test"], gpus=("rdna3",)))
+    monkeypatch.setitem(catalog.BUILDS, "fsr-test-v10", replace(catalog.BUILDS["fsr-test"], id="fsr-test-v10",
+                                                                  archive=catalog.OPTISCALER_BETA))
+    monkeypatch.setattr(catalog, "ANR_BUILDS", {"rdna3": "fsr-test-v10"})
+    helix_payload = b"HelixSR fixture"
+    monkeypatch.setitem(catalog.ASSETS, catalog.HELIXSR_ARCHIVE,
+                        Asset(catalog.HELIXSR_ARCHIVE, "helix.zip", hashlib.sha256(helix_payload).hexdigest(),
+                              len(helix_payload), ("http://invalid",)))
+    build = catalog.BUILDS["fsr-test"]
+    assert catalog.ASSETS[build.archive].generation == case["input"]["base_generation"]
+    service = UpscalerService(str(home), str(fake_catalog), "rdna3", proc=str(proc))
+    service.search = lambda term: []
+
+    channel_builds = {
+        release: catalog.for_install(build, case["input"]["analysis"]["inputs"], "rdna3",
+                                     optiscaler_release=release)
+        for release in catalog.OPTISCALER_RELEASES
+    }
+    assert {release: catalog.anr_capable(effective, "rdna3") for release, effective in channel_builds.items()} == case["release_eligibility"]
+    assert {release: catalog.ASSETS[effective.archive].generation for release, effective in channel_builds.items()} == case["input"]["effective_generation_by_release"]
+
+    with pytest.raises(UpscalerError, match="helixsr_fg_build"):
+        service.install(APPID, {"build": "fsr-test", "fg": "on", "fg_route": "helixsr-fg",
+                                "optiscaler_release": "recommended"})
+
+    class ReachedPayload(Exception):
+        pass
+
+    monkeypatch.setattr(service, "_fetch_assets", lambda *args, **kwargs: (_ for _ in ()).throw(ReachedPayload()))
+    with pytest.raises(ReachedPayload):
+        service.install(APPID, {"build": "fsr-test", "fg": "on", "fg_route": "helixsr-fg",
+                                "optiscaler_release": "nightly"})

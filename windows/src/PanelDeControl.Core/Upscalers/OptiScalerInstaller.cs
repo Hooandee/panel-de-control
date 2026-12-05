@@ -146,6 +146,7 @@ public sealed class OptiScalerInstaller
     private readonly BuildCatalog _catalog;
     private readonly AssetCache _cache;
     private readonly string _gpu;
+    private readonly bool _arcMfg;
     private readonly string? _profile;
     private readonly string? _documents;
     private readonly LatestReleases? _latest;
@@ -153,12 +154,14 @@ public sealed class OptiScalerInstaller
     /// <param name="profile">The user's profile folder, where a recipe's game settings live; the real one when omitted.</param>
     /// <param name="documents">The Documents folder for settings under <c>Documents/</c>; the real one (OneDrive included) when no profile is given, else <c>profile/Documents</c>.</param>
     /// <param name="latest">Resolves each tracked asset to its newest verified release; the catalog's pinned asset when it is null or cannot.</param>
-    public OptiScalerInstaller(BuildCatalog catalog, AssetCache cache, string gpu, string? profile = null, string? documents = null, LatestReleases? latest = null)
+    public OptiScalerInstaller(BuildCatalog catalog, AssetCache cache, string gpu, string? profile = null, string? documents = null,
+        LatestReleases? latest = null, bool arcMfg = false)
     {
         _latest = latest;
         _catalog = catalog;
         _cache = cache;
         _gpu = gpu;
+        _arcMfg = gpu == "intel" && arcMfg;
         _profile = profile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         _documents = documents ?? (profile is null ? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) : null);
     }
@@ -204,9 +207,9 @@ public sealed class OptiScalerInstaller
             UpscalerPlanner.HelixFgRoute => _catalog.Asset(_catalog.Archives["helixsr"]),
             _ => null,
         };
-        if (addonRoute is not null && (addon is null || !UpscalerPlanner.AnrCapable(_catalog, release == "nightly" ? effective : build, _gpu)))
+        if (addonRoute is not null && addon is null)
         {
-            throw new UpscalerException("anr_build");
+            throw new UpscalerException(addonRoute == UpscalerPlanner.HelixFgRoute ? "helixsr_fg_build" : "anr_build");
         }
         var requireSigned = UpscalerPlanner.RequiresSigned(analysis, recipe);
         var target = analysis.Target;
@@ -216,7 +219,6 @@ public sealed class OptiScalerInstaller
         {
             throw new UpscalerException("foreign");
         }
-        RequestedFrameGen(analysis, recipe, effective, request.Choice, automatic is not null);
 
         // Everything is downloaded before the current install comes out: a failed or cancelled download leaves the
         // game exactly as it was.
@@ -339,7 +341,9 @@ public sealed class OptiScalerInstaller
         }
         if (requireSigned || release is not ("stable" or "nightly"))
         {
-            effective = UpscalerPlanner.ForGame(_catalog, build, Inputs(analysis), _gpu, recipe?.Dependencies ?? Array.Empty<string>(), requireSigned);
+            effective = !requireSigned && request.Choice.FrameGen && _gpu == "intel"
+                ? SelectRelease(analysis, recipe, build, request.Choice, release, automatic is not null)
+                : UpscalerPlanner.ForGame(_catalog, build, Inputs(analysis), _gpu, recipe?.Dependencies ?? Array.Empty<string>(), requireSigned);
         }
         var assets = Needed(effective, addon, recipe, automatic);
         if (assets.Any(asset => !paths.ContainsKey(asset.Id)))
@@ -599,22 +603,36 @@ public sealed class OptiScalerInstaller
         var inputs = Inputs(analysis);
         var dependencies = recipe?.Dependencies ?? Array.Empty<string>();
         var effective = UpscalerPlanner.ForInstall(_catalog, build, inputs, _gpu, dependencies, signed, release);
-        if ((signed || release == "stable") && choice.FrameGen)
+        if (choice.FrameGen && UpscalerPlanner.IsFrameGenAddon(choice.FrameGenRoute))
         {
-            if (UpscalerPlanner.IsFrameGenAddon(choice.FrameGenRoute))
+            if (signed || release == "stable")
             {
                 throw new UpscalerException("optiscaler_release_unsupported");
             }
-            if (_gpu == "intel" && inputs.ContainsKey("xefg"))
+            var helix = choice.FrameGenRoute == UpscalerPlanner.HelixFgRoute;
+            if (!UpscalerPlanner.AnrCapable(_catalog, release == "nightly" ? effective : build, _gpu)
+                || (helix && !UpscalerPlanner.AnrCapable(_catalog, effective, _gpu)))
             {
-                var nightly = UpscalerPlanner.ForInstall(_catalog, build, inputs, _gpu, dependencies, optiScalerRelease: "nightly");
-                var plan = FrameGenSolution(analysis, recipe, nightly, choice.FrameGenRoute, dependenciesReady);
-                if (SolutionPlan.RequestedFrameGen(plan, true, choice.FrameGenRoute)?.Selected.Input == "xefg")
+                throw new UpscalerException(helix ? "helixsr_fg_build" : "anr_build");
+            }
+        }
+        if (choice.FrameGen && _gpu == "intel")
+        {
+            var plan = FrameGenSolution(analysis, recipe, effective, choice.FrameGenRoute, dependenciesReady, installedGeneration: 10);
+            var route = SolutionPlan.RequestedFrameGen(plan, true, choice.FrameGenRoute)?.Selected;
+            if (route?.Input == "xefg" || (route?.Output == "xefg" && _arcMfg && choice.FrameGenMultiplier is 2 or 3 or 4))
+            {
+                if (signed || release == "stable")
                 {
                     throw new UpscalerException("optiscaler_release_unsupported");
                 }
+                if (release is (null or "recommended") && _catalog.Asset(effective.Archive)!.Generation < 10)
+                {
+                    effective = UpscalerPlanner.ForInstall(_catalog, build, inputs, _gpu, dependencies, optiScalerRelease: "nightly");
+                }
             }
         }
+        RequestedFrameGen(analysis, recipe, effective, choice, dependenciesReady);
         return effective;
     }
 
@@ -627,6 +645,11 @@ public sealed class OptiScalerInstaller
         if (choice.FrameGen && requested is null)
         {
             throw new UpscalerException("fg_route_unavailable");
+        }
+        if (choice.FrameGenMultiplier is { } multiplier
+            && (multiplier is not (2 or 3 or 4) || !_arcMfg || requested?.Selected.Output != "xefg"))
+        {
+            throw new UpscalerException("xemfg_unavailable");
         }
         return requested;
     }
@@ -839,6 +862,7 @@ public sealed class OptiScalerInstaller
         Sharpness = choice.Sharpness is not null && _catalog.Sharpness.ContainsKey(choice.Sharpness) ? choice.Sharpness : null,
         FrameGen = choice.FrameGen,
         FrameGenRoute = choice.FrameGenRoute is "game" or "optiscaler" or "anr" or UpscalerPlanner.HelixFgRoute ? choice.FrameGenRoute : null,
+        FrameGenMultiplier = choice.FrameGenMultiplier,
         Model = string.IsNullOrEmpty(choice.Model) ? null : choice.Model,
         OptiScalerRelease = release,
     };

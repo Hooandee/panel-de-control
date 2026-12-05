@@ -2295,11 +2295,28 @@ class UpscalerService:
             if build is None or not build.available:
                 return
             options = install.get("options") or {}
+            route = options.get("fg_route")
+            wants_xefg_v10 = False
+            if self.gpu == "intel" and options.get("fg") == "on":
+                nightly_fg = solution_plan.resolve(self.gpu, analysis, recipe, 10, build.engine, route)
+                plan = solution_plan.requested_fg(nightly_fg, options)
+                multiplier = options.get("fg_multiplier")
+                arc_mfg = self.arc_mfg and type(multiplier) is int and multiplier in (2, 3, 4)
+                wants_xefg_v10 = bool(plan and (plan.get("input") == "xefg" or (plan.get("output") == "xefg" and arc_mfg)))
             releases = {}
             for release in catalog.OPTISCALER_RELEASES:
+                if release == "stable" and wants_xefg_v10:
+                    continue
                 try:
-                    releases[release] = catalog.for_install(build, analysis["inputs"], self.gpu, recipe, optiscaler_release=release)
-                except catalog.CatalogError:
+                    candidate = catalog.for_install(build, analysis["inputs"], self.gpu, recipe, optiscaler_release=release)
+                    generation = catalog.ASSETS[candidate.archive].generation
+                    if release == "recommended" and wants_xefg_v10 and generation < 10:
+                        candidate = catalog.for_install(build, analysis["inputs"], self.gpu, recipe, optiscaler_release="nightly")
+                        generation = catalog.ASSETS[candidate.archive].generation
+                    solution = solution_plan.resolve(self.gpu, analysis, recipe, generation, build.engine, route)
+                    _requested_fg(solution, options, self.gpu, self.arc_mfg)
+                    releases[release] = candidate
+                except (catalog.CatalogError, UpscalerError):
                     continue
             effective = releases.get(options.get("optiscaler_release") or "recommended")
             effective_api = solution_plan.resolve(self.gpu, analysis, recipe, _generation(install), build.engine)["effective_api"]

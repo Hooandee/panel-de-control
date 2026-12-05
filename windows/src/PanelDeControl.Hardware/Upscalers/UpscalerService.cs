@@ -566,7 +566,7 @@ public sealed partial class UpscalerService : IUpscalersController
                 {
                     var analysis = AnalyzeSelection();
                     requireSigned = UpscalerPlanner.RequiresSigned(analysis, recipe);
-                    effective = new OptiScalerInstaller(catalog, cache, Gpu.Generation)
+                    effective = new OptiScalerInstaller(catalog, cache, Gpu.Generation, arcMfg: Gpu.ArcMfg)
                         .SelectRelease(analysis, recipe, plan, choice, choice.OptiScalerRelease, automatic is not null);
                 }
             }
@@ -734,7 +734,7 @@ public sealed partial class UpscalerService : IUpscalersController
                 folder => store.InstalledAppIds.Any(other => SamePath(store.Install(other)?.Install.Target, folder)),
                 CarriedIn,
                 carry => PreviousRemoved(app.AppId, previous!, carry)).ConfigureAwait(false)
-            : await new OptiScalerInstaller(catalog, cache, Gpu.Generation, latest: latest).InstallAsync(
+            : await new OptiScalerInstaller(catalog, cache, Gpu.Generation, latest: latest, arcMfg: Gpu.ArcMfg).InstallAsync(
                 analyze,
                 recipe,
                 new OptiScalerInstallRequest { Build = buildId, Choice = choice, ConfirmAntiCheat = confirmAntiCheat, MoveExecutable = changeExe },
@@ -1518,11 +1518,12 @@ public sealed partial class UpscalerService : IUpscalersController
         {
             try
             {
-                new OptiScalerInstaller(data.Catalog, cache, Gpu.Generation)
+                new OptiScalerInstaller(data.Catalog, cache, Gpu.Generation, arcMfg: Gpu.ArcMfg)
                     .SelectRelease(analysis, recipe, build, install.Options, release, dependenciesReady: false);
                 return true;
             }
-            catch (UpscalerException error) when (error.Code == "optiscaler_release_unsupported")
+            catch (UpscalerException error) when (error.Code is "optiscaler_release_unsupported" or "fg_route_unavailable" or "xemfg_unavailable"
+                or "anr_build" or "helixsr_fg_build")
             {
                 return false;
             }

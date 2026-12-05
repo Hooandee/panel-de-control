@@ -52,6 +52,8 @@ public sealed partial class UpscalerService
                 Sharpness = request.Sharpness,
                 FrameGen = request.FrameGen == true,
                 FrameGenRoute = request.FrameGenRoute,
+                FrameGenMultiplier = request.FrameGen == true && request.FrameGenRoute == install.Options.FrameGenRoute
+                    ? install.Options.FrameGenMultiplier : null,
                 Model = request.Model,
                 OptiScalerRelease = install.Options.OptiScalerRelease,
             };
@@ -93,7 +95,7 @@ public sealed partial class UpscalerService
                 var inputs = analysis.Inputs.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
                 var effective = UpscalerPlanner.ForGame(catalog, build, inputs, Gpu.Generation, recipe?.Dependencies ?? Array.Empty<string>(),
                     UpscalerPlanner.RequiresSigned(analysis, recipe));
-                frameGen = new OptiScalerInstaller(catalog, cache, Gpu.Generation)
+                frameGen = new OptiScalerInstaller(catalog, cache, Gpu.Generation, arcMfg: Gpu.ArcMfg)
                     .RequestedFrameGen(analysis, recipe, effective, choice, automatic is not null, catalog.Asset(install.Archive)?.Generation);
             }
 
@@ -648,6 +650,7 @@ public sealed partial class UpscalerService
         Sharpness = choice.Sharpness,
         FrameGen = frameGen,
         FrameGenRoute = choice.FrameGenRoute,
+        FrameGenMultiplier = frameGen ? choice.FrameGenMultiplier : null,
         Model = choice.Model,
         OptiScalerRelease = choice.OptiScalerRelease,
     };
