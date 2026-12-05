@@ -1,5 +1,7 @@
 import hashlib
 import io
+import os
+import time
 import zipfile
 from pathlib import Path
 
@@ -406,12 +408,23 @@ def test_helix_fg_uses_only_an_unambiguous_shortcut_session(helix_fg_setup, monk
     assert service.live(second)["fg_provider_state"] == "prepared"
 
 
+def test_helix_fg_recognizes_a_new_log_whose_file_clock_is_behind_the_session(helix_fg_setup):
+    service, game = helix_fg_setup
+    service.begin("install", APPID)
+    service.install(APPID, {"build": "new", "fg": "on", "fg_route": "helixsr-fg"})
+    service.session_started(APPID)
+    log = _write(game / HELIX_FG / "helixsr_fg.log", "fg: HelixSR frame generation runs on this GPU\n")
+    past = time.time() - 60
+    os.utime(log, (past, past))
+    assert service.live(APPID)["fg_provider_state"] == "loaded"
+
+
 def test_helix_fg_uses_only_new_appends_without_creation_time(helix_fg_setup, monkeypatch):
     service, game = helix_fg_setup
     service.begin("install", APPID)
     service.install(APPID, {"build": "new", "fg": "on", "fg_route": "helixsr-fg"})
-    monkeypatch.setattr(helixsr_fg, "_created_at", lambda *_args: None)
     service.session_started(APPID)
+    service._helix_fg_session = (*service._helix_fg_session[:2], None)
     marker = "fg: HelixSR frame generation runs on this GPU\n"
     log = _write(game / HELIX_FG / "helixsr_fg.log", marker)
     assert service.live(APPID)["fg_provider_state"] == "prepared"

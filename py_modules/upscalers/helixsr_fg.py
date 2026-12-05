@@ -1,15 +1,11 @@
 """The standalone DLSSG provider shipped in the verified HelixSR release."""
 
-import ctypes
 import os
 import re
 import stat
-import struct
-import sys
 import threading
 import zipfile
 from dataclasses import dataclass
-from functools import lru_cache
 from pathlib import Path
 
 from . import catalog, games, ini
@@ -65,40 +61,20 @@ def ready(target: Path) -> bool:
         return False
 
 
-_STATX_BTIME = 0x0800
-_AT_EMPTY_PATH = 0x1000
-# linux/stat.h fixes struct statx at 256 bytes with stx_mask at 0x00 and stx_btime at 0x50.
-_STATX_MASK = struct.Struct("=I")
-_STATX_BIRTH = struct.Struct("=qI")
+NO_FILE: tuple = ()
 
 
-@lru_cache(maxsize=1)
-def _statx():
-    if sys.platform != "linux":
+def snapshot(target: Path) -> tuple | None:
+    """(dev, ino, size) of the log at session start; NO_FILE if absent; None if the provider is not installed."""
+    if not ready(target):
         return None
     try:
-        call = ctypes.CDLL(None).statx
-    except (AttributeError, OSError):
+        info = os.lstat(target / DIRECTORY / LOG)
+    except FileNotFoundError:
+        return NO_FILE
+    except OSError:
         return None
-    call.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_uint, ctypes.c_void_p)
-    call.restype = ctypes.c_int
-    return call
-
-
-def _created_at(file, info: os.stat_result) -> float | None:
-    native = getattr(info, "st_birthtime", None)
-    if native is not None:
-        return native
-    call = _statx()
-    if call is None:
-        return None
-    buffer = (ctypes.c_uint64 * 32)()
-    if call(file.fileno(), b"", _AT_EMPTY_PATH, _STATX_BTIME, ctypes.byref(buffer)):
-        return None
-    if not _STATX_MASK.unpack_from(buffer)[0] & _STATX_BTIME:
-        return None
-    seconds, nanoseconds = _STATX_BIRTH.unpack_from(buffer, 0x50)
-    return seconds + nanoseconds / 1e9
+    return (info.st_dev, info.st_ino, info.st_size) if stat.S_ISREG(info.st_mode) else None
 
 
 @dataclass(frozen=True)
@@ -115,7 +91,7 @@ class RuntimeLogs:
         self._active: dict[str, _LogCursor] = {}
         self._lock = threading.Lock()
 
-    def state(self, appid: str, target: Path, since: float | None) -> str | None:
+    def state(self, appid: str, target: Path, since: float | None, start: tuple | None = None) -> str | None:
         if not ready(target):
             with self._lock:
                 self._active.pop(appid, None)
@@ -127,27 +103,30 @@ class RuntimeLogs:
             try:
                 flags = os.O_NONBLOCK | os.O_NOFOLLOW
                 with open(log, "rb", opener=lambda name, mode: os.open(name, mode | flags)) as file:
-                    return self._state(appid, file, since)
+                    return self._state(appid, file, since, start)
             except FileNotFoundError:
                 self._active.pop(appid, None)
             except OSError:
                 pass
             return "prepared"
 
-    def _state(self, appid: str, file, since: float) -> str:
+    def _state(self, appid: str, file, since: float, start: tuple | None) -> str:
         info = os.fstat(file.fileno())
         if not stat.S_ISREG(info.st_mode):
             return "prepared"
         inode, end = (info.st_dev, info.st_ino), info.st_size
         previous = self._active.get(appid)
         if previous is None or previous.start != since or end < previous.end or previous.inode != inode:
-            created = _created_at(file, info)
-            # An old log can reappear with a recent mtime. Without birth time, only new bytes after this offset count.
-            fresh = created is not None and since <= created <= info.st_mtime
-            offset = 0 if fresh else end
+            truncated = previous is not None and previous.start == since and end < previous.end
+            if start is None and not truncated:
+                offset = end
+            elif truncated or start == NO_FILE or start[:2] != inode or end < start[2]:
+                offset = 0
+            else:
+                offset = start[2]
             previous = _LogCursor(since, inode, offset, offset)
         loaded = previous.loaded
-        if not loaded and end > previous.end and info.st_mtime >= since:
+        if not loaded and end > previous.end:
             position = max(previous.offset, end - 64 * 1024)
             file.seek(position)
             lines = file.read(end - position)
