@@ -5,7 +5,7 @@ import { LuCheck, LuChevronDown, LuChevronUp, LuFileCode, LuLayers } from "react
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
 import { createThemeNavigationAccess } from "../themes/runtime/navigationAccess";
-import { Bars, PickerButton } from "./parts";
+import { BAR_COLUMN, Bars, PickerButton } from "./parts";
 import { supportsDllTargets, buildBlocker, buildLabel, offered } from "./model";
 import type { TestedDefault } from "./testedDefaults";
 import type { BuildInfo, UpscalerChoice } from "./types";
@@ -102,7 +102,12 @@ export function ModelPicker({ builds, choice, inputs, protonEnv, disabled, onCha
   const selectedIndex = Math.max(0, options.findIndex(({ build, model }) => choice.build === build.id && currentModel === model));
   const currentDescription = mode === choiceMode && current
     ? [optionLabel(current, currentModel), testedLabel(current, currentModel)].filter(Boolean).join(". ") : undefined;
-  return <Focusable flow-children="column" style={{ ...theme.card, padding: theme.space.sm, fontSize: theme.font.caption, lineHeight: 1.35, minWidth: 0, overflowWrap: "normal", wordBreak: "normal" }}>
+  // Duo: each control and the table are cards of their own, so the wrapper is not one (no card around a card).
+  const inset = duo ? theme.space.md : theme.space.sm;
+  const rating = { width: BAR_COLUMN, flexShrink: 0, textAlign: "center", overflowWrap: "anywhere", lineHeight: 1.15 } as const;
+  return <Focusable flow-children="column" style={{
+    ...(duo ? { display: "flex", flexDirection: "column", gap: theme.space.xs } : { ...theme.card, padding: theme.space.sm }),
+    fontSize: theme.font.caption, lineHeight: 1.35, minWidth: 0, overflowWrap: "normal", wordBreak: "normal" }}>
     <PickerButton duo={duo} controlId={`${appid}:scaler-engine`} label={t("up.models.title")} value={mode} disabled={disabled}
       options={[
         modeOption("dll", "DLL", <LuFileCode className="pdc-up-dll-icon" aria-hidden size={16} />),
@@ -113,15 +118,18 @@ export function ModelPicker({ builds, choice, inputs, protonEnv, disabled, onCha
     {mode !== "mako" && <Focusable data-pdc-part="disclosure" ref={trigger} role="button" aria-label={t("up.section.model")} aria-expanded={open} aria-disabled={disabled}
       aria-description={currentDescription}
       onClick={toggle} onActivate={toggle} onCancel={open ? (event) => { event.stopPropagation(); close(); } : undefined}
-      style={{ padding: theme.space.sm, cursor: "pointer", color: theme.color.textPrimary, fontWeight: 600, display: "flex", alignItems: "center", gap: theme.space.sm }}>
+      style={{ ...(duo ? { ...theme.card, padding: `${theme.space.sm + 3}px ${theme.space.md}px` } : { padding: theme.space.sm }),
+        cursor: "pointer", color: theme.color.textPrimary, fontWeight: 600, display: "flex", alignItems: "center", gap: theme.space.sm }}>
       <span style={{ flex: 1, minWidth: 0 }}>{mode === choiceMode && current ? named(current, currentModel) : t("up.section.model")}</span>
       {open ? <LuChevronUp size={16} /> : <LuChevronDown size={16} />}
     </Focusable>}
-    {open && mode !== "mako" && <Focusable flow-children="column" onCancel={(event) => { event.stopPropagation(); close(); }} style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
-      {mode === "dll" && dllTargets.length === 0 && <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t("up.mode.noDll")}</span>}
-      {options.length > 0 && <div style={{ display: "flex", justifyContent: "flex-end", fontSize: theme.font.caption, color: theme.color.textMuted }}>
-        <span style={{ width: 40, textAlign: "center" }}>{t("up.bar.image")}</span>
-        <span style={{ width: 40, textAlign: "center" }}>{t("up.bar.perf")}</span>
+    {open && mode !== "mako" && <Focusable flow-children="column" onCancel={(event) => { event.stopPropagation(); close(); }}
+      style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, ...(duo ? { ...theme.card, padding: 0 } : {}) }}>
+      {mode === "dll" && dllTargets.length === 0 && <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, padding: duo ? `${theme.space.sm}px ${inset}px 0` : undefined }}>{t("up.mode.noDll")}</span>}
+      {options.length > 0 && <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "flex-end", fontSize: theme.font.caption, color: theme.color.textMuted,
+        padding: duo ? `${theme.space.sm}px ${inset}px 0` : `0 ${inset}px` }}>
+        <span style={rating}>{t("up.bar.image")}</span>
+        <span style={rating}>{t("up.bar.perf")}</span>
       </div>}
       <Focusable role="radiogroup" aria-label={t("up.models.title")} flow-children="column" style={{ display: "flex", flexDirection: "column" }}>
         {options.map(({ build, model }, index) => {
@@ -136,11 +144,11 @@ export function ModelPicker({ builds, choice, inputs, protonEnv, disabled, onCha
             role="radio" aria-label={optionLabel(build, model)} aria-checked={checked} aria-disabled={disabled}
             aria-description={testedLabel(build, model)}
             onActivate={select} onClick={select}
-            style={{ display: "flex", alignItems: "center", padding: `${theme.space.sm}px 0`, minHeight: 44,
+            style={{ display: "flex", alignItems: "center", padding: `${theme.space.sm}px ${inset}px`, minHeight: 44,
               boxSizing: "border-box", borderTop: `1px solid ${theme.color.hairline}`, cursor: "pointer", fontSize: theme.font.caption, minWidth: 0 }}>
             <span style={{ width: 20, flexShrink: 0, display: "flex" }}>{checked && <LuCheck size={14} />}</span>
             <span style={{ flex: 1, minWidth: 0, overflowWrap: "normal", wordBreak: "normal" }}>{named(build, model)}</span>
-            <span style={{ display: "inline-flex", flexShrink: 0, width: 80 }} aria-hidden="true"><Bars value={build.image} /><Bars value={4 - build.cost} /></span>
+            <span style={{ display: "inline-flex", flexShrink: 0, width: BAR_COLUMN * 2 }} aria-hidden="true"><Bars value={build.image} /><Bars value={4 - build.cost} /></span>
           </Focusable>;
         })}
       </Focusable>

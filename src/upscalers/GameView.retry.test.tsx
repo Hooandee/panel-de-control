@@ -656,6 +656,57 @@ it("does not offer Steam executable recovery for a non-Steam shortcut", async ()
   expect(screen.queryByRole("button", { name: "up.exe.choose" })).toBeNull();
 });
 
+it("keeps Witcher 3 with OptiScaler and Mako FG free of a combined configuration warning", async () => {
+  vi.useFakeTimers();
+  state.job = null;
+  state.detail = { analysis: { target: "/game", inputs: {}, candidates: [] }, history: [],
+    install: { build: "fsr-4.1.1", status: "active", options: { quality: "native", fg: "off", fg_route: null } } };
+  const witcher = { ...game, liveAppid: 292030, name: "The Witcher 3: Wild Hunt" };
+  const launch = "MAKO_PROFILE=pdc-292030 /home/deck/.local/share/panel-de-control/mako/bin/mako-launch %command%";
+  const details = vi.mocked(readAppDetails);
+  details.mockResolvedValue({ launch, compatName: "", compatDisplay: "" });
+
+  try {
+    await act(async () => { render(<GameView {...props} game={witcher} />); });
+    expect(screen.getByText("up.state.working")).toBeTruthy();
+    expect(recordUiEvent).toHaveBeenCalledWith("upscalers", "launch_mix", { appid: "292030", tools: expect.stringContaining("Mako") });
+    expect(screen.queryByText("up.launch.mixed")).toBeNull();
+
+    const reads = details.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(7500); });
+    expect(details).toHaveBeenCalledTimes(reads);
+  } finally {
+    details.mockResolvedValue({ launch: "", compatName: "", compatDisplay: "" });
+  }
+});
+
+it("refreshes the launch mix after Lossless is enabled or disabled with the game page open", async () => {
+  state.job = null;
+  state.detail = { analysis: { target: "/game", inputs: {}, candidates: [] }, history: [],
+    install: { build: "fsr-4.1.1", status: "active", options: { quality: "native", fg: "off", fg_route: null } } };
+  const details = vi.mocked(readAppDetails);
+  const mako = "MAKO_PROFILE=pdc-777 /home/deck/.local/share/panel-de-control/mako/bin/mako-launch %command%";
+  const setLaunch = (launch: string) => details.mockResolvedValue({ launch, compatName: "", compatDisplay: "" });
+  setLaunch(mako);
+
+  try {
+    await act(async () => { render(<GameView {...props} />); });
+    const withMako = { appid: "777", tools: expect.stringMatching(/Mako$/) };
+    expect(recordUiEvent).toHaveBeenCalledWith("upscalers", "launch_mix", withMako);
+
+    setLaunch(`LSFGVK_PROFILE=pdc-777 ${mako}`);
+    await act(async () => { window.dispatchEvent(new Event("pdc-lsfg-changed")); });
+    expect(recordUiEvent).toHaveBeenLastCalledWith("upscalers", "launch_mix", { appid: "777", tools: expect.stringMatching(/Mako, Lossless Scaling$/) });
+
+    setLaunch(mako);
+    await act(async () => { window.dispatchEvent(new Event("pdc-lsfg-changed")); });
+    expect(recordUiEvent).toHaveBeenLastCalledWith("upscalers", "launch_mix", withMako);
+    expect(screen.queryByText("up.launch.mixed")).toBeNull();
+  } finally {
+    setLaunch("");
+  }
+});
+
 it("asks about GE ownership before moving another installation and leaves it in place on cancel", async () => {
   state.job = null;
   state.detail = { analysis: { target: "/game", inputs: { dlss: true }, candidates: [], foreign: true }, history: [], install: null };

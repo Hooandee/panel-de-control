@@ -44,6 +44,7 @@ PAYLOAD5 = PAYLOAD + ("lib/mako-fg/version.json", "lib/mako-fg/mako-fg-host",
                       "lib/mako-fg/model/transport.spv", "lib/mako-fg/model/mixture.spv")
 FLOW = {"quality": 1.0, "balanced": 0.75, "performance": 0.5, "fastest": 0.25}
 FG_MODES = ("quality", "balanced", "performance", "extra-performance")
+LAUNCH_RECORDS = 4
 DEFAULTS = {"enabled": True, "engine": 4, "mode": "fixed", "multiplier": 2, "target_fps": 120,
             "max_multiplier": 3, "flow": "quality", "flow_scale": 0.75, "fg_mode": "balanced", "performance": False,
             "scaling_enabled": False, "scaling_factor": 1.5, "scaling_sharpness": 0.8, "hdr": False}
@@ -176,6 +177,7 @@ class Mako:
         self.config_root = self.home / '.config/panel-de-control/mako'
         self.manifest_path = Path(state_dir) / 'mako.json'
         self._lock = threading.RLock()
+        self._launch_locks = {}
         self._namespace_candidates = {}
         self._namespace_scan_at = float("-inf")
         self._hdr_seen = (float('-inf'), False)
@@ -624,6 +626,7 @@ class Mako:
 
     def set_game(self, appid, name, config, exe=None):
         appid = _appid(appid)
+        self.runtime(appid)  # records what the running process launched with before this edit changes conf.toml
         screen_hdr = self._display_hdr(fresh=True) if config is not None else False
         with self._lock:
             state = self._state()
@@ -796,6 +799,71 @@ class Mako:
         except OSError:
             return False
 
+    @staticmethod
+    def _boot_time():
+        try:
+            return next(int(line.split()[1]) for line in Path('/proc/stat').read_text().splitlines() if line.startswith('btime '))
+        except (OSError, ValueError, StopIteration, IndexError):
+            return None
+
+    @classmethod
+    def _process_start_unix(cls, ticks):
+        boot = cls._boot_time()
+        return None if boot is None else boot + ticks / os.sysconf('SC_CLK_TCK')
+
+    @staticmethod
+    def _launch_matches_runtime(launched, applied):
+        """What the process reports it applies must agree with the snapshot; a profile edited before it was first seen does not."""
+        if not isinstance(applied, dict):
+            return True
+        model = applied.get('frame_generation_model')
+        if model is not None and (model == 'mako-fg') != (launched['engine'] == 5):
+            return False
+        mode = applied.get('mako_fg_mode')
+        return not (launched['engine'] == 5 and mode is not None and mode != launched['fg_mode'])
+
+    def _launched(self, appid, pid, ticks, applied=None):
+        """The launch-only settings read by the process, when the launch profile can be determined."""
+        with self._launch_locks.setdefault(appid, threading.Lock()):
+            return self._launched_locked(appid, pid, ticks, applied)
+
+    def _launched_locked(self, appid, pid, ticks, applied):
+        profile = self._state()['profiles'].get(appid)
+        if not isinstance(profile, dict):
+            return None
+        directory = self._profile_dir(appid, profile)
+        record_path = directory / 'launched.json'
+        try:
+            self._safe(record_path)
+        except MakoError:
+            return None
+        boot = self._boot_time()
+        stored = _json(record_path)
+        records = stored.get('processes') if stored.get('boot') == boot and isinstance(stored.get('processes'), dict) else {}
+        key = f'{pid}:{ticks}'
+        record = records.get(key)
+        if isinstance(record, dict) and record.get('engine') in (4, 5):
+            launched = {'engine': record['engine'], 'fg_mode': record.get('fg_mode')}
+            if isinstance(record.get('hdr'), bool):
+                launched['hdr'] = record['hdr']
+            return launched if self._launch_matches_runtime(launched, applied) else None
+        conf = directory / 'conf.toml'
+        started = self._process_start_unix(ticks)
+        try:
+            if started is None or conf.stat().st_mtime > started + 1:
+                return None
+            engine = 5 if profile.get('engine') == 5 else 4
+            launched = {'engine': engine, 'fg_mode': profile.get('fg_mode') if engine == 5 else None,
+                        'hdr': profile.get('hdr') is True}
+            if not self._launch_matches_runtime(launched, applied):
+                return None
+            records[key] = launched
+            kept = dict(list(records.items())[-LAUNCH_RECORDS:])
+            self._write(record_path, json.dumps({'boot': boot, 'processes': kept}))
+        except (OSError, MakoError):
+            return None
+        return launched
+
     def runtime(self, appid):
         appid = _appid(appid)
         empty = {'observed': False, 'active': None, 'rejections': {}}
@@ -876,6 +944,7 @@ class Mako:
                 'requested': projection(data.get('requested')), 'applied': projection(data.get('applied')),
                 'pending': {key: pending[key] for key in ('frame_generation_private', 'spatial_private', 'swapchain_recreation', 'process_restart')
                             if isinstance(pending, dict) and type(pending.get(key)) is bool},
+                'launched': self._launched(appid, data.get('pid'), data.get('process_start_ticks'), data.get('applied')),
                 'error': 'mako_runtime_error' if data.get('error') else None}
 
     def report(self):

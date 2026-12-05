@@ -4,7 +4,7 @@ import { LuArrowLeftRight, LuLayers, LuSparkles, LuTriangleAlert } from "react-i
 
 import {
   refreshFrameGenEngine, type EngineUpdate, adoptForeignLsfg, getLsfgStatus, installLsfg, restoreForeignLsfg, setLsfgGame, type LsfgProfile, type LsfgStatus,
-  dismissMakoNotice, getMakoStatus, installMako, type MakoProfile, type MakoStatus,
+  dismissMakoNotice, getMakoRuntime, getMakoStatus, installMako, type MakoProfile, type MakoStatus,
 } from "../api";
 import { ExperimentalBadge } from "../components/ExperimentalBadge";
 import { NoticeCard } from "../components/NoticeCard";
@@ -28,6 +28,37 @@ import { makoName } from "./makoName";
 
 type Pick = "off" | FgRoute | "lsfg" | "mako" | "mako5";
 const MULTIPLIERS = [2, 3, 4, 5, 6] as const;
+
+/** Waits before each read of Mako's runtime state after a save; it reloads conf.toml on its own schedule. */
+const MAKO_RELOAD_DELAYS_MS = [1500, 1000, 1500, 2000];
+type MakoRuntime = Awaited<ReturnType<typeof getMakoRuntime>>;
+
+/** Mako reloads most edits live and flags the rest in `pending`; launch-only settings are compared with what the running process started with. */
+function makoNeedsRestart(runtime: MakoRuntime | null, before: Partial<MakoProfile> | null, saved: Partial<MakoProfile> | null): boolean {
+  if (!runtime?.observed) return true;
+  if (Object.values(runtime.pending ?? {}).some(Boolean)) return true;
+  if (!saved || saved.enabled === false) return false;
+  const engine = saved.engine ?? 4;
+  const launched = runtime.launched;
+  const launchedHdr = launched?.hdr ?? before?.hdr ?? false;
+  if (launchedHdr !== !!saved.hdr) return true;
+  if (launched) return launched.engine !== engine || (engine === 5 && launched.fg_mode !== (saved.fg_mode ?? null));
+  const running = runtime.applied?.frame_generation_model === "mako-fg" ? 5 : 4;
+  const appliedMode = runtime.applied?.mako_fg_mode;
+  const modeChanged = appliedMode !== undefined ? appliedMode !== saved.fg_mode : !!before && before.fg_mode !== saved.fg_mode;
+  return engine !== running || (engine === 5 && modeChanged);
+}
+
+/** True once the running Mako reports the saved profile as its requested one (nothing to compare when it reports none). */
+function makoReloaded(runtime: MakoRuntime | null, saved: Partial<MakoProfile> | null): boolean {
+  const requested = runtime?.requested;
+  if (!runtime?.observed || !requested || !saved || saved.enabled === false) return true;
+  if (saved.multiplier !== undefined && requested.multiplier !== undefined && requested.multiplier !== saved.multiplier) return false;
+  const engine = saved.engine ?? 4;
+  if (engine === 5 && saved.fg_mode && requested.mako_fg_mode !== undefined && requested.mako_fg_mode !== saved.fg_mode) return false;
+  if (requested.frame_generation_model !== undefined && (requested.frame_generation_model === "mako-fg") !== (engine === 5)) return false;
+  return true;
+}
 
 function showFrameGenIcon(element: HTMLSpanElement | null) {
   element?.querySelector("svg")?.style.setProperty("display", "inline-block", "important");
@@ -65,6 +96,11 @@ export const FrameGenRow: FC<{
   const branchAbort = useRef<AbortController | null>(null);
   const [selection, setSelection] = useState<Pick | null>(null);
   const [busy, setBusy] = useState(false);
+  const restartCheck = useRef<{ before: Partial<MakoProfile> | null; saved: Partial<MakoProfile> | null } | null>(null);
+  const restartToken = useRef(0);
+  const gameRunningNow = useRef(gameRunning);
+  gameRunningNow.current = gameRunning;
+  useEffect(() => () => { restartToken.current += 1; }, []);
   const updating = useRef(false);
   const [enginePhase, setEnginePhase] = useState<"checking" | "updating" | null>(null);
   const [activating, setActivating] = useState(false);
@@ -218,6 +254,7 @@ export const FrameGenRow: FC<{
       const applied = await applyManagedLaunch(appid, liveAppid, "lsfg", { env: result.env }, { isNonSteam, requireComplete: next !== null });
       pending = !!applied.pending;
       if (!applied.ok) throw new Error("launch_failed");
+      window.dispatchEvent(new Event("pdc-lsfg-changed"));
       if (applied.preserved.env.length || applied.preserved.wrappers.length) setMessage({ key: "up.launch.preserved" });
       else if (gameRunning && next) setMessage({ key: "up.lsfg.restart" });
     } catch (error) {
@@ -227,14 +264,33 @@ export const FrameGenRow: FC<{
   };
 
   const saveMako = async (next: Partial<MakoProfile> | null, reclaim = false) => {
+    restartToken.current += 1;
     const patch = next ? {
       enabled: true, engine: next.engine ?? 4, mode: next.mode, multiplier: next.multiplier, target_fps: next.target_fps,
       max_multiplier: next.max_multiplier, flow: next.flow, performance: next.performance,
       ...(next.fg_mode ? { fg_mode: next.fg_mode } : {}), ...(next.flow_scale !== undefined ? { flow_scale: next.flow_scale } : {}),
       ...(next.hdr !== undefined ? { hdr: next.hdr } : {}),
     } : { enabled: false };
-    await saveMakoProfile(appid, liveAppid, patch, isNonSteam, reclaim);
-    if (gameRunning) setMessage({ key: "up.mako.restart" });
+    const before = storedMako;
+    const saved = await saveMakoProfile(appid, liveAppid, patch, isNonSteam, reclaim);
+    restartCheck.current = next && gameRunning ? { before, saved } : null;
+  };
+
+  /** Runs after `run` released the controls, so a slow Mako reload never keeps the dropdown disabled; a newer save drops older answers. */
+  const checkMakoRestart = async ({ before, saved }: { before: Partial<MakoProfile> | null; saved: Partial<MakoProfile> | null }) => {
+    const token = ++restartToken.current;
+    let runtime: MakoRuntime | null = null;
+    for (const delay of MAKO_RELOAD_DELAYS_MS) {
+      await new Promise(resolve => setTimeout(resolve, delay));
+      if (token !== restartToken.current) return;
+      runtime = await getMakoRuntime(appid).catch(() => null);
+      if (token !== restartToken.current) return;
+      if (makoReloaded(runtime, saved)) break;
+    }
+    // A game that closed while waiting has nothing left to restart; a message another action set is not this check's to touch.
+    const needs = gameRunningNow.current && (!makoReloaded(runtime, saved) || makoNeedsRestart(runtime, before, saved));
+    const restart = "up.mako.restart";
+    setMessage(current => (needs ? (current === null ? { key: restart } : current) : current?.key === restart ? null : current));
   };
 
   // Puts back exactly what was stored, engine and spatial scaling included, not a fresh frame generation profile.
@@ -247,12 +303,16 @@ export const FrameGenRow: FC<{
     try {
       await work();
     } catch (error) {
+      restartCheck.current = null;
       const code = upscalerErrorCode(error);
       setMessage({ key: code === "mako_identity_ambiguous" ? "up.mako.identity" : code === "mako_foreign" ? "up.mako.foreignProfile" : code === "launch_failed" ? "up.lsfg.launchFailed" : ["mako_dll_missing", "mako_dll_incompatible"].includes(code) ? "up.mako.requirement" : "up.error.generic" });
     } finally {
       await Promise.allSettled([getLsfgStatus().then(setStatus), getMakoStatus(appid).then(setMako)]);
       setBusy(false);
       setActivating(false);
+      const check = restartCheck.current;
+      restartCheck.current = null;
+      if (check) void checkMakoRestart(check);
     }
   };
 

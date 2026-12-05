@@ -4,6 +4,7 @@ import json
 import time
 import subprocess
 import tarfile
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -682,3 +683,184 @@ def test_disabling_profile_with_missing_config_keeps_its_launcher_recoverable(se
     assert resumed['env']['MAKO_CONFIG'] == str(config)
     assert config.is_file()
     assert foreign.read_bytes() == b'foreign profile'
+
+
+def _write_runtime(manager, appid, pid=42, ticks=123, updated=1000000, applied=None, slot=None):
+    path = manager.config_root / (slot or appid) / f'runtime-state/{pid}-{appid}-frame-generation-1.json'
+    write(path, json.dumps({'schema_version': 5, 'pid': pid, 'process_start_ticks': ticks, 'role': 'frame-generation',
+                            'updated_unix_ms': updated, 'frame_generation_active': True,
+                            'requested': {'name': 'pdc-' + appid}, 'applied': {'name': 'pdc-' + appid, **(applied or {})},
+                            'pending': {}}).encode())
+
+
+def test_runtime_reports_the_profile_the_process_launched_with(setup, monkeypatch):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    manager.set_game('123', 'game', {'engine': 4})
+    _write_runtime(manager, '123')
+    monkeypatch.setattr(mako.time, 'time', lambda: 1000)
+    monkeypatch.setattr(manager, '_process_matches', lambda pid, ticks: True)
+    monkeypatch.setattr(manager, '_runtime_locked', lambda path: True)
+    monkeypatch.setattr(manager, '_process_start_unix', lambda ticks: 4e9)
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None, 'hdr': False}
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None, 'hdr': False}
+
+
+def test_launch_snapshot_survives_edits_and_is_unknown_when_first_seen_after_one(setup, monkeypatch):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    manager.set_game('123', 'game', {'engine': 4})
+    _write_runtime(manager, '123')
+    monkeypatch.setattr(manager, '_process_matches', lambda pid, ticks: True)
+    monkeypatch.setattr(manager, '_runtime_locked', lambda path: True)
+    monkeypatch.setattr(mako.time, 'time', lambda: 1000)
+    started = 4e9
+    monkeypatch.setattr(manager, '_process_start_unix', lambda ticks: started)
+    manager.set_game('123', 'game', {'engine': 4, 'multiplier': 3})
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None, 'hdr': False}
+    started = 1.0
+    other = (manager.config_root / '123' / 'launched.json')
+    other.unlink()
+    assert manager.runtime('123')['launched'] is None
+
+
+def test_concurrent_launch_snapshots_keep_every_process(setup, monkeypatch):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    manager.set_game('123', 'game', {'engine': 4})
+    monkeypatch.setattr(manager, '_process_start_unix', lambda ticks: 4e9)
+    write = manager._write
+
+    def slow_write(path, content):
+        time.sleep(0.15)
+        write(path, content)
+
+    monkeypatch.setattr(manager, '_write', slow_write)
+    threads = [threading.Thread(target=manager._launched, args=('123', pid, 7)) for pid in (41, 42)]
+    threads[0].start()
+    time.sleep(0.05)
+    threads[1].start()
+    for thread in threads:
+        thread.join()
+    processes = json.loads((manager.config_root / '123' / 'launched.json').read_text())['processes']
+    assert set(processes) == {'41:7', '42:7'}
+
+
+@pytest.fixture
+def observed(setup, monkeypatch, tmp_path):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    archive = tmp_path / 'mako5.tar.xz'
+    with tarfile.open(archive, 'w:xz') as handle:
+        for name in mako.PAYLOAD5:
+            content = b'#!/bin/sh\nexit 0\n' if name.startswith('bin/') else b'payload'
+            info = tarfile.TarInfo('./' + name)
+            info.size = len(content)
+            handle.addfile(info, io.BytesIO(content))
+    monkeypatch.setattr(mako, 'ASSET5', SimpleNamespace(sha256=hashlib.sha256(archive.read_bytes()).hexdigest()))
+    manager.install(SimpleNamespace(ensure=lambda *args: archive), line=5)
+    manager.set_game('123', 'game', {'engine': 4})
+    starts = {}
+    monkeypatch.setattr(mako.time, 'time', lambda: 1000)
+    monkeypatch.setattr(manager, '_process_matches', lambda pid, ticks: True)
+    monkeypatch.setattr(manager, '_runtime_locked', lambda path: True)
+    monkeypatch.setattr(manager, '_process_start_unix', lambda ticks: starts.get(ticks, 4e9))
+    return manager, starts
+
+
+def test_a_relaunched_process_gets_its_own_snapshot(observed):
+    manager, starts = observed
+    _write_runtime(manager, '123', pid=42, ticks=123)
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None, 'hdr': False}
+    manager.set_game('123', 'game', {'engine': 5, 'fg_mode': 'performance', 'hdr': False})
+    _write_runtime(manager, '123', pid=77, ticks=999, updated=1001000)
+    assert manager.runtime('123')['launched'] == {'engine': 5, 'fg_mode': 'performance', 'hdr': False}
+
+
+def test_runtime_reports_hdr_from_the_launcher_until_a_new_process_starts(observed):
+    manager, _ = observed
+    _write_runtime(manager, '123')
+    assert manager.runtime('123')['launched']['hdr'] is False
+    manager.set_game('123', 'game', {'engine': 4, 'hdr': True})
+    assert manager.runtime('123')['launched']['hdr'] is False
+    _write_runtime(manager, '123', pid=77, ticks=999, updated=1001000)
+    assert manager.runtime('123')['launched']['hdr'] is True
+
+
+def test_runtime_records_a_private_slot_launch_beside_its_own_profile(observed):
+    manager, _ = observed
+    foreign = write(manager.config_root / '456/launcher.conf', b'foreign launcher')
+    manager.set_game('456', 'game', {'engine': 4, 'hdr': True})
+    _write_runtime(manager, '456', slot='456-panel')
+
+    assert manager.runtime('456')['launched'] == {'engine': 4, 'fg_mode': None, 'hdr': True}
+    assert (manager.config_root / '456-panel/launched.json').is_file()
+    assert not (manager.config_root / '456/launched.json').exists()
+    assert foreign.read_bytes() == b'foreign launcher'
+
+
+def test_a_process_first_seen_after_an_edit_has_no_snapshot(observed):
+    manager, starts = observed
+    manager.set_game('123', 'game', {'engine': 5, 'fg_mode': 'performance', 'hdr': False})
+    starts[999] = 1.0
+    _write_runtime(manager, '123', pid=77, ticks=999)
+    assert manager.runtime('123')['launched'] is None
+
+
+def test_processes_of_the_same_game_keep_separate_snapshots(observed):
+    manager, starts = observed
+    _write_runtime(manager, '123', pid=42, ticks=123, updated=1000000)
+    assert manager.runtime('123')['launched']['engine'] == 4
+    manager.set_game('123', 'game', {'engine': 5, 'fg_mode': 'balanced', 'hdr': False})
+    _write_runtime(manager, '123', pid=43, ticks=124, updated=1001000)
+    assert manager.runtime('123')['launched']['engine'] == 5
+    _write_runtime(manager, '123', pid=42, ticks=123, updated=1002000)
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None, 'hdr': False}
+    _write_runtime(manager, '123', pid=43, ticks=124, updated=1003000)
+    assert manager.runtime('123')['launched'] == {'engine': 5, 'fg_mode': 'balanced', 'hdr': False}
+
+
+def test_launch_snapshots_are_bounded(observed):
+    manager, starts = observed
+    for index in range(7):
+        manager.runtime('123')
+        _write_runtime(manager, '123', pid=100 + index, ticks=500 + index, updated=1000000 + index)
+        manager.runtime('123')
+    record = json.loads((manager.config_root / '123' / 'launched.json').read_text())
+    assert list(record['processes']) == [f'{100 + index}:{500 + index}' for index in range(3, 7)]
+
+
+def test_a_snapshot_the_runtime_contradicts_is_not_trusted(observed):
+    manager, starts = observed
+    _write_runtime(manager, '123', applied={'frame_generation_model': 'mako-fg'})
+    assert manager.runtime('123')['launched'] is None
+    assert not (manager.config_root / '123' / 'launched.json').exists()
+    manager.set_game('123', 'game', {'engine': 5, 'fg_mode': 'balanced', 'hdr': False})
+    _write_runtime(manager, '123', pid=43, ticks=124, updated=1001000, applied={'frame_generation_model': 'mako-fg', 'mako_fg_mode': 'performance'})
+    assert manager.runtime('123')['launched'] is None
+    _write_runtime(manager, '123', pid=44, ticks=125, updated=1002000, applied={'frame_generation_model': 'mako-fg', 'mako_fg_mode': 'balanced'})
+    assert manager.runtime('123')['launched'] == {'engine': 5, 'fg_mode': 'balanced', 'hdr': False}
+
+
+def test_snapshots_from_another_boot_are_ignored(observed, monkeypatch):
+    manager, starts = observed
+    boot = [100]
+    monkeypatch.setattr(manager, '_boot_time', lambda: boot[0])
+    _write_runtime(manager, '123')
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None, 'hdr': False}
+    manager.set_game('123', 'game', {'engine': 5, 'fg_mode': 'balanced', 'hdr': False})
+    starts[123] = 1.0
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None, 'hdr': False}
+    boot[0] = 200
+    assert manager.runtime('123')['launched'] is None
+
+
+def test_process_start_is_boot_time_plus_ticks(monkeypatch):
+    stat = 'cpu  1 2 3\nbtime 1700000000\nprocesses 9\n'
+    monkeypatch.setattr(mako.Path, 'read_text', lambda self, *args, **kwargs: stat if str(self) == '/proc/stat' else '')
+    monkeypatch.setattr(mako.os, 'sysconf', lambda name: 100)
+    assert mako.Mako._process_start_unix(2500) == 1700000025
+    monkeypatch.setattr(mako.Path, 'read_text', lambda self, *args, **kwargs: 'cpu  1 2 3\n')
+    assert mako.Mako._process_start_unix(2500) is None
+    monkeypatch.setattr(mako.Path, 'read_text', lambda self, *args, **kwargs: (_ for _ in ()).throw(OSError()))
+    assert mako.Mako._process_start_unix(2500) is None

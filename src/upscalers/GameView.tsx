@@ -44,7 +44,7 @@ import { cancelPendingInstall, holdForRestart, onPendingInstalls, pendingInstall
 import { showModal } from "../navigation/showModal";
 import type { GeUpgrade } from "./launchOwnership";
 import { holdPage, onDraft, showGame, writeDraft, type PageDraft } from "./pageMemory";
-import { LaunchMixNotice } from "./LaunchMixNotice";
+import { configuredLaunchTools } from "./launchTools";
 import { JobProgress } from "./JobProgress";
 import { FrameGenRow } from "./FrameGenRow";
 import { useThemes } from "../themes/useThemes";
@@ -224,19 +224,34 @@ export const GameView: FC<{
   const [foreignBusy, setForeignBusy] = useState(false);
   const foreignPending = useRef(false);
   const [compat, setCompat] = useState<string | null>(null);
+  const [launchTools, setLaunchTools] = useState<{ appid: number; names: string[] } | null>(null);
   useEffect(() => {
-    let cancelled = false;
-    readAppDetails(game.liveAppid).then((d) => { if (!cancelled) {
-      setCompat(d?.compatName ?? "");
-      setReshadeRedirected(!!getEnv(parse(d?.launch ?? ""), "RESHADE_BASE_PATH_OVERRIDE"));
-    } }).catch(() => undefined);
-    return () => { cancelled = true; };
+    let generation = 0;
+    const refresh = () => {
+      const current = ++generation;
+      void readAppDetails(game.liveAppid).then((details) => {
+        if (current !== generation) return;
+        const launch = details?.launch ?? "";
+        setCompat(details?.compatName ?? "");
+        setReshadeRedirected(!!getEnv(parse(launch), "RESHADE_BASE_PATH_OVERRIDE"));
+        setLaunchTools({ appid: game.liveAppid, names: configuredLaunchTools(launch) });
+      }).catch(() => undefined);
+    };
+    refresh();
+    window.addEventListener("pdc-mako-changed", refresh);
+    window.addEventListener("pdc-lsfg-changed", refresh);
+    return () => {
+      generation++;
+      window.removeEventListener("pdc-mako-changed", refresh);
+      window.removeEventListener("pdc-lsfg-changed", refresh);
+    };
   }, [game.liveAppid]);
   const capabilities = useProtonCapabilities(compat ?? "", compat === null);
   const protonEnv = capabilities.status === "ready"
     ? protonFsr4Env(CATALOG, (pill) => pillVisible(pill, capabilities.envs, overview.gpu as GpuGen))
     : null;
   const [comparing, setComparing] = useState(() => isComparing(appid));
+  const [compareClosed, setCompareClosed] = useState(false);
   const runningGame = useRunningGame();
   const gameRunning = runningGame?.liveAppid === game.liveAppid;
   useEffect(() => {
@@ -681,6 +696,13 @@ export const GameView: FC<{
   const coming = builds.filter((b) => !b.available && b.supported);
   const preferredBuild = builds.find((b) => b.id === preferred && b.available && b.supported);
   const runs = badgeLabel(installedBuild, install?.options.model, install?.build ?? "", install?.configured_version ?? undefined).full;
+  const scaler = install ? runs : detail?.analysis.foreign_identity?.engine === "helixsr" ? "HelixSR" : null;
+  const launchNames = detail && launchTools?.appid === game.liveAppid ? launchTools.names : [];
+  const combination = [...new Set(scaler ? [scaler, ...launchNames] : launchNames)];
+  const launchMix = launchNames.length && combination.length > 1 ? combination.join(", ") : null;
+  useEffect(() => {
+    if (launchMix) recordUiEvent("upscalers", "launch_mix", { appid: String(game.liveAppid), tools: launchMix });
+  }, [game.liveAppid, launchMix]);
   const optiProfile = installedBuild?.engine === "optiscaler" ? t("up.overlay.profile", { profile: runs }) : undefined;
   const uses = [...new Set(Object.keys(inputs).map((k) => INPUT_NAMES[k]).filter(Boolean))];
   // Turning the game's quality off goes back to Panel's last quality, not to Native.
@@ -791,7 +813,6 @@ export const GameView: FC<{
             <Note>{t(detail.auto_correction.reason === "vulkan_textures" ? "up.autoCorrection.vulkan" : "up.autoCorrection.release")}</Note>
           )}
           {install && status !== "broken" && detail.auto_repair_attempt?.result === "success" && <Note>{t("up.autoRepair.success")}</Note>}
-          <LaunchMixNotice liveAppid={game.liveAppid} scaler={install ? runs : detail.analysis.foreign_identity?.engine === "helixsr" ? "HelixSR" : null} />
           {!detail.native && !externalHelix && <ModelPicker onPendingChoice={setPendingModel} gpu={overview.gpu} duo={duo} appid={appid} spatial={spatial} onSpatial={selectSpatial} builds={builds} choice={choice} inputs={inputs} protonEnv={protonEnv} dllTargets={detail.analysis.dll_targets}
             disabled={running || foreignBusy} onChange={changeChoice} testedDefault={tested} />}
           {!detail.native && !spatial && selectedEngine === "optiscaler" && !!detail.recipe_info?.user_files?.length && (
@@ -966,11 +987,13 @@ export const GameView: FC<{
           fg={installedOptiscaler && install?.options.fg === "on"}
           live={live}
           onGenerating={setGenerating}
-          onCompare={() => setComparing(true)}
+          focusCompare={compareClosed}
+          onCompareFocused={() => setCompareClosed(false)}
+          onCompare={() => { setCompareClosed(false); setComparing(true); }}
         />
       )}
       {detail && install && comparing && (
-        <CompareView appid={appid} gameRunning={gameRunning} onClose={() => setComparing(false)} />
+        <CompareView appid={appid} gameRunning={gameRunning} onClose={() => { setCompareClosed(true); setComparing(false); }} />
       )}
 
       {detail && (

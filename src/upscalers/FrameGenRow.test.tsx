@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const api = vi.hoisted(() => ({ refreshFrameGenEngine: vi.fn(), getMakoStatus: vi.fn(), installMako: vi.fn(), dismissMakoNotice: vi.fn(), setMakoGame: vi.fn(), getUpscalerLaunchReceipt: vi.fn(), managedLaunch: vi.fn(), readAppDetails: vi.fn(), getLsfgStatus: vi.fn(), adoptForeignLsfg: vi.fn(), installLsfg: vi.fn(), setLsfgGame: vi.fn(), restoreForeignLsfg: vi.fn(), writeLaunchOptions: vi.fn() }));
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+const api = vi.hoisted(() => ({ refreshFrameGenEngine: vi.fn(), getMakoStatus: vi.fn(), getMakoRuntime: vi.fn(), installMako: vi.fn(), dismissMakoNotice: vi.fn(), setMakoGame: vi.fn(), getUpscalerLaunchReceipt: vi.fn(), managedLaunch: vi.fn(), readAppDetails: vi.fn(), getLsfgStatus: vi.fn(), adoptForeignLsfg: vi.fn(), installLsfg: vi.fn(), setLsfgGame: vi.fn(), restoreForeignLsfg: vi.fn(), writeLaunchOptions: vi.fn() }));
 vi.mock("../api", () => api);
 vi.mock("../components/ContainedSlider", () => ({ ContainedSlider: ({ label, value, min, max, step, disabled, onChange }: any) => <input type="range" aria-label={label} value={value} min={min} max={max} step={step} disabled={disabled} onChange={e => onChange(Number(e.target.value))} /> }));
 vi.mock("./managedLaunch", () => ({ applyManagedLaunch: api.managedLaunch }));
@@ -16,7 +16,7 @@ vi.mock("./parts", () => ({
   ActionButton: ({ label, onPress, disabled, busy }: any) => <button disabled={disabled || busy} onClick={onPress}>{label}</button>,
   PickerButton: ({ label, value, options, onChange, disabled }: any) => <select aria-label={label} value={value} disabled={disabled} onChange={e => onChange(e.target.value)}>{options.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>,
   Label: ({ children }: any) => <div>{children}</div>, ListCard: ({ children }: any) => <div>{children}</div>,
-  ListRow: ({ label }: any) => <div>{label}</div>, Notice: ({ children }: any) => <div>{children}</div>, Row: ({ children }: any) => <div>{children}</div>,
+  ListRow: ({ label, onPress, disabled }: any) => onPress ? <button onClick={onPress} disabled={disabled}>{label}</button> : <div>{label}</div>, Notice: ({ children }: any) => <div>{children}</div>, Row: ({ children }: any) => <div>{children}</div>,
 }));
 import { FrameGenRow } from "./FrameGenRow";
 import { readFrameGenContext } from "./frameGenContext";
@@ -645,4 +645,206 @@ it("keeps the active Lossless profile when a running game would defer the OptiSc
   }
   expect(api.setLsfgGame).not.toHaveBeenCalled();
   expect(apply).not.toHaveBeenCalled();
+});
+
+const running = (applied: Record<string, unknown>, pending: Record<string, boolean> = {}) => ({ observed: true, applied: { frame_generation_model: "mako-fg", ...applied }, pending });
+let mounted: ReturnType<typeof render>;
+async function mountRunningMako(fgMode = "balanced") {
+  const start = { enabled: true, engine: 5 as const, mode: "fixed" as const, multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced" as const, fg_mode: fgMode, performance: false };
+  let stored: Record<string, unknown> = start;
+  api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
+  api.getMakoStatus.mockImplementation(async () => ({ ...makoReady, version: "4.6.0", display_hdr: true, v5: { installed: true, ready: true, reason: null, version: "5.5.0" }, profiles: { "1": stored } }));
+  api.setMakoGame.mockImplementation(async (_appid: string, patch: Record<string, unknown>) => {
+    stored = { ...stored, ...patch };
+    return { env: {}, wrappers: [], profile: stored };
+  });
+  mounted = render(<FrameGenRow {...baseProps} gameRunning onOptiscaler={vi.fn()} />);
+  return screen.findByRole("combobox", { name: "up.mako.fgMode" });
+}
+const setMultiplier = async (value: string) => fireEvent.change(await screen.findByRole("combobox", { name: "up.lsfg.multiplier" }), { target: { value } });
+const setFgMode = async (value: string) => fireEvent.change(await screen.findByRole("combobox", { name: "up.mako.fgMode" }), { target: { value } });
+const settle = async () => { await act(async () => { await vi.advanceTimersByTimeAsync(2000); }); };
+describe("Mako restart notice", () => {
+  beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+  afterEach(() => { vi.useRealTimers(); });
+  it("hides it for a live change and after reverting it", async () => {
+    api.getMakoRuntime.mockResolvedValue(running({ multiplier: 2 }));
+    await mountRunningMako();
+    await setMultiplier("3"); await settle();
+    await setMultiplier("2"); await settle();
+    expect(api.getMakoRuntime).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("up.mako.restart")).toBeNull();
+  });
+  it("shows it while Mako flags a pending restart and clears it once nothing is pending", async () => {
+    api.getMakoRuntime.mockResolvedValue(running({}, { process_restart: true }));
+    await mountRunningMako();
+    await setMultiplier("3"); await settle();
+    expect(screen.getByText("up.mako.restart")).toBeTruthy();
+    api.getMakoRuntime.mockResolvedValue(running({}));
+    await setMultiplier("2"); await settle();
+    expect(screen.queryByText("up.mako.restart")).toBeNull();
+  });
+  it("shows it for an FG mode that differs from the launched one and drops it on revert", async () => {
+    api.getMakoRuntime.mockResolvedValue({ ...running({}), launched: { engine: 5, fg_mode: "balanced" } });
+    await mountRunningMako();
+    await setFgMode("performance"); await settle();
+    expect(screen.getByText("up.mako.restart")).toBeTruthy();
+    await setFgMode("balanced"); await settle();
+    expect(screen.queryByText("up.mako.restart")).toBeNull();
+  });
+  it("shows a restart notice for HDR until the saved setting matches the launch profile", async () => {
+    api.getMakoRuntime.mockResolvedValue({ ...running({}), launched: { engine: 5, fg_mode: "balanced", hdr: false } });
+    await mountRunningMako();
+    fireEvent.click(screen.getByRole("button", { name: "up.mako.hdr" }));
+    await settle();
+    expect(screen.getByText("up.mako.restart")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "up.mako.hdr" }));
+    await settle();
+    expect(screen.queryByText("up.mako.restart")).toBeNull();
+  });
+  it("keeps the controls enabled while it waits for Mako to reload", async () => {
+    api.getMakoRuntime.mockResolvedValue(running({ multiplier: 2 }));
+    await mountRunningMako();
+    await setMultiplier("3");
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect((await screen.findByRole("button", { name: "up.deactivate" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(api.getMakoRuntime).not.toHaveBeenCalled();
+  });
+  it("retries until Mako requests what was saved before deciding", async () => {
+    api.getMakoRuntime
+      .mockResolvedValueOnce({ ...running({}, { process_restart: true }), requested: { multiplier: 2 } })
+      .mockResolvedValue({ ...running({}), requested: { multiplier: 3 } });
+    await mountRunningMako();
+    await setMultiplier("3");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
+    expect(screen.queryByText("up.mako.restart")).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1200); });
+    expect(api.getMakoRuntime).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("up.mako.restart")).toBeNull();
+  });
+  it("shows the notice when Mako never requests what was saved", async () => {
+    api.getMakoRuntime.mockResolvedValue({ ...running({ multiplier: 2 }), requested: { multiplier: 2 } });
+    await mountRunningMako();
+    await setMultiplier("3");
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+    expect(api.getMakoRuntime.mock.calls.length).toBeGreaterThan(2);
+    expect(screen.getByText("up.mako.restart")).toBeTruthy();
+  });
+  it("drops the answer of an older save once a newer one was made", async () => {
+    let release: (value: unknown) => void = () => undefined;
+    api.getMakoRuntime
+      .mockReturnValueOnce(new Promise(resolve => { release = resolve; }))
+      .mockResolvedValue({ ...running({}), requested: { multiplier: 2 } });
+    await mountRunningMako();
+    await setMultiplier("3");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
+    await setMultiplier("2");
+    release({ ...running({}, { process_restart: true }), requested: { multiplier: 3 } });
+    await settle();
+    expect(screen.queryByText("up.mako.restart")).toBeNull();
+  });
+  it("drops a pending Mako restart answer after deactivation", async () => {
+    let release!: (value: unknown) => void;
+    api.getMakoRuntime.mockReturnValueOnce(new Promise(resolve => { release = resolve; }));
+    await mountRunningMako();
+    await setMultiplier("3");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1600); });
+    expect(api.getMakoRuntime).toHaveBeenCalledOnce();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "up.deactivate" })); });
+    expect((screen.getByRole("combobox", { name: "up.fg.title" }) as HTMLSelectElement).value).toBe("off");
+    await act(async () => { release(running({}, { process_restart: true })); });
+    expect(screen.queryByText("up.mako.restart")).toBeNull();
+  });
+  it("keeps the restart notice when the saved mode differs from the applied mode without a launch snapshot", async () => {
+    api.getMakoRuntime.mockResolvedValue(running({ mako_fg_mode: "balanced" }));
+    await mountRunningMako("performance");
+    await setMultiplier("3"); await settle();
+    expect(screen.getByText("up.mako.restart")).toBeTruthy();
+  });
+  it("shows it when the engine differs from the launched one", async () => {
+    api.getMakoRuntime.mockResolvedValue({ ...running({}), launched: { engine: 4, fg_mode: null } });
+    await mountRunningMako();
+    await setMultiplier("3"); await settle();
+    expect(screen.getByText("up.mako.restart")).toBeTruthy();
+  });
+  it("falls back to the running model when the launch profile is unknown, and keeps the notice with no runtime", async () => {
+    api.getMakoRuntime.mockResolvedValue(running({ frame_generation_model: "lossless-scaling" }));
+    await mountRunningMako();
+    await setMultiplier("3"); await settle();
+    expect(screen.getByText("up.mako.restart")).toBeTruthy();
+    api.getMakoRuntime.mockResolvedValue({ observed: false });
+    await setMultiplier("2"); await settle();
+    expect(screen.getByText("up.mako.restart")).toBeTruthy();
+  });
+});
+
+it("announces both confirmed Lossless launch changes from the frame generation row", async () => {
+  const ready = { ...foreign, installed: true, foreign: false };
+  api.getLsfgStatus.mockResolvedValue(ready);
+  api.setLsfgGame.mockImplementation(async (_appid, profile) => {
+    api.getLsfgStatus.mockResolvedValue({ ...ready, profiles: profile ? { "1": profile } : {} });
+    return { env: profile ? { LSFGVK_PROFILE: "pdc-1" } : {} };
+  });
+  const changed = vi.fn();
+  window.addEventListener("pdc-lsfg-changed", changed);
+  try {
+    render(<FrameGenRow {...baseProps} onOptiscaler={vi.fn()} />);
+    await screen.findByRole("option", { name: "Lossless Scaling" });
+    fireEvent.change(screen.getByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg" } });
+    const activate = await screen.findByRole("button", { name: "up.activate" });
+    await act(async () => { fireEvent.click(activate); });
+    const deactivate = await screen.findByRole("button", { name: "up.deactivate" });
+    await act(async () => { fireEvent.click(deactivate); });
+    expect(changed).toHaveBeenCalledTimes(2);
+  } finally {
+    window.removeEventListener("pdc-lsfg-changed", changed);
+  }
+});
+
+describe("Mako restart notice against other messages", () => {
+  beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+  afterEach(() => { vi.useRealTimers(); });
+  const profile = { enabled: true, engine: 4, mode: "fixed", multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced", performance: true };
+
+  it("keeps the error of a failed activation instead of letting a deferred check overwrite it", async () => {
+    api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false, profiles: { "1": { multiplier: 2, flow_scale: 0.75, performance: true } } });
+    api.getMakoStatus.mockResolvedValue(makoReady);
+    api.getMakoRuntime.mockResolvedValue({ observed: false });
+    api.setMakoGame.mockResolvedValue({ env: {}, wrappers: [] });
+    api.setLsfgGame.mockRejectedValue(new Error("disk"));
+    render(<FrameGenRow {...baseProps} gameRunning onOptiscaler={vi.fn()} />);
+    await screen.findByRole("option", { name: "Mako 4 Lossless" });
+    fireEvent.change(screen.getByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako" } });
+    fireEvent.click(await screen.findByRole("button", { name: "up.save" }));
+    expect(await screen.findByText("up.error.generic")).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+    expect(screen.getByText("up.error.generic")).toBeTruthy();
+    expect(screen.queryByText("up.mako.restart")).toBeNull();
+  });
+
+  it("does not wipe the Lossless restart notice when switching away from Mako", async () => {
+    api.getLsfgStatus.mockResolvedValue({ ...foreign, installed: true, foreign: false });
+    api.getMakoStatus.mockResolvedValue({ ...makoReady, profiles: { "1": profile } });
+    api.getMakoRuntime.mockResolvedValue({ observed: false });
+    api.setMakoGame.mockResolvedValue({ env: {}, wrappers: [] });
+    api.setLsfgGame.mockResolvedValue({ env: {} });
+    render(<FrameGenRow {...baseProps} gameRunning onOptiscaler={vi.fn()} />);
+    await screen.findByRole("option", { name: "Mako 4 Lossless" });
+    fireEvent.change(screen.getByRole("combobox", { name: "up.fg.title" }), { target: { value: "lsfg" } });
+    fireEvent.click(await screen.findByRole("button", { name: "up.save" }));
+    expect(await screen.findByText("up.lsfg.restart")).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+    expect(screen.getByText("up.lsfg.restart")).toBeTruthy();
+    expect(api.getMakoRuntime).not.toHaveBeenCalled();
+  });
+
+  it("shows no restart notice when the game closed while Mako was still unobserved", async () => {
+    api.getMakoRuntime.mockResolvedValue({ observed: false });
+    await mountRunningMako();
+    await setMultiplier("3");
+    mounted.rerender(<FrameGenRow {...baseProps} gameRunning={false} onOptiscaler={vi.fn()} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+    expect(api.getMakoRuntime).toHaveBeenCalled();
+    expect(screen.queryByText("up.mako.restart")).toBeNull();
+  });
 });
