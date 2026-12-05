@@ -685,8 +685,8 @@ def test_disabling_profile_with_missing_config_keeps_its_launcher_recoverable(se
     assert foreign.read_bytes() == b'foreign profile'
 
 
-def _write_runtime(manager, appid, pid=42, ticks=123, updated=1000000, applied=None):
-    path = manager.config_root / appid / f'runtime-state/{pid}-{appid}-frame-generation-1.json'
+def _write_runtime(manager, appid, pid=42, ticks=123, updated=1000000, applied=None, slot=None):
+    path = manager.config_root / (slot or appid) / f'runtime-state/{pid}-{appid}-frame-generation-1.json'
     write(path, json.dumps({'schema_version': 5, 'pid': pid, 'process_start_ticks': ticks, 'role': 'frame-generation',
                             'updated_unix_ms': updated, 'frame_generation_active': True,
                             'requested': {'name': 'pdc-' + appid}, 'applied': {'name': 'pdc-' + appid, **(applied or {})},
@@ -785,6 +785,18 @@ def test_runtime_reports_hdr_from_the_launcher_until_a_new_process_starts(observ
     assert manager.runtime('123')['launched']['hdr'] is False
     _write_runtime(manager, '123', pid=77, ticks=999, updated=1001000)
     assert manager.runtime('123')['launched']['hdr'] is True
+
+
+def test_runtime_records_a_private_slot_launch_beside_its_own_profile(observed):
+    manager, _ = observed
+    foreign = write(manager.config_root / '456/launcher.conf', b'foreign launcher')
+    manager.set_game('456', 'game', {'engine': 4, 'hdr': True})
+    _write_runtime(manager, '456', slot='456-panel')
+
+    assert manager.runtime('456')['launched'] == {'engine': 4, 'fg_mode': None, 'hdr': True}
+    assert (manager.config_root / '456-panel/launched.json').is_file()
+    assert not (manager.config_root / '456/launched.json').exists()
+    assert foreign.read_bytes() == b'foreign launcher'
 
 
 def test_a_process_first_seen_after_an_edit_has_no_snapshot(observed):

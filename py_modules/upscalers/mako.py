@@ -828,7 +828,15 @@ class Mako:
             return self._launched_locked(appid, pid, ticks, applied)
 
     def _launched_locked(self, appid, pid, ticks, applied):
-        record_path = self.config_root / appid / 'launched.json'
+        profile = self._state()['profiles'].get(appid)
+        if not isinstance(profile, dict):
+            return None
+        directory = self._profile_dir(appid, profile)
+        record_path = directory / 'launched.json'
+        try:
+            self._safe(record_path)
+        except MakoError:
+            return None
         boot = self._boot_time()
         stored = _json(record_path)
         records = stored.get('processes') if stored.get('boot') == boot and isinstance(stored.get('processes'), dict) else {}
@@ -839,11 +847,10 @@ class Mako:
             if isinstance(record.get('hdr'), bool):
                 launched['hdr'] = record['hdr']
             return launched if self._launch_matches_runtime(launched, applied) else None
-        conf = self.config_root / appid / 'conf.toml'
+        conf = directory / 'conf.toml'
         started = self._process_start_unix(ticks)
-        profile = self._state()['profiles'].get(appid)
         try:
-            if started is None or not isinstance(profile, dict) or conf.stat().st_mtime > started + 1:
+            if started is None or conf.stat().st_mtime > started + 1:
                 return None
             engine = 5 if profile.get('engine') == 5 else 4
             launched = {'engine': engine, 'fg_mode': profile.get('fg_mode') if engine == 5 else None,
