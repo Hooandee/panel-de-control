@@ -458,7 +458,7 @@ public sealed partial class UpscalerService : IUpscalersController
             throw new UpscalerException("invalid_sharpness");
         }
 
-        var release = build.Engine == "optiscaler" ? request.OptiScalerRelease ?? store.Install(appId)?.Install.Options.OptiScalerRelease : null;
+        var release = build.Engine == "optiscaler" ? request.OptiScalerRelease : null;
         if (request.FrameGen == true && UpscalerPlanner.IsFrameGenAddon(request.FrameGenRoute)
             && release != "stable" && (release != "nightly" || !data.Catalog.AnrBuilds.ContainsKey(Gpu.Generation))
             && !UpscalerPlanner.AnrCapable(data.Catalog, build, Gpu.Generation))
@@ -559,16 +559,13 @@ public sealed partial class UpscalerService : IUpscalersController
             GameAnalysis AnalyzeSelection() => Analyze(app, recipe?.Exe, selectedExe);
             var effective = plan;
             var requireSigned = false;
-            if (plan.Engine == "optiscaler")
+            if (plan.Engine == "optiscaler" && previous is not null)
             {
-                choice.OptiScalerRelease ??= previous?.Install.Options.OptiScalerRelease;
-                if (previous is not null)
-                {
-                    var analysis = AnalyzeSelection();
-                    requireSigned = UpscalerPlanner.RequiresSigned(analysis, recipe);
-                    effective = new OptiScalerInstaller(catalog, cache, Gpu.Generation, arcMfg: Gpu.ArcMfg)
-                        .SelectRelease(analysis, recipe, plan, choice, choice.OptiScalerRelease, automatic is not null);
-                }
+                var analysis = AnalyzeSelection();
+                requireSigned = UpscalerPlanner.RequiresSigned(analysis, recipe);
+                var installer = new OptiScalerInstaller(catalog, cache, Gpu.Generation, arcMfg: Gpu.ArcMfg);
+                var release = installer.ReleaseForInstall(analysis, recipe, plan, choice, previous.Install, automatic is not null);
+                effective = installer.SelectRelease(analysis, recipe, plan, choice, release, automatic is not null);
             }
 
             if (previous is not null)

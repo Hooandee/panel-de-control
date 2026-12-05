@@ -33,6 +33,58 @@ public sealed class OptiScalerInstallerTests : IDisposable
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("recommended")]
+    [InlineData("nightly")]
+    [InlineData("stable")]
+    public async Task SwitchAfterStableXeFg(string? release)
+    {
+        var installer = new OptiScalerInstaller(Catalog, _cache, "intel");
+        var nightly = SeedNightly();
+        GameAnalysis InputsWithXeFg()
+        {
+            var analysis = Analysis();
+            return new GameAnalysis(analysis.Candidates, analysis.Exe, analysis.Apis, false, analysis.Target,
+                new[] { new KeyValuePair<string, IReadOnlyList<string>>("xefg", new[] { "libxess_fg.dll" }) },
+                analysis.DllTargets, null, false, false, null);
+        }
+
+        var stable = new OptiScalerInstallRequest { Build = "xess", Choice = new UpscalerChoice { OptiScalerRelease = "stable" } };
+        var first = await installer.InstallAsync(InputsWithXeFg, null, stable, null, _ => false, null, CancellationToken.None);
+        var request = new OptiScalerInstallRequest
+        {
+            Build = "xess",
+            Choice = new UpscalerChoice { FrameGen = true, FrameGenRoute = "game", OptiScalerRelease = release },
+        };
+        Task<InstalledUpscaler> Install() =>
+            installer.InstallAsync(InputsWithXeFg, null, request, first, _ => false, null, CancellationToken.None);
+
+        if (release == "stable")
+        {
+            var error = await Assert.ThrowsAsync<UpscalerException>(Install);
+            Assert.Equal("optiscaler_release_unsupported", error.Code);
+            return;
+        }
+
+        var next = await Install();
+        Assert.Equal((nightly.Id, release ?? "recommended"), (next.Archive, next.Options.OptiScalerRelease));
+    }
+
+    [Fact]
+    public async Task SwitchAfterStableUsesRecommended()
+    {
+        var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35");
+        var nightly = SeedNightly();
+        var stable = new OptiScalerInstallRequest { Build = "fsr-3.1", Choice = new UpscalerChoice { OptiScalerRelease = "stable" } };
+        var first = await installer.InstallAsync(Analysis, null, stable, null, _ => false, null, CancellationToken.None);
+
+        var upgraded = new OptiScalerInstallRequest { Build = "fsr-4.1.2-beta" };
+        var second = await installer.InstallAsync(Analysis, null, upgraded, first, _ => false, null, CancellationToken.None);
+
+        Assert.Equal(("fsr-4.1.2-beta", nightly.Id, "recommended"), (second.Build, second.Archive, second.Options.OptiScalerRelease));
+    }
+
+    [Theory]
     [InlineData("0.9.4", true)]
     [InlineData("0.9.6", false)]
     [InlineData("0.9.6", true)]
@@ -176,6 +228,16 @@ public sealed class OptiScalerInstallerTests : IDisposable
         Assert.Equal("0", IniText.Read(ini, "FSR.UpscalerIndex"));
         Assert.Equal("false", IniText.Read(ini, "FSR.Fsr4Update"));
         Assert.Equal("fsr31", IniText.Read(ini, "Upscalers.Dx12Upscaler"));
+    }
+
+    private UpscalerAsset SeedNightly()
+    {
+        var nightly = Catalog.Asset(Catalog.Archives["optiscaler_beta"])!;
+        var cache = Unpacked(nightly);
+        Write(cache, "OptiScaler.dll", "nightly archive");
+        Write(cache, "OptiScaler.ini", "[FSR]\nUpscalerIndex=auto\n");
+        Write(cache, "OptiScaler/helper.dll", "nightly helper");
+        return nightly;
     }
 
     private void CacheStableArchive(string sha, string injector)

@@ -197,7 +197,7 @@ public sealed class OptiScalerInstaller
         {
             throw new UpscalerException("anti_cheat");
         }
-        var release = UpscalerPlanner.CleanOptiScalerRelease(request.Choice.OptiScalerRelease) ?? previous?.Options.OptiScalerRelease;
+        var release = ReleaseForInstall(analysis, recipe, build, request.Choice, previous, automatic is not null);
         var effective = SelectRelease(analysis, recipe, build, request.Choice, release, automatic is not null);
         var route = request.Choice.FrameGen ? request.Choice.FrameGenRoute : null;
         var addonRoute = UpscalerPlanner.IsFrameGenAddon(route) ? route : null;
@@ -596,6 +596,37 @@ public sealed class OptiScalerInstaller
     private UpscalerAsset? OptiPatcher() =>
         _catalog.Archives.TryGetValue("optipatcher", out var id) ? _catalog.Asset(id) : null;
 
+    public string? ReleaseForInstall(GameAnalysis analysis, ResolvedRecipe? recipe, UpscalerBuild build, UpscalerChoice choice,
+        InstalledUpscaler? previous, bool dependenciesReady)
+    {
+        var requested = UpscalerPlanner.CleanOptiScalerRelease(choice.OptiScalerRelease);
+        var inherited = UpscalerPlanner.CleanOptiScalerRelease(previous?.Options.OptiScalerRelease);
+        if (requested is not null || inherited is null)
+        {
+            return requested;
+        }
+        if (previous?.Build != build.Id || (choice.FrameGen && UpscalerPlanner.IsFrameGenAddon(choice.FrameGenRoute)))
+        {
+            return "recommended";
+        }
+
+        var recommended = UpscalerPlanner.ForGame(_catalog, build, Inputs(analysis), _gpu,
+            recipe?.Dependencies ?? Array.Empty<string>(), UpscalerPlanner.RequiresSigned(analysis, recipe));
+        return _catalog.Asset(recommended.Archive)!.Generation < 10 && !RequiresXeFgV10(analysis, recipe, recommended, choice, dependenciesReady)
+            ? inherited : "recommended";
+    }
+
+    private bool RequiresXeFgV10(GameAnalysis analysis, ResolvedRecipe? recipe, UpscalerBuild build, UpscalerChoice choice, bool dependenciesReady)
+    {
+        if (!choice.FrameGen || _gpu != "intel")
+        {
+            return false;
+        }
+        var plan = FrameGenSolution(analysis, recipe, build, choice.FrameGenRoute, dependenciesReady, installedGeneration: 10);
+        var route = SolutionPlan.RequestedFrameGen(plan, true, choice.FrameGenRoute)?.Selected;
+        return route?.Input == "xefg" || (route?.Output == "xefg" && _arcMfg && choice.FrameGenMultiplier is 2 or 3 or 4);
+    }
+
     public UpscalerBuild SelectRelease(GameAnalysis analysis, ResolvedRecipe? recipe, UpscalerBuild build, UpscalerChoice choice,
         string? release, bool dependenciesReady)
     {
@@ -616,20 +647,15 @@ public sealed class OptiScalerInstaller
                 throw new UpscalerException(helix ? "helixsr_fg_build" : "anr_build");
             }
         }
-        if (choice.FrameGen && _gpu == "intel")
+        if (RequiresXeFgV10(analysis, recipe, effective, choice, dependenciesReady))
         {
-            var plan = FrameGenSolution(analysis, recipe, effective, choice.FrameGenRoute, dependenciesReady, installedGeneration: 10);
-            var route = SolutionPlan.RequestedFrameGen(plan, true, choice.FrameGenRoute)?.Selected;
-            if (route?.Input == "xefg" || (route?.Output == "xefg" && _arcMfg && choice.FrameGenMultiplier is 2 or 3 or 4))
+            if (signed || release == "stable")
             {
-                if (signed || release == "stable")
-                {
-                    throw new UpscalerException("optiscaler_release_unsupported");
-                }
-                if (release is (null or "recommended") && _catalog.Asset(effective.Archive)!.Generation < 10)
-                {
-                    effective = UpscalerPlanner.ForInstall(_catalog, build, inputs, _gpu, dependencies, optiScalerRelease: "nightly");
-                }
+                throw new UpscalerException("optiscaler_release_unsupported");
+            }
+            if (release is (null or "recommended") && _catalog.Asset(effective.Archive)!.Generation < 10)
+            {
+                effective = UpscalerPlanner.ForInstall(_catalog, build, inputs, _gpu, dependencies, optiScalerRelease: "nightly");
             }
         }
         RequestedFrameGen(analysis, recipe, effective, choice, dependenciesReady);
