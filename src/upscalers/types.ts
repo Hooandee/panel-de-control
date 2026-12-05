@@ -50,12 +50,29 @@ declare global {
   }
 }
 
-export type AutoRepairResult = "pending" | "success" | "skipped";
+export type AutoRepairResult = "pending" | "success" | "skipped"
+  | "correction_pending" | "correction_success" | "correction_skipped";
+
+export type OptiScalerRelease = "recommended" | "stable" | "nightly";
+
+interface AutoCorrectionOptions {
+  optiscaler_release: OptiScalerRelease;
+  vulkan_native: boolean;
+}
+
+export interface AutoCorrection {
+  from: AutoCorrectionOptions;
+  to: AutoCorrectionOptions;
+  reason: "short_session" | "fsr3_active" | "backend_changed" | "vulkan_textures";
+  state: "pending" | "applying" | "testing" | "applied" | "rollback_pending" | "rolling_back" | "exhausted" | "skipped";
+  ticket: string;
+  shortcut: boolean;
+}
 
 export interface AutoRepairAttempt {
   buildid: string;
   at: number;
-  result: AutoRepairResult;
+  result: "pending" | "success" | "skipped";
 }
 
 export interface UpscalersOverview {
@@ -69,7 +86,7 @@ export interface UpscalersOverview {
   builds: BuildInfo[];
   cached: string[];
   installs: Record<string, { build: string; configured_version?: string | null; proxy: string; status: UpscalerStatus; options?: Partial<UpscalerChoice>; fallback?: ScalerFallback | null;
-    auto_repair?: boolean; auto_repair_buildid?: string; auto_repair_attempt?: AutoRepairAttempt;
+    auto_repair?: boolean; auto_repair_buildid?: string; auto_repair_attempt?: AutoRepairAttempt; auto_correction?: AutoCorrection;
     /** Frame generation the recipe turns on inside the user's mod (ERSS-FG). */
     mod_fg?: string | null }>;
   /** Mako and Lossless Scaling per game: they never show up as an install. */
@@ -114,6 +131,8 @@ export interface ResolvedSolution {
 export interface UpscalerChoice {
   build: string;
   auto_repair_buildid?: string;
+  auto_correction_ticket?: string;
+  optiscaler_release?: OptiScalerRelease;
   quality: Quality | null;
   sharpness: Sharpness | null;
   fg?: "on" | "off";
@@ -151,6 +170,7 @@ export interface FailedBuild {
 
 export interface GameDetail {
   auto_repair_attempt?: AutoRepairAttempt;
+  auto_correction?: AutoCorrection;
   preferred?: string;
   failed_builds?: FailedBuild[];
   builds?: BuildInfo[];

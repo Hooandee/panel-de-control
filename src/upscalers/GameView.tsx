@@ -775,6 +775,10 @@ export const GameView: FC<{
               title={t("up.state.none")}
             />
           )}
+          {detail.auto_correction?.state === "exhausted" && <Note tone="warn">{t("up.autoCorrection.exhausted")}</Note>}
+          {(detail.auto_correction?.state === "testing" || detail.auto_correction?.state === "applied") && (
+            <Note>{t(detail.auto_correction.reason === "vulkan_textures" ? "up.autoCorrection.vulkan" : "up.autoCorrection.release")}</Note>
+          )}
           {detail.auto_repair_attempt?.result === "success" && <Note>{t("up.autoRepair.success")}</Note>}
           <LaunchMixNotice liveAppid={game.liveAppid} scaler={install ? runs : detail.analysis.foreign_identity?.engine === "helixsr" ? "HelixSR" : null} />
           {!detail.native && !externalHelix && <ModelPicker onPendingChoice={setPendingModel} gpu={overview.gpu} duo={duo} appid={appid} spatial={spatial} onSpatial={selectSpatial} builds={builds} choice={choice} inputs={inputs} protonEnv={protonEnv} dllTargets={detail.analysis.dll_targets}

@@ -248,6 +248,11 @@ public sealed partial class UpscalerService : IUpscalersController
                 }
             }
 
+            if (clockWatch.Elapsed <= OverviewScanBudget && CanSuggestCorrection(row) && store.Install(app.AppId) is { } stored
+                && stored.Install.Engine == "optiscaler" && stored.Install.Build.StartsWith("fsr-4", StringComparison.Ordinal))
+            {
+                row.AutoCorrection = Correction(app, stored.Install, UpscalerVerdict.Read(stored.Install, stored.InstalledAt)?.FallbackReason);
+            }
             rows.Add(row);
         }
 
@@ -349,12 +354,13 @@ public sealed partial class UpscalerService : IUpscalersController
             })
             .ToArray();
         var stored = store.Install(appId);
-        var install = stored is not null ? InstallEntry(stored) : null;
-        if (stored is not null && install?.Verdict is { } verdict && verdict != OptiScalerLog.NotRun)
+        var verdict = stored is null ? null : UpscalerVerdict.Read(stored.Install, stored.InstalledAt);
+        var install = stored is not null ? InstallEntry(stored, verdict) : null;
+        if (stored is not null && install?.Verdict is { } verdictState && verdictState != OptiScalerLog.NotRun)
         {
             try
             {
-                store.SettleHistory(appId, stored.Install.Build, verdict, install.Observed);
+                store.SettleHistory(appId, stored.Install.Build, verdictState, install.Observed);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -376,6 +382,8 @@ public sealed partial class UpscalerService : IUpscalersController
         {
             History = history.Length > 0 ? history : null,
             Game = summary,
+            AutoCorrection = stored is not null && CanSuggestCorrection(summary)
+                ? Correction(app, stored.Install, verdict?.FallbackReason, analysis, wiki) : null,
             Exe = analysis.Exe,
             Apis = analysis.Apis.ToArray(),
             Inputs = analysis.Inputs.Select(input => new UpscalerInput { Kind = input.Key, Files = input.Value.ToArray() }).ToArray(),
@@ -1486,10 +1494,44 @@ public sealed partial class UpscalerService : IUpscalersController
         return row;
     }
 
-    private UpscalerInstallEntry InstallEntry(StoredUpscaler stored)
+    private static bool CanSuggestCorrection(UpscalerGameSummary game) =>
+        game.State == UpscalerGameStates.Installed && game.Running == false && !game.Updating;
+
+    private UpscalerAutoCorrection? Correction(SteamApp app, InstalledUpscaler install, string? fallback,
+        GameAnalysis? analysis = null, ResolvedRecipe? recipe = null)
+    {
+        if (fallback is not ("fsr3_active" or "backend_changed") || data.Catalog.Build(install.Build) is not { Available: true } build)
+        {
+            return null;
+        }
+
+        analysis ??= Scan(app, Recipe(app));
+        recipe ??= Resolved(app, "optiscaler");
+        var generation = data.Catalog.Asset(string.IsNullOrEmpty(install.Archive) ? build.Archive : install.Archive)?.Generation ?? 9;
+        var protectedGame = analysis.Target is null || install.AntiCheatAccepted || analysis.AntiCheat || UpscalerPlanner.RequiresSigned(analysis, recipe);
+        var addon = UpscalerPlanner.IsFrameGenAddon(install.Options.FrameGenRoute) ? install.Options.FrameGenRoute : install.InstalledFgProvider;
+        return UpscalerAutoCorrection.Decide(install.Engine, protectedGame, addon, generation,
+            new UpscalerCorrectionOptions(install.Options.OptiScalerRelease), failed: false, fallback,
+            vulkanNativeAvailable: false, Array.Empty<string>(), AllowsRelease);
+
+        bool AllowsRelease(string release)
+        {
+            try
+            {
+                new OptiScalerInstaller(data.Catalog, cache, Gpu.Generation)
+                    .SelectRelease(analysis, recipe, build, install.Options, release, dependenciesReady: false);
+                return true;
+            }
+            catch (UpscalerException error) when (error.Code == "optiscaler_release_unsupported")
+            {
+                return false;
+            }
+        }
+    }
+
+    private UpscalerInstallEntry InstallEntry(StoredUpscaler stored, UpscalerVerdict? verdict)
     {
         var install = stored.Install;
-        var verdict = UpscalerVerdict.Read(install, stored.InstalledAt);
         return new UpscalerInstallEntry
         {
             Verdict = verdict?.Verdict,

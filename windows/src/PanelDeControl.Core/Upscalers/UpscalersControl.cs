@@ -451,6 +451,9 @@ public sealed class UpscalerGameSummary
     /// <summary>What the installed build is called, as the Linux pill says it (<c>FSR 4.1.2 Lite</c>): never the build id.</summary>
     [DataMember(Name = "label", Order = 9, EmitDefaultValue = false)]
     public string? Label { get; set; }
+
+    [DataMember(Name = "auto_correction", Order = 10, EmitDefaultValue = false)]
+    public UpscalerAutoCorrection? AutoCorrection { get; set; }
 }
 
 [DataContract]
@@ -874,6 +877,9 @@ public sealed class UpscalerGameDetail
 
     [DataMember(Name = "fg_addon_routes", Order = 25, EmitDefaultValue = false)]
     public string[]? FgAddonRoutes { get; set; }
+
+    [DataMember(Name = "auto_correction", Order = 26, EmitDefaultValue = false)]
+    public UpscalerAutoCorrection? AutoCorrection { get; set; }
 
     public UpscalersRequest InstallRequest(string build, string? quality, string? model, bool experimental, bool confirmAntiCheat,
         string? addon)

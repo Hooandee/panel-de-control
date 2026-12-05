@@ -8,8 +8,9 @@
   ],
   "rpcs": {
     "get_upscalers_overview": {
-      "windows": "done",
-      "op": "overview"
+      "windows": "partial",
+      "op": "overview",
+      "note": "reports auto_correction for an eligible closed game when its OptiScaler log confirms a fallback"
     },
     "record_auto_repair": {
       "windows": "pending"
@@ -17,7 +18,7 @@
     "get_upscalers_game": {
       "windows": "partial",
       "op": "game",
-      "note": "verdict, history, dependencies and launch args; the INI editor and image settings answer through their own operations"
+      "note": "verdict, history, dependencies, launch args and auto_correction for a confirmed OptiScaler fallback after the game closes; the INI editor and image settings answer through their own operations"
     },
     "install_upscaler": {
       "windows": "partial",
@@ -195,6 +196,18 @@
     },
     "dismiss_mako_notice": {
       "windows": "not_applicable"
+    }
+  },
+  "features": {
+    "auto_correction": {
+      "decision": {
+        "windows": "partial",
+        "fixture": "shared/fixtures/upscalers/auto_correction.json",
+        "note": "matches the Python decision; Windows supplies confirmed log fallbacks, while short-session detection and native Vulkan are unavailable"
+      },
+      "execution": {
+        "windows": "pending"
+      }
     }
   },
   "windows_only_ops": [
