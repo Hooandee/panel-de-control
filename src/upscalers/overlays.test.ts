@@ -322,6 +322,46 @@ describe("incremental cover scan", () => {
     vi.useRealTimers();
   });
 
+  it("marks the remaining cover after another game is removed from a collage", async () => {
+    const { addCard } = setup();
+    const item = document.createElement("div");
+    item.className = "Focusable";
+    box(item, 200, 300);
+    document.body.appendChild(item);
+    const { card: remaining } = addCard("292030", item);
+    const { card: extra } = addCard("999", item);
+    const stop = startCoverScan(window, document, map);
+    try {
+      expect(pills()).toBe(0);
+      extra.remove();
+      await flush();
+      expect(remaining.querySelector(".pdc-up-badge")).not.toBeNull();
+    } finally {
+      stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it("clears a detached pill before its card is recycled in a theme-owned surface", async () => {
+    const { addCard } = setup();
+    const { card } = addCard("292030");
+    const own = document.createElement("div");
+    own.setAttribute(OWN_BADGE_ATTR, "");
+    document.body.appendChild(own);
+    const stop = startCoverScan(window, document, map);
+    try {
+      expect(pills()).toBe(1);
+      card.remove();
+      await flush();
+      own.appendChild(card);
+      await flush();
+      expect(pills()).toBe(0);
+    } finally {
+      stop();
+      vi.useRealTimers();
+    }
+  });
+
   it("skips surfaces a theme marked as its own", async () => {
     const { addCard } = setup();
     const own = document.createElement("div");

@@ -429,8 +429,8 @@ function pickFaces(known: Iterable<Face>): Map<HTMLElement, Face> {
 }
 
 /**
- * Keeps the pills on the covers of `map`'s games. The first pass reads the whole document; afterwards only images the
- * observer saw come in or change `src` are judged, once input settles, and the verdict on the rest is kept.
+ * Keeps the pills on the covers of `map`'s games. After the first pass, it re-judges changed covers and affected cards
+ * once input settles, keeping the verdict on unrelated art.
  */
 export function startCoverScan(view: Window, doc: Document, map: Record<string, Badge>): () => void {
   const win = view as Window & typeof globalThis;
@@ -447,17 +447,37 @@ export function startCoverScan(view: Window, doc: Document, map: Record<string, 
   let replan = false;
   let stopped = false;
 
-  const collect = (node: Node) => {
-    if (node.nodeType !== 1) return;
+  const collect = (node: Node): boolean => {
+    if (node.nodeType !== 1) return false;
     const el = node as Element;
-    if (el.classList.contains(BADGE_CLASS)) return;
-    if (el.matches(IMAGE_SELECTOR)) dirty.add(el as HTMLImageElement);
-    for (const img of Array.from(el.querySelectorAll<HTMLImageElement>(IMAGE_SELECTOR))) dirty.add(img);
+    if (el.classList.contains(BADGE_CLASS)) return false;
+    const images = el.querySelectorAll<HTMLImageElement>(IMAGE_SELECTOR);
+    const isImage = el.matches(IMAGE_SELECTOR);
+    if (isImage) dirty.add(el as HTMLImageElement);
+    for (const img of Array.from(images)) dirty.add(img);
+    return isImage || images.length > 0;
   };
   const ingest = (records: MutationRecord[]): boolean => {
     for (const r of records) {
-      if (r.type === "attributes") { collect(r.target); continue; }
-      for (const n of Array.from(r.addedNodes)) collect(n);
+      const target = r.target as Element;
+      if (r.type === "attributes") {
+        if (r.attributeName === "src" && target.tagName === "IMG") {
+          const img = target as HTMLImageElement;
+          dirty.add(img);
+          if (appidOf(img.src) || appidOf(r.oldValue ?? "")) {
+            const item = target.closest(".Focusable");
+            if (item) collect(item);
+          }
+        } else collect(target);
+        continue;
+      }
+      let coverChanged = false;
+      for (const node of [...Array.from(r.addedNodes), ...Array.from(r.removedNodes)]) {
+        if (collect(node)) coverChanged = true;
+      }
+      // A collage can stop or start being a collection when another game's art moves.
+      const item = coverChanged && target.closest(".Focusable");
+      if (item) collect(item);
     }
     return records.length > 0;
   };
@@ -474,7 +494,7 @@ export function startCoverScan(view: Window, doc: Document, map: Record<string, 
     for (const host of Array.from(placed.keys())) {
       if (hosts.has(host)) continue;
       placed.delete(host);
-      if (host.isConnected) clearBadge(host);
+      clearBadge(host);
     }
     // Reads first, writes after: the layout is flushed once for the whole batch.
     const plans = todo.map(({ face }) => planBadge(face, view));
@@ -554,7 +574,7 @@ export function startCoverScan(view: Window, doc: Document, map: Record<string, 
   const observer = new win.MutationObserver((records: MutationRecord[]) => {
     if (ingest(records)) wake();
   });
-  observer.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["src", OWN_BADGE_ATTR] });
+  observer.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["src", OWN_BADGE_ATTR] });
   for (const img of Array.from(doc.querySelectorAll<HTMLImageElement>(IMAGE_SELECTOR))) dirty.add(img);
   const onResize = () => {
     limit = view.innerWidth * 0.6;
@@ -572,7 +592,7 @@ export function startCoverScan(view: Window, doc: Document, map: Record<string, 
     if (settleTimer) view.clearTimeout(settleTimer);
     if (recheckTimer) view.clearTimeout(recheckTimer);
     if (idle && win.cancelIdleCallback) win.cancelIdleCallback(idle);
-    for (const host of placed.keys()) if (host.isConnected) clearBadge(host);
+    for (const host of placed.keys()) clearBadge(host);
     for (const node of Array.from(doc.querySelectorAll(`.${BADGE_CLASS}`))) {
       if (node.parentElement) clearBadge(node.parentElement);
     }
