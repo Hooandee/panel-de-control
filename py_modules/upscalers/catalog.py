@@ -263,11 +263,15 @@ def has_luma_dependency(recipe) -> bool:
     return any(dep.startswith("luma-") for dep in getattr(recipe, "dependencies", ()))
 
 
+_FSR411_PROVIDER = "amdxcffx64-4.1.1"
+
+
 def for_game(build: Build, inputs: dict, gpu: str, recipe=None, *, require_signed: bool = False) -> Build:
     """The build as this game needs it. OptiScaler 0.9 never sees FSR calls made through the FidelityFX SDK 2
     loader (Witcher 3 kept its own FSR 3.1 on an MSI Claw), so XeSS, and FSR 3.1 away from AMD, move to 10 there."""
     if build.id == "fsr-4.1.1" and has_luma_dependency(recipe):
-        return replace(build, archive=OPTISCALER_BETA, version="4.1.1", extra_dir="OptiScaler", ini={
+        return replace(build, archive=OPTISCALER_BETA, version="4.1.1", extra_dir="OptiScaler",
+                       assets=(*build.assets, _FSR411_PROVIDER), ini={
             "Upscalers.Dx12Upscaler": "ffx", "Upscalers.Dx11Upscaler": "ffx_12",
             "Upscalers.VulkanUpscaler": "ffx_12", "FSR.Fsr4GpuSupport": "2", "FSR.UpscalerIndex": "1",
         })
@@ -296,7 +300,9 @@ def native_vulkan_selector(build: Build, api: str | None, gpu: str, require_sign
 def _signed_build(build: Build, required: bool) -> Build:
     if not required or build.archive != OPTISCALER_ARCHIVE:
         return build
-    return replace(build, archive=OPTISCALER_SIGNED, version="4.1.1" if build.id == "fsr-4.1.1" else build.version)
+    if build.id == "fsr-4.1.1":
+        return replace(build, archive=OPTISCALER_SIGNED, version="4.1.1", assets=(*build.assets, _FSR411_PROVIDER))
+    return replace(build, archive=OPTISCALER_SIGNED)
 
 
 def configured_version(install: dict) -> str | None:

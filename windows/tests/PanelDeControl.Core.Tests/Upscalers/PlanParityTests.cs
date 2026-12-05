@@ -34,7 +34,11 @@ public sealed class PlanParityTests
     {
         var build = UpscalerPlanner.ForGame(Catalog, Catalog.Build(parts[0])!, Inputs(parts[1]), parts[2],
             parts[3] == "luma" ? new[] { "luma-ff7" } : Array.Empty<string>(), requireSigned: parts[3] == "signed");
-        return new JsonObject { ["archive"] = build.Archive, ["version"] = build.Version, ["extra_dir"] = build.ExtraDir, ["ini"] = Map(build.Ini) };
+        return new JsonObject
+        {
+            ["archive"] = build.Archive, ["version"] = build.Version, ["extra_dir"] = build.ExtraDir,
+            ["ini"] = Map(build.Ini), ["assets"] = List(build.Assets),
+        };
     });
 
     [Theory]

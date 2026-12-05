@@ -53,6 +53,8 @@ public sealed class OptiScalerInstallerTests : IDisposable
         var usedLatest = remembered == NewerSha && available;
         Assert.Contains(new KeyValuePair<string, string>(install.Archive, usedLatest ? NewerSha : StableSha), install.Components);
         Assert.Equal(usedLatest ? "latest verified archive" : "stable fallback archive", File.ReadAllText(Path.Combine(install.Target, "dxgi.dll")));
+        Assert.False(File.Exists(Path.Combine(install.Target, "amdxcffx64.dll")));
+        Assert.DoesNotContain(install.Components, component => component.Key == "amdxcffx64-4.1.1");
         Assert.Equal("1", IniText.Read(File.ReadAllText(Path.Combine(install.Target, "OptiScaler.ini")), "FSR.Fsr4ForceEnableInt8"));
     }
 
@@ -69,6 +71,8 @@ public sealed class OptiScalerInstallerTests : IDisposable
         Assert.Equal("optiscaler-0.9.4", install.Archive);
         Assert.Contains(new KeyValuePair<string, string>(install.Archive, SignedSha), install.Components);
         Assert.Equal("signed compatibility archive", File.ReadAllText(Path.Combine(install.Target, "dxgi.dll")));
+        Assert.Equal("int8", File.ReadAllText(Path.Combine(install.Target, "amdxcffx64.dll")));
+        Assert.Contains(install.Components, component => component.Key == "amdxcffx64-4.1.1");
         Assert.Equal("true", IniText.Read(File.ReadAllText(Path.Combine(install.Target, "OptiScaler.ini")), "FSR.Fsr4ForceEnableInt8"));
     }
 
@@ -156,7 +160,7 @@ public sealed class OptiScalerInstallerTests : IDisposable
         var exeFolder = Path.Combine(_game, "Binaries", "Win64");
         Assert.Equal("game's own dxgi", File.ReadAllText(Path.Combine(exeFolder, "dxgi.dll")));
         Assert.Equal("optiscaler", File.ReadAllText(Path.Combine(exeFolder, "winmm.dll")));
-        Assert.Equal("int8", File.ReadAllText(Path.Combine(exeFolder, "amdxcffx64.dll")));
+        Assert.False(File.Exists(Path.Combine(exeFolder, "amdxcffx64.dll")));
         OptiScalerInstaller.Uninstall(second);
         Assert.Equal(before, Snapshot(_game));
     }
