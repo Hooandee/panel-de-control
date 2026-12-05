@@ -1,9 +1,13 @@
+import asyncio
+import threading
+
 import os
 import time
 from pathlib import Path
 
 import pytest
 
+from test_tdp_guard_rpc import plugin  # noqa: F401
 from test_upscalers import APPID, _service, _shortcuts_vdf, _steam_build, _write, dll_catalog, fake_catalog, proc, steam
 from upscalers import games
 from upscalers.service import UpscalerError
@@ -451,3 +455,92 @@ def test_failed_launch_waits_for_game_exit_before_restoring_without_expiring_the
     assert service.overview()["installs"][APPID]["auto_repair_attempt"]["result"] == "skipped"
     assert not (target / "dxgi.dll").exists()
     assert service.scaler_transitions.pending(APPID) is None
+
+
+def _repair_waiting_for_launch_ack(service, target):
+    (target / "D3D12_Optiscaler/D3D12Core.dll").unlink()
+    assert service.record_auto_repair(APPID, "pending", "100")
+    request = {"build": "fsr-test", "auto_repair_buildid": "100"}
+    service.begin("install", APPID, request)
+    service.run(service.install, APPID, request)
+    assert service.job()["state"] == "done"
+
+
+def test_bulk_uninstall_waits_for_rollback_after_lost_ack_and_stays_uninstalled_after_restart(steam, fake_catalog, proc):
+    service, target = _installed(steam, fake_catalog, proc, proxy="winmm.dll")
+    _repair_waiting_for_launch_ack(service, target)
+    with pytest.raises(UpscalerError, match="busy"):
+        service.begin("uninstall", APPID)
+
+    restarted = _service(steam, fake_catalog, proc)
+    assert restarted.overview()["installs"][APPID]["auto_repair_attempt"]["result"] == "skipped"
+    assert restarted.scaler_transitions.pending(APPID) is None
+    restarted.begin("uninstall", APPID)
+    restarted.run(restarted.uninstall, APPID)
+    assert restarted.job()["state"] == "done"
+
+    restarted = _service(steam, fake_catalog, proc)
+    assert APPID not in restarted.overview()["installs"]
+    assert not (target / "winmm.dll").exists()
+
+
+@pytest.mark.parametrize(("method", "args"), [
+    ("configure", ({"quality": "performance"},)),
+    ("set_ini", ("Spoofing.Dxgi", "false")),
+    ("set_image_settings", ({"sharpness": {"enabled": True, "value": 0.4}},)),
+    ("restore_image_settings", ()),
+    ("set_exe", ("bin/x64_dx12/witcher3.exe",)),
+    ("set_identity", (None, None)),
+    ("uninstall", ()),
+    ("install", ({"build": "fsr-test", "quality": "performance"},)),
+])
+def test_manual_mutators_cannot_report_success_while_a_checkpoint_can_restore(steam, fake_catalog, proc, method, args):
+    service, target = _installed(steam, fake_catalog, proc, quality="balanced")
+    _repair_waiting_for_launch_ack(service, target)
+    text = (target / "OptiScaler.ini").read_bytes()
+    with pytest.raises(UpscalerError, match="busy"):
+        getattr(service, method)(APPID, *args)
+    assert (target / "OptiScaler.ini").read_bytes() == text
+    assert service.game(APPID)["install"]["options"]["quality"] == "balanced"
+    assert service.record_auto_repair(APPID, "success", "100")
+    assert service.configure(APPID, {"quality": "performance"})["options"]["quality"] == "performance"
+    restarted = _service(steam, fake_catalog, proc)
+    assert restarted.overview()["installs"][APPID]["options"]["quality"] == "performance"
+
+
+def test_rpc_job_reservation_runs_off_the_event_loop_and_rejects_busy_immediately(plugin, steam, fake_catalog, proc, monkeypatch):
+    service, _ = _installed(steam, fake_catalog, proc)
+    service.begin("install", APPID)
+    monkeypatch.setattr(plugin, "_upscaler_service", service, raising=False)
+    begin = service.begin
+    threads = []
+
+    def reserve(*args):
+        threads.append(threading.get_ident())
+        return begin(*args)
+
+    monkeypatch.setattr(service, "begin", reserve)
+
+    async def request():
+        with pytest.raises(RuntimeError, match="busy"):
+            await plugin.uninstall_upscaler(APPID)
+        assert (await plugin.get_upscalers_job())["state"] == "running"
+
+    event_loop_thread = threading.get_ident()
+    ready = threading.Event()
+    release = threading.Event()
+
+    def hold_image_lock():
+        with service._image_lock:
+            ready.set()
+            release.wait(timeout=3)
+
+    worker = threading.Thread(target=hold_image_lock)
+    worker.start()
+    try:
+        assert ready.wait(timeout=1)
+        asyncio.run(asyncio.wait_for(request(), timeout=2))
+        assert threads and threads[0] != event_loop_thread
+    finally:
+        release.set()
+        worker.join(timeout=3)

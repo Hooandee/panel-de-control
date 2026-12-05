@@ -13,6 +13,7 @@ import time
 import uuid
 import zipfile
 from collections import Counter
+from contextlib import contextmanager
 from pathlib import Path
 
 from json_store import atomic_json_save
@@ -515,12 +516,25 @@ class UpscalerService:
             return {}
 
     def _guard_auto_checkpoint(self, appid: str, checkpoint: dict | None, automatic: dict | None) -> None:
-        if not checkpoint or checkpoint.get("automatic") == automatic:
+        if checkpoint is None or checkpoint and checkpoint.get("automatic") == automatic:
             return
         if automatic:
             result = "skipped" if automatic["kind"] == "repair" else "correction_skipped"
             self.record_auto_repair(appid, result, automatic["token"])
         raise UpscalerError("busy")
+
+    @contextmanager
+    def _manual_scaler_change(self, appid: str):
+        if not self._image_lock.acquire(blocking=False):
+            raise UpscalerError("busy")
+        try:
+            job = self.job() or {}
+            if job.get("appid") == appid and job.get("automatic") and job.get("state") == "running":
+                raise UpscalerError("busy")
+            self._guard_auto_checkpoint(appid, self._auto_checkpoint(appid), None)
+            yield
+        finally:
+            self._image_lock.release()
 
     def _reconcile_automatic(self) -> dict:
         recovery = {}
@@ -924,12 +938,13 @@ class UpscalerService:
         return self.search(identify.clean_name(term) or term)[:8]
 
     def set_identity(self, appid: str, steam_appid: int | None, name: str | None) -> dict:
-        entry = self._game_state(appid)
-        if steam_appid:
-            entry["identity"] = identify.from_override(int(steam_appid), str(name or steam_appid))
-        else:
-            entry.pop("identity", None)
-        self._save()
+        with self._manual_scaler_change(appid):
+            entry = self._game_state(appid)
+            if steam_appid:
+                entry["identity"] = identify.from_override(int(steam_appid), str(name or steam_appid))
+            else:
+                entry.pop("identity", None)
+            self._save()
         return self.game(appid)
 
     def game(self, appid: str, hint: dict | None = None) -> dict:
@@ -1152,7 +1167,7 @@ class UpscalerService:
                     raise ValueError("invalid_exe")
             except (OSError, ValueError, RuntimeError):
                 raise UpscalerError("invalid_exe") from None
-        with self._state_lock:
+        with self._manual_scaler_change(appid), self._state_lock:
             if recovered_root is not None and self._manual_root_claimed(appid, recovered_root):
                 error = UpscalerError("invalid_exe")
                 error.lookup = {**lookup, "manual_claimed": 1}
@@ -1180,8 +1195,13 @@ class UpscalerService:
                 self._job.update(fields)
 
     def begin(self, kind: str, appid: str, choice: dict | None = None) -> str:
-        with self._image_lock:
+        self._idle()
+        if not self._image_lock.acquire(blocking=False):
+            raise UpscalerError("busy")
+        try:
             return self._begin(kind, appid, choice)
+        finally:
+            self._image_lock.release()
 
     def _idle(self) -> None:
         """A running install reads the stored user files: they can't change under it."""
@@ -1191,7 +1211,7 @@ class UpscalerService:
 
     def _begin(self, kind: str, appid: str, choice: dict | None = None) -> str:
         try:
-            checkpoint = self.scaler_transitions.pending(appid) if kind == "install" else None
+            checkpoint = self.scaler_transitions.pending(appid)
         except scaler_transition.TransitionError as error:
             raise UpscalerError(str(error)) from None
         automatic = _auto_operation(choice)
@@ -1208,7 +1228,7 @@ class UpscalerService:
             }
             if automatic:
                 self._job["automatic"] = {**automatic, "frontend_transition": checkpoint is not None}
-            if checkpoint and checkpoint.get("ge_transition"):
+            if kind == "install" and checkpoint and checkpoint.get("ge_transition"):
                 self._job["ge_transition"] = checkpoint["ge_transition"]
             return self._job["id"]
 
@@ -1464,7 +1484,11 @@ class UpscalerService:
     def install(self, appid: str, choice: dict) -> dict:
         automatic = _auto_operation(choice)
         if automatic is None:
-            return self._install(appid, choice)
+            job = self.job() or {}
+            if job.get("kind") == "install" and job.get("appid") == appid and job.get("state") == "running" and not job.get("automatic"):
+                return self._install(appid, choice)
+            with self._manual_scaler_change(appid):
+                return self._install(appid, choice)
         with self._image_lock:
             installed = self._find(appid)
             entry = self.state["games"].get(appid) or {}
@@ -2668,7 +2692,7 @@ class UpscalerService:
 
     # ---- options, uninstall, verify -----------------------------------------
     def configure(self, appid: str, choice: dict) -> dict:
-        with self._image_lock:
+        with self._manual_scaler_change(appid):
             return self._configure(appid, choice)
 
     def _configure(self, appid: str, choice: dict) -> dict:
@@ -2817,6 +2841,10 @@ class UpscalerService:
     # ---- another tool's install --------------------------------------------------------------
     def adopt_foreign(self, appid: str) -> dict:
         """Set another tool's OptiScaler or HelixSR aside (kept, restorable) so Panel's can go in cleanly."""
+        with self._manual_scaler_change(appid):
+            return self._adopt_foreign(appid)
+
+    def _adopt_foreign(self, appid: str) -> dict:
         installed, _analysis, target = self._guard(appid, True)
         entry = self._game_state(appid)
         if isinstance(entry.get("install"), dict):
@@ -2846,6 +2874,10 @@ class UpscalerService:
         return {"moved": [*record["items"], *record["swaps"]]}
 
     def restore_foreign(self, appid: str) -> dict:
+        with self._manual_scaler_change(appid):
+            return self._restore_foreign(appid)
+
+    def _restore_foreign(self, appid: str) -> dict:
         entry = self._game_state(appid)
         record = entry.get("foreign_backup")
         if not isinstance(record, dict):
@@ -2936,7 +2968,7 @@ class UpscalerService:
                 return {"supported": False, "sharpness": None, "int8": None, "managed": False, "reason": reason}
 
     def set_image_settings(self, appid: str, values: dict) -> dict:
-        with self._image_lock:
+        with self._manual_scaler_change(appid):
             try:
                 root, path, text, helix, owned = self._image_target(appid, True)
                 changes = image_settings.changes(values, image_settings.state(text, helix, False), text)
@@ -2976,7 +3008,7 @@ class UpscalerService:
                 raise UpscalerError(str(error)) from None
 
     def restore_image_settings(self, appid: str) -> dict:
-        with self._image_lock:
+        with self._manual_scaler_change(appid):
             try:
                 root, path, text, _, owned = self._image_target(appid, True)
                 entry = self._game_state(appid)
@@ -3017,7 +3049,7 @@ class UpscalerService:
         return {"sections": ini.schema(text, _managed_keys(install))}
 
     def set_ini(self, appid: str, dotted: str, value: str) -> dict:
-        with self._image_lock:
+        with self._manual_scaler_change(appid):
             return self._set_ini(appid, dotted, value)
 
     def _set_ini(self, appid: str, dotted: str, value: str) -> dict:
@@ -3045,6 +3077,10 @@ class UpscalerService:
         return {"key": dotted, "value": value}
 
     def uninstall(self, appid: str) -> dict:
+        with self._manual_scaler_change(appid):
+            return self._uninstall(appid)
+
+    def _uninstall(self, appid: str) -> dict:
         entry = self._game_state(appid)
         install = entry.get("install")
         if not isinstance(install, dict):

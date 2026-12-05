@@ -1511,9 +1511,9 @@ class Plugin(AmbientRpc):
         try:
             choice = args[0] if kind == "install" and args and isinstance(args[0], dict) else None
             if choice and (choice.get("auto_repair_buildid") or choice.get("auto_correction_ticket")):
-                service.begin(kind, appid, choice)
+                await loop.run_in_executor(None, service.begin, kind, appid, choice)
             else:
-                service.begin(kind, appid)
+                await loop.run_in_executor(None, service.begin, kind, appid)
         except UpscalerError as error:
             code = error.code
             await loop.run_in_executor(None, lambda: service.record_action(appid, kind, "refused", args[0] if args else None, code))
