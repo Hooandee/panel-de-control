@@ -33,13 +33,15 @@ const MULTIPLIERS = [2, 3, 4, 5, 6] as const;
 const MAKO_RELOAD_DELAYS_MS = [1500, 1000, 1500, 2000];
 type MakoRuntime = Awaited<ReturnType<typeof getMakoRuntime>>;
 
-/** Mako reloads most edits live and flags the rest in `pending`; the engine and FG mode are compared with what the running process started with. */
+/** Mako reloads most edits live and flags the rest in `pending`; launch-only settings are compared with what the running process started with. */
 function makoNeedsRestart(runtime: MakoRuntime | null, before: Partial<MakoProfile> | null, saved: Partial<MakoProfile> | null): boolean {
   if (!runtime?.observed) return true;
   if (Object.values(runtime.pending ?? {}).some(Boolean)) return true;
   if (!saved || saved.enabled === false) return false;
   const engine = saved.engine ?? 4;
   const launched = runtime.launched;
+  const launchedHdr = launched?.hdr ?? before?.hdr ?? false;
+  if (launchedHdr !== !!saved.hdr) return true;
   if (launched) return launched.engine !== engine || (engine === 5 && launched.fg_mode !== (saved.fg_mode ?? null));
   const running = runtime.applied?.frame_generation_model === "mako-fg" ? 5 : 4;
   return engine !== running || (engine === 5 && !!before && before.fg_mode !== saved.fg_mode);
@@ -282,7 +284,7 @@ export const FrameGenRow: FC<{
       if (makoReloaded(runtime, saved)) break;
     }
     // A game that closed while waiting has nothing left to restart; a message another action set is not this check's to touch.
-    const needs = makoNeedsRestart(runtime, before, saved) && (!!runtime?.observed || gameRunningNow.current);
+    const needs = gameRunningNow.current && (!makoReloaded(runtime, saved) || makoNeedsRestart(runtime, before, saved));
     const restart = "up.mako.restart";
     setMessage(current => (needs ? (current === null ? { key: restart } : current) : current?.key === restart ? null : current));
   };

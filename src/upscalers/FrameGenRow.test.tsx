@@ -16,7 +16,7 @@ vi.mock("./parts", () => ({
   ActionButton: ({ label, onPress, disabled, busy }: any) => <button disabled={disabled || busy} onClick={onPress}>{label}</button>,
   PickerButton: ({ label, value, options, onChange, disabled }: any) => <select aria-label={label} value={value} disabled={disabled} onChange={e => onChange(e.target.value)}>{options.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>,
   Label: ({ children }: any) => <div>{children}</div>, ListCard: ({ children }: any) => <div>{children}</div>,
-  ListRow: ({ label }: any) => <div>{label}</div>, Notice: ({ children }: any) => <div>{children}</div>, Row: ({ children }: any) => <div>{children}</div>,
+  ListRow: ({ label, onPress, disabled }: any) => onPress ? <button onClick={onPress} disabled={disabled}>{label}</button> : <div>{label}</div>, Notice: ({ children }: any) => <div>{children}</div>, Row: ({ children }: any) => <div>{children}</div>,
 }));
 import { FrameGenRow } from "./FrameGenRow";
 import { readFrameGenContext } from "./frameGenContext";
@@ -653,7 +653,7 @@ async function mountRunningMako() {
   const start = { enabled: true, engine: 5 as const, mode: "fixed" as const, multiplier: 2, target_fps: 120, max_multiplier: 3, flow: "balanced" as const, fg_mode: "balanced" as const, performance: false };
   let stored: Record<string, unknown> = start;
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
-  api.getMakoStatus.mockImplementation(async () => ({ ...makoReady, version: "4.6.0", v5: { installed: true, ready: true, reason: null, version: "5.5.0" }, profiles: { "1": stored } }));
+  api.getMakoStatus.mockImplementation(async () => ({ ...makoReady, version: "4.6.0", display_hdr: true, v5: { installed: true, ready: true, reason: null, version: "5.5.0" }, profiles: { "1": stored } }));
   api.setMakoGame.mockImplementation(async (_appid: string, patch: Record<string, unknown>) => {
     stored = { ...stored, ...patch };
     return { env: {}, wrappers: [], profile: stored };
@@ -692,6 +692,16 @@ describe("Mako restart notice", () => {
     await setFgMode("balanced"); await settle();
     expect(screen.queryByText("up.mako.restart")).toBeNull();
   });
+  it("shows a restart notice for HDR until the saved setting matches the launch profile", async () => {
+    api.getMakoRuntime.mockResolvedValue({ ...running({}), launched: { engine: 5, fg_mode: "balanced", hdr: false } });
+    await mountRunningMako();
+    fireEvent.click(screen.getByRole("button", { name: "up.mako.hdr" }));
+    await settle();
+    expect(screen.getByText("up.mako.restart")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "up.mako.hdr" }));
+    await settle();
+    expect(screen.queryByText("up.mako.restart")).toBeNull();
+  });
   it("keeps the controls enabled while it waits for Mako to reload", async () => {
     api.getMakoRuntime.mockResolvedValue(running({ multiplier: 2 }));
     await mountRunningMako();
@@ -713,7 +723,7 @@ describe("Mako restart notice", () => {
     expect(screen.queryByText("up.mako.restart")).toBeNull();
   });
   it("shows the notice when Mako never requests what was saved", async () => {
-    api.getMakoRuntime.mockResolvedValue({ ...running({}, { process_restart: true }), requested: { multiplier: 2 } });
+    api.getMakoRuntime.mockResolvedValue({ ...running({ multiplier: 2 }), requested: { multiplier: 2 } });
     await mountRunningMako();
     await setMultiplier("3");
     await act(async () => { await vi.advanceTimersByTimeAsync(10000); });

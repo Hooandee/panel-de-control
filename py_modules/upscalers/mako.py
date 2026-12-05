@@ -823,7 +823,7 @@ class Mako:
         return not (launched['engine'] == 5 and mode is not None and mode != launched['fg_mode'])
 
     def _launched(self, appid, pid, ticks, applied=None):
-        """The engine and FG mode the running process read when it started; unknown once the profile was edited before it was first seen."""
+        """The launch-only settings read by the process, when the launch profile can be determined."""
         with self._launch_locks.setdefault(appid, threading.Lock()):
             return self._launched_locked(appid, pid, ticks, applied)
 
@@ -836,6 +836,8 @@ class Mako:
         record = records.get(key)
         if isinstance(record, dict) and record.get('engine') in (4, 5):
             launched = {'engine': record['engine'], 'fg_mode': record.get('fg_mode')}
+            if isinstance(record.get('hdr'), bool):
+                launched['hdr'] = record['hdr']
             return launched if self._launch_matches_runtime(launched, applied) else None
         conf = self.config_root / appid / 'conf.toml'
         started = self._process_start_unix(ticks)
@@ -844,7 +846,8 @@ class Mako:
             if started is None or not isinstance(profile, dict) or conf.stat().st_mtime > started + 1:
                 return None
             engine = 5 if profile.get('engine') == 5 else 4
-            launched = {'engine': engine, 'fg_mode': profile.get('fg_mode') if engine == 5 else None}
+            launched = {'engine': engine, 'fg_mode': profile.get('fg_mode') if engine == 5 else None,
+                        'hdr': profile.get('hdr') is True}
             if not self._launch_matches_runtime(launched, applied):
                 return None
             records[key] = launched

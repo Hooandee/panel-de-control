@@ -702,8 +702,8 @@ def test_runtime_reports_the_profile_the_process_launched_with(setup, monkeypatc
     monkeypatch.setattr(manager, '_process_matches', lambda pid, ticks: True)
     monkeypatch.setattr(manager, '_runtime_locked', lambda path: True)
     monkeypatch.setattr(manager, '_process_start_unix', lambda ticks: 4e9)
-    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None}
-    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None}
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None, 'hdr': False}
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None, 'hdr': False}
 
 
 def test_launch_snapshot_survives_edits_and_is_unknown_when_first_seen_after_one(setup, monkeypatch):
@@ -717,7 +717,7 @@ def test_launch_snapshot_survives_edits_and_is_unknown_when_first_seen_after_one
     started = 4e9
     monkeypatch.setattr(manager, '_process_start_unix', lambda ticks: started)
     manager.set_game('123', 'game', {'engine': 4, 'multiplier': 3})
-    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None}
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None, 'hdr': False}
     started = 1.0
     other = (manager.config_root / '123' / 'launched.json')
     other.unlink()
@@ -771,15 +771,25 @@ def observed(setup, monkeypatch, tmp_path):
 def test_a_relaunched_process_gets_its_own_snapshot(observed):
     manager, starts = observed
     _write_runtime(manager, '123', pid=42, ticks=123)
-    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None}
-    manager.set_game('123', 'game', {'engine': 5, 'fg_mode': 'performance'})
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None, 'hdr': False}
+    manager.set_game('123', 'game', {'engine': 5, 'fg_mode': 'performance', 'hdr': False})
     _write_runtime(manager, '123', pid=77, ticks=999, updated=1001000)
-    assert manager.runtime('123')['launched'] == {'engine': 5, 'fg_mode': 'performance'}
+    assert manager.runtime('123')['launched'] == {'engine': 5, 'fg_mode': 'performance', 'hdr': False}
+
+
+def test_runtime_reports_hdr_from_the_launcher_until_a_new_process_starts(observed):
+    manager, _ = observed
+    _write_runtime(manager, '123')
+    assert manager.runtime('123')['launched']['hdr'] is False
+    manager.set_game('123', 'game', {'engine': 4, 'hdr': True})
+    assert manager.runtime('123')['launched']['hdr'] is False
+    _write_runtime(manager, '123', pid=77, ticks=999, updated=1001000)
+    assert manager.runtime('123')['launched']['hdr'] is True
 
 
 def test_a_process_first_seen_after_an_edit_has_no_snapshot(observed):
     manager, starts = observed
-    manager.set_game('123', 'game', {'engine': 5, 'fg_mode': 'performance'})
+    manager.set_game('123', 'game', {'engine': 5, 'fg_mode': 'performance', 'hdr': False})
     starts[999] = 1.0
     _write_runtime(manager, '123', pid=77, ticks=999)
     assert manager.runtime('123')['launched'] is None
@@ -789,13 +799,13 @@ def test_processes_of_the_same_game_keep_separate_snapshots(observed):
     manager, starts = observed
     _write_runtime(manager, '123', pid=42, ticks=123, updated=1000000)
     assert manager.runtime('123')['launched']['engine'] == 4
-    manager.set_game('123', 'game', {'engine': 5, 'fg_mode': 'balanced'})
+    manager.set_game('123', 'game', {'engine': 5, 'fg_mode': 'balanced', 'hdr': False})
     _write_runtime(manager, '123', pid=43, ticks=124, updated=1001000)
     assert manager.runtime('123')['launched']['engine'] == 5
     _write_runtime(manager, '123', pid=42, ticks=123, updated=1002000)
-    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None}
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None, 'hdr': False}
     _write_runtime(manager, '123', pid=43, ticks=124, updated=1003000)
-    assert manager.runtime('123')['launched'] == {'engine': 5, 'fg_mode': 'balanced'}
+    assert manager.runtime('123')['launched'] == {'engine': 5, 'fg_mode': 'balanced', 'hdr': False}
 
 
 def test_launch_snapshots_are_bounded(observed):
@@ -813,11 +823,11 @@ def test_a_snapshot_the_runtime_contradicts_is_not_trusted(observed):
     _write_runtime(manager, '123', applied={'frame_generation_model': 'mako-fg'})
     assert manager.runtime('123')['launched'] is None
     assert not (manager.config_root / '123' / 'launched.json').exists()
-    manager.set_game('123', 'game', {'engine': 5, 'fg_mode': 'balanced'})
+    manager.set_game('123', 'game', {'engine': 5, 'fg_mode': 'balanced', 'hdr': False})
     _write_runtime(manager, '123', pid=43, ticks=124, updated=1001000, applied={'frame_generation_model': 'mako-fg', 'mako_fg_mode': 'performance'})
     assert manager.runtime('123')['launched'] is None
     _write_runtime(manager, '123', pid=44, ticks=125, updated=1002000, applied={'frame_generation_model': 'mako-fg', 'mako_fg_mode': 'balanced'})
-    assert manager.runtime('123')['launched'] == {'engine': 5, 'fg_mode': 'balanced'}
+    assert manager.runtime('123')['launched'] == {'engine': 5, 'fg_mode': 'balanced', 'hdr': False}
 
 
 def test_snapshots_from_another_boot_are_ignored(observed, monkeypatch):
@@ -825,10 +835,10 @@ def test_snapshots_from_another_boot_are_ignored(observed, monkeypatch):
     boot = [100]
     monkeypatch.setattr(manager, '_boot_time', lambda: boot[0])
     _write_runtime(manager, '123')
-    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None}
-    manager.set_game('123', 'game', {'engine': 5, 'fg_mode': 'balanced'})
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None, 'hdr': False}
+    manager.set_game('123', 'game', {'engine': 5, 'fg_mode': 'balanced', 'hdr': False})
     starts[123] = 1.0
-    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None}
+    assert manager.runtime('123')['launched'] == {'engine': 4, 'fg_mode': None, 'hdr': False}
     boot[0] = 200
     assert manager.runtime('123')['launched'] is None
 
