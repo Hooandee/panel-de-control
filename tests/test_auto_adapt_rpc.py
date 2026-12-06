@@ -1314,6 +1314,38 @@ def test_loop_optimizes_low_demand_workload_after_qualification(
     assert p._auto_setpoint == 12
 
 
+def test_target_edit_keeps_the_current_setpoint(Plugin):
+    p = Plugin()
+    p._init()
+    p._current_appid = "g"
+    p._tdp_profiles.set_auto_config("game", 60, 5, appid="g")
+    p._tdp_profiles.set_auto_tdp("game", True, appid="g")
+    controller, _created = p._ensure_auto_session(True)
+    controller.setpoint = 12
+    p._auto_setpoint = 12
+
+    asyncio.run(p.set_auto_tdp_config(50, 5, "game", "g", "g"))
+
+    assert p._auto_setpoint == 12
+    assert p._auto_seed_source == "current"
+
+
+def test_initial_edit_still_reseeds_the_session(Plugin):
+    p = Plugin()
+    p._init()
+    p._current_appid = "g"
+    p._tdp_profiles.set_auto_config("game", 60, 5, appid="g")
+    p._tdp_profiles.set_auto_tdp("game", True, appid="g")
+    controller, _created = p._ensure_auto_session(True)
+    controller.setpoint = 12
+    p._auto_setpoint = 12
+
+    asyncio.run(p.set_auto_tdp_config(50, 8, "game", "g", "g"))
+
+    assert p._auto_setpoint == 8
+    assert p._auto_seed_source == "initial"
+
+
 # ---------------------------------------------------------------------------
 # Adaptive fan-curve MODE (choosing it IS the opt-in; drives the learned curve)
 # ---------------------------------------------------------------------------

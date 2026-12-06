@@ -7473,16 +7473,46 @@ class Plugin(AmbientRpc, HudV2Rpc):
             and str(appid) == self._current_appid
         )
         if applies_to_current and self._game_power_write_allowed():
+            # A target or range edit is not a new session: dropping back to the
+            # initial TDP would dip the frame rate for minutes. Keep the current
+            # setpoint unless the player explicitly changed the initial value.
+            previous_setpoint = self._auto_setpoint
+            keep_setpoint = (
+                previous_setpoint
+                if previous_setpoint is not None
+                and initial == previous["initial_tdp"]
+                else None
+            )
             self._reset_auto_session("config_changed")
             if (
                 self._current_appid is not None
                 and self._tdp_profiles.auto_tdp(self._current_appid)
                 and self._auto_tdp_supported()
             ):
-                self._ensure_auto_session(
+                controller, _created = self._ensure_auto_session(
                     read_on_ac(),
                     observation=self._tdp_observation,
                 )
+                if keep_setpoint is not None and controller is not None:
+                    kept = max(
+                        controller.min_w,
+                        min(int(keep_setpoint), controller.max_w),
+                    )
+                    controller.setpoint = kept
+                    self._auto_setpoint = kept
+                    self._auto_seed_source = "current"
+                    self._auto_seed_watts = kept
+                    self._auto_status = {
+                        **controller.snapshot().as_dict(),
+                        "reason": "current_seed",
+                        "signal_age_s": None,
+                        "focus": None,
+                        "seed_source": "current",
+                        "seed_watts": kept,
+                        "held_watts": (
+                            self._auto_ui_hold_watts if self._ui_active else None
+                        ),
+                    }
                 if self._ui_active:
                     await self._apply_auto_ui_floor()
                 else:
