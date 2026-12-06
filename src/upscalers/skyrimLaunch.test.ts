@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import guide from "../../game-recipes/guides/489830.json";
 import { parse, serialize } from "../launch/compose";
-import { beginScalerTransition, finishScalerTransition, getUpscalersGame, installUpscaler, setUpscalerLaunchReceipt } from "../api";
+import { beginScalerTransition, finishScalerTransition, getUpscalersGame, installUpscaler, setUpscalerLaunchReceipt, type MakoProfile } from "../api";
 import { startInstallJob, trackJob, waitForJobCompletion } from "./jobRunner";
 import { planLaunchOverlay, type LaunchReceipt } from "./launchOwnership";
 import { applyManagedLaunch } from "./managedLaunch";
+import { saveMakoProfile } from "./makoProfile";
 import type { GameDetail, SkyrimUpscaling, UpscalerChoice, UpscalerJob } from "./types";
 
 const state = { launch: "", launchKnown: true, job: null as UpscalerJob | null, receipt: null as LaunchReceipt | null };
@@ -31,6 +32,7 @@ vi.mock("./makoProfile", () => ({ saveMakoProfile: vi.fn(async () => null) }));
 const game = { appid: "489830", liveAppid: 489830, isNonSteam: false };
 const skse = guide.launch.replace(/ %command%$/, "");
 const original = 'DXVK_HUD=fps WINEDLLOVERRIDES="dxgi=n,b" mangohud %command% -novid';
+const unifideck = "%command% gog:foo USER_ARG=bar";
 const change = { overrides: ["winmm=n,b"], wrappers: [skse] };
 const ready: SkyrimUpscaling = { status: "not_loaded", running: false, missing_dependencies: [] };
 const missing: SkyrimUpscaling = { status: "missing", running: false, missing_dependencies: [] };
@@ -90,6 +92,7 @@ it.each([
   ["fsr-4.1.2-beta", "lite", missing, "", "skyrim_dependencies"],
   ["fsr-4.1.2-beta", "full", missingSkse, "", "skyrim_dependencies"],
   ["fsr-3.1", undefined, ready, "sh -c 'something custom' %command% && other", "skyrim_launch_conflict"],
+  ["fsr-4.1.2-beta", "full", ready, unifideck, "skyrim_launch_conflict"],
 ] as const)("rejects %s %s before changing files when Skyrim's launch cannot be prepared", async (build, model, mod, launch, error) => {
   describeGame(mod);
   state.launch = launch;
@@ -172,6 +175,7 @@ it("preserves main's serialization and no-op whitespace without SKSE", () => {
   expect(serialize(parse(launch))).toBe("gamemoderun %command% --user");
   expect(planLaunchOverlay(launch, { wrappers: ["gamemoderun"] })?.value).toBe(launch);
   expect(serialize(parse("  wrapper %command% gog:foo  VAR=value   -user "))).toBe("wrapper %command% gog:foo VAR=value -user");
+  expect(serialize(parse(unifideck, game.appid))).toBe("gog:foo USER_ARG=bar");
 });
 
 
@@ -213,4 +217,60 @@ it("removes a provisional SKSE wrapper after a receipt failure and keeps the use
   expect(await completed).toEqual(new Error("transition_failed"));
   expect(state.launch).toBe(initial);
   expect(state.receipt?.wrappers.added).toEqual([]);
+});
+
+
+it("leaves Unifideck launch options alone if they appear after preflight", async () => {
+  state.job = job("skyrim-unifideck-launch");
+  const started = await startInstallJob(game, choice("fsr-3.1"));
+  const completed = waitForJobCompletion(started.id).catch((error: unknown) => error);
+  state.launch = unifideck;
+  state.job = { ...started, state: "done", result: change };
+  await vi.advanceTimersByTimeAsync(300);
+  expect(await completed).toEqual(new Error("transition_failed"));
+  expect(state.launch).toBe(unifideck);
+  expect(state.receipt).toBeNull();
+  expect(finishScalerTransition).toHaveBeenNthCalledWith(1, game.appid, "snapshot", true);
+});
+
+
+it("recovers a manual FSR 3.1 installation and restores the original Mako profile after Decky reloads", async () => {
+  const previous = { enabled: true, scaling_enabled: true, mode: "fixed", multiplier: 3, target_fps: 60,
+    max_multiplier: 3, flow: "balanced", performance: false } satisfies MakoProfile;
+  let protectedLaunch: UpscalerJob["ge_transition"];
+  vi.mocked(beginScalerTransition).mockImplementationOnce(async (_appid, liveAppid, isNonSteam) => {
+    if (liveAppid != null) protectedLaunch = { live_appid: liveAppid, non_steam: !!isNonSteam };
+    return { token: "snapshot", restore: null, recovery: false, previous_mako: previous, ge_transition: protectedLaunch };
+  }).mockImplementationOnce(async () => ({ token: "snapshot", restore: null, recovery: true,
+    previous_mako: previous, ge_transition: protectedLaunch }));
+  vi.mocked(finishScalerTransition).mockResolvedValueOnce({ overrides: [], args: [], env: {} });
+  const initial = original.replace("dxgi=n,b", "dxgi,winmm=n,b");
+  state.launch = initial;
+  state.job = job("skyrim-decky-reload");
+  vi.mocked(installUpscaler).mockImplementationOnce(async () => {
+    state.job = { ...state.job!, ge_transition: protectedLaunch };
+    return state.job;
+  });
+  const started = await startInstallJob(game, choice("fsr-3.1"));
+  expect(saveMakoProfile).toHaveBeenNthCalledWith(1, game.appid, game.liveAppid, { scaling_enabled: false }, false);
+
+  const provisional = planLaunchOverlay(initial, { wrappers: [skse] }, null, [], game.appid)!;
+  state.launch = provisional.value;
+  state.receipt = { ...provisional.receipt, pending: true };
+  state.job = { ...started, state: "done", result: change };
+  vi.clearAllTimers();
+  vi.resetModules();
+  const reloaded = await import("./jobRunner");
+  const finished: UpscalerJob[] = [];
+  const stop = reloaded.onJobUpdate(({ finished: done, job }) => { if (done) finished.push(job); });
+  await reloaded.resumeGeInstall();
+  await vi.advanceTimersByTimeAsync(300);
+  stop();
+
+  expect(state.launch).toBe(initial);
+  expect(state.receipt?.wrappers.added).toEqual([]);
+  expect(finished).toEqual([expect.objectContaining({ state: "error", error: "transition_recovered" })]);
+  expect(saveMakoProfile).toHaveBeenNthCalledWith(2, game.appid, game.liveAppid, previous, false);
+  expect(finishScalerTransition).toHaveBeenNthCalledWith(1, game.appid, "snapshot", true);
+  expect(finishScalerTransition).toHaveBeenNthCalledWith(2, game.appid, "snapshot", false);
 });

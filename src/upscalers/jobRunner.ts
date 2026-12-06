@@ -105,11 +105,12 @@ export async function startInstallJob(game: JobGame, choice: UpscalerChoice, con
   }
   const preflight = detail?.launcher ? Promise.resolve(undefined) : preflightGe(game, request, confirmGe, approved);
   const gePlan = await (automatic ? withUpscalerRpcDeadline(preflight) : preflight);
-  const required = !!gePlan || !!skyrim || !!detail?.recipe_info?.automatic_builds?.includes(request.build);
+  const protectedLaunch = !!gePlan || !!skyrim;
+  const required = protectedLaunch || !!detail?.recipe_info?.automatic_builds?.includes(request.build);
   signal?.throwIfAborted();
   const transition = automatic
-    ? await prepareScalerTransition(game, "installed", required, !!gePlan, { repairToken, correctionToken })
-    : await prepareScalerTransition(game, "installed", required, !!gePlan);
+    ? await prepareScalerTransition(game, "installed", required, protectedLaunch, { repairToken, correctionToken })
+    : await prepareScalerTransition(game, "installed", required, protectedLaunch);
   if (signal?.aborted) {
     await transition?.finish(false);
     signal.throwIfAborted();

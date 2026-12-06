@@ -113,6 +113,8 @@ export function geLaunchOverlay(launch: string, desired: LaunchOverlay, previous
 export function planLaunchOverlay(launch: string, desired: LaunchOverlay, previous?: LaunchReceipt | null, restoreEnv: LaunchReceipt["env"] = [], appid?: string): LaunchOverlayPlan | null {
   let parsed = parse(launch, appid);
   if (parsed.malformed || new Set(parsed.envs.map((e) => e.name)).size !== parsed.envs.length) return null;
+  // SKSE needs its Proton overrides before %command%. Unifideck puts them after its game ID.
+  if (parsed.envAfter && desired.wrappers?.includes(SKSE_WRAPPER)) return null;
   if (Object.entries(desired.env ?? {}).some(([name, value]) => !validEnv(name, value)) || (desired.wrappers ?? []).some((token) => !validWrapper(token, appid))) return null;
   const preserved: LaunchOverlayPlan["preserved"] = { env: [], wrappers: [] };
   if (previous) {
