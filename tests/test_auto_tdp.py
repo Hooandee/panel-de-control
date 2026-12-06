@@ -26,6 +26,7 @@ def controller(initial=15, minimum=5, maximum=35, target=40, **timing):
         stable_s=timing.get("stable_s", 20),
         settle_s=timing.get("settle_s", 8),
         cooldown_s=timing.get("cooldown_s", 30),
+        probe_cooldown_s=timing.get("probe_cooldown_s"),
         qualification_s=timing.get("qualification_s", 0),
         low_load_qualification_s=timing.get("low_load_qualification_s", 60),
     )
@@ -872,3 +873,26 @@ def test_rise_budget_extends_after_a_sustained_deficit():
         step(control, fps=30, gpu=70, after=2)
 
     assert control.setpoint > 26
+
+
+def test_clean_probe_uses_its_own_short_cooldown():
+    control = controller(
+        initial=20,
+        target=40,
+        warmup_s=0,
+        stable_s=1,
+        settle_s=2,
+        cooldown_s=30,
+        probe_cooldown_s=4,
+        qualification_s=0,
+    )
+    step(control, fps=40)
+    probe = step(control, fps=40, after=1)
+    assert probe.reason == "probe_down"
+    control.confirm_apply()
+
+    step(control, fps=40, after=2)
+    settled = step(control, fps=40, after=1)
+
+    assert settled.reason == "cooldown"
+    assert control._cooldown_until - control.test_clock.now == 4

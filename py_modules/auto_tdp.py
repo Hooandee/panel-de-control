@@ -84,6 +84,7 @@ class AutoTdpController:
         stable_s=8.0,
         settle_s=6.0,
         cooldown_s=12.0,
+        probe_cooldown_s=None,
         qualification_s=8.0,
         qualification_gpu=35.0,
         low_load_qualification_s=12.0,
@@ -105,6 +106,13 @@ class AutoTdpController:
         self._stable_s = max(0.0, float(stable_s))
         self._settle_s = max(0.0, float(settle_s))
         self._cooldown_s = max(0.0, float(cooldown_s))
+        # Recovery rollbacks keep the full cooldown; a clean probe only needs a
+        # short guard, so the next one-watt step can come sooner.
+        self._probe_cooldown_s = (
+            self._cooldown_s
+            if probe_cooldown_s is None
+            else max(0.0, float(probe_cooldown_s))
+        )
         self._qualification_s = max(0.0, float(qualification_s))
         self._qualification_gpu = max(0.0, float(qualification_gpu))
         self._low_load_qualification_s = max(
@@ -494,7 +502,7 @@ class AutoTdpController:
             ):
                 return self._result("optimizing", "settling_probe", previous)
             if self._cooldown_until <= 0.0:
-                self._cooldown_until = now + self._cooldown_s
+                self._cooldown_until = now + self._probe_cooldown_s
             if now < self._cooldown_until:
                 return self._result("holding", "cooldown", previous)
             self._clear_probe()
