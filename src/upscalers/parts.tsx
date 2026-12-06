@@ -293,6 +293,7 @@ export const ListRow: FC<{
   onPress?: () => void;
   detail?: ReactNode;
   caption?: string;
+  clampCaption?: boolean;
   on?: boolean;
   chevron?: boolean;
   danger?: boolean;
@@ -302,7 +303,7 @@ export const ListRow: FC<{
   disabled?: boolean;
   first?: boolean;
   rowRef?: Ref<HTMLDivElement>;
-}> = ({ label, onPress, detail, caption, on, chevron, danger, busy, spinner, disabled, first, rowRef }) => {
+}> = ({ label, onPress, detail, caption, clampCaption, on, chevron, danger, busy, spinner, disabled, first, rowRef }) => {
   const press = onPress ? () => { if (!disabled && !busy) onPress(); } : undefined;
   return (
     <Focusable
@@ -318,7 +319,10 @@ export const ListRow: FC<{
     >
       <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
         <span style={{ fontSize: theme.font.body, color: danger ? theme.color.danger : theme.color.textPrimary, fontWeight: danger ? 600 : 400 }}>{label}</span>
-        {caption && <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{caption}</span>}
+        {caption && <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted,
+          ...(clampCaption && { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2,
+            overflow: "hidden", overflowWrap: "anywhere", whiteSpace: "normal" }),
+        }}>{caption}</span>}
       </span>
       {(busy || spinner) && <Spinner size={12} />}
       {detail !== undefined && <span style={{ fontSize: theme.font.caption + 1, color: theme.color.textMuted, textAlign: "right" }}>{detail}</span>}

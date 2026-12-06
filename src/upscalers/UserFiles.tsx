@@ -90,7 +90,7 @@ const UserFileCard: FC<{ appid: string; file: UserFile; disabled: boolean; onDet
   return (
     <>
       <ListCard>
-        <ListRow first label={name} detail={status} caption={caption} busy={busy} />
+        <ListRow first label={name} detail={status} caption={caption} clampCaption={appid === "489830" && missing} busy={busy} />
         {offered.map((candidate) => (
           <ListRow key={candidate.path} label={t("up.userFile.use", { name: candidate.filename })}
             caption={candidate.version ?? undefined} disabled={disabled || busy} onPress={() => void adopt(candidate.path)} />
