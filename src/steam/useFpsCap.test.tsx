@@ -96,13 +96,13 @@ describe("useFpsCap", () => {
       { initialProps: { target: 77 } },
     );
 
-    rerender({ target: 78 });
+    rerender({ target: 81 });
     await act(async () => {
       vi.advanceTimersByTime(400);
     });
 
     expect(settings.apply).toHaveBeenCalledWith(
-      expect.objectContaining({ enabled: true, targetFps: 78 }),
+      expect.objectContaining({ enabled: true, targetFps: 81 }),
     );
   });
 
@@ -132,11 +132,18 @@ describe("useFpsCap", () => {
     );
   });
 
-  it("leaves a cap alone when it did not match the previous target", async () => {
+  it("aligns a cap that drifted from the target", async () => {
     settings.fromControls.mockReturnValue(cap(30));
     const { rerender } = renderHook(
       ({ target }: { target: number }) => useFpsCap("game", 42, target, true),
       { initialProps: { target: 60 } },
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(settings.apply).toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: true, targetFps: 60 }),
     );
 
     rerender({ target: 70 });
@@ -144,7 +151,9 @@ describe("useFpsCap", () => {
       vi.advanceTimersByTime(400);
     });
 
-    expect(settings.apply).not.toHaveBeenCalled();
+    expect(settings.apply).toHaveBeenLastCalledWith(
+      expect.objectContaining({ enabled: true, targetFps: 70 }),
+    );
   });
 
   it("asks for a game profile when Steam is on the global profile", () => {

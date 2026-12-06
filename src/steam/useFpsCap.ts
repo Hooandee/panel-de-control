@@ -136,28 +136,49 @@ export function useFpsCap(
   const toggleRef = useRef(toggle);
   toggleRef.current = toggle;
 
-  // A cap that matched the previous target follows the new one, so raising the
-  // target can never leave the game limited below it (which would starve AutoTDP).
-  // The timer only depends on the target: the profile poll refreshes state every
-  // couple of seconds, and clearing the timer on those refreshes used to cancel
-  // the follow before it could run.
+  const lastSync = useRef<{ target: number; at: number } | null>(null);
+
+  // While the cap is on it is managed: a target change re-applies it after the
+  // slider settles. The timer only depends on the target, so the profile poll
+  // cannot cancel it, and it re-checks the live state when it fires.
   useEffect(() => {
     const previous = previousTarget.current;
     previousTarget.current = targetFps;
+    if (syncTimer.current) {
+      clearTimeout(syncTimer.current);
+      syncTimer.current = null;
+    }
     if (!activeRef.current || previous === targetFps || requiresRef.current) return;
-    const current = stateRef.current;
-    const aligned = fpsCapValue(previous, current.options) ?? previous;
-    if (!current.capped || current.value === null || current.value !== aligned) return;
-    if (syncTimer.current) clearTimeout(syncTimer.current);
+    if (!stateRef.current.capped) return;
     syncTimer.current = setTimeout(() => {
       syncTimer.current = null;
       if (!activeRef.current || requiresRef.current) return;
       const latest = stateRef.current;
-      const expected = fpsCapValue(previous, latest.options) ?? previous;
-      if (!latest.capped || latest.value === null || latest.value !== expected) return;
+      const desired = fpsCapValue(targetFps, latest.options);
+      if (!latest.capped || desired === null || latest.value === desired) return;
+      lastSync.current = { target: targetFps, at: Date.now() };
       toggleRef.current(true);
     }, 400);
   }, [active, targetFps]);
+
+  // Self-healing reconciliation: if the stored cap drifted from the target (a
+  // stale value from an older build, a missed timer, a limiter that rounded),
+  // the next poll aligns it again. A 10 s guard keeps a rejected write from
+  // spinning.
+  useEffect(() => {
+    if (!active || busy || requiresRef.current || !state.capped) return;
+    const desired = fpsCapValue(targetFps, state.options);
+    if (desired === null || state.value === desired) return;
+    const now = Date.now();
+    const last = lastSync.current;
+    if (last && last.target === targetFps && now - last.at < 10000) return;
+    lastSync.current = { target: targetFps, at: now };
+    if (syncTimer.current) {
+      clearTimeout(syncTimer.current);
+      syncTimer.current = null;
+    }
+    toggleRef.current(true);
+  }, [active, busy, requiresGameProfile, state, targetFps]);
 
   useEffect(() => () => {
     if (syncTimer.current) {
