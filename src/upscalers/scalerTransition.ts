@@ -39,9 +39,9 @@ export async function prepareScalerTransition(game: JobGame, direction: "mako" |
       const env = Object.fromEntries(Object.entries(restore?.env ?? {}).filter((pair): pair is [string, string] => pair[1] !== null
         && !GE_OVERLAP_KEYS.some((key) => key === pair[0])));
       const appid = game.isNonSteam ? undefined : game.appid;
-      const skse = appid === SKYRIM_STEAM_APP_ID && restore?.wrappers?.includes(SKSE_WRAPPER);
+      const modLaunch = env.PDC_LAUNCH_EXE || (appid === SKYRIM_STEAM_APP_ID && restore?.wrappers?.includes(SKSE_WRAPPER));
       const launch = await applyManagedLaunch(game.appid, game.liveAppid, "upscaler", {
-        env, ...(skse ? { wrappers: [SKSE_WRAPPER] } : {}),
+        env, ...(modLaunch ? { wrappers: restore?.wrappers } : {}),
       }, {
         isNonSteam: game.isNonSteam, requireComplete: true, boundedRpc: !!automatic,
         ...(guarded || priorGe.length ? { rollbackGe: { prior: priorGe, launchUnchanged: !restore } } : {}),

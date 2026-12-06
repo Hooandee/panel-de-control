@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import guide from "../../game-recipes/guides/489830.json";
-import { parse, serialize } from "../launch/compose";
+import { parse, serialize, SKSE_WRAPPER } from "../launch/compose";
 import { beginScalerTransition, finishScalerTransition, getUpscalersGame, installUpscaler, setUpscalerLaunchReceipt, type MakoProfile } from "../api";
 import { startInstallJob, trackJob, waitForJobCompletion } from "./jobRunner";
 import { planLaunchOverlay, type LaunchReceipt } from "./launchOwnership";
 import { applyManagedLaunch } from "./managedLaunch";
 import { saveMakoProfile } from "./makoProfile";
-import type { GameDetail, SkyrimUpscaling, UpscalerChoice, UpscalerJob } from "./types";
+import type { GameDetail, UpscalerChoice, UpscalerJob } from "./types";
 
 const state = { launch: "", launchKnown: true, job: null as UpscalerJob | null, receipt: null as LaunchReceipt | null };
 vi.mock("../api", () => ({
@@ -30,17 +29,21 @@ vi.mock("../launch/steamApi", () => ({
 vi.mock("./makoProfile", () => ({ saveMakoProfile: vi.fn(async () => null) }));
 
 const game = { appid: "489830", liveAppid: 489830, isNonSteam: false };
-const skse = guide.launch.replace(/ %command%$/, "");
+const skse = SKSE_WRAPPER;
+const legacyLaunch = `${skse} %command%`;
+const launchExe = "/home/deck/.local/share/panel-de-control/bin/pdc-launch-exe";
+const launchSwap = "SkyrimSELauncher.exe:skse64_loader.exe";
 const original = 'DXVK_HUD=fps WINEDLLOVERRIDES="dxgi=n,b" mangohud %command% -novid';
 const unifideck = "%command% gog:foo USER_ARG=bar";
-const change = { overrides: ["winmm=n,b"], wrappers: [skse] };
-const ready: SkyrimUpscaling = { status: "not_loaded", running: false, missing_dependencies: [] };
-const missing: SkyrimUpscaling = { status: "missing", running: false, missing_dependencies: [] };
-const missingSkse: SkyrimUpscaling = { ...ready, missing_dependencies: ["skse"] };
+const change = { overrides: ["winmm=n,b"], env: { PDC_LAUNCH_EXE: launchSwap }, wrappers: [launchExe] };
+const legacyChange = { overrides: change.overrides, wrappers: [skse] };
+const ready = { install_ready: true };
+const missing = { install_ready: false };
 const choice = (build: string, model?: string): UpscalerChoice => ({ build, model, quality: null, sharpness: null });
 
-function describeGame(skyrim_upscaling: SkyrimUpscaling | undefined, appid = game.appid) {
-  vi.mocked(getUpscalersGame).mockResolvedValue({ appid, skyrim_upscaling } as GameDetail);
+function describeGame(skyrim_upscaling: GameDetail["skyrim_upscaling"], appid = game.appid) {
+  const recipe_info = appid === game.appid && skyrim_upscaling ? { mod_launch_exe: "skse64_loader.exe" } : undefined;
+  vi.mocked(getUpscalersGame).mockResolvedValue({ appid, skyrim_upscaling, recipe_info } as GameDetail);
 }
 
 function job(id: string, appid = game.appid): UpscalerJob {
@@ -64,7 +67,7 @@ it.each([
   ["fsr-4.1.2-beta", "full", true],
   ["fsr-3.1", undefined, false],
 ] as const)("keeps launch ownership through installing and removing %s %s (existing SKSE: %s)", async (build, model, preexisting) => {
-  const initial = preexisting ? original.replace("%command%", guide.launch) : original;
+  const initial = preexisting ? original.replace("%command%", legacyLaunch) : original;
   state.launch = initial;
   for (const attempt of ["install", "reinstall"]) {
     state.job = job(`${build}-${model}-${preexisting}-${attempt}`);
@@ -73,8 +76,8 @@ it.each([
     state.job = { ...started, state: "done", result: change };
     await vi.advanceTimersByTimeAsync(300);
     await completed;
-    expect(state.launch).toBe(`DXVK_HUD=fps WINEDLLOVERRIDES="dxgi,winmm=n,b" mangohud ${guide.launch} -novid`);
-    expect(state.receipt?.wrappers.added).toEqual(preexisting ? [] : [skse]);
+    expect(state.launch).toBe(`DXVK_HUD=fps WINEDLLOVERRIDES="dxgi,winmm=n,b" PDC_LAUNCH_EXE=${launchSwap} mangohud ${launchExe} ${preexisting ? legacyLaunch : "%command%"} -novid`);
+    expect(state.receipt?.wrappers.added).toEqual([launchExe]);
   }
   expect(beginScalerTransition).toHaveBeenCalledTimes(2);
 
@@ -90,9 +93,8 @@ it.each([
 
 it.each([
   ["fsr-4.1.2-beta", "lite", missing, "", "skyrim_dependencies"],
-  ["fsr-4.1.2-beta", "full", missingSkse, "", "skyrim_dependencies"],
-  ["fsr-3.1", undefined, ready, "sh -c 'something custom' %command% && other", "skyrim_launch_conflict"],
-  ["fsr-4.1.2-beta", "full", ready, unifideck, "skyrim_launch_conflict"],
+  ["fsr-3.1", undefined, ready, "sh -c 'something custom' %command% && other", "mod_launch_conflict"],
+  ["fsr-4.1.2-beta", "full", ready, unifideck, "mod_launch_conflict"],
 ] as const)("rejects %s %s before changing files when Skyrim's launch cannot be prepared", async (build, model, mod, launch, error) => {
   describeGame(mod);
   state.launch = launch;
@@ -133,8 +135,8 @@ it("restores the previous Skyrim launch wrapper after the next install fails", a
   state.job = { ...started, state: "error", error: "download_failed" };
   await vi.advanceTimersByTimeAsync(300);
   expect(await completed).toEqual(new Error("download_failed"));
-  expect(state.launch).toBe(`DXVK_HUD=fps WINEDLLOVERRIDES="dxgi,winmm=n,b" mangohud ${guide.launch} -novid -prior`);
-  expect(state.receipt?.wrappers.added).toEqual([skse]);
+  expect(state.launch).toBe(`DXVK_HUD=fps WINEDLLOVERRIDES="dxgi,winmm=n,b" PDC_LAUNCH_EXE=${launchSwap} mangohud ${launchExe} %command% -novid -prior`);
+  expect(state.receipt?.wrappers.added).toEqual([launchExe]);
   expect(finishScalerTransition).toHaveBeenLastCalledWith(game.appid, "snapshot", false);
 });
 
@@ -151,19 +153,19 @@ it("leaves rollback options for other games on their existing path", async () =>
 });
 
 it("places other wrappers outside the exact SKSE command and leaves user arguments in place", () => {
-  const launch = `  ${guide.launch} gog:foo USER_ARG=bar  `;
+  const launch = `  ${legacyLaunch} gog:foo USER_ARG=bar  `;
   const overlay = planLaunchOverlay(launch, { wrappers: ["mangohud"] }, null, [], game.appid);
-  expect(overlay?.value).toBe(`mangohud ${guide.launch} gog:foo USER_ARG=bar`);
-  expect(planLaunchOverlay(overlay!.value, {}, overlay!.receipt, [], game.appid)?.value).toBe(`${guide.launch} gog:foo USER_ARG=bar`);
+  expect(overlay?.value).toBe(`mangohud ${legacyLaunch} gog:foo USER_ARG=bar`);
+  expect(planLaunchOverlay(overlay!.value, {}, overlay!.receipt, [], game.appid)?.value).toBe(`${legacyLaunch} gog:foo USER_ARG=bar`);
 });
 
 it.each([
-  guide.launch.replace("bash -c", "bash\t-c"),
-  guide.launch.replace("bash -c", "bash  -c"),
-  guide.launch.replace("bash -c", "notbash -c"),
-  guide.launch.replace("skse64_loader.exe", "other.exe"),
-  guide.launch.replace("-- %command%", "-- mangohud %command%"),
-  `${guide.launch} && other`,
+  legacyLaunch.replace("bash -c", "bash\t-c"),
+  legacyLaunch.replace("bash -c", "bash  -c"),
+  legacyLaunch.replace("bash -c", "notbash -c"),
+  legacyLaunch.replace("skse64_loader.exe", "other.exe"),
+  legacyLaunch.replace("-- %command%", "-- mangohud %command%"),
+  `${legacyLaunch} && other`,
 ])("keeps a lookalike or compound launch read-only: %s", (launch) => {
   expect(parse(launch, game.appid).malformed).toBe(true);
   expect(serialize(parse(launch, game.appid))).toBe(launch);
@@ -179,13 +181,26 @@ it("preserves main's serialization and no-op whitespace without SKSE", () => {
 });
 
 
+it("removes a Steam launch wrapper owned by a previous Skyrim installation", async () => {
+  const legacy = planLaunchOverlay(original, { wrappers: legacyChange.wrappers }, null, [], game.appid)!;
+  state.launch = legacy.value;
+  state.receipt = legacy.receipt;
+  const removal: UpscalerJob = { ...job("legacy-remove"), kind: "uninstall", state: "done", result: { overrides: [] } };
+  state.job = removal;
+  trackJob(removal, game);
+  const completed = waitForJobCompletion(removal.id);
+  await vi.advanceTimersByTimeAsync(300);
+  await completed;
+  expect(state.launch).toBe(original);
+});
+
 it("keeps copied SKSE options read-only in a different Steam game", async () => {
-  state.launch = guide.launch;
+  state.launch = legacyLaunch;
   expect(parse(state.launch).malformed).toBe(true);
-  expect(serialize(parse(state.launch))).toBe(guide.launch);
+  expect(serialize(parse(state.launch))).toBe(legacyLaunch);
   const managed = await applyManagedLaunch("489831", 489831, "mako", { wrappers: ["mangohud"] });
   expect(managed.ok).toBe(false);
-  expect(state.launch).toBe(guide.launch);
+  expect(state.launch).toBe(legacyLaunch);
 });
 
 it("rolls back instead of writing Steam options that became unreadable after preflight", async () => {
@@ -254,7 +269,7 @@ it("recovers a manual FSR 3.1 installation and restores the original Mako profil
   const started = await startInstallJob(game, choice("fsr-3.1"));
   expect(saveMakoProfile).toHaveBeenNthCalledWith(1, game.appid, game.liveAppid, { scaling_enabled: false }, false);
 
-  const provisional = planLaunchOverlay(initial, { wrappers: [skse] }, null, [], game.appid)!;
+  const provisional = planLaunchOverlay(initial, { wrappers: change.wrappers, env: change.env }, null, [], game.appid)!;
   state.launch = provisional.value;
   state.receipt = { ...provisional.receipt, pending: true };
   state.job = { ...started, state: "done", result: change };

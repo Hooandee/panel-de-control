@@ -146,14 +146,6 @@ async function startWatch(appid: string, dependency: string, url: string, list: 
   Navigation.NavigateToExternalWeb(url);
 }
 
-export function openSkyrimDownload(url: string): void {
-  // A pending archive lookup must not adopt a manual Skyrim download.
-  ++pressed;
-  cancelUserFileWatch();
-  holdPage();
-  Navigation.NavigateToExternalWeb(url);
-}
-
 export function downloadUserFile(appid: string, file: Pick<UserFile, "id" | "page_url" | "download_url">): Promise<void> {
   return startWatch(appid, file.id, file.download_url ?? file.page_url,
     async () => (await getUpscalerUserFileCandidates(file.id)).candidates,

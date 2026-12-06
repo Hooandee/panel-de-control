@@ -298,6 +298,7 @@ export function fgOffer(
   const options: FgOption[] = [];
   if ((xemfgAvailable && gpu === "intel" && gameOutput === "xefg") || (!own && (gameInput === "dlssg" || gameInput === "nukems"))) options.push("game");
   else if (!routes.game && "optiscaler" in routes && (!own || (xemfgAvailable && own === "xess"))) options.push("optiscaler");
+  if ("skyrim" in routes) options.push("skyrim");
   if ("anr" in routes) options.push("anr");
   if ("helixsr-fg" in routes) options.push("helixsr-fg");
   if (installedRoute && !options.includes(installedRoute)) options.push(installedRoute);

@@ -58,7 +58,8 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
     const launchAppid = nonSteam ? undefined : appid;
     const skse = launchAppid === SKYRIM_STEAM_APP_ID
       && (desired.wrappers?.includes(SKSE_WRAPPER) || receipt?.wrappers.added.includes(SKSE_WRAPPER));
-    const requireKnown = options.gePlan || options.rollbackGe || skse;
+    const requireKnown = options.gePlan || options.rollbackGe || skse || desired.env?.PDC_LAUNCH_EXE
+      || receipt?.env.some(({ name }) => name === "PDC_LAUNCH_EXE");
     if (options.rollbackGe?.launchUnchanged && !options.rollbackGe.prior.length
       && !receipt?.env.length && !receipt?.wrappers.added.length && !pending) return finish(true, "unchanged");
     if (!details || (requireKnown && details.launchKnown === false)) return finish(false, "unreadable");

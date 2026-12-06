@@ -12,7 +12,7 @@ const detail: GameDetail = {
     inputs: { dlss: ["nvngx_dlss.dll"] } },
   solutions: { [build.id]: { effective_api: "d3d11", api_source: "recipe", quality: { owner: "game", reason: null },
     fg_plan: null, blocked_reason: null, dependencies: [], recipe_revision: 1 } },
-  skyrim_upscaling: { status: "not_loaded", running: false, missing_dependencies: [] },
+  skyrim_upscaling: { install_ready: true },
 };
 
 it("recommends only the tested Lite model even when Completo is available", () => {
@@ -20,12 +20,8 @@ it("recommends only the tested Lite model even when Completo is available", () =
   expect(testedDefault(detail, detail.appid, { ...legion, device: "legion_go_s" })).toBeUndefined();
 });
 
-it.each([
-  { status: "missing", running: false, missing_dependencies: [] },
-  { status: "not_loaded", running: true, missing_dependencies: [] },
-  { status: "not_loaded", running: false, missing_dependencies: ["skse"] },
-] satisfies NonNullable<GameDetail["skyrim_upscaling"]>[])("does not recommend the tested model when the mod is unavailable: %j", (status) => {
-  expect(testedDefault({ ...detail, skyrim_upscaling: status }, detail.appid, legion)).toBeUndefined();
+it("does not recommend the tested model when its prerequisites are unavailable", () => {
+  expect(testedDefault({ ...detail, skyrim_upscaling: { install_ready: false } }, detail.appid, legion)).toBeUndefined();
 });
 
 it("does not give a non-Steam shortcut the Skyrim guidance by identifying it as Skyrim", () => {

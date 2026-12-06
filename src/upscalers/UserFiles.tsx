@@ -77,6 +77,9 @@ const UserFileCard: FC<{ appid: string; file: UserFile; disabled: boolean; onDet
     if (picked?.realpath) await adopt(picked.realpath);
   };
 
+  const nameKey = `up.userFile.name.${file.id}`;
+  const localizedName = t(nameKey);
+  const name = localizedName === nameKey ? file.name : localizedName;
   const status = missing ? t("up.userFile.missing") : file.installed_version ?? file.filename ?? "";
   const caption = missing ? t("up.userFile.where", { page: shortPage(file.page_url), version: file.version })
     : file.state === "avoid" ? t("up.userFile.avoid", { version: file.installed_version ?? "", recommended: file.version })
@@ -87,7 +90,7 @@ const UserFileCard: FC<{ appid: string; file: UserFile; disabled: boolean; onDet
   return (
     <>
       <ListCard>
-        <ListRow first label={file.name} detail={status} caption={caption} busy={busy} />
+        <ListRow first label={name} detail={status} caption={caption} busy={busy} />
         {offered.map((candidate) => (
           <ListRow key={candidate.path} label={t("up.userFile.use", { name: candidate.filename })}
             caption={candidate.version ?? undefined} disabled={disabled || busy} onPress={() => void adopt(candidate.path)} />
