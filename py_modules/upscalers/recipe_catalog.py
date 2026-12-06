@@ -65,6 +65,11 @@ class DependencySpec:
     version: str | None = None
     avoid_versions: tuple[str, ...] = ()
     download_url: str | None = None
+    sha256 = size = filename = None
+
+
+@dataclass(frozen=True)
+class PinnedUserFileSpec(DependencySpec):
     sha256: str | None = None
     size: int | None = None
     filename: str | None = None
@@ -494,12 +499,14 @@ def _user_files(identifier, item) -> DependencySpec:
     if (len({name.casefold() for name in files}) != len(files)
             or len({name.casefold() for name in files.values()}) != len(files)):
         raise CatalogError('invalid_file_dependency')
-    return DependencySpec(identifier, 'user_files', None, files, None, None,
+    spec = PinnedUserFileSpec if pinned else DependencySpec
+    archive = dict(sha256=digest, size=size, filename=filename) if pinned else {}
+    return spec(identifier, 'user_files', None, files, None, None,
                           _strings(item.get('requires', []), _identifier),
                           _text(item['name'], 80), _page_url(item['page_url']), _version(item['version']),
                           _strings(item.get('avoid_versions', []), _version, 16),
                           _page_url(item['download_url']) if 'download_url' in item else None,
-                          digest, size, filename)
+                          **archive)
 
 
 def _assets(items) -> dict[str, AssetSpec]:
