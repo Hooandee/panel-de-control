@@ -163,10 +163,9 @@ def with_wiki(recipe: Recipe | None, live: Recipe | None) -> Recipe | None:
 
 def recipe_for(appid: str, live: Recipe | None = None, *, local_appid: str | None = None, engine: str = "optiscaler",
                platform: str | None = None, arch: str | None = None, game_build: str | None = None) -> Recipe | None:
-    catalog = recipe_catalog.bundled()
+    skyrim = str(appid) == "489830" and local_appid in (None, "489830")
+    catalog = recipe_catalog.skyrim_linux() if skyrim else recipe_catalog.bundled()
     entry = catalog.match(appid, engine, platform, arch, game_build=game_build)
-    if str(appid) == "489830" and local_appid is not None and str(local_appid) != "489830":
-        entry = None
     hand = RECIPES.get(str(appid))
     protection = catalog.games.get(str(appid)) or recipe_catalog.GameEntry(str(appid), "", {}, {})
     if entry:
