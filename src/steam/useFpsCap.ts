@@ -22,7 +22,7 @@ const PROFILE_WAIT_MS = 100;
 const PROFILE_WAIT_TRIES = 20;
 
 export interface FpsCapSurface extends FpsCapState {
-  /** The limit the toggle would apply now (about 5 % above the target). */
+  /** The limit the toggle would apply now (the target, or the next Steam option). */
   suggested: number | null;
   /** Steam's active profile is not the one this card edits. */
   scopeMismatch: boolean;
