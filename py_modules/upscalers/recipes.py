@@ -163,8 +163,7 @@ def with_wiki(recipe: Recipe | None, live: Recipe | None) -> Recipe | None:
 
 def recipe_for(appid: str, live: Recipe | None = None, *, local_appid: str | None = None, engine: str = "optiscaler",
                platform: str | None = None, arch: str | None = None, game_build: str | None = None) -> Recipe | None:
-    skyrim = str(appid) == "489830" and local_appid in (None, "489830")
-    catalog = recipe_catalog.skyrim_linux() if skyrim else recipe_catalog.bundled()
+    catalog = recipe_catalog.for_game(appid if local_appid in (None, str(appid)) else None, platform)
     entry = catalog.match(appid, engine, platform, arch, game_build=game_build)
     hand = RECIPES.get(str(appid))
     protection = catalog.games.get(str(appid)) or recipe_catalog.GameEntry(str(appid), "", {}, {})
@@ -205,7 +204,7 @@ REFRAMEWORK = {"dinput8.dll": "reframework-nightly"}
 def _dependency_files(recipe: Recipe) -> tuple[str, ...]:
     """Files a curated recipe's dependencies place, e.g. the pd-upscaler REFramework build some games need."""
     try:
-        ordered = recipe_catalog.bundled().dependency_order(recipe.dependencies)
+        ordered = recipe_catalog.for_game(recipe.appid).dependency_order(recipe.dependencies)
     except recipe_catalog.CatalogError:
         return ()
     return tuple(name for dependency in ordered for name in dependency.files)

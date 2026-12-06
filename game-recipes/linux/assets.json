@@ -1,0 +1,18 @@
+{
+  "skyrim-community-shaders-203": {
+    "url": "https://github.com/community-shaders/skyrim-community-shaders/releases/download/v2.0.3/CommunityShaders-2026-12-04T10-32Z.zip",
+    "source_url": "https://github.com/community-shaders/skyrim-community-shaders/releases/tag/v2.0.3",
+    "sha256": "9bfd90dcca30052d4300ad4bbf8d0775fae0a62f011a8746d9b4f3fae79f9767",
+    "size": 74254736,
+    "filename": "CommunityShaders-2026-12-04T10-32Z.zip",
+    "format": "zip"
+  },
+  "skyrim-upscaling-140": {
+    "url": "https://github.com/community-shaders/skyrim-community-shaders/releases/download/v2.0.3/Upscaling-2026-12-04T10-32Z.zip",
+    "source_url": "https://github.com/community-shaders/skyrim-community-shaders/releases/tag/v2.0.3",
+    "sha256": "192ffaa9e112b190b6a7c73e7869db830f9c94583d21d0b2ad1b68d55f9291b7",
+    "size": 57985545,
+    "filename": "Upscaling-2026-12-04T10-32Z.zip",
+    "format": "zip"
+  }
+}
