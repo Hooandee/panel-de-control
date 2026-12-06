@@ -135,7 +135,8 @@ export function useFpsCap(
     const previous = previousTarget.current;
     previousTarget.current = targetFps;
     if (!active || previous === targetFps || requiresGameProfile) return;
-    if (!state.capped || state.value === null || state.value !== previous) return;
+    const aligned = fpsCapValue(previous, state.options) ?? previous;
+    if (!state.capped || state.value === null || state.value !== aligned) return;
     if (syncTimer.current) clearTimeout(syncTimer.current);
     syncTimer.current = setTimeout(() => {
       syncTimer.current = null;
@@ -147,7 +148,7 @@ export function useFpsCap(
         syncTimer.current = null;
       }
     };
-  }, [active, requiresGameProfile, state.capped, state.value, targetFps, toggle]);
+  }, [active, requiresGameProfile, state.capped, state.options, state.value, targetFps, toggle]);
 
   return {
     ...state,

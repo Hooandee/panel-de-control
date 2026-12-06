@@ -26,7 +26,11 @@ vi.mock("./fpsCap", () => ({
   EMPTY_FPS_CAP: { available: false, path: null, value: null, options: [], capped: false },
   fpsCapFromControls: settings.fromControls,
   applyFpsCap: settings.apply,
-  fpsCapValue: (target: number) => target,
+  fpsCapValue: (target: number, options: number[]) => (
+    options.includes(target)
+      ? target
+      : options.filter((value) => value >= target).sort((a, b) => a - b)[0] ?? null
+  ),
 }));
 
 import { useFpsCap } from "./useFpsCap";
@@ -79,6 +83,26 @@ describe("useFpsCap", () => {
 
     expect(settings.apply).toHaveBeenCalledWith(
       expect.objectContaining({ enabled: true, targetFps: 70 }),
+    );
+  });
+
+  it("keeps following after the cap rounded up to an available option", async () => {
+    settings.fromControls.mockReturnValue({
+      ...cap(80),
+      options: [60, 76, 80, 90],
+    });
+    const { rerender } = renderHook(
+      ({ target }: { target: number }) => useFpsCap("game", 42, target, true),
+      { initialProps: { target: 77 } },
+    );
+
+    rerender({ target: 78 });
+    await act(async () => {
+      vi.advanceTimersByTime(400);
+    });
+
+    expect(settings.apply).toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: true, targetFps: 78 }),
     );
   });
 
