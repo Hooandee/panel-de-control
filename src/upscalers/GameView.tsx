@@ -370,7 +370,6 @@ export const GameView: FC<{
   const modelChanged = (install?.options.model ?? builds.find((build) => build.id === install?.build)?.models?.[0] ?? null)
     !== (choice.model ?? builds.find((build) => build.id === choice.build)?.models?.[0] ?? null);
   const skyrimSetup = !!skyrim && !install;
-  const showOptions = !skyrimSetup || advanced;
   const skyrimModelReinstall = !!skyrim && modelChanged && choice.build === "fsr-4.1.2-beta";
   const missingMod = !!detail?.recipe_info?.page && !!detail.recipe_info.needs.includes("mod") && !detail.recipe_info.user_files?.length && !detail.mod
     && Object.values(detail.analysis.inputs).every((files) => !files?.length);
@@ -763,38 +762,176 @@ export const GameView: FC<{
 
   const activateName = skyrim ? pendingBuildLabel(selected, choice.model, choice.build)
     : badgeLabel(selected, choice.model, choice.build).full;
-  const scalerAction = detail && !pendingModel && !spatial && !detail.native && !externalHelix && !running
-    && (status === "broken" || dirty || imageDirty || install) && (
+
+  const modelPicker = detail && !detail.native && !externalHelix && <ModelPicker onPendingChoice={setPendingModel} gpu={overview.gpu} duo={duo} appid={appid} spatial={spatial} onSpatial={selectSpatial} builds={builds} choice={choice} inputs={inputs} protonEnv={protonEnv} dllTargets={detail.analysis.dll_targets}
+    disabled={running || foreignBusy} onChange={changeChoice} testedDefault={tested} />;
+  const fileOptions = detail && (
     <>
-      {status === "broken" ? (
-        <Row><ActionButton primary label={t("up.repair")} onPress={reinstall} disabled={blocked} /></Row>
-      ) : !install ? (
-        <>
-          {activationInput && <Note>{t("up.input.activate", { input: guidance?.fixedQuality ? activationInput + " (" + t("up.quality.quality") + ")" : activationInput })}</Note>}
-          <Row>
-            <ActionButton primary label={t("up.activate", { name: activateName })} onPress={apply} disabled={blocked} />
-          </Row>
-        </>
-      ) : dirty || imageDirty ? (
-        <>
-          {dirty && changes.map((line) => (
-            <span key={line} style={{ fontSize: theme.font.caption + 1, color: theme.color.textMuted, textAlign: "center" }}>{line}</span>
-          ))}
-          <Row>
-            <ActionButton label={t("up.discard")} onPress={() => { discard(); imageControls.current?.discard(); }} />
-            <ActionButton primary label={t("up.save")} onPress={saveAll} disabled={blocked} />
-          </Row>
-        </>
-      ) : (
-        <Row><ActionButton label={t("up.deactivate", { name: runs })} disabled={blocked || gameRunning} onPress={() => start(() => uninstallUpscaler(appid))} /></Row>
+      {!detail.native && !spatial && selectedEngine === "optiscaler" && !!detail.recipe_info?.user_files?.length && (
+        <UserFiles appid={appid} files={detail.recipe_info.user_files} disabled={running || foreignBusy}
+          onDetail={(next) => { if (next.install) markPendingReinstall(appid); setDetail(next); }} />
+      )}
+      {modCard && (
+        <ModFile appid={appid} mod={detail.mod ?? null} needed={!!detail.recipe_info?.needs.includes("mod")}
+          name={wikiModName(detail.recipe_info?.page)} download={modDownload(detail)} disabled={running || foreignBusy || gameRunning}
+          onDetail={(next) => { if (next.install && !next.mod?.applied) markPendingReinstall(appid); setDetail(next); }}
+          removeOnly={!!skyrim} onApply={install && !skyrim ? reinstall : undefined} />
       )}
     </>
   );
-  const skyrimActionMessage = skyrim && message && (skyrimSetup || message === t("up.error.skyrim_dependencies"));
-  const jobProgress = running && job && (
+  const detailOptions = detail && (
     <>
-      <JobProgress job={job} />
-      <Row><ActionButton label={t("up.cancel")} onPress={async () => { await cancelUpscalersJob(); }} /></Row>
+      {wikiUpdating && (
+        <span style={{ display: "flex", alignItems: "center", gap: theme.space.xs, fontSize: theme.font.caption, color: theme.color.textMuted }}>
+          <Spinner size={10} /> {t("up.wiki.updating")}
+        </span>
+      )}
+      {detail.launcher && <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t(`up.launcher.${detail.launcher}`)}</span>}
+    </>
+  );
+  const inputNotice = detail && !(skyrim && optiscalerRecipe) && detail.analysis.target && uses.length === 0
+    && !solution?.input_reconciled && !detail.recipe_info?.needs.includes("mod") && !detail.recipe_info?.user_files?.length
+    && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.detect.noinputs")}</Notice>;
+  const recipeSettings = detail && !detail.native && (
+    <>
+      {detail.recipe_info?.needs.filter((need) => !(need === "mod" && (detail.recipe_info?.user_files?.length || modCard))).filter((need) => need !== "luma" || (optiscalerRecipe && !detail.recipe_info?.luma_detected && !automaticLuma)).map((need) => <Notice key={need} icon={<LuTriangleAlert size={16} />} tone="warn">{t(`up.recipe.need.${need}`)}</Notice>)}
+      {!spatial && selectedEngine === "optiscaler" && detail.recipe_info?.game_settings?.map((entry) => (
+        <Notice key={entry.setting} icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.recipe.gameSetting", entry)}</Notice>
+      ))}
+      {!spatial && selectedEngine === "optiscaler" && detail.recipe_info?.quality_on_exit && overview.display && (
+        <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.recipe.fullResolution", { size: `${Math.max(...overview.display)}x${Math.min(...overview.display)}` })}</Notice>
+      )}
+      {automaticLuma && <Note>{t("up.recipe.automatic.luma")}</Note>}
+    </>
+  );
+  const wikiFacts = detail?.recipe_info && <WikiFacts appid={appid} info={detail.recipe_info} installed={!!install} onApplied={() => void load()} />;
+  const scalerSettings = (
+    <>
+      {detail && spatial && <MakoScaling key={appid} appid={appid} liveAppid={game.liveAppid} isNonSteam={game.isNonSteam}
+        testedResolution={tested?.mode === "mako" ? tested.render?.join(" × ") : undefined}
+        disabled={running || foreignBusy || gameRunning || switchingScaler || !!detail.updating} gameRunning={gameRunning} mixed={!install && detail.analysis.foreign} onChanged={() => { void load(); onChanged(); }} />}
+
+      {detail && !pendingModel && !spatial && !detail.native && !externalHelix && !replacesFsr && qualityMode.mode !== "game" && (
+        <>
+          <Label>{t("up.section.quality")}</Label>
+          <SegmentRow compact disabled={qualityMode.mode === "locked"}
+            value={choice.quality && QUALITIES.includes(choice.quality) ? choice.quality : null}
+            onChange={(quality) => changeChoice({ ...choice, quality })}
+            options={QUALITIES.map((q) => ({ value: q, label: t(`up.quality.${q}`), caption: height === undefined ? undefined : `${renderHeight(height, q)}p` }))}
+          />
+          {/* Ratio override off: the game's preset and OptiScaler's menu set the size. Not under REFramework's PureDark path. */}
+          {qualityMode.mode === "panel" && !detail.recipe_info?.quality_on_exit && <ListCard>
+            <ListRow first label={t("up.quality.useGame")} caption={t("up.quality.useGameCaption")} on={choice.quality === null}
+              onPress={() => changeChoice({ ...choice, quality: choice.quality === null ? panelQuality.current : null })} />
+          </ListCard>}
+        </>
+      )}
+      {detail && !pendingModel && !spatial && !detail.native && !externalHelix && (qualityMode.mode === "game" || replacesFsr) && <Note>{t("up.quality.inGame")}</Note>}
+      {detail && !pendingModel && !spatial && qualityMode.mode === "locked" && <Note>{t("up.quality.useInput", { input: qualityMode.input })}</Note>}
+      {notice && (notice !== "up.notice.rdr2Dx12" || optiscalerRecipe) && (notice === "up.notice.dx11Launch"
+        ? <Notice icon={<LuInfo size={16} />}>{t(notice)}</Notice>
+        : <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t(notice)}</Notice>)}
+      {strain && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t(`up.steamMachine.${strain}`)}</Notice>}
+      {recommendedInput && notice !== "up.notice.dx11Launch" && <Notice icon={<LuInfo size={16} />}>
+        {t("up.input.recommended", { input: recommendedInput, name: badgeLabel(selected, choice.model, choice.build).full })}
+      </Notice>}
+    </>
+  );
+  const scalerHints = (
+    <>
+      {detail && !detail.native && helix && <Note>{t("up.helix.pick.fsr")}</Note>}
+      {detail && !detail.native && selected?.engine === "proton" && <Note>{t("up.proton.note")}</Note>}
+    </>
+  );
+  const renderFrameGen = (advancedContent: (restore: ReactNode) => ReactNode) => detail && (
+    <FrameGenRow duo={duo} disabled={running || foreignBusy}
+      onApplyOptiscaler={applyFrameGeneration} optiscalerDisabled={blocked}
+      appid={appid}
+      liveAppid={game.liveAppid}
+      isNonSteam={game.isNonSteam}
+      gameRunning={gameRunning}
+      recommendedRoutes={solution ? solution.fg_plan?.routes ?? {} : undefined}
+      routes={detail.native || !selectedFgPlan || replacesFsr ? {} : routes}
+      inputs={detail.native ? {} : inputs}
+      optiscaler={{ fg: choice.fg ?? "off", route }}
+      fgMultiplier={choice.fg_multiplier ?? install?.options.fg_multiplier ?? 2}
+      installedRoute={install?.options.fg === "on" ? install.options.fg_route ?? detail.fg_plan?.route ?? detail.fg_plan?.source ?? "game" : null}
+      gpu={overview.gpu}
+      xemfgAvailable={overview.xemfg_available === true}
+      anrSettings={detail.recipe_info?.anr_settings}
+      onOptiscaler={(fg, fg_route) => changeChoice({ ...choice, fg, fg_route: fg_route ?? choice.fg_route ?? null })}
+      onMultiplier={(fg_multiplier) => changeChoice({ ...choice, fg_multiplier })}
+      onApplyMultiplier={(fg_multiplier) => applyFrameGeneration("on", route, fg_multiplier)}
+      renderAdvanced={advancedContent}
+    />
+  );
+  const renderAdvancedRows = (restore: ReactNode) => detail && (
+    <>
+      <ListCard>
+        {restore}
+        {detail.foreign_backup && !install && !detail.analysis.foreign && (
+          <ListRow label={t("up.foreign.restore")} disabled={foreignBusy || running || gameRunning} onPress={() => void foreignAction(restoreForeignUpscaler)} />
+        )}
+        {playing && installedOptiscaler && detail.recipe_info?.fps_counter !== false && (
+          <ListRow label={t("up.play.fpsStyle")} chevron onPress={() => void nextCounterStyle()} />
+        )}
+        {nativeVulkanAvailable && <ListRow label={t("up.vulkan.native")} caption={t("up.vulkan.native.caption")}
+          on={nativeVulkan} disabled={running || foreignBusy} onPress={() => changeChoice({ ...choice, vulkan_native: !nativeVulkan })} />}
+        {installedOptiscaler && !running && <AdvancedIni appid={appid} />}
+        <ListRow
+          label={t("up.exe")}
+          detail={detail.analysis.manual && detail.analysis.exe ? detail.analysis.exe.split("/").pop() : t("up.exe.auto")}
+          chevron
+          disabled={running}
+          onPress={() => void pickExe()}
+        />
+        {detail.analysis.manual && (
+          <ListRow label={t("up.detect.auto")} disabled={running} onPress={() => void clearExe()} />
+        )}
+        {install && !running && <ListRow label={t("up.verify")} chevron busy={verifying} onPress={() => void check()} />}
+        {install && !running && (
+          <ListRow danger label={t("up.remove")} caption={t("up.remove.caption")} onPress={() => start(() => uninstallUpscaler(appid))} />
+        )}
+      </ListCard>
+      {counterStyleFailed && <Note tone="warn">{t("up.live.failed")}</Note>}
+      {(selectedModels?.length ?? 0) > 1 && <Note>{t("up.model.help")}</Note>}
+      {blockedBuilds.map((b) => (
+        <Note key={b.id}>{t(buildBlocker(b, inputs, protonEnv) === "needsProton" ? "up.proton.needsProton" : "up.helix.needsFsr31", { name: buildLabel(b) })}</Note>
+      ))}
+      {coming.map((b) => <Note key={b.id}>{t("up.build.soonLine", { name: buildLabel(b) })}</Note>)}
+      {detail.history.length > 1 && (
+        <>
+          <Label>{t("up.history")}</Label>
+          {[...detail.history].reverse().slice(0, 5).map((entry) => {
+            const build = builds.find((b) => b.id === entry.build);
+            return (
+              <div key={`${entry.at}`} style={{ display: "flex", justifyContent: "space-between", gap: theme.space.xs, fontSize: theme.font.caption }}>
+                <span style={{ textDecoration: entry.result === "loaded" ? "line-through" : "none" }}>{build ? buildLabel(build) : entry.build}</span>
+                <span style={{ color: statusColor(entry.result) }}>{t(`up.history.${entry.result}`)}</span>
+              </div>
+            );
+          })}
+        </>
+      )}
+    </>
+  );
+  const renderAdvanced = (restore: ReactNode) => detail && (!detail.native || restore) && (
+    <>
+      <div role="separator" style={{ borderTop: `1px solid ${theme.color.hairline}`, marginTop: theme.space.md, paddingTop: theme.space.sm }} />
+      <Fold label={t("up.advanced")} open={advanced} onToggle={toggleAdvanced} />
+      {advanced && (detail.native ? <ListCard>{restore}</ListCard> : skyrimSetup ? (
+        <>
+          {modelPicker}
+          {fileOptions}
+          {detailOptions}
+          {inputNotice}
+          {recipeSettings}
+          {wikiFacts}
+          {scalerSettings}
+          {scalerHints}
+          {renderFrameGen(renderAdvancedRows)}
+        </>
+      ) : renderAdvancedRows(restore))}
     </>
   );
 
@@ -861,34 +998,11 @@ export const GameView: FC<{
             <Note>{t(detail.auto_correction.reason === "vulkan_textures" ? "up.autoCorrection.vulkan" : "up.autoCorrection.release")}</Note>
           )}
           {install && status !== "broken" && detail.auto_repair_attempt?.result === "success" && <Note>{t("up.autoRepair.success")}</Note>}
-          {skyrim && (
-            <>
-              {scalerAction}
-              {skyrimSetup && jobProgress}
-              {skyrimActionMessage && <div role="alert"><Note tone="warn">{message}</Note></div>}
-              <SkyrimUpscaling status={skyrim} />
-              {skyrimSetup && <Fold label={t("up.advanced")} open={advanced} onToggle={toggleAdvanced} />}
-            </>
-          )}
-          {showOptions && !detail.native && !externalHelix && <ModelPicker onPendingChoice={setPendingModel} gpu={overview.gpu} duo={duo} appid={appid} spatial={spatial} onSpatial={selectSpatial} builds={builds} choice={choice} inputs={inputs} protonEnv={protonEnv} dllTargets={detail.analysis.dll_targets}
-            disabled={running || foreignBusy} onChange={changeChoice} testedDefault={tested} />}
-          {showOptions && !detail.native && !spatial && selectedEngine === "optiscaler" && !!detail.recipe_info?.user_files?.length && (
-            <UserFiles appid={appid} files={detail.recipe_info.user_files} disabled={running || foreignBusy}
-              onDetail={(next) => { if (next.install) markPendingReinstall(appid); setDetail(next); }} />
-          )}
-          {showOptions && modCard && (
-            <ModFile appid={appid} mod={detail.mod ?? null} needed={!!detail.recipe_info?.needs.includes("mod")}
-              name={wikiModName(detail.recipe_info?.page)} download={modDownload(detail)} disabled={running || foreignBusy || gameRunning}
-              onDetail={(next) => { if (next.install && !next.mod?.applied) markPendingReinstall(appid); setDetail(next); }}
-              removeOnly={!!skyrim} onApply={install && !skyrim ? reinstall : undefined} />
-          )}
+          {skyrim && <SkyrimUpscaling status={skyrim} />}
+          {!skyrimSetup && modelPicker}
+          {!skyrimSetup && fileOptions}
           {(detail.native || externalHelix) && <ListRow label="Mako" chevron disabled={running || foreignBusy} onPress={() => selectSpatial(!spatial)} />}
-          {showOptions && wikiUpdating && (
-            <span style={{ display: "flex", alignItems: "center", gap: theme.space.xs, fontSize: theme.font.caption, color: theme.color.textMuted }}>
-              <Spinner size={10} /> {t("up.wiki.updating")}
-            </span>
-          )}
-          {showOptions && detail.launcher && <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t(`up.launcher.${detail.launcher}`)}</span>}
+          {!skyrimSetup && detailOptions}
           {detail.shortcut && !detail.native && (
             <div style={{ display: "flex", alignItems: "center", gap: theme.space.xs, fontSize: theme.font.caption, color: theme.color.textMuted }}>
               <span style={{ flex: 1 }}>
@@ -926,16 +1040,9 @@ export const GameView: FC<{
           )}
           {!detail.analysis.target && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.error.no_exe")}</Notice>}
           {detail.updating && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t(detail.updating === "running" ? "up.error.updating" : "up.error.update_pending")}</Notice>}
-          {showOptions && !(skyrim && optiscalerRecipe) && detail.analysis.target && uses.length === 0 && !solution?.input_reconciled && !detail.recipe_info?.needs.includes("mod") && !detail.recipe_info?.user_files?.length && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.detect.noinputs")}</Notice>}
+          {!skyrimSetup && inputNotice}
           {detail.recipe_info?.broken && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.recipe.broken")}</Notice>}
-          {showOptions && detail.recipe_info?.needs.filter((need) => !(need === "mod" && (detail.recipe_info?.user_files?.length || modCard))).filter((need) => need !== "luma" || (optiscalerRecipe && !detail.recipe_info?.luma_detected && !automaticLuma)).map((need) => <Notice key={need} icon={<LuTriangleAlert size={16} />} tone="warn">{t(`up.recipe.need.${need}`)}</Notice>)}
-          {showOptions && !spatial && selectedEngine === "optiscaler" && detail.recipe_info?.game_settings?.map((entry) => (
-            <Notice key={entry.setting} icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.recipe.gameSetting", entry)}</Notice>
-          ))}
-          {showOptions && !spatial && selectedEngine === "optiscaler" && detail.recipe_info?.quality_on_exit && overview.display && (
-            <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.recipe.fullResolution", { size: `${Math.max(...overview.display)}x${Math.min(...overview.display)}` })}</Notice>
-          )}
-          {showOptions && automaticLuma && <Note>{t("up.recipe.automatic.luma")}</Note>}
+          {!skyrimSetup && recipeSettings}
           {install && optiscalerRecipe && !running && ["missing", "pending"].includes(detail.recipe_info?.windows_components ?? "") && (
             <>
               <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t(detail.recipe_info?.windows_components_error === "prefix_tool_unavailable" ? "up.recipe.windowsComponentsTool" : "up.recipe.windowsComponents")}</Notice>
@@ -943,9 +1050,7 @@ export const GameView: FC<{
             </>
           )}
           {recipeBlocked && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.recipe.blocked")}</Notice>}
-          {showOptions && detail.recipe_info && (
-            <WikiFacts appid={appid} info={detail.recipe_info} installed={!!install} onApplied={() => void load()} />
-          )}
+          {!skyrimSetup && wikiFacts}
           {antiCheatApplies && !acceptedBefore && (
             <>
               <Notice icon={<LuTriangleAlert size={16} />} tone="danger">{t("up.error.anti_cheat")}</Notice>
@@ -960,34 +1065,7 @@ export const GameView: FC<{
       )}
 
 
-      {showOptions && detail && spatial && <MakoScaling key={appid} appid={appid} liveAppid={game.liveAppid} isNonSteam={game.isNonSteam}
-        testedResolution={tested?.mode === "mako" ? tested.render?.join(" × ") : undefined}
-        disabled={running || foreignBusy || gameRunning || switchingScaler || !!detail.updating} gameRunning={gameRunning} mixed={!install && detail.analysis.foreign} onChanged={() => { void load(); onChanged(); }} />}
-
-      {showOptions && detail && !pendingModel && !spatial && !detail.native && !externalHelix && !replacesFsr && qualityMode.mode !== "game" && (
-        <>
-          <Label>{t("up.section.quality")}</Label>
-          <SegmentRow compact disabled={qualityMode.mode === "locked"}
-            value={choice.quality && QUALITIES.includes(choice.quality) ? choice.quality : null}
-            onChange={(quality) => changeChoice({ ...choice, quality })}
-            options={QUALITIES.map((q) => ({ value: q, label: t(`up.quality.${q}`), caption: height === undefined ? undefined : `${renderHeight(height, q)}p` }))}
-          />
-          {/* Ratio override off: the game's preset and OptiScaler's menu set the size. Not under REFramework's PureDark path. */}
-          {qualityMode.mode === "panel" && !detail.recipe_info?.quality_on_exit && <ListCard>
-            <ListRow first label={t("up.quality.useGame")} caption={t("up.quality.useGameCaption")} on={choice.quality === null}
-              onPress={() => changeChoice({ ...choice, quality: choice.quality === null ? panelQuality.current : null })} />
-          </ListCard>}
-        </>
-      )}
-      {showOptions && detail && !pendingModel && !spatial && !detail.native && !externalHelix && (qualityMode.mode === "game" || replacesFsr) && <Note>{t("up.quality.inGame")}</Note>}
-      {showOptions && detail && !pendingModel && !spatial && qualityMode.mode === "locked" && <Note>{t("up.quality.useInput", { input: qualityMode.input })}</Note>}
-      {showOptions && notice && (notice !== "up.notice.rdr2Dx12" || optiscalerRecipe) && (notice === "up.notice.dx11Launch"
-        ? <Notice icon={<LuInfo size={16} />}>{t(notice)}</Notice>
-        : <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t(notice)}</Notice>)}
-      {showOptions && strain && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t(`up.steamMachine.${strain}`)}</Notice>}
-      {showOptions && recommendedInput && notice !== "up.notice.dx11Launch" && <Notice icon={<LuInfo size={16} />}>
-        {t("up.input.recommended", { input: recommendedInput, name: badgeLabel(selected, choice.model, choice.build).full })}
-      </Notice>}
+      {!skyrimSetup && scalerSettings}
       {detail && !spatial && !detail.native && (installedOptiscaler || detail.analysis.foreign_identity?.engine === "helixsr") && (
         <ImageControls key={`${appid}:${detail.analysis.target}:${install?.build ?? "foreign"}`}
           appid={appid} disabled={running || foreignBusy || (gameRunning && !installedOptiscaler) || switchingScaler || !!detail.updating}
@@ -995,12 +1073,32 @@ export const GameView: FC<{
           ref={imageControls} onDirty={setImageDirty}
           onSavedForNextLaunch={() => setApplied("restart")} />
       )}
-      {showOptions && detail && !detail.native && helix && <Note>{t("up.helix.pick.fsr")}</Note>}
-      {showOptions && detail && !detail.native && selected?.engine === "proton" && <Note>{t("up.proton.note")}</Note>}
+      {!skyrimSetup && scalerHints}
 
-      {!skyrim && scalerAction && (
+      {detail && !pendingModel && !spatial && !detail.native && !externalHelix && !running && (status === "broken" || dirty || imageDirty || install) && (
         <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, paddingTop: theme.space.sm, borderTop: `1px solid ${theme.color.hairline}` }}>
-          {scalerAction}
+          {status === "broken" ? (
+            <Row><ActionButton primary label={t("up.repair")} onPress={reinstall} disabled={blocked} /></Row>
+          ) : !install ? (
+            <>
+              {activationInput && <Note>{t("up.input.activate", { input: guidance?.fixedQuality ? activationInput + " (" + t("up.quality.quality") + ")" : activationInput })}</Note>}
+              <Row>
+                <ActionButton primary label={t("up.activate", { name: activateName })} onPress={apply} disabled={blocked} />
+              </Row>
+            </>
+          ) : dirty || imageDirty ? (
+            <>
+              {dirty && changes.map((line) => (
+                <span key={line} style={{ fontSize: theme.font.caption + 1, color: theme.color.textMuted, textAlign: "center" }}>{line}</span>
+              ))}
+              <Row>
+                <ActionButton label={t("up.discard")} onPress={() => { discard(); imageControls.current?.discard(); }} />
+                <ActionButton primary label={t("up.save")} onPress={saveAll} disabled={blocked} />
+              </Row>
+            </>
+          ) : (
+            <Row><ActionButton label={t("up.deactivate", { name: runs })} disabled={blocked || gameRunning} onPress={() => start(() => uninstallUpscaler(appid))} /></Row>
+          )}
         </div>
       )}
 
@@ -1032,96 +1130,11 @@ export const GameView: FC<{
         <CompareView appid={appid} gameRunning={gameRunning} onClose={() => { setCompareClosed(true); setComparing(false); }} />
       )}
 
-      {showOptions && detail && (
-        <FrameGenRow duo={duo} disabled={running || foreignBusy}
-          onApplyOptiscaler={applyFrameGeneration} optiscalerDisabled={blocked}
-          appid={appid}
-          liveAppid={game.liveAppid}
-          isNonSteam={game.isNonSteam}
-          gameRunning={gameRunning}
-          recommendedRoutes={solution ? solution.fg_plan?.routes ?? {} : undefined}
-          routes={detail.native || !selectedFgPlan || replacesFsr ? {} : routes}
-          inputs={detail.native ? {} : inputs}
-          optiscaler={{ fg: choice.fg ?? "off", route }}
-          fgMultiplier={choice.fg_multiplier ?? install?.options.fg_multiplier ?? 2}
-          installedRoute={install?.options.fg === "on" ? install.options.fg_route ?? detail.fg_plan?.route ?? detail.fg_plan?.source ?? "game" : null}
-          gpu={overview.gpu}
-          xemfgAvailable={overview.xemfg_available === true}
-          anrSettings={detail.recipe_info?.anr_settings}
-          onOptiscaler={(fg, fg_route) => changeChoice({ ...choice, fg, fg_route: fg_route ?? choice.fg_route ?? null })}
-          onMultiplier={(fg_multiplier) => changeChoice({ ...choice, fg_multiplier })}
-          onApplyMultiplier={(fg_multiplier) => applyFrameGeneration("on", route, fg_multiplier)}
-          renderAdvanced={(restore) => detail.native ? restore && (
-            <>
-              <div role="separator" style={{ borderTop: `1px solid ${theme.color.hairline}`, marginTop: theme.space.md, paddingTop: theme.space.sm }} />
-              <Fold label={t("up.advanced")} open={advanced} onToggle={toggleAdvanced} />
-              {advanced && <ListCard>{restore}</ListCard>}
-            </>
-          ) : (
-            <>
-              {!skyrimSetup && (
-                <>
-                  <div role="separator" style={{ borderTop: `1px solid ${theme.color.hairline}`, marginTop: theme.space.md, paddingTop: theme.space.sm }} />
-                  <Fold label={t("up.advanced")} open={advanced} onToggle={toggleAdvanced} />
-                </>
-              )}
-              {advanced && (
-                <>
-                  <ListCard>
-                    {restore}
-                    {detail.foreign_backup && !install && !detail.analysis.foreign && (
-                      <ListRow label={t("up.foreign.restore")} disabled={foreignBusy || running || gameRunning} onPress={() => void foreignAction(restoreForeignUpscaler)} />
-                    )}
-                    {playing && installedOptiscaler && detail.recipe_info?.fps_counter !== false && (
-                      <ListRow label={t("up.play.fpsStyle")} chevron onPress={() => void nextCounterStyle()} />
-                    )}
-                    {nativeVulkanAvailable && <ListRow label={t("up.vulkan.native")} caption={t("up.vulkan.native.caption")}
-                      on={nativeVulkan} disabled={running || foreignBusy} onPress={() => changeChoice({ ...choice, vulkan_native: !nativeVulkan })} />}
-                    {installedOptiscaler && !running && <AdvancedIni appid={appid} />}
-                    <ListRow
-                      label={t("up.exe")}
-                      detail={detail.analysis.manual && detail.analysis.exe ? detail.analysis.exe.split("/").pop() : t("up.exe.auto")}
-                      chevron
-                      disabled={running}
-                      onPress={() => void pickExe()}
-                    />
-                    {detail.analysis.manual && (
-                      <ListRow label={t("up.detect.auto")} disabled={running} onPress={() => void clearExe()} />
-                    )}
-                    {install && !running && <ListRow label={t("up.verify")} chevron busy={verifying} onPress={() => void check()} />}
-                    {install && !running && (
-                      <ListRow danger label={t("up.remove")} caption={t("up.remove.caption")} onPress={() => start(() => uninstallUpscaler(appid))} />
-                    )}
-                  </ListCard>
-                  {counterStyleFailed && <Note tone="warn">{t("up.live.failed")}</Note>}
-                  {(selectedModels?.length ?? 0) > 1 && <Note>{t("up.model.help")}</Note>}
-                  {blockedBuilds.map((b) => (
-                    <Note key={b.id}>{t(buildBlocker(b, inputs, protonEnv) === "needsProton" ? "up.proton.needsProton" : "up.helix.needsFsr31", { name: buildLabel(b) })}</Note>
-                  ))}
-                  {coming.map((b) => <Note key={b.id}>{t("up.build.soonLine", { name: buildLabel(b) })}</Note>)}
-                  {detail.history.length > 1 && (
-                    <>
-                      <Label>{t("up.history")}</Label>
-                      {[...detail.history].reverse().slice(0, 5).map((entry) => {
-                        const build = builds.find((b) => b.id === entry.build);
-                        return (
-                          <div key={`${entry.at}`} style={{ display: "flex", justifyContent: "space-between", gap: theme.space.xs, fontSize: theme.font.caption }}>
-                            <span style={{ textDecoration: entry.result === "loaded" ? "line-through" : "none" }}>{build ? buildLabel(build) : entry.build}</span>
-                            <span style={{ color: statusColor(entry.result) }}>{t(`up.history.${entry.result}`)}</span>
-                          </div>
-                        );
-                      })}
-                    </>
-                  )}
-                </>
-              )}
-            </>
-          )}
-        />
-      )}
+      {skyrimSetup ? renderAdvanced(null) : renderFrameGen(renderAdvanced)}
 
-      {!skyrimSetup && jobProgress}
-      {message && !skyrimActionMessage && <InView><Note tone="warn">{message}</Note></InView>}
+      {running && job && <JobProgress job={job} />}
+      {running && <Row><ActionButton label={t("up.cancel")} onPress={async () => { await cancelUpscalersJob(); }} /></Row>}
+      {message && <InView><Note tone="warn">{message}</Note></InView>}
       {!running && job?.state === "error" && !job.automatic && job.kind === "install" && RETRYABLE.has(job.error ?? "") && (
         <Row><ActionButton label={t("up.retry")} onPress={retry} /></Row>
       )}

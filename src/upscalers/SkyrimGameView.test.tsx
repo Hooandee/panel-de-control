@@ -68,7 +68,7 @@ vi.mock("./restartGame", () => ({ restartGame: vi.fn() }));
 vi.mock("../navigation/showModal", () => ({ showModal: vi.fn() }));
 vi.mock("./FrameGenRow", () => ({ FrameGenRow: ({ renderAdvanced }: any) => <>
   <span>Frame generation</span>
-  {renderAdvanced(null)}
+  {renderAdvanced?.(null)}
 </> }));
 vi.mock("./parts", () => {
   const Box = ({ children }: any) => <div>{children}</div>;
@@ -159,27 +159,52 @@ it("lets Skyrim remove a previously imported mod without offering more imports",
   expect(screen.queryByText("up.userFile.remove")).toBeNull();
 });
 
-it("offers Lite before the dependencies and selector on a clean Legion Go without attempting installation", async () => {
+function expectBefore(first: HTMLElement, second: HTMLElement) {
+  expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+}
+
+it("puts Skyrim’s shared activation and Advanced controls after the dependencies", async () => {
   const clean = skyrimDetail({ status: "missing", running: false, missing_dependencies: [] });
   state.detail = { ...clean, analysis: { ...clean.analysis, inputs: {} } };
   await act(async () => { render(<GameView {...props} overview={legion} />); });
   const action = screen.getByRole("button", { name: "Activate FSR 4.1.2 Lite" });
-  expect(action.compareDocumentPosition(screen.getByText("Community Shaders")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const advanced = screen.getByRole("button", { name: "up.advanced" });
+  expectBefore(screen.getByText("up.skyrim.engineFixesPreloader"), action);
+  expectBefore(action, screen.getByRole("separator"));
+  expectBefore(screen.getByRole("separator"), advanced);
   expect(screen.queryByText("choose DLL engine")).toBeNull();
   expect(screen.queryByText("up.quality.inGame")).toBeNull();
   expect(screen.queryByText("Frame generation")).toBeNull();
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "up.advanced" })));
-  expect(action.compareDocumentPosition(screen.getByText("choose DLL engine")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(screen.getByText("up.quality.inGame")).toBeTruthy();
-  expect(screen.getByText("Frame generation")).toBeTruthy();
+  advanced.focus();
+  await act(async () => fireEvent.click(advanced));
+  expect(screen.getByRole("button", { name: "up.advanced" })).toBe(advanced);
+  expect(document.activeElement).toBe(advanced);
+  expectBefore(advanced, screen.getByText("choose DLL engine"));
+  expectBefore(advanced, screen.getByText("up.quality.inGame"));
+  expectBefore(advanced, screen.getByText("Frame generation"));
   expect(screen.queryByText("Tested model")).toBeNull();
   await act(async () => fireEvent.click(screen.getByText("choose DLL engine")));
   expect(screen.queryByText("Activate FSR 4.1.2 Lite")).toBeNull();
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "up.advanced" })));
+  await act(async () => fireEvent.click(advanced));
   await act(async () => fireEvent.click(screen.getByText("Activate FSR 4.1.2 Lite")));
-  expect(screen.getByRole("alert").textContent).toBe("Install the missing Skyrim mods");
+  expect(screen.getByText("Install the missing Skyrim mods")).toBeTruthy();
   expect(installUpscaler).not.toHaveBeenCalled();
   expect(writeLaunchOptions).not.toHaveBeenCalled();
+});
+
+it.each([
+  [1245620, "Elden Ring"],
+  [2050650, "Resident Evil 4"],
+])("keeps the normal controls in their shared order for %s (%s)", async (liveAppid, name) => {
+  state.detail = { ...installed(), appid: String(liveAppid), name, install: null };
+  await act(async () => { render(<GameView {...props} game={{ ...game, liveAppid, name }} />); });
+  const action = screen.getByRole("button", { name: "Activate FSR 4.1.1" });
+  const advanced = screen.getByRole("button", { name: "up.advanced" });
+  expectBefore(screen.getByText("choose DLL engine"), action);
+  expectBefore(action, screen.getByText("Frame generation"));
+  expectBefore(screen.getByText("Frame generation"), screen.getByRole("separator"));
+  expectBefore(screen.getByRole("separator"), advanced);
+  expect(screen.queryByText("Community Shaders")).toBeNull();
 });
 
 it("activates the tested Skyrim Lite route without a manual DLSS selection", async () => {
@@ -188,8 +213,10 @@ it("activates the tested Skyrim Lite route without a manual DLSS selection", asy
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "up.advanced" })));
   expect(screen.getByText("Tested model")).toBeTruthy();
   expect(screen.queryByText("up.input.activate")).toBeNull();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "up.advanced" })));
   await act(async () => fireEvent.click(screen.getByText("Activate FSR 4.1.2 Lite")));
   expect(installUpscaler).toHaveBeenCalledWith("489830", expect.objectContaining({ build: lite.id, model: "lite" }));
+  expectBefore(screen.getByRole("button", { name: "up.advanced" }), screen.getByText("up.phase.download"));
 });
 
 it("keeps the explicitly selected Skyrim model when dependencies become available", async () => {
@@ -217,8 +244,14 @@ it.each([["lite", "full"], ["full", "lite"]] as const)("reinstalls Skyrim once w
     solutions: { [beta.id]: { effective_api: "d3d11", quality: { owner: "game" } } },
     skyrim_upscaling: { status: "not_loaded", running: false, missing_dependencies: [] } };
   await act(async () => { render(<GameView {...props} overview={hardware} game={{ ...game, liveAppid: Number(appid) }} />); });
+  const advanced = screen.getByRole("button", { name: "up.advanced" });
+  expectBefore(screen.getByText("up.skyrim.engineFixesPreloader"), screen.getByText("up.deactivate"));
+  expectBefore(screen.getByText("up.deactivate"), advanced);
   await act(async () => fireEvent.click(screen.getByText("change model")));
-  await act(async () => fireEvent.click(screen.getByText("up.save")));
+  const save = screen.getByText("up.save");
+  expectBefore(screen.getByText("up.skyrim.engineFixesPreloader"), save);
+  expectBefore(save, advanced);
+  await act(async () => fireEvent.click(save));
   expect(installUpscaler).toHaveBeenCalledExactlyOnceWith(appid, expect.objectContaining({ build: beta.id, model: to }));
   expect(configureUpscaler).not.toHaveBeenCalled();
 });
