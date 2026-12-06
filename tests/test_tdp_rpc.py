@@ -1766,11 +1766,13 @@ def test_auto_tick_uses_each_fps_sample_only_once(Plugin):
     p._power_reader.read = lambda: {"watts": 16.0, "gpu_busy": 90.0}
     p._tdp_backend.set_levels_calls = 0
 
-    asyncio.run(p._auto_tick())
+    first = asyncio.run(p._auto_tick())
     first_calls = p._tdp_backend.set_levels_calls
-    asyncio.run(p._auto_tick())
+    second = asyncio.run(p._auto_tick())
 
-    assert p._auto_setpoint == 18
+    assert first["reason"] == "fps_dip"
+    assert second == first
+    assert p._auto_setpoint == 16
     assert first_calls == 1
     assert p._tdp_backend.set_levels_calls == first_calls
 

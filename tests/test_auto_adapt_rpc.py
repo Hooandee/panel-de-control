@@ -992,12 +992,11 @@ def test_auto_tick_reads_a_fragmented_gamescope_fifo(Plugin, tmp_path):
                     break
             time.sleep(0.01)
 
-        # The split write is parsed as fps=20; a 50 % deficit is urgent, so it
-        # recovers on the first sample instead of waiting for the debounce.
+        # The split write is parsed as fps=20. A single urgent sample no longer
+        # counts as a deficit on its own, so this tick holds the seed.
         status = asyncio.run(p._auto_tick())
-        assert status["reason"] == "fps_below_target"
-        assert p._auto_setpoint == 7
-        assert p._tdp_backend._levels == (7, 7, 7)
+        assert status["reason"] == "fps_dip"
+        assert p._auto_setpoint == 5
     finally:
         stats.stop()
         writer.join(timeout=1)

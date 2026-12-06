@@ -138,6 +138,8 @@ class AutoTdpController:
         self._cooldown_until = 0.0
         self._probe_retry_at = 0.0
         self._probe_failures = 0
+        self._rise_base = self.setpoint
+        self._rise_budget_w = 6
         self._probe_from = None
         self._probe_baseline_fps = None
         self._pending_apply_from = None
@@ -341,6 +343,7 @@ class AutoTdpController:
         self._low_load_qualified = False
         self._gameplay_gpu_baseline = None
         self.setpoint = self._clamp(max(self.setpoint, self._starting_w))
+        self._rise_base = self.setpoint
         self._pending_apply_from = previous if self.setpoint != previous else None
         return self._result("recovering", "load_increase", previous)
 
@@ -405,17 +408,22 @@ class AutoTdpController:
             self._low_flags.append(True)
             if self._low_since is None:
                 self._low_since = now
+            consecutive = (
+                len(self._low_flags) >= 2
+                and self._low_flags[-1]
+                and self._low_flags[-2]
+            )
             sustained = sum(self._low_flags) >= 2
-            if (
-                self._low_since is not None
-                and now - self._low_since >= 6.0
-            ):
+            if deficit >= self._urgent_deficit_fps:
+                # A big deficit from one sample can still be a loading hitch:
+                # require a second consecutive one before the two-watt jump.
+                sustained = consecutive
+            if self._low_since is not None and now - self._low_since >= 6.0:
                 # Below target for six seconds is a real deficit even if the
                 # samples alternate, so the debounce no longer applies.
                 sustained = True
-            if deficit >= self._urgent_deficit_fps or self._probe_from is not None:
-                # Real under-powering, or a probe that just failed: never debounce a
-                # rollback, the safe setpoint must come back on the first sample.
+            if self._probe_from is not None:
+                # A probe that just failed: never debounce its rollback.
                 sustained = True
             if not sustained:
                 # One hitch is not a power deficit: wait for it to show up again
@@ -434,16 +442,23 @@ class AutoTdpController:
                 and self.setpoint < self.max_w
             ):
                 return self._result("holding", "fps_dip_wait", previous)
+            step = 2 if deficit >= self._urgent_deficit_fps else 1
+            if self.setpoint + step > self._rise_base + self._rise_budget_w:
+                sustained_for = (
+                    now - self._low_since if self._low_since is not None else 0.0
+                )
+                if sustained_for >= 10.0:
+                    # A genuinely under-powered stretch earns a new budget; a
+                    # series of hitches does not.
+                    self._rise_base = self.setpoint
+                else:
+                    return self._result("holding", "rise_budget", previous)
             self._last_rise_at = now
             self._low_flags.clear()
             # A marginal deficit gets a one-watt correction so the up/down policy
             # stays balanced against the one-watt probe; only real under-powering
             # earns the fast two-watt jump.
-            return self._recover(
-                previous,
-                now,
-                step=2 if deficit >= self._urgent_deficit_fps else 1,
-            )
+            return self._recover(previous, now, step=step)
         self._low_flags.append(False)
         self._low_since = None
 

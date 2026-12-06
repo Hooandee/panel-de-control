@@ -382,6 +382,7 @@ def test_low_load_qualification_restarts_after_an_fps_deficit():
     step(control, fps=60, gpu=8)
     step(control, fps=60, gpu=9, after=59)
     step(control, fps=40, gpu=9, after=1)
+    step(control, fps=40, gpu=9, after=1)
     control.confirm_apply()
 
     resumed = step(control, fps=60, gpu=8, after=1)
@@ -429,8 +430,10 @@ def test_relative_load_collapse_freezes_an_active_probe():
 def test_low_fps_recovers_even_when_secondary_signals_look_like_low_demand():
     control = controller(initial=20, warmup_s=0)
 
-    result = step(control, fps=12, gpu=8)
+    hitch = step(control, fps=12, gpu=8)
+    result = step(control, fps=12, gpu=8, after=2)
 
+    assert (hitch.setpoint, hitch.reason) == (20, "fps_dip")
     assert (result.setpoint, result.state, result.changed) == (22, "recovering", True)
     assert result.reason == "fps_below_target"
 
@@ -439,8 +442,10 @@ def test_qualified_load_collapse_recovers_for_a_low_fps_sample():
     control = controller(initial=20, target=60, warmup_s=0, qualification_s=0)
     step(control, fps=60, gpu=75)
 
+    first = step(control, fps=20, gpu=8, after=1)
     menu = step(control, fps=20, gpu=8, after=1)
 
+    assert (first.setpoint, first.reason) == (20, "fps_dip")
     assert (menu.setpoint, menu.state, menu.changed) == (22, "recovering", True)
     assert menu.reason == "fps_below_target"
 
@@ -695,9 +700,11 @@ def test_recovery_and_probe_are_clamped_to_device_limits():
     upper = controller(initial=34, maximum=35, warmup_s=0)
     lower = controller(initial=5, minimum=5, warmup_s=0, stable_s=0)
 
-    assert step(upper, fps=20).setpoint == 35
+    assert step(upper, fps=20).setpoint == 34
+    assert step(upper, fps=20, after=2).setpoint == 35
     upper.confirm_apply()
-    at_max = step(upper, fps=20)
+    step(upper, fps=20, after=2)
+    at_max = step(upper, fps=20, after=2)
     assert (at_max.setpoint, at_max.changed, at_max.reason) == (
         35,
         False,
@@ -838,3 +845,30 @@ def test_repeated_failed_probes_double_the_wait():
 
     assert first_wait == 120
     assert second_wait == 240
+
+
+def test_rise_budget_stops_hitch_ratcheting():
+    control = controller(initial=20, maximum=35, target=40, warmup_s=0)
+
+    step(control, fps=30, gpu=70)
+    assert step(control, fps=30, gpu=70, after=2).setpoint == 22
+    step(control, fps=40, gpu=70, after=2)
+    step(control, fps=30, gpu=70, after=2)
+    assert step(control, fps=30, gpu=70, after=2).setpoint == 24
+    step(control, fps=40, gpu=70, after=2)
+    step(control, fps=30, gpu=70, after=2)
+    assert step(control, fps=30, gpu=70, after=2).setpoint == 26
+    step(control, fps=40, gpu=70, after=2)
+    step(control, fps=30, gpu=70, after=2)
+    blocked = step(control, fps=30, gpu=70, after=2)
+
+    assert (blocked.setpoint, blocked.reason) == (26, "rise_budget")
+
+
+def test_rise_budget_extends_after_a_sustained_deficit():
+    control = controller(initial=20, maximum=35, target=40, warmup_s=0)
+
+    for _ in range(8):
+        step(control, fps=30, gpu=70, after=2)
+
+    assert control.setpoint > 26
