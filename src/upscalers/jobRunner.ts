@@ -5,7 +5,7 @@ import { saveMakoProfile } from "./makoProfile";
 import { launchAfterJob } from "./model";
 import { applyManagedLaunch } from "./managedLaunch";
 import { readAppDetails } from "../launch/steamApi";
-import { parse, SKSE_WRAPPER } from "../launch/compose";
+import { parse, SKYRIM_STEAM_APP_ID, SKSE_WRAPPER } from "../launch/compose";
 import { geOverlaps, geUpgradesFor, planLaunchOverlay, readableGeLaunch, type GeLaunchPlan, type GeUpgrade } from "./launchOwnership";
 import { upscalerErrorCode } from "./errorCode";
 import { withUpscalerRpcDeadline } from "./rpcDeadline";
@@ -94,7 +94,8 @@ export async function startInstallJob(game: JobGame, choice: UpscalerChoice, con
     : correctionToken ? { kind: "correction" as const, token: correctionToken } : undefined;
   const describe = getUpscalersGame(game.appid);
   const detail = await (automatic ? withUpscalerRpcDeadline(describe) : describe);
-  const modLaunch = !!detail?.recipe_info?.mod_launch_exe && builds.some(({ id, engine }) => id === request.build && engine === "optiscaler");
+  const modLaunch = !game.isNonSteam && game.appid === SKYRIM_STEAM_APP_ID && !!detail?.skyrim_upscaling
+    && !!detail.recipe_info?.mod_launch_exe && builds.some(({ id, engine }) => id === request.build && engine === "optiscaler");
   if (modLaunch) {
     if (detail?.skyrim_upscaling?.install_ready === false) throw new Error("skyrim_dependencies");
     const launchRead = readAppDetails(game.liveAppid);
@@ -272,21 +273,21 @@ function emit(update: JobUpdate) {
 async function applyLaunch(job: UpscalerJob, game: JobGame, gePlan?: GeLaunchPlan): Promise<JobNotice> {
   const result = job.state === "done" ? job.result : job.leftover ? { overrides: [], args: [], ...job.leftover } : undefined;
   if (!result || result.launcher) return result?.kept?.length ? { key: "up.kept", params: { count: result.kept.length } } : null;
-  if (!result.overrides && !result.env && !result.wrappers && !job.leftover && !gePlan) return null;
+  const appid = game.isNonSteam ? undefined : game.appid;
+  const isSkyrim = appid === SKYRIM_STEAM_APP_ID;
+  if (!result.overrides && !result.env && !(isSkyrim && result.wrappers) && !job.leftover && !gePlan) return null;
   const kind = job.state === "done" ? job.kind : "install";
   const env = kind === "install" ? Object.fromEntries(Object.entries(result.env ?? {}).filter((pair): pair is [string, string] => pair[1] !== null)) : {};
   // Anything else (an uninstall, an install without them) takes Panel's wrappers out again through the receipt.
   const wrappers = kind === "install" && job.state === "done" ? result.wrappers ?? [] : [];
-  const appid = game.isNonSteam ? undefined : game.appid;
-  const modLaunch = !!env.PDC_LAUNCH_EXE;
-  const legacySkse = wrappers.includes(SKSE_WRAPPER);
+  const managedSkyrim = isSkyrim && (!!env.PDC_LAUNCH_EXE || wrappers.includes(SKSE_WRAPPER));
   let added: string[] = [];
   let addedOverrides: string[] = [];
   const managed = await applyManagedLaunch(game.appid, game.liveAppid, "upscaler", { env, wrappers }, {
     isNonSteam: game.isNonSteam,
     ...(kind === "install" && job.state === "done" ? { gePlan } : {}),
     boundedRpc: !!job.automatic,
-    ...(modLaunch || legacySkse ? { requireComplete: true } : {}),
+    ...(managedSkyrim ? { requireComplete: true } : {}),
     ...(kind === "install" && job.state === "done" && transitions.has(job.id)
       ? { beforeApply: () => {
         const recording = recordUpscalerArgs(game.appid, added, addedOverrides, []);
@@ -303,7 +304,7 @@ async function applyLaunch(job: UpscalerJob, game: JobGame, gePlan?: GeLaunchPla
   if (!managed.ok) {
     if (kind === "install" && job.state === "done") {
       const overrides = result.overrides ?? [];
-      if (modLaunch || legacySkse) return { key: "up.error.mod_launch_conflict", params: {} };
+      if (managedSkyrim) return { key: "up.error.mod_launch_conflict", params: {} };
       const value = `WINEDLLOVERRIDES="${overrides.map((o) => o.split("=")[0]).join(",")}=n,b" %command% ${(result.args ?? []).join(" ")}`;
       return { key: "up.launch.failed", params: { value: value.trim() } };
     }

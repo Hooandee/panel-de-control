@@ -1,3 +1,4 @@
+import eldenRing from "../../game-recipes/games/1245620.json";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { parse, serialize, SKSE_WRAPPER } from "../launch/compose";
 import { beginScalerTransition, finishScalerTransition, getUpscalersGame, installUpscaler, setUpscalerLaunchReceipt, type MakoProfile } from "../api";
@@ -288,4 +289,20 @@ it("recovers a manual FSR 3.1 installation and restores the original Mako profil
   expect(saveMakoProfile).toHaveBeenNthCalledWith(2, game.appid, game.liveAppid, previous, false);
   expect(finishScalerTransition).toHaveBeenNthCalledWith(1, game.appid, "snapshot", true);
   expect(finishScalerTransition).toHaveBeenNthCalledWith(2, game.appid, "snapshot", false);
+});
+
+it("keeps Elden Ring's mod launcher on its existing install path", async () => {
+  const target = { appid: "1245620", liveAppid: 1245620, isNonSteam: false };
+  vi.mocked(getUpscalersGame).mockResolvedValue({
+    appid: target.appid, recipe_info: { mod_launch_exe: eldenRing.linux.mod_launch_exe.exe },
+  } as GameDetail);
+  state.launch = unifideck;
+  state.job = job("elden-ring-mod-launch", target.appid);
+  const started = await startInstallJob(target, choice("fsr-3.1"));
+  const done = waitForJobCompletion(started.id);
+  state.job = { ...started, state: "done", result: {} };
+  await vi.advanceTimersByTimeAsync(300);
+  await done;
+  expect(installUpscaler).toHaveBeenCalled();
+  expect(state.launch).toBe(unifideck);
 });

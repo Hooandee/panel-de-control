@@ -35,8 +35,8 @@ function withoutOwnedWrappers(current: string[], added: string[]): { wrappers: s
   return { wrappers, customized, missing };
 }
 
-function wrapperFamily(token: string): string {
-  if (token === SKSE_WRAPPER) return token;
+function wrapperFamily(token: string, appid?: string): string {
+  if (appid === SKYRIM_STEAM_APP_ID && token === SKSE_WRAPPER) return token;
   const parts = token.replace(/^(["'])(.*)\1$/, "$2").split("/");
   const name = parts[parts.length - 1];
   return ["mako-run", "mako-launch", "mako-framegen"].includes(name) ? "mako" : name;
@@ -114,7 +114,7 @@ export function planLaunchOverlay(launch: string, desired: LaunchOverlay, previo
   let parsed = parse(launch, appid);
   if (parsed.malformed || new Set(parsed.envs.map((e) => e.name)).size !== parsed.envs.length) return null;
   // Executable replacement needs its environment before %command%. Unifideck places it after the game ID.
-  if (parsed.envAfter && (desired.env?.PDC_LAUNCH_EXE || desired.wrappers?.includes(SKSE_WRAPPER))) return null;
+  if (appid === SKYRIM_STEAM_APP_ID && parsed.envAfter && (desired.env?.PDC_LAUNCH_EXE || desired.wrappers?.includes(SKSE_WRAPPER))) return null;
   if (Object.entries(desired.env ?? {}).some(([name, value]) => !validEnv(name, value)) || (desired.wrappers ?? []).some((token) => !validWrapper(token, appid))) return null;
   const preserved: LaunchOverlayPlan["preserved"] = { env: [], wrappers: [] };
   if (previous) {
@@ -158,12 +158,12 @@ export function planLaunchOverlay(launch: string, desired: LaunchOverlay, previo
     receipt.env.push({ name, before, applied });
   }
   for (const token of desired.wrappers ?? []) {
-    const existing = parsed.wrappers.find((candidate) => wrapperFamily(candidate) === wrapperFamily(token));
+    const existing = parsed.wrappers.find((candidate) => wrapperFamily(candidate, appid) === wrapperFamily(token, appid));
     if (existing) {
-      if (existing !== SKSE_WRAPPER && !preserved.wrappers.includes(existing)) preserved.wrappers.push(existing);
+      if ((appid !== SKYRIM_STEAM_APP_ID || existing !== SKSE_WRAPPER) && !preserved.wrappers.includes(existing)) preserved.wrappers.push(existing);
       continue;
     }
-    if (preserved.wrappers.some((existing) => wrapperFamily(existing) === wrapperFamily(token))) continue;
+    if (preserved.wrappers.some((existing) => wrapperFamily(existing, appid) === wrapperFamily(token, appid))) continue;
     parsed = addWrapper(parsed, token);
     receipt.wrappers.added.push(token);
   }
@@ -171,5 +171,5 @@ export function planLaunchOverlay(launch: string, desired: LaunchOverlay, previo
   const value = serialize(parsed);
   return { value: value === serialize(parse(launch, appid)) ? launch : value, receipt, preserved };
 }
-import { addWrapper, getEnv, parse, serialize, setEnv, SKSE_WRAPPER, type Parsed } from "../launch/compose";
+import { addWrapper, getEnv, parse, serialize, setEnv, SKYRIM_STEAM_APP_ID, SKSE_WRAPPER, type Parsed } from "../launch/compose";
 
