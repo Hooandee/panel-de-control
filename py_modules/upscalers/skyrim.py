@@ -26,6 +26,9 @@ _LOG_DIRECTORY = Path("Documents/My Games/Skyrim Special Edition/SKSE")
 _FEATURE = Path("Data/Shaders/Features/Upscaling.ini")
 _PLUGINS = Path("Data/SKSE/Plugins")
 SETTINGS = (_PLUGINS / "CommunityShaders/SettingsUser.json").as_posix()
+LIGHTING_SECTION = "Replace Original Shaders"
+LIGHTING_KEY = f"{LIGHTING_SECTION}.Lighting"
+LIGHTING_SETTINGS = {"Lighting": False}
 _DLSS_SETTINGS = {"upscaleMethod": 3, "qualityMode": 1}
 _FG_SETTINGS = {"frameGenerationMode": 1, "frameGenerationForceEnable": 1}
 _WINDOW_SETTINGS = {"Display.bFull Screen": "0", "Display.bBorderless": "1"}
@@ -258,19 +261,24 @@ def _settings(root: Path):
         if len(raw) > limit:
             return None
         data = json.loads(raw)
-        if isinstance(data, dict) and isinstance(data.get("Upscaling", {}), dict):
+        if isinstance(data, dict):
             return path, exists, data
     except (OSError, ValueError, RuntimeError):
         pass
     return None
 
 
-def settings_writable(root: Path, fg_enabled: bool = False) -> bool:
+def settings_writable(root: Path, fg_enabled: bool = False, *, lighting: bool = False) -> bool:
     state = _settings(root)
     if state is None:
         return False
     path, exists, data = state
     section = data.get("Upscaling", {})
+    original_shaders = data.get(LIGHTING_SECTION, {})
+    if not isinstance(section, dict) or (lighting and (
+            not isinstance(original_shaders, dict)
+            or ("Lighting" in original_shaders and type(original_shaders["Lighting"]) is not bool))):
+        return False
     parent = next((parent for parent in path.parents if parent.is_dir()), None)
     keys = (*_DLSS_SETTINGS, *(_FG_SETTINGS if fg_enabled else ("frameGenerationMode",)))
     return (all(key not in section or type(section[key]) is int for key in keys)
@@ -278,20 +286,23 @@ def settings_writable(root: Path, fg_enabled: bool = False) -> bool:
             and (not exists or os.access(path, os.W_OK)))
 
 
-def _change(root, find, put, journal=None, *, clean=None):
+def _change(root, find, put, journal=None, *, clean=None, section_name="Upscaling"):
     state = _settings(root)
     if state is None:
         return None
     path, exists, data = state
-    section = data.get("Upscaling")
-    values = data.setdefault("Upscaling", {})
+    section = data.get(section_name, {})
+    if not isinstance(section, dict):
+        return None
+    had_section = section_name in data
+    values = data.setdefault(section_name, {})
     original = {key: values.get(key) for key in put}
-    if find is None and any(key in values and type(values[key]) is not int for key in put):
+    if find is None and any(key in values and type(values[key]) is not type(value) for key, value in put.items()):
         return None
     changes = {key: value for key, value in put.items()
-               if value != original[key] and (find is None or type(original[key]) is type(find[key]) and original[key] == find[key])}
+               if not _same_value(value, original[key]) and (find is None or _same_value(original[key], find[key]))}
     if changes:
-        undo_record = journal({"exists": exists, "section": section is not None,
+        undo_record = journal({"exists": exists, "section": had_section,
                                "values": {key: original[key] for key in changes}}, changes) if journal else None
         for key, value in changes.items():
             if value is None:
@@ -299,7 +310,7 @@ def _change(root, find, put, journal=None, *, clean=None):
             else:
                 values[key] = value
         if not values and clean and not clean["section"]:
-            data.pop("Upscaling", None)
+            data.pop(section_name, None)
         try:
             if not data and clean and not clean["exists"]:
                 path.unlink(missing_ok=True)
@@ -310,27 +321,34 @@ def _change(root, find, put, journal=None, *, clean=None):
             if undo_record:
                 undo_record()
             raise
-    return {"exists": exists, "section": section is not None, "values": original}
+    return {"exists": exists, "section": had_section, "values": original}
 
 
-def overridden(root: Path, receipt: dict | None) -> set[str]:
-    state = _settings(root) if receipt else None
+def _same_value(left, right) -> bool:
+    return type(left) is type(right) and left == right
+
+
+def overridden(root: Path, receipt: dict | None, *, section_name="Upscaling", defaults=None) -> set[str]:
     if not receipt:
         return set()
-    values = state[2].get("Upscaling", {}) if state else {}
-    return set(receipt.get("skipped", ())) | {key for key in receipt["values"] if values.get(key) != _DLSS_SETTINGS[key]}
+    state = _settings(root)
+    values = state[2].get(section_name, {}) if state else {}
+    if not isinstance(values, dict):
+        values = {}
+    written = receipt.get("written", _DLSS_SETTINGS if defaults is None else defaults)
+    return set(receipt.get("skipped", ())) | {key for key, value in written.items() if not _same_value(values.get(key), value)}
 
 
-def apply_settings(root: Path, journal, skip=(), settings=None) -> dict | None:
+def apply_settings(root: Path, journal, skip=(), settings=None, *, section_name="Upscaling") -> dict | None:
     values = _DLSS_SETTINGS if settings is None else settings
     written = {key: value for key, value in values.items() if key not in skip}
-    receipt = _change(root, None, written, journal)
+    receipt = _change(root, None, written, journal, section_name=section_name)
     return {**receipt, "skipped": sorted(skip), "written": written} if receipt is not None else None
 
 
-def restore_settings(root: Path, receipt: dict, journal=None, *, expected=None) -> None:
+def restore_settings(root: Path, receipt: dict, journal=None, *, expected=None, section_name="Upscaling") -> None:
     expected = receipt.get("written", _DLSS_SETTINGS) if expected is None else expected
-    _change(root, expected, receipt["values"], journal, clean=receipt)
+    _change(root, expected, receipt["values"], journal, clean=receipt, section_name=section_name)
 
 
 def offer_fg(solution: dict) -> dict:

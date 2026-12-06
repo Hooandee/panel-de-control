@@ -180,7 +180,8 @@ def test_skyrim_switches_models_and_reverts_only_its_settings(skyrim_install, mo
     checkpoint = service.begin_scaler_transition(APPID)
     service.install(APPID, lite)
     applied = json.loads(settings.read_text())
-    assert applied == {**initial, "Upscaling": {**initial["Upscaling"], "upscaleMethod": 3, "qualityMode": 1, "frameGenerationMode": 0}}
+    assert applied == {**initial, "Replace Original Shaders": {"Lighting": False},
+                       "Upscaling": {**initial["Upscaling"], "upscaleMethod": 3, "qualityMode": 1, "frameGenerationMode": 0}}
     applied["Upscaling"]["qualityMode"] = 2
     settings.write_text(json.dumps(applied))
     service.finish_scaler_transition(APPID, checkpoint["token"], rollback=True)
@@ -200,11 +201,15 @@ def test_skyrim_switches_models_and_reverts_only_its_settings(skyrim_install, mo
     assert json.loads(settings.read_text()) == manual
     service.uninstall(APPID)
     manual["Upscaling"].pop("frameGenerationMode")
+    manual.pop("Replace Original Shaders")
     assert json.loads(settings.read_text()) == {**manual, "Upscaling": {**manual["Upscaling"], "qualityMode": 2}}
 
     settings.unlink()
     service.install(APPID, lite)
-    assert json.loads(settings.read_text()) == {"Upscaling": {"upscaleMethod": 3, "qualityMode": 1, "frameGenerationMode": 0}}
+    assert json.loads(settings.read_text()) == {
+        "Upscaling": {"upscaleMethod": 3, "qualityMode": 1, "frameGenerationMode": 0},
+        "Replace Original Shaders": {"Lighting": False},
+    }
     service.uninstall(APPID)
     assert not settings.exists()
 
@@ -219,7 +224,8 @@ def test_skyrim_switches_models_and_reverts_only_its_settings(skyrim_install, mo
     assert settings.read_text() == "{invalid"
     assert service.game(APPID)["install"] == previous
 
-    enabled = {"Upscaling": {"upscaleMethod": 3, "qualityMode": 1, "frameGenerationMode": 0}}
+    enabled = {"Upscaling": {"upscaleMethod": 3, "qualityMode": 1, "frameGenerationMode": 0},
+               "Replace Original Shaders": {"Lighting": False}}
     settings.write_text(json.dumps(enabled))
     checkpoint = service.begin_scaler_transition(APPID)
     with monkeypatch.context() as patched:
@@ -246,7 +252,10 @@ def test_skyrim_configures_the_dlss_input_for_each_optiscaler_build(skyrim_insta
     assert result["env"]["PDC_LAUNCH_EXE"] == "SkyrimSELauncher.exe:skse64_loader.exe"
     assert Path(result["wrappers"][0]).name == "pdc-launch-exe"
     assert {"d3dcompiler_47=n,b", "msvcp140=n,b"} <= set(result["overrides"])
-    assert json.loads((game / SETTINGS).read_text()) == {"Upscaling": {"upscaleMethod": 3, "qualityMode": 1, "frameGenerationMode": 0}}
+    assert json.loads((game / SETTINGS).read_text()) == {
+        "Upscaling": {"upscaleMethod": 3, "qualityMode": 1, "frameGenerationMode": 0},
+        "Replace Original Shaders": {"Lighting": False},
+    }
     values = (game / "OptiScaler.ini").read_text()
     assert ini.read(values, "Upscalers.Dx11Upscaler") == dx11
     assert ini.read(values, "Spoofing.Dxgi") == "true"

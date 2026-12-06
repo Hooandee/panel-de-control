@@ -1800,10 +1800,13 @@ class UpscalerService:
                 raise UpscalerError("skyrim_dependencies")
             if choice.get("fg") == "on" and not choice.get("fg_route"):
                 choice = {**choice, "fg_route": skyrim.FG_ROUTE}
-            if not skyrim.settings_writable(installed.root, _skyrim_fg_enabled(choice)):
-                raise UpscalerError("recipe_files_invalid", "SettingsUser.json")
         entry = self._game_state(appid)
         recipe = self._recipe(appid, self._identity(installed, entry), installed)
+        skyrim_lighting = skyrim_upscaling and recipe is not None and (
+            recipe.mod_settings.get(skyrim.SETTINGS, {}).get(skyrim.LIGHTING_KEY) == "false")
+        if skyrim_upscaling and not skyrim.settings_writable(
+                installed.root, _skyrim_fg_enabled(choice), lighting=skyrim_lighting):
+            raise UpscalerError("recipe_files_invalid", "SettingsUser.json")
         required, _prefer = _signing(recipe, analysis)
         if correction and (required or analysis.get("anti_cheat")):
             raise UpscalerError("anti_cheat")
@@ -1961,6 +1964,10 @@ class UpscalerService:
         if correction:
             self._guard_correction_write(appid, correction, installed)
         skyrim_overridden = skyrim.overridden(installed.root, previous.get("skyrim_settings")) if skyrim_upscaling else ()
+        lighting_overridden = skyrim.overridden(
+            installed.root, previous.get("skyrim_lighting"),
+            section_name=skyrim.LIGHTING_SECTION, defaults=skyrim.LIGHTING_SETTINGS,
+        ) if skyrim_lighting else ()
         left = self._replace(appid, entry, installed, auto_repair_buildid)
         # Files the game replaced since (an update) stayed behind with stale backups: those copies go, the game's stay.
         self._recover_orphan(target, preserve_proxies=skyrim_upscaling)
@@ -2152,8 +2159,10 @@ class UpscalerService:
             if correction:
                 self._guard_correction_write(appid, correction, installed)
             settings = self._apply_skyrim(installed.root, skyrim_overridden, recipe) if skyrim_upscaling else None
-            fg_settings = None
+            fg_settings = lighting_settings = None
             try:
+                if skyrim_lighting:
+                    lighting_settings = self._apply_skyrim_lighting(installed.root, lighting_overridden)
                 if skyrim_upscaling:
                     fg_settings = self._set_skyrim_fg(installed, _skyrim_fg_enabled(choice))
                 manifest = self._apply(target, sources, ini.apply(base_ini, overrides),
@@ -2162,6 +2171,9 @@ class UpscalerService:
             except BaseException:
                 if fg_settings:
                     self._restore_skyrim_fg(installed, fg_settings)
+                if lighting_settings:
+                    skyrim.restore_settings(installed.root, lighting_settings, self._record_skyrim_lighting,
+                                            section_name=skyrim.LIGHTING_SECTION)
                 if settings:
                     skyrim.restore_settings(installed.root, settings, self._record_skyrim)
                 raise
@@ -2209,6 +2221,8 @@ class UpscalerService:
         fresh = entry["install"]
         if settings:
             fresh["skyrim_settings"] = settings
+        if lighting_settings:
+            fresh["skyrim_lighting"] = lighting_settings
         if fg_settings:
             fresh["skyrim_fg"] = fg_settings
         # What an earlier install put in the launch options is still there, and still Panel's to take out.
@@ -2830,9 +2844,19 @@ class UpscalerService:
 
     def _apply_skyrim(self, root: Path, skipped, recipe) -> dict:
         declared = (recipe.mod_settings if recipe else {}).get(skyrim.SETTINGS, {})
-        settings = {key.removeprefix("Upscaling."): int(value) for key, value in declared.items()} or None
+        settings = {key.removeprefix("Upscaling."): int(value) for key, value in declared.items()
+                    if key.startswith("Upscaling.")} or None
         try:
             if receipt := skyrim.apply_settings(root, self._record_skyrim, skipped, settings=settings):
+                return receipt
+        except OSError:
+            pass
+        raise UpscalerError("recipe_files_invalid", "SettingsUser.json")
+
+    def _apply_skyrim_lighting(self, root: Path, skipped) -> dict:
+        try:
+            if receipt := skyrim.apply_settings(root, self._record_skyrim_lighting, skipped, skyrim.LIGHTING_SETTINGS,
+                                                section_name=skyrim.LIGHTING_SECTION):
                 return receipt
         except OSError:
             pass
@@ -2864,6 +2888,9 @@ class UpscalerService:
         except (OSError, UnicodeError, RuntimeError):
             raise UpscalerError("recipe_files_invalid", "SkyrimPrefs.ini") from None
 
+    def _record_skyrim_lighting(self, before: dict, after: dict):
+        return self._record_skyrim(before, after, "skyrim_lighting")
+
     def _record_skyrim_display(self, before: dict, after: dict):
         return self._record_skyrim(before, after, "skyrim_display")
 
@@ -2872,6 +2899,9 @@ class UpscalerService:
                           self._record_skyrim, self._record_skyrim_display)
 
     def _rollback_skyrim(self, installed: games.Installed, checkpoint: dict) -> None:
+        if record := checkpoint.get("skyrim_lighting"):
+            skyrim.restore_settings(installed.root, record["before"], expected=record["after"],
+                                    section_name=skyrim.LIGHTING_SECTION)
         if record := checkpoint.get("skyrim_settings"):
             skyrim.restore_settings(installed.root, record["before"], expected=record["after"])
         if (record := checkpoint.get("skyrim_display")) and (user := game_config.prefix_user(self.home, installed)):
@@ -2894,6 +2924,8 @@ class UpscalerService:
                     self._restore_skyrim_fg(installed, receipt)
                 except (OSError, UnicodeError, RuntimeError):
                     raise UpscalerError("recipe_files_invalid", "SkyrimPrefs.ini") from None
+            if preserve_skyrim and (lighting := install.get("skyrim_lighting")):
+                skyrim.restore_settings(root, lighting, self._record_skyrim_lighting, section_name=skyrim.LIGHTING_SECTION)
             if preserve_skyrim and (settings := install.get("skyrim_settings")):
                 skyrim.restore_settings(root, settings, self._record_skyrim)
             return kept

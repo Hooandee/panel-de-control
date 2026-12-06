@@ -2,7 +2,7 @@
   "name": "The Elder Scrolls V: Skyrim Special Edition",
   "linux": {
     "status": "untested",
-    "revision": 2,
+    "revision": 3,
     "conditions": {
       "engine": [
         "optiscaler"
@@ -47,7 +47,8 @@
     "mod_settings": {
       "Data/SKSE/Plugins/CommunityShaders/SettingsUser.json": {
         "Upscaling.upscaleMethod": "3",
-        "Upscaling.qualityMode": "1"
+        "Upscaling.qualityMode": "1",
+        "Replace Original Shaders.Lighting": "false"
       }
     }
   },

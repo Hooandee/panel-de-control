@@ -33,6 +33,7 @@ def test_skyrim_packages_are_available_only_through_the_linux_recipe(monkeypatch
     assert recipe.mod_launch_exe == ('SkyrimSELauncher.exe', 'skse64_loader.exe')
     assert recipe.mod_settings['Data/SKSE/Plugins/CommunityShaders/SettingsUser.json'] == {
         'Upscaling.upscaleMethod': '3', 'Upscaling.qualityMode': '1',
+        'Replace Original Shaders.Lighting': 'false',
     }
     assert recipe.mod_frame_generation == 'FSR FG' and recipe.optiscaler_fg is False
 
