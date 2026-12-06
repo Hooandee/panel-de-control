@@ -113,7 +113,7 @@ export const AutoTdpCard: FC<Props> = ({
     ? fpsCap.value !== null && fpsCap.value > 0 && fpsCap.value < targetFps
       ? t("tdp.auto.cap.below", { fps: fpsCap.value })
       : fpsCap.value === targetFps
-        ? ""
+        ? t("tdp.auto.cap.follow")
         : t("tdp.auto.cap.current", { fps: fpsCap?.value ?? targetFps })
     : t("tdp.auto.cap.hint", { fps: suggestedCap });
   const shownFps = live?.fps == null ? null : Math.round(live.fps);

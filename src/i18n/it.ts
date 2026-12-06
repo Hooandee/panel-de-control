@@ -1637,6 +1637,7 @@ export const it: Record<string, string> = {
   "tdp.auto.cap.profile.enable": "Steam sta usando il profilo globale; attivandolo verrà creato il profilo di questo gioco a {fps} FPS.",
   "tdp.auto.cap.failed": "Non è stato possibile cambiare il limite FPS.",
   "tdp.auto.cap.current": "Steam limita il gioco a {fps} FPS.",
+  "tdp.auto.cap.follow": "Segue l'obiettivo di Auto-TDP.",
   "tdp.auto.cap.below": "Il limite di {fps} FPS di Steam è sotto l'obiettivo.",
   "tdp.auto.initial.label": "TDP iniziale",
   "tdp.auto.initial.label.level": "Livello iniziale",

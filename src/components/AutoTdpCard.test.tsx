@@ -230,7 +230,7 @@ describe("AutoTdpCard", () => {
     expect(onToggle).toHaveBeenCalledWith(false);
   });
 
-  it("stays quiet when the cap already equals the target", () => {
+  it("says the cap follows the target when it matches", () => {
     renderCard({
       fpsCap: {
         available: true,
@@ -247,7 +247,7 @@ describe("AutoTdpCard", () => {
       },
     });
 
-    expect(captured.toggles["tdp.auto.cap.label"]?.description).toBe("");
+    expect(captured.toggles["tdp.auto.cap.label"]?.description).toBe("tdp.auto.cap.follow");
   });
 
   it("suggests the cap Steam would apply when uncapped", () => {
