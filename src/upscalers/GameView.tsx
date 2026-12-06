@@ -365,6 +365,7 @@ export const GameView: FC<{
   const qualityChanged = qualityMode.mode === "panel" && install?.options.quality !== choice.quality;
   const modelChanged = (install?.options.model ?? builds.find((build) => build.id === install?.build)?.models?.[0] ?? null)
     !== (choice.model ?? builds.find((build) => build.id === choice.build)?.models?.[0] ?? null);
+  const skyrimModelReinstall = !!detail?.skyrim_upscaling && modelChanged && choice.build === "fsr-4.1.2-beta";
   const missingMod = !!detail?.recipe_info?.page && !!detail.recipe_info.needs.includes("mod") && !detail.recipe_info.user_files?.length && !detail.mod
     && Object.values(detail.analysis.inputs).every((files) => !files?.length);
   const avoidedFile = detail?.recipe_info?.user_files?.find((file) => file.state === "avoid");
@@ -475,7 +476,7 @@ export const GameView: FC<{
       setApplied(null);
       return;
     }
-    if (install && sameBuild && !spatialInstalled && !nativeVulkanChanged) {
+    if (install && sameBuild && !spatialInstalled && !nativeVulkanChanged && !skyrimModelReinstall) {
       setMessage(null);
       setApplied(null);
       try {
@@ -722,8 +723,7 @@ export const GameView: FC<{
   const inputHintShown = !scalerSeenWorking && qualityMode.mode !== "locked";
   // Luma hands OptiScaler its DLSS input itself; these games have no such option in their menus.
   const lumaInput = !!detail?.recipe_info?.luma_detected || !!detail?.recipe_info?.automatic?.includes("Luma");
-  const activationInput = guidance && detail && selected && !install && !running && !spatial && !pendingModel && !externalHelix && inputHintShown
-    && (!skyrim || (tested?.mode === "optiscaler" && selected.id === tested.build && choice.model === tested.model))
+  const activationInput = !skyrim && guidance && detail && selected && !install && !running && !spatial && !pendingModel && !externalHelix && inputHintShown
     ? detectedGameInput(guidance, detail, selected) : null;
   const recommendedInput = !guidance?.menuName && optiscalerRecipe && !detail?.native && recommendedInputKey && inputHintShown && !lumaInput
     ? INPUT_NAMES[recommendedInputKey] : null;

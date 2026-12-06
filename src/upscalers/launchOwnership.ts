@@ -157,7 +157,7 @@ export function planLaunchOverlay(launch: string, desired: LaunchOverlay, previo
   for (const token of desired.wrappers ?? []) {
     const existing = parsed.wrappers.find((candidate) => wrapperFamily(candidate) === wrapperFamily(token));
     if (existing) {
-      if (!preserved.wrappers.includes(existing)) preserved.wrappers.push(existing);
+      if (existing !== SKSE_WRAPPER && !preserved.wrappers.includes(existing)) preserved.wrappers.push(existing);
       continue;
     }
     if (preserved.wrappers.some((existing) => wrapperFamily(existing) === wrapperFamily(token))) continue;
@@ -168,5 +168,5 @@ export function planLaunchOverlay(launch: string, desired: LaunchOverlay, previo
   const value = serialize(parsed);
   return { value: value === serialize(parse(launch)) ? launch : value, receipt, preserved };
 }
-import { addWrapper, getEnv, parse, serialize, setEnv, type Parsed } from "../launch/compose";
+import { addWrapper, getEnv, parse, serialize, setEnv, SKSE_WRAPPER, type Parsed } from "../launch/compose";
 

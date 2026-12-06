@@ -1,7 +1,14 @@
+import json
 import os
+from dataclasses import replace
+
+import pytest
 from pathlib import Path
 
-from upscalers.service import UpscalerService
+from test_upscalers import fake_catalog, steam  # noqa: F401
+
+from upscalers import catalog, skyrim
+from upscalers.service import UpscalerError, UpscalerService
 
 APPID = "489830"
 PLUGINS = "Data/SKSE/Plugins"
@@ -38,8 +45,10 @@ def test_skyrim_game_card_distinguishes_files_from_the_current_proton_launch(tmp
     assert status()["status"] == "missing"
     for relative in (FEATURE, "skse64_loader.exe", "skse64_1_7_104.dll", f"{PLUGINS}/EngineFixes.dll"):
         _write(game / relative)
-    assert status() == {"status": "not_loaded", "missing_dependencies": ["address_library"], "running": False}
+    assert status() == {"status": "not_loaded", "missing_dependencies": ["engine_fixes", "address_library"], "running": False}
     database = _write(game / PLUGINS / "versionlib-1-7-104-0.bin")
+    assert status()["missing_dependencies"] == ["engine_fixes"]
+    _write(game / "d3dx9_42.dll")
     assert status() == {"status": "not_loaded", "missing_dependencies": [], "running": False}
 
     started = 1_800_000_000
@@ -71,7 +80,6 @@ def test_skyrim_game_card_distinguishes_files_from_the_current_proton_launch(tmp
     assert status()["status"] == "not_loaded"
     write_logs(started + 1, marker, started + 1)
     assert status() == {"status": "loaded", "missing_dependencies": [], "running": True}
-    assert service.compatibility([APPID])[APPID]["skyrim_upscaling"] == status()
     assert service.diagnose(APPID)["skyrim_upscaling"] == status()
 
     database.unlink()
@@ -83,3 +91,76 @@ def test_skyrim_game_card_distinguishes_files_from_the_current_proton_launch(tmp
     (process / "cmdline").unlink()
     assert status()["running"] is False
     assert status()["status"] == "not_loaded"
+
+
+def test_skyrim_lite_selects_dlss_and_reverts_only_its_setting(tmp_path, fake_catalog, steam, monkeypatch):  # noqa: F811
+    home, installed = steam
+    proc = tmp_path / "proc"
+    manifest = home / ".local/share/Steam/steamapps/appmanifest_292030.acf"
+    manifest.with_name("appmanifest_489830.acf").write_text(manifest.read_text().replace("292030", APPID))
+    manifest.unlink()
+    _write(installed / "SkyrimSE.exe", b"MZ" + b"\0" * 8192)
+    for name in (FEATURE, "skse64_loader.exe", "skse64_1_7_104.dll", "d3dx9_42.dll", f"{PLUGINS}/EngineFixes.dll",
+                 f"{PLUGINS}/CommunityShaders.dll", f"{PLUGINS}/versionlib-1-7-104-0.bin"):
+        _write(installed / name)
+    monkeypatch.setattr(skyrim.pe, "fixed_file_version", lambda exe: "1.7.104.0")
+    monkeypatch.setattr(skyrim, "proton_dependencies", lambda target: [])
+    build = "fsr-4.1.2-beta"
+    catalog.BUILDS[build] = replace(catalog.BUILDS["fsr-test"], id=build)
+    settings = installed / PLUGINS / "CommunityShaders/SettingsUser.json"
+    initial = {"Upscaling": {"upscaleMethod": 2, "qualityMode": 3, "upscaleMethodNoDLSS": 2}, "Menu": {"show": True}}
+    _write(settings, json.dumps(initial).encode())
+    service = UpscalerService(str(home), str(fake_catalog), "rdna2", proc=str(proc))
+    lite = {"build": build, "model": "lite"}
+
+    checkpoint = service.begin_scaler_transition(APPID)
+    service.install(APPID, lite)
+    applied = json.loads(settings.read_text())
+    assert applied == {**initial, "Upscaling": {**initial["Upscaling"], "upscaleMethod": 3, "qualityMode": 1}}
+    applied["Upscaling"]["qualityMode"] = 2
+    settings.write_text(json.dumps(applied))
+    service.finish_scaler_transition(APPID, checkpoint["token"], rollback=True)
+    service.finish_scaler_transition(APPID, checkpoint["token"], rollback=False)
+    assert json.loads(settings.read_text()) == {**initial, "Upscaling": {**initial["Upscaling"], "qualityMode": 2}}
+
+    service.install(APPID, lite)
+    service.configure(APPID, {"model": "full"})
+    assert json.loads(settings.read_text())["Upscaling"]["upscaleMethod"] == 2
+    service.configure(APPID, {"model": "lite"})
+    assert json.loads(settings.read_text())["Upscaling"]["upscaleMethod"] == 3
+    manual = json.loads(settings.read_text())
+    manual["Upscaling"]["upscaleMethod"] = 1
+    settings.write_text(json.dumps(manual))
+    service.install(APPID, lite)
+    assert json.loads(settings.read_text()) == manual
+    service.uninstall(APPID)
+    assert json.loads(settings.read_text()) == {**manual, "Upscaling": {**manual["Upscaling"], "qualityMode": 2}}
+
+    settings.unlink()
+    service.install(APPID, lite)
+    assert json.loads(settings.read_text()) == {"Upscaling": {"upscaleMethod": 3, "qualityMode": 1}}
+    service.uninstall(APPID)
+    assert not settings.exists()
+
+    result = service.install(APPID, lite)
+    assert result["wrappers"] == [skyrim.SKSE_WRAPPER]
+    assert {"dxgi=n,b", "d3dcompiler_47=n,b", "msvcp140=n,b"} <= set(result["overrides"])
+    previous = service.game(APPID)["install"]
+    settings.write_text("{invalid")
+    with pytest.raises(UpscalerError, match="recipe_files_invalid"):
+        service.install(APPID, lite)
+    assert settings.read_text() == "{invalid"
+    assert service.game(APPID)["install"] == previous
+
+    enabled = {"Upscaling": {"upscaleMethod": 3, "qualityMode": 1}}
+    settings.write_text(json.dumps(enabled))
+    checkpoint = service.begin_scaler_transition(APPID)
+    with monkeypatch.context() as patched:
+        def no_space(path, data):
+            raise OSError("no space")
+        patched.setattr(skyrim, "atomic_json_save", no_space)
+        with pytest.raises(UpscalerError, match="recipe_files_invalid"):
+            service.install(APPID, lite)
+    service.finish_scaler_transition(APPID, checkpoint["token"], rollback=True)
+    assert json.loads(settings.read_text()) == enabled
+    assert service.game(APPID)["install"]["options"]["model"] == "lite"

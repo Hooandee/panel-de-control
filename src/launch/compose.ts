@@ -32,11 +32,10 @@ export interface Parsed {
   raw: string;
   /** Unifideck's `store:game_id` token: its launcher only honours variables written after it. */
   envAfter?: string;
-  skse?: true;
 }
 
 const COMMAND = "%command%";
-const SKSE_WRAPPER = 'bash -c \'exec "${@/SkyrimSELauncher.exe/skse64_loader.exe}"\' --';
+export const SKSE_WRAPPER = 'bash -c \'exec "${@/SkyrimSELauncher.exe/skse64_loader.exe}"\' --';
 const ENV_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
 // From Unifideck's launch options guide: `<id> VAR=value` works, `VAR=value %command% <id>` can lose the variable,
 // and a bare `%command% <id>` does not launch.
@@ -123,7 +122,10 @@ export function parse(str: string): Parsed {
     if (ENV_RE.test(tok)) envs.push(toEnv(tok));
     else wrappers.push(tok);
   }
-  if (skse) return { envs, wrappers, suffix, hasCommand: true, malformed: false, raw, skse: true };
+  if (skse) {
+    wrappers.push(SKSE_WRAPPER);
+    return { envs, wrappers, suffix, hasCommand: true, malformed: false, raw };
+  }
   const id = suffix.findIndex((tok) => UNIFIDECK_ID_RE.test(tok));
   if (id < 0) return { envs, wrappers, suffix, hasCommand: idx >= 0, malformed: false, raw };
   const after = suffix.slice(id + 1);
@@ -136,7 +138,7 @@ export function serialize(p: Parsed): string {
   // A malformed string is never mutated — hand back exactly what we read.
   if (p.malformed) return p.raw;
   // Fully empty → clean empty string (never leave a bare "%command%").
-  if (!p.skse && p.envs.length === 0 && p.wrappers.length === 0 && p.suffix.length === 0) return "";
+  if (p.envs.length === 0 && p.wrappers.length === 0 && p.suffix.length === 0) return "";
   const parts: string[] = [];
   if (p.envAfter && p.suffix.includes(p.envAfter)) {
     const at = p.suffix.indexOf(p.envAfter);
@@ -146,7 +148,6 @@ export function serialize(p: Parsed): string {
   }
   for (const e of p.envs) parts.push(envToken(e.name, e.value));
   parts.push(...p.wrappers);
-  if (p.skse) parts.push(SKSE_WRAPPER);
   // Emit the token when anything must run before the game, or the source had it.
   if (p.hasCommand || p.envs.length > 0 || p.wrappers.length > 0) parts.push(COMMAND);
   parts.push(...p.suffix);
@@ -174,22 +175,23 @@ export function hasWrapper(p: Parsed, token: string): boolean {
 // is never resolved through PATH and the game fails to start.
 const EXEC_PATH_ONLY_LAUNCHERS = new Set(["armada-game-launch"]);
 
-function execPathOnlyLauncherIndex(wrappers: string[]): number {
-  return wrappers.findIndex((w) => EXEC_PATH_ONLY_LAUNCHERS.has(w.slice(w.lastIndexOf("/") + 1)));
+function innerLauncherIndex(wrappers: string[]): number {
+  return wrappers.findIndex((w) => w === SKSE_WRAPPER || EXEC_PATH_ONLY_LAUNCHERS.has(w.slice(w.lastIndexOf("/") + 1)));
 }
 
 /** Append a wrapper (kept if already present). Callers add known wrappers in
  *  their canonical outer→inner order, so appending yields the right chain while
- *  any pre-existing (unknown) wrapper stays outermost — except launchers that only
- *  exec absolute paths, which must stay inside every wrapper we add. */
+ *  any pre-existing (unknown) wrapper stays outermost. SKSE must wrap Steam’s
+ *  command directly, and launchers that only exec absolute paths also stay inside. */
 export function addWrapper(p: Parsed, token: string): Parsed {
-  const launcher = execPathOnlyLauncherIndex(p.wrappers);
   const existing = p.wrappers.indexOf(token);
+  if (token === SKSE_WRAPPER) return existing >= 0 ? p : { ...p, wrappers: [...p.wrappers, token] };
+  const launcher = innerLauncherIndex(p.wrappers);
   if (launcher < 0 || (existing >= 0 && existing < launcher)) {
     return existing >= 0 ? p : { ...p, wrappers: [...p.wrappers, token] };
   }
   const others = p.wrappers.filter((w) => w !== token);
-  const at = execPathOnlyLauncherIndex(others);
+  const at = innerLauncherIndex(others);
   return { ...p, wrappers: [...others.slice(0, at), token, ...others.slice(at)] };
 }
 

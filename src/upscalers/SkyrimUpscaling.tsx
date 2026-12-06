@@ -15,6 +15,11 @@ const downloads = [
   ["Address Library All in One (1.7.104.0)", guide.addressLibrary],
 ] as const;
 
+const dependencies: Record<string, string> = {
+  community_shaders: "Community Shaders", skse: "SKSE", address_library: "Address Library All in One",
+  engine_fixes: "Engine Fixes", runtime: "SkyrimSE.exe",
+};
+
 function copyFromQam(document: Document): boolean {
   const previous = document.activeElement as HTMLElement | null;
   const field = document.createElement("textarea");
@@ -47,10 +52,12 @@ export const SkyrimUpscaling: FC<{ status: NonNullable<GameDetail["skyrim_upscal
       setCopyState("failed");
     }
   };
+  const missing = status.missing_dependencies.map(id => dependencies[id]).filter(Boolean).join(", ");
   return (
     <ListCard>
       <ListRow first label={t("up.skyrim.fsr31")} caption={t("up.skyrim.manual")} />
-      {status.status === "not_loaded" && <Note tone="warn">{t(status.running || status.missing_dependencies.length ? "up.skyrim.notLoaded" : "up.skyrim.awaitingLoad")}</Note>}
+      {status.status === "not_loaded" && <Note tone="warn">{status.running || missing
+        ? t("up.skyrim.notLoaded", { needs: missing || "SKSE" }) : t("up.skyrim.awaitingLoad")}</Note>}
       {recommended && <Note>{t("up.skyrim.optiscaler")}</Note>}
       {downloads.map(([label, url]) => <ListRow key={label} label={label} chevron onPress={() => openManualDownload(url)} />)}
       <ListRow label={t("up.skyrim.engineFixesMain")} caption={t("up.skyrim.engineFixesMainHint")} chevron

@@ -18,8 +18,9 @@ from steam_cleaner import vdf
 
 from . import games, pe
 
-_ALLOWED = {'vcrun2022', 'msvcrt40'}
-_DLLS = {'vcrun2022': ('system32/msvcp140.dll', 'system32/vcruntime140.dll'), 'msvcrt40': ('syswow64/msvcrt40.dll',)}
+_ALLOWED = {'vcrun2022', 'msvcrt40', 'd3dcompiler_47'}
+_DLLS = {'vcrun2022': ('system32/msvcp140.dll', 'system32/vcruntime140.dll'), 'msvcrt40': ('syswow64/msvcrt40.dll',),
+         'd3dcompiler_47': ('system32/d3dcompiler_47.dll',)}
 _FLATPAK = 'com.github.Matoking.protontricks'
 _FLATHUB = 'https://dl.flathub.org/repo/flathub.flatpakrepo'
 _PROCESS_SETTLE_S = 5.0
@@ -265,8 +266,10 @@ def _numbers(version):
 
 
 def _dlls_ready(pfx, verb):
+    if verb == 'd3dcompiler_47' and not pe.fixed_file_version(str(pfx / 'drive_c/windows' / _DLLS[verb][0])):
+        return False
     return all((pfx / 'drive_c/windows' / name).is_file() and (pfx / 'drive_c/windows' / name).stat().st_size > 2
-               and not (verb == 'vcrun2022' and pe.is_wine_builtin(str(pfx / 'drive_c/windows' / name)))
+               and not (verb != 'msvcrt40' and pe.is_wine_builtin(str(pfx / 'drive_c/windows' / name)))
                for name in _DLLS[verb])
 
 

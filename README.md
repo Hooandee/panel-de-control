@@ -63,7 +63,7 @@ salen, dónde y con qué colores.
 explicación. FSR4, HDR, escalado y compañía, pero solo lo que tu versión de Proton soporta.
 
 🎮 **Escaladores.** Elige un juego instalado para configurar su escalado y la generación de frames.
-En Skyrim Special Edition 1.7.104, la ficha recomienda FSR 3.1 en Community Shaders y reúne los enlaces y el argumento de SKSE para preparar los mods manualmente. En Legion Go con SteamOS también indica la ruta de FSR 4 validada con OptiScaler.
+En Skyrim Special Edition 1.7.104, la ficha recomienda FSR 3.1 con Community Shaders y reúne los enlaces y el argumento de SKSE para usar el mod por separado. Con los mods instalados, activar FSR 4.1.2 Lite con OptiScaler en Legion Go con SteamOS configura el arranque con SKSE y selecciona DLSS en el mod.
 Una estrella marca el modo y el modelo probados para ese juego y equipo, aunque elijas otros. Por ejemplo, en Steam Deck LCD marca OptiScaler en Deep Rock Galactic y DLL en Resident Evil Requiem.
 Cuando aplica, la ficha indica qué elegir en el juego justo encima de Activar.
 La píldora distingue el perfil configurado del escalador que confirma el registro. La versión aparece

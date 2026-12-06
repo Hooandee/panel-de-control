@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import guide from "../../game-recipes/guides/489830.json";
 import type { LaunchReceipt } from "./launchOwnership";
 
 vi.mock("./scalerTransition", () => ({ prepareScalerTransition: vi.fn(async () => null) }));
@@ -19,9 +20,9 @@ vi.mock("../launch/steamApi", () => ({
 import { prepareScalerTransition } from "./scalerTransition";
 import { needsGeFrameGenInstall, onJobUpdate, readInstallRequest, resumeGeInstall, startInstallJob, takeJobNotice, trackJob, waitForJobCompletion, type JobUpdate } from "./jobRunner";
 import { transitionFrameGen } from "./frameGenTransition";
-import { getUpscalersJob, installUpscaler } from "../api";
+import { getUpscalersGame, getUpscalersJob, installUpscaler } from "../api";
 import { readAppDetails } from "../launch/steamApi";
-import type { UpscalerChoice, UpscalerJob } from "./types";
+import type { GameDetail, SkyrimUpscaling, UpscalerChoice, UpscalerJob } from "./types";
 
 const game = { appid: "1", liveAppid: 1, isNonSteam: false };
 beforeEach(() => { state.receipt = null; });
@@ -473,5 +474,71 @@ describe("GE-Proton ownership", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("Skyrim launch setup", () => {
+  const skyrim = { appid: "489830", liveAppid: 489830, isNonSteam: false };
+  const lite: UpscalerChoice = { build: "fsr-4.1.2-beta", model: "lite", quality: null, sharpness: null };
+  const ready: SkyrimUpscaling = { status: "not_loaded", running: false, missing_dependencies: [] };
+  const describeSkyrim = (skyrim_upscaling: SkyrimUpscaling) => {
+    vi.mocked(getUpscalersGame).mockResolvedValueOnce({ appid: skyrim.appid, skyrim_upscaling } as GameDetail);
+  };
+  const skse = guide.launch.replace(/ %command%$/, "");
+
+  afterEach(() => vi.useRealTimers());
+
+  it.each([false, true])("restores custom options after installing and removing SKSE (already present: %s)", async (alreadyPresent) => {
+    vi.useFakeTimers();
+    describeSkyrim(ready);
+    const original = `DXVK_HUD=fps WINEDLLOVERRIDES="dxgi=n,b" mangohud ${alreadyPresent ? guide.launch : "%command%"} -novid`;
+    state.launch = original;
+    const job: UpscalerJob = { id: `skyrim-install-${alreadyPresent}`, kind: "install", appid: skyrim.appid,
+      state: "running", error: null, phase: "prepare", total: 0, done: 0 };
+    state.job = job;
+    await startInstallJob(skyrim, lite);
+    const installed = waitForJobCompletion(job.id);
+    state.job = { ...job, state: "done", result: { overrides: ["winmm=n,b"], wrappers: [skse] } };
+    await vi.advanceTimersByTimeAsync(300);
+    await installed;
+    expect(state.launch).toContain(`mangohud ${guide.launch} -novid`);
+    expect(state.launch.match(/skse64_loader.exe/g)).toHaveLength(1);
+    expect(state.receipt?.wrappers.added).toEqual(alreadyPresent ? [] : [skse]);
+
+    const retry: UpscalerJob = { ...job, id: `skyrim-retry-${alreadyPresent}` };
+    const installedLaunch = state.launch;
+    describeSkyrim(ready);
+    state.job = retry;
+    await startInstallJob(skyrim, lite);
+    const retried = waitForJobCompletion(retry.id);
+    state.job = { ...retry, state: "done", result: { overrides: ["winmm=n,b"], wrappers: [skse] } };
+    await vi.advanceTimersByTimeAsync(300);
+    await retried;
+    expect(state.launch).toBe(installedLaunch);
+    expect(state.receipt?.wrappers.added).toEqual(alreadyPresent ? [] : [skse]);
+
+    state.launch = state.launch.replace("-novid", "-novid -custom");
+    const removal: UpscalerJob = { ...job, id: `skyrim-remove-${alreadyPresent}`, kind: "uninstall", state: "done",
+      result: { overrides: ["winmm=n,b"] } };
+    state.job = removal;
+    trackJob(removal, skyrim);
+    const removed = waitForJobCompletion(removal.id);
+    await vi.advanceTimersByTimeAsync(300);
+    await removed;
+    expect(state.launch).toBe(`${original} -custom`);
+  });
+
+  it.each<[SkyrimUpscaling, string, string]>([
+    [{ status: "missing", running: false, missing_dependencies: [] }, "", "skyrim_dependencies"],
+    [{ ...ready, missing_dependencies: ["skse"] }, "", "skyrim_dependencies"],
+    [ready, "sh -c 'something custom' %command% && other", "skyrim_launch_conflict"],
+  ])("refuses preflight before installation without prerequisites or writable options", async (status, launch, code) => {
+    vi.mocked(installUpscaler).mockClear();
+    describeSkyrim(status);
+    state.launch = launch;
+    state.job = null;
+    await expect(startInstallJob(skyrim, lite)).rejects.toThrow(code);
+    expect(installUpscaler).not.toHaveBeenCalled();
+    expect(state.launch).toBe(launch);
   });
 });

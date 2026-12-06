@@ -461,3 +461,26 @@ def test_runtime_installed_by_steam_needs_no_reinstall(context, monkeypatch):
         path.write_bytes(b'MZruntime')
     monkeypatch.setattr(pd, '_execute', lambda *args, **kwargs: pytest.fail('nothing to install'))
     assert pd.prepare(str(home), game, ('vcrun2022', 'msvcrt40')) is None
+
+
+def test_skyrim_requests_only_missing_native_runtimes(tmp_path, monkeypatch):
+    from upscalers import skyrim
+    versions = {name: "14.51.36247.0" for name in skyrim.VC_DLLS}
+    monkeypatch.setattr(skyrim.pe, "fixed_file_version", lambda path: versions.get(Path(path).stem, ""))
+    assert skyrim.proton_dependencies(tmp_path) == ["d3dcompiler_47"]
+    versions["d3dcompiler_47"] = "10.0.19041.1"
+    assert skyrim.proton_dependencies(tmp_path) == []
+    monkeypatch.setattr(skyrim.pe, "is_wine_builtin", lambda path: Path(path).stem == "d3dcompiler_47")
+    assert skyrim.proton_dependencies(tmp_path) == ["d3dcompiler_47"]
+    versions.pop("vcruntime140_1")
+    assert skyrim.proton_dependencies(tmp_path) == ["vcrun2022", "d3dcompiler_47"]
+
+
+def test_builtin_compiler_cannot_satisfy_the_proton_dependency(context, monkeypatch):
+    _, _, compat = context
+    compiler = compat / "pfx/drive_c/windows/system32/d3dcompiler_47.dll"
+    compiler.write_bytes(b"MZ" + bytes(62) + b"Wine builtin DLL")
+    monkeypatch.setattr(pd.pe, "fixed_file_version", lambda _: "10.0.19041.1")
+    assert not pd._verify(compat / "pfx", ("d3dcompiler_47",))
+    compiler.write_bytes(b"MZfixture")
+    assert pd._verify(compat / "pfx", ("d3dcompiler_47",))

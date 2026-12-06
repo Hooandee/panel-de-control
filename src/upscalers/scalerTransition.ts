@@ -37,7 +37,7 @@ export async function prepareScalerTransition(game: JobGame, direction: "mako" |
     if (restore || guarded || priorGe.length) {
       const env = Object.fromEntries(Object.entries(restore?.env ?? {}).filter((pair): pair is [string, string] => pair[1] !== null
         && !GE_OVERLAP_KEYS.some((key) => key === pair[0])));
-      const launch = await applyManagedLaunch(game.appid, game.liveAppid, "upscaler", { env }, {
+      const launch = await applyManagedLaunch(game.appid, game.liveAppid, "upscaler", { env, wrappers: restore?.wrappers }, {
         isNonSteam: game.isNonSteam, requireComplete: true, boundedRpc: !!automatic,
         ...(guarded || priorGe.length ? { rollbackGe: { prior: priorGe, launchUnchanged: !restore } } : {}),
         ...(restore ? { transform: (value: string) => launchAfterJob(value, { ...restore, env: undefined }, "install")?.value ?? null } : {}),
