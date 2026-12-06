@@ -923,28 +923,40 @@ def test_game_exit_applies_global_auto_floor_while_ui_is_active(Plugin):
     assert p._auto_setpoint is None
 
 
-def test_auto_tick_recovers_from_the_lowest_fps_between_ticks(Plugin):
+def test_auto_tick_needs_a_second_low_sample_before_raising(Plugin):
     p = Plugin()
     p._init()
     p._current_appid = "g"
     p._tdp_profiles.set_auto_tdp("game", True, appid="g")
     p._tdp_profiles.set_auto_config("game", 40, 5, appid="g")
     p._power_reader.read = lambda: {"watts": 6.0, "gpu_busy": 90.0}
-    stats = GamescopeStats(clock=lambda: 100.0)
-    for fps in (40, 35, 40):
-        stats._apply_line(f"fps={fps}")
-        stats._apply_line("focus=g")
+    now = [100.0]
+    stats = GamescopeStats(clock=lambda: now[0])
+
+    def feed(values):
+        for fps in values:
+            stats._apply_line(f"fps={fps}")
+            stats._apply_line("focus=g")
+
     stats.start = lambda: None
     p._gamescope_stats = stats
 
-    status = asyncio.run(p._auto_tick())
+    feed((40, 35, 40))
+    first = asyncio.run(p._auto_tick())
 
-    assert status["reason"] == "fps_below_target"
-    assert p._auto_setpoint == 7
-    assert p._tdp_backend._levels == (7, 7, 7)
+    assert first["reason"] == "fps_dip"
+    assert p._auto_setpoint == 5
+
+    now[0] += 2.0
+    feed((40, 35, 40))
+    second = asyncio.run(p._auto_tick())
+
+    assert second["reason"] == "fps_below_target"
+    assert p._auto_setpoint == 6
+    assert p._tdp_backend._levels == (6, 6, 6)
 
 
-def test_auto_tick_recovers_from_a_fragmented_gamescope_fifo(Plugin, tmp_path):
+def test_auto_tick_reads_a_fragmented_gamescope_fifo(Plugin, tmp_path):
     p = Plugin()
     p._init()
     p._current_appid = "g"
@@ -980,6 +992,8 @@ def test_auto_tick_recovers_from_a_fragmented_gamescope_fifo(Plugin, tmp_path):
                     break
             time.sleep(0.01)
 
+        # The split write is parsed as fps=20; a 50 % deficit is urgent, so it
+        # recovers on the first sample instead of waiting for the debounce.
         status = asyncio.run(p._auto_tick())
         assert status["reason"] == "fps_below_target"
         assert p._auto_setpoint == 7

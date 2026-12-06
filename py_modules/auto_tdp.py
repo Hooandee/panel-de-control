@@ -92,6 +92,7 @@ class AutoTdpController:
         stale_recovery_s=11.0,
         stale_recovery_gpu=90.0,
         recovery_interval_s=2.0,
+        rise_interval_s=6.0,
         stale_progress_s=11.0,
     ):
         self.min_w = int(min_w)
@@ -115,6 +116,12 @@ class AutoTdpController:
         self._stale_recovery_s = max(0.0, float(stale_recovery_s))
         self._stale_recovery_gpu = max(0.0, float(stale_recovery_gpu))
         self._recovery_interval_s = max(0.0, float(recovery_interval_s))
+        self._rise_interval_s = max(0.0, float(rise_interval_s))
+        # A deficit this large is real under-powering, not a transient hitch: react on
+        # the first sample. Anything smaller must persist across the last three samples.
+        self._urgent_deficit_fps = max(8.0, self.target_fps * 0.10)
+        self._low_flags = deque(maxlen=3)
+        self._last_rise_at = -math.inf
         self._stale_progress_s = max(0.0, float(stale_progress_s))
         self._active_since = None
         self._stable_since = None
@@ -180,6 +187,7 @@ class AutoTdpController:
 
     def _pause(self, reason, previous):
         self._reset_stability()
+        self._low_flags.clear()
         if self._probe_from is not None:
             self.setpoint = self._clamp(self._probe_from)
             self._probe_retry_at = max(
@@ -202,6 +210,7 @@ class AutoTdpController:
 
     def _hold(self, reason, previous):
         self._reset_stability()
+        self._low_flags.clear()
         self._reset_qualification_candidates()
         self._reset_probe_settlement()
         if self._probe_from is not None:
@@ -214,7 +223,7 @@ class AutoTdpController:
         self._clear_recovery_evidence()
         return self._result("paused", reason, previous)
 
-    def _recover(self, previous, now, reason="fps_below_target"):
+    def _recover(self, previous, now, reason="fps_below_target", step=2):
         self._reset_stability()
         self._reset_qualification_candidates()
         self._reset_probe_settlement()
@@ -226,7 +235,7 @@ class AutoTdpController:
             self._probe_retry_at = now + self._failed_probe_retry_s
             self._pending_apply_from = None
             return self._result("recovering", "probe_regressed", previous)
-        self.setpoint = self._clamp(self.setpoint + 2)
+        self.setpoint = self._clamp(self.setpoint + int(step))
         if self.setpoint == previous:
             return self._result("recovering", "at_maximum", previous)
         self._pending_apply_from = previous
@@ -380,9 +389,35 @@ class AutoTdpController:
             self._clear_recovery_evidence()
             return self._restore_starting_tdp(previous, now)
 
-        if self.fps < self.target_fps - 2.0:
+        deficit = self.target_fps - self.fps
+        if deficit > 2.0:
             self._last_low_fps_at = now
-            return self._recover(previous, now)
+            self._low_flags.append(True)
+            sustained = sum(self._low_flags) >= 2
+            if deficit >= self._urgent_deficit_fps or self._probe_from is not None:
+                # Real under-powering, or a probe that just failed: never debounce a
+                # rollback, the safe setpoint must come back on the first sample.
+                sustained = True
+            if not sustained:
+                # One hitch is not a power deficit: wait for it to show up again
+                # instead of ratcheting the setpoint up on every stray frame.
+                return self._result("holding", "fps_dip", previous)
+            if (
+                now - self._last_rise_at < self._rise_interval_s
+                and self.setpoint < self.max_w
+            ):
+                return self._result("holding", "fps_dip_wait", previous)
+            self._last_rise_at = now
+            self._low_flags.clear()
+            # A marginal deficit gets a one-watt correction so the up/down policy
+            # stays balanced against the one-watt probe; only real under-powering
+            # earns the fast two-watt jump.
+            return self._recover(
+                previous,
+                now,
+                step=2 if deficit >= self._urgent_deficit_fps else 1,
+            )
+        self._low_flags.append(False)
 
         self._clear_recovery_evidence()
 
@@ -395,11 +430,13 @@ class AutoTdpController:
         self._update_gameplay_baseline(gpu)
 
         if self._probe_from is not None:
+            target_margin = max(0.5, self.target_fps * 0.015)
+            baseline_margin = max(1.0, self.target_fps * 0.02)
             regressed = (
-                self.fps < self.target_fps - 0.5
+                self.fps < self.target_fps - target_margin
                 or (
                     self._probe_baseline_fps is not None
-                    and self.fps < self._probe_baseline_fps - 1.0
+                    and self.fps < self._probe_baseline_fps - baseline_margin
                 )
             )
             if regressed:
@@ -443,11 +480,21 @@ class AutoTdpController:
         while self._fps_window and now - self._fps_window[0][0] > window_s:
             self._fps_window.popleft()
         values = [sample for _at, sample in self._fps_window]
-        sample_stable = (
-            self.fps >= self.target_fps - 0.5
-            and (not values or max(values) - min(values) <= 2.0)
+        # Tolerances scale with the target: 2 FPS of cap jitter is noise at 40 Hz and
+        # unavoidable at 120 Hz, so a fixed band would block probing on fast displays.
+        low_tolerance = max(0.5, self.target_fps * 0.02)
+        spread_tolerance = max(2.0, self.target_fps * 0.04)
+        floor = self.target_fps - low_tolerance
+        median = sorted(values)[len(values) // 2]
+        healthy = [value for value in values if value >= floor]
+        # One isolated dip per window is scene noise, not a reason to throw away the
+        # whole stability window (which starved probing in games with 1 % lows).
+        window_clean = (
+            median >= floor
+            and len(healthy) >= len(values) - 1
+            and (not healthy or max(healthy) - min(healthy) <= spread_tolerance)
         )
-        if not sample_stable:
+        if not window_clean:
             self._reset_stability()
             return self._result("holding", "building_stability", previous)
         if self._stable_since is None:
@@ -455,8 +502,7 @@ class AutoTdpController:
         stable = (
             now - self._stable_since >= self._stable_s
             and len(self._fps_window) >= 2
-            and min(values) >= self.target_fps - 0.5
-            and max(values) - min(values) <= 2.0
+            and self.fps >= self.target_fps - low_tolerance
         )
         if not stable:
             return self._result("holding", "building_stability", previous)

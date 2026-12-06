@@ -143,13 +143,20 @@ def test_unreliable_fps_pauses_without_changing_tdp(reason):
     assert result.reason == reason
 
 
-def test_fps_deficit_recovers_two_watts_without_waiting_for_warmup():
+def test_marginal_fps_deficit_needs_a_second_sample_before_raising():
     control = controller(initial=15, maximum=30)
 
-    result = step(control, fps=36.5)
+    hitch = step(control, fps=36.5)
+    recovered = step(control, fps=36.5, after=2)
 
-    assert (result.setpoint, result.state, result.changed) == (17, "recovering", True)
-    assert result.reason == "fps_below_target"
+    assert (hitch.setpoint, hitch.state, hitch.changed) == (15, "holding", False)
+    assert hitch.reason == "fps_dip"
+    assert (recovered.setpoint, recovered.state, recovered.changed) == (
+        16,
+        "recovering",
+        True,
+    )
+    assert recovered.reason == "fps_below_target"
 
 
 def test_recent_low_fps_keeps_recovering_through_a_short_stale_gap():
@@ -182,10 +189,10 @@ def test_recent_low_fps_keeps_recovering_through_a_short_stale_gap():
         (decision.setpoint, decision.state, decision.reason)
         for decision in (fresh, first_stale, second_stale, third_stale)
     ] == [
-        (7, "recovering", "fps_below_target"),
+        (5, "holding", "fps_dip"),
+        (7, "recovering", "fps_stale_recovery"),
         (9, "recovering", "fps_stale_recovery"),
         (11, "recovering", "fps_stale_recovery"),
-        (13, "recovering", "fps_stale_recovery"),
     ]
 
 
@@ -210,9 +217,9 @@ def test_stale_recovery_expires_and_never_uses_low_gpu_load():
         after=2,
     )
 
-    assert (expired_result.setpoint, expired_result.state) == (7, "paused")
+    assert (expired_result.setpoint, expired_result.state) == (5, "paused")
     assert expired_result.reason == "fps_stale"
-    assert (low_load_result.setpoint, low_load_result.state) == (7, "paused")
+    assert (low_load_result.setpoint, low_load_result.state) == (5, "paused")
     assert low_load_result.reason == "fps_stale"
 
 
@@ -220,6 +227,7 @@ def test_stale_recovery_waits_for_its_two_second_step_interval():
     control = controller(initial=5, maximum=30)
 
     step(control, fps=36, gpu=99)
+    step(control, fps=36, gpu=99, after=2)
     waiting = step(
         control,
         fps=None,
@@ -236,12 +244,12 @@ def test_stale_recovery_waits_for_its_two_second_step_interval():
     )
 
     assert (waiting.setpoint, waiting.state, waiting.changed) == (
-        7,
+        6,
         "recovering",
         False,
     )
     assert waiting.reason == "fps_stale_recovery_wait"
-    assert (recovered.setpoint, recovered.reason) == (9, "fps_stale_recovery")
+    assert (recovered.setpoint, recovered.reason) == (8, "fps_stale_recovery")
 
 
 def test_stale_recovery_needs_a_confirmed_low_fps_sample():
@@ -623,9 +631,11 @@ def test_general_recovery_resumes_after_probe_cooldown_finishes():
 
     accepted = step(control, fps=60, gpu=70, after=12)
     deficit = step(control, fps=55, gpu=70, after=2)
+    recovery = step(control, fps=55, gpu=70, after=2)
 
     assert accepted.reason == "probe_stable"
-    assert (deficit.setpoint, deficit.reason) == (7, "fps_below_target")
+    assert (deficit.setpoint, deficit.reason) == (5, "fps_dip")
+    assert (recovery.setpoint, recovery.reason) == (6, "fps_below_target")
 
 
 def test_failed_probe_waits_two_minutes_before_trying_lower_again():
@@ -675,8 +685,10 @@ def test_failed_probe_backoff_never_delays_recovery():
     control.confirm_apply()
 
     recovery = step(control, fps=55, gpu=100, after=2)
+    settled = step(control, fps=55, gpu=100, after=2)
 
-    assert (recovery.setpoint, recovery.reason) == (8, "fps_below_target")
+    assert (recovery.setpoint, recovery.reason) == (6, "fps_dip")
+    assert (settled.setpoint, settled.reason) == (7, "fps_below_target")
 
 
 def test_recovery_and_probe_are_clamped_to_device_limits():
@@ -709,3 +721,89 @@ def test_resume_after_pause_restarts_warmup_before_optimizing():
 
     assert first.state == "warming" and first.setpoint == 16
     assert second.state == "warming" and second.setpoint == 16
+
+
+def test_probe_tolerates_small_cap_jitter_at_high_target_fps():
+    control = controller(
+        initial=18,
+        minimum=5,
+        maximum=30,
+        target=70,
+        warmup_s=0,
+        stable_s=1,
+        settle_s=2,
+        cooldown_s=0,
+        qualification_s=0,
+    )
+    step(control, fps=70.2, gpu=70)
+    probe = step(control, fps=70.0, gpu=70, after=1)
+    assert (probe.setpoint, probe.reason) == (17, "probe_down")
+    control.confirm_apply()
+
+    # Normal cap jitter just under 70 FPS (e.g. 69.3) settles instead of rolling back.
+    settling = step(control, fps=69.3, gpu=70, after=1)
+    stable = step(control, fps=69.3, gpu=70, after=2)
+
+    assert settling.reason == "settling_probe"
+    assert (stable.setpoint, stable.reason) == (17, "probe_stable")
+
+
+def test_isolated_frame_hitch_never_raises_tdp():
+    control = controller(initial=20, maximum=35, warmup_s=0, qualification_s=0)
+
+    hitch = step(control, fps=35.0, gpu=70)
+    recovered = step(control, fps=40.0, gpu=70, after=2)
+
+    assert (hitch.setpoint, hitch.reason) == (20, "fps_dip")
+    assert (recovered.setpoint, recovered.state) == (20, "holding")
+
+
+def test_recovery_rise_is_rate_limited_between_steps():
+    control = controller(initial=15, maximum=30)
+
+    step(control, fps=36.0, gpu=70)
+    first = step(control, fps=36.0, gpu=70, after=2)
+    dip = step(control, fps=36.0, gpu=70, after=2)
+    blocked = step(control, fps=36.0, gpu=70, after=2)
+    allowed = step(control, fps=36.0, gpu=70, after=6)
+
+    assert (first.setpoint, first.reason) == (16, "fps_below_target")
+    assert (dip.setpoint, dip.reason) == (16, "fps_dip")
+    assert (blocked.setpoint, blocked.reason) == (16, "fps_dip_wait")
+    assert (allowed.setpoint, allowed.reason) == (17, "fps_below_target")
+
+
+def test_high_refresh_target_probes_through_cap_jitter():
+    control = controller(
+        initial=20,
+        minimum=5,
+        maximum=30,
+        target=120,
+        warmup_s=0,
+        stable_s=8,
+        qualification_s=0,
+    )
+
+    samples = (119.0, 121.0, 118.0, 120.0, 119.5)
+    decisions = [step(control, fps=fps, gpu=70, after=2) for fps in samples]
+
+    assert (decisions[-1].setpoint, decisions[-1].reason) == (19, "probe_down")
+
+
+def test_small_dip_inside_the_stability_window_does_not_restart_it():
+    control = controller(
+        initial=20,
+        warmup_s=0,
+        stable_s=8,
+        qualification_s=0,
+    )
+
+    for _ in range(3):
+        step(control, fps=40.0, gpu=70, after=2)
+    # 38.5 is inside the 2 FPS recovery deadband but below the stability floor:
+    # the window keeps its accumulated time instead of starting over.
+    dip = step(control, fps=38.5, gpu=70, after=2)
+    probe = step(control, fps=40.0, gpu=70, after=2)
+
+    assert (dip.setpoint, dip.reason) == (20, "building_stability")
+    assert (probe.setpoint, probe.reason) == (19, "probe_down")
