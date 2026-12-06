@@ -77,6 +77,16 @@ export function initialBuild(preferred: string, tested?: TestedDefault, keepPref
   return { build: tested.build, model: tested.model };
 }
 
+export function skyrimInitialBuild(detail: GameDetail | null, appid: string, overview: Hardware): TestedModel | undefined {
+  if (appid !== SKYRIM_STEAM_APP_ID || !detail?.analysis.target) return;
+  const profile = gameUpscalerGuidance(detail, appid, overview.device)?.profiles[overview.device ?? ""];
+  if (!profile?.build || !profile.model || profile.gpu !== overview.gpu) return;
+  const build = (detail.builds ?? overview.builds).find(({ id }) => id === profile.build);
+  if (!build?.available || !build.supported || !build.models?.includes(profile.model)
+    || detail.failed_builds?.some(({ build: failed }) => failed === build.id)) return;
+  return { build: build.id, model: profile.model };
+}
+
 export function testedDefault(detail: GameDetail | null, appid: string, overview: Hardware, spatialOutput: [number, number] | null = null, reshadeRedirected = false): TestedDefault | undefined {
   const guide = gameUpscalerGuidance(detail, appid, overview.device);
   const tested = guide?.profiles[overview.device ?? ""];

@@ -179,6 +179,7 @@ export interface FailedBuild {
 
 export interface SkyrimUpscaling {
   status: "missing" | "not_loaded" | "loaded";
+  loaded_components?: string[];
   missing_dependencies: string[];
   running: boolean;
 }

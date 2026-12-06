@@ -3,6 +3,8 @@
 import json
 import os
 import re
+import struct
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from json_store import atomic_json_save
@@ -22,8 +24,14 @@ _PLUGINS = Path("Data/SKSE/Plugins")
 _SETTINGS = _PLUGINS / "CommunityShaders/SettingsUser.json"
 _DLSS_SETTINGS = {"upscaleMethod": 3, "qualityMode": 1}
 _SKSE_HEADER = re.compile(rb"SKSE64 runtime: initialize \(version = [\d.]+ ([A-Fa-f0-9]{8}) ([A-Fa-f0-9]{16}),")
+_SHADERS_TIME = re.compile(rb"\[(\d\d):(\d\d):(\d\d)\.(\d{3})\]")
+_ENGINE_FIXES_RELOCATION = re.compile(
+    rb"^\[([\d-]{10} [\d:.]{12})\]\[form_caching\.h[^\r\n]+\]\[I\]: installed form caching patch\r?$",
+    re.MULTILINE,
+)
 _VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)\.(\d+)")
 _EXE = "SkyrimSE.exe"
+_PRELOADER = "d3dx9_42.dll"
 _FILETIME_EPOCH = 11644473600
 
 
@@ -41,11 +49,12 @@ def proton_dependencies(root: Path) -> list[str]:
     return required
 
 
-def _process_start(proc: Path, root: Path, prefix: Path) -> float | None:
+def _running_skyrim(proc: Path, root: Path, prefix: Path) -> tuple[float, bool] | None:
     try:
         boot = next(int(line.split()[1]) for line in (proc / "stat").read_text().splitlines() if line.startswith("btime "))
         ticks_per_second = os.sysconf("SC_CLK_TCK")
         executable = os.fsencode((root / _EXE).resolve())
+        preloader = os.fsencode((root / _PRELOADER).resolve())
         wine_prefix = os.fsencode(prefix.resolve())
         starts = []
         for pid in proc.iterdir():
@@ -59,11 +68,14 @@ def _process_start(proc: Path, root: Path, prefix: Path) -> float | None:
                 prefix_value = next((item.partition(b"=")[2] for item in environment if item.startswith(b"WINEPREFIX=")), b"")
                 if not prefix_value or os.path.realpath(prefix_value) != wine_prefix:
                     continue
-                with (pid / "maps").open("rb") as mappings:
-                    if not any(line.rstrip().endswith(b" " + executable) for line in mappings):
-                        continue
+                mappings = games._regular_bytes(pid / "maps", 2 * 1024 * 1024)
+                matching = [fields for line in mappings.split(b"\n")[:-1]
+                            if len(fields := line.split(None, 5)) == 6 and fields[5] in (executable, preloader)]
+                if not any(fields[5] == executable for fields in matching):
+                    continue
+                mapped_preloader = any(fields[5] == preloader and b"x" in fields[1] for fields in matching)
                 fields = (pid / "stat").read_text().rsplit(")", 1)[1].split()
-                starts.append(boot + int(fields[19]) / ticks_per_second)
+                starts.append((boot + int(fields[19]) / ticks_per_second, mapped_preloader))
             except (OSError, ValueError, UnicodeError, IndexError):
                 continue
         return max(starts, default=None)
@@ -71,27 +83,94 @@ def _process_start(proc: Path, root: Path, prefix: Path) -> float | None:
         return None
 
 
-def _loaded(logs: Path, started: float, runtime: tuple[int, ...]) -> bool:
-    skse = logs / "skse64.log"
-    shaders = logs / "CommunityShaders.log"
+def _current_log(path: Path, started: float, limit: int) -> tuple[bytes, float]:
     try:
-        raw = games._regular_bytes(skse, 256 * 1024, nofollow=True)
-        header = _SKSE_HEADER.match(raw)
-        if not header:
+        modified = path.stat().st_mtime
+        if modified >= started:
+            return games._regular_bytes(path, limit, nofollow=True), modified
+    except OSError:
+        pass
+    return b"", 0
+
+
+def _address_library(root: Path, runtime: tuple[int, ...]) -> Path:
+    return root / _PLUGINS / ("versionlib-" + "-".join(map(str, runtime)) + ".bin")
+
+
+def _address_library_matches(path: Path, runtime: tuple[int, ...]) -> bool:
+    try:
+        header = games._regular_bytes(path, 256)
+        format_version, *game_version = struct.unpack_from("<5I", header)
+        if tuple(game_version) != runtime:
             return False
+        # Version 5 stores one 32-bit RVA per ID. Version 2 compresses each entry.
+        if format_version == 5:
+            pointer_size, data_format, addresses = struct.unpack_from("<3I", header, 84)
+            return pointer_size == 8 and data_format == 0 and addresses > 0 and path.stat().st_size >= 96 + 4 * addresses
+        if format_version == 2:
+            name_length, = struct.unpack_from("<I", header, 20)
+            pointer_size, addresses = struct.unpack_from("<2I", header, 24 + name_length)
+            return pointer_size == 8 and addresses > 0 and path.stat().st_size >= 32 + name_length + addresses
+    except (OSError, struct.error):
+        pass
+    return False
+
+
+def _installed_upscaling_hooks(logs: Path, launched: float) -> bool:
+    raw, modified = _current_log(logs / "CommunityShaders.log", launched, 512 * 1024)
+    if not (log_time := _SHADERS_TIME.match(raw)):
+        return False
+    hour, minute, second, millis = map(int, log_time.groups())
+    try:
+        local_time = datetime.fromtimestamp(launched)
+        opened = local_time.replace(hour=hour, minute=minute, second=second, microsecond=millis * 1000)
+        if opened < local_time:
+            opened += timedelta(days=1)
+        return opened.timestamp() <= modified and re.search(
+            rb"^\[[^\r\n]+\] \[I\] \[Upscaling\] Installed hooks\r?$", raw, re.MULTILINE
+        ) is not None
+    except (ValueError, OverflowError, OSError):
+        return False
+
+
+def _engine_fixes_used_address_library(logs: Path, started: float) -> bool:
+    raw, modified = _current_log(logs / "EngineFixes.log", started, 256 * 1024)
+    if not (patch := _ENGINE_FIXES_RELOCATION.search(raw)):
+        return False
+    try:
+        return started <= datetime.fromisoformat(patch[1].decode("ascii")).timestamp() <= modified
+    except (ValueError, OverflowError, OSError):
+        return False
+
+
+def _loaded_components(root: Path, logs: Path, process: tuple[float, bool], runtime: tuple[int, ...]) -> set[str]:
+    started, preloader_mapped = process
+    loaded = set()
+    raw, modified = _current_log(logs / "skse64.log", started, 256 * 1024)
+    if runtime and (header := _SKSE_HEADER.match(raw)):
         major, minor, build, revision = runtime
-        if int(header[1], 16) != (major << 24 | minor << 16 | build << 4 | revision):
-            return False
         # SKSE writes a Windows FILETIME in its header even when log mtimes have changed.
         launched = int(header[2], 16) / 10_000_000 - _FILETIME_EPOCH
-        if launched < started or shaders.stat().st_mtime < launched:
-            return False
-        for dll in (b"CommunityShaders.dll", b"EngineFixes.dll"):
-            if not re.search(rb"^plugin " + re.escape(dll) + rb" [^\r\n]+ loaded correctly \(handle ", raw, re.MULTILINE):
-                return False
-        return b"[Upscaling] Installed hooks" in games._regular_bytes(shaders, 512 * 1024, nofollow=True)
-    except OSError:
-        return False
+        if started <= launched <= modified and int(header[1], 16) == (major << 24 | minor << 16 | build << 4 | revision):
+            if b"init complete" in raw.splitlines():
+                loaded.add("skse")
+            for name, dll in (("community_shaders", rb"CommunityShaders\.dll"), ("engine_fixes", rb"EngineFixes\.dll")):
+                if re.search(rb"^plugin " + dll + rb" [^\r\n]+ loaded correctly \(handle \d+\)\r?$", raw, re.MULTILINE):
+                    loaded.add(name)
+            if "community_shaders" in loaded and _installed_upscaling_hooks(logs, launched):
+                loaded.add("upscaling")
+
+    # Both success messages follow REL relocation lookups against the runtime database.
+    if (runtime and ("upscaling" in loaded or _engine_fixes_used_address_library(logs, started))
+            and _address_library_matches(_address_library(root, runtime), runtime)):
+        loaded.add("address_library")
+
+    if preloader_mapped:
+        log, _ = _current_log(root / "d3dx9_42.log", started, 128 * 1024)
+        if (log.startswith(b"skse64 plugin preloader - d3dx9_42")
+                and b"hook triggered, loading skse plugins" in log.splitlines()):
+            loaded.add("preloader")
+    return loaded
 
 
 def _dependencies(root: Path) -> tuple[tuple[int, ...], list[str]]:
@@ -99,12 +178,12 @@ def _dependencies(root: Path) -> tuple[tuple[int, ...], list[str]]:
     runtime = tuple(map(int, match.groups())) if match else ()
     required = {
         "community_shaders": (root / _PLUGINS / "CommunityShaders.dll",),
-        "engine_fixes": (root / _PLUGINS / "EngineFixes.dll", root / "d3dx9_42.dll"),
+        "engine_fixes": (root / _PLUGINS / "EngineFixes.dll", root / _PRELOADER),
         "skse": (root / "skse64_loader.exe",),
     }
     if runtime:
         required["skse"] += (root / ("skse64_" + "_".join(match.groups()[:3]) + ".dll"),)
-        required["address_library"] = (root / _PLUGINS / ("versionlib-" + "-".join(match.groups()) + ".bin"),)
+        required["address_library"] = (_address_library(root, runtime),)
     missing = [name for name, paths in required.items() if not all(path.is_file() for path in paths)]
     return runtime, missing if runtime else [*missing, "runtime"]
 
@@ -206,15 +285,19 @@ def status(home: str, installed: games.Installed, proc: str) -> dict | None:
     if not applies_to(installed):
         return None
     root = installed.root
-    state = {"status": "missing", "missing_dependencies": [], "running": False}
-    if not (root / _FEATURE).is_file():
-        return state
-    state["status"] = "not_loaded"
-    runtime, state["missing_dependencies"] = _dependencies(root)
+    ups_present = (root / _FEATURE).is_file()
+    state = {"status": "not_loaded" if ups_present else "missing", "missing_dependencies": [],
+             "running": False, "loaded_components": []}
     user = game_config.prefix_user(home, installed)
-    if user is not None:
-        started = _process_start(Path(proc), root, user.parents[2])
-        state["running"] = started is not None
-        if started is not None and not state["missing_dependencies"] and _loaded(user / _LOG_DIRECTORY, started, runtime):
+    process = _running_skyrim(Path(proc), root, user.parents[2]) if user is not None else None
+    if ups_present or process is not None:
+        runtime, missing = _dependencies(root)
+        if ups_present:
+            state["missing_dependencies"] = missing
+    if process is not None:
+        loaded = _loaded_components(root, user / _LOG_DIRECTORY, process, runtime)
+        state["running"] = True
+        state["loaded_components"] = sorted(loaded)
+        if ups_present and not missing and {"community_shaders", "upscaling", "skse", "engine_fixes"} <= loaded:
             state["status"] = "loaded"
     return state

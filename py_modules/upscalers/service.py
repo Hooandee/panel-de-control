@@ -5,6 +5,7 @@ from collections import deque
 import hashlib
 import json
 import os
+import platform
 import re
 import shutil
 import threading
@@ -1083,6 +1084,12 @@ class UpscalerService:
                 entry.pop("identity", None)
             self._save()
         return self.game(appid)
+
+    def skyrim_status(self) -> dict | None:
+        if platform.system() != "Linux":
+            return None
+        installed = games.find_installed(self.home, skyrim.APPID)
+        return skyrim.status(self.home, installed, self.proc) if installed is not None else None
 
     def game(self, appid: str, hint: dict | None = None) -> dict:
         if isinstance(hint, dict) and hint.get("exe"):

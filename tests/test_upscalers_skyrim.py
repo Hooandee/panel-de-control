@@ -1,11 +1,14 @@
+import asyncio
 import json
 import os
+import struct
 from dataclasses import replace
-
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 
+from test_tdp_guard_rpc import plugin  # noqa: F401
 from test_upscalers import APPID as WITCHER_APPID
 from test_upscalers import fake_catalog, steam  # noqa: F401
 
@@ -47,11 +50,13 @@ def test_skyrim_game_card_distinguishes_files_from_the_current_proton_launch(tmp
     assert status()["status"] == "missing"
     for relative in (FEATURE, "skse64_loader.exe", "skse64_1_7_104.dll", f"{PLUGINS}/EngineFixes.dll"):
         _write(game / relative)
-    assert status() == {"status": "not_loaded", "missing_dependencies": ["engine_fixes", "address_library"], "running": False}
-    database = _write(game / PLUGINS / "versionlib-1-7-104-0.bin")
+    assert status() == {"status": "not_loaded", "missing_dependencies": ["engine_fixes", "address_library"],
+                        "running": False, "loaded_components": []}
+    database_bytes = struct.pack("<5I64s4I", 5, 1, 7, 104, 0, b"SkyrimSE.exe", 8, 0, 1, 0x1000)
+    database = _write(game / PLUGINS / "versionlib-1-7-104-0.bin", database_bytes)
     assert status()["missing_dependencies"] == ["engine_fixes"]
     _write(game / "d3dx9_42.dll")
-    assert status() == {"status": "not_loaded", "missing_dependencies": [], "running": False}
+    assert status() == {"status": "not_loaded", "missing_dependencies": [], "running": False, "loaded_components": []}
 
     started = 1_800_000_000
     monkeypatch.setattr(skyrim.os, "sysconf", lambda name: 100)
@@ -61,38 +66,85 @@ def test_skyrim_game_card_distinguishes_files_from_the_current_proton_launch(tmp
     _write(process / "cmdline", rb"S:\steamapps\common\Skyrim Special Edition\SkyrimSE.exe" + b"\0")
     _write(process / "stat", ("282 (SkyrimSE.exe) S " + "0 " * 18 + "100\n").encode())
     _write(process / "environ", os.fsencode(f"WINEPREFIX={prefix}/") + b"\0")
-    _write(process / "maps", os.fsencode(f"100-200 r-xp 0 00:01 1 {game / 'SkyrimSE.exe'}\n"))
+    executable_map = os.fsencode(f"100-200 r-xp 0 00:01 1 {game / 'SkyrimSE.exe'}\n")
+    preloader_map = os.fsencode(f"200-300 r-xp 0 00:01 2 {game / 'd3dx9_42.dll'}\n")
+    _write(process / "maps", executable_map)
 
-    def write_logs(launch, cs_marker, log_mtime):
+    def write_logs(launch, shader_event, log_mtime, *, shaders=True, engine=True, shader_time=None):
         filetime = (launch + 11644473600) * 10_000_000
+        shader_time = datetime.fromtimestamp(shader_time if shader_time is not None else launch).strftime("%H:%M:%S")
+        skse_plugins = (
+            ("plugin CommunityShaders.dll (00000001 CommunityShaders 02000030) loaded correctly (handle 1)\n"
+             if shaders else "plugin CommunityShaders.dll (00000001 CommunityShaders 02000030) couldn't load plugin 998 (handle 1)\n")
+            + ("plugin EngineFixes.dll (00000001 EngineFixes 07000000) loaded correctly (handle 2)\n" if engine else "")
+        )
         _write(logs / "skse64.log", (
             f"SKSE64 runtime: initialize (version = 2.3.1 01070680 {filetime:016X}, os = 6.2 (9200))\n"
-            "plugin CommunityShaders.dll (00000001 CommunityShaders 02000030) loaded correctly (handle 1)\n"
-            "plugin EngineFixes.dll (00000001 EngineFixes 07000000) loaded correctly (handle 2)\n"
+            'preloading plugin "EngineFixes"\n'
+            f"{skse_plugins}init complete\n"
         ).encode(), at=log_mtime)
-        _write(logs / "CommunityShaders.log", cs_marker, at=log_mtime)
+        _write(logs / "CommunityShaders.log", (
+            f"[{shader_time}.010] [ 372 ] [I] CommunityShaders v2-0-3-0\n"
+            f"[{shader_time}.030] [ 372 ] [I] {shader_event}\n"
+        ).encode(), at=log_mtime)
 
-    marker = b"[17:00:00.010] [ 372 ] [I] [Upscaling] Installed hooks\n"
-    write_logs(started - 60, marker, started + 1)
-    assert status()["status"] == "not_loaded"
-    write_logs(started + 1, b"[17:00:00.010] [ 372 ] [I] Loading Feature: 'Upscaling'\n", started + 1)
-    assert status()["status"] == "not_loaded"
-    write_logs(started + 1, marker, started + 1)
+    marker = "[Upscaling] Installed hooks"
+    write_logs(started - 60, marker, started + 2)
+    assert status()["loaded_components"] == []
+    write_logs(started + 1, marker, started + 2, shader_time=started - 60)
+    assert set(status()["loaded_components"]) == {"skse", "community_shaders", "engine_fixes"}
+    write_logs(started + 1, "Loading Feature: 'Upscaling'", started + 2, shaders=False)
+    assert set(status()["loaded_components"]) == {"skse", "engine_fixes"}
+    for engine_time, address_library in ((started - 1, set()), (started + 1, {"address_library"})):
+        _write(logs / "EngineFixes.log", (
+            f"[{datetime.fromtimestamp(engine_time).isoformat(sep=' ')}.010][form_caching.h  :208 ][I]: "
+            "installed form caching patch\n"
+        ).encode(), at=started + 2)
+        assert set(status()["loaded_components"]) == {"skse", "engine_fixes"} | address_library
+    (logs / "EngineFixes.log").unlink()
+    write_logs(started + 1, marker, started + 2, engine=False)
+    assert set(status()["loaded_components"]) == {"skse", "community_shaders", "upscaling", "address_library"}
     os.utime(logs / "CommunityShaders.log", (started - 1, started - 1))
-    assert status()["status"] == "not_loaded"
-    write_logs(started + 1, marker, started + 1)
-    assert status() == {"status": "loaded", "missing_dependencies": [], "running": True}
+    assert set(status()["loaded_components"]) == {"skse", "community_shaders"}
+    write_logs(started + 1, marker, started + 2)
+    preloader_log = (
+        b"skse64 plugin preloader - d3dx9_42\r\n"
+        b"exe path: S:\\steamapps\\common\\Skyrim Special Edition\\SkyrimSE.exe\r\n"
+        b"loaded into SkyrimSE.exe or SkyrimVR.exe, proxying SkyrimSE d3dx9_42 funcs and registering preload hook\r\n"
+        b"success\r\n"
+        b"hook triggered, loading skse plugins\r\nloader finished\r\n"
+    )
+    loaded_without_preloader = {"community_shaders", "upscaling", "skse", "address_library", "engine_fixes"}
+    _write(game / "d3dx9_42.log", preloader_log, at=started + 2)
+    assert set(status()["loaded_components"]) == loaded_without_preloader
+    _write(process / "maps", executable_map + preloader_map)
+    _write(game / "d3dx9_42.log", preloader_log, at=started - 1)
+    assert set(status()["loaded_components"]) == loaded_without_preloader
+    _write(game / "d3dx9_42.log", preloader_log.split(b"hook triggered")[0], at=started + 2)
+    assert set(status()["loaded_components"]) == loaded_without_preloader
+    _write(game / "d3dx9_42.log", preloader_log, at=started + 2)
+    current = status()
+    assert current["status"] == "loaded"
+    assert set(current["loaded_components"]) == loaded_without_preloader | {"preloader"}
     assert service.diagnose(APPID)["skyrim_upscaling"] == status()
 
+    _write(database, b"wrong file")
+    assert set(status()["loaded_components"]) == (loaded_without_preloader - {"address_library"}) | {"preloader"}
     database.unlink()
     assert status()["status"] == "not_loaded"
-    _write(database)
+    _write(database, database_bytes)
+    (game / FEATURE).unlink()
+    assert status()["status"] == "missing"
+    assert set(status()["loaded_components"]) == loaded_without_preloader | {"preloader"}
+    _write(game / FEATURE)
     _write(process / "environ", os.fsencode(f"WINEPREFIX={prefix.parent.parent / 'other/pfx'}") + b"\0")
     assert status()["status"] == "not_loaded"
+    assert status()["loaded_components"] == []
     _write(process / "environ", os.fsencode(f"WINEPREFIX={prefix}/") + b"\0")
     (process / "cmdline").unlink()
     assert status()["running"] is False
     assert status()["status"] == "not_loaded"
+    assert status()["loaded_components"] == []
 
 
 @pytest.fixture
@@ -118,6 +170,27 @@ def skyrim_install(tmp_path, fake_catalog, steam, monkeypatch):  # noqa: F811
         base, id="xess", family="xess", ini={"Upscalers.Dx11Upscaler": "xess_12"},
     ))
     return UpscalerService(str(home), str(fake_catalog), "rdna2", proc=str(tmp_path / "proc")), installed
+
+
+def test_skyrim_status_rpc_reads_only_the_installed_game(plugin, skyrim_install, monkeypatch):  # noqa: F811
+    service, installed = skyrim_install
+    expected = service.game(APPID)["skyrim_upscaling"]
+    monkeypatch.setattr(plugin, "_init", lambda: None)
+    monkeypatch.setattr(plugin, "_upscalers", lambda: service)
+
+    def unexpected_analysis(*args, **kwargs):
+        pytest.fail("The status RPC must not calculate the full game card")
+
+    monkeypatch.setattr(service, "game", unexpected_analysis)
+    monkeypatch.setattr(games, "analyze", unexpected_analysis)
+    assert asyncio.run(plugin.get_upscalers_skyrim_status()) == expected
+
+    with monkeypatch.context() as patched:
+        patched.setattr(recipe_catalog.host_platform, "system", lambda: "Windows")
+        assert asyncio.run(plugin.get_upscalers_skyrim_status()) is None
+
+    (installed.parents[1] / f"appmanifest_{APPID}.acf").unlink()
+    assert asyncio.run(plugin.get_upscalers_skyrim_status()) is None
 
 
 def test_skyrim_switches_models_and_reverts_only_its_settings(skyrim_install, monkeypatch):
