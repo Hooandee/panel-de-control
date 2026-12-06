@@ -230,7 +230,7 @@ describe("AutoTdpCard", () => {
     expect(onToggle).toHaveBeenCalledWith(false);
   });
 
-  it("suggests a cap above the target when Steam is uncapped", () => {
+  it("suggests the cap Steam would apply when uncapped", () => {
     renderCard({
       fpsCap: {
         available: true,

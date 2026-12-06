@@ -66,9 +66,9 @@ describe("fpsCapFromControls", () => {
 });
 
 describe("fpsCapValue", () => {
-  it("targets 5 % above and rounds up to the next available option", () => {
-    expect(fpsCapValue(60, [30, 60, 63, 90])).toBe(63);
-    expect(fpsCapValue(60, [30, 60, 90])).toBe(90);
+  it("uses the exact target, otherwise the next available option", () => {
+    expect(fpsCapValue(60, [30, 60, 63, 90])).toBe(60);
+    expect(fpsCapValue(60, [30, 60, 90])).toBe(60);
     expect(fpsCapValue(70, [30, 60, 90, 120])).toBe(90);
   });
 
@@ -105,9 +105,9 @@ describe("applyFpsCap", () => {
 
     const result = await applyFpsCap({ ...optionsFor, targetFps: 40 });
 
-    expect(result).toMatchObject({ status: "request_sent", value: 60 });
+    expect(result).toMatchObject({ status: "request_sent", value: 40 });
     expect(write).toHaveBeenNthCalledWith(1, {}, { scope: "game", runningGameId: 42 }, "disableFrameLimit", false);
-    expect(write).toHaveBeenNthCalledWith(2, {}, { scope: "game", runningGameId: 42 }, "appFrameRate", 60);
+    expect(write).toHaveBeenNthCalledWith(2, {}, { scope: "game", runningGameId: 42 }, "appFrameRate", 40);
   });
 
   it("reports unsupported when no option can hold the target", async () => {

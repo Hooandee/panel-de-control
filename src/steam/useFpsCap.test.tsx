@@ -26,7 +26,7 @@ vi.mock("./fpsCap", () => ({
   EMPTY_FPS_CAP: { available: false, path: null, value: null, options: [], capped: false },
   fpsCapFromControls: settings.fromControls,
   applyFpsCap: settings.apply,
-  fpsCapValue: (target: number) => target + 10,
+  fpsCapValue: (target: number) => target,
 }));
 
 import { useFpsCap } from "./useFpsCap";
@@ -55,7 +55,7 @@ afterEach(() => {
 describe("useFpsCap", () => {
   it("publishes the Steam cap and aligns it to the target on toggle", async () => {
     const { result } = renderHook(() => useFpsCap("game", 42, 60, true));
-    expect(result.current).toMatchObject({ available: true, capped: true, value: 60, suggested: 70 });
+    expect(result.current).toMatchObject({ available: true, capped: true, value: 60, suggested: 60 });
 
     await act(async () => {
       result.current.toggle(false);

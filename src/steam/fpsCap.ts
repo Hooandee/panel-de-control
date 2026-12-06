@@ -81,25 +81,17 @@ export function fpsCapFromControls(controls: PerformanceSettingControl[]): FpsCa
   return EMPTY_FPS_CAP;
 }
 
-/** The cap sits a little above the target so the probe always sees real headroom. */
-export const FPS_CAP_HEADROOM = 0.05;
-
 /**
- * Picks the limit for a target: at least 5 % above it, rounded up to the next
- * available option. A cap at (or below) the target would leave the game pinned
- * to the ceiling, where a 1 FPS dip looks like a deficit, and a cap below it
- * would make the target unreachable and push AutoTDP to maximum power.
+ * Picks the limit for a target: the exact value when Steam offers it, otherwise
+ * the lowest option above it. A cap below the target would make it unreachable
+ * and push AutoTDP to maximum power.
  */
 export function fpsCapValue(target: number, options: number[]): number | null {
   if (!Number.isFinite(target) || target <= 0) return null;
   const usable = [...new Set(options.filter((value) => value > 0))].sort((a, b) => a - b);
   if (!usable.length) return null;
-  const wanted = Math.ceil(target * (1 + FPS_CAP_HEADROOM));
-  const atOrAbove = usable.find((value) => value >= wanted);
-  if (atOrAbove !== undefined) return atOrAbove;
-  const aboveTarget = usable.find((value) => value > target);
-  if (aboveTarget !== undefined) return aboveTarget;
-  return usable.includes(target) ? target : null;
+  if (usable.includes(target)) return target;
+  return usable.find((value) => value >= target) ?? null;
 }
 
 async function ownsProfile(appid: string): Promise<boolean> {
