@@ -312,14 +312,14 @@ public sealed class SteamThemeEngine
             var steamTarget = new SteamTarget(target.Id, target.Title, target.Url, pages.TryGetValue(target.Id, out var known) ? known.Classes : new HashSet<string>());
             bigPictureSeen |= ThemeTargetMatcher.IsBigPicture(steamTarget);
             var sheets = ThemeComposer.SheetsFor(steamTarget, current.Enabled);
-            if (sheets.Count == 0 && !pages.ContainsKey(target.Id)
-                && !await HasLeftoverSheetsAsync(target, cancellationToken).ConfigureAwait(false))
-            {
-                continue;
-            }
-
             try
             {
+                if (sheets.Count == 0 && !pages.ContainsKey(target.Id)
+                    && !await HasLeftoverSheetsAsync(target, cancellationToken).ConfigureAwait(false))
+                {
+                    continue;
+                }
+
                 var session = await SessionAsync(target, cancellationToken).ConfigureAwait(false);
                 var count = await SyncPageAsync(target, session, sheets, cancellationToken).ConfigureAwait(false);
                 pageStatuses.Add(new ThemePageStatus(target.Title, sheets.Count, count));

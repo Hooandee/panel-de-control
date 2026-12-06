@@ -58,6 +58,22 @@ public sealed class SteamThemeEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task AppliesBigPictureInTheSameCycleWhenAnUnrelatedPageProbeTimesOut()
+    {
+        devTools.Targets = new[] { Page("desktop", "Steam Library"), Page("bp", "SP", BigPictureUrl) };
+        devTools.LeftoverProbeTimeoutPageId = "desktop";
+        var engine = Engine(Theme());
+        using var cycleCancellation = new CancellationTokenSource();
+
+        var status = await engine.CycleAsync(cycleCancellation.Token);
+
+        Assert.False(cycleCancellation.IsCancellationRequested);
+        Assert.Equal(SteamThemeConnection.Connected, status.Connection);
+        Assert.Contains("pdc-theme:Hooandee Eclipse:home.css", devTools.Pages["bp"].Sheets.Keys);
+        Assert.Equal(new ThemeApplication(1, 1, false, false), status.Themes["Hooandee Eclipse"]);
+    }
+
+    [Fact]
     public async Task OnlyProbesWhenNothingChangedAndRepaintsAReloadedPage()
     {
         devTools.Targets = new[] { Page("bp", "SP", BigPictureUrl) };
@@ -356,6 +372,8 @@ public sealed class SteamThemeEngineTests : IDisposable
 
         public bool DropOneSheet { get; set; }
 
+        public string? LeftoverProbeTimeoutPageId { get; set; }
+
         public string[] LiveClasses { get; set; } = Array.Empty<string>();
 
         public int HostLoads { get; private set; }
@@ -478,8 +496,16 @@ public sealed class SteamThemeEngineTests : IDisposable
 
             public bool IsOpen => true;
 
-            public Task<JsonElement> EvaluateAsync(string expression, CancellationToken cancellationToken) =>
-                Task.FromResult(owner.Evaluate(id, expression));
+            public Task<JsonElement> EvaluateAsync(string expression, CancellationToken cancellationToken)
+            {
+                if (id == owner.LeftoverProbeTimeoutPageId
+                    && expression.StartsWith("document.head?.querySelectorAll", StringComparison.Ordinal))
+                {
+                    return Task.FromCanceled<JsonElement>(new CancellationToken(canceled: true));
+                }
+
+                return Task.FromResult(owner.Evaluate(id, expression));
+            }
 
             public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
