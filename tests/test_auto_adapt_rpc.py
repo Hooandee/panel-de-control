@@ -1311,7 +1311,8 @@ def test_loop_optimizes_low_demand_workload_after_qualification(
     p._tdp_profiles.set_pl1("game", 13, appid="g")
     reads = [{"fps": 60, "gpu_busy": 8, "watts": 6} for _ in range(13)]
     _run_loop_ticks(p, reads, monkeypatch)
-    assert p._auto_setpoint == 12
+    # 60 FPS against a 40 target is a 1.5x surplus: the probe takes three watts.
+    assert p._auto_setpoint == 10
 
 
 # ---------------------------------------------------------------------------
