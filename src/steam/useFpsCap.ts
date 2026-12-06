@@ -127,28 +127,44 @@ export function useFpsCap(
     })();
   }, [active, refresh, requiresGameProfile, runningGameId, scope, steamProfile, targetFps]);
 
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const requiresRef = useRef(requiresGameProfile);
+  requiresRef.current = requiresGameProfile;
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const toggleRef = useRef(toggle);
+  toggleRef.current = toggle;
+
   // A cap that matched the previous target follows the new one, so raising the
   // target can never leave the game limited below it (which would starve AutoTDP).
-  // A global cap on a game card is left alone: following it would create a game
-  // profile without the player's confirmation.
+  // The timer only depends on the target: the profile poll refreshes state every
+  // couple of seconds, and clearing the timer on those refreshes used to cancel
+  // the follow before it could run.
   useEffect(() => {
     const previous = previousTarget.current;
     previousTarget.current = targetFps;
-    if (!active || previous === targetFps || requiresGameProfile) return;
-    const aligned = fpsCapValue(previous, state.options) ?? previous;
-    if (!state.capped || state.value === null || state.value !== aligned) return;
+    if (!activeRef.current || previous === targetFps || requiresRef.current) return;
+    const current = stateRef.current;
+    const aligned = fpsCapValue(previous, current.options) ?? previous;
+    if (!current.capped || current.value === null || current.value !== aligned) return;
     if (syncTimer.current) clearTimeout(syncTimer.current);
     syncTimer.current = setTimeout(() => {
       syncTimer.current = null;
-      toggle(true);
+      if (!activeRef.current || requiresRef.current) return;
+      const latest = stateRef.current;
+      const expected = fpsCapValue(previous, latest.options) ?? previous;
+      if (!latest.capped || latest.value === null || latest.value !== expected) return;
+      toggleRef.current(true);
     }, 400);
-    return () => {
-      if (syncTimer.current) {
-        clearTimeout(syncTimer.current);
-        syncTimer.current = null;
-      }
-    };
-  }, [active, requiresGameProfile, state.capped, state.options, state.value, targetFps, toggle]);
+  }, [active, targetFps]);
+
+  useEffect(() => () => {
+    if (syncTimer.current) {
+      clearTimeout(syncTimer.current);
+      syncTimer.current = null;
+    }
+  }, []);
 
   return {
     ...state,

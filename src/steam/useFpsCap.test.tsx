@@ -106,6 +106,32 @@ describe("useFpsCap", () => {
     );
   });
 
+  it("survives a profile refresh during the debounce", async () => {
+    let onChange: (() => void) | null = null;
+    runtime.subscribe.mockImplementation((callback: () => void) => {
+      onChange = callback;
+      return vi.fn();
+    });
+    const { rerender } = renderHook(
+      ({ target }: { target: number }) => useFpsCap("game", 42, target, true),
+      { initialProps: { target: 60 } },
+    );
+
+    rerender({ target: 70 });
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+      onChange?.();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(200);
+    });
+
+    expect(settings.apply).toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: true, targetFps: 70 }),
+    );
+  });
+
   it("leaves a cap alone when it did not match the previous target", async () => {
     settings.fromControls.mockReturnValue(cap(30));
     const { rerender } = renderHook(
