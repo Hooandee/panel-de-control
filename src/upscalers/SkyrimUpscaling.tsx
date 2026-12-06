@@ -23,19 +23,27 @@ const downloads = [
 const POLL_DELAY = 2_000;
 const STARTUP_WINDOW = 60_000;
 const EXIT_WINDOW = 10_000;
+const BACKGROUND_POLL_DELAY = 10_000;
 
 export function useSkyrimUpscaling(initial: SkyrimStatus | undefined, gameRunning: boolean): SkyrimStatus | undefined {
+  const available = initial !== undefined;
+  const source = useRef(initial);
   const request = useRef<Promise<SkyrimStatus | null> | null>(null);
+  const startChecking = useRef<(() => void) | null>(null);
   const wasRunning = useRef(false);
+  const backendRunning = useRef(false);
   const [observation, setObservation] = useState<{ initial: SkyrimStatus; current: SkyrimStatus } | null>(null);
 
-  useEffect(() => {
-    const changedOrRunning = gameRunning || wasRunning.current;
-    wasRunning.current = !!initial && gameRunning;
-    if (!initial || !changedOrRunning) return;
+  useEffect(() => { source.current = initial; }, [initial]);
 
-    const deadline = Date.now() + (gameRunning ? STARTUP_WINDOW : EXIT_WINDOW);
+  useEffect(() => {
+    const leavingGame = wasRunning.current && !gameRunning;
+    wasRunning.current = available && gameRunning;
+    if (!available) { backendRunning.current = false; return; }
+
     let cancelled = false;
+    let checking = false;
+    let deadline: number;
     let timer: ReturnType<typeof setTimeout>;
     const refresh = async () => {
       // An exit or restart waits for the previous read and ignores its stale result.
@@ -46,15 +54,35 @@ export function useSkyrimUpscaling(initial: SkyrimStatus | undefined, gameRunnin
       const status = await reading.catch(() => null);
       if (request.current === reading) request.current = null;
       if (cancelled) return;
-      if (status) setObservation({ initial, current: status });
-      const settled = gameRunning
-        ? status?.running && downloads.every(([id]) => status.loaded_components?.includes(id))
-        : status?.running === false;
-      if (!settled && Date.now() + POLL_DELAY <= deadline) timer = setTimeout(refresh, POLL_DELAY);
+      if (status && source.current) {
+        backendRunning.current = status.running;
+        setObservation({ initial: source.current, current: status });
+      }
+      const fast = Date.now() + POLL_DELAY <= deadline;
+      const keepChecking = gameRunning
+        ? fast && !downloads.every(([id]) => status?.loaded_components?.includes(id))
+        : status?.running !== false && (fast || backendRunning.current || source.current?.running);
+      if (keepChecking) timer = setTimeout(refresh, fast ? POLL_DELAY : BACKGROUND_POLL_DELAY);
+      else checking = false;
     };
 
-    void refresh();
-    return () => { cancelled = true; clearTimeout(timer); };
+    startChecking.current = () => {
+      if (checking) return;
+      checking = true;
+      deadline = Date.now() + (gameRunning ? STARTUP_WINDOW : leavingGame ? EXIT_WINDOW : 0);
+      void refresh();
+    };
+    if (gameRunning || leavingGame) startChecking.current();
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      startChecking.current = null;
+    };
+  }, [available, gameRunning]);
+
+  useEffect(() => {
+    if (!gameRunning && initial?.running) startChecking.current?.();
   }, [gameRunning, initial]);
 
   return observation && observation.initial === initial ? observation.current : initial;

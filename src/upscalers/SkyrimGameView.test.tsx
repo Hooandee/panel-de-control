@@ -60,7 +60,7 @@ vi.mock("./shortcutHint", () => ({ readShortcutHint: vi.fn() }));
 vi.mock("./MakoScaling", () => ({ MakoScaling: () => null }));
 vi.mock("./AdvancedIni", () => ({ AdvancedIni: () => null }));
 vi.mock("./LivePanel", () => ({
-  DuringPlay: () => null, useUpscalerLive: () => [{ active: false }, vi.fn()],
+  DuringPlay: () => null, useUpscalerLive: () => [{ active: false, fps: null, render: null, output: null }, vi.fn()],
 }));
 vi.mock("./ImageControls", () => ({ ImageControls: () => null }));
 vi.mock("./WikiFacts", () => ({ WikiFacts: () => null }));
@@ -300,4 +300,50 @@ it.each([
   else expect(calls).toBeGreaterThan(1);
   await act(async () => { await vi.advanceTimersByTimeAsync(6_000); });
   expect(getSkyrimUpscalingStatus).toHaveBeenCalledTimes(calls);
+});
+
+it("continues the Skyrim exit check when another read replaces the game detail", async () => {
+  vi.useFakeTimers();
+  const stopped: SkyrimUpscaling = { status: "not_loaded", running: false, missing_dependencies: [] };
+  const stillRunning = { ...stopped, running: true, loaded_components: ["community_shaders"] };
+  state.detail = skyrimDetail(stopped);
+  state.skyrimStatus = stillRunning;
+  state.runningGame = { liveAppid: 489830 };
+  const view = await act(async () => render(<GameView {...props} overview={legion} />));
+
+  state.runningGame = null;
+  await act(async () => view.rerender(<GameView {...props} overview={legion} />));
+  expect(getSkyrimUpscalingStatus).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole("img", { name: "up.skyrim.loaded" })).toBeTruthy();
+
+  await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+  state.detail = skyrimDetail({ ...stillRunning });
+  state.skyrimStatus = stopped;
+  await act(async () => view.rerender(<GameView {...props} overview={{ ...legion, builds: [...legion.builds] }} />));
+  expect(getSkyrimUpscalingStatus).toHaveBeenCalledTimes(2);
+
+  await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+  expect(getSkyrimUpscalingStatus).toHaveBeenCalledTimes(3);
+  expect(screen.queryByRole("img", { name: "up.skyrim.loaded" })).toBeNull();
+});
+
+it("checks for exit while the backend still sees Skyrim running without Steam reporting it", async () => {
+  vi.useFakeTimers();
+  const stopped: SkyrimUpscaling = { status: "not_loaded", running: false, missing_dependencies: [] };
+  const stillRunning = { ...stopped, running: true, loaded_components: ["community_shaders"] };
+  state.detail = skyrimDetail(stillRunning);
+  state.skyrimStatus = stillRunning;
+  await act(async () => { render(<GameView {...props} overview={legion} />); });
+  expect(getSkyrimUpscalingStatus).toHaveBeenCalledTimes(1);
+
+  await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+  expect(getSkyrimUpscalingStatus).toHaveBeenCalledTimes(3);
+  expect(screen.getByRole("img", { name: "up.skyrim.loaded" })).toBeTruthy();
+  state.skyrimStatus = stopped;
+  await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+  expect(screen.queryByRole("img", { name: "up.skyrim.loaded" })).toBeNull();
+
+  const readsOnExit = vi.mocked(getSkyrimUpscalingStatus).mock.calls.length;
+  await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+  expect(getSkyrimUpscalingStatus).toHaveBeenCalledTimes(readsOnExit);
 });
