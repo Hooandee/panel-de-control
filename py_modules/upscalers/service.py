@@ -28,6 +28,7 @@ REPORT_BUDGET_S = 2.0
 _JUNK = {"setup_linux.sh", "setup_windows.bat"}
 _GRAPHICS_PROXIES = {"dxgi.dll", "d3d11.dll"}
 _ALTERNATE_PROXIES = ("winmm.dll", "version.dll")
+_SKYRIM_PROTECTED_PROXIES = _GRAPHICS_PROXIES.union(_ALTERNATE_PROXIES)
 _ARCHIVE_DIRS = ("D3D12_Optiscaler",)
 _UNSIGNED_HELPERS = frozenset({"dlssg_to_fsr3_amd_is_better.dll"})
 _GENERATED = ("OptiScaler.log",)
@@ -859,7 +860,8 @@ class UpscalerService:
                     if option_changes & {"quality", "sharpness"}:
                         allowed.update(_option_overrides(current_options, reset=True))
                     if "model" in option_changes:
-                        allowed.update(_model_ini(catalog.BUILDS.get(install["build"]), context[1], current_options.get("model")))
+                        allowed.update(_model_ini(catalog.BUILDS.get(install["build"]), current_options.get("model"),
+                                                  skyrim_upscaling=skyrim.applies_to(context[0])))
                     if option_changes & {"fg", "fg_route", "fg_multiplier"}:
                         allowed.update(catalog.fg_overrides(original["fg_plan"], current_options.get("fg") == "on",
                                                           multiplier=current_options.get("fg_multiplier")))
@@ -1057,7 +1059,7 @@ class UpscalerService:
             found = self.wiki.lookup(identity.get("name") if identity else None, installed.name)
             if found:
                 live = recipes.from_facts(steam_appid, found, "optiscaler-wiki@live", self.wiki.page_facts(found.get("page")))
-        recipe = recipes.recipe_for(steam_appid, live, game_build=installed.build_id if installed else None)
+        recipe = recipes.recipe_for(steam_appid, live, game_build=installed.build_id if installed else None, local_appid=appid)
         return recipes.with_engine(recipe, appid, installed.root) if installed else recipe
 
     def refresh_wiki(self, appid: str | None = None) -> dict:
@@ -1455,7 +1457,9 @@ class UpscalerService:
             if not install and not helix_removed and not installed.native and self.game(appid)["analysis"]["foreign"]:
                 raise UpscalerError("foreign")
             restore = {"overrides": _overrides(install) if install.get("engine") != "dll" else [],
-                       "args": list(install.get("args", [])), "env": {}, **_launch_result(install)} if install else None
+                       "args": list(install.get("args", [])), "env": {}} if install else None
+            if restore is not None and skyrim.applies_to(installed):
+                restore.update(_launch_result(install))
             try:
                 launch_receipt = self.get_launch_receipt(appid, "upscaler")
                 target = install.get("target") if engine in ("optiscaler", "dll") else None
@@ -1494,9 +1498,11 @@ class UpscalerService:
                     prior = pending.get("restore")
                     removed = {"removed_overrides": list(current.get("added_overrides", [])),
                                "removed_args": list(current.get("added_args", [])), "env": _owned_env(current)}
+                    skse_added = (skyrim.applies_to(installed)
+                                  and skyrim.SKSE_WRAPPER in _launch_result(current).get("wrappers", ()))
                     pending["rollback_result"] = ({"overrides": [], "args": [], **removed, **(prior or {}),
                                                    "env": {**removed["env"], **(prior or {}).get("env", {})}}
-                                                  if prior or any(removed.values()) else None)
+                                                  if prior or any(removed.values()) or skse_added else None)
                     self.scaler_transitions._save(pending)
                 receipt = pending.get("recipe_prefix")
                 if pending.get("recipe_dependencies"):
@@ -1518,7 +1524,8 @@ class UpscalerService:
                     self._clear_ge_transition(appid)
                     return None
                 if rollback:
-                    self._rollback_skyrim(installed.root, checkpoint)
+                    if skyrim.applies_to(installed):
+                        self._rollback_skyrim(installed.root, checkpoint)
                     if receipt:
                         checkpoint["recipe_prefix"] = receipt
                         self.scaler_transitions._save(checkpoint)
@@ -1632,7 +1639,8 @@ class UpscalerService:
             return False
         receipt = checkpoint.get("recipe_prefix")
         restored = self.scaler_transitions.finish(appid, checkpoint["token"], True)
-        self._rollback_skyrim(installed.root, restored)
+        if skyrim.applies_to(installed):
+            self._rollback_skyrim(installed.root, restored)
         with self._state_lock:
             self.state["games"][appid] = restored["entry"]
             self._save()
@@ -1759,8 +1767,8 @@ class UpscalerService:
         if choice.get("proxy") and str(choice["proxy"]) not in catalog.PROXIES:
             raise UpscalerError("invalid_proxy")
         installed, analysis, target = self._guard(appid, bool(choice.get("confirm_anti_cheat")), build.engine)
-        skyrim_lite = appid == skyrim.APPID and skyrim.lite_requested(build.id, choice.get("model")) and not installed.shortcut
-        if skyrim_lite:
+        skyrim_upscaling = skyrim.applies_to(installed)
+        if skyrim_upscaling:
             if not skyrim.can_enable(installed):
                 raise UpscalerError("skyrim_dependencies")
             if not skyrim.settings_writable(installed.root):
@@ -1840,7 +1848,7 @@ class UpscalerService:
 
         # Everything is downloaded before the current install comes out: a failed or cancelled download leaves
         # the game exactly as it was.
-        self._recover_orphan(target)
+        self._recover_orphan(target, preserve_proxies=skyrim_upscaling)
         if wants_helix_fg:
             _guard_helix_fg_files(target, previous)
         # A signed-only recipe is validated against the catalog's own files: a newer OptiScaler fails to hook the signed FSR 4.
@@ -1864,10 +1872,11 @@ class UpscalerService:
         except auto_recipes.RecipeError:
             pinned_only |= {asset.id for asset in auto_recipes.assets(automatic)}
             paths, chosen = self._fetch_assets(needed(effective_build, recipe), pinned_only)
-            try:
-                dependency_sources = auto_recipes.sources(automatic, paths, self.user_files)
-            except auto_recipes.RecipeError as error:
-                raise UpscalerError(error.code) from None
+            if skyrim_upscaling:
+                try:
+                    dependency_sources = auto_recipes.sources(automatic, paths, self.user_files)
+                except auto_recipes.RecipeError as error:
+                    raise UpscalerError(error.code) from None
         provider_payload = {}
         if wants_helix_fg:
             try:
@@ -1889,33 +1898,43 @@ class UpscalerService:
                 live_hudless = ini.read(text, helixsr_fg.HUDLESS)
             except image_settings.SettingsError:
                 pass
-        requested_proxy = str(choice.get("proxy") or _recipe_proxy(recipe) or "dxgi.dll")
-        mod_sources = self.user_mods.sources(appid)
-        mod_settings = recipe.mod_settings if recipe and mod_sources else {}
-        release_asset = catalog.ASSETS[effective_build.archive]
-        payload = _archive_sources(paths[effective_build.archive], release_asset.generation)
-        if signed_package:
-            payload = self._signed_package(payload, target)
-        prefix = f"{effective_build.extra_dir}/" if effective_build.extra_dir else ""
-        package_names = {*payload, *(prefix + name for name in effective_build.replace),
-                         *(prefix + catalog.ASSETS[asset].filename for asset in effective_build.assets)}
-        recipe_names = set(recipe.files) if recipe else set()
-        if recipe and prefix:
-            recipe_names.update(name for name in recipe.optiscaler_root_files if prefix + name in package_names)
-        _optiscaler_proxy(target, requested_proxy, (*dependency_sources, *package_names, *recipe_names, *mod_settings),
+        if skyrim_upscaling:
+            requested_proxy = str(choice.get("proxy") or _recipe_proxy(recipe) or "dxgi.dll")
+            mod_sources = self.user_mods.sources(appid)
+            mod_settings = recipe.mod_settings if recipe and mod_sources else {}
+            release_asset = catalog.ASSETS[effective_build.archive]
+            payload = _archive_sources(paths[effective_build.archive], release_asset.generation)
+            if signed_package:
+                payload = self._signed_package(payload, target)
+            prefix = f"{effective_build.extra_dir}/" if effective_build.extra_dir else ""
+            package_names = {*payload, *(prefix + name for name in effective_build.replace),
+                             *(prefix + catalog.ASSETS[asset].filename for asset in effective_build.assets)}
+            recipe_names = set(recipe.files) if recipe else set()
+            if recipe and prefix:
+                recipe_names.update(name for name in recipe.optiscaler_root_files if prefix + name in package_names)
+            _skyrim_proxy(target, requested_proxy, (*dependency_sources, *package_names, *recipe_names, *mod_settings),
                           mod_sources, previous.get("target") == str(target))
         if correction:
             self._guard_correction_write(appid, correction, installed)
-        skyrim_overridden = skyrim.overridden(installed.root, previous.get("skyrim_settings")) if skyrim_lite else ()
+        skyrim_overridden = skyrim.overridden(installed.root, previous.get("skyrim_settings")) if skyrim_upscaling else ()
         left = self._replace(appid, entry, installed, auto_repair_buildid)
         # Files the game replaced since (an update) stayed behind with stale backups: those copies go, the game's stay.
-        self._recover_orphan(target)
+        self._recover_orphan(target, preserve_proxies=skyrim_upscaling)
         if left is not None:
             analysis = games.analyze(installed.root, entry.get("exe"), analysis["exe"])
         if analysis["foreign"]:
             raise UpscalerError("foreign")
 
         recipe = self._recipe(appid, entry.get("identity"), installed)
+        if not skyrim_upscaling:
+            proxy = str(choice.get("proxy") or _recipe_proxy(recipe) or "dxgi.dll")
+            mod_sources = self.user_mods.sources(appid)
+            mod_names = {name.casefold() for name in mod_sources}
+            if proxy.casefold() in mod_names:
+                # The mod brings its own loader under OptiScaler's usual name (ERSS-FG's dxgi.dll): OptiScaler takes another.
+                proxy = next((name for name in games.PROXY_NAMES if name.casefold() not in mod_names and name != "d3d12.dll"), None)
+                if proxy is None:
+                    raise UpscalerError("mod_conflict")
         build = (catalog.for_game(build, analysis["inputs"], self.gpu, recipe, require_signed=required)
                  if required or (release == "recommended" and not wants_xefg_v10) else effective_build)
         assets = needed(build, recipe)
@@ -1936,6 +1955,8 @@ class UpscalerService:
             sources = self._signed_package(sources, target)
         if build.injector:
             injector = paths[build.injector]
+        if not skyrim_upscaling:
+            sources[proxy] = injector
         prefix = f"{build.extra_dir}/" if build.extra_dir else ""
         for name, asset_id in build.replace.items():
             sources[prefix + name] = paths[asset_id]
@@ -1958,8 +1979,9 @@ class UpscalerService:
             raise UpscalerError(error.code) from None
         extra.update(recipe_files)
         sources = {**recipe_files, **sources}
-        proxy = _optiscaler_proxy(target, requested_proxy, (*sources, *mod_settings), mod_sources)
-        sources[proxy] = injector
+        if skyrim_upscaling:
+            proxy = _skyrim_proxy(target, requested_proxy, (*sources, *mod_settings), mod_sources)
+            sources[proxy] = injector
         provider_names = {(helixsr_fg.DIRECTORY / name).as_posix().casefold() for name in provider_payload}
         if provider_names.intersection(name.casefold() for name in sources):
             raise UpscalerError("helixsr_fg_conflict")
@@ -1970,7 +1992,8 @@ class UpscalerService:
         solution = solution_plan.resolve(self.gpu, analysis, recipe, archive_asset.generation, build.engine, choice.get("fg_route"), dependencies_ready=bool(automatic))
         fg_plan = _requested_fg(solution, choice, self.gpu, self.arc_mfg)
         wiki_ini = wiki.resolve_settings(base_ini, recipe.wiki_settings) if recipe else {}
-        panel = panel_ini(build, recipe, choice, fg_plan, bool(catalog.installed_fg_provider(previous)))
+        panel = panel_ini(build, recipe, choice, fg_plan, bool(catalog.installed_fg_provider(previous)),
+                          skyrim_upscaling=skyrim_upscaling)
         if native_selector:
             panel["Upscalers.VulkanUpscaler"] = native_selector
         picked_archive = chosen[build.archive]
@@ -1998,7 +2021,7 @@ class UpscalerService:
         # touch the prefix; game files alone don't.
         components_error = None
         windows_verbs = tuple(dict.fromkeys((*(auto_recipes.verbs(automatic) if automatic else ()),
-                                             *(skyrim.proton_dependencies(target) if skyrim_lite else ()),
+                                             *(skyrim.proton_dependencies(target) if skyrim_upscaling else ()),
                                              *((mod or {}).get("verbs", []) if mod_sources else ()))))
         if windows_verbs:
             self._update_job(phase="dependencies")
@@ -2023,7 +2046,7 @@ class UpscalerService:
                     entry["windows_components"]["error"] = components_error
                     if getattr(error, "detail", ""):
                         entry["windows_components"]["detail"] = str(error.detail)[:300]
-                    if skyrim_lite or components_error in ("running", "cancelled"):
+                    if skyrim_upscaling or components_error in ("running", "cancelled"):
                         raise
                     # The game files still go in: the game page says what is missing and offers to try again.
                     receipt = None
@@ -2077,11 +2100,11 @@ class UpscalerService:
             self._guard_auto_repair(appid, auto_repair_buildid, installed.root)
             if correction:
                 self._guard_correction_write(appid, correction, installed)
-            settings = self._apply_skyrim(installed.root, skyrim_overridden) if skyrim_lite else None
+            settings = self._apply_skyrim(installed.root, skyrim_overridden) if skyrim_upscaling else None
             try:
                 manifest = self._apply(target, sources, ini.apply(base_ini, overrides),
                                        getattr(automatic, "configuration", {}) if automatic else {}, owned=owned,
-                                       protect=bool(recipe and recipe.protect_dlls))
+                                       protect=bool(recipe and recipe.protect_dlls), preserve_proxies=skyrim_upscaling)
             except BaseException:
                 if settings:
                     skyrim.restore_settings(installed.root, settings, self._record_skyrim)
@@ -2098,9 +2121,9 @@ class UpscalerService:
             "installed_at": now, "options": _clean_options(choice), "solution": solution,
             **({"automatic": automatic_operation} if automatic_operation else {}),
             "native_dlls": sorted({*(recipe.native_dlls if recipe else ()), *user_mods.native_dlls(mod_sources),
-                                   *(skyrim.NATIVE_DLLS if skyrim_lite else ())}),
+                                   *(skyrim.NATIVE_DLLS if skyrim_upscaling else ())}),
             "mod": {"filename": mod.get("filename"), "id": mod.get("id")} if mod and mod_sources else None,
-            "launch": ({"env": {}, "wrappers": [skyrim.SKSE_WRAPPER]} if skyrim_lite else
+            "launch": ({"env": {}, "wrappers": [skyrim.SKSE_WRAPPER]} if skyrim_upscaling else
                        self._launch_swap(recipe.mod_launch_exe) if mod_sources and recipe and recipe.mod_launch_exe else None),
             "anti_cheat_accepted": _anti_cheat_accepted(analysis, choice, build.engine),
             "game_build": installed.build_id,
@@ -2690,7 +2713,8 @@ class UpscalerService:
             except ValueError:
                 raise UpscalerError("transition_conflict") from None
         else:
-            self._drop(old, installed.root, preserve_game_config=bool(pending and pending.get("automatic")))
+            self._drop(old, installed.root, preserve_game_config=bool(pending and pending.get("automatic")),
+                       preserve_skyrim=skyrim.applies_to(installed))
         if old.get("launcher"):
             try:
                 self._launcher_overrides(installed, old, remove=True)
@@ -2704,7 +2728,7 @@ class UpscalerService:
         self._update_job(leftover={"removed_overrides": left["overrides"], "removed_args": left["args"], "env": left["env"]})
         return left
 
-    def _recover_orphan(self, target: Path) -> None:
+    def _recover_orphan(self, target: Path, *, preserve_proxies: bool = False) -> None:
         """Clear what no install claims: an interrupted install, or a removal that kept files the game replaced."""
         meta = target / games.MANIFEST_DIR
         if meta.is_symlink() or not meta.is_dir() or (meta / HELIX_MARKER).exists():
@@ -2714,7 +2738,10 @@ class UpscalerService:
             if isinstance(install, dict) and Path(str(install.get("target", ""))) == target:
                 return
         if (meta / "manifest.json").is_file():
-            self._remove(target)
+            if preserve_proxies:
+                self._remove(target, preserve_proxies=True)
+            else:
+                self._remove(target)
             try:
                 failed = json.loads((meta / "manifest.json").read_text()).get("failed")
             except (OSError, ValueError, AttributeError):
@@ -2775,14 +2802,19 @@ class UpscalerService:
         if record := checkpoint.get("skyrim_settings"):
             skyrim.restore_settings(root, record["before"], expected=record["after"])
 
-    def _drop(self, install: dict, root: Path, final: bool = False, *, preserve_game_config: bool = False) -> list[str]:
+    def _drop(self, install: dict, root: Path, final: bool = False, *, preserve_game_config: bool = False,
+              preserve_skyrim: bool = False) -> list[str]:
         """Take an install out of the game, whichever engine put it there."""
         if not _is_helix(install) and install.get("engine") != "proton":
-            kept = self._remove(Path(install["target"]), final=True) if final else self._remove(Path(install["target"]))
+            target = Path(install["target"])
+            if preserve_skyrim:
+                kept = self._remove(target, final, preserve_proxies=True)
+            else:
+                kept = self._remove(target, final=True) if final else self._remove(target)
             # A refused removal raised above and left both as they were; a kept file never strands the game's settings.
             if not preserve_game_config:
                 game_config.restore(install.get("game_config"))
-            if settings := install.get("skyrim_settings"):
+            if preserve_skyrim and (settings := install.get("skyrim_settings")):
                 skyrim.restore_settings(root, settings, self._record_skyrim)
             return kept
         game_config.restore(install.get("game_config"))
@@ -2843,16 +2875,17 @@ class UpscalerService:
             self.logger.info(f"HelixSR taken out without its bridge ({reason}); Panel's record of it cleared")
 
     def _apply(self, target: Path, sources: dict[str, Path], ini_text: str | None, configuration=None, owned=(),
-               protect: bool = False) -> dict:
+               protect: bool = False, *, preserve_proxies: bool = False) -> dict:
         names = [*sources, *(["OptiScaler.ini", *_GENERATED] if ini_text is not None else [])]
         try:
             with self.scaler_transitions.mutation(target, names, sources=sources, ini_text=ini_text) as automatic:
-                return self._apply_files(target, sources, ini_text, configuration, owned, protect, automatic=automatic)
+                return self._apply_files(target, sources, ini_text, configuration, owned, protect, automatic=automatic,
+                                         preserve_proxies=preserve_proxies)
         except scaler_transition.TransitionError as error:
             raise UpscalerError(str(error)) from None
 
     def _apply_files(self, target: Path, sources: dict[str, Path], ini_text: str | None, configuration=None, owned=(),
-                     protect: bool = False, *, automatic: bool = False) -> dict:
+                     protect: bool = False, *, automatic: bool = False, preserve_proxies: bool = False) -> dict:
         meta = target / games.MANIFEST_DIR
         if meta.is_symlink():
             raise UpscalerError("unsafe_folder")
@@ -2905,7 +2938,10 @@ class UpscalerService:
             if automatic:
                 staged.unlink(missing_ok=True)
             atomic_json_save(journal, manifest)
-            self._remove_files(target, configuration)
+            if preserve_proxies:
+                self._remove_files(target, configuration, preserve_proxies=True)
+            else:
+                self._remove_files(target, configuration)
             raise
         manifest.pop("incomplete")
         if protect:
@@ -3043,19 +3079,9 @@ class UpscalerService:
         restore = _mfg_restore(install, text)
         receipt = _mfg_receipt(text, fg, install.get("mfg_receipt"))
         build = catalog.BUILDS.get(install.get("build", ""))
-        model = _model_ini(build, recipe, choice.get("model"))
-        model_changed = model != _model_ini(build, recipe, install.get("options", {}).get("model"))
-        options = _clean_options(choice, current)
-        if installed and installed.appid == skyrim.APPID:
-            settings = install.get("skyrim_settings")
-            if skyrim.lite_requested(install.get("build"), options.get("model")):
-                if not skyrim.can_enable(installed):
-                    raise UpscalerError("skyrim_dependencies")
-                if settings is None:
-                    install["skyrim_settings"] = self._apply_skyrim(installed.root)
-            elif settings is not None:
-                skyrim.restore_settings(installed.root, settings, self._record_skyrim)
-                install.pop("skyrim_settings", None)
+        skyrim_upscaling = installed is not None and skyrim.applies_to(installed)
+        model = _model_ini(build, choice.get("model"), skyrim_upscaling=skyrim_upscaling)
+        model_changed = model != _model_ini(build, current.get("model"), skyrim_upscaling=skyrim_upscaling)
         path.write_text(ini.apply(text, {**_option_overrides(choice, reset=True), **model, **restore, **fg,
                                          **_image_overrides(install, text)}), encoding="utf-8")
         _wrote_ini(install)
@@ -3072,6 +3098,7 @@ class UpscalerService:
             if config.is_file() and not config.is_symlink():
                 config_text = config.read_text(encoding="utf-8", errors="replace")
                 config.write_text(_with_keys(config_text, _reframework_upscaler_keys(choice)), encoding="utf-8")
+        options = _clean_options(choice, current)
         if options["quality"] != current.get("quality"):
             install["quality_at"] = time.time()
         install["options"] = options
@@ -3366,7 +3393,8 @@ class UpscalerService:
         except scaler_transition.TransitionError:
             final = False
         self._forget_mark(entry, install)
-        kept = self._drop(install, installed.root if installed else Path(install["target"]), final)
+        kept = self._drop(install, installed.root if installed else Path(install["target"]), final,
+                          preserve_skyrim=appid == skyrim.APPID and (installed is None or skyrim.applies_to(installed)))
         if install.get("launcher") and installed:
             try:
                 self._launcher_overrides(installed, install, remove=True)
@@ -3424,7 +3452,7 @@ class UpscalerService:
                 return auto_recipes.installed_configuration(install, identity.get("steam_appid") or appid)
         return {}
 
-    def _remove(self, target: Path, final: bool = False) -> list[str]:
+    def _remove(self, target: Path, final: bool = False, *, preserve_proxies: bool = False) -> list[str]:
         try:
             manifest = json.loads((target / games.MANIFEST_DIR / "manifest.json").read_text())
         except (OSError, ValueError):
@@ -3433,7 +3461,8 @@ class UpscalerService:
                  *(_GENERATED if manifest.get("engine") != "dll" else ())]
         try:
             with self.scaler_transitions.mutation(target, names) as automatic:
-                kept = self._remove_files(target, self._managed_configuration(target), final, preserve_updated_owned=automatic)
+                kept = self._remove_files(target, self._managed_configuration(target), final, preserve_updated_owned=automatic,
+                                          preserve_proxies=preserve_proxies)
             carries = getattr(self, "state", {}).setdefault("carry", {})
             carry = {} if final or kept or not manifest else _carry_of(target, manifest)
             if carry:
@@ -3449,7 +3478,8 @@ class UpscalerService:
             raise UpscalerError(str(error)) from None
 
     @staticmethod
-    def _remove_files(target: Path, configuration=None, final: bool = False, *, preserve_updated_owned: bool = False) -> list[str]:
+    def _remove_files(target: Path, configuration=None, final: bool = False, *, preserve_updated_owned: bool = False,
+                      preserve_proxies: bool = False) -> list[str]:
         meta = target / games.MANIFEST_DIR
         try:
             manifest = json.loads((meta / "manifest.json").read_text())
@@ -3467,7 +3497,8 @@ class UpscalerService:
                     continue
                 if digest is None and relative in backups and not (meta / "backup" / relative).exists():
                     continue
-                protected_proxy = manifest.get("engine") != "dll" and relative.casefold() in (*_GRAPHICS_PROXIES, *_ALTERNATE_PROXIES)
+                protected_proxy = (preserve_proxies and manifest.get("engine") != "dll"
+                                   and relative.casefold() in _SKYRIM_PROTECTED_PROXIES)
                 owned_and_removable = (relative in owned and not protected_proxy
                                        and (not preserve_updated_owned or relative not in backups))
                 if digest is None or owned_and_removable or sha256(path) == digest or (relative in _SEEDED and relative not in backups):
@@ -4362,8 +4393,8 @@ def _managed_manifest(target: Path) -> dict | None:
     return manifest
 
 
-def _optiscaler_proxy(target: Path, requested: str, package: Iterable[str], mods: Iterable[str],
-                     replacing: bool = False) -> str:
+def _skyrim_proxy(target: Path, requested: str, package: Iterable[str], mods: Iterable[str],
+                  replacing: bool = False) -> str:
     mod_names = {name.casefold() for name in mods}
     payload = {name.casefold() for name in package} | mod_names
     manifest = (_managed_manifest(target) or {}) if replacing else {}
@@ -4383,7 +4414,7 @@ def _optiscaler_proxy(target: Path, requested: str, package: Iterable[str], mods
         occupied.add(name)
 
     graphics = _GRAPHICS_PROXIES & occupied
-    conflicts = graphics & payload
+    conflicts = _SKYRIM_PROTECTED_PROXIES & occupied & payload
     if conflicts:
         raise UpscalerError("dll_conflict", ", ".join(sorted(conflicts)))
     unavailable = occupied | payload
@@ -4713,20 +4744,24 @@ def _image_overrides(install: dict, text: str) -> dict:
     return {key: value for key in image_settings.MANAGED_SHARPNESS_KEYS if (value := ini.read(text, key)) is not None}
 
 
-def _model_ini(build, recipe, model) -> dict[str, str]:
+def _model_ini(build, model, *, skyrim_upscaling: bool = False) -> dict[str, str]:
     values = catalog.model_overrides(build, model)
-    if recipe and recipe.appid == "489830" and build and build.id == "fsr-4.1.2-beta":
-        values.update({"Upscalers.Dx11Upscaler": "ffx_12", "Spoofing.Dxgi": "true", "Spoofing.StreamlineSpoofing": "true",
-                       "FSR.Fsr4Model": "3" if values.get("FSR.Fsr4GpuSupport") == "4" else "auto"})
+    if skyrim_upscaling and build and build.id == skyrim.FSR4_BUILD:
+        values["FSR.Fsr4Model"] = "3" if values.get("FSR.Fsr4GpuSupport") == "4" else "auto"
     return values
 
 
-def panel_ini(build, recipe, choice: dict, fg_plan, anr_files: bool = False) -> dict[str, str]:
+def panel_ini(build, recipe, choice: dict, fg_plan, anr_files: bool = False, *,
+              skyrim_upscaling: bool = False) -> dict[str, str]:
     """The OptiScaler.ini keys Panel owns for this install, in the order they are written."""
+    recipe_ini = recipe.ini if recipe else {}
+    if skyrim_upscaling and build.id != skyrim.FSR4_BUILD:
+        # Keep the selected scaler's DX11 backend on builds that don't use Skyrim's FSR 4 bridge.
+        recipe_ini = {key: value for key, value in recipe_ini.items() if key != "Upscalers.Dx11Upscaler"}
     return {
-        **catalog.BASE_INI, **build.ini, **(recipe.ini if recipe else {}), **_option_overrides(choice),
+        **catalog.BASE_INI, **build.ini, **recipe_ini, **_option_overrides(choice),
         **({"Plugins.LoadAsiPlugins": "true"} if recipe and recipe.optipatcher else {}),
-        **_model_ini(build, recipe, choice.get("model")),
+        **_model_ini(build, choice.get("model"), skyrim_upscaling=skyrim_upscaling),
         **catalog.fg_overrides(fg_plan, choice.get("fg") == "on", anr_files, choice.get("fg_multiplier")),
     }
 

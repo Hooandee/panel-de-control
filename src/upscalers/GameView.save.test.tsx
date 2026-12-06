@@ -19,8 +19,8 @@ vi.mock("../api", () => ({
   getUpscalerLaunchReceipt: vi.fn(async () => null),
   getUpscalersGame: vi.fn(async () => state.detail),
   getUpscalersJob: vi.fn(async () => state.job),
-  installUpscaler: vi.fn(async (appid: string) => {
-    state.job = { id: `ui-retry-${++state.nextId}`, appid, kind: "install", state: "running", phase: "download", done: 0, total: 100 };
+  installUpscaler: vi.fn(async () => {
+    state.job = { id: `ui-retry-${++state.nextId}`, appid: "777", kind: "install", state: "running", phase: "download", done: 0, total: 100 };
     return state.job;
   }),
   configureUpscaler: vi.fn(async (_appid, choice) => {
@@ -33,7 +33,7 @@ vi.mock("../api", () => ({
   getUpscalerUserFileCandidates: vi.fn(async () => ({ folder: null, candidates: [] })),
 }));
 vi.mock("@decky/api", () => ({ openFilePicker: vi.fn() }));
-vi.mock("@decky/ui", () => ({ Focusable: ({ children }: any) => <div>{children}</div>, Navigation: { NavigateToExternalWeb: vi.fn() }, ConfirmModal: () => null }));
+vi.mock("@decky/ui", () => ({ Focusable: ({ children }: any) => <div>{children}</div>, Navigation: {}, ConfirmModal: () => null }));
 vi.mock("../i18n", () => ({ useI18n: () => ({ t: state.t }) }));
 vi.mock("../components/CompactBackAction", () => ({ CompactBackAction: () => null }));
 vi.mock("../components/GameCover", () => ({ GameCover: () => null }));
@@ -64,7 +64,7 @@ vi.mock("./parts", () => {
   const Box = ({ children }: any) => <div>{children}</div>;
   return { Row: Box, Note: Box, Label: Box, ListCard: Box, Notice: Box, Skeleton: () => null, Spinner: () => null,
     Fold: () => null,
-    ListRow: ({ label, caption, onPress }: any) => state.advancedRows ? <button onClick={onPress}>{label}{caption && <span>{caption}</span>}</button> : null, SegmentRow: ({ options, onChange }: any) => <div>{options.map((o: any) => <button key={o.value} onClick={() => onChange?.(o.value)}>{o.label}</button>)}</div>, statusColor: () => "",
+    ListRow: ({ label, onPress }: any) => state.advancedRows ? <button onClick={onPress}>{label}</button> : null, SegmentRow: ({ options, onChange }: any) => <div>{options.map((o: any) => <button key={o.value} onClick={() => onChange?.(o.value)}>{o.label}</button>)}</div>, statusColor: () => "",
     ActionButton: ({ label, onPress, disabled }: any) => <button disabled={disabled} onClick={onPress}>{label}</button> };
 });
 vi.mock("./ModelPicker", () => ({ ModelPicker: ({ choice, onChange, onPendingChoice, onSpatial }: any) => <>
@@ -74,15 +74,12 @@ vi.mock("./ModelPicker", () => ({ ModelPicker: ({ choice, onChange, onPendingCho
   <button onClick={() => onChange({ ...choice, build: "fsr-4.0.2c", quality: "balanced", sharpness: "soft", model: null })}>choose 402</button>
   <button onClick={() => onChange({ ...choice, build: "fsr-4.1.1" })}>choose 411</button>
   <button onClick={() => onChange({ ...choice, build: "fsr-lite", model: null })}>choose Lite</button>
-  <button onClick={() => onChange({ ...choice, model: choice.model === "lite" ? "full" : "lite" })}>change model</button>
 </> }));
 
-import { readAppDetails, writeLaunchOptions } from "../launch/steamApi";
-import { Navigation } from "@decky/ui";
+import { readAppDetails } from "../launch/steamApi";
 import { GameView } from "./GameView";
-import { addUpscalerMod, configureUpscaler, getUpscalerUserFileCandidates, installUpscaler, removeUpscalerMod } from "../api";
+import { configureUpscaler, installUpscaler } from "../api";
 import { releasePage } from "./pageMemory";
-import { takePendingReinstall } from "./userFileWatch";
 
 const build = { family: "fsr", image: 1, cost: 1, available: true, supported: true, download_bytes: 100 };
 const overview = { preferred: "fsr-4.1.1", gpu: "rdna2", display: [1920, 1200], job: null,
@@ -360,10 +357,10 @@ const protonOverview = { ...overview, builds: [
   { ...build, id: "fsr-4.1.1", version: "4.1.1", engine: "optiscaler" },
   { ...build, id: "proton-fsr4", version: "4", engine: "proton" },
 ] } as unknown as UpscalersOverview;
-const forgetRequests = async (appid = "777") => {
+const forgetRequests = async () => {
   const { readInstallJobId, clearInstallRequest } = await import("./jobRunner");
-  const id = readInstallJobId(appid);
-  if (id) clearInstallRequest(appid, id);
+  const id = readInstallJobId("777");
+  if (id) clearInstallRequest("777", id);
 };
 const protonInstalled = (analysis: Record<string, unknown>) => {
   const detail = installed("installed") as any;
@@ -430,109 +427,4 @@ it.each(["removed", "broken"])("does not display yesterday's repair notice for a
   };
   await act(async () => { render(<GameView {...props} />); });
   expect(screen.queryByText("up.autoRepair.success")).toBeNull();
-});
-
-it("keeps all six Skyrim downloads manual and shows the copyable SKSE command", async () => {
-  const originalTranslate = state.t;
-  const translate = vi.fn(originalTranslate);
-  state.t = translate;
-  const clipboard = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
-  const originalCopy = document.execCommand;
-  const copy = vi.fn(() => {
-    expect(document.querySelector("textarea")?.value).toContain("skse64_loader.exe");
-    return true;
-  });
-  document.execCommand = copy;
-  state.detail = { ...installed(), install: null, skyrim_upscaling: { status: "not_loaded", running: true, missing_dependencies: ["skse"] } };
-  state.advancedRows = true;
-  try {
-    await act(async () => { render(<GameView {...props} game={{ ...game, liveAppid: 489830 }} />); });
-    expect(screen.getByText("up.skyrim.notLoaded")).toBeTruthy();
-    expect(translate).toHaveBeenCalledWith("up.skyrim.notLoaded", { needs: "SKSE" });
-    expect(screen.getByText("up.skyrim.fsr31")).toBeTruthy();
-    expect(screen.getByText("up.sub.uses")).toBeTruthy();
-    expect(screen.queryByText("up.sub.usesBetter")).toBeNull();
-    expect(screen.queryByText("up.mod.add")).toBeNull();
-    const command = screen.getByText(/bash -c .*SkyrimSELauncher.exe.*skse64_loader.exe.*%command%/);
-    await act(async () => fireEvent.click(screen.getByText("up.skyrim.launch")));
-    expect(copy).toHaveBeenCalledWith("copy");
-    expect(document.querySelector("textarea")).toBeNull();
-    expect(clipboard).not.toHaveBeenCalled();
-    copy.mockReturnValueOnce(false);
-    await act(async () => fireEvent.click(screen.getByText("up.skyrim.launch")));
-    expect(clipboard).toHaveBeenCalledWith(command.textContent);
-    expect(screen.getByText("choose DLL engine")).toBeTruthy();
-    for (const [label, url] of [
-      ["Community Shaders 2.0.3", "https://github.com/community-shaders/skyrim-community-shaders/releases/tag/v2.0.3"],
-      ["Upscaling 1.4", "https://www.nexusmods.com/skyrimspecialedition/mods/156952"],
-      ["SKSE 2.3.1", "https://skse.silverlock.org/"],
-      ["Address Library All in One (1.7.104.0)", "https://www.nexusmods.com/skyrimspecialedition/mods/32444?tab=files&file_id=795954"],
-      ["up.skyrim.engineFixesMain", "https://www.nexusmods.com/skyrimspecialedition/mods/17230?tab=files&file_id=794484"],
-      ["up.skyrim.engineFixesPreloader", "https://www.nexusmods.com/skyrimspecialedition/mods/17230?tab=files&file_id=725261"],
-    ]) {
-      fireEvent.click(screen.getByText(label, { exact: false, selector: "button" }));
-      expect(Navigation.NavigateToExternalWeb).toHaveBeenLastCalledWith(url);
-    }
-    expect(addUpscalerMod).not.toHaveBeenCalled();
-    expect(getUpscalerUserFileCandidates).not.toHaveBeenCalled();
-    expect(writeLaunchOptions).not.toHaveBeenCalled();
-  } finally {
-    state.t = originalTranslate;
-    document.execCommand = originalCopy;
-    clipboard.mockRestore();
-    state.advancedRows = false;
-  }
-});
-
-it("lets Skyrim remove a previously imported mod without offering more imports", async () => {
-  const skyrim = { ...installed(), skyrim_upscaling: { status: "missing", running: false, missing_dependencies: [] } };
-  state.detail = { ...skyrim, mod: { filename: "old-mod.zip", count: 1, files: [], native_dlls: [], applied: true } };
-  vi.mocked(removeUpscalerMod).mockResolvedValueOnce({ ...skyrim, mod: null } as GameDetail);
-  state.advancedRows = true;
-  try {
-    await act(async () => { render(<GameView {...props} game={{ ...game, liveAppid: 489830 }} />); });
-    expect(screen.queryByText("up.userFile.change")).toBeNull();
-    expect(screen.queryByText("up.mod.add")).toBeNull();
-    expect(screen.queryByText("up.mod.apply")).toBeNull();
-    expect(screen.queryByText("up.skyrim.optiscaler")).toBeNull();
-    await act(async () => fireEvent.click(screen.getByText("up.userFile.remove")));
-    expect(removeUpscalerMod).toHaveBeenCalledWith("489830");
-    expect(screen.queryByText("up.userFile.remove")).toBeNull();
-  } finally {
-    state.advancedRows = false;
-  }
-});
-
-it("activates the tested Skyrim Lite route without a manual DLSS selection", async () => {
-  const appid = "489830";
-  const lite = { ...build, id: "fsr-4.1.2-beta", version: "4.1.2", models: ["lite", "full"] };
-  const hardware = { ...overview, gpu: "rdna3", device: "legion_go", builds: [lite] } as UpscalersOverview;
-  const detail = installed();
-  state.detail = { ...detail, install: null, analysis: { ...detail.analysis, exe: "SkyrimSE.exe" },
-    solutions: { [lite.id]: { effective_api: "d3d11", quality: { owner: "game" } } },
-    skyrim_upscaling: { status: "not_loaded", running: false, missing_dependencies: [] } };
-  await act(async () => { render(<GameView {...props} overview={hardware} game={{ ...game, liveAppid: Number(appid) }} />); });
-  expect(screen.getByText("up.skyrim.optiscaler")).toBeTruthy();
-  expect(screen.queryByText("up.input.activate")).toBeNull();
-  await act(async () => fireEvent.click(screen.getByText("up.activate")));
-  expect(installUpscaler).toHaveBeenCalledWith(appid, expect.objectContaining({ build: lite.id, model: "lite" }));
-});
-
-it.each([["lite", "full"], ["full", "lite"]] as const)("reinstalls Skyrim once when changing from %s to %s in the same build", async (from, to) => {
-  const appid = "489830";
-  await forgetRequests(appid);
-  takePendingReinstall(appid);
-  state.job = null;
-  const beta = { ...build, id: "fsr-4.1.2-beta", version: "4.1.2", models: ["lite", "full"] };
-  const hardware = { ...overview, gpu: "rdna3", device: "legion_go", builds: [beta] } as UpscalersOverview;
-  const detail = installed();
-  state.detail = { ...detail, install: { ...detail.install, build: beta.id, options: { ...detail.install?.options, model: from } },
-    analysis: { ...detail.analysis, exe: "SkyrimSE.exe" },
-    solutions: { [beta.id]: { effective_api: "d3d11", quality: { owner: "game" } } },
-    skyrim_upscaling: { status: "not_loaded", running: false, missing_dependencies: [] } };
-  await act(async () => { render(<GameView {...props} overview={hardware} game={{ ...game, liveAppid: Number(appid) }} />); });
-  await act(async () => fireEvent.click(screen.getByText("change model")));
-  await act(async () => fireEvent.click(screen.getByText("up.save")));
-  expect(installUpscaler).toHaveBeenCalledExactlyOnceWith(appid, expect.objectContaining({ build: beta.id, model: to }));
-  expect(configureUpscaler).not.toHaveBeenCalled();
 });

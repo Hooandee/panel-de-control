@@ -61,20 +61,3 @@ it("ties the historical Fremont fallback to the OptiScaler release that shipped 
   const previous = testedDefault(withRelease("v0.9.5-final"), "2420110", device);
   expect(previous).toEqual({ mode: "optiscaler", build: older.id, model: null });
 });
-
-it("recommends the Legion Go Skyrim route with DLSS and installed dependencies, unless the active session lacks Upscaling", () => {
-  const legion = { ...hardware, device: "legion_go", gpu: "rdna3" };
-  const skyrim = { ...detail, analysis: { ...detail.analysis, exe: "/game/SkyrimSE.exe", inputs: { dlss: ["nvngx_dlss.dll"] } },
-    solutions: { [lite.id]: { effective_api: "d3d11", api_source: "recipe",
-      quality: { owner: "game", reason: null }, fg_plan: null, blocked_reason: null, dependencies: [], recipe_revision: 1 } },
-    skyrim_upscaling: { status: "loaded", running: true, missing_dependencies: [] } } satisfies GameDetail;
-  expect(testedDefault(skyrim, "489830", legion)).toEqual({ mode: "optiscaler", build: lite.id, model: "lite" });
-  expect(testedDefault({ ...skyrim, skyrim_upscaling: { status: "not_loaded", running: false, missing_dependencies: [] } },
-    "489830", legion)).toEqual({ mode: "optiscaler", build: lite.id, model: "lite" });
-  expect(testedDefault({ ...skyrim, skyrim_upscaling: { status: "not_loaded", running: true, missing_dependencies: [] } },
-    "489830", legion)).toBeUndefined();
-  expect(testedDefault(skyrim, "489830", hardware)).toBeUndefined();
-  expect(testedDefault({ ...skyrim, analysis: detail.analysis }, "489830", legion)).toBeUndefined();
-  expect(testedDefault({ ...skyrim, skyrim_upscaling: { status: "not_loaded", running: true, missing_dependencies: ["skse"] } },
-    "489830", legion)).toBeUndefined();
-});

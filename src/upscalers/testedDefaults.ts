@@ -1,3 +1,5 @@
+import skyrim from "../../game-recipes/guides/489830.json";
+import { SKYRIM_STEAM_APP_ID } from "../launch/compose";
 import catalog from "../../shared/upscalers/tested-profiles.json";
 import { buildBlocker, supportsDllTargets } from "./model";
 import type { BuildInfo, GameDetail, UpscalersOverview } from "./types";
@@ -41,7 +43,8 @@ const games: Partial<Record<string, GameGuidance>> = catalog;
 
 export function gameUpscalerGuidance(detail: GameDetail | null, appid: string, device?: string): GameGuidance | undefined {
   if (!detail || detail.native || (detail.shortcut && !detail.identity?.steam_appid)) return;
-  const game = games[String(detail.identity?.steam_appid ?? appid)];
+  if (appid === SKYRIM_STEAM_APP_ID && (detail.shortcut || !detail.skyrim_upscaling)) return;
+  const game: GameGuidance | undefined = appid === SKYRIM_STEAM_APP_ID ? skyrim.testedProfile : games[String(detail.identity?.steam_appid ?? appid)];
   return game && { ...game, ...game.profiles[device ?? ""] };
 }
 

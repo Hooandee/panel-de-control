@@ -337,68 +337,10 @@ def test_manual_exe_wins_and_detects_anti_cheat_and_foreign(steam):
     assert result["anti_cheat"] is True and result["foreign"] is True
 
 
-@pytest.mark.parametrize(("occupied", "requested", "proxy"), [
-    ("", None, "winmm.dll"),
-    ("WINMM.DLL", None, "version.dll"),
-    ("dbghelp.dll", "dbghelp.dll", "winmm.dll"),
-])
-def test_optiscaler_preserves_external_graphics_proxies(steam, fake_catalog, proc, occupied, requested, proxy):
-    _, game = steam
-    target = game / "bin/x64_dx12"
-    originals = {"dxgi.dll": b"ReShade", "D3D11.DLL": b"ENB"}
-    if occupied:
-        originals[occupied] = b"another loader"
-    for name, payload in originals.items():
-        _write(target / name, payload)
-    service = _service(steam, fake_catalog, proc)
-
-    for _ in range(2):
-        result = service.install(APPID, {"build": "fsr-test", "proxy": requested})
-        assert result["overrides"] == [f"{Path(proxy).stem}=n,b"]
-        assert (target / proxy).read_bytes() == b"injector"
-        assert {name: (target / name).read_bytes() for name in originals} == originals
-
-    assert service.uninstall(APPID)["kept"] == []
-    assert not (target / proxy).exists()
-    assert {name: (target / name).read_bytes() for name in originals} == originals
-
-
-def test_optiscaler_refuses_occupied_alternatives_before_removing_previous_install(steam, fake_catalog, proc):
-    _, game = steam
-    target = game / "bin/x64_dx12"
-    service = _service(steam, fake_catalog, proc)
-    service.install(APPID, {"build": "fsr-test"})
-    _write(target / "d3d11.dll", b"ENB")
-    _write(target / "winmm.dll", b"external winmm")
-    _write(target / "version.dll", b"external version")
-    before = {path: path.read_bytes() for path in target.rglob("*") if path.is_file()}
-
-    with pytest.raises(UpscalerError, match="dll_conflict"):
-        service.install(APPID, {"build": "fsr-test"})
-
-    assert {path: path.read_bytes() for path in target.rglob("*") if path.is_file()} == before
-
-
-def test_optiscaler_refuses_a_package_that_would_replace_existing_d3d11(steam, fake_catalog, proc):
-    _, game = steam
-    target = game / "bin/x64_dx12"
-    service = _service(steam, fake_catalog, proc)
-    service.install(APPID, {"build": "fsr-test"})
-    _write(target / "d3d11.dll", b"ENB")
-    archive = catalog.ASSETS[catalog.OPTISCALER_ARCHIVE]
-    _write(fake_catalog / "cache" / archive.sha256 / "unpacked/d3d11.dll", b"package d3d11")
-    before = {path: path.read_bytes() for path in target.rglob("*") if path.is_file()}
-
-    with pytest.raises(UpscalerError, match="dll_conflict"):
-        service.install(APPID, {"build": "fsr-test"})
-
-    assert {path: path.read_bytes() for path in target.rglob("*") if path.is_file()} == before
-
-
 def test_install_backs_up_then_uninstall_restores_exactly(steam, fake_catalog, proc):
     _, game = steam
     target = game / "bin/x64_dx12"
-    _write(target / "amd_fidelityfx_upscaler_dx12.dll", b"original")
+    _write(target / "dxgi.dll", b"original")
     service = _service(steam, fake_catalog, proc)
     service.begin("install", APPID)
 
@@ -420,9 +362,9 @@ def test_install_backs_up_then_uninstall_restores_exactly(steam, fake_catalog, p
 
     _write(target / "OptiScaler.log", "OptiScaler v0.9.4\n")
     assert service.uninstall(APPID)["kept"] == []
-    assert (target / "amd_fidelityfx_upscaler_dx12.dll").read_bytes() == b"original"
+    assert (target / "dxgi.dll").read_bytes() == b"original"
     assert sorted(p.name for p in target.iterdir()) == [
-        "amd_fidelityfx_upscaler_dx12.dll", "nvngx_dlss.dll", "witcher3.exe",
+        "amd_fidelityfx_upscaler_dx12.dll", "dxgi.dll", "nvngx_dlss.dll", "witcher3.exe",
     ]
 
 
@@ -2152,8 +2094,8 @@ def test_removal_leaves_overrides_the_user_already_had(steam, fake_catalog, proc
     service.record_added_args(APPID, ["--launcher-skip"], [], [])
     assert service.uninstall(APPID)["overrides"] == []
     service.install(APPID, {"build": "fsr-test"})
-    service.record_added_args(APPID, [], ["winmm=n,b"], [])
-    assert service.uninstall(APPID)["overrides"] == ["winmm=n,b"]
+    service.record_added_args(APPID, [], ["dxgi=n,b"], [])
+    assert service.uninstall(APPID)["overrides"] == ["dxgi=n,b"]
 
 
 def test_hand_edits_survive_a_repair(steam, fake_catalog, proc):

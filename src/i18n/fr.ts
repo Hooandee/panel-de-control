@@ -707,7 +707,7 @@ export const fr: Record<string, string> = {
   "up.skyrim.manual": "Installez les mods manuellement. Le mod nécessite les composants natifs de Visual C++ et D3DCompiler dans Proton.",
   "up.skyrim.notLoaded": "Upscaling est présent sur le disque et ne s’est pas chargé. Vérifiez {needs}.",
   "up.skyrim.awaitingLoad": "Upscaling est présent sur le disque. Son chargement est vérifié au démarrage du jeu.",
-  "up.skyrim.optiscaler": "Sur Legion Go avec SteamOS, activer FSR 4.1.2 Lite configure le lancement avec SKSE et sélectionne DLSS dans le mod. Installez d’abord les dépendances.",
+  "up.skyrim.optiscaler": "Installez d’abord les dépendances. L’activation d’OptiScaler configure le lancement avec SKSE et sélectionne DLSS dans le mod. FSR 4.1.2 Lite est recommandé sur Legion Go avec SteamOS.",
   "up.skyrim.launch": "Commande de lancement SKSE pour utiliser le mod seul",
   "up.skyrim.copyFailed": "Impossible de copier la commande.",
   "up.skyrim.engineFixesMain": "Engine Fixes – Partie 1",

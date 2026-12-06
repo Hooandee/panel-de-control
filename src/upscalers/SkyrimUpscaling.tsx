@@ -1,12 +1,12 @@
 import { useState, type FC } from "react";
 
-import recipe from "../../game-recipes/games/489830.json";
+import recipe from "../../game-recipes/linux/489830.json";
 import guide from "../../game-recipes/guides/489830.json";
 
 import { useI18n } from "../i18n";
 import { ListCard, ListRow, Note } from "./parts";
 import type { GameDetail } from "./types";
-import { openManualDownload } from "./userFileWatch";
+import { openSkyrimDownload } from "./userFileWatch";
 
 const downloads = [
   ["Community Shaders 2.0.3", recipe.linux.source_urls[0]],
@@ -59,12 +59,12 @@ export const SkyrimUpscaling: FC<{ status: NonNullable<GameDetail["skyrim_upscal
       {status.status === "not_loaded" && <Note tone="warn">{status.running || missing
         ? t("up.skyrim.notLoaded", { needs: missing || "SKSE" }) : t("up.skyrim.awaitingLoad")}</Note>}
       {recommended && <Note>{t("up.skyrim.optiscaler")}</Note>}
-      {downloads.map(([label, url]) => <ListRow key={label} label={label} chevron onPress={() => openManualDownload(url)} />)}
+      {downloads.map(([label, url]) => <ListRow key={label} label={label} chevron onPress={() => openSkyrimDownload(url)} />)}
       <ListRow label={t("up.skyrim.engineFixesMain")} caption={t("up.skyrim.engineFixesMainHint")} chevron
-        onPress={() => openManualDownload(guide.engineFixes)} />
+        onPress={() => openSkyrimDownload(guide.engineFixes)} />
       <ListRow label={t("up.skyrim.engineFixesPreloader")} caption={t("up.skyrim.engineFixesPreloaderHint")} chevron
-        onPress={() => openManualDownload(guide.preloader)} />
-      <ListRow label={t("up.skyrim.launch")} caption={<code style={{ overflowWrap: "anywhere", userSelect: "text" }}>{guide.launch}</code>}
+        onPress={() => openSkyrimDownload(guide.preloader)} />
+      <ListRow label={t("up.skyrim.launch")} caption={guide.launch}
         detail={t(copyState === "copied" ? "report.copied" : "report.copy")} onPress={() => void copy()} />
       {copyState === "failed" && <Note tone="warn">{t("up.skyrim.copyFailed")}</Note>}
     </ListCard>

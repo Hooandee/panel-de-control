@@ -2,17 +2,21 @@ import json
 import os
 from dataclasses import replace
 
-import pytest
 from pathlib import Path
 
+import pytest
+
+from test_upscalers import APPID as WITCHER_APPID
 from test_upscalers import fake_catalog, steam  # noqa: F401
 
-from upscalers import catalog, skyrim
+from upscalers import catalog, games, ini, recipe_catalog, skyrim
 from upscalers.service import UpscalerError, UpscalerService
 
 APPID = "489830"
 PLUGINS = "Data/SKSE/Plugins"
 FEATURE = "Data/Shaders/Features/Upscaling.ini"
+BUILD = "fsr-4.1.2-beta"
+SETTINGS = f"{PLUGINS}/CommunityShaders/SettingsUser.json"
 
 
 def _write(path: Path, contents: bytes = b"fixture", *, at: float | None = None):
@@ -24,8 +28,6 @@ def _write(path: Path, contents: bytes = b"fixture", *, at: float | None = None)
 
 
 def test_skyrim_game_card_distinguishes_files_from_the_current_proton_launch(tmp_path, monkeypatch):
-    from upscalers import skyrim
-
     steam = tmp_path / ".local/share/Steam/steamapps"
     _write(steam / f"appmanifest_{APPID}.acf", b'"AppState" {"appid" "489830" "name" "Skyrim" "installdir" "Skyrim Special Edition" "StateFlags" "4"}')
     game = steam / "common/Skyrim Special Edition"
@@ -93,25 +95,37 @@ def test_skyrim_game_card_distinguishes_files_from_the_current_proton_launch(tmp
     assert status()["status"] == "not_loaded"
 
 
-def test_skyrim_lite_selects_dlss_and_reverts_only_its_setting(tmp_path, fake_catalog, steam, monkeypatch):  # noqa: F811
-    home, installed = steam
-    proc = tmp_path / "proc"
-    manifest = home / ".local/share/Steam/steamapps/appmanifest_292030.acf"
-    manifest.with_name("appmanifest_489830.acf").write_text(manifest.read_text().replace("292030", APPID))
-    manifest.unlink()
+@pytest.fixture
+def skyrim_install(tmp_path, fake_catalog, steam, monkeypatch):  # noqa: F811
+    home, witcher = steam
+    monkeypatch.setattr(recipe_catalog.host_platform, "system", lambda: "Linux")
+    monkeypatch.setattr(recipe_catalog.host_platform, "machine", lambda: "x86_64")
+    manifest = home / f".local/share/Steam/steamapps/appmanifest_{APPID}.acf"
+    manifest.write_text('"AppState" {"appid" "489830" "name" "Skyrim" "installdir" "Skyrim Special Edition" "StateFlags" "4"}')
+    installed = witcher.with_name("Skyrim Special Edition")
     _write(installed / "SkyrimSE.exe", b"MZ" + b"\0" * 8192)
     for name in (FEATURE, "skse64_loader.exe", "skse64_1_7_104.dll", "d3dx9_42.dll", f"{PLUGINS}/EngineFixes.dll",
                  f"{PLUGINS}/CommunityShaders.dll", f"{PLUGINS}/versionlib-1-7-104-0.bin"):
         _write(installed / name)
     monkeypatch.setattr(skyrim.pe, "fixed_file_version", lambda exe: "1.7.104.0")
     monkeypatch.setattr(skyrim, "proton_dependencies", lambda target: [])
-    build = "fsr-4.1.2-beta"
-    catalog.BUILDS[build] = replace(catalog.BUILDS["fsr-test"], id=build)
-    settings = installed / PLUGINS / "CommunityShaders/SettingsUser.json"
+    base = catalog.BUILDS["fsr-test"]
+    monkeypatch.setitem(catalog.BUILDS, BUILD, replace(
+        base, id=BUILD, ini={"Upscalers.Dx11Upscaler": "fsr31_12"},
+        models=(("lite", {"FSR.Fsr4GpuSupport": "4"}), ("full", {"FSR.Fsr4GpuSupport": "2"})),
+    ))
+    monkeypatch.setitem(catalog.BUILDS, "xess", replace(
+        base, id="xess", family="xess", ini={"Upscalers.Dx11Upscaler": "xess_12"},
+    ))
+    return UpscalerService(str(home), str(fake_catalog), "rdna2", proc=str(tmp_path / "proc")), installed
+
+
+def test_skyrim_switches_models_and_reverts_only_its_settings(skyrim_install, monkeypatch):
+    service, installed = skyrim_install
+    settings = installed / SETTINGS
     initial = {"Upscaling": {"upscaleMethod": 2, "qualityMode": 3, "upscaleMethodNoDLSS": 2}, "Menu": {"show": True}}
     _write(settings, json.dumps(initial).encode())
-    service = UpscalerService(str(home), str(fake_catalog), "rdna2", proc=str(proc))
-    lite = {"build": build, "model": "lite"}
+    lite = {"build": BUILD, "model": "lite"}
 
     checkpoint = service.begin_scaler_transition(APPID)
     service.install(APPID, lite)
@@ -125,7 +139,8 @@ def test_skyrim_lite_selects_dlss_and_reverts_only_its_setting(tmp_path, fake_ca
 
     service.install(APPID, lite)
     service.configure(APPID, {"model": "full"})
-    assert json.loads(settings.read_text())["Upscaling"]["upscaleMethod"] == 2
+    assert json.loads(settings.read_text())["Upscaling"]["upscaleMethod"] == 3
+    assert ini.read((installed / "OptiScaler.ini").read_text(), "FSR.Fsr4Model") == "auto"
     service.configure(APPID, {"model": "lite"})
     assert json.loads(settings.read_text())["Upscaling"]["upscaleMethod"] == 3
     manual = json.loads(settings.read_text())
@@ -164,3 +179,186 @@ def test_skyrim_lite_selects_dlss_and_reverts_only_its_setting(tmp_path, fake_ca
     service.finish_scaler_transition(APPID, checkpoint["token"], rollback=True)
     assert json.loads(settings.read_text()) == enabled
     assert service.game(APPID)["install"]["options"]["model"] == "lite"
+
+
+
+@pytest.mark.parametrize(("build", "model", "dx11", "fsr4_model", "gpu_support"), [
+    (BUILD, None, "ffx_12", "3", "4"),
+    (BUILD, "lite", "ffx_12", "3", "4"),
+    (BUILD, "full", "ffx_12", "auto", "2"),
+    ("xess", None, "xess_12", None, None),
+])
+def test_skyrim_configures_the_dlss_input_for_each_optiscaler_build(skyrim_install, build, model, dx11, fsr4_model, gpu_support):
+    service, game = skyrim_install
+    result = service.install(APPID, {"build": build, "model": model})
+    assert result["wrappers"] == [skyrim.SKSE_WRAPPER]
+    assert {"d3dcompiler_47=n,b", "msvcp140=n,b"} <= set(result["overrides"])
+    assert json.loads((game / SETTINGS).read_text()) == {"Upscaling": {"upscaleMethod": 3, "qualityMode": 1}}
+    values = (game / "OptiScaler.ini").read_text()
+    assert ini.read(values, "Upscalers.Dx11Upscaler") == dx11
+    assert ini.read(values, "Spoofing.Dxgi") == "true"
+    assert ini.read(values, "Spoofing.StreamlineSpoofing") == "true"
+    assert ini.read(values, "FSR.Fsr4Model") == fsr4_model
+    assert ini.read(values, "FSR.Fsr4GpuSupport") == gpu_support
+    checkpoint = service.begin_scaler_transition(APPID)
+    assert checkpoint["restore"]["wrappers"] == [skyrim.SKSE_WRAPPER]
+    service.finish_scaler_transition(APPID, checkpoint["token"])
+
+
+def test_skyrim_full_checks_dependencies_before_replacing_an_install(skyrim_install):
+    service, game = skyrim_install
+    service.install(APPID, {"build": BUILD, "model": "lite"})
+    original = (game / SETTINGS).read_bytes()
+    (game / "skse64_loader.exe").unlink()
+
+    with pytest.raises(UpscalerError, match="skyrim_dependencies"):
+        service.install(APPID, {"build": BUILD, "model": "full"})
+
+    assert (game / SETTINGS).read_bytes() == original
+    assert service.game(APPID)["install"]["options"]["model"] == "lite"
+
+
+@pytest.mark.parametrize(("occupied", "requested", "proxy"), [
+    ("", None, "winmm.dll"),
+    ("WINMM.DLL", None, "version.dll"),
+    ("dbghelp.dll", "dbghelp.dll", "winmm.dll"),
+])
+def test_skyrim_keeps_external_graphics_proxies(skyrim_install, occupied, requested, proxy):
+    service, game = skyrim_install
+    originals = {"dxgi.dll": b"ReShade", "D3D11.DLL": b"ENB"}
+    if occupied:
+        originals[occupied] = b"another loader"
+    for name, payload in originals.items():
+        _write(game / name, payload)
+
+    for _ in range(2):
+        result = service.install(APPID, {"build": BUILD, "proxy": requested})
+        assert result["overrides"][0] == f"{Path(proxy).stem}=n,b"
+        assert (game / proxy).read_bytes() == b"injector"
+        assert {name: (game / name).read_bytes() for name in originals} == originals
+
+    assert service.uninstall(APPID)["kept"] == []
+    assert not (game / proxy).exists()
+    assert {name: (game / name).read_bytes() for name in originals} == originals
+
+
+@pytest.mark.parametrize("conflict", ["occupied alternatives", "d3d11.dll", "version.dll"])
+def test_skyrim_checks_graphics_collisions_before_removing_the_current_install(skyrim_install, fake_catalog, conflict):  # noqa: F811
+    service, game = skyrim_install
+    service.install(APPID, {"build": BUILD})
+    _write(game / "d3d11.dll", b"ENB")
+    if conflict == "occupied alternatives":
+        _write(game / "winmm.dll", b"external winmm")
+        _write(game / "version.dll", b"external version")
+    else:
+        _write(game / conflict, b"external DLL")
+        archive = catalog.ASSETS[catalog.OPTISCALER_ARCHIVE]
+        _write(fake_catalog / "cache" / archive.sha256 / "unpacked" / conflict, b"package DLL")
+    before = {path: path.read_bytes() for path in game.rglob("*") if path.is_file()}
+
+    with pytest.raises(UpscalerError, match="dll_conflict"):
+        service.install(APPID, {"build": BUILD})
+
+    assert {path: path.read_bytes() for path in game.rglob("*") if path.is_file()} == before
+
+
+def test_skyrim_reinstall_releases_its_old_override_without_deleting_the_replaced_proxy(skyrim_install):
+    service, game = skyrim_install
+    _write(game / "dxgi.dll", b"ReShade")
+    service.install(APPID, {"build": BUILD})
+    service.record_added_args(APPID, [], ["winmm=n,b"], [])
+    manifest_file = game / games.MANIFEST_DIR / "manifest.json"
+    manifest = json.loads(manifest_file.read_text())
+    manifest["owned"] = ["winmm.dll"]
+    manifest_file.write_text(json.dumps(manifest))
+    (game / "winmm.dll").chmod(0o644)
+    _write(game / "winmm.dll", b"new external loader")
+
+    result = service.install(APPID, {"build": BUILD, "model": "full"})
+
+    assert result["removed_overrides"] == ["winmm=n,b"]
+    assert result["overrides"][0] == "version=n,b"
+    assert service.uninstall(APPID)["kept"] == []
+    assert (game / "dxgi.dll").read_bytes() == b"ReShade"
+    assert (game / "winmm.dll").read_bytes() == b"new external loader"
+    assert not (game / "version.dll").exists()
+
+
+def test_a_non_skyrim_game_keeps_its_dxgi_install_and_ownership_rules(skyrim_install, steam):  # noqa: F811
+    service, _ = skyrim_install
+    _, witcher = steam
+    target = witcher / "bin/x64_dx12"
+    dxgi = _write(target / "dxgi.dll", b"original Witcher dxgi")
+
+    result = service.install(WITCHER_APPID, {"build": BUILD, "model": "lite"})
+
+    assert result["overrides"] == ["dxgi=n,b"]
+    assert dxgi.read_bytes() == b"injector"
+    assert "wrappers" not in result
+    assert ini.read((target / "OptiScaler.ini").read_text(), "FSR.Fsr4Model") is None
+    manifest_file = target / games.MANIFEST_DIR / "manifest.json"
+    manifest = json.loads(manifest_file.read_text())
+    manifest["owned"] = ["dxgi.dll"]
+    manifest_file.write_text(json.dumps(manifest))
+    _write(dxgi, b"mod rewrote its own dxgi")
+    settings = _write(witcher / SETTINGS, b'{"Upscaling": {"upscaleMethod": 3}}')
+    service._game_state(WITCHER_APPID)["install"]["skyrim_settings"] = {
+        "exists": True, "section": True, "values": {"upscaleMethod": 1},
+    }
+    assert service.uninstall(WITCHER_APPID)["kept"] == []
+    assert dxgi.read_bytes() == b"original Witcher dxgi"
+    assert json.loads(settings.read_text()) == {"Upscaling": {"upscaleMethod": 3}}
+
+
+def test_a_non_steam_shortcut_identified_as_skyrim_keeps_its_normal_launch(skyrim_install, monkeypatch):
+    service, game = skyrim_install
+    shortcut_appid = "4089790534"
+    found = service._find(APPID)
+    assert found is not None
+    shortcut = replace(found, appid=shortcut_appid, shortcut=True, exe="SkyrimSE.exe")
+    monkeypatch.setattr(service, "_find", lambda appid, *args: shortcut if appid == shortcut_appid else None)
+    service.set_identity(shortcut_appid, int(APPID), "Skyrim Special Edition")
+    dxgi = _write(game / "dxgi.dll", b"external dxgi")
+
+    result = service.install(shortcut_appid, {"build": BUILD})
+
+    assert result["overrides"] == ["dxgi=n,b"]
+    assert dxgi.read_bytes() == b"injector"
+    assert "wrappers" not in result
+    assert not (game / SETTINGS).exists()
+    assert "skyrim_upscaling" not in service.game(shortcut_appid)
+    assert not json.loads((game / games.MANIFEST_DIR / "manifest.json").read_text()).get("read_only")
+    values = (game / "OptiScaler.ini").read_text()
+    assert ini.read(values, "Upscalers.Dx11Upscaler") == "fsr31_12"
+    assert ini.read(values, "Spoofing.Dxgi") != "true"
+    assert ini.read(values, "FSR.Fsr4Model") is None
+
+
+def test_a_non_skyrim_rollback_ignores_skyrim_settings(skyrim_install, steam):  # noqa: F811
+    service, _ = skyrim_install
+    _, witcher = steam
+    original = {"Upscaling": {"upscaleMethod": 3}}
+    settings = _write(witcher / SETTINGS, json.dumps(original).encode())
+    transition = service.begin_scaler_transition(WITCHER_APPID)
+    pending = service.scaler_transitions.pending(WITCHER_APPID)
+    pending["skyrim_settings"] = {
+        "before": {"exists": True, "section": True, "values": {"upscaleMethod": 2}},
+        "after": {"upscaleMethod": 3},
+    }
+    service.scaler_transitions._save(pending)
+
+    service.finish_scaler_transition(WITCHER_APPID, transition["token"], rollback=True)
+
+    assert json.loads(settings.read_text()) == original
+
+
+def test_skyrim_rollback_requests_launch_cleanup_when_it_only_added_skse(skyrim_install):
+    service, game = skyrim_install
+    transition = service.begin_scaler_transition(APPID)
+    service.install(APPID, {"build": BUILD, "model": "full"})
+    service.record_added_args(APPID, [], [], [])
+
+    result = service.finish_scaler_transition(APPID, transition["token"], rollback=True)
+
+    assert result == {"overrides": [], "args": [], "env": {}, "removed_overrides": [], "removed_args": []}
+    assert not (game / SETTINGS).exists()

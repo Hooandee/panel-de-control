@@ -1,4 +1,5 @@
 import { getUpscalerLaunchReceipt, setUpscalerLaunchReceipt } from "../api";
+import { SKYRIM_STEAM_APP_ID, SKSE_WRAPPER } from "../launch/compose";
 import { readAppDetails, writeLaunchOptions } from "../launch/steamApi";
 import { withUpscalerRpcDeadline } from "./rpcDeadline";
 import { recordUiEvent } from "../system/uiEvents";
@@ -53,12 +54,17 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
   try {
     const [details, receipt] = await Promise.all([readAppDetails(liveAppid), rpc(getUpscalerLaunchReceipt(appid, owner))]);
     pending = !!receipt?.pending;
+    const nonSteam = options.isNonSteam ?? (appid.startsWith("ns:") || liveAppid > 0x7fffffff);
+    const launchAppid = nonSteam ? undefined : appid;
+    const skse = launchAppid === SKYRIM_STEAM_APP_ID
+      && (desired.wrappers?.includes(SKSE_WRAPPER) || receipt?.wrappers.added.includes(SKSE_WRAPPER));
+    const requireKnown = options.gePlan || options.rollbackGe || skse;
     if (options.rollbackGe?.launchUnchanged && !options.rollbackGe.prior.length
       && !receipt?.env.length && !receipt?.wrappers.added.length && !pending) return finish(true, "unchanged");
-    if (!details || ((options.gePlan || options.rollbackGe) && details.launchKnown === false)) return finish(false, "unreadable");
+    if (!details || (requireKnown && details.launchKnown === false)) return finish(false, "unreadable");
     const transformed = options.transform ? options.transform(details.launch) : details.launch;
-    const overlay = transformed === null ? null : options.gePlan ? geLaunchOverlay(details.launch, desired, receipt, options.gePlan) : desired;
-    const plan = transformed === null || overlay === null ? null : planLaunchOverlay(transformed, overlay, receipt, options.rollbackGe?.prior);
+    const overlay = transformed === null ? null : options.gePlan ? geLaunchOverlay(details.launch, desired, receipt, options.gePlan, launchAppid) : desired;
+    const plan = transformed === null || overlay === null ? null : planLaunchOverlay(transformed, overlay, receipt, options.rollbackGe?.prior, launchAppid);
     if (!plan) return finish(false, "ambiguous");
     preserved = plan.preserved;
     const externalEnv = options.rollbackGe
@@ -70,11 +76,10 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
     }
     const matchesInitial = async () => {
       const current = await readAppDetails(liveAppid).catch(() => null);
-      return current?.launch === details.launch && (!(options.gePlan || options.rollbackGe) || current.launchKnown !== false);
+      return current?.launch === details.launch && (!requireKnown || current.launchKnown !== false);
     };
     if (!await matchesInitial()) return finish(false, "changed_during_read");
     await options.beforeApply?.();
-    const nonSteam = options.isNonSteam ?? (appid.startsWith("ns:") || liveAppid > 0x7fffffff);
     if (plan.value !== details.launch) {
       const savedIntent = await rpc(setUpscalerLaunchReceipt(appid, owner, intentReceipt(receipt, plan.receipt))).catch(() => false);
       if (!savedIntent) return finish(false, "intent_failed");

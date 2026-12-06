@@ -16,11 +16,10 @@ from pathlib import Path
 from launch import proton_caps
 from steam_cleaner import vdf
 
-from . import games, pe
+from . import games, pe, skyrim
 
-_ALLOWED = {'vcrun2022', 'msvcrt40', 'd3dcompiler_47'}
-_DLLS = {'vcrun2022': ('system32/msvcp140.dll', 'system32/vcruntime140.dll'), 'msvcrt40': ('syswow64/msvcrt40.dll',),
-         'd3dcompiler_47': ('system32/d3dcompiler_47.dll',)}
+_ALLOWED = {'vcrun2022', 'msvcrt40'}
+_DLLS = {'vcrun2022': ('system32/msvcp140.dll', 'system32/vcruntime140.dll'), 'msvcrt40': ('syswow64/msvcrt40.dll',)}
 _FLATPAK = 'com.github.Matoking.protontricks'
 _FLATHUB = 'https://dl.flathub.org/repo/flathub.flatpakrepo'
 _PROCESS_SETTLE_S = 5.0
@@ -265,11 +264,18 @@ def _numbers(version):
     return tuple(int(part) for part in re.findall(r'\d+', version)[:4])
 
 
+def _allowed(verb, installed):
+    return verb in _ALLOWED or (
+        verb == 'd3dcompiler_47' and installed is not None and installed.appid == skyrim.APPID
+    )
+
+
 def _dlls_ready(pfx, verb):
-    if verb == 'd3dcompiler_47' and not pe.fixed_file_version(str(pfx / 'drive_c/windows' / _DLLS[verb][0])):
-        return False
+    if verb == 'd3dcompiler_47':
+        compiler = pfx / 'drive_c/windows/system32/d3dcompiler_47.dll'
+        return compiler.is_file() and not pe.is_wine_builtin(str(compiler)) and bool(pe.fixed_file_version(str(compiler)))
     return all((pfx / 'drive_c/windows' / name).is_file() and (pfx / 'drive_c/windows' / name).stat().st_size > 2
-               and not (verb != 'msvcrt40' and pe.is_wine_builtin(str(pfx / 'drive_c/windows' / name)))
+               and not (verb == 'vcrun2022' and pe.is_wine_builtin(str(pfx / 'drive_c/windows' / name)))
                for name in _DLLS[verb])
 
 
@@ -458,7 +464,7 @@ def prepare(home: str, installed: games.Installed, dependencies, logger=None, pr
     if cancelled():
         raise DependencyError('cancelled')
     dependencies = tuple(dependencies)
-    if not dependencies or any(verb not in _ALLOWED for verb in dependencies):
+    if not dependencies or any(not _allowed(verb, installed) for verb in dependencies):
         raise DependencyError('prefix_unsupported')
     if installed.shortcut or installed.native or not installed.appid.isdecimal():
         raise DependencyError('prefix_unavailable')
@@ -688,7 +694,7 @@ def _recovered(compat, transaction):
 
 
 def status(home: str, installed, dependencies) -> dict:
-    requested = list(dict.fromkeys(verb if verb in _ALLOWED else 'unsupported' for verb in dependencies))
+    requested = list(dict.fromkeys(verb if _allowed(verb, installed) else 'unsupported' for verb in dependencies))
     result = {'state': 'unknown', 'dependencies': [{'id': verb, 'state': 'unknown'} for verb in requested]}
     if installed is None or installed.shortcut or installed.native or 'unsupported' in requested:
         return result

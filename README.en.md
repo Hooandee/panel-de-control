@@ -64,7 +64,6 @@ metrics show up, where and in what colors.
 FSR4, HDR, scaling and more, but only what your Proton version supports.
 
 🎮 **Upscalers.** A star marks the tested mode and model for that game and device, even when you select others. On Steam Deck LCD, for example, it marks OptiScaler for Deep Rock Galactic and DLL for Resident Evil Requiem.
-For Skyrim Special Edition 1.7.104, the game page recommends FSR 3.1 with Community Shaders and provides the links and SKSE launch command for using the mod on its own. With the mods installed, turning on FSR 4.1.2 Lite with OptiScaler on Legion Go with SteamOS sets up SKSE launch and selects DLSS in the mod.
 When applicable, the game-menu hint appears above Activate.
 The badge distinguishes the configured profile from the upscaler confirmed by the log. It shows the
 version when OptiScaler logs its initialization or confirms that the DX12 driver context was created.

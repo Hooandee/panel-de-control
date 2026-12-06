@@ -263,24 +263,3 @@ it("passes the tested mode to the native Duo button and menu", () => {
   expect(menu.getAllByRole("img", { name: "up.mode.tested" })).toHaveLength(1);
   expect(menu.getByRole("menuitem", { name: "OptiScaler up.mode.tested" })).toBeTruthy();
 });
-
-it("keeps compatible Skyrim DLL packages selectable alongside the tested OptiScaler Lite model", () => {
-  const opti = { ...base, id: "fsr-4.1.2-beta" };
-  const direct: BuildInfo = { ...base, id: "direct", version: "4.1.1", engine: "dll", way: "fsr", models: [], dll_names: [loader, provider, framegen] };
-  const onChange = vi.fn();
-  const draft = { ...choice, build: opti.id, model: "lite" };
-  render(<ModelPicker appid="489830" gpu="rdna3" builds={[opti, direct]} choice={draft} protonEnv={null}
-    inputs={{ dlss: ["nvngx_dlss.dll"], fsr31: [loader] }} dllTargets={[loader, framegen].map(file => `Data/Shaders/Upscaling/FidelityFX/${file}`)}
-    testedDefault={{ mode: "optiscaler", build: opti.id, model: "lite" }} onChange={onChange} />);
-  const modes = screen.getByRole("button", { name: "up.models.title" });
-  fireEvent.click(modes);
-  fireEvent.click(screen.getByRole("radio", { name: "DLL" }));
-  fireEvent.click(screen.getByRole("radio", { name: "FSR 4.1.1" }));
-  expect(onChange).toHaveBeenCalledWith({ ...draft, build: direct.id, model: null });
-  fireEvent.click(modes);
-  fireEvent.click(screen.getByRole("radio", { name: "OptiScaler" }));
-  const lite = screen.getByRole("radio", { name: "FSR 4.1.2 Lite" });
-  expect(lite.getAttribute("aria-description")).toBe("up.model.tested");
-  fireEvent.click(lite);
-  expect(onChange).toHaveBeenLastCalledWith(draft);
-});

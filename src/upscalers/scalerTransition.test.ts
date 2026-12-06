@@ -3,8 +3,6 @@ const api = vi.hoisted(() => ({ beginScalerTransition: vi.fn(), finishScalerTran
 vi.mock("../api", () => api);
 vi.mock("./makoProfile", () => ({ saveMakoProfile: vi.fn() }));
 vi.mock("./managedLaunch", () => ({ applyManagedLaunch: vi.fn() }));
-import guide from "../../game-recipes/guides/489830.json";
-import { planLaunchOverlay } from "./launchOwnership";
 import { prepareScalerTransition, scalerSwitching } from "./scalerTransition";
 import { saveMakoProfile } from "./makoProfile";
 import { applyManagedLaunch } from "./managedLaunch";
@@ -129,14 +127,4 @@ it("does not turn off spatial Mako to carry out an automatic reinstall", async (
   expect(api.beginScalerTransition).not.toHaveBeenCalled();
   expect(saveMakoProfile).not.toHaveBeenCalled();
   expect(scalerSwitching(game.appid)).toBe(false);
-});
-
-it("restores SKSE when rolling back to the Skyrim OptiScaler install", async () => {
-  const skse = guide.launch.replace(/ %command%$/, "");
-  api.finishScalerTransition.mockResolvedValueOnce({ overrides: ["winmm=n,b"], wrappers: [skse] });
-  const change = await prepareScalerTransition({ appid: "489830", liveAppid: 489830, isNonSteam: false }, "installed", true);
-  await change!.finish(false);
-  const [, , , desired, options] = vi.mocked(applyManagedLaunch).mock.calls[0];
-  const transformed = options!.transform!("mangohud %command% -user");
-  expect(planLaunchOverlay(transformed!, desired)?.value).toBe(`WINEDLLOVERRIDES="winmm=n,b" mangohud ${guide.launch} -user`);
 });

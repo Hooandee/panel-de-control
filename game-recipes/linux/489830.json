@@ -13,7 +13,11 @@
     },
     "exe": "SkyrimSE.exe",
     "args": [],
-    "ini": {},
+    "ini": {
+      "Upscalers.Dx11Upscaler": "ffx_12",
+      "Spoofing.Dxgi": "true",
+      "Spoofing.StreamlineSpoofing": "true"
+    },
     "dependencies": [],
     "source_urls": [
       "https://github.com/community-shaders/skyrim-community-shaders/releases/tag/v2.0.3"

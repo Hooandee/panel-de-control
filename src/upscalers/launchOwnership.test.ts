@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
-import guide from "../../game-recipes/guides/489830.json";
 import { planLaunchOverlay } from "./launchOwnership";
-import { launchAfterJob } from "./model";
 
 describe("launch ownership", () => {
   it("keeps a custom profile and Mako wrapper arguments on apply and removal", () => {
@@ -120,21 +118,4 @@ it("adds Panel's anti-cheat launcher swap a mod needs and takes it out again", (
   expect(plan?.value).toContain(`${wrapper} %command%`);
   const removed = planLaunchOverlay(plan!.value, { env: {}, wrappers: [] }, plan!.receipt);
   expect(removed?.value).toBe('WINEDLLOVERRIDES="dxgi,d3d12=n,b" %command%');
-});
-
-it("adds and removes OptiScaler launch options around the exact SKSE command", () => {
-  const change = { overrides: ["winmm=n,b"] };
-  const install = launchAfterJob(guide.launch, change, "install");
-  expect(install?.value).toBe(`WINEDLLOVERRIDES="winmm=n,b" ${guide.launch}`);
-  const overlay = planLaunchOverlay(install!.value, { wrappers: ["mangohud"] });
-  expect(overlay?.value).toBe(`WINEDLLOVERRIDES="winmm=n,b" mangohud ${guide.launch}`);
-  const unwound = planLaunchOverlay(overlay!.value, {}, overlay!.receipt);
-  expect(launchAfterJob(unwound!.value, change, "uninstall")?.value).toBe(guide.launch);
-  for (const altered of [
-    guide.launch.replace("skse64_loader.exe", "other.exe"),
-    guide.launch.replace("-- %command%", "-- mangohud %command%"),
-    `${guide.launch} && other`,
-  ]) {
-    expect(planLaunchOverlay(altered, { wrappers: ["mangohud"] })).toBeNull();
-  }
 });

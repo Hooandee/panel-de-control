@@ -574,7 +574,13 @@ def load(path: Path = CATALOG_PATH, skip_broken_games: bool = False) -> Catalog:
 @lru_cache(maxsize=1)
 def bundled() -> Catalog:
     try:
-        return load(skip_broken_games=True)
+        catalog = load(skip_broken_games=True)
     except (OSError, CatalogError) as error:
         logging.getLogger(__name__).error('Game recipe catalog could not be loaded (%s): no recipes apply', type(error).__name__ if isinstance(error, OSError) else error)
         return Catalog(2, 0, {}, {}, {})
+    # The Decky-only recipe is outside the catalog distributed to both platforms.
+    try:
+        catalog.games["489830"] = _entry("489830", _read(CATALOG_PATH / "linux" / "489830.json"), catalog.dependencies)
+    except (OSError, CatalogError) as error:
+        logging.getLogger(__name__).warning("Game recipe skipped: 489830 (%s)", error)
+    return catalog

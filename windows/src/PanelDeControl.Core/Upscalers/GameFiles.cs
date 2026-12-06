@@ -597,9 +597,7 @@ public static class GameFiles
             return true;
         }
         var seeded = Seeded.Contains(pair.Key);
-        var protectedProxy = manifest.Engine != "dll" && OptiScalerInstaller.IsProtectedProxy(pair.Key);
-        if (pair.Value is null || (manifest.Owned.Contains(pair.Key) && !protectedProxy) || Sha256(path) == pair.Value
-            || (seeded && !manifest.Backups.Contains(pair.Key)))
+        if (pair.Value is null || manifest.Owned.Contains(pair.Key) || Sha256(path) == pair.Value || (seeded && !manifest.Backups.Contains(pair.Key)))
         {
             Writable(path);
             File.Delete(path);

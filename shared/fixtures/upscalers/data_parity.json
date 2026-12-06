@@ -916,7 +916,7 @@
  },
  "recipes": {
   "schema_version": 2,
-  "catalog_version": 24,
+  "catalog_version": 23,
   "assets": {
    "luma-ff7-800": {
     "id": "luma-ff7-800",
@@ -2760,15 +2760,6 @@
     "name": "Prey (2017)",
     "statuses": {
      "linux": "tested",
-     "windows": "unknown"
-    },
-    "anti_cheat": false,
-    "signed_only": false
-   },
-   "489830": {
-    "name": "The Elder Scrolls V: Skyrim Special Edition",
-    "statuses": {
-     "linux": "untested",
      "windows": "unknown"
     },
     "anti_cheat": false,
@@ -9828,55 +9819,6 @@
      "msvcrt40",
      "luma-prey"
     ]
-   },
-   "489830|optiscaler|linux|x86_64": {
-    "appid": "489830",
-    "name": "The Elder Scrolls V: Skyrim Special Edition",
-    "revision": 1,
-    "conditions": {
-     "engine": [
-      "optiscaler"
-     ],
-     "arch": [
-      "x86_64"
-     ]
-    },
-    "exe": "SkyrimSE.exe",
-    "args": [],
-    "ini": {},
-    "dependencies": [],
-    "source_urls": [
-     "https://github.com/community-shaders/skyrim-community-shaders/releases/tag/v2.0.3"
-    ],
-    "tested_game_builds": [],
-    "tested_at": null,
-    "configuration": {},
-    "recommended_input": null,
-    "effective_api": "d3d11",
-    "quality_owner": "game",
-    "recommended_build": null,
-    "optiscaler_root_files": [],
-    "reframework_upscaler": false,
-    "optiscaler_fg": true,
-    "game_settings": [],
-    "helixsr_fg_use_final_image": false,
-    "proxy": null,
-    "protect_dlls": true,
-    "legacy_ffx_swap": true,
-    "files": {},
-    "native_dlls": [],
-    "needs": [],
-    "anr_settings": [],
-    "game_config": [],
-    "mod_launch_exe": null,
-    "inject": null,
-    "mod_settings": {},
-    "mod_frame_generation": null,
-    "fg_note": null,
-    "notes": null,
-    "platform": "linux",
-    "status": "untested",
-    "ordered_dependencies": []
    },
    "517710|optiscaler|linux|x86_64": {
     "appid": "517710",

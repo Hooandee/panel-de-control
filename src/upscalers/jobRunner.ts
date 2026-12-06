@@ -1,10 +1,11 @@
+import { builds } from "../../shared/upscalers/catalog.json";
 import { getUpscalerLaunchReceipt, getUpscalersGame, getUpscalersJob, installUpscaler, uninstallUpscaler, recordUpscalerArgs, type MakoProfile } from "../api";
 import { prepareScalerTransition, type ScalerTransition } from "./scalerTransition";
 import { saveMakoProfile } from "./makoProfile";
 import { launchAfterJob } from "./model";
 import { applyManagedLaunch } from "./managedLaunch";
 import { readAppDetails } from "../launch/steamApi";
-import { parse, SKSE_WRAPPER } from "../launch/compose";
+import { parse, SKYRIM_STEAM_APP_ID, SKSE_WRAPPER } from "../launch/compose";
 import { geOverlaps, geUpgradesFor, planLaunchOverlay, readableGeLaunch, type GeLaunchPlan, type GeUpgrade } from "./launchOwnership";
 import { upscalerErrorCode } from "./errorCode";
 import { withUpscalerRpcDeadline } from "./rpcDeadline";
@@ -45,17 +46,18 @@ export function clearInstallRequest(appid: string, jobId: string): void {
 
 type ConfirmGeTakeover = (upgrades: GeUpgrade[]) => Promise<boolean>;
 
-async function readGeLaunch(game: JobGame, requested: GeUpgrade[]): Promise<string> {
+async function readGeLaunch(game: JobGame, requested: GeUpgrade[], appid?: string): Promise<string> {
   const details = await readAppDetails(game.liveAppid).catch(() => null);
-  if (typeof details?.launch !== "string" || details.launchKnown === false || !readableGeLaunch(details.launch, requested)) throw new Error("ge_upgrade_unreadable");
+  if (typeof details?.launch !== "string" || details.launchKnown === false || !readableGeLaunch(details.launch, requested, appid)) throw new Error("ge_upgrade_unreadable");
   return details.launch;
 }
 
 async function currentGeOverlaps(game: JobGame, requested: GeUpgrade[]) {
-  const launch = await readGeLaunch(game, requested);
-  const related = requested.some((key) => parse(launch).envs.some((entry) => entry.name === key));
+  const appid = game.isNonSteam ? undefined : game.appid;
+  const launch = await readGeLaunch(game, requested, appid);
+  const related = requested.some((key) => parse(launch, appid).envs.some((entry) => entry.name === key));
   const previous = related ? await getUpscalerLaunchReceipt(game.appid, "upscaler") : null;
-  return geOverlaps(launch, requested, previous);
+  return geOverlaps(launch, requested, previous, appid);
 }
 
 export async function preflightGe(game: JobGame, choice: UpscalerChoice, confirm?: ConfirmGeTakeover, approved?: GeLaunchPlan): Promise<GeLaunchPlan | undefined> {
@@ -92,18 +94,18 @@ export async function startInstallJob(game: JobGame, choice: UpscalerChoice, con
     : correctionToken ? { kind: "correction" as const, token: correctionToken } : undefined;
   const describe = getUpscalersGame(game.appid);
   const detail = await (automatic ? withUpscalerRpcDeadline(describe) : describe);
-  if (game.appid === "489830" && !game.isNonSteam && request.build === "fsr-4.1.2-beta"
-    && (request.model == null || request.model === "lite")) {
-    const mod = detail?.skyrim_upscaling;
-    if (!mod || mod.status === "missing" || mod.missing_dependencies.length) throw new Error("skyrim_dependencies");
+  const mod = game.appid === SKYRIM_STEAM_APP_ID && !game.isNonSteam ? detail?.skyrim_upscaling : undefined;
+  const skyrim = mod && builds.some(({ id, engine }) => id === request.build && engine === "optiscaler");
+  if (skyrim) {
+    if (mod.status === "missing" || mod.missing_dependencies.length) throw new Error("skyrim_dependencies");
     const launchRead = readAppDetails(game.liveAppid);
     const launch = await (automatic ? withUpscalerRpcDeadline(launchRead) : launchRead).catch(() => null);
     if (typeof launch?.launch !== "string" || launch.launchKnown === false
-      || !planLaunchOverlay(launch.launch, { wrappers: [SKSE_WRAPPER] })) throw new Error("skyrim_launch_conflict");
+      || !planLaunchOverlay(launch.launch, { wrappers: [SKSE_WRAPPER] }, null, [], game.appid)) throw new Error("skyrim_launch_conflict");
   }
   const preflight = detail?.launcher ? Promise.resolve(undefined) : preflightGe(game, request, confirmGe, approved);
   const gePlan = await (automatic ? withUpscalerRpcDeadline(preflight) : preflight);
-  const required = !!gePlan || !!detail?.recipe_info?.automatic_builds?.includes(request.build);
+  const required = !!gePlan || !!skyrim || !!detail?.recipe_info?.automatic_builds?.includes(request.build);
   signal?.throwIfAborted();
   const transition = automatic
     ? await prepareScalerTransition(game, "installed", required, !!gePlan, { repairToken, correctionToken })
@@ -275,19 +277,22 @@ async function applyLaunch(job: UpscalerJob, game: JobGame, gePlan?: GeLaunchPla
   const env = kind === "install" ? Object.fromEntries(Object.entries(result.env ?? {}).filter((pair): pair is [string, string] => pair[1] !== null)) : {};
   // Anything else (an uninstall, an install without them) takes Panel's wrappers out again through the receipt.
   const wrappers = kind === "install" && job.state === "done" ? result.wrappers ?? [] : [];
+  const appid = game.isNonSteam ? undefined : game.appid;
+  const skse = appid === SKYRIM_STEAM_APP_ID && wrappers.includes(SKSE_WRAPPER);
   let added: string[] = [];
   let addedOverrides: string[] = [];
   const managed = await applyManagedLaunch(game.appid, game.liveAppid, "upscaler", { env, wrappers }, {
     isNonSteam: game.isNonSteam,
     ...(kind === "install" && job.state === "done" ? { gePlan } : {}),
     boundedRpc: !!job.automatic,
+    ...(skse ? { requireComplete: true } : {}),
     ...(kind === "install" && job.state === "done" && transitions.has(job.id)
       ? { beforeApply: () => {
         const recording = recordUpscalerArgs(game.appid, added, addedOverrides, []);
         return (job.automatic ? withUpscalerRpcDeadline(recording) : recording).then(() => undefined);
       } } : {}),
     transform: (launch) => {
-      const next = launchAfterJob(launch, { ...result, env: undefined }, kind);
+      const next = launchAfterJob(launch, { ...result, env: undefined }, kind, appid);
       if (!next) return null;
       added = next.added;
       addedOverrides = next.addedOverrides;
@@ -297,7 +302,7 @@ async function applyLaunch(job: UpscalerJob, game: JobGame, gePlan?: GeLaunchPla
   if (!managed.ok) {
     if (kind === "install" && job.state === "done") {
       const overrides = result.overrides ?? [];
-      const prefix = wrappers.includes(SKSE_WRAPPER) ? `${SKSE_WRAPPER} ` : "";
+      const prefix = skse ? `${SKSE_WRAPPER} ` : "";
       const value = `WINEDLLOVERRIDES="${overrides.map((o) => o.split("=")[0]).join(",")}=n,b" ${prefix}%command% ${(result.args ?? []).join(" ")}`;
       return { key: "up.launch.failed", params: { value: value.trim() } };
     }

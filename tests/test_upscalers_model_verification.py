@@ -61,19 +61,3 @@ def test_equivalent_default_model_does_not_invalidate(verified_lite, previous, n
     assert 'verification_since' not in entry['install']
     assert service._status(entry['install'], entry) == 'active'
     assert len(entry['history']) == 1
-
-@pytest.mark.parametrize(("appid", "build_id", "model", "expected"), [
-    ("489830", "fsr-4.1.2-beta", "lite", "3"),
-    ("489830", "fsr-4.1.2-beta", None, "3"),
-    ("489830", "fsr-4.1.2-beta", "full", "auto"),
-    ("489830", "fsr-3.1", None, None),
-    ("548430", "fsr-4.1.2-beta", "lite", None),
-])
-def test_skyrim_dlss_bridge_ini_is_limited_to_its_optiscaler_build(appid, build_id, model, expected):
-    from upscalers import catalog, recipes
-    build = catalog.BUILDS[build_id]
-    values = service_module.panel_ini(build, recipes.Recipe(appid), {"model": model}, None)
-    assert values.get("FSR.Fsr4Model") == expected
-    if expected is not None:
-        assert values["Upscalers.Dx11Upscaler"] == "ffx_12"
-        assert values["Spoofing.Dxgi"] == values["Spoofing.StreamlineSpoofing"] == "true"

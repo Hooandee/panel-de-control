@@ -365,7 +365,8 @@ export const GameView: FC<{
   const qualityChanged = qualityMode.mode === "panel" && install?.options.quality !== choice.quality;
   const modelChanged = (install?.options.model ?? builds.find((build) => build.id === install?.build)?.models?.[0] ?? null)
     !== (choice.model ?? builds.find((build) => build.id === choice.build)?.models?.[0] ?? null);
-  const skyrimModelReinstall = !!detail?.skyrim_upscaling && modelChanged && choice.build === "fsr-4.1.2-beta";
+  const skyrim = appid === "489830" ? detail?.skyrim_upscaling : undefined;
+  const skyrimModelReinstall = !!skyrim && modelChanged && choice.build === "fsr-4.1.2-beta";
   const missingMod = !!detail?.recipe_info?.page && !!detail.recipe_info.needs.includes("mod") && !detail.recipe_info.user_files?.length && !detail.mod
     && Object.values(detail.analysis.inputs).every((files) => !files?.length);
   const avoidedFile = detail?.recipe_info?.user_files?.find((file) => file.state === "avoid");
@@ -713,7 +714,6 @@ export const GameView: FC<{
   const installedEngine = installedBuild?.engine ?? "optiscaler";
   const selectedEngine = selected?.engine ?? "optiscaler";
   const optiscalerRecipe = !spatial && !pendingModel && !externalHelix && selectedEngine === "optiscaler";
-  const skyrim = detail?.skyrim_upscaling;
   const skyrimProfile = overview.device ? guidance?.profiles[overview.device] : undefined;
   const modCard = !!detail && !detail.native && (!!detail.mod
     || (!skyrim && !spatial && selectedEngine === "optiscaler" && !detail.recipe_info?.user_files?.length));

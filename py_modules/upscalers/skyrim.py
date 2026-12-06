@@ -10,6 +10,7 @@ from json_store import atomic_json_save
 from . import game_config, games, ownership, pe
 
 APPID = "489830"
+FSR4_BUILD = "fsr-4.1.2-beta"
 SKSE_WRAPPER = """bash -c 'exec "${@/SkyrimSELauncher.exe/skse64_loader.exe}"' --"""
 VC_DLLS = ("msvcp140", "msvcp140_1", "msvcp140_2", "msvcp140_atomic_wait", "vcomp140", "vcruntime140", "vcruntime140_1")
 NATIVE_DLLS = (*VC_DLLS, "d3dcompiler_47")
@@ -19,7 +20,7 @@ _LOG_DIRECTORY = Path("Documents/My Games/Skyrim Special Edition/SKSE")
 _FEATURE = Path("Data/Shaders/Features/Upscaling.ini")
 _PLUGINS = Path("Data/SKSE/Plugins")
 _SETTINGS = _PLUGINS / "CommunityShaders/SettingsUser.json"
-_LITE_SETTINGS = {"upscaleMethod": 3, "qualityMode": 1}
+_DLSS_SETTINGS = {"upscaleMethod": 3, "qualityMode": 1}
 _SKSE_HEADER = re.compile(rb"SKSE64 runtime: initialize \(version = [\d.]+ ([A-Fa-f0-9]{8}) ([A-Fa-f0-9]{16}),")
 _VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)\.(\d+)")
 _EXE = "SkyrimSE.exe"
@@ -108,13 +109,13 @@ def _dependencies(root: Path) -> tuple[tuple[int, ...], list[str]]:
     return runtime, missing if runtime else [*missing, "runtime"]
 
 
-def lite_requested(build: str | None, model: str | None) -> bool:
-    return build == "fsr-4.1.2-beta" and model in (None, "lite")
+def applies_to(installed: games.Installed) -> bool:
+    return installed.appid == APPID and not installed.shortcut and not installed.native
 
 
 def can_enable(installed: games.Installed) -> bool:
-    return (installed.appid == APPID and not installed.shortcut and not installed.native
-            and (installed.root / _FEATURE).is_file() and not _dependencies(installed.root)[1])
+    root = installed.root
+    return applies_to(installed) and (root / _FEATURE).is_file() and not _dependencies(root)[1]
 
 
 def _settings(root: Path):
@@ -143,7 +144,7 @@ def settings_writable(root: Path) -> bool:
     path, exists, data = state
     section = data.get("Upscaling", {})
     parent = next((parent for parent in path.parents if parent.is_dir()), None)
-    return (all(key not in section or type(section[key]) is int for key in _LITE_SETTINGS)
+    return (all(key not in section or type(section[key]) is int for key in _DLSS_SETTINGS)
             and parent is not None and os.access(parent, os.W_OK)
             and (not exists or os.access(path, os.W_OK)))
 
@@ -188,21 +189,21 @@ def overridden(root: Path, receipt: dict | None) -> set[str]:
     if not receipt:
         return set()
     values = state[2].get("Upscaling", {}) if state else {}
-    return set(receipt.get("skipped", ())) | {key for key in receipt["values"] if values.get(key) != _LITE_SETTINGS[key]}
+    return set(receipt.get("skipped", ())) | {key for key in receipt["values"] if values.get(key) != _DLSS_SETTINGS[key]}
 
 
 def apply_settings(root: Path, journal, skip=()) -> dict | None:
-    receipt = _change(root, None, {key: value for key, value in _LITE_SETTINGS.items() if key not in skip}, journal)
+    receipt = _change(root, None, {key: value for key, value in _DLSS_SETTINGS.items() if key not in skip}, journal)
     return {**receipt, "skipped": sorted(skip)} if receipt is not None else None
 
 
 def restore_settings(root: Path, receipt: dict, journal=None, *, expected=None) -> None:
-    expected = _LITE_SETTINGS if expected is None else expected
+    expected = _DLSS_SETTINGS if expected is None else expected
     _change(root, expected, receipt["values"], journal, clean=receipt)
 
 
 def status(home: str, installed: games.Installed, proc: str) -> dict | None:
-    if installed.appid != APPID or installed.shortcut or installed.native:
+    if not applies_to(installed):
         return None
     root = installed.root
     state = {"status": "missing", "missing_dependencies": [], "running": False}

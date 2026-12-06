@@ -35,6 +35,7 @@ export interface Parsed {
 }
 
 const COMMAND = "%command%";
+export const SKYRIM_STEAM_APP_ID = "489830";
 export const SKSE_WRAPPER = 'bash -c \'exec "${@/SkyrimSELauncher.exe/skse64_loader.exe}"\' --';
 const ENV_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
 // From Unifideck's launch options guide: `<id> VAR=value` works, `VAR=value %command% <id>` can lose the variable,
@@ -97,12 +98,14 @@ export function envToken(name: string, value: string): string {
   return `${name}=${value}`;
 }
 
-export function parse(str: string): Parsed {
+export function parse(str: string, appid?: string): Parsed {
   const raw = str ?? "";
   const { tokens, unbalanced } = tokenize(raw);
   const cmdCount = tokens.filter((t) => t === COMMAND).length;
   const idx = tokens.indexOf(COMMAND);
-  const skse = idx >= 4 && tokens.slice(idx - 4, idx).join(" ") === SKSE_WRAPPER;
+  const skse = appid === SKYRIM_STEAM_APP_ID && idx >= 4
+    && tokens.slice(idx - 4, idx).join(" ") === SKSE_WRAPPER
+    && raw.slice(0, raw.indexOf(COMMAND)).trimEnd().endsWith(SKSE_WRAPPER);
   const prefixEnd = skse ? idx - 4 : idx;
   const checkedTokens = skse ? [...tokens.slice(0, prefixEnd), ...tokens.slice(idx)] : tokens;
   const rawCmdCount = (raw.match(/%command%/g) || []).length;
