@@ -16,14 +16,26 @@ def write(path: Path, data: bytes, *, at: float = STARTED + 10):
     os.utime(path, (at, at))
 
 
-@pytest.mark.parametrize(("mode", "shader_start", "running", "enabled", "want"), [
-    ("on", STARTED + 1, True, True, True),
-    ("on", STARTED + 1, True, False, None),
-    ("on", STARTED - 60, True, True, None),
-    ("on", STARTED + 1, False, True, None),
-    ("off", STARTED + 1, True, True, False),
+ATTEMPT = "[I] [Frame Generation] Frame Generation enabled, using D3D12 proxy"
+FORMAT = "[I] [DX12SwapChain] Swap chain format negotiation: attempted=24, negotiated=24, fallback=false"
+PROXY_READY = "[I] [DX12SwapChain] Set color space to SDR (sRGB)"
+
+
+@pytest.mark.parametrize(("mode", "shader_start", "running", "events", "want"), [
+    pytest.param("on", STARTED + 1, True, (ATTEMPT, FORMAT, PROXY_READY), True, id="proxy-ready"),
+    pytest.param("on", STARTED + 1, True, (), None, id="no-proxy"),
+    pytest.param("on", STARTED + 1, True, (ATTEMPT, FORMAT), None, id="still-starting"),
+    pytest.param("on", STARTED + 1, True, (ATTEMPT, "[W] [Frame Generation] FidelityFX DLLs are not loaded, skipping proxy"),
+                 None, id="missing-dlls"),
+    pytest.param("on", STARTED + 1, True, (ATTEMPT, FORMAT, "[C] [FidelityFX] Failed to create swap chain context!", PROXY_READY),
+                 None, id="swap-chain-failed"),
+    pytest.param("on", STARTED + 1, True, (ATTEMPT, FORMAT, PROXY_READY, "[C] [FidelityFX] Failed to dispatch frame generation!"),
+                 None, id="dispatch-failed"),
+    pytest.param("on", STARTED - 60, True, (ATTEMPT, FORMAT, PROXY_READY), None, id="stale-log"),
+    pytest.param("on", STARTED + 1, False, (ATTEMPT, FORMAT, PROXY_READY), None, id="game-stopped"),
+    pytest.param("off", STARTED + 1, True, (ATTEMPT, FORMAT, PROXY_READY), False, id="disabled-in-panel"),
 ])
-def test_skyrim_live_fg_tracks_the_mod_in_the_current_game_process(tmp_path, monkeypatch, mode, shader_start, running, enabled, want):
+def test_skyrim_live_fg_tracks_the_mod_in_the_current_game_process(tmp_path, monkeypatch, mode, shader_start, running, events, want):
     apps = tmp_path / ".local/share/Steam/steamapps"
     write(apps / f"appmanifest_{APPID}.acf", b'"AppState" {"appid" "489830" "name" "Skyrim" "installdir" "Skyrim" "StateFlags" "4"}')
     game = apps / "common/Skyrim"
@@ -33,11 +45,9 @@ def test_skyrim_live_fg_tracks_the_mod_in_the_current_game_process(tmp_path, mon
     prefix = apps / f"compatdata/{APPID}/pfx"
     logs = prefix / "drive_c/users/steamuser/Documents/My Games/Skyrim Special Edition/SKSE"
     timestamp = datetime.fromtimestamp(shader_start).strftime("%H:%M:%S")
-    event = "Frame Generation enabled, using D3D12 proxy" if enabled else "Frame Generation disabled"
-    write(logs / "CommunityShaders.log", (
-        f"[{timestamp}.001] [ 372 ] [I] CommunityShaders v2-0-3-0\n"
-        f"[{timestamp}.002] [ 372 ] [I] [Frame Generation] {event}\n"
-    ).encode())
+    header = f"[{timestamp}.001] [ 372 ] [I] CommunityShaders v2-0-3-0\n"
+    body = "".join(f"[{timestamp}.{index:03d}] [ 372 ] {event}\n" for index, event in enumerate(events, 2))
+    write(logs / "CommunityShaders.log", (header + body).encode())
     proc = tmp_path / "proc"
     write(proc / "stat", f"btime {STARTED - 1}\n".encode())
     if running:

@@ -32,6 +32,13 @@ _WINDOW_SETTINGS = {"Display.bFull Screen": "0", "Display.bBorderless": "1"}
 _PREFS = _LOG_DIRECTORY.parent / "SkyrimPrefs.ini"
 _SKSE_HEADER = re.compile(rb"SKSE64 runtime: initialize \(version = [\d.]+ ([A-Fa-f0-9]{8}) ([A-Fa-f0-9]{16}),")
 _SHADERS_TIME = re.compile(rb"\[(\d\d):(\d\d):(\d\d)\.(\d{3})\]")
+_SHADERS_LOG_HEAD = 512 * 1024
+_FG_PROXY_ATTEMPT = b"[I] [Frame Generation] Frame Generation enabled, using D3D12 proxy"
+_FG_PROXY_READY = re.compile(rb"\[I\] \[DX12SwapChain\] Set color space to (?:SDR \(sRGB\)|HDR10 \(PQ/BT\.2020\))")
+_FG_FAILURE = re.compile(
+    rb"\[Frame Generation\] FidelityFX DLLs are not loaded, skipping proxy"
+    rb"|\[FidelityFX\] Failed to (?:create (?:swap chain|frame generation) context|configure frame generation|dispatch frame generation)!"
+)
 _ENGINE_FIXES_RELOCATION = re.compile(
     rb"^\[([\d-]{10} [\d:.]{12})\]\[form_caching\.h[^\r\n]+\]\[I\]: installed form caching patch\r?$",
     re.MULTILINE,
@@ -96,11 +103,11 @@ def _running_skyrim(proc: Path, root: Path, prefix: Path) -> tuple[float, bool] 
         return None
 
 
-def _current_log(path: Path, started: float, limit: int) -> tuple[bytes, float]:
+def _current_log(path: Path, started: float, limit: int, *, tail: bool = False) -> tuple[bytes, float]:
     try:
         modified = path.stat().st_mtime
         if modified >= started:
-            return games._regular_bytes(path, limit, nofollow=True), modified
+            return games._regular_bytes(path, limit, nofollow=True, tail=tail), modified
     except OSError:
         pass
     return b"", 0
@@ -130,7 +137,7 @@ def _address_library_matches(path: Path, runtime: tuple[int, ...]) -> bool:
 
 
 def _community_shaders_log(logs: Path, launched: float) -> bytes:
-    raw, modified = _current_log(logs / "CommunityShaders.log", launched, 512 * 1024)
+    raw, modified = _current_log(logs / "CommunityShaders.log", launched, _SHADERS_LOG_HEAD)
     if not (log_time := _SHADERS_TIME.match(raw)):
         return b""
     hour, minute, second, millis = map(int, log_time.groups())
@@ -154,12 +161,19 @@ def _installed_upscaling_hooks(logs: Path, launched: float) -> bool:
 def frame_generation_live(home: str, installed: games.Installed, proc: str) -> bool | None:
     user = game_config.prefix_user(home, installed) if applies_to(installed) else None
     process = _running_skyrim(Path(proc), installed.root, user.parents[2]) if user is not None else None
-    if process is not None:
-        raw = _community_shaders_log(user / _LOG_DIRECTORY, process[0])
-        if re.search(rb"^\[[^\r\n]+\] \[I\] \[Frame Generation\] Frame Generation enabled, using D3D12 proxy\r?$",
-                     raw, re.MULTILINE):
-            return True
-    return None
+    if process is None:
+        return None
+    logs = user / _LOG_DIRECTORY
+    raw = _community_shaders_log(logs, process[0])
+    _, attempt, after_attempt = raw.rpartition(_FG_PROXY_ATTEMPT)
+    # Negotiating the format happens before creating the proxy buffers and can succeed on its own.
+    if not attempt or not _FG_PROXY_READY.search(after_attempt) or _FG_FAILURE.search(after_attempt):
+        return None
+    if len(raw) > _SHADERS_LOG_HEAD:
+        tail, _ = _current_log(logs / "CommunityShaders.log", process[0], 64 * 1024, tail=True)
+        if _FG_FAILURE.search(tail):
+            return None
+    return True
 
 
 def _engine_fixes_used_address_library(logs: Path, started: float) -> bool:
