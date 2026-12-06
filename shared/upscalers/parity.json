@@ -20,6 +20,10 @@
       "op": "game",
       "note": "verdict, history, dependencies, launch args and auto_correction for a confirmed OptiScaler fallback after the game closes; the INI editor and image settings answer through their own operations"
     },
+    "get_upscalers_skyrim_status": {
+      "windows": "not_applicable",
+      "note": "The Skyrim SE recipe checks its running Proton process and SKSE logs on Linux."
+    },
     "install_upscaler": {
       "windows": "partial",
       "op": "install",
