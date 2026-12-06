@@ -81,16 +81,19 @@ const UserFileCard: FC<{ appid: string; file: UserFile; disabled: boolean; onDet
   const localizedName = t(nameKey);
   const name = localizedName === nameKey ? file.name : localizedName;
   const status = missing ? t("up.userFile.missing") : file.installed_version ?? file.filename ?? "";
-  const caption = missing ? t("up.userFile.where", { page: shortPage(file.page_url), version: file.version })
+  const infoKey = `up.userFile.info.${file.id}`;
+  const info = appid === "489830" ? t(infoKey) : infoKey;
+  const versionHint = missing ? t("up.userFile.where", { page: shortPage(file.page_url), version: file.version })
     : file.state === "avoid" ? t("up.userFile.avoid", { version: file.installed_version ?? "", recommended: file.version })
     : file.state === "other_version" ? t("up.userFile.recommended", { version: file.version })
     : undefined;
+  const caption = [info !== infoKey && info, versionHint].filter(Boolean).join(" · ");
   const offered = missing ? found : found.filter((candidate) => candidate.filename !== file.filename).slice(0, 1);
 
   return (
     <>
       <ListCard>
-        <ListRow first label={name} detail={status} caption={caption} clampCaption={appid === "489830" && missing} busy={busy} />
+        <ListRow first label={name} detail={status} caption={caption} wrapTitle={appid === "489830"} busy={busy} />
         {offered.map((candidate) => (
           <ListRow key={candidate.path} label={t("up.userFile.use", { name: candidate.filename })}
             caption={candidate.version ?? undefined} disabled={disabled || busy} onPress={() => void adopt(candidate.path)} />
