@@ -24,7 +24,7 @@ export async function launchReportContext(): Promise<Record<string, unknown>> {
     const details = await readAppDetails(game.liveAppid);
     g.detailsRead = details !== null;
     if (details) {
-      const parsed = parse(details.launch);
+      const parsed = parse(details.launch, game.isNonSteam ? undefined : String(game.liveAppid));
       g.launchOptions = details.launch;
       g.malformed = parsed.malformed;
       g.activePills = Object.keys(detectSelections(parsed));

@@ -1,5 +1,4 @@
 {
-  "launch": "bash -c 'exec \"${@/SkyrimSELauncher.exe/skse64_loader.exe}\"' -- %command%",
   "testedProfile": {
     "name": "The Elder Scrolls V: Skyrim Special Edition",
     "profiles": {

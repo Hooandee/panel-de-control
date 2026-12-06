@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import guide from "../../game-recipes/guides/489830.json";
 import { useLaunchEditor } from "./useLaunchEditor";
 import { writeLaunchOptions, type GameEntry } from "./steamApi";
 
+const skseLaunch = vi.hoisted(() => 'bash -c \'exec "${@/SkyrimSELauncher.exe/skse64_loader.exe}"\' -- %command%');
+
 vi.mock("./steamApi", () => ({
-  readAppDetails: vi.fn(async () => ({ launch: guide.launch, compatName: "", compatDisplay: "" })),
+  readAppDetails: vi.fn(async () => ({ launch: skseLaunch, compatName: "", compatDisplay: "" })),
   writeLaunchOptions: vi.fn(() => true),
 }));
 vi.mock("../api", () => ({ getLaunchUsage: vi.fn(async () => ({})), bumpLaunchUsage: vi.fn(async () => undefined) }));
@@ -27,7 +28,7 @@ it.each([489830, 292030])("edits a literal SKSE launch only for the Skyrim Steam
   if (liveAppid === 489830) {
     act(() => result.current.set("mangohud", true));
     await act(async () => { await vi.advanceTimersByTimeAsync(510); });
-    expect(writeLaunchOptions).toHaveBeenCalledWith(liveAppid, "mangohud " + guide.launch, false);
+    expect(writeLaunchOptions).toHaveBeenCalledWith(liveAppid, "mangohud " + skseLaunch, false);
     expect(result.current.malformed).toBe(false);
   }
 });

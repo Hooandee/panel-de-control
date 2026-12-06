@@ -92,6 +92,7 @@ export const GameView: FC<{
 }> = ({ game, overview, onBack, onChanged, draft }) => {
   const { t } = useI18n();
   const appid = String(game.liveAppid);
+  const steamAppid = game.isNonSteam ? undefined : appid;
   const themes = useThemes();
   const duo = themes.cards.some((card) => card.id === "hooandee-duo" && card.active)
     || themes.snapshot.themes.some((theme) => theme.name === "Hooandee Duo" && theme.enabled);
@@ -154,14 +155,14 @@ export const GameView: FC<{
       const current = ++generation;
       void Promise.all([activeDisplayResolution(), readAppDetails(game.liveAppid), getUpscalerLaunchReceipt(appid, "mako")])
         .then(([output, app, receipt]) => {
-          if (current === generation) setSpatialOutput(app && !hasMakoLeftover(app.launch, receipt) ? output : null);
+          if (current === generation) setSpatialOutput(app && !hasMakoLeftover(app.launch, receipt, steamAppid) ? output : null);
         }).catch(() => { if (current === generation) setSpatialOutput(null); });
     };
     refresh();
     window.addEventListener("resize", refresh);
     window.addEventListener("pdc-mako-changed", refresh);
     return () => { generation++; window.removeEventListener("resize", refresh); window.removeEventListener("pdc-mako-changed", refresh); };
-  }, [checkSpatial, appid, game.liveAppid]);
+  }, [checkSpatial, appid, game.liveAppid, steamAppid]);
   const tested = testedDefault(detail, appid, overview, checkSpatial ? spatialOutput : null, reshadeRedirected);
   const keepPreferred = !!detail?.install || detail?.analysis.anti_cheat_kind === "signed_only";
   const { build: preferred, model: testedModel } = (!keepPreferred && skyrimInitialBuild(detail, appid, overview))
@@ -234,8 +235,8 @@ export const GameView: FC<{
         if (current !== generation) return;
         const launch = details?.launch ?? "";
         setCompat(details?.compatName ?? "");
-        setReshadeRedirected(!!getEnv(parse(launch), "RESHADE_BASE_PATH_OVERRIDE"));
-        setLaunchTools({ appid: game.liveAppid, names: configuredLaunchTools(launch) });
+        setReshadeRedirected(!!getEnv(parse(launch, steamAppid), "RESHADE_BASE_PATH_OVERRIDE"));
+        setLaunchTools({ appid: game.liveAppid, names: configuredLaunchTools(launch, steamAppid) });
       }).catch(() => undefined);
     };
     refresh();
@@ -246,7 +247,7 @@ export const GameView: FC<{
       window.removeEventListener("pdc-mako-changed", refresh);
       window.removeEventListener("pdc-lsfg-changed", refresh);
     };
-  }, [game.liveAppid]);
+  }, [game.liveAppid, steamAppid]);
   const capabilities = useProtonCapabilities(compat ?? "", compat === null);
   const protonEnv = capabilities.status === "ready"
     ? protonFsr4Env(CATALOG, (pill) => pillVisible(pill, capabilities.envs, overview.gpu as GpuGen))
@@ -448,7 +449,10 @@ export const GameView: FC<{
         try {
           return await startInstallJob(jobGame, next, undefined, approved);
         } catch (error) {
-          if (["ge_upgrade_conflict", "ge_upgrade_unreadable"].includes(upscalerErrorCode(error))) await restoreForeignUpscaler(appid);
+          const code = upscalerErrorCode(error);
+          if (["ge_upgrade_conflict", "ge_upgrade_unreadable", "skyrim_dependencies", "mod_launch_conflict"].includes(code)) {
+            await restoreForeignUpscaler(appid);
+          }
           throw error;
         }
       }, start, async () => {

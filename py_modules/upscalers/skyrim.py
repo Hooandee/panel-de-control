@@ -5,6 +5,7 @@ import os
 import re
 import struct
 import tempfile
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -255,9 +256,12 @@ def _settings(root: Path):
     try:
         if path.resolve() != path or any(parent.is_symlink() for parent in (path, *path.parents) if parent.is_relative_to(root)):
             return None
-        exists = path.exists()
         limit = 1024 * 1024
-        raw = games._regular_bytes(path, limit, nofollow=True) if exists else b"{}"
+        try:
+            raw = games._regular_bytes(path, limit, nofollow=True)
+            exists = True
+        except FileNotFoundError:
+            raw, exists = b"{}", False
         if len(raw) > limit:
             return None
         data = json.loads(raw)
@@ -348,7 +352,8 @@ def apply_settings(root: Path, journal, skip=(), settings=None, *, section_name=
 
 def restore_settings(root: Path, receipt: dict, journal=None, *, expected=None, section_name="Upscaling") -> None:
     expected = receipt.get("written", _DLSS_SETTINGS) if expected is None else expected
-    _change(root, expected, receipt["values"], journal, clean=receipt, section_name=section_name)
+    if _change(root, expected, receipt["values"], journal, clean=receipt, section_name=section_name) is None:
+        raise OSError("invalid Community Shaders settings")
 
 
 def offer_fg(solution: dict) -> dict:
@@ -366,14 +371,15 @@ def _prefs_path(user: Path) -> Path:
     return path
 
 
-def _prefs_text(path: Path) -> str:
-    if not path.exists():
-        return ""
+def _prefs_text(path: Path) -> tuple[bool, str]:
     limit = game_config.MAX_BYTES
-    raw = games._regular_bytes(path, limit + 1, nofollow=True)
+    try:
+        raw = games._regular_bytes(path, limit, nofollow=True)
+    except FileNotFoundError:
+        return False, ""
     if len(raw) > limit:
         raise OSError("SkyrimPrefs.ini exceeds size limit")
-    return raw.decode("utf-8")
+    return True, raw.decode("utf-8")
 
 
 def _write_prefs(path: Path, text: str, existed: bool) -> None:
@@ -409,8 +415,7 @@ def _remove_pref(text: str, dotted: str) -> str:
 
 def _change_prefs(user: Path, find, put, journal=None, *, clean=None) -> dict:
     path = _prefs_path(user)
-    existed = path.exists()
-    text = _prefs_text(path)
+    existed, text = _prefs_text(path)
     original = {key: ini.read(text, key) for key in put}
     changes = {key: value for key, value in put.items()
                if value != original[key] and (find is None or find[key] == original[key])}
@@ -432,37 +437,77 @@ def _change_prefs(user: Path, find, put, journal=None, *, clean=None) -> dict:
 def set_fg(root: Path, user: Path | None, enabled: bool, previous=None, journal=None, display_journal=None) -> dict:
     display = (previous or {}).get("display")
     prior = (previous or {}).get("settings")
-    if enabled and user is None:
+    if (enabled or display) and user is None:
         raise OSError("no Skyrim Proton prefix")
-    if enabled and display is None:
-        display = _change_prefs(user, None, _WINDOW_SETTINGS, display_journal)
-    try:
-        if not enabled and prior and "frameGenerationForceEnable" in prior["values"]:
+    with restoration_journals(root, user, journal, None, display_journal) as records:
+        record_settings, _, record_display = records
+        if enabled and display is None:
+            display = _change_prefs(user, None, _WINDOW_SETTINGS, record_display)
+        if not enabled:
+            restore_display(user, {"display": display}, record_display)
+            display = None
             force = "frameGenerationForceEnable"
-            restore_settings(root, {**prior, "values": {force: prior["values"][force]}}, journal)
-        settings = apply_settings(root, journal, settings=_FG_SETTINGS if enabled else {"frameGenerationMode": 0})
+            if prior and force in prior["values"]:
+                restore_settings(root, {**prior, "values": {force: prior["values"][force]}}, record_settings)
+        settings = apply_settings(root, record_settings, settings=_FG_SETTINGS if enabled else {"frameGenerationMode": 0})
         if settings is None:
             raise OSError("invalid Community Shaders settings")
-    except OSError:
-        if enabled and display and not (previous or {}).get("display"):
-            _change_prefs(user, _WINDOW_SETTINGS, display["values"], display_journal, clean=display)
-        raise
-    if not enabled and display and user is not None:
-        _change_prefs(user, _WINDOW_SETTINGS, display["values"], display_journal, clean=display)
-        display = None
     if prior:
         settings["exists"] = prior["exists"]
         settings["section"] = prior["section"]
         for key, current in settings["values"].items():
-            if key in prior["values"] and current == prior["written"][key]:
+            if key in prior["values"] and _same_value(current, prior["written"][key]):
                 settings["values"][key] = prior["values"][key]
     return {"settings": settings, "display": display}
 
 
-def restore_fg(root: Path, user: Path | None, receipt: dict, journal=None, display_journal=None) -> None:
+def restore_display(user: Path | None, receipt: dict, journal=None) -> None:
     if user is not None and (display := receipt["display"]):
-        _change_prefs(user, _WINDOW_SETTINGS, display["values"], display_journal, clean=display)
+        _change_prefs(user, _WINDOW_SETTINGS, display["values"], journal, clean=display)
+
+
+def restore_fg(root: Path, user: Path | None, receipt: dict, journal=None, display_journal=None) -> None:
+    restore_display(user, receipt, display_journal)
     restore_settings(root, receipt["settings"], journal)
+
+
+@contextmanager
+def restoration_journals(root: Path, user: Path | None, settings, lighting, display):
+    with ExitStack() as rollback:
+        def tracked(journal, restore):
+            def record(before, after):
+                undo_record = journal(before, after) if journal else None
+                active = True
+
+                def undo():
+                    nonlocal active
+                    active = False
+                    if undo_record:
+                        undo_record()
+
+                def compensate():
+                    if active:
+                        restore(before, after, journal)
+
+                rollback.callback(compensate)
+                return undo
+            return record
+
+        def restore_upscaling(before, after, journal):
+            restore_settings(root, before, journal, expected=after)
+
+        def restore_lighting(before, after, journal):
+            restore_settings(root, before, journal, expected=after, section_name=LIGHTING_SECTION)
+
+        def restore_window(before, after, journal):
+            _change_prefs(user, after, before["values"], journal, clean=before)
+
+        yield (
+            tracked(settings, restore_upscaling),
+            tracked(lighting, restore_lighting),
+            tracked(display, restore_window),
+        )
+        rollback.pop_all()
 
 
 def rollback_display(user: Path, record: dict) -> None:

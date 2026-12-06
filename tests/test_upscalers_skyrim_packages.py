@@ -1,4 +1,6 @@
 import hashlib
+import json
+import shutil
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,6 +26,8 @@ def test_skyrim_packages_are_available_only_through_the_linux_recipe(monkeypatch
     assert not getattr(recipes.recipe_for(APPID, local_appid='manual:test'), 'dependencies', ())
 
     recipe = recipes.recipe_for(APPID)
+    assert recipe.exe == 'SkyrimSE.exe'
+    assert recipe.ini['Spoofing.StreamlineSpoofing'] == 'true'
     selected = auto_recipes.plan(recipe, SimpleNamespace(build_id=None, native=False, launcher=None, shortcut=False))
     assert tuple(item['id'] for item in auto_recipes.user_files(selected, user_deps.Store(tmp_path))) == USER_FILES
     assert tuple((asset.id, asset.size) for asset in auto_recipes.assets(selected)) == (
@@ -36,6 +40,24 @@ def test_skyrim_packages_are_available_only_through_the_linux_recipe(monkeypatch
         'Replace Original Shaders.Lighting': 'false',
     }
     assert recipe.mod_frame_generation == 'FSR FG' and recipe.optiscaler_fg is False
+
+
+def test_unpinned_package_can_install_one_member_to_two_destinations(tmp_path):
+    catalog = tmp_path / 'catalog'
+    shutil.copytree(recipe_catalog.CATALOG_PATH, catalog)
+    manifest = catalog / 'dependencies.json'
+    items = json.loads(manifest.read_text())
+    items['puredark-upscaler-base']['files'] = {'A/base.dll': 'base.dll', 'B/base.dll': 'base.dll'}
+    manifest.write_text(json.dumps(items))
+    dependency = recipe_catalog.load(catalog).dependencies['puredark-upscaler-base']
+    archive = tmp_path / 'download.zip'
+    with ZipFile(archive, 'w') as package:
+        package.writestr('release/base.dll', b'base')
+    store = user_deps.Store(tmp_path / 'store')
+    store.adopt(dependency, archive)
+    assert {dest: path.read_bytes() for dest, path in store.sources(dependency).items()} == {
+        'A/base.dll': b'base', 'B/base.dll': b'base',
+    }
 
 
 def test_skyrim_downloads_open_the_exact_nexus_files():

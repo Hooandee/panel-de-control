@@ -392,7 +392,7 @@ def _run_redist(plan, dependencies, staged, env, uid, gid, trace, logger, appid=
             if arch != 'x64':
                 _note(trace, logger, via, 'ok')
     pfx = staged / 'pfx'
-    ready = [verb for verb in dependencies if _verify(pfx, (verb,), appid)]
+    ready = [verb for verb in dependencies if _dlls_ready(pfx, verb)]
     (pfx / _MARKER).write_text(json.dumps({'via': 'steam-redist', 'verbs': ready}))
     if os.geteuid() == 0:
         os.chown(pfx / _MARKER, uid, gid)

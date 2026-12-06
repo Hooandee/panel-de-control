@@ -481,8 +481,8 @@ def _entry(appid, item, dependencies) -> GameEntry:
 def _user_files(identifier, item) -> DependencySpec:
     item = _object(item, ('kind', 'name', 'page_url', 'version', 'files'),
                    ('avoid_versions', 'requires', 'download_url', 'sha256', 'size', 'filename'))
-    pinned = 'sha256' in item or 'size' in item or 'filename' in item
-    digest, size, filename = None, None, None
+    pinned = bool({'sha256', 'size', 'filename'} & item.keys())
+    archive = {}
     if pinned:
         digest = item.get('sha256')
         if not isinstance(digest, str) or not _HASH.fullmatch(digest):
@@ -491,22 +491,21 @@ def _user_files(identifier, item) -> DependencySpec:
         filename = _path(item.get('filename'))
         if '/' in filename or not filename.endswith(('.zip', '.7z', '.rar')):
             raise CatalogError('invalid_filename')
+        archive = {'sha256': digest, 'size': size, 'filename': filename}
     if not isinstance(item['files'], dict) or not 0 < len(item['files']) <= (128 if pinned else 32):
         raise CatalogError('invalid_file_dependency')
     files = {_path(destination): _path(member) for destination, member in item['files'].items()}
     if not pinned and any('/' in member for member in files.values()):
         raise CatalogError('invalid_file_dependency')
     if (len({name.casefold() for name in files}) != len(files)
-            or len({name.casefold() for name in files.values()}) != len(files)):
+            or (pinned and len({name.casefold() for name in files.values()}) != len(files))):
         raise CatalogError('invalid_file_dependency')
     spec = PinnedUserFileSpec if pinned else DependencySpec
-    archive = dict(sha256=digest, size=size, filename=filename) if pinned else {}
     return spec(identifier, 'user_files', None, files, None, None,
-                          _strings(item.get('requires', []), _identifier),
-                          _text(item['name'], 80), _page_url(item['page_url']), _version(item['version']),
-                          _strings(item.get('avoid_versions', []), _version, 16),
-                          _page_url(item['download_url']) if 'download_url' in item else None,
-                          **archive)
+                requires=_strings(item.get('requires', []), _identifier),
+                name=_text(item['name'], 80), page_url=_page_url(item['page_url']), version=_version(item['version']),
+                avoid_versions=_strings(item.get('avoid_versions', []), _version, 16),
+                download_url=_page_url(item['download_url']) if 'download_url' in item else None, **archive)
 
 
 def _assets(items) -> dict[str, AssetSpec]:

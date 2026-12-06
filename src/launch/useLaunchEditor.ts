@@ -3,7 +3,7 @@ import { toaster } from "@decky/api";
 
 import { bumpLaunchUsage, getLaunchUsage } from "../api";
 import { translate } from "../i18n";
-import { Parsed, parse, serialize, SKYRIM_STEAM_APP_ID } from "./compose";
+import { Parsed, parse, serialize } from "./compose";
 import { AMBIGUOUS, CATALOG, Pill, Selections, Usage, buildLaunchOptions, detectSelections, updateSelection } from "./catalog";
 import { pendingSave } from "./editorSave";
 import { GameEntry, readAppDetails, writeLaunchOptions } from "./steamApi";
@@ -35,7 +35,7 @@ const isActive = (v: string | boolean | undefined): boolean => v !== undefined &
 /** Drives the launch-options editor for one game: read the Steam string once
  *  (baseline), derive active pills, recompose + autosave on every toggle. */
 export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): LaunchEditor {
-  const launchAppid = !game.isNonSteam && String(game.liveAppid) === SKYRIM_STEAM_APP_ID ? SKYRIM_STEAM_APP_ID : undefined;
+  const launchAppid = game.isNonSteam ? undefined : String(game.liveAppid);
   const [baseline, setBaseline] = useState<Parsed | null>(null);
   const [error, setError] = useState(false);
   const [compat, setCompat] = useState<{ name: string; display: string }>({ name: "", display: "" });
@@ -113,7 +113,7 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
         return;
       }
       pending.current = null;
-      setBaseline(parse(target, launchAppid)); // the composed string is now the saved baseline
+      setBaseline(parse(target, launchAppid));
       const fresh = Object.keys(selections).filter((k) => isActive(selections[k]) && !bumped.current.has(k));
       if (fresh.length) {
         fresh.forEach((k) => bumped.current.add(k));

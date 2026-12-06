@@ -1,3 +1,4 @@
+import errno
 import json
 import os
 import struct
@@ -10,7 +11,7 @@ import pytest
 from test_upscalers import APPID as WITCHER_APPID
 from test_upscalers import fake_catalog, steam  # noqa: F401
 
-from upscalers import catalog, games, ini, recipe_catalog, skyrim
+from upscalers import catalog, game_config, games, ini, recipe_catalog, skyrim
 from upscalers.service import UpscalerError, UpscalerService
 
 APPID = "489830"
@@ -538,3 +539,127 @@ def test_skyrim_launch_rollback_leaves_an_unmanaged_display_key_alone(skyrim_ins
     service.finish_scaler_transition(APPID, checkpoint["token"])
     assert prefs.read_bytes() == initial.replace(b"bFull Screen=0", b"bFull Screen=1")
     assert not (game / SETTINGS).exists()
+
+
+@pytest.mark.parametrize("failure", ["invalid_encoding", "write_error", "not_regular"])
+def test_skyrim_failed_frame_generation_disable_keeps_previous_state(skyrim_install, monkeypatch, failure):
+    service, game = skyrim_install
+    prefs = (game.parents[1] / "compatdata/489830/pfx/drive_c/users/steamuser/Documents/My Games"
+             / "Skyrim Special Edition/SkyrimPrefs.ini")
+    initial = b"[Display]\nbFull Screen=1\nbBorderless=0\n"
+    _write(prefs, initial)
+    user_settings = {"Upscaling": {"frameGenerationMode": 2, "frameGenerationForceEnable": 0}}
+    settings = _write(game / SETTINGS, json.dumps(user_settings).encode())
+    service.install(APPID, {"build": BUILD, "fg": "on", "fg_route": "skyrim"})
+    enabled_prefs = prefs.read_bytes()
+    enabled_settings = settings.read_bytes()
+    opti_ini = game / "OptiScaler.ini"
+    enabled_ini = opti_ini.read_bytes()
+
+    def fail_write(*_args):
+        raise OSError("write failed")
+
+    with monkeypatch.context() as patch:
+        if failure == "invalid_encoding":
+            prefs.write_bytes(b"\x80")
+        elif failure == "not_regular":
+            prefs.unlink()
+            os.mkfifo(prefs)
+        else:
+            patch.setattr(skyrim, "_write_prefs", fail_write)
+        with pytest.raises(UpscalerError, match="recipe_files_invalid"):
+            service.configure(APPID, {"fg": "off", "fg_route": None})
+        assert settings.read_bytes() == enabled_settings
+        assert opti_ini.read_bytes() == enabled_ini
+        assert service.game(APPID)["install"]["options"]["fg"] == "on"
+        if failure == "not_regular":
+            assert prefs.is_fifo()
+            prefs.unlink()
+        elif failure == "invalid_encoding":
+            assert prefs.read_bytes() == b"\x80"
+    prefs.write_bytes(enabled_prefs)
+
+    service.configure(APPID, {"fg": "off", "fg_route": None})
+    service.uninstall(APPID)
+    assert json.loads(settings.read_text()) == user_settings
+    assert prefs.read_bytes() == initial
+
+
+@pytest.mark.parametrize("failure", [
+    "prefs_invalid", "prefs_fifo", "prefs_oversized", "settings_invalid", "prefs_write", "remove",
+])
+def test_skyrim_refuses_partial_uninstall_and_can_retry(skyrim_install, monkeypatch, failure):
+    service, game = skyrim_install
+    prefs = (game.parents[1] / "compatdata/489830/pfx/drive_c/users/steamuser/Documents/My Games"
+             / "Skyrim Special Edition/SkyrimPrefs.ini")
+    original_prefs = b"[Display]\nbFull Screen=1\nbBorderless=0\n"
+    _write(prefs, original_prefs)
+    original_settings = {"Upscaling": {"frameGenerationMode": 2}, "User": {"keep": True}}
+    settings = _write(game / SETTINGS, json.dumps(original_settings).encode())
+    service.install(APPID, {"build": BUILD, "fg": "on", "fg_route": "skyrim"})
+    install = service.game(APPID)["install"]
+    proxy = game / install["proxy"]
+    before_proxy = proxy.read_bytes()
+    manifest = game / games.MANIFEST_DIR / "manifest.json"
+    before_manifest = manifest.read_bytes()
+    before_prefs = prefs.read_bytes()
+    before_settings = settings.read_bytes()
+
+    if failure == "prefs_fifo":
+        prefs.unlink()
+        os.mkfifo(prefs)
+    elif failure == "prefs_invalid":
+        prefs.write_bytes(b"\x80")
+    elif failure == "prefs_oversized":
+        prefs.write_bytes(before_prefs.ljust(game_config.MAX_BYTES + 1, b" "))
+    elif failure == "settings_invalid":
+        settings.write_bytes(b'{"unfinished":')
+
+    def no_space(*_args):
+        raise OSError(errno.ENOSPC, "disk full")
+
+    def refuse_remove(*_args, **_kwargs):
+        assert prefs.read_bytes() == original_prefs
+        assert json.loads(settings.read_text()) == original_settings
+        prefs.write_bytes(original_prefs + b"iSize W=1920\n")
+        raise UpscalerError("recipe_files_invalid")
+
+    with monkeypatch.context() as patch:
+        if failure == "prefs_write":
+            patch.setattr(skyrim, "_write_prefs", no_space)
+        elif failure == "remove":
+            patch.setattr(service, "_remove", refuse_remove)
+        with pytest.raises(UpscalerError, match="recipe_files_invalid"):
+            service.uninstall(APPID)
+    assert proxy.read_bytes() == before_proxy
+    assert manifest.read_bytes() == before_manifest
+    assert service.game(APPID)["install"] == install
+    if failure == "prefs_fifo":
+        assert prefs.is_fifo()
+        prefs.unlink()
+    elif failure == "prefs_invalid":
+        assert prefs.read_bytes() == b"\x80"
+    elif failure == "prefs_oversized":
+        assert prefs.read_bytes() == before_prefs.ljust(game_config.MAX_BYTES + 1, b" ")
+    elif failure == "settings_invalid":
+        assert prefs.read_bytes() == before_prefs
+        assert settings.read_bytes() == b'{"unfinished":'
+    elif failure == "remove":
+        assert prefs.read_bytes() == before_prefs + b"iSize W=1920\n"
+        original_prefs += b"iSize W=1920\n"
+        before_prefs = prefs.read_bytes()
+    else:
+        assert prefs.read_bytes() == before_prefs
+    if failure == "remove":
+        assert json.loads(settings.read_text()) == json.loads(before_settings)
+    elif failure != "settings_invalid":
+        assert settings.read_bytes() == before_settings
+    prefs.write_bytes(before_prefs)
+    settings.write_bytes(before_settings)
+
+    service.uninstall(APPID)
+    assert not proxy.exists()
+    assert not manifest.exists()
+    assert service.game(APPID)["install"] is None
+    assert prefs.read_bytes() == original_prefs
+    assert json.loads(settings.read_text()) == original_settings

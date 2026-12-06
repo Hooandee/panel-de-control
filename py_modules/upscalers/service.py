@@ -2158,12 +2158,18 @@ class UpscalerService:
             self._guard_auto_repair(appid, auto_repair_buildid, installed.root)
             if correction:
                 self._guard_correction_write(appid, correction, installed)
-            settings = self._apply_skyrim(installed.root, skyrim_overridden, recipe) if skyrim_upscaling else None
-            fg_settings = lighting_settings = None
+            settings = fg_settings = lighting_settings = None
             try:
-                if skyrim_lighting:
-                    lighting_settings = self._apply_skyrim_lighting(installed.root, lighting_overridden)
                 if skyrim_upscaling:
+                    declared = recipe.mod_settings.get(skyrim.SETTINGS, {}) if recipe else {}
+                    upscaling = {key.removeprefix("Upscaling."): int(value) for key, value in declared.items()
+                                 if key.startswith("Upscaling.")}
+                    settings = self._apply_skyrim_settings(installed.root, skyrim_overridden, upscaling or None,
+                                                           self._record_skyrim)
+                    if skyrim_lighting:
+                        lighting_settings = self._apply_skyrim_settings(installed.root, lighting_overridden,
+                                                                        skyrim.LIGHTING_SETTINGS, self._record_skyrim_lighting,
+                                                                        section_name=skyrim.LIGHTING_SECTION)
                     fg_settings = self._set_skyrim_fg(installed, _skyrim_fg_enabled(choice))
                 manifest = self._apply(target, sources, ini.apply(base_ini, overrides),
                                        getattr(automatic, "configuration", {}) if automatic else {}, owned=owned,
@@ -2225,7 +2231,6 @@ class UpscalerService:
             fresh["skyrim_lighting"] = lighting_settings
         if fg_settings:
             fresh["skyrim_fg"] = fg_settings
-        # What an earlier install put in the launch options is still there, and still Panel's to take out.
         if correction:
             correction["written_at"] = now
         fresh["added_args"] = [arg for arg in previous.get("added_args", []) if arg in fresh["args"]]
@@ -2842,21 +2847,10 @@ class UpscalerService:
         except helixsr.HelixError as error:
             raise UpscalerError(error.code, error.detail) from None
 
-    def _apply_skyrim(self, root: Path, skipped, recipe) -> dict:
-        declared = (recipe.mod_settings if recipe else {}).get(skyrim.SETTINGS, {})
-        settings = {key.removeprefix("Upscaling."): int(value) for key, value in declared.items()
-                    if key.startswith("Upscaling.")} or None
+    @staticmethod
+    def _apply_skyrim_settings(root: Path, skipped, settings, journal, *, section_name="Upscaling") -> dict:
         try:
-            if receipt := skyrim.apply_settings(root, self._record_skyrim, skipped, settings=settings):
-                return receipt
-        except OSError:
-            pass
-        raise UpscalerError("recipe_files_invalid", "SettingsUser.json")
-
-    def _apply_skyrim_lighting(self, root: Path, skipped) -> dict:
-        try:
-            if receipt := skyrim.apply_settings(root, self._record_skyrim_lighting, skipped, skyrim.LIGHTING_SETTINGS,
-                                                section_name=skyrim.LIGHTING_SECTION):
+            if receipt := skyrim.apply_settings(root, journal, skipped, settings, section_name=section_name):
                 return receipt
         except OSError:
             pass
@@ -2913,21 +2907,32 @@ class UpscalerService:
         if not _is_helix(install) and install.get("engine") != "proton":
             target = Path(install["target"])
             if preserve_skyrim:
-                kept = self._remove(target, final, preserve_proxies=True)
+                fg = install.get("skyrim_fg")
+                lighting = install.get("skyrim_lighting")
+                settings = install.get("skyrim_settings")
+                skyrim_install = self._find(skyrim.APPID) if fg else None
+                user = game_config.prefix_user(self.home, skyrim_install) if skyrim_install else None
+                try:
+                    with skyrim.restoration_journals(root, user, self._record_skyrim,
+                                                      self._record_skyrim_lighting, self._record_skyrim_display) as journals:
+                        record_settings, record_lighting, record_display = journals
+                        if fg:
+                            try:
+                                skyrim.restore_display(user, fg, record_display)
+                            except (OSError, UnicodeError, RuntimeError):
+                                raise UpscalerError("recipe_files_invalid", "SkyrimPrefs.ini") from None
+                            skyrim.restore_settings(root, fg["settings"], record_settings)
+                        if lighting:
+                            skyrim.restore_settings(root, lighting, record_lighting, section_name=skyrim.LIGHTING_SECTION)
+                        if settings:
+                            skyrim.restore_settings(root, settings, record_settings)
+                        kept = self._remove(target, final, preserve_proxies=True)
+                except OSError:
+                    raise UpscalerError("recipe_files_invalid", "SettingsUser.json") from None
             else:
                 kept = self._remove(target, final=True) if final else self._remove(target)
-            # A refused removal raised above and left both as they were; a kept file never strands the game's settings.
             if not preserve_game_config:
                 game_config.restore(install.get("game_config"))
-            if preserve_skyrim and (receipt := install.get("skyrim_fg")) and (installed := self._find(skyrim.APPID)):
-                try:
-                    self._restore_skyrim_fg(installed, receipt)
-                except (OSError, UnicodeError, RuntimeError):
-                    raise UpscalerError("recipe_files_invalid", "SkyrimPrefs.ini") from None
-            if preserve_skyrim and (lighting := install.get("skyrim_lighting")):
-                skyrim.restore_settings(root, lighting, self._record_skyrim_lighting, section_name=skyrim.LIGHTING_SECTION)
-            if preserve_skyrim and (settings := install.get("skyrim_settings")):
-                skyrim.restore_settings(root, settings, self._record_skyrim)
             return kept
         game_config.restore(install.get("game_config"))
         (getattr(self, "state", None) or {}).get("carry", {}).pop(str(install.get("target", "")), None)
@@ -3111,8 +3116,8 @@ class UpscalerService:
             raise UpscalerError("dll_no_options")
         installed = self._find(appid)
         current = install.get("options") or {}
-        skyrim_upscaling = installed is not None and skyrim.applies_to(installed) and not _is_helix(install) and install.get("engine") != "proton"
-        skyrim_fg_before = _skyrim_fg_enabled(current) if skyrim_upscaling else False
+        skyrim_upscaling = installed is not None and skyrim.applies_to(installed) and install.get("engine", "optiscaler") == "optiscaler"
+        skyrim_fg_before = skyrim_upscaling and _skyrim_fg_enabled(current)
         if skyrim_upscaling and (skyrim_fg_before or choice.get("fg_route") == skyrim.FG_ROUTE):
             choice = {**current, **choice}
         skyrim_fg_after = skyrim_upscaling and _skyrim_fg_enabled(choice)
@@ -3186,10 +3191,8 @@ class UpscalerService:
         plan = _requested_fg(solution, choice, self.gpu, self.arc_mfg) if solution else install.get("fg_plan")
         if choice.get("fg_multiplier") is not None and not self.arc_mfg:
             raise UpscalerError("xemfg_unavailable")
-        install["fg_plan"] = catalog.fg_route_plan(plan, choice.get("fg_route"))
-        if solution:
-            install["solution"] = solution
-        fg = catalog.fg_overrides(install.get("fg_plan"), choice.get("fg") == "on" and not skyrim_fg_after,
+        fg_plan = catalog.fg_route_plan(plan, choice.get("fg_route"))
+        fg = catalog.fg_overrides(fg_plan, choice.get("fg") == "on" and not skyrim_fg_after,
                                   bool(catalog.installed_fg_provider(install)),
                                   choice.get("fg_multiplier"))
         helix_backbuffer = (fg.get("FrameGen.FGNvngxReplacement") == catalog.HELIXSR_FG_PROVIDER
@@ -3203,17 +3206,17 @@ class UpscalerService:
         build = catalog.BUILDS.get(install.get("build", ""))
         model = _model_ini(build, choice.get("model"), skyrim_upscaling=skyrim_upscaling)
         model_changed = model != _model_ini(build, current.get("model"), skyrim_upscaling=skyrim_upscaling)
-        try:
-            path.write_text(ini.apply(text, {**_option_overrides(choice, reset=True), **model, **restore, **fg,
-                                             **_image_overrides(install, text)}), encoding="utf-8")
-        except (OSError, UnicodeError):
-            raise UpscalerError("broken") from None
+        path.write_text(ini.apply(text, {**_option_overrides(choice, reset=True), **model, **restore, **fg,
+                                         **_image_overrides(install, text)}), encoding="utf-8")
         if skyrim_fg_after != skyrim_fg_before:
             try:
                 install["skyrim_fg"] = self._set_skyrim_fg(installed, skyrim_fg_after, install.get("skyrim_fg"))
             except UpscalerError:
                 path.write_text(text, encoding="utf-8")
                 raise
+        install["fg_plan"] = fg_plan
+        if solution:
+            install["solution"] = solution
         _wrote_ini(install)
         if receipt:
             install["mfg_receipt"] = receipt

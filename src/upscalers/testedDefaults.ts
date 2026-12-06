@@ -51,9 +51,7 @@ export function gameUpscalerGuidance(detail: GameDetail | null, appid: string, d
 function hasInput(guide: GameGuidance, detail: GameDetail, build: BuildInfo): boolean {
   const plan = detail.solutions?.[build.id];
   const inputs: Record<string, string[] | undefined> = plan?.inputs ?? detail.analysis.inputs;
-  if (guide.requiresSkyrimUpscaling) {
-    if (!detail.skyrim_upscaling?.install_ready) return false;
-  }
+  if (guide.requiresSkyrimUpscaling && !detail.skyrim_upscaling?.install_ready) return false;
   if (guide.dependency && (!plan?.input_reconciled || !plan.dependencies.includes(guide.dependency))) return false;
   if (guide.requiresTemporalInput && !["dlss", "fsr31", "fsr2", "xess"].some(key => inputs[key]?.length)) return false;
   return !guide.input || !!inputs[guide.input]?.length;
@@ -71,6 +69,13 @@ export function needsManualGameConfig(detail: GameDetail): boolean {
 
 type Hardware = Pick<UpscalersOverview, "builds" | "device" | "gpu">;
 
+function availableProfileBuild(detail: GameDetail, overview: Hardware, profile: DeviceProfile): BuildInfo | undefined {
+  const build = (detail.builds ?? overview.builds).find(({ id }) => id === profile.build);
+  if (!build?.available || !build.supported || detail.failed_builds?.some(entry => entry.build === build.id)) return;
+  if (profile.model != null ? !build.models?.includes(profile.model) : build.models?.length) return;
+  return build;
+}
+
 export function initialBuild(preferred: string, tested?: TestedDefault, keepPreferred = false): TestedModel {
   if (keepPreferred || !tested || tested.mode === "mako") return { build: preferred, model: null };
   return { build: tested.build, model: tested.model };
@@ -80,10 +85,8 @@ export function skyrimInitialBuild(detail: GameDetail | null, appid: string, ove
   if (appid !== SKYRIM_STEAM_APP_ID || !detail?.analysis.target) return;
   const profile = gameUpscalerGuidance(detail, appid, overview.device)?.profiles[overview.device ?? ""];
   if (!profile?.build || !profile.model || profile.gpu !== overview.gpu) return;
-  const build = (detail.builds ?? overview.builds).find(({ id }) => id === profile.build);
-  if (!build?.available || !build.supported || !build.models?.includes(profile.model)
-    || detail.failed_builds?.some(({ build: failed }) => failed === build.id)) return;
-  return { build: build.id, model: profile.model };
+  if (!availableProfileBuild(detail, overview, profile)) return;
+  return { build: profile.build, model: profile.model };
 }
 
 export function testedDefault(detail: GameDetail | null, appid: string, overview: Hardware, spatialOutput: [number, number] | null = null, reshadeRedirected = false): TestedDefault | undefined {
@@ -95,10 +98,9 @@ export function testedDefault(detail: GameDetail | null, appid: string, overview
     return;
   }
   if (!tested.build || tested.model === undefined) return;
-  const build = (detail.builds ?? overview.builds).find(({ id }) => id === tested.build);
-  if (!build?.available || !build.supported || detail.failed_builds?.some(({ build }) => build === tested.build)) return;
+  const build = availableProfileBuild(detail, overview, tested);
+  if (!build) return;
   if (detail.install?.build === tested.build && detail.install.status === "broken") return;
-  if (tested.model !== null ? !build.models?.includes(tested.model) : build.models?.length) return;
   const mode = build.engine ?? "optiscaler";
   if (mode !== "optiscaler" && mode !== "dll") return;
   if (mode === "dll" && !supportsDllTargets(build, detail.analysis.dll_targets ?? [])) return;

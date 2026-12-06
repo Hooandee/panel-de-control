@@ -2,8 +2,8 @@ import { parse } from "../launch/compose";
 
 function unquote(value: string): string { return value.replace(/^(["'])(.*)\1$/, "$2"); }
 
-export function configuredLaunchTools(launch: string): string[] {
-  const parsed = parse(launch);
+export function configuredLaunchTools(launch: string, appid?: string): string[] {
+  const parsed = parse(launch, appid);
   if (parsed.malformed) return [];
   const names = new Set<string>();
   for (const token of parsed.wrappers) {
