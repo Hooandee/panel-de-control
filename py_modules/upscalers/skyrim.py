@@ -129,21 +129,37 @@ def _address_library_matches(path: Path, runtime: tuple[int, ...]) -> bool:
     return False
 
 
-def _installed_upscaling_hooks(logs: Path, launched: float) -> bool:
+def _community_shaders_log(logs: Path, launched: float) -> bytes:
     raw, modified = _current_log(logs / "CommunityShaders.log", launched, 512 * 1024)
     if not (log_time := _SHADERS_TIME.match(raw)):
-        return False
+        return b""
     hour, minute, second, millis = map(int, log_time.groups())
     try:
         local_time = datetime.fromtimestamp(launched)
         opened = local_time.replace(hour=hour, minute=minute, second=second, microsecond=millis * 1000)
         if opened < local_time:
             opened += timedelta(days=1)
-        return opened.timestamp() <= modified and re.search(
-            rb"^\[[^\r\n]+\] \[I\] \[Upscaling\] Installed hooks\r?$", raw, re.MULTILINE
-        ) is not None
+        return raw if opened.timestamp() <= modified else b""
     except (ValueError, OverflowError, OSError):
-        return False
+        return b""
+
+
+def _installed_upscaling_hooks(logs: Path, launched: float) -> bool:
+    return re.search(
+        rb"^\[[^\r\n]+\] \[I\] \[Upscaling\] Installed hooks\r?$",
+        _community_shaders_log(logs, launched), re.MULTILINE,
+    ) is not None
+
+
+def frame_generation_live(home: str, installed: games.Installed, proc: str) -> bool | None:
+    user = game_config.prefix_user(home, installed) if applies_to(installed) else None
+    process = _running_skyrim(Path(proc), installed.root, user.parents[2]) if user is not None else None
+    if process is not None:
+        raw = _community_shaders_log(user / _LOG_DIRECTORY, process[0])
+        if re.search(rb"^\[[^\r\n]+\] \[I\] \[Frame Generation\] Frame Generation enabled, using D3D12 proxy\r?$",
+                     raw, re.MULTILINE):
+            return True
+    return None
 
 
 def _engine_fixes_used_address_library(logs: Path, started: float) -> bool:

@@ -3732,6 +3732,10 @@ class UpscalerService:
                 session = self._helix_fg_session
                 since = max(session[1], diagnostics.verification_since(install) or 0) if session and session[0] == appid else None
                 fg_provider_state = self._helix_fg_logs.state(appid, Path(install["target"]), since, session[2] if session else None)
+        if appid == skyrim.APPID and options.get("fg") == "on" and options.get("fg_route") == skyrim.FG_ROUTE:
+            installed = self._find(appid)
+            generating = skyrim.frame_generation_live(self.home, installed, self.proc) if installed else None
+            blind = True
         return {"result": _verdict(install, facts), "resolution": facts.get("resolution"),
                 "initial_resolution": facts.get("initial_resolution"),
                 "resolution_source": facts.get("resolution_source", "unavailable"), "fg": generating, "fg_toggle": not blind,
