@@ -84,8 +84,7 @@ def test_default_cadence_probes_at_twenty_seconds_then_protects_each_drop():
     first_probe = control.step(fps=90, signal_reason="ok", gpu_busy=60)
 
     assert before_first_probe.setpoint == 15
-    # 90 FPS against a 60 target is a 1.5x surplus: a three-watt probe.
-    assert (first_probe.setpoint, first_probe.reason) == (12, "probe_down")
+    assert (first_probe.setpoint, first_probe.reason) == (14, "probe_down")
 
     control.confirm_apply()
     clock.advance(2)
@@ -103,8 +102,8 @@ def test_default_cadence_probes_at_twenty_seconds_then_protects_each_drop():
     clock.advance(8)
     second_probe = control.step(fps=90, signal_reason="ok", gpu_busy=60)
 
-    assert before_second_probe.setpoint == 12
-    assert (second_probe.setpoint, second_probe.reason) == (9, "probe_down")
+    assert before_second_probe.setpoint == 14
+    assert (second_probe.setpoint, second_probe.reason) == (13, "probe_down")
 
 
 def test_default_low_demand_cadence_reaches_first_probe_in_twenty_four_seconds():
@@ -402,7 +401,7 @@ def test_fps_far_above_target_probes_down_after_stable_demand():
     step(control, fps=60, gpu=80)
     result = step(control, fps=65, gpu=80, after=2)
 
-    assert (result.setpoint, result.state, result.changed) == (17, "optimizing", True)
+    assert (result.setpoint, result.state, result.changed) == (19, "optimizing", True)
     assert result.reason == "probe_down"
 
 
@@ -808,61 +807,3 @@ def test_small_dip_inside_the_stability_window_does_not_restart_it():
 
     assert (dip.setpoint, dip.reason) == (20, "building_stability")
     assert (probe.setpoint, probe.reason) == (19, "probe_down")
-
-
-def test_probe_step_scales_with_the_fps_surplus():
-    control = controller(
-        initial=20,
-        maximum=35,
-        target=40,
-        warmup_s=0,
-        stable_s=8,
-        qualification_s=0,
-    )
-
-    step(control, fps=90.0, gpu=70)
-    probe = step(control, fps=90.0, gpu=70, after=8)
-
-    assert (probe.setpoint, probe.reason) == (16, "probe_down")
-
-
-def test_probe_step_never_goes_below_the_minimum():
-    control = controller(
-        initial=6,
-        minimum=5,
-        maximum=15,
-        target=20,
-        warmup_s=0,
-        stable_s=8,
-        qualification_s=0,
-    )
-
-    step(control, fps=40.0, gpu=70)
-    probe = step(control, fps=40.0, gpu=70, after=8)
-
-    assert (probe.setpoint, probe.reason) == (5, "probe_down")
-
-
-def test_failed_large_probe_halves_the_next_step():
-    control = controller(
-        initial=20,
-        maximum=30,
-        target=40,
-        warmup_s=0,
-        stable_s=8,
-        qualification_s=0,
-    )
-
-    step(control, fps=90.0, gpu=70)
-    first = step(control, fps=90.0, gpu=70, after=8)
-    assert (first.setpoint, first.reason) == (16, "probe_down")
-    control.confirm_apply()
-
-    rollback = step(control, fps=30.0, gpu=70, after=1)
-    assert (rollback.setpoint, rollback.reason) == (20, "probe_regressed")
-    control.confirm_apply()
-
-    step(control, fps=90.0, gpu=70, after=120)
-    retry = step(control, fps=90.0, gpu=70, after=8)
-
-    assert (retry.setpoint, retry.reason) == (18, "probe_down")

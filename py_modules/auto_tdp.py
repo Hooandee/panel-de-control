@@ -122,8 +122,6 @@ class AutoTdpController:
         self._urgent_deficit_fps = max(8.0, self.target_fps * 0.10)
         self._low_flags = deque(maxlen=3)
         self._last_rise_at = -math.inf
-        self._probe_step_cap = 4
-        self._last_probe_step = 1
         self._stale_progress_s = max(0.0, float(stale_progress_s))
         self._active_since = None
         self._stable_since = None
@@ -225,19 +223,6 @@ class AutoTdpController:
         self._clear_recovery_evidence()
         return self._result("paused", reason, previous)
 
-    def _down_step_for(self, fps):
-        """Probe size from the FPS surplus: far above target can afford a bigger drop."""
-        if self.target_fps <= 0 or fps is None:
-            return 1
-        ratio = float(fps) / self.target_fps
-        if ratio >= 1.70:
-            return 4
-        if ratio >= 1.40:
-            return 3
-        if ratio >= 1.15:
-            return 2
-        return 1
-
     def _recover(self, previous, now, reason="fps_below_target", step=2):
         self._reset_stability()
         self._reset_qualification_candidates()
@@ -249,12 +234,6 @@ class AutoTdpController:
             self._clear_probe()
             self._probe_retry_at = now + self._failed_probe_retry_s
             self._pending_apply_from = None
-            # The jump was too big (or the scene changed): approach the knee in
-            # smaller steps next time instead of falling into the same hole.
-            self._probe_step_cap = max(
-                1,
-                min(self._probe_step_cap, (self._last_probe_step + 1) // 2),
-            )
             return self._result("recovering", "probe_regressed", previous)
         self.setpoint = self._clamp(self.setpoint + int(step))
         if self.setpoint == previous:
@@ -478,7 +457,6 @@ class AutoTdpController:
             self._clear_probe()
             self._reset_probe_settlement()
             self._cooldown_until = 0.0
-            self._probe_step_cap = min(4, self._probe_step_cap + 1)
             self._reset_stability()
             return self._result("holding", "probe_stable", previous)
 
@@ -534,10 +512,7 @@ class AutoTdpController:
             return self._result("holding", "at_minimum", previous)
         self._probe_from = self.setpoint
         self._probe_baseline_fps = sum(values) / len(values)
-        step = min(self._probe_step_cap, self._down_step_for(self.fps))
-        step = max(1, min(step, self.setpoint - self.min_w))
-        self._last_probe_step = step
-        self.setpoint = self._clamp(self.setpoint - step)
+        self.setpoint = self._clamp(self.setpoint - 1)
         self._settle_since = now
         self._settle_samples = 0
         self._cooldown_until = 0.0
