@@ -362,6 +362,7 @@ export const fr: Record<string, string> = {
   "up.error.optiscaler_release_unsupported": "Le canal OptiScaler sélectionné ne prend pas en charge cette version ou cette configuration de génération d’images.",
   "up.error.anr_build": "ANR nécessite OptiScaler 10, qui n'est pas disponible pour ce GPU.",
   "up.fg.pick.optiscaler": "OptiScaler",
+  "up.fg.pick.skyrim": "FSR FG (Community Shaders)",
   "up.fg.pick.lsfg.caption": "Fonctionne dans tous les jeux, avec un peu plus de latence",
   "up.fg.experimental": "Expérimental",
   "up.fg.own": "Ce jeu a sa propre génération d'images ({name}). Activez-la dans ses réglages graphiques.",

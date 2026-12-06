@@ -362,6 +362,7 @@ export const ptBR: Record<string, string> = {
   "up.error.optiscaler_release_unsupported": "O canal selecionado do OptiScaler não oferece suporte a esta versão ou configuração de geração de quadros.",
   "up.error.anr_build": "O ANR precisa do OptiScaler 10, que não está disponível para esta GPU.",
   "up.fg.pick.optiscaler": "OptiScaler",
+  "up.fg.pick.skyrim": "FSR FG (Community Shaders)",
   "up.fg.pick.lsfg.caption": "Funciona em qualquer jogo, com um pouco mais de latência",
   "up.fg.experimental": "Experimental",
   "up.fg.own": "Este jogo tem geração de quadros própria ({name}). Ative-a nas configurações gráficas dele.",

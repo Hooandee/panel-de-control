@@ -362,6 +362,7 @@ export const it: Record<string, string> = {
   "up.error.optiscaler_release_unsupported": "Il canale di OptiScaler selezionato non supporta questa versione o configurazione della generazione di fotogrammi.",
   "up.error.anr_build": "ANR richiede OptiScaler 10, che non è disponibile per questa GPU.",
   "up.fg.pick.optiscaler": "OptiScaler",
+  "up.fg.pick.skyrim": "FSR FG (Community Shaders)",
   "up.fg.pick.lsfg.caption": "Funziona in qualsiasi gioco, con un po' più di latenza",
   "up.fg.experimental": "Sperimentale",
   "up.fg.own": "Questo gioco ha una generazione di frame propria ({name}). Attivala nelle sue impostazioni grafiche.",
