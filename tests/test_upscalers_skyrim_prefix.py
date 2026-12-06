@@ -79,9 +79,23 @@ def test_skyrim_compiler_is_staged_and_published(tmp_path, steam_game, monkeypat
     assert pd.pe.fixed_file_version(str(compiler)) == '10.0.19041.1'
 
 
-@pytest.mark.parametrize('appid', ['489830', '1462040'])
-def test_existing_prefix_verbs_keep_their_readback(tmp_path, steam_game, appid):
-    game, windows = steam_game(appid)
+def test_skyrim_requires_all_seven_native_vc_dlls_at_the_tested_version(tmp_path, steam_game):
+    skyrim_game, windows = steam_game('489830')
+    for name in skyrim.VC_DLLS:
+        make_pe(windows / 'system32' / f'{name}.dll', version=(14, 44, 35211, 0))
+    assert pd.status(str(tmp_path), skyrim_game, ('vcrun2022',))['state'] == 'missing'
+
+    for name in skyrim.VC_DLLS:
+        make_pe(windows / 'system32' / f'{name}.dll')
+    (windows / 'system32/vcomp140.dll').write_bytes(_BUILTIN)
+    assert pd.status(str(tmp_path), skyrim_game, ('vcrun2022',))['state'] == 'missing'
+
+    make_pe(windows / 'system32/vcomp140.dll')
+    assert pd.status(str(tmp_path), skyrim_game, ('vcrun2022',))['state'] == 'ready'
+
+
+def test_existing_prefix_verbs_keep_their_readback(tmp_path, steam_game):
+    game, windows = steam_game('1462040')
     make_pe(windows / 'system32/msvcp140.dll', version=(14, 44, 35211, 0))
     (windows / 'system32/vcruntime140.dll').write_bytes(b'MZruntime')
     (windows / 'syswow64').mkdir()

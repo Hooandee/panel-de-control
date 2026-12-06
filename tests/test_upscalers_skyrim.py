@@ -1,4 +1,3 @@
-import asyncio
 import json
 import os
 import struct
@@ -8,7 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from test_tdp_guard_rpc import plugin  # noqa: F401
 from test_upscalers import APPID as WITCHER_APPID
 from test_upscalers import fake_catalog, steam  # noqa: F401
 
@@ -51,12 +49,12 @@ def test_skyrim_game_card_distinguishes_files_from_the_current_proton_launch(tmp
     for relative in (FEATURE, "skse64_loader.exe", "skse64_1_7_104.dll", f"{PLUGINS}/EngineFixes.dll"):
         _write(game / relative)
     assert status() == {"status": "not_loaded", "missing_dependencies": ["engine_fixes", "address_library"],
-                        "running": False, "loaded_components": []}
+                        "running": False, "loaded_components": [], "install_ready": False}
     database_bytes = struct.pack("<5I64s4I", 5, 1, 7, 104, 0, b"SkyrimSE.exe", 8, 0, 1, 0x1000)
     database = _write(game / PLUGINS / "versionlib-1-7-104-0.bin", database_bytes)
     assert status()["missing_dependencies"] == ["engine_fixes"]
     _write(game / "d3dx9_42.dll")
-    assert status() == {"status": "not_loaded", "missing_dependencies": [], "running": False, "loaded_components": []}
+    assert status() == {"status": "not_loaded", "missing_dependencies": [], "running": False, "loaded_components": [], "install_ready": True}
 
     started = 1_800_000_000
     monkeypatch.setattr(skyrim.os, "sysconf", lambda name: 100)
@@ -172,27 +170,6 @@ def skyrim_install(tmp_path, fake_catalog, steam, monkeypatch):  # noqa: F811
     return UpscalerService(str(home), str(fake_catalog), "rdna2", proc=str(tmp_path / "proc")), installed
 
 
-def test_skyrim_status_rpc_reads_only_the_installed_game(plugin, skyrim_install, monkeypatch):  # noqa: F811
-    service, installed = skyrim_install
-    expected = service.game(APPID)["skyrim_upscaling"]
-    monkeypatch.setattr(plugin, "_init", lambda: None)
-    monkeypatch.setattr(plugin, "_upscalers", lambda: service)
-
-    def unexpected_analysis(*args, **kwargs):
-        pytest.fail("The status RPC must not calculate the full game card")
-
-    monkeypatch.setattr(service, "game", unexpected_analysis)
-    monkeypatch.setattr(games, "analyze", unexpected_analysis)
-    assert asyncio.run(plugin.get_upscalers_skyrim_status()) == expected
-
-    with monkeypatch.context() as patched:
-        patched.setattr(recipe_catalog.host_platform, "system", lambda: "Windows")
-        assert asyncio.run(plugin.get_upscalers_skyrim_status()) is None
-
-    (installed.parents[1] / f"appmanifest_{APPID}.acf").unlink()
-    assert asyncio.run(plugin.get_upscalers_skyrim_status()) is None
-
-
 def test_skyrim_switches_models_and_reverts_only_its_settings(skyrim_install, monkeypatch):
     service, installed = skyrim_install
     settings = installed / SETTINGS
@@ -203,7 +180,7 @@ def test_skyrim_switches_models_and_reverts_only_its_settings(skyrim_install, mo
     checkpoint = service.begin_scaler_transition(APPID)
     service.install(APPID, lite)
     applied = json.loads(settings.read_text())
-    assert applied == {**initial, "Upscaling": {**initial["Upscaling"], "upscaleMethod": 3, "qualityMode": 1}}
+    assert applied == {**initial, "Upscaling": {**initial["Upscaling"], "upscaleMethod": 3, "qualityMode": 1, "frameGenerationMode": 0}}
     applied["Upscaling"]["qualityMode"] = 2
     settings.write_text(json.dumps(applied))
     service.finish_scaler_transition(APPID, checkpoint["token"], rollback=True)
@@ -222,16 +199,18 @@ def test_skyrim_switches_models_and_reverts_only_its_settings(skyrim_install, mo
     service.install(APPID, lite)
     assert json.loads(settings.read_text()) == manual
     service.uninstall(APPID)
+    manual["Upscaling"].pop("frameGenerationMode")
     assert json.loads(settings.read_text()) == {**manual, "Upscaling": {**manual["Upscaling"], "qualityMode": 2}}
 
     settings.unlink()
     service.install(APPID, lite)
-    assert json.loads(settings.read_text()) == {"Upscaling": {"upscaleMethod": 3, "qualityMode": 1}}
+    assert json.loads(settings.read_text()) == {"Upscaling": {"upscaleMethod": 3, "qualityMode": 1, "frameGenerationMode": 0}}
     service.uninstall(APPID)
     assert not settings.exists()
 
     result = service.install(APPID, lite)
-    assert result["wrappers"] == [skyrim.SKSE_WRAPPER]
+    assert result["env"]["PDC_LAUNCH_EXE"] == "SkyrimSELauncher.exe:skse64_loader.exe"
+    assert Path(result["wrappers"][0]).name == "pdc-launch-exe"
     assert {"dxgi=n,b", "d3dcompiler_47=n,b", "msvcp140=n,b"} <= set(result["overrides"])
     previous = service.game(APPID)["install"]
     settings.write_text("{invalid")
@@ -240,7 +219,7 @@ def test_skyrim_switches_models_and_reverts_only_its_settings(skyrim_install, mo
     assert settings.read_text() == "{invalid"
     assert service.game(APPID)["install"] == previous
 
-    enabled = {"Upscaling": {"upscaleMethod": 3, "qualityMode": 1}}
+    enabled = {"Upscaling": {"upscaleMethod": 3, "qualityMode": 1, "frameGenerationMode": 0}}
     settings.write_text(json.dumps(enabled))
     checkpoint = service.begin_scaler_transition(APPID)
     with monkeypatch.context() as patched:
@@ -264,9 +243,10 @@ def test_skyrim_switches_models_and_reverts_only_its_settings(skyrim_install, mo
 def test_skyrim_configures_the_dlss_input_for_each_optiscaler_build(skyrim_install, build, model, dx11, fsr4_model, gpu_support):
     service, game = skyrim_install
     result = service.install(APPID, {"build": build, "model": model})
-    assert result["wrappers"] == [skyrim.SKSE_WRAPPER]
+    assert result["env"]["PDC_LAUNCH_EXE"] == "SkyrimSELauncher.exe:skse64_loader.exe"
+    assert Path(result["wrappers"][0]).name == "pdc-launch-exe"
     assert {"d3dcompiler_47=n,b", "msvcp140=n,b"} <= set(result["overrides"])
-    assert json.loads((game / SETTINGS).read_text()) == {"Upscaling": {"upscaleMethod": 3, "qualityMode": 1}}
+    assert json.loads((game / SETTINGS).read_text()) == {"Upscaling": {"upscaleMethod": 3, "qualityMode": 1, "frameGenerationMode": 0}}
     values = (game / "OptiScaler.ini").read_text()
     assert ini.read(values, "Upscalers.Dx11Upscaler") == dx11
     assert ini.read(values, "Spoofing.Dxgi") == "true"
@@ -274,7 +254,7 @@ def test_skyrim_configures_the_dlss_input_for_each_optiscaler_build(skyrim_insta
     assert ini.read(values, "FSR.Fsr4Model") == fsr4_model
     assert ini.read(values, "FSR.Fsr4GpuSupport") == gpu_support
     checkpoint = service.begin_scaler_transition(APPID)
-    assert checkpoint["restore"]["wrappers"] == [skyrim.SKSE_WRAPPER]
+    assert checkpoint["restore"]["wrappers"] == result["wrappers"]
     service.finish_scaler_transition(APPID, checkpoint["token"])
 
 
@@ -434,4 +414,118 @@ def test_skyrim_rollback_requests_launch_cleanup_when_it_only_added_skse(skyrim_
     result = service.finish_scaler_transition(APPID, transition["token"], rollback=True)
 
     assert result == {"overrides": [], "args": [], "env": {}, "removed_overrides": [], "removed_args": []}
+    assert not (game / SETTINGS).exists()
+
+
+def test_skyrim_installs_staged_dependencies_before_checking_the_game_files(skyrim_install, monkeypatch):
+    service, game = skyrim_install
+    names = (FEATURE, "skse64_loader.exe", "skse64_1_7_104.dll", "d3dx9_42.dll", f"{PLUGINS}/EngineFixes.dll",
+             f"{PLUGINS}/CommunityShaders.dll", f"{PLUGINS}/versionlib-1-7-104-0.bin")
+    for name in names:
+        (game / name).unlink()
+    staging = game.parent / "staged-skyrim"
+    seen_assets = {}
+    local_catalog = recipe_catalog.skyrim_linux()
+    for dependency in local_catalog.dependencies.values():
+        if not dependency.id.startswith("skyrim-"):
+            continue
+        if dependency.kind == "game_files":
+            asset = staging / dependency.asset
+            for member in dependency.files.values():
+                _write(asset / member)
+            seen_assets[dependency.asset] = asset
+        elif dependency.kind == "user_files":
+            recorded = service.user_files.root / dependency.id
+            for member in dependency.files.values():
+                _write(recorded / "files" / member)
+            _write(recorded / "meta.json", json.dumps({"filename": "test.7z", "version": dependency.version,
+                                                      "sha256": dependency.sha256}).encode())
+    ensure = service.cache.ensure
+    monkeypatch.setattr(service.cache, "ensure", lambda asset, *args: seen_assets.get(asset.id) or ensure(asset, *args))
+
+    detail = service.game(APPID)
+    assert detail["skyrim_upscaling"]["status"] == "missing"
+    assert detail["skyrim_upscaling"]["install_ready"] is True
+
+    checkpoint = service.begin_scaler_transition(APPID)
+    result = service.install(APPID, {"build": BUILD, "model": "lite"})
+    service.finish_scaler_transition(APPID, checkpoint["token"])
+    assert result["env"]["PDC_LAUNCH_EXE"] == "SkyrimSELauncher.exe:skse64_loader.exe"
+    assert all((game / name).is_file() for name in names)
+    assert json.loads((game / SETTINGS).read_text())["Upscaling"] == {"upscaleMethod": 3, "qualityMode": 1, "frameGenerationMode": 0}
+
+    managed = service.game(APPID)["install"]
+    skse = service.user_files.root / "skyrim-skse"
+    (skse / "meta.json").unlink()
+    checkpoint = service.begin_scaler_transition(APPID)
+    with pytest.raises(UpscalerError, match="skyrim_dependencies"):
+        service.install(APPID, {"build": BUILD, "model": "full"})
+    service.finish_scaler_transition(APPID, checkpoint["token"])
+    assert service.game(APPID)["install"] == managed
+    assert (game / "skse64_loader.exe").is_file()
+
+    service.uninstall(APPID)
+    assert all(not (game / name).exists() for name in names)
+    assert not (game / SETTINGS).exists()
+
+
+
+def test_skyrim_configures_native_frame_generation_and_restores_window_mode(skyrim_install):
+    service, game = skyrim_install
+    prefs = (game.parents[1] / "compatdata/489830/pfx/drive_c/users/steamuser/Documents/My Games"
+             / "Skyrim Special Edition/SkyrimPrefs.ini")
+    initial = b"[Display]\r\nbFull Screen=1\r\nbBorderless=0\r\niSize W=2560\r\n"
+    _write(prefs, initial)
+    service.install(APPID, {"build": BUILD, "model": "lite"})
+
+    result = service.configure(APPID, {"fg": "on", "fg_route": "skyrim"})
+    assert result["options"]["fg_route"] == "skyrim"
+    assert json.loads((game / SETTINGS).read_text())["Upscaling"] == {
+        "upscaleMethod": 3, "qualityMode": 1, "frameGenerationMode": 1, "frameGenerationForceEnable": 1,
+    }
+    assert prefs.read_bytes() == initial.replace(b"bFull Screen=1", b"bFull Screen=0").replace(b"bBorderless=0", b"bBorderless=1")
+
+    prefs.write_bytes(prefs.read_bytes().replace(b"iSize W=2560", b"iSize W=1920"))
+    service.configure(APPID, {"fg": "off", "fg_route": None})
+    assert json.loads((game / SETTINGS).read_text())["Upscaling"] == {"upscaleMethod": 3, "qualityMode": 1, "frameGenerationMode": 0}
+    assert prefs.read_bytes() == initial.replace(b"iSize W=2560", b"iSize W=1920")
+
+    service.configure(APPID, {"fg": "on", "fg_route": "skyrim"})
+    service.uninstall(APPID)
+    assert not (game / SETTINGS).exists()
+    assert prefs.read_bytes() == initial.replace(b"iSize W=2560", b"iSize W=1920")
+
+
+def test_skyrim_explicitly_disables_default_frame_generation_in_window_mode(skyrim_install):
+    service, game = skyrim_install
+    prefs = (game.parents[1] / "compatdata/489830/pfx/drive_c/users/steamuser/Documents/My Games"
+             / "Skyrim Special Edition/SkyrimPrefs.ini")
+    initial = b"[Display]\nbFull Screen=0\nbBorderless=1\n"
+    _write(prefs, initial)
+    user_settings = {"Upscaling": {"qualityMode": 3}}
+    _write(game / SETTINGS, json.dumps(user_settings).encode())
+
+    service.install(APPID, {"build": BUILD})
+    assert json.loads((game / SETTINGS).read_text())["Upscaling"]["frameGenerationMode"] == 0
+    assert prefs.read_bytes() == initial
+    service.uninstall(APPID)
+    assert json.loads((game / SETTINGS).read_text()) == user_settings
+    assert prefs.read_bytes() == initial
+
+
+def test_skyrim_launch_rollback_leaves_an_unmanaged_display_key_alone(skyrim_install):
+    service, game = skyrim_install
+    prefs = (game.parents[1] / "compatdata/489830/pfx/drive_c/users/steamuser/Documents/My Games"
+             / "Skyrim Special Edition/SkyrimPrefs.ini")
+    initial = b"[Display]\nbFull Screen=0\nbBorderless=0\n"
+    _write(prefs, initial)
+
+    checkpoint = service.begin_scaler_transition(APPID)
+    service.install(APPID, {"build": BUILD, "fg": "on", "fg_route": "skyrim"})
+    assert prefs.read_bytes() == initial.replace(b"bBorderless=0", b"bBorderless=1")
+    prefs.write_bytes(prefs.read_bytes().replace(b"bFull Screen=0", b"bFull Screen=1"))
+
+    service.finish_scaler_transition(APPID, checkpoint["token"], rollback=True)
+    service.finish_scaler_transition(APPID, checkpoint["token"])
+    assert prefs.read_bytes() == initial.replace(b"bFull Screen=0", b"bFull Screen=1")
     assert not (game / SETTINGS).exists()

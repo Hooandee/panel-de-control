@@ -4,25 +4,32 @@ import json
 import os
 import re
 import struct
+import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from json_store import atomic_json_save
 
-from . import game_config, games, ownership, pe
+from . import game_config, games, ini, ownership, pe
 
 APPID = "489830"
+RECIPE_RUNTIME = (1, 7, 104, 0)
+FG_ROUTE = "skyrim"
 FSR4_BUILD = "fsr-4.1.2-beta"
 SKSE_WRAPPER = """bash -c 'exec "${@/SkyrimSELauncher.exe/skse64_loader.exe}"' --"""
 VC_DLLS = ("msvcp140", "msvcp140_1", "msvcp140_2", "msvcp140_atomic_wait", "vcomp140", "vcruntime140", "vcruntime140_1")
+MIN_VC_RUNTIME = (14, 51)
 NATIVE_DLLS = (*VC_DLLS, "d3dcompiler_47")
 
 
 _LOG_DIRECTORY = Path("Documents/My Games/Skyrim Special Edition/SKSE")
 _FEATURE = Path("Data/Shaders/Features/Upscaling.ini")
 _PLUGINS = Path("Data/SKSE/Plugins")
-_SETTINGS = _PLUGINS / "CommunityShaders/SettingsUser.json"
+SETTINGS = (_PLUGINS / "CommunityShaders/SettingsUser.json").as_posix()
 _DLSS_SETTINGS = {"upscaleMethod": 3, "qualityMode": 1}
+_FG_SETTINGS = {"frameGenerationMode": 1, "frameGenerationForceEnable": 1}
+_WINDOW_SETTINGS = {"Display.bFull Screen": "0", "Display.bBorderless": "1"}
+_PREFS = _LOG_DIRECTORY.parent / "SkyrimPrefs.ini"
 _SKSE_HEADER = re.compile(rb"SKSE64 runtime: initialize \(version = [\d.]+ ([A-Fa-f0-9]{8}) ([A-Fa-f0-9]{16}),")
 _SHADERS_TIME = re.compile(rb"\[(\d\d):(\d\d):(\d\d)\.(\d{3})\]")
 _ENGINE_FIXES_RELOCATION = re.compile(
@@ -35,16 +42,22 @@ _PRELOADER = "d3dx9_42.dll"
 _FILETIME_EPOCH = 11644473600
 
 
+def _native_version(root: Path, name: str) -> str:
+    path = root / (name + ".dll")
+    return pe.fixed_file_version(str(path)) if path.is_file() and not path.is_symlink() and not pe.is_wine_builtin(str(path)) else ""
+
+
+def vc_runtime_ready(root: Path) -> bool:
+    versions = [_native_version(root, name) for name in VC_DLLS]
+    return all(versions) and tuple(map(int, versions[0].split("."))) >= MIN_VC_RUNTIME
+
+
 def proton_dependencies(root: Path) -> list[str]:
     """A native app-local runtime takes precedence over the Proton prefix."""
-    def native(name):
-        path = str(root / (name + ".dll"))
-        return "" if pe.is_wine_builtin(path) else pe.fixed_file_version(path)
-
     required = []
-    if not all(native(name) for name in VC_DLLS) or tuple(map(int, native("msvcp140").split("."))) < (14, 51):
+    if not vc_runtime_ready(root):
         required.append("vcrun2022")
-    if not native("d3dcompiler_47"):
+    if not _native_version(root, "d3dcompiler_47"):
         required.append("d3dcompiler_47")
     return required
 
@@ -173,7 +186,8 @@ def _loaded_components(root: Path, logs: Path, process: tuple[float, bool], runt
     return loaded
 
 
-def _dependencies(root: Path) -> tuple[tuple[int, ...], list[str]]:
+def _dependencies(root: Path, present=None) -> tuple[tuple[int, ...], list[str]]:
+    present = present or (lambda path: (root / path).is_file())
     match = _VERSION.fullmatch(pe.fixed_file_version(str(root / _EXE)))
     runtime = tuple(map(int, match.groups())) if match else ()
     required = {
@@ -184,7 +198,7 @@ def _dependencies(root: Path) -> tuple[tuple[int, ...], list[str]]:
     if runtime:
         required["skse"] += (root / ("skse64_" + "_".join(match.groups()[:3]) + ".dll"),)
         required["address_library"] = (_address_library(root, runtime),)
-    missing = [name for name, paths in required.items() if not all(path.is_file() for path in paths)]
+    missing = [name for name, paths in required.items() if not all(present(path.relative_to(root)) for path in paths)]
     return runtime, missing if runtime else [*missing, "runtime"]
 
 
@@ -192,14 +206,19 @@ def applies_to(installed: games.Installed) -> bool:
     return installed.appid == APPID and not installed.shortcut and not installed.native
 
 
-def can_enable(installed: games.Installed) -> bool:
+def recipe_compatible(installed: games.Installed) -> bool:
+    return pe.fixed_file_version(str(installed.root / _EXE)) == ".".join(map(str, RECIPE_RUNTIME))
+
+
+def can_enable(installed: games.Installed, present=None) -> bool:
     root = installed.root
-    return applies_to(installed) and (root / _FEATURE).is_file() and not _dependencies(root)[1]
+    present = present or (lambda path: (root / path).is_file())
+    return applies_to(installed) and present(_FEATURE) and not _dependencies(root, present)[1]
 
 
 def _settings(root: Path):
     root = root.resolve()
-    path = root / _SETTINGS
+    path = root / SETTINGS
     try:
         if path.resolve() != path or any(parent.is_symlink() for parent in (path, *path.parents) if parent.is_relative_to(root)):
             return None
@@ -216,14 +235,15 @@ def _settings(root: Path):
     return None
 
 
-def settings_writable(root: Path) -> bool:
+def settings_writable(root: Path, fg_enabled: bool = False) -> bool:
     state = _settings(root)
     if state is None:
         return False
     path, exists, data = state
     section = data.get("Upscaling", {})
     parent = next((parent for parent in path.parents if parent.is_dir()), None)
-    return (all(key not in section or type(section[key]) is int for key in _DLSS_SETTINGS)
+    keys = (*_DLSS_SETTINGS, *(_FG_SETTINGS if fg_enabled else ("frameGenerationMode",)))
+    return (all(key not in section or type(section[key]) is int for key in keys)
             and parent is not None and os.access(parent, os.W_OK)
             and (not exists or os.access(path, os.W_OK)))
 
@@ -271,14 +291,134 @@ def overridden(root: Path, receipt: dict | None) -> set[str]:
     return set(receipt.get("skipped", ())) | {key for key in receipt["values"] if values.get(key) != _DLSS_SETTINGS[key]}
 
 
-def apply_settings(root: Path, journal, skip=()) -> dict | None:
-    receipt = _change(root, None, {key: value for key, value in _DLSS_SETTINGS.items() if key not in skip}, journal)
-    return {**receipt, "skipped": sorted(skip)} if receipt is not None else None
+def apply_settings(root: Path, journal, skip=(), settings=None) -> dict | None:
+    values = _DLSS_SETTINGS if settings is None else settings
+    written = {key: value for key, value in values.items() if key not in skip}
+    receipt = _change(root, None, written, journal)
+    return {**receipt, "skipped": sorted(skip), "written": written} if receipt is not None else None
 
 
 def restore_settings(root: Path, receipt: dict, journal=None, *, expected=None) -> None:
-    expected = _DLSS_SETTINGS if expected is None else expected
+    expected = receipt.get("written", _DLSS_SETTINGS) if expected is None else expected
     _change(root, expected, receipt["values"], journal, clean=receipt)
+
+
+def offer_fg(solution: dict) -> dict:
+    route = {"input": "fsrfg", "output": "fsrfg", "source": FG_ROUTE, "follows_game": True, "experimental": True}
+    def add(plan):
+        routes = {**(plan or {}).get("routes", {}), FG_ROUTE: route}
+        return {**(plan or {**route, "route": FG_ROUTE}), "routes": routes}
+    return {**solution, "fg_plan": add(solution["fg_plan"]), "offered_fg_plan": add(solution["offered_fg_plan"])}
+
+
+def _prefs_path(user: Path) -> Path:
+    path = user / _PREFS
+    if path.resolve() != user.resolve() / _PREFS:
+        raise OSError("unsafe SkyrimPrefs.ini")
+    return path
+
+
+def _prefs_text(path: Path) -> str:
+    if not path.exists():
+        return ""
+    limit = game_config.MAX_BYTES
+    raw = games._regular_bytes(path, limit + 1, nofollow=True)
+    if len(raw) > limit:
+        raise OSError("SkyrimPrefs.ini exceeds size limit")
+    return raw.decode("utf-8")
+
+
+def _write_prefs(path: Path, text: str, existed: bool) -> None:
+    if not existed and text.strip() in ("", "[Display]"):
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as pending:
+        temporary = Path(pending.name)
+        try:
+            pending.write(text.encode("utf-8"))
+            pending.close()
+            if path.exists():
+                temporary.chmod(path.stat().st_mode & 0o777)
+            os.replace(temporary, path)
+            ownership.own_like_ancestor(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def _remove_pref(text: str, dotted: str) -> str:
+    section, key = dotted.split(".", 1)
+    lines = text.splitlines(keepends=True)
+    inside = False
+    for index, line in enumerate(lines):
+        if line.strip().startswith("["):
+            inside = line.strip() == f"[{section}]"
+        if inside and line.partition("=")[0].strip() == key:
+            del lines[index]
+            break
+    return "".join(lines)
+
+
+def _change_prefs(user: Path, find, put, journal=None, *, clean=None) -> dict:
+    path = _prefs_path(user)
+    existed = path.exists()
+    text = _prefs_text(path)
+    original = {key: ini.read(text, key) for key in put}
+    changes = {key: value for key, value in put.items()
+               if value != original[key] and (find is None or find[key] == original[key])}
+    if changes:
+        undo_record = journal({"exists": existed, "values": {key: original[key] for key in changes}}, changes) if journal else None
+        edited = ini.apply(text, {key: value for key, value in changes.items() if value is not None})
+        for key, value in changes.items():
+            if value is None:
+                edited = _remove_pref(edited, key)
+        try:
+            _write_prefs(path, edited, clean["exists"] if clean else True)
+        except OSError:
+            if undo_record:
+                undo_record()
+            raise
+    return {"exists": existed, "values": original}
+
+
+def set_fg(root: Path, user: Path | None, enabled: bool, previous=None, journal=None, display_journal=None) -> dict:
+    display = (previous or {}).get("display")
+    prior = (previous or {}).get("settings")
+    if enabled and user is None:
+        raise OSError("no Skyrim Proton prefix")
+    if enabled and display is None:
+        display = _change_prefs(user, None, _WINDOW_SETTINGS, display_journal)
+    try:
+        if not enabled and prior and "frameGenerationForceEnable" in prior["values"]:
+            force = "frameGenerationForceEnable"
+            restore_settings(root, {**prior, "values": {force: prior["values"][force]}}, journal)
+        settings = apply_settings(root, journal, settings=_FG_SETTINGS if enabled else {"frameGenerationMode": 0})
+        if settings is None:
+            raise OSError("invalid Community Shaders settings")
+    except OSError:
+        if enabled and display and not (previous or {}).get("display"):
+            _change_prefs(user, _WINDOW_SETTINGS, display["values"], display_journal, clean=display)
+        raise
+    if not enabled and display and user is not None:
+        _change_prefs(user, _WINDOW_SETTINGS, display["values"], display_journal, clean=display)
+        display = None
+    if prior:
+        settings["exists"] = prior["exists"]
+        settings["section"] = prior["section"]
+        for key, current in settings["values"].items():
+            if key in prior["values"] and current == prior["written"][key]:
+                settings["values"][key] = prior["values"][key]
+    return {"settings": settings, "display": display}
+
+
+def restore_fg(root: Path, user: Path | None, receipt: dict, journal=None, display_journal=None) -> None:
+    if user is not None and (display := receipt["display"]):
+        _change_prefs(user, _WINDOW_SETTINGS, display["values"], display_journal, clean=display)
+    restore_settings(root, receipt["settings"], journal)
+
+
+def rollback_display(user: Path, record: dict) -> None:
+    _change_prefs(user, record["after"], record["before"]["values"], clean=record["before"])
 
 
 def status(home: str, installed: games.Installed, proc: str) -> dict | None:

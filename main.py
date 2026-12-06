@@ -1569,9 +1569,6 @@ class Plugin(AmbientRpc):
     async def get_upscalers_game(self, appid: str, hint: dict | None = None) -> dict:
         return await self._upscalers_call("game", str(appid), hint if isinstance(hint, dict) else None)
 
-    async def get_upscalers_skyrim_status(self) -> dict | None:
-        return await self._upscalers_call("skyrim_status")
-
     async def get_upscaler_user_file_candidates(self, dependency_id: str) -> dict:
         return await self._upscalers_call("user_file_candidates", str(dependency_id))
 
