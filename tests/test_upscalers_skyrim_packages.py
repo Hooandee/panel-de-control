@@ -37,6 +37,15 @@ def test_skyrim_packages_are_available_only_through_the_linux_recipe(monkeypatch
     assert recipe.mod_frame_generation == 'FSR FG' and recipe.optiscaler_fg is False
 
 
+def test_skyrim_downloads_open_the_exact_nexus_files():
+    files = recipe_catalog.skyrim_linux().dependencies
+    expected = (('30379', '795992'), ('32444', '795954'), ('17230', '794484'), ('17230', '725261'))
+    for dependency, (mod, file_id) in zip(USER_FILES, expected, strict=True):
+        assert files[dependency].download_url == (
+            f'https://www.nexusmods.com/skyrimspecialedition/mods/{mod}?tab=files&file_id={file_id}'
+        )
+
+
 def _pinned_zip(dependency, path: Path, members: dict[str, bytes]):
     with ZipFile(path, 'w') as archive:
         for name, content in members.items():
