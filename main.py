@@ -6728,6 +6728,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if self._auto_controller is not None:
             self._advance_tdp_generation()
         learned = None
+        seed_source = "initial"
         if self._learning_active():
             learned = self._auto_learning.seed(
                 self._current_appid,
@@ -6736,6 +6737,18 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 minimum,
                 active,
             )
+            if learned is not None:
+                seed_source = "learned"
+            else:
+                learned = self._auto_learning.resume(
+                    self._current_appid,
+                    config["target_fps"],
+                    ac,
+                    minimum,
+                    active,
+                )
+                if learned is not None:
+                    seed_source = "resume"
         initial = learned["watts"] if learned is not None else config["initial_tdp"]
         self._auto_controller = auto_tdp.AutoTdpController(
             initial_w=initial,
@@ -6745,7 +6758,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         )
         self._auto_context = context
         self._auto_setpoint = self._auto_controller.setpoint
-        self._auto_seed_source = "learned" if learned is not None else "initial"
+        self._auto_seed_source = seed_source
         self._auto_seed_watts = self._auto_controller.setpoint
         self._auto_applied = False
         self._auto_apply_blocked = False
