@@ -177,7 +177,14 @@ export interface FailedBuild {
   at?: number;
 }
 
+export interface SkyrimUpscaling {
+  status: "missing" | "not_loaded" | "loaded";
+  missing_dependencies: string[];
+  running: boolean;
+}
+
 export interface GameDetail {
+  skyrim_upscaling?: SkyrimUpscaling;
   auto_repair_attempt?: AutoRepairAttempt;
   auto_correction?: AutoCorrection;
   preferred?: string;

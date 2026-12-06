@@ -59,10 +59,11 @@ export const ModFile: FC<{
   /** Where to download it: a known free download, else the wiki entry that names it. */
   download: string | null;
   disabled?: boolean;
+  removeOnly?: boolean;
   onDetail: (detail: GameDetail) => void;
   /** Present while the upscaler is installed without this mod (or with a removed one): puts it in now. */
   onApply?: () => void;
-}> = ({ appid, mod, needed, name, download, disabled = false, onDetail, onApply }) => {
+}> = ({ appid, mod, needed, name, download, disabled = false, removeOnly = false, onDetail, onApply }) => {
   const { t } = useI18n();
   const [folder, setFolder] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -83,22 +84,23 @@ export const ModFile: FC<{
   const [received, setReceived] = useState<number | null>(null);
 
   useEffect(() => onUserFileWatch((event) => {
-    if (event.appid !== appid || event.dependency !== MOD_WATCH) return;
+    if (removeOnly || event.appid !== appid || event.dependency !== MOD_WATCH) return;
     setWaiting(event.type === "watching");
     if (event.type === "adopted") onDetail(event.detail);
     setErrorState(lastError.get(appid) ?? null);
     setLockedState(lockedArchive.get(appid) ?? null);
-  }), [appid, onDetail]);
+  }), [appid, onDetail, removeOnly]);
 
   useEffect(() => {
+    if (removeOnly) return;
     let live = true;
     getUpscalerModCandidates(appid).then((result) => { if (live) setFolder(result.folder); }).catch(() => undefined);
     return () => { live = false; };
-  }, [appid]);
+  }, [appid, removeOnly]);
 
   // Steam's browser shows no download progress: the growing file in Downloads stands in for it.
   useEffect(() => {
-    if (!waiting) {
+    if (removeOnly || !waiting) {
       setReceived(null);
       return undefined;
     }
@@ -109,7 +111,7 @@ export const ModFile: FC<{
         .catch(() => undefined);
     }, PROGRESS_MS);
     return () => { live = false; clearInterval(timer); };
-  }, [appid, waiting]);
+  }, [appid, removeOnly, waiting]);
 
   const run = async (action: () => Promise<GameDetail>, path?: string) => {
     setBusy(true);
@@ -141,6 +143,7 @@ export const ModFile: FC<{
   const present = mod && !mod.removed ? mod : null;
 
   if (!needed && !mod) {
+    if (removeOnly) return null;
     return (
       <>
         <ListRow label={t("up.mod.add")} chevron disabled={off} busy={busy} onPress={() => void pick()} />
@@ -154,7 +157,7 @@ export const ModFile: FC<{
     : present.applied ? t("up.mod.state.active")
     : onApply ? t("up.mod.state.pending")
     : t("up.mod.state.ready");
-  const lockedCard = locked && !present;
+  const lockedCard = !removeOnly && locked && !present;
   const caption = lockedCard ? shortName(locked.split(/[\/]/).pop() ?? locked) : present?.filename ? shortName(present.filename) : mod?.removed ? undefined : needed ? t("up.mod.required") : undefined;
 
   return (
@@ -173,11 +176,11 @@ export const ModFile: FC<{
             <ListRow label={t("up.cancel")} disabled={busy} onPress={() => { setLocked(null); setPassword(""); setError(null); }} />
           </>
         )}
-        {!lockedCard && mod && !mod.applied && onApply && <ListRow label={t("up.mod.apply")} disabled={off} onPress={onApply} />}
-        {!lockedCard && !present && (waiting
+        {!removeOnly && !lockedCard && mod && !mod.applied && onApply && <ListRow label={t("up.mod.apply")} disabled={off} onPress={onApply} />}
+        {!removeOnly && !lockedCard && !present && (waiting
           ? <ListRow label={t("up.userFile.waiting")} caption={received !== null ? t("up.mod.downloading", { size: (received / 1048576).toFixed(1) }) : t("up.mod.waitingCaption")} spinner detail={t("up.cancel")} onPress={cancelUserFileWatch} />
           : download && <ListRow label={t("up.userFile.download")} chevron disabled={off} onPress={() => void downloadMod(appid, download)} />)}
-        {!lockedCard && <ListRow label={t(present ? "up.userFile.change" : "up.userFile.choose")} chevron disabled={off} onPress={() => void pick()} />}
+        {!removeOnly && !lockedCard && <ListRow label={t(present ? "up.userFile.change" : "up.userFile.choose")} chevron disabled={off} onPress={() => void pick()} />}
         {present && <ListRow danger label={t("up.userFile.remove")} disabled={off} onPress={() => void run(() => removeUpscalerMod(appid))} />}
       </ListCard>
       {error && <Note tone="warn">{t(errorKey(error))}</Note>}

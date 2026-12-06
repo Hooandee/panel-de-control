@@ -14,6 +14,7 @@ interface Route {
   modRelease?: string;
   fixedQuality?: boolean;
   requiresTemporalInput?: boolean;
+  requiresSkyrimUpscaling?: boolean;
   proxy?: string;
   api?: string;
   exe?: string;
@@ -47,6 +48,10 @@ export function gameUpscalerGuidance(detail: GameDetail | null, appid: string, d
 function hasInput(guide: GameGuidance, detail: GameDetail, build: BuildInfo): boolean {
   const plan = detail.solutions?.[build.id];
   const inputs: Record<string, string[] | undefined> = plan?.inputs ?? detail.analysis.inputs;
+  if (guide.requiresSkyrimUpscaling) {
+    const mod = detail.skyrim_upscaling;
+    if (!mod || mod.status === "missing" || mod.missing_dependencies.length || (mod.running && mod.status !== "loaded")) return false;
+  }
   if (guide.dependency && (!plan?.input_reconciled || !plan.dependencies.includes(guide.dependency))) return false;
   if (guide.requiresTemporalInput && !["dlss", "fsr31", "fsr2", "xess"].some(key => inputs[key]?.length)) return false;
   return !guide.input || !!inputs[guide.input]?.length;

@@ -292,7 +292,7 @@ export const ListRow: FC<{
   label: string;
   onPress?: () => void;
   detail?: ReactNode;
-  caption?: string;
+  caption?: ReactNode;
   on?: boolean;
   chevron?: boolean;
   danger?: boolean;
@@ -307,7 +307,7 @@ export const ListRow: FC<{
   return (
     <Focusable
       ref={rowRef}
-      role={on === undefined ? undefined : "switch"}
+      role={on !== undefined ? "switch" : onPress ? "button" : undefined}
       aria-checked={on}
       onActivate={press}
       onClick={press}

@@ -13,18 +13,21 @@ import time
 import uuid
 import zipfile
 from collections import Counter
+from collections.abc import Iterable
 from contextlib import contextmanager
 from pathlib import Path
 
 from json_store import atomic_json_save
 
-from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, game_config, games, helixsr, helixsr_fg, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, user_deps, user_mods, wiki
+from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, game_config, games, helixsr, helixsr_fg, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, skyrim, user_deps, user_mods, wiki
 from .assets import AssetCache, AssetError, sha256
 
 HISTORY_LIMIT = 20
 # The support report waits four seconds for this section; games stop being read past this point.
 REPORT_BUDGET_S = 2.0
 _JUNK = {"setup_linux.sh", "setup_windows.bat"}
+_GRAPHICS_PROXIES = {"dxgi.dll", "d3d11.dll"}
+_ALTERNATE_PROXIES = ("winmm.dll", "version.dll")
 _ARCHIVE_DIRS = ("D3D12_Optiscaler",)
 _UNSIGNED_HELPERS = frozenset({"dlssg_to_fsr3_amd_is_better.dll"})
 _GENERATED = ("OptiScaler.log",)
@@ -856,7 +859,7 @@ class UpscalerService:
                     if option_changes & {"quality", "sharpness"}:
                         allowed.update(_option_overrides(current_options, reset=True))
                     if "model" in option_changes:
-                        allowed.update(catalog.model_overrides(catalog.BUILDS.get(install["build"]), current_options.get("model")))
+                        allowed.update(_model_ini(catalog.BUILDS.get(install["build"]), context[1], current_options.get("model")))
                     if option_changes & {"fg", "fg_route", "fg_multiplier"}:
                         allowed.update(catalog.fg_overrides(original["fg_plan"], current_options.get("fg") == "on",
                                                           multiplier=current_options.get("fg_multiplier")))
@@ -996,6 +999,8 @@ class UpscalerService:
             except auto_recipes.RecipeError:
                 automatic, refused = None, True
             result[installed.appid] = {**cached[1], "preferred": catalog.preferred_build(self.gpu, _recommending(recipe, automatic, refused), self.device)}
+            if (upscaling := skyrim.status(self.home, installed, self.proc)) is not None:
+                result[installed.appid]["skyrim_upscaling"] = upscaling
         if self.logger:
             reasons = Counter(row["unavailable"] for row in result.values() if row.get("unavailable"))
             if dict(reasons) != self._unactionable_logged:
@@ -1137,7 +1142,9 @@ class UpscalerService:
                 status = "broken"
         attempt = _repair_view(entry, install)
         correction = _correction_view(entry, install)
+        upscaling = skyrim.status(self.home, installed, self.proc)
         return {
+            **({"skyrim_upscaling": upscaling} if upscaling is not None else {}),
             "solution": selected, "solutions": solutions,
             "preferred": catalog.preferred_build(self.gpu, _recommending(recipe, automatic, bool(recipe_info and recipe_info.get("blocked"))),
                                                  self.device, require_signed=required, prefer_signed=prefer, failed=frozenset(failed)),
@@ -1847,10 +1854,14 @@ class UpscalerService:
                 paths, chosen = self._fetch_assets(needed(effective_build, recipe), pinned_only)
                 _anr_sources(paths[catalog.ANR_FG], "")
         try:
-            auto_recipes.sources(automatic, paths, self.user_files)
+            dependency_sources = auto_recipes.sources(automatic, paths, self.user_files)
         except auto_recipes.RecipeError:
             pinned_only |= {asset.id for asset in auto_recipes.assets(automatic)}
             paths, chosen = self._fetch_assets(needed(effective_build, recipe), pinned_only)
+            try:
+                dependency_sources = auto_recipes.sources(automatic, paths, self.user_files)
+            except auto_recipes.RecipeError as error:
+                raise UpscalerError(error.code) from None
         provider_payload = {}
         if wants_helix_fg:
             try:
@@ -1872,6 +1883,21 @@ class UpscalerService:
                 live_hudless = ini.read(text, helixsr_fg.HUDLESS)
             except image_settings.SettingsError:
                 pass
+        requested_proxy = str(choice.get("proxy") or _recipe_proxy(recipe) or "dxgi.dll")
+        mod_sources = self.user_mods.sources(appid)
+        mod_settings = recipe.mod_settings if recipe and mod_sources else {}
+        release_asset = catalog.ASSETS[effective_build.archive]
+        payload = _archive_sources(paths[effective_build.archive], release_asset.generation)
+        if signed_package:
+            payload = self._signed_package(payload, target)
+        prefix = f"{effective_build.extra_dir}/" if effective_build.extra_dir else ""
+        package_names = {*payload, *(prefix + name for name in effective_build.replace),
+                         *(prefix + catalog.ASSETS[asset].filename for asset in effective_build.assets)}
+        recipe_names = set(recipe.files) if recipe else set()
+        if recipe and prefix:
+            recipe_names.update(name for name in recipe.optiscaler_root_files if prefix + name in package_names)
+        _optiscaler_proxy(target, requested_proxy, (*dependency_sources, *package_names, *recipe_names, *mod_settings),
+                          mod_sources, previous.get("target") == str(target))
         if correction:
             self._guard_correction_write(appid, correction, installed)
         left = self._replace(appid, entry, installed, auto_repair_buildid)
@@ -1883,14 +1909,6 @@ class UpscalerService:
             raise UpscalerError("foreign")
 
         recipe = self._recipe(appid, entry.get("identity"), installed)
-        proxy = str(choice.get("proxy") or _recipe_proxy(recipe) or "dxgi.dll")
-        mod_sources = self.user_mods.sources(appid)
-        mod_names = {name.casefold() for name in mod_sources}
-        if proxy.casefold() in mod_names:
-            # The mod brings its own loader under OptiScaler's usual name (ERSS-FG's dxgi.dll): OptiScaler takes another.
-            proxy = next((name for name in games.PROXY_NAMES if name.casefold() not in mod_names and name != "d3d12.dll"), None)
-            if proxy is None:
-                raise UpscalerError("mod_conflict")
         build = (catalog.for_game(build, analysis["inputs"], self.gpu, recipe, require_signed=required)
                  if required or (release == "recommended" and not wants_xefg_v10) else effective_build)
         assets = needed(build, recipe)
@@ -1911,7 +1929,6 @@ class UpscalerService:
             sources = self._signed_package(sources, target)
         if build.injector:
             injector = paths[build.injector]
-        sources[proxy] = injector
         prefix = f"{build.extra_dir}/" if build.extra_dir else ""
         for name, asset_id in build.replace.items():
             sources[prefix + name] = paths[asset_id]
@@ -1934,6 +1951,8 @@ class UpscalerService:
             raise UpscalerError(error.code) from None
         extra.update(recipe_files)
         sources = {**recipe_files, **sources}
+        proxy = _optiscaler_proxy(target, requested_proxy, (*sources, *mod_settings), mod_sources)
+        sources[proxy] = injector
         provider_names = {(helixsr_fg.DIRECTORY / name).as_posix().casefold() for name in provider_payload}
         if provider_names.intersection(name.casefold() for name in sources):
             raise UpscalerError("helixsr_fg_conflict")
@@ -2972,8 +2991,8 @@ class UpscalerService:
         restore = _mfg_restore(install, text)
         receipt = _mfg_receipt(text, fg, install.get("mfg_receipt"))
         build = catalog.BUILDS.get(install.get("build", ""))
-        model = catalog.model_overrides(build, choice.get("model"))
-        model_changed = model != catalog.model_overrides(build, install.get("options", {}).get("model"))
+        model = _model_ini(build, recipe, choice.get("model"))
+        model_changed = model != _model_ini(build, recipe, install.get("options", {}).get("model"))
         path.write_text(ini.apply(text, {**_option_overrides(choice, reset=True), **model, **restore, **fg,
                                          **_image_overrides(install, text)}), encoding="utf-8")
         _wrote_ini(install)
@@ -3386,7 +3405,9 @@ class UpscalerService:
                     continue
                 if digest is None and relative in backups and not (meta / "backup" / relative).exists():
                     continue
-                owned_and_removable = relative in owned and (not preserve_updated_owned or relative not in backups)
+                protected_proxy = manifest.get("engine") != "dll" and relative.casefold() in (*_GRAPHICS_PROXIES, *_ALTERNATE_PROXIES)
+                owned_and_removable = (relative in owned and not protected_proxy
+                                       and (not preserve_updated_owned or relative not in backups))
                 if digest is None or owned_and_removable or sha256(path) == digest or (relative in _SEEDED and relative not in backups):
                     path.unlink()
                 elif final and relative in configuration and relative not in backups:
@@ -3947,6 +3968,8 @@ class UpscalerService:
         recipe = self._recipe(appid, entry.get("identity"), installed)
         report["current_solution"] = None
         if installed:
+            if (upscaling := skyrim.status(self.home, installed, self.proc)) is not None:
+                report["skyrim_upscaling"] = upscaling
             analysis = NATIVE_ANALYSIS if installed.native else games.analyze(
                 installed.root, entry.get("exe"), recipe.exe if recipe else installed.exe)
             automatic = None
@@ -4277,6 +4300,46 @@ def _managed_manifest(target: Path) -> dict | None:
     return manifest
 
 
+def _optiscaler_proxy(target: Path, requested: str, package: Iterable[str], mods: Iterable[str],
+                     replacing: bool = False) -> str:
+    mod_names = {name.casefold() for name in mods}
+    payload = {name.casefold() for name in package} | mod_names
+    manifest = (_managed_manifest(target) or {}) if replacing else {}
+    # A previous install may still be covering the game's DLL, which will return when it is removed.
+    occupied = {name.casefold() for name in manifest.get("backups", [])}
+    candidates = {*games.PROXY_NAMES, *_GRAPHICS_PROXIES}
+    for path in target.iterdir():
+        name = path.name.casefold()
+        if name not in candidates or name in occupied:
+            continue
+        digest = manifest.get("files", {}).get(path.name)
+        try:
+            if digest and not path.is_symlink() and path.is_file() and sha256(path) == digest:
+                continue
+        except OSError:
+            pass
+        occupied.add(name)
+
+    graphics = _GRAPHICS_PROXIES & occupied
+    conflicts = graphics & payload
+    if conflicts:
+        raise UpscalerError("dll_conflict", ", ".join(sorted(conflicts)))
+    unavailable = occupied | payload
+    if requested in _ALTERNATE_PROXIES and requested not in unavailable:
+        return requested
+    if graphics or requested in occupied or requested in _ALTERNATE_PROXIES:
+        for name in _ALTERNATE_PROXIES:
+            if name not in unavailable:
+                return name
+        raise UpscalerError("dll_conflict", ", ".join(_ALTERNATE_PROXIES))
+    if requested in mod_names:
+        for name in games.PROXY_NAMES:
+            if name not in unavailable and name != "d3d12.dll":
+                return name
+        raise UpscalerError("mod_conflict")
+    return requested
+
+
 def _all_managed_files_present(target: Path, proxy: str) -> bool:
     if not _safe_managed_name(proxy) or not (target / proxy).is_file() or not (target / "OptiScaler.ini").is_file():
         return False
@@ -4588,12 +4651,20 @@ def _image_overrides(install: dict, text: str) -> dict:
     return {key: value for key in image_settings.MANAGED_SHARPNESS_KEYS if (value := ini.read(text, key)) is not None}
 
 
+def _model_ini(build, recipe, model) -> dict[str, str]:
+    values = catalog.model_overrides(build, model)
+    if recipe and recipe.appid == "489830" and build and build.id == "fsr-4.1.2-beta":
+        values.update({"Upscalers.Dx11Upscaler": "ffx_12", "Spoofing.Dxgi": "true", "Spoofing.StreamlineSpoofing": "true",
+                       "FSR.Fsr4Model": "3" if values.get("FSR.Fsr4GpuSupport") == "4" else "auto"})
+    return values
+
+
 def panel_ini(build, recipe, choice: dict, fg_plan, anr_files: bool = False) -> dict[str, str]:
     """The OptiScaler.ini keys Panel owns for this install, in the order they are written."""
     return {
         **catalog.BASE_INI, **build.ini, **(recipe.ini if recipe else {}), **_option_overrides(choice),
         **({"Plugins.LoadAsiPlugins": "true"} if recipe and recipe.optipatcher else {}),
-        **catalog.model_overrides(build, choice.get("model")),
+        **_model_ini(build, recipe, choice.get("model")),
         **catalog.fg_overrides(fg_plan, choice.get("fg") == "on", anr_files, choice.get("fg_multiplier")),
     }
 

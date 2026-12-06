@@ -99,6 +99,8 @@ PANEL_CHOICES = ({}, {"quality": "performance", "sharpness": "off"}, {"quality":
 
 class PanelRecipe:
     """The recipe attributes `panel_ini` reads."""
+    appid = "1"
+
     def __init__(self, values: dict, optipatcher: bool):
         self.ini = values
         self.optipatcher = optipatcher

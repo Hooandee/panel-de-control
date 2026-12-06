@@ -2438,22 +2438,6 @@
     "version": null,
     "avoid_versions": [],
     "download_url": null
-   },
-   "skyrim-address-library-1-7-104": {
-    "id": "skyrim-address-library-1-7-104",
-    "kind": "user_files",
-    "asset": null,
-    "files": {
-     "Data/SKSE/Plugins/versionlib-1-7-104-0.bin": "versionlib-1-7-104-0.bin"
-    },
-    "provider": null,
-    "verb": null,
-    "requires": [],
-    "name": "Address Library All in One (1.7.104.0)",
-    "page_url": "https://www.nexusmods.com/skyrimspecialedition/mods/32444",
-    "version": "13",
-    "avoid_versions": [],
-    "download_url": "https://www.nexusmods.com/skyrimspecialedition/mods/32444?tab=files&file_id=795954"
    }
   },
   "games": {
@@ -9860,9 +9844,7 @@
     "exe": "SkyrimSE.exe",
     "args": [],
     "ini": {},
-    "dependencies": [
-     "skyrim-address-library-1-7-104"
-    ],
+    "dependencies": [],
     "source_urls": [
      "https://github.com/community-shaders/skyrim-community-shaders/releases/tag/v2.0.3"
     ],
@@ -9871,7 +9853,7 @@
     "configuration": {},
     "recommended_input": null,
     "effective_api": "d3d11",
-    "quality_owner": "panel",
+    "quality_owner": "game",
     "recommended_build": null,
     "optiscaler_root_files": [],
     "reframework_upscaler": false,
@@ -9883,9 +9865,7 @@
     "legacy_ffx_swap": true,
     "files": {},
     "native_dlls": [],
-    "needs": [
-     "mod"
-    ],
+    "needs": [],
     "anr_settings": [],
     "game_config": [],
     "mod_launch_exe": null,
@@ -9896,9 +9876,7 @@
     "notes": null,
     "platform": "linux",
     "status": "untested",
-    "ordered_dependencies": [
-     "skyrim-address-library-1-7-104"
-    ]
+    "ordered_dependencies": []
    },
    "517710|optiscaler|linux|x86_64": {
     "appid": "517710",

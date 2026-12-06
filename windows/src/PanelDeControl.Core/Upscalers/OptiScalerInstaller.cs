@@ -142,6 +142,8 @@ public sealed class OptiScalerInstallRequest
 public sealed class OptiScalerInstaller
 {
     private const string DefaultProxy = "dxgi.dll";
+    private static readonly string[] GraphicsProxies = { DefaultProxy, "d3d11.dll" };
+    private static readonly string[] AlternateProxies = { "winmm.dll", "version.dll" };
     public const string InjectedName = "OptiScaler.dll";
     private readonly BuildCatalog _catalog;
     private readonly AssetCache _cache;
@@ -222,7 +224,11 @@ public sealed class OptiScalerInstaller
 
         // Everything is downloaded before the current install comes out: a failed or cancelled download leaves the
         // game exactly as it was.
-        GameFiles.RecoverOrphan(target, claimed);
+        var replacingTarget = previous is not null && string.Equals(previous.Target, target, StringComparison.OrdinalIgnoreCase);
+        if (!replacingTarget)
+        {
+            GameFiles.RecoverOrphan(target, claimed);
+        }
         var pinnedOnly = new HashSet<string>(StringComparer.Ordinal);
         if (requireSigned)
         {
@@ -269,9 +275,10 @@ public sealed class OptiScalerInstaller
                 AnrSources(paths[addon.Id], effective.ExtraDir);
             }
         }
+        IReadOnlyList<KeyValuePair<string, string>>? dependencySources;
         try
         {
-            automatic?.Sources(paths, userFiles);
+            dependencySources = automatic?.Sources(paths, userFiles);
         }
         catch (UpscalerException) when (automatic is not null && automatic.Assets().Any(asset => Newer(chosen, asset.Id)))
         {
@@ -281,7 +288,7 @@ public sealed class OptiScalerInstaller
                 pinnedOnly.Add(asset.Id);
             }
             paths = await FetchAsync(first, pinnedOnly, chosen, progress, cancel).ConfigureAwait(false);
-            automatic.Sources(paths, userFiles);
+            dependencySources = automatic.Sources(paths, userFiles);
         }
         if (mod is { Sources.Count: > 0 } && !string.Equals(mod.Target, RelativeTo(mod.GameRoot, target), StringComparison.OrdinalIgnoreCase))
         {
@@ -303,27 +310,32 @@ public sealed class OptiScalerInstaller
         var liveHudless = optiScalerBefore && (addonRoute == UpscalerPlanner.HelixFgRoute && recipe?.HelixSrFgUseFinalImage == true
             || helixColorBefore is not null) && ReadIni(previous!.Target) is { } liveIni
             ? IniText.Read(liveIni, UpscalerSettings.DisableHudless) : null;
-        // Conflicts that do not depend on the game folder refuse before the previous install comes out.
-        var proxy = request.Proxy ?? (recipe?.Proxy is { } named && _catalog.Proxies.Contains(named) ? named : null) ?? DefaultProxy;
+        var requestedProxy = request.Proxy ?? (recipe?.Proxy is { } named && _catalog.Proxies.Contains(named) ? named : null) ?? DefaultProxy;
         var modSources = mod?.Sources ?? Array.Empty<KeyValuePair<string, string>>();
-        if (modSources.Any(pair => string.Equals(pair.Key, proxy, StringComparison.OrdinalIgnoreCase)))
-        {
-            // The mod brings its own loader under OptiScaler's usual name: OptiScaler takes another.
-            proxy = _catalog.Proxies.FirstOrDefault(name => name != "d3d12.dll" && !modSources.Any(pair => string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase)))
-                ?? throw new UpscalerException("mod_conflict");
-        }
+        var modNames = modSources.Select(pair => pair.Key).ToList();
         if (recipe?.Inject is not null)
         {
-            if (modSources.Any(pair => string.Equals(pair.Key, InjectedName, StringComparison.OrdinalIgnoreCase)))
+            if (modNames.Contains(InjectedName, StringComparer.OrdinalIgnoreCase))
             {
                 throw new UpscalerException("mod_conflict");
             }
-            proxy = InjectedName;
+            requestedProxy = InjectedName;
         }
-        if (modSources.Any(pair => string.Equals(pair.Key, GameFiles.IniName, StringComparison.OrdinalIgnoreCase)))
+        if (modNames.Contains(GameFiles.IniName, StringComparer.OrdinalIgnoreCase))
         {
             throw new UpscalerException("mod_conflict");
         }
+        var modSettings = modNames.Count > 0 && recipe is not null ? recipe.ModSettings.Keys : Enumerable.Empty<string>();
+        var firstPrefix = string.IsNullOrEmpty(effective.ExtraDir) ? "" : effective.ExtraDir + "/";
+        var packageNames = OptiScalerSources(paths[releaseAsset.Id], releaseAsset.Generation).Keys
+            .Concat(effective.Replace.Keys.Select(name => firstPrefix + name))
+            .Concat(effective.Assets.Select(id => firstPrefix + _catalog.Asset(id)!.FileName))
+            .Concat(dependencySources?.Select(pair => pair.Key) ?? Enumerable.Empty<string>())
+            .Concat(recipe?.Files.Keys ?? Enumerable.Empty<string>()).ToList();
+        var rootFiles = firstPrefix.Length > 0 && recipe is not null
+            ? recipe.OptiScalerRootFiles.Where(name => packageNames.Contains(firstPrefix + name, StringComparer.Ordinal))
+            : Enumerable.Empty<string>();
+        SelectProxy(target, requestedProxy, packageNames.Concat(modSettings).Concat(rootFiles), modNames, replacingTarget);
 
         GameCarry? panelLeft = null;
         if (previous is not null && !moving)
@@ -367,7 +379,6 @@ public sealed class OptiScalerInstaller
         {
             Put(ordered, pair.Key, pair.Value);
         }
-        Put(ordered, proxy, injector);
         var prefix = string.IsNullOrEmpty(effective.ExtraDir) ? "" : effective.ExtraDir + "/";
         foreach (var pair in effective.Replace)
         {
@@ -408,6 +419,8 @@ public sealed class OptiScalerInstaller
             Put(ordered, pair.Key, pair.Value);
         }
 
+        var proxy = SelectProxy(target, requestedProxy, ordered.Select(pair => pair.Key).Concat(modSettings), modNames);
+        Put(ordered, proxy, injector);
         var owned = new List<string>();
         if (modSources.Count > 0)
         {
@@ -859,6 +872,64 @@ public sealed class OptiScalerInstaller
         }
 
         return origins;
+    }
+
+    internal static bool IsProtectedProxy(string name) =>
+        GraphicsProxies.Contains(name, StringComparer.OrdinalIgnoreCase) || AlternateProxies.Contains(name, StringComparer.OrdinalIgnoreCase);
+
+    private string SelectProxy(string target, string requested, IEnumerable<string> package, IReadOnlyList<string> mods,
+        bool replacing = false)
+    {
+        var comparer = StringComparer.OrdinalIgnoreCase;
+        var payload = new HashSet<string>(package.Concat(mods), comparer);
+        var manifest = replacing ? GameFiles.ReadManifest(target) : null;
+        // Removing the previous install can uncover the game's original DLL.
+        var occupied = new HashSet<string>(manifest?.Backups ?? Enumerable.Empty<string>(), comparer);
+        var candidates = new HashSet<string>(_catalog.Proxies.Concat(GraphicsProxies), comparer) { InjectedName };
+        foreach (var path in Directory.EnumerateFileSystemEntries(target))
+        {
+            var name = Path.GetFileName(path);
+            if (!candidates.Contains(name) || occupied.Contains(name))
+            {
+                continue;
+            }
+            var hash = manifest is { Incomplete: false } ? manifest.Hash(name) : null;
+            try
+            {
+                if (hash is not null && (File.GetAttributes(path) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == 0
+                    && GameFiles.Sha256(path) == hash)
+                {
+                    continue;
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+            }
+            occupied.Add(name);
+        }
+
+        var graphicsOccupied = GraphicsProxies.Where(occupied.Contains).ToList();
+        var conflicts = graphicsOccupied.Where(payload.Contains).ToList();
+        if (conflicts.Count > 0)
+        {
+            throw new UpscalerException("dll_conflict", string.Join(", ", conflicts));
+        }
+        if (requested == InjectedName)
+        {
+            return !occupied.Contains(requested) ? requested : throw new UpscalerException("dll_conflict", requested);
+        }
+        bool Free(string name) => !occupied.Contains(name) && !payload.Contains(name);
+        var alternateRequested = AlternateProxies.Contains(requested, comparer);
+        if (alternateRequested && Free(requested))
+        {
+            return requested;
+        }
+        if (graphicsOccupied.Count > 0 || occupied.Contains(requested) || alternateRequested)
+        {
+            return AlternateProxies.FirstOrDefault(Free) ?? throw new UpscalerException("dll_conflict", string.Join(", ", AlternateProxies));
+        }
+        return !mods.Contains(requested, comparer) ? requested
+            : _catalog.Proxies.FirstOrDefault(name => name != "d3d12.dll" && Free(name)) ?? throw new UpscalerException("mod_conflict");
     }
 
     private static Dictionary<string, string> OptiScalerSources(string unpacked, int generation)

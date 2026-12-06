@@ -32,9 +32,11 @@ export interface Parsed {
   raw: string;
   /** Unifideck's `store:game_id` token: its launcher only honours variables written after it. */
   envAfter?: string;
+  skse?: true;
 }
 
 const COMMAND = "%command%";
+const SKSE_WRAPPER = 'bash -c \'exec "${@/SkyrimSELauncher.exe/skse64_loader.exe}"\' --';
 const ENV_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
 // From Unifideck's launch options guide: `<id> VAR=value` works, `VAR=value %command% <id>` can lose the variable,
 // and a bare `%command% <id>` does not launch.
@@ -100,17 +102,20 @@ export function parse(str: string): Parsed {
   const raw = str ?? "";
   const { tokens, unbalanced } = tokenize(raw);
   const cmdCount = tokens.filter((t) => t === COMMAND).length;
+  const idx = tokens.indexOf(COMMAND);
+  const skse = idx >= 4 && tokens.slice(idx - 4, idx).join(" ") === SKSE_WRAPPER;
+  const prefixEnd = skse ? idx - 4 : idx;
+  const checkedTokens = skse ? [...tokens.slice(0, prefixEnd), ...tokens.slice(idx)] : tokens;
   const rawCmdCount = (raw.match(/%command%/g) || []).length;
   const empty: Parsed = { envs: [], wrappers: [], suffix: [], hasCommand: false, malformed: false, raw };
   // Read-only (never mutate) when the string is beyond our simple 3-zone model:
   // dangling quote/escape, shell operators, more than one %command%, or a %command%
   // that isn't a standalone token (e.g. embedded in a quoted `sh -c "…%command%"`).
-  if (unbalanced || /[\r\n]/.test(raw) || hasShellOperators(tokens) || cmdCount > 1 || rawCmdCount !== cmdCount) {
+  if (unbalanced || /[\r\n]/.test(raw) || hasShellOperators(checkedTokens) || cmdCount > 1 || rawCmdCount !== cmdCount) {
     return { ...empty, malformed: true };
   }
 
-  const idx = tokens.indexOf(COMMAND);
-  const prefix = idx < 0 ? [] : tokens.slice(0, idx);
+  const prefix = idx < 0 ? [] : tokens.slice(0, prefixEnd);
   let suffix = tokens.slice(idx + 1);
   const envs: EnvVar[] = [];
   const wrappers: string[] = [];
@@ -118,6 +123,7 @@ export function parse(str: string): Parsed {
     if (ENV_RE.test(tok)) envs.push(toEnv(tok));
     else wrappers.push(tok);
   }
+  if (skse) return { envs, wrappers, suffix, hasCommand: true, malformed: false, raw, skse: true };
   const id = suffix.findIndex((tok) => UNIFIDECK_ID_RE.test(tok));
   if (id < 0) return { envs, wrappers, suffix, hasCommand: idx >= 0, malformed: false, raw };
   const after = suffix.slice(id + 1);
@@ -130,7 +136,7 @@ export function serialize(p: Parsed): string {
   // A malformed string is never mutated — hand back exactly what we read.
   if (p.malformed) return p.raw;
   // Fully empty → clean empty string (never leave a bare "%command%").
-  if (p.envs.length === 0 && p.wrappers.length === 0 && p.suffix.length === 0) return "";
+  if (!p.skse && p.envs.length === 0 && p.wrappers.length === 0 && p.suffix.length === 0) return "";
   const parts: string[] = [];
   if (p.envAfter && p.suffix.includes(p.envAfter)) {
     const at = p.suffix.indexOf(p.envAfter);
@@ -140,6 +146,7 @@ export function serialize(p: Parsed): string {
   }
   for (const e of p.envs) parts.push(envToken(e.name, e.value));
   parts.push(...p.wrappers);
+  if (p.skse) parts.push(SKSE_WRAPPER);
   // Emit the token when anything must run before the game, or the source had it.
   if (p.hasCommand || p.envs.length > 0 || p.wrappers.length > 0) parts.push(COMMAND);
   parts.push(...p.suffix);

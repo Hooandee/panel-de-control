@@ -5,7 +5,7 @@ import type { LaunchTools } from "./launch/catalog";
 import type { CleanerPlan, CleanerResult, CleanerState } from "./cleaner/types";
 import type { ProtonPlan, ProtonResult, ProtonState } from "./cleaner/protonTypes";
 import { UPSCALERS_OVERVIEW_EVENT } from "./upscalers/types";
-import type { AutoRepairResult, GameDetail, IniSection, UpscalerChoice, UpscalerJob, UpscalersOverview, VerifyResult } from "./upscalers/types";
+import type { AutoRepairResult, GameDetail, IniSection, SkyrimUpscaling, UpscalerChoice, UpscalerJob, UpscalersOverview, VerifyResult } from "./upscalers/types";
 
 // callable<[arg types], ReturnType>("exact_backend_method_name")
 // Names must match the Python `async def` on the Plugin class exactly.
@@ -1540,7 +1540,7 @@ export async function getUpscalersOverview(): Promise<UpscalersOverview> {
 }
 
 export const recordAutoRepair = callable<[appid: string, result: AutoRepairResult, buildid?: string], boolean>("record_auto_repair");
-export interface GameCompat { native: boolean; inputs: string[]; preferred?: string; unavailable?: string }
+export interface GameCompat { native: boolean; inputs: string[]; preferred?: string; unavailable?: string; skyrim_upscaling?: SkyrimUpscaling }
 export const getUpscalersCompat = callable<[appids: string[], libraries?: string[]], Record<string, GameCompat>>("get_upscalers_compat");
 export const searchUpscalerGames = callable<[term: string], { id: number; name: string }[]>("search_upscaler_games");
 export const setUpscalerIdentity = callable<[appid: string, steamAppid: number | null, name: string | null], GameDetail>("set_upscaler_identity");

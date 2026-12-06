@@ -206,18 +206,3 @@ def test_archive_tools_are_found_with_deckys_minimal_path(monkeypatch):
     user_deps.run_archiver(["bsdtar", "-tf", "/x.7z"], 60)
     assert calls[0][0][0] == "/usr/bin/bsdtar"
     assert "LD_LIBRARY_PATH" not in calls[0][1]["env"] or calls[0][1]["env"]["LD_LIBRARY_PATH"] != "/tmp/_MEI"
-
-
-def test_skyrim_download_matches_the_all_in_one_database_for_its_runtime(tmp_path):
-    from upscalers import auto_recipes, recipe_catalog
-
-    recipe = recipe_catalog.bundled().match("489830", "optiscaler", "linux", "x86_64", game_build="24914197")
-    store = user_deps.Store(tmp_path / "store")
-    [card] = auto_recipes.user_files(recipe, store)
-    assert card["download_url"].endswith("32444?tab=files&file_id=795954")
-    dependency = recipe_catalog.bundled().dependencies[card["id"]]
-    db = "versionlib-1-7-104-0.bin"
-    archive = _zip(tmp_path / "Address Library All in One (1.7.104.0) v13-32444-13-1787841000.zip",
-                   {f"SKSE/Plugins/{db}": b"current", "SKSE/Plugins/versionlib-1-7-99-0.bin": b"older"})
-    assert store.adopt(dependency, archive)["state"] == "ready"
-    assert store.sources(dependency)[f"Data/SKSE/Plugins/{db}"].read_bytes() == b"current"

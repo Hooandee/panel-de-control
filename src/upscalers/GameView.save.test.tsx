@@ -64,7 +64,7 @@ vi.mock("./parts", () => {
   const Box = ({ children }: any) => <div>{children}</div>;
   return { Row: Box, Note: Box, Label: Box, ListCard: Box, Notice: Box, Skeleton: () => null, Spinner: () => null,
     Fold: () => null,
-    ListRow: ({ label, onPress }: any) => state.advancedRows ? <button onClick={onPress}>{label}</button> : null, SegmentRow: ({ options, onChange }: any) => <div>{options.map((o: any) => <button key={o.value} onClick={() => onChange?.(o.value)}>{o.label}</button>)}</div>, statusColor: () => "",
+    ListRow: ({ label, caption, onPress }: any) => state.advancedRows ? <button onClick={onPress}>{label}{caption && <span>{caption}</span>}</button> : null, SegmentRow: ({ options, onChange }: any) => <div>{options.map((o: any) => <button key={o.value} onClick={() => onChange?.(o.value)}>{o.label}</button>)}</div>, statusColor: () => "",
     ActionButton: ({ label, onPress, disabled }: any) => <button disabled={disabled} onClick={onPress}>{label}</button> };
 });
 vi.mock("./ModelPicker", () => ({ ModelPicker: ({ choice, onChange, onPendingChoice, onSpatial }: any) => <>
@@ -76,10 +76,10 @@ vi.mock("./ModelPicker", () => ({ ModelPicker: ({ choice, onChange, onPendingCho
   <button onClick={() => onChange({ ...choice, build: "fsr-lite", model: null })}>choose Lite</button>
 </> }));
 
-import { readAppDetails } from "../launch/steamApi";
+import { readAppDetails, writeLaunchOptions } from "../launch/steamApi";
 import { Navigation } from "@decky/ui";
 import { GameView } from "./GameView";
-import { configureUpscaler, installUpscaler } from "../api";
+import { addUpscalerMod, configureUpscaler, getUpscalerUserFileCandidates, installUpscaler, removeUpscalerMod } from "../api";
 import { releasePage } from "./pageMemory";
 
 const build = { family: "fsr", image: 1, cost: 1, available: true, supported: true, download_bytes: 100 };
@@ -430,25 +430,67 @@ it.each(["removed", "broken"])("does not display yesterday's repair notice for a
   expect(screen.queryByText("up.autoRepair.success")).toBeNull();
 });
 
-it("opens the two optional Engine Fixes downloads from the Skyrim game page", async () => {
-  const detail = installed();
-  state.detail = { ...detail, recipe_info: { needs: ["mod"], user_files: [{
-    id: "skyrim-address-library-1-7-104", name: "Address Library All in One",
-    page_url: "https://www.nexusmods.com/skyrimspecialedition/mods/32444", version: "13", state: "missing",
-    download_url: "https://www.nexusmods.com/skyrimspecialedition/mods/32444?tab=files&file_id=795954",
-  }] } };
+it("keeps all six Skyrim downloads manual and shows the copyable SKSE command", async () => {
+  const clipboard = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  const originalCopy = document.execCommand;
+  const copy = vi.fn(() => {
+    expect(document.querySelector("textarea")?.value).toContain("skse64_loader.exe");
+    return true;
+  });
+  document.execCommand = copy;
+  state.detail = { ...installed(), install: null, skyrim_upscaling: { status: "not_loaded", running: true, missing_dependencies: ["skse"] } };
   state.advancedRows = true;
   try {
     await act(async () => { render(<GameView {...props} game={{ ...game, liveAppid: 489830 }} />); });
-    expect(screen.getByText("Address Library All in One")).toBeTruthy();
-    await act(async () => fireEvent.click(screen.getByText("up.userFile.download")));
-    expect(Navigation.NavigateToExternalWeb).toHaveBeenLastCalledWith(
-      "https://www.nexusmods.com/skyrimspecialedition/mods/32444?tab=files&file_id=795954");
-    for (const [label, file] of [["engineFixesMain", "794484"], ["engineFixesPreloader", "725261"]]) {
-      fireEvent.click(screen.getByText(`up.skyrim.${label}`));
-      expect(Navigation.NavigateToExternalWeb).toHaveBeenLastCalledWith(
-        `https://www.nexusmods.com/skyrimspecialedition/mods/17230?tab=files&file_id=${file}`);
+    expect(screen.getByText("up.skyrim.notLoaded")).toBeTruthy();
+    expect(screen.getByText("up.skyrim.fsr31")).toBeTruthy();
+    expect(screen.getByText("up.sub.uses")).toBeTruthy();
+    expect(screen.queryByText("up.sub.usesBetter")).toBeNull();
+    expect(screen.queryByText("up.mod.add")).toBeNull();
+    const command = screen.getByText(/bash -c .*SkyrimSELauncher.exe.*skse64_loader.exe.*%command%/);
+    await act(async () => fireEvent.click(screen.getByText("up.skyrim.launch")));
+    expect(copy).toHaveBeenCalledWith("copy");
+    expect(document.querySelector("textarea")).toBeNull();
+    expect(clipboard).not.toHaveBeenCalled();
+    copy.mockReturnValueOnce(false);
+    await act(async () => fireEvent.click(screen.getByText("up.skyrim.launch")));
+    expect(clipboard).toHaveBeenCalledWith(command.textContent);
+    expect(screen.getByText("choose DLL engine")).toBeTruthy();
+    for (const [label, url] of [
+      ["Community Shaders 2.0.3", "https://github.com/community-shaders/skyrim-community-shaders/releases/tag/v2.0.3"],
+      ["Upscaling 1.4", "https://www.nexusmods.com/skyrimspecialedition/mods/156952"],
+      ["SKSE 2.3.1", "https://skse.silverlock.org/"],
+      ["Address Library All in One (1.7.104.0)", "https://www.nexusmods.com/skyrimspecialedition/mods/32444?tab=files&file_id=795954"],
+      ["up.skyrim.engineFixesMain", "https://www.nexusmods.com/skyrimspecialedition/mods/17230?tab=files&file_id=794484"],
+      ["up.skyrim.engineFixesPreloader", "https://www.nexusmods.com/skyrimspecialedition/mods/17230?tab=files&file_id=725261"],
+    ]) {
+      fireEvent.click(screen.getByText(label, { exact: false, selector: "button" }));
+      expect(Navigation.NavigateToExternalWeb).toHaveBeenLastCalledWith(url);
     }
+    expect(addUpscalerMod).not.toHaveBeenCalled();
+    expect(getUpscalerUserFileCandidates).not.toHaveBeenCalled();
+    expect(writeLaunchOptions).not.toHaveBeenCalled();
+  } finally {
+    document.execCommand = originalCopy;
+    clipboard.mockRestore();
+    state.advancedRows = false;
+  }
+});
+
+it("lets Skyrim remove a previously imported mod without offering more imports", async () => {
+  const skyrim = { ...installed(), skyrim_upscaling: { status: "missing", running: false, missing_dependencies: [] } };
+  state.detail = { ...skyrim, mod: { filename: "old-mod.zip", count: 1, files: [], native_dlls: [], applied: true } };
+  vi.mocked(removeUpscalerMod).mockResolvedValueOnce({ ...skyrim, mod: null } as GameDetail);
+  state.advancedRows = true;
+  try {
+    await act(async () => { render(<GameView {...props} game={{ ...game, liveAppid: 489830 }} />); });
+    expect(screen.queryByText("up.userFile.change")).toBeNull();
+    expect(screen.queryByText("up.mod.add")).toBeNull();
+    expect(screen.queryByText("up.mod.apply")).toBeNull();
+    expect(screen.queryByText("up.skyrim.optiscaler")).toBeNull();
+    await act(async () => fireEvent.click(screen.getByText("up.userFile.remove")));
+    expect(removeUpscalerMod).toHaveBeenCalledWith("489830");
+    expect(screen.queryByText("up.userFile.remove")).toBeNull();
   } finally {
     state.advancedRows = false;
   }

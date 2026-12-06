@@ -26,7 +26,7 @@ def test_service_killed_mid_copy_keeps_the_original_for_the_next_attempt(steam, 
 
     def dying(src, dst, *args, **kwargs):
         result = real_copy(src, dst, *args, **kwargs)
-        if Path(dst).name == "dxgi.dll":
+        if Path(dst).name == "winmm.dll":
             raise Killed()
         return result
 
@@ -283,16 +283,40 @@ def test_a_new_quality_waits_for_the_next_launch_before_judging(steam, fake_cata
     assert service.game(APPID)["install"]["quality_check"] is None
 
 
+def test_a_replaced_mod_proxy_survives_reinstallation(steam, fake_catalog, proc):
+    _, game = steam
+    target = game / "bin/x64_dx12"
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {"build": "fsr-test"})
+    manifest_file = target / games.MANIFEST_DIR / "manifest.json"
+    manifest = json.loads(manifest_file.read_text())
+    manifest["owned"] = ["dxgi.dll"]
+    manifest_file.write_text(json.dumps(manifest))
+    _write(target / "dxgi.dll", b"new external loader")
+
+    result = service.install(APPID, {"build": "fsr-test"})
+
+    assert result["overrides"] == ["winmm=n,b"]
+    assert service.uninstall(APPID)["kept"] == []
+    assert (target / "dxgi.dll").read_bytes() == b"new external loader"
+
+
 def test_a_file_the_game_updated_survives_a_version_change(steam, fake_catalog, proc):
     _, game = steam
     target = game / "bin/x64_dx12"
     _write(target / "dxgi.dll", b"game dxgi 1.0")
     service = _service(steam, fake_catalog, proc)
     service.install(APPID, {"build": "fsr-test"})
+    service.record_added_args(APPID, [], ["winmm=n,b"], [])
     (target / "dxgi.dll").write_bytes(b"game dxgi 2.0 from an update")
-    service.install(APPID, {"build": "fsr-test", "quality": "balanced"})
+    (target / "winmm.dll").write_bytes(b"game winmm from an update")
+    result = service.install(APPID, {"build": "fsr-test", "quality": "balanced"})
+    assert result["removed_overrides"] == ["winmm=n,b"]
+    assert result["overrides"] == ["version=n,b"]
     service.uninstall(APPID)
     assert (target / "dxgi.dll").read_bytes() == b"game dxgi 2.0 from an update"
+    assert (target / "winmm.dll").read_bytes() == b"game winmm from an update"
+    assert not (target / "version.dll").exists()
 
 
 def test_reframework_rewriting_its_config_never_blocks_the_next_change(tmp_path):

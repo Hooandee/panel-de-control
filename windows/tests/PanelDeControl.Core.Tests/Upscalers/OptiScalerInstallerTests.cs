@@ -21,7 +21,6 @@ public sealed class OptiScalerInstallerTests : IDisposable
         _game = Path.Combine(_root, "Game");
         Write(_game, "Binaries/Win64/Game.exe", "exe");
         Write(_game, "Binaries/Win64/amd_fidelityfx_dx12.dll", "game fsr 3.1");
-        Write(_game, "Binaries/Win64/dxgi.dll", "game's own dxgi");
         var release = Unpacked(Catalog.Asset(Catalog.Archives["optiscaler"])!);
         Write(release, "OptiScaler.dll", "optiscaler");
         Write(release, "OptiScaler.ini", "[Upscalers]\r\nDx12Upscaler=auto\r\n\r\n[Log]\r\nLogLevel=0\r\n");
@@ -263,6 +262,82 @@ public sealed class OptiScalerInstallerTests : IDisposable
         return new LatestReleases(Catalog.Tracks, Path.Combine(_root, "latest-releases.json"), new NoNetwork());
     }
 
+    [Theory]
+    [InlineData(null, null, "winmm.dll")]
+    [InlineData("WINMM.DLL", null, "version.dll")]
+    [InlineData("dbghelp.dll", "dbghelp.dll", "winmm.dll")]
+    public async Task PreservesExternalGraphicsProxiesOnInstallAndReinstall(string? occupied, string? requested, string proxy)
+    {
+        var target = Analysis().Target!;
+        Write(target, "dxgi.dll", "external dxgi");
+        Write(target, "D3D11.DLL", "external d3d11");
+        if (occupied is not null)
+        {
+            Write(target, occupied, "external alternative");
+        }
+        var before = Snapshot(_game);
+        var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35");
+        var request = new OptiScalerInstallRequest { Build = "fsr-3.1", Proxy = requested };
+
+        var first = await installer.InstallAsync(Analysis, null, request, null, _ => false, null, CancellationToken.None);
+        Assert.Equal(proxy, first.Proxy);
+        var second = await installer.InstallAsync(Analysis, null, request, first, _ => false, null, CancellationToken.None);
+        Assert.Equal(proxy, second.Proxy);
+        Assert.Equal("optiscaler", File.ReadAllText(Path.Combine(target, proxy)));
+        Assert.Equal("external dxgi", File.ReadAllText(Path.Combine(target, "dxgi.dll")));
+        Assert.Equal("external d3d11", File.ReadAllText(Path.Combine(target, "D3D11.DLL")));
+
+        Assert.Empty(OptiScalerInstaller.Uninstall(second));
+        Assert.Equal(before, Snapshot(_game));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RefusesExternalProxyConflictsBeforeRemovingPreviousInstall(bool packageCollision)
+    {
+        var target = Analysis().Target!;
+        var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35");
+        var request = new OptiScalerInstallRequest { Build = "fsr-3.1" };
+        var first = await installer.InstallAsync(Analysis, null, request, null, _ => false, null, CancellationToken.None);
+        Write(target, "d3d11.dll", "external d3d11");
+        if (packageCollision)
+        {
+            Write(Unpacked(Catalog.Asset(Catalog.Archives["optiscaler"])!), "d3d11.dll", "package d3d11");
+        }
+        else
+        {
+            Write(target, "winmm.dll", "external winmm");
+            Write(target, "version.dll", "external version");
+        }
+        var before = Snapshot(_game);
+
+        var error = await Assert.ThrowsAsync<UpscalerException>(() => installer.InstallAsync(
+            Analysis, null, request, first, _ => false, null, CancellationToken.None));
+
+        Assert.Equal("dll_conflict", error.Code);
+        Assert.Equal(before, Snapshot(_game));
+    }
+
+    [Fact]
+    public async Task AReplacedModProxySurvivesReinstall()
+    {
+        var target = Analysis().Target!;
+        var release = Unpacked(Catalog.Asset(Catalog.Archives["optiscaler"])!);
+        GameFiles.Apply(target, new[] { new KeyValuePair<string, string>("dxgi.dll", Path.Combine(release, "OptiScaler.dll")) },
+            "[Log]", owned: new[] { "dxgi.dll" });
+        var first = new InstalledUpscaler { Build = "fsr-3.1", Target = target, Proxy = "dxgi.dll" };
+        Write(target, "dxgi.dll", "external dxgi");
+        var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35");
+
+        var install = await installer.InstallAsync(Analysis, null, new OptiScalerInstallRequest { Build = "fsr-3.1" },
+            first, _ => false, null, CancellationToken.None);
+
+        Assert.Equal("winmm.dll", install.Proxy);
+        Assert.Empty(OptiScalerInstaller.Uninstall(install));
+        Assert.Equal("external dxgi", File.ReadAllText(Path.Combine(target, "dxgi.dll")));
+    }
+
     [Fact]
     public async Task InstallsTheReleaseAndRemovesItExactly()
     {
@@ -295,16 +370,19 @@ public sealed class OptiScalerInstallerTests : IDisposable
     [Fact]
     public async Task ANewVersionReplacesTheOldOneAndStillRestoresTheGame()
     {
+        Write(_game, "Binaries/Win64/dxgi.dll", "game's own dxgi");
         var before = Snapshot(_game);
         var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35");
         var first = await installer.InstallAsync(Analysis, null, new OptiScalerInstallRequest { Build = "fsr-3.1" }, null, _ => false, null, CancellationToken.None);
 
-        var second = await installer.InstallAsync(Analysis, null, new OptiScalerInstallRequest { Build = "fsr-4.1.1", Proxy = "winmm.dll" },
+        var second = await installer.InstallAsync(Analysis, null, new OptiScalerInstallRequest { Build = "fsr-4.1.1", Proxy = "version.dll" },
             first, _ => false, null, CancellationToken.None);
 
         var exeFolder = Path.Combine(_game, "Binaries", "Win64");
         Assert.Equal("game's own dxgi", File.ReadAllText(Path.Combine(exeFolder, "dxgi.dll")));
-        Assert.Equal("optiscaler", File.ReadAllText(Path.Combine(exeFolder, "winmm.dll")));
+        Assert.Equal("winmm.dll", first.Proxy);
+        Assert.False(File.Exists(Path.Combine(exeFolder, "winmm.dll")));
+        Assert.Equal("optiscaler", File.ReadAllText(Path.Combine(exeFolder, "version.dll")));
         Assert.False(File.Exists(Path.Combine(exeFolder, "amdxcffx64.dll")));
         OptiScalerInstaller.Uninstall(second);
         Assert.Equal(before, Snapshot(_game));
@@ -327,9 +405,13 @@ public sealed class OptiScalerInstallerTests : IDisposable
     [Fact]
     public async Task AFileThatWillNotComeOutStopsTheReinstallAndKeepsTheGamesOriginal()
     {
+        var target = Analysis().Target!;
+        Write(target, "dxgi.dll", "game's own dxgi");
         var before = Snapshot(_game);
         var installer = new OptiScalerInstaller(Catalog, _cache, "rdna35");
-        var first = await installer.InstallAsync(Analysis, null, new OptiScalerInstallRequest { Build = "fsr-3.1" }, null, _ => false, null, CancellationToken.None);
+        var release = Unpacked(Catalog.Asset(Catalog.Archives["optiscaler"])!);
+        GameFiles.Apply(target, new[] { new KeyValuePair<string, string>("dxgi.dll", Path.Combine(release, "OptiScaler.dll")) }, "[Log]");
+        var first = new InstalledUpscaler { Build = "fsr-3.1", Target = target, Proxy = "dxgi.dll" };
         var removed = 0;
 
         UpscalerException error;

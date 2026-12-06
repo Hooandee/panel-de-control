@@ -14,16 +14,12 @@
     "exe": "SkyrimSE.exe",
     "args": [],
     "ini": {},
-    "dependencies": [
-      "skyrim-address-library-1-7-104"
-    ],
-    "needs": [
-      "mod"
-    ],
+    "dependencies": [],
     "source_urls": [
       "https://github.com/community-shaders/skyrim-community-shaders/releases/tag/v2.0.3"
     ],
     "effective_api": "d3d11",
+    "quality_owner": "game",
     "protect_dlls": true
   },
   "windows": {
