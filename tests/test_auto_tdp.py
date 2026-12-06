@@ -758,19 +758,20 @@ def test_isolated_frame_hitch_never_raises_tdp():
     assert (recovered.setpoint, recovered.state) == (20, "holding")
 
 
-def test_recovery_rise_is_rate_limited_between_steps():
+def test_sustained_deficit_recovers_at_the_loop_cadence():
     control = controller(initial=15, maximum=30)
 
     step(control, fps=36.0, gpu=70)
     first = step(control, fps=36.0, gpu=70, after=2)
     dip = step(control, fps=36.0, gpu=70, after=2)
-    blocked = step(control, fps=36.0, gpu=70, after=2)
-    allowed = step(control, fps=36.0, gpu=70, after=6)
+    sustained = step(control, fps=36.0, gpu=70, after=2)
+    following = step(control, fps=36.0, gpu=70, after=2)
 
     assert (first.setpoint, first.reason) == (16, "fps_below_target")
     assert (dip.setpoint, dip.reason) == (16, "fps_dip")
-    assert (blocked.setpoint, blocked.reason) == (16, "fps_dip_wait")
-    assert (allowed.setpoint, allowed.reason) == (17, "fps_below_target")
+    # Six seconds below target: one watt per loop tick instead of per six.
+    assert (sustained.setpoint, sustained.reason) == (17, "fps_below_target")
+    assert (following.setpoint, following.reason) == (18, "fps_below_target")
 
 
 def test_high_refresh_target_probes_through_cap_jitter():

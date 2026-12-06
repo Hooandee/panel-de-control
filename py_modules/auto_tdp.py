@@ -121,6 +121,7 @@ class AutoTdpController:
         # the first sample. Anything smaller must persist across the last three samples.
         self._urgent_deficit_fps = max(8.0, self.target_fps * 0.10)
         self._low_flags = deque(maxlen=3)
+        self._low_since = None
         self._last_rise_at = -math.inf
         self._stale_progress_s = max(0.0, float(stale_progress_s))
         self._active_since = None
@@ -188,6 +189,7 @@ class AutoTdpController:
     def _pause(self, reason, previous):
         self._reset_stability()
         self._low_flags.clear()
+        self._low_since = None
         if self._probe_from is not None:
             self.setpoint = self._clamp(self._probe_from)
             self._probe_retry_at = max(
@@ -211,6 +213,7 @@ class AutoTdpController:
     def _hold(self, reason, previous):
         self._reset_stability()
         self._low_flags.clear()
+        self._low_since = None
         self._reset_qualification_candidates()
         self._reset_probe_settlement()
         if self._probe_from is not None:
@@ -393,7 +396,16 @@ class AutoTdpController:
         if deficit > 2.0:
             self._last_low_fps_at = now
             self._low_flags.append(True)
+            if self._low_since is None:
+                self._low_since = now
             sustained = sum(self._low_flags) >= 2
+            if (
+                self._low_since is not None
+                and now - self._low_since >= 6.0
+            ):
+                # Below target for six seconds is a real deficit even if the
+                # samples alternate, so the debounce no longer applies.
+                sustained = True
             if deficit >= self._urgent_deficit_fps or self._probe_from is not None:
                 # Real under-powering, or a probe that just failed: never debounce a
                 # rollback, the safe setpoint must come back on the first sample.
@@ -402,8 +414,16 @@ class AutoTdpController:
                 # One hitch is not a power deficit: wait for it to show up again
                 # instead of ratcheting the setpoint up on every stray frame.
                 return self._result("holding", "fps_dip", previous)
+            # A deficit that has lasted several seconds is not a stray hitch:
+            # keep the one-watt steps but stop waiting the full anti-ratchet
+            # interval between them, so a real recovery takes seconds, not
+            # minutes.
+            sustained_for = now - self._low_since
+            interval = (
+                2.0 if sustained_for >= 6.0 else self._rise_interval_s
+            )
             if (
-                now - self._last_rise_at < self._rise_interval_s
+                now - self._last_rise_at < interval
                 and self.setpoint < self.max_w
             ):
                 return self._result("holding", "fps_dip_wait", previous)
@@ -418,6 +438,7 @@ class AutoTdpController:
                 step=2 if deficit >= self._urgent_deficit_fps else 1,
             )
         self._low_flags.append(False)
+        self._low_since = None
 
         self._clear_recovery_evidence()
 
