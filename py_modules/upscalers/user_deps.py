@@ -21,7 +21,7 @@ MAX_MEMBER = 256 * 1024 * 1024
 MAX_SCANNED = 200
 MAX_CANDIDATES = 5
 # Nexus names downloads `<name>-<mod id>-<version with dashes>-<unix time>.<ext>`.
-_NEXUS = re.compile(r"-\d+-(\d+(?:-\d+){1,3})-\d{1,12}\.[A-Za-z0-9]+$")
+_NEXUS = re.compile(r"-\d+-(\d+(?:-\d+){0,3})-\d{1,12}\.[A-Za-z0-9]+$")
 _DOTTED = re.compile(r"(?<![\d.])v?(\d+\.\d+(?:\.\d+){0,2})(?![\d.])")
 
 

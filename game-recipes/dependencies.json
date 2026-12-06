@@ -1209,5 +1209,15 @@
       "Luma/Global/Textures/FAST/vector4_uniform_gauss1_0_Gauss10_separate05_8.png": "Luma/Global/Textures/FAST/vector4_uniform_gauss1_0_Gauss10_separate05_8.png",
       "Luma/Global/Textures/FAST/vector4_uniform_gauss1_0_Gauss10_separate05_9.png": "Luma/Global/Textures/FAST/vector4_uniform_gauss1_0_Gauss10_separate05_9.png"
     }
+  },
+  "skyrim-address-library-1-7-104": {
+    "kind": "user_files",
+    "name": "Address Library All in One (1.7.104.0)",
+    "page_url": "https://www.nexusmods.com/skyrimspecialedition/mods/32444",
+    "version": "13",
+    "files": {
+      "Data/SKSE/Plugins/versionlib-1-7-104-0.bin": "versionlib-1-7-104-0.bin"
+    },
+    "download_url": "https://www.nexusmods.com/skyrimspecialedition/mods/32444?tab=files&file_id=795954"
   }
 }

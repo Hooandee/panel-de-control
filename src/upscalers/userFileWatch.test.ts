@@ -6,7 +6,7 @@ const journal = vi.hoisted(() => ({ recordUiEvent: vi.fn() }));
 vi.mock("../system/uiEvents", () => journal);
 vi.mock("../api", () => api);
 vi.mock("@decky/ui", () => ui);
-import { cancelUserFileWatch, downloadUserFile, onUserFileWatch, takePendingReinstall, watchingFor } from "./userFileWatch";
+import { cancelUserFileWatch, downloadUserFile, openManualDownload, onUserFileWatch, takePendingReinstall, watchingFor } from "./userFileWatch";
 
 const file = { id: "puredark-upscaler-base", page_url: "https://www.nexusmods.com/site/mods/502",
   download_url: "https://www.nexusmods.com/site/mods/502?tab=files&file_id=2293" };
@@ -85,4 +85,14 @@ it("keeps watching while an install is running and adopts once it ends", async (
   await vi.advanceTimersByTimeAsync(3000);
   expect(events).toEqual(["adopted"]);
   expect(watchingFor("2050650", file.id)).toBe(false);
+});
+
+it("keeps a manual download out of a previous download watch", async () => {
+  api.getUpscalerUserFileCandidates.mockResolvedValue({ folder: "/d", candidates: [] });
+  await downloadUserFile("489830", file);
+  openManualDownload("https://www.nexusmods.com/skyrimspecialedition/mods/17230?tab=files&file_id=725261");
+  api.getUpscalerUserFileCandidates.mockResolvedValue({ folder: "/d", candidates: [fresh] });
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(watchingFor("489830", file.id)).toBe(false);
+  expect(api.addUpscalerUserFile).not.toHaveBeenCalled();
 });

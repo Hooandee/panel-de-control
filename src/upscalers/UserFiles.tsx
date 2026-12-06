@@ -7,7 +7,7 @@ import { upscalerErrorCode } from "./errorCode";
 import { holdPage } from "./pageMemory";
 import { ListCard, ListRow, Note } from "./parts";
 import type { GameDetail, UserFile, UserFileCandidate } from "./types";
-import { cancelUserFileWatch, downloadUserFile, forgetWatchFailure, onUserFileWatch, watchFailure, watchingFor } from "./userFileWatch";
+import { cancelUserFileWatch, downloadUserFile, forgetWatchFailure, openManualDownload, onUserFileWatch, watchFailure, watchingFor } from "./userFileWatch";
 
 const EXTENSIONS = ["zip", "7z", "rar", "dll"];
 
@@ -102,5 +102,18 @@ const UserFileCard: FC<{ appid: string; file: UserFile; disabled: boolean; onDet
       </ListCard>
       {error && <Note tone="warn">{error}</Note>}
     </>
+  );
+};
+
+export const SkyrimEngineFixesDownloads: FC = () => {
+  const { t } = useI18n();
+  const files = "https://www.nexusmods.com/skyrimspecialedition/mods/17230?tab=files&file_id=";
+  return (
+    <ListCard>
+      <ListRow first label={t("up.skyrim.engineFixesMain")} caption={t("up.skyrim.engineFixesMainHint")}
+        detail={t("up.userFile.download")} chevron onPress={() => openManualDownload(files + "794484")} />
+      <ListRow label={t("up.skyrim.engineFixesPreloader")} caption={t("up.skyrim.engineFixesPreloaderHint")}
+        detail={t("up.userFile.download")} chevron onPress={() => openManualDownload(files + "725261")} />
+    </ListCard>
   );
 };

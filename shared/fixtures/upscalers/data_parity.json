@@ -916,7 +916,7 @@
  },
  "recipes": {
   "schema_version": 2,
-  "catalog_version": 23,
+  "catalog_version": 24,
   "assets": {
    "luma-ff7-800": {
     "id": "luma-ff7-800",
@@ -2438,6 +2438,22 @@
     "version": null,
     "avoid_versions": [],
     "download_url": null
+   },
+   "skyrim-address-library-1-7-104": {
+    "id": "skyrim-address-library-1-7-104",
+    "kind": "user_files",
+    "asset": null,
+    "files": {
+     "Data/SKSE/Plugins/versionlib-1-7-104-0.bin": "versionlib-1-7-104-0.bin"
+    },
+    "provider": null,
+    "verb": null,
+    "requires": [],
+    "name": "Address Library All in One (1.7.104.0)",
+    "page_url": "https://www.nexusmods.com/skyrimspecialedition/mods/32444",
+    "version": "13",
+    "avoid_versions": [],
+    "download_url": "https://www.nexusmods.com/skyrimspecialedition/mods/32444?tab=files&file_id=795954"
    }
   },
   "games": {
@@ -2760,6 +2776,15 @@
     "name": "Prey (2017)",
     "statuses": {
      "linux": "tested",
+     "windows": "unknown"
+    },
+    "anti_cheat": false,
+    "signed_only": false
+   },
+   "489830": {
+    "name": "The Elder Scrolls V: Skyrim Special Edition",
+    "statuses": {
+     "linux": "untested",
      "windows": "unknown"
     },
     "anti_cheat": false,
@@ -9818,6 +9843,61 @@
      "vcrun2022",
      "msvcrt40",
      "luma-prey"
+    ]
+   },
+   "489830|optiscaler|linux|x86_64": {
+    "appid": "489830",
+    "name": "The Elder Scrolls V: Skyrim Special Edition",
+    "revision": 1,
+    "conditions": {
+     "engine": [
+      "optiscaler"
+     ],
+     "arch": [
+      "x86_64"
+     ]
+    },
+    "exe": "SkyrimSE.exe",
+    "args": [],
+    "ini": {},
+    "dependencies": [
+     "skyrim-address-library-1-7-104"
+    ],
+    "source_urls": [
+     "https://github.com/community-shaders/skyrim-community-shaders/releases/tag/v2.0.3"
+    ],
+    "tested_game_builds": [],
+    "tested_at": null,
+    "configuration": {},
+    "recommended_input": null,
+    "effective_api": "d3d11",
+    "quality_owner": "panel",
+    "recommended_build": null,
+    "optiscaler_root_files": [],
+    "reframework_upscaler": false,
+    "optiscaler_fg": true,
+    "game_settings": [],
+    "helixsr_fg_use_final_image": false,
+    "proxy": null,
+    "protect_dlls": true,
+    "legacy_ffx_swap": true,
+    "files": {},
+    "native_dlls": [],
+    "needs": [
+     "mod"
+    ],
+    "anr_settings": [],
+    "game_config": [],
+    "mod_launch_exe": null,
+    "inject": null,
+    "mod_settings": {},
+    "mod_frame_generation": null,
+    "fg_note": null,
+    "notes": null,
+    "platform": "linux",
+    "status": "untested",
+    "ordered_dependencies": [
+     "skyrim-address-library-1-7-104"
     ]
    },
    "517710|optiscaler|linux|x86_64": {

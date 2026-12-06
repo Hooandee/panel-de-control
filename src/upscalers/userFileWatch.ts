@@ -81,6 +81,7 @@ export function takePendingReinstall(appid: string): boolean {
 }
 
 export function cancelUserFileWatch(): void {
+  ++pressed;
   const current = stop();
   if (current) emit({ type: "stopped", appid: current.appid, dependency: current.dependency });
 }
@@ -130,7 +131,7 @@ async function tick(): Promise<void> {
 /** Opens the file's download page in Steam's browser and picks the archive up as soon as it lands in Downloads. */
 async function startWatch(appid: string, dependency: string, url: string, list: Watch["list"], adopt: Watch["adopt"]): Promise<void> {
   cancelUserFileWatch();
-  const press = ++pressed;
+  const press = pressed;
   let known = new Set<string>();
   try {
     known = new Set((await list()).map((candidate) => candidate.path));
@@ -142,8 +143,17 @@ async function startWatch(appid: string, dependency: string, url: string, list: 
   watch = { appid, dependency, known, sizes: new Map(), until: Date.now() + LIMIT_MS, timer: setInterval(() => void tick(), POLL_MS), busy: false, list, adopt };
   emit({ type: "watching", appid, dependency });
   // Steam's browser closes the QAM: the game page comes back with the panel.
+  navigateToDownload(url);
+}
+
+function navigateToDownload(url: string): void {
   holdPage();
   Navigation.NavigateToExternalWeb(url);
+}
+
+export function openManualDownload(url: string): void {
+  cancelUserFileWatch();
+  navigateToDownload(url);
 }
 
 export function downloadUserFile(appid: string, file: Pick<UserFile, "id" | "page_url" | "download_url">): Promise<void> {

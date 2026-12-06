@@ -33,7 +33,7 @@ vi.mock("../api", () => ({
   getUpscalerUserFileCandidates: vi.fn(async () => ({ folder: null, candidates: [] })),
 }));
 vi.mock("@decky/api", () => ({ openFilePicker: vi.fn() }));
-vi.mock("@decky/ui", () => ({ Focusable: ({ children }: any) => <div>{children}</div>, Navigation: {}, ConfirmModal: () => null }));
+vi.mock("@decky/ui", () => ({ Focusable: ({ children }: any) => <div>{children}</div>, Navigation: { NavigateToExternalWeb: vi.fn() }, ConfirmModal: () => null }));
 vi.mock("../i18n", () => ({ useI18n: () => ({ t: state.t }) }));
 vi.mock("../components/CompactBackAction", () => ({ CompactBackAction: () => null }));
 vi.mock("../components/GameCover", () => ({ GameCover: () => null }));
@@ -77,6 +77,7 @@ vi.mock("./ModelPicker", () => ({ ModelPicker: ({ choice, onChange, onPendingCho
 </> }));
 
 import { readAppDetails } from "../launch/steamApi";
+import { Navigation } from "@decky/ui";
 import { GameView } from "./GameView";
 import { configureUpscaler, installUpscaler } from "../api";
 import { releasePage } from "./pageMemory";
@@ -427,4 +428,28 @@ it.each(["removed", "broken"])("does not display yesterday's repair notice for a
   };
   await act(async () => { render(<GameView {...props} />); });
   expect(screen.queryByText("up.autoRepair.success")).toBeNull();
+});
+
+it("opens the two optional Engine Fixes downloads from the Skyrim game page", async () => {
+  const detail = installed();
+  state.detail = { ...detail, recipe_info: { needs: ["mod"], user_files: [{
+    id: "skyrim-address-library-1-7-104", name: "Address Library All in One",
+    page_url: "https://www.nexusmods.com/skyrimspecialedition/mods/32444", version: "13", state: "missing",
+    download_url: "https://www.nexusmods.com/skyrimspecialedition/mods/32444?tab=files&file_id=795954",
+  }] } };
+  state.advancedRows = true;
+  try {
+    await act(async () => { render(<GameView {...props} game={{ ...game, liveAppid: 489830 }} />); });
+    expect(screen.getByText("Address Library All in One")).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByText("up.userFile.download")));
+    expect(Navigation.NavigateToExternalWeb).toHaveBeenLastCalledWith(
+      "https://www.nexusmods.com/skyrimspecialedition/mods/32444?tab=files&file_id=795954");
+    for (const [label, file] of [["engineFixesMain", "794484"], ["engineFixesPreloader", "725261"]]) {
+      fireEvent.click(screen.getByText(`up.skyrim.${label}`));
+      expect(Navigation.NavigateToExternalWeb).toHaveBeenLastCalledWith(
+        `https://www.nexusmods.com/skyrimspecialedition/mods/17230?tab=files&file_id=${file}`);
+    }
+  } finally {
+    state.advancedRows = false;
+  }
 });

@@ -64,6 +64,7 @@ metrics show up, where and in what colors.
 FSR4, HDR, scaling and more, but only what your Proton version supports.
 
 🎮 **Upscalers.** A star marks the tested mode and model for that game and device, even when you select others. On Steam Deck LCD, for example, it marks OptiScaler for Deep Rock Galactic and DLL for Resident Evil Requiem.
+The Skyrim Special Edition 1.7.104 game page links to Address Library All in One and both Engine Fixes downloads on Nexus.
 When applicable, the game-menu hint appears above Activate.
 The badge distinguishes the configured profile from the upscaler confirmed by the log. It shows the
 version when OptiScaler logs its initialization or confirms that the DX12 driver context was created.
