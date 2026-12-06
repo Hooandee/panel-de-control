@@ -4,7 +4,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const captured = vi.hoisted(() => ({
-  toggle: null as Record<string, any> | null,
+  toggles: {} as Record<string, Record<string, any>>,
   sliders: {} as Record<string, Record<string, any>>,
 }));
 
@@ -15,7 +15,7 @@ vi.mock("@decky/ui", () => ({
     return <div>{props.label}</div>;
   },
   ToggleField: (props: Record<string, any>) => {
-    captured.toggle = props;
+    captured.toggles[String(props.label)] = props;
     return <div>{props.label}{props.description}</div>;
   },
 }));
@@ -74,7 +74,7 @@ function renderCard(overrides: Partial<Props> = {}) {
 describe("AutoTdpCard", () => {
   afterEach(() => {
     cleanup();
-    captured.toggle = null;
+    for (const label of Object.keys(captured.toggles)) delete captured.toggles[label];
     for (const label of Object.keys(captured.sliders)) delete captured.sliders[label];
   });
 
@@ -86,7 +86,7 @@ describe("AutoTdpCard", () => {
       liveApplies: false,
     });
 
-    expect(captured.toggle?.checked).toBe(false);
+    expect(captured.toggles["tdp.auto.toggle"]?.checked).toBe(false);
     expect(captured.sliders).toEqual({});
     expect(screen.getByText("tdp.auto.experimental")).toBeTruthy();
     expect(screen.getByText("tdp.auto.scope.global")).toBeTruthy();
@@ -205,4 +205,138 @@ describe("AutoTdpCard", () => {
       expect(screen.getByText(expected)).toBeTruthy();
     },
   );
+
+  it("offers a quick FPS cap bound to the live Steam limit", () => {
+    const onToggle = vi.fn();
+    renderCard({
+      fpsCap: {
+        available: true,
+        path: "legacy",
+        value: 60,
+        options: [30, 60, 0],
+        suggested: 60,
+        capped: true,
+        scopeMismatch: false,
+        requiresGameProfile: false,
+        failed: false,
+        busy: false,
+        toggle: onToggle,
+      },
+    });
+
+    const cap = captured.toggles["tdp.auto.cap.label"];
+    expect(cap).toMatchObject({ checked: true, description: "tdp.auto.cap.current 60" });
+    cap.onChange(false);
+    expect(onToggle).toHaveBeenCalledWith(false);
+  });
+
+  it("suggests a cap above the target when Steam is uncapped", () => {
+    renderCard({
+      fpsCap: {
+        available: true,
+        path: "legacy",
+        value: 0,
+        options: [30, 40, 50, 60],
+        suggested: 50,
+        capped: false,
+        scopeMismatch: false,
+        requiresGameProfile: false,
+        failed: false,
+        busy: false,
+        toggle: vi.fn(),
+      },
+    });
+
+    expect(captured.toggles["tdp.auto.cap.label"]?.description).toBe("tdp.auto.cap.hint 50");
+  });
+
+  it("warns when Steam caps below the AutoTDP target", () => {
+    renderCard({
+      fpsCap: {
+        available: true,
+        path: "legacy",
+        value: 30,
+        options: [30, 60, 0],
+        suggested: 60,
+        capped: true,
+        scopeMismatch: false,
+        requiresGameProfile: false,
+        failed: false,
+        busy: false,
+        toggle: vi.fn(),
+      },
+    });
+
+    expect(captured.toggles["tdp.auto.cap.label"]?.description).toBe("tdp.auto.cap.below 30");
+  });
+
+  it("creates the game profile without asking, then applies the cap", () => {
+    const onToggle = vi.fn();
+    renderCard({
+      fpsCap: {
+        available: true,
+        path: "legacy",
+        value: 0,
+        options: [30, 40, 50, 60],
+        suggested: 50,
+        capped: false,
+        scopeMismatch: false,
+        requiresGameProfile: true,
+        failed: false,
+        busy: false,
+        toggle: onToggle,
+      },
+    });
+
+    const cap = captured.toggles["tdp.auto.cap.label"];
+    expect(cap?.description).toBe("tdp.auto.cap.profile.enable 50");
+    expect(cap?.disabled).toBe(false);
+
+    cap.onChange(true);
+    expect(onToggle).toHaveBeenCalledWith(true);
+  });
+
+  it("explains a profile-scope mismatch", () => {
+    renderCard({
+      fpsCap: {
+        available: false,
+        path: null,
+        value: null,
+        options: [],
+        suggested: null,
+        capped: false,
+        scopeMismatch: true,
+        requiresGameProfile: false,
+        failed: false,
+        busy: false,
+        toggle: vi.fn(),
+      },
+    });
+
+    expect(captured.toggles["tdp.auto.cap.label"]?.description).toBe("tdp.auto.cap.profile");
+  });
+
+  it("explains an unavailable cap instead of hiding the row", () => {
+    renderCard({
+      fpsCap: {
+        available: false,
+        path: null,
+        value: null,
+        options: [],
+        suggested: null,
+        capped: false,
+        scopeMismatch: false,
+        requiresGameProfile: false,
+        failed: false,
+        busy: false,
+        toggle: vi.fn(),
+      },
+    });
+
+    expect(captured.toggles["tdp.auto.cap.label"]).toMatchObject({
+      checked: false,
+      disabled: true,
+      description: "tdp.auto.cap.unavailable",
+    });
+  });
 });
