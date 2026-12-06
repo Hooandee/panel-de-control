@@ -808,3 +808,33 @@ def test_small_dip_inside_the_stability_window_does_not_restart_it():
 
     assert (dip.setpoint, dip.reason) == (20, "building_stability")
     assert (probe.setpoint, probe.reason) == (19, "probe_down")
+
+
+def test_repeated_failed_probes_double_the_wait():
+    control = controller(
+        initial=6,
+        minimum=3,
+        maximum=15,
+        target=60,
+        warmup_s=0,
+        stable_s=1,
+        settle_s=0,
+        cooldown_s=0,
+        qualification_s=0,
+    )
+    step(control, fps=60, gpu=70)
+    step(control, fps=60, gpu=70, after=1)
+    control.confirm_apply()
+    step(control, fps=59, gpu=70, after=1)
+    first_wait = control._probe_retry_at - control.test_clock.now
+    control.confirm_apply()
+
+    step(control, fps=60, gpu=70, after=120)
+    probe = step(control, fps=60, gpu=70, after=1)
+    assert probe.reason == "probe_down"
+    control.confirm_apply()
+    step(control, fps=59, gpu=70, after=1)
+    second_wait = control._probe_retry_at - control.test_clock.now
+
+    assert first_wait == 120
+    assert second_wait == 240

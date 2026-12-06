@@ -137,6 +137,7 @@ class AutoTdpController:
         self._settle_samples = 0
         self._cooldown_until = 0.0
         self._probe_retry_at = 0.0
+        self._probe_failures = 0
         self._probe_from = None
         self._probe_baseline_fps = None
         self._pending_apply_from = None
@@ -235,7 +236,13 @@ class AutoTdpController:
         if self._probe_from is not None:
             self.setpoint = self._clamp(self._probe_from)
             self._clear_probe()
-            self._probe_retry_at = now + self._failed_probe_retry_s
+            self._probe_failures += 1
+            # At the knee every probe costs a visible dip, so a repeated
+            # failure doubles the wait instead of retrying every two minutes.
+            self._probe_retry_at = now + min(
+                self._failed_probe_retry_s * (2 ** (self._probe_failures - 1)),
+                900.0,
+            )
             self._pending_apply_from = None
             return self._result("recovering", "probe_regressed", previous)
         self.setpoint = self._clamp(self.setpoint + int(step))
