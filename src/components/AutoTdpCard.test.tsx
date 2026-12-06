@@ -230,6 +230,26 @@ describe("AutoTdpCard", () => {
     expect(onToggle).toHaveBeenCalledWith(false);
   });
 
+  it("stays quiet when the cap already equals the target", () => {
+    renderCard({
+      fpsCap: {
+        available: true,
+        path: "legacy",
+        value: 40,
+        options: [30, 40, 60],
+        suggested: 40,
+        capped: true,
+        scopeMismatch: false,
+        requiresGameProfile: false,
+        failed: false,
+        busy: false,
+        toggle: vi.fn(),
+      },
+    });
+
+    expect(captured.toggles["tdp.auto.cap.label"]?.description).toBe("");
+  });
+
   it("suggests the cap Steam would apply when uncapped", () => {
     renderCard({
       fpsCap: {
