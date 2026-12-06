@@ -1134,7 +1134,7 @@ export const GameView: FC<{
 
       {running && job && <JobProgress job={job} />}
       {running && <Row><ActionButton label={t("up.cancel")} onPress={async () => { await cancelUpscalersJob(); }} /></Row>}
-      {message && <InView><Note tone="warn">{message}</Note></InView>}
+      {message && <InView role={skyrim ? "alert" : undefined}><Note tone="warn">{message}</Note></InView>}
       {!running && job?.state === "error" && !job.automatic && job.kind === "install" && RETRYABLE.has(job.error ?? "") && (
         <Row><ActionButton label={t("up.retry")} onPress={retry} /></Row>
       )}
@@ -1168,13 +1168,13 @@ const StatusLine: FC<{ icon?: ReactNode; title: string; sub?: string; tone?: "wa
 );
 
 /** Brings a just-shown result into view: saving reloads the page and leaves it scrolled to the top. */
-const InView: FC<{ children: ReactNode }> = ({ children }) => {
+const InView: FC<{ children: ReactNode; role?: "alert" }> = ({ children, role }) => {
   const box = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const timer = window.setTimeout(() => box.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }), 250);
     return () => window.clearTimeout(timer);
   }, []);
-  return <div ref={box} style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>{children}</div>;
+  return <div ref={box} role={role} style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>{children}</div>;
 };
 
 type QualityControl = { mode: "panel" } | { mode: "locked"; input: string } | { mode: "game" };

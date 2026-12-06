@@ -187,7 +187,7 @@ it("puts Skyrim’s shared activation and Advanced controls after the dependenci
   expect(screen.queryByText("Activate FSR 4.1.2 Lite")).toBeNull();
   await act(async () => fireEvent.click(advanced));
   await act(async () => fireEvent.click(screen.getByText("Activate FSR 4.1.2 Lite")));
-  expect(screen.getByText("Install the missing Skyrim mods")).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toContain("Install the missing Skyrim mods");
   expect(installUpscaler).not.toHaveBeenCalled();
   expect(writeLaunchOptions).not.toHaveBeenCalled();
 });
