@@ -1,9 +1,4 @@
 {
-  "upscaling": "https://www.nexusmods.com/skyrimspecialedition/mods/156952",
-  "skse": "https://skse.silverlock.org/",
-  "addressLibrary": "https://www.nexusmods.com/skyrimspecialedition/mods/32444?tab=files&file_id=795954",
-  "engineFixes": "https://www.nexusmods.com/skyrimspecialedition/mods/17230?tab=files&file_id=794484",
-  "preloader": "https://www.nexusmods.com/skyrimspecialedition/mods/17230?tab=files&file_id=725261",
   "launch": "bash -c 'exec \"${@/SkyrimSELauncher.exe/skse64_loader.exe}\"' -- %command%",
   "testedProfile": {
     "name": "The Elder Scrolls V: Skyrim Special Edition",
