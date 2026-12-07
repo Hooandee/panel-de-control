@@ -33,5 +33,3 @@ export function nextPoint(from: MapPoint, points: readonly MapPoint[], direction
   }
   return best;
 }
-
-/** Dot radius that keeps 3 stations visible and 3000 stations from swallowing Europe. */

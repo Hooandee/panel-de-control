@@ -1,7 +1,10 @@
-import type { MapPoint } from "../../platform/directional";
+interface MapPoint {
+  code: string;
+  x: number;
+  y: number;
+}
 
-export { nextPoint, type Direction, type MapPoint } from "../../platform/directional";
-
+/** Dot radius that keeps 3 stations visible and 3000 stations from swallowing Europe. */
 export function dotRadius(count: number, max: number): number {
   if (count <= 0 || max <= 0) return 0;
   return 2.2 + 7.8 * (Math.log(count + 1) / Math.log(max + 1));
