@@ -293,6 +293,7 @@ export const ListRow: FC<{
   onPress?: () => void;
   detail?: ReactNode;
   caption?: string;
+  wrapTitle?: boolean;
   on?: boolean;
   chevron?: boolean;
   danger?: boolean;
@@ -302,7 +303,7 @@ export const ListRow: FC<{
   disabled?: boolean;
   first?: boolean;
   rowRef?: Ref<HTMLDivElement>;
-}> = ({ label, onPress, detail, caption, on, chevron, danger, busy, spinner, disabled, first, rowRef }) => {
+}> = ({ label, onPress, detail, caption, wrapTitle, on, chevron, danger, busy, spinner, disabled, first, rowRef }) => {
   const press = onPress ? () => { if (!disabled && !busy) onPress(); } : undefined;
   return (
     <Focusable
@@ -312,16 +313,20 @@ export const ListRow: FC<{
       onActivate={press}
       onClick={press}
       style={{
-        display: "flex", alignItems: "center", gap: theme.space.sm, padding: `${theme.space.sm + 3}px ${theme.space.md}px`,
+        display: "flex", alignItems: "center", gap: theme.space.sm,
+        ...(wrapTitle && { flexWrap: "wrap", rowGap: 2 }), padding: `${theme.space.sm + 3}px ${theme.space.md}px`,
         borderTop: first ? "none" : `1px solid ${theme.color.hairline}`, opacity: disabled ? 0.45 : 1, cursor: "pointer",
       }}
     >
-      <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
-        <span style={{ fontSize: theme.font.body, color: danger ? theme.color.danger : theme.color.textPrimary, fontWeight: danger ? 600 : 400 }}>{label}</span>
-        {caption && <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{caption}</span>}
+      <span style={wrapTitle ? { display: "contents" } : { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+        <span style={{ ...(wrapTitle && { maxWidth: "100%", overflowWrap: "anywhere" }), fontSize: theme.font.body, color: danger ? theme.color.danger : theme.color.textPrimary, fontWeight: danger ? 600 : 400 }}>{label}</span>
+        {caption && <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted,
+          ...(wrapTitle && { order: 1, flexBasis: "100%", minWidth: 0, display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2,
+            overflow: "hidden", overflowWrap: "anywhere", whiteSpace: "normal" }),
+        }}>{caption}</span>}
       </span>
       {(busy || spinner) && <Spinner size={12} />}
-      {detail !== undefined && <span style={{ fontSize: theme.font.caption + 1, color: theme.color.textMuted, textAlign: "right" }}>{detail}</span>}
+      {detail !== undefined && <span style={{ ...(wrapTitle && { marginLeft: "auto" }), fontSize: theme.font.caption + 1, color: theme.color.textMuted, textAlign: "right" }}>{detail}</span>}
       {on !== undefined && <Switch on={on} />}
       {chevron && <LuChevronRight size={16} color={theme.color.textMuted} />}
     </Focusable>

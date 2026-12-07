@@ -1,0 +1,17 @@
+{
+  "testedProfile": {
+    "name": "The Elder Scrolls V: Skyrim Special Edition",
+    "profiles": {
+      "legion_go": {
+        "gpu": "rdna3",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite",
+        "input": "dlss",
+        "menuName": "DLSS",
+        "api": "d3d11",
+        "exe": "skyrimse.exe",
+        "requiresSkyrimUpscaling": true
+      }
+    }
+  }
+}

@@ -18,6 +18,7 @@ from typing import Callable
 from http_util import ssl_context
 from pdc_platform.host_env import clean_env, resolve_bin
 
+from . import cab
 from .catalog import Asset
 
 CHUNK = 256 * 1024
@@ -238,7 +239,13 @@ class AssetCache:
         failure = "no_tool"
         fallback = False
         try:
-            if tarfile.is_tarfile(self.file(asset)):
+            if self.file(asset).suffix.lower() == ".cab":
+                extractor = "cab"
+                try:
+                    cab.extract(self.file(asset), staging)
+                except cab.CabError as error:
+                    raise AssetError("unpack_failed", str(error)) from None
+            elif tarfile.is_tarfile(self.file(asset)):
                 # 7z only peels the compression off a tarball and bsdtar is not on every distribution.
                 extractor = "tarfile"
                 _untar(self.file(asset), staging)

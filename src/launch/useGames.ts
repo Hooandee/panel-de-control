@@ -17,7 +17,7 @@ export function useGames(): { games: GameListItem[] | null; reload: () => void }
     const current = ++generation.current;
     const list = listInstalledGames().map((g) => {
       const raw = readLaunchOptionsSync(g.liveAppid);
-      const activeCount = activeCountFromRaw(raw);
+      const activeCount = activeCountFromRaw(raw, g.isNonSteam ? undefined : String(g.liveAppid));
       return { ...g, activeCount };
     });
     setGames(list);

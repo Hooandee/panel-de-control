@@ -14,6 +14,7 @@ vi.mock("../api", () => ({
   getUpscalerModCandidates: vi.fn(async () => ({ folder: "/home/deck/Downloads", candidates: [] })),
   addUpscalerMod: vi.fn(),
   adoptForeignUpscaler: vi.fn(),
+  restoreForeignUpscaler: vi.fn(),
   getUpscalerLaunchReceipt: vi.fn(async () => null),
   removeUpscalerMod: vi.fn(),
   getMakoStatus: vi.fn(async () => ({ profiles: {} })),
@@ -82,7 +83,7 @@ import { GameView } from "./GameView";
 import { pressUpscalerKeyInGame } from "./gameHotkey";
 import { recordUiEvent } from "../system/uiEvents";
 import { showModal } from "../navigation/showModal";
-import { adoptForeignUpscaler, installUpscaler, configureUpscaler, getMakoStatus, refreshUpscalerWiki, setUpscalersExe, verifyUpscaler } from "../api";
+import { adoptForeignUpscaler, installUpscaler, configureUpscaler, getMakoStatus, refreshUpscalerWiki, restoreForeignUpscaler, setUpscalersExe, verifyUpscaler } from "../api";
 import { readInstallRequest, startInstallJob, trackJob } from "./jobRunner";
 import { readAppDetails } from "../launch/steamApi";
 import { releasePage, showGame } from "./pageMemory";
@@ -719,4 +720,31 @@ it("asks about GE ownership before moving another installation and leaves it in 
   await act(async () => modal.props.onCancel());
   expect(adoptForeignUpscaler).not.toHaveBeenCalled();
   expect(installUpscaler).not.toHaveBeenCalled();
+});
+
+it.each([
+  [false, "", "skyrim_dependencies"],
+  [true, "%command% && custom", "mod_launch_conflict"],
+])("restores Skyrim's external scaler when starting the replacement fails with %s, %s, %s", async (ready, launch, error) => {
+  state.job = null;
+  state.detail = { analysis: { target: "/game", inputs: { dlss: true }, candidates: [], foreign: true }, history: [], install: null,
+    skyrim_upscaling: { install_ready: ready }, recipe_info: { needs: [], mod_launch_exe: "skse64_loader.exe" } };
+  state.t = (key) => key === `up.error.${error}` ? error : key;
+  const skyrim = { ...game, liveAppid: 489830, name: "Skyrim Special Edition" };
+  const details = vi.mocked(readAppDetails);
+  vi.mocked(adoptForeignUpscaler).mockImplementationOnce(async () => {
+    details.mockResolvedValue({ launch, compatName: "", compatDisplay: "" });
+    return { moved: ["dxgi.dll"] };
+  });
+
+  try {
+    await act(async () => { render(<GameView {...props} game={skyrim} />); });
+    await act(async () => { fireEvent.click(screen.getByText("up.foreign.adopt")); });
+    expect(screen.getByText(error)).toBeTruthy();
+    expect(adoptForeignUpscaler).toHaveBeenCalledWith("489830");
+    expect(restoreForeignUpscaler).toHaveBeenCalledWith("489830");
+    expect(installUpscaler).not.toHaveBeenCalled();
+  } finally {
+    details.mockResolvedValue({ launch: "", compatName: "", compatDisplay: "" });
+  }
 });

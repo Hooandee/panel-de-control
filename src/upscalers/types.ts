@@ -108,7 +108,7 @@ export interface UpscalersOverview {
 }
 
 export type FgAddonRoute = "anr" | "helixsr-fg";
-export type FgRoute = "game" | "optiscaler" | FgAddonRoute;
+export type FgRoute = "game" | "optiscaler" | "skyrim" | FgAddonRoute;
 
 export interface FgPlan {
   input: string;
@@ -178,6 +178,7 @@ export interface FailedBuild {
 }
 
 export interface GameDetail {
+  skyrim_upscaling?: { install_ready: boolean };
   auto_repair_attempt?: AutoRepairAttempt;
   auto_correction?: AutoCorrection;
   preferred?: string;
@@ -286,6 +287,7 @@ export interface UserFileCandidate {
 }
 
 export interface RecipeInfo {
+  mod_launch_exe?: string;
   user_files?: UserFile[];
   game_settings?: { setting: string; value: string }[];
   /** Panel sets a game setting itself on install (RDR2's API): the page only asks while it could not. */

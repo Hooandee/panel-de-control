@@ -11,21 +11,21 @@ const writing = new Set<string>();
 const EMPTY_RECEIPT: LaunchReceipt = { version: 1, env: [], wrappers: { before: [], applied: [], added: [] } };
 
 /** A receipt that claims options none of which are in the launch options any more. */
-function staleReceipt(launch: string, receipt: LaunchReceipt): boolean {
+function staleReceipt(launch: string, receipt: LaunchReceipt, steamAppid?: string): boolean {
   if (receipt.pending || (!receipt.env.length && !receipt.wrappers.added.length)) return false;
-  const parsed = parse(launch);
+  const parsed = parse(launch, steamAppid);
   if (parsed.malformed) return false;
   return receipt.env.every((entry) => getEnv(parsed, entry.name) === null) && receipt.wrappers.added.every((token) => !parsed.wrappers.includes(token));
 }
 const token = (value: string) => /^[A-Za-z0-9_./:-]+$/.test(value) ? value : "'" + value.replace(/'/g, "'\\''") + "'";
 
-async function adoptOwnMako(appid: string, liveAppid: number, desired: LaunchOverlay, previousLaunch?: LaunchOverlay): Promise<void> {
+async function adoptOwnMako(appid: string, liveAppid: number, desired: LaunchOverlay, previousLaunch: LaunchOverlay | undefined, steamAppid?: string): Promise<void> {
   const [details, receipt] = await Promise.all([readAppDetails(liveAppid), getUpscalerLaunchReceipt(appid, "mako")]);
   if (!details) return;
-  const plan = planLaunchOverlay(details.launch, desired, receipt);
+  const plan = planLaunchOverlay(details.launch, desired, receipt, [], steamAppid);
   if (!plan || (receipt && !plan.preserved.env.length && !plan.preserved.wrappers.length)) return;
   if (!plan.preserved.env.every((name) => name.startsWith("MAKO_")) || !plan.preserved.wrappers.every(isMakoWrapper)) return;
-  const adopted = adoptedMakoReceipt(details.launch, appid, previousLaunch ?? { env: desired.env });
+  const adopted = adoptedMakoReceipt(details.launch, appid, previousLaunch ?? { env: desired.env }, steamAppid);
   if (!adopted) return;
   const ok = await setUpscalerLaunchReceipt(appid, "mako", adopted).catch(() => false);
   recordUiEvent("upscalers", "mako_adopt", { appid: liveAppid, env: adopted.env.length, hadReceipt: !!receipt }, ok);
@@ -42,6 +42,7 @@ function launchOverlay({ env, wrappers }: { env: Record<string, string>; wrapper
 export async function saveMakoProfile(appid: string, liveAppid: number, config: Partial<MakoProfile> | null, isNonSteam = false, reclaim = false) {
   if (writing.has(appid)) throw new Error("mako_busy");
   writing.add(appid);
+  const steamAppid = isNonSteam ? undefined : String(liveAppid);
   try {
     const status = await getMakoStatus(appid);
     const previous = status?.profiles[appid] ?? null;
@@ -49,10 +50,10 @@ export async function saveMakoProfile(appid: string, liveAppid: number, config: 
     if (config) {
       const [details, receipt] = await Promise.all([readAppDetails(liveAppid), getUpscalerLaunchReceipt(appid, "mako")]);
       if (!details && !previous) throw new Error("launch_failed");
-      if (details && !previous && hasMakoLeftover(details.launch, receipt)) throw new Error("mako_foreign");
+      if (details && !previous && hasMakoLeftover(details.launch, receipt, steamAppid)) throw new Error("mako_foreign");
       // Panel's Mako options left the launch options outside Panel (by hand, or Steam reset them): the old receipt
       // would read that as the user's wish and refuse to put them back, even though they are saving Mako again.
-      if (details && receipt && (reclaim || !previous) && staleReceipt(details.launch, receipt)) {
+      if (details && receipt && (reclaim || !previous) && staleReceipt(details.launch, receipt, steamAppid)) {
         await setUpscalerLaunchReceipt(appid, "mako", EMPTY_RECEIPT);
         dropped = receipt;
       }
@@ -64,7 +65,7 @@ export async function saveMakoProfile(appid: string, liveAppid: number, config: 
       const desired = launchOverlay(result);
       if (previous || result.previous_launch) {
         const expected = result.previous_launch ? launchOverlay(result.previous_launch) : undefined;
-        await adoptOwnMako(appid, liveAppid, desired, expected);
+        await adoptOwnMako(appid, liveAppid, desired, expected, steamAppid);
       }
       const applied = await applyManagedLaunch(appid, liveAppid, "mako", desired, { isNonSteam, requireComplete: result.profile !== null });
       pending = !!applied.pending;

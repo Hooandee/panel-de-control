@@ -35,6 +35,8 @@ export interface Parsed {
 }
 
 const COMMAND = "%command%";
+export const SKYRIM_STEAM_APP_ID = "489830";
+export const SKSE_WRAPPER = 'bash -c \'exec "${@/SkyrimSELauncher.exe/skse64_loader.exe}"\' --';
 const ENV_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
 // From Unifideck's launch options guide: `<id> VAR=value` works, `VAR=value %command% <id>` can lose the variable,
 // and a bare `%command% <id>` does not launch.
@@ -96,27 +98,36 @@ export function envToken(name: string, value: string): string {
   return `${name}=${value}`;
 }
 
-export function parse(str: string): Parsed {
+export function parse(str: string, appid?: string): Parsed {
   const raw = str ?? "";
   const { tokens, unbalanced } = tokenize(raw);
   const cmdCount = tokens.filter((t) => t === COMMAND).length;
+  const idx = tokens.indexOf(COMMAND);
+  const skse = appid === SKYRIM_STEAM_APP_ID && idx >= 4
+    && tokens.slice(idx - 4, idx).join(" ") === SKSE_WRAPPER
+    && raw.slice(0, raw.indexOf(COMMAND)).trimEnd().endsWith(SKSE_WRAPPER);
+  const prefixEnd = skse ? idx - 4 : idx;
+  const checkedTokens = skse ? [...tokens.slice(0, prefixEnd), ...tokens.slice(idx)] : tokens;
   const rawCmdCount = (raw.match(/%command%/g) || []).length;
   const empty: Parsed = { envs: [], wrappers: [], suffix: [], hasCommand: false, malformed: false, raw };
   // Read-only (never mutate) when the string is beyond our simple 3-zone model:
   // dangling quote/escape, shell operators, more than one %command%, or a %command%
   // that isn't a standalone token (e.g. embedded in a quoted `sh -c "…%command%"`).
-  if (unbalanced || /[\r\n]/.test(raw) || hasShellOperators(tokens) || cmdCount > 1 || rawCmdCount !== cmdCount) {
+  if (unbalanced || /[\r\n]/.test(raw) || hasShellOperators(checkedTokens) || cmdCount > 1 || rawCmdCount !== cmdCount) {
     return { ...empty, malformed: true };
   }
 
-  const idx = tokens.indexOf(COMMAND);
-  const prefix = idx < 0 ? [] : tokens.slice(0, idx);
+  const prefix = idx < 0 ? [] : tokens.slice(0, prefixEnd);
   let suffix = tokens.slice(idx + 1);
   const envs: EnvVar[] = [];
   const wrappers: string[] = [];
   for (const tok of prefix) {
     if (ENV_RE.test(tok)) envs.push(toEnv(tok));
     else wrappers.push(tok);
+  }
+  if (skse) {
+    wrappers.push(SKSE_WRAPPER);
+    return { envs, wrappers, suffix, hasCommand: true, malformed: false, raw };
   }
   const id = suffix.findIndex((tok) => UNIFIDECK_ID_RE.test(tok));
   if (id < 0) return { envs, wrappers, suffix, hasCommand: idx >= 0, malformed: false, raw };
@@ -167,22 +178,23 @@ export function hasWrapper(p: Parsed, token: string): boolean {
 // is never resolved through PATH and the game fails to start.
 const EXEC_PATH_ONLY_LAUNCHERS = new Set(["armada-game-launch"]);
 
-function execPathOnlyLauncherIndex(wrappers: string[]): number {
-  return wrappers.findIndex((w) => EXEC_PATH_ONLY_LAUNCHERS.has(w.slice(w.lastIndexOf("/") + 1)));
+function innerLauncherIndex(wrappers: string[]): number {
+  return wrappers.findIndex((w) => w === SKSE_WRAPPER || EXEC_PATH_ONLY_LAUNCHERS.has(w.slice(w.lastIndexOf("/") + 1)));
 }
 
 /** Append a wrapper (kept if already present). Callers add known wrappers in
  *  their canonical outer→inner order, so appending yields the right chain while
- *  any pre-existing (unknown) wrapper stays outermost — except launchers that only
- *  exec absolute paths, which must stay inside every wrapper we add. */
+ *  any pre-existing (unknown) wrapper stays outermost. SKSE must wrap Steam’s
+ *  command directly, and launchers that only exec absolute paths also stay inside. */
 export function addWrapper(p: Parsed, token: string): Parsed {
-  const launcher = execPathOnlyLauncherIndex(p.wrappers);
   const existing = p.wrappers.indexOf(token);
+  if (token === SKSE_WRAPPER) return existing >= 0 ? p : { ...p, wrappers: [...p.wrappers, token] };
+  const launcher = innerLauncherIndex(p.wrappers);
   if (launcher < 0 || (existing >= 0 && existing < launcher)) {
     return existing >= 0 ? p : { ...p, wrappers: [...p.wrappers, token] };
   }
   const others = p.wrappers.filter((w) => w !== token);
-  const at = execPathOnlyLauncherIndex(others);
+  const at = innerLauncherIndex(others);
   return { ...p, wrappers: [...others.slice(0, at), token, ...others.slice(at)] };
 }
 

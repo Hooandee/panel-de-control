@@ -16,7 +16,7 @@ from pathlib import Path
 from launch import proton_caps
 from steam_cleaner import vdf
 
-from . import games, pe
+from . import games, pe, skyrim
 
 _ALLOWED = {'vcrun2022', 'msvcrt40'}
 _DLLS = {'vcrun2022': ('system32/msvcp140.dll', 'system32/vcruntime140.dll'), 'msvcrt40': ('syswow64/msvcrt40.dll',)}
@@ -264,17 +264,25 @@ def _numbers(version):
     return tuple(int(part) for part in re.findall(r'\d+', version)[:4])
 
 
+def _allowed(verb, installed):
+    return verb in _ALLOWED
+
+
 def _dlls_ready(pfx, verb):
     return all((pfx / 'drive_c/windows' / name).is_file() and (pfx / 'drive_c/windows' / name).stat().st_size > 2
                and not (verb == 'vcrun2022' and pe.is_wine_builtin(str(pfx / 'drive_c/windows' / name)))
                for name in _DLLS[verb])
 
 
-def _verify(pfx, dependencies):
+def _verify(pfx, dependencies, appid=None):
     """The runtime files themselves: Steam's own first-launch install leaves no winetricks log or marker."""
     try:
-        if 'vcrun2022' in dependencies and _numbers(_msvcp140_text(pfx)) < _MIN_MSVCP140:
-            return False
+        if 'vcrun2022' in dependencies:
+            if appid == skyrim.APPID:
+                if not skyrim.vc_runtime_ready(pfx / 'drive_c/windows/system32'):
+                    return False
+            elif _numbers(_msvcp140_text(pfx)) < _MIN_MSVCP140:
+                return False
         return all(_dlls_ready(pfx, verb) for verb in dependencies)
     except OSError:
         return False
@@ -335,12 +343,13 @@ def _game_proton(home, appid):
 def _redist_plan(home, appid):
     """(proton, steam root, {arch: installer}) for the Visual C++ runtime Steam ships, or why there is none."""
     found, old = {}, False
+    minimum = skyrim.MIN_VC_RUNTIME if appid == skyrim.APPID else _MIN_MSVCP140
     for library in games.library_paths(home):
         for arch in ('x64', 'x86'):
             path = library / _REDIST_DIR / f'VC_redist.{arch}.exe'
             if arch in found or path.is_symlink() or not path.is_file():
                 continue
-            if _numbers(pe.file_version(str(path))) < _MIN_MSVCP140:
+            if _numbers(pe.file_version(str(path))) < minimum:
                 old = True
                 continue
             found[arch] = path
@@ -355,7 +364,7 @@ def _redist_plan(home, appid):
     return proton, roots[0], found
 
 
-def _run_redist(plan, dependencies, staged, env, uid, gid, trace, logger):
+def _run_redist(plan, dependencies, staged, env, uid, gid, trace, logger, appid=None):
     """Steam's own VC_redist inside the staged prefix, run by the game's Proton as the desktop user."""
     proton, steam_root, installers = plan
     run_env = {**env, 'STEAM_COMPAT_DATA_PATH': str(staged), 'STEAM_COMPAT_CLIENT_INSTALL_PATH': str(steam_root)}
@@ -382,7 +391,7 @@ def _run_redist(plan, dependencies, staged, env, uid, gid, trace, logger):
     (pfx / _MARKER).write_text(json.dumps({'via': 'steam-redist', 'verbs': ready}))
     if os.geteuid() == 0:
         os.chown(pfx / _MARKER, uid, gid)
-    if not _verify(pfx, dependencies):
+    if not _verify(pfx, dependencies, appid):
         _note(trace, logger, 'steam-redist', 'prefix_readback_failed',
               f'msvcp140={_msvcp140_text(pfx) or "absent"}; ready={",".join(ready)}')
         raise DependencyError('prefix_readback_failed')
@@ -436,7 +445,7 @@ def _settle_transaction(receipt, proc, cancelled, logger, trace):
                 waited = True
                 time.sleep(min(0.1, remaining))
                 continue
-            if not _verify(transaction / 'compat/pfx', receipt['dependencies']):
+            if not _verify(transaction / 'compat/pfx', receipt['dependencies'], receipt['appid']):
                 raise DependencyError('prefix_readback_failed')
             break
     except (DependencyError, OSError) as error:
@@ -455,7 +464,7 @@ def prepare(home: str, installed: games.Installed, dependencies, logger=None, pr
     if cancelled():
         raise DependencyError('cancelled')
     dependencies = tuple(dependencies)
-    if not dependencies or any(verb not in _ALLOWED for verb in dependencies):
+    if not dependencies or any(not _allowed(verb, installed) for verb in dependencies):
         raise DependencyError('prefix_unsupported')
     if installed.shortcut or installed.native or not installed.appid.isdecimal():
         raise DependencyError('prefix_unavailable')
@@ -484,7 +493,7 @@ def prepare(home: str, installed: games.Installed, dependencies, logger=None, pr
             raise DependencyError('prefix_recovery_required')
         _guard_transaction(transaction, proc)
         shutil.rmtree(transaction)
-    if _verify(compat / 'pfx', dependencies):
+    if _verify(compat / 'pfx', dependencies, installed.appid):
         return None
     uid, gid, env = _session(home, proc)
     native = shutil.which('protontricks', path=env.get('PATH', os.defpath))
@@ -556,7 +565,7 @@ def prepare(home: str, installed: games.Installed, dependencies, logger=None, pr
             _guard(installed.root, proc)
             try:
                 _execute(command, env, uid, gid, 600)
-                if _verify(staged / 'pfx', dependencies):
+                if _verify(staged / 'pfx', dependencies, installed.appid):
                     _note(trace, logger, via, 'ok')
                     done = True
                     break
@@ -569,9 +578,9 @@ def prepare(home: str, installed: games.Installed, dependencies, logger=None, pr
                 raise failure
             _guard(installed.root, proc)
             _await_quiet(transaction, proc, cancelled)
-            _run_redist(redist, dependencies, staged, env, uid, gid, trace, logger)
+            _run_redist(redist, dependencies, staged, env, uid, gid, trace, logger, installed.appid)
             _note(trace, logger, 'steam-redist', 'ok')
-        if not _verify(staged / 'pfx', dependencies):
+        if not _verify(staged / 'pfx', dependencies, installed.appid):
             raise DependencyError('prefix_readback_failed')
         # Protontricks can return before its background Wine keepalive exits.
         _settle_transaction(receipt, proc, cancelled, logger, trace)
@@ -596,7 +605,7 @@ def prepare(home: str, installed: games.Installed, dependencies, logger=None, pr
 def publish(receipt, game_root, proc='/proc'):
     compat, transaction = _paths(receipt)
     _guard(game_root, proc)
-    if receipt.get('state') != 'prepared' or not _verify(transaction / 'compat/pfx', receipt['dependencies']):
+    if receipt.get('state') != 'prepared' or not _verify(transaction / 'compat/pfx', receipt['dependencies'], receipt['appid']):
         raise DependencyError('prefix_readback_failed')
     _guard_transaction(transaction, proc)
     receipt['state'] = 'publishing'
@@ -685,7 +694,7 @@ def _recovered(compat, transaction):
 
 
 def status(home: str, installed, dependencies) -> dict:
-    requested = list(dict.fromkeys(verb if verb in _ALLOWED else 'unsupported' for verb in dependencies))
+    requested = list(dict.fromkeys(verb if _allowed(verb, installed) else 'unsupported' for verb in dependencies))
     result = {'state': 'unknown', 'dependencies': [{'id': verb, 'state': 'unknown'} for verb in requested]}
     if installed is None or installed.shortcut or installed.native or 'unsupported' in requested:
         return result
@@ -701,7 +710,7 @@ def status(home: str, installed, dependencies) -> dict:
             if not prefixes:
                 state = 'missing'
             else:
-                result['dependencies'] = [{'id': verb, 'state': 'ready' if _verify(prefixes[0], (verb,)) else 'missing'}
+                result['dependencies'] = [{'id': verb, 'state': 'ready' if _verify(prefixes[0], (verb,), installed.appid) else 'missing'}
                                           for verb in requested]
                 result['state'] = 'ready' if all(item['state'] == 'ready' for item in result['dependencies']) else 'missing'
                 if 'vcrun2022' in requested:

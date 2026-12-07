@@ -30,6 +30,15 @@ it("protects an external Mako launch configuration on first activation", async (
   await expect(saveMakoProfile("1", 1, { enabled: false, scaling_enabled: true })).rejects.toThrow("mako_foreign");
   expect(api.setMakoGame).not.toHaveBeenCalled();
 });
+it("protects Skyrim's external Mako configuration alongside a manual SKSE launch", async () => {
+  api.getMakoStatus.mockResolvedValue({ profiles: {} });
+  api.getUpscalerLaunchReceipt.mockResolvedValue(null);
+  api.readAppDetails.mockResolvedValue({
+    launch: 'MAKO_PROFILE=manual /opt/mako-launch bash -c \'exec "${@/SkyrimSELauncher.exe/skse64_loader.exe}"\' -- %command%',
+  });
+  await expect(saveMakoProfile("489830", 489830, { scaling_enabled: true })).rejects.toThrow("mako_foreign");
+  expect(api.setMakoGame).not.toHaveBeenCalled();
+});
 it("retains pending launch recovery instead of rolling back an activation blindly", async () => {
   api.applyManagedLaunch.mockResolvedValue({ ok: false, pending: true });
   await expect(saveMakoProfile("1", 1, { scaling_enabled: true })).rejects.toThrow("launch_failed");
