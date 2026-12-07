@@ -17,6 +17,7 @@ import type { HudSettings } from "../hud/core/types";
 import { HudPreview } from "../components/HudPreview";
 import { HudDisclosure } from "../components/HudDisclosure";
 import { HudSliderRow } from "../components/HudSliderRow";
+import { NoticeRow } from "../components/NoticeRow";
 import { QamAction } from "../components/QamAction";
 import { ColorPicker } from "../components/ColorPicker";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -917,22 +918,7 @@ const HudLoadFailed: FC<{ onRetry: () => void }> = ({ onRetry }) => {
   const { t } = useI18n();
   return (
     <PanelSectionRow>
-      <div
-        role="alert"
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: theme.space.sm,
-          padding: theme.space.sm,
-          minWidth: 0,
-          borderRadius: theme.radius.sm,
-          background: `${theme.color.danger}14`,
-          boxShadow: `inset 0 0 0 1px ${theme.color.danger}55`,
-        }}
-      >
-        <Note>{t("hud2.loadError")}</Note>
-        <OutlineBtn onClick={onRetry}>{t("hud2.retry")}</OutlineBtn>
-      </div>
+      <NoticeRow tone="danger" action={{ label: t("hud2.retry"), onPress: onRetry }}>{t("hud2.loadError")}</NoticeRow>
     </PanelSectionRow>
   );
 };

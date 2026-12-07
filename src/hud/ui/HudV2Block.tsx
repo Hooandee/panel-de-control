@@ -1,7 +1,12 @@
-import { PanelSectionRow } from "@decky/ui";
-import { FC, ReactNode, useEffect, useState } from "react";
+import { DialogButton, Focusable, NavEntryPositionPreferences, PanelSectionRow } from "@decky/ui";
+import { FC, memo, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { LuCheck, LuPencil, LuPlus, LuRadio, LuTrash2 } from "react-icons/lu";
 
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { iconChipStyle } from "../../components/chipStyle";
+import { ListRow, RowList } from "../../components/editor/ListRow";
+import { useElementSize } from "../../components/editor/useElementSize";
+import { NoticeRow } from "../../components/NoticeRow";
 import { QamAction } from "../../components/QamAction";
 import { segmentItemStyle } from "../../components/segmented";
 import { useI18n } from "../../i18n";
@@ -11,17 +16,69 @@ import { canDrawOverGames } from "../../platform/overGameComposition";
 import { theme } from "../../theme";
 import { deleteLayout, forkGallery, newLayout } from "../core/editor";
 import { GALLERY, GALLERY_IDS, resolveLayout, type GalleryId } from "../core/gallery";
+import { metricsOf } from "../core/groups";
+import type { Capabilities, HudLayout } from "../core/types";
 import type { HudRuntime } from "../steam/runtime";
 import { openHudEditor } from "./editor/openHudEditor";
-import { HudPreview } from "./HudPreview";
+import type { LiveSource } from "./pieces";
+import { TemplateThumb } from "./TemplateThumb";
 import { useHudView } from "./useHudRuntime";
 
 const GLOBALS_GRACE_MS = 6000;
-const PREVIEW_HEIGHT = 168;
+const MAX_OWN = 30;
+/** Height over width of a preview: the game screen's own 16:10. */
+const RATIO = 0.625;
+const LIVE_DELAY_MS = 150;
 
-const Note: FC<{ children: ReactNode; tone?: "warn" }> = ({ children, tone }) => (
-  <div style={{ fontSize: theme.font.caption, lineHeight: 1.4, color: tone === "warn" ? theme.color.warn : theme.color.textMuted }}>{children}</div>
+/** A design drawn at the width its box has, so it stays crisp at every QAM size. Sample data unless `live` is given. */
+const FitThumb: FC<{ layout: HudLayout; capabilities: Capabilities; locale: string; ratio?: number; live?: LiveSource }> = memo(({ layout, capabilities, locale, ratio = RATIO, live }) => {
+  const box = useRef<HTMLDivElement>(null);
+  const { width } = useElementSize(box);
+  const height = Math.round(width * ratio);
+  return (
+    <div ref={box} style={{ width: "100%", aspectRatio: `1 / ${ratio}`, minWidth: 0 }}>
+      {width > 0 && <TemplateThumb layout={layout} width={width} height={height} capabilities={capabilities} locale={locale} source={live} padding={theme.space.sm} />}
+    </div>
+  );
+});
+
+/** The tick that marks the chosen design with a shape, not only a colour. */
+const Chosen: FC = () => (
+  <span aria-hidden style={{ position: "absolute", top: theme.space.xs, right: theme.space.xs, width: 18, height: 18, borderRadius: 9, display: "flex", alignItems: "center", justifyContent: "center",
+    background: theme.color.selectedFill, color: theme.color.onAccent, fontSize: 12 }}>
+    <LuCheck />
+  </span>
 );
+
+const Heading: FC<{ children: ReactNode }> = ({ children }) => <span style={{ ...theme.sectionLabel, padding: `0 ${theme.space.xs}px` }}>{children}</span>;
+
+const Group: FC<{ title: string; children: ReactNode }> = ({ title, children }) => (
+  <PanelSectionRow>
+    <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, minWidth: 0 }}>
+      <Heading>{title}</Heading>
+      {children}
+    </div>
+  </PanelSectionRow>
+);
+
+/** Icon action that keeps the height of its row (a name that wraps makes the row taller); never `disabled`, so the gamepad focus stays. */
+const RowAction: FC<{ label: string; onPress: () => void; children: ReactNode }> = ({ label, onPress, children }) => (
+  <DialogButton onClick={onPress} aria-label={label}
+    style={{ minWidth: 0, width: 40, height: "auto", padding: 0, flex: "0 0 auto", display: "flex", alignItems: "center", justifyContent: "center", fontSize: theme.font.body + 3 }}>
+    {children}
+  </DialogButton>
+);
+
+const TemplateCard: FC<{ id: GalleryId; name: string; active: boolean; capabilities: Capabilities; locale: string; onPick: () => void }> = memo(({ id, name, active, capabilities, locale, onPick }) => (
+  <DialogButton onClick={onPick} aria-label={name} aria-pressed={active}
+    style={{ ...iconChipStyle(active), flex: "1 1 0", minWidth: 0, width: "auto", height: "auto", gap: theme.space.sm, padding: theme.space.sm, fontSize: theme.font.body, color: theme.color.textPrimary }}>
+    <span style={{ position: "relative", display: "block", width: "100%" }}>
+      <FitThumb layout={GALLERY[id]} capabilities={capabilities} locale={locale} />
+      {active && <Chosen />}
+    </span>
+    <span style={{ fontWeight: active ? 700 : 500, lineHeight: 1.2, textAlign: "center", overflowWrap: "anywhere" }}>{name}</span>
+  </DialogButton>
+));
 
 export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> = ({ runtime, onUseClassic }) => {
   const { t, lang } = useI18n();
@@ -33,18 +90,48 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
     return () => window.clearTimeout(timer);
   }, []);
   const state = view.state;
-  if (!state) return null;
-  const { settings, capabilities } = state;
+  const settings = state?.settings;
+  const layout = useMemo(() => (settings ? resolveLayout(settings) : null), [settings]);
+
+  // Only the design in use is live, and only while a game runs; every other preview is drawn once from sample data.
+  const gameId = view.game ? (view.game.liveAppid ?? 0) : null;
+  const live = !!(settings?.enabled && gameId !== null && layout);
+  const metrics = useMemo(() => (layout ? metricsOf(layout) : []), [layout]);
+  const metricsKey = metrics.join(",");
+  useEffect(() => {
+    if (!live) return undefined;
+    // The overlay lets go of the stream when Steam comes to the front; asking after it avoids being undone.
+    const timer = window.setTimeout(() => void runtime.stream.watch(true, metrics, view.game?.liveAppid ?? null), LIVE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+    // metricsKey stands for metrics.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runtime, live, metricsKey, view.game?.liveAppid, view.steamInFront]);
+  useEffect(() => {
+    if (!live) return undefined;
+    return () => {
+      // When Steam hands the screen back the overlay watches again by itself; only stop what nobody else needs.
+      window.setTimeout(() => {
+        const now = runtime.snapshot();
+        const overlayWatching = !!(now.state?.settings.enabled && now.state.settings.mode === "v2" && now.game && !now.steamInFront);
+        if (!overlayWatching) void runtime.stream.watch(false, []);
+      }, LIVE_DELAY_MS * 2);
+    };
+  }, [runtime, live]);
+
+  if (!state || !settings || !layout) return null;
+  const { capabilities } = state;
   const save = (patch: Partial<typeof settings>) => void runtime.save({ ...settings, ...patch });
-  const layout = resolveLayout(settings);
   const drawable = canDrawOverGames();
   const globalsMissing = drawable && graceOver && !view.overlayMounted;
   const steamHudOn = settings.enabled && steamOverlay.diagnostics().master_enabled === true;
-  const full = Object.keys(settings.layouts).length >= 30;
+  const own = Object.values(settings.layouts);
+  const full = own.length >= MAX_OWN;
+  const active = settings.layouts[settings.active];
+  const activeName = active ? active.name : t(`hud2.design.${settings.active.replace("gallery:", "")}`);
+
   const edit = () => {
-    const own = settings.layouts[settings.active];
-    if (own) {
-      openHudEditor(runtime, { layout: own, created: false });
+    if (active) {
+      openHudEditor(runtime, { layout: active, created: false });
       return;
     }
     const id = (settings.active.startsWith("gallery:") ? settings.active.slice("gallery:".length) : "margen") as GalleryId;
@@ -52,95 +139,92 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
     if (fork) openHudEditor(runtime, { layout: fork.settings.layouts[fork.layoutId], created: true });
   };
   const create = () => {
-    const made = newLayout(settings, t("hud2.editor.newName", { n: String(Object.keys(settings.layouts).length + 1) }));
+    if (full) return;
+    const made = newLayout(settings, t("hud2.editor.newName", { n: String(own.length + 1) }));
     if (made) openHudEditor(runtime, { layout: made.settings.layouts[made.layoutId], created: true, start: true });
   };
+  const remove = (id: string, name: string) => void showModal(
+    <ConfirmDialog
+      title={t("hud2.editor.deleteTitle", { name })}
+      desc={t("hud2.editor.deleteDesc")}
+      confirmLabel={t("hud2.editor.delete")}
+      cancelLabel={t("hud2.editor.cancel")}
+      onConfirm={() => void runtime.save(deleteLayout(runtime.snapshot().state?.settings ?? settings, id))}
+    />,
+  );
 
   return (
     <>
       {(!drawable || globalsMissing) && (
         <PanelSectionRow>
-          <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
-            <Note tone="warn">{t(drawable ? "hud2.noGlobals" : "hud2.noOverlay")}</Note>
-            <QamAction onPress={onUseClassic} style={{ ...segmentItemStyle(false), padding: "6px 0" }}>
-              {t("hud2.useClassic")}
-            </QamAction>
-          </div>
+          <NoticeRow tone="warn" action={{ label: t("hud2.useClassic"), onPress: onUseClassic }}>{t(drawable ? "hud2.noGlobals" : "hud2.noOverlay")}</NoticeRow>
         </PanelSectionRow>
       )}
-      <PanelSectionRow>
-        <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
-          <HudPreview layout={layout} capabilities={capabilities} locale={lang} height={PREVIEW_HEIGHT} />
-          <Note>{t("hud2.preview")}</Note>
-        </div>
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
-          <div style={{ fontSize: theme.font.caption, color: theme.color.textMuted, textTransform: "uppercase", letterSpacing: "0.06em" }}>{t("hud2.designs")}</div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-            {GALLERY_IDS.map((id) => {
-              const active = settings.active === `gallery:${id}`;
-              return (
-                <QamAction
-                  key={id}
-                  label={t(`hud2.design.${id}`)}
-                  onPress={() => save({ active: `gallery:${id}` })}
-                  pressed={active}
-                  style={{ ...segmentItemStyle(active), padding: "8px 0", border: `1px solid ${active ? "transparent" : theme.color.hairline}` }}
-                >
-                  {t(`hud2.design.${id}`) || GALLERY[id].name}
-                </QamAction>
-              );
-            })}
-          </div>
-        </div>
-      </PanelSectionRow>
-      {Object.keys(settings.layouts).length > 0 && (
-        <PanelSectionRow>
-          <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
-            <div style={{ fontSize: theme.font.caption, color: theme.color.textMuted, textTransform: "uppercase", letterSpacing: "0.06em" }}>{t("hud2.editor.mine")}</div>
-            {Object.values(settings.layouts).map((own) => {
-              const active = settings.active === own.id;
-              return (
-                <div key={own.id} style={{ display: "flex", gap: 6 }}>
-                  <QamAction onPress={() => save({ active: own.id })} pressed={active} style={{ ...segmentItemStyle(active), flex: 1, padding: "8px 0" }}>
-                    {own.name}
-                  </QamAction>
-                  <QamAction label={`${t("hud2.editor.delete")} ${own.name}`} onPress={() => void showModal(
-                    <ConfirmDialog
-                      title={t("hud2.editor.deleteTitle", { name: own.name })}
-                      desc={t("hud2.editor.deleteDesc")}
-                      confirmLabel={t("hud2.editor.delete")}
-                      cancelLabel={t("hud2.editor.cancel")}
-                      onConfirm={() => void runtime.save(deleteLayout(runtime.snapshot().state?.settings ?? settings, own.id))}
-                    />,
-                  )} style={{ ...segmentItemStyle(false), padding: "8px 10px" }}>
-                    {t("hud2.editor.delete")}
-                  </QamAction>
-                </div>
-              );
-            })}
-          </div>
-        </PanelSectionRow>
-      )}
-      <PanelSectionRow>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-          <QamAction onPress={edit} style={{ ...segmentItemStyle(false), padding: "8px 0", border: `1px solid ${theme.color.hairline}` }}>{t("hud2.editor.edit")}</QamAction>
-          <QamAction onPress={create} style={{ ...segmentItemStyle(false), padding: "8px 0", border: `1px solid ${theme.color.hairline}` }}>{t("hud2.editor.new")}</QamAction>
-        </div>
-      </PanelSectionRow>
-      {full && <PanelSectionRow><Note>{t("hud2.editor.limit")}</Note></PanelSectionRow>}
-      {capabilities.fps === false && <PanelSectionRow><Note>{t("hud2.noFps")}</Note></PanelSectionRow>}
       {steamHudOn && (
         <PanelSectionRow>
-          <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
-            <Note tone="warn">{t("hud2.steamHudOn")}</Note>
-            <QamAction onPress={() => void steamOverlay.ensureHudHidden().then(() => refreshSteam((n) => n + 1))} style={{ ...segmentItemStyle(false), padding: "6px 0" }}>
-              {t("hud2.hideSteamHud")}
-            </QamAction>
-          </div>
+          <NoticeRow tone="warn" action={{ label: t("hud2.hideSteamHud"), onPress: () => steamOverlay.ensureHudHidden().then(() => refreshSteam((n) => n + 1)) }}>{t("hud2.steamHudOn")}</NoticeRow>
         </PanelSectionRow>
       )}
+
+      <Group title={t("hud2.inUse")}>
+        <div style={{ ...theme.card, display: "flex", flexDirection: "column", gap: theme.space.md, padding: theme.space.sm, minWidth: 0 }}>
+          <FitThumb layout={layout} capabilities={capabilities} locale={lang} live={live ? runtime.stream : undefined} />
+          <div style={{ display: "flex", alignItems: "center", gap: theme.space.sm, padding: `0 ${theme.space.xs}px ${theme.space.xs}px`, minWidth: 0 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 2, flex: "1 1 0", minWidth: 0 }}>
+              <span style={{ fontSize: theme.font.body, fontWeight: 650, lineHeight: 1.2, overflowWrap: "anywhere" }}>{activeName}</span>
+              <span style={{ display: "flex", alignItems: "center", gap: theme.space.sm, fontSize: theme.font.caption, color: theme.color.textMuted }}>
+                {t(active ? "hud2.kind.mine" : "hud2.kind.template")}
+                {live && <span style={{ display: "flex", alignItems: "center", gap: theme.space.xs, color: theme.color.ok }}><LuRadio aria-hidden />{t("hud2.live")}</span>}
+              </span>
+            </div>
+            <QamAction onPress={edit} label={t("hud2.editor.edit")}
+              style={{ ...segmentItemStyle(true), flex: "0 0 auto", gap: theme.space.sm, padding: `${theme.space.sm}px ${theme.space.md}px`, fontWeight: 650, color: theme.color.onAccent }}>
+              <LuPencil aria-hidden />
+              {t("hud2.editor.edit")}
+            </QamAction>
+          </div>
+        </div>
+        {capabilities.fps === false && <NoticeRow>{t("hud2.noFps")}</NoticeRow>}
+      </Group>
+
+      <Group title={t("hud2.templates")}>
+        <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
+          {[0, 2, 4].map((from) => (
+            <Focusable key={from} flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X} style={{ display: "flex", gap: theme.space.sm }}>
+              {GALLERY_IDS.slice(from, from + 2).map((id) => (
+                <TemplateCard key={id} id={id} name={t(`hud2.design.${id}`)} active={settings.active === `gallery:${id}`} capabilities={capabilities} locale={lang}
+                  onPick={() => save({ active: `gallery:${id}` })} />
+              ))}
+            </Focusable>
+          ))}
+        </Focusable>
+      </Group>
+
+      <Group title={t("hud2.editor.mine")}>
+        {own.length === 0 && <NoticeRow>{t("hud2.empty")}</NoticeRow>}
+        {own.length > 0 && (
+          <RowList>
+            {own.map((design) => (
+              <Focusable key={design.id} flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X} style={{ display: "flex", alignItems: "stretch", gap: theme.space.xs }}>
+                <div style={{ flex: "1 1 0", minWidth: 0 }}>
+                  <ListRow label={design.name} ariaLabel={t("hud2.useNamed", { name: design.name })} active={settings.active === design.id}
+                    leading={<TemplateThumb layout={design} width={64} height={40} capabilities={capabilities} locale={lang} padding={theme.space.xs} />}
+                    trailing={settings.active === design.id ? <LuCheck /> : undefined}
+                    onPick={() => save({ active: design.id })} />
+                </div>
+                <RowAction label={t("hud2.editNamed", { name: design.name })} onPress={() => openHudEditor(runtime, { layout: design, created: false })}><LuPencil /></RowAction>
+                <RowAction label={t("hud2.deleteNamed", { name: design.name })} onPress={() => remove(design.id, design.name)}><LuTrash2 /></RowAction>
+              </Focusable>
+            ))}
+          </RowList>
+        )}
+        <QamAction onPress={create} label={t("hud2.create")}
+          style={{ ...segmentItemStyle(false), gap: theme.space.sm, padding: `${theme.space.sm}px ${theme.space.md}px`, boxShadow: `inset 0 0 0 1px ${theme.color.outline}`, color: theme.color.textPrimary, opacity: full ? 0.4 : 1 }}>
+          <LuPlus aria-hidden />
+          {t("hud2.create")}
+        </QamAction>
+        {full && <NoticeRow>{t("hud2.editor.limit")}</NoticeRow>}
+      </Group>
     </>
   );
 };

@@ -14,11 +14,14 @@ vi.mock("@decky/ui", () => ({
   Focusable: ({ children, onActivate, onClick, ...props }: { children?: ReactNode; onActivate?: () => void; onClick?: () => void }) => (
     <div {...props} onClick={() => { onActivate?.(); onClick?.(); }}>{children}</div>
   ),
+  DialogButton: ({ children, onClick, ...props }: { children?: ReactNode; onClick?: () => void }) => <button {...props} onClick={onClick}>{children}</button>,
+  NavEntryPositionPreferences: { MAINTAIN_X: 2 },
   PanelSectionRow: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   ToggleField: ({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) => (
     <button disabled={disabled} aria-pressed={checked} onClick={() => onChange(!checked)}>{label}</button>
   ),
 }));
+vi.mock("../../components/editor/useElementSize", () => ({ useElementSize: () => ({ width: 320, height: 200 }) }));
 vi.mock("../../i18n", () => ({ useI18n: () => ({ lang: "es", t: (key: string, vars?: Record<string, string>) => (vars ? `${key}:${Object.values(vars).join(",")}` : key) }) }));
 const modal = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("../../navigation/showModal", () => ({ showModal: modal.open }));
@@ -119,7 +122,7 @@ describe("custom HUD block", () => {
   it("a new design opens the editor on its start sheet", async () => {
     const { runtime, save } = setup({ settings: settings(), capabilities: {}, fpsSource: "gamescope" });
     render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
-    await act(async () => fireEvent.click(screen.getByText("hud2.editor.new")));
+    await act(async () => fireEvent.click(screen.getByText("hud2.create")));
     expect(save).not.toHaveBeenCalled();
     expect(editor.open.mock.calls[0][1]).toMatchObject({ created: true, start: true, layout: { mode: "free", pieces: [] } });
   });
@@ -128,12 +131,31 @@ describe("custom HUD block", () => {
     const own = { id: "mine-1", name: "Mío", mode: "free" as const, pieces: [] };
     const { runtime, save } = setup({ settings: settings({ active: "mine-1", layouts: { "mine-1": own } }), capabilities: {}, fpsSource: "gamescope" });
     render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
-    expect(screen.getByText("Mío")).toBeTruthy();
-    await act(async () => fireEvent.click(screen.getByText("hud2.editor.delete")));
+    expect(screen.getAllByText("Mío").length).toBeGreaterThan(0);
+    await act(async () => fireEvent.click(screen.getByLabelText("hud2.useNamed:Mío")));
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ active: "mine-1" }));
+    save.mockClear();
+    await act(async () => fireEvent.click(screen.getByLabelText("hud2.deleteNamed:Mío")));
     expect(save).not.toHaveBeenCalled();
     const dialog = modal.open.mock.calls[modal.open.mock.calls.length - 1][0] as { props: { onConfirm: () => void } };
     await act(async () => dialog.props.onConfirm());
     expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ active: "gallery:margen", layouts: {} }));
+  });
+
+  it("editing one's own design from its row opens it as it is", async () => {
+    const own = { id: "mine-1", name: "Mío", mode: "free" as const, pieces: [] };
+    const { runtime } = setup({ settings: settings({ layouts: { "mine-1": own } }), capabilities: {}, fpsSource: "gamescope" });
+    render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
+    await act(async () => fireEvent.click(screen.getByLabelText("hud2.editNamed:Mío")));
+    expect(editor.open.mock.calls[0][1]).toEqual({ layout: own, created: false });
+  });
+
+  it("invites creating a design when there are none, and marks the template in use", () => {
+    const { runtime } = setup({ settings: settings({ active: "gallery:boxes" }), capabilities: {}, fpsSource: "gamescope" });
+    render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
+    expect(screen.getByText("hud2.empty")).toBeTruthy();
+    expect(screen.getByLabelText("hud2.design.boxes").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByLabelText("hud2.design.margen").getAttribute("aria-pressed")).toBe("false");
   });
 
   it("points out Steam's own overlay when both would show", () => {

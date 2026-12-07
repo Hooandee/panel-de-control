@@ -2,7 +2,6 @@ import type { Lang } from "../../../i18n";
 
 const es = {
   "hud2.editor.edit": "Editar",
-  "hud2.editor.new": "Nuevo",
   "hud2.editor.mine": "Mis diseños",
   "hud2.editor.copyName": "Mi {name}",
   "hud2.editor.newName": "Diseño {n}",
@@ -176,7 +175,6 @@ const es = {
 
 const en: typeof es = {
   "hud2.editor.edit": "Edit",
-  "hud2.editor.new": "New",
   "hud2.editor.mine": "My designs",
   "hud2.editor.copyName": "My {name}",
   "hud2.editor.newName": "Design {n}",
@@ -350,7 +348,6 @@ const en: typeof es = {
 
 const it: typeof es = {
   "hud2.editor.edit": "Modifica",
-  "hud2.editor.new": "Nuovo",
   "hud2.editor.mine": "I miei design",
   "hud2.editor.copyName": "Il mio {name}",
   "hud2.editor.newName": "Design {n}",
@@ -524,7 +521,6 @@ const it: typeof es = {
 
 const de: typeof es = {
   "hud2.editor.edit": "Bearbeiten",
-  "hud2.editor.new": "Neu",
   "hud2.editor.mine": "Meine Designs",
   "hud2.editor.copyName": "Mein {name}",
   "hud2.editor.newName": "Design {n}",
@@ -698,7 +694,6 @@ const de: typeof es = {
 
 const ptBR: typeof es = {
   "hud2.editor.edit": "Editar",
-  "hud2.editor.new": "Novo",
   "hud2.editor.mine": "Meus designs",
   "hud2.editor.copyName": "Meu {name}",
   "hud2.editor.newName": "Design {n}",
@@ -872,7 +867,6 @@ const ptBR: typeof es = {
 
 const fr: typeof es = {
   "hud2.editor.edit": "Modifier",
-  "hud2.editor.new": "Nouveau",
   "hud2.editor.mine": "Mes designs",
   "hud2.editor.copyName": "Mon {name}",
   "hud2.editor.newName": "Design {n}",

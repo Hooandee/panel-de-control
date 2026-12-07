@@ -44,6 +44,8 @@ vi.mock("@decky/ui", () => ({
       {children}
     </div>
   ),
+  NavEntryPositionPreferences: { MAINTAIN_X: 2 },
+  DialogButton: ({ children, onClick }: { children?: ReactNode; onClick?: () => void }) => <button onClick={onClick}>{children}</button>,
   PanelSectionRow: ({ children }: { children: ReactNode }) => (
     <div data-panel-section-row>{children}</div>
   ),
