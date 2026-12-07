@@ -1,5 +1,6 @@
 import { DialogButton, Focusable, NavEntryPositionPreferences } from "@decky/ui";
-import { FC, ReactNode } from "react";
+import { FC, ReactNode, useState } from "react";
+import { LuChevronDown, LuChevronRight } from "react-icons/lu";
 
 import { theme } from "../../theme";
 import { iconChipStyle } from "../chipStyle";
@@ -36,5 +37,34 @@ export const InspectorGroup: FC<{ label: string; children: ReactNode }> = ({ lab
   <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
     <span style={theme.sectionLabel}>{label}</span>
     {children}
+  </div>
+);
+
+/** A section the user opens on demand (advanced options): the header is one button, the body stays out of the focus order while closed. */
+export const Collapsible: FC<{ label: string; defaultOpen?: boolean; children: ReactNode }> = ({ label, defaultOpen = false, children }) => {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
+      <DialogButton onClick={() => setOpen(!open)} aria-expanded={open} aria-label={label}
+        style={{ minWidth: 0, width: "auto", padding: `${theme.space.sm}px ${theme.space.md}px`, display: "flex", alignItems: "center", gap: theme.space.sm, fontSize: theme.font.body }}>
+        {open ? <LuChevronDown /> : <LuChevronRight />}
+        <span style={{ flex: 1, textAlign: "left" }}>{label}</span>
+      </DialogButton>
+      {open && children}
+    </div>
+  );
+};
+
+export interface PadHint { glyph: string; label: string }
+
+/** The gamepad map as a compact line: each button in a small tag, then what it does. Display only, never focusable. */
+export const PadLegend: FC<{ items: PadHint[] }> = ({ items }) => (
+  <div role="note" style={{ display: "flex", flexWrap: "wrap", gap: `2px ${theme.space.md}px`, fontSize: theme.font.caption, color: theme.color.textMuted }}>
+    {items.map((item) => (
+      <span key={item.glyph + item.label} style={{ display: "inline-flex", alignItems: "center", gap: theme.space.xs, whiteSpace: "nowrap" }}>
+        <span style={{ padding: "0 5px", borderRadius: theme.radius.sm, boxShadow: `inset 0 0 0 1px ${theme.color.outline}`, color: theme.color.textPrimary, fontWeight: 700 }}>{item.glyph}</span>
+        {item.label}
+      </span>
+    ))}
   </div>
 );

@@ -16,7 +16,8 @@ export const DEFAULT_GAP = 0.8;
 const LOCAL: ReadonlySet<MetricId> = new Set(["clock"]);
 
 /** Stack mode lines pieces up in flex groups placed at their first piece; free mode places each piece alone. */
-export function groupsOf(layout: HudLayout): PieceGroup[] {
+export function groupsOf(source: HudLayout): PieceGroup[] {
+  const layout = source.pieces.some((piece) => piece.hidden) ? { ...source, pieces: source.pieces.filter((piece) => !piece.hidden) } : source;
   const flow = layout.flow ?? "row";
   const gap = layout.gap ?? DEFAULT_GAP;
   if (layout.mode === "free") {
@@ -35,6 +36,7 @@ export function groupsOf(layout: HudLayout): PieceGroup[] {
 export function metricsOf(layout: HudLayout): MetricId[] {
   const metrics = new Set<MetricId>();
   for (const piece of layout.pieces) {
+    if (piece.hidden) continue;
     if (piece.kind === "metric" && piece.metric && !LOCAL.has(piece.metric)) metrics.add(piece.metric);
   }
   return [...metrics];

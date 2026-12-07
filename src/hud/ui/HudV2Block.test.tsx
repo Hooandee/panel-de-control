@@ -23,7 +23,7 @@ vi.mock("../../i18n", () => ({ useI18n: () => ({ lang: "es", t: (key: string, va
 const modal = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("../../navigation/showModal", () => ({ showModal: modal.open }));
 const editor = vi.hoisted(() => ({ open: vi.fn() }));
-vi.mock("./editor/route", () => ({ openHudEditor: editor.open }));
+vi.mock("./editor/openHudEditor", () => ({ openHudEditor: editor.open }));
 vi.mock("../../components/ConfirmDialog", () => ({ ConfirmDialog: () => null }));
 vi.mock("../../platform/overGameComposition", () => ({ canDrawOverGames: () => platform.canDraw }));
 const hide = vi.hoisted(() => vi.fn(async () => ({})));
@@ -98,14 +98,30 @@ describe("custom HUD block", () => {
     expect(container.querySelector('[data-piece="gpu"] [data-value]')?.textContent).toBe("71");
   });
 
-  it("editing a built-in design makes a copy of one's own and opens the editor on it", async () => {
+  it("editing a built-in design hands the editor a copy of one's own, saved only if it is used", async () => {
     const { runtime, save } = setup({ settings: settings({ active: "gallery:cabina" }), capabilities: {}, fpsSource: "gamescope" });
     render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
     await act(async () => fireEvent.click(screen.getByText("hud2.editor.edit")));
-    const saved = save.mock.calls[0][0];
-    expect(saved.active).toBe("mine-1");
-    expect(saved.layouts["mine-1"].name).toBe("hud2.editor.copyName:hud2.design.cabina");
-    expect(editor.open).toHaveBeenCalledWith("mine-1");
+    expect(save).not.toHaveBeenCalled();
+    const [, opened] = editor.open.mock.calls[0];
+    expect(opened).toMatchObject({ created: true, layout: { id: "mine-1", name: "hud2.editor.copyName:hud2.design.cabina" } });
+    expect(opened.layout.pieces.length).toBeGreaterThan(0);
+  });
+
+  it("editing one's own active design opens it as it is", async () => {
+    const own = { id: "mine-1", name: "Mío", mode: "free" as const, pieces: [] };
+    const { runtime } = setup({ settings: settings({ active: "mine-1", layouts: { "mine-1": own } }), capabilities: {}, fpsSource: "gamescope" });
+    render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
+    await act(async () => fireEvent.click(screen.getByText("hud2.editor.edit")));
+    expect(editor.open.mock.calls[0][1]).toEqual({ layout: own, created: false });
+  });
+
+  it("a new design opens the editor on its start sheet", async () => {
+    const { runtime, save } = setup({ settings: settings(), capabilities: {}, fpsSource: "gamescope" });
+    render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
+    await act(async () => fireEvent.click(screen.getByText("hud2.editor.new")));
+    expect(save).not.toHaveBeenCalled();
+    expect(editor.open.mock.calls[0][1]).toMatchObject({ created: true, start: true, layout: { mode: "free", pieces: [] } });
   });
 
   it("lists one's own designs, picks and deletes them", async () => {

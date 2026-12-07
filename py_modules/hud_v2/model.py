@@ -114,6 +114,8 @@ def _piece(raw) -> dict | None:
     group = _text(raw.get("group"), 20)
     if group:
         piece["group"] = group
+    if raw.get("hidden") is True:
+        piece["hidden"] = True
     piece["style"] = _style(raw.get("style"))
     return piece
 

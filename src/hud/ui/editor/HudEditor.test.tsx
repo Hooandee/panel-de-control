@@ -1,29 +1,66 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { HudSettings } from "../../core/types";
+import { EditorContext } from "../../../components/editor";
+import { GALLERY } from "../../core/gallery";
+import { encodeLayout } from "../../core/share";
+import type { HudLayout, HudSettings } from "../../core/types";
 import { HudRuntime } from "../../steam/runtime";
 import { HudStream } from "../../steam/stream";
-import { HudEditor } from "./HudEditor";
+import { HudEditor, type EditorSession } from "./HudEditor";
+import { finishSession } from "./openHudEditor";
+
+const pad = vi.hoisted(() => ({ focusables: [] as Record<string, any>[] }));
 
 vi.mock("@decky/ui", () => ({
-  Focusable: ({ children, style }: { children?: ReactNode; style?: object }) => <div style={style}>{children}</div>,
-  DialogButton: ({ children, onClick, disabled, "aria-label": label }: { children?: ReactNode; onClick?: () => void; disabled?: boolean; "aria-label"?: string }) => (
-    <button disabled={disabled} aria-label={label} onClick={onClick}>{children}</button>
+  Focusable: ({ children, style, onActivate, onClick, ref: _ref, ...rest }: any) => {
+    pad.focusables.push({ onActivate, ...rest });
+    return <div style={style} onClick={onClick ?? onActivate}>{children}</div>;
+  },
+  DialogButton: ({ children, onClick, "aria-label": label, "aria-pressed": pressed, "aria-expanded": expanded, "aria-disabled": disabled }: any) => (
+    <button aria-label={label} aria-pressed={pressed} aria-expanded={expanded} aria-disabled={disabled} onClick={onClick}>{children}</button>
   ),
-  TextField: ({ value, onChange }: { value: string; onChange: (e: { target: { value: string } }) => void }) => <input value={value} onChange={(e) => onChange({ target: { value: e.target.value } })} />,
-  GamepadButton: { DIR_UP: 9, DIR_DOWN: 10, DIR_LEFT: 11, DIR_RIGHT: 12, BUMPER_LEFT: 5, BUMPER_RIGHT: 6 },
+  TextField: ({ value, onChange, "aria-label": label }: any) => <input aria-label={label} value={value} onChange={(e) => onChange({ target: { value: e.target.value } })} />,
+  GamepadButton: { DIR_UP: 9, DIR_DOWN: 10, DIR_LEFT: 11, DIR_RIGHT: 12, BUMPER_LEFT: 5, BUMPER_RIGHT: 6, TRIGGER_LEFT: 7, TRIGGER_RIGHT: 8 },
+  NavEntryPositionPreferences: { MAINTAIN_X: 2 },
+  Navigation: { CloseSideMenus: () => undefined },
+  ModalRoot: ({ children }: any) => <div>{children}</div>,
+  findSP: () => ({ innerWidth: 1280, innerHeight: 800 }),
 }));
-vi.mock("../../../i18n", () => ({ useI18n: () => ({ lang: "es", t: (key: string) => key }) }));
+vi.mock("@decky/api", () => ({ callable: () => () => Promise.resolve() }));
+vi.mock("../../../i18n", () => ({
+  useI18n: () => ({ lang: "es", t: (key: string, vars?: Record<string, string | number>) => (vars ? `${key}:${Object.values(vars).join(",")}` : key) }),
+}));
+vi.mock("../../../navigation/showModal", () => ({ showModal: () => ({ Close: () => undefined }) }));
+vi.mock("../../../ambient/steam/librarySources", () => ({ gameHero: () => ({ url: "hero.png" }) }));
 
 class Observer { observe() { /* sized by the test */ } disconnect() { /* nothing to release */ } }
 (globalThis as { ResizeObserver?: unknown }).ResizeObserver = Observer;
 
-function setup(capabilities: Record<string, boolean> = {}) {
-  const own = { id: "mine-1", name: "Mío", mode: "free" as const, pieces: [] };
-  const settings: HudSettings = { version: 1, enabled: true, mode: "v2", active: "mine-1", rateHz: 2, layouts: { "mine-1": own } };
+const FRAME = { left: 0, top: 0, width: 800, height: 500 };
+const rect = (box: { left: number; top: number; width: number; height: number }) => ({ ...box, right: box.left + box.width, bottom: box.top + box.height, x: box.left, y: box.top, toJSON: () => ({}) }) as DOMRect;
+const realRect = HTMLElement.prototype.getBoundingClientRect;
+
+beforeEach(() => {
+  pad.focusables = [];
+  // Every piece gets its own box, a group the box of its first piece: enough for snapping, picking and resizing.
+  HTMLElement.prototype.getBoundingClientRect = function boxes(this: HTMLElement) {
+    const id = this.dataset?.piece ?? this.dataset?.group;
+    if (id === undefined) return rect(FRAME);
+    const all = [...document.querySelectorAll<HTMLElement>(this.dataset.piece !== undefined ? "[data-piece]" : "[data-group]")];
+    const index = Math.max(0, all.indexOf(this));
+    return rect({ left: 60 + index * 130, top: 40 + index * 50, width: 100, height: 30 });
+  };
+});
+
+const settingsWith = (layout: HudLayout, extra: Partial<HudSettings> = {}): HudSettings => ({ version: 1, enabled: true, mode: "v2", active: "gallery:margen", rateHz: 2, layouts: { [layout.id]: layout }, ...extra });
+const cabina = (): HudLayout => ({ ...structuredClone(GALLERY.cabina), id: "mine-1", name: "Mi cabina" });
+const blank = (): HudLayout => ({ id: "mine-1", name: "Diseño 1", mode: "free", pieces: [] });
+
+function setup(layout: HudLayout, { created = false, capabilities = {} as Record<string, boolean> } = {}) {
+  const settings = settingsWith(layout);
   const save = vi.fn(async (next: HudSettings) => next);
   const runtime = new HudRuntime({
     gameSessions: { current: () => null, subscribe: () => () => undefined },
@@ -31,50 +68,343 @@ function setup(capabilities: Record<string, boolean> = {}) {
     rpc: { getState: async () => ({ settings, capabilities, fpsSource: "gamescope" }), save },
   });
   runtime.adopt({ settings, capabilities, fpsSource: "gamescope" });
-  return { runtime, save };
+  const original = { layout, rateHz: 2 };
+  const session: EditorSession = { runtime, original, latest: original, created, previousActive: "gallery:margen", used: false };
+  const controls = { close: vi.fn(), leave: vi.fn(), markDirty: vi.fn() };
+  const wrap = (children: ReactNode) => <EditorContext.Provider value={controls}>{children}</EditorContext.Provider>;
+  return { runtime, save, session, controls, wrap };
 }
+
+const piece = (container: HTMLElement, id: string) => container.querySelector<HTMLElement>(`[data-piece="${id}"]`)!;
+const outer = () => [...pad.focusables].reverse().find((props) => props.onMenuButton)!;
+const canvas = () => [...pad.focusables].reverse().find((props) => props.onGamepadBlur)!;
+const press = (props: Record<string, any>, name: string, button?: number) => {
+  const event = { detail: { button }, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+  act(() => { props[name](event); });
+  return event;
+};
+const label = (key: string) => screen.getByLabelText(key);
+const size = () => screen.getByRole("spinbutton", { name: "hud2.editor.piece.size" }).textContent;
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  HTMLElement.prototype.getBoundingClientRect = realRect;
 });
 
-describe("HUD editor", () => {
-  it("adds a piece, shows it at once and saves shortly after", async () => {
+describe("HUD editor flows", () => {
+  it("starts from a template on a new design, edits a piece's size, undoes and redoes", () => {
+    const { runtime, session, wrap } = setup(blank(), { created: true });
+    const { container } = render(wrap(<HudEditor session={session} start />));
+    expect(screen.getByText("hud2.editor.start.title")).toBeTruthy();
+    fireEvent.click(label("hud2.design.cabina"));
+    expect(screen.queryByText("hud2.editor.start.title")).toBeNull();
+    expect(container.querySelectorAll(".pdc-hud-piece")).toHaveLength(7);
+    expect(runtime.snapshot().state?.settings.layouts["mine-1"].pieces).toHaveLength(0);
+
+    fireEvent.pointerDown(piece(container, "low"), { pointerId: 1, clientX: 70, clientY: 60 });
+    fireEvent.pointerUp(canvas() ? piece(container, "low").parentElement!.parentElement! : container, { pointerId: 1 });
+    fireEvent.click(screen.getByText("hud2.editor.tab.piece"));
+    expect(size()).toBe("1.8");
+    fireEvent.click(label("hud2.editor.piece.size: hud2.editor.piece.more"));
+    expect(size()).toBe("2.0");
+    expect(session.latest.layout.pieces.find((p) => p.id === "low")?.style.size).toBe(2);
+    fireEvent.click(label("hud2.editor.undo"));
+    expect(size()).toBe("1.8");
+    fireEvent.click(label("hud2.editor.redo"));
+    expect(size()).toBe("2.0");
+  });
+
+  it("presses of one stepper in a row are one step of history", () => {
+    const { session, wrap } = setup(cabina());
+    const { container } = render(wrap(<HudEditor session={session} />));
+    fireEvent.pointerDown(piece(container, "low"), { pointerId: 1, clientX: 70, clientY: 60 });
+    fireEvent.click(screen.getByText("hud2.editor.tab.piece"));
+    for (let i = 0; i < 3; i += 1) fireEvent.click(label("hud2.editor.piece.size: hud2.editor.piece.more"));
+    expect(size()).toBe("2.4");
+    fireEvent.click(label("hud2.editor.undo"));
+    expect(size()).toBe("1.8");
+    expect(label("hud2.editor.undo").getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("applies a template's style to every piece in one press, keeping what they show", () => {
+    const { session, wrap } = setup(cabina());
+    const { container } = render(wrap(<HudEditor session={session} />));
+    fireEvent.click(label("hud2.design.fosforo"));
+    expect(piece(container, "fps").style.fontFamily).toContain("Pixel");
+    expect(piece(container, "bat").style.fontFamily).toContain("Pixel");
+    expect(session.latest.layout.pieces.map((p) => p.metric)).toEqual(GALLERY.cabina.pieces.map((p) => p.metric));
+    expect(session.latest.layout.gap).toBe(0);
+    fireEvent.click(label("hud2.editor.undo"));
+    expect(piece(container, "fps").style.fontFamily).toContain("B612");
+  });
+
+  it("hides a layer without removing it, reorders and removes from the list", () => {
+    const { session, wrap } = setup(cabina());
+    const { container } = render(wrap(<HudEditor session={session} />));
+    fireEvent.click(screen.getByText("hud2.editor.tab.layers"));
+    fireEvent.click(label("hud2.editor.layers.hide: hud2.metric.cpu_temp"));
+    expect(session.latest.layout.pieces.find((p) => p.id === "cpu")?.hidden).toBe(true);
+    expect(Number(piece(container, "cpu").style.opacity)).toBeLessThan(0.5);
+    expect(label("hud2.editor.layers.show: hud2.metric.cpu_temp")).toBeTruthy();
+    fireEvent.click(label("hud2.editor.layers.down: hud2.metric.fps"));
+    expect(session.latest.layout.pieces[0].id).toBe("low");
+    fireEvent.click(label("hud2.editor.remove: hud2.metric.battery"));
+    expect(session.latest.layout.pieces.some((p) => p.id === "bat")).toBe(false);
+  });
+
+  it("adds a piece next to the selection and selects it", () => {
+    const { session, wrap } = setup(cabina());
+    const { container } = render(wrap(<HudEditor session={session} />));
+    fireEvent.pointerDown(piece(container, "low"), { pointerId: 1, clientX: 70, clientY: 60 });
+    fireEvent.click(screen.getByText("hud2.editor.tab.add"));
+    fireEvent.click(label("hud2.metric.ram"));
+    expect(session.latest.layout.pieces.map((p) => p.id).slice(0, 3)).toEqual(["fps", "low", "ram-1"]);
+    expect(container.querySelector('[data-handle]')).toBeTruthy();
+    expect(screen.getByText("hud2.metric.ram", { selector: "div" })).toBeTruthy();
+  });
+
+  it("offers metrics the machine cannot read, dimmed with the reason", () => {
+    const { session, wrap } = setup(blank(), { capabilities: { gpu_temp: false } });
+    render(wrap(<HudEditor session={session} />));
+    const tile = label("hud2.metric.gpu_temp");
+    expect(tile.getAttribute("aria-disabled")).toBe("true");
+    expect(tile.textContent).toContain("hud2.editor.add.unavailable");
+    fireEvent.click(tile);
+    expect(session.latest.layout.pieces).toHaveLength(0);
+  });
+
+  it("changes the metric of a piece without losing its place", () => {
+    const { session, wrap } = setup(cabina());
+    const { container } = render(wrap(<HudEditor session={session} />));
+    fireEvent.pointerDown(piece(container, "tdp"), { pointerId: 1, clientX: 70, clientY: 60 });
+    fireEvent.click(screen.getByText("hud2.editor.tab.piece"));
+    fireEvent.click(label("hud2.editor.piece.what"));
+    fireEvent.click(label("hud2.metric.power"));
+    const changed = session.latest.layout.pieces.find((p) => p.id === "tdp")!;
+    expect(changed.metric).toBe("power");
+    expect(changed.x).toBe(GALLERY.cabina.pieces.find((p) => p.id === "tdp")!.x);
+  });
+
+  it("copies the design as a code and imports it back, with a preview", async () => {
+    const written: string[] = [];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { written.push(text); } } });
+    const { session, wrap } = setup(cabina());
+    render(wrap(<HudEditor session={session} />));
+    await act(async () => { fireEvent.click(label("hud2.editor.share.copy")); });
+    expect(written[0].startsWith("PDCHUD1:")).toBe(true);
+    expect(screen.getByRole("status").textContent).toBe("hud2.editor.share.copied");
+
+    fireEvent.click(label("hud2.design.margen"));
+    expect(session.latest.layout.pieces.every((p) => p.style.font === "inter")).toBe(true);
+    fireEvent.click(label("hud2.editor.share.paste"));
+    fireEvent.change(label("hud2.editor.share.field"), { target: { value: "PDCHUD1:@@@" } });
+    expect(screen.getByRole("alert").textContent).toBe("hud2.editor.share.error.broken");
+    fireEvent.change(label("hud2.editor.share.field"), { target: { value: written[0] } });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("hud2.editor.share.preview")).toBeTruthy();
+    fireEvent.click(label("hud2.editor.share.apply"));
+    expect(session.latest.layout.pieces.every((p) => p.style.font === "b612")).toBe(true);
+    expect(session.latest.layout.name).toBe("Mi cabina");
+    expect(session.latest.layout.flow).toBe("column");
+  });
+
+  it("shows the code to select by hand when the clipboard is not there", async () => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+    const { session, wrap } = setup(cabina());
+    render(wrap(<HudEditor session={session} />));
+    await act(async () => { fireEvent.click(label("hud2.editor.share.copy")); });
+    expect((label("hud2.editor.share.field") as HTMLInputElement).value).toBe(encodeLayout(session.latest.layout));
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("saves shortly after a change without making the design the active one", async () => {
     vi.useFakeTimers();
-    const { runtime, save } = setup();
-    const { container } = render(<HudEditor runtime={runtime} layoutId="mine-1" />);
-    fireEvent.click(screen.getByText("hud2.metric.fps"));
-    expect(container.querySelectorAll(".pdc-hud-piece")).toHaveLength(1);
+    const { runtime, save, session, controls, wrap } = setup(cabina());
+    render(wrap(<HudEditor session={session} />));
+    expect(controls.markDirty).not.toHaveBeenCalled();
+    fireEvent.click(label("hud2.editor.design.scaleMore"));
+    expect(controls.markDirty).toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
     await act(async () => vi.advanceTimersByTime(700));
-    expect(save.mock.calls[0][0].layouts["mine-1"].pieces[0]).toMatchObject({ metric: "fps", shape: "pill" });
-  });
-
-  it("closing saves what is still waiting", async () => {
-    const { runtime, save } = setup();
-    const closeModal = vi.fn();
-    render(<HudEditor runtime={runtime} layoutId="mine-1" onClose={closeModal} />);
-    fireEvent.click(screen.getByText("hud2.metric.cpu_temp"));
-    fireEvent.click(screen.getByText("hud2.editor.close"));
     expect(save).toHaveBeenCalledTimes(1);
-    expect(closeModal).toHaveBeenCalled();
+    const saved = save.mock.calls[0][0];
+    expect(saved.active).toBe("gallery:margen");
+    expect(saved.layouts["mine-1"].pieces[0].style.size).toBeGreaterThan(2);
+    expect(runtime.snapshot().state?.settings.layouts["mine-1"].pieces[0].style.size).toBeGreaterThan(2);
   });
 
-  it("metrics the machine cannot read are offered but disabled", () => {
-    const { runtime } = setup({ gpu_temp: false });
-    render(<HudEditor runtime={runtime} layoutId="mine-1" />);
-    expect((screen.getByText("hud2.metric.gpu_temp") as HTMLButtonElement).disabled).toBe(true);
+  it("Back asks the shell to leave and Use this design closes it with the draft", () => {
+    const { session, controls, wrap } = setup(cabina());
+    render(wrap(<HudEditor session={session} />));
+    fireEvent.click(screen.getByText("hud2.editor.back"));
+    expect(controls.leave).toHaveBeenCalledTimes(1);
+    fireEvent.click(label("hud2.editor.design.scaleLess"));
+    fireEvent.click(screen.getByText("hud2.editor.use"));
+    expect(session.used).toBe(true);
+    expect(controls.close).toHaveBeenCalledTimes(1);
+    expect(session.latest.layout.pieces[0].style.size).toBeLessThan(2);
+    fireEvent.click(screen.getByText("hud2.editor.use"));
+    expect(controls.close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("gamepad map", () => {
+  it("A picks, A grabs, the d-pad moves a percent, A drops: the whole grab is one undo step", () => {
+    const { session, wrap } = setup(cabina());
+    const { container } = render(wrap(<HudEditor session={session} />));
+    const x0 = session.latest.layout.pieces[0].x;
+    press(canvas(), "onActivate");
+    press(canvas(), "onActivate");
+    expect(canvas().onGamepadDirection).toBeTypeOf("function");
+    expect(canvas().onCancelButton).toBeTypeOf("function");
+    for (let i = 0; i < 3; i += 1) press(canvas(), "onGamepadDirection", 12);
+    expect(session.latest.layout.pieces[0].x).toBeCloseTo(x0 + 0.03, 5);
+    press(canvas(), "onActivate");
+    expect(container.querySelector("[data-handle]")).toBeTruthy();
+    fireEvent.click(label("hud2.editor.undo"));
+    expect(session.latest.layout.pieces[0].x).toBeCloseTo(x0, 5);
   });
 
-  it("selecting the new piece opens its style and removing it clears the canvas", () => {
-    const { runtime } = setup();
-    const { container } = render(<HudEditor runtime={runtime} layoutId="mine-1" />);
-    fireEvent.click(screen.getByText("hud2.metric.fps"));
-    expect(screen.getByText("hud2.editor.shape")).toBeTruthy();
-    fireEvent.click(screen.getByText("hud2.editor.shape.gauge"));
-    expect(container.querySelector('[data-piece="fps-1"] svg')).toBeTruthy();
-    fireEvent.click(screen.getByText("hud2.editor.remove"));
-    expect(container.querySelectorAll(".pdc-hud-piece")).toHaveLength(0);
+  it("B lets go of the piece first, then leaves the canvas, and is left to the editor after that", () => {
+    const { session, wrap } = setup(cabina());
+    render(wrap(<HudEditor session={session} />));
+    press(canvas(), "onActivate");
+    press(canvas(), "onActivate");
+    const first = press(canvas(), "onCancelButton");
+    expect(first.preventDefault).toHaveBeenCalled();
+    const second = press(canvas(), "onCancelButton");
+    expect(second.preventDefault).toHaveBeenCalled();
+    expect(canvas().onCancelButton).toBeUndefined();
+    expect(canvas().onGamepadDirection).toBeUndefined();
+  });
+
+  it("L1 and R1 go to the previous and next piece, L2 and R2 undo and redo", () => {
+    const { session, wrap } = setup(cabina());
+    const { container } = render(wrap(<HudEditor session={session} />));
+    press(outer(), "onButtonDown", 6);
+    expect(container.querySelector("[data-handle]")).toBeTruthy();
+    fireEvent.click(screen.getByText("hud2.editor.tab.piece"));
+    expect(screen.getByText("hud2.metric.fps", { selector: "div" })).toBeTruthy();
+    press(outer(), "onButtonDown", 6);
+    expect(screen.getByText("hud2.metric.low1", { selector: "div" })).toBeTruthy();
+    press(outer(), "onButtonDown", 5);
+    press(outer(), "onButtonDown", 5);
+    expect(screen.getByText("hud2.metric.battery", { selector: "div" })).toBeTruthy();
+    fireEvent.click(screen.getByText("hud2.editor.tab.design"));
+    fireEvent.click(label("hud2.editor.design.scaleMore"));
+    const bigger = session.latest.layout.pieces[0].style.size;
+    press(outer(), "onButtonDown", 7);
+    expect(session.latest.layout.pieces[0].style.size).toBeLessThan(bigger);
+    press(outer(), "onButtonDown", 8);
+    expect(session.latest.layout.pieces[0].style.size).toBe(bigger);
+    expect(press(outer(), "onButtonDown", 1).preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("X duplicates the selection, Y walks its size through the presets, Menu uses the design", () => {
+    const { session, controls, wrap } = setup(cabina());
+    render(wrap(<HudEditor session={session} />));
+    press(outer(), "onSecondaryButton");
+    expect(session.latest.layout.pieces).toHaveLength(7);
+    press(outer(), "onButtonDown", 6);
+    press(outer(), "onOptionsButton");
+    expect(session.latest.layout.pieces[0].style.size).toBe(2.2);
+    press(outer(), "onOptionsButton");
+    expect(session.latest.layout.pieces[0].style.size).toBe(3);
+    press(outer(), "onSecondaryButton");
+    expect(session.latest.layout.pieces).toHaveLength(8);
+    press(outer(), "onMenuButton");
+    expect(session.used).toBe(true);
+    expect(controls.close).toHaveBeenCalled();
+  });
+
+  it("shows the map for the state of the canvas in the footer", () => {
+    const { session, wrap } = setup(cabina());
+    render(wrap(<HudEditor session={session} />));
+    const legend = () => screen.getByRole("note").textContent ?? "";
+    expect(legend()).toContain("hud2.editor.legend.pick");
+    expect(legend()).toContain("hud2.editor.legend.undoRedo");
+    press(canvas(), "onActivate");
+    expect(legend()).toContain("hud2.editor.legend.grab");
+    expect(legend()).toContain("hud2.editor.legend.navigate");
+    press(canvas(), "onActivate");
+    expect(legend()).toContain("hud2.editor.legend.drop");
+    expect(legend()).toContain("hud2.editor.legend.move");
+  });
+});
+
+describe("pointer", () => {
+  it("a drag is one step of history and the magnet does not leave it half done", () => {
+    const { session, wrap } = setup(cabina());
+    const { container } = render(wrap(<HudEditor session={session} />));
+    const frame = piece(container, "low").parentElement!.parentElement!;
+    const y0 = session.latest.layout.pieces[0].y;
+    fireEvent.pointerDown(piece(container, "low"), { pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(frame, { pointerId: 1, clientX: 101, clientY: 101 });
+    expect(label("hud2.editor.undo").getAttribute("aria-disabled")).toBe("true");
+    fireEvent.pointerMove(frame, { pointerId: 1, clientX: 140, clientY: 160 });
+    fireEvent.pointerMove(frame, { pointerId: 1, clientX: 160, clientY: 200 });
+    fireEvent.pointerUp(frame, { pointerId: 1 });
+    expect(session.latest.layout.pieces[0].y).not.toBe(y0);
+    fireEvent.click(label("hud2.editor.undo"));
+    expect(session.latest.layout.pieces[0].y).toBe(y0);
+    expect(label("hud2.editor.undo").getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("the corner handle resizes the selected piece, in one step", () => {
+    const { session, wrap } = setup(cabina());
+    const { container } = render(wrap(<HudEditor session={session} />));
+    const frame = piece(container, "low").parentElement!.parentElement!;
+    fireEvent.pointerDown(piece(container, "low"), { pointerId: 1, clientX: 70, clientY: 60 });
+    fireEvent.pointerUp(frame, { pointerId: 1 });
+    const handle = container.querySelector<HTMLElement>("[data-handle]")!;
+    fireEvent.pointerDown(handle, { pointerId: 2, clientX: 500, clientY: 100 });
+    fireEvent.pointerMove(frame, { pointerId: 2, clientX: 540, clientY: 110 });
+    fireEvent.pointerMove(frame, { pointerId: 2, clientX: 600, clientY: 130 });
+    fireEvent.pointerUp(frame, { pointerId: 2 });
+    const grown = session.latest.layout.pieces.find((p) => p.id === "low")!.style.size;
+    expect(grown).toBeGreaterThan(1.8);
+    fireEvent.click(label("hud2.editor.undo"));
+    expect(session.latest.layout.pieces.find((p) => p.id === "low")!.style.size).toBe(1.8);
+  });
+
+  it("stacked pieces reorder inside their group with the arrows over the selection", () => {
+    const { session, wrap } = setup(cabina());
+    const { container } = render(wrap(<HudEditor session={session} />));
+    fireEvent.pointerDown(piece(container, "low"), { pointerId: 1, clientX: 70, clientY: 60 });
+    fireEvent.click(label("hud2.editor.reorder.before"));
+    expect(session.latest.layout.pieces.slice(0, 2).map((p) => p.id)).toEqual(["low", "fps"]);
+  });
+});
+
+describe("what stays saved", () => {
+  it("using the design saves it and makes it the active one", () => {
+    const { runtime, save, session } = setup(cabina());
+    session.used = true;
+    session.latest = { layout: { ...cabina(), name: "Listo" }, rateHz: 3 };
+    finishSession(session, false);
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ active: "mine-1", rateHz: 3 }));
+    expect(runtime.snapshot().state?.settings.layouts["mine-1"].name).toBe("Listo");
+  });
+
+  it("closing without using restores a design that existed, and takes back one that was created", () => {
+    const existing = setup(cabina());
+    existing.session.latest = { layout: { ...cabina(), name: "Cambiado" }, rateHz: 4 };
+    finishSession(existing.session, false);
+    expect(existing.save.mock.calls[0][0].layouts["mine-1"].name).toBe("Mi cabina");
+    expect(existing.save.mock.calls[0][0].rateHz).toBe(2);
+
+    const made = setup(cabina(), { created: true });
+    finishSession(made.session, false);
+    expect(made.save.mock.calls[0][0].layouts["mine-1"]).toBeUndefined();
+    expect(made.save.mock.calls[0][0].active).toBe("gallery:margen");
+  });
+
+  it("a plugin reload keeps the work so far without activating it", () => {
+    const { save, session } = setup(cabina(), { created: true });
+    session.latest = { layout: { ...cabina(), name: "A medias" }, rateHz: 2 };
+    finishSession(session, true);
+    expect(save.mock.calls[0][0].layouts["mine-1"].name).toBe("A medias");
+    expect(save.mock.calls[0][0].active).toBe("gallery:margen");
   });
 });
