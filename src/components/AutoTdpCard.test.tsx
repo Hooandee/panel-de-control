@@ -290,6 +290,30 @@ describe("AutoTdpCard", () => {
     expect(captured.toggles["tdp.auto.cap.label"]?.description).toBe("tdp.auto.cap.below 30");
   });
 
+  it("shows the cap off when the game profile still has to be created", () => {
+    const onToggle = vi.fn();
+    renderCard({
+      fpsCap: {
+        available: true,
+        path: "legacy",
+        value: 80,
+        options: [30, 60, 80, 90],
+        suggested: 80,
+        capped: true,
+        scopeMismatch: false,
+        requiresGameProfile: true,
+        failed: false,
+        busy: false,
+        toggle: onToggle,
+      },
+    });
+
+    const cap = captured.toggles["tdp.auto.cap.label"];
+    expect(cap?.checked).toBe(false);
+    cap.onChange(true);
+    expect(onToggle).toHaveBeenCalledWith(true);
+  });
+
   it("creates the game profile without asking, then applies the cap", () => {
     const onToggle = vi.fn();
     renderCard({

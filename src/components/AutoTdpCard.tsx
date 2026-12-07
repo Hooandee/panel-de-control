@@ -201,7 +201,10 @@ export const AutoTdpCard: FC<Props> = ({
               <ToggleField
                 label={t("tdp.auto.cap.label")}
                 description={capDescription}
-                checked={fpsCap.available && fpsCap.capped}
+                // A global cap is not this game's profile yet: show it off so the
+                // first tap creates the per-game profile instead of needing
+                // an off/on cycle.
+                checked={fpsCap.available && fpsCap.capped && !fpsCap.requiresGameProfile}
                 disabled={fpsCap.busy || !fpsCap.available || fpsCap.scopeMismatch}
                 onChange={fpsCap.toggle}
                 bottomSeparator="none"
