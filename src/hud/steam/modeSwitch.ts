@@ -1,0 +1,47 @@
+import type { SteamOverlayController } from "../../mangohud/steamOverlay";
+import { readString, removeString, writeString } from "../../system/pdcStorage";
+import type { HudSettings } from "../core/types";
+
+// Steam's own raw performance-overlay level, kept while HUD v2 owns the screen so
+// switching back restores exactly what the user had. Durable ("pdc:") so a plugin reload
+// in between does not lose it.
+const LEVEL_KEY = "pdc:hud.steamLevelBeforeV2";
+
+type Overlay = Pick<SteamOverlayController, "diagnostics" | "ensureHudHidden" | "ensureFullHudVisible" | "rememberHiddenLevel">;
+
+export interface ModeSwitchPorts {
+  overlay: Overlay;
+  settings: HudSettings;
+  /** "Mostrar HUD" of the classic (MangoHud) HUD in the scope being edited. */
+  classicEnabled: boolean;
+  setClassicEnabled(enabled: boolean): void;
+  save(settings: HudSettings): Promise<void>;
+}
+
+const storedLevel = (): number | null => {
+  const level = Number(readString(LEVEL_KEY));
+  return Number.isInteger(level) && level > 0 && level <= 4 ? level : null;
+};
+
+/**
+ * One master state follows the switch: "Mostrar HUD" keeps its value, the other HUD stays hidden.
+ * v1 is hidden through Steam's overlay level (with readback) before v2 is shown, so both never draw together.
+ */
+export async function switchHudMode(to: HudSettings["mode"], ports: ModeSwitchPorts): Promise<void> {
+  const { overlay, settings } = ports;
+  if (to === "v2") {
+    const level = overlay.diagnostics().raw_level;
+    if (level !== null && level !== 0) writeString(LEVEL_KEY, String(level));
+    await overlay.ensureHudHidden();
+    await ports.save({ ...settings, mode: "v2", enabled: ports.classicEnabled });
+    return;
+  }
+  const master = settings.enabled;
+  if (master !== ports.classicEnabled) ports.setClassicEnabled(master);
+  await ports.save({ ...settings, mode: "classic" });
+  overlay.rememberHiddenLevel(storedLevel());
+  if (!master) return;
+  const after = await overlay.ensureFullHudVisible();
+  const outcome = after.last_activation.outcome;
+  if (outcome === "confirmed" || outcome === "already_visible") removeString(LEVEL_KEY);
+}
