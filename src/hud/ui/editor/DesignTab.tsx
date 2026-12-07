@@ -1,15 +1,15 @@
 import { TextField } from "@decky/ui";
 import { FC, useState } from "react";
-import { LuClipboardPaste, LuCopy, LuLayoutTemplate } from "react-icons/lu";
+import { LuClipboardPaste, LuCopy, LuLayoutTemplate, LuMinus, LuPlus } from "react-icons/lu";
 
-import { Chip, ChipRow, InspectorGroup, Segmented, Stepper } from "../../../components/editor";
+import { ChoiceRows, InspectorGroup, ListRow, RowList, Segmented, Stepper, useEditorMetrics } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
 import { GALLERY_IDS } from "../../core/gallery";
 import { TEMPLATE_PALETTES, type SceneId } from "../../core/palettes";
 import { encodeLayout } from "../../core/share";
 import type { HudLayout } from "../../core/types";
-import { Dots, Tile, TileGrid } from "./tiles";
+import { Dots } from "./tiles";
 
 export type SceneChoice = SceneId | "game";
 
@@ -18,7 +18,6 @@ export const DesignTab: FC<{
   rateHz: number;
   scene: SceneChoice;
   gameArt: boolean;
-  onName: (name: string) => void;
   onMode: (mode: HudLayout["mode"]) => void;
   onTemplate: (id: (typeof GALLERY_IDS)[number]) => void;
   onScale: (factor: number) => void;
@@ -26,51 +25,46 @@ export const DesignTab: FC<{
   onScene: (scene: SceneChoice) => void;
   onRestart: () => void;
   onImport: () => void;
-}> = ({ layout, rateHz, scene, gameArt, onName, onMode, onTemplate, onScale, onRate, onScene, onRestart, onImport }) => {
+  onCopied: () => void;
+}> = ({ layout, rateHz, scene, gameArt, onMode, onTemplate, onScale, onRate, onScene, onRestart, onImport, onCopied }) => {
   const { t } = useI18n();
+  const m = useEditorMetrics();
   const [code, setCode] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const copy = async () => {
     const text = encodeLayout(layout);
     try {
       if (!navigator.clipboard?.writeText) throw new Error("no clipboard");
       await navigator.clipboard.writeText(text);
-      setCopied(true);
       setCode(null);
+      onCopied();
     } catch {
       // Steam's browser may refuse the clipboard: the code is shown to be selected by hand.
-      setCopied(false);
       setCode(text);
     }
   };
+  const hint = (text: string) => <span style={{ fontSize: m.caption, color: theme.color.textMuted, lineHeight: 1.35 }}>{text}</span>;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: theme.space.lg }}>
-      <InspectorGroup label={t("hud2.editor.design.name")}>
-        <TextField value={layout.name} onChange={(event) => onName(event.target.value.slice(0, 40))} />
-      </InspectorGroup>
-
       <InspectorGroup label={t("hud2.editor.design.mode")}>
         <Segmented value={layout.mode} onChange={onMode} options={[{ value: "stack", label: t("hud2.editor.mode.stack") }, { value: "free", label: t("hud2.editor.mode.free") }]} />
-        <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t(`hud2.editor.mode.${layout.mode}Hint`)}</span>
+        {hint(t(`hud2.editor.mode.${layout.mode}Hint`))}
       </InspectorGroup>
 
       <InspectorGroup label={t("hud2.editor.design.restyle")}>
-        <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.35 }}>{t("hud2.editor.design.restyleDesc")}</span>
-        <TileGrid columns={2}>
-          {GALLERY_IDS.map((id) => (
-            <Tile key={id} label={t(`hud2.design.${id}`)} onPick={() => onTemplate(id)}><Dots colors={TEMPLATE_PALETTES[id]} /></Tile>
-          ))}
-        </TileGrid>
-        <Chip active={false} label={t("hud2.editor.design.restart")} icon={<LuLayoutTemplate />} onPick={onRestart} />
+        {hint(t("hud2.editor.design.restyleDesc"))}
+        <RowList>
+          {GALLERY_IDS.map((id) => <ListRow key={id} label={t(`hud2.design.${id}`)} leading={<Dots colors={TEMPLATE_PALETTES[id]} />} onPick={() => onTemplate(id)} />)}
+          <ListRow label={t("hud2.editor.design.restart")} leading={<LuLayoutTemplate />} onPick={onRestart} />
+        </RowList>
       </InspectorGroup>
 
       <InspectorGroup label={t("hud2.editor.design.scale")}>
-        <ChipRow>
-          <Chip active={false} label={t("hud2.editor.design.scaleLess")} onPick={() => onScale(1 / 1.1)} />
-          <Chip active={false} label={t("hud2.editor.design.scaleMore")} onPick={() => onScale(1.1)} />
-        </ChipRow>
+        <RowList>
+          <ListRow label={t("hud2.editor.design.scaleLess")} leading={<LuMinus />} onPick={() => onScale(1 / 1.1)} />
+          <ListRow label={t("hud2.editor.design.scaleMore")} leading={<LuPlus />} onPick={() => onScale(1.1)} />
+        </RowList>
       </InspectorGroup>
 
       <InspectorGroup label={t("hud2.editor.design.rate")}>
@@ -79,7 +73,7 @@ export const DesignTab: FC<{
       </InspectorGroup>
 
       <InspectorGroup label={t("hud2.editor.scene.label")}>
-        <Segmented<SceneChoice> value={scene} onChange={onScene}
+        <ChoiceRows<SceneChoice> value={scene} onChange={onScene}
           options={[
             { value: "bright", label: t("hud2.editor.scene.bright") }, { value: "dark", label: t("hud2.editor.scene.dark") },
             ...(gameArt ? [{ value: "game" as const, label: t("hud2.editor.scene.game") }] : []),
@@ -87,14 +81,13 @@ export const DesignTab: FC<{
       </InspectorGroup>
 
       <InspectorGroup label={t("hud2.editor.share.title")}>
-        <ChipRow>
-          <Chip active={false} label={t("hud2.editor.share.copy")} icon={<LuCopy />} onPick={() => void copy()} />
-          <Chip active={false} label={t("hud2.editor.share.paste")} icon={<LuClipboardPaste />} onPick={onImport} />
-        </ChipRow>
-        {copied && <span role="status" style={{ fontSize: theme.font.caption, color: theme.color.ok }}>{t("hud2.editor.share.copied")}</span>}
+        <RowList>
+          <ListRow label={t("hud2.editor.share.copy")} leading={<LuCopy />} onPick={() => void copy()} />
+          <ListRow label={t("hud2.editor.share.paste")} leading={<LuClipboardPaste />} onPick={onImport} />
+        </RowList>
         {code && (
           <>
-            <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t("hud2.editor.share.manual")}</span>
+            {hint(t("hud2.editor.share.manual"))}
             <TextField value={code} aria-label={t("hud2.editor.share.field")} onChange={() => undefined} onFocus={(event) => (event.target as HTMLInputElement).select?.()} />
           </>
         )}

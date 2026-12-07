@@ -4,6 +4,7 @@ import { LuChevronDown, LuChevronRight } from "react-icons/lu";
 
 import { theme } from "../../theme";
 import { iconChipStyle } from "../chipStyle";
+import { useEditorMetrics } from "./metrics";
 
 /** Equal-width chip with the icon over its name: tools, helpers and speeds. `pressed` marks a toggle for assistive tech. */
 export const Chip: FC<{ active: boolean; label: string; icon?: ReactNode; onPick: () => void; pressed?: boolean }> = ({ active, label, icon, onPick, pressed }) => (
@@ -24,13 +25,29 @@ export const ChipRow: FC<{ children: ReactNode }> = ({ children }) => (
 );
 
 // Never `disabled`: Steam drops gamepad focus when the focused control becomes disabled.
-export const IconButton: FC<{ label: string; onPress: () => void; disabled?: boolean; children: ReactNode }> = ({ label, onPress, disabled, children }) => (
-  <DialogButton onClick={() => { if (!disabled) onPress(); }} aria-label={label} aria-disabled={disabled}
-    style={{ minWidth: 0, width: 40, height: 34, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", flex: "0 0 auto",
-      opacity: disabled ? 0.4 : 1 }}>
-    {children}
-  </DialogButton>
-);
+export const IconButton: FC<{ label: string; onPress: () => void; disabled?: boolean; children: ReactNode }> = ({ label, onPress, disabled, children }) => {
+  const m = useEditorMetrics();
+  return (
+    <DialogButton onClick={() => { if (!disabled) onPress(); }} aria-label={label} aria-disabled={disabled}
+      style={{ minWidth: 0, width: m.iconW, height: m.iconH, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", flex: "0 0 auto",
+        fontSize: m.body + 3, opacity: disabled ? 0.4 : 1 }}>
+      {children}
+    </DialogButton>
+  );
+};
+
+/** An icon with its full name beside it: the label never truncates, it wraps. `tone="danger"` colors a destructive action. */
+export const ActionButton: FC<{ label: string; icon: ReactNode; onPress: () => void; disabled?: boolean; tone?: "danger"; grow?: boolean; stacked?: boolean }> = ({ label, icon, onPress, disabled, tone, grow = false, stacked = false }) => {
+  const m = useEditorMetrics();
+  return (
+    <DialogButton onClick={() => { if (!disabled) onPress(); }} aria-label={label} aria-disabled={disabled}
+      style={{ minWidth: 0, width: grow ? "auto" : undefined, flex: grow ? "1 1 0" : "0 0 auto", height: "auto", minHeight: m.iconH, padding: stacked ? theme.space.xs : `${theme.space.xs}px ${theme.space.sm}px`, display: "flex", flexDirection: stacked ? "column" : "row", alignItems: "center", justifyContent: "center",
+        gap: stacked ? 2 : theme.space.sm, fontSize: stacked ? m.caption : m.body, lineHeight: 1.15, textAlign: "center", opacity: disabled ? 0.4 : 1, ...(tone === "danger" && !disabled ? { color: theme.color.danger } : {}) }}>
+      <span style={{ display: "flex", fontSize: m.body + 3 }}>{icon}</span>
+      <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{label}</span>
+    </DialogButton>
+  );
+};
 
 /** A titled group inside the inspector column. */
 export const InspectorGroup: FC<{ label: string; children: ReactNode }> = ({ label, children }) => (
@@ -68,3 +85,19 @@ export const PadLegend: FC<{ items: PadHint[] }> = ({ items }) => (
     ))}
   </div>
 );
+
+/** The gamepad map of a full-screen editor: one fixed-height line that never wraps, so nothing under it moves when the hints change. */
+export const HintBar: FC<{ items: PadHint[] }> = ({ items }) => {
+  const m = useEditorMetrics();
+  return (
+    <div role="note" style={{ display: "flex", alignItems: "center", gap: theme.space.lg, height: m.hintBar, flex: "0 0 auto", boxSizing: "border-box", padding: `0 ${theme.space.md}px`,
+      overflow: "hidden", whiteSpace: "nowrap", fontSize: m.caption, color: theme.color.textMuted, background: theme.color.surfaceRaised, boxShadow: `inset 0 1px 0 ${theme.color.hairline}` }}>
+      {items.map((item) => (
+        <span key={item.glyph + item.label} style={{ display: "inline-flex", alignItems: "center", gap: theme.space.xs, flex: "0 0 auto" }}>
+          <span style={{ padding: "0 5px", borderRadius: theme.radius.sm, boxShadow: `inset 0 0 0 1px ${theme.color.outline}`, color: theme.color.textPrimary, fontWeight: 700 }}>{item.glyph}</span>
+          {item.label}
+        </span>
+      ))}
+    </div>
+  );
+};

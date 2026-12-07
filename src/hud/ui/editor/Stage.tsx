@@ -15,7 +15,8 @@ import { GroupView, type LiveSource } from "../pieces";
 import type { ControlEvent } from "./canvasControl";
 
 const DRAG_THRESHOLD_PX = 4;
-const HANDLE_PX = 16;
+const HANDLE_PX = 18;
+const CHIP_PX = 22;
 const BAR_PX = 28;
 
 export interface Measured { boxes: Record<string, Box>; groups: Record<string, Box> }
@@ -71,7 +72,8 @@ export interface StageProps {
   width: number;
   height: number;
   background: string;
-  badge: string;
+  /** The selected piece's name, shown on a chip beside it. */
+  selectedName: string;
   emptyText: string;
   labels: { resize: string; before: string; after: string; ok: string; cancel: string };
   /** A whole drag or grab is one step of history. */
@@ -85,7 +87,7 @@ export interface StageProps {
 
 /** The screen the HUD is built on: the same renderers as the overlay, drag and resize with a pointer, pick, grab and move with the pad. */
 export const Stage: FC<StageProps> = ({
-  layout, shown, selected, mode, source, locale, width, height, background, badge, emptyText, labels, tx, onSelect, onPad, onPadBlur, onReorder, onMeasured,
+  layout, shown, selected, mode, source, locale, width, height, background, selectedName, emptyText, labels, tx, onSelect, onPad, onPadBlur, onReorder, onMeasured,
 }) => {
   const frame = useRef<HTMLDivElement>(null);
   const [measured, setMeasured] = useState<Measured>({ boxes: {}, groups: {} });
@@ -182,7 +184,8 @@ export const Stage: FC<StageProps> = ({
   })() : undefined;
   const crowded = layout.mode === "stack" && selected !== null && (groupOf(selected)?.pieces.length ?? 0) > 1;
   const column = (layout.flow ?? "row") === "column";
-  const barAbove = !selectedBox || selectedBox.top * height >= BAR_PX + 6;
+  // The name chip and the reorder buttons sit beside the piece, on the side with more room, so they never cover its neighbours in a stack.
+  const beside: "left" | "right" = selectedBox && selectedBox.left + selectedBox.width / 2 > 0.5 ? "left" : "right";
   const active = mode !== "idle";
 
   return (
@@ -214,7 +217,7 @@ export const Stage: FC<StageProps> = ({
             position: "absolute", pointerEvents: "none", borderRadius: theme.radius.sm, boxSizing: "border-box",
             left: `calc(${selectedBox.left * 100}% - 4px)`, top: `calc(${selectedBox.top * 100}% - 4px)`,
             width: `calc(${selectedBox.width * 100}% + 8px)`, height: `calc(${selectedBox.height * 100}% + 8px)`,
-            border: `2px ${mode === "grab" ? "solid" : "dashed"} ${theme.color.accent}`,
+            border: `2px solid ${theme.color.accent}`,
             boxShadow: mode === "grab" ? `0 0 14px rgba(${theme.color.accentRgb},0.6)` : undefined,
           }} />
         )}
@@ -227,20 +230,28 @@ export const Stage: FC<StageProps> = ({
               background: theme.color.accent, boxShadow: `0 0 0 2px ${theme.color.surface}`,
             }} />
         )}
-        {selectedBox && crowded && (
+        {selectedBox && (
           <div onPointerDown={(event) => event.stopPropagation()} style={{
-            position: "absolute", display: "flex", gap: 2, height: BAR_PX - 6, left: `${selectedBox.left * 100}%`,
-            top: barAbove ? `calc(${selectedBox.top * 100}% - ${BAR_PX + 6}px)` : `calc(${(selectedBox.top + selectedBox.height) * 100}% + 12px)`,
+            position: "absolute", display: "flex", flexDirection: "column", gap: 4, top: `calc(${selectedBox.top * 100}% - 4px)`, maxWidth: "60%",
+            alignItems: beside === "right" ? "flex-start" : "flex-end",
+            ...(beside === "right" ? { left: `calc(${(selectedBox.left + selectedBox.width) * 100}% + ${HANDLE_PX + 8}px)` } : { right: `calc(${(1 - selectedBox.left) * 100}% + 12px)` }),
           }}>
-            {([-1, 1] as const).map((delta) => (
-              <div key={delta} role="button" aria-label={delta < 0 ? labels.before : labels.after} onClick={() => onReorder(delta)}
-                style={{ ...rowChipStyle(false), padding: "0 6px", color: theme.color.textPrimary, background: theme.color.surfaceRaised }}>
-                {column ? (delta < 0 ? <LuChevronUp /> : <LuChevronDown />) : (delta < 0 ? <LuChevronLeft /> : <LuChevronRight />)}
+            <span style={{
+              pointerEvents: "none", display: "flex", alignItems: "center", height: CHIP_PX, boxSizing: "border-box", padding: "0 8px", whiteSpace: "nowrap",
+              borderRadius: theme.radius.sm, background: theme.color.accent, color: theme.color.onAccent, fontSize: theme.font.caption, fontWeight: 800,
+            }}>{selectedName}</span>
+            {crowded && (
+              <div style={{ display: "flex", gap: 2, height: BAR_PX - 6 }}>
+                {([-1, 1] as const).map((delta) => (
+                  <div key={delta} role="button" aria-label={delta < 0 ? labels.before : labels.after} onClick={() => onReorder(delta)}
+                    style={{ ...rowChipStyle(false), padding: "0 6px", color: theme.color.textPrimary, background: theme.color.surfaceRaised }}>
+                    {column ? (delta < 0 ? <LuChevronUp /> : <LuChevronDown />) : (delta < 0 ? <LuChevronLeft /> : <LuChevronRight />)}
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
           </div>
         )}
-        <span style={{ position: "absolute", left: theme.space.sm, top: theme.space.sm, ...rowChipStyle(false), padding: "2px 8px", pointerEvents: "none", background: theme.color.surfaceRaised }}>{badge}</span>
         {layout.pieces.length === 0 && (
           <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
             <div style={{ ...theme.card, padding: `${theme.space.md}px ${theme.space.lg}px`, maxWidth: "70%", textAlign: "center", fontSize: theme.font.body, color: theme.color.textPrimary }}>{emptyText}</div>

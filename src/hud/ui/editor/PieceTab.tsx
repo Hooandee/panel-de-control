@@ -1,7 +1,9 @@
 import { TextField } from "@decky/ui";
 import { FC, useState } from "react";
 
-import { Chip, ChipRow, Collapsible, ColorPicker, InspectorGroup, Segmented, Stepper, Swatches, ToggleChip, type SwatchOption } from "../../../components/editor";
+import { LuPalette } from "react-icons/lu";
+
+import { ChoiceRows, Collapsible, ColorPicker, InspectorGroup, ListRow, RowList, Segmented, Stepper, Swatches, ToggleRow, useEditorMetrics, type SwatchOption } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
 import { shapesFor } from "../../core/catalog";
@@ -13,7 +15,7 @@ import type { Anchor, Capabilities, FontId, HudLayout, MetricId, PieceStyle } fr
 import { FONT_FAMILY } from "../fonts";
 import { MetricPicker } from "./AddTab";
 import { pieceName } from "./LayersTab";
-import { ShapePreview, Tile, TileGrid } from "./tiles";
+import { ShapePreview } from "./tiles";
 
 const FONTS: { id: FontId; name: string }[] = [
   { id: "inter", name: "Inter" }, { id: "space", name: "Space Grotesk" }, { id: "orbitron", name: "Orbitron" }, { id: "pixel", name: "VT323" },
@@ -32,9 +34,10 @@ export const PieceTab: FC<{
   onChange: (next: HudLayout, key?: string) => void;
 }> = ({ layout, selected, capabilities, locale, onChange }) => {
   const { t } = useI18n();
+  const m = useEditorMetrics();
   const [custom, setCustom] = useState(false);
   const piece = layout.pieces.find((candidate) => candidate.id === selected);
-  if (!piece) return <div style={{ fontSize: theme.font.body, color: theme.color.textMuted }}>{t("hud2.editor.stage.noPiece")}</div>;
+  if (!piece) return <div style={{ fontSize: m.body, color: theme.color.textMuted, lineHeight: 1.4 }}>{t("hud2.editor.stage.noPiece")}</div>;
   const { style } = piece;
   const id = piece.id;
   const metric = piece.kind === "metric";
@@ -67,7 +70,7 @@ export const PieceTab: FC<{
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: theme.space.lg }}>
-      <div style={{ fontSize: theme.font.body, fontWeight: 800, color: theme.color.textPrimary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{pieceName(piece, t)}</div>
+      <div style={{ fontSize: m.title, fontWeight: 800, color: theme.color.textPrimary, lineHeight: 1.2, overflowWrap: "anywhere" }}>{pieceName(piece, t)}</div>
 
       {metric ? (
         <Collapsible label={t("hud2.editor.piece.what")}>
@@ -80,20 +83,19 @@ export const PieceTab: FC<{
       )}
 
       <InspectorGroup label={t("hud2.editor.piece.shape")}>
-        <TileGrid columns={3}>
+        <RowList>
           {shapesFor(piece).map((shape) => (
-            <Tile key={shape} label={t(`hud2.editor.shape.${shape}`)} active={piece.shape === shape} onPick={() => onChange(setShape(layout, id, shape))}>
-              <ShapePreview piece={piece} shape={shape} capabilities={capabilities} locale={locale} />
-            </Tile>
+            <ListRow key={shape} label={t(`hud2.editor.shape.${shape}`)} active={piece.shape === shape} onPick={() => onChange(setShape(layout, id, shape))}
+              leading={<ShapePreview piece={piece} shape={shape} capabilities={capabilities} locale={locale} width={72} height={36} />} />
           ))}
-        </TileGrid>
+        </RowList>
       </InspectorGroup>
 
       {stepper(t("hud2.editor.piece.size"), { value: style.size, min: 1, max: 20, step: 0.2, format: (value) => value.toFixed(1), set: (value) => onChange(setSize(layout, id, value), `size:${id}`) })}
 
       <InspectorGroup label={t("hud2.editor.piece.color")}>
         {colorSwatches(kind === "off" ? style.color : undefined, (color) => color && patch({ color, colorRule: undefined }))}
-        <Chip active={custom} pressed={custom} label={t("hud2.editor.piece.colorOther")} onPick={() => setCustom(!custom)} />
+        <ListRow active={custom} label={t("hud2.editor.piece.colorOther")} leading={<LuPalette />} onPick={() => setCustom(!custom)} />
         {custom && (
           <ColorPicker value={style.color} onChange={(color) => patch({ color, colorRule: undefined }, "color")}
             labels={{ hue: t("hud2.editor.color.hue"), saturation: t("hud2.editor.color.saturation"), brightness: t("hud2.editor.color.brightness"), less, more }} />
@@ -102,17 +104,17 @@ export const PieceTab: FC<{
 
       {metric && (
         <InspectorGroup label={t("hud2.editor.piece.colorRule")}>
-          <Segmented<RuleKind> value={kind} onChange={(next) => patch({ colorRule: ruleFor(next, piece.metric as MetricId) })}
+          <ChoiceRows<RuleKind> value={kind} onChange={(next) => patch({ colorRule: ruleFor(next, piece.metric as MetricId) })}
             options={(["off", "performance", "heat"] as const).map((rule) => ({ value: rule, label: t(`hud2.editor.rule.${rule}`) }))} />
         </InspectorGroup>
       )}
 
       {metric && (
         <InspectorGroup label={t("hud2.editor.piece.label")}>
-          <ChipRow>
-            <ToggleChip checked={style.label} label={t("hud2.editor.piece.label")} onChange={(label) => patch({ label })} />
-            <ToggleChip checked={style.unit} label={t("hud2.editor.piece.unit")} onChange={(unit) => patch({ unit })} />
-          </ChipRow>
+          <RowList>
+            <ToggleRow checked={style.label} label={t("hud2.editor.piece.label")} onChange={(label) => patch({ label })} />
+            <ToggleRow checked={style.unit} label={t("hud2.editor.piece.unit")} onChange={(unit) => patch({ unit })} />
+          </RowList>
           {style.label && (
             <TextField value={piece.text ?? ""} onChange={(event) => onChange(setLabel(layout, id, event.target.value), `label:${id}`)} />
           )}
@@ -120,20 +122,17 @@ export const PieceTab: FC<{
       )}
 
       <InspectorGroup label={t("hud2.editor.piece.font")}>
-        <TileGrid columns={4}>
+        <RowList>
           {FONTS.map((font) => (
-            <Tile key={font.id} label={font.name} active={style.font === font.id} onPick={() => patch({ font: font.id })}>
-              <span style={{ fontFamily: FONT_FAMILY[font.id], fontSize: 17, lineHeight: 1 }}>Aa</span>
-            </Tile>
+            <ListRow key={font.id} label={font.name} active={style.font === font.id} onPick={() => patch({ font: font.id })}
+              leading={<span style={{ fontFamily: FONT_FAMILY[font.id], fontSize: m.body + 4, lineHeight: 1, width: 28, textAlign: "center" }}>Aa</span>} />
           ))}
-        </TileGrid>
+        </RowList>
       </InspectorGroup>
 
       <InspectorGroup label={t("hud2.editor.piece.plate")}>
         <Swatches columns={6} value={style.bg ?? "none"} options={plateOptions} onChange={(plate) => patch({ bg: plate === "none" ? undefined : plate })} />
-        <ChipRow>
-          <ToggleChip checked={!!style.border} label={t("hud2.editor.piece.border")} onChange={(on) => patch({ border: on ? withAlpha(style.color, 0.35) : undefined })} />
-        </ChipRow>
+        <ToggleRow checked={!!style.border} label={t("hud2.editor.piece.border")} onChange={(on) => patch({ border: on ? withAlpha(style.color, 0.35) : undefined })} />
       </InspectorGroup>
 
       {stepper(t("hud2.editor.piece.radius"), { value: style.radius, min: 0, max: 100, step: 4, set: (radius) => patch({ radius }, "radius") })}
@@ -149,15 +148,13 @@ export const PieceTab: FC<{
           {stepper(t("hud2.editor.adv.skew"), { value: style.skew ?? 0, min: -30, max: 30, step: 2, format: (value) => `${value}°`, set: (skew) => patch({ skew: skew || undefined }, "skew") })}
           <InspectorGroup label={t("hud2.editor.adv.tag")}>{colorSwatches(style.tag, (tag) => patch({ tag }), t("hud2.editor.plate.none"))}</InspectorGroup>
           <InspectorGroup label={t("hud2.editor.adv.accent")}>{colorSwatches(style.accent, (accent) => patch({ accent }), t("hud2.editor.plate.none"))}</InspectorGroup>
-          <ChipRow>
-            <ToggleChip checked={!!style.lower} label={t("hud2.editor.adv.lower")} onChange={(lower) => patch({ lower: lower || undefined })} />
-            {piece.shape === "graph" && <ToggleChip checked={style.grid === "graticule"} label={t("hud2.editor.adv.grid")} onChange={(on) => patch({ grid: on ? "graticule" : undefined })} />}
-          </ChipRow>
+          <RowList>
+            <ToggleRow checked={!!style.lower} label={t("hud2.editor.adv.lower")} onChange={(lower) => patch({ lower: lower || undefined })} />
+            {piece.shape === "graph" && <ToggleRow checked={style.grid === "graticule"} label={t("hud2.editor.adv.grid")} onChange={(on) => patch({ grid: on ? "graticule" : undefined })} />}
+          </RowList>
           {layout.mode === "stack" && (
             <>
-              <ChipRow>
-                <ToggleChip checked={!!first.style.scrim} label={t("hud2.editor.adv.scrim")} onChange={(on) => onChange(setScrim(layout, id, on))} />
-              </ChipRow>
+              <ToggleRow checked={!!first.style.scrim} label={t("hud2.editor.adv.scrim")} onChange={(on) => onChange(setScrim(layout, id, on))} />
               <InspectorGroup label={t("hud2.editor.adv.flow")}>
                 <Segmented value={layout.flow ?? "row"} onChange={(flow) => onChange(flow === "column" ? { ...layout, flow } : (({ flow: _flow, ...rest }) => rest)(layout))}
                   options={(["row", "column"] as const).map((flow) => ({ value: flow, label: t(`hud2.editor.flow.${flow}`) }))} />

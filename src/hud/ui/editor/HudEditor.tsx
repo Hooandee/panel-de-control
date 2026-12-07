@@ -1,8 +1,9 @@
 import { Focusable } from "@decky/ui";
 import { FC, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { LuCopy, LuRedo2, LuSave, LuTrash2, LuUndo2 } from "react-icons/lu";
+import { LuCopy, LuLayers, LuPalette, LuPlus, LuRedo2, LuSave, LuShapes, LuTrash2, LuUndo2 } from "react-icons/lu";
 
-import { EditorShell, IconButton, PadLegend, Segmented, useEditHistory, useEditorControls, useLive, type PadHint } from "../../../components/editor";
+import { ActionButton, FullscreenFrame, IconButton, TabStrip, useEditHistory, useEditorControls, useLive, useToast, type PadHint } from "../../../components/editor";
+import { TextField } from "@decky/ui";
 import { useI18n } from "../../../i18n";
 import { gameHero } from "../../../ambient/steam/librarySources";
 import { theme } from "../../../theme";
@@ -28,7 +29,7 @@ import { LayersTab, pieceName } from "./LayersTab";
 import { padCommand } from "./padMap";
 import { PieceTab } from "./PieceTab";
 import { screenAspect } from "./screen";
-import { ImportSheet, StartSheet } from "./sheets";
+import { ImportSheet, StartStep } from "./sheets";
 import { Stage, measuredAnchors, type Measured, type PadEvent } from "./Stage";
 
 const SAVE_DELAY_MS = 600;
@@ -47,7 +48,7 @@ export interface EditorSession {
 }
 
 type Tab = "piece" | "add" | "layers" | "design";
-type Sheet = "start" | "import" | null;
+type Step = "start" | "edit";
 
 const PAD_CONTEXT: (mode: ControlState["mode"]) => string = (mode) => (mode === "grab" ? "drop" : mode === "pick" ? "grab" : "pick");
 
@@ -63,7 +64,12 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   const [selected, setSelected] = useState<string | null>(null);
   const [mode, setPadMode] = useState<ControlState["mode"]>("idle");
   const [tab, setTab] = useState<Tab>(session.original.layout.pieces.length ? "design" : "add");
-  const [sheet, setSheet] = useState<Sheet>(start ? "start" : null);
+  const [step, setStep] = useState<Step>(start ? "start" : "edit");
+  // Starting over from the Design tab can go back to the canvas; a new design's first step leaves the editor instead.
+  const [restarting, setRestarting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [zone, setZone] = useState<"stage" | "inspector" | "top">("stage");
+  const toast = useToast();
   const [scene, setScene] = useState<SceneChoice>("dark");
   const measured = useRef<Measured>({ boxes: {}, groups: {} });
   const lastEdit = useRef({ key: "", at: 0 });
@@ -222,87 +228,78 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   const full = layout.pieces.length >= MAX_PIECES;
   const current = layout.pieces.find((piece) => piece.id === selected);
 
-  const hints: PadHint[] = [
-    { glyph: "A", label: t(`hud2.editor.legend.${PAD_CONTEXT(mode)}`) },
-    ...(mode !== "idle" ? [{ glyph: "✚", label: t(mode === "grab" ? "hud2.editor.legend.move" : "hud2.editor.legend.navigate") }] : []),
-    { glyph: "L1 R1", label: t("hud2.editor.legend.cycle") },
-    { glyph: "L2 R2", label: t("hud2.editor.legend.undoRedo") },
-    { glyph: "X", label: t("hud2.editor.legend.duplicate") },
-    { glyph: "Y", label: t("hud2.editor.legend.size") },
-    { glyph: "≡", label: t("hud2.editor.legend.use") },
-    { glyph: "B", label: t("hud2.editor.legend.back") },
-  ];
+  const idle = mode === "idle";
+  const pad = (glyph: string, key: string): PadHint => ({ glyph, label: t(key) });
+  const hints: PadHint[] = zone !== "stage"
+    ? [pad("A", "hud2.editor.legend.pick"), pad("L2 R2", "hud2.editor.legend.undoRedo"), pad("≡", "hud2.editor.legend.use"), pad("B", "hud2.editor.legend.back")]
+    : mode === "grab"
+      ? [pad("A", "hud2.editor.legend.drop"), pad("✚", "hud2.editor.legend.move"), pad("Y", "hud2.editor.legend.size")]
+      : idle
+        ? [pad("A", "hud2.editor.legend.pick"), pad("L1 R1", "hud2.editor.tab.piece"), pad("≡", "hud2.editor.legend.use"), pad("B", "hud2.editor.legend.back")]
+        : [pad("A", "hud2.editor.legend.grab"), pad("✚", "hud2.editor.legend.navigate"), pad("X", "hud2.editor.legend.duplicate"), pad("B", "hud2.editor.legend.back")];
 
-  const stage = (pitch: number) => {
-    const width = Math.round(aspect * 100) * pitch;
-    const height = 100 * pitch;
-    if (sheet === "start") {
-      return <StartSheet width={width} height={height} aspect={aspect} capabilities={capabilities}
-        onPick={(id: GalleryId | null) => {
-          if (id) { change(replaceWithTemplate(layout, id)); setSelected(null); setPadMode("idle"); }
-          setTab(id ? "design" : "add");
-          setSheet(null);
-        }} />;
-    }
-    if (sheet === "import") {
-      return <ImportSheet width={width} height={height} aspect={aspect} capabilities={capabilities} onBack={() => setSheet(null)}
-        onApply={(imported) => {
-          const { flow: _flow, gap: _gap, ...rest } = layout;
-          change({ ...rest, mode: imported.mode, pieces: imported.pieces, ...(imported.flow ? { flow: imported.flow } : {}), ...(imported.gap !== undefined ? { gap: imported.gap } : {}) });
-          setSelected(null);
-          setPadMode("idle");
-          setSheet(null);
-        }} />;
-    }
-    return (
-      <Stage
-        layout={layout} shown={shown} selected={selected} mode={mode} source={source} locale={lang} width={width} height={height}
-        background={background} badge={t(game ? "hud2.editor.stage.live" : "hud2.editor.stage.sample")} emptyText={t("hud2.editor.stage.empty")}
-        labels={{ resize: t("hud2.editor.resize"), before: t("hud2.editor.reorder.before"), after: t("hud2.editor.reorder.after"), ok: t(`hud2.editor.legend.${PAD_CONTEXT(mode)}`), cancel: t("hud2.editor.legend.drop") }}
-        tx={tx} onSelect={select} onPad={canvasPad}
-        onPadBlur={() => { releaseGrab(); setPadMode("idle"); }}
-        onReorder={(delta) => { if (selected) change(moveLayer(layout, selected, delta)); }}
-        onMeasured={(next) => { measured.current = next; }}
-      />
-    );
-  };
+  const stage = ({ width, height }: { width: number; height: number }) => (
+    <Stage
+      layout={layout} shown={shown} selected={selected} mode={mode} source={source} locale={lang} width={width} height={height}
+      background={background} selectedName={current ? pieceName(current, t) : ""} emptyText={t("hud2.editor.stage.empty")}
+      labels={{ resize: t("hud2.editor.resize"), before: t("hud2.editor.reorder.before"), after: t("hud2.editor.reorder.after"), ok: t(`hud2.editor.legend.${PAD_CONTEXT(mode)}`), cancel: t("hud2.editor.legend.drop") }}
+      tx={tx} onSelect={select} onPad={canvasPad}
+      onPadBlur={() => { releaseGrab(); setPadMode("idle"); }}
+      onReorder={(delta) => { if (selected) change(moveLayer(layout, selected, delta)); }}
+      onMeasured={(next) => { measured.current = next; }}
+    />
+  );
 
-  const toolbar = (
-    <Focusable flow-children="row" style={{ display: "flex", alignItems: "center", gap: theme.space.xs }}>
-      <IconButton label={t("hud2.editor.undo")} onPress={() => { releaseGrab(); history.undo(); }} disabled={!history.canUndo}><LuUndo2 /></IconButton>
-      <IconButton label={t("hud2.editor.redo")} onPress={() => { releaseGrab(); history.redo(); }} disabled={!history.canRedo}><LuRedo2 /></IconButton>
-      <IconButton label={t("hud2.editor.duplicate")} onPress={duplicate} disabled={!current || full}><LuCopy /></IconButton>
-      <IconButton label={t("hud2.editor.remove")} onPress={() => { if (current) remove(current.id); }} disabled={!current}><LuTrash2 /></IconButton>
-      <span style={{ flex: 1, minWidth: 0, textAlign: "right", fontSize: theme.font.caption, color: theme.color.textMuted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-        {current ? pieceName(current, t) : ""}
-      </span>
+  const stageFooter = (
+    <Focusable flow-children="row" style={{ display: "flex", alignItems: "center", gap: theme.space.sm, height: "100%" }}>
+      <ActionButton label={t("hud2.editor.duplicate")} icon={<LuCopy />} onPress={duplicate} disabled={!current || full} />
+      <ActionButton label={t("hud2.editor.remove")} icon={<LuTrash2 />} tone="danger" onPress={() => { if (current) remove(current.id); }} disabled={!current} />
+      <span style={{ flex: 1, minWidth: 0, textAlign: "right", fontSize: theme.font.caption, color: theme.color.textMuted }}>{t(game ? "hud2.editor.stage.live" : "hud2.editor.stage.sample")}</span>
     </Focusable>
+  );
+
+  const tabs = (
+    <TabStrip<Tab> value={tab} onChange={setTab}
+      options={[
+        { value: "piece", label: t("hud2.editor.tab.piece"), icon: <LuShapes /> }, { value: "add", label: t("hud2.editor.tab.add"), icon: <LuPlus /> },
+        { value: "layers", label: t("hud2.editor.tab.layers"), icon: <LuLayers /> }, { value: "design", label: t("hud2.editor.tab.design"), icon: <LuPalette /> },
+      ]} />
   );
 
   const inspector = (
     <>
-      <Segmented<Tab> value={tab} onChange={setTab}
-        options={(["piece", "add", "layers", "design"] as const).map((id) => ({ value: id, label: t(`hud2.editor.tab.${id}`) }))} />
       {tab === "piece" && <PieceTab layout={layout} selected={selected} capabilities={capabilities} locale={lang} onChange={change} />}
       {tab === "add" && <AddTab capabilities={capabilities} full={full} onAdd={(metric) => add({ kind: "metric", metric, shape: undefined })} onText={() => add({ kind: "text", text: t("hud2.editor.add.textDefault") })} />}
       {tab === "layers" && (
         <LayersTab layout={layout} selected={selected} onSelect={(id) => { setSelected(id); setPadMode("idle"); }}
-          onHide={(id, hidden) => change(setHidden(layout, id, hidden))} onMove={(id, delta) => change(moveLayer(layout, id, delta))} onRemove={remove} />
+          onHide={(id, hidden) => change(setHidden(layout, id, hidden))} onMove={(id, delta) => change(moveLayer(layout, id, delta))} />
       )}
       {tab === "design" && (
         <DesignTab
           layout={layout} rateHz={draft.rateHz} scene={scene} gameArt={!!art}
-          onName={(name) => change({ ...layout, name }, "name")}
           onMode={(next) => change(setMode(layout, next, measuredAnchors(layout, measured.current)))}
-          onTemplate={(id) => change(applyTemplateStyle(layout, id))}
+          onTemplate={(id) => { change(applyTemplateStyle(layout, id)); toast.show(t("hud2.editor.toast.styled")); }}
           onScale={(factor) => change(scaleSizes(layout, factor), "scale")}
           onRate={(rateHz) => history.push((currentDraft) => ({ ...currentDraft, rateHz }))}
           onScene={setScene}
-          onRestart={() => setSheet("start")}
-          onImport={() => setSheet("import")}
+          onRestart={() => { setRestarting(true); setStep("start"); }}
+          onImport={() => setImporting(true)}
+          onCopied={() => toast.show(t("hud2.editor.share.copied"))}
         />
       )}
     </>
+  );
+
+  const topTitle = (
+    <div style={{ width: "100%", maxWidth: 300, minWidth: 0 }}>
+      <TextField value={layout.name} aria-label={t("hud2.editor.design.name")} onChange={(event) => change({ ...layout, name: event.target.value.slice(0, 40) }, "name")} />
+    </div>
+  );
+  const undoRedo = (
+    <Focusable flow-children="row" style={{ display: "flex", alignItems: "center", gap: theme.space.xs }}>
+      <IconButton label={t("hud2.editor.undo")} onPress={() => { releaseGrab(); history.undo(); }} disabled={!history.canUndo}><LuUndo2 /></IconButton>
+      <IconButton label={t("hud2.editor.redo")} onPress={() => { releaseGrab(); history.redo(); }} disabled={!history.canRedo}><LuRedo2 /></IconButton>
+    </Focusable>
   );
 
   return (
@@ -316,23 +313,44 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
       onOptionsActionDescription={t("hud2.editor.legend.size")}
       onMenuButton={shortcuts.use as never}
       onMenuActionDescription={t("hud2.editor.use")}
-      style={{ display: "block" }}
+      style={{ position: "absolute", inset: 0 }}
     >
-      <EditorShell
-        icon={<LuSave />}
-        title={t("hud2.editor.title")}
-        subtitle={layout.name}
-        fit={{ width: Math.round(aspect * 100), height: 100, min: 1, max: 30, initial: 5 }}
-        stage={stage}
-        stageFooter={toolbar}
-        inspector={inspector}
-        legend={<PadLegend items={hints} />}
-        backLabel={t("hud2.editor.back")}
-        primaryLabel={t("hud2.editor.use")}
-        primaryIcon={<LuSave />}
-        onPrimary={use}
-        onClose={leave}
-      />
+      {step === "start" ? (
+        <StartStep capabilities={capabilities} onBack={restarting ? () => { setRestarting(false); setStep("edit"); } : undefined}
+          onPick={(id: GalleryId | null) => {
+            if (id) { change(replaceWithTemplate(layout, id)); setSelected(null); setPadMode("idle"); }
+            setTab(id ? "design" : "add");
+            setRestarting(false);
+            setStep("edit");
+          }} />
+      ) : (
+        <FullscreenFrame
+          aspect={aspect}
+          backLabel={t("hud2.editor.back")}
+          onBack={leave}
+          title={topTitle}
+          actions={undoRedo}
+          primary={{ label: t("hud2.editor.use"), icon: <LuSave />, onPress: use }}
+          stage={stage}
+          stageFooter={stageFooter}
+          inspectorHeader={tabs}
+          inspector={inspector}
+          hints={hints}
+          toast={toast.text}
+          onFocusZone={setZone}
+        >
+          {importing && (
+            <ImportSheet capabilities={capabilities} onBack={() => setImporting(false)}
+              onApply={(imported) => {
+                const { flow: _flow, gap: _gap, ...rest } = layout;
+                change({ ...rest, mode: imported.mode, pieces: imported.pieces, ...(imported.flow ? { flow: imported.flow } : {}), ...(imported.gap !== undefined ? { gap: imported.gap } : {}) });
+                setSelected(null);
+                setPadMode("idle");
+                setImporting(false);
+              }} />
+          )}
+        </FullscreenFrame>
+      )}
     </Focusable>
   );
 };

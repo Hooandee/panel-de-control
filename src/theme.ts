@@ -149,6 +149,13 @@ export const theme = {
   // a hue wheel that reads as "pick your own" on any theme.
   editor: {
     customSwatch: "conic-gradient(#ff5a6e,#ffd23c,#5ae66e,#3c78ff,#aa64ff,#ff5a6e)",
+    // Dim layer behind a sheet that opens over a full-screen editor.
+    scrim: "rgba(0,0,0,0.66)",
+    // Frame width (CSS px) from which the full-screen editors use the `wide` sizes (Steam Machine,
+    // 1498 px) instead of the `compact` ones (Steam Deck, 854 px).
+    wideFrom: 1200,
+    compact: { wide: false, topBar: 40, hintBar: 24, stageFooter: 40, inspector: 248, iconW: 40, iconH: 34, row: 36, body: 13, caption: 11, title: 17 },
+    wide: { wide: true, topBar: 52, hintBar: 30, stageFooter: 48, inspector: 300, iconW: 48, iconH: 42, row: 44, body: 15, caption: 13, title: 21 },
   },
   // Muted uppercase caption used as a section heading inside the full-screen
   // modals (Customize, Glossary). Shared so the treatment stays consistent.

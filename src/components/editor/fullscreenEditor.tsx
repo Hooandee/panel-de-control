@@ -1,26 +1,35 @@
 import { ModalRoot, Navigation } from "@decky/ui";
-import { FC, ReactNode, useCallback, useMemo, useRef } from "react";
+import { FC, ReactNode, useCallback, useMemo, useRef, useState } from "react";
 
 import { showModal } from "../../navigation/showModal";
 import { FocusRoot } from "../FocusRoot";
-import { confirmDestructive, DestructiveCopy } from "./confirmDestructive";
+import { theme } from "../../theme";
+import { confirmDestructive, DestructiveCopy, DestructiveSheet } from "./confirmDestructive";
 import { EditorContext, EditorControls } from "./EditorContext";
 
 // Steam pins every dialog in its main window to 660 px, even a full-size one, which cut the
 // editors off. The class lifts that cap for these dialogs only; the shell sizes itself.
 const MODAL_CLASS = "pdc-fullscreen-editor";
+const FULL_CLASS = "pdc-fullscreen-editor-full";
 const STYLE_ID = "pdc-fullscreen-editor-style";
 function ensureModalStyle(doc: Document) {
   const style = doc.getElementById(STYLE_ID) ?? doc.head.appendChild(doc.createElement("style"));
   style.id = STYLE_ID;
-  style.textContent = `.${MODAL_CLASS} > .DialogContent { width: auto !important; max-width: 96vw; }`;
+  // The full-screen variant also strips the dialog's own frame: width, height, padding and surface.
+  style.textContent = `.${MODAL_CLASS} > .DialogContent { width: auto !important; max-width: 96vw; }
+.${FULL_CLASS}, .${FULL_CLASS} > .DialogContent { width: 100vw !important; max-width: none !important; height: 100vh !important; max-height: none !important;
+  margin: 0 !important; padding: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: ${theme.color.surface} !important; }`;
 }
+
+/** `modal` is a large dialog with Steam still around it; `fullscreen` covers Steam's whole main window with an opaque surface. */
+export type EditorPresentation = "modal" | "fullscreen";
 
 export interface FullscreenEditorOptions {
   /** The editor body. It reads `useEditorControls()` to close, leave and mark itself dirty. */
   content: ReactNode;
   /** Copy of the "discard changes?" confirmation, read when it is asked (so it follows the language). */
   discardCopy: () => DestructiveCopy;
+  presentation?: EditorPresentation;
   /** Runs once the editor is gone; `unloading` is true when the plugin closed it on unload. */
   onClosed?: (unloading: boolean) => void;
 }
@@ -29,13 +38,17 @@ let openEditorHandle: { Close: () => void } | null = null;
 let openConfirmHandle: { Close: () => void } | null = null;
 let unloading = false;
 
-const EditorModal: FC<{ content: ReactNode; discardCopy: () => DestructiveCopy; closeModal?: () => void }> = ({ content, discardCopy, closeModal }) => {
+const EditorModal: FC<{ content: ReactNode; discardCopy: () => DestructiveCopy; presentation: EditorPresentation; closeModal?: () => void }> = ({ content, discardCopy, presentation, closeModal }) => {
   const dirty = useRef(false);
   const closed = useRef(false);
   const asking = useRef(false);
   const root = useRef<HTMLDivElement | null>(null);
   const copy = useRef(discardCopy);
   copy.current = discardCopy;
+  const full = presentation === "fullscreen";
+  const [confirming, setConfirming] = useState(false);
+  const guards = useRef<(() => void)[]>([]);
+  const [sheets, setSheets] = useState(0);
 
   const close = useCallback(() => {
     if (closed.current) return;
@@ -46,27 +59,43 @@ const EditorModal: FC<{ content: ReactNode; discardCopy: () => DestructiveCopy; 
   // ModalRoot is the only B handler: a second one on the content ran this twice and stacked
   // two confirmations, or closed the editor under the one it had just opened.
   const leave = useCallback(() => {
+    const guard = guards.current[guards.current.length - 1];
+    if (guard) return guard();
     if (closed.current || asking.current) return;
     if (!dirty.current) return close();
     asking.current = true;
+    if (full) return setConfirming(true);
     openConfirmHandle = confirmDestructive(
       { ...copy.current(), onConfirm: close },
       root.current?.ownerDocument.defaultView ?? window,
       () => { asking.current = false; openConfirmHandle = null; },
     );
-  }, [close]);
+  }, [close, full]);
 
-  const controls = useMemo<EditorControls>(() => ({ close, leave, markDirty: () => { dirty.current = true; } }), [close, leave]);
+  const pushBackGuard = useCallback((guard: () => void) => {
+    guards.current.push(guard);
+    setSheets((n) => n + 1);
+    return () => {
+      guards.current = guards.current.filter((candidate) => candidate !== guard);
+      setSheets((n) => n - 1);
+    };
+  }, []);
+  const cancelDiscard = useCallback(() => { asking.current = false; setConfirming(false); }, []);
+
+  const controls = useMemo<EditorControls>(() => ({ close, leave, markDirty: () => { dirty.current = true; }, pushBackGuard, sheetOpen: sheets > 0 }), [close, leave, pushBackGuard, sheets]);
   const attach = useCallback((element: HTMLDivElement | null) => {
     root.current = element;
     if (element) ensureModalStyle(element.ownerDocument);
   }, []);
 
   return (
-    <ModalRoot closeModal={leave} bAllowFullSize modalClassName={MODAL_CLASS}>
+    <ModalRoot closeModal={leave} bAllowFullSize modalClassName={full ? `${MODAL_CLASS} ${FULL_CLASS}` : MODAL_CLASS}>
       <FocusRoot>
-        <div ref={attach}>
-          <EditorContext.Provider value={controls}>{content}</EditorContext.Provider>
+        <div ref={attach} style={full ? { position: "fixed", inset: 0, zIndex: 2147483000, background: theme.color.surface } : undefined}>
+          <EditorContext.Provider value={controls}>
+            {content}
+            {confirming && <DestructiveSheet {...copy.current()} onCancel={cancelDiscard} onConfirm={() => { cancelDiscard(); close(); }} />}
+          </EditorContext.Provider>
         </div>
       </FocusRoot>
     </ModalRoot>
@@ -84,11 +113,11 @@ function mainWindow(): Window {
 
 /** Opens a full-size editor over Steam, one at a time. Returns false when one is already open
  *  (a double press on an entry would otherwise open two). */
-export function openFullscreenEditor({ content, discardCopy, onClosed }: FullscreenEditorOptions): boolean {
+export function openFullscreenEditor({ content, discardCopy, presentation = "modal", onClosed }: FullscreenEditorOptions): boolean {
   if (openEditorHandle) return false;
   unloading = false;
   Navigation.CloseSideMenus();
-  const handle = showModal(<EditorModal content={content} discardCopy={discardCopy} />, mainWindow(), {
+  const handle = showModal(<EditorModal content={content} discardCopy={discardCopy} presentation={presentation} />, mainWindow(), {
     fnOnClose: () => {
       if (openEditorHandle === handle) openEditorHandle = null;
       onClosed?.(unloading);
