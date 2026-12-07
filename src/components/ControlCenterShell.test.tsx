@@ -39,6 +39,7 @@ const controller = vi.hoisted(() => ({
 }));
 
 vi.mock("@decky/ui", () => ({
+  DialogButton: ({ children, ...props }: any) => <button {...props}>{children}</button>,
   NavEntryPositionPreferences: { PREFERRED_CHILD: 4 },
   Focusable: forwardRef<HTMLDivElement, FocusableProps>(function Focusable(
     {
@@ -199,7 +200,7 @@ describe("ControlCenterShell", () => {
     });
   });
 
-  it.each(["home", "tabs", "detail"] as const)("shows the update tray at the end of %s content", (mode) => {
+  it.each(["home", "tabs", "detail"] as const)("shows the update notice in the panel flow in %s mode", (mode) => {
     setShellMode(mode);
     const { container } = renderShell({
       hasUpdate: true,
@@ -207,7 +208,9 @@ describe("ControlCenterShell", () => {
       updateStatus: "idle",
     });
     const surface = screen.getByTestId("shell-surface");
-    expect(surface.lastElementChild).toBe(screen.getByRole("status"));
+    const notice = screen.getByRole("status");
+    expect(surface.lastElementChild).not.toBe(notice);
+    expect(notice.style.position).not.toBe("sticky");
     expect(screen.getByText("v1 → v2")).toBeTruthy();
     if (mode !== "detail") expect(alertDotWithin(container)).toBeTruthy();
   });
@@ -307,6 +310,7 @@ describe("ControlCenterShell", () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const steamFocus = document.createElement("button");
       steamFocus.className = "gpfocus";
+      vi.spyOn(steamFocus, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 30));
       document.body.append(steamFocus);
       renderShell();
       flushFrames();
@@ -329,6 +333,21 @@ describe("ControlCenterShell", () => {
       vi.useRealTimers();
     });
 
+    it("moves a zero-sized Steam focus onto the first visible control", () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const ghost = document.createElement("div");
+      ghost.className = "gpfocus";
+      vi.spyOn(ghost, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 0, 0));
+      document.body.append(ghost);
+      act(() => setShellMode("detail"));
+      renderShell();
+      flushFrames();
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(focusNavigation.focus).toHaveBeenCalled();
+      ghost.remove();
+      vi.useRealTimers();
+    });
+
     it("does not focus a destination after the shell unmounts", () => {
       const view = renderShell();
       fireEvent.click(screen.getByRole("button", { name: /Potencia/ }));
@@ -342,6 +361,7 @@ describe("ControlCenterShell", () => {
       fireEvent.click(screen.getByRole("button", { name: /Potencia/ }));
       const otherSurface = document.createElement("button");
       otherSurface.className = "gpfocus";
+      vi.spyOn(otherSurface, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 30));
       document.body.append(otherSurface);
       otherSurface.focus();
       flushFrames();
@@ -964,7 +984,7 @@ describe("ControlCenterShell", () => {
     expect(getQamDocument()).toBe(container.ownerDocument);
   });
 
-  it("preserves the settings alert dot after dismissing the floating update", () => {
+  it("preserves the settings alert dot after dismissing the update notice", () => {
     setShellMode("tabs");
     const { container } = renderShell({
       hasUpdate: true,
@@ -972,7 +992,7 @@ describe("ControlCenterShell", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Más tarde" }));
     expect(screen.queryByRole("status")).toBeNull();
-    expect(container.querySelector('[data-update-tray="card"]')).toBeNull();
+    expect(container.querySelector('[data-update-notice="card"]')).toBeNull();
     expect(alertDotWithin(container)).toBeTruthy();
   });
 });

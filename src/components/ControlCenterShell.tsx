@@ -12,7 +12,7 @@ import { setShellMode, type ShellMode, useShellMode } from "../sections/shellMod
 import type { SectionDef } from "../sections/types";
 import { useShoulderNav } from "../sections/useShoulderNav";
 import { theme } from "../theme";
-import { UpdateFloatingTray } from "../updater/UpdateFloatingTray";
+import { UpdateNotice } from "../updater/UpdateNotice";
 import type { UpdateStatus } from "../updater/useUpdate";
 import { AlertDot } from "../updater/AlertDot";
 import { Dashboard } from "./Dashboard";
@@ -59,6 +59,13 @@ function resetNearestVerticalScroller(element: HTMLElement | null): void {
 
 const gamepadNavigation = createThemeNavigationAccess();
 const ENTRY_FOCUS_FALLBACK_MS = 400;
+
+function hasVisibleFocus(doc: Document): boolean {
+  const focused = doc.querySelector(".gpfocus");
+  if (!focused) return false;
+  const { width, height } = focused.getBoundingClientRect();
+  return width > 0 && height > 0;
+}
 
 function focusShellDestination(surface: HTMLElement, mode: ShellMode, activeId: string | null): void {
   const controls = 'button,input,select,textarea,[role="button"],[tabindex="0"]';
@@ -150,7 +157,7 @@ export function ControlCenterShell({
     // leave it with none, and then the section takes it.
     const fallback = request ? undefined : view.setTimeout(() => {
       if (cancelled || !surface.isConnected || doc.visibilityState === "hidden") return;
-      if (!doc.querySelector(".gpfocus")) focusShellDestination(surface, resolved.mode, dashboardOrigin);
+      if (!hasVisibleFocus(doc)) focusShellDestination(surface, resolved.mode, dashboardOrigin);
     }, ENTRY_FOCUS_FALLBACK_MS);
     return () => {
       cancelled = true;
@@ -240,6 +247,7 @@ export function ControlCenterShell({
                 onOpenSettings={openSettings}
                 scope={learningScope}
               />
+              <UpdateNotice lang={lang} info={updateInfo} status={updateStatus} />
               {resolved.mode === "home" ? (
                 <div data-testid="dashboard">
                   <Dashboard
@@ -265,7 +273,6 @@ export function ControlCenterShell({
               </ReportingBoundary>
             </ErrorBoundary>
           ) : null}
-          <UpdateFloatingTray lang={lang} info={updateInfo} status={updateStatus} />
         </Focusable>
       </FocusRoot>
     </PanelSection>
