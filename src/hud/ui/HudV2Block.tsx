@@ -12,7 +12,7 @@ import { theme } from "../../theme";
 import { deleteLayout, forkGallery, newLayout } from "../core/editor";
 import { GALLERY, GALLERY_IDS, resolveLayout, type GalleryId } from "../core/gallery";
 import type { HudRuntime } from "../steam/runtime";
-import { openHudEditor } from "./editor/route";
+import { openHudEditor } from "./editor/openHudEditor";
 import { HudPreview } from "./HudPreview";
 import { useHudView } from "./useHudRuntime";
 
@@ -42,21 +42,18 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
   const steamHudOn = settings.enabled && steamOverlay.diagnostics().master_enabled === true;
   const full = Object.keys(settings.layouts).length >= 30;
   const edit = () => {
-    if (settings.layouts[settings.active]) {
-      openHudEditor(settings.active);
+    const own = settings.layouts[settings.active];
+    if (own) {
+      openHudEditor(runtime, { layout: own, created: false });
       return;
     }
     const id = (settings.active.startsWith("gallery:") ? settings.active.slice("gallery:".length) : "margen") as GalleryId;
     const fork = forkGallery(settings, id, t("hud2.editor.copyName", { name: t(`hud2.design.${id}`) }));
-    if (!fork) return;
-    void runtime.save(fork.settings);
-    openHudEditor(fork.layoutId);
+    if (fork) openHudEditor(runtime, { layout: fork.settings.layouts[fork.layoutId], created: true });
   };
   const create = () => {
     const made = newLayout(settings, t("hud2.editor.newName", { n: String(Object.keys(settings.layouts).length + 1) }));
-    if (!made) return;
-    void runtime.save(made.settings);
-    openHudEditor(made.layoutId);
+    if (made) openHudEditor(runtime, { layout: made.settings.layouts[made.layoutId], created: true, start: true });
   };
 
   return (

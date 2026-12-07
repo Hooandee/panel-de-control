@@ -31,25 +31,31 @@ describe("canvas control with a controller", () => {
     expect(step.consumed).toBe(false);
   });
 
-  it("A grabs, the pad moves in small steps, shoulders in big ones, A drops", () => {
+  it("A grabs, the pad moves one percent a press, A drops", () => {
     const { state, actions } = run([
       { type: "activate" }, { type: "activate" },
-      { type: "direction", direction: "down" }, { type: "shoulder" , direction: "right" }, { type: "activate" },
+      { type: "direction", direction: "down" }, { type: "direction", direction: "right" }, { type: "activate" },
     ]);
     expect(state).toEqual({ mode: "pick", selected: "a" });
     expect(actions).toEqual([
       { type: "select", id: "a" },
       { type: "grab", id: "a" },
       { type: "move", id: "a", dx: 0, dy: 0.01 },
-      { type: "move", id: "a", dx: 0.05, dy: 0 },
+      { type: "move", id: "a", dx: 0.01, dy: 0 },
       { type: "drop", id: "a" },
     ]);
   });
 
-  it("B while holding puts the piece back, B while picking leaves the canvas", () => {
+  it("B while holding lets go where the piece is, B while picking leaves the canvas, a third B is left for the editor", () => {
     const { state, actions } = run([{ type: "activate" }, { type: "activate" }, { type: "direction", direction: "left" }, { type: "cancel" }, { type: "cancel" }]);
     expect(state).toEqual(IDLE);
-    expect(actions.slice(-2)).toEqual([{ type: "revert", id: "a" }, { type: "leave" }]);
+    expect(actions.slice(-2)).toEqual([{ type: "drop", id: "a" }, { type: "leave" }]);
+    expect(controlStep(IDLE, { type: "cancel" }, points).consumed).toBe(false);
+  });
+
+  it("A starts on the piece that is already selected", () => {
+    expect(controlStep(IDLE, { type: "activate" }, points, "c").state).toEqual({ mode: "pick", selected: "c" });
+    expect(controlStep(IDLE, { type: "activate" }, points, "zzz").state).toEqual({ mode: "pick", selected: "a" });
   });
 
   it("does nothing without pieces", () => {
