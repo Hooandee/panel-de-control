@@ -1,3 +1,4 @@
+import { toaster } from "@decky/api";
 import { Navigation, QuickAccessTab } from "@decky/ui";
 
 import { closeFullscreenEditor, openFullscreenEditor } from "../../../components/editor";
@@ -40,8 +41,10 @@ export function openHudEditor(runtime: HudRuntime, { layout, created, start = fa
   return openFullscreenEditor({
     content: <HudEditor session={session} start={start} />,
     discardCopy,
+    presentation: "fullscreen",
     onClosed: (unloading) => {
       finishSession(session, unloading);
+      if (!unloading && session.used) toaster.toast({ title: translateForLang(getCurrentLanguage(), "hud2.editor.title"), body: translateForLang(getCurrentLanguage(), "hud2.editor.toast.saved") });
       if (!unloading) Navigation.OpenQuickAccessMenu(QuickAccessTab.Decky);
     },
   });

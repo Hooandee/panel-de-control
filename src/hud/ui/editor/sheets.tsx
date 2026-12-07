@@ -1,79 +1,78 @@
-import { DialogButton, Focusable, TextField } from "@decky/ui";
-import { FC, useMemo, useState } from "react";
+import { DialogButton, Focusable, NavEntryPositionPreferences, TextField } from "@decky/ui";
+import { FC, useMemo, useRef, useState } from "react";
+import { LuFilePlus2 } from "react-icons/lu";
 
-import { iconChipStyle } from "../../../components/chipStyle";
-import { Chip, ChipRow } from "../../../components/editor";
+import { SheetActions, SheetButton, Sheet, StepAction, StepFrame, useEditorMetrics, useElementSize, type PadHint } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
 import { GALLERY, GALLERY_IDS, type GalleryId } from "../../core/gallery";
-import { SCENES } from "../../core/palettes";
 import { decodeLayout } from "../../core/share";
 import type { Capabilities, HudLayout } from "../../core/types";
-import { HudPreview } from "../HudPreview";
+import { TemplateThumb } from "../TemplateThumb";
 
-const Panel: FC<{ width: number; height: number; title: string; children: React.ReactNode }> = ({ width, height, title, children }) => (
-  <div style={{ ...theme.card, boxSizing: "border-box", width, height, padding: theme.space.md, display: "flex", flexDirection: "column", gap: theme.space.md, overflow: "hidden" }}>
-    <div style={{ fontSize: 16, fontWeight: 800, color: theme.color.textPrimary }}>{title}</div>
-    {children}
-  </div>
-);
+const COLUMNS = 3;
 
-/** Shown over the stage when a design starts or starts over: the six templates, live, and a blank one. */
-export const StartSheet: FC<{ width: number; height: number; aspect: number; capabilities: Capabilities; onPick: (id: GalleryId | null) => void }> = ({ width, height, aspect, capabilities, onPick }) => {
-  const { t, lang } = useI18n();
-  const columns = 4;
-  const gap = theme.space.sm;
-  const tile = Math.floor((width - theme.space.md * 2 - gap * (columns - 1)) / columns);
-  const previewHeight = Math.floor((tile - 2) / aspect);
+const Card: FC<{ id: GalleryId; capabilities: Capabilities; locale: string; slot: React.RefObject<HTMLDivElement | null>; size: { width: number; height: number }; onPick: () => void }> = ({ id, capabilities, locale, slot, size, onPick }) => {
+  const { t } = useI18n();
+  const m = useEditorMetrics();
   return (
-    <Panel width={width} height={height} title={t("hud2.editor.start.title")}>
-      <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap, flex: 1, minHeight: 0 }}>
-        {[GALLERY_IDS.slice(0, columns), [...GALLERY_IDS.slice(columns), null] as (GalleryId | null)[]].map((row, r) => (
-          <ChipRow key={r}>
-            {row.map((id) => (
-              <DialogButton key={id ?? "blank"} onClick={() => onPick(id)} aria-label={id ? t(`hud2.design.${id}`) : t("hud2.editor.start.blank")}
-                style={{ ...iconChipStyle(false), width: tile, minWidth: 0, height: "auto", padding: 0, overflow: "hidden", gap: 0, alignItems: "stretch", flex: "0 0 auto" }}>
-                {id ? (
-                  <HudPreview layout={GALLERY[id]} capabilities={capabilities} locale={lang} height={previewHeight} />
-                ) : (
-                  <div style={{ height: previewHeight, background: SCENES.dark, display: "flex", alignItems: "center", justifyContent: "center", color: theme.color.textMuted, fontSize: 24 }}>+</div>
-                )}
-                <span style={{ padding: `${theme.space.xs}px 0`, fontSize: theme.font.body, fontWeight: 700 }}>{id ? t(`hud2.design.${id}`) : t("hud2.editor.start.blank")}</span>
-              </DialogButton>
-            ))}
-          </ChipRow>
-        ))}
-      </Focusable>
-      <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t("hud2.editor.start.hint")}</span>
-    </Panel>
+    <DialogButton onClick={onPick} aria-label={t(`hud2.design.${id}`)}
+      style={{ flex: "1 1 0", minWidth: 0, width: "auto", height: "auto", minHeight: 0, padding: theme.space.sm, boxSizing: "border-box", display: "flex", flexDirection: "column", alignItems: "stretch",
+        gap: theme.space.sm, textAlign: "left", borderRadius: theme.radius.md, background: theme.color.surfaceRaised, boxShadow: `inset 0 0 0 1px ${theme.color.outline}` }}>
+      <div ref={slot} style={{ flex: "1 1 0", minHeight: 0, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+        {size.width > 0 && size.height > 0 && <TemplateThumb layout={GALLERY[id]} width={size.width} height={size.height} capabilities={capabilities} locale={locale} />}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 2, flex: "0 0 auto", padding: `0 ${theme.space.xs}px ${theme.space.xs}px` }}>
+        <span style={{ fontSize: m.body + 2, fontWeight: 800, lineHeight: 1.2 }}>{t(`hud2.design.${id}`)}</span>
+        <span style={{ fontSize: m.caption, color: theme.color.textMuted, lineHeight: 1.3, minHeight: m.caption * 1.3 * 2, fontWeight: 400 }}>{t(`hud2.editor.start.desc.${id}`)}</span>
+      </div>
+    </DialogButton>
   );
 };
 
-/** Shown over the stage to import a pasted code: a preview of what it holds, or the reason it cannot be read. */
-export const ImportSheet: FC<{ width: number; height: number; aspect: number; capabilities: Capabilities; onApply: (layout: HudLayout) => void; onBack: () => void }> = ({ width, height, aspect, capabilities, onApply, onBack }) => {
+/** The first step of a design, a whole screen of its own: the six templates drawn as they look, zoomed to the pieces, and a blank start. */
+export const StartStep: FC<{ capabilities: Capabilities; onPick: (id: GalleryId | null) => void; onBack?: () => void }> = ({ capabilities, onPick, onBack }) => {
   const { t, lang } = useI18n();
+  const slot = useRef<HTMLDivElement>(null);
+  const size = useElementSize(slot);
+  const hints: PadHint[] = [{ glyph: "A", label: t("hud2.editor.legend.pick") }, { glyph: "B", label: t("hud2.editor.legend.back") }];
+  const rows = [GALLERY_IDS.slice(0, COLUMNS), GALLERY_IDS.slice(COLUMNS)];
+  return (
+    <StepFrame title={t("hud2.editor.start.title")} subtitle={t("hud2.editor.start.hint")} hints={hints} onBack={onBack}
+      footer={<StepAction label={t("hud2.editor.start.blank")} icon={<LuFilePlus2 />} onPress={() => onPick(null)} />}>
+      <Focusable flow-children="column" navEntryPreferPosition={NavEntryPositionPreferences.FIRST} style={{ display: "flex", flexDirection: "column", gap: theme.space.md, flex: "1 1 0", minHeight: 0 }}>
+        {rows.map((row, r) => (
+          <Focusable key={r} flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X} style={{ display: "flex", gap: theme.space.md, flex: "1 1 0", minHeight: 0 }}>
+            {row.map((id, c) => <Card key={id} id={id} capabilities={capabilities} locale={lang} slot={r === 0 && c === 0 ? slot : { current: null }} size={size} onPick={() => onPick(id)} />)}
+          </Focusable>
+        ))}
+      </Focusable>
+    </StepFrame>
+  );
+};
+
+/** Opens over the editor to import a pasted code: a preview of what it holds, or the reason it cannot be read. Focus lands on the field; B closes only this. */
+export const ImportSheet: FC<{ capabilities: Capabilities; onApply: (layout: HudLayout) => void; onBack: () => void }> = ({ capabilities, onApply, onBack }) => {
+  const { t, lang } = useI18n();
+  const m = useEditorMetrics();
   const [text, setText] = useState("");
   const result = useMemo(() => (text.trim() ? decodeLayout(text, "import") : null), [text]);
-  const previewHeight = Math.min(Math.floor(height * 0.5), 220);
-  const previewWidth = Math.floor(previewHeight * aspect);
   return (
-    <Panel width={width} height={height} title={t("hud2.editor.share.paste")}>
-      <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
-        <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t("hud2.editor.share.pasteHint")}</span>
-        <TextField value={text} aria-label={t("hud2.editor.share.field")} onChange={(event) => setText(event.target.value)} />
-        {result && !result.ok && <span role="alert" style={{ fontSize: theme.font.body, color: theme.color.warn }}>{t(`hud2.editor.share.error.${result.reason}`)}</span>}
-      </div>
+    <Sheet title={t("hud2.editor.share.paste")} onClose={onBack} width={460}>
+      <span style={{ fontSize: m.caption, color: theme.color.textMuted }}>{t("hud2.editor.share.pasteHint")}</span>
+      <TextField value={text} aria-label={t("hud2.editor.share.field")} onChange={(event) => setText(event.target.value)} />
+      {result && !result.ok && <span role="alert" style={{ fontSize: m.body, color: theme.color.warn, lineHeight: 1.35 }}>{t(`hud2.editor.share.error.${result.reason}`)}</span>}
       {result?.ok && (
         <div style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>
           <span style={theme.sectionLabel}>{t("hud2.editor.share.preview")}</span>
-          <div style={{ width: previewWidth }}><HudPreview layout={result.layout} capabilities={capabilities} locale={lang} height={previewHeight} /></div>
-          <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t("hud2.editor.share.applyDesc")}</span>
+          <TemplateThumb layout={result.layout} width={Math.min(420, 460 - theme.space.lg * 2)} height={120} capabilities={capabilities} locale={lang} />
+          <span style={{ fontSize: m.caption, color: theme.color.textMuted }}>{t("hud2.editor.share.applyDesc")}</span>
         </div>
       )}
-      <ChipRow>
-        <Chip active={false} label={t("hud2.editor.share.back")} onPick={onBack} />
-        <Chip active={!!result?.ok} label={t("hud2.editor.share.apply")} onPick={() => { if (result?.ok) onApply(result.layout); }} />
-      </ChipRow>
-    </Panel>
+      <SheetActions>
+        <SheetButton label={t("hud2.editor.share.back")} onPress={onBack} />
+        <SheetButton label={t("hud2.editor.share.apply")} tone="primary" disabled={!result?.ok} onPress={() => { if (result?.ok) onApply(result.layout); }} />
+      </SheetActions>
+    </Sheet>
   );
 };
