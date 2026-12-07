@@ -4,6 +4,7 @@ import { DASH, LABELS, colorFor, formatValue, fraction, graphTop, rangeOf } from
 import type { PieceGroup } from "../core/groups";
 import type { HudPiece, HudSnapshot } from "../core/types";
 import { FONT_FAMILY, FONT_STYLE, FONT_WEIGHT } from "./fonts";
+import { drawGraph, refsOf } from "./graphDraw";
 
 export interface LiveSource {
   latest(): HudSnapshot | null;
@@ -53,9 +54,15 @@ const SHADOWS: Record<string, (color: string) => string | undefined> = {
 
 const BAR = "0.22em";
 
-const PAD = "0.32em 0.5em";
-/** Rows of a joined column read as lines of one plate: the inner edges lose most of their padding. */
-const JOINT_PAD: Record<Joint, string> = { first: "0.32em 0.5em 0.14em", middle: "0.14em 0.5em", last: "0.14em 0.5em 0.32em" };
+/** Plate padding in screen units, so it follows the piece's size and lands on the same pixels at any resolution. Sides take about twice the top and bottom, which the line box already pads. */
+const padOf = (piece: HudPiece, joint?: Joint): string => {
+  const { size } = piece.style;
+  const side = vh(size * 0.55);
+  const edge = vh(size * 0.26);
+  const inner = vh(size * 0.12);
+  if (!joint) return `${edge} ${side}`;
+  return `${joint === "first" ? edge : inner} ${side} ${joint === "last" ? edge : inner}`;
+};
 
 /** A skewed readout with a tag draws the label as a filled block in front of the value plate. */
 const isTagged = (piece: HudPiece): boolean => !!(piece.style.skew && piece.style.tag && labelOf(piece));
@@ -75,12 +82,12 @@ function frame(piece: HudPiece, boxed: boolean, joint?: Joint): CSSProperties {
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: "0.3em",
+    gap: "0.34em",
     whiteSpace: "nowrap",
     fontVariantNumeric: "tabular-nums",
-    ...(joint ? { padding: JOINT_PAD[joint] } : {}),
+    ...(joint ? { padding: padOf(piece, joint) } : {}),
     ...(boxed && !joint && (style.bg || style.border || skew) ? {
-      padding: isTagged(piece) ? 0 : PAD,
+      padding: isTagged(piece) ? 0 : padOf(piece),
       background: style.bg,
       ...(skew ? { transform: `skewX(${skew}deg)`, position: "relative" } : { border: style.border ? `${vh(0.12)} solid ${style.border}` : undefined }),
       borderRadius: skew ? 0 : vh(style.radius / 8),
@@ -89,7 +96,8 @@ function frame(piece: HudPiece, boxed: boolean, joint?: Joint): CSSProperties {
   };
 }
 
-const small: CSSProperties = { fontSize: "0.66em", opacity: 0.75, letterSpacing: "0.04em" };
+/** Labels and units: a clear step below the value, a touch of tracking so the small size stays open. */
+const small: CSSProperties = { fontSize: "0.62em", opacity: 0.72, letterSpacing: "0.06em" };
 
 function secondary(piece: HudPiece, unit = false): CSSProperties {
   const { accent, lower } = piece.style;
@@ -140,12 +148,12 @@ const Readout: FC<{ piece: HudPiece; source: LiveSource; locale: string; boxed: 
   const upright: CSSProperties = skew ? { display: "inline-block", transform: `skewX(${-skew}deg)` } : {};
   const tagged = isTagged(piece);
   return (
-    <div ref={root} className="pdc-hud-piece" data-piece={piece.id} style={frame(piece, boxed, joint)}>
+    <div ref={root} className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, boxed, joint), alignItems: isTagged(piece) ? "center" : "baseline" }}>
       {skew !== 0 && style.border && <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: BAR, background: style.border }} />}
       {label && (tagged
-        ? <span style={{ background: style.tag, padding: PAD, minWidth: "3.4ch", alignSelf: "stretch", display: "inline-flex", alignItems: "center" }}><span style={{ ...secondary(piece), fontSize: "0.8em", opacity: 1, ...upright }}>{label}</span></span>
+        ? <span style={{ background: style.tag, padding: padOf(piece), minWidth: "3.4ch", alignSelf: "stretch", display: "inline-flex", alignItems: "center" }}><span style={{ ...secondary(piece), fontSize: "0.8em", opacity: 1, ...upright }}>{label}</span></span>
         : <span style={{ ...secondary(piece), ...upright }}>{label}</span>)}
-      <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3em", ...(tagged ? { flex: 1, justifyContent: "flex-end", padding: PAD } : {}) }}>
+      <span style={{ display: "inline-flex", alignItems: "baseline", gap: "0.2em", ...(tagged ? { flex: 1, justifyContent: "flex-end", padding: padOf(piece) } : {}) }}>
         <span style={upright}><span ref={value} data-value>{piece.kind === "text" ? piece.text : DASH}</span></span>
         {unit && <span style={{ ...secondary(piece, true), ...unitFace(piece), ...upright }}>{unitText(unit, tight)}</span>}
       </span>
@@ -153,35 +161,59 @@ const Readout: FC<{ piece: HudPiece; source: LiveSource; locale: string; boxed: 
   );
 };
 
+/** A 270 degree sweep, opening at the bottom: the opening holds the label and keeps the ring in the same language as the gauge and the dial. */
+const SWEEP_START = 135;
+const SWEEP = 270;
+
+function arcPath(cx: number, cy: number, radius: number, from: number, sweep: number): string {
+  const point = (angle: number) => {
+    const radians = (angle * Math.PI) / 180;
+    return `${(cx + radius * Math.cos(radians)).toFixed(2)} ${(cy + radius * Math.sin(radians)).toFixed(2)}`;
+  };
+  return `M${point(from)} A${radius} ${radius} 0 ${sweep > 180 ? 1 : 0} 1 ${point(from + sweep)}`;
+}
+
+/** What sits under a track so it reads over a bright frame; the track itself is the accent (the piece color without one) at low opacity. */
+const UNDERLAY = "rgba(0,0,0,0.38)";
+const TRACK_OPACITY = 0.24;
+
+const RING_PATH = arcPath(20, 20, 15, SWEEP_START, SWEEP);
+
 const Ring: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ piece, source, locale }) => {
-  const arc = useRef<SVGCircleElement>(null);
+  const arc = useRef<SVGPathElement>(null);
   const value = useRef<HTMLSpanElement>(null);
   const apply = useCallback((snapshot: HudSnapshot | null) => {
     const reading = valueOf(piece, snapshot);
-    const color = colorFor(piece.style, reading);
     if (arc.current) {
-      arc.current.setAttribute("stroke-dasharray", `${(fraction(piece.metric!, reading) * 88).toFixed(1)} 88`);
-      arc.current.setAttribute("stroke", color);
+      arc.current.setAttribute("stroke-dasharray", `${(fraction(piece.metric!, reading) * 100).toFixed(1)} 100`);
+      arc.current.setAttribute("stroke", colorFor(piece.style, reading));
+      arc.current.style.visibility = reading === null ? "hidden" : "visible";
     }
     if (value.current) value.current.textContent = textOf(piece, reading, locale).text;
   }, [piece, locale]);
   useLive(source, apply);
   const unit = piece.style.unit ? formatValue(piece.metric!, null, locale).unit : "";
+  const label = piece.style.label ? labelOf(piece) || LABELS[piece.metric!] : "";
   return (
-    <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, true), color: "#ffffff" }}>
-      <svg viewBox="0 0 36 36" style={{ width: "2.2em", height: "2.2em", display: "block" }}>
-        <circle cx="18" cy="18" r="14" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="4" />
-        <circle ref={arc} cx="18" cy="18" r="14" fill="none" stroke={piece.style.color} strokeWidth="4" strokeLinecap="round" strokeDasharray="0 88" transform="rotate(-90 18 18)" />
-      </svg>
-      {(piece.style.label || piece.style.unit) && (
-        <span style={{ display: "inline-flex", flexDirection: "column", gap: "0.15em" }}>
-          <span style={{ fontSize: "0.85em" }}><span ref={value} data-value>{DASH}</span>{unit && <span style={{ ...small, ...unitFace(piece) }}> {unit}</span>}</span>
-          {piece.style.label && <span style={small}>{LABELS[piece.metric!]}</span>}
+    <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, true), color: piece.style.accent ?? "#ffffff", position: "relative", display: "inline-block" }}>
+      <span style={{ position: "relative", display: "block", width: "3.4em", height: "3.4em" }}>
+        <svg viewBox="0 0 40 40" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", overflow: "visible" }}>
+          <path d={RING_PATH} fill="none" stroke={UNDERLAY} strokeWidth="5.4" strokeLinecap="round" />
+          <path d={RING_PATH} fill="none" stroke={piece.style.accent ?? piece.style.color} strokeOpacity={TRACK_OPACITY} strokeWidth="3.6" strokeLinecap="round" />
+          <path ref={arc} d={RING_PATH} pathLength={100} fill="none" stroke={piece.style.color} strokeWidth="3.6" strokeLinecap="round" strokeDasharray="0 100" style={{ visibility: "hidden" }} />
+        </svg>
+        <span style={{ position: "absolute", left: 0, right: 0, top: label ? "47%" : "50%", transform: "translateY(-50%)", display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "baseline", justifyItems: "start" }}>
+          <span />
+          <span ref={value} data-value style={{ fontSize: "0.8em" }}>{DASH}</span>
+          {unit && <span style={{ ...small, ...unitFace(piece), fontSize: "0.5em", marginLeft: "0.14em" }}>{unit}</span>}
         </span>
-      )}
+        {label && <span style={{ ...small, position: "absolute", left: 0, right: 0, bottom: "5%", textAlign: "center", fontSize: "0.5em" }}>{label}</span>}
+      </span>
     </div>
   );
 };
+
+const SEGMENTS = "repeating-linear-gradient(90deg, #000 0, #000 calc(10% - 0.14em), transparent calc(10% - 0.14em), transparent 10%)";
 
 const Bar: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ piece, source, locale }) => {
   const fill = useRef<HTMLSpanElement>(null);
@@ -189,21 +221,28 @@ const Bar: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ piec
   const apply = useCallback((snapshot: HudSnapshot | null) => {
     const reading = valueOf(piece, snapshot);
     if (fill.current) {
-      fill.current.style.width = `${(fraction(piece.metric!, reading) * 100).toFixed(1)}%`;
+      const percent = fraction(piece.metric!, reading) * 100;
+      fill.current.style.width = percent > 0 ? `max(${percent.toFixed(1)}%, 0.42em)` : "0";
       fill.current.style.background = colorFor(piece.style, reading);
     }
     if (value.current) value.current.textContent = textOf(piece, reading, locale).text;
   }, [piece, locale]);
   useLive(source, apply);
   const unit = piece.style.unit ? formatValue(piece.metric!, null, locale).unit : "";
+  const segmented = piece.style.grid === "graticule";
+  const mask: CSSProperties = segmented ? { WebkitMaskImage: SEGMENTS, maskImage: SEGMENTS } : {};
   return (
-    <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, true), color: "#ffffff", flexDirection: "column", alignItems: "stretch", gap: "0.3em", letterSpacing: "0.08em" }}>
-      <span style={{ display: "flex", justifyContent: "space-between", gap: "0.6em" }}>
-        {piece.style.label && <span>{LABELS[piece.metric!]}</span>}
-        <span><span ref={value} data-value>{DASH}</span><span style={unitFace(piece)}>{unit}</span></span>
+    <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, true), color: piece.style.accent ?? "#ffffff", flexDirection: "column", alignItems: "stretch", gap: "0.3em" }}>
+      <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "1em" }}>
+        {piece.style.label && <span style={{ ...small, flexShrink: 0, letterSpacing: "0.1em" }}>{LABELS[piece.metric!]}</span>}
+        <span style={{ display: "inline-flex", alignItems: "baseline", gap: "0.14em", marginLeft: "auto" }}>
+          <span ref={value} data-value style={{ fontSize: "0.92em" }}>{DASH}</span>
+          {unit && <span style={{ ...small, ...unitFace(piece) }}>{unit}</span>}
+        </span>
       </span>
-      <span style={{ display: "block", width: "7em", height: "0.45em", borderRadius: "0.25em", background: "rgba(255,255,255,0.18)", overflow: "hidden" }}>
-        <span ref={fill} style={{ display: "block", height: "100%", width: "0%", background: piece.style.color }} />
+      <span style={{ position: "relative", display: "block", width: "7em", height: "0.4em", borderRadius: "0.2em", overflow: "hidden", background: UNDERLAY, ...mask }}>
+        <span style={{ position: "absolute", inset: 0, background: piece.style.accent ?? piece.style.color, opacity: TRACK_OPACITY }} />
+        <span ref={fill} data-fill style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: "0", borderRadius: "0.2em", background: piece.style.color }} />
       </span>
     </div>
   );
@@ -220,67 +259,36 @@ function seriesOf(piece: HudPiece, snapshot: HudSnapshot, history: number[]): nu
   return history;
 }
 
-/** A lab scope's screen: 10 by 8 divisions, the centre lines a little brighter. */
-function drawGraticule(context: CanvasRenderingContext2D, width: number, height: number, ratio: number, color: string): void {
-  context.lineWidth = ratio;
-  context.strokeStyle = color;
-  const line = (x0: number, y0: number, x1: number, y1: number, alpha: number) => {
-    context.globalAlpha = alpha;
-    context.beginPath();
-    context.moveTo(x0, y0);
-    context.lineTo(x1, y1);
-    context.stroke();
-  };
-  for (let i = 0; i <= 10; i++) {
-    const x = Math.round((i / 10) * (width - ratio)) + ratio / 2;
-    line(x, 0, x, height, i === 5 ? 0.3 : 0.18);
-  }
-  for (let j = 0; j <= 8; j++) {
-    const y = Math.round((j / 8) * (height - ratio)) + ratio / 2;
-    line(0, y, width, y, j === 4 ? 0.3 : 0.18);
-  }
-  context.globalAlpha = 1;
-}
-
 const Graph: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: Joint }> = ({ piece, source, locale, joint }) => {
   const canvas = useRef<HTMLCanvasElement>(null);
   const value = useRef<HTMLSpanElement>(null);
   const history = useRef<number[]>([]);
   const last = useRef<HudSnapshot | null>(null);
-  const size = useRef({ width: 1, height: 1, ratio: 1 });
+  const size = useRef({ width: 1, height: 1, ratio: 1, fontPx: 8 });
   const graticule = piece.style.grid === "graticule";
 
   const draw = useCallback(() => {
     const node = canvas.current;
     if (!node) return;
-    const { width, height, ratio } = size.current;
+    const { width, height, ratio, fontPx } = size.current;
     if (node.width !== width || node.height !== height) {
       node.width = width;
       node.height = height;
     }
     const context = node.getContext("2d");
     if (!context) return;
-    context.clearRect(0, 0, width, height);
-    if (graticule) drawGraticule(context, width, height, ratio, piece.style.color);
     const snapshot = last.current;
     const points = snapshot ? seriesOf(piece, snapshot, history.current) : [];
-    if (points.length < 2) return;
-    const top = graphTop(piece.metric!, points);
-    context.strokeStyle = colorFor(piece.style, valueOf(piece, snapshot));
-    context.lineWidth = 1.6 * ratio;
-    context.lineJoin = "round";
-    if (graticule) {
-      context.shadowColor = context.strokeStyle;
-      context.shadowBlur = 4 * ratio;
-    }
-    context.beginPath();
-    points.forEach((point, index) => {
-      const x = (index / (points.length - 1)) * width;
-      const y = height - (point / top) * (height - context.lineWidth) - context.lineWidth / 2;
-      if (index === 0) context.moveTo(x, y);
-      else context.lineTo(x, y);
+    drawGraph(context, width, height, points, {
+      color: colorFor(piece.style, valueOf(piece, snapshot)),
+      base: piece.style.color,
+      font: FONT_FAMILY[piece.style.font],
+      ratio,
+      fontPx,
+      graticule,
+      refs: refsOf(piece.metric),
+      top: points.length ? graphTop(piece.metric!, points) : 1,
     });
-    context.stroke();
   }, [piece, graticule]);
 
   // Measured on resize, not per snapshot: reading the size forces a layout in Steam's window.
@@ -289,7 +297,8 @@ const Graph: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: J
     if (!node) return;
     const measure = () => {
       const ratio = node.ownerDocument.defaultView?.devicePixelRatio ?? 1;
-      size.current = { width: Math.max(1, Math.round(node.clientWidth * ratio)), height: Math.max(1, Math.round(node.clientHeight * ratio)), ratio };
+      const em = parseFloat(node.ownerDocument.defaultView?.getComputedStyle(node).fontSize ?? "") || 16;
+      size.current = { width: Math.max(1, Math.round(node.clientWidth * ratio)), height: Math.max(1, Math.round(node.clientHeight * ratio)), ratio, fontPx: Math.max(7 * ratio, Math.round(em * 0.4 * ratio)) };
       draw();
     };
     measure();
@@ -314,11 +323,20 @@ const Graph: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: J
   return (
     <div className="pdc-hud-piece" data-piece={piece.id} style={frame(piece, true, joint)}>
       {labelOf(piece) && <span style={secondary(piece)}>{labelOf(piece)}</span>}
-      <canvas ref={canvas} style={graticule ? { width: "8em", height: "6.4em", display: "block" } : { width: "6em", height: "1.6em", display: "block" }} />
-      {piece.style.unit && <span style={{ fontSize: "0.7em" }}><span ref={value} data-value>{DASH}</span><span style={{ ...secondary(piece), ...unitFace(piece) }}> {formatValue(piece.metric!, null, locale).unit}</span></span>}
+      <canvas ref={canvas} style={graticule ? { width: "8em", height: "6.4em", display: "block" } : { width: "7em", height: "2.2em", display: "block" }} />
+      {piece.style.unit && <span style={{ display: "inline-flex", alignItems: "baseline", gap: "0.14em", fontSize: "0.8em" }}><span ref={value} data-value>{DASH}</span><span style={{ ...small, ...unitFace(piece) }}>{formatValue(piece.metric!, null, locale).unit}</span></span>}
     </div>
   );
 };
+
+/** The semicircle shares the dial's language (round-capped arc, graduated scale) in a lighter build: no needle, a single arc that fills. */
+const GAUGE_PATH = arcPath(60, 60, 50, 180, 180);
+const GAUGE_TICKS = Array.from({ length: 5 }, (_, at) => {
+  const index = at + 1;
+  const angle = ((180 + index * 30) * Math.PI) / 180;
+  const inner = index === 3 ? 34 : 38;
+  return { key: index, x0: 60 + 41 * Math.cos(angle), y0: 60 + 41 * Math.sin(angle), x1: 60 + inner * Math.cos(angle), y1: 60 + inner * Math.sin(angle) };
+});
 
 const Gauge: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: Joint }> = ({ piece, source, locale, joint }) => {
   const arc = useRef<SVGPathElement>(null);
@@ -334,15 +352,19 @@ const Gauge: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: J
   }, [piece, locale]);
   useLive(source, apply);
   const unit = piece.style.unit ? formatValue(piece.metric!, null, locale).unit : "";
+  const tick = piece.style.accent ?? "#ffffff";
   return (
-    <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, true, joint), color: piece.style.accent ?? "#ffffff", position: "relative", display: "inline-block" }}>
-      <svg viewBox="0 0 120 66" style={{ width: "5em", height: "2.75em", display: "block" }}>
-        <path d="M10 60 A50 50 0 0 1 110 60" fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="8" strokeLinecap="round" />
-        <path ref={arc} d="M10 60 A50 50 0 0 1 110 60" pathLength={100} fill="none" stroke={piece.style.color} strokeWidth="8" strokeLinecap="round" strokeDasharray="0 100" />
+    <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, true, joint), color: tick, position: "relative", display: "inline-block" }}>
+      <svg viewBox="0 0 120 66" style={{ width: "5em", height: "2.75em", display: "block", overflow: "visible" }}>
+        <path d={GAUGE_PATH} fill="none" stroke={UNDERLAY} strokeWidth="11" strokeLinecap="round" />
+        <path d={GAUGE_PATH} fill="none" stroke={piece.style.accent ?? piece.style.color} strokeOpacity={TRACK_OPACITY} strokeWidth="7" strokeLinecap="round" />
+        <path ref={arc} d={GAUGE_PATH} pathLength={100} fill="none" stroke={piece.style.color} strokeWidth="7" strokeLinecap="round" strokeDasharray="0 100" style={{ visibility: "hidden" }} />
+        {GAUGE_TICKS.map((mark) => <line key={mark.key} x1={mark.x0} y1={mark.y0} x2={mark.x1} y2={mark.y1} stroke={tick} strokeOpacity="0.5" strokeWidth="1.4" strokeLinecap="round" />)}
       </svg>
-      <span style={{ position: "absolute", left: 0, right: 0, bottom: "0.1em", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: "0.12em" }}>
+      <span style={{ position: "absolute", left: 0, right: 0, bottom: "0.04em", display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "baseline", justifyItems: "start" }}>
+        <span />
         <span ref={value} data-value style={{ fontSize: "1.05em" }}>{DASH}</span>
-        {unit && <span style={{ ...small, ...unitFace(piece), fontSize: "0.6em", letterSpacing: "0.1em" }}>{unit}</span>}
+        {unit && <span style={{ ...small, ...unitFace(piece), fontSize: "0.5em", marginLeft: "0.14em" }}>{unit}</span>}
       </span>
     </div>
   );

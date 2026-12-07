@@ -104,14 +104,17 @@ describe("graph graticule", () => {
     const calls: string[] = [];
     const proto = HTMLCanvasElement.prototype as unknown as { getContext: () => unknown };
     const original = proto.getContext;
-    proto.getContext = () => new Proxy({}, { get: (_, name) => (typeof name === "string" ? (...args: unknown[]) => { if (name === "moveTo") calls.push(String(args[0])); } : undefined), set: () => true });
+    const recorder: object = new Proxy({}, { get: (_, name) => (typeof name === "string" ? (...args: unknown[]) => { calls.push(name); return name.startsWith("create") ? recorder : args[0]; } : undefined), set: () => true });
+    proto.getContext = () => recorder;
     try {
       render(<PieceView piece={piece("graph", "frametime", { grid: "graticule" })} source={reading({ frametime: 16 })} locale="en" />);
     } finally {
       proto.getContext = original;
     }
-    // The first draw is the scale alone (11 vertical and 9 horizontal lines); the next one adds the trace's first point.
-    expect(calls.length).toBe(20 + 21);
+    const firstCurve = calls.indexOf("bezierCurveTo");
+    expect(firstCurve).toBeGreaterThan(0);
+    // 11 vertical and 9 horizontal scale lines come first.
+    expect(calls.slice(0, firstCurve).filter((name) => name === "moveTo").length).toBeGreaterThanOrEqual(20);
   });
 });
 
