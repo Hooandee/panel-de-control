@@ -22,6 +22,8 @@ export interface HudView {
   /** Big Picture's own menus are in front of the running game. */
   steamInFront: boolean;
   overlayMounted: boolean;
+  /** The last attempt to load the settings failed and none is held. */
+  loadFailed: boolean;
 }
 
 /** Settings, running game and stream for the overlay and the HUD section. Saves are optimistic, one RPC at a time. */
@@ -36,7 +38,7 @@ export class HudRuntime {
 
   constructor(private readonly deps: HudRuntimeDeps) {
     this.stream = deps.stream;
-    this.view = { state: null, game: deps.gameSessions.current(), steamInFront: false, overlayMounted: false };
+    this.view = { state: null, game: deps.gameSessions.current(), steamInFront: false, overlayMounted: false, loadFailed: false };
   }
 
   start(): void {
@@ -46,14 +48,14 @@ export class HudRuntime {
     void this.reload();
   }
 
-  stop(): void {
+  async stop(): Promise<void> {
     this.stopGames?.();
     this.stopGames = null;
     this.stopFocus?.();
     this.stopFocus = null;
-    void this.stream.watch(false, []);
-    this.stream.stop();
     this.listeners.clear();
+    await this.stream.watch(false, []);
+    this.stream.stop();
   }
 
   async reload(): Promise<void> {
@@ -61,11 +63,12 @@ export class HudRuntime {
       this.adopt(await this.deps.rpc.getState());
     } catch (error) {
       console.warn("[hud:state_failed]", error);
+      if (!this.view.state) this.update({ loadFailed: true });
     }
   }
 
   adopt(state: HudState): void {
-    this.update({ state });
+    this.update({ state, loadFailed: false });
   }
 
   snapshot = (): HudView => this.view;

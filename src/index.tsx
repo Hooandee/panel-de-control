@@ -373,7 +373,7 @@ export default definePlugin(() => {
       stopCollectionsHeal();
       stopAmbient();
       stopUpscalerOverlays();
-      stopHud();
+      void stopHud();
       stopArtworkHydration();
       releaseArtworkEditor();
       releaseArtworkHost();
