@@ -47,7 +47,7 @@ def run(coro):
 
 def test_state_reports_settings_and_capabilities(tmp_path):
     state = run(Host(tmp_path).get_hud_v2_state())
-    assert state["settings"]["active"] == "gallery:cristal"
+    assert state["settings"]["active"] == "gallery:margen"
     assert state["capabilities"]["cpu_temp"] is True
     assert state["capabilities"]["gpu_temp"] is False
     assert state["capabilities"]["fps"] is True and state["capabilities"]["clock"] is True

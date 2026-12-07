@@ -37,3 +37,12 @@ describe("overlay groups", () => {
     expect(metricsOf(layout).sort()).toEqual(["cpu_temp", "fps"]);
   });
 });
+
+describe("group flow", () => {
+  it("passes the layout's flow and gap to every group, with rows and 0.8 by default", () => {
+    const base: HudLayout = { id: "l", name: "L", mode: "stack", pieces: [piece("a", { group: "g" })] };
+    expect(groupsOf(base)[0]).toMatchObject({ flow: "row", gap: 0.8 });
+    expect(groupsOf({ ...base, flow: "column", gap: 0 })[0]).toMatchObject({ flow: "column", gap: 0 });
+    expect(groupsOf({ ...base, mode: "free", flow: "column", gap: 2 })[0]).toMatchObject({ flow: "column", gap: 2 });
+  });
+});

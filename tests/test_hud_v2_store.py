@@ -36,7 +36,7 @@ def test_missing_file_loads_defaults(tmp_path):
 
 def test_save_round_trips_normalized(tmp_path):
     store = HudV2Store(str(tmp_path / "hud_v2.json"))
-    saved = store.save({"version": 1, "enabled": True, "mode": "v2", "rateHz": 3, "active": "gallery:arcade"})
+    saved = store.save({"version": 1, "enabled": True, "mode": "v2", "rateHz": 3, "active": "gallery:cabina"})
     assert saved["rateHz"] == 3 and saved["enabled"] is True
     assert store.load() == saved
 

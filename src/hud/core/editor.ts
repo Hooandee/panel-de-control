@@ -1,4 +1,4 @@
-import { GALLERY, type GalleryId } from "./gallery";
+import { DEFAULT_GALLERY, GALLERY, type GalleryId } from "./gallery";
 import type { Anchor, HudLayout, HudPiece, HudSettings, MetricId, PieceStyle, Shape } from "./types";
 
 /** Same limits py_modules/hud_v2/model.py enforces. */
@@ -41,7 +41,7 @@ function withLayout(settings: HudSettings, layout: HudLayout): { settings: HudSe
 export function forkGallery(settings: HudSettings, id: GalleryId, name: string) {
   const source = GALLERY[id];
   const layoutId = newId("mine-", Object.keys(settings.layouts));
-  return withLayout(settings, { id: layoutId, name: name.trim().slice(0, MAX_NAME), mode: source.mode, pieces: source.pieces.map(clonePiece) });
+  return withLayout(settings, { id: layoutId, name: name.trim().slice(0, MAX_NAME), mode: source.mode, ...(source.flow ? { flow: source.flow } : {}), ...(source.gap !== undefined ? { gap: source.gap } : {}), pieces: source.pieces.map(clonePiece) });
 }
 
 export function newLayout(settings: HudSettings, name: string) {
@@ -52,7 +52,7 @@ export function newLayout(settings: HudSettings, name: string) {
 export function deleteLayout(settings: HudSettings, id: string): HudSettings {
   const layouts = { ...settings.layouts };
   delete layouts[id];
-  return { ...settings, layouts, active: settings.active === id ? "gallery:cristal" : settings.active };
+  return { ...settings, layouts, active: settings.active === id ? `gallery:${DEFAULT_GALLERY}` : settings.active };
 }
 
 export function renameLayout(settings: HudSettings, id: string, name: string): HudSettings {

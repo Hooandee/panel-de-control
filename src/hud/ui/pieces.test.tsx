@@ -3,7 +3,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { HudPiece, HudSnapshot } from "../core/types";
-import { PieceView, type LiveSource } from "./pieces";
+import { GroupView, PieceView, type LiveSource } from "./pieces";
 
 const observers: Array<() => void> = [];
 class Observer {
@@ -34,5 +34,111 @@ describe("graph piece", () => {
     act(() => observers.forEach((fire) => fire()));
     expect(canvas.width).toBe(90);
     expect(canvas.height).toBe(24);
+  });
+});
+
+const base = { font: "inter", size: 3, color: "#ffffff", opacity: 1, radius: 0, shadow: "none", label: true, unit: true } as const;
+const piece = (shape: HudPiece["shape"], metric: HudPiece["metric"], style: Partial<HudPiece["style"]> = {}, extra: Partial<HudPiece> = {}): HudPiece => ({
+  id: "p", kind: "metric", metric, shape, x: 0, y: 0, anchor: "tl", style: { ...base, ...style }, ...extra,
+});
+const reading = (values: HudSnapshot["values"]): LiveSource => ({
+  latest: () => ({ at: 0, appid: null, values, series: { frametime: [16, 17, 16], fps: [] }, sources: { fps: "gamescope" } }),
+  subscribe: () => () => undefined,
+});
+
+describe("tape piece", () => {
+  it("slides the scale so the value sits under the pointer, and reads it", () => {
+    const { container } = render(<PieceView piece={piece("tape", "fps")} source={reading({ fps: 120 })} locale="en" />);
+    expect(container.querySelector("[data-value]")?.textContent).toBe("120");
+    const scroll = container.querySelector<HTMLElement>("div[style*='will-change']")!;
+    expect(scroll.style.transform).toBe("translateY(-17.50em)");
+    expect(container.querySelectorAll("[data-tick]").length).toBe(13);
+  });
+
+  it("empties the scale when the metric is unavailable", () => {
+    const { container } = render(<PieceView piece={piece("tape", "fps")} source={reading({ fps: null })} locale="en" />);
+    expect(container.querySelector("[data-value]")?.textContent).toBe("—");
+    expect(container.querySelector<HTMLElement>("div[style*='will-change']")!.style.opacity).toBe("0");
+  });
+});
+
+describe("blocks piece", () => {
+  it("fills blocks in proportion to the value and recolors by rule", () => {
+    const rule = { stops: [{ at: 0, color: "#00ff00" }, { at: 50, color: "#ff0000" }] };
+    const { container } = render(<PieceView piece={piece("blocks", "cpu_load", { colorRule: rule })} source={reading({ cpu_load: 60 })} locale="en" />);
+    const cells = [...container.querySelectorAll<HTMLElement>("[data-block]")];
+    expect(cells).toHaveLength(10);
+    expect(cells.filter((cell) => cell.style.background === "currentcolor").length).toBe(6);
+    expect(container.querySelector<HTMLElement>(".pdc-hud-piece")!.style.color).toBe("#ff0000");
+  });
+
+  it("shows no filled block and a dash without data", () => {
+    const { container } = render(<PieceView piece={piece("blocks", "cpu_load")} source={reading({})} locale="en" />);
+    expect([...container.querySelectorAll<HTMLElement>("[data-block]")].some((cell) => cell.style.background === "currentcolor")).toBe(false);
+    expect(container.querySelector("[data-value]")?.textContent).toBe("—");
+  });
+});
+
+describe("dial piece", () => {
+  it("points the needle along the 270 degree sweep and colors the value by zone", () => {
+    const rule = { stops: [{ at: 0, color: "#ff0000" }, { at: 30, color: "#ffffff" }] };
+    const low = render(<PieceView piece={piece("dial", "fps", { colorRule: rule })} source={reading({ fps: 24 })} locale="en" />);
+    expect(low.container.querySelector("g")!.getAttribute("transform")).toBe("rotate(189 50 50)");
+    expect(low.container.querySelector<HTMLElement>("[data-value]")!.style.color).toBe("#ff0000");
+    cleanup();
+    const full = render(<PieceView piece={piece("dial", "fps")} source={reading({ fps: 500 })} locale="en" />);
+    expect(full.container.querySelector("g")!.getAttribute("transform")).toBe("rotate(405 50 50)");
+  });
+
+  it("hides the needle without data", () => {
+    const { container } = render(<PieceView piece={piece("dial", "fps")} source={reading({ fps: null })} locale="en" />);
+    expect(container.querySelector<SVGGElement>("g")!.style.visibility).toBe("hidden");
+  });
+});
+
+describe("graph graticule", () => {
+  it("draws the scale before the trace", () => {
+    const calls: string[] = [];
+    const proto = HTMLCanvasElement.prototype as unknown as { getContext: () => unknown };
+    const original = proto.getContext;
+    proto.getContext = () => new Proxy({}, { get: (_, name) => (typeof name === "string" ? (...args: unknown[]) => { if (name === "moveTo") calls.push(String(args[0])); } : undefined), set: () => true });
+    try {
+      render(<PieceView piece={piece("graph", "frametime", { grid: "graticule" })} source={reading({ frametime: 16 })} locale="en" />);
+    } finally {
+      proto.getContext = original;
+    }
+    // The first draw is the scale alone (11 vertical and 9 horizontal lines); the next one adds the trace's first point.
+    expect(calls.length).toBe(20 + 21);
+  });
+});
+
+describe("readout styles", () => {
+  it("replaces the label with the piece text and lowercases it on request", () => {
+    const { container } = render(<PieceView piece={piece("pill", "cpu_temp", { lower: true, accent: "#00ffff" }, { text: "TMP" })} source={reading({ cpu_temp: 64 })} locale="en" />);
+    const label = [...container.querySelectorAll("span")].find((node) => node.textContent === "TMP")!;
+    expect(label.style.textTransform).toBe("lowercase");
+    expect(label.style.color).toBe("#00ffff");
+  });
+
+  it("slants the plate, keeps the text upright and draws a tag block and accent bar", () => {
+    const { container } = render(<PieceView piece={piece("pill", "fps", { skew: -12, tag: "#111111", bg: "#eeeeee", border: "#ffd21a" }, { text: "FPS" })} source={reading({ fps: 87 })} locale="en" />);
+    const root = container.querySelector<HTMLElement>(".pdc-hud-piece")!;
+    expect(root.style.transform).toBe("skewX(-12deg)");
+    expect(root.querySelector<HTMLElement>("[data-value]")!.parentElement!.style.transform).toBe("skewX(12deg)");
+    expect([...root.querySelectorAll<HTMLElement>("span")].some((node) => node.style.background === "#111111")).toBe(true);
+    expect([...root.querySelectorAll<HTMLElement>("span")].some((node) => node.style.background === "#ffd21a")).toBe(true);
+  });
+
+  it("a joined column paints one plate and its pieces none", () => {
+    const rows = [piece("pill", "fps", { bg: "#101010", radius: 6 }), { ...piece("pill", "low1", { bg: "#101010", radius: 6 }), id: "q" }];
+    const group = { key: "g", x: 0, y: 0, anchor: "tl" as const, flow: "column" as const, gap: 0, pieces: rows };
+    const { container } = render(<GroupView group={group} source={reading({ fps: 60, low1: 50 })} locale="en" />);
+    const plate = container.querySelector<HTMLElement>("[data-group]")!;
+    expect(plate.style.background).toBe("#101010");
+    for (const node of container.querySelectorAll<HTMLElement>(".pdc-hud-piece")) expect(node.style.background).toBe("");
+    cleanup();
+    const apart = render(<GroupView group={{ ...group, gap: 0.4 }} source={reading({ fps: 60, low1: 50 })} locale="en" />);
+    expect(apart.container.querySelector<HTMLElement>("[data-group]")!.style.background).toBe("");
+    expect(apart.container.querySelector<HTMLElement>(".pdc-hud-piece")!.style.background).toBe("#101010");
   });
 });

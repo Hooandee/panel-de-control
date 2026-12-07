@@ -9,24 +9,24 @@ import { groupsOf } from "./groups";
 import type { HudLayout, HudSettings } from "./types";
 
 const settings = (overrides: Partial<HudSettings> = {}): HudSettings => ({
-  version: 1, enabled: true, mode: "v2", active: "gallery:cristal", rateHz: 2, layouts: {}, ...overrides,
+  version: 1, enabled: true, mode: "v2", active: "gallery:margen", rateHz: 2, layouts: {}, ...overrides,
 });
 const free = (): HudLayout => ({ id: "l", name: "L", mode: "free", pieces: [] });
 
 describe("HUD editor operations", () => {
   it("copies a built-in design instead of editing it", () => {
-    const result = forkGallery(settings(), "cristal", "Mi Cristal")!;
+    const result = forkGallery(settings(), "margen", "Mi Cristal")!;
     const copy = result.settings.layouts[result.layoutId];
     expect(result.settings.active).toBe(result.layoutId);
     expect(copy.name).toBe("Mi Cristal");
-    expect(copy.pieces).toEqual(GALLERY.cristal.pieces);
-    expect(copy.pieces).not.toBe(GALLERY.cristal.pieces);
-    expect(copy.pieces[0].style).not.toBe(GALLERY.cristal.pieces[0].style);
+    expect(copy.pieces).toEqual(GALLERY.margen.pieces);
+    expect(copy.pieces).not.toBe(GALLERY.margen.pieces);
+    expect(copy.pieces[0].style).not.toBe(GALLERY.margen.pieces[0].style);
   });
 
   it("stops at the design limit", () => {
     const layouts = Object.fromEntries(Array.from({ length: MAX_LAYOUTS }, (_, i) => [`m${i}`, { ...free(), id: `m${i}` }]));
-    expect(forkGallery(settings({ layouts }), "arcade", "x")).toBeNull();
+    expect(forkGallery(settings({ layouts }), "margen", "x")).toBeNull();
     expect(newLayout(settings({ layouts }), "x")).toBeNull();
   });
 
@@ -34,7 +34,7 @@ describe("HUD editor operations", () => {
     const made = newLayout(settings(), "Mío")!;
     const after = deleteLayout(made.settings, made.layoutId);
     expect(after.layouts[made.layoutId]).toBeUndefined();
-    expect(after.active).toBe("gallery:cristal");
+    expect(after.active).toBe("gallery:margen");
   });
 
   it("renames within the length limit", () => {
@@ -55,7 +55,7 @@ describe("HUD editor operations", () => {
   });
 
   it("in stack mode new pieces join the last group", () => {
-    const base = { ...GALLERY.arcade, pieces: [...GALLERY.arcade.pieces] };
+    const base = { ...GALLERY.margen, pieces: [...GALLERY.margen.pieces] };
     const { layout } = addPiece(base, { kind: "text", text: "GG" });
     expect(groupsOf(layout)).toHaveLength(1);
     expect(layout.pieces[layout.pieces.length - 1].text).toBe("GG");
@@ -71,9 +71,9 @@ describe("HUD editor operations", () => {
     let layout = addPiece(free(), { kind: "metric", metric: "fps", shape: "text" }).layout;
     layout = movePiece(layout, layout.pieces[0].id, 5, -5);
     expect([layout.pieces[0].x, layout.pieces[0].y]).toEqual([1, 0]);
-    const arcade = movePiece(GALLERY.arcade, "cpu", 0, 0.1);
+    const arcade = movePiece(GALLERY.margen, "cpu", 0, 0.1);
     expect(new Set(arcade.pieces.map((p) => p.y)).size).toBe(1);
-    expect(arcade.pieces[0].y).toBeCloseTo(0.114);
+    expect(arcade.pieces[0].y).toBeCloseTo(0.13);
   });
 
   it("duplicates next to the original and removes cleanly", () => {
@@ -86,21 +86,21 @@ describe("HUD editor operations", () => {
   });
 
   it("reorders inside a group and changes shape and anchor", () => {
-    const moved = reorder(GALLERY.arcade, "cpu", -1);
-    expect(moved.pieces.map((p) => p.id).slice(0, 2)).toEqual(["cpu", "fps"]);
-    expect(reorder(GALLERY.arcade, "fps", -1)).toBe(GALLERY.arcade);
-    expect(setShape(GALLERY.arcade, "fps", "ring").pieces[0].shape).toBe("ring");
-    const anchored = setAnchor(GALLERY.arcade, "cpu", "br");
+    const moved = reorder(GALLERY.margen, "low", -1);
+    expect(moved.pieces.map((p) => p.id).slice(0, 2)).toEqual(["low", "fps"]);
+    expect(reorder(GALLERY.margen, "fps", -1)).toBe(GALLERY.margen);
+    expect(setShape(GALLERY.margen, "fps", "ring").pieces[0].shape).toBe("ring");
+    const anchored = setAnchor(GALLERY.margen, "cpu", "br");
     expect(new Set(anchored.pieces.map((p) => p.anchor))).toEqual(new Set(["br"]));
   });
 
   it("switching free and stack keeps every piece and style", () => {
-    const measured = Object.fromEntries(GALLERY.cristal.pieces.map((p, i) => [p.id, { x: 0.025 + i * 0.1, y: 0.035 }]));
-    const asFree = setMode(GALLERY.cristal, "free", measured);
-    expect(asFree.pieces.map((p) => p.x)).toEqual(GALLERY.cristal.pieces.map((_, i) => 0.025 + i * 0.1));
+    const measured = Object.fromEntries(GALLERY.margen.pieces.map((p, i) => [p.id, { x: 0.025 + i * 0.1, y: 0.035 }]));
+    const asFree = setMode(GALLERY.margen, "free", measured);
+    expect(asFree.pieces.map((p) => p.x)).toEqual(GALLERY.margen.pieces.map((_, i) => 0.025 + i * 0.1));
     const back = setMode(asFree, "stack");
-    expect(back.pieces.map((p) => p.style)).toEqual(GALLERY.cristal.pieces.map((p) => p.style));
-    expect(back.pieces).toHaveLength(GALLERY.cristal.pieces.length);
-    expect(setMode(setMode(back, "free"), "stack").pieces).toHaveLength(GALLERY.cristal.pieces.length);
+    expect(back.pieces.map((p) => p.style)).toEqual(GALLERY.margen.pieces.map((p) => p.style));
+    expect(back.pieces).toHaveLength(GALLERY.margen.pieces.length);
+    expect(setMode(setMode(back, "free"), "stack").pieces).toHaveLength(GALLERY.margen.pieces.length);
   });
 });

@@ -7,7 +7,7 @@
     "version": {"const": 1},
     "enabled": {"type": "boolean"},
     "mode": {"enum": ["v2", "classic"]},
-    "active": {"type": "string", "description": "gallery:<cristal|arcade|minimo|telemetria> or a key of layouts"},
+    "active": {"type": "string", "description": "gallery:<margen|cabina|boxes|fosforo|tacometro|osciloscopio> or a key of layouts"},
     "rateHz": {"type": "integer", "minimum": 1, "maximum": 4},
     "layouts": {"type": "object", "maxProperties": 30, "additionalProperties": {"$ref": "#/$defs/layout"}}
   },
@@ -19,6 +19,8 @@
         "id": {"type": "string", "maxLength": 40},
         "name": {"type": "string", "maxLength": 40},
         "mode": {"enum": ["stack", "free"]},
+        "flow": {"enum": ["row", "column"], "description": "stack groups line up in rows (default) or columns"},
+        "gap": {"type": "number", "minimum": 0, "maximum": 10, "description": "percent of screen height between pieces of a stack group; default 0.8"},
         "pieces": {"type": "array", "maxItems": 40, "items": {"$ref": "#/$defs/piece"}}
       }
     },
@@ -29,8 +31,8 @@
         "id": {"type": "string", "maxLength": 40},
         "kind": {"enum": ["metric", "text"]},
         "metric": {"enum": ["fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "tdp", "power", "battery", "battery_time", "ram", "vram", "fan", "clock", "session"]},
-        "text": {"type": "string", "maxLength": 60},
-        "shape": {"enum": ["text", "pill", "ring", "bar", "graph", "gauge"]},
+        "text": {"type": "string", "maxLength": 60, "description": "text of a text piece; label override on a metric piece"},
+        "shape": {"enum": ["text", "pill", "ring", "bar", "graph", "gauge", "tape", "blocks", "dial"]},
         "x": {"type": "number", "minimum": 0, "maximum": 1},
         "y": {"type": "number", "minimum": 0, "maximum": 1},
         "anchor": {"enum": ["tl", "tr", "bl", "br", "tc", "bc"]},
@@ -38,14 +40,19 @@
         "style": {
           "type": "object",
           "properties": {
-            "font": {"enum": ["inter", "space", "orbitron", "pixel", "mono"]},
+            "font": {"enum": ["inter", "space", "orbitron", "pixel", "mono", "b612", "barlow", "michroma"]},
             "size": {"type": "number", "minimum": 1, "maximum": 20, "description": "percent of screen height"},
             "color": {"type": "string", "pattern": "^#[0-9a-f]{6}([0-9a-f]{2})?$"},
             "bg": {"type": "string"},
             "border": {"type": "string"},
             "opacity": {"type": "number", "minimum": 0, "maximum": 1},
             "radius": {"type": "number", "minimum": 0, "maximum": 100},
-            "shadow": {"enum": ["none", "soft", "glow"]},
+            "shadow": {"enum": ["none", "soft", "glow", "crisp"]},
+            "accent": {"type": "string", "description": "label and unit color"},
+            "tag": {"type": "string", "description": "fill of the label block"},
+            "skew": {"type": "number", "minimum": -45, "maximum": 45, "description": "plate slant in degrees; omitted when 0"},
+            "grid": {"enum": ["graticule"], "description": "scale behind a graph; omitted when none"},
+            "lower": {"type": "boolean", "description": "lowercase labels; omitted when false"},
             "label": {"type": "boolean"},
             "unit": {"type": "boolean"},
             "colorRule": {"type": "object", "properties": {"stops": {"type": "array", "maxItems": 6}}}

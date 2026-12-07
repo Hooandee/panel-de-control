@@ -29,7 +29,7 @@ vi.mock("../../platform/overGameComposition", () => ({ canDrawOverGames: () => p
 vi.mock("../../mangohud/steamOverlay", () => ({ steamOverlay: { diagnostics: () => ({ master_enabled: platform.steamMaster }) } }));
 
 const settings = (overrides: Partial<HudSettings> = {}): HudSettings => ({
-  version: 1, enabled: true, mode: "v2", active: "gallery:cristal", rateHz: 2, layouts: {}, ...overrides,
+  version: 1, enabled: true, mode: "v2", active: "gallery:margen", rateHz: 2, layouts: {}, ...overrides,
 });
 
 function setup(state: HudState) {
@@ -54,8 +54,8 @@ describe("custom HUD block", () => {
   it("saves the chosen built-in design", async () => {
     const { runtime, save } = setup({ settings: settings(), capabilities: { fps: true }, fpsSource: "gamescope" });
     render(<HudV2Block runtime={runtime} />);
-    await act(async () => fireEvent.click(screen.getByText("hud2.design.telemetria")));
-    expect(save).toHaveBeenCalledWith(expect.objectContaining({ active: "gallery:telemetria" }));
+    await act(async () => fireEvent.click(screen.getByText("hud2.design.osciloscopio")));
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ active: "gallery:osciloscopio" }));
   });
 
   it("warns and offers the classic HUD when Steam cannot draw over games", async () => {
@@ -87,21 +87,21 @@ describe("custom HUD block", () => {
   });
 
   it("previews missing sensors as a dash and explains missing FPS", () => {
-    const { runtime } = setup({ settings: settings({ active: "gallery:telemetria" }), capabilities: { fps: false, cpu_temp: false }, fpsSource: "missing" });
+    const { runtime } = setup({ settings: settings({ active: "gallery:margen" }), capabilities: { fps: false, cpu_temp: false }, fpsSource: "missing" });
     const { container } = render(<HudV2Block runtime={runtime} />);
     expect(screen.getByText("hud2.noFps")).toBeTruthy();
     expect(container.querySelector('[data-piece="fps"] [data-value]')?.textContent).toBe("—");
-    expect(container.querySelector('[data-piece="temp"] [data-value]')?.textContent).toBe("—");
-    expect(container.querySelector('[data-piece="cpu"] [data-value]')?.textContent).toBe("42");
+    expect(container.querySelector('[data-piece="cpu"] [data-value]')?.textContent).toBe("—");
+    expect(container.querySelector('[data-piece="gpu"] [data-value]')?.textContent).toBe("71");
   });
 
   it("editing a built-in design makes a copy of one's own and opens the editor on it", async () => {
-    const { runtime, save } = setup({ settings: settings({ active: "gallery:arcade" }), capabilities: {}, fpsSource: "gamescope" });
+    const { runtime, save } = setup({ settings: settings({ active: "gallery:cabina" }), capabilities: {}, fpsSource: "gamescope" });
     render(<HudV2Block runtime={runtime} />);
     await act(async () => fireEvent.click(screen.getByText("hud2.editor.edit")));
     const saved = save.mock.calls[0][0];
     expect(saved.active).toBe("mine-1");
-    expect(saved.layouts["mine-1"].name).toBe("hud2.editor.copyName:hud2.design.arcade");
+    expect(saved.layouts["mine-1"].name).toBe("hud2.editor.copyName:hud2.design.cabina");
     expect(editor.open).toHaveBeenCalledWith("mine-1");
   });
 
@@ -114,7 +114,7 @@ describe("custom HUD block", () => {
     expect(save).not.toHaveBeenCalled();
     const dialog = modal.open.mock.calls[modal.open.mock.calls.length - 1][0] as { props: { onConfirm: () => void } };
     await act(async () => dialog.props.onConfirm());
-    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ active: "gallery:cristal", layouts: {} }));
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ active: "gallery:margen", layouts: {} }));
   });
 
   it("points out Steam's own overlay when both would show", () => {

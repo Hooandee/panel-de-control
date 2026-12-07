@@ -3,16 +3,17 @@
 import re
 
 VERSION = 1
-GALLERY = ("cristal", "arcade", "minimo", "telemetria")
+GALLERY = ("margen", "cabina", "boxes", "fosforo", "tacometro", "osciloscopio")
 METRICS = (
     "fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "tdp", "power",
     "battery", "battery_time", "ram", "vram", "fan", "clock", "session",
 )
-METRIC_SHAPES = ("text", "pill", "ring", "bar", "graph", "gauge")
+METRIC_SHAPES = ("text", "pill", "ring", "bar", "graph", "gauge", "tape", "blocks", "dial")
 TEXT_SHAPES = ("text", "pill")
 ANCHORS = ("tl", "tr", "bl", "br", "tc", "bc")
-FONTS = ("inter", "space", "orbitron", "pixel", "mono")
-SHADOWS = ("none", "soft", "glow")
+FONTS = ("inter", "space", "orbitron", "pixel", "mono", "b612", "barlow", "michroma")
+SHADOWS = ("none", "soft", "glow", "crisp")
+DEFAULT_GAP = 0.8
 MAX_LAYOUTS = 30
 MAX_PIECES = 40
 MAX_STOPS = 6
@@ -22,7 +23,7 @@ DEFAULTS = {
     "version": VERSION,
     "enabled": False,
     "mode": "classic",
-    "active": "gallery:cristal",
+    "active": "gallery:margen",
     "rateHz": 2,
     "layouts": {},
 }
@@ -60,10 +61,17 @@ def _style(raw) -> dict:
         "label": raw.get("label") if isinstance(raw.get("label"), bool) else True,
         "unit": raw.get("unit") if isinstance(raw.get("unit"), bool) else True,
     }
-    for key in ("bg", "border"):
+    for key in ("bg", "border", "accent", "tag"):
         color = _color(raw.get(key))
         if color:
             style[key] = color
+    skew = _number(raw.get("skew"), -45, 45, 0)
+    if skew:
+        style["skew"] = skew
+    if raw.get("grid") == "graticule":
+        style["grid"] = "graticule"
+    if raw.get("lower") is True:
+        style["lower"] = True
     rule = raw.get("colorRule")
     stops = rule.get("stops") if isinstance(rule, dict) else None
     if isinstance(stops, list):
@@ -87,6 +95,9 @@ def _piece(raw) -> dict | None:
         if raw.get("metric") not in METRICS or raw.get("shape") not in METRIC_SHAPES:
             return None
         piece["metric"] = raw["metric"]
+        label = _text(raw.get("text"), MAX_TEXT)
+        if label:
+            piece["text"] = label
     elif kind == "text":
         text = _text(raw.get("text"), MAX_TEXT)
         if text is None or raw.get("shape") not in TEXT_SHAPES:
@@ -109,12 +120,18 @@ def _layout(key: str, raw) -> dict | None:
     if not isinstance(raw, dict):
         return None
     pieces = [piece for piece in map(_piece, raw.get("pieces") or []) if piece][:MAX_PIECES]
-    return {
+    layout = {
         "id": key,
         "name": _text(raw.get("name"), 40) or "HUD",
         "mode": _choice(raw.get("mode"), ("stack", "free"), "free"),
         "pieces": pieces,
     }
+    if raw.get("flow") == "column":
+        layout["flow"] = "column"
+    gap = _number(raw.get("gap"), 0, 10, DEFAULT_GAP)
+    if gap != DEFAULT_GAP:
+        layout["gap"] = gap
+    return layout
 
 
 def normalize_settings(raw) -> dict:

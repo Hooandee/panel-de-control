@@ -27,7 +27,7 @@ vi.mock("../../platform/overGameComposition", () => ({
 }));
 
 const settings = (overrides: Partial<HudSettings> = {}): HudSettings => ({
-  version: 1, enabled: true, mode: "v2", active: "gallery:cristal", rateHz: 2, layouts: {}, ...overrides,
+  version: 1, enabled: true, mode: "v2", active: "gallery:margen", rateHz: 2, layouts: {}, ...overrides,
 });
 
 function setup(game: { appid: string; liveAppid: number } | null, s: HudSettings = settings()) {
@@ -72,16 +72,16 @@ describe("custom overlay", () => {
     render(<HudOverlay />);
     await act(async () => undefined);
     expect(platform.composition).toBe(1);
-    expect(watch).toHaveBeenCalledWith(true, ["cpu_temp", "fps", "frametime", "tdp"], 7);
+    expect(watch).toHaveBeenCalledWith(true, ["battery", "cpu_temp", "fps", "frametime", "gpu_temp", "low1"], 7);
   });
 
   it("changing design in game updates the watch without hiding it first", async () => {
     const { runtime, watch } = setup({ appid: "7", liveAppid: 7 });
     render(<HudOverlay />);
     await act(async () => undefined);
-    await act(async () => runtime.adopt({ settings: settings({ active: "gallery:minimo" }), capabilities: { fps: true }, fpsSource: "gamescope" }));
+    await act(async () => runtime.adopt({ settings: settings({ active: "gallery:cabina" }), capabilities: { fps: true }, fpsSource: "gamescope" }));
     expect(watch.mock.calls.map((call) => (call as unknown[])[0])).toEqual([true, true]);
-    expect(watch).toHaveBeenLastCalledWith(true, ["battery", "fps"], 7);
+    expect(watch).toHaveBeenLastCalledWith(true, ["battery", "cpu_temp", "fps", "frametime", "gpu_temp", "low1", "tdp"], 7);
   });
 
   it("steps aside while Steam's own menus are in front of the game", async () => {
@@ -93,7 +93,7 @@ describe("custom overlay", () => {
     expect(watch).toHaveBeenLastCalledWith(false, [], null);
     await act(async () => setSteamInFront(false));
     expect(platform.composition).toBe(1);
-    expect(watch).toHaveBeenLastCalledWith(true, ["cpu_temp", "fps", "frametime", "tdp"], 7);
+    expect(watch).toHaveBeenLastCalledWith(true, ["battery", "cpu_temp", "fps", "frametime", "gpu_temp", "low1"], 7);
   });
 
   it("stops watching when the game ends", async () => {
@@ -119,11 +119,11 @@ describe("custom overlay", () => {
   });
 
   it("never offers anything the controller could focus", async () => {
-    setup({ appid: "7", liveAppid: 7 }, settings({ active: "gallery:telemetria" }));
+    setup({ appid: "7", liveAppid: 7 }, settings({ active: "gallery:osciloscopio" }));
     render(<HudOverlay />);
     await act(async () => undefined);
     const host = document.getElementById("pdc-hud-v2")!;
-    expect(host.querySelectorAll(".pdc-hud-piece").length).toBe(GALLERY.telemetria.pieces.length);
+    expect(host.querySelectorAll(".pdc-hud-piece").length).toBe(GALLERY.osciloscopio.pieces.length);
     expect(host.querySelector("[tabindex], button, input, a")).toBeNull();
     expect(host.style.pointerEvents).toBe("none");
   });

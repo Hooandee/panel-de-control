@@ -57,7 +57,10 @@ The custom HUD embeds the Latin subset of these fonts, from the `@fontsource` pa
 | [Inter](https://github.com/rsms/inter) | SIL Open Font License 1.1 |
 | [Space Grotesk](https://github.com/floriankarsten/space-grotesk) | SIL Open Font License 1.1 |
 | [Orbitron](https://github.com/theleagueof/orbitron) | SIL Open Font License 1.1 |
-| [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) | SIL Open Font License 1.1 |
+| [VT323](https://github.com/phoikoi/VT323) | SIL Open Font License 1.1 |
+| [B612 Mono](https://github.com/polarsys/b612) | SIL Open Font License 1.1 |
+| [Barlow Condensed](https://github.com/jpt/barlow) | SIL Open Font License 1.1 |
+| [Michroma](https://fonts.google.com/specimen/Michroma) | SIL Open Font License 1.1 |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | SIL Open Font License 1.1 |
 
 ### Bundled with the backend

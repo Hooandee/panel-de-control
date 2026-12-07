@@ -5,11 +5,11 @@ export const METRICS = [
 ] as const;
 export type MetricId = (typeof METRICS)[number];
 
-export const SHAPES = ["text", "pill", "ring", "bar", "graph", "gauge"] as const;
+export const SHAPES = ["text", "pill", "ring", "bar", "graph", "gauge", "tape", "blocks", "dial"] as const;
 export type Shape = (typeof SHAPES)[number];
 
 export type Anchor = "tl" | "tr" | "bl" | "br" | "tc" | "bc";
-export type FontId = "inter" | "space" | "orbitron" | "pixel" | "mono";
+export type FontId = "inter" | "space" | "orbitron" | "pixel" | "mono" | "b612" | "barlow" | "michroma";
 
 export interface ColorStop { at: number; color: string }
 
@@ -23,9 +23,19 @@ export interface PieceStyle {
   opacity: number;
   /** Pixels at an 800 px tall screen, scaled with the screen. */
   radius: number;
-  shadow: "none" | "soft" | "glow";
+  shadow: "none" | "soft" | "glow" | "crisp";
   label: boolean;
   unit: boolean;
+  /** Label and unit color; the value color when unset. */
+  accent?: string;
+  /** Fill of a label block drawn in front of the value; the label text then takes `accent`. */
+  tag?: string;
+  /** Slant of the plate in degrees (text stays upright). With `border` it draws an accent bar on the plate's left edge. */
+  skew?: number;
+  /** Scale drawn behind a graph. */
+  grid?: "none" | "graticule";
+  /** Labels and units in lowercase. */
+  lower?: boolean;
   colorRule?: { stops: ColorStop[] };
 }
 
@@ -33,6 +43,7 @@ export interface HudPiece {
   id: string;
   kind: "metric" | "text";
   metric?: MetricId;
+  /** Text of a text piece; on a metric piece it replaces the metric's label. */
   text?: string;
   shape: Shape;
   x: number;
@@ -46,6 +57,10 @@ export interface HudLayout {
   id: string;
   name: string;
   mode: "stack" | "free";
+  /** Direction a stack group lines its pieces up in; rows by default. */
+  flow?: "row" | "column";
+  /** Space between the pieces of a stack group, percent of the screen height. */
+  gap?: number;
   pieces: HudPiece[];
 }
 
