@@ -663,3 +663,22 @@ def test_skyrim_refuses_partial_uninstall_and_can_retry(skyrim_install, monkeypa
     assert service.game(APPID)["install"] is None
     assert prefs.read_bytes() == original_prefs
     assert json.loads(settings.read_text()) == original_settings
+
+
+def test_skyrim_frame_generation_toggle_restores_optiscaler_ini(skyrim_install):
+    service, game = skyrim_install
+    _write(game.parents[1] / "compatdata/489830/pfx/drive_c/users/steamuser/Documents/My Games"
+           / "Skyrim Special Edition/SkyrimPrefs.ini", b"[Display]\nbFull Screen=1\nbBorderless=0\n")
+    service.install(APPID, {"build": BUILD, "model": "lite"})
+    ini_path = game / "OptiScaler.ini"
+    initial = ini_path.read_bytes()
+
+    service.configure(APPID, {"fg": "on", "fg_route": "skyrim"})
+    service.configure(APPID, {"fg": "off", "fg_route": None})
+    assert ini_path.read_bytes() == initial
+
+    service.configure(APPID, {"fg": "on", "fg_route": "skyrim"})
+    ini_path.write_text(ini.apply(ini_path.read_text(), {"Sharpness.Sharpness": "0.70"}))
+    manual = ini_path.read_bytes()
+    service.configure(APPID, {"fg": "off", "fg_route": None})
+    assert ini_path.read_bytes() == manual

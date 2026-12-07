@@ -3206,7 +3206,10 @@ class UpscalerService:
         build = catalog.BUILDS.get(install.get("build", ""))
         model = _model_ini(build, choice.get("model"), skyrim_upscaling=skyrim_upscaling)
         model_changed = model != _model_ini(build, current.get("model"), skyrim_upscaling=skyrim_upscaling)
-        path.write_text(ini.apply(text, {**_option_overrides(choice, reset=True), **model, **restore, **fg,
+        scaling_unchanged = all(choice.get(key) == current.get(key) for key in ("quality", "sharpness"))
+        option_overrides = {} if skyrim_upscaling and skyrim_fg_after != skyrim_fg_before and scaling_unchanged \
+            else _option_overrides(choice, reset=True)
+        path.write_text(ini.apply(text, {**option_overrides, **model, **restore, **fg,
                                          **_image_overrides(install, text)}), encoding="utf-8")
         if skyrim_fg_after != skyrim_fg_before:
             try:
