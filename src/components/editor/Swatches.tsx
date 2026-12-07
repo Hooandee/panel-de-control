@@ -1,0 +1,57 @@
+import { Focusable, NavEntryPositionPreferences } from "@decky/ui";
+import { ReactNode } from "react";
+
+import { theme } from "../../theme";
+
+export interface SwatchOption {
+  id: string;
+  /** Any CSS background: a colour or a gradient. */
+  color: string;
+  label: string;
+}
+
+/**
+ * A colour list in rows of `columns`, each row its own focus group so the d-pad keeps its column.
+ * `custom` appends a last entry (open a picker, enter a value) drawn with the editor's custom swatch.
+ */
+export function Swatches({ options, value, onChange, columns = 4, custom }: {
+  options: SwatchOption[];
+  value: string | null;
+  onChange: (id: string) => void;
+  columns?: number;
+  custom?: { label: string; selected?: boolean; onPick: () => void; icon?: ReactNode };
+}) {
+  const cells: (SwatchOption | "custom")[] = custom ? [...options, "custom"] : options;
+  const rows: (SwatchOption | "custom")[][] = [];
+  for (let i = 0; i < cells.length; i += columns) rows.push(cells.slice(i, i + columns));
+  const ring = (selected: boolean) => selected
+    ? `0 0 0 2px ${theme.color.surface}, 0 0 0 4px ${theme.color.accent}`
+    : `inset 0 0 0 1px ${theme.color.outline}`;
+  return (
+    <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>
+      {rows.map((row, r) => (
+        <Focusable key={r} flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X} style={{ display: "flex", gap: theme.space.xs }}>
+          {row.map((cell) => {
+            if (cell === "custom" && custom) {
+              return (
+                <Focusable key="custom" onActivate={custom.onPick} onClick={custom.onPick} aria-label={custom.label}
+                  style={{ flex: 1, height: 28, borderRadius: theme.radius.sm, background: theme.editor.customSwatch, boxShadow: ring(!!custom.selected),
+                    display: "flex", alignItems: "center", justifyContent: "center", color: theme.color.onAccent }}>
+                  {custom.icon ?? <span />}
+                </Focusable>
+              );
+            }
+            const option = cell as SwatchOption;
+            const pick = () => onChange(option.id);
+            return (
+              <Focusable key={option.id} onActivate={pick} onClick={pick} aria-label={option.label} aria-checked={option.id === value}
+                style={{ flex: 1, height: 28, borderRadius: theme.radius.sm, background: option.color, boxShadow: ring(option.id === value) }}>
+                <span />
+              </Focusable>
+            );
+          })}
+        </Focusable>
+      ))}
+    </Focusable>
+  );
+}

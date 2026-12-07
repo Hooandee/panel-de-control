@@ -4,7 +4,7 @@ import { FC, useCallback, useEffect, useState } from "react";
 import { LuBlocks, LuImagePlus, LuPencil } from "react-icons/lu";
 
 import { deleteAccessoryDrawing, DrawingSummary, listAccessoryDrawings, loadAccessoryDrawing, readAccessoryImage, saveAccessoryDrawing } from "../api";
-import { confirmDestructive } from "./SafeConfirm";
+import { confirmDestructive } from "../components/editor";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
 import { decodeFrame } from "./drawing";
@@ -16,7 +16,7 @@ import { PixelPreview } from "./PixelPreview";
 import { forgetPreviews, setSceneDraft, usePreviewEpoch } from "./useAccessories";
 import { getQamDocument } from "../qamDocument";
 import { createThemeNavigationAccess } from "../themes/runtime/navigationAccess";
-import { useLive } from "./EditorShell";
+import { useLive } from "../components/editor";
 import { OnPanelDot, TileRows, tileStyle } from "./tiles";
 
 const TILE_PITCH = 1.75;

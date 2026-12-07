@@ -5,7 +5,7 @@ import type { AccessorySceneMeta } from "../api";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
 import type { Block } from "./ComposerEditor";
-import { Chip, ChipRow, useLive } from "./EditorShell";
+import { Chip, ChipRow, useLive } from "../components/editor";
 import { MyCreations } from "./MyCreations";
 import { DecodedFrames } from "./pixelFrames";
 import { PixelPreview } from "./PixelPreview";
