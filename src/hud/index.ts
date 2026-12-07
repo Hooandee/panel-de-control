@@ -1,7 +1,7 @@
 import { registerCatalog } from "../i18n";
 import { createSteamFocusPort } from "../platform/gameFocus";
 import type { GameSessionPort } from "../platform/gameSessions";
-import { registerGlobal } from "../platform/globals";
+import { registerGlobal } from "../platform/globalComponent";
 import { hudRpc, hudStreamPort } from "./steam/rpc";
 import { HudRuntime } from "./steam/runtime";
 import { HudStream } from "./steam/stream";
