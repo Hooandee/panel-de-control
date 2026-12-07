@@ -26,7 +26,7 @@ const es = {
   "hud2.noGlobals": "Decky no está dibujando componentes globales, así que el HUD no puede aparecer. Se arregla actualizando Decky Loader.",
   "hud2.useClassic": "Usar el HUD clásico",
   "hud2.noFps": "Este sistema no da los FPS por fotograma: esas piezas mostrarán —.",
-  "hud2.steamHudOn": "El HUD de rendimiento de Steam también está activo. Se apaga en el menú de acceso rápido de Steam, en Rendimiento.",
+  "hud2.steamHudOn": "El HUD de rendimiento de Steam también está encendido: se verán los dos.",
 };
 
 const en: typeof es = {
@@ -55,7 +55,7 @@ const en: typeof es = {
   "hud2.noGlobals": "Decky isn't drawing global components, so the HUD can't appear. Updating Decky Loader fixes it.",
   "hud2.useClassic": "Use the classic HUD",
   "hud2.noFps": "This system doesn't report per-frame FPS: those pieces will show —.",
-  "hud2.steamHudOn": "Steam's performance overlay is on too. Turn it off in Steam's Quick Access menu, under Performance.",
+  "hud2.steamHudOn": "Steam's performance HUD is on too, so you'll see both.",
 };
 
 const it: typeof es = {
@@ -84,7 +84,7 @@ const it: typeof es = {
   "hud2.noGlobals": "Decky non sta disegnando i componenti globali, quindi l'HUD non può apparire. Si risolve aggiornando Decky Loader.",
   "hud2.useClassic": "Usa l'HUD classico",
   "hud2.noFps": "Questo sistema non fornisce gli FPS per fotogramma: quei pezzi mostreranno —.",
-  "hud2.steamHudOn": "Anche l'overlay prestazioni di Steam è attivo. Si spegne nel menu di accesso rapido di Steam, in Prestazioni.",
+  "hud2.steamHudOn": "Anche l'HUD prestazioni di Steam è attivo: vedrai entrambi.",
 };
 
 const de: typeof es = {
@@ -113,7 +113,7 @@ const de: typeof es = {
   "hud2.noGlobals": "Decky zeichnet keine globalen Komponenten, daher kann das HUD nicht erscheinen. Ein Update von Decky Loader behebt das.",
   "hud2.useClassic": "Klassisches HUD verwenden",
   "hud2.noFps": "Dieses System liefert keine FPS pro Frame: Diese Elemente zeigen —.",
-  "hud2.steamHudOn": "Das Leistungs-Overlay von Steam ist ebenfalls aktiv. Es lässt sich im Schnellzugriffsmenü von Steam unter Leistung ausschalten.",
+  "hud2.steamHudOn": "Das Leistungs-HUD von Steam ist ebenfalls an, du siehst also beide.",
 };
 
 const ptBR: typeof es = {
@@ -142,7 +142,7 @@ const ptBR: typeof es = {
   "hud2.noGlobals": "O Decky não está desenhando componentes globais, então o HUD não pode aparecer. Atualizar o Decky Loader resolve.",
   "hud2.useClassic": "Usar o HUD clássico",
   "hud2.noFps": "Este sistema não informa FPS por quadro: essas peças vão mostrar —.",
-  "hud2.steamHudOn": "O overlay de desempenho do Steam também está ativo. Ele é desligado no menu de acesso rápido do Steam, em Desempenho.",
+  "hud2.steamHudOn": "O HUD de desempenho do Steam também está ligado, então você verá os dois.",
 };
 
 const fr: typeof es = {
@@ -171,7 +171,7 @@ const fr: typeof es = {
   "hud2.noGlobals": "Decky ne dessine pas les composants globaux, le HUD ne peut donc pas apparaître. Mettre à jour Decky Loader règle le problème.",
   "hud2.useClassic": "Utiliser le HUD classique",
   "hud2.noFps": "Ce système ne fournit pas les FPS par image : ces éléments afficheront —.",
-  "hud2.steamHudOn": "L'overlay de performances de Steam est aussi actif. Il se désactive dans le menu d'accès rapide de Steam, sous Performances.",
+  "hud2.steamHudOn": "Le HUD de performances de Steam est aussi activé : tu verras les deux.",
 };
 
 export const HUD_V2_STRINGS: Record<Lang, Record<string, string>> = { es, en, it, de, "pt-BR": ptBR, fr };

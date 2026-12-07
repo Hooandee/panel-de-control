@@ -28,16 +28,18 @@ const GLOBALS_GRACE_MS = 6000;
 const MAX_OWN = 30;
 /** Height over width of a preview: the game screen's own 16:10. */
 const RATIO = 0.625;
+/** Template cards are wider than tall: the pieces of a design fill a band, so a 16:10 box only adds empty sky. */
+const CARD_RATIO = 0.5;
 const LIVE_DELAY_MS = 150;
 
 /** A design drawn at the width its box has, so it stays crisp at every QAM size. Sample data unless `live` is given. */
-const FitThumb: FC<{ layout: HudLayout; capabilities: Capabilities; locale: string; ratio?: number; live?: LiveSource }> = memo(({ layout, capabilities, locale, ratio = RATIO, live }) => {
+const FitThumb: FC<{ layout: HudLayout; capabilities: Capabilities; locale: string; ratio?: number; padding?: number; live?: LiveSource }> = memo(({ layout, capabilities, locale, ratio = RATIO, padding = theme.space.sm, live }) => {
   const box = useRef<HTMLDivElement>(null);
   const { width } = useElementSize(box);
   const height = Math.round(width * ratio);
   return (
     <div ref={box} style={{ width: "100%", aspectRatio: `1 / ${ratio}`, minWidth: 0 }}>
-      {width > 0 && <TemplateThumb layout={layout} width={width} height={height} capabilities={capabilities} locale={locale} source={live} padding={theme.space.sm} />}
+      {width > 0 && <TemplateThumb layout={layout} width={width} height={height} capabilities={capabilities} locale={locale} source={live} padding={padding} />}
     </div>
   );
 });
@@ -50,7 +52,7 @@ const Chosen: FC = () => (
   </span>
 );
 
-const Heading: FC<{ children: ReactNode }> = ({ children }) => <span style={{ ...theme.sectionLabel, padding: `0 ${theme.space.xs}px` }}>{children}</span>;
+const Heading: FC<{ children: ReactNode }> = ({ children }) => <span style={{ ...theme.sectionLabel, padding: 0 }}>{children}</span>;
 
 const Group: FC<{ title: string; children: ReactNode }> = ({ title, children }) => (
   <PanelSectionRow>
@@ -61,22 +63,23 @@ const Group: FC<{ title: string; children: ReactNode }> = ({ title, children }) 
   </PanelSectionRow>
 );
 
-/** Icon action that keeps the height of its row (a name that wraps makes the row taller); never `disabled`, so the gamepad focus stays. */
+/** Quiet icon action that keeps the height of its row (a name that wraps makes the row taller); never `disabled`, so the gamepad focus stays. */
 const RowAction: FC<{ label: string; onPress: () => void; children: ReactNode }> = ({ label, onPress, children }) => (
   <DialogButton onClick={onPress} aria-label={label}
-    style={{ minWidth: 0, width: 40, height: "auto", padding: 0, flex: "0 0 auto", display: "flex", alignItems: "center", justifyContent: "center", fontSize: theme.font.body + 3 }}>
+    style={{ minWidth: 0, width: 36, height: "auto", padding: 0, flex: "0 0 auto", display: "flex", alignItems: "center", justifyContent: "center", fontSize: theme.font.body + 2,
+      background: "transparent", color: theme.color.textMuted, borderRadius: theme.radius.sm, boxShadow: `inset 0 0 0 1px ${theme.color.outline}` }}>
     {children}
   </DialogButton>
 );
 
 const TemplateCard: FC<{ id: GalleryId; name: string; active: boolean; capabilities: Capabilities; locale: string; onPick: () => void }> = memo(({ id, name, active, capabilities, locale, onPick }) => (
   <DialogButton onClick={onPick} aria-label={name} aria-pressed={active}
-    style={{ ...iconChipStyle(active), flex: "1 1 0", minWidth: 0, width: "auto", height: "auto", gap: theme.space.sm, padding: theme.space.sm, fontSize: theme.font.body, color: theme.color.textPrimary }}>
+    style={{ ...iconChipStyle(active), flex: "1 1 0", minWidth: 0, width: "auto", height: "auto", gap: theme.space.xs, padding: theme.space.xs, fontSize: 13, color: theme.color.textPrimary }}>
     <span style={{ position: "relative", display: "block", width: "100%" }}>
-      <FitThumb layout={GALLERY[id]} capabilities={capabilities} locale={locale} />
+      <FitThumb layout={GALLERY[id]} capabilities={capabilities} locale={locale} ratio={CARD_RATIO} padding={theme.space.xs} />
       {active && <Chosen />}
     </span>
-    <span style={{ fontWeight: active ? 700 : 500, lineHeight: 1.2, textAlign: "center", overflowWrap: "anywhere" }}>{name}</span>
+    <span style={{ fontWeight: active ? 700 : 500, lineHeight: 1.1, textAlign: "center", overflowWrap: "anywhere", paddingBottom: 2 }}>{name}</span>
   </DialogButton>
 ));
 
@@ -167,8 +170,8 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
       )}
 
       <Group title={t("hud2.inUse")}>
-        <div style={{ ...theme.card, display: "flex", flexDirection: "column", gap: theme.space.md, padding: theme.space.sm, minWidth: 0 }}>
-          <FitThumb layout={layout} capabilities={capabilities} locale={lang} live={live ? runtime.stream : undefined} />
+        <div style={{ ...theme.card, display: "flex", flexDirection: "column", gap: theme.space.sm, padding: theme.space.xs, minWidth: 0 }}>
+          <FitThumb layout={layout} ratio={0.45} capabilities={capabilities} locale={lang} live={live ? runtime.stream : undefined} />
           <div style={{ display: "flex", alignItems: "center", gap: theme.space.sm, padding: `0 ${theme.space.xs}px ${theme.space.xs}px`, minWidth: 0 }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 2, flex: "1 1 0", minWidth: 0 }}>
               <span style={{ fontSize: theme.font.body, fontWeight: 650, lineHeight: 1.2, overflowWrap: "anywhere" }}>{activeName}</span>
@@ -208,8 +211,7 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
               <Focusable key={design.id} flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X} style={{ display: "flex", alignItems: "stretch", gap: theme.space.xs }}>
                 <div style={{ flex: "1 1 0", minWidth: 0 }}>
                   <ListRow label={design.name} ariaLabel={t("hud2.useNamed", { name: design.name })} active={settings.active === design.id}
-                    leading={<TemplateThumb layout={design} width={64} height={40} capabilities={capabilities} locale={lang} padding={theme.space.xs} />}
-                    trailing={settings.active === design.id ? <LuCheck /> : undefined}
+                    leading={<TemplateThumb layout={design} width={56} height={35} capabilities={capabilities} locale={lang} padding={theme.space.xs} />}
                     onPick={() => save({ active: design.id })} />
                 </div>
                 <RowAction label={t("hud2.editNamed", { name: design.name })} onPress={() => openHudEditor(runtime, { layout: design, created: false })}><LuPencil /></RowAction>

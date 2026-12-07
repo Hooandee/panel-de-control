@@ -26,7 +26,7 @@ export const NoticeRow: FC<{ tone?: Tone; children: ReactNode; action?: { label:
       {action && (
         <QamAction onPress={action.onPress}
           style={{ alignSelf: "stretch", justifyContent: "center", minHeight: 30, padding: `${theme.space.xs}px ${theme.space.sm}px`, borderRadius: theme.radius.sm,
-            boxShadow: `inset 0 0 0 1px ${theme.color.outline}`, background: theme.color.surfaceRaised, fontSize: theme.font.caption, textAlign: "center", display: "flex", alignItems: "center", cursor: "pointer" }}>
+            boxShadow: `inset 0 0 0 1px ${tint ? `${tint}99` : theme.color.outline}`, background: theme.color.surfaceRaised, color: theme.color.textPrimary, fontSize: theme.font.caption, textAlign: "center", display: "flex", alignItems: "center", cursor: "pointer" }}>
           {action.label}
         </QamAction>
       )}
