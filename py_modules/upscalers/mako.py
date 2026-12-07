@@ -16,6 +16,9 @@ import threading
 import time
 from pathlib import Path
 
+from controllers.detect import resolve_bin
+from user_session import spawn_for_home
+
 from . import games, ownership
 from .assets import sha256
 from .catalog import Asset
@@ -31,20 +34,37 @@ PAYLOAD = ("bin/mako-launch", "bin/mako-cli", "bin/mako-vrr-lease",
            "share/mako-render/vulkan/implicit_layer.d/VkLayer_MAKO_render.json",
            "share/mako-render/vulkan/implicit_layer.d/VkLayer_MAKO_render.x86.json")
 # MAKO 5 bundles its own frame generation model; MAKO 4 needs the user's Lossless.dll.
-VERSION5 = "5.0.0"
-ASSET5 = Asset("mako-render-5.0.0", "MAKO-Renderer-v5.0.0-linux.tar.xz",
-               "c59eda9681aab614474fc74a99194fe6445190fcea500eed89367e09b299fb9f", 8734820,
-               ("https://github.com/eugeniosegala/MAKO/releases/download/render-v5.0.0/MAKO-Renderer-v5.0.0-linux.tar.xz",))
+VERSION5 = "5.5.0"
+ASSET5 = Asset("mako-render-5.5.0", "MAKO-Renderer-v5.5.0-linux.tar.xz",
+               "4f6d8a170738d4b5297fe76f254689ffc8128a6e36306af59a44a55c45737db2", 9711516,
+               ("https://github.com/eugeniosegala/MAKO/releases/download/render-v5.5.0/MAKO-Renderer-v5.5.0-linux.tar.xz",))
+PREPARE_FG_MIN = (5, 5, 0)
 PAYLOAD5 = PAYLOAD + ("lib/mako-fg/version.json", "lib/mako-fg/mako-fg-host",
                       "lib/mako-fg/model/weights.bin", "lib/mako-fg/model/ops.spv",
                       "lib/mako-fg/model/transport.spv", "lib/mako-fg/model/mixture.spv")
 FLOW = {"quality": 1.0, "balanced": 0.75, "performance": 0.5, "fastest": 0.25}
 FG_MODES = ("quality", "balanced", "performance", "extra-performance")
+LAUNCH_RECORDS = 4
 DEFAULTS = {"enabled": True, "engine": 4, "mode": "fixed", "multiplier": 2, "target_fps": 120,
             "max_multiplier": 3, "flow": "quality", "flow_scale": 0.75, "fg_mode": "balanced", "performance": False,
-            "scaling_enabled": False, "scaling_factor": 1.5, "scaling_sharpness": 0.8}
+            "scaling_enabled": False, "scaling_factor": 1.5, "scaling_sharpness": 0.8, "hdr": False}
 LOG = logging.getLogger(__name__)
 MAX_JSON = 128 * 1024
+MAX_PROBE = 64 * 1024
+CONSOLE_TAIL = 512 * 1024
+LAUNCHER_LEGACY = '# Managed by Panel de Control\n'
+LAUNCHER = LAUNCHER_LEGACY + 'version=1\ndisable_hdr_exposure=1\n'
+LAUNCHER_HDR = LAUNCHER_LEGACY + 'version=1\ndisable_hdr_exposure=0\n'
+HDR_CACHE_S = 5
+_WRAPPER_HDR = re.compile(r'^[ \t]*(?:export[ \t]+)?MAKO_DISABLE_HDR_EXPOSURE=["\']?([01])["\']?[ \t]*(?:#.*)?$', re.M)
+_LAUNCHER_KEYS = ('disable_hdr_exposure', 'disable_steam_overlay', 'enable_zink', 'zink_gamescope_composition', 'force_alsa_audio')
+_CONSOLE_STAMP = re.compile(r'^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] ')
+_CONSOLE_MODE = re.compile(r'MAKO Renderer: swapchain colour pipeline: .*?\bmode=([a-z0-9][a-z0-9-]{0,40})')
+_CONSOLE_POLICY = re.compile(r'MAKO Renderer: presentation policy: .*?\bhdr_exposure=(allowed|enabled|disabled)\b')
+
+
+def line_version(status, line):
+    return (status.get('v5') or {}).get('version') if line == 5 else status.get('version')
 
 
 class MakoError(Exception):
@@ -61,6 +81,65 @@ def _json(path):
         return value if isinstance(value, dict) else {}
     except (OSError, ValueError):
         return {}
+
+
+def _bounded(path, limit=MAX_PROBE, tail=False):
+    """Text of a regular file, never through a symlink, or None."""
+    try:
+        return games._regular_bytes(path, limit, nofollow=True, tail=tail)[:limit].decode('utf-8', 'replace')
+    except OSError:
+        return None
+
+
+def launcher_kind(content):
+    if content in (LAUNCHER, LAUNCHER_HDR):
+        return 'valid'
+    return 'legacy' if content == LAUNCHER_LEGACY else 'edited'
+
+
+def _launcher_exposes_hdr(content):
+    """Whether mako-launch would read this launcher.conf as asking for HDR exposure."""
+    version = False
+    hdr = None
+    seen = set()
+    for raw in content.split('\n'):
+        line = raw.strip(' \t\r\n')
+        if not line or line.startswith('#'):
+            continue
+        key, separator, value = line.partition('=')
+        key, value = key.strip(' \t\r\n'), value.strip(' \t\r\n')
+        if not separator or '=' in value or key in seen:
+            return False
+        seen.add(key)
+        if key == 'version':
+            if value != '1':
+                return False
+            version = True
+        elif key in _LAUNCHER_KEYS and value in ('0', '1'):
+            hdr = value if key == 'disable_hdr_exposure' else hdr
+        else:
+            return False
+    return version and hdr == '0'
+
+
+def display_hdr(home):
+    """Whether the screen in use is an HDR one with HDR turned on, read from gamescope's X root as the Steam user; False when it cannot be read."""
+    try:
+        sockets = sorted((name for name in os.listdir('/tmp/.X11-unix') if re.fullmatch(r'X[0-9]{1,3}', name)), key=lambda name: int(name[1:]))
+    except OSError:
+        return False
+    for name in sockets[:4]:
+        try:
+            spawned = spawn_for_home(home, [resolve_bin('xprop'), '-display', ':' + name[1:], '-root', 'GAMESCOPE_DISPLAY_SUPPORTS_HDR', 'GAMESCOPE_DISPLAY_HDR_ENABLED'])
+            if spawned is None:
+                return False
+            out = subprocess.run(spawned[0], capture_output=True, text=True, timeout=2, **spawned[1]).stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+        values = dict(re.findall(r'^(GAMESCOPE_DISPLAY_[A-Z_]+)\(CARDINAL\) = (\d+)$', out, re.M))
+        if 'GAMESCOPE_DISPLAY_SUPPORTS_HDR' in values:
+            return values['GAMESCOPE_DISPLAY_SUPPORTS_HDR'] == '1' and values.get('GAMESCOPE_DISPLAY_HDR_ENABLED') == '1'
+    return False
 
 
 def _appid(value):
@@ -82,7 +161,7 @@ def _options(config):
         raise MakoError("mako_options")
     if result['engine'] not in (4, 5) or type(result['engine']) is not int or result['fg_mode'] not in FG_MODES:
         raise MakoError("mako_options")
-    if type(result['scaling_enabled']) is not bool:
+    if type(result['scaling_enabled']) is not bool or type(result['hdr']) is not bool:
         raise MakoError("mako_options")
     for key, lo, hi in (("scaling_factor", 1, 2), ("scaling_sharpness", 0, 1), ("flow_scale", 0.25, 1)):
         if type(result[key]) not in (int, float) or not math.isfinite(result[key]) or not lo <= result[key] <= hi:
@@ -98,8 +177,17 @@ class Mako:
         self.config_root = self.home / '.config/panel-de-control/mako'
         self.manifest_path = Path(state_dir) / 'mako.json'
         self._lock = threading.RLock()
+        self._launch_locks = {}
         self._namespace_candidates = {}
         self._namespace_scan_at = float("-inf")
+        self._hdr_seen = (float('-inf'), False)
+
+    def _display_hdr(self, fresh=False):
+        at, value = self._hdr_seen
+        if fresh or time.monotonic() - at > HDR_CACHE_S:
+            value = display_hdr(self.home)
+            self._hdr_seen = (time.monotonic(), value)
+        return value
 
     def _state(self):
         state = _json(self.manifest_path)
@@ -108,6 +196,7 @@ class Mako:
     def _safe(self, path):
         for parent in (path, *path.parents):
             if parent.is_symlink():
+                LOG.warning('MAKO action=conflict file=%s reason=symlink', path.name)
                 raise MakoError('mako_conflict')
             if parent == self.home or parent == self.manifest_path.parent:
                 break
@@ -125,6 +214,13 @@ class Mako:
         finally:
             if os.path.exists(temp):
                 os.unlink(temp)
+
+    def _profile_dir(self, appid, entry=None):
+        return self.config_root / (appid + '-panel' if isinstance(entry, dict) and entry.get('slot') == 'panel' else appid)
+
+    def _profile_conflict(self, appid, path, reason):
+        LOG.warning('MAKO action=conflict appid=%s file=%s reason=%s', appid, path.name, reason)
+        raise MakoError('mako_conflict')
 
     def _save(self, state):
         self._write(self.manifest_path, json.dumps(state, separators=(',', ':')))
@@ -191,7 +287,7 @@ class Mako:
             return profile['engine']
         # Paused profiles written before they recorded their engine: MAKO 5 configs name their model.
         try:
-            return 5 if 'frame_generation_model = "mako-fg"' in (self.config_root / appid / 'conf.toml').read_text() else 4
+            return 5 if 'frame_generation_model = "mako-fg"' in (self._profile_dir(appid, profile) / 'conf.toml').read_text() else 4
         except (OSError, UnicodeError):
             return 4
 
@@ -202,6 +298,7 @@ class Mako:
             (prefix / name).is_file() and not (prefix / name).is_symlink() for name in payload) and set(files) == set(payload)
 
     def status(self):
+        screen_hdr = self._display_hdr()
         with self._lock:
             state = self._state()
             installed = self._installed(state)
@@ -225,11 +322,113 @@ class Mako:
             v5 = {'installed': installed5, 'ready': supported and installed5,
                   'reason': 'mako_arch' if not supported else None if installed5 else 'mako_not_installed',
                   'version': state['v5'].get('version', VERSION5) if installed5 else None}
+            hdr_source = self._foreign_hdr()
             return {'installed': installed, 'ready': reason is None, 'reason': reason, 'v5': v5,
+                    'foreign_hdr': hdr_source is not None, 'foreign_hdr_source': hdr_source, 'display_hdr': screen_hdr,
                     'notice_dismissed': state.get('notice_dismissed') is True,
                     'supported': supported, 'spatial_ready': supported and (installed or installed5), 'dll': bool(dll), 'version': state.get('version', VERSION) if installed else None,
                     'foreign': (self.home / '.local/bin/mako-run').exists() or (self.home / '.local/bin/mako-launch').exists(),
                     'profiles': profiles}
+
+    def _foreign_hdr(self):
+        """Where another Mako setup turns HDR exposure on (its wrapper or the user-level launcher.conf), if anywhere."""
+        wrapper = _bounded(self.home / '.local/bin/mako-run')
+        if wrapper is not None:
+            values = _WRAPPER_HDR.findall(wrapper)
+            if '0' in values:
+                return 'wrapper'
+        content = _bounded(self.home / '.config/mako-render/launcher.conf')
+        return 'launcher_conf' if content is not None and _launcher_exposes_hdr(content) else None
+
+    def _launcher_paths(self, state):
+        owned = {**(state.get('paused') if isinstance(state.get('paused'), dict) else {}), **state['profiles']}
+        return [(appid, entry) for appid, entry in list(owned.items())[:256]
+                if re.fullmatch(r'[0-9]{1,20}', str(appid)) and isinstance(entry, dict)]
+
+    def launcher_summary(self):
+        counts = {'valid': 0, 'legacy': 0, 'edited': 0, 'missing': 0}
+        for appid, entry in self._launcher_paths(self._state()):
+            content = _bounded(self._profile_dir(appid, entry) / 'launcher.conf', 4096)
+            counts['missing' if content is None else launcher_kind(content)] += 1
+        return counts
+
+    def hdr_summary(self):
+        """How many profiles have the HDR option on, and how many of all profiles were configured on an HDR screen."""
+        profiles = [entry for _, entry in self._launcher_paths(self._state())]
+        return {'profiles_hdr': sum(entry.get('hdr') is True for entry in profiles),
+                'configured_on_hdr_screen': sum(entry.get('screen_hdr') is True for entry in profiles)}
+
+    def migrate_launchers(self):
+        """Rewrites launcher.conf files that are still Panel's untouched legacy content; a hand-edited file stays as it is."""
+        with self._lock:
+            state = self._state()
+            legacy = hashlib.sha256(LAUNCHER_LEGACY.encode()).hexdigest()
+            current = hashlib.sha256(LAUNCHER.encode()).hexdigest()
+            changes = {}
+            updated = False
+            for appid, entry in self._launcher_paths(state):
+                path = self._profile_dir(appid, entry) / 'launcher.conf'
+                try:
+                    self._safe(path)
+                except MakoError:
+                    continue
+                if entry.get('launcher_hash') != legacy:
+                    continue
+                content = _bounded(path, 4096)
+                if content == LAUNCHER_LEGACY:
+                    changes[path] = LAUNCHER
+                elif content != LAUNCHER:
+                    continue
+                entry['launcher_hash'] = current
+                updated = True
+            if not updated:
+                return 0
+            self._persist_files(changes, state)
+            LOG.info('MAKO action=migrate_launchers count=%s', len(changes))
+            return len(changes)
+
+    def console_state(self, since):
+        """Swapchain mode and HDR exposure MAKO logged to Steam's console log since `since` (epoch seconds)."""
+        path = self.home / '.local/share/Steam/logs/console-linux.txt'
+        text = _bounded(path, CONSOLE_TAIL, tail=True)
+        if text is None:
+            return {}
+        lines = text.splitlines()
+        def stamp(line):
+            match = _CONSOLE_STAMP.match(line)
+            try:
+                return time.mktime(time.strptime(match.group(1), '%Y-%m-%d %H:%M:%S')) if match else None
+            except (ValueError, OverflowError):
+                return None
+        newest = next((value for value in map(stamp, reversed(lines)) if value is not None), None)
+        try:
+            skew = round((path.stat().st_mtime - newest) / 900) * 900 if newest is not None else 0
+        except OSError:
+            return {}
+        result = {}
+        for line in lines:
+            at = stamp(line)
+            if at is None or at + skew < since - 5:
+                continue
+            mode, policy = _CONSOLE_MODE.search(line), _CONSOLE_POLICY.search(line)
+            if mode:
+                result['swapchain_mode'] = mode.group(1)
+            if policy:
+                result['hdr_exposure'] = policy.group(1)
+            if 'mako-launch: ignoring invalid launcher configuration' in line:
+                result['launcher_conf_ignored'] = True
+        return result
+
+    # Lock-free reads for the overlay poll: the manifest is replaced atomically and install holds the lock for seconds.
+    def profile_line(self, appid):
+        profile = self._state()['profiles'].get(appid)
+        return (5 if profile.get('engine') == 5 else 4) if isinstance(profile, dict) else None
+
+    def line_version(self, line):
+        state = self._state()
+        if not self._installed(state, line):
+            return None
+        return state['v5'].get('version', VERSION5) if line == 5 else state.get('version', VERSION)
 
     def dismiss_notice(self):
         with self._lock:
@@ -238,7 +437,7 @@ class Mako:
             self._save(state)
             return self.status()
 
-    def install(self, cache, progress=None, cancelled=None, *, asset=None, version=None, before_commit=None, line=4):
+    def install(self, cache, progress=None, cancelled=None, *, asset=None, version=None, before_commit=None, line=4, require_installed=False):
         asset = asset or (ASSET if line == 4 else ASSET5)
         progress = progress or (lambda size: None)
         cancelled = cancelled or (lambda: False)
@@ -257,6 +456,8 @@ class Mako:
             state = self._state()
             record, prefix, payload, default_version = self._line(state, line)
             upgrading = self._installed(state, line)
+            if require_installed and not upgrading:
+                raise MakoError('mako_not_installed')
             if upgrading:
                 self._verify_install(state, line)
                 # Only a named version replaces an installed line: a plain install racing an update never downgrades it.
@@ -264,8 +465,14 @@ class Mako:
                     return self.status()
             version = version or default_version
             self._safe(prefix)
+            # A prefix with no valid install record is a leftover of an interrupted install or of wiped plugin data:
+            # it lives in Panel's own namespace, so it is replaced instead of refusing every later install.
+            orphan = False
             if prefix.exists() and not upgrading:
-                raise MakoError('mako_conflict')
+                if record.get('files'):
+                    raise MakoError('mako_conflict')
+                orphan = True
+                LOG.warning('MAKO action=install code=orphan_prefix line=%s', line)
             prefix.parent.mkdir(parents=True, exist_ok=True)
             staging = Path(tempfile.mkdtemp(prefix='.mako-', dir=prefix.parent))
             published = False
@@ -303,14 +510,19 @@ class Mako:
                     for appid, profile in mine.items():
                         if not isinstance(profile, dict) or not re.fullmatch(r'[0-9]{1,20}', appid):
                             raise MakoError('mako_conflict')
-                        config = self.config_root / appid / 'conf.toml'
+                        config = self._profile_dir(appid, profile) / 'conf.toml'
                         self._safe(config)
-                        if config.stat().st_size > MAX_JSON or sha256(config) != profile.get('hash'):
-                            raise MakoError('mako_conflict')
+                        if not config.exists():
+                            LOG.warning('MAKO action=update code=config_missing appid=%s', appid)
+                            continue
+                        if config.stat().st_size > MAX_JSON:
+                            self._profile_conflict(appid, config, 'oversize')
+                        if sha256(config) != profile.get('hash'):
+                            self._profile_conflict(appid, config, 'modified')
                         self._validate(config.read_text(), prefix=staging)
                 if before_commit:
                     before_commit()
-                if upgrading:
+                if upgrading or orphan:
                     prefix.rename(backup)
                 staging.rename(prefix)
                 published = True
@@ -340,10 +552,28 @@ class Mako:
                         LOG.warning("MAKO action=install code=staging_cleanup_failed")
                 if backup.exists() and committed:
                     try:
-                        shutil.rmtree(backup)
+                        shutil.rmtree(backup) if backup.is_dir() else backup.unlink()
                     except OSError:
                         LOG.warning("MAKO action=update code=backup_cleanup_failed")
+            if line == 5:
+                self._prepare_fg(prefix, version)
             return self.status()
+
+    def _prepare_fg(self, prefix, version):
+        """Warm MAKO FG's shader cache in the background as the user, so it lands in their ~/.cache (5.5+ only)."""
+        match = re.fullmatch(r'(\d+)\.(\d+)\.(\d+)', str(version))
+        cli = prefix / 'bin/mako-cli'
+        if not match or tuple(map(int, match.groups())) < PREPARE_FG_MIN or not cli.is_file():
+            return
+        try:
+            spawned = spawn_for_home(self.home, [str(cli), 'prepare-mako-fg', '--background'])
+            if spawned is None:
+                LOG.info('MAKO action=prepare_fg code=no_user_session')
+                return
+            subprocess.Popen(spawned[0], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True, close_fds=True, **spawned[1])
+        except OSError:
+            LOG.warning('MAKO action=prepare_fg code=spawn_failed')
 
     def _verify_install(self, state, line=4):
         if not self._installed(state, line):
@@ -388,44 +618,79 @@ class Mako:
             if result.returncode != 0:
                 raise MakoError('mako_config_invalid')
 
+    def _launch_overlay(self, appid, path, engine):
+        prefix = self.prefix5 if engine == 5 else self.prefix
+        return {'env': {'MAKO_CONFIG': str(path), 'MAKO_PROFILE': 'pdc-' + appid,
+                        'MAKO_LAUNCH_CONFIG': str(path.with_name('launcher.conf'))},
+                'wrappers': [str(prefix / 'bin/mako-launch')]}
+
     def set_game(self, appid, name, config, exe=None):
         appid = _appid(appid)
+        self.runtime(appid)  # records what the running process launched with before this edit changes conf.toml
+        screen_hdr = self._display_hdr(fresh=True) if config is not None else False
         with self._lock:
             state = self._state()
             path = self.config_root / appid / 'conf.toml'
             launcher_config = path.parent / 'launcher.conf'
             try:
-                self._safe(path)
-                self._safe(launcher_config)
+                self._safe(self.config_root)
                 paused = state.get('paused', {})
                 if not isinstance(paused, dict):
                     paused = {}
                 previous = state['profiles'].get(appid, paused.get(appid, {}))
                 if not isinstance(previous, dict):
-                    raise MakoError('mako_conflict')
+                    self._profile_conflict(appid, path, 'invalid_record')
                 current = state['profiles'].get(appid, {})
                 if config is not None and not isinstance(config, dict):
                     raise MakoError('mako_options')
-                options = _options({key: current[key] for key in DEFAULTS if key in current} | config) if config is not None else None
+                if not previous and config is None:
+                    return {'env': {}, 'wrappers': [], 'profile': None}
+                occupied = (path.parent if path.parent.is_symlink() else
+                            path if path.is_symlink() or path.exists() else
+                            launcher_config if launcher_config.is_symlink() or launcher_config.exists() else None)
+                if not previous and occupied is not None:
+                    LOG.warning('MAKO action=isolate appid=%s file=%s reason=%s', appid, occupied.name,
+                                'unowned_symlink' if occupied.is_symlink() else 'unowned')
+                    previous = {'slot': 'panel'}
+                path = self._profile_dir(appid, previous) / 'conf.toml'
+                launcher_config = path.parent / 'launcher.conf'
+                self._safe(path)
+                self._safe(launcher_config)
+                kept = {key: current[key] for key in DEFAULTS if key in current}
+                if 'hdr' not in kept and isinstance(paused.get(appid), dict) and 'hdr' in paused[appid]:
+                    kept['hdr'] = paused[appid]['hdr']
+                options = _options(kept | config) if config is not None else None
                 if options and not options['enabled'] and not options['scaling_enabled']:
                     options = None
                 for owned, key in ((path, 'hash'), (launcher_config, 'launcher_hash')):
-                    if owned.exists() and (not previous.get(key) or sha256(owned) != previous[key]):
-                        raise MakoError('mako_conflict')
+                    if owned.exists():
+                        if owned.stat().st_size > MAX_JSON:
+                            self._profile_conflict(appid, owned, 'oversize')
+                        if not previous.get(key):
+                            self._profile_conflict(appid, owned, 'unowned')
+                        if sha256(owned) != previous[key]:
+                            self._profile_conflict(appid, owned, 'modified')
+                result = {}
+                if previous.get('hash') or previous.get('launcher_hash'):
+                    result['previous_launch'] = self._launch_overlay(appid, path, self._engine_of(appid, previous))
                 if options is None:
                     changes = {}
                     if path.exists():
-                        if path.stat().st_size > MAX_JSON:
-                            raise MakoError('mako_conflict')
                         content = path.read_text().replace('frame_generation_enabled = true', 'frame_generation_enabled = false').replace('scaling_enabled = true', 'scaling_enabled = false')
                         changes[path] = content
-                        paused[appid] = {'hash': hashlib.sha256(content.encode()).hexdigest(), 'launcher_hash': previous.get('launcher_hash'),
-                                         'engine': previous.get('engine', 4)}
+                    if changes or launcher_config.exists():
+                        paused[appid] = {
+                            'hash': hashlib.sha256(changes[path].encode()).hexdigest() if changes else previous.get('hash'),
+                            'launcher_hash': previous.get('launcher_hash'),
+                            'slot': previous.get('slot'),
+                            'engine': previous.get('engine', 4),
+                            'hdr': previous.get('hdr', False),
+                        }
                     state['paused'] = paused
                     state['profiles'].pop(appid, None)
                     self._event(state, 'remove', appid)
                     self._persist_files(changes, state)
-                    return {'env': {}, 'wrappers': [], 'profile': None}
+                    return {**result, 'env': {}, 'wrappers': [], 'profile': None}
                 if platform.machine().lower() not in ('x86_64', 'amd64'):
                     raise MakoError('mako_arch')
                 if appid not in state['profiles'] and len(state['profiles']) + len(paused) >= 256 and appid not in paused:
@@ -454,16 +719,15 @@ class Mako:
                                 f'scaling_factor = {options["scaling_factor"]}\n'
                                 f'scaling_sharpness = {options["scaling_sharpness"]}\n')
                 self._validate(content, prefix=prefix)
-                launcher_content = '# Managed by Panel de Control\n'
-                state['profiles'][appid] = options | {'hash': hashlib.sha256(content.encode()).hexdigest(),
-                                                     'launcher_hash': hashlib.sha256(launcher_content.encode()).hexdigest()}
+                launcher_content = LAUNCHER_HDR if options['hdr'] else LAUNCHER
+                state['profiles'][appid] = options | {'screen_hdr': screen_hdr, 'hash': hashlib.sha256(content.encode()).hexdigest(),
+                                                     'launcher_hash': hashlib.sha256(launcher_content.encode()).hexdigest(),
+                                                     'slot': previous.get('slot')}
                 paused.pop(appid, None)
                 state['paused'] = paused
                 self._event(state, 'configure', appid)
                 self._persist_files({path: content, launcher_config: launcher_content}, state)
-                return {'env': {'MAKO_CONFIG': str(path), 'MAKO_PROFILE': 'pdc-' + appid,
-                                'MAKO_LAUNCH_CONFIG': str(launcher_config)},
-                        'wrappers': [str(prefix / 'bin/mako-launch')], 'profile': options}
+                return {**result, **self._launch_overlay(appid, path, line), 'profile': options}
             except (OSError, MakoError) as error:
                 code = error.code if isinstance(error, MakoError) else 'mako_write_failed'
                 state = self._state()
@@ -535,10 +799,76 @@ class Mako:
         except OSError:
             return False
 
+    @staticmethod
+    def _boot_time():
+        try:
+            return next(int(line.split()[1]) for line in Path('/proc/stat').read_text().splitlines() if line.startswith('btime '))
+        except (OSError, ValueError, StopIteration, IndexError):
+            return None
+
+    @classmethod
+    def _process_start_unix(cls, ticks):
+        boot = cls._boot_time()
+        return None if boot is None else boot + ticks / os.sysconf('SC_CLK_TCK')
+
+    @staticmethod
+    def _launch_matches_runtime(launched, applied):
+        """What the process reports it applies must agree with the snapshot; a profile edited before it was first seen does not."""
+        if not isinstance(applied, dict):
+            return True
+        model = applied.get('frame_generation_model')
+        if model is not None and (model == 'mako-fg') != (launched['engine'] == 5):
+            return False
+        mode = applied.get('mako_fg_mode')
+        return not (launched['engine'] == 5 and mode is not None and mode != launched['fg_mode'])
+
+    def _launched(self, appid, pid, ticks, applied=None):
+        """The launch-only settings read by the process, when the launch profile can be determined."""
+        with self._launch_locks.setdefault(appid, threading.Lock()):
+            return self._launched_locked(appid, pid, ticks, applied)
+
+    def _launched_locked(self, appid, pid, ticks, applied):
+        profile = self._state()['profiles'].get(appid)
+        if not isinstance(profile, dict):
+            return None
+        directory = self._profile_dir(appid, profile)
+        record_path = directory / 'launched.json'
+        try:
+            self._safe(record_path)
+        except MakoError:
+            return None
+        boot = self._boot_time()
+        stored = _json(record_path)
+        records = stored.get('processes') if stored.get('boot') == boot and isinstance(stored.get('processes'), dict) else {}
+        key = f'{pid}:{ticks}'
+        record = records.get(key)
+        if isinstance(record, dict) and record.get('engine') in (4, 5):
+            launched = {'engine': record['engine'], 'fg_mode': record.get('fg_mode')}
+            if isinstance(record.get('hdr'), bool):
+                launched['hdr'] = record['hdr']
+            return launched if self._launch_matches_runtime(launched, applied) else None
+        conf = directory / 'conf.toml'
+        started = self._process_start_unix(ticks)
+        try:
+            if started is None or conf.stat().st_mtime > started + 1:
+                return None
+            engine = 5 if profile.get('engine') == 5 else 4
+            launched = {'engine': engine, 'fg_mode': profile.get('fg_mode') if engine == 5 else None,
+                        'hdr': profile.get('hdr') is True}
+            if not self._launch_matches_runtime(launched, applied):
+                return None
+            records[key] = launched
+            kept = dict(list(records.items())[-LAUNCH_RECORDS:])
+            self._write(record_path, json.dumps({'boot': boot, 'processes': kept}))
+        except (OSError, MakoError):
+            return None
+        return launched
+
     def runtime(self, appid):
         appid = _appid(appid)
         empty = {'observed': False, 'active': None, 'rejections': {}}
-        directory = self.config_root / appid / 'runtime-state'
+        entry = self._state()['profiles'].get(appid)
+        directory = self._profile_dir(appid, entry) / 'runtime-state'
         try:
             self._safe(directory)
             paths = []
@@ -552,6 +882,7 @@ class Mako:
             empty['rejections']['state_unavailable'] = 1
             return empty
         states = []
+        ended = []
         for path in paths:
             data = _json(path)
             updated = data.get('updated_unix_ms')
@@ -568,9 +899,22 @@ class Mako:
                 reason = 'process_identity'
             if reason:
                 empty['rejections'][reason] = empty['rejections'].get(reason, 0) + 1
+                if reason in ('writer_unlocked', 'process_identity'):
+                    ended.append((reason, data))
                 continue
             states.append(data)
         if not states:
+            if ended:
+                reason, last = max(ended, key=lambda item: item[1]['updated_unix_ms'])
+                active = last.get('frame_generation_active')
+                age = max(0, int(time.time() - last['updated_unix_ms'] / 1000))
+                fact = {'role': last['role'], 'active': active if type(active) is bool else None,
+                        'error': bool(last.get('error'))}
+                if reason == 'writer_unlocked':
+                    empty['last_run'] = fact | {'writer_lock': 'released', 'ended_s_ago': age}
+                else:
+                    empty['last_seen'] = fact | {'writer_lock': 'held', 'process_identity': 'unmatched',
+                                                 'state_age_s': age}
             return empty
         data = max(states, key=lambda value: value['updated_unix_ms'])
         fields = {'multiplier', 'target_fps', 'adaptive_max_multiplier', 'flow_scale', 'performance_mode',
@@ -600,6 +944,7 @@ class Mako:
                 'requested': projection(data.get('requested')), 'applied': projection(data.get('applied')),
                 'pending': {key: pending[key] for key in ('frame_generation_private', 'spatial_private', 'swapchain_recreation', 'process_restart')
                             if isinstance(pending, dict) and type(pending.get(key)) is bool},
+                'launched': self._launched(appid, data.get('pid'), data.get('process_start_ticks'), data.get('applied')),
                 'error': 'mako_runtime_error' if data.get('error') else None}
 
     def report(self):
@@ -607,7 +952,7 @@ class Mako:
         state = self._state()
         digest = state.get('asset_sha256')
         component = {'id': 'mako-render-' + str(state.get('version', VERSION)), 'sha256': '-'.join(digest[index:index + 4] for index in range(0, 64, 4))} if isinstance(digest, str) and re.fullmatch(r'[a-f0-9]{64}', digest) else None
-        return {**status, 'component': component, 'runtime': {appid: self.runtime(appid) for appid in list(status['profiles'])[:32]
+        return {**status, 'launcher_conf': self.launcher_summary(), 'component': component, 'runtime': {appid: self.runtime(appid) for appid in list(status['profiles'])[:32]
                                      if re.fullmatch(r'[0-9]{1,20}', appid)},
                 'events': self._report_events(state)}
 

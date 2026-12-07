@@ -9,6 +9,7 @@ import { theme } from "../theme";
 import { getDevice, submitReport, DeviceInfo, ReportResult } from "../api";
 import {
   REPORT_CATEGORIES,
+  REPORT_UI_SURFACE,
   ReportCategory,
   ReportKind,
   buildReportContext,
@@ -242,6 +243,16 @@ const ReportBody: FC<ReportModalProps> = ({ closeModal, initialCategories = [] }
     setChoosingKind(false);
   };
 
+  const chooseCategory = (id: ReportCategory) => {
+    const selectedNext = !selected.includes(id);
+    setSelected((current) => toggleCategory(current, id));
+    recordUiEvent("report", "category", {
+      surface: REPORT_UI_SURFACE,
+      category: id,
+      selected: selectedNext,
+    });
+  };
+
   useLayoutEffect(() => {
     if (!choosingKind || kind === null) return;
     const target = rootRef.current?.querySelector<HTMLElement>(
@@ -384,7 +395,7 @@ const ReportBody: FC<ReportModalProps> = ({ closeModal, initialCategories = [] }
               key={id}
               label={t(`report.cat.${id}`)}
               on={selected.includes(id)}
-              onClick={() => setSelected((s) => toggleCategory(s, id))}
+              onClick={() => chooseCategory(id)}
             />
           ))}
         </Focusable>
@@ -395,6 +406,8 @@ const ReportBody: FC<ReportModalProps> = ({ closeModal, initialCategories = [] }
         <TextField
           value={text}
           onChange={(e) => setText(e.target.value)}
+          onFocus={() => recordUiEvent("report", "text_focus", { surface: REPORT_UI_SURFACE })}
+          onBlur={() => recordUiEvent("report", "text_blur", { surface: REPORT_UI_SURFACE })}
         />
         {text.trim().length === 0 && (
           <div style={{ fontSize: `var(--pdc-modal-caption, ${theme.font.caption}px)`, color: theme.color.textMuted }}>

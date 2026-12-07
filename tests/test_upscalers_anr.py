@@ -1,10 +1,14 @@
 import hashlib
+import io
+import os
+import time
+import zipfile
 from pathlib import Path
 
 import pytest
 from dataclasses import replace
 
-from upscalers import catalog, diagnostics, ini, logread, recipe_catalog, solution_plan
+from upscalers import catalog, diagnostics, games, helixsr_fg, ini, logread, recipe_catalog, solution_plan
 from upscalers.catalog import Asset, Build
 from upscalers.service import UpscalerError, UpscalerService
 
@@ -195,3 +199,274 @@ def test_a_recipe_that_forces_d3d11_the_unity_way_rules_anr_out():
     plan = solution_plan.resolve("rdna3", {"inputs": DLSSG, "apis": [], "streamline": 2}, endfield, generation=10)
     assert plan["effective_api"] == "d3d11"
     assert "anr" not in ((plan["offered_fg_plan"] or {}).get("routes") or {})
+
+
+ANR_HEAD = [
+    "[00:18:32.033] [info] capabilities: ours, MultiFrameCountMax 5",
+    "[00:18:32.191] [info] NVIDIA DLSS-G not used (user build): NVIDIA's NGX is left to the game",
+    "[00:22:08.461] [info] frame generation feature: 3840x2160, backbuffer format 24, render 0x0, dynamic resolution 0",
+    "[00:22:08.461] [info] model size large: model_size = large",
+    "[00:22:08.462] [info] GPU: AMD Radeon Graphics (RADV NAVI33), Vulkan 1.4",
+    "[00:22:08.463] [info] GPU path table: rdna3 (amd), coopmat offered, order portable, dp4a, packed",
+]
+
+
+def test_report_keeps_the_anr_header_the_pacing_tail_pushes_out(anr_setup):
+    # PDC-HF3B (#1425): the tail was all pacing lines, without the feature's output size.
+    service, game = anr_setup
+    service.begin("install", APPID)
+    service.install(APPID, {"build": "new", "fg": "on", "fg_route": "anr"})
+    steps = [f"[00:22:08.5{i:02d}] [info] step: the portable program's kernel k{i:04x} compute pipeline" for i in range(40)]
+    pacing = [f"[00:23:{i % 60:02d}.000] [info] pacing: 30 real frames, evaluates ours 60" for i in range(200)]
+    _write(game / PROVIDER / "nr_fg-2.log", "\n".join(ANR_HEAD[:3] + steps + ANR_HEAD[3:] + pacing) + "\n")
+    log = diagnostics.game_report(service.home, APPID, service.state["games"][APPID])["anr_log"]
+    assert log["head"] == ANR_HEAD
+    assert all("pacing" in line for line in log["tail"])
+
+
+HELIX_FG = "OptiScaler/custom/HelixSR-FG/dlssg"
+
+
+@pytest.fixture
+def helix_fg_setup(anr_setup, monkeypatch):
+    service, game = anr_setup
+    content = io.BytesIO()
+    filename = "HelixSR-3.4.1.zip"
+    member_root = f"{Path(filename).stem}/helixsr-scaler"
+    with zipfile.ZipFile(content, "w") as archive:
+        archive.writestr(f"{member_root}/{HELIX_FG}/nvngx_dlssg.dll", b"helix")
+        archive.writestr(f"{member_root}/{HELIX_FG}/helixsr.ini", "[DlssFrameGeneration]\nMaxGeneratedFrames = 5\n")
+        archive.writestr(f"{member_root}/setup.sh", "must never run")
+    data = content.getvalue()
+    asset = Asset(catalog.HELIXSR_ARCHIVE, filename, hashlib.sha256(data).hexdigest(), len(data), ("http://invalid",))
+    monkeypatch.setitem(catalog.ASSETS, asset.id, asset)
+    _write(service.cache.file(asset), data)
+    return service, game
+
+
+def test_helix_fg_has_the_same_offer_as_anr_and_is_never_the_default():
+    for gpu, apis, inputs in (("rdna3", ["d3d12"], DLSSG), ("rdna3", ["vulkan"], DLSSG),
+                              ("intel", ["d3d12"], DLSSG), ("rdna3", ["d3d12"], {})):
+        solution = solution_plan.resolve(gpu, {"inputs": inputs, "apis": apis, "streamline": 2}, generation=10)
+        offered = solution["offered_fg_plan"] or {}
+        routes = offered.get("routes", {})
+        assert ("helixsr-fg" in routes) == ("anr" in routes)
+        assert offered.get("route") != "helixsr-fg"
+    solution = solution_plan.resolve("rdna3", {"inputs": DLSSG, "apis": ["d3d12"], "streamline": 2}, generation=10)
+    selected = solution_plan.requested_fg(solution, {"fg": "on", "fg_route": "helixsr-fg"})
+    assert selected["provider"] == "HelixSR-FG" and selected["input"] == "nvngxfg"
+
+
+def test_helix_fg_uses_only_the_official_addon_and_its_receipt(helix_fg_setup):
+    service, game = helix_fg_setup
+    service.begin("install", APPID)
+    service.install(APPID, {"build": "new", "fg": "on", "fg_route": "helixsr-fg"})
+
+    folder = game / HELIX_FG
+    assert (folder / "nvngx_dlssg.dll").read_bytes() == b"helix"
+    assert ini.read((folder / "helixsr.ini").read_text(), "DlssFrameGeneration.MaxGeneratedFrames") == "1"
+    assert not (game / PROVIDER).exists()
+    assert not list(game.rglob("setup.sh"))
+    assert ini.read((game / "OptiScaler.ini").read_text(), "FrameGen.FGNvngxReplacement") == "HelixSR-FG"
+    assert service.state["games"][APPID]["install"]["fg_provider"] == "helixsr-fg"
+    assert service.live(APPID)["fg_provider_state"] == "prepared"
+    assert service.live(APPID)["fg"] is None
+    assert diagnostics.game_report(service.home, APPID, service.state["games"][APPID])["helixsr_fg"]["prepared"]
+    service.session_started("ns:wizard")
+    log = _write(folder / "helixsr_fg.log", "fg: HelixSR frame generation runs on this GPU\n")
+    assert service.live(APPID)["fg_provider_state"] == "prepared"
+    service.session_started(APPID)
+    assert service.live(APPID)["fg_provider_state"] == "prepared"
+    with log.open("a") as out:
+        out.write("fg: waiting for the game\n")
+    assert service.live(APPID)["fg_provider_state"] == "prepared"
+    with log.open("a") as out:
+        out.write("fg: HelixSR frame generation runs on this GPU\n")
+    assert service.live(APPID)["fg_provider_state"] == "loaded"
+    assert service.live(APPID)["fg"] is None
+    service.session_started(APPID)
+    assert service.live(APPID)["fg_provider_state"] == "prepared"
+
+    (folder / "nvngx_dlssg.dll").unlink()
+    assert service.game(APPID)["install"]["status"] == "broken"
+    with pytest.raises(UpscalerError) as refused:
+        service.configure(APPID, {"fg": "on", "fg_route": "helixsr-fg"})
+    assert refused.value.code == "helixsr_fg_reinstall"
+    service.install(APPID, {"build": "new", "fg": "on", "fg_route": "helixsr-fg"})
+    assert service.game(APPID)["install"]["status"] != "broken"
+
+    service.configure(APPID, {"fg": "off"})
+    assert ini.read((game / "OptiScaler.ini").read_text(), "FrameGen.FGNvngxReplacement") == "auto"
+    service.configure(APPID, {"fg": "on", "fg_route": "helixsr-fg"})
+    assert ini.read((game / "OptiScaler.ini").read_text(), "FrameGen.FGNvngxReplacement") == "HelixSR-FG"
+
+    service.uninstall(APPID)
+    assert not folder.exists()
+
+
+
+@pytest.mark.parametrize(("appid", "route", "expected"), [
+    ("548430", "helixsr-fg", "true"),
+    (APPID, "helixsr-fg", "auto"),
+    ("548430", "anr", "false"),
+])
+def test_helix_drg_final_image_follows_the_recipe(helix_fg_setup, monkeypatch, appid, route, expected):
+    service, game = helix_fg_setup
+    monkeypatch.setattr(recipe_catalog, "bundled", recipe_catalog.load)
+    monkeypatch.setattr(recipe_catalog.host_platform, "system", lambda: "Linux")
+    if appid != APPID:
+        manifest = Path(service.home) / ".local/share/Steam/steamapps" / f"appmanifest_{APPID}.acf"
+        _write(manifest.with_name(f"appmanifest_{appid}.acf"), manifest.read_text().replace(APPID, appid))
+        manifest.unlink()
+        patcher = Asset(catalog.OPTIPATCHER, "OptiPatcher.asi", hashlib.sha256(b"patcher").hexdigest(), 7, ("http://invalid",))
+        monkeypatch.setitem(catalog.ASSETS, patcher.id, patcher)
+        _write(service.cache.file(patcher), b"patcher")
+
+    choice = {"build": "new", "fg": "on", "fg_route": route}
+    service.install(appid, choice)
+    path = game / "OptiScaler.ini"
+    key = "FrameGen.DisableHudless"
+    assert ini.read(path.read_text(), key) == expected
+
+    if expected == "true":
+        service.configure(appid, {"fg": "off"})
+        assert ini.read(path.read_text(), key) == "auto"
+        _write(path, ini.apply(path.read_text(), {key: "false"}))
+        service.configure(appid, choice)
+        assert ini.read(path.read_text(), key) == "true"
+        service.install(appid, choice)
+        assert ini.read(path.read_text(), key) == "true"
+        _write(path, ini.apply(path.read_text(), {"Custom.Value": "preserve"}))
+        service.configure(appid, {"fg": "on", "fg_route": "game"})
+        assert ini.read(path.read_text(), key) == "false"
+        assert ini.read(path.read_text(), "Custom.Value") == "preserve"
+        service.configure(appid, choice)
+        _write(path, ini.apply(path.read_text(), {key: "auto"}))
+        service.configure(appid, choice)
+        assert ini.read(path.read_text(), key) == "auto"
+        service.configure(appid, {"fg": "off"})
+        assert ini.read(path.read_text(), key) == "auto"
+
+
+def test_helix_fg_never_replaces_an_external_provider(helix_fg_setup):
+    service, game = helix_fg_setup
+    service.begin("install", APPID)
+    service.install(APPID, {"build": "new", "fg": "on", "fg_route": "anr"})
+    foreign = _write(game / HELIX_FG / "nvngx_dlssg.dll", b"external")
+    with pytest.raises(UpscalerError) as refused:
+        service.install(APPID, {"build": "new", "fg": "on", "fg_route": "helixsr-fg"})
+    assert refused.value.code == "helixsr_fg_conflict"
+    assert foreign.read_bytes() == b"external"
+    assert (game / PROVIDER / "nvngx_dlssg.dll").read_bytes() == b"anr"
+
+
+def test_helix_fg_recognizes_new_logs_before_poll_and_after_rotation(helix_fg_setup):
+    service, game = helix_fg_setup
+    service.begin("install", APPID)
+    service.install(APPID, {"build": "new", "fg": "on", "fg_route": "helixsr-fg"})
+    service.session_started(APPID)
+    marker = "fg: HelixSR frame generation runs on this GPU\n"
+    log = _write(game / HELIX_FG / "helixsr_fg.log", marker)
+    assert service.live(APPID)["fg_provider_state"] == "loaded"
+
+    log.rename(log.with_suffix(".old"))
+    _write(log, "fg: waiting for the game\n")
+    assert service.live(APPID)["fg_provider_state"] == "prepared"
+    log.rename(log.with_suffix(".waiting"))
+    _write(log, marker)
+    assert service.live(APPID)["fg_provider_state"] == "loaded"
+
+    service.session_started(APPID)
+    with log.open("a") as out:
+        out.write("fg: waiting for the game\n")
+    assert service.live(APPID)["fg_provider_state"] == "prepared"
+
+
+def test_helix_fg_ignores_a_stale_external_log_renamed_after_session_start(helix_fg_setup):
+    service, game = helix_fg_setup
+    service.begin("install", APPID)
+    service.install(APPID, {"build": "new", "fg": "on", "fg_route": "helixsr-fg"})
+    marker = "fg: HelixSR frame generation runs on this GPU\n"
+    stale = _write(game / "old-helixsr_fg.log", marker)
+    log = game / HELIX_FG / "helixsr_fg.log"
+    assert not log.exists()
+
+    service.session_started(APPID)
+    stale.rename(log)
+    assert service.live(APPID)["fg_provider_state"] == "prepared"
+
+    with log.open("a") as out:
+        out.write(marker)
+    assert service.live(APPID)["fg_provider_state"] == "loaded"
+
+
+def test_helix_fg_uses_only_an_unambiguous_shortcut_session(helix_fg_setup, monkeypatch):
+    service, game = helix_fg_setup
+    service.begin("install", APPID)
+    service.install(APPID, {"build": "new", "fg": "on", "fg_route": "helixsr-fg"})
+    first, second = "3207429200", "3207429201"
+    for appid in first, second:
+        service.state["games"][appid] = service.state["games"][APPID]
+    steam = Path(service.home) / ".local/share/Steam/userdata/1000/config"
+    shortcuts = _write(steam / "shortcuts.vdf")
+    entries = {"0": {"appid": int(first), "appname": "Wizard"}, "1": {"appid": int(second), "appname": " wizard "}}
+    monkeypatch.setattr(games.vdf, "read_shortcuts", lambda path, **_kwargs: entries if path == shortcuts else {})
+    marker = "fg: HelixSR frame generation runs on this GPU\n"
+
+    service.session_started("ns:wizard")
+    log = _write(game / HELIX_FG / "helixsr_fg.log", marker)
+    assert service.live(first)["fg_provider_state"] == "prepared"
+    assert service.live(second)["fg_provider_state"] == "prepared"
+
+    entries.pop("1")
+    service.session_started("ns:wizard")
+    log.rename(log.with_suffix(".old"))
+    _write(log, marker)
+    assert service.live(first)["fg_provider_state"] == "loaded"
+    assert service.live(second)["fg_provider_state"] == "prepared"
+
+
+def test_helix_fg_recognizes_a_new_log_whose_file_clock_is_behind_the_session(helix_fg_setup, monkeypatch):
+    from types import SimpleNamespace
+
+    service, game = helix_fg_setup
+    service.begin("install", APPID)
+    service.install(APPID, {"build": "new", "fg": "on", "fg_route": "helixsr-fg"})
+    service.session_started(APPID)
+    log = _write(game / HELIX_FG / "helixsr_fg.log", "fg: HelixSR frame generation runs on this GPU\n")
+    past = time.time() - 60
+    created = log.stat()
+    if os.uname().sysname == "Darwin":
+        real_fstat = helixsr_fg.os.fstat
+
+        def fstat(fd):
+            info = real_fstat(fd)
+            if (info.st_dev, info.st_ino) != (created.st_dev, created.st_ino):
+                return info
+            return SimpleNamespace(st_mode=info.st_mode, st_dev=info.st_dev, st_ino=info.st_ino,
+                                   st_nlink=info.st_nlink, st_size=info.st_size, st_mtime_ns=info.st_mtime_ns,
+                                   st_birthtime=created.st_birthtime)
+
+        monkeypatch.setattr(helixsr_fg.os, "fstat", fstat)
+    os.utime(log, (past, past))
+    assert service.live(APPID)["fg_provider_state"] == "loaded"
+
+
+def test_helix_fg_uses_only_new_appends_without_creation_time(helix_fg_setup, monkeypatch):
+    service, game = helix_fg_setup
+    service.begin("install", APPID)
+    service.install(APPID, {"build": "new", "fg": "on", "fg_route": "helixsr-fg"})
+    service.session_started(APPID)
+    service._helix_fg_session = (*service._helix_fg_session[:2], None)
+    marker = "fg: HelixSR frame generation runs on this GPU\n"
+    log = _write(game / HELIX_FG / "helixsr_fg.log", marker)
+    assert service.live(APPID)["fg_provider_state"] == "prepared"
+    with log.open("a") as out:
+        out.write(marker)
+    assert service.live(APPID)["fg_provider_state"] == "loaded"
+
+
+def test_session_start_does_not_create_state_for_games_without_upscalers(helix_fg_setup):
+    service, _game = helix_fg_setup
+    service.session_started("4242")
+    assert "4242" not in service.state["games"]

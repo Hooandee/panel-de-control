@@ -547,6 +547,33 @@ describe("ThemeExtensionRuntimeHost", () => {
     host.dispose();
   });
 
+  it("scopes the upscaler badge subscription to the theme's mount", async () => {
+    const stop = vi.fn();
+    const games = { pause: vi.fn(async () => true), resume: vi.fn(async () => {}), howLongToBeat: vi.fn(async () => null), protonDb: vi.fn(async () => null), upscalerBadge: vi.fn(() => ({ label: "FSR 4", short: "FSR 4", state: "installed" })), onUpscalerBadges: vi.fn(() => stop) };
+    const listener = vi.fn();
+    let seen: ThemeExtensionMountContext["games"];
+    const host = new ThemeExtensionRuntimeHost({
+      client: client(),
+      doc: document,
+      games,
+      evaluate: () => Object.freeze({
+        abiVersion: 1,
+        mount: (context: ThemeExtensionMountContext) => {
+          seen = context.games;
+          context.games?.onUpscalerBadges?.(listener);
+          return () => {};
+        },
+      }) as unknown as ThemeExtensionExport,
+    });
+    host.reconcile(snapshot());
+    await settle();
+    expect(seen?.upscalerBadge?.(1)).toEqual({ label: "FSR 4", short: "FSR 4", state: "installed" });
+    expect(games.onUpscalerBadges).toHaveBeenCalledWith(listener);
+    expect(stop).not.toHaveBeenCalled();
+    host.dispose();
+    expect(stop).toHaveBeenCalled();
+  });
+
   it("lets a theme freeze the game and thaws it when the theme goes", async () => {
     const games = { forceClose: vi.fn(async () => "terminated" as const), pause: vi.fn(async () => true), resume: vi.fn(async () => {}), howLongToBeat: vi.fn(async () => null), protonDb: vi.fn(async () => null) };
     const mountWith = (use: (context: ThemeExtensionMountContext) => void) => new ThemeExtensionRuntimeHost({
@@ -1225,6 +1252,40 @@ describe("cover stores by theme", () => {
   });
 });
 
+describe("theme device profile", () => {
+  it.each([1, 2] as const)("reads only the key on demand in ABI %s", async (abiVersion) => {
+    const getProfileKey = vi.fn<() => Promise<string | null>>()
+      .mockResolvedValueOnce("onexplayer_apex")
+      .mockRejectedValueOnce(new Error("device unavailable"))
+      .mockResolvedValueOnce(null);
+    const descriptor = { ...DESCRIPTOR, abiVersion };
+    let seen: ThemeExtensionMountContext["device"];
+    const host = new ThemeExtensionRuntimeHost({
+      client: client([descriptor]),
+      doc: document,
+      device: { getProfileKey },
+      qam: { getDocument: () => null, subscribe: () => () => {} },
+      evaluate: () => ({
+        abiVersion,
+        mount(context: ThemeExtensionMountContext) {
+          seen = context.device;
+          return () => {};
+        },
+      }),
+    });
+    host.reconcile(snapshot());
+    await settle();
+    await settle();
+
+    expect(getProfileKey).not.toHaveBeenCalled();
+    expect(Object.keys(seen!)).toEqual(["getProfileKey"]);
+    await expect(seen!.getProfileKey()).resolves.toBe("onexplayer_apex");
+    await expect(seen!.getProfileKey()).resolves.toBeNull();
+    await expect(seen!.getProfileKey()).resolves.toBeNull();
+    host.dispose();
+  });
+});
+
 describe("theme storage", () => {
   function capturing(onMount: (context: ThemeExtensionMountContext) => void): (source: string) => ThemeExtensionExport {
     return () => Object.freeze({
@@ -1244,6 +1305,7 @@ describe("theme storage", () => {
     await settle();
     expect(seen).toBeDefined();
     expect(seen && "storage" in seen).toBe(false);
+    expect(seen && "device" in seen).toBe(false);
     host.dispose();
   });
 
@@ -1275,38 +1337,16 @@ describe("theme storage", () => {
     host.dispose();
   });
 
-  it("exposes cover labels and drops the theme's subscription on dispose", async () => {
-    const stop = vi.fn();
-    const listener = vi.fn();
-    const labels = { "730": { label: "FSR 4.1.2 Lite", short: "FSR 4 Lite", state: "active" } };
-    const coverLabels = { read: () => labels, subscribe: vi.fn(() => stop) };
-    const games = { pause: vi.fn(), resume: vi.fn(), howLongToBeat: vi.fn(), protonDb: vi.fn(), coverLabels };
-    let seen: ThemeExtensionMountContext | undefined;
-    const host = new ThemeExtensionRuntimeHost({ client: client(), doc: document, games, evaluate: capturing((c) => { seen = c; }) });
-    host.reconcile(snapshot());
-    await settle();
-    await settle();
-
-    const access = seen?.games?.coverLabels;
-    expect(access?.read()).toBe(labels);
-    expect(Object.isFrozen(access)).toBe(true);
-    access?.subscribe(listener);
-    expect(coverLabels.subscribe).toHaveBeenCalledWith(listener);
-    host.dispose();
-    expect(stop).toHaveBeenCalledOnce();
-  });
-
-  it("drops cover subscriptions when an ABI-1 mount is overtaken by another reconcile", async () => {
+  it("drops cover badge subscriptions when an ABI-1 mount is overtaken by another reconcile", async () => {
     const stop = vi.fn();
     const themeStop = vi.fn(() => { throw new Error("dispose failed"); });
-    const coverLabels = { read: () => ({}), subscribe: vi.fn(() => stop) };
-    const games = { pause: vi.fn(), resume: vi.fn(), howLongToBeat: vi.fn(), protonDb: vi.fn(), coverLabels };
+    const games = { pause: vi.fn(), resume: vi.fn(), howLongToBeat: vi.fn(), protonDb: vi.fn(), onUpscalerBadges: vi.fn(() => stop) };
     const host = new ThemeExtensionRuntimeHost({
       client: client(), doc: document, games, log: vi.fn(),
       evaluate: () => Object.freeze({
         abiVersion: 1,
         mount: (context: ThemeExtensionMountContext) => {
-          context.games?.coverLabels?.subscribe(() => {});
+          context.games?.onUpscalerBadges?.(() => {});
           host.reconcile(snapshot([]));
           return themeStop;
         },

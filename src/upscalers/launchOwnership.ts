@@ -57,8 +57,59 @@ function validWrapper(token: string): boolean {
   return !parsed.malformed && !parsed.envs.length && equal(parsed.wrappers, [token]) && !parsed.suffix.length;
 }
 
+export type GeUpgrade = "PROTON_FSR4_UPGRADE" | "PROTON_MLFG_UPGRADE";
+
+export const GE_OVERLAP_KEYS: GeUpgrade[] = ["PROTON_FSR4_UPGRADE", "PROTON_MLFG_UPGRADE"];
+
+export function readableGeLaunch(launch: string, requested: GeUpgrade[]): boolean {
+  const parsed = parse(launch);
+  return !parsed.malformed && requested.every((key) => parsed.envs.filter((entry) => entry.name === key).length <= 1
+    && !parsed.wrappers.some((token) => token.includes(`${key}=`)));
+}
+
+export interface GeLaunchPlan {
+  requested: GeUpgrade[];
+  expected: Partial<Record<GeUpgrade, string>>;
+  owned?: GeUpgrade[];
+}
+
+export function geUpgradesFor(choice: { build: string; fg?: string }): GeUpgrade[] {
+  const keys: GeUpgrade[] = [];
+  if (choice.build.startsWith("fsr-4")) keys.push("PROTON_FSR4_UPGRADE");
+  if (choice.fg === "on" && !choice.build.endsWith("-dll") && !choice.build.startsWith("hlx-") && !choice.build.startsWith("proton-")) {
+    keys.push("PROTON_MLFG_UPGRADE");
+  }
+  return keys;
+}
+
+function geActive(value: string | null): value is string {
+  return value !== null && !/^(?:0|(["'])0?\1)?$/.test(value);
+}
+
+export function geOverlaps(launch: string, requested: GeUpgrade[], previous: LaunchReceipt | null) {
+  const parsed = parse(launch);
+  return requested.flatMap((name) => {
+    const current = getEnv(parsed, name);
+    const prior = previous?.env.find((entry) => entry.name === name && entry.applied === current);
+    const before = prior ? prior.before : current;
+    return geActive(before) ? [{ name, value: before, owned: !!prior }] : [];
+  });
+}
+
+export function geLaunchOverlay(launch: string, desired: LaunchOverlay, previous: LaunchReceipt | null, plan: GeLaunchPlan): LaunchOverlay | null {
+  if (!readableGeLaunch(launch, plan.requested)) return null;
+  const overlaps = geOverlaps(launch, plan.requested, previous);
+  if (overlaps.some(({ name, value, owned }) => plan.expected[name] !== value || (!owned && plan.owned?.includes(name)))) return null;
+  const names = overlaps.map(({ name }) => name);
+  return {
+    ...desired,
+    env: { ...desired.env, ...Object.fromEntries(names.map((name) => [name, "0"])) },
+    replaceEnv: [...(desired.replaceEnv ?? []), ...names],
+  };
+}
+
 /** Receipts persist private ownership intent; they do not prove Steam applied a write. Never include them in diagnostics. */
-export function planLaunchOverlay(launch: string, desired: LaunchOverlay, previous?: LaunchReceipt | null): LaunchOverlayPlan | null {
+export function planLaunchOverlay(launch: string, desired: LaunchOverlay, previous?: LaunchReceipt | null, restoreEnv: LaunchReceipt["env"] = []): LaunchOverlayPlan | null {
   let parsed = parse(launch);
   if (parsed.malformed || new Set(parsed.envs.map((e) => e.name)).size !== parsed.envs.length) return null;
   if (Object.entries(desired.env ?? {}).some(([name, value]) => !validEnv(name, value)) || (desired.wrappers ?? []).some((token) => !validWrapper(token))) return null;
@@ -80,6 +131,18 @@ export function planLaunchOverlay(launch: string, desired: LaunchOverlay, previo
     }
   }
   const receipt: LaunchReceipt = { version: 1, env: [], wrappers: { before: [...parsed.wrappers], applied: [], added: [] } };
+  for (const entry of restoreEnv) {
+    const { name, before, applied } = entry;
+    if (!validEnv(name, applied) || (before !== null && !validEnv(name, before))) return null;
+    if (preserved.env.includes(name)) continue;
+    const current = getEnv(parsed, name);
+    if (current !== before && current !== applied) {
+      preserved.env.push(name);
+      continue;
+    }
+    parsed = assign(parsed, name, applied);
+    receipt.env.push(entry);
+  }
   for (const [name, applied] of Object.entries(desired.env ?? {})) {
     if (preserved.env.includes(name)) continue;
     const before = getEnv(parsed, name);

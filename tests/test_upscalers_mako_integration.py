@@ -20,11 +20,23 @@ class FakeMako:
     def set_game(self, appid, name, config, exe=None):
         return {"env": {"MAKO": "private-command"}, "wrappers": ["private-wrapper"], "profile": config}
 
+    def profile_line(self, appid):
+        return None
+
+    def line_version(self, line):
+        return None
+
     def runtime(self, appid):
         return {"observed": False, "active": False}
 
     def report(self):
         return {"installed": True, "profiles": {}, "runtime": {}}
+
+    def launcher_summary(self):
+        return {"valid": 0, "legacy": 0, "edited": 0, "missing": 0}
+
+    def hdr_summary(self):
+        return {"profiles_hdr": 0, "configured_on_hdr_screen": 0}
 
 
 def test_service_mako_result_and_report_are_separate(steam, fake_catalog, proc):
@@ -33,7 +45,7 @@ def test_service_mako_result_and_report_are_separate(steam, fake_catalog, proc):
     assert service.mako_status()["ready"]
     assert service.mako_install()["installed"]
     assert service.mako_game(APPID, {"multiplier": 3})["profile"] == {"multiplier": 3}
-    assert service.mako_runtime(APPID) == {"observed": False, "active": False}
+    assert service.mako_runtime(APPID) == {"observed": False, "active": False, "engine": 4, "version": None}
     service.set_launch_receipt(APPID, "mako", {"version": 1,
         "env": [{"name": "CUSTOM", "before": "private-secret", "applied": "private-command"}],
         "wrappers": {"before": [], "applied": ["private-wrapper"], "added": ["private-wrapper"]}})
@@ -41,6 +53,22 @@ def test_service_mako_result_and_report_are_separate(steam, fake_catalog, proc):
     assert report["mako"] == service.mako.report()
     assert "private-" not in json.dumps(report)
     assert service.get_launch_receipt(APPID, "mako")["env"][0]["before"] == "private-secret"
+
+
+def test_spatial_only_mako5_profile_reports_line_five(steam, fake_catalog, proc):
+    service = _service(steam, fake_catalog, proc)
+    class Five(FakeMako):
+        def profile_line(self, appid):
+            return 5
+
+        def line_version(self, line):
+            return "5.5.0" if line == 5 else "4.0.0"
+
+        def runtime(self, appid):
+            return {"observed": True, "active": True, "applied": {"scaling_enabled": True}}
+    service.mako = Five()
+    runtime = service.mako_runtime(APPID)
+    assert runtime["engine"] == 5 and runtime["version"] == "5.5.0"
 
 
 def test_mako_errors_are_stable_without_details(steam, fake_catalog, proc):
@@ -108,7 +136,9 @@ def test_support_state_has_applied_mako_without_runtime_scan(steam, fake_catalog
     service.mako = Configured()
     snapshot = service.support_state()
     assert snapshot["mako"] == {"installed": True, "ready": False, "reason": "mako_unchecked",
-                                "profiles": {APPID: {"enabled": True, "mode": "fixed", "multiplier": 3}}}
+                                "profiles": {APPID: {"enabled": True, "mode": "fixed", "multiplier": 3}},
+                                "launcher_conf": {"valid": 0, "legacy": 0, "edited": 0, "missing": 0},
+                                "hdr_option": {"profiles_hdr": 0, "configured_on_hdr_screen": 0}}
     assert "private-command" not in json.dumps(snapshot)
 
 
@@ -158,7 +188,7 @@ def test_shortcuts_sharing_one_emulator_keep_separate_profiles(steam, fake_catal
     installed = {key: Installed(key, name, tmp_path, 4, "yuzu.exe", True, True)
                  for key, name in (("111", "Breath of the Wild"), ("222", "Tears of the Kingdom"))}
     monkeypatch.setattr(service, "_find", installed.get)
-    monkeypatch.setattr("upscalers.games.find_installed", lambda home, appid: installed.get(appid))
+    monkeypatch.setattr("upscalers.games.find_installed", lambda home, appid, lookup=None, steam_library=None: installed.get(appid))
     receipt = {"version": 1, "env": [], "wrappers": {"before": [], "applied": [], "added": []}}
     service.mako_game("111", {"multiplier": 3})
     first = next(iter(service.mako.profiles))
@@ -193,7 +223,7 @@ def test_a_re_added_shortcut_keeps_its_profile_when_only_a_hint_remains(steam, f
     service = _service(steam, fake_catalog, proc)
     service.mako = StoredMako()
     live = {"111": Installed("111", "Game", tmp_path, 4, "game.exe", True, True)}
-    monkeypatch.setattr(games, "find_installed", lambda home, appid: live.get(appid))
+    monkeypatch.setattr(games, "find_installed", lambda home, appid, lookup=None, steam_library=None: live.get(appid))
     service.mako_game("111", {"multiplier": 3})
     key = next(iter(service.mako.profiles))
     live.clear()
@@ -203,3 +233,43 @@ def test_a_re_added_shortcut_keeps_its_profile_when_only_a_hint_remains(steam, f
     service.mako_game("222", {"multiplier": 4})
     assert service.mako.profiles == {key: {"multiplier": 4}}
     assert "launch_identity_shared" not in service.state["games"]["222"]
+
+
+def test_session_runtime_carries_the_console_state_only_for_a_panel_profile(steam, fake_catalog, proc):
+    service = _service(steam, fake_catalog, proc)
+    class Profiled(FakeMako):
+        def profile_line(self, appid):
+            return 4
+        def console_state(self, since):
+            return {"swapchain_mode": "sdr-8-bit", "hdr_exposure": "disabled", "since": since}
+    service.mako = Profiled()
+    assert "swapchain_mode" not in service.session_mako_runtime(APPID)
+    service.session_started(APPID)
+    runtime = service.session_mako_runtime(APPID)
+    assert runtime["swapchain_mode"] == "sdr-8-bit" and runtime["hdr_exposure"] == "disabled"
+    service.mako = FakeMako()
+    assert "swapchain_mode" not in service.session_mako_runtime(APPID)
+
+
+def test_relaunch_keeps_the_start_of_the_session_that_is_finishing(steam, fake_catalog, proc):
+    service = _service(steam, fake_catalog, proc)
+    seen = []
+    class Profiled(FakeMako):
+        def profile_line(self, appid):
+            return 4
+        def console_state(self, since):
+            seen.append(since)
+            return {}
+    service.mako = Profiled()
+    clock = iter([100.0, 200.0])
+    import upscalers.service as module
+    original = module.time.time
+    module.time.time = lambda: next(clock)
+    try:
+        service.session_started(APPID)
+        service.session_started(APPID)
+    finally:
+        module.time.time = original
+    service.session_mako_runtime(APPID)
+    service.session_mako_runtime(APPID)
+    assert seen == [100.0, 200.0]

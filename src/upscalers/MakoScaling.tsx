@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { LuArrowLeftRight, LuTriangleAlert } from "react-icons/lu";
+import { LuTriangleAlert } from "react-icons/lu";
 import { getMakoStatus, installMako, refreshFrameGenEngine, type EngineUpdate, type MakoStatus } from "../api";
 import { ContainedSlider } from "../components/ContainedSlider";
 import { useI18n } from "../i18n";
 import { saveExclusiveMakoProfile } from "./jobRunner";
 import { useMakoLeftover } from "./makoLeftover";
+import { MakoForeignNotice } from "./MakoForeignNotice";
 import { ActionButton, ListCard, Note, Notice, Row, Spinner } from "./parts";
 import { upscalerErrorCode } from "./errorCode";
 
@@ -18,8 +19,8 @@ async function refreshEngine(engine: "mako" | "mako5"): Promise<EngineUpdate["st
   }
 }
 
-export function MakoScaling({ appid, liveAppid, isNonSteam, disabled, gameRunning, mixed, onChanged }: {
-  appid: string; liveAppid: number; isNonSteam: boolean; disabled: boolean; gameRunning: boolean; mixed: boolean; onChanged?: () => void;
+export function MakoScaling({ appid, liveAppid, isNonSteam, disabled, gameRunning, mixed, testedResolution, onChanged }: {
+  appid: string; liveAppid: number; isNonSteam: boolean; disabled: boolean; gameRunning: boolean; mixed: boolean; testedResolution?: string; onChanged?: () => void;
 }) {
   const { t } = useI18n();
   const [status, setStatus] = useState<MakoStatus | null>(null);
@@ -95,12 +96,13 @@ export function MakoScaling({ appid, liveAppid, isNonSteam, disabled, gameRunnin
     {mixed && <Notice icon={<LuTriangleAlert size={16} />}>{t("up.mako.scaling.mixed")}</Notice>}
     {status && !status.supported && <Note>{t("up.mako.unsupported")}</Note>}
     {leftover && <>
-      <Notice icon={<LuArrowLeftRight size={16} />}>{t("up.mako.leftover")}</Notice>
-      <Row><ActionButton label={t("up.mako.leftover.clear")} disabled={disabled || gameRunning} onPress={() => { setError(null); void makoLeftover.clear().catch(() => { if (alive.current) setError(t("up.lsfg.launchFailed")); }); }} /></Row>
+      <MakoForeignNotice hdr={status?.foreign_hdr} />
+      {makoLeftover.clearable && <Row><ActionButton label={t("up.mako.leftover.clear")} disabled={disabled || gameRunning} onPress={() => { setError(null); void makoLeftover.clear().catch(() => { if (alive.current) setError(t("up.lsfg.launchFailed")); }); }} /></Row>}
     </>}
     {status?.reason === "mako_identity_ambiguous" && <Note>{t("up.mako.identity")}</Note>}
     {gameRunning && <Note>{t("up.error.running")}</Note>}
     {busy && <Note><Spinner size={12} /> {t("up.activating")}</Note>}
+    {!active && testedResolution && <Note>{t("up.input.activate", { input: testedResolution })}</Note>}
     <Row>
       {dirty && <ActionButton label={t("up.discard")} disabled={busy} onPress={() => { if (status) accept(status); }} />}
       {(!active || dirty) && <ActionButton primary label={t(active ? "up.save" : "up.activate", { name: "Mako" })} disabled={blocked} busy={busy} onPress={() => void save(true)} />}

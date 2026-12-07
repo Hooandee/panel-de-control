@@ -3,10 +3,12 @@
 import hashlib
 import json
 import os
+import http.client
 import re
 import tarfile
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -19,9 +21,25 @@ MAX_ARCHIVE = 64 * 1024 * 1024
 
 
 class UpdateError(Exception):
-    def __init__(self, code):
+    def __init__(self, code, blocker=None, http=None):
         self.code = code
+        self.blocker = blocker
+        self.http = http or {}
         super().__init__(code)
+
+
+def _http_state(error):
+    """HTTP status and GitHub's rate-limit headers, to tell a limit from a dead network."""
+    if not isinstance(error, urllib.error.HTTPError):
+        return {}
+    state = {"http_status": error.code}
+    for header, key in (("X-RateLimit-Remaining", "rate_remaining"), ("X-RateLimit-Reset", "rate_reset_s")):
+        value = (error.headers or {}).get(header)
+        if value is not None and re.fullmatch(r"\d{1,12}", value.strip()):
+            state[key] = int(value)
+    if "rate_reset_s" in state:
+        state["rate_reset_s"] = max(0, state["rate_reset_s"] - int(time.time()))
+    return state
 
 
 def version(value):
@@ -34,13 +52,16 @@ def version(value):
 def fetch(url, limit):
     request = urllib.request.Request(url, headers={"User-Agent": "panel-de-control-upscalers"})
     started = time.monotonic()
-    with urllib.request.urlopen(request, timeout=10, context=ssl_context()) as response:
-        data = bytearray()
-        while chunk := response.read(min(65536, limit + 1 - len(data))):
-            data.extend(chunk)
-            if len(data) > limit or time.monotonic() - started > 45:
-                raise UpdateError("engine_download_limit")
-        return bytes(data)
+    try:
+        with urllib.request.urlopen(request, timeout=10, context=ssl_context()) as response:
+            data = bytearray()
+            while chunk := response.read(min(65536, limit + 1 - len(data))):
+                data.extend(chunk)
+                if len(data) > limit or time.monotonic() - started > 45:
+                    raise UpdateError("engine_download_limit")
+            return bytes(data)
+    except (urllib.error.URLError, http.client.HTTPException, OSError) as error:
+        raise UpdateError("engine_network", http=_http_state(error)) from error
 
 
 def discover(engine, current):
@@ -77,13 +98,21 @@ def discover(engine, current):
 
 
 def prepare(engine, candidate, cache):
+    number = candidate["version"]
+    if candidate.get("sha256") and candidate.get("size"):
+        known = Asset(f"{engine}-{number}", candidate["url"].rsplit("/", 1)[1], candidate["sha256"], candidate["size"], (candidate["url"],))
+        existing = cache.file(known)
+        try:
+            if existing.is_file() and existing.stat().st_size == known.size and hashlib.sha256(existing.read_bytes()).hexdigest() == known.sha256:
+                return known
+        except OSError:
+            pass
     content = fetch(candidate["url"], MAX_ARCHIVE)
     digest = hashlib.sha256(content).hexdigest()
     if candidate.get("sha256") and digest != candidate["sha256"]:
         raise UpdateError("engine_checksum")
     if candidate.get("size") and len(content) != candidate["size"]:
         raise UpdateError("engine_checksum")
-    number = candidate["version"]
     asset = Asset(f"{engine}-{number}", candidate["url"].rsplit("/", 1)[1], digest, len(content), (candidate["url"],))
     path = cache.file(asset)
     path.parent.mkdir(parents=True, exist_ok=True)

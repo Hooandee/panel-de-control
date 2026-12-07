@@ -22,7 +22,7 @@ public sealed record ReportEnvironment(
 public static class ReportBundleBuilder
 {
     public const string App = "panel-de-control";
-    public const int Schema = 6;
+    public const int Schema = 7;
     public const int MaximumLogBytes = 200_000;
 
     // Model-wide identifiers that look like serials to the free-text rule but decide which bug applies.
@@ -38,7 +38,8 @@ public static class ReportBundleBuilder
         JsonNode? capabilityInventory,
         JsonNode? machine,
         IEnumerable<ReportLogSource> logs,
-        ReportRedactor redactor)
+        ReportRedactor redactor,
+        JsonNode? upscalers = null)
     {
         var bundle = new JsonObject
         {
@@ -49,6 +50,7 @@ public static class ReportBundleBuilder
             ["text"] = request.Text.Length > ReportRequest.MaximumTextLength
                 ? request.Text.Substring(0, ReportRequest.MaximumTextLength)
                 : request.Text,
+            ["report_ui"] = new JsonObject { ["surface"] = "windows_game_bar" },
             ["environment"] = new JsonObject
             {
                 ["platform"] = new JsonObject { ["os"] = "windows" },
@@ -61,7 +63,11 @@ public static class ReportBundleBuilder
                 ["kernel"] = environment.OperatingSystemBuild,
             },
             ["capabilities"] = new JsonObject(),
-            ["state"] = new JsonObject { ["themes"] = themes },
+            ["state"] = new JsonObject
+            {
+                ["themes"] = request.Categories.Contains("themes") ? themes : null,
+                ["upscalers"] = request.Categories.Contains("upscalers") ? upscalers : null,
+            },
             ["stores"] = new JsonObject(),
             ["logs"] = ReadLogs(logs),
             ["journal"] = new JsonObject(),
@@ -77,10 +83,10 @@ public static class ReportBundleBuilder
     }
 
     /// <summary>The newest bytes of each log, sharing one budget, starting on a whole line.</summary>
-    public static JsonArray ReadLogs(IEnumerable<ReportLogSource> sources)
+    public static JsonArray ReadLogs(IEnumerable<ReportLogSource> sources, int maximumBytes = MaximumLogBytes)
     {
         var logs = new JsonArray();
-        var budget = MaximumLogBytes;
+        var budget = maximumBytes;
         foreach (var source in sources)
         {
             if (budget <= 0)

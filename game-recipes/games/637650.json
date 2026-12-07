@@ -1,0 +1,49 @@
+{
+  "name": "FINAL FANTASY XV WINDOWS EDITION",
+  "linux": {
+    "status": "tested",
+    "revision": 2,
+    "conditions": {
+      "engine": [
+        "optiscaler"
+      ],
+      "arch": [
+        "x86_64"
+      ]
+    },
+    "exe": "ffxv_s.exe",
+    "args": [],
+    "ini": {
+      "Plugins.LoadReshade": "true",
+      "Hotfix.CreateD3D12DeviceForLuma": "false"
+    },
+    "dependencies": [
+      "luma-ffxv",
+      "vcrun2022",
+      "msvcrt40"
+    ],
+    "source_urls": [
+      "https://github.com/Filoppi/Luma-Framework/releases/tag/latest-840",
+      "https://github.com/Filoppi/Luma-Framework/wiki",
+      "https://github.com/Winetricks/winetricks"
+    ],
+    "tested_game_builds": [
+      "6575095"
+    ],
+    "tested_at": "2026-12-04",
+    "configuration": {
+      "ReShade.ini": {
+        "Luma.SRUserType": "2",
+        "Luma.SkipAPICompatibilityCheck": "1",
+        "OVERLAY.TutorialProgress": "4"
+      }
+    },
+    "effective_api": "d3d11",
+    "quality_owner": "game",
+    "recommended_input": "dlss",
+    "recommended_build": "fsr-4.1.2-beta"
+  },
+  "windows": {
+    "status": "unknown"
+  }
+}

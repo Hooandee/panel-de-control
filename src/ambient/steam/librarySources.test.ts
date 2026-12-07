@@ -1,11 +1,52 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
 
-import { installedGameAppIds, isStoreApp, libraryHeroUrl, neighborAppIdsIn, selectedAppIdFromHero, selectedAppIdIn } from "./librarySources";
+import { artCandidates, gameHero, installedGameAppIds, isStoreApp, libraryHeroUrl, neighborAppIdsIn, selectedAppIdFromHero, selectedAppIdIn } from "./librarySources";
 
 describe("library sources", () => {
   afterEach(() => {
     delete (globalThis as { collectionStore?: unknown }).collectionStore;
+    delete (globalThis as { appStore?: unknown }).appStore;
+    delete (globalThis as { appDetailsStore?: unknown }).appDetailsStore;
+  });
+
+  // Steam Deck LCD, Steam client captured over CDP: /assets/548430/library_hero.jpg is 404 while the hashed path is 200.
+  describe("gameHero", () => {
+    const stores = (custom: string[], heroes: string[]) => {
+      Object.assign(globalThis, {
+        appStore: { GetAppOverviewByAppID: (id: number) => ({ appid: id }), GetCustomHeroImageURLs: () => custom },
+        appDetailsStore: { GetHeroImagesForAppId: () => ({ rgHeroImages: heroes }) },
+      });
+    };
+    const hash = "35c4a38067592e934fbb389098eccb0d8a8de000";
+
+    it("keeps the plain path when Steam exposes nothing else", () => {
+      expect(gameHero(588650).url).toBe("https://steamloopback.host/assets/588650/library_hero.jpg");
+      stores([], ["https://shared.steamstatic.com/store_item_assets/steam/apps/588650/library_hero.jpg?t=0"]);
+      expect(gameHero(588650).url).toBe("https://steamloopback.host/assets/588650/library_hero.jpg");
+    });
+
+    it("serves hashed store art from the local asset path", () => {
+      stores([], [`https://shared.steamstatic.com/store_item_assets/steam/apps/548430/${hash}/library_hero.jpg?t=0`]);
+      expect(gameHero(548430)).toEqual({ url: `https://steamloopback.host/assets/548430/${hash}/library_hero.jpg`, source: "hashed" });
+    });
+
+    it("ignores hashed art that belongs to another app", () => {
+      stores([], [`https://shared.steamstatic.com/store_item_assets/steam/apps/1/${hash}/library_hero.jpg`]);
+      expect(gameHero(2).url).toBe("https://steamloopback.host/assets/2/library_hero.jpg");
+    });
+
+    it("prefers the user's custom hero, also for non-Steam shortcuts", () => {
+      stores(["/customimages/2953644062_hero.png?v=1"], [`https://shared.steamstatic.com/store_item_assets/steam/apps/2953644062/${hash}/library_hero.jpg`]);
+      expect(gameHero("2953644062")).toEqual({ url: "https://steamloopback.host/customimages/2953644062_hero.png?v=1", source: "custom" });
+    });
+
+    it("ignores custom art outside Steam's own asset paths and survives broken stores", () => {
+      stores(["https://example.com/x.png", "/other/x.png"], []);
+      expect(gameHero(7).url).toBe("https://steamloopback.host/assets/7/library_hero.jpg");
+      Object.assign(globalThis, { appStore: { GetAppOverviewByAppID: () => { throw new Error("gone"); } } });
+      expect(gameHero(7).url).toBe("https://steamloopback.host/assets/7/library_hero.jpg");
+    });
   });
 
   it("lists installed games only", () => {
@@ -41,6 +82,56 @@ describe("library sources", () => {
   it("tells store games from non-Steam shortcuts", () => {
     expect(isStoreApp("1245620")).toBe(true);
     expect(isStoreApp("3141592653")).toBe(false);
+  });
+});
+
+describe("artCandidates", () => {
+  const hash = "35c4a38067592e934fbb389098eccb0d8a8de000";
+  const other = "9f2b6c1d0e4a47b8a1c3d5e7f9012345678abcde";
+  const base = "https://steamloopback.host/assets/548430";
+
+  it("orders custom, hashed and plain art for each kind from the fields Steam exposes", () => {
+    Object.assign(globalThis, {
+      appStore: {
+        GetAppOverviewByAppID: (id: number) => ({ appid: id, header_filename: `${hash}/library_header.jpg`, library_capsule_filename: `${hash}/library_600x900.jpg` }),
+        GetCustomVerticalCapsuleURLs: () => ["/customimages/548430p.png"],
+        GetCachedVerticalCapsuleURL: () => [`/assets/548430/${other}/library_600x900.jpg`],
+        GetVerticalCapsuleURLForApp: () => `/assets/548430/${hash}/library_600x900.jpg`,
+      },
+      appDetailsStore: {
+        GetLogoImagesForAppId: () => ({ rgLogoImages: [`https://shared.steamstatic.com/store_item_assets/steam/apps/548430/${hash}/logo.png`] }),
+      },
+    });
+    expect(artCandidates(548430, "portrait").map((c) => c.url)).toEqual([
+      "https://steamloopback.host/customimages/548430p.png",
+      `${base}/${other}/library_600x900.jpg`,
+      `${base}/${hash}/library_600x900.jpg`,
+      `${base}/library_600x900.jpg`,
+      `${base}/library_capsule.jpg`,
+    ]);
+    expect(artCandidates(548430, "logo").map((c) => c.url)).toEqual([`${base}/${hash}/logo.png`, `${base}/logo.png`]);
+    expect(artCandidates(548430, "header").map((c) => c.url)).toEqual([`${base}/${hash}/library_header.jpg`, `${base}/header.jpg`]);
+  });
+
+  it("gives a non-Steam shortcut its custom hero first", () => {
+    Object.assign(globalThis, {
+      appStore: { GetAppOverviewByAppID: (id: number) => ({ appid: id }), GetCustomHeroImageURLs: () => ["/customimages/2953644062_hero.png"] },
+    });
+    expect(artCandidates(2953644062, "hero")).toEqual([
+      { url: "https://steamloopback.host/customimages/2953644062_hero.png", source: "custom" },
+      { url: "https://steamloopback.host/assets/2953644062/library_hero.jpg", source: "plain" },
+    ]);
+  });
+
+  it("keeps the second capsule accessor when the first one throws", () => {
+    Object.assign(globalThis, {
+      appStore: {
+        GetAppOverviewByAppID: (id: number) => ({ appid: id }),
+        GetCachedVerticalCapsuleURL: () => { throw new Error("gone"); },
+        GetVerticalCapsuleURLForApp: () => `/assets/548430/${hash}/library_600x900.jpg`,
+      },
+    });
+    expect(artCandidates(548430, "portrait")[0]).toEqual({ url: `${base}/${hash}/library_600x900.jpg`, source: "hashed" });
   });
 });
 

@@ -122,6 +122,24 @@ it("asks for the password of a protected archive and uses it", async () => {
   expect(addUpscalerMod).toHaveBeenLastCalledWith("1245620", "/home/deck/Downloads/ERSS-FG-v4.14.1-Release.7z", "free");
 });
 
+it("shows only the password step while an archive waits for it, and Cancel brings the card back", async () => {
+  const { openFilePicker } = await import("@decky/api");
+  const { addUpscalerMod } = await import("../api");
+  vi.mocked(openFilePicker).mockResolvedValueOnce({ realpath: "/home/deck/Downloads/ERSS-FG-v4.14.1-Release.7z" } as never);
+  vi.mocked(addUpscalerMod).mockRejectedValueOnce(Object.assign(new Error("mod_password"), { pythonTraceback: "RuntimeError: mod_password" }));
+  await act(async () => { render(<ModFile appid="777" mod={null} needed name="ERSS-FG" download={PATREON} onDetail={vi.fn()} />); });
+  await act(async () => { fireEvent.click(screen.getByText("up.userFile.choose")); });
+  expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+    "up.mod.named ERSS-FG | up.userFile.missing | ERSS-FG-v4.14.1-Release.7z", "up.mod.usePassword", "up.cancel",
+  ]);
+  expect(screen.getByText("up.error.mod_password")).toBeTruthy();
+  await act(async () => { fireEvent.click(screen.getByText("up.cancel")); });
+  expect(screen.queryByLabelText("password")).toBeNull();
+  expect(screen.queryByText("up.error.mod_password")).toBeNull();
+  expect(screen.getByText("up.userFile.choose")).toBeTruthy();
+  expect(screen.getByText("up.userFile.download")).toBeTruthy();
+});
+
 it("keeps the game page open across the file picker and Steam's browser", async () => {
   const { openFilePicker } = await import("@decky/api");
   vi.mocked(openFilePicker).mockResolvedValueOnce(null as never);
@@ -147,6 +165,7 @@ it("keeps a download's password error for when the card comes back", async () =>
   await act(async () => { render(<ModFile appid="1245620" mod={null} needed name="ERSS-FG" download={PATREON} onDetail={vi.fn()} />); });
   expect(screen.getByText("up.error.mod_password")).toBeTruthy();
   expect(screen.getByLabelText("password")).toBeTruthy();
+  await act(async () => { fireEvent.click(screen.getByText("up.cancel")); });
 });
 
 it("stops waiting for the download once the user picks a file", async () => {
@@ -156,4 +175,15 @@ it("stops waiting for the download once the user picks a file", async () => {
   await act(async () => { fireEvent.click(screen.getByText("up.userFile.download")); });
   await act(async () => { fireEvent.click(screen.getByText("up.userFile.choose")); });
   expect(watchingFor("1245620", MOD_WATCH)).toBe(false);
+});
+
+it("says the download never arrived once the wait runs out", async () => {
+  // PDC-JXY8 (#1443)
+  vi.useFakeTimers();
+  api.candidates = [];
+  await act(async () => { render(<ModFile appid="1196590" mod={null} needed name={null} download={PATREON} onDetail={vi.fn()} />); });
+  await act(async () => { fireEvent.click(screen.getByText("up.userFile.download")); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(16 * 60 * 1000); });
+  expect(screen.getByText("up.error.watch_expired")).toBeTruthy();
+  expect(screen.getByText("up.userFile.download")).toBeTruthy();
 });

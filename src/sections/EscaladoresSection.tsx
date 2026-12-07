@@ -1,33 +1,39 @@
 import { LuCircleCheck, LuClock, LuSlidersHorizontal, LuTriangleAlert } from "react-icons/lu";
 import { Focusable } from "@decky/ui";
-import { useCallback, useEffect, useMemo, useState, type FC, type ComponentProps } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FC, type ComponentProps } from "react";
 
-import { getUpscalersCompat, type GameCompat } from "../api";
+import { getUpscalersOverview, getUpscalersSelectorInstalls, type SelectorInventory } from "../api";
 import { FocusableCard } from "../components/FocusableCard";
 import { GameCover } from "../components/GameCover";
 import { useI18n } from "../i18n";
-import { listInstalledGames, type GameEntry } from "../launch/steamApi";
+import { readUpscalersSelection } from "../launch/steamApi";
 import { onUpscalersGameRequest, takePendingUpscalersGame } from "../upscalers/deepLink";
 import { theme } from "../theme";
 import { BulkPanel } from "../upscalers/BulkPanel";
 import { GameView } from "../upscalers/GameView";
-import { IN_GAME_MODES, readCoverBadges, readInGameMode, refreshUpscalersOverview, setUpscalersSectionOpen, writeCoverBadges, writeInGameMode, type InGameMode } from "../upscalers/overlays";
-import { Fold, Label, SegmentRow } from "../upscalers/parts";
+import { IN_GAME_MODES, publishOverview, readCoverBadges, readInGameMode, setUpscalersSectionOpen, writeCoverBadges, writeInGameMode, type InGameMode } from "../upscalers/overlays";
 import { badgeLabel, fallbackLine } from "../upscalers/model";
-import { MOTION_CSS, Skeleton, statusColor } from "../upscalers/parts";
+import { Fold, Label, MOTION_CSS, Note, SegmentRow, Skeleton, statusColor } from "../upscalers/parts";
+import { publishSelectorContext, publishSelectorFailure } from "../upscalers/selectorContext";
+import { steamLibraryFolders } from "../upscalers/steamLibraries";
 import { showGame, takeHeldPage, type PageDraft } from "../upscalers/pageMemory";
 import type { UpscalerChoice, UpscalersOverview } from "../upscalers/types";
+import { makoName } from "../upscalers/makoName";
+import { useGameCompatibility } from "../upscalers/useGameCompatibility";
+
+// Unifideck lists every store game it knows, installed or not: those carry nothing to show.
+const LIBRARY_ONLY_REASONS = new Set(["unifideck_not_installed"]);
 
 const NavigationGroup = Focusable as FC<ComponentProps<typeof Focusable> & { childFocusDisabled?: boolean }>;
 
 export const EscaladoresSection: FC = () => {
   const { t } = useI18n();
   const [overview, setOverview] = useState<UpscalersOverview | null>(null);
+  const [inventory, setInventory] = useState<SelectorInventory | null>(null);
   const [failed, setFailed] = useState(false);
   const [held] = useState(takeHeldPage);
-  const [selected, setSelected] = useState<GameEntry | null>(() => held ? listInstalledGames().find((g) => g.liveAppid === held.appid) ?? null : null);
-  const [compat, setCompat] = useState<Record<string, GameCompat>>({});
-  const [compatRead, setCompatRead] = useState(false);
+  const [selectedAppid, setSelectedAppid] = useState<number | null>(() => held?.appid ?? null);
+  const overviewRequest = useRef(0);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -36,56 +42,96 @@ export const EscaladoresSection: FC = () => {
   const [covers, setCovers] = useState(readCoverBadges);
 
   const refresh = useCallback(async () => {
+    const request = ++overviewRequest.current;
     try {
-      setOverview(await refreshUpscalersOverview());
+      const next = await getUpscalersOverview();
+      if (request !== overviewRequest.current) return;
+      setOverview(next);
+      publishOverview(next);
       setFailed(false);
     } catch {
-      setFailed(true);
+      if (request === overviewRequest.current) setFailed(true);
     }
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    void refresh();
+    return () => { overviewRequest.current++; };
+  }, [refresh]);
+  useEffect(() => {
+    let alive = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const read = (again: boolean) => getUpscalersSelectorInstalls(steamLibraryFolders())
+      .catch((): SelectorInventory => ({ appids: [], complete: false }))
+      .then((result) => {
+        if (!alive) return;
+        setInventory((previous) => previous && previous.appids.length > result.appids.length ? previous : result);
+        // A slow drive can still be scanning: ask once more for what it confirms later.
+        if (again && !result.complete) retry = setTimeout(() => void read(false), 2500);
+      });
+    void read(true);
+    return () => { alive = false; clearTimeout(retry); };
+  }, []);
   useEffect(() => {
     setUpscalersSectionOpen(true);
     return () => setUpscalersSectionOpen(false);
   }, []);
-  const closeGame = useCallback(() => {
-    showGame(null);
-    setSelected(null);
-  }, []);
+  const [returnedFrom, setReturnedFrom] = useState<string | null>(null);
 
+  const selection = useMemo(() => readUpscalersSelection(inventory?.appids ?? []), [overview, inventory]);
+  const games = useMemo(() => {
+    const installs = overview?.installs ?? {};
+    return [...selection.games]
+      .sort((a, b) => Number(String(b.liveAppid) in installs) - Number(String(a.liveAppid) in installs) || b.lastPlayed - a.lastPlayed);
+  }, [overview, selection]);
   useEffect(() => {
+    if (!overview) return;
     const open = () => {
-      const appid = takePendingUpscalersGame();
-      const game = appid === null ? null : listInstalledGames().find((g) => g.liveAppid === appid);
-      if (game) setSelected(game);
+      const hasGame = (appid: number) => games.some((game) => game.liveAppid === appid);
+      const appid = takePendingUpscalersGame((id) => inventory !== null || hasGame(id));
+      if (appid !== null && hasGame(appid)) setSelectedAppid(appid);
     };
     open();
     return onUpscalersGameRequest(open);
-  }, []);
+  }, [overview, games, inventory]);
 
-  const games = useMemo(() => {
-    const installs = overview?.installs ?? {};
-    return listInstalledGames()
-      .sort((a, b) => Number(String(b.liveAppid) in installs) - Number(String(a.liveAppid) in installs) || b.lastPlayed - a.lastPlayed);
-  }, [overview]);
-
-  const appids = games.map((g) => String(g.liveAppid)).join(",");
+  const { compat, checked, status } = useGameCompatibility(games, !!overview);
+  const selected = games.find((game) => game.liveAppid === selectedAppid
+    && (!compat[String(game.liveAppid)]?.unavailable || String(game.liveAppid) in (overview?.installs ?? {})));
+  const closeGame = useCallback(() => {
+    showGame(null);
+    setReturnedFrom(selected?.instanceKey ?? null);
+    setSelectedAppid(null);
+  }, [selected]);
+  const rows = useMemo(() => games.filter((game) => {
+    const id = String(game.liveAppid);
+    if (!checked?.has(id)) return !game.isNonSteam;
+    const reason = compat[id]?.unavailable;
+    return !reason || !LIBRARY_ONLY_REASONS.has(reason);
+  }), [games, compat, checked]);
+  const listShown = !!overview && !selected;
   useEffect(() => {
-    if (!appids) return;
-    let alive = true;
-    const ids = appids.split(",");
-    // The backend answers at most 400 games per call; a whole store library can be longer.
-    const batches = Array.from({ length: Math.ceil(ids.length / 400) }, (_, index) => ids.slice(index * 400, index * 400 + 400));
-    Promise.all(batches.map((batch) => getUpscalersCompat(batch).catch(() => ({}))))
-      .then((parts) => { if (alive) setCompat(Object.assign({}, ...parts)); })
-      .finally(() => { if (alive) setCompatRead(true); });
-    return () => { alive = false; };
-  }, [appids]);
-  // Store shortcuts with no installed game behind them (Unifideck lists a whole library) have nothing to scale.
-  // Shortcuts wait for that answer, so a library-only entry never shows up and then vanishes under the focus.
-  const listed = useMemo(() => games.filter((g) => compatRead ? !compat[String(g.liveAppid)]?.unavailable : !g.isNonSteam),
-    [games, compat, compatRead]);
+    if (!listShown || returnedFrom === null) return;
+    if (!rows.some((game) => game.instanceKey === returnedFrom)) { setReturnedFrom(null); return; }
+    const timer = setTimeout(() => setReturnedFrom(null), 1000);
+    return () => clearTimeout(timer);
+  }, [listShown]);
+  const listed = useMemo(() => rows.filter((game) => !compat[String(game.liveAppid)]?.unavailable), [rows, compat]);
+
+  useEffect(() => {
+    if (!overview) {
+      if (failed) publishSelectorFailure();
+    } else if (!selected) {
+      const reasons: Record<string, number> = {};
+      for (const game of games) {
+        const reason = compat[String(game.liveAppid)]?.unavailable;
+        if (reason) reasons[reason] = (reasons[reason] ?? 0) + 1;
+      }
+      const hidden = games.filter((game) => !rows.includes(game));
+      const filtered = hidden.filter((game) => checked?.has(String(game.liveAppid))).length;
+      publishSelectorContext(selection, rows, inventory?.complete ?? null, status, filtered, hidden.length - filtered, inventory?.rejected, reasons);
+    }
+  }, [overview, failed, selected, games, rows, status, compat, checked, selection, inventory]);
 
   return (
     <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>
@@ -101,7 +147,7 @@ export const EscaladoresSection: FC = () => {
             <>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                 <Label>{t("up.games")}</Label>
-                <Focusable role="button" aria-expanded={optionsOpen} onActivate={() => setOptionsOpen(!optionsOpen)} onClick={() => setOptionsOpen(!optionsOpen)}
+                <Focusable data-pdc-part="disclosure" role="button" aria-expanded={optionsOpen} onActivate={() => setOptionsOpen(!optionsOpen)} onClick={() => setOptionsOpen(!optionsOpen)}
                   style={{ display: "flex", alignItems: "center", gap: 6, padding: 8, color: theme.color.textPrimary, fontSize: theme.font.caption }}>
                   <LuSlidersHorizontal size={16} />{t("up.list.options")}
                 </Focusable>
@@ -130,23 +176,24 @@ export const EscaladoresSection: FC = () => {
               </div>
             </>
           )}
-          {overview && listed.length === 0 && (
+          {overview?.catalog_error && <Note tone="warn">{t("up.catalogError")}</Note>}
+          {overview && rows.length === 0 && (
             <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t("up.empty")}</span>
           )}
-          {overview && listed.map((game) => {
+          {overview && rows.map((game) => {
             const install = overview.installs[String(game.liveAppid)];
             const build = install && overview.builds.find((b) => b.id === install.build);
             const busy = overview.job?.state === "running" && overview.job.appid === String(game.liveAppid);
             const info = compat[String(game.liveAppid)];
             const engines = overview.engines?.[String(game.liveAppid)];
-            const makoName = engines?.mako?.engine === 5 ? "Mako 5" : "Mako 4";
-            const frameGen = engines?.mako?.fg ? `${makoName}${engines.mako.multiplier ? ` ×${engines.mako.multiplier}` : ""}`
+            const makoLabel = makoName(engines?.mako?.engine === 5 ? 5 : 4, engines?.mako?.version);
+            const frameGen = engines?.mako?.fg ? `${makoLabel}${engines.mako.multiplier ? ` ×${engines.mako.multiplier}` : ""}`
               : engines?.lossless ? `Lossless${engines.lossless.multiplier ? ` ×${engines.lossless.multiplier}` : ""}` : null;
             const fallback = install?.fallback ?? null;
-            const scaler = install ? (fallback ? (fallback.observed ?? t("up.fallback.coverNone", { from: fallback.requested })) : badgeLabel(build, install.options?.model, install.build).full) : engines?.mako?.spatial ? makoName : null;
-            const active = scaler === makoName && frameGen?.startsWith(makoName) ? frameGen : [scaler, frameGen].filter(Boolean).join(" - ");
+            const scaler = install ? (fallback ? (fallback.observed ?? t("up.fallback.coverNone", { from: fallback.requested })) : badgeLabel(build, install.options?.model, install.build).full) : engines?.mako?.spatial ? makoLabel : null;
+            const active = scaler === makoLabel && frameGen?.startsWith(makoLabel) ? frameGen : [scaler, frameGen].filter(Boolean).join(" - ");
             return (
-              <FocusableCard key={game.instanceKey} onActivate={() => setSelected(game)}>
+              <FocusableCard key={game.instanceKey} focusOnMount={returnedFrom === game.instanceKey} onFocusRestored={() => setReturnedFrom(null)} onActivate={() => { if (!info?.unavailable || install) setSelectedAppid(game.liveAppid); }}>
                 <GameCover urls={game.coverUrls} name={game.name} width={30} />
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ fontSize: theme.font.body, fontWeight: 600, color: theme.color.textPrimary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -160,9 +207,12 @@ export const EscaladoresSection: FC = () => {
                           {fallback ? <LuTriangleAlert size={14} /> : install.status === "active" ? <LuCircleCheck size={14} /> : install.status === "broken" ? <LuTriangleAlert size={14} /> : <LuClock size={14} />}
                         </span>
                         <span style={{ color: theme.color.textPrimary }}>{active}</span>
+                        {info?.unavailable && <span style={{ color: theme.color.textMuted }}>{t(`up.list.unavailable.${info.unavailable}`)}</span>}
                       </>
                     ) : active ? (
                       <span style={{ color: theme.color.textPrimary }}>{active}</span>
+                    ) : info?.unavailable ? (
+                      <span style={{ color: theme.color.textMuted }}>{t(`up.list.unavailable.${info.unavailable}`)}</span>
                     ) : info ? (
                       <span style={{ color: info.inputs.length ? theme.color.ok : theme.color.textMuted }}>
                         {info.native ? t("up.list.linux") : info.inputs.length ? info.inputs.join(", ") : t("up.list.none")}

@@ -41,6 +41,7 @@ onUserFileWatch((event) => {
 });
 
 const errorKey = (code: string) => code === "busy" ? "up.error.busy"
+  : code === "watch_expired" ? "up.error.watch_expired"
   : code === "mod_password" ? "up.error.mod_password"
   : code === "mod_password_wrong" ? "up.error.mod_password_wrong"
   : code === "mod_conflict" ? "up.error.mod_conflict"
@@ -153,27 +154,30 @@ export const ModFile: FC<{
     : present.applied ? t("up.mod.state.active")
     : onApply ? t("up.mod.state.pending")
     : t("up.mod.state.ready");
-  const caption = present?.filename ? shortName(present.filename) : mod?.removed ? undefined : needed ? t("up.mod.required") : undefined;
+  const lockedCard = locked && !present;
+  const caption = lockedCard ? shortName(locked.split(/[\/]/).pop() ?? locked) : present?.filename ? shortName(present.filename) : mod?.removed ? undefined : needed ? t("up.mod.required") : undefined;
 
   return (
     <>
       <ListCard>
         <ListRow first label={name ? t("up.mod.named", { name }) : t("up.mod.title")}
           detail={state} caption={caption} busy={busy} />
-        {mod && !mod.applied && onApply && <ListRow label={t("up.mod.apply")} disabled={off} onPress={onApply} />}
-        {!present && (waiting
-          ? <ListRow label={t("up.userFile.waiting")} caption={received !== null ? t("up.mod.downloading", { size: (received / 1048576).toFixed(1) }) : t("up.mod.waitingCaption")} spinner detail={t("up.cancel")} onPress={cancelUserFileWatch} />
-          : download && <ListRow label={t("up.userFile.download")} chevron disabled={off} onPress={() => void downloadMod(appid, download)} />)}
-        {locked && !present && (
+        {lockedCard && (
           <>
             <div style={{ padding: `${theme.space.xs}px ${theme.space.md}px` }}>
               <TextField label={t("up.mod.password")} bIsPassword value={password} onChange={(event) => setPassword(event.target.value)}
+                onKeyDown={(event) => { if (event.key === "Enter" && password && !off) void adopt(locked, password); }}
                 style={{ background: theme.color.surfaceRaised, color: theme.color.textPrimary, caretColor: theme.color.textPrimary }} />
             </div>
             <ListRow label={t("up.mod.usePassword")} disabled={off || !password} onPress={() => void adopt(locked, password)} />
+            <ListRow label={t("up.cancel")} disabled={busy} onPress={() => { setLocked(null); setPassword(""); setError(null); }} />
           </>
         )}
-        <ListRow label={t(present ? "up.userFile.change" : "up.userFile.choose")} chevron disabled={off} onPress={() => void pick()} />
+        {!lockedCard && mod && !mod.applied && onApply && <ListRow label={t("up.mod.apply")} disabled={off} onPress={onApply} />}
+        {!lockedCard && !present && (waiting
+          ? <ListRow label={t("up.userFile.waiting")} caption={received !== null ? t("up.mod.downloading", { size: (received / 1048576).toFixed(1) }) : t("up.mod.waitingCaption")} spinner detail={t("up.cancel")} onPress={cancelUserFileWatch} />
+          : download && <ListRow label={t("up.userFile.download")} chevron disabled={off} onPress={() => void downloadMod(appid, download)} />)}
+        {!lockedCard && <ListRow label={t(present ? "up.userFile.change" : "up.userFile.choose")} chevron disabled={off} onPress={() => void pick()} />}
         {present && <ListRow danger label={t("up.userFile.remove")} disabled={off} onPress={() => void run(() => removeUpscalerMod(appid))} />}
       </ListCard>
       {error && <Note tone="warn">{t(errorKey(error))}</Note>}

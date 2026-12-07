@@ -39,6 +39,14 @@
     "filename": "RE7.zip",
     "format": "zip"
   },
+  "refw-pdup-re8": {
+    "url": "https://github.com/TheRazerMD/REFramework/releases/download/pr-build-pdup-20260813-182913/RE8.zip",
+    "source_url": "https://github.com/TheRazerMD/REFramework/releases/tag/pr-build-pdup-20260813-182913",
+    "sha256": "27e8fffe7df10d2f905facdf9a03f733def6140c197db3a4a3d651aab5cbeaf7",
+    "size": 13397060,
+    "filename": "RE8.zip",
+    "format": "zip"
+  },
   "refw-pdup-dmc5": {
     "url": "https://github.com/TheRazerMD/REFramework/releases/download/pr-build-pdup-20260813-182913/DMC5.zip",
     "source_url": "https://github.com/TheRazerMD/REFramework/releases/tag/pr-build-pdup-20260813-182913",
@@ -109,6 +117,14 @@
     "sha256": "3a0770d9240733db749a47d5f110b23b1858b25786e4e5fa3e6aa7da227e6d78",
     "size": 131735667,
     "filename": "Luma-Unreal_Engine.zip",
+    "format": "zip"
+  },
+  "luma-ffxv-840": {
+    "url": "https://github.com/Filoppi/Luma-Framework/releases/download/latest-840/Luma-Final_Fantasy_XV.zip",
+    "source_url": "https://github.com/Filoppi/Luma-Framework/releases/tag/latest-840",
+    "sha256": "2f0ac566c56b20844e67552d8a7e83ad402f924c24378aeca0ccd0cc6c865bed",
+    "size": 136742268,
+    "filename": "Luma-Final_Fantasy_XV.zip",
     "format": "zip"
   }
 }

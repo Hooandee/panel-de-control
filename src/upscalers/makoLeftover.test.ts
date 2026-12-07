@@ -4,7 +4,39 @@ vi.mock("../api", () => ({ getUpscalerLaunchReceipt: vi.fn() }));
 vi.mock("../launch/steamApi", () => ({ readAppDetails: vi.fn(), writeLaunchOptions: vi.fn() }));
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: vi.fn() }));
 
-import { hasMakoLeftover, withoutMako } from "./makoLeftover";
+import { adoptedMakoReceipt, hasMakoLeftover, showMakoLeftover, withoutMako } from "./makoLeftover";
+import { planLaunchOverlay } from "./launchOwnership";
+
+const ownLaunch = (id: string, slot: "" | "-panel" = "") => ({
+  env: {
+    MAKO_CONFIG: `/home/deck/.config/panel-de-control/mako/${id}${slot}/conf.toml`,
+    MAKO_PROFILE: `pdc-${id}`,
+    MAKO_LAUNCH_CONFIG: `/home/deck/.config/panel-de-control/mako/${id}${slot}/launcher.conf`,
+  },
+  wrappers: ["/home/deck/.local/share/panel-de-control/mako/4.6.0/bin/mako-launch"],
+});
+
+it.each(["", "-panel"] as const)("adopts and removes only Panel's Mako options in slot %s", slot => {
+  const desired = ownLaunch("2050650", slot);
+  const installed = planLaunchOverlay("MANGOHUD=1 %command% -dx12", desired)!;
+  const adopted = adoptedMakoReceipt(installed.value, "2050650", desired);
+  expect(adopted).not.toBeNull();
+  const removed = planLaunchOverlay(installed.value, { env: {}, wrappers: [] }, adopted)!;
+  expect(removed.value).toBe("MANGOHUD=1 %command% -dx12");
+});
+
+it("does not adopt another game's profile or a third-party Mako wrapper", () => {
+  const desired = ownLaunch("2050650");
+  const otherGame = planLaunchOverlay("%command%", ownLaunch("2050651"))!.value;
+  expect(adoptedMakoReceipt(otherGame, "2050650", desired)).toBeNull();
+  const otherWrapper = planLaunchOverlay("%command%", {
+    ...desired, wrappers: ["/opt/panel-de-control/mako/5/bin/mako-launch"],
+  })!.value;
+  expect(adoptedMakoReceipt(otherWrapper, "2050650", desired)).toBeNull();
+  const otherSlot = planLaunchOverlay("%command%", ownLaunch("2050650", "-panel"))!.value;
+  expect(adoptedMakoReceipt(otherSlot, "2050650", desired)).toBeNull();
+  expect(planLaunchOverlay(otherGame, { env: {}, wrappers: [] })!.value).toBe(otherGame);
+});
 
 it("takes another tool's Mako out of the launch options and keeps the rest", () => {
   expect(withoutMako("MANGOHUD=1 MAKO_PROFILE=mako ~/.local/bin/mako-run --fps=60 gamemoderun %command% -dx11"))
@@ -21,5 +53,19 @@ it("only counts Mako that Panel did not add as a leftover", () => {
   const ours = { version: 1 as const, env: [], wrappers: { before: [], applied: ["/x/bin/mako-launch"], added: ["/x/bin/mako-launch"] } };
   expect(hasMakoLeftover("/x/bin/mako-launch %command%", ours)).toBe(false);
   expect(hasMakoLeftover("~/.local/bin/mako-run %command%", null)).toBe(true);
+  expect(hasMakoLeftover("~/.local/bin/mako-run %command%", ours)).toBe(true);
+  expect(hasMakoLeftover("'/x/bin/mako-launch' %command%", ours)).toBe(false);
+  expect(hasMakoLeftover("~/.local/bin/mako-run /x/bin/mako-launch %command%", ours)).toBe(true);
+  expect(hasMakoLeftover("~/.local/bin/mako-run gamemoderun %command%", {
+    ...ours, wrappers: { before: [], applied: ["gamemoderun"], added: ["gamemoderun"] },
+  })).toBe(true);
   expect(hasMakoLeftover("%command%", null)).toBe(false);
+});
+
+it("shows the earlier-setup notice for an external HDR wrapper even when Mako is not picked", () => {
+  expect(showMakoLeftover(false, false, true, true)).toBe(true);
+  expect(showMakoLeftover(false, false, true, false)).toBe(false);
+  expect(showMakoLeftover(true, false, true, false)).toBe(true);
+  expect(showMakoLeftover(true, true, true, true)).toBe(false);
+  expect(showMakoLeftover(false, false, false, true)).toBe(false);
 });

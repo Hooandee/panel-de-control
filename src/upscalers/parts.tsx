@@ -1,5 +1,5 @@
 import { Focusable } from "@decky/ui";
-import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FC, type ReactNode, type Ref } from "react";
 import { LuCheck, LuChevronDown, LuChevronRight } from "react-icons/lu";
 
 import { segmentGroupStyle, segmentItemStyle } from "../components/segmented";
@@ -9,6 +9,14 @@ import { DuoDropdown } from "./DuoDropdown";
 import type { UpscalerStatus } from "./types";
 
 const navigation = createThemeNavigationAccess({ allowInactiveContext: true });
+
+/** Hands the gamepad focus to the first control inside `root`, for when the control that held it is about to disappear. */
+export function focusFirstIn(root: HTMLElement | null) {
+  window.setTimeout(() => {
+    const target = root?.querySelector<HTMLElement>("[role=button], button, .Focusable");
+    if (target?.isConnected) navigation.focus(target);
+  }, 50);
+}
 
 export const MOTION_CSS = `
 @keyframes pdc-up-spin { to { transform: rotate(360deg); } }
@@ -63,10 +71,11 @@ export const Chip: FC<{ children: ReactNode }> = ({ children }) => (
   </span>
 );
 
-export const BAR_COLUMN = 64;
+/** Width of one rating column: the header label above it wraps inside the same width, so labels never overlap. */
+export const BAR_COLUMN = 48;
 
 export const Bars: FC<{ value: number }> = ({ value }) => (
-  <span style={{ display: "inline-flex", justifyContent: "center", gap: 2, width: BAR_COLUMN }}>
+  <span style={{ display: "inline-flex", justifyContent: "center", gap: 2, width: BAR_COLUMN, flexShrink: 0 }}>
     {[1, 2, 3].map((n) => (
       <span key={n} style={{ width: 10, height: 4, borderRadius: 2, background: "currentColor", opacity: n <= value ? 0.9 : 0.25 }} />
     ))}
@@ -152,8 +161,10 @@ export const ActionButton: FC<{
   danger?: boolean;
   busy?: boolean;
   disabled?: boolean;
-}> = ({ label, onPress, primary, danger, busy, disabled }) => (
+  buttonRef?: Ref<HTMLDivElement>;
+}> = ({ label, onPress, primary, danger, busy, disabled, buttonRef }) => (
   <Focusable
+    ref={buttonRef}
     onActivate={() => { if (!disabled && !busy) onPress(); }}
     onClick={() => { if (!disabled && !busy) onPress(); }}
     style={{
@@ -174,7 +185,7 @@ export const ActionButton: FC<{
 export function PickerButton<T extends string>({ label, value, options, onChange, disabled, badge, showLabel = false, duo = false, controlId, ready = true }: {
   label: string;
   value: T;
-  options: { value: T; label: ReactNode; caption?: string }[];
+  options: { value: T; label: ReactNode; caption?: string; valueLabel?: string; description?: string }[];
   onChange: (value: T) => void;
   disabled?: boolean;
   badge?: ReactNode;
@@ -202,27 +213,24 @@ export function PickerButton<T extends string>({ label, value, options, onChange
     setOpen(false);
   };
   const selectedIndex = Math.max(0, options.findIndex((option) => option.value === value));
-  const current = options.find((o) => o.value === value)?.label ?? value;
+  const current = options[selectedIndex]?.value === value ? options[selectedIndex] : undefined;
+  const description = [current?.valueLabel, current?.description].filter(Boolean).join(". ");
   const toggle = () => { if (!disabled) { if (open) close(); else setOpen(true); } };
-  if (duo) return <div style={{ ...theme.card, minWidth: 0, maxWidth: "100%", display: "flex", alignItems: "center", gap: theme.space.xs, padding: theme.space.sm }}>
-    {showLabel && <span style={{ flex: 1, minWidth: 0, fontSize: theme.font.body }}>{label}</span>}
-    <div style={{ flex: showLabel ? "0 1 112px" : 1, minWidth: 0, maxWidth: "100%" }}>
-    <DuoDropdown controlId={controlId ?? label} label={label} value={value} disabled={disabled} ready={ready} badge={badge}
-      options={options.map((option) => ({ value: option.value, label: option.caption
-        ? <span style={{ display: "flex", flexDirection: "column" }}>{option.label}<span style={{ fontSize: theme.font.caption }}>{option.caption}</span></span>
-        : option.label }))} onChange={onChange} />
-    </div>
-  </div>;
+  if (duo) return <DuoDropdown controlId={controlId ?? label} label={label} value={value} disabled={disabled} ready={ready} badge={badge}
+    leading={showLabel ? <span data-pdc-duo-label style={{ color: theme.color.textPrimary, fontSize: theme.font.body, fontWeight: 400, lineHeight: "normal", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left", textTransform: "none" }}>{label}</span> : undefined}
+    options={options.map((option) => ({ value: option.value, label: option.caption
+      ? <span style={{ display: "flex", flexDirection: "column" }}>{option.label}<span style={{ fontSize: theme.font.caption }}>{option.caption}</span></span>
+      : option.label }))} onChange={onChange} />;
   return (
     <Focusable flow-children="column" style={{ width: "100%", minWidth: 0, display: "flex", flexDirection: "column", opacity: disabled ? 0.45 : 1 }}>
-      <Focusable ref={trigger} role="button" aria-label={label} aria-expanded={open} aria-disabled={disabled}
+      <Focusable data-pdc-part="surface-action" ref={trigger} role="button" aria-label={label} aria-description={description || undefined} aria-expanded={open} aria-disabled={disabled}
         onActivate={toggle} onClick={toggle} onCancel={open ? (event) => { event.stopPropagation(); close(); } : undefined}
         style={{ width: "100%", minWidth: 0, cursor: "pointer" }}>
         <div style={{ ...theme.card, boxSizing: "border-box", width: "100%", padding: `${theme.space.sm}px ${theme.space.md}px`, display: "flex", alignItems: "center", gap: theme.space.xs }}>
         {showLabel && <span style={{ flex: 1, minWidth: 0, fontSize: theme.font.body, color: theme.color.textPrimary }}>{label}</span>}
         <span style={{ flex: showLabel ? "0 1 auto" : 1, minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "center", gap: theme.space.xs,
           fontSize: theme.font.body, fontWeight: 600, color: theme.color.textPrimary, whiteSpace: "normal", overflowWrap: "anywhere" }}>
-          {current}
+          {current?.label ?? value}
         </span>
         {badge && <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", alignSelf: "center", flexShrink: 0 }}>{badge}</span>}
         <LuChevronDown size={16} color={theme.color.textMuted} style={{ flexShrink: 0, transform: open ? "rotate(180deg)" : undefined }} />
@@ -231,7 +239,7 @@ export function PickerButton<T extends string>({ label, value, options, onChange
       {open && <Focusable role="radiogroup" aria-label={label} onCancel={(event) => { event.stopPropagation(); close(); }} flow-children="column" style={{ display: "flex", flexDirection: "column" }}>
         {options.map((option, index) => {
           const select = () => { if (!disabled) { close(); onChange(option.value); } };
-          return <Focusable key={option.value} ref={index === selectedIndex ? selectedOption : undefined} role="radio" aria-checked={option.value === value} aria-disabled={disabled}
+          return <Focusable key={option.value} ref={index === selectedIndex ? selectedOption : undefined} role="radio" aria-description={option.description} aria-checked={option.value === value} aria-disabled={disabled}
             onActivate={select} onClick={select}
             style={{ width: "100%", minWidth: 0, cursor: "pointer" }}>
             <div style={{ boxSizing: "border-box", width: "100%", display: "flex", alignItems: "flex-start", gap: theme.space.xs, padding: `${theme.space.sm}px ${theme.space.md}px`,
@@ -293,10 +301,12 @@ export const ListRow: FC<{
   spinner?: boolean;
   disabled?: boolean;
   first?: boolean;
-}> = ({ label, onPress, detail, caption, on, chevron, danger, busy, spinner, disabled, first }) => {
+  rowRef?: Ref<HTMLDivElement>;
+}> = ({ label, onPress, detail, caption, on, chevron, danger, busy, spinner, disabled, first, rowRef }) => {
   const press = onPress ? () => { if (!disabled && !busy) onPress(); } : undefined;
   return (
     <Focusable
+      ref={rowRef}
       role={on === undefined ? undefined : "switch"}
       aria-checked={on}
       onActivate={press}
@@ -320,6 +330,7 @@ export const ListRow: FC<{
 
 export const Fold: FC<{ label: string; open: boolean; onToggle: () => void }> = ({ label, open, onToggle }) => (
   <Focusable
+    data-pdc-part="disclosure"
     aria-expanded={open}
     onActivate={onToggle}
     onClick={onToggle}

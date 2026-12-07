@@ -10,6 +10,7 @@ from pathlib import Path
 
 LOG_NAME = "OptiScaler.log"
 MAX_BYTES = 4 * 1024 * 1024
+HEAD_BYTES = 1024 * 1024
 
 _FACTS = (
     ("version", re.compile(r"OptiScaler\s+v?(\d+\.\d+[\w.\-]*)")),
@@ -22,20 +23,36 @@ _FACTS = (
     # CreateDLSSContext is also an internal helper for XeSS and FSR, so only identify their API entry points.
     ("xess_input", re.compile(r"(?:^|\]\s+)hk_xess(?:D3D11|D3D12|VK)Execute\s*$")),
     ("fsr_input", re.compile(r"\bffxFsr([23])ContextCreate_(?:Dx11|Dx12|Vk) context created:")),
-    ("ffx_input", re.compile(r"(ffxCreateContext_Dx12) context created")),
+    ("ffx_input", re.compile(r"\bffxCreateContext_Dx12 context created(?:: ([0-9A-Fa-f]+)\b)?")),
+    ("fsr_upscaler_index", re.compile(r"\[I\] FSR\.UpscalerIndex: (\w+)$")),
+    ("dx12_upscaler", re.compile(r"\[I\] Upscalers\.Dx12Upscaler: (\w+)$")),
     ("fg_state", re.compile(r"D3D12_Configure Enabled: (true|false), result|SetEnabled: (true|false), result")),
     ("fg_input", re.compile(r"FrameGen\.FGInput: (\w+)")),
     # The game's XeFG stays its own when OptiScaler cannot take over its library: no log line, no End key.
     ("fg_blind", re.compile(r"XeFG passthrough: (false)\s*$")),
     ("fg_context", re.compile(r"(FSRFG_Dx12::CreateContext D3D12_CreateContext result: 0|XeFG context created)")),
-    ("upscaler", re.compile(r"init successful for (.+?), upscaler changed")),
+    ("xefg_max_interpolations", re.compile(r"XeFG_Dx12::CreateSwapchain1Internal Max supported interpolations: ([0-8])\b")),
+    ("xefg_selected_interpolations", re.compile(r"XeFG_Dx12::Dispatch Interpolation count changed -?\d+ -> ([0-8])\b")),
+    ("upscaler_ready", re.compile(r"init successful for (.+?), upscaler changed")),
     ("fg", re.compile(r"(D3D12_Configure Enabled: true, result: (?:0\b|FFX_API_RETURN_OK)|SetEnabled: true, result: \w*SUCCESS|Nukem.{0,40}(?:initialized|loaded))", re.I)),
+    ("fsr4_model", re.compile(r"Upscaler support - fsr4: ([a-z0-9 ]+?)(?: \(forced\))?,")),
     ("initial_resolution", re.compile(r"Render Resolution:\s*(\d{2,5})x(\d{2,5}),\s*Display Resolution\s*(\d{2,5})x(\d{2,5})")),
 )
+# The driver query lists a candidate. Only the successful result inside OptiScaler's own FFX creation selects it.
+_DRIVER_DX12_VERSION = re.compile(r"FSR4DriverDll::QueryProvider amdxcffx64\.dll provider for 10000: (4\.\d+\.\d+) \*")
+_DRIVER_DX12_RESULT = "FSR4DriverProviderDx12::CreateContext Created driver upscaler context, result: "
+_FFX_DX12_CONTEXT = "FFXFeatureDx12::InitFFX _createContext!"
+_FFX_OTHER_CONTEXT = re.compile(r"\bffxCreateContext_Dx12\b|\bCreating with (?:upscaling|main)_dx12\b")
+_FFX_DX12_CREATED = re.compile(r"\bCreateDLSSContext context created: ([0-9A-Fa-f]+)$")
+_READY_FSR3 = re.compile(r"FSR (3\.[0-9]+(?:\.[0-9]+)?)", re.I)
+_READY_FSR4 = re.compile(r"FSR (4\.\d+\.\d+)(?: (Lite|INT8|FP8))?", re.I)
 # OptiScaler cannot hand a Vulkan game's textures to FSR 4 (D3D12 only) and drops to an older FSR.
 _TEXTURE_FAILURE = re.compile(r"CreateSharedTexture Failed to get memory Win32 handle|Can't process Vulkan textures")
 _CLOCK = re.compile(r"\[(\d{2}):(\d{2}):(\d{2})\.\d+\]")
-_ERROR = re.compile(r"\[(?:E|C)\]\s")
+_LOG_START = re.compile(r"^(?:\[\d{2}:\d{2}:\d{2}\.\d+\] )?\[[IWE]\] OptiScaler v?\d+\.\d+[^\r\n]*\bloaded[ \t]*\r?$", re.M)
+# An error line and, when it names one, the function that logged it (without OptiScaler's anonymous-namespace prefix).
+_ERROR = re.compile(r"\[(?:E|C)\]\s\s*(?:(?:`anonymous-namespace'::)?([A-Za-z_][\w:]{0,60}))?")
+ERROR_SOURCES = 6
 
 
 def read(target: Path, since: float | None = None) -> dict:
@@ -44,14 +61,24 @@ def read(target: Path, since: float | None = None) -> dict:
     try:
         stat = path.stat()
         with open(path, "rb") as handle:
-            if stat.st_size > MAX_BYTES:
+            if stat.st_size > MAX_BYTES + HEAD_BYTES:
+                # A chatty game buries the startup lines (version, upscaler, resolution) far from the tail.
+                head = handle.read(HEAD_BYTES)
+                head = head[:head.rfind(b"\n") + 1]
                 handle.seek(stat.st_size - MAX_BYTES)
-            text = handle.read().decode("utf-8", "replace")
+                text = head.decode("utf-8", "replace") + handle.read().decode("utf-8", "replace")
+            else:
+                text = handle.read().decode("utf-8", "replace")
     except OSError:
         return {"present": False}
 
+    start = 0
+    for header in _LOG_START.finditer(text):
+        start = header.start()
+    text = text[start:]
+
     facts: dict = {"present": True, "modified": stat.st_mtime}
-    first = _CLOCK.match(text) if stat.st_size <= MAX_BYTES else None
+    first = _CLOCK.match(text)
     if first:
         # OptiScaler starts a fresh log at every launch and stamps lines with the time of day only.
         day = datetime.fromtimestamp(stat.st_mtime)
@@ -63,30 +90,90 @@ def read(target: Path, since: float | None = None) -> dict:
         facts["stale"] = True
         return facts
     errors = 0
+    sources: dict[str, int] = {}
+    driver_version = None
+    ffx_dx12_context = False
+    ffx_input_context = None
+    ffx_sdk_backend = False
+    ffx_sdk_loaded = False
+    driver_unavailable = False
     for line in text.splitlines():
+        if match := _DRIVER_DX12_VERSION.search(line):
+            driver_version = match[1]
+            driver_unavailable = False
+        elif "LoadDriverDll Failed to load amdxcffx64.dll" in line:
+            driver_unavailable = True
+        elif "FfxApiProxy::InitFfxDx12_SR LoadResult:" in line:
+            ffx_sdk_loaded = line.endswith("LoadResult: true")
+        elif "FFXFeatureDx12::FFXFeatureDx12 amd_fidelityfx_dx12.dll methods loaded!" in line:
+            ffx_sdk_backend = True
+        elif _FFX_DX12_CONTEXT in line:
+            ffx_dx12_context = True
+            facts.pop("fsr4_provider", None)
+        elif _DRIVER_DX12_RESULT in line:
+            if ffx_dx12_context and driver_version and line.endswith(_DRIVER_DX12_RESULT + "The operation was successful."):
+                facts["fsr4_provider"] = driver_version
+                facts.pop("texture_failure", None)
+            ffx_dx12_context = False
+        elif _FFX_OTHER_CONTEXT.search(line):
+            ffx_dx12_context = False
         for key, pattern in _FACTS:
             match = pattern.search(line)
             if not match:
                 continue
             if key == "ffx_input":
                 facts["input"] = "FSR3"
+                ffx_input_context = match[1]
             elif key == "xess_input":
                 facts["input"] = "XeSS"
             elif key == "fsr_input":
                 facts["input"] = "FSR" + match.group(1)
-            elif key == "d3d11_upscaler":
-                facts["upscaler"] = match.group(1).strip()[:120]
+            elif key in ("upscaler", "d3d11_upscaler", "upscaler_ready"):
+                selected = match[1].strip()[:120]
+                ffx_sdk_backend = False
+                facts.pop("fsr3_sdk_selected", None)
+                same_driver = bool(key == "upscaler_ready" and facts.get("fsr4_provider")
+                                   and _READY_FSR4.fullmatch(selected)
+                                   and _provider_family(facts.get("upscaler")) == "fsr")
+                if (key != "upscaler_ready" or selected != facts.get("upscaler")) and not same_driver:
+                    facts.pop("fsr4_provider", None)
+                    ffx_dx12_context = False
+                facts["upscaler"] = selected
+                if key == "upscaler_ready":
+                    facts.pop("dx11_texture_failed", None)
+                    facts.pop("dx11_motion_vectors_missing", None)
+                    if _READY_FSR4.fullmatch(selected):
+                        facts.pop("texture_failure", None)
+                    facts["upscaler_ready"] = selected
+                else:
+                    facts.pop("upscaler_ready", None)
             elif key == "initial_resolution":
                 facts[key] = {
                     "render": [int(match.group(1)), int(match.group(2))],
                     "output": [int(match.group(3)), int(match.group(4))],
                 }
+            elif key in ("xefg_max_interpolations", "xefg_selected_interpolations"):
+                facts[key] = int(match[1])
             else:
                 facts[key] = next(g for g in match.groups() if g is not None).strip()[:120]
-        if _ERROR.search(line):
+        # The driver can insert another FSR 4 ahead of FSR 3 in the SDK's version list.
+        if (ffx_sdk_backend and ffx_sdk_loaded and driver_unavailable and facts.get("upscaler") == "FSR 3.X"
+                and facts.get("dx12_upscaler") == "ffx" and str(facts.get("version", "")).startswith("10.")
+                and facts.get("fsr_upscaler_index") == "1" and (created := _FFX_DX12_CREATED.search(line))
+                and created[1] == ffx_input_context):
+            facts["fsr3_sdk_selected"] = True
+        if error := _ERROR.search(line):
             errors += 1
+            if error[1]:
+                sources[error[1]] = sources.get(error[1], 0) + 1
+        if "Can't process Dx11 textures!" in line:
+            facts["dx11_texture_failed"] = True
+        if "FSR31FeatureDx11::Evaluate MotionVectors not exist" in line:
+            facts["dx11_motion_vectors_missing"] = True
         if _TEXTURE_FAILURE.search(line):
             facts["texture_failure"] = True
+            if _READY_FSR3.fullmatch(str(facts.get("upscaler_ready") or "")):
+                facts.pop("upscaler_ready", None)
     # OptiFG starts generating as soon as its context exists and logs no activation until toggled;
     # inputs from the game's own generator wait for the game to switch it on.
     context = facts.pop("fg_context", None)
@@ -95,6 +182,8 @@ def read(target: Path, since: float | None = None) -> dict:
     facts.pop("fg_input", None)
     facts["resolution_source"] = "initialization_only" if "initial_resolution" in facts else "unavailable"
     facts["errors"] = errors
+    if sources:
+        facts["error_sources"] = dict(sorted(sources.items(), key=lambda item: -item[1])[:ERROR_SOURCES])
     return facts
 
 
@@ -103,29 +192,51 @@ def verdict(facts: dict) -> str:
         return "not_run"
     if facts.get("stale"):
         return "not_run"
-    if facts.get("upscaler"):
+    if facts.get("upscaler") and not (facts.get("dx11_texture_failed") or facts.get("dx11_motion_vectors_missing")):
         return "active"
     return "loaded"
 
 
-def provider_observation(facts: dict) -> dict:
+def _provider_family(name: str | None) -> str | None:
     family = None
-    available = bool(facts.get("present") and not facts.get("stale"))
-    token = facts.get("upscaler") if available else None
-    if isinstance(token, str):
-        token = token.casefold().strip()
+    if isinstance(name, str):
+        token = name.casefold().strip()
         for candidate in ("fsr", "dlss", "xess"):
-            if re.fullmatch(candidate + r"(?:[234]1?| [234](?:\.[0-9x]+)*(?:/4)?(?: lite)?)?", token):
+            if re.fullmatch(candidate + r"(?:[234]1?| [234](?:\.[0-9x]+)*(?:/4)?(?: (?:lite|int8|fp8))?)?", token):
                 family = candidate
                 break
+    return family
+
+
+def provider_observation(facts: dict) -> dict:
+    available = bool(facts.get("present") and not facts.get("stale"))
+    family = _provider_family(facts.get("upscaler")) if available else None
+    ready = _READY_FSR4.fullmatch(str(facts.get("upscaler_ready") or "")) if family == "fsr" else None
+    textures_usable = not (facts.get("texture_failure") or facts.get("dx11_texture_failed") or facts.get("dx11_motion_vectors_missing"))
+    driver = facts.get("fsr4_provider") if family == "fsr" and textures_usable else None
+    fsr3 = _active_fsr3(facts) if family == "fsr" else None
+    version = driver or (ready[1] if ready and textures_usable else fsr3)
+    model = ready[2].upper() if ready and ready[2] and version == ready[1] else None
+    if model == "LITE":
+        model = "Lite"
     return {"provider_family": family,
             "provider_name": {"fsr": "FSR", "dlss": "DLSS", "xess": "XeSS"}.get(family),
-            "provider_version": None,
+            "provider_version": version,
+            "provider_model": model,
             "provider_source": "optiscaler_log" if available else "unavailable",
-            "provider_confidence": "family_only" if family else "unknown"}
+            "provider_confidence": "log_provider" if version else "family_only" if family else "unknown"}
 
 
 _OLD_FSR = re.compile(r"FSR (?:(2)\.(\d+)|(3)\.(\d+))(?:\.\d+)?")
+
+
+def _active_fsr3(facts: dict) -> str | None:
+    if facts.get("fsr4_provider") or facts.get("dx11_texture_failed") or facts.get("dx11_motion_vectors_missing"):
+        return None
+    ready = _READY_FSR3.fullmatch(str(facts.get("upscaler_ready") or ""))
+    if ready:
+        return ready[1]
+    return "3" if facts.get("fsr3_sdk_selected") and not facts.get("texture_failure") else None
 
 
 def fallback(install: dict, facts: dict) -> dict | None:
@@ -140,11 +251,14 @@ def fallback(install: dict, facts: dict) -> dict | None:
     token = str(facts.get("upscaler") or "").strip()
     if token.startswith("FSR 4"):
         return None
-    old = _OLD_FSR.fullmatch(token)
+    if fsr3 := _active_fsr3(facts):
+        return {"requested": "FSR 4", "observed": f"FSR {fsr3}", "reason": "fsr3_active"}
+    old = _OLD_FSR.fullmatch(str(facts.get("upscaler_ready") or ""))
     texture = bool(facts.get("texture_failure"))
-    if not old and not texture:
+    fsr2 = old[2] if old else None
+    if not fsr2 and not texture:
         return None
-    observed = f"FSR {old[1] or old[3]}.{old[2] or old[4]}" if old else None
+    observed = f"FSR 2.{fsr2}" if fsr2 else None
     return {"requested": "FSR 4", "observed": observed, "reason": "vulkan_textures" if texture else "backend_changed"}
 
 

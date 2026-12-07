@@ -4,7 +4,7 @@ import pytest
 
 from upscalers import catalog
 from upscalers.service import UpscalerError
-from test_upscalers import APPID, _service, _write, proc, steam
+from test_upscalers import APPID, _service, _write, proc, steam, without_bundled_recipes
 
 
 BUILD = "fsr-4.1.2-lite-dll"
@@ -29,11 +29,11 @@ def test_dll412_lite_metadata_and_sdk_assets_are_separate():
     assert build.engine == "dll" and build.version == "4.1.2"
     assert build.models == (("lite", {}),)
     asset = catalog.ASSETS[build.replace[PROVIDER]]
-    assert asset.filename == "fsr4.1.2-igpu-cyboman-rdna2-2026-11-05.7z"
+    assert asset.filename == "fsr4.1.2-igpu-cyboman-rdna2-2026-11-22.7z"
     assert asset.member == "4.1.2l-exact/amd_fidelityfx_upscaler_dx12.dll"
-    assert asset.size == 9567439
-    assert asset.sha256 == "da7c7681bffe7ac60a01e859d5b107900d963557793ef67ddcfd03a832e1c03f"
-    assert asset.urls == ("https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-05/" + asset.filename,)
+    assert asset.size == 9889144
+    assert asset.sha256 == "8dd65d22b20f968f0d6529716cbcd05b12ca93d8e543f1e878fc5e08bbb1099c"
+    assert asset.urls == ("https://github.com/zgauthier2000/fsr4-shader-performance-overrides/releases/download/dll-2026-11-22/" + asset.filename,)
     assert build.legacy_replace == catalog.BUILDS["fsr-4.1.1-lite-dll"].legacy_replace
     sdk = catalog.BUILDS["fsr-4.1.2-dll"]
     assert sdk.gpus == catalog.AMD
@@ -77,3 +77,26 @@ def test_dll412_lite_mixed_targets_restore_original_bytes(steam, proc, tmp_path,
     for name, data in originals.items():
         assert (folder / name).read_bytes() == data
     assert not (folder / "_storage_/amd_fidelityfx_framegeneration_dx12.dll").exists()
+
+
+def test_god_of_war_ragnarok_keeps_its_fsr31_library_out_of_the_dll_route(steam, proc, tmp_path, monkeypatch):
+    # PDC-XAZS: GoWR ships only the FSR 3.1 amd_fidelityfx_dx12.dll; with FSR 4's loader in its place the game shows a
+    # Windows error at start, while OptiScaler on the same install reached FSR.
+    from dataclasses import replace
+
+    from upscalers import recipes
+
+    _, game = steam
+    folder = game / "bin/x64_dx12"
+    (folder / PROVIDER).unlink()
+    legacy = _write(folder / "amd_fidelityfx_dx12.dll", b"ffx 1.0.1")
+    service = _service(steam, tmp_path / "state", proc)
+    assert service.game(APPID)["analysis"]["dll_targets"] == ["bin/x64_dx12/amd_fidelityfx_dx12.dll"]
+    monkeypatch.setitem(recipes.RECIPES, APPID, replace(recipes.recipe_for("2322010", platform="linux", arch="x86_64"), appid=APPID))
+    without_bundled_recipes(monkeypatch)
+    analysis = service.game(APPID)["analysis"]
+    assert analysis["dll_targets"] == [] and analysis["dll_blocked"] == "recipe_legacy_ffx"
+    with pytest.raises(UpscalerError, match="dll_no_target"):
+        service.install(APPID, {"build": BUILD})
+    assert legacy.read_bytes() == b"ffx 1.0.1"
+    assert service.diagnose(APPID)["recipe"]["dll_blocked"] == "recipe_legacy_ffx"

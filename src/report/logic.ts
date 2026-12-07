@@ -16,9 +16,13 @@ export const REPORT_CATEGORIES = [
   "launch",
   "upscalers",
   "themes",
+  "ui",
   "ambient",
+  "accessories",
   "other",
 ] as const;
+
+export const REPORT_UI_SURFACE = "steam_qam";
 
 export type ReportCategory = (typeof REPORT_CATEGORIES)[number];
 export type ReportKind = "bug" | "feature";
@@ -80,6 +84,7 @@ export function buildReportContext(
     qam,
     ...(steamPerformance ? { steam_performance: steamPerformance } : {}),
     steam_client_layout: steamClientLayoutReport(),
+    report_ui: { surface: REPORT_UI_SURFACE },
     report_kind: kind,
   };
 }

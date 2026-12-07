@@ -37,6 +37,23 @@ def test_removed_install_keeps_previous_observation(steam, fake_catalog, proc):
     assert report['actions'][-1]['state'] == 'done'
 
 
+def test_removed_install_keeps_the_log_lines_that_explain_it(steam, fake_catalog, proc):
+    # PDC-7EKZ (#1459)
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    target = Path(service.game(APPID)['install']['target'])
+    errors = ['[10:00:01.000] [E] StreamlineHooks::streamlineLogCallback [streamline][error] failed'] * 3
+    errors += ["[10:00:02.000] [E] `anonymous-namespace'::FindCreateModel Expected one model creation call"]
+    (target / 'OptiScaler.log').write_text('[10:00:00.000] [I] Creating new FSR 3.X upscaler\n' + '\n'.join(errors) + '\n')
+    service.begin('uninstall', APPID)
+    service.run(service.uninstall, APPID)
+    previous = service.report()['games'][0]['previous']
+    assert previous['observed']['errors'] == 4
+    assert previous['observed']['error_sources'] == {'StreamlineHooks::streamlineLogCallback': 3, 'FindCreateModel': 1}
+    assert any('FindCreateModel' in line for line in previous['log_excerpt'])
+    assert 'log_excerpt' not in service.report()['games'][0]['current']
+
+
 def test_active_and_job_precede_report_limit(steam, fake_catalog, proc):
     service = _service(steam, fake_catalog, proc)
     for i in range(15):
@@ -66,14 +83,15 @@ def test_report_keeps_other_games_when_one_diagnostic_fails(steam, fake_catalog,
         return original(home, appid, entry, installed)
     monkeypatch.setattr(diagnostics, 'game_report', report)
     result = service.report()['games']
-    assert {k: v for k, v in result[0].items() if k != 'elapsed_ms'} == {'appid': 'bad', 'error': 'OSError'}
+    assert result[0]['appid'] == 'bad' and result[0]['error'] == 'OSError'
+    assert result[0]['history'] and 'private detail' not in json.dumps(result[0])
     assert result[1]['appid'] == 'good'
 
 
 def test_frontend_rejects_wrong_types_and_non_live_ids():
     result = diagnostics.frontend_context({'collected_at': 1, 'status': [],
         'running': {'live_appid': '../not-id', 'name': False, 'stable_appid': 42}})
-    assert result == {'status': 'unavailable', 'badges': {'covers': None, 'in_game': None}, 'running': {'is_non_steam': None}, 'games': {}}
+    assert result == {'status': 'unavailable', 'badges': {'covers': None, 'in_game': None}, 'reported': True, 'running': {'is_non_steam': None}, 'games': {}}
 
 
 def test_diagnostic_failure_does_not_stop_operation(steam, fake_catalog, proc, monkeypatch):
@@ -310,7 +328,7 @@ def test_partial_report_keeps_what_was_read_before_a_stuck_game(steam, fake_cata
         service.report(partial=partial)
     except KeyboardInterrupt:
         pass
-    assert [g['appid'] for g in partial['games']] == ['fast']
+    assert [(g['appid'], g.get('scanned', True)) for g in partial['games']] == [('fast', True), ('stuck', False)]
     assert partial['reading'] == 'stuck'
     assert partial['gpu'] == service.gpu
 
@@ -330,3 +348,11 @@ def test_badge_preferences_reach_the_report_and_nothing_else_does():
     context = diagnostics.frontend_context({"status": "available", "badges": {"covers": False, "in_game": "always", "x": "y"}})
     assert context["badges"] == {"covers": False, "in_game": "always"}
     assert diagnostics.frontend_context({"badges": {"covers": "no", "in_game": "rm -rf"}})["badges"] == {"covers": None, "in_game": None}
+
+
+def test_frontend_cover_scan_keeps_counts_only():
+    scan = {"labelled": 2, "images": 0, "placed": 0, "skipped": {"hidden": 3, "x": 1, "size": "9"}, "extra": "y"}
+    context = diagnostics.frontend_context({"status": "available", "badges": {"covers": True, "in_game": "off", "cover_scan": scan}})
+    assert context["badges"]["cover_scan"] == {"labelled": 2, "images": 0, "placed": 0, "skipped": {"hidden": 3}}
+    assert context["reported"] is True
+    assert diagnostics.frontend_context(None)["reported"] is False

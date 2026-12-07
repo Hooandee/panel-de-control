@@ -74,6 +74,18 @@ describe("ThemeCard", () => {
     expect(screen.getByTestId("theme-preview")).toBeTruthy();
   });
 
+  it("anchors the cover vertically only for a theme that asks for it", () => {
+    const withCover = (id: string, name: string) => card({
+      id,
+      release: { ...card().release, catalogId: id, cssLoaderName: name },
+    });
+    const { rerender } = render(<ThemeCard card={withCover("hooandee-blades", "Hooandee Blades")} operation={null} onOpen={vi.fn()} />);
+    expect(screen.getByTestId("theme-preview-image").style.objectPosition).toBe("50% 7%");
+
+    rerender(<ThemeCard card={withCover("hooandee-gallery", "Hooandee Gallery")} operation={null} onOpen={vi.fn()} />);
+    expect(screen.getByTestId("theme-preview-image").style.objectPosition).toBe("50% 50%");
+  });
+
   it("falls back to the neutral preview when the HOOANDEE cover cannot load", () => {
     render(<ThemeCard card={card({
       id: "hooandee-gallery",
