@@ -6617,6 +6617,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
         else:
             await asyncio.to_thread(self._gamescope_stats.stop)
 
+    def _release_stats_readers_sync(self) -> None:
+        if getattr(self, "_perf_reader_running", False) and not self._kiosk_wants_fps():
+            self._gamescope_perf.stop()
+            self._perf_reader_running = False
+        if getattr(self, "_stats_reader_running", False) and not getattr(self, "_auto_stats_reader_active", False):
+            if not getattr(self, "_perf_reader_running", False):
+                self._gamescope_stats.stop()
+                self._stats_reader_running = False
+
     def _start_auto_loop(self) -> None:
         if self._auto_task is not None and not self._auto_task.done():
             return

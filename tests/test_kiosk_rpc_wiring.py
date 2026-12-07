@@ -183,6 +183,19 @@ def test_custom_hud_also_follows_gamescope_focus(plugin, monkeypatch):  # noqa: 
     assert started == ["perf", "stats"]
 
 
+def test_unloading_the_custom_hud_stops_the_gamescope_readers(plugin, monkeypatch):  # noqa: F811
+    stopped = []
+    monkeypatch.setattr(plugin._gamescope_stats, "start", lambda: None)
+    monkeypatch.setattr(plugin._gamescope_perf, "start", lambda: None)
+    monkeypatch.setattr(plugin._gamescope_stats, "stop", lambda: stopped.append("stats"))
+    monkeypatch.setattr(plugin._gamescope_perf, "stop", lambda: stopped.append("perf"))
+    plugin._hud_v2_watching = True
+    asyncio.run(plugin._apply_stats_reader())
+    plugin._hud_v2_stop()
+    assert stopped == ["perf", "stats"]
+    assert plugin._perf_reader_running is False and plugin._stats_reader_running is False
+
+
 def test_kiosk_session_time_counts_from_when_the_game_appeared(plugin, monkeypatch):  # noqa: F811
     main = sys.modules["main"]
     monkeypatch.setattr(plugin._gamescope_stats, "peek", lambda: {"fps": None, "reason": "no_game"})

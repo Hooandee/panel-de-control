@@ -1,15 +1,18 @@
 import { DialogButton, Focusable, ModalRoot } from "@decky/ui";
 import { FC } from "react";
 
-import { FocusRoot } from "../components/FocusRoot";
-import { showModal } from "../navigation/showModal";
-import { theme } from "../theme";
+import { showModal } from "../../navigation/showModal";
+import { theme } from "../../theme";
+import { FocusRoot } from "../FocusRoot";
 
-interface Props {
+export interface DestructiveCopy {
   title: string;
   desc: string;
   confirmLabel: string;
   cancelLabel: string;
+}
+
+interface Props extends DestructiveCopy {
   onConfirm: () => void;
   closeModal?: () => void;
 }

@@ -319,6 +319,13 @@ export class SteamOverlayController {
     return activation;
   }
 
+  /** Seeds the level a later `ensureFullHudVisible` restores, for a hide done before this session. */
+  rememberHiddenLevel(level: number | null): void {
+    if (this.levelBeforeHide !== null) return;
+    if (levelOrNull(level) === null || level === HIDDEN_LEVEL) return;
+    this.levelBeforeHide = level;
+  }
+
   cancelActivation(): void {
     this.activationGeneration += 1;
     this.activationInFlight = null;

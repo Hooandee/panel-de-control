@@ -12,8 +12,8 @@ import { theme } from "../theme";
 import { createThemeNavigationAccess } from "../themes/runtime/navigationAccess";
 import { Box, snapMove } from "./composerSnap";
 import { DIRECTIONS } from "./DrawEditor";
-import { useEditorControls } from "./editorControls";
-import { Chip, ChipRow, EditorShell, IconButton, InspectorGroup, useLive } from "./EditorShell";
+import { Chip, ChipRow, IconButton, InspectorGroup, useEditorControls, useLive } from "../components/editor";
+import { PixelEditorShell } from "./PixelEditorShell";
 import { decodeFrames, DecodedFrames, PANEL_H, PANEL_W } from "./pixelFrames";
 import { PixelPreview } from "./PixelPreview";
 
@@ -495,7 +495,7 @@ export const ComposerBody: FC<{ initial: Block[]; onShow: (blocks: Block[]) => v
   );
 
   return (
-    <EditorShell icon={<LuBlocks size={22} />} title={t("accessories.compose.title")} stage={renderStage} stageFooter={navigator}
+    <PixelEditorShell icon={<LuBlocks size={22} />} title={t("accessories.compose.title")} stage={renderStage} stageFooter={navigator}
       inspector={inspector} primaryLabel={t("accessories.draw.send")} primaryIcon={<LuSend />} onPrimary={show} onClose={leave} />
   );
 };

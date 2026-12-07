@@ -35,6 +35,9 @@ class Host(HudV2Rpc):
     async def _apply_stats_reader(self):
         self.reader_calls += 1
 
+    def _release_stats_readers_sync(self):
+        self.released = getattr(self, "released", 0) + 1
+
     async def _hud_v2_emit(self, payload):
         if self._emit:
             await self._emit(payload)
@@ -187,3 +190,33 @@ def test_a_failing_snapshot_is_logged_once_until_it_recovers(tmp_path, monkeypat
     run(scenario())
     assert events.count("v2_snapshot_failed") == 1
     assert events.count("v2_snapshot_recovered") == 1
+
+
+def test_unload_stops_the_overlay_stream_and_releases_the_readers(tmp_path):
+    host = Host(tmp_path)
+
+    async def scenario():
+        await host.hud_v2_watch(True, ["fps"])
+        host._hud_v2_stop()
+        await asyncio.sleep(0)
+
+    run(scenario())
+    assert host._hud_v2_watching is False and host._hud_v2_task is None
+    assert host.released == 1
+
+
+def test_capabilities_are_probed_once_not_on_every_state_read(tmp_path):
+    host = Host(tmp_path)
+    reads = []
+    original = host._hud_v2_sensors
+    host._hud_v2_sensors = lambda wanted: (reads.append(1), original(wanted))[1]
+
+    async def scenario():
+        first = await host.get_hud_v2_state()
+        after_first = len(reads)
+        second = await host.get_hud_v2_state()
+        return first, second, after_first
+
+    first, second, after_first = run(scenario())
+    assert after_first == 2 and len(reads) == after_first
+    assert first["capabilities"] == second["capabilities"]

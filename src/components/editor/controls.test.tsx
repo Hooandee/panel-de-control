@@ -1,0 +1,111 @@
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@decky/ui", () => ({
+  DialogButton: ({ children, onClick, style, "aria-label": label, "aria-disabled": ad, "aria-pressed": ap }: any) => (
+    <button style={style} aria-label={label} aria-disabled={ad} aria-pressed={ap} onClick={onClick}>{children}</button>
+  ),
+  Focusable: ({ children, onClick, onActivate, onKeyDown, style, ...rest }: any) => (
+    <div style={style} onClick={onClick ?? onActivate} onKeyDown={onKeyDown} tabIndex={0} {...rest}>{children}</div>
+  ),
+  NavEntryPositionPreferences: { MAINTAIN_X: 2 },
+}));
+
+import { ToggleChip } from "./parts";
+import { Segmented } from "./Segmented";
+import { Stepper, stepValue } from "./Stepper";
+import { Swatches } from "./Swatches";
+
+afterEach(cleanup);
+
+describe("Stepper", () => {
+  const props = { decrementLabel: "less", incrementLabel: "more", min: 0, max: 2, step: 0.5 };
+
+  it("steps with the buttons and shows the value", () => {
+    const onChange = vi.fn();
+    render(<Stepper {...props} value={1} onChange={onChange} format={(v) => `${v}x`} />);
+    expect(screen.getByRole("spinbutton").textContent).toBe("1x");
+    fireEvent.click(screen.getByLabelText("more"));
+    expect(onChange).toHaveBeenLastCalledWith(1.5);
+    fireEvent.click(screen.getByLabelText("less"));
+    expect(onChange).toHaveBeenLastCalledWith(0.5);
+  });
+
+  it("steps with the arrow keys", () => {
+    const onChange = vi.fn();
+    const { container } = render(<Stepper {...props} value={1} onChange={onChange} />);
+    fireEvent.keyDown(container.firstElementChild!, { key: "ArrowRight" });
+    expect(onChange).toHaveBeenLastCalledWith(1.5);
+    fireEvent.keyDown(container.firstElementChild!, { key: "ArrowLeft" });
+    expect(onChange).toHaveBeenLastCalledWith(0.5);
+  });
+
+  it("does not go past the limits and dims the button without disabling it", () => {
+    const onChange = vi.fn();
+    render(<Stepper {...props} value={2} onChange={onChange} />);
+    const more = screen.getByLabelText("more");
+    expect(more.getAttribute("aria-disabled")).toBe("true");
+    expect((more as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(more);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("clamps and avoids float drift", () => {
+    expect(stepValue(0.1, 2, { min: 0, max: 1, step: 0.1 })).toBe(0.3);
+    expect(stepValue(0.9, 5, { min: 0, max: 1, step: 0.1 })).toBe(1);
+    expect(stepValue(0, -1, { min: 0, max: 1, step: 0.1 })).toBe(0);
+  });
+});
+
+describe("Segmented", () => {
+  const options = [{ value: "a", label: "A" }, { value: "b", label: "B" }, { value: "c", label: "C" }] as const;
+
+  it("marks the selected option and reports a pick", () => {
+    const onChange = vi.fn();
+    render(<Segmented options={[...options]} value="b" onChange={onChange} />);
+    expect(screen.getByText("B").getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText("A").getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(screen.getByText("C"));
+    expect(onChange).toHaveBeenCalledWith("c");
+  });
+
+  it("ignores picks while disabled", () => {
+    const onChange = vi.fn();
+    render(<Segmented options={[...options]} value="a" onChange={onChange} disabled />);
+    fireEvent.click(screen.getByText("B"));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("Swatches", () => {
+  const options = [
+    { id: "r", color: "red", label: "Red" }, { id: "g", color: "green", label: "Green" }, { id: "b", color: "blue", label: "Blue" },
+  ];
+
+  it("selects a colour and marks the current one", () => {
+    const onChange = vi.fn();
+    render(<Swatches options={options} value="g" onChange={onChange} columns={2} />);
+    expect(screen.getByLabelText("Green").getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByLabelText("Blue"));
+    expect(onChange).toHaveBeenCalledWith("b");
+  });
+
+  it("appends a custom entry that opens the picker", () => {
+    const onPick = vi.fn();
+    render(<Swatches options={options} value={null} onChange={vi.fn()} custom={{ label: "Custom", onPick }} />);
+    fireEvent.click(screen.getByLabelText("Custom"));
+    expect(onPick).toHaveBeenCalled();
+  });
+});
+
+describe("ToggleChip", () => {
+  it("toggles and exposes its state", () => {
+    const onChange = vi.fn();
+    render(<ToggleChip checked label="Mirror" onChange={onChange} />);
+    const chip = screen.getByLabelText("Mirror");
+    expect(chip.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(chip);
+    expect(onChange).toHaveBeenCalledWith(false);
+  });
+});

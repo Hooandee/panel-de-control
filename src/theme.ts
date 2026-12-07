@@ -145,6 +145,11 @@ export const theme = {
       original: "conic-gradient(#ff5a6e,#ffd23c,#5ae66e,#3c78ff,#aa64ff,#ff5a6e)",
     } as Record<string, string>,
   },
+  // Shared by the full-screen editors (src/components/editor): the "custom colour" swatch,
+  // a hue wheel that reads as "pick your own" on any theme.
+  editor: {
+    customSwatch: "conic-gradient(#ff5a6e,#ffd23c,#5ae66e,#3c78ff,#aa64ff,#ff5a6e)",
+  },
   // Muted uppercase caption used as a section heading inside the full-screen
   // modals (Customize, Glossary). Shared so the treatment stays consistent.
   sectionLabel: {
