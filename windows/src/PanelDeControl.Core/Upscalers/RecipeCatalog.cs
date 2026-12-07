@@ -116,6 +116,8 @@ public sealed class GameRecipe
 
     public bool OptiScalerFrameGeneration { get; internal set; } = true;
 
+    public bool HelixSrFgUseFinalImage { get; internal set; }
+
     /// <summary>(setting, value) pairs in the game's own words.</summary>
     public IReadOnlyList<KeyValuePair<string, string>> GameSettings { get; internal set; } = Array.Empty<KeyValuePair<string, string>>();
 
@@ -233,6 +235,7 @@ public sealed class RecipeCatalog
         ["ReShade.ini"] = new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["Luma.SRUserType"] = new[] { "2" },
+            ["Luma.SkipAPICompatibilityCheck"] = new[] { "1" },
             ["OVERLAY.TutorialProgress"] = new[] { "4" },
         },
     };
@@ -576,7 +579,7 @@ public sealed class RecipeCatalog
         var item = Object(value,
             new[] { "status", "revision", "conditions", "args", "ini", "dependencies", "source_urls" },
             new[] { "exe", "tested_game_builds", "tested_at", "configuration", "recommended_input", "effective_api", "quality_owner", "recommended_build",
-                "optiscaler_root_files", "reframework_upscaler", "optiscaler_fg", "game_settings", "proxy", "protect_dlls", "legacy_ffx_swap", "files", "native_dlls",
+                "optiscaler_root_files", "reframework_upscaler", "optiscaler_fg", "helixsr_fg_use_final_image", "game_settings", "proxy", "protect_dlls", "legacy_ffx_swap", "files", "native_dlls",
                 "needs", "anr_settings", "game_config", "mod_launch_exe", "inject", "mod_settings", "mod_frame_generation", "fg_note", "notes" });
         var conditions = Object(item.Get("conditions")!, new[] { "engine", "arch" }, new[] { "game_builds" });
         var parsedConditions = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
@@ -654,7 +657,7 @@ public sealed class RecipeCatalog
             throw Error("invalid_root_files");
         }
         var flags = new Dictionary<string, bool>(StringComparer.Ordinal);
-        foreach (var (key, fallback) in new[] { ("reframework_upscaler", false), ("optiscaler_fg", true) })
+        foreach (var (key, fallback) in new[] { ("reframework_upscaler", false), ("optiscaler_fg", true), ("helixsr_fg_use_final_image", false) })
         {
             var field = item.Get(key);
             if (field is not null && field is not DataBool)
@@ -708,6 +711,7 @@ public sealed class RecipeCatalog
             OptiScalerRootFiles = rootFiles,
             ReframeworkUpscaler = flags["reframework_upscaler"],
             OptiScalerFrameGeneration = flags["optiscaler_fg"],
+            HelixSrFgUseFinalImage = flags["helixsr_fg_use_final_image"],
             GameSettings = gameSettings,
             Proxy = extras.Proxy,
             ProtectDlls = extras.ProtectDlls,

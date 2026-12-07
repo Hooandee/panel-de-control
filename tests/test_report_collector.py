@@ -685,7 +685,7 @@ def test_build_bundle_shape_and_redaction():
         stores={"profiles": {}},
         logs=[{"name": "x.log", "text": "boom"}],
     )
-    assert b["schema"] == 6
+    assert b["schema"] == 7
     assert b["app"] == "panel-de-control"
     assert b["kind"] == "bug"
     assert b["categories"] == ["tdp", "fans"]
@@ -712,6 +712,26 @@ def test_build_bundle_marks_feature_without_changing_logs():
 
     assert feature["kind"] == "feature"
     assert feature["logs"] == bug["logs"] == logs
+
+
+def test_build_bundle_keeps_only_the_known_report_surface():
+    bundle = build_bundle(
+        app="panel-de-control",
+        categories=["ui"],
+        text="The form needs an interface category",
+        environment={}, capabilities={}, state={}, stores={}, logs=[],
+        report_ui={
+            "surface": "steam_qam",
+            "text": "private report text",
+            "username": "private-user",
+        },
+    )
+
+    assert bundle["categories"] == ["ui"]
+    assert bundle["report_ui"] == {"surface": "steam_qam"}
+    assert bundle["schema"] == 7
+    assert "private report text" not in json.dumps(bundle)
+    assert "private-user" not in json.dumps(bundle)
 
 
 def test_build_bundle_truncates_long_text():
@@ -1508,6 +1528,29 @@ def test_kernel_logs_keep_decky_stop_and_earlyoom_evidence_across_a_forced_reboo
     out = kernel_logs(run)
     assert "Sending SIGKILL" in out["previous_boot_loader"]
     assert "PluginLoader" in out["previous_boot_earlyoom"]
+
+
+def test_loader_lifecycle_keeps_update_and_service_failure_in_both_boots():
+    messages = (
+        "[Updater][INFO]: Setting the executable flag with chcon returned 1",
+        "[Updater][INFO]: Updated loader installation.",
+        "[Updater][INFO]: Restarting loader for update.",
+        "plugin_loader.service: Main process exited, code=exited, status=203/EXEC",
+        "Started plugin_loader.service - SteamDeck Plugin Loader.",
+    )
+    noise = "[Updater][INFO]: Updated remote version information"
+    commands = {key: report_collector._KERNEL_CMDS[key]
+                for key in ("loader_lifecycle", "previous_boot_loader")}
+
+    def run(cmd):
+        if cmd in commands.values():
+            pattern = cmd[cmd.index("--grep") + 1]
+            return "\n".join(line for line in (*messages, noise) if re.search(pattern, line))
+        return None
+
+    logs = kernel_logs(run)
+    for key in commands:
+        assert logs[key].splitlines() == list(messages)
 
 
 

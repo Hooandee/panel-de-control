@@ -410,6 +410,21 @@ def test_a_radeon_rdna4_card_wins_over_an_igpu_listed_first(tmp_path, igpu, disc
     assert gpu_generation("amd", "AMD Custom APU 1234", str(tmp_path)) == "rdna4"
 
 
+@pytest.mark.parametrize(("vendor", "device", "expected"), (
+    ("0x8086", "0x64a0", True), ("0x8086", "0x56a0", True),
+    ("0x8086", "0xe20b", True), ("0x8086", "0xb080", True),
+    ("0x8086", "0xb082", True), ("0x8086", "0xb081", True),
+    ("0x8086", "0x7d51", True), ("0x8086", "0xb090", False),
+    ("0x8086", "0x6420", False), ("0x8086", "0x7d55", False),
+    ("0x8086", "0x9a49", False), ("0x1002", "0x64a0", False),
+))
+def test_xemfg_requires_known_intel_arc_pci_id(vendor, device, expected):
+    from device_registry import intel_arc_mfg
+
+    assert intel_arc_mfg([{"card": "card0", "vendor": vendor, "device": device}]) is expected
+    assert intel_arc_mfg([]) is False
+
+
 def test_an_rdna4_card_beats_a_name_matched_apu_in_gpu_facts(tmp_path):
     from device_registry import gpu_facts
     _card(tmp_path, 0, "0x1002", "0x15bf")

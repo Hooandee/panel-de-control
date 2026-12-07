@@ -19,11 +19,12 @@ public sealed class PciGpu
 
 public sealed class GpuFamilyResult
 {
-    public GpuFamilyResult(string generation, string source, string? name = null)
+    public GpuFamilyResult(string generation, string source, string? name = null, bool arcMfg = false)
     {
         Generation = generation;
         Source = source;
         Name = name;
+        ArcMfg = generation == "intel" && arcMfg;
     }
 
     /// <summary>The deciding display adapter's own name, when Windows reported one.</summary>
@@ -31,6 +32,8 @@ public sealed class GpuFamilyResult
 
     /// <summary><c>rdna2</c>, <c>rdna3</c>, <c>rdna35</c>, <c>rdna4</c>, <c>intel</c>, <c>nvidia</c> or <c>unknown</c>.</summary>
     public string Generation { get; }
+
+    public bool ArcMfg { get; }
 
     /// <summary><c>name</c>, <c>pci</c> or <c>unknown</c>.</summary>
     public string Source { get; }

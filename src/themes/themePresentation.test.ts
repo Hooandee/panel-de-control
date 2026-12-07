@@ -18,12 +18,14 @@ describe("themeCoverFor", () => {
     const atlas = themeCoverFor(release("hooandee-luminous-atlas", "Hooandee Luminous Atlas"));
     const eclipse = themeCoverFor(release("hooandee-eclipse", "Hooandee Eclipse"));
     const vida = themeCoverFor(release("hooandee-vida", "Hooandee Vida"));
+    const blades = themeCoverFor(release("hooandee-blades", "Hooandee Blades"));
 
     expect(gallery).toBeTruthy();
     expect(atlas).toBeTruthy();
     expect(eclipse).toBeTruthy();
     expect(vida).toBeTruthy();
-    expect(new Set([gallery, atlas, eclipse, vida]).size).toBe(4);
+    expect(blades).toBeTruthy();
+    expect(new Set([gallery, atlas, eclipse, vida, blades]).size).toBe(5);
   });
 
   it("gives no cover to an unknown theme or one whose identity does not match", () => {
@@ -34,6 +36,7 @@ describe("themeCoverFor", () => {
 
 describe("themeDescriptionFor", () => {
   const hooandee = [
+    ["hooandee-blades", "Hooandee Blades"],
     ["hooandee-vida", "Hooandee Vida"],
     ["hooandee-duo", "Hooandee Duo"],
     ["hooandee-gallery", "Hooandee Gallery"],
@@ -63,6 +66,7 @@ describe("themeTaglineFor", () => {
     ["hooandee-luminous-atlas", "Hooandee Luminous Atlas"],
     ["hooandee-eclipse", "Hooandee Eclipse"],
     ["hooandee-vida", "Hooandee Vida"],
+    ["hooandee-blades", "Hooandee Blades"],
   ] as const;
 
   it("gives every Hooandee theme a short line in every language", () => {

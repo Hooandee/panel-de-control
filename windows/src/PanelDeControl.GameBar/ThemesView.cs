@@ -191,6 +191,7 @@ public sealed class ThemesView : UserControl
     // Height over width of each cover, so the whole picture shows at any card width.
     private static readonly Dictionary<string, (string File, double Ratio)> Covers = new(StringComparer.Ordinal)
     {
+        ["Hooandee Blades"] = ("blades-cover.jpg", 457.0 / 960),
         ["Hooandee Duo"] = ("duo-cover.jpg", 340.0 / 960),
         ["Hooandee Eclipse"] = ("eclipse-cover.jpg", 240.0 / 960),
         ["Hooandee Gallery"] = ("hooandee-cover.jpg", 240.0 / 960),
@@ -198,6 +199,9 @@ public sealed class ThemesView : UserControl
         ["Hooandee Luminous Atlas"] = ("luminous-atlas-cover.jpg", 240.0 / 960),
         ["Hooandee Terciopelo"] = ("terciopelo-cover.jpg", 240.0 / 960),
         ["Hooandee Lobo Blanco"] = ("lobo-blanco-cover.jpg", 240.0 / 960),
+        ["Hooandee Neon"] = ("neon-cover.jpg", 340.0 / 960),
+        ["Hooandee Vapor"] = ("vapor-cover.jpg", 340.0 / 960),
+        ["Hooandee Deko"] = ("deko-cover.jpg", 340.0 / 960),
     };
 
     private static FrameworkElement? BuildCover(string themeName)

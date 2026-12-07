@@ -679,6 +679,10 @@ export class ThemeExtensionRuntimeHost {
     return request;
   }
 
+  hasRuntimes(): boolean {
+    return !this.disposed && (this.active.size > 0 || this.pending.size > 0);
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;

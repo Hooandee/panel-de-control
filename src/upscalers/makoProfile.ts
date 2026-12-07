@@ -19,17 +19,23 @@ function staleReceipt(launch: string, receipt: LaunchReceipt): boolean {
 }
 const token = (value: string) => /^[A-Za-z0-9_./:-]+$/.test(value) ? value : "'" + value.replace(/'/g, "'\\''") + "'";
 
-/** Takes back Panel's own Mako options when its receipt no longer matches them. */
-async function adoptOwnMako(appid: string, liveAppid: number, desired: LaunchOverlay): Promise<void> {
+async function adoptOwnMako(appid: string, liveAppid: number, desired: LaunchOverlay, previousLaunch?: LaunchOverlay): Promise<void> {
   const [details, receipt] = await Promise.all([readAppDetails(liveAppid), getUpscalerLaunchReceipt(appid, "mako")]);
   if (!details) return;
   const plan = planLaunchOverlay(details.launch, desired, receipt);
-  if (!plan || (!plan.preserved.env.length && !plan.preserved.wrappers.length)) return;
+  if (!plan || (receipt && !plan.preserved.env.length && !plan.preserved.wrappers.length)) return;
   if (!plan.preserved.env.every((name) => name.startsWith("MAKO_")) || !plan.preserved.wrappers.every(isMakoWrapper)) return;
-  const adopted = adoptedMakoReceipt(details.launch);
+  const adopted = adoptedMakoReceipt(details.launch, appid, previousLaunch ?? { env: desired.env });
   if (!adopted) return;
   const ok = await setUpscalerLaunchReceipt(appid, "mako", adopted).catch(() => false);
   recordUiEvent("upscalers", "mako_adopt", { appid: liveAppid, env: adopted.env.length, hadReceipt: !!receipt }, ok);
+}
+
+function launchOverlay({ env, wrappers }: { env: Record<string, string>; wrappers: string[] }): LaunchOverlay {
+  return {
+    env: Object.fromEntries(Object.entries(env).map(([name, value]) => [name, token(value)])),
+    wrappers: wrappers.map(token),
+  };
 }
 
 /** `reclaim`: the user asked for Mako here, so options that vanished from the launch options go back in. */
@@ -55,11 +61,11 @@ export async function saveMakoProfile(appid: string, liveAppid: number, config: 
     const result = await setMakoGame(appid, patch);
     let pending = false;
     try {
-      const desired: LaunchOverlay = {
-        env: Object.fromEntries(Object.entries(result.env).map(([name, value]) => [name, token(value)])),
-        wrappers: result.wrappers.map(token),
-      };
-      if (previous) await adoptOwnMako(appid, liveAppid, desired);
+      const desired = launchOverlay(result);
+      if (previous || result.previous_launch) {
+        const expected = result.previous_launch ? launchOverlay(result.previous_launch) : undefined;
+        await adoptOwnMako(appid, liveAppid, desired, expected);
+      }
       const applied = await applyManagedLaunch(appid, liveAppid, "mako", desired, { isNonSteam, requireComplete: result.profile !== null });
       pending = !!applied.pending;
       if (!applied.ok) throw new Error("launch_failed");

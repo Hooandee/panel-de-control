@@ -32,6 +32,8 @@ export interface UpscalerJob {
   done: number;
   total: number;
   error: string | null;
+  ge_transition?: { live_appid: number; non_steam: boolean };
+  automatic?: AutomaticUpscalerJob;
   leftover?: { removed_overrides: string[]; removed_args: string[]; env: Record<string, string | null> };
   result?: {
     overrides?: string[]; args?: string[]; kept?: string[]; launcher?: "heroic" | "lutris" | "portproton";
@@ -41,8 +43,48 @@ export interface UpscalerJob {
   };
 }
 
+export const UPSCALERS_OVERVIEW_EVENT = "pdc-upscalers-overview";
+
+declare global {
+  interface WindowEventMap {
+    [UPSCALERS_OVERVIEW_EVENT]: CustomEvent<UpscalersOverview>;
+  }
+}
+
+export interface AutomaticUpscalerJob {
+  kind: "repair" | "correction";
+  token: string;
+  frontend_transition?: boolean;
+}
+
+export type AutoRepairResult = "pending" | "success" | "skipped"
+  | "correction_pending" | "correction_success" | "correction_skipped";
+
+export type OptiScalerRelease = "recommended" | "stable" | "nightly";
+
+interface AutoCorrectionOptions {
+  optiscaler_release: OptiScalerRelease;
+  vulkan_native: boolean;
+}
+
+export interface AutoCorrection {
+  from: AutoCorrectionOptions;
+  to: AutoCorrectionOptions;
+  reason: "short_session" | "fsr3_active" | "backend_changed" | "vulkan_textures";
+  state: "pending" | "applying" | "testing" | "applied" | "rollback_pending" | "rolling_back" | "exhausted" | "skipped";
+  ticket: string;
+  shortcut: boolean;
+}
+
+export interface AutoRepairAttempt {
+  buildid: string;
+  at: number;
+  result: "pending" | "success" | "skipped";
+}
+
 export interface UpscalersOverview {
   gpu: string;
+  xemfg_available?: boolean;
   device?: string;
   display: [number, number] | null;
   preferred: string;
@@ -50,7 +92,9 @@ export interface UpscalersOverview {
   anr_build?: string | null;
   builds: BuildInfo[];
   cached: string[];
-  installs: Record<string, { build: string; proxy: string; status: UpscalerStatus; options?: Partial<UpscalerChoice>; fallback?: ScalerFallback | null;
+  installs: Record<string, { build: string; configured_version?: string | null; proxy: string; status: UpscalerStatus; options?: Partial<UpscalerChoice>; fallback?: ScalerFallback | null;
+    auto_repair?: boolean; auto_repair_buildid?: string; auto_repair_attempt?: AutoRepairAttempt; auto_correction?: AutoCorrection;
+    auto_recovery?: AutomaticUpscalerJob & { shortcut: boolean };
     /** Frame generation the recipe turns on inside the user's mod (ERSS-FG). */
     mod_fg?: string | null }>;
   /** Mako and Lossless Scaling per game: they never show up as an install. */
@@ -63,7 +107,8 @@ export interface UpscalersOverview {
   catalog_error?: string | null;
 }
 
-export type FgRoute = "game" | "optiscaler" | "anr";
+export type FgAddonRoute = "anr" | "helixsr-fg";
+export type FgRoute = "game" | "optiscaler" | FgAddonRoute;
 
 export interface FgPlan {
   input: string;
@@ -87,17 +132,24 @@ export interface ResolvedSolution {
   recipe_revision: number | null;
   inputs?: Record<string, string[]>;
   input_reconciled?: boolean;
+  vulkan_native_available?: boolean;
   recommended_input?: string | null;
 }
 
 export interface UpscalerChoice {
   build: string;
+  auto_repair_buildid?: string;
+  proxy?: string;
+  auto_correction_ticket?: string;
+  optiscaler_release?: OptiScalerRelease;
   quality: Quality | null;
   sharpness: Sharpness | null;
   fg?: "on" | "off";
   fg_route?: FgRoute | null;
+  fg_multiplier?: 2 | 3 | 4 | null;
   model?: string | null;
   confirm_anti_cheat?: boolean;
+  vulkan_native?: boolean;
   env?: string;
 }
 
@@ -105,7 +157,7 @@ export interface UpscalerChoice {
 export interface ScalerFallback {
   requested: string;
   observed: string | null;
-  reason: "vulkan_textures" | "backend_changed";
+  reason: "vulkan_textures" | "backend_changed" | "fsr3_active";
 }
 
 export interface HistoryEntry {
@@ -126,6 +178,8 @@ export interface FailedBuild {
 }
 
 export interface GameDetail {
+  auto_repair_attempt?: AutoRepairAttempt;
+  auto_correction?: AutoCorrection;
   preferred?: string;
   failed_builds?: FailedBuild[];
   builds?: BuildInfo[];
@@ -152,13 +206,16 @@ export interface GameDetail {
   };
   install: {
     archive?: string;
+    configured_version?: string | null;
     components?: { id: string; version?: string }[];
     build: string;
     proxy: string;
     exe: string | null;
     installed_at: number;
     anti_cheat_accepted?: boolean;
-    options: { quality: Quality | null; sharpness: Sharpness | null; fg?: "on" | "off"; fg_route?: FgRoute | null; model?: string | null };
+    fg_provider?: FgAddonRoute;
+    anr?: boolean;
+    options: { quality: Quality | null; sharpness: Sharpness | null; fg?: "on" | "off"; fg_route?: FgRoute | null; fg_multiplier?: 2 | 3 | 4 | null; model?: string | null; vulkan_native?: boolean };
     status: UpscalerStatus;
     /** From the first launch after the quality last changed: whether the game asked OptiScaler for its size. */
     quality_check?: { result: "respected" | "ignored"; input: string | null; ratio: number } | null;

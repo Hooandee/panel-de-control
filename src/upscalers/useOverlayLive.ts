@@ -19,7 +19,7 @@ export function useOverlayLive(appid: string | null, optiscaler: boolean) {
       ]);
       clearTimeout(expiry);
       if (!alive) return;
-      setState({ live: live?.result === "active" ? live : null, lossless: lossless?.profiles[appid] ?? null });
+      setState({ live: live?.result === "active" || live?.fg_provider_state ? live : null, lossless: lossless?.profiles[appid] ?? null });
       timer = setTimeout(read, 1500);
     };
     void read();

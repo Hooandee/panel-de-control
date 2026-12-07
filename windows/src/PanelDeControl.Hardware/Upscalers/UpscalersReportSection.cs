@@ -153,6 +153,7 @@ public static class UpscalersReportSection
             ["appid"] = appId,
             ["build"] = install.Build,
             ["engine"] = install.Engine,
+            ["optiscaler_release"] = install.Options.OptiScalerRelease,
             ["proxy"] = install.Proxy,
             ["installed_at"] = stored.InstalledAt,
             ["manifest"] = new JsonObject
@@ -190,6 +191,8 @@ public static class UpscalersReportSection
                 ["provider_confidence"] = provider?.Confidence,
                 ["fallback"] = fallback is null ? null : new JsonObject { ["requested"] = fallback.Requested, ["observed"] = fallback.Observed, ["reason"] = fallback.Reason },
                 ["texture_failure"] = report?.TextureFailure,
+                ["dx11_texture_failed"] = report?.Dx11TextureFailed,
+                ["dx11_motion_vectors_missing"] = report?.Dx11MotionVectorsMissing,
                 ["errors"] = report?.Errors,
             },
         };

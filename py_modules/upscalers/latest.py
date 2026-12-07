@@ -62,6 +62,11 @@ def newest(releases, track: Track) -> dict | None:
     return max(found, key=lambda item: item["published"]) if found else None
 
 
+def stable_optiscaler_version(filename: str) -> tuple[int, ...] | None:
+    match = re.match(r"Optiscaler_(0\.9\.\d+)[^0-9]", filename, re.IGNORECASE)
+    return tuple(map(int, match[1].split("."))) if match else None
+
+
 class Resolver:
     def __init__(self, state_dir, fetch=None, clock=time.time, logger=None):
         self.path = Path(state_dir) / "latest-releases.json"
@@ -93,7 +98,7 @@ class Resolver:
         track = TRACKS.get(asset.id)
         if track is None:
             return asset
-        known = self._load().setdefault(asset.id, {})
+        known = self._load().setdefault(track.cache_key or asset.id, {})
         candidate = known.get("release")
         checked = known.get("checked")
         failed = float(known.get("failed") or 0)
@@ -110,9 +115,15 @@ class Resolver:
                     self.logger.info(f"Latest {asset.id} unavailable ({type(error).__name__}); using the last known")
         if not candidate or candidate.get("sha256") == asset.sha256:
             return asset
+        pinned_version = stable_optiscaler_version(asset.filename)
+        candidate_version = stable_optiscaler_version(candidate["filename"])
+        if pinned_version and candidate_version and candidate_version < pinned_version:
+            return asset
         return replace(asset, filename=candidate["filename"], sha256=candidate["sha256"], size=candidate["size"],
                        urls=(candidate["url"],))
 
     def version(self, asset: Asset) -> str | None:
-        release = self._load().get(asset.id, {}).get("release") or {}
+        track = TRACKS.get(asset.id)
+        key = track.cache_key if track and track.cache_key else asset.id
+        release = self._load().get(key, {}).get("release") or {}
         return release.get("tag") if release.get("sha256") == asset.sha256 else None

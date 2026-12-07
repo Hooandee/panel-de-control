@@ -32,7 +32,7 @@ _WORD = re.compile(r'[A-Za-z0-9_]+\Z')
 _NEEDS = ('reframework', 'nvngx_dlss', 'anti_cheat_off', 'luma', 'mod')
 _VERSION = re.compile(r'[0-9]+(?:\.[0-9]+){0,3}\Z')
 # TutorialProgress=4 marks ReShade's tutorial done: otherwise its splash stays over the game until Home is pressed.
-_CONFIGURATION = {'ReShade.ini': {'Luma.SRUserType': {'2'}, 'OVERLAY.TutorialProgress': {'4'}}}
+_CONFIGURATION = {'ReShade.ini': {'Luma.SRUserType': {'2'}, 'Luma.SkipAPICompatibilityCheck': {'1'}, 'OVERLAY.TutorialProgress': {'4'}}}
 
 
 class CatalogError(ValueError):
@@ -95,6 +95,7 @@ class GameRecipe:
     optiscaler_fg: bool = True
     # Options the user must change in the game's own menu, as (setting, value) in the game's words.
     game_settings: tuple[tuple[str, str], ...] = ()
+    helixsr_fg_use_final_image: bool = False
     # The DLL name OptiScaler loads as instead of dxgi.dll.
     proxy: str | None = None
     # The game's launcher deletes unknown libraries beside the exe at every start; read-only ones survive.
@@ -362,7 +363,7 @@ def _bad(code):
 
 
 def _recipe(appid: str, name: str, platform: str, item, dependencies) -> GameRecipe:
-    item = _object(item, ('status', 'revision', 'conditions', 'args', 'ini', 'dependencies', 'source_urls'), ('exe', 'tested_game_builds', 'tested_at', 'configuration', 'recommended_input', 'effective_api', 'quality_owner', 'recommended_build', 'optiscaler_root_files', 'reframework_upscaler', 'optiscaler_fg', 'game_settings', 'proxy', 'protect_dlls', 'legacy_ffx_swap', 'files', 'native_dlls', 'needs', 'anr_settings', 'game_config', 'mod_launch_exe', 'inject', 'mod_settings', 'mod_frame_generation', 'fg_note', 'notes'))
+    item = _object(item, ('status', 'revision', 'conditions', 'args', 'ini', 'dependencies', 'source_urls'), ('exe', 'tested_game_builds', 'tested_at', 'configuration', 'recommended_input', 'effective_api', 'quality_owner', 'recommended_build', 'optiscaler_root_files', 'reframework_upscaler', 'optiscaler_fg', 'helixsr_fg_use_final_image', 'game_settings', 'proxy', 'protect_dlls', 'legacy_ffx_swap', 'files', 'native_dlls', 'needs', 'anr_settings', 'game_config', 'mod_launch_exe', 'inject', 'mod_settings', 'mod_frame_generation', 'fg_note', 'notes'))
     conditions = _object(item['conditions'], ('engine', 'arch'), ('game_builds',))
     allowed = {'engine': _ENGINES, 'arch': _ARCHES}
     parsed_conditions = {}
@@ -418,7 +419,7 @@ def _recipe(appid: str, name: str, platform: str, item, dependencies) -> GameRec
     if any('/' in name or not name.lower().endswith('.dll') for name in root_files):
         raise CatalogError('invalid_root_files')
     flags = {}
-    for key, default in (('reframework_upscaler', False), ('optiscaler_fg', True)):
+    for key, default in (('reframework_upscaler', False), ('optiscaler_fg', True), ('helixsr_fg_use_final_image', False)):
         flags[key] = item.get(key, default)
         if type(flags[key]) is not bool:
             raise CatalogError('invalid_' + key)
@@ -442,7 +443,8 @@ def _recipe(appid: str, name: str, platform: str, item, dependencies) -> GameRec
             raise CatalogError('invalid_test_date') from None
     return GameRecipe(appid, name, _integer(item['revision'], 2**31 - 1),
                       parsed_conditions, _path(item['exe']) if 'exe' in item else None, args, dict(settings), ids, sources, tested_builds, tested_at, configuration, recommended_input, item.get("effective_api"), item.get("quality_owner", "panel"), recommended_build, root_files,
-                      flags['reframework_upscaler'], flags['optiscaler_fg'], tuple(game_settings), platform=platform, status=item['status'], **extras)
+                      flags['reframework_upscaler'], flags['optiscaler_fg'], tuple(game_settings), helixsr_fg_use_final_image=flags['helixsr_fg_use_final_image'],
+                      platform=platform, status=item['status'], **extras)
 
 
 def _entry(appid, item, dependencies) -> GameEntry:

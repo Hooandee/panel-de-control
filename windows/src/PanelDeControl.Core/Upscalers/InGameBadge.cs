@@ -63,9 +63,6 @@ public sealed class InGameFacts
     /// <summary>The log shows the upscaler running. DLL mode has no log, so it never is.</summary>
     public bool Active { get; set; }
 
-    /// <summary>The family the installed build belongs to: <c>fsr</c> or <c>xess</c>.</summary>
-    public string? BuildFamily { get; set; }
-
     public ProviderObservation? Observation { get; set; }
 
     public Fsr4Fallback? Fallback { get; set; }
@@ -89,12 +86,12 @@ public sealed class InGameText
 {
     private static readonly Dictionary<string, string[]> Table = new(StringComparer.Ordinal)
     {
-        ["es"] = new[] { "{0} no disponible en este juego · usando {1}", "{0} no disponible en este juego", "Generando frames", "Pausado", "Configurado" },
-        ["en"] = new[] { "{0} not available in this game · using {1}", "{0} not available in this game", "Generating frames", "Paused", "Configured" },
-        ["de"] = new[] { "{0} in diesem Spiel nicht verfügbar · nutzt {1}", "{0} in diesem Spiel nicht verfügbar", "Frames werden generiert", "Pausiert", "Konfiguriert" },
-        ["fr"] = new[] { "{0} indisponible dans ce jeu · utilise {1}", "{0} indisponible dans ce jeu", "Génération de frames active", "En pause", "Configuré" },
-        ["it"] = new[] { "{0} non disponibile in questo gioco · uso {1}", "{0} non disponibile in questo gioco", "Generazione di frame attiva", "In pausa", "Configurato" },
-        ["pt"] = new[] { "{0} indisponível neste jogo · usando {1}", "{0} indisponível neste jogo", "Gerando frames", "Pausado", "Configurado" },
+        ["es"] = new[] { "{0} no disponible en este juego · usando {1}", "{0} no disponible en este juego", "Generando frames", "Pausado", "Configurado", "{1} activo · perfil {0}" },
+        ["en"] = new[] { "{0} not available in this game · using {1}", "{0} not available in this game", "Generating frames", "Paused", "Configured", "{1} active · {0} profile" },
+        ["de"] = new[] { "{0} in diesem Spiel nicht verfügbar · nutzt {1}", "{0} in diesem Spiel nicht verfügbar", "Frames werden generiert", "Pausiert", "Konfiguriert", "{1} aktiv · Profil {0}" },
+        ["fr"] = new[] { "{0} indisponible dans ce jeu · utilise {1}", "{0} indisponible dans ce jeu", "Génération de frames active", "En pause", "Configuré", "{1} actif · profil {0}" },
+        ["it"] = new[] { "{0} non disponibile in questo gioco · uso {1}", "{0} non disponibile in questo gioco", "Generazione di frame attiva", "In pausa", "Configurato", "{1} attivo · profilo {0}" },
+        ["pt"] = new[] { "{0} indisponível neste jogo · usando {1}", "{0} indisponível neste jogo", "Gerando frames", "Pausado", "Configurado", "{1} ativo · perfil {0}" },
     };
 
     private readonly string[] words;
@@ -109,7 +106,7 @@ public sealed class InGameText
 
     public string Fallback(Fsr4Fallback fallback) => string.Format(
         CultureInfo.InvariantCulture,
-        fallback.Observed is null ? words[1] : words[0],
+        fallback.Observed is null ? words[1] : fallback.Reason == "fsr3_active" ? words[5] : words[0],
         fallback.Requested,
         fallback.Observed);
 
@@ -137,7 +134,7 @@ public static class InGameContent
         {
             facts.Fallback is { } fallback
                 ? new BadgeSpan(text.Fallback(fallback), BadgeTone.Warn)
-                : new BadgeSpan(ObservedProvider(facts) ?? facts.Label, BadgeTone.Normal),
+                : new BadgeSpan(ObservedProvider(facts) ?? (facts.Engine == "optiscaler" ? "OptiScaler" : facts.Label), BadgeTone.Normal),
         };
         lines.Add(new BadgeLine(first));
         if (facts.FrameGen)
@@ -158,27 +155,24 @@ public static class InGameContent
         return lines;
     }
 
-    public static string FrameGenName(string? route) => route == "anr" ? "Apex ANR" : "OptiScaler";
+    public static string FrameGenName(string? route) => route switch
+    {
+        "anr" => "Apex ANR",
+        UpscalerPlanner.HelixFgRoute => UpscalerPlanner.HelixFgProvider,
+        _ => "OptiScaler",
+    };
 
-    /// <summary>The scaler the log shows when it is another one than the build's, or a version the build's name does not carry.</summary>
     public static string? ObservedProvider(InGameFacts facts)
     {
-        if (facts.Observation is not { } observation)
+        if (facts.InstalledDll || facts.Observation is not { } observation || observation.Source != "optiscaler_log"
+            || string.IsNullOrEmpty(observation.Name))
         {
             return null;
         }
 
-        var other = !string.IsNullOrEmpty(observation.Family) && !string.IsNullOrEmpty(facts.BuildFamily)
-            && !facts.InstalledDll && observation.Family != facts.BuildFamily;
-        if (other)
-        {
-            return string.Join(" ", new[] { observation.Name, observation.Version }.Where(part => !string.IsNullOrEmpty(part)));
-        }
-
-        return observation.Source == "optiscaler_log" && observation.Confidence != "log_provider"
-            && !string.IsNullOrEmpty(observation.Name) && !string.IsNullOrEmpty(observation.Version)
-            ? observation.Name + " " + observation.Version
-            : null;
+        var version = observation.Confidence == "log_provider" ? observation.Version : null;
+        var model = version is not null ? observation.Model : null;
+        return string.Join(" ", new[] { observation.Name, version, model }.Where(part => !string.IsNullOrEmpty(part)));
     }
 }
 

@@ -114,6 +114,19 @@ def test_recognizes_persona_5_royal_next_to_the_executable(tmp_path, monkeypatch
     assert luma.detected(root, root, '1687950') is False
 
 
+def test_final_fantasy_xv_needs_its_own_addon_and_loader(tmp_path, monkeypatch):
+    root = tmp_path / 'game'
+    _write(root / 'Luma-Final Fantasy XV.addon', image(b'FFXV Luma mod - about and credits section'))
+    _write(root / 'ReShade64.dll', image(b'ReShadeRegisterAddon'))
+    _write(root / 'OptiScaler.ini', '[Plugins]\nLoadReshade=true\n')
+    _write(root / 'Luma/Final Fantasy XV/Luma_FFXV_MotionVec_Decode.hlsl', 'shader')
+    _write(root / 'Luma/d3dcompiler_47.dll', image())
+    monkeypatch.setattr(luma.pe, 'version_strings', lambda path: {'ProductName': 'ReShade', 'OriginalFilename': 'ReShade64.dll'})
+    assert luma.detected(root, root, '637650') is True
+    (root / 'Luma-Final Fantasy XV.addon').write_bytes(image(b'other game'))
+    assert luma.detected(root, root, '637650') is False
+
+
 def test_recognizes_the_generic_unreal_package_for_any_game_its_recipe_names(tmp_path, monkeypatch):
     root = tmp_path / 'game'
     target = root / 'Hk_project/Binaries/Win64'

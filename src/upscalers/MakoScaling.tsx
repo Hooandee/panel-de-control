@@ -97,7 +97,7 @@ export function MakoScaling({ appid, liveAppid, isNonSteam, disabled, gameRunnin
     {status && !status.supported && <Note>{t("up.mako.unsupported")}</Note>}
     {leftover && <>
       <MakoForeignNotice hdr={status?.foreign_hdr} />
-      <Row><ActionButton label={t("up.mako.leftover.clear")} disabled={disabled || gameRunning} onPress={() => { setError(null); void makoLeftover.clear().catch(() => { if (alive.current) setError(t("up.lsfg.launchFailed")); }); }} /></Row>
+      {makoLeftover.clearable && <Row><ActionButton label={t("up.mako.leftover.clear")} disabled={disabled || gameRunning} onPress={() => { setError(null); void makoLeftover.clear().catch(() => { if (alive.current) setError(t("up.lsfg.launchFailed")); }); }} /></Row>}
     </>}
     {status?.reason === "mako_identity_ambiguous" && <Note>{t("up.mako.identity")}</Note>}
     {gameRunning && <Note>{t("up.error.running")}</Note>}

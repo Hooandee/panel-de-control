@@ -15,6 +15,7 @@ import tempfile
 import threading
 import shutil
 import shlex
+import stat
 import tomllib
 from pathlib import Path
 
@@ -83,6 +84,7 @@ class Lsfg:
         self.config_path = self.home / CONFIG
         self.runtime_log = RuntimeLog(self.home)
         self._closed = False
+        self.installation: dict = {}
 
     # ---- state -------------------------------------------------------------------------------
     def _manifest(self) -> dict:
@@ -105,12 +107,8 @@ class Lsfg:
         """Files in the user's home, and the folders made for them, stay the user's: Decky runs this as root."""
         ownership.own_with_parents(self.home, path)
 
-    def _save(self, data: dict) -> None:
-        tmp = self._stage_bytes(self.manifest_path, json.dumps(data, indent=1).encode())
-        try:
-            os.replace(tmp, self.manifest_path)
-        finally:
-            tmp.unlink(missing_ok=True)
+    def _save(self, data: dict, publish=None) -> None:
+        self._write_bytes(self.manifest_path, json.dumps(data, indent=1).encode(), publish)
 
     def native_layer(self) -> bool:
         return all((self.local / f).is_file() for f in NATIVE_LAYER_FILES)
@@ -119,26 +117,35 @@ class Lsfg:
         if self.arm:
             return bool(self._manifest().get("native")) and self.native_layer()
         files = self._manifest()["files"]
-        return bool(files) and all((self.local / f).is_file() for f in files)
+        return all(f in files and (self.local / f).is_file() for f in LAYER_FILES)
 
     def _foreign(self) -> bool:
         """Another tool's layer or config: Panel reads it but never writes over it."""
         layer = not self.arm and (self.local / LAYER_FILES[2]).exists() and not self._manifest()["files"]
         try:
-            config = self.config_path.read_text(encoding="utf-8", errors="replace")
+            return layer or self._foreign_config()
         except OSError:
-            config = None
-        return layer or (config is not None and MARKER not in config.splitlines()[:1])
+            return layer
+
+    def _foreign_config(self) -> bool:
+        if not self.config_path.is_file():
+            return self.config_path.exists() or self.config_path.is_symlink()
+        try:
+            with self.config_path.open(encoding="utf-8", errors="replace") as config:
+                return config.readline().rstrip("\r\n") != MARKER
+        except FileNotFoundError:
+            return False
 
     def status(self) -> dict:
         with self._lock:
             self._watch_log()
             dll = find_dll(str(self.home), NATIVE_DLL_NAME if self.arm else DLL_NAME)
+            installed = self._ours() and (self.arm or self.config_path.is_file())
             return {
                 "arm": self.arm,
                 "unavailable": "lsfg_arm_no_layer" if self.arm and not self.native_layer() else None,
-                "installed": self._ours(),
-                "version": self._manifest().get("version") if self._ours() else None,
+                "installed": installed,
+                "version": self._manifest().get("version") if installed else None,
                 "foreign": self._foreign(),
                 "lossless": lossless_installed(str(self.home)),
                 "dll": str(dll) if dll else None,
@@ -147,7 +154,7 @@ class Lsfg:
             }
 
     def _watch_log(self):
-        if self._closed or self.arm or self._foreign():
+        if self._closed or self.arm or self._foreign() or not self.config_path.is_file():
             return
         try:
             config = tomllib.loads(self.config_path.read_text())
@@ -159,7 +166,8 @@ class Lsfg:
             pass
 
     def report(self) -> dict:
-        return {**self.status(), "runtime_log": self.runtime_log.report()}
+        with self._lock:
+            return {**self.status(), "installation": self.installation, "runtime_log": self.runtime_log.report()}
 
     def close(self):
         self._closed = True
@@ -177,14 +185,26 @@ class Lsfg:
                 break
             current = current.parent
 
-    def _stage_bytes(self, path: Path, content: bytes, mode: int = 0o644) -> Path:
+    def _check_write_path(self, path: Path) -> None:
+        root = self.manifest_path.parent if path == self.manifest_path else self.home
+        self._safe_path(path, root)
+
+    def _write_bytes(self, path: Path, content: bytes, publish=None) -> None:
+        staged = self._stage_bytes(path, content)
+        try:
+            (publish or os.replace)(staged, path)
+        finally:
+            staged.unlink(missing_ok=True)
+
+    def _stage_bytes(self, path: Path, content: bytes) -> Path:
+        self._check_write_path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         fd, name = tempfile.mkstemp(prefix=".lsfg-", dir=path.parent)
         staged = Path(name)
         try:
             with os.fdopen(fd, "wb") as handle:
                 handle.write(content)
-            staged.chmod(mode)
+            staged.chmod(0o644)
             if self.home in path.parents:
                 self._own(staged)
             return staged
@@ -192,22 +212,40 @@ class Lsfg:
             staged.unlink(missing_ok=True)
             raise
 
-    def _check_owned(self, data: dict) -> None:
-        for path in [*(self.local / name for name in LAYER_FILES), self.config_path]:
-            self._safe_path(path, self.home)
-        self._safe_path(self.manifest_path, self.manifest_path.parent)
-        if self._foreign():
-            raise LsfgError("lsfg_foreign")
-        if self.arm:
-            return
-        for relative in LAYER_FILES:
+    def _installation_files(self, data: dict, archive: dict) -> dict:
+        files = self.installation["files"]
+        for relative, expected in archive.items():
             target = self.local / relative
-            if target.exists():
-                digest = data["files"].get(relative)
-                if not target.is_file() or not digest or sha256(target) != digest:
-                    raise LsfgError("lsfg_conflict")
-            elif relative in data["files"]:
+            try:
+                self._safe_path(target, self.home)
+            except LsfgError:
+                files[relative] = "unsafe_path"
+                raise
+            recorded = data["files"].get(relative)
+            if not target.exists():
+                files[relative] = "missing_owned" if recorded else "missing"
+            elif not target.is_file():
+                files[relative] = "not_regular"
                 raise LsfgError("lsfg_conflict")
+            else:
+                digest = sha256(target)
+                if recorded and digest == recorded:
+                    files[relative] = "owned"
+                elif digest == expected:
+                    files[relative] = "matches_archive"
+                elif recorded:
+                    files[relative] = "owned_modified"
+                    raise LsfgError("lsfg_conflict")
+                else:
+                    files[relative] = "untracked_mismatch"
+                    raise LsfgError("lsfg_foreign" if self._foreign() else "lsfg_conflict")
+        return files.copy()
+
+    def _check_config(self) -> bool:
+        self._safe_path(self.config_path, self.home)
+        if self._foreign_config():
+            raise LsfgError("lsfg_foreign")
+        return self.config_path.is_file()
 
     def install_native(self) -> dict:
         """ARM64: adopt the user's own v1 layer without touching it; only Panel's config is written."""
@@ -215,8 +253,8 @@ class Lsfg:
             if not self.arm or not self.native_layer():
                 raise LsfgError("lsfg_arm_no_layer")
             data = self._manifest()
-            self._check_owned(data)
-            preserve_config = bool(data.get("native")) and self.config_path.is_file()
+            self._safe_path(self.manifest_path, self.manifest_path.parent)
+            preserve_config = self._check_config() and bool(data.get("native"))
             data.update(native=True, version="native-v1")
             try:
                 self._save(data)
@@ -226,60 +264,176 @@ class Lsfg:
                 raise LsfgError("lsfg_write_failed") from error
             return self.status()
 
-    def install(self, unpacked: Path, version: str, before_commit=None) -> dict:
+    @staticmethod
+    def _identity(path: Path) -> tuple | None:
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            return None
+        return info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns
+
+    @staticmethod
+    def _displace(path: Path, *, keep_original: bool = False) -> Path:
+        fd, name = tempfile.mkstemp(prefix=".lsfg-recovery-", dir=path.parent)
+        os.close(fd)
+        moved = Path(name)
+        try:
+            if keep_original:
+                moved.unlink()
+                os.link(path, moved, follow_symlinks=False)
+            else:
+                os.replace(path, moved)
+        except OSError:
+            moved.unlink(missing_ok=True)
+            raise
+        return moved
+
+    def _rollback(self, published: dict, displaced: dict) -> bool:
+        failed = False
+        for path in reversed(displaced | published):
+            try:
+                self._check_write_path(path)
+                current = self._identity(path)
+                if path == self.manifest_path and path in displaced:
+                    backup = displaced[path]
+                    if current is None or current == published.get(path):
+                        os.replace(backup, path)
+                    elif current == self._identity(backup):
+                        backup.unlink()
+                    else:
+                        failed = True
+                    continue
+                if current is not None and current == published.get(path):
+                    moved = self._displace(path)
+                    if self._identity(moved) == current:
+                        moved.unlink()
+                    else:
+                        # Keep a concurrent replacement even if it arrived just before the rename.
+                        os.link(moved, path, follow_symlinks=False)
+                        moved.unlink()
+                if path in displaced:
+                    os.link(displaced[path], path, follow_symlinks=False)
+                    displaced[path].unlink()
+                elif self._identity(path) is not None:
+                    failed = True
+            except (OSError, LsfgError):
+                failed = True
+        return failed
+
+    def repair_config(self) -> dict | None:
+        with self._lock:
+            if not self.arm and not self.config_path.exists() and self._ours():
+                return self.install(None, None)
+        return None
+
+    def install(self, unpacked: Path | None, version: str | None, before_commit=None) -> dict:
         if self.arm:
             raise LsfgError("lsfg_arm_no_layer")
         with self._lock:
-            data = self._manifest()
-            self._check_owned(data)
-            preserve_config = bool(data["files"]) and self.config_path.is_file()
-            paths = [*(self.local / name for name in LAYER_FILES), self.config_path, self.manifest_path]
-            previous = {path: (path.read_bytes(), path.stat().st_mode & 0o777) if path.exists() else None
-                        for path in paths}
+            attempt = self.installation = {"state": "checking", "step": "config", "files": {}}
             staged = {}
-            publishing = False
+            published = {}
+            displaced = {}
+            known = {}
+
+            def publish(source: Path, target: Path) -> None:
+                relative = target.relative_to(self.local).as_posix() if self.local in target.parents else None
+                try:
+                    self._check_write_path(target)
+                except LsfgError:
+                    if relative:
+                        attempt["files"][relative] = "unsafe_path"
+                    raise
+                replace_manifest = target == self.manifest_path and target in known
+                if target in known:
+                    old = displaced[target] = self._displace(target, keep_original=replace_manifest)
+                    if not stat.S_ISREG(old.lstat().st_mode) or sha256(old) != known[target]:
+                        if relative:
+                            attempt["files"][relative] = "owned_modified"
+                        raise LsfgError("lsfg_conflict")
+                identity = self._identity(source)
+                try:
+                    if replace_manifest:
+                        os.replace(source, target)
+                    else:
+                        os.link(source, target)
+                except FileExistsError:
+                    if relative:
+                        attempt["files"][relative] = "appeared"
+                    raise LsfgError("lsfg_conflict") from None
+                published[target] = identity
+
             try:
-                files = {}
-                for relative in LAYER_FILES:
-                    source = unpacked / relative
-                    self._safe_path(source, unpacked)
-                    if not source.is_file():
-                        raise LsfgError("lsfg_archive")
+                preserve_config = self._check_config()
+                attempt["config"] = "present" if preserve_config else "missing"
+                attempt["step"] = "manifest"
+                self._safe_path(self.manifest_path, self.manifest_path.parent)
+                if self.manifest_path.is_file():
+                    known[self.manifest_path] = sha256(self.manifest_path)
+                data = self._manifest()
+                had_installation = bool(data["files"] or data["profiles"])
+                attempt["step"] = "archive"
+                recorded = data["files"]
+                if unpacked is None:
+                    files = {relative: recorded[relative] for relative in LAYER_FILES}
+                else:
+                    files = {}
+                    for relative in LAYER_FILES:
+                        source = unpacked / relative
+                        self._safe_path(source, unpacked)
+                        if not source.is_file():
+                            raise LsfgError("lsfg_archive")
+                        files[relative] = sha256(source)
+                attempt["step"] = "layer"
+                plan = self._installation_files(data, files)
+                for relative, state in plan.items():
+                    if state == "matches_archive" or (state == "owned" and files[relative] == recorded[relative]):
+                        continue
+                    if unpacked is None:
+                        raise LsfgError("lsfg_conflict")
                     target = self.local / relative
-                    staged[target] = self._stage_bytes(target, source.read_bytes())
-                    files[relative] = sha256(staged[target])
-                    if files[relative] != sha256(source):
+                    staged[relative] = self._stage_bytes(target, (unpacked / relative).read_bytes())
+                    if files[relative] != sha256(staged[relative]):
                         raise LsfgError("lsfg_archive")
                 if before_commit is not None:
                     before_commit()
-                self._check_owned(data)
-                publishing = True
-                for target, source in staged.items():
-                    os.replace(source, target)
-                data.update(files=files, version=version)
-                self._save(data)
+                attempt["step"] = "publish"
+                for relative, source in staged.items():
+                    target = self.local / relative
+                    if plan[relative] == "owned":
+                        known[target] = data["files"][relative]
+                    publish(source, target)
+                if unpacked is not None:
+                    data.update(files=files, version=version)
+                    self._save(data, publish)
                 if not preserve_config:
-                    self._write_config(data)
+                    attempt["step"] = "publish_config"
+                    self._write_config(data, publish)
+                    attempt["config"] = "recreated" if had_installation else "created"
+                attempt["step"] = "verify"
+                if not self._check_config():
+                    attempt["config"] = "missing"
+                    raise LsfgError("lsfg_conflict")
+                for relative, expected in files.items():
+                    target = self.local / relative
+                    self._safe_path(target, self.home)
+                    if not target.is_file() or sha256(target) != expected:
+                        attempt["files"][relative] = "changed_during_install"
+                        raise LsfgError("lsfg_conflict")
+                attempt.update(state="done", step="complete", config_preserved=preserve_config,
+                               retained=sorted(files.keys() - staged.keys()))
             except Exception as error:
-                failed = False
-                if publishing:
-                    for path, old in previous.items():
-                        try:
-                            if old is None:
-                                path.unlink(missing_ok=True)
-                            else:
-                                restored = self._stage_bytes(path, old[0], old[1])
-                                try:
-                                    os.replace(restored, path)
-                                finally:
-                                    restored.unlink(missing_ok=True)
-                        except OSError:
-                            failed = True
-                if failed:
-                    raise LsfgError("lsfg_restore_failed") from error
-                if isinstance(error, OSError):
-                    raise LsfgError("lsfg_write_failed") from error
+                failed = self._rollback(published, displaced)
+                code = ("lsfg_restore_failed" if failed else "lsfg_write_failed" if isinstance(error, OSError)
+                        else getattr(error, "code", type(error).__name__))
+                attempt.update(state="rollback_failed" if failed else "rolled_back" if published or displaced else "blocked",
+                               error=code)
+                if failed or isinstance(error, OSError):
+                    raise LsfgError(code) from error
                 raise
+            else:
+                for path in displaced.values():
+                    path.unlink(missing_ok=True)
             finally:
                 for path in staged.values():
                     path.unlink(missing_ok=True)
@@ -392,8 +546,8 @@ class Lsfg:
                        "LSFGVK_CONFIG": shlex.quote(str(self.config_path))}
             return {"env": env, "profile": data["profiles"].get(appid)}
 
-    def _write_config(self, data: dict) -> None:
-        if self._foreign():
+    def _write_config(self, data: dict, publish=None) -> None:
+        if publish is None and self._foreign():
             raise LsfgError("lsfg_foreign")
         if self.arm:
             return self._write_native_config(data)
@@ -417,12 +571,9 @@ class Lsfg:
                 f"flow_scale = {profile['flow_scale']}",
                 f"performance_mode = {'true' if profile['performance'] else 'false'}",
             ]
-        tmp = self._stage_bytes(self.config_path, ("\n".join(lines) + "\n").encode())
-        try:
-            os.replace(tmp, self.config_path)
+        self._write_bytes(self.config_path, ("\n".join(lines) + "\n").encode(), publish)
+        if publish is None:
             self._watch_log()
-        finally:
-            tmp.unlink(missing_ok=True)
 
     def _write_native_config(self, data: dict) -> None:
         dll = find_dll(str(self.home), NATIVE_DLL_NAME)
@@ -437,11 +588,7 @@ class Lsfg:
                 f"flow_scale = {profile['flow_scale']}",
                 f"performance_mode = {'true' if profile['performance'] else 'false'}",
             ]
-        tmp = self._stage_bytes(self.config_path, ("\n".join(lines) + "\n").encode())
-        try:
-            os.replace(tmp, self.config_path)
-        finally:
-            tmp.unlink(missing_ok=True)
+        self._write_bytes(self.config_path, ("\n".join(lines) + "\n").encode())
 
 
 def profile_name(appid: str) -> str:

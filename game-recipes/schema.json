@@ -321,6 +321,9 @@
                 "Luma.SRUserType": {
                   "const": "2"
                 },
+                "Luma.SkipAPICompatibilityCheck": {
+                  "const": "1"
+                },
                 "OVERLAY.TutorialProgress": {
                   "const": "4"
                 }
@@ -452,6 +455,11 @@
               "mod"
             ]
           }
+        },
+        "helixsr_fg_use_final_image": {
+          "description": "Use the final image including the HUD as the color input for HelixSR-FG.",
+          "type": "boolean",
+          "default": false
         },
         "anr_settings": {
           "description": "What the game's own menu needs so its DLSS Frame Generation reaches ANR, in the game's words.",

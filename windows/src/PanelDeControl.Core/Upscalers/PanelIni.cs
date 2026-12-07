@@ -13,7 +13,11 @@ public sealed class UpscalerChoice
 
     public string? FrameGenRoute { get; set; }
 
+    public int? FrameGenMultiplier { get; set; }
+
     public string? Model { get; set; }
+
+    public string? OptiScalerRelease { get; set; }
 }
 
 /// <summary>The OptiScaler.ini keys Panel owns for an install, in the order they are written (<c>panel_ini</c>).</summary>
@@ -42,17 +46,17 @@ public static class PanelIni
     }
 
     /// <summary>OptiScaler 0.9.5 turned <c>Fsr4ForceEnableInt8</c> from a boolean into a mode (1 = INT8); a boolean no longer enables it.</summary>
-    public static IReadOnlyList<KeyValuePair<string, string>> Int8ForRelease(IReadOnlyList<KeyValuePair<string, string>> panel, string? tag)
+    public static IReadOnlyList<KeyValuePair<string, string>> Int8ForRelease(IReadOnlyList<KeyValuePair<string, string>> panel, string? tag, string filename = "")
     {
         var match = System.Text.RegularExpressions.Regex.Match(tag ?? string.Empty, @"^v?(\d+)\.(\d+)\.(\d+)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-        if (!match.Success || !panel.Any(pair => pair is { Key: "FSR.Fsr4ForceEnableInt8", Value: "true" }))
+        if (!panel.Any(pair => pair is { Key: "FSR.Fsr4ForceEnableInt8", Value: "true" }))
         {
             return panel;
         }
 
-        var reached = new Version(int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture),
-            int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture)) >= new Version(0, 9, 5);
-        return reached
+        var version = LatestReleases.StableOptiScalerVersion(filename)
+            ?? (match.Success && Version.TryParse(match.Value.TrimStart('v'), out var tagged) ? tagged : null);
+        return version >= new Version(0, 9, 5)
             ? panel.Select(pair => pair is { Key: "FSR.Fsr4ForceEnableInt8", Value: "true" } ? new KeyValuePair<string, string>(pair.Key, "1") : pair).ToList()
             : panel;
     }

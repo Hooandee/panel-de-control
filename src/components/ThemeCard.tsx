@@ -7,7 +7,7 @@ import { theme, themed } from "../theme";
 import { themeSizeOverride } from "../system/themeTokens";
 import { localizePublishedText } from "../themes/remotePublication";
 import type { ThemeCardModel } from "../themes/state";
-import { themeCoverFor, themeTaglineFor } from "../themes/themePresentation";
+import { themeCoverFocusFor, themeCoverFor, themeTaglineFor } from "../themes/themePresentation";
 import type { ThemesOperation } from "../themes/useThemes";
 
 interface Props {
@@ -60,7 +60,7 @@ function ThemePreview({ card }: { card: ThemeCardModel }) {
           width={960}
           height={240}
           onError={() => setFailedCover(cover)}
-          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
+          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: `50% ${themeCoverFocusFor(card.release)}%` }}
         />
       ) : null}
     </div>

@@ -54,6 +54,7 @@ class Recipe:
     optiscaler_root_files: tuple[str, ...] = ()
     reframework_upscaler: bool = False
     optiscaler_fg: bool = True
+    helixsr_fg_use_final_image: bool = False
     game_settings: tuple[tuple[str, str], ...] = ()
     # What the game's own menu needs so its DLSS Frame Generation reaches ANR.
     anr_settings: tuple[tuple[str, str], ...] = ()
@@ -181,7 +182,7 @@ def recipe_for(appid: str, live: Recipe | None = None, *, engine: str = "optisca
                        dependencies=entry.dependencies, catalog_revision=entry.revision,
                        catalog_version=catalog.catalog_version, source="game-recipes",
                        recommended_input=entry.recommended_input if engine == "optiscaler" else None, effective_api=entry.effective_api, quality_owner=entry.quality_owner, recommended_build=entry.recommended_build, optiscaler_root_files=entry.optiscaler_root_files,
-                       reframework_upscaler=entry.reframework_upscaler, optiscaler_fg=entry.optiscaler_fg,
+                       reframework_upscaler=entry.reframework_upscaler, optiscaler_fg=entry.optiscaler_fg, helixsr_fg_use_final_image=entry.helixsr_fg_use_final_image,
                        game_settings=entry.game_settings,
                        anti_cheat=protection.anti_cheat or base.anti_cheat,
                        signed_only=protection.signed_only or base.signed_only)

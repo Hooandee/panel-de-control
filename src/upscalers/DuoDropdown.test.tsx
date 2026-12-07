@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ focus: vi.fn(() => true), hold: vi.fn(), menus: [] as any[] }));
 vi.mock("../themes/runtime/navigationAccess", () => ({ createThemeNavigationAccess: () => ({ focus: mocks.focus }) }));
 vi.mock("./pageMemory", () => ({ holdPage: mocks.hold }));
-vi.mock("@decky/ui", () => ({ Dropdown: (props: any) => <button disabled={props.disabled} onClick={() => props.onMenuWillOpen(() => mocks.menus.push(props))}>{props.menuLabel}</button> }));
+vi.mock("@decky/ui", () => ({ Dropdown: (props: any) => <button disabled={props.disabled} onClick={() => props.onMenuWillOpen(() => mocks.menus.push(props))}>{props.renderButtonValue ? props.renderButtonValue(<span>{props.selectedOption}</span>) : props.menuLabel}</button> }));
 import { DuoDropdown } from "./DuoDropdown";
 let id = 0;
 beforeEach(() => { vi.useFakeTimers(); id++; });
@@ -78,4 +78,20 @@ it("keeps icons visible when Steam replaces the selected label after mount", asy
     expect(button.querySelector<SVGElement>(".arrow")!.style.display).toBe("");
   }
   view.unmount();
+});
+
+it("marks the in-button label as a label so the theme value rule does not style it", () => {
+  const { container } = render(<DuoDropdown {...props()} leading={<span data-pdc-duo-label>Modo</span>} onChange={vi.fn()} />);
+  const label = container.querySelector("[data-pdc-duo-label]") as HTMLElement, value = container.querySelector("[data-pdc-duo-value]") as HTMLElement;
+  expect(label.textContent).toBe("Modo");
+  expect(value.textContent).toBe("Calidad");
+  expect(value.contains(label)).toBe(false);
+  expect(label.hasAttribute("data-pdc-duo-value")).toBe(false);
+  expect(value.hasAttribute("data-pdc-duo-label")).toBe(false);
+});
+
+it("keeps a readable minimum for the value next to a long label so the label wraps first", () => {
+  const { container } = render(<DuoDropdown {...props()} leading={<span data-pdc-duo-label>Bildwiederholfrequenz</span>} onChange={vi.fn()} />);
+  const value = container.querySelector("[data-pdc-duo-value]") as HTMLElement;
+  expect(value.style.minWidth).toMatch(/ch$/);
 });

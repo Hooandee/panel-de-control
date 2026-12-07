@@ -118,6 +118,14 @@ export const theme = {
       return `inset 0 0 0 1px ${themedColor.outline}`;
     },
   },
+  inGameBadge: {
+    surface: "#15181e",
+    text: "#eef1f5",
+    detail: "#9aa3ae",
+    warn: "#ffbe63",
+    radius: radius.sm,
+    transition: "opacity 320ms ease, transform 420ms cubic-bezier(.2,.8,.2,1)",
+  },
   // The JSAUX PIXEL LED matrix as drawn in the Accessories editors: the dark face, an unlit
   // LED, the edit cursor, the magnetic snap guide and the swatches of the panel's own colour
   // themes (they mirror the backend palettes, so they don't follow the accent).

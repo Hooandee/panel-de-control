@@ -7,11 +7,12 @@ namespace PanelDeControl.Core.Upscalers;
 /// <summary>A catalog asset that follows its GitHub repository's newest release.</summary>
 public sealed class ReleaseTrack
 {
-    public ReleaseTrack(string repo, string name, bool prerelease)
+    public ReleaseTrack(string repo, string name, bool prerelease, string? cacheKey = null)
     {
         Repo = repo;
         Name = name;
         Prerelease = prerelease;
+        CacheKey = cacheKey;
     }
 
     public string Repo { get; }
@@ -20,6 +21,8 @@ public sealed class ReleaseTrack
     public string Name { get; }
 
     public bool Prerelease { get; }
+
+    public string? CacheKey { get; }
 }
 
 /// <summary>
@@ -108,9 +111,10 @@ public sealed class LatestReleases
         try
         {
             var memory = Load();
-            if (!memory.TryGetValue(pinned.Id, out var known))
+            var key = track.CacheKey ?? pinned.Id;
+            if (!memory.TryGetValue(key, out var known))
             {
-                known = memory[pinned.Id] = new Known();
+                known = memory[key] = new Known();
             }
             var now = Seconds(_clock());
             if ((known.Checked is null || now - known.Checked.Value >= Fresh.TotalSeconds) && now - known.Failed >= Retry.TotalSeconds)
@@ -122,7 +126,7 @@ public sealed class LatestReleases
                     known.Failed = 0;
                     if (found is not null)
                     {
-                        if (known.Release is { } old && old.Sha256 != found.Sha256 && old.Sha256 != pinned.Sha256)
+                        if (known.Release is { } old && old.Sha256 != found.Sha256 && old.Sha256 != pinned.Sha256 && !OlderThanPinned(old, pinned))
                         {
                             lock (_rejected)
                             {
@@ -140,7 +144,7 @@ public sealed class LatestReleases
                 Save(memory);
             }
             var candidate = known.Release;
-            if (candidate is null || candidate.Sha256 == pinned.Sha256 || Rejected(candidate.Sha256))
+            if (candidate is null || candidate.Sha256 == pinned.Sha256 || OlderThanPinned(candidate, pinned) || Rejected(candidate.Sha256))
             {
                 return pinned;
             }
@@ -156,9 +160,20 @@ public sealed class LatestReleases
     /// <summary>The release tag of the version this asset is, when it is the one resolved from GitHub.</summary>
     public string? Version(UpscalerAsset asset)
     {
-        var release = Load().TryGetValue(asset.Id, out var known) ? known.Release : null;
+        var key = _tracks.TryGetValue(asset.Id, out var track) ? track.CacheKey ?? asset.Id : asset.Id;
+        var release = Load().TryGetValue(key, out var known) ? known.Release : null;
         return release is not null && release.Sha256 == asset.Sha256 && release.Tag.Length > 0 ? release.Tag : null;
     }
+
+    internal static Version? StableOptiScalerVersion(string filename)
+    {
+        var match = Regex.Match(filename, @"^Optiscaler_(0\.9\.\d+)[^0-9]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return match.Success && System.Version.TryParse(match.Groups[1].Value, out var version) ? version : null;
+    }
+
+    private static bool OlderThanPinned(Release candidate, UpscalerAsset pinned) =>
+        StableOptiScalerVersion(candidate.FileName) is { } current
+        && StableOptiScalerVersion(pinned.FileName) is { } minimum && current < minimum;
 
     /// <summary>The newest published asset matching the track, with its digest; null when nothing qualifies.</summary>
     internal static Release? Newest(DataValue releases, ReleaseTrack track)

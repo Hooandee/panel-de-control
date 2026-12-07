@@ -61,7 +61,9 @@ import { startAccessoryArtWatcher } from "./accessories/gameArt";
 import { startAccessorySteamEvents } from "./accessories/steamEvents";
 import { closeAccessoryEditor } from "./accessories/editorRoute";
 import { startCollectionsHeal } from "./steam/healCollections";
+import { resumeGeInstall } from "./upscalers/jobRunner";
 import { resumePendingInstalls } from "./upscalers/pendingInstall";
+import { startAutoRepair } from "./upscalers/autoRepair";
 import { startEcoAmbient } from "./system/ecoAmbient";
 import { startValueToast, refreshValueToast } from "./system/valueToast";
 import { hydratePrefs, onPrefsHealed, prefsHydrated, readString, writeString } from "./system/pdcStorage";
@@ -79,6 +81,7 @@ import { StandardDeckyContent } from "./components/StandardDeckyContent";
 import { configureDeckyCssLoaderHost } from "./themes/deckyCssLoaderHost";
 import { configurePanelThemeInstallHost, onThemePackagesChanged } from "./themes/panelThemeInstallHost";
 import { configurePanelThemeActivationJournalHost } from "./themes/panelThemeActivationJournal";
+import { subscribeThemeRefreshMoments } from "./themes/runtime/refreshMoments";
 import { startThemesRuntime } from "./themes/runtime/start";
 import { themesClientOptionsWriter } from "./themes/runtime/themeOptions";
 import { ambientThemeChannel, startAmbient } from "./ambient";
@@ -253,6 +256,7 @@ export default definePlugin(() => {
     () => (globalThis as { collectionStore?: object }).collectionStore,
     (healed) => recordUntilJournalOpen("steam", "collections_heal", JSON.stringify({ healed })),
   );
+  void resumeGeInstall();
   resumePendingInstalls();
   const stopSteamPerformanceOwnership = startSteamPerformanceOwnership();
   const stopSteamOverlayActivity = startSteamOverlayActivity();
@@ -268,6 +272,7 @@ export default definePlugin(() => {
     onClick: () => openThemeHealthModal(),
   }));
   const standardLifecycle = new AbortController();
+  startAutoRepair(standardLifecycle.signal);
   const releaseArtworkHost = configureArtworkHost({ read: getDuoArtwork, write: setDuoArtwork });
   const releaseVidaArtworkHost = vidaArtwork.configureHost({
     read: () => getThemeArtwork("vida"),
@@ -313,6 +318,7 @@ export default definePlugin(() => {
     storage: createThemeStorage({ get: getThemeStorage, set: setThemeStorage }),
     games: createThemeGamesAccess({ forceClose: forceCloseGame, pause: pauseThemeGame, resume: resumeThemeGame, howLongToBeat: getThemeHltb, protonDb: getThemeProtonDb, upscalerBadge: coverBadgeFor, subscribeUpscalerBadges: subscribeCoverBadges }),
     subscribePackageChanges: onThemePackagesChanged,
+    subscribeRefreshMoments: subscribeThemeRefreshMoments,
     groups: themeGroups,
     actions: themeActionsChannel,
   });

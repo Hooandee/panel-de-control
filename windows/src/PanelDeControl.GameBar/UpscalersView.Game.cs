@@ -163,6 +163,12 @@ public sealed partial class UpscalersView
             return;
         }
 
+        if (response.Status == UpscalersResponseStatus.Ok && response.Job is { State: UpscalerJobStates.Running } job)
+        {
+            TrackJob(job);
+            return;
+        }
+
         if (response.Status == UpscalersResponseStatus.Ok && response.Game is { } game)
         {
             detail = game;

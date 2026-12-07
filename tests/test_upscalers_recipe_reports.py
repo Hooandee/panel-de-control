@@ -107,3 +107,19 @@ def test_reshade_redirect_is_reported_without_the_private_path():
     result = diagnostics.launch_diagnostics('RESHADE_BASE_PATH_OVERRIDE=/private/user-config %command%')
     assert result['reshade_redirected'] is True
     assert 'private' not in json.dumps(result)
+
+
+def test_ge_proton_report_records_explicit_switches_without_raw_values():
+    result = diagnostics.launch_diagnostics(
+        'PROTON_FSR4_UPGRADE=1 PROTON_MLFG_UPGRADE="private value" PROTON_STREAMLINE_UPGRADE="0" '
+        '%command% PROTON_FSR4_UPGRADE=0'
+    )
+    assert result["framegen_env"] == {
+        "PROTON_FSR4_UPGRADE": "enabled",
+        "PROTON_MLFG_UPGRADE": "enabled",
+        "PROTON_STREAMLINE_UPGRADE": "disabled",
+    }
+    assert "private value" not in json.dumps(result)
+    disabled = diagnostics.launch_diagnostics("PROTON_MLFG_UPGRADE= %command%")
+    assert disabled["framegen_env"] == {"PROTON_MLFG_UPGRADE": "disabled"}
+    assert diagnostics.launch_diagnostics("%command% PROTON_MLFG_UPGRADE=1")["framegen_env"] == {}

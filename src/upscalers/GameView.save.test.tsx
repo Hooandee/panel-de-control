@@ -6,11 +6,17 @@ import type { GameEntry } from "../launch/steamApi";
 
 const state = vi.hoisted(() => ({ live: { fps: null, render: null, output: null, generating: null, canPause: false, active: false } as any, imageDirty: null as null | ((dirty: boolean) => void), imageSaves: 0, detail: null as unknown, job: null as unknown, nextId: 0, running: null as any, advancedRows: false, frameProps: null as any, t: (key: string, _params?: Record<string, unknown>) => key }));
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: vi.fn() }));
+vi.mock("./scalerTransition", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./scalerTransition")>(),
+  prepareScalerTransition: vi.fn(async () => null),
+}));
 vi.mock("../api", () => ({
   getUpscalerModCandidates: vi.fn(async () => ({ folder: "/home/deck/Downloads", candidates: [] })),
   addUpscalerMod: vi.fn(),
   removeUpscalerMod: vi.fn(),
   getMakoStatus: vi.fn(async () => ({ profiles: {} })),
+  setUpscalerLaunchReceipt: vi.fn(async () => true),
+  getUpscalerLaunchReceipt: vi.fn(async () => null),
   getUpscalersGame: vi.fn(async () => state.detail),
   getUpscalersJob: vi.fn(async () => state.job),
   installUpscaler: vi.fn(async () => {
@@ -70,8 +76,9 @@ vi.mock("./ModelPicker", () => ({ ModelPicker: ({ choice, onChange, onPendingCho
   <button onClick={() => onChange({ ...choice, build: "fsr-lite", model: null })}>choose Lite</button>
 </> }));
 
+import { readAppDetails } from "../launch/steamApi";
 import { GameView } from "./GameView";
-import { configureUpscaler } from "../api";
+import { configureUpscaler, installUpscaler } from "../api";
 import { releasePage } from "./pageMemory";
 
 const build = { family: "fsr", image: 1, cost: 1, available: true, supported: true, download_bytes: 100 };
@@ -93,6 +100,38 @@ it("saves quality and sharpness with one button", async () => {
   await act(async () => { fireEvent.click(screen.getByText("up.save")); });
   expect(state.imageSaves).toBe(1);
   expect(configureUpscaler).toHaveBeenCalledWith("777", expect.objectContaining({ quality: "balanced" }));
+});
+
+it("shows the Vulkan native exhausted correction message instead of the version message", async () => {
+  const detail = installed() as any;
+  detail.auto_correction = { state: "exhausted", reason: "vulkan_textures" };
+  state.detail = detail;
+  await act(async () => { render(<GameView {...props} />); });
+  expect(screen.getByText("up.autoCorrection.vulkanExhausted")).toBeTruthy();
+  expect(screen.queryByText("up.autoCorrection.exhausted")).toBeNull();
+  expect(screen.queryByText("up.autoCorrection.vulkan")).toBeNull();
+});
+
+it("keeps the existing exhausted message for version correction reasons", async () => {
+  const detail = installed() as any;
+  detail.auto_correction = { state: "exhausted", reason: "short_session" };
+  state.detail = detail;
+  await act(async () => { render(<GameView {...props} />); });
+  expect(screen.getByText("up.autoCorrection.exhausted").textContent).toBe("up.autoCorrection.exhausted");
+  expect(screen.queryByText("up.autoCorrection.vulkanExhausted")).toBeNull();
+  expect(screen.queryByText("up.autoCorrection.vulkan")).toBeNull();
+});
+
+it("keeps the installed frame generation multiplier when saving image settings", async () => {
+  const detail = installed() as any;
+  state.detail = { ...detail, install: { ...detail.install, options: { ...detail.install.options, fg: "on", fg_route: "game", fg_multiplier: 2 } } };
+  await act(async () => { render(<GameView {...props} overview={{ ...overview, gpu: "intel", xemfg_available: true }} />); });
+  await act(async () => { state.frameProps.onOptiscaler("on", "optiscaler"); });
+  await act(async () => { state.frameProps.onMultiplier(4); });
+  await act(async () => { fireEvent.click(screen.getByText("change sharpness")); });
+  await act(async () => { fireEvent.click(screen.getByText("up.quality.balanced")); });
+  await act(async () => { fireEvent.click(screen.getByText("up.save")); });
+  expect(configureUpscaler).toHaveBeenCalledWith("777", expect.objectContaining({ quality: "balanced", fg: "on", fg_route: "game", fg_multiplier: 2 }));
 });
 
 it("hands the render size back to the game's own preset", async () => {
@@ -221,6 +260,16 @@ it("saves a new version chosen while playing for when the game closes, and keeps
   state.running = null;
 });
 
+it("does not send the old OptiScaler release when changing build", async () => {
+  state.running = null;
+  const detail = installed() as any;
+  state.detail = { ...detail, install: { ...detail.install, options: { ...detail.install.options, optiscaler_release: "stable" } } };
+  await act(async () => { render(<GameView {...props} overview={{ ...overview, builds: [...overview.builds, { ...build, id: "fsr-4.0.2c", version: "4.0.2c" }] } as unknown as UpscalersOverview} />); });
+  await act(async () => { fireEvent.click(screen.getByText("choose 402")); });
+  await act(async () => { fireEvent.click(screen.getByText("up.save")); });
+  expect(installUpscaler).toHaveBeenCalledWith("777", expect.not.objectContaining({ optiscaler_release: "stable" }));
+});
+
 it("saves a quality chosen while playing a REFramework game for when the game closes", async () => {
   state.running = { liveAppid: 777 };
   const detail = installed();
@@ -246,16 +295,21 @@ it("asks REFramework games to run full screen at the display's resolution", asyn
   state.t = plain;
 });
 
-it("queues a first install chosen while the game is running instead of refusing it", async () => {
+it.each([false, true])("only queues the first install while playing if it needs no GE consent (overlap: %s)", async (overlap) => {
   state.running = { liveAppid: 777 };
   state.detail = { analysis: { target: "/game", inputs: { fsr31: ["LiesofP/Binaries/Win64/amd_fidelityfx_dx12.dll"] }, candidates: [] }, history: [],
     recipe_info: null, install: null } as unknown as GameDetail;
   await act(async () => { render(<GameView {...props} />); });
+  if (overlap) vi.mocked(readAppDetails).mockResolvedValueOnce({ launch: "PROTON_FSR4_UPGRADE=1 %command%", compatName: "", compatDisplay: "" });
   await act(async () => { fireEvent.click(screen.getByText("up.activate")); });
-  const { installUpscaler } = await import("../api");
   expect(installUpscaler).not.toHaveBeenCalled();
-  expect(screen.getByText("up.live.appliedOnExit")).toBeTruthy();
-  await act(async () => { fireEvent.click(screen.getAllByText("up.discard")[0]); });
+  if (overlap) {
+    expect(screen.queryByText("up.live.appliedOnExit")).toBeNull();
+    expect(screen.getByText("up.error.generic")).toBeTruthy();
+  } else {
+    expect(screen.getByText("up.live.appliedOnExit")).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getAllByText("up.discard")[0]); });
+  }
   state.running = null;
 });
 
@@ -335,4 +389,42 @@ it("never sends the EasyAntiCheat confirmation for a Proton install without show
   await act(async () => { fireEvent.click(screen.getByText("choose 411")); });
   expect(screen.getByText("up.error.anti_cheat")).toBeTruthy();
   expect(installUpscaler).not.toHaveBeenCalledWith("777", expect.objectContaining({ confirm_anti_cheat: true }));
+});
+
+it("saves the native Vulkan switch through the same build installation", async () => {
+  const { installUpscaler } = await import("../api");
+  await forgetRequests();
+  state.advancedRows = true;
+  state.detail = { ...installed(), solutions: { "fsr-4.1.1": {
+    effective_api: "vulkan", api_source: "recipe", quality: { owner: "panel" }, vulkan_native_available: true,
+  } } };
+  try {
+    await act(async () => { render(<GameView {...props} draft={{ choice: { build: "fsr-4.1.1", quality: "native", sharpness: null }, advanced: true }} />); });
+    await act(async () => { fireEvent.click(screen.getByText("up.vulkan.native")); });
+    await act(async () => { fireEvent.click(screen.getByText("up.save")); });
+    expect(installUpscaler).toHaveBeenCalledWith("777", expect.objectContaining({ build: "fsr-4.1.1", vulkan_native: true }));
+    expect(configureUpscaler).not.toHaveBeenCalled();
+  } finally {
+    state.advancedRows = false;
+  }
+});
+
+it("rejects ambiguous Steam options before fast frame generation configuration", async () => {
+  state.job = null;
+  state.detail = installed();
+  await act(async () => { render(<GameView {...props} />); });
+  vi.mocked(readAppDetails).mockResolvedValueOnce({ launch: "sh -c 'PROTON_MLFG_UPGRADE=1 %command%'", compatName: "", compatDisplay: "" });
+  await expect(state.frameProps.onApplyOptiscaler("on", "optiscaler")).rejects.toThrow("ge_upgrade_unreadable");
+  expect(configureUpscaler).not.toHaveBeenCalled();
+  expect(installUpscaler).not.toHaveBeenCalled();
+});
+
+it.each(["removed", "broken"])("does not display yesterday's repair notice for a %s installation", async (status) => {
+  const detail = installed("broken");
+  state.detail = {
+    ...detail, install: status === "removed" ? null : detail.install,
+    auto_repair_attempt: { result: "success", buildid: "410", at: 1 },
+  };
+  await act(async () => { render(<GameView {...props} />); });
+  expect(screen.queryByText("up.autoRepair.success")).toBeNull();
 });

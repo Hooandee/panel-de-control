@@ -1429,11 +1429,13 @@ class Plugin(AmbientRpc):
 
     def _create_upscalers(self) -> UpscalerService:
         chip = self._chip or self._device.chip
+        gpu = device_registry.gpu_facts(self._device.vendor, chip, "/")
         service = UpscalerService(
             _user_home(),
             os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "upscalers"),
-            device_registry.gpu_facts(self._device.vendor, chip, "/")["generation"],
+            gpu["generation"],
             logger=decky.logger, device=self._device.key,
+            arc_mfg=device_registry.intel_arc_mfg(gpu["pci"]),
         )
         service.engine_game_running = lambda: bool(getattr(self, "_current_appid", None))
         self._upscaler_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="upscalers")
@@ -1471,15 +1473,23 @@ class Plugin(AmbientRpc):
             requested = {"key_action": str(args[1])[:40]}
         if tracked:
             await loop.run_in_executor(None, lambda: service.record_action(appid, method, "started", requested))
+        origin: dict = {}
+
+        def invoke():
+            if method in ("mako_install", "mako5_install"):
+                return service.mako_install(5 if method == "mako5_install" else 4, origin)
+            operation = getattr(service, method)
+            if method in ("lsfg_install", "lsfg_adopt_foreign"):
+                return operation(*args, origin=origin)
+            return operation(*args)
+
         try:
-            origin: dict = {}
-            installing = method in ("mako_install", "mako5_install")
-            result = await loop.run_in_executor(
-                None, lambda: service.mako_install(5 if method == "mako5_install" else 4, origin) if installing else getattr(service, method)(*args))
+            result = await loop.run_in_executor(None, invoke)
         except Exception as error:
             code = error.code if isinstance(error, UpscalerError) else type(error).__name__
             if tracked:
-                await loop.run_in_executor(None, lambda: service.record_action(appid, method, "error", requested, code))
+                detail = {"installation": origin["installation"]} if "installation" in origin else {}
+                await loop.run_in_executor(None, lambda: service.record_action(appid, method, "error", requested, code, **detail))
             lookup = getattr(error, "lookup", None)
             _upscalers_journal("WARNING", "refused", action=method, appid=appid, code=code,
                                **({"lookup": lookup} if lookup else {}))
@@ -1487,8 +1497,10 @@ class Plugin(AmbientRpc):
                 raise RuntimeError(error.code) from None
             raise
         if tracked:
+            installation = origin.pop("installation", None)
             requested = {**requested, **origin}
-            await loop.run_in_executor(None, lambda: service.record_action(appid, method, "done", requested))
+            detail = {"installation": installation} if installation else {}
+            await loop.run_in_executor(None, lambda: service.record_action(appid, method, "done", requested, **detail))
             _upscalers_journal("INFO", "action_done", action=method, appid=appid)
         return result
 
@@ -1497,7 +1509,11 @@ class Plugin(AmbientRpc):
         loop = asyncio.get_running_loop()
         service = await loop.run_in_executor(None, self._upscalers)
         try:
-            service.begin(kind, appid)
+            choice = args[0] if kind == "install" and args and isinstance(args[0], dict) else None
+            if choice and (choice.get("auto_repair_buildid") or choice.get("auto_correction_ticket")):
+                await loop.run_in_executor(None, service.begin, kind, appid, choice)
+            else:
+                await loop.run_in_executor(None, service.begin, kind, appid)
         except UpscalerError as error:
             code = error.code
             await loop.run_in_executor(None, lambda: service.record_action(appid, kind, "refused", args[0] if args else None, code))
@@ -1517,6 +1533,9 @@ class Plugin(AmbientRpc):
 
     async def get_upscalers_overview(self) -> dict:
         return await self._upscalers_call("overview")
+
+    async def record_auto_repair(self, appid: str, result: str, buildid: str | None = None) -> bool:
+        return await self._upscalers_call("record_auto_repair", str(appid), result, buildid)
 
     async def get_upscalers_selector_installs(self, libraries: list | None = None) -> dict:
         folders = tuple(path for path in (libraries[:32] if isinstance(libraries, list) else ()) if isinstance(path, str))
@@ -1590,8 +1609,18 @@ class Plugin(AmbientRpc):
                                           None if overrides is None else [str(o) for o in overrides],
                                           None if env is None else [str(k) for k in env])
 
-    async def begin_scaler_transition(self, appid: str) -> dict:
-        return await self._upscalers_call("begin_scaler_transition", str(appid))
+    async def begin_scaler_transition(self, appid: str, ge_live_appid: int | None = None, ge_non_steam: bool = False,
+                                     auto_repair_buildid: str | None = None, recovery_token: str | None = None,
+                                     auto_correction_ticket: str | None = None) -> dict:
+        ge_transition = None
+        if ge_live_appid is not None:
+            if type(ge_live_appid) is not int or not 0 < ge_live_appid <= 0xFFFFFFFF:
+                raise RuntimeError("transition_conflict")
+            ge_transition = {"live_appid": ge_live_appid, "non_steam": bool(ge_non_steam)}
+        if any(value is not None for value in (auto_repair_buildid, recovery_token, auto_correction_ticket)):
+            return await self._upscalers_call("begin_scaler_transition", str(appid), ge_transition,
+                                             auto_repair_buildid, recovery_token, auto_correction_ticket)
+        return await self._upscalers_call("begin_scaler_transition", str(appid), ge_transition)
 
     async def finish_scaler_transition(self, appid: str, token: str, rollback: bool = False) -> dict | None:
         return await self._upscalers_call("finish_scaler_transition", str(appid), str(token), bool(rollback))
@@ -1751,6 +1780,8 @@ class Plugin(AmbientRpc):
         if service is not None:
             service.cancel()
             service.lsfg.close()
+            if close_helix_fg_logs := getattr(service, "close_helix_fg_logs", None):
+                close_helix_fg_logs()
         executor = getattr(self, "_upscaler_executor", None)
         if executor is not None:
             executor.shutdown(wait=False, cancel_futures=True)
@@ -3238,6 +3269,7 @@ class Plugin(AmbientRpc):
                         "error": "bundle_incomplete",
                     },
                 },
+                report_ui=context.get("report_ui") if isinstance(context, dict) else None,
                 stores={}, logs=[],
                 kind=report_kind,
                 home=home, hostname=hostname,
@@ -3405,6 +3437,7 @@ class Plugin(AmbientRpc):
             categories=categories,
             text=text,
             kind=self._report_kind(context),
+            report_ui=context.get("report_ui") if isinstance(context, dict) else None,
             environment=self._report_environment(context),
             capabilities=report_collector.capabilities_from(states),
             state=states,

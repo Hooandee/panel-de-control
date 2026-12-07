@@ -58,3 +58,11 @@ it("rearms verification when an installation becomes pending again", async () =>
   await act(async () => vi.advanceTimersByTimeAsync(1500));
   expect(onActive).toHaveBeenCalledTimes(2);
 });
+
+it("keeps the requested XeFG ratio separate from the runtime maximum", async () => {
+  read.mockResolvedValue({ ...active, xefg_requested_multiplier: 4, xefg_max_multiplier: 2,
+    xefg_selected_multiplier: 2 } as Awaited<ReturnType<typeof getUpscalerLive>>);
+  const { result } = renderHook(() => useUpscalerLive("1", true));
+  await act(async () => {});
+  expect(result.current[0]).toMatchObject({ requestedMultiplier: 4, maxMultiplier: 2, selectedMultiplier: 2 });
+});

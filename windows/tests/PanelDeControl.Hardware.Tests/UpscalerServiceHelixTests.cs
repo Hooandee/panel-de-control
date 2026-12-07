@@ -11,26 +11,32 @@ public sealed partial class UpscalerServiceTests
 {
     private const string HelixBuild = "hlx-fsr4";
     private const string GameFsr = "game fsr 3.1";
+    private const string PreviousHelixRelease = "HelixSR-3.2.0";
 
     private static UpscalerAsset HelixArchive => Data.Catalog.Asset(Data.Catalog.Build(HelixBuild)!.Archive)!;
 
     private static UpscalerAsset PythonArchive => Data.Catalog.Asset(Data.Catalog.Build(HelixBuild)!.AssetsFor("windows").Single())!;
 
-    private HelixSr NewHelix(IHelixProcess process) => new(Path.Combine(root, "upscalers"), "HelixSR-3.2.0", process);
+    private static string CatalogHelixRelease => Path.GetFileNameWithoutExtension(HelixArchive.FileName);
 
-    private void SeedHelixRuntime(HelixSr helix)
+    private HelixSr NewHelix(IHelixProcess process) => HelixSr.ForCatalog(Data.Catalog, Path.Combine(root, "upscalers"), process);
+
+    private void SeedHelixRuntime(HelixSr helix, string? name = null, string? digest = null)
     {
         Write(helix.PythonFolder, "python.exe", "python");
         Write(helix.PythonFolder, HelixRelease.Complete, PythonArchive.Sha256);
-        var release = Path.Combine(helix.ReleasesFolder, "HelixSR-3.2.0");
-        Write(release, "setup/helixsr_bridge.py", "bridge");
-        Write(release, HelixRelease.Complete, HelixArchive.Sha256);
+        var release = Path.Combine(helix.ReleasesFolder, name ?? CatalogHelixRelease);
+        Write(release, HelixRelease.Bridge, "bridge");
+        Write(release, HelixRelease.Complete, digest ?? HelixArchive.Sha256);
+        Write(helix.ReleasesFolder, HelixRelease.Current, Path.GetFileName(release));
     }
 
     private void SeedHelixArchives(string[]? python = null, string[]? release = null)
     {
         Zip(PythonArchive, python ?? new[] { "python.exe", "python314.dll", "python314._pth" });
-        Zip(HelixArchive, release ?? new[] { "HelixSR-3.2.0/setup/helixsr_bridge.py", "HelixSR-3.2.0/LICENSE", "HelixSR-3.2.0/HLX-FSR4/a.dll", "HelixSR-3.2.0/setup/", "README.md", "Other/x.txt" });
+        var prefix = CatalogHelixRelease + "/";
+        Zip(HelixArchive, release ?? new[] { prefix + HelixRelease.Bridge, prefix + "LICENSE",
+            prefix + "HLX-FSR4/amd_fidelityfx_upscaler_dx12.dll", prefix + "setup/", "README.md", "Other/x.txt" });
     }
 
     private void Zip(UpscalerAsset asset, string[] entries)
@@ -132,10 +138,10 @@ public sealed partial class UpscalerServiceTests
         Assert.True(helix.PythonIs(PythonArchive.Sha256));
         Assert.True(helix.ReleaseReady);
         Assert.Equal(HelixArchive.Sha256, helix.Digest);
-        var release = Path.Combine(helix.ReleasesFolder, "HelixSR-3.2.0");
-        Assert.Equal("HelixSR-3.2.0", File.ReadAllText(Path.Combine(helix.ReleasesFolder, "current")));
+        var release = Path.Combine(helix.ReleasesFolder, CatalogHelixRelease);
+        Assert.Equal(CatalogHelixRelease, File.ReadAllText(Path.Combine(helix.ReleasesFolder, HelixRelease.Current)));
         Assert.True(File.Exists(Path.Combine(release, "LICENSE")));
-        Assert.True(File.Exists(Path.Combine(release, "HLX-FSR4", "a.dll")));
+        Assert.True(File.Exists(Path.Combine(release, "HLX-FSR4", "amd_fidelityfx_upscaler_dx12.dll")));
         Assert.False(File.Exists(Path.Combine(helix.ReleasesFolder, "README.md")));
         Assert.False(File.Exists(Path.Combine(release, "README.md")));
         Assert.False(Directory.Exists(Path.Combine(root, "cache", HelixArchive.Sha256)));
@@ -241,7 +247,7 @@ public sealed partial class UpscalerServiceTests
 
         Assert.Equal((UpscalerJobStates.Done, null), (job.State, job.Error));
         var call = bridge.Calls.Last();
-        var release = Path.Combine(helix.ReleasesFolder, "HelixSR-3.2.0");
+        var release = Path.Combine(helix.ReleasesFolder, CatalogHelixRelease);
         Assert.Equal(new[] { "-X", "utf8", Path.Combine(release, "setup", "helixsr_bridge.py"), release, "remove", "--game", Path.GetFullPath(game) }, call.Arguments);
         Assert.Equal(before, Snapshot(game));
         Assert.Null(new UpscalerStateStore(StatePath).Install("100"));
@@ -370,13 +376,13 @@ public sealed partial class UpscalerServiceTests
     }
 
     [Theory]
-    [InlineData("HelixSR-3.2.0/../evil.dll")]
-    [InlineData("HelixSR-3.2.0/a/../../evil.dll")]
+    [InlineData("../evil.dll")]
+    [InlineData("a/../../evil.dll")]
     public async Task AReleaseArchiveThatLeavesItsFolderIsRefusedAndNothingIsKept(string entry)
     {
         AddGame("100", "Plain");
         var helix = NewHelix(new FakeHelixBridge());
-        SeedHelixArchives(release: new[] { "HelixSR-3.2.0/setup/helixsr_bridge.py", entry });
+        SeedHelixArchives(release: new[] { CatalogHelixRelease + "/" + HelixRelease.Bridge, CatalogHelixRelease + "/" + entry });
 
         var job = await RunInstallAsync(Service(helix: helix));
 
@@ -391,14 +397,14 @@ public sealed partial class UpscalerServiceTests
     {
         AddGame("100", "Plain");
         var helix = NewHelix(new FakeHelixBridge());
-        SeedHelixRuntime(helix);
-        Write(helix.ReleasesFolder, "HelixSR-3.2.0/.panel-complete", new string('b', 64));
-        SeedHelixArchives(release: new[] { "HelixSR-3.2.0/LICENSE" });
+        SeedHelixRuntime(helix, PreviousHelixRelease, new string('b', 64));
+        SeedHelixArchives(release: new[] { CatalogHelixRelease + "/LICENSE" });
 
         var job = await RunInstallAsync(Service(helix: helix));
 
         Assert.Equal((UpscalerJobStates.Error, "unpack_failed", "bridge missing"), (job.State, job.Error, job.Detail));
-        Assert.True(File.Exists(Path.Combine(helix.ReleasesFolder, "HelixSR-3.2.0", "setup", "helixsr_bridge.py")));
+        Assert.Equal(PreviousHelixRelease, helix.ReleaseName);
+        Assert.True(helix.ReleaseReady);
         Assert.Empty(Directory.GetFileSystemEntries(helix.ReleasesFolder, ".*"));
     }
 
