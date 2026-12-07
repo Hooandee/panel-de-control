@@ -37,6 +37,7 @@ class HudV2Rpc:
     _hud_v2_last_emit: Optional[float] = None
     _hud_v2_live_appid: Optional[int] = None
     _hud_v2_lock: Optional[asyncio.Lock] = None
+    _hud_v2_capabilities_cache: Optional[dict] = None
 
     def _hud_v2_store_path(self) -> str:
         import decky
@@ -60,6 +61,14 @@ class HudV2Rpc:
         await emit("hud_v2_snapshot", payload)
 
     def _hud_v2_capabilities(self) -> dict:
+        # The sensors do not change while the plugin runs, and the probe sleeps between two reads.
+        cached = self._hud_v2_capabilities_cache
+        if cached is None:
+            cached = self._hud_v2_capabilities_probe()
+            self._hud_v2_capabilities_cache = cached
+        return dict(cached)
+
+    def _hud_v2_capabilities_probe(self) -> dict:
         wanted = set(METRICS) - FRAME_METRICS - LOCAL_METRICS
         read = dict(self._hud_v2_sensors(wanted) or {})
         # CPU load and fdinfo GPU load are deltas: their first read only primes.
@@ -146,6 +155,8 @@ class HudV2Rpc:
     def _hud_v2_stop(self) -> None:
         self._hud_v2_watching = False
         self._hud_v2_cancel()
+        # Unload is synchronous: release the gamescope readers that only the overlay was keeping alive.
+        self._release_stats_readers_sync()
 
     def _support_hud_v2_state(self) -> dict:
         settings = self._hud_v2_settings or {}
