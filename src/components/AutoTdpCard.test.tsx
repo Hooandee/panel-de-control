@@ -211,6 +211,7 @@ describe("AutoTdpCard", () => {
     renderCard({
       fpsCap: {
         available: true,
+        enabled: true,
         path: "legacy",
         value: 60,
         options: [30, 60, 0],
@@ -234,6 +235,7 @@ describe("AutoTdpCard", () => {
     renderCard({
       fpsCap: {
         available: true,
+        enabled: true,
         path: "legacy",
         value: 40,
         options: [30, 40, 60],
@@ -254,6 +256,7 @@ describe("AutoTdpCard", () => {
     renderCard({
       fpsCap: {
         available: true,
+        enabled: true,
         path: "legacy",
         value: 0,
         options: [30, 40, 50, 60],
@@ -274,6 +277,7 @@ describe("AutoTdpCard", () => {
     renderCard({
       fpsCap: {
         available: true,
+        enabled: true,
         path: "legacy",
         value: 30,
         options: [30, 60, 0],
@@ -290,11 +294,12 @@ describe("AutoTdpCard", () => {
     expect(captured.toggles["tdp.auto.cap.label"]?.description).toBe("tdp.auto.cap.below 30");
   });
 
-  it("shows the cap off when the game profile still has to be created", () => {
+  it("shows the cap on by default while it creates the game profile", () => {
     const onToggle = vi.fn();
     renderCard({
       fpsCap: {
         available: true,
+        enabled: true,
         path: "legacy",
         value: 80,
         options: [30, 60, 80, 90],
@@ -309,9 +314,9 @@ describe("AutoTdpCard", () => {
     });
 
     const cap = captured.toggles["tdp.auto.cap.label"];
-    expect(cap?.checked).toBe(false);
-    cap.onChange(true);
-    expect(onToggle).toHaveBeenCalledWith(true);
+    expect(cap?.checked).toBe(true);
+    cap.onChange(false);
+    expect(onToggle).toHaveBeenCalledWith(false);
   });
 
   it("creates the game profile without asking, then applies the cap", () => {
@@ -319,6 +324,7 @@ describe("AutoTdpCard", () => {
     renderCard({
       fpsCap: {
         available: true,
+        enabled: true,
         path: "legacy",
         value: 0,
         options: [30, 40, 50, 60],
@@ -344,6 +350,7 @@ describe("AutoTdpCard", () => {
     renderCard({
       fpsCap: {
         available: false,
+        enabled: true,
         path: null,
         value: null,
         options: [],
@@ -364,6 +371,7 @@ describe("AutoTdpCard", () => {
     renderCard({
       fpsCap: {
         available: false,
+        enabled: true,
         path: null,
         value: null,
         options: [],

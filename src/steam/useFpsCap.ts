@@ -17,11 +17,30 @@ import {
 } from "./performanceRuntime";
 
 const deps = createPerformanceSettingsDeps();
+const PREF_PREFIX = "pdc.fpsCap";
 const POLL_MS = 2000;
+
+function readPref(key: string): boolean {
+  try {
+    return window.localStorage.getItem(key) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+function writePref(key: string, enabled: boolean): void {
+  try {
+    window.localStorage.setItem(key, enabled ? "on" : "off");
+  } catch {
+    /* storage unavailable */
+  }
+}
 const PROFILE_WAIT_MS = 100;
 const PROFILE_WAIT_TRIES = 20;
 
 export interface FpsCapSurface extends FpsCapState {
+  /** The player wants the cap managed here (on by default). */
+  enabled: boolean;
   /** The limit the toggle would apply now (the target, or the next Steam option). */
   suggested: number | null;
   /** Steam's active profile is not the one this card edits. */
@@ -47,6 +66,14 @@ export function useFpsCap(
   const [steamProfile, setSteamProfile] = useState<"global" | "game" | "unknown">("unknown");
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const prefKey = `${PREF_PREFIX}.${scope}.${runningGameId ?? "global"}`;
+  const [wanted, setWanted] = useState(() => readPref(prefKey));
+  const wantedRef = useRef(wanted);
+  wantedRef.current = wanted;
+
+  useEffect(() => {
+    setWanted(readPref(prefKey));
+  }, [prefKey]);
   const previousTarget = useRef(targetFps);
   const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -87,6 +114,8 @@ export function useFpsCap(
   const scopeMismatch = scope !== "game" && steamProfile === "game";
 
   const toggle = useCallback((enabled: boolean) => {
+    writePref(prefKey, enabled);
+    setWanted(enabled);
     if (!active) return;
     const game = readRunningGame();
     setBusy(true);
@@ -125,7 +154,7 @@ export function useFpsCap(
         refresh();
       }
     })();
-  }, [active, refresh, requiresGameProfile, runningGameId, scope, steamProfile, targetFps]);
+  }, [active, prefKey, refresh, requiresGameProfile, runningGameId, scope, steamProfile, targetFps]);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -161,14 +190,19 @@ export function useFpsCap(
     }, 400);
   }, [active, targetFps]);
 
-  // Self-healing reconciliation: if the stored cap drifted from the target (a
-  // stale value from an older build, a missed timer, a limiter that rounded),
-  // the next poll aligns it again. A 10 s guard keeps a rejected write from
+  // The cap is managed by default: on mount, a target change or any drift, the
+  // stored limit is aligned with the target (creating the per-game profile when
+  // Steam is still on the global one). A 10 s guard keeps a rejected write from
   // spinning.
   useEffect(() => {
-    if (!active || busy || requiresRef.current || !state.capped) return;
+    if (!active || !wanted || busy || scopeMismatch) return;
+    if (!state.available) return;
     const desired = fpsCapValue(targetFps, state.options);
-    if (desired === null || state.value === desired) return;
+    const needsProfile = requiresRef.current;
+    if (
+      !needsProfile
+      && (desired === null || (state.capped && state.value === desired))
+    ) return;
     const now = Date.now();
     const last = lastSync.current;
     if (last && last.target === targetFps && now - last.at < 10000) return;
@@ -178,7 +212,7 @@ export function useFpsCap(
       syncTimer.current = null;
     }
     toggleRef.current(true);
-  }, [active, busy, requiresGameProfile, state, targetFps]);
+  }, [active, wanted, busy, scopeMismatch, requiresGameProfile, state, targetFps]);
 
   useEffect(() => () => {
     if (syncTimer.current) {
@@ -189,6 +223,7 @@ export function useFpsCap(
 
   return {
     ...state,
+    enabled: wanted,
     suggested: state.available ? fpsCapValue(targetFps, state.options) : null,
     scopeMismatch,
     requiresGameProfile,

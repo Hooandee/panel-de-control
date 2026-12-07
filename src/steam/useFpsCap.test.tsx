@@ -45,6 +45,7 @@ const cap = (value: number) => ({
 
 beforeEach(() => {
   vi.useFakeTimers();
+  window.localStorage.clear();
   runtime.profile.mockReset().mockReturnValue("game");
   runtime.subscribe.mockReset().mockReturnValue(vi.fn());
   runtime.sync.mockReset();
@@ -173,6 +174,31 @@ describe("useFpsCap", () => {
     runtime.profile.mockReturnValue("unknown");
     const { result } = renderHook(() => useFpsCap("game", 42, 60, true));
     expect(result.current.requiresGameProfile).toBe(true);
+  });
+
+  it("applies the cap by default on mount", async () => {
+    settings.fromControls.mockReturnValue({ ...cap(0), capped: false });
+    renderHook(() => useFpsCap("game", 42, 60, true));
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(settings.apply).toHaveBeenCalledWith(
+      expect.objectContaining({ enabled: true, targetFps: 60 }),
+    );
+  });
+
+  it("respects a stored off preference", async () => {
+    window.localStorage.setItem("pdc.fpsCap.game.42", "off");
+    settings.fromControls.mockReturnValue({ ...cap(0), capped: false });
+    renderHook(() => useFpsCap("game", 42, 60, true));
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(settings.apply).not.toHaveBeenCalled();
   });
 
   it("enables the game profile before writing the cap", async () => {
