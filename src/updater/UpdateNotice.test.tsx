@@ -48,12 +48,11 @@ describe("UpdateNotice", () => {
     expect(container.innerHTML).toBe("");
   });
 
-  it.each(["touch", "gamepad"])("opens the existing modal with %s and ignores duplicate activation", (input) => {
+  it.each(["touch", "gamepad"])("opens the existing modal with %s", (input) => {
     render(tray());
     const button = screen.getByRole("button", { name: "Actualizar" });
     if (input === "gamepad") fireEvent.keyDown(button, { key: "Enter" });
     else fireEvent.click(button);
-    fireEvent.click(button);
     expect(showModal).toHaveBeenCalledOnce();
     const modal = vi.mocked(showModal).mock.calls[0][0] as any;
     expect(modal.type).toBe(UpdateModal);

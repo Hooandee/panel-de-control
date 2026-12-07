@@ -347,6 +347,35 @@ describe("ControlCenterShell", () => {
       vi.useRealTimers();
     });
 
+    it("moves a zero-sized Steam focus already at the first early check", () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const ghost = document.createElement("div");
+      ghost.className = "gpfocus";
+      vi.spyOn(ghost, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 0, 0));
+      document.body.append(ghost);
+      act(() => setShellMode("detail"));
+      renderShell();
+      flushFrames();
+      act(() => { vi.advanceTimersByTime(60); });
+      expect(focusNavigation.focus).toHaveBeenCalled();
+      ghost.remove();
+      vi.useRealTimers();
+    });
+
+    it("leaves a missing focus to Steam until the last check", () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      act(() => setShellMode("detail"));
+      renderShell();
+      flushFrames();
+      act(() => { vi.advanceTimersByTime(60); });
+      expect(focusNavigation.focus).not.toHaveBeenCalled();
+      act(() => { vi.advanceTimersByTime(100); });
+      expect(focusNavigation.focus).not.toHaveBeenCalled();
+      act(() => { vi.advanceTimersByTime(240); });
+      expect(focusNavigation.focus).toHaveBeenCalled();
+      vi.useRealTimers();
+    });
+
     it("does not focus a destination after the shell unmounts", () => {
       const view = renderShell();
       fireEvent.click(screen.getByRole("button", { name: /Potencia/ }));

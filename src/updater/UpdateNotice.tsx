@@ -56,16 +56,6 @@ const buttonStyle = {
 const VisibleUpdateNotice: FC<{ lang: Lang; info: UpdateInfo }> = ({ lang, info }) => {
   const t = getUpdaterStrings(lang).floating;
   const cardRef = useRef<HTMLDivElement>(null);
-  const locked = useRef(false);
-  const run = async (action: () => void) => {
-    if (locked.current) return;
-    locked.current = true;
-    try {
-      await action();
-    } finally {
-      locked.current = false;
-    }
-  };
   const update = () => { showModal(<UpdateModal lang={lang} latest={info.latest} notes={info.notes} />); };
   const later = () => {
     refocusWhenRemoved(cardRef.current);
@@ -92,7 +82,7 @@ const VisibleUpdateNotice: FC<{ lang: Lang; info: UpdateInfo }> = ({ lang, info 
         <QamAction
           label={t.update}
           part="update-notice-install"
-          onPress={() => run(update)}
+          onPress={update}
           style={{ ...buttonStyle, flex: 1, minWidth: 0, background: theme.color.accent, color: theme.color.onAccent }}
         >
           <LuDownload size={16} />
@@ -101,7 +91,7 @@ const VisibleUpdateNotice: FC<{ lang: Lang; info: UpdateInfo }> = ({ lang, info 
         <QamAction
           label={t.later}
           part="update-notice-later"
-          onPress={() => run(later)}
+          onPress={later}
           style={{
             ...buttonStyle,
             flex: "0 0 auto",
