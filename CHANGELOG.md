@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.105.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.104.0...panel-de-control-v0.105.0) (2026-12-07)
+
+
+### Features
+
+* configure Skyrim SE upscaling on Linux ([#1634](https://github.com/Hooandee/panel-de-control/issues/1634)) ([a87982f](https://github.com/Hooandee/panel-de-control/commit/a87982fe2b9dc08e374c956a9eaa77611a9e45f0))
+
+
+### Bug Fixes
+
+* **ambient:** stop game soundtracks under themes that draw their own Home ([#1076](https://github.com/Hooandee/panel-de-control/issues/1076)) ([7f40735](https://github.com/Hooandee/panel-de-control/commit/7f40735c01316c88d3a656b4ee34be02c42428f1))
+* **themes:** release an ABI 1 theme runtime's resources when it stops or is superseded ([#1429](https://github.com/Hooandee/panel-de-control/issues/1429)) ([3ec8bf1](https://github.com/Hooandee/panel-de-control/commit/3ec8bf1be80f6896eeebbfff11661088a44b2aa5))
+
 ## [0.104.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.103.0...panel-de-control-v0.104.0) (2026-12-05)
 
 
