@@ -19,3 +19,21 @@ export function defaultColorRule(metric: MetricId): { stops: ColorStop[] } {
     : LOAD;
   return { stops: stops.map((stop) => ({ ...stop })) };
 }
+
+export type RuleKind = "off" | "performance" | "heat";
+
+const THERMAL: ReadonlySet<MetricId> = new Set(["cpu_temp", "gpu_temp"]);
+const sameStops = (a: ColorStop[], b: ColorStop[]) => a.length === b.length && a.every((stop, i) => stop.at === b[i].at && stop.color === b[i].color);
+
+/** Which of the three choices a piece's value colors amount to. */
+export function ruleKind(rule: { stops: ColorStop[] } | undefined): RuleKind {
+  if (!rule) return "off";
+  return sameStops(rule.stops, HEAT) ? "heat" : "performance";
+}
+
+/** «Performance» fits the metric (red is bad for FPS, red is hot for a load); temperatures use the load scale there, since «Heat» is their own. */
+export function ruleFor(kind: RuleKind, metric: MetricId): { stops: ColorStop[] } | undefined {
+  if (kind === "off") return undefined;
+  if (kind === "heat") return { stops: HEAT.map((stop) => ({ ...stop })) };
+  return defaultColorRule(THERMAL.has(metric) ? "cpu_load" : metric);
+}

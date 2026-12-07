@@ -81,5 +81,16 @@
                  "colorRule": {"stops": [{"at": 0, "color": "#ef4444"}, {"at": 55, "color": "#4ade80"}]}}},
       {"id": "b", "kind": "text", "text": "012345678901234567890123456789012345678901234567890123456789", "shape": "pill", "x": 0.0, "y": 0.0, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}}
     ]}}}
+  },
+  {
+    "name": "hidden is kept only when true",
+    "input": {"version": 1, "layouts": {"h": {"id": "h", "name": "H", "mode": "free", "pieces": [
+      {"id": "a", "kind": "text", "text": "x", "shape": "text", "x": 0.5, "y": 0.5, "hidden": true},
+      {"id": "b", "kind": "text", "text": "x", "shape": "text", "x": 0.5, "y": 0.5, "hidden": "yes"}
+    ]}}},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:margen", "rateHz": 2, "layouts": {"h": {"id": "h", "name": "H", "mode": "free", "pieces": [
+      {"id": "a", "kind": "text", "text": "x", "shape": "text", "x": 0.5, "y": 0.5, "anchor": "tl", "hidden": true, "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}},
+      {"id": "b", "kind": "text", "text": "x", "shape": "text", "x": 0.5, "y": 0.5, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}}
+    ]}}}
   }
 ]

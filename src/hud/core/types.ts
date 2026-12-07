@@ -52,6 +52,8 @@ export interface HudPiece {
   y: number;
   anchor: Anchor;
   group?: string;
+  /** Kept in the design but not drawn over the game. */
+  hidden?: boolean;
   style: PieceStyle;
 }
 

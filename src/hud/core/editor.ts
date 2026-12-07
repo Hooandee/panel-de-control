@@ -18,6 +18,7 @@ const NEAR_X = 0.08;
 const NEAR_Y = 0.05;
 const DUPLICATE_OFFSET = 0.02;
 const UNMEASURED_STEP = 0.06;
+const BESIDE_OFFSET = 0.07;
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 const groupKey = (piece: HudPiece) => piece.group ?? `anchor:${piece.anchor}`;
@@ -70,21 +71,27 @@ function freeSpot(pieces: HudPiece[]): { x: number; y: number } {
   return { x: FREE_COLUMNS[0], y: FREE_ROWS[0] };
 }
 
-export function addPiece(layout: HudLayout, spec: PieceSpec): { layout: HudLayout; id: string } {
+/** `near` is the selected piece: a stacked piece joins its group right after it, a free one lands beside it. */
+export function addPiece(layout: HudLayout, spec: PieceSpec, near?: string): { layout: HudLayout; id: string } {
   const id = newId(spec.kind === "metric" ? `${spec.metric}-` : "text-", layout.pieces.map((piece) => piece.id));
   if (layout.pieces.length >= MAX_PIECES) return { layout, id: "" };
-  const last = layout.pieces[layout.pieces.length - 1];
-  // A new piece borrows the look of the last one, but not its value colors: those belong to that metric.
-  const style: PieceStyle = { ...(last ? cloneStyle(last.style) : DEFAULT_STYLE) };
+  const anchorIndex = layout.pieces.findIndex((piece) => piece.id === near);
+  const reference = anchorIndex >= 0 ? layout.pieces[anchorIndex] : layout.pieces[layout.pieces.length - 1];
+  // A new piece borrows the look of its neighbour, but not its value colors: those belong to that metric.
+  const style: PieceStyle = { ...(reference ? cloneStyle(reference.style) : DEFAULT_STYLE) };
   delete style.colorRule;
-  const place = layout.mode === "stack" && last
-    ? { x: last.x, y: last.y, anchor: last.anchor, group: groupKey(last).startsWith("anchor:") ? undefined : last.group }
-    : { ...freeSpot(layout.pieces), anchor: "tl" as Anchor, group: undefined };
+  const beside = reference && layout.mode === "free" && anchorIndex >= 0 ? { x: reference.x, y: clamp(reference.y + BESIDE_OFFSET) } : null;
+  const crowded = beside && layout.pieces.some((piece) => Math.abs(piece.x - beside.x) < NEAR_X / 2 && Math.abs(piece.y - beside.y) < NEAR_Y / 2);
+  const place = layout.mode === "stack" && reference
+    ? { x: reference.x, y: reference.y, anchor: reference.anchor, group: groupKey(reference).startsWith("anchor:") ? undefined : reference.group }
+    : { ...(beside && !crowded ? beside : freeSpot(layout.pieces)), anchor: "tl" as Anchor, group: undefined };
   const piece: HudPiece = spec.kind === "metric"
     ? { id, kind: "metric", metric: spec.metric, shape: spec.shape ?? "text", ...place, style }
     : { id, kind: "text", text: spec.text.slice(0, 60), shape: "text", ...place, style };
   if (piece.group === undefined) delete piece.group;
-  return { layout: { ...layout, pieces: [...layout.pieces, piece] }, id };
+  const pieces = [...layout.pieces];
+  pieces.splice(layout.mode === "stack" && anchorIndex >= 0 ? anchorIndex + 1 : pieces.length, 0, piece);
+  return { layout: { ...layout, pieces }, id };
 }
 
 function mapPieces(layout: HudLayout, test: (piece: HudPiece) => boolean, change: (piece: HudPiece) => HudPiece): HudLayout {
@@ -141,6 +148,37 @@ export function setShape(layout: HudLayout, id: string, shape: Shape): HudLayout
 
 export function setText(layout: HudLayout, id: string, text: string): HudLayout {
   return mapPieces(layout, (piece) => piece.id === id && piece.kind === "text", (piece) => ({ ...piece, text: text.slice(0, 60) }));
+}
+
+/** Switches what a piece reads. Colors by value belong to the old metric, and so does a custom name. */
+export function setMetric(layout: HudLayout, id: string, metric: MetricId): HudLayout {
+  if (layout.pieces.find((piece) => piece.id === id)?.metric === metric) return layout;
+  return mapPieces(layout, (piece) => piece.id === id && piece.kind === "metric" && piece.metric !== metric, (piece) => {
+    const { text: _text, ...rest } = piece;
+    const style = { ...piece.style };
+    delete style.colorRule;
+    return { ...rest, metric, style };
+  });
+}
+
+/** The name drawn in front of a metric's value; empty goes back to the metric's own. */
+export function setLabel(layout: HudLayout, id: string, label: string): HudLayout {
+  return mapPieces(layout, (piece) => piece.id === id && piece.kind === "metric", (piece) => {
+    const { text: _text, ...rest } = piece;
+    return label ? { ...rest, text: label.slice(0, 60) } : rest;
+  });
+}
+
+/** The shadow plate behind a stacked group is read from its first piece, so that is where it is set. */
+export function setScrim(layout: HudLayout, id: string, on: boolean): HudLayout {
+  const piece = layout.pieces.find((candidate) => candidate.id === id);
+  if (!piece) return layout;
+  const first = layout.mode === "stack" ? layout.pieces.find((candidate) => groupKey(candidate) === groupKey(piece)) ?? piece : piece;
+  return mapPieces(layout, (candidate) => candidate.id === first.id, (candidate) => {
+    const style = { ...candidate.style };
+    if (on) style.scrim = true; else delete style.scrim;
+    return { ...candidate, style };
+  });
 }
 
 export function reorder(layout: HudLayout, id: string, delta: -1 | 1): HudLayout {
