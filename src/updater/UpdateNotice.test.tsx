@@ -7,7 +7,6 @@ vi.mock("@decky/ui", () => ({
   Focusable: ({ onActivate, children, ...props }: any) => (
     <div {...props} onKeyDown={(event) => { if (event.key === "Enter") onActivate?.(); }}>{children}</div>
   ),
-  DialogButton: ({ children, ...props }: any) => <button data-dialog-button="1" {...props}>{children}</button>,
   showModal: vi.fn(),
 }));
 vi.mock("../api", () => ({ getUiPrefs: vi.fn(async () => ({})), setUiPrefs: vi.fn(async () => true) }));
@@ -97,11 +96,12 @@ describe("UpdateNotice", () => {
     expect(card.style.zIndex).toBe("");
   });
 
-  it("uses gamepad-focusable buttons for both actions", () => {
-    render(tray());
+  it("uses theme-independent focusable actions instead of DialogButton classes", () => {
+    const { container } = render(tray());
     for (const name of ["Actualizar", "Más tarde"]) {
-      expect(screen.getByRole("button", { name }).getAttribute("data-dialog-button")).toBe("1");
+      expect(screen.getByRole("button", { name }).className).not.toContain("DialogButton");
     }
+    expect(container.querySelector(".DialogButton")).toBeNull();
   });
 
   it("persists the dismissed version durably and stays hidden after a reload", () => {

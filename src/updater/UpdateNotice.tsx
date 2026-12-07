@@ -1,8 +1,9 @@
 import { type FC, useRef, useSyncExternalStore } from "react";
-import { DialogButton, Focusable } from "@decky/ui";
+import { Focusable } from "@decky/ui";
 import { LuDownload } from "react-icons/lu";
 
 import type { UpdateInfo } from "../api";
+import { QamAction } from "../components/QamAction";
 import type { Lang } from "../i18n";
 import { refocusWhenRemoved } from "../navigation/refocusWhenRemoved";
 import { showModal } from "../navigation/showModal";
@@ -42,11 +43,14 @@ const buttonStyle = {
   alignItems: "center",
   justifyContent: "center",
   gap: 6,
-  minWidth: 0,
+  boxSizing: "border-box",
+  minHeight: 38,
   padding: "8px 12px",
+  borderRadius: theme.radius.sm,
   fontSize: theme.font.caption,
   fontWeight: 700,
   whiteSpace: "nowrap",
+  cursor: "pointer",
 } as const;
 
 const VisibleUpdateNotice: FC<{ lang: Lang; info: UpdateInfo }> = ({ lang, info }) => {
@@ -85,21 +89,29 @@ const VisibleUpdateNotice: FC<{ lang: Lang; info: UpdateInfo }> = ({ lang, info 
         {`v${info.current} → v${info.latest}`}
       </div>
       <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.sm, marginTop: theme.space.sm }}>
-        <DialogButton
-          aria-label={t.update}
-          style={{ ...buttonStyle, flex: 1, background: theme.color.accent, color: theme.color.onAccent }}
-          onClick={() => run(update)}
+        <QamAction
+          label={t.update}
+          part="update-notice-install"
+          onPress={() => run(update)}
+          style={{ ...buttonStyle, flex: 1, minWidth: 0, background: theme.color.accent, color: theme.color.onAccent }}
         >
           <LuDownload size={16} />
           {t.update}
-        </DialogButton>
-        <DialogButton
-          aria-label={t.later}
-          style={{ ...buttonStyle, flex: "0 0 auto" }}
-          onClick={() => run(later)}
+        </QamAction>
+        <QamAction
+          label={t.later}
+          part="update-notice-later"
+          onPress={() => run(later)}
+          style={{
+            ...buttonStyle,
+            flex: "0 0 auto",
+            background: theme.color.surface,
+            color: theme.color.textPrimary,
+            boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,
+          }}
         >
           {t.later}
-        </DialogButton>
+        </QamAction>
       </Focusable>
     </div>
   );

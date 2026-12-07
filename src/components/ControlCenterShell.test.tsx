@@ -39,7 +39,6 @@ const controller = vi.hoisted(() => ({
 }));
 
 vi.mock("@decky/ui", () => ({
-  DialogButton: ({ children, ...props }: any) => <button {...props}>{children}</button>,
   NavEntryPositionPreferences: { PREFERRED_CHILD: 4 },
   Focusable: forwardRef<HTMLDivElement, FocusableProps>(function Focusable(
     {
