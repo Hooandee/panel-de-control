@@ -682,3 +682,17 @@ def test_skyrim_frame_generation_toggle_restores_optiscaler_ini(skyrim_install):
     manual = ini_path.read_bytes()
     service.configure(APPID, {"fg": "off", "fg_route": None})
     assert ini_path.read_bytes() == manual
+
+
+@pytest.mark.parametrize("quality", ["native", "performance"])
+def test_skyrim_never_writes_quality_ratios_because_community_shaders_owns_quality(skyrim_install, quality):
+    service, game = skyrim_install
+    service.install(APPID, {"build": BUILD, "model": "lite", "quality": quality, "sharpness": None, "fg": "off"})
+    text = (game / "OptiScaler.ini").read_text()
+    assert ini.read(text, "QualityOverrides.QualityRatioOverrideEnabled") == "false"
+    assert "1.00" not in "".join(line for line in text.splitlines() if "QualityRatio" in line and "Enabled" not in line)
+
+    result = service.configure(APPID, {"quality": quality, "sharpness": "soft"})
+    text = (game / "OptiScaler.ini").read_text()
+    assert ini.read(text, "QualityOverrides.QualityRatioOverrideEnabled") == "false"
+    assert result["options"]["quality"] is None

@@ -1796,6 +1796,8 @@ class UpscalerService:
         skyrim_upscaling = skyrim.applies_to(installed)
         launch = None
         if skyrim_upscaling:
+            # Community Shaders sets the render size: OptiScaler's ratio override would pin it to the panel default.
+            choice = {**choice, "quality": None}
             if target != installed.root.resolve():
                 raise UpscalerError("skyrim_dependencies")
             if choice.get("fg") == "on" and not choice.get("fg_route"):
@@ -3120,6 +3122,8 @@ class UpscalerService:
         skyrim_fg_before = skyrim_upscaling and _skyrim_fg_enabled(current)
         if skyrim_upscaling and (skyrim_fg_before or choice.get("fg_route") == skyrim.FG_ROUTE):
             choice = {**current, **choice}
+        if skyrim_upscaling:
+            choice = {**choice, "quality": None}
         skyrim_fg_after = skyrim_upscaling and _skyrim_fg_enabled(choice)
         if "vulkan_native" in choice and (choice["vulkan_native"] is True) != bool(current.get("vulkan_native")):
             raise UpscalerError("native_vulkan_reinstall")
