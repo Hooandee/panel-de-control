@@ -58,7 +58,7 @@ function resetNearestVerticalScroller(element: HTMLElement | null): void {
 }
 
 const gamepadNavigation = createThemeNavigationAccess();
-const ENTRY_FOCUS_FALLBACK_MS = 400;
+const ENTRY_FOCUS_FALLBACK_MS = [60, 160, 400] as const;
 
 function hasVisibleFocus(doc: Document): boolean {
   const focused = doc.querySelector(".gpfocus");
@@ -155,14 +155,14 @@ export function ControlCenterShell({
     });
     // Steam assigns entry focus itself; opening straight into a remembered section can
     // leave it with none, and then the section takes it.
-    const fallback = request ? undefined : view.setTimeout(() => {
+    const fallbacks = request ? [] : ENTRY_FOCUS_FALLBACK_MS.map((delay) => view.setTimeout(() => {
       if (cancelled || !surface.isConnected || doc.visibilityState === "hidden") return;
       if (!hasVisibleFocus(doc)) focusShellDestination(surface, resolved.mode, dashboardOrigin);
-    }, ENTRY_FOCUS_FALLBACK_MS);
+    }, delay));
     return () => {
       cancelled = true;
       view.cancelAnimationFrame(frame);
-      if (fallback !== undefined) view.clearTimeout(fallback);
+      fallbacks.forEach((timer) => view.clearTimeout(timer));
     };
   }, [sectionViewKey, resolved.mode, resolved.activeId]);
 
