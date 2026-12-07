@@ -103,7 +103,7 @@ from tdp_profiles import AUTO_RANGE_UNSET, ProfileStore
 from power_ownership import OwnershipConflict, PowerOwnershipStore, validate_steam_settings
 from power_presets import PowerPresetStore
 from lifecycle import MIN_SUSPEND_S, LifecycleManager, read_on_ac, read_suspend_time
-from fans.hwmon import FanReader, extract_cpu_gpu_temps
+from fans.hwmon import FanReader, extract_apu_shared_temps, extract_cpu_gpu_temps
 from fans import control as fan_control
 from fans import legion_ec
 from fans import oxp_ec
@@ -11643,7 +11643,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if wanted & {"cpu_temp", "gpu_temp", "fan"}:
             def fans():
                 state = self._read_fans()
-                out["cpu_temp"], out["gpu_temp"] = extract_cpu_gpu_temps(state)
+                out["cpu_temp"], out["gpu_temp"] = extract_apu_shared_temps(state)
                 rpms = [f["rpm"] for f in state.get("fans") or [] if f.get("rpm") is not None]
                 out["fan"] = max(rpms) if rpms else None
             attempt(fans)

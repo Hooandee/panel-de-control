@@ -1,6 +1,6 @@
 import os
 
-from fans.hwmon import FanReader, curate_fans, curate_temps, extract_cpu_gpu_temps
+from fans.hwmon import FanReader, curate_fans, curate_temps, extract_apu_shared_temps, extract_cpu_gpu_temps
 
 
 def _mk_chip(root, idx, name, files):
@@ -325,3 +325,33 @@ def test_handheld_keeps_cpu_and_gpu_apart():
     ]
     labels = [row["label"] for row in curate_temps(temps)]
     assert sorted(labels) == ["CPU", "GPU"]
+
+
+# --- Steam Deck LCD (Jupiter): the amdgpu "edge" is the only APU sensor ------
+
+def _jupiter_root(root):
+    _mk_chip(root, 0, "ACAD", {})
+    _mk_chip(root, 1, "acpitz", {"temp1_input": "30000"})
+    _mk_chip(root, 3, "steamdeck_hwmon", {"temp1_input": "31000", "temp1_label": "Battery Temp", "fan1_input": "2400"})
+    _mk_chip(root, 4, "nvme", {"temp1_input": "35000", "temp1_label": "Composite"})
+    _mk_chip(root, 5, "amdgpu", {"temp1_input": "52000", "temp1_label": "edge"})
+
+
+def test_jupiter_regular_extraction_has_no_gpu(tmp_path):
+    _jupiter_root(str(tmp_path))
+    state = FanReader(root=str(tmp_path), device_key="steam_deck").read()
+    assert extract_cpu_gpu_temps(state)[1] is None
+
+
+def test_jupiter_overlay_shares_apu_sensor(tmp_path):
+    _jupiter_root(str(tmp_path))
+    state = FanReader(root=str(tmp_path), device_key="steam_deck").read()
+    assert extract_apu_shared_temps(state) == (52.0, 52.0)
+
+
+def test_shared_temps_never_invent_a_gpu_value():
+    assert extract_apu_shared_temps({"temps": []}) == (None, None)
+    both = {"temps": [{"label": "CPU", "celsius": 60.0}, {"label": "GPU", "celsius": 50.0}]}
+    assert extract_apu_shared_temps(both) == (60.0, 50.0)
+    cpu_only = {"temps": [{"label": "CPU", "celsius": 60.0}]}
+    assert extract_apu_shared_temps(cpu_only) == (60.0, None)
