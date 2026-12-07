@@ -1,6 +1,6 @@
 import { Focusable } from "@decky/ui";
 import { FC, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { LuCopy, LuLayers, LuPalette, LuPlus, LuRedo2, LuSave, LuShapes, LuTrash2, LuUndo2 } from "react-icons/lu";
+import { LuCopy, LuLayers, LuPalette, LuPencil, LuPlus, LuRedo2, LuSave, LuShapes, LuTrash2, LuUndo2 } from "react-icons/lu";
 
 import { ActionButton, FullscreenFrame, IconButton, TabStrip, useEditHistory, useEditorControls, useLive, useToast, type PadHint } from "../../../components/editor";
 import { TextField } from "@decky/ui";
@@ -49,6 +49,16 @@ export interface EditorSession {
 
 type Tab = "piece" | "add" | "layers" | "design";
 type Step = "start" | "edit";
+
+/** The name reads as a title: no box until it has the focus, then a thin accent edge. */
+const titleCss = () => `
+.pdc-hud-title { border-radius: ${theme.radius.sm}px; box-shadow: inset 0 0 0 1px transparent; }
+.pdc-hud-title:hover { box-shadow: inset 0 0 0 1px ${theme.color.hairline}; }
+.pdc-hud-title:focus-within { box-shadow: inset 0 0 0 1px ${theme.color.accent}; }
+.pdc-hud-title > div { margin: 0 !important; padding: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+.pdc-hud-title input { background: transparent !important; border: 0 !important; box-shadow: none !important; outline: none !important; height: 34px !important;
+  padding: 0 10px 0 32px !important; font-size: 17px !important; font-weight: 700 !important; color: ${theme.color.textPrimary} !important; text-overflow: ellipsis; }
+`;
 
 const PAD_CONTEXT: (mode: ControlState["mode"]) => string = (mode) => (mode === "grab" ? "drop" : mode === "pick" ? "grab" : "pick");
 
@@ -242,7 +252,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
     <Stage
       layout={layout} shown={shown} selected={selected} mode={mode} source={source} locale={lang} width={width} height={height}
       background={background} selectedName={current ? pieceName(current, t) : ""} emptyText={t("hud2.editor.stage.empty")}
-      labels={{ resize: t("hud2.editor.resize"), before: t("hud2.editor.reorder.before"), after: t("hud2.editor.reorder.after"), ok: t(`hud2.editor.legend.${PAD_CONTEXT(mode)}`), cancel: t("hud2.editor.legend.drop") }}
+      labels={{ resize: t("hud2.editor.resize"), before: t("hud2.editor.reorder.before"), after: t("hud2.editor.reorder.after"), order: t("hud2.editor.reorder.label"), ok: t(`hud2.editor.legend.${PAD_CONTEXT(mode)}`), cancel: t("hud2.editor.legend.drop") }}
       tx={tx} onSelect={select} onPad={canvasPad}
       onPadBlur={() => { releaseGrab(); setPadMode("idle"); }}
       onReorder={(delta) => { if (selected) change(moveLayer(layout, selected, delta)); }}
@@ -291,8 +301,10 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   );
 
   const topTitle = (
-    <div style={{ width: "100%", maxWidth: 300, minWidth: 0 }}>
+    <div className="pdc-hud-title" style={{ position: "relative", width: "100%", maxWidth: 440, minWidth: 0 }}>
+      <style>{titleCss()}</style>
       <TextField value={layout.name} aria-label={t("hud2.editor.design.name")} onChange={(event) => change({ ...layout, name: event.target.value.slice(0, 40) }, "name")} />
+      <LuPencil aria-hidden style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", fontSize: 14, color: theme.color.textMuted, pointerEvents: "none" }} />
     </div>
   );
   const undoRedo = (

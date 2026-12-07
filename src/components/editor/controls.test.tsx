@@ -91,6 +91,11 @@ describe("Swatches", () => {
     expect(onChange).toHaveBeenCalledWith("b");
   });
 
+  it("keeps a short last row to the width of a full one when aligned", () => {
+    const { container } = render(<Swatches options={options} value={null} onChange={vi.fn()} columns={4} align />);
+    expect(container.querySelectorAll("[aria-hidden]")).toHaveLength(1);
+  });
+
   it("appends a custom entry that opens the picker", () => {
     const onPick = vi.fn();
     render(<Swatches options={options} value={null} onChange={vi.fn()} custom={{ label: "Custom", onPick }} />);

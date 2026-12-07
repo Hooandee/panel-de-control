@@ -1,7 +1,7 @@
 import { TextField } from "@decky/ui";
 import { FC, useState } from "react";
 
-import { LuPalette } from "react-icons/lu";
+import { LuChevronDown, LuChevronRight, LuPalette } from "react-icons/lu";
 
 import { ChoiceRows, Collapsible, ColorPicker, InspectorGroup, ListRow, RowList, Segmented, Stepper, Swatches, ToggleRow, useEditorMetrics, type SwatchOption } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
@@ -23,6 +23,14 @@ const FONTS: { id: FontId; name: string }[] = [
 ];
 const ANCHORS: Anchor[] = ["tl", "tc", "tr", "bl", "bc", "br"];
 const ANCHOR_GLYPH: Record<Anchor, string> = { tl: "↖", tc: "↑", tr: "↗", bl: "↙", bc: "↓", br: "↘" };
+/** The templates' swatches without the near-whites they repeat: one white, the rest are tints of it. */
+const channels = (hex: string): number[] | null => (/^#[0-9a-f]{6}/i.test(hex) ? [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) : null);
+const COLORS: string[] = PALETTE.filter((hex, index) => {
+  const rgb = channels(hex);
+  const nearWhite = !!rgb && rgb.every((v) => v > 0xe0);
+  return !nearWhite || PALETTE.findIndex((other) => channels(other)?.every((v) => v > 0xe0)) === index;
+});
+const isDark = (hex: string) => (channels(hex)?.reduce((sum, v) => sum + v, 0) ?? 255) < 3 * 0x50;
 /** A slash over the swatch's background: "none". */
 const NONE = `linear-gradient(135deg, transparent 44%, ${theme.color.danger} 44% 56%, transparent 56%), ${theme.color.surfaceRaised}`;
 
@@ -33,7 +41,7 @@ export const PieceTab: FC<{
   locale: string;
   onChange: (next: HudLayout, key?: string) => void;
 }> = ({ layout, selected, capabilities, locale, onChange }) => {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const m = useEditorMetrics();
   const [custom, setCustom] = useState(false);
   const piece = layout.pieces.find((candidate) => candidate.id === selected);
@@ -50,12 +58,14 @@ export const PieceTab: FC<{
         decrementLabel={`${label}: ${less}`} incrementLabel={`${label}: ${more}`} onChange={props.set} />
     </InspectorGroup>
   );
-  const colorOption = (color: string): SwatchOption => ({ id: color, color, label: color });
+  const decimal = (value: number) => value.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const edge = theme.color.textMuted;
+  const colorOption = (color: string): SwatchOption => ({ id: color, color, label: color, ...(isDark(color) ? { edge } : {}) });
   const colorSwatches = (value: string | undefined, onPick: (color: string | undefined) => void, none?: string) => (
     <Swatches
-      columns={6}
+      columns={6} align
       value={value ?? (none ? "none" : null)}
-      options={[...(none ? [{ id: "none", color: NONE, label: none }] : []), ...PALETTE.map(colorOption)]}
+      options={[...(none ? [{ id: "none", color: NONE, label: none }] : []), ...COLORS.map(colorOption)]}
       onChange={(pick) => onPick(pick === "none" ? undefined : pick)}
     />
   );
@@ -64,7 +74,7 @@ export const PieceTab: FC<{
     { id: PLATES.glass, color: PLATES.glass, label: t("hud2.editor.plate.glass") },
     { id: PLATES.dark, color: PLATES.dark, label: t("hud2.editor.plate.dark") },
     ...TEMPLATE_PLATES.map((plate, index) => ({ id: plate, color: plate, label: t("hud2.editor.plate.template", { n: index + 1 }) })),
-  ];
+  ].map((option) => ({ ...option, edge }));
   const kind = ruleKind(style.colorRule);
   const first = layout.pieces.find((candidate) => (candidate.group ?? `anchor:${candidate.anchor}`) === (piece.group ?? `anchor:${piece.anchor}`)) ?? piece;
 
@@ -73,7 +83,7 @@ export const PieceTab: FC<{
       <div style={{ fontSize: m.title, fontWeight: 800, color: theme.color.textPrimary, lineHeight: 1.2, overflowWrap: "anywhere" }}>{pieceName(piece, t)}</div>
 
       {metric ? (
-        <Collapsible label={t("hud2.editor.piece.what")}>
+        <Collapsible variant="row" label={t("hud2.editor.piece.what")}>
           <MetricPicker capabilities={capabilities} current={piece.metric as MetricId} onPick={(next) => onChange(setMetric(layout, id, next))} />
         </Collapsible>
       ) : (
@@ -91,14 +101,16 @@ export const PieceTab: FC<{
         </RowList>
       </InspectorGroup>
 
-      {stepper(t("hud2.editor.piece.size"), { value: style.size, min: 1, max: 20, step: 0.2, format: (value) => value.toFixed(1), set: (value) => onChange(setSize(layout, id, value), `size:${id}`) })}
+      {stepper(t("hud2.editor.piece.size"), { value: style.size, min: 1, max: 20, step: 0.2, format: decimal, set: (value) => onChange(setSize(layout, id, value), `size:${id}`) })}
 
       <InspectorGroup label={t("hud2.editor.piece.color")}>
         {colorSwatches(kind === "off" ? style.color : undefined, (color) => color && patch({ color, colorRule: undefined }))}
-        <ListRow active={custom} label={t("hud2.editor.piece.colorOther")} leading={<LuPalette />} onPick={() => setCustom(!custom)} />
+        <ListRow expanded={custom} label={t("hud2.editor.piece.colorOther")} leading={<LuPalette />} trailing={custom ? <LuChevronDown /> : <LuChevronRight />} onPick={() => setCustom(!custom)} />
         {custom && (
-          <ColorPicker value={style.color} onChange={(color) => patch({ color, colorRule: undefined }, "color")}
-            labels={{ hue: t("hud2.editor.color.hue"), saturation: t("hud2.editor.color.saturation"), brightness: t("hud2.editor.color.brightness"), less, more }} />
+          <div style={{ marginLeft: theme.space.md, paddingLeft: theme.space.md, boxShadow: `inset 2px 0 0 ${theme.color.outline}` }}>
+            <ColorPicker value={style.color} onChange={(color) => patch({ color, colorRule: undefined }, "color")}
+              labels={{ hue: t("hud2.editor.color.hue"), saturation: t("hud2.editor.color.saturation"), brightness: t("hud2.editor.color.brightness"), less, more }} />
+          </div>
         )}
       </InspectorGroup>
 
@@ -131,7 +143,7 @@ export const PieceTab: FC<{
       </InspectorGroup>
 
       <InspectorGroup label={t("hud2.editor.piece.plate")}>
-        <Swatches columns={6} value={style.bg ?? "none"} options={plateOptions} onChange={(plate) => patch({ bg: plate === "none" ? undefined : plate })} />
+        <Swatches columns={6} align value={style.bg ?? "none"} options={plateOptions} onChange={(plate) => patch({ bg: plate === "none" ? undefined : plate })} />
         <ToggleRow checked={!!style.border} label={t("hud2.editor.piece.border")} onChange={(on) => patch({ border: on ? withAlpha(style.color, 0.35) : undefined })} />
       </InspectorGroup>
 
@@ -159,7 +171,7 @@ export const PieceTab: FC<{
                 <Segmented value={layout.flow ?? "row"} onChange={(flow) => onChange(flow === "column" ? { ...layout, flow } : (({ flow: _flow, ...rest }) => rest)(layout))}
                   options={(["row", "column"] as const).map((flow) => ({ value: flow, label: t(`hud2.editor.flow.${flow}`) }))} />
               </InspectorGroup>
-              {stepper(t("hud2.editor.adv.gap"), { value: layout.gap ?? 0.8, min: 0, max: 10, step: 0.2, format: (value) => value.toFixed(1), set: (gap) => onChange({ ...layout, gap }, "gap") })}
+              {stepper(t("hud2.editor.adv.gap"), { value: layout.gap ?? 0.8, min: 0, max: 10, step: 0.2, format: decimal, set: (gap) => onChange({ ...layout, gap }, "gap") })}
             </>
           )}
           <InspectorGroup label={t("hud2.editor.adv.anchor")}>

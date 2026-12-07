@@ -75,7 +75,7 @@ export interface StageProps {
   /** The selected piece's name, shown on a chip beside it. */
   selectedName: string;
   emptyText: string;
-  labels: { resize: string; before: string; after: string; ok: string; cancel: string };
+  labels: { resize: string; before: string; after: string; order: string; ok: string; cancel: string };
   /** A whole drag or grab is one step of history. */
   tx: { begin: () => void; replace: (next: HudLayout) => void; commit: () => void };
   onSelect: (id: string | null) => void;
@@ -241,10 +241,12 @@ export const Stage: FC<StageProps> = ({
               borderRadius: theme.radius.sm, background: theme.color.accent, color: theme.color.onAccent, fontSize: theme.font.caption, fontWeight: 800,
             }}>{selectedName}</span>
             {crowded && (
-              <div style={{ display: "flex", gap: 2, height: BAR_PX - 6 }}>
+              <div role="group" aria-label={labels.order} title={labels.order}
+                style={{ display: "flex", alignItems: "center", gap: 2, height: BAR_PX - 6, padding: "0 2px 0 8px", borderRadius: theme.radius.sm, background: theme.color.surfaceRaised, boxShadow: `inset 0 0 0 1px ${theme.color.outline}` }}>
+                <span style={{ pointerEvents: "none", fontSize: theme.font.caption, fontWeight: 700, color: theme.color.textMuted, textTransform: "uppercase", letterSpacing: 0.4, paddingRight: 4 }}>{labels.order}</span>
                 {([-1, 1] as const).map((delta) => (
-                  <div key={delta} role="button" aria-label={delta < 0 ? labels.before : labels.after} onClick={() => onReorder(delta)}
-                    style={{ ...rowChipStyle(false), padding: "0 6px", color: theme.color.textPrimary, background: theme.color.surfaceRaised }}>
+                  <div key={delta} role="button" aria-label={delta < 0 ? labels.before : labels.after} title={delta < 0 ? labels.before : labels.after} onClick={() => onReorder(delta)}
+                    style={{ ...rowChipStyle(false), padding: "0 6px", color: theme.color.textPrimary, background: "transparent", boxShadow: "none", height: "100%" }}>
                     {column ? (delta < 0 ? <LuChevronUp /> : <LuChevronDown />) : (delta < 0 ? <LuChevronLeft /> : <LuChevronRight />)}
                   </div>
                 ))}
