@@ -31,9 +31,10 @@ def test_skyrim_packages_are_available_only_through_the_linux_recipe(monkeypatch
     selected = auto_recipes.plan(recipe, SimpleNamespace(build_id=None, native=False, launcher=None, shortcut=False))
     assert tuple(item['id'] for item in auto_recipes.user_files(selected, user_deps.Store(tmp_path))) == USER_FILES
     assert tuple((asset.id, asset.size) for asset in auto_recipes.assets(selected)) == (
+        ('d3dcompiler-47-10-0-28000-2705', 9495635),
         ('skyrim-community-shaders-203', 74254736), ('skyrim-upscaling-140', 57985545),
     )
-    assert auto_recipes.verbs(selected) == ('vcrun2022', 'd3dcompiler_47')
+    assert auto_recipes.verbs(selected) == ('vcrun2022',)
     assert recipe.mod_launch_exe == ('SkyrimSELauncher.exe', 'skse64_loader.exe')
     assert recipe.mod_settings['Data/SKSE/Plugins/CommunityShaders/SettingsUser.json'] == {
         'Upscaling.upscaleMethod': '3', 'Upscaling.qualityMode': '1',

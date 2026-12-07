@@ -233,10 +233,13 @@ def _url(value, asset=False):
         port = parsed.port
     except ValueError:
         raise CatalogError('untrusted_origin') from None
-    if (parsed.scheme != 'https' or parsed.hostname != 'github.com' or parsed.username or parsed.password
-            or port is not None or parsed.query or parsed.fragment):
+    if (parsed.scheme != 'https' or parsed.hostname not in ('github.com', 'download.microsoft.com')
+            or parsed.username or parsed.password or port is not None or parsed.query or parsed.fragment):
         raise CatalogError('untrusted_origin')
-    if asset and not re.fullmatch(r'/[^/]+/[^/]+/releases/download/[^/]+/[^/]+', parsed.path):
+    if parsed.hostname == 'download.microsoft.com':
+        if not re.fullmatch(r'/download/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/[^/]+/Installers/[0-9a-f]{32}\.cab', parsed.path):
+            raise CatalogError('untrusted_asset_path')
+    elif asset and not re.fullmatch(r'/[^/]+/[^/]+/releases/download/[^/]+/[^/]+', parsed.path):
         raise CatalogError('untrusted_asset_path')
     return value
 
@@ -513,10 +516,10 @@ def _assets(items) -> dict[str, AssetSpec]:
     for identifier, item in items.items():
         _identifier(identifier)
         item = _object(item, ('url', 'source_url', 'sha256', 'size', 'filename', 'format'))
-        if not isinstance(item['sha256'], str) or not _HASH.fullmatch(item['sha256']) or item['format'] != 'zip':
+        if not isinstance(item['sha256'], str) or not _HASH.fullmatch(item['sha256']) or item['format'] not in ('zip', 'cab'):
             raise CatalogError('invalid_asset')
         filename = _path(item['filename'])
-        if '/' in filename or not filename.endswith('.zip'):
+        if '/' in filename or not filename.endswith('.' + item['format']):
             raise CatalogError('invalid_filename')
         assets[identifier] = AssetSpec(identifier, _url(item['url'], asset=True), _url(item['source_url']),
                                        item['sha256'], _integer(item['size'], 2 * 1024**3), filename, item['format'])

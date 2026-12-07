@@ -265,15 +265,10 @@ def _numbers(version):
 
 
 def _allowed(verb, installed):
-    return verb in _ALLOWED or (
-        verb == 'd3dcompiler_47' and installed is not None and installed.appid == skyrim.APPID
-    )
+    return verb in _ALLOWED
 
 
 def _dlls_ready(pfx, verb):
-    if verb == 'd3dcompiler_47':
-        compiler = pfx / 'drive_c/windows/system32/d3dcompiler_47.dll'
-        return compiler.is_file() and not pe.is_wine_builtin(str(compiler)) and bool(pe.fixed_file_version(str(compiler)))
     return all((pfx / 'drive_c/windows' / name).is_file() and (pfx / 'drive_c/windows' / name).stat().st_size > 2
                and not (verb == 'vcrun2022' and pe.is_wine_builtin(str(pfx / 'drive_c/windows' / name)))
                for name in _DLLS[verb])

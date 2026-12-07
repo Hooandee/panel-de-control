@@ -68,8 +68,6 @@ def proton_dependencies(root: Path) -> list[str]:
     required = []
     if not vc_runtime_ready(root):
         required.append("vcrun2022")
-    if not _native_version(root, "d3dcompiler_47"):
-        required.append("d3dcompiler_47")
     return required
 
 

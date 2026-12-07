@@ -1,8 +1,10 @@
 {
   "d3dcompiler47": {
-    "kind": "proton_dependency",
-    "provider": "winetricks",
-    "verb": "d3dcompiler_47"
+    "kind": "game_files",
+    "asset": "d3dcompiler-47-10-0-28000-2705",
+    "files": {
+      "d3dcompiler_47.dll": "fil3585cb2ea5db13cc0838f8d06b5c9679"
+    }
   },
   "skyrim-community-shaders": {
     "kind": "game_files",
