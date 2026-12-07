@@ -20,7 +20,7 @@ export const HudPreview: FC<{ layout: HudLayout; capabilities: Capabilities; loc
     const snapshot: HudSnapshot = sampleSnapshot(capabilities);
     return { latest: () => snapshot, subscribe: () => () => undefined };
   }, [capabilities]);
-  const groups = useMemo(() => groupsOf(layout), [layout]);
+  const groups = useMemo(() => groupsOf(layout, capabilities), [layout, capabilities]);
   useLayoutEffect(() => {
     if (box.current) ensureFonts(box.current.ownerDocument);
   }, []);

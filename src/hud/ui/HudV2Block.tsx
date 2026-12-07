@@ -100,7 +100,7 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
   // Only the design in use is live, and only while a game runs; every other preview is drawn once from sample data.
   const gameId = view.game ? (view.game.liveAppid ?? 0) : null;
   const live = !!(settings?.enabled && gameId !== null && layout);
-  const metrics = useMemo(() => (layout ? metricsOf(layout) : []), [layout]);
+  const metrics = useMemo(() => (layout ? metricsOf(layout, state?.capabilities) : []), [layout, state?.capabilities]);
   const metricsKey = metrics.join(",");
   useEffect(() => {
     if (!live) return undefined;

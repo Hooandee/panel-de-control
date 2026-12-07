@@ -92,12 +92,11 @@ describe("custom HUD block", () => {
     expect(screen.queryByText("hud2.noGlobals")).toBeNull();
   });
 
-  it("previews missing sensors as a dash and explains missing FPS", () => {
+  it("leaves out pieces of missing sensors in the preview and explains missing FPS", () => {
     const { runtime } = setup({ settings: settings({ active: "gallery:margen" }), capabilities: { fps: false, cpu_temp: false }, fpsSource: "missing" });
     const { container } = render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
     expect(screen.getByText("hud2.noFps")).toBeTruthy();
-    expect(container.querySelector('[data-piece="fps"] [data-value]')?.textContent).toBe("—");
-    expect(container.querySelector('[data-piece="cpu"] [data-value]')?.textContent).toBe("—");
+    expect(container.querySelector('[data-piece="fps"]')).toBeNull();
     expect(container.querySelector('[data-piece="gpu"] [data-value]')?.textContent).toBe("71");
   });
 

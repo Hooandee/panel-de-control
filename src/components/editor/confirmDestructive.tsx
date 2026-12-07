@@ -22,7 +22,7 @@ interface Props extends DestructiveCopy {
 /** Destructive confirmation that opens with the safe choice focused. */
 const SafeConfirm: FC<Props> = ({ title, desc, confirmLabel, cancelLabel, onConfirm, closeModal }) => (
   <ModalRoot onCancel={closeModal} onEscKeypress={closeModal}>
-    <FocusRoot style={{ display: "flex", flexDirection: "column", gap: theme.space.md }}>
+    <FocusRoot style={{ display: "flex", flexDirection: "column", gap: theme.space.md, boxSizing: "border-box", padding: theme.space.lg }}>
       <div style={{ fontSize: 20, fontWeight: 700 }}>{title}</div>
       <div style={{ fontSize: theme.font.body, color: theme.color.textPrimary, lineHeight: 1.4 }}>{desc}</div>
       <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.sm }}>

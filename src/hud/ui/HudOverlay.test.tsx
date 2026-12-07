@@ -30,7 +30,7 @@ const settings = (overrides: Partial<HudSettings> = {}): HudSettings => ({
   version: 1, enabled: true, mode: "v2", active: "gallery:margen", rateHz: 2, layouts: {}, ...overrides,
 });
 
-function setup(game: { appid: string; liveAppid: number } | null, s: HudSettings = settings()) {
+function setup(game: { appid: string; liveAppid: number } | null, s: HudSettings = settings(), capabilities: Record<string, boolean> = { fps: true }) {
   let push: ((snapshot: HudSnapshot) => void) | null = null;
   const watch = vi.fn(async () => true);
   const stream = new HudStream({ listen: (fn) => { push = fn; return () => undefined; }, watch });
@@ -41,10 +41,10 @@ function setup(game: { appid: string; liveAppid: number } | null, s: HudSettings
     gameSessions: sessions,
     focus: { subscribe: (fn) => { focusListener = fn; return () => undefined; } },
     stream,
-    rpc: { getState: async () => ({ settings: s, capabilities: { fps: true }, fpsSource: "gamescope" }), save: async (next) => next },
+    rpc: { getState: async () => ({ settings: s, capabilities, fpsSource: "gamescope" }), save: async (next) => next },
   });
   runtime.start();
-  runtime.adopt({ settings: s, capabilities: { fps: true }, fpsSource: "gamescope" });
+  runtime.adopt({ settings: s, capabilities, fpsSource: "gamescope" });
   setHudRuntime(runtime);
   return { runtime, watch, setSteamInFront: (front: boolean) => focusListener?.(front), push: (snapshot: HudSnapshot) => push?.(snapshot), setGame: (g: { appid: string; liveAppid: number } | null) => listener?.(g as never) };
 }
@@ -73,6 +73,17 @@ describe("custom overlay", () => {
     await act(async () => undefined);
     expect(platform.composition).toBe(1);
     expect(watch).toHaveBeenCalledWith(true, ["battery", "cpu_temp", "fps", "frametime", "gpu_temp", "low1"], 7);
+  });
+
+  it("draws no piece for a metric the machine lacks, and asks the backend only for the rest", async () => {
+    const { watch } = setup({ appid: "7", liveAppid: 7 }, settings(), { fps: true, battery: false, cpu_temp: false });
+    render(<HudOverlay />);
+    await act(async () => undefined);
+    const host = document.getElementById("pdc-hud-v2")!;
+    expect(host.querySelector('[data-piece="bat"]')).toBeNull();
+    expect(host.querySelector('[data-piece="cpu"]')).toBeNull();
+    expect(host.querySelector('[data-piece="fps"]')).not.toBeNull();
+    expect(watch).toHaveBeenLastCalledWith(true, ["fps", "frametime", "gpu_temp", "low1"], 7);
   });
 
   it("changing design in game updates the watch without hiding it first", async () => {

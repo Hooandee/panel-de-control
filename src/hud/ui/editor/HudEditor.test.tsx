@@ -15,9 +15,9 @@ import { finishSession } from "./openHudEditor";
 const pad = vi.hoisted(() => ({ focusables: [] as Record<string, any>[] }));
 
 vi.mock("@decky/ui", () => ({
-  Focusable: ({ children, style, onActivate, onClick, ref: _ref, ...rest }: any) => {
+  Focusable: ({ children, style, onActivate, onClick, ref, ...rest }: any) => {
     pad.focusables.push({ onActivate, ...rest });
-    return <div style={style} data-flow={rest["flow-children"]} onClick={onClick ?? onActivate}>{children}</div>;
+    return <div ref={ref} style={style} data-flow={rest["flow-children"]} onClick={onClick ?? onActivate}>{children}</div>;
   },
   DialogButton: ({ children, onClick, "aria-label": label, "aria-pressed": pressed, "aria-expanded": expanded, "aria-disabled": disabled }: any) => (
     <button aria-label={label} aria-pressed={pressed} aria-expanded={expanded} aria-disabled={disabled} onClick={onClick}>{children}</button>
@@ -97,6 +97,37 @@ afterEach(() => {
 });
 
 describe("HUD editor flows", () => {
+  it("starts from a template on a new design, and undo never goes back before it", () => {
+    const { session, wrap } = setup(blank(), { created: true });
+    const { container } = render(wrap(<HudEditor session={session} start />));
+    fireEvent.click(label("hud2.design.margen"));
+    expect(container.querySelectorAll(".pdc-hud-piece").length).toBeGreaterThan(0);
+    expect(label("hud2.editor.undo").getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(label("hud2.editor.undo"));
+    expect(container.querySelectorAll(".pdc-hud-piece").length).toBeGreaterThan(0);
+    expect(session.latest.layout.pieces.length).toBeGreaterThan(0);
+  });
+
+  it("Enter and B inside the name field stop the editing and never reach the shell's discard", () => {
+    const { session, wrap } = setup(cabina());
+    render(wrap(<HudEditor session={session} />));
+    const title = () => [...pad.focusables].reverse().find((props) => props.className === "pdc-hud-title")!;
+    const input = label("hud2.editor.design.name") as HTMLInputElement;
+    input.focus();
+    expect(document.activeElement).toBe(input);
+    const enter = { key: "Enter", preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    act(() => { title().onKeyDown(enter); });
+    expect(enter.stopPropagation).toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(input);
+    input.focus();
+    const back = press(title(), "onCancelButton", 1);
+    expect(back.stopPropagation).toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(input);
+    // B with the focus elsewhere is the shell's.
+    const outside = press(title(), "onCancelButton", 1);
+    expect(outside.stopPropagation).not.toHaveBeenCalled();
+  });
+
   it("starts from a template on a new design, edits a piece's size, undoes and redoes", () => {
     const { runtime, session, wrap } = setup(blank(), { created: true });
     const { container } = render(wrap(<HudEditor session={session} start />));
@@ -117,6 +148,17 @@ describe("HUD editor flows", () => {
     expect(size()).toBe("1,8");
     fireEvent.click(label("hud2.editor.redo"));
     expect(size()).toBe("2,0");
+  });
+
+  it("does not draw pieces of metrics the machine lacks but lists them in Layers as unavailable", () => {
+    const { session, wrap } = setup(cabina(), { capabilities: { tdp: false, battery: false, battery_time: false } });
+    const { container } = render(wrap(<HudEditor session={session} />));
+    const missing = session.latest.layout.pieces.filter((p) => p.kind === "metric" && p.metric && ["tdp", "battery", "battery_time"].includes(p.metric));
+    expect(missing.length).toBeGreaterThan(0);
+    for (const p of missing) expect(container.querySelector(`[data-piece="${p.id}"]`)).toBeNull();
+    fireEvent.click(tab("layers"));
+    expect(screen.getAllByText("hud2.editor.layers.unavailable")).toHaveLength(missing.length);
+    expect(session.latest.layout.pieces).toHaveLength(GALLERY.cabina.pieces.length);
   });
 
   it("keeps the hue controls behind Other color", () => {

@@ -34,8 +34,9 @@ export const HudOverlay: FC = () => {
   const settings = view.state?.settings;
   const visible = !!(runtime && settings?.enabled && settings.mode === "v2" && view.game && !view.steamInFront && canDrawOverGames());
   const layout = useMemo(() => (settings ? resolveLayout(settings) : null), [settings]);
-  const groups = useMemo(() => (layout ? groupsOf(layout) : []), [layout]);
-  const metrics = useMemo(() => (layout ? metricsOf(layout) : []), [layout]);
+  const capabilities = view.state?.capabilities;
+  const groups = useMemo(() => (layout ? groupsOf(layout, capabilities) : []), [layout, capabilities]);
+  const metrics = useMemo(() => (layout ? metricsOf(layout, capabilities) : []), [layout, capabilities]);
   const metricsKey = metrics.join(",");
 
   useEffect(() => runtime?.markOverlayMounted(), [runtime]);

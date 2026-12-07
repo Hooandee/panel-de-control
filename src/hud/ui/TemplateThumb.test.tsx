@@ -2,7 +2,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { GALLERY } from "../core/gallery";
+import { GALLERY, GALLERY_IDS } from "../core/gallery";
 import { TemplateThumb } from "./TemplateThumb";
 
 const realRect = HTMLElement.prototype.getBoundingClientRect;
@@ -14,6 +14,20 @@ describe("TemplateThumb", () => {
   it("draws every piece of the design with the overlay's renderers", () => {
     const { container } = render(<TemplateThumb layout={GALLERY.cabina} width={200} height={90} capabilities={{}} locale="es" />);
     expect(container.querySelectorAll(".pdc-hud-piece")).toHaveLength(GALLERY.cabina.pieces.length);
+  });
+
+  it("leaves out the pieces whose metric the machine lacks, in every template, and keeps a dash for no data yet", () => {
+    const none = { tdp: false, battery: false, battery_time: false, power: false };
+    for (const id of GALLERY_IDS) {
+      const layout = GALLERY[id];
+      const { container, unmount } = render(<TemplateThumb layout={layout} width={200} height={90} capabilities={none} locale="es" />);
+      const expected = layout.pieces.filter((piece) => piece.kind !== "metric" || !(piece.metric && piece.metric in none)).length;
+      expect(container.querySelectorAll(".pdc-hud-piece"), id).toHaveLength(expected);
+      expect(container.textContent, id).not.toMatch(/TDP|BAT/);
+      unmount();
+    }
+    const withBattery = render(<TemplateThumb layout={GALLERY.margen} width={200} height={90} capabilities={{ battery: true }} locale="es" source={{ latest: () => ({ at: 0, appid: null, values: { battery: null }, series: { frametime: [], fps: [] }, sources: { fps: "gamescope" } }), subscribe: () => () => undefined }} />);
+    expect(withBattery.container.textContent).toContain("—");
   });
 
   it("zooms to the box the pieces occupy and centers it in the thumbnail", () => {

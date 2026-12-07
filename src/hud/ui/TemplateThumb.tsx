@@ -46,7 +46,7 @@ export const TemplateThumb: FC<{
     const snapshot = sampleSnapshot(capabilities);
     return { latest: () => snapshot, subscribe: () => () => undefined };
   }, [capabilities]);
-  const groups = useMemo(() => groupsOf(layout), [layout]);
+  const groups = useMemo(() => groupsOf(layout, capabilities), [layout, capabilities]);
   const screenWidth = REFERENCE_HEIGHT * REFERENCE_ASPECT;
 
   useLayoutEffect(() => {

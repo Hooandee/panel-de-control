@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { groupsOf, metricsOf } from "./groups";
+import { groupsOf, isUnsupported, metricsOf } from "./groups";
 import type { HudLayout, HudPiece } from "./types";
 
 const style = { font: "inter", size: 3, color: "#ffffff", opacity: 1, radius: 0, shadow: "none", label: true, unit: true } as const;
@@ -44,5 +44,48 @@ describe("group flow", () => {
     expect(groupsOf(base)[0]).toMatchObject({ flow: "row", gap: 0.8 });
     expect(groupsOf({ ...base, flow: "column", gap: 0 })[0]).toMatchObject({ flow: "column", gap: 0 });
     expect(groupsOf({ ...base, mode: "free", flow: "column", gap: 2 })[0]).toMatchObject({ flow: "column", gap: 2 });
+  });
+});
+
+describe("pieces the machine has no sensor for", () => {
+  const stack: HudLayout = {
+    id: "l", name: "L", mode: "stack",
+    pieces: [piece("fps", { group: "g" }), piece("tdp", { metric: "tdp", group: "g" }), piece("bat", { metric: "battery", group: "g" }), piece("note", { kind: "text", metric: undefined, group: "g" })],
+  };
+
+  it("only a capability that is false counts: an unknown or missing map means nothing is missing", () => {
+    expect(isUnsupported(piece("a", { metric: "tdp" }), { tdp: false })).toBe(true);
+    expect(isUnsupported(piece("a", { metric: "tdp" }), { tdp: true })).toBe(false);
+    expect(isUnsupported(piece("a", { metric: "tdp" }), {})).toBe(false);
+    expect(isUnsupported(piece("a", { metric: "tdp" }), undefined)).toBe(false);
+    expect(isUnsupported(piece("a", { kind: "text", metric: undefined }), { tdp: false })).toBe(false);
+  });
+
+  it("a stack group closes up around them and keeps the position of what is left", () => {
+    const groups = groupsOf(stack, { tdp: false, battery: false });
+    expect(groups.map((g) => g.pieces.map((p) => p.id))).toEqual([["fps", "note"]]);
+    expect(groupsOf({ ...stack, pieces: stack.pieces.slice(1) }, { tdp: false })[0].pieces.map((p) => p.id)).toEqual(["bat", "note"]);
+  });
+
+  it("a group with nothing left disappears, and free pieces vanish alone", () => {
+    expect(groupsOf({ ...stack, pieces: stack.pieces.slice(1, 3) }, { tdp: false, battery: false })).toEqual([]);
+    expect(groupsOf({ ...stack, mode: "free" }, { tdp: false }).map((g) => g.key)).toEqual(["fps", "bat", "note"]);
+  });
+
+  it("frame metrics follow the fps capability", () => {
+    const frames: HudLayout = { id: "l", name: "L", mode: "stack", pieces: [piece("a", { metric: "fps" }), piece("b", { metric: "frametime" }), piece("c", { metric: "low1" }), piece("d", { metric: "cpu_load" })] };
+    expect(groupsOf(frames, { fps: false, low1: false, frametime: false })[0].pieces.map((p) => p.id)).toEqual(["d"]);
+  });
+
+  it("no data yet is not a reason to hide, and the stream is not asked for what is missing", () => {
+    expect(groupsOf(stack, { tdp: true, battery: true })[0].pieces).toHaveLength(4);
+    expect(metricsOf(stack, { tdp: false, battery: false })).toEqual(["fps"]);
+    expect(metricsOf(stack)).toEqual(["fps", "tdp", "battery"]);
+  });
+
+  it("the saved design is not touched", () => {
+    const before = structuredClone(stack);
+    groupsOf(stack, { tdp: false });
+    expect(stack).toEqual(before);
   });
 });

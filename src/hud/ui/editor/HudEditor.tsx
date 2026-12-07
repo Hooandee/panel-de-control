@@ -107,7 +107,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   const source = useMemo<LiveSource>(() => (game ? { latest: () => runtime.stream.latest() ?? sample.latest(), subscribe: (listener) => runtime.stream.subscribe(listener) } : sample), [game, runtime, sample]);
 
   const liveAppid = game?.liveAppid ?? null;
-  const metricsKey = metricsOf(layout).join(",");
+  const metricsKey = metricsOf(layout, capabilities).join(",");
   useEffect(() => {
     if (liveAppid === null) return undefined;
     void runtime.stream.watch(true, metricsKey ? (metricsKey.split(",") as MetricId[]) : [], liveAppid);
@@ -250,7 +250,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
 
   const stage = ({ width, height }: { width: number; height: number }) => (
     <Stage
-      layout={layout} shown={shown} selected={selected} mode={mode} source={source} locale={lang} width={width} height={height}
+      layout={layout} shown={shown} selected={selected} mode={mode} source={source} capabilities={capabilities} locale={lang} width={width} height={height}
       background={background} selectedName={current ? pieceName(current, t) : ""} emptyText={t("hud2.editor.stage.empty")}
       labels={{ resize: t("hud2.editor.resize"), before: t("hud2.editor.reorder.before"), after: t("hud2.editor.reorder.after"), order: t("hud2.editor.reorder.label"), ok: t(`hud2.editor.legend.${PAD_CONTEXT(mode)}`), cancel: t("hud2.editor.legend.drop") }}
       tx={tx} onSelect={select} onPad={canvasPad}
@@ -281,7 +281,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
       {tab === "piece" && <PieceTab layout={layout} selected={selected} capabilities={capabilities} locale={lang} onChange={change} />}
       {tab === "add" && <AddTab capabilities={capabilities} full={full} onAdd={(metric) => add({ kind: "metric", metric, shape: undefined })} onText={() => add({ kind: "text", text: t("hud2.editor.add.textDefault") })} />}
       {tab === "layers" && (
-        <LayersTab layout={layout} selected={selected} onSelect={(id) => { setSelected(id); setPadMode("idle"); }}
+        <LayersTab layout={layout} capabilities={capabilities} selected={selected} onSelect={(id) => { setSelected(id); setPadMode("idle"); }}
           onHide={(id, hidden) => change(setHidden(layout, id, hidden))} onMove={(id, delta) => change(moveLayer(layout, id, delta))} />
       )}
       {tab === "design" && (
@@ -300,12 +300,27 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
     </>
   );
 
+  // Enter confirms the name and B stops editing it: neither reaches the shell, whose B asks to discard the changes.
+  const nameBox = useRef<HTMLDivElement>(null);
+  const nameEditing = () => {
+    const box = nameBox.current;
+    const active = box?.ownerDocument.activeElement;
+    return !!box && !!active && active.tagName === "INPUT" && box.contains(active);
+  };
+  const endNameEdit = (event: { preventDefault: () => void; stopPropagation: () => void }) => {
+    if (!nameEditing()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    (nameBox.current?.ownerDocument.activeElement as HTMLElement).blur();
+  };
   const topTitle = (
-    <div className="pdc-hud-title" style={{ position: "relative", width: "100%", maxWidth: 440, minWidth: 0 }}>
+    <Focusable ref={nameBox as never} className="pdc-hud-title" onCancelButton={endNameEdit as never}
+      onKeyDown={((event: KeyboardEvent) => { if (event.key === "Enter") endNameEdit(event); }) as never}
+      style={{ position: "relative", width: "100%", maxWidth: 440, minWidth: 0 }}>
       <style>{titleCss()}</style>
       <TextField value={layout.name} spellCheck={false} autoCorrect="off" aria-label={t("hud2.editor.design.name")} onChange={(event) => change({ ...layout, name: event.target.value.slice(0, 40) }, "name")} />
       <LuPencil aria-hidden style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", fontSize: 14, color: theme.color.textMuted, pointerEvents: "none" }} />
-    </div>
+    </Focusable>
   );
   const undoRedo = (
     <Focusable flow-children="row" style={{ display: "flex", alignItems: "center", gap: theme.space.xs }}>
@@ -330,7 +345,13 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
       {step === "start" ? (
         <StartStep capabilities={capabilities} onBack={restarting ? () => { setRestarting(false); setStep("edit"); } : undefined}
           onPick={(id: GalleryId | null) => {
-            if (id) { change(replaceWithTemplate(layout, id)); setSelected(null); setPadMode("idle"); }
+            if (id) {
+              const forked = { ...draft, layout: replaceWithTemplate(layout, id) };
+              // The first template is where the design starts: undo never goes back to the empty draft. Starting over from Design stays an undoable step.
+              if (restarting) change(forked.layout); else history.reset(forked);
+              setSelected(null);
+              setPadMode("idle");
+            }
             setTab(id ? "design" : "add");
             setRestarting(false);
             setStep("edit");

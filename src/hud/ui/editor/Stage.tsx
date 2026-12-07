@@ -10,7 +10,7 @@ import { movePiece } from "../../core/editor";
 import { groupsOf } from "../../core/groups";
 import { resizeSize, setSize } from "../../core/resize";
 import { snapBox, type Box } from "../../core/snap";
-import type { Anchor, HudLayout } from "../../core/types";
+import type { Anchor, Capabilities, HudLayout } from "../../core/types";
 import { GroupView, type LiveSource } from "../pieces";
 import type { ControlEvent } from "./canvasControl";
 
@@ -68,6 +68,8 @@ export interface StageProps {
   selected: string | null;
   mode: "idle" | "pick" | "grab";
   source: LiveSource;
+  /** Pieces whose metric the machine does not have are not drawn. */
+  capabilities?: Capabilities;
   locale: string;
   width: number;
   height: number;
@@ -87,13 +89,13 @@ export interface StageProps {
 
 /** The screen the HUD is built on: the same renderers as the overlay, drag and resize with a pointer, pick, grab and move with the pad. */
 export const Stage: FC<StageProps> = ({
-  layout, shown, selected, mode, source, locale, width, height, background, selectedName, emptyText, labels, tx, onSelect, onPad, onPadBlur, onReorder, onMeasured,
+  layout, shown, selected, mode, source, capabilities, locale, width, height, background, selectedName, emptyText, labels, tx, onSelect, onPad, onPadBlur, onReorder, onMeasured,
 }) => {
   const frame = useRef<HTMLDivElement>(null);
   const [measured, setMeasured] = useState<Measured>({ boxes: {}, groups: {} });
   const [guides, setGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] });
   const drag = useRef<Drag | null>(null);
-  const groups = useMemo(() => groupsOf(shown), [shown]);
+  const groups = useMemo(() => groupsOf(shown, capabilities), [shown, capabilities]);
   const report = useRef(onMeasured);
   report.current = onMeasured;
 
