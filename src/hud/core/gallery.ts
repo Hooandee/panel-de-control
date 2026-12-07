@@ -19,19 +19,18 @@ const rule = (...stops: ColorStop[]) => ({ stops });
 
 const PERFORMANCE = rule(...PERFORMANCE_STOPS);
 
-// Margen: the readout lives in the margin, white with a tight dark edge; only the FPS digits take a color.
+// Margen: the readout lives in the margin, white over a soft top scrim; only the FPS digits take a color.
 const margenAt = { x: 0.025, y: 0.03, anchor: "tl" as const, group: "line" };
-const margen = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ size: 2.4, opacity: 0.88, shadow: "crisp", ...look });
+const margen = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ size: 2.4, opacity: 0.88, shadow: "soft", ...look });
 
 // Cabina: primary flight display. Green is nominal, cyan names things, magenta is a target, amber a caution.
 const COCKPIT = { green: "#3df56b", cyan: "#3fd8f2", magenta: "#f24bd6", amber: "#ffb020", plate: "#000000b8", hairline: "#3fd8f259" };
 const cockpit = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({
-  font: "b612", size: 1.9, color: COCKPIT.green, accent: COCKPIT.cyan, bg: COCKPIT.plate, border: COCKPIT.hairline, ...look,
+  font: "b612", size: 1.8, color: COCKPIT.green, accent: COCKPIT.cyan, bg: COCKPIT.plate, border: COCKPIT.hairline, ...look,
 });
 const cockpitHeat = rule({ at: 0, color: COCKPIT.green }, { at: 75, color: COCKPIT.amber });
 const cockpitCharge = rule({ at: 0, color: COCKPIT.amber }, { at: 20, color: COCKPIT.green });
-const cockpitRow = { x: 0.025, y: 0.03, anchor: "tl" as const, group: "windows" };
-const cockpitTape = { x: 0.025, y: 0.1, anchor: "tl" as const, group: "tape" };
+const pfd = { x: 0.025, y: 0.03, anchor: "tl" as const, group: "pfd" };
 
 // Boxes: motorsport timing tower. Frametime is colored like sector times, by threshold.
 const TIMING = { carbon: "#15171a", white: "#f4f5f6", yellow: "#ffd21a", purple: "#9b4dff", green: "#2fd06b" };
@@ -66,7 +65,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
   margen: {
     id: "gallery:margen", name: "Margen", mode: "stack", gap: 2.4,
     pieces: [
-      metric("fps", "fps", "text", margenAt, margen({ size: 3.4, accent: "#ffffff", colorRule: PERFORMANCE })),
+      metric("fps", "fps", "text", margenAt, margen({ size: 3.4, scrim: true, accent: "#ffffff", colorRule: PERFORMANCE })),
       metric("low", "low1", "text", margenAt, margen({ unit: false })),
       metric("frametime", "frametime", "text", margenAt, margen({ label: false })),
       metric("cpu", "cpu_temp", "text", margenAt, margen({})),
@@ -75,15 +74,15 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   cabina: {
-    id: "gallery:cabina", name: "Cabina", mode: "stack", gap: 0.5,
+    id: "gallery:cabina", name: "Cabina", mode: "stack", flow: "column", gap: 0.4,
     pieces: [
-      metric("low", "low1", "pill", cockpitRow, cockpit({ unit: false }), "LOW"),
-      metric("frametime", "frametime", "pill", cockpitRow, cockpit({}), "FT"),
-      metric("cpu", "cpu_temp", "pill", cockpitRow, cockpit({ colorRule: cockpitHeat })),
-      metric("gpu", "gpu_temp", "pill", cockpitRow, cockpit({ colorRule: cockpitHeat })),
-      metric("tdp", "tdp", "pill", cockpitRow, cockpit({ color: COCKPIT.magenta })),
-      metric("bat", "battery", "pill", cockpitRow, cockpit({ colorRule: cockpitCharge })),
-      metric("fps", "fps", "tape", cockpitTape, cockpit({ size: 2.2, colorRule: rule({ at: 0, color: COCKPIT.amber }, { at: 30, color: COCKPIT.green }) })),
+      metric("fps", "fps", "tape", pfd, cockpit({ size: 2, colorRule: rule({ at: 0, color: COCKPIT.amber }, { at: 30, color: COCKPIT.green }) })),
+      metric("low", "low1", "pill", pfd, cockpit({ unit: false }), "LOW"),
+      metric("frametime", "frametime", "pill", pfd, cockpit({}), "FT"),
+      metric("cpu", "cpu_temp", "pill", pfd, cockpit({ colorRule: cockpitHeat })),
+      metric("gpu", "gpu_temp", "pill", pfd, cockpit({ colorRule: cockpitHeat })),
+      metric("tdp", "tdp", "pill", pfd, cockpit({ color: COCKPIT.magenta })),
+      metric("bat", "battery", "pill", pfd, cockpit({ colorRule: cockpitCharge })),
     ],
   },
   boxes: {
@@ -112,7 +111,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     id: "gallery:tacometro", name: "Tacómetro", mode: "stack", gap: 0.8,
     pieces: [
       metric("temp", "cpu_temp", "gauge", clusterAt, cluster({ size: 2.4, radius: 100, colorRule: rule({ at: 0, color: CLUSTER.white }, { at: 80, color: CLUSTER.needle }, { at: 90, color: CLUSTER.red }) })),
-      metric("fps", "fps", "dial", clusterAt, cluster({ size: 3, colorRule: rule({ at: 0, color: CLUSTER.red }, { at: 30, color: CLUSTER.white }) })),
+      metric("fps", "fps", "dial", clusterAt, cluster({ size: 3.1, colorRule: rule({ at: 0, color: CLUSTER.red }, { at: 30, color: CLUSTER.white }) })),
       metric("bat", "battery", "gauge", clusterAt, cluster({ size: 2.4, radius: 100, colorRule: rule({ at: 0, color: CLUSTER.red }, { at: 15, color: CLUSTER.needle }, { at: 30, color: CLUSTER.white }) })),
     ],
   },

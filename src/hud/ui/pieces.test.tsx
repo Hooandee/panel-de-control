@@ -51,8 +51,11 @@ describe("tape piece", () => {
     const { container } = render(<PieceView piece={piece("tape", "fps")} source={reading({ fps: 120 })} locale="en" />);
     expect(container.querySelector("[data-value]")?.textContent).toBe("120");
     const scroll = container.querySelector<HTMLElement>("div[style*='will-change']")!;
-    expect(scroll.style.transform).toBe("translateY(-17.50em)");
+    expect(scroll.style.transform).toBe("translateY(-14.20em)");
     expect(container.querySelectorAll("[data-tick]").length).toBe(13);
+    // Only the numerals wholly inside the strip are shown: the ones within about 25 FPS of 120.
+    const shown = [...container.querySelectorAll<HTMLElement>("[data-tick]")].filter((node) => node.parentElement!.style.visibility === "visible").map((node) => node.textContent);
+    expect(shown).toEqual(["100", "120", "140"]);
   });
 
   it("empties the scale when the metric is unavailable", () => {
@@ -140,5 +143,31 @@ describe("readout styles", () => {
     const apart = render(<GroupView group={{ ...group, gap: 0.4 }} source={reading({ fps: 60, low1: 50 })} locale="en" />);
     expect(apart.container.querySelector<HTMLElement>("[data-group]")!.style.background).toBe("");
     expect(apart.container.querySelector<HTMLElement>(".pdc-hud-piece")!.style.background).toBe("#101010");
+  });
+});
+
+describe("number marks and scrim", () => {
+  it("sets the decimal mark and the degree sign of B612 in a narrow cell", () => {
+    const { container } = render(<PieceView piece={piece("pill", "frametime", { font: "b612" })} source={reading({ frametime: 11.5 })} locale="en" />);
+    const value = container.querySelector("[data-value]")!;
+    expect(value.textContent).toBe("11.5");
+    expect(value.querySelector("span")!.style.width).toBe("0.32em");
+    cleanup();
+    const temp = render(<PieceView piece={piece("pill", "cpu_temp", { font: "b612" })} source={reading({ cpu_temp: 64 })} locale="en" />);
+    expect(temp.container.textContent).toContain("°C");
+    cleanup();
+    const plain = render(<PieceView piece={piece("pill", "frametime")} source={reading({ frametime: 11.5 })} locale="en" />);
+    expect(plain.container.querySelector("[data-value] span")).toBeNull();
+  });
+
+  it("paints a scrim behind a group whose first piece asks for it, and no plate", () => {
+    const rows = [piece("text", "fps", { scrim: true })];
+    const group = { key: "g", x: 0, y: 0, anchor: "tl" as const, flow: "row" as const, gap: 1, pieces: rows };
+    const { container } = render(<GroupView group={group} source={reading({ fps: 60 })} locale="en" />);
+    expect(container.querySelectorAll("[data-scrim]")).toHaveLength(1);
+    expect(container.querySelector<HTMLElement>("[data-group]")!.style.background).toBe("");
+    cleanup();
+    const bare = render(<GroupView group={{ ...group, pieces: [piece("text", "fps")] }} source={reading({ fps: 60 })} locale="en" />);
+    expect(bare.container.querySelector("[data-scrim]")).toBeNull();
   });
 });

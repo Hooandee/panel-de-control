@@ -49,7 +49,6 @@ export type Joint = "first" | "middle" | "last";
 const SHADOWS: Record<string, (color: string) => string | undefined> = {
   glow: (color) => `0 0 0.18em ${color}b3, 0 0 0.55em ${color}66`,
   soft: () => "0 0.08em 0.25em rgba(0,0,0,0.65)",
-  crisp: () => "0.035em 0 0 rgba(0,0,0,0.95), -0.035em 0 0 rgba(0,0,0,0.95), 0 0.035em 0 rgba(0,0,0,0.95), 0 -0.035em 0 rgba(0,0,0,0.95), 0.03em 0.03em 0 rgba(0,0,0,0.9), -0.03em -0.03em 0 rgba(0,0,0,0.9), 0 0.05em 0.2em rgba(0,0,0,0.75)",
 };
 
 const BAR = "0.22em";
@@ -103,16 +102,35 @@ function labelOf(piece: HudPiece): string {
   return piece.text || LABELS[piece.metric];
 }
 
+/** Monospaced faces give the decimal mark and the degree sign a full cell; those two are set in a narrow one so "11,5" and "°C" read as one. */
+const TIGHT = new Set(["b612"]);
+const narrow = { display: "inline-block", width: "0.32em", textAlign: "center" } as const;
+
+function writeValue(node: HTMLElement, text: string, tight: boolean): void {
+  const at = tight ? text.search(/[.,]/) : -1;
+  if (at < 0) {
+    node.textContent = text;
+    return;
+  }
+  const mark = node.ownerDocument.createElement("span");
+  mark.textContent = text[at];
+  Object.assign(mark.style, narrow);
+  node.replaceChildren(text.slice(0, at), mark, text.slice(at + 1));
+}
+
+const unitText = (unit: string, tight: boolean) => (tight && unit.startsWith("°") ? <><span style={narrow}>°</span>{unit.slice(1)}</> : unit);
+
 const Readout: FC<{ piece: HudPiece; source: LiveSource; locale: string; boxed: boolean; joint?: Joint }> = ({ piece, source, locale, boxed, joint }) => {
   const root = useRef<HTMLDivElement>(null);
   const value = useRef<HTMLSpanElement>(null);
   const apply = useCallback((snapshot: HudSnapshot | null) => {
     const reading = valueOf(piece, snapshot);
-    if (value.current) value.current.textContent = textOf(piece, reading, locale).text;
+    if (value.current) writeValue(value.current, textOf(piece, reading, locale).text, TIGHT.has(piece.style.font));
     if (root.current) root.current.style.color = colorFor(piece.style, reading);
   }, [piece, locale]);
   useLive(source, apply);
   const { style } = piece;
+  const tight = TIGHT.has(style.font);
   const label = labelOf(piece);
   const unit = piece.metric && style.unit ? formatValue(piece.metric, null, locale).unit : "";
   const skew = style.skew ?? 0;
@@ -126,7 +144,7 @@ const Readout: FC<{ piece: HudPiece; source: LiveSource; locale: string; boxed: 
         : <span style={{ ...secondary(piece), ...upright }}>{label}</span>)}
       <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3em", ...(tagged ? { flex: 1, justifyContent: "flex-end", padding: PAD } : {}) }}>
         <span style={upright}><span ref={value} data-value>{piece.kind === "text" ? piece.text : DASH}</span></span>
-        {unit && <span style={{ ...secondary(piece, true), ...upright }}>{unit}</span>}
+        {unit && <span style={{ ...secondary(piece, true), ...upright }}>{unitText(unit, tight)}</span>}
       </span>
     </div>
   );
@@ -368,45 +386,66 @@ const Blocks: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: 
 /** The speed tape of a flight display: ticks every 10 FPS slide behind a fixed pointer that reads the value. */
 const TAPE_MAX = 240;
 const TAPE_STEP = 10;
-const TAPE_EM = 0.2;
-const TAPE_HEIGHT = 13;
-const TAPE_STRIP = 3;
+const TAPE_EM = 0.16;
+const TAPE_HEIGHT = 10;
+const TAPE_STRIP = 3.6;
+const TAPE_WIDTH = 6.3;
+const NOTCH = "0.8em";
+const NUMERAL_MARGIN = 0.9;
 
 const Tape: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ piece, source, locale }) => {
-  const scroll = useRef<HTMLDivElement>(null);
+  const layers = useRef<Array<HTMLDivElement | null>>([]);
+  const numerals = useRef<Array<HTMLDivElement | null>>([]);
   const value = useRef<HTMLSpanElement>(null);
   const pointer = useRef<HTMLDivElement>(null);
   const apply = useCallback((snapshot: HudSnapshot | null) => {
     const reading = valueOf(piece, snapshot);
     const at = reading === null ? 0 : Math.min(TAPE_MAX, Math.max(0, reading));
-    if (scroll.current) scroll.current.style.opacity = reading === null ? "0" : "1";
-    if (scroll.current) scroll.current.style.transform = `translateY(${(TAPE_HEIGHT / 2 - (TAPE_MAX - at) * TAPE_EM).toFixed(2)}em)`;
+    const shift = `translateY(${(TAPE_HEIGHT / 2 - (TAPE_MAX - at) * TAPE_EM).toFixed(2)}em)`;
+    for (const layer of layers.current) {
+      if (layer) {
+        layer.style.transform = shift;
+        layer.style.opacity = reading === null ? "0" : "1";
+      }
+    }
+    // Numerals only show while they sit wholly inside the strip, so none is ever cut off.
+    numerals.current.forEach((node, index) => {
+      if (node) node.style.visibility = Math.abs(index * 2 * TAPE_STEP - at) * TAPE_EM <= TAPE_HEIGHT / 2 - NUMERAL_MARGIN ? "visible" : "hidden";
+    });
     if (value.current) value.current.textContent = textOf(piece, reading, locale).text;
     if (pointer.current) pointer.current.style.color = colorFor(piece.style, reading);
   }, [piece, locale]);
   useLive(source, apply);
   const { style } = piece;
   const ticks = Array.from({ length: TAPE_MAX / TAPE_STEP + 1 }, (_, index) => index * TAPE_STEP);
-  const numerals = style.accent ?? style.color;
+  const majors = ticks.filter((tick) => tick % (2 * TAPE_STEP) === 0);
+  const top = (tick: number) => `${((TAPE_MAX - tick) * TAPE_EM).toFixed(2)}em`;
+  const layer = (): CSSProperties => ({ position: "absolute", left: 0, top: 0, width: "100%", height: `${TAPE_MAX * TAPE_EM}em`, willChange: "transform" });
+  const hairline = vh(0.12);
+  const cut = `polygon(0 50%, ${NOTCH} 0, 100% 0, 100% 100%, ${NOTCH} 100%)`;
+  const fill = style.bg ? `linear-gradient(${style.bg}, ${style.bg}), black` : "black";
   return (
-    <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, false), display: "block", position: "relative", width: `${TAPE_STRIP + 2.7}em`, height: `${TAPE_HEIGHT}em` }}>
-      <div style={{ position: "absolute", left: 0, top: 0, width: `${TAPE_STRIP}em`, height: "100%", overflow: "hidden", background: style.bg, border: style.border ? `${vh(0.12)} solid ${style.border}` : undefined, boxSizing: "border-box" }}>
-        <div ref={scroll} style={{ position: "absolute", left: 0, top: 0, width: "100%", height: `${TAPE_MAX * TAPE_EM}em`, willChange: "transform" }}>
-          {ticks.map((tick) => {
-            const major = tick % 20 === 0;
-            const top = `${((TAPE_MAX - tick) * TAPE_EM).toFixed(2)}em`;
-            return (
-              <div key={tick} style={{ position: "absolute", left: 0, top, width: "100%" }}>
-                <span style={{ position: "absolute", left: "0.15em", top: 0, width: major ? "0.7em" : "0.4em", height: vh(0.14), background: style.color }} />
-                {major && <span data-tick style={{ position: "absolute", left: "1.05em", top: 0, transform: "translateY(-50%)", fontSize: "0.8em", color: numerals, opacity: 0.9 }}>{tick}</span>}
-              </div>
-            );
-          })}
+    <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, false), display: "block", position: "relative", width: `${TAPE_WIDTH}em`, height: `${TAPE_HEIGHT}em` }}>
+      <div style={{ position: "absolute", left: 0, top: 0, width: `${TAPE_STRIP}em`, height: "100%", overflow: "hidden", background: style.bg, border: style.border ? `${hairline} solid ${style.border}` : undefined, boxSizing: "border-box" }}>
+        <div style={{ position: "absolute", inset: 0, WebkitMaskImage: "linear-gradient(to bottom, transparent, black 20%, black 80%, transparent)" }}>
+          <div ref={(node) => { layers.current[0] = node; }} style={layer()}>
+            {ticks.map((tick) => (
+              <span key={tick} style={{ position: "absolute", left: "0.2em", top: top(tick), width: tick % (2 * TAPE_STEP) === 0 ? "0.8em" : "0.45em", height: vh(0.14), background: style.color }} />
+            ))}
+          </div>
         </div>
-        {style.bg && <div style={{ position: "absolute", inset: 0, background: `linear-gradient(to bottom, ${style.bg}, transparent 22%, transparent 78%, ${style.bg})` }} />}
+        <div ref={(node) => { layers.current[1] = node; }} style={layer()}>
+          {majors.map((tick, index) => (
+            <div key={tick} ref={(node) => { numerals.current[index] = node; }} style={{ position: "absolute", left: "1.3em", top: top(tick) }}>
+              <span data-tick style={{ display: "block", transform: "translateY(-50%)", fontSize: "0.85em", lineHeight: 1, color: style.accent ?? style.color }}>{tick}</span>
+            </div>
+          ))}
+        </div>
       </div>
-      <div ref={pointer} style={{ position: "absolute", left: `${TAPE_STRIP - 0.7}em`, top: `${TAPE_HEIGHT / 2}em`, transform: "translateY(-50%)", width: "3.4em", padding: "0.4em 0.5em", boxSizing: "border-box", background: style.bg, border: `${vh(0.12)} solid ${style.color}`, textAlign: "right" }}>
-        <span ref={value} data-value style={{ fontSize: "1.1em" }}>{DASH}</span>
+      <div ref={pointer} style={{ position: "absolute", left: `${TAPE_STRIP - 1.2}em`, top: `${TAPE_HEIGHT / 2}em`, transform: "translateY(-50%)", width: `${TAPE_WIDTH - TAPE_STRIP + 1.2}em`, height: "2.1em", background: style.color, clipPath: cut }}>
+        <div style={{ position: "absolute", inset: hairline, background: fill, clipPath: cut, display: "flex", alignItems: "center", justifyContent: "flex-end", padding: "0 0.6em" }}>
+          <span ref={value} data-value style={{ fontSize: "1.15em" }}>{DASH}</span>
+        </div>
       </div>
     </div>
   );
@@ -451,13 +490,13 @@ const Dial: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
   const step = (high - low) / 12;
   const marks = Array.from({ length: 13 }, (_, index) => low + index * step);
   const arcs = zones.filter((zone) => zone.to > zone.from).map((zone) => {
-    const [x0, y0] = polar(angleOf(zone.from), 44.5);
-    const [x1, y1] = polar(angleOf(zone.to), 44.5);
+    const [x0, y0] = polar(angleOf(zone.from), 37);
+    const [x1, y1] = polar(angleOf(zone.to), 37);
     const large = angleOf(zone.to) - angleOf(zone.from) > 180 ? 1 : 0;
-    return <path key={zone.from} d={`M${x0.toFixed(2)} ${y0.toFixed(2)} A44.5 44.5 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`} fill="none" stroke={zone.color} strokeWidth="3" />;
+    return <path key={zone.from} d={`M${x0.toFixed(2)} ${y0.toFixed(2)} A37 37 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`} fill="none" stroke={zone.color} strokeWidth="3" />;
   });
   return (
-    <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, false), display: "block", position: "relative", width: "6.8em", height: "6.8em" }}>
+    <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, false), display: "block", position: "relative", width: "7em", height: "7em" }}>
       <svg viewBox="0 0 100 100" style={{ width: "100%", height: "100%", display: "block" }}>
         <defs>
           <radialGradient id={shade}>
@@ -470,16 +509,16 @@ const Dial: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
         {arcs}
         {marks.map((mark, index) => {
           const major = index % 2 === 0;
-          const [x0, y0] = polar(angleOf(mark), 40);
-          const [x1, y1] = polar(angleOf(mark), major ? 33 : 36);
+          const [x0, y0] = polar(angleOf(mark), 34);
+          const [x1, y1] = polar(angleOf(mark), major ? 28.5 : 31);
           return <line key={mark} x1={x0} y1={y0} x2={x1} y2={y1} stroke={zoneAt(mark)} strokeWidth={major ? 2 : 1.2} />;
         })}
         {marks.filter((_, index) => index % 4 === 0).map((mark) => {
-          const [x, y] = polar(angleOf(mark), 26);
-          return <text key={mark} data-tick x={x} y={y} fill={numerals} fontSize="8.5" textAnchor="middle" dominantBaseline="central">{Math.round(mark)}</text>;
+          const [x, y] = polar(angleOf(mark), 44);
+          return <text key={mark} data-tick x={x} y={y} fill={numerals} fontSize="8" textAnchor="middle" dominantBaseline="central">{Math.round(mark)}</text>;
         })}
         <g ref={needle} transform={`rotate(${DIAL_START} 50 50)`} style={{ visibility: "hidden" }}>
-          <line x1="44" y1="50" x2="84" y2="50" stroke={style.color} strokeWidth="2.6" strokeLinecap="round" />
+          <line x1="44" y1="50" x2="83" y2="50" stroke={style.color} strokeWidth="2.6" strokeLinecap="round" />
         </g>
         <circle cx="50" cy="50" r="4.5" fill={style.color} />
       </svg>
@@ -519,11 +558,30 @@ function plateOf(group: PieceGroup): CSSProperties {
   return { background: bg, border: border ? `${vh(0.12)} solid ${border}` : undefined, borderRadius: vh(radius / 8) };
 }
 
+const SCRIM_PAD = { top: 3, side: 2.4, bottom: 3.4 };
+
+/** Sits behind the group, fading to nothing downward and at both ends, so the text needs no outline of its own. */
+const Scrim: FC = () => (
+  <div
+    aria-hidden
+    data-scrim
+    style={{
+      position: "absolute",
+      zIndex: -1,
+      inset: `${vh(-SCRIM_PAD.top)} ${vh(-SCRIM_PAD.side)} ${vh(-SCRIM_PAD.bottom)}`,
+      background: "linear-gradient(to bottom, rgba(0,0,0,0.62), rgba(0,0,0,0.5) 45%, rgba(0,0,0,0.2) 78%, rgba(0,0,0,0))",
+      WebkitMaskImage: "linear-gradient(to right, transparent, black 12%, black 88%, transparent)",
+      maskImage: "linear-gradient(to right, transparent, black 12%, black 88%, transparent)",
+    }}
+  />
+);
+
 export const GroupView: FC<{ group: PieceGroup; source: LiveSource; locale: string }> = ({ group, source, locale }) => (
   <div
     data-group={group.key}
     style={{
       ...plateOf(group),
+      ...(group.pieces[0]?.style.scrim ? { isolation: "isolate" } : {}),
       position: "absolute",
       left: `${group.x * 100}%`,
       top: `${group.y * 100}%`,
@@ -534,6 +592,7 @@ export const GroupView: FC<{ group: PieceGroup; source: LiveSource; locale: stri
       gap: vh(group.gap),
     }}
   >
+    {group.pieces[0]?.style.scrim && <Scrim />}
     {group.pieces.map((piece, index) => <PieceView key={piece.id} piece={piece} source={source} locale={locale} joint={jointOf(group, index)} />)}
   </div>
 );

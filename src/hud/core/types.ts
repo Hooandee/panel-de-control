@@ -23,7 +23,7 @@ export interface PieceStyle {
   opacity: number;
   /** Pixels at an 800 px tall screen, scaled with the screen. */
   radius: number;
-  shadow: "none" | "soft" | "glow" | "crisp";
+  shadow: "none" | "soft" | "glow";
   label: boolean;
   unit: boolean;
   /** Label and unit color; the value color when unset. */
@@ -34,6 +34,8 @@ export interface PieceStyle {
   skew?: number;
   /** Scale drawn behind a graph. */
   grid?: "none" | "graticule";
+  /** A soft dark gradient behind the whole group, fading out downward and at both ends. Read from the group's first piece. */
+  scrim?: boolean;
   /** Labels and units in lowercase. */
   lower?: boolean;
   colorRule?: { stops: ColorStop[] };

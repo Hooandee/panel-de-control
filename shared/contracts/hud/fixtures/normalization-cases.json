@@ -42,14 +42,14 @@
     "name": "new shapes, fonts, shadow, label override, flow and gap are kept; skew, grid, tag and accent are sanitized",
     "input": {"version": 1, "active": "mine", "layouts": {"mine": {"id": "mine", "name": "N", "mode": "stack", "flow": "column", "gap": 0, "pieces": [
       {"id": "a", "kind": "metric", "metric": "fps", "shape": "tape", "text": "FPS", "x": 0.1, "y": 0.2, "anchor": "tl",
-       "style": {"font": "b612", "shadow": "crisp", "skew": -99, "tag": "#15171A", "accent": "nope", "lower": true}},
+       "style": {"font": "b612", "shadow": "glow", "scrim": true, "skew": -99, "tag": "#15171A", "accent": "nope", "lower": true}},
       {"id": "b", "kind": "metric", "metric": "frametime", "shape": "graph", "x": 0.1, "y": 0.2, "anchor": "br", "style": {"font": "barlow", "grid": "graticule", "skew": 0}},
       {"id": "c", "kind": "metric", "metric": "cpu_load", "shape": "blocks", "x": 0, "y": 0, "anchor": "tr", "style": {"font": "michroma", "grid": "dots", "lower": false}},
       {"id": "d", "kind": "metric", "metric": "fps", "shape": "dial", "text": "", "x": 0, "y": 0, "anchor": "tl", "style": {"skew": 12.5}}
     ]}}},
     "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "mine", "rateHz": 2, "layouts": {"mine": {"id": "mine", "name": "N", "mode": "stack", "flow": "column", "gap": 0, "pieces": [
       {"id": "a", "kind": "metric", "metric": "fps", "shape": "tape", "text": "FPS", "x": 0.1, "y": 0.2, "anchor": "tl",
-       "style": {"font": "b612", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "crisp", "label": true, "unit": true, "tag": "#15171a", "skew": -45, "lower": true}},
+       "style": {"font": "b612", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "glow", "label": true, "unit": true, "scrim": true, "tag": "#15171a", "skew": -45, "lower": true}},
       {"id": "b", "kind": "metric", "metric": "frametime", "shape": "graph", "x": 0.1, "y": 0.2, "anchor": "br",
        "style": {"font": "barlow", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true, "grid": "graticule"}},
       {"id": "c", "kind": "metric", "metric": "cpu_load", "shape": "blocks", "x": 0.0, "y": 0.0, "anchor": "tr",

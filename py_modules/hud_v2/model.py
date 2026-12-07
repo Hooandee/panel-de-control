@@ -12,7 +12,7 @@ METRIC_SHAPES = ("text", "pill", "ring", "bar", "graph", "gauge", "tape", "block
 TEXT_SHAPES = ("text", "pill")
 ANCHORS = ("tl", "tr", "bl", "br", "tc", "bc")
 FONTS = ("inter", "space", "orbitron", "pixel", "mono", "b612", "barlow", "michroma")
-SHADOWS = ("none", "soft", "glow", "crisp")
+SHADOWS = ("none", "soft", "glow")
 DEFAULT_GAP = 0.8
 MAX_LAYOUTS = 30
 MAX_PIECES = 40
@@ -70,6 +70,8 @@ def _style(raw) -> dict:
         style["skew"] = skew
     if raw.get("grid") == "graticule":
         style["grid"] = "graticule"
+    if raw.get("scrim") is True:
+        style["scrim"] = True
     if raw.get("lower") is True:
         style["lower"] = True
     rule = raw.get("colorRule")
