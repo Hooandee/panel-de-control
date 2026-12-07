@@ -36,8 +36,8 @@ describe("overlay value formatting", () => {
     expect(rangeOf("fps")[1]).toBeGreaterThan(0);
   });
 
-  it("scales graphs so a steady line sits mid-height and spikes still fit", () => {
-    expect(graphTop("frametime", [16.7, 16.7, 16.7])).toBeCloseTo(33.4, 1);
+  it("scales graphs so a steady line sits low and the 33.3 ms budget fits and spikes still fit", () => {
+    expect(graphTop("frametime", [16.7, 16.7, 16.7])).toBe(40);
     expect(graphTop("frametime", [16.7, 50])).toBe(60);
     expect(graphTop("fps", [60, 60])).toBe(120);
     expect(graphTop("cpu_temp", [60])).toBe(100);

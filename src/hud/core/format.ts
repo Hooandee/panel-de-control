@@ -58,8 +58,8 @@ export function fraction(metric: MetricId, value: number | null | undefined): nu
   return Math.min(1, Math.max(0, (value - low) / (high - low)));
 }
 
-/** Two 60 FPS frames: a steady 16.7 ms line sits mid-height and a hitch has room above it. */
-const FRAMETIME_FLOOR = 33.4;
+/** Past two 60 FPS frames, so the 33.3 ms budget line sits inside the plot and a steady 16.7 ms trace stays in its lower half. */
+const FRAMETIME_FLOOR = 40;
 
 export function graphTop(metric: MetricId, points: number[]): number {
   const base = metric === "frametime" ? FRAMETIME_FLOOR : RANGES[metric][1];
