@@ -58,6 +58,135 @@ public sealed class SteamThemeEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task AppliesBigPictureInTheSameCycleWhenAnUnrelatedPageProbeTimesOut()
+    {
+        devTools.Targets = new[] { Page("desktop", "Steam Library"), Page("bp", "SP", BigPictureUrl) };
+        devTools.LeftoverProbeTimeoutPageId = "desktop";
+        var engine = Engine(Theme());
+        using var cycleCancellation = new CancellationTokenSource();
+
+        var status = await engine.CycleAsync(cycleCancellation.Token);
+
+        Assert.False(cycleCancellation.IsCancellationRequested);
+        Assert.Equal(SteamThemeConnection.Connected, status.Connection);
+        Assert.Contains("pdc-theme:Hooandee Eclipse:home.css", devTools.Pages["bp"].Sheets.Keys);
+        Assert.Equal(new ThemeApplication(1, 1, false, false), status.Themes["Hooandee Eclipse"]);
+    }
+
+    [Fact]
+    public async Task LogsActiveEngineTransitionsOnceAndAfterReactivation()
+    {
+        devTools.Targets = new[] { Shared(), Page("desktop", "Private friend chat", "https://example.test/private"), Page("bp", "SP", BigPictureUrl) };
+        devTools.LeftoverProbeTimeoutPageId = "desktop";
+        devTools.HostErrors = new[] { "extension_mount_failed", "extension_list_failed" };
+        var records = new List<(string Step, string Detail)>();
+        var engine = new SteamThemeEngine(devTools, steam, () => Inputs(new[] { new ThemeSelection(Theme(), new Dictionary<string, string>()) }, extension: true),
+            () => "host", new FixedTable(null)) { LogEngineState = (step, detail) => records.Add((step, detail)) };
+        var result = await engine.CycleAsync(default);
+        var first = result with
+        {
+            Themes = new Dictionary<string, ThemeApplication>
+            {
+                ["Z"] = new(0, 0, false, false),
+                ["Hooandee Eclipse"] = result.Themes["Hooandee Eclipse"],
+            },
+        };
+        engine.Publish(ThemeEngineStatus.Initial);
+        engine.Publish(first);
+        var (step, detail) = Assert.Single(records);
+        Assert.Equal("themes.engine", step);
+        using var entry = JsonDocument.Parse(detail);
+        var state = entry.RootElement;
+        Assert.Equal("Connected", state.GetProperty("connection").GetString());
+        var themes = state.GetProperty("themes").EnumerateObject().ToArray();
+        Assert.Equal(new[] { "Hooandee Eclipse", "Z" }, themes.Select(theme => theme.Name));
+        Assert.Equal(1, themes[0].Value.GetProperty("pages_expected").GetInt32());
+        Assert.Equal(1, themes[0].Value.GetProperty("pages_applied").GetInt32());
+        Assert.True(themes[0].Value.GetProperty("runtime_expected").GetBoolean());
+        Assert.True(themes[0].Value.GetProperty("runtime_mounted").GetBoolean());
+        Assert.Equal(devTools.HostErrors.Reverse(), state.GetProperty("host_errors").EnumerateArray().Select(error => error.GetString()));
+        Assert.Equal("page_unavailable", result.LastError);
+        Assert.Equal("page_unavailable", state.GetProperty("last_error").GetString());
+        Assert.Equal("Web page", state.GetProperty("last_error_page").GetString());
+        Assert.DoesNotContain("Private friend chat", detail);
+        Assert.DoesNotContain("https://example.test", detail);
+
+        engine.Publish(first with
+        {
+            Cycle = 2,
+            InputsGeneration = 2,
+            Host = first.Host with { Errors = first.Host.Errors.Reverse().Concat(first.Host.Errors).ToArray() },
+            Themes = first.Themes.Reverse().ToDictionary(pair => pair.Key, pair => pair.Value),
+        });
+        Assert.Single(records);
+
+        var waiting = first with { Connection = SteamThemeConnection.WaitingForBigPicture };
+        engine.Publish(waiting);
+        Assert.Equal(2, records.Count);
+        engine.Publish(ThemeEngineStatus.Initial);
+        Assert.Equal(2, records.Count);
+        engine.Publish(waiting);
+        Assert.Equal(3, records.Count);
+        Assert.Equal(records[1], records[2]);
+    }
+
+    [Theory]
+    [InlineData("Modo Big\u00A0Picture de Steam", "Modo Big\u00A0Picture de Steam")]
+    [InlineData("Private name in Steam Big Picture", "Steam Big Picture Mode")]
+    public async Task CountsBigPictureWithExpectedSheetsWhenAttachingFails(string title, string diagnosticTitle)
+    {
+        devTools.Targets = new[] { Page("bp", title, BigPictureUrl), Page("qam", "QuickAccess_uid2") };
+        devTools.FailedConnectionPageId = "bp";
+        var engine = Engine(Theme());
+
+        var status = await engine.CycleAsync(default);
+
+        Assert.Equal("page_unavailable", status.LastError);
+        Assert.Equal(new ThemeApplication(2, 1, false, false), status.Themes["Hooandee Eclipse"]);
+        Assert.Equal(diagnosticTitle, status.LastErrorPage);
+        Assert.Contains(new ThemePageStatus(title, 2, 0), status.Pages);
+    }
+
+    [Theory]
+    [InlineData("Steam Library", "about:blank?browserType=1", "Steam Library")]
+    [InlineData("FriendsList", "about:blank?browserType=2", "FriendsList")]
+    [InlineData("Friends chat with a private contact", "https://steamloopback.host/friends/chat", "FriendsList")]
+    [InlineData("MainMenu_uid37", "about:blank?browserviewpopup=1", "MainMenu_uid37")]
+    [InlineData("notificationtoasts_uid37", "about:blank?browserviewpopup=1", "notificationtoasts_uid37")]
+    [InlineData("MainMenu_uid37 private contact", "https://example.test/private", "Web page")]
+    public async Task IdentifiesFailedSteamPagesWithoutExposingPrivateTitles(string title, string url, string expected)
+    {
+        devTools.Targets = new[] { Page("failed", title, url), Page("bp", "SP", BigPictureUrl) };
+        devTools.LeftoverProbeTimeoutPageId = "failed";
+        var engine = Engine(Theme());
+
+        var status = await engine.CycleAsync(default);
+
+        Assert.Equal("page_unavailable", status.LastError);
+        Assert.Equal(expected, status.LastErrorPage);
+    }
+
+    [Fact]
+    public async Task ReportsTheLastFailedProbeAndDropsItsSessionWithoutRetrying()
+    {
+        devTools.Targets = new[] { Page("friends", "FriendsList"), Page("library", "Steam Library"), Page("bp", "SP", BigPictureUrl) };
+        devTools.LeftoverProbeTimeoutPageId = "friends";
+        devTools.FailedLeftoverProbePageId = "library";
+        var engine = Engine(Theme());
+
+        var failed = await engine.CycleAsync(default);
+        Assert.Equal("page_unavailable", failed.LastError);
+        Assert.Equal("Steam Library", failed.LastErrorPage);
+        Assert.Equal(new[] { "friends", "library" }, devTools.DroppedPages);
+        Assert.Equal(new ThemeApplication(1, 1, false, false), failed.Themes["Hooandee Eclipse"]);
+
+        var next = await engine.CycleAsync(default);
+        Assert.Null(next.LastError);
+        Assert.Equal("SP", Assert.Single(next.Pages).Title);
+        Assert.Equal(new[] { "friends", "library" }, devTools.DroppedPages);
+    }
+
+    [Fact]
     public async Task OnlyProbesWhenNothingChangedAndRepaintsAReloadedPage()
     {
         devTools.Targets = new[] { Page("bp", "SP", BigPictureUrl) };
@@ -356,7 +485,17 @@ public sealed class SteamThemeEngineTests : IDisposable
 
         public bool DropOneSheet { get; set; }
 
+        public string? LeftoverProbeTimeoutPageId { get; set; }
+
+        public string? FailedLeftoverProbePageId { get; set; }
+
+        public List<string> DroppedPages { get; } = new();
+
+        public string? FailedConnectionPageId { get; set; }
+
         public string[] LiveClasses { get; set; } = Array.Empty<string>();
+
+        public string[] HostErrors { get; set; } = Array.Empty<string>();
 
         public int HostLoads { get; private set; }
 
@@ -379,7 +518,9 @@ public sealed class SteamThemeEngineTests : IDisposable
         public Task<IReadOnlyList<DevToolsTarget>?> ListTargetsAsync(CancellationToken cancellationToken) => Task.FromResult(Targets);
 
         public Task<ICdpSession> ConnectAsync(DevToolsTarget target, CancellationToken cancellationToken) =>
-            Task.FromResult<ICdpSession>(new Session(this, target.Id));
+            target.Id == FailedConnectionPageId
+                ? Task.FromException<ICdpSession>(new CdpException("DevTools connection closed"))
+                : Task.FromResult<ICdpSession>(new Session(this, target.Id));
 
         private JsonElement Evaluate(string id, string expression)
         {
@@ -456,7 +597,7 @@ public sealed class SteamThemeEngineTests : IDisposable
 
         private JsonElement HostStatus() => Json($$"""
             {"hostVersion":{{HostVersionInSteam}},"revision":{{hostRevision}},"steamDocument":true,"qamDocument":true,
-             "mounted":{{(hostRevision > 0 ? "[\"hooandee-eclipse@0.2.5\"]" : "[]")}},"errors":[]{{(StorageStatus is null ? "" : $",\"storage\":{StorageStatus}")}}}
+             "mounted":{{(hostRevision > 0 ? "[\"hooandee-eclipse@0.2.5\"]" : "[]")}},"errors":{{JsonSerializer.Serialize(HostErrors)}}{{(StorageStatus is null ? "" : $",\"storage\":{StorageStatus}")}}}
             """);
 
         private static JsonElement Json(string json)
@@ -478,10 +619,28 @@ public sealed class SteamThemeEngineTests : IDisposable
 
             public bool IsOpen => true;
 
-            public Task<JsonElement> EvaluateAsync(string expression, CancellationToken cancellationToken) =>
-                Task.FromResult(owner.Evaluate(id, expression));
+            public Task<JsonElement> EvaluateAsync(string expression, CancellationToken cancellationToken)
+            {
+                if (id == owner.LeftoverProbeTimeoutPageId
+                    && expression.StartsWith("document.head?.querySelectorAll", StringComparison.Ordinal))
+                {
+                    return Task.FromCanceled<JsonElement>(new CancellationToken(canceled: true));
+                }
 
-            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+                if (id == owner.FailedLeftoverProbePageId
+                    && expression.StartsWith("document.head?.querySelectorAll", StringComparison.Ordinal))
+                {
+                    return Task.FromException<JsonElement>(new CdpException("DevTools connection closed"));
+                }
+
+                return Task.FromResult(owner.Evaluate(id, expression));
+            }
+
+            public ValueTask DisposeAsync()
+            {
+                owner.DroppedPages.Add(id);
+                return ValueTask.CompletedTask;
+            }
         }
     }
 }

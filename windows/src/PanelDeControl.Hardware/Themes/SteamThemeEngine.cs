@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace PanelDeControl.Hardware.Themes;
 
@@ -27,6 +28,8 @@ public sealed record ThemeEngineStatus(
     string? LastError)
 {
     public long InputsGeneration { get; init; }
+
+    internal string? LastErrorPage { get; init; }
 
     public static ThemeEngineStatus Initial { get; } = new(
         0,
@@ -62,6 +65,9 @@ public sealed class SteamThemeEngine
 
     private static readonly TimeSpan CycleInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan IdleCycleInterval = TimeSpan.FromSeconds(30);
+    private static readonly Regex InternalPageTitle = new(
+        @"\A(?:QuickAccess|MainMenu|notificationtoasts|OverlayBrowser_Browser|SteamBrowser_Find|OverlayTab[0-9]+_Find)(?:_uid[0-9]{1,10})?\z",
+        RegexOptions.CultureInvariant);
 
     private readonly ISteamDevTools devTools;
     private readonly ISteamInstallation steam;
@@ -89,8 +95,11 @@ public sealed class SteamThemeEngine
     private readonly IClock clock;
     private DateTimeOffset nextProfileRead;
     private string? profileKey;
+    private string? lastLoggedState;
     private ThemeEngineStatus status = ThemeEngineStatus.Initial;
     private TaskCompletionSource<ThemeEngineStatus> nextCycle = NewCycleSignal();
+
+    internal Action<string, string> LogEngineState { get; init; } = CompanionLog.Write;
 
     public SteamThemeEngine(
         ISteamDevTools devTools,
@@ -229,7 +238,7 @@ public sealed class SteamThemeEngine
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
                     CompanionLog.Write("themes.cycle", exception);
-                    result = Status with { LastError = exception.GetType().Name };
+                    result = Status with { LastError = exception.GetType().Name, LastErrorPage = null };
                 }
 
                 Publish(result with { InputsGeneration = loadedGeneration });
@@ -286,6 +295,7 @@ public sealed class SteamThemeEngine
         }
 
         string? lastError = null;
+        string? lastErrorPage = null;
         var shared = live.FirstOrDefault(target => target.Title == SharedContextTitle);
         var host = new ThemeHostStatus(false, false, Array.Empty<string>(), Array.Empty<string>());
         if (shared is not null)
@@ -300,6 +310,7 @@ public sealed class SteamThemeEngine
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 lastError = "host_unavailable";
+                lastErrorPage = SharedContextTitle;
                 await DropAsync(shared.Id).ConfigureAwait(false);
             }
         }
@@ -312,29 +323,33 @@ public sealed class SteamThemeEngine
             var steamTarget = new SteamTarget(target.Id, target.Title, target.Url, pages.TryGetValue(target.Id, out var known) ? known.Classes : new HashSet<string>());
             bigPictureSeen |= ThemeTargetMatcher.IsBigPicture(steamTarget);
             var sheets = ThemeComposer.SheetsFor(steamTarget, current.Enabled);
-            if (sheets.Count == 0 && !pages.ContainsKey(target.Id)
-                && !await HasLeftoverSheetsAsync(target, cancellationToken).ConfigureAwait(false))
-            {
-                continue;
-            }
-
+            var fullReadback = false;
             try
             {
+                if (sheets.Count == 0 && !pages.ContainsKey(target.Id)
+                    && !await HasLeftoverSheetsAsync(target, cancellationToken).ConfigureAwait(false))
+                {
+                    continue;
+                }
+
                 var session = await SessionAsync(target, cancellationToken).ConfigureAwait(false);
                 var count = await SyncPageAsync(target, session, sheets, cancellationToken).ConfigureAwait(false);
                 pageStatuses.Add(new ThemePageStatus(target.Title, sheets.Count, count));
-                foreach (var theme in sheets.Select(sheet => sheet.ThemeName).Distinct())
-                {
-                    var entry = applied[theme];
-                    applied[theme] = (entry.expected + 1, entry.applied + (count == sheets.Count ? 1 : 0));
-                }
+                fullReadback = count == sheets.Count;
             }
             catch (Exception exception) when (exception is CdpException or OperationCanceledException or System.Net.WebSockets.WebSocketException or IOException)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 lastError = "page_unavailable";
+                lastErrorPage = DiagnosticPageTitle(steamTarget);
                 pageStatuses.Add(new ThemePageStatus(target.Title, sheets.Count, 0));
                 await DropAsync(target.Id).ConfigureAwait(false);
+            }
+
+            foreach (var theme in sheets.Select(sheet => sheet.ThemeName).Distinct())
+            {
+                var entry = applied[theme];
+                applied[theme] = (entry.expected + 1, entry.applied + (fullReadback ? 1 : 0));
             }
         }
 
@@ -353,7 +368,40 @@ public sealed class SteamThemeEngine
             pageStatuses,
             host,
             themes,
-            lastError);
+            lastError)
+        {
+            LastErrorPage = lastErrorPage,
+        };
+    }
+
+    private static string DiagnosticPageTitle(SteamTarget target)
+    {
+        if (Uri.TryCreate(target.Url, UriKind.Absolute, out var url) && url.Scheme is "http" or "https")
+        {
+            if (url.Host == "steamloopback.host"
+                && (url.AbsolutePath == "/friends" || url.AbsolutePath.StartsWith("/friends/", StringComparison.Ordinal)))
+            {
+                return "FriendsList";
+            }
+
+            return "Web page";
+        }
+
+        if (target.Title is "Steam Library" or "SteamLibraryWindow" or "Steam" or "FriendsList"
+            || InternalPageTitle.IsMatch(target.Title))
+        {
+            return target.Title;
+        }
+
+        if (ThemeTargetMatcher.IsBigPicture(target))
+        {
+            var normalized = target.Title.Replace('\u00A0', ' ');
+            return normalized is "SP" or "Steam Big Picture Mode" or "Steam Big Picture" or "Modo Big Picture de Steam"
+                ? target.Title
+                : "Steam Big Picture Mode";
+        }
+
+        return "Other Steam page";
     }
 
     private ThemeEngineStatus Disconnected(long cycle, SteamThemeConnection connection, ThemeEngineInputs current) => new(
@@ -367,7 +415,7 @@ public sealed class SteamThemeEngine
             StringComparer.Ordinal),
         null);
 
-    private void Publish(ThemeEngineStatus result)
+    internal void Publish(ThemeEngineStatus result)
     {
         TaskCompletionSource<ThemeEngineStatus> completed;
         lock (statusGate)
@@ -378,6 +426,41 @@ public sealed class SteamThemeEngine
         }
 
         completed.TrySetResult(result);
+        LogStatusChange(result);
+    }
+
+    private void LogStatusChange(ThemeEngineStatus result)
+    {
+        if (result.Themes.Count == 0)
+        {
+            lastLoggedState = null;
+            return;
+        }
+
+        var entry = JsonSerializer.Serialize(new
+        {
+            connection = result.Connection.ToString(),
+            themes = result.Themes.OrderBy(theme => theme.Key, StringComparer.Ordinal).ToDictionary(
+                theme => theme.Key,
+                theme => new
+                {
+                    pages_expected = theme.Value.PagesExpected,
+                    pages_applied = theme.Value.PagesApplied,
+                    runtime_expected = theme.Value.RuntimeExpected,
+                    runtime_mounted = theme.Value.RuntimeMounted,
+                },
+                StringComparer.Ordinal),
+            host_errors = result.Host.Errors.Distinct(StringComparer.Ordinal).OrderBy(error => error, StringComparer.Ordinal),
+            last_error = result.LastError,
+            last_error_page = result.LastErrorPage,
+        });
+        if (entry == lastLoggedState)
+        {
+            return;
+        }
+
+        lastLoggedState = entry;
+        LogEngineState("themes.engine", entry);
     }
 
     // Sheets outlive the companion that wrote them (a crash, an uninstall, an older build), so each
@@ -389,24 +472,17 @@ public sealed class SteamThemeEngine
             return false;
         }
 
-        try
+        var session = await SessionAsync(target, cancellationToken).ConfigureAwait(false);
+        var count = await session.EvaluateAsync(
+            """document.head?.querySelectorAll("style[data-pdc-theme]").length ?? 0""",
+            cancellationToken).ConfigureAwait(false);
+        if (count.ValueKind == JsonValueKind.Number && count.GetInt32() > 0)
         {
-            var session = await SessionAsync(target, cancellationToken).ConfigureAwait(false);
-            var count = await session.EvaluateAsync(
-                """document.head?.querySelectorAll("style[data-pdc-theme]").length ?? 0""",
-                cancellationToken).ConfigureAwait(false);
-            if (count.ValueKind == JsonValueKind.Number && count.GetInt32() > 0)
-            {
-                return true;
-            }
+            return true;
+        }
 
-            await DropAsync(target.Id).ConfigureAwait(false);
-            return false;
-        }
-        catch (Exception exception) when (exception is CdpException or System.Net.WebSockets.WebSocketException or IOException)
-        {
-            return false;
-        }
+        await DropAsync(target.Id).ConfigureAwait(false);
+        return false;
     }
 
     private async Task<ICdpSession> SessionAsync(DevToolsTarget target, CancellationToken cancellationToken)
