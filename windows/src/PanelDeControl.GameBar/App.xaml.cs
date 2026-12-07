@@ -1,4 +1,6 @@
 using System;
+using System.Diagnostics;
+using System.Threading.Tasks;
 using Microsoft.Gaming.XboxGameBar;
 using Windows.ApplicationModel.Activation;
 using Windows.UI.Xaml;
@@ -15,7 +17,7 @@ sealed partial class App : Application
         UnhandledException += (_, args) => CrashLog.Write("unhandled", args.Exception, args.Message);
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             CrashLog.Write("domain", args.ExceptionObject as Exception, args.ExceptionObject?.ToString());
-        System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, args) =>
+        TaskScheduler.UnobservedTaskException += (_, args) =>
             CrashLog.Write("task", args.Exception);
         try
         {
@@ -54,6 +56,8 @@ sealed partial class App : Application
             return;
         }
 
+        // Application resources are only ready to swap once activation starts, not in the constructor.
+        Skins.ApplySaved();
         var frame = new Frame();
         Window.Current.Content = frame;
         widget = new XboxGameBarWidget(
@@ -61,6 +65,7 @@ sealed partial class App : Application
             Window.Current.CoreWindow,
             frame);
         frame.Navigate(typeof(ControlPanelWidget), widget);
+        widget.GameBarDisplayModeChanged += OnGameBarDisplayModeChanged;
         Window.Current.Closed += OnWidgetClosed;
         Window.Current.Activate();
     }
@@ -72,10 +77,82 @@ sealed partial class App : Application
         Window.Current.Content = frame;
         if (frame.Content is null)
         {
+            Skins.ApplySaved();
             frame.Navigate(typeof(ControlPanelWidget));
         }
 
         Window.Current.Activate();
+    }
+
+    // On some handhelds (ROG Xbox Ally X with Gaming Services 39.118) Windows keeps the Xbox button for Game Bar and
+    // Steam never sees it. The companion hears every time Game Bar opens and closes: one press is only Game Bar, and
+    // over a game opening and closing it at once (the button pressed twice) goes to Steam's Home. How long it was
+    // shown is measured here, where the events arrive, and the reports go out one after another so a slow pipe cannot
+    // reorder them.
+    private static readonly Stopwatch GameBarShownFor = new();
+    private static readonly object GameBarReportGate = new();
+    private static Task gameBarReports = Task.CompletedTask;
+    private static bool closingForHome;
+
+    /// <summary>
+    /// The widget's Home button closes Game Bar first: Big Picture is asked for its Home once Game Bar is gone, since
+    /// closing Game Bar hands the game the foreground again.
+    /// </summary>
+    internal static void ExpectGameBarCloseForHome()
+    {
+        lock (GameBarReportGate)
+        {
+            closingForHome = true;
+        }
+    }
+
+    /// <summary>Whether Game Bar never closed and the Home request is still the caller's to send.</summary>
+    internal static bool TakeHomeStillPending()
+    {
+        lock (GameBarReportGate)
+        {
+            var pending = closingForHome;
+            closingForHome = false;
+            return pending;
+        }
+    }
+
+    private static void OnGameBarDisplayModeChanged(XboxGameBarWidget sender, object args)
+    {
+        var shown = sender.GameBarDisplayMode == XboxGameBarDisplayMode.Foreground;
+        Func<ThemesClient, Task> report;
+        lock (GameBarReportGate)
+        {
+            if (shown == GameBarShownFor.IsRunning)
+            {
+                return;
+            }
+
+            if (shown)
+            {
+                GameBarShownFor.Restart();
+                report = client => client.GameBarShownAsync();
+            }
+            else if (closingForHome)
+            {
+                closingForHome = false;
+                GameBarShownFor.Stop();
+                report = client => client.SteamHomeAsync();
+            }
+            else
+            {
+                GameBarShownFor.Stop();
+                var milliseconds = GameBarShownFor.ElapsedMilliseconds;
+                report = client => client.GameBarHiddenAsync(milliseconds);
+            }
+
+            gameBarReports = gameBarReports
+                .ContinueWith(_ => report(new ThemesClient()), TaskScheduler.Default)
+                .Unwrap()
+                .ContinueWith(
+                    task => CrashLog.Write("game-bar-report", task.Exception),
+                    TaskContinuationOptions.OnlyOnFaulted);
+        }
     }
 
     // Game Bar loads the widget at sign-in even while hidden. The companion keeps Steam themed, so it
@@ -84,7 +161,7 @@ sealed partial class App : Application
     {
         _ = HardwareBrokerLauncher.EnsureStartedAsync().ContinueWith(
             task => CrashLog.Write("companion-start", task.Exception),
-            System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
+            TaskContinuationOptions.OnlyOnFaulted);
     }
 
     private void OnWidgetClosed(
@@ -92,6 +169,17 @@ sealed partial class App : Application
         Windows.UI.Core.CoreWindowEventArgs args)
     {
         DisposeCurrentPage();
+        if (widget is not null)
+        {
+            widget.GameBarDisplayModeChanged -= OnGameBarDisplayModeChanged;
+        }
+
+        // Closed while Game Bar was open, the widget never hears it close: the next opening must still count.
+        lock (GameBarReportGate)
+        {
+            GameBarShownFor.Reset();
+        }
+
         widget = null;
         Window.Current.Closed -= OnWidgetClosed;
     }

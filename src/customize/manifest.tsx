@@ -1,10 +1,11 @@
+import type { DeviceInfo } from "../api";
 import { ReactNode } from "react";
 import {
   LuGauge, LuSlidersHorizontal, LuFan, LuSettings,
   LuLeaf, LuBatteryCharging, LuBatteryFull, LuCpu, LuSun, LuVolume2, LuWind, LuThermometer, LuChartSpline,
   LuLightbulb, LuLamp, LuShieldAlert, LuPalette, LuGamepad2, LuMemoryStick, LuActivity, LuHeartPulse, LuAudioLines,
-  LuSparkles, LuMoon, LuReplace, LuSlidersVertical, LuRocket, LuLayoutDashboard, LuPaintbrush, LuPuzzle, LuHardDrive,
-  LuMonitorCog, LuImage, LuRadio,
+  LuSparkles, LuMoon, LuReplace, LuSlidersVertical, LuRocket, LuLayoutDashboard, LuPaintbrush, LuPuzzle, LuHardDrive, LuScaling,
+  LuMonitorCog, LuImage, LuRadio, LuGrid3X3,
 } from "react-icons/lu";
 import type { SectionIcon } from "../sections/types";
 import type { LearningTag } from "../learning/logic";
@@ -51,7 +52,9 @@ export const TABS: TabMeta[] = [
   { id: "mandos", labelKey: "nav.mandos", descriptionKey: "nav.mandos.desc", accent: "#64609b", icon: (size) => <LuGamepad2 size={size} /> },
   { id: "hud", labelKey: "nav.hud", descriptionKey: "nav.hud.desc", accent: "#3e7e5e", icon: (size) => <LuLayoutDashboard size={size} /> },
   { id: "params", labelKey: "nav.params", descriptionKey: "nav.params.desc", accent: "#955e44", icon: (size) => <LuRocket size={size} /> },
+  { id: "upscalers", labelKey: "nav.upscalers", descriptionKey: "nav.upscalers.desc", accent: "#b0533f", icon: (size) => <LuScaling size={size} /> },
   { id: "cleaner", labelKey: "nav.cleaner", descriptionKey: "nav.cleaner.desc", accent: "#507e86", icon: (size) => <LuHardDrive size={size} /> },
+  { id: "accessories", labelKey: "nav.accessories", descriptionKey: "nav.accessories.desc", accent: "#7a5fb0", icon: (size) => <LuGrid3X3 size={size} /> },
   { id: "ambient", labelKey: "nav.ambient", descriptionKey: "nav.ambient.desc", accent: "#5f7fb0", icon: (size) => <LuImage size={size} /> },
   { id: "themes", labelKey: "nav.themes", descriptionKey: "nav.themes.desc", accent: "#925783", icon: (size) => <LuPaintbrush size={size} /> },
   { id: "settings", labelKey: "nav.settings", descriptionKey: "nav.settings.desc", accent: "#626b73", icon: (size) => <LuSettings size={size} /> },
@@ -146,6 +149,7 @@ export const PICKABLE_BLOCKS: Record<string, BlockDef[]> = {
   ...SECTION_BLOCKS,
   power: [
     { id: "tdp", labelKey: "customize.block.tdp", icon: <LuGauge size={ICON} />, handheldOnly: true, learningTags: ["tdp"] },
+    { id: "tdpWatts", labelKey: "customize.block.tdpWatts", icon: <LuGauge size={ICON} />, handheldOnly: true, learningTags: ["tdp"] },
     ...SECTION_BLOCKS.power,
   ],
   ambient: [
@@ -162,14 +166,29 @@ export function blockAvailableInMode(id: string, desktopMode: boolean): boolean 
   return true;
 }
 
+type PowerCapabilities = Pick<DeviceInfo, "monitor_only_power_fans" | "capped_ryzenadj_max_w">;
+
+export function powerMonitorOnlyOnDevice(device: PowerCapabilities | null): boolean {
+  return device?.monitor_only_power_fans === true && device.capped_ryzenadj_max_w == null;
+}
+
+const MONITOR_ONLY_CONTROL_BLOCKS = new Set(["curve", "desktopPower", "gpu"]);
+const TDP_CONTROL_BLOCKS = new Set(["autoTdp", "tdpWatts"]);
+
+export function blockAvailableOnDevice(id: string, device: PowerCapabilities | null): boolean {
+  if (!device?.monitor_only_power_fans) return true;
+  return !MONITOR_ONLY_CONTROL_BLOCKS.has(id)
+    && (!TDP_CONTROL_BLOCKS.has(id) || !powerMonitorOnlyOnDevice(device));
+}
+
 export function pickableBlocksForSection(
   sectionId: string,
   desktopMode: boolean,
   presentIds: string[] | null,
 ): BlockDef[] {
   if (sectionId === "power" && !desktopMode) {
-    const tdp = PICKABLE_BLOCKS.power.find((block) => block.id === "tdp")!;
-    return [tdp, ...customizationBlocks(sectionId, false, presentIds)];
+    const tdpBlocks = PICKABLE_BLOCKS.power.filter((block) => block.id === "tdp" || block.id === "tdpWatts");
+    return [...tdpBlocks, ...customizationBlocks(sectionId, false, presentIds)];
   }
   return customizationBlocks(sectionId, desktopMode, presentIds);
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_ARTWORK } from "./artwork";
-import { artworkAccess, artworkThemeActive, configureArtworkHost, loadArtwork, saveArtwork, startArtworkHydration, getGeneralArtwork, getCustomArtwork, saveGeneralArtwork } from "./artworkClient";
+import { artworkAccess, artworkThemeActive, configureArtworkHost, createArtworkStore, vidaArtwork, loadArtwork, saveArtwork, startArtworkHydration, getGeneralArtwork, getCustomArtwork, saveGeneralArtwork } from "./artworkClient";
 
 describe("artwork cache", () => {
   it("publishes loaded, saved and reset values, while failed saves keep prior state", async () => {
@@ -144,5 +144,68 @@ describe("cover-owning theme", () => {
     expect(artworkThemeActive()).toBe(true);
     release(); release();
     expect(artworkThemeActive()).toBe(false);
+  });
+});
+
+describe("separate cover stores", () => {
+  it("keeps Vida's covers apart from Duo's", async () => {
+    const duoWrite = vi.fn(async () => ({ ok: true }));
+    const vidaWrite = vi.fn(async () => ({ ok: true }));
+    const releaseDuo = configureArtworkHost({ read: async () => ({ "12": { ...DEFAULT_ARTWORK, positionX: 10 } }), write: duoWrite });
+    const releaseVida = vidaArtwork.configureHost({ read: async () => ({}), write: vidaWrite });
+    try {
+      await loadArtwork();
+      await vidaArtwork.load();
+      await vidaArtwork.save(12, { ...DEFAULT_ARTWORK, positionX: 90, scale: 200 });
+      expect(vidaWrite).toHaveBeenCalledWith(12, { ...DEFAULT_ARTWORK, positionX: 90, scale: 200 });
+      expect(duoWrite).not.toHaveBeenCalled();
+      expect(vidaArtwork.access.get(12)?.scale).toBe(200);
+      expect(artworkAccess.get(12)?.positionX).toBe(10);
+      expect(vidaArtwork.access.edit(12)).toBe(false);
+    } finally { releaseVida(); releaseDuo(); }
+  });
+
+  it("reads a store that hydrates on attach only while a theme holds it, and does not offer Duo's game menu", async () => {
+    vi.useFakeTimers();
+    const store = createArtworkStore("vida", { hydrateOnAttach: true });
+    const read = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ "5": DEFAULT_ARTWORK });
+    const release = store.configureHost({ read, write: async () => ({ ok: true }) });
+    try {
+      expect(read).not.toHaveBeenCalled();
+      const detach = store.access.attach!();
+      expect(store.themeActive()).toBe(true);
+      expect(artworkThemeActive()).toBe(false);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(store.access.get(5)).toEqual(DEFAULT_ARTWORK);
+      detach();
+      expect(store.themeActive()).toBe(false);
+    } finally { release(); vi.useRealTimers(); }
+  });
+  it("keeps reading while a theme is mounted until the backend answers, and again after the host is replaced (PDC-88K3)", async () => {
+    vi.useFakeTimers();
+    const store = createArtworkStore("duo", { hydrateOnAttach: true });
+    let online = false;
+    const read = vi.fn(async () => { if (!online) throw new Error("offline"); return { "7": { ...DEFAULT_ARTWORK, showTitle: false } }; });
+    const release = store.configureHost({ read, write: async () => ({ ok: true }) });
+    const detach = store.access.attach!();
+    try {
+      await vi.advanceTimersByTimeAsync(120000);
+      const failures = read.mock.calls.length;
+      expect(failures).toBeGreaterThan(4);
+      expect(store.access.get(7)).toBeNull();
+      online = true;
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(store.access.get(7)).toEqual({ ...DEFAULT_ARTWORK, showTitle: false });
+      const settled = read.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(120000);
+      expect(read).toHaveBeenCalledTimes(settled);
+      const releaseNext = store.configureHost({ read, write: async () => ({ ok: true }) });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(read).toHaveBeenCalledTimes(settled + 1);
+      expect(store.access.get(7)).toEqual({ ...DEFAULT_ARTWORK, showTitle: false });
+      detach();
+      releaseNext();
+    } finally { release(); vi.useRealTimers(); }
   });
 });

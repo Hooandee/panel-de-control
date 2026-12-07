@@ -77,6 +77,9 @@ class DeviceProfile:
     # x86-only paths (watt-based TDP backends, ryzenadj, amdgpu/i915 clocks).
     arch: str = "x86"
     dt_compatible: tuple[str, ...] = field(default_factory=tuple)
+    # Leave CPU, GPU and fan controls with the system. A capped backend can still manage TDP.
+    monitor_only_power_fans: bool = False
+    capped_ryzenadj_max_w: int | None = None
 
 
 # Conservative, safe fallback when detection fails - visibly generic.
@@ -169,6 +172,11 @@ DEVICE_TABLE = (
                   charger_only_extra=True),
     DeviceProfile("legion_go", "Legion Go", "AMD Z1 Extreme", "amd",
                   5, 15, 30, 30, match_names=("83E1", "Legion Go"), firmware_modes=True),
+    # Before the Claw 8 AI+: its "Claw 8" needle also matches this product name.
+    DeviceProfile("msi_claw_8_ex_ai_plus", "MSI Claw 8 EX AI+", "Intel Arc G3 Extreme", "intel",
+                  8, 17, 35, 35,
+                  dmi_matches=(DmiMatch(None, "Micro-Star International Co., Ltd.", ("MS-1T91",)),),
+                  experimental=True),
     DeviceProfile("msi_claw_8_ai_plus", "MSI Claw 8 AI+", "Intel Core Ultra 7 258V", "intel",
                   8, 17, 30, 35, match_names=("Claw 8 AI+", "Claw 8")),
     # OneXPlayer OneXFly Apex (Strix Halo). The chip name is read live from
@@ -231,6 +239,11 @@ DEVICE_TABLE = (
                   8, 15, 35, 35,
                   dmi_matches=(DmiMatch("AYANEO 3", "AYANEO"),),
                   experimental=True),
+    DeviceProfile("ayaneo_flip_1s_ds", "AYANEO FLIP 1S DS",
+                  "AMD Ryzen AI 9 HX 370", "amd",
+                  4, 15, 25, 25,
+                  dmi_matches=(DmiMatch("FLIP 1S DS", "AYANEO"),),
+                  experimental=True, monitor_only_power_fans=True, capped_ryzenadj_max_w=25),
     DeviceProfile("aokzoe_a1x", "AOKZOE A1X", "AMD Ryzen AI 9 HX 370", "amd",
                   4, 18, 30, 30, match_names=("AOKZOE A1X",), experimental=True,
                   tdp_presets=(12, 18, 30, 30)),

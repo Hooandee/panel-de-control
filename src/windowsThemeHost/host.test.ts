@@ -77,6 +77,22 @@ describe("Windows theme host", () => {
     expect(findBigPictureDocument(scope)).toBe(document);
   });
 
+  it("exposes only the latest companion Pictures directory and clears it when unavailable", () => {
+    host = createWindowsThemeHost(scopeWith([]));
+    expect(host.status().picturesDirectory).toBeNull();
+    const base = { snapshot: snapshot(false), extensions: [] };
+    const picturesDirectory = "C:\\Users\\Player\\OneDrive\\Imágenes";
+    host.update({ ...base, revision: 1, picturesDirectory });
+    expect(host.status().picturesDirectory).toBe(picturesDirectory);
+    host.update({ ...base, revision: 1, picturesDirectory: "C:\\stale" });
+    expect(host.status().picturesDirectory).toBe(picturesDirectory);
+    host.update({ ...base, revision: 2, picturesDirectory: null });
+    expect(host.status().picturesDirectory).toBeNull();
+    host.update({ ...base, revision: 3, picturesDirectory });
+    host.update({ ...base, revision: 4 });
+    expect(host.status().picturesDirectory).toBeNull();
+  });
+
   it("mounts the enabled theme's runtime and reports it", async () => {
     host = createWindowsThemeHost(scopeWith([{ m_ID: "GamepadUI_Full_Root", doc: document }]));
 
@@ -85,6 +101,48 @@ describe("Windows theme host", () => {
 
     expect(document.body.dataset.mounted).toBe("Marte");
     expect(host.status()).toMatchObject({ revision: 1, steamDocument: true, mounted: ["hooandee-eclipse@0.2.5"], errors: [] });
+  });
+
+  it("updates the mounted theme when the companion recovers the profile", async () => {
+    const doc = document.implementation.createHTMLDocument("gamepad");
+    host = createWindowsThemeHost(scopeWith([{ m_ID: "GamepadUI_Full_Root", doc }]));
+    const source = `
+module.exports = Object.freeze({
+  abiVersion: 2,
+  mount(context) {
+    const { document, device } = context;
+    const showDevice = (key) => {
+      document.body.dataset.profile = key === undefined ? "absent" : String(key);
+      document.body.dataset.reads = String(Number(document.body.dataset.reads ?? 0) + 1);
+    };
+    document.body.dataset.mounts = String(Number(document.body.dataset.mounts ?? 0) + 1);
+    device?.getProfileKey().then(showDevice);
+    device?.subscribe?.(showDevice);
+    return () => {};
+  },
+});`;
+    const base = { snapshot: snapshot(true), extensions: [{ ...extension, source }] };
+
+    host.update({ ...base, revision: 1 });
+    await settle();
+    await settle();
+    expect(doc.body.dataset.profile).toBe("null");
+
+    host.update({ ...base, revision: 2, profileKey: "onexplayer_apex" });
+    expect(doc.body.dataset.profile).toBe("onexplayer_apex");
+
+    host.update({ ...base, revision: 3, profileKey: "onexplayer_apex" });
+    host.update({ ...base, revision: 2, profileKey: "onexplayer_f1pro" });
+    expect(doc.body.dataset.profile).toBe("onexplayer_apex");
+    expect(doc.body.dataset.reads).toBe("2");
+    expect(doc.body.dataset.mounts).toBe("1");
+
+    host.update({ ...base, revision: 4 });
+    expect(doc.body.dataset.profile).toBe("null");
+
+    host.update({ ...base, revision: 5, snapshot: snapshot(false), profileKey: "onexplayer_apex" });
+    expect(doc.body.dataset.profile).toBe("null");
+    expect(doc.body.dataset.reads).toBe("3");
   });
 
   it("unmounts when the theme is turned off and ignores stale revisions", async () => {
@@ -124,6 +182,39 @@ describe("Windows theme host", () => {
     await settle();
 
     expect(document.body.dataset.mounted).toBe("Venus");
+  });
+
+  it("gives the runtime storage the companion persists", async () => {
+    const storingSource = `
+module.exports = Object.freeze({
+  abiVersion: 2,
+  mount: (context) => {
+    context.document.body.dataset.games = String("games" in context);
+    context.document.body.dataset.forceClose = String(Boolean(context.games && "forceClose" in context.games));
+    context.document.body.dataset.pause = String(typeof context.games?.pause === "function");
+    void context.storage.set("layout", "grid").then((ok) => { context.document.body.dataset.saved = String(ok); });
+    return () => {};
+  },
+});`;
+    host = createWindowsThemeHost(scopeWith([{ m_ID: "GamepadUI_Full_Root", doc: document }]));
+    host.update({ revision: 1, snapshot: snapshot(true), extensions: [{ ...extension, source: storingSource }] });
+    await settle();
+
+    expect(host.status().storage).toEqual({ seeded: false, pending: 1 });
+    const writes = host.storageTake();
+    expect(writes).toEqual([{ seq: 1, catalogId: "hooandee-eclipse", key: "layout", value: "grid" }]);
+    expect(host.storageSettle({ seed: { "hooandee-eclipse": { layout: "grid" } }, results: [{ seq: 1, ok: true }] }))
+      .toEqual({ seeded: true, pending: 0 });
+    await settle();
+    expect(document.body.dataset.saved).toBe("true");
+    // Windows freezes the game (gamePause.ts) but has no force close: the theme sees only the pause.
+    expect(document.body.dataset.games).toBe("true");
+    expect(document.body.dataset.pause).toBe("true");
+    expect(document.body.dataset.forceClose).toBe("false");
+    delete document.body.dataset.saved;
+    delete document.body.dataset.games;
+    delete document.body.dataset.pause;
+    delete document.body.dataset.forceClose;
   });
 
   it("rejects a payload whose identity is malformed", () => {

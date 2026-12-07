@@ -1,0 +1,618 @@
+"""lsfg-vk: Lossless Scaling's frame generation as a Vulkan layer, for any game.
+
+The layer is implicit: once installed it loads everywhere and only acts when a profile is picked,
+by `LSFGVK_PROFILE` (the profile's name, which Panel puts in the game's launch options) or by
+`active_in`, which matches binary, .exe or process names, never a Steam appid. It needs `lsfg-vk.dll` from the
+user's own copy of Lossless Scaling on Steam (branch `lsfg-vk`); upstream only searches the main
+library, so Panel always writes the path it found. Panel owns the layer files it installed and the
+config file it wrote, and leaves another tool's install or config alone.
+"""
+
+import json
+import math
+import os
+import tempfile
+import threading
+import shutil
+import shlex
+import stat
+import tomllib
+from pathlib import Path
+
+import device_tree
+from . import games, ownership
+from .assets import sha256
+from .lsfg_logs import RuntimeLog
+
+LOSSLESS_APPID = "993090"
+DLL_NAME = "lsfg-vk.dll"
+# ARM64 has no downloadable build: Panel only drives a native v1 layer the user already installed.
+NATIVE_DLL_NAME = "Lossless.dll"
+NATIVE_LAYER_FILES = (
+    "lib/liblsfg-vk.so",
+    "share/vulkan/implicit_layer.d/VkLayer_LS_frame_generation.json",
+)
+LAYER_FILES = (
+    "lib/liblsfg-vk-layer.so",
+    "lib/liblsfg-vk-layer.x86.so",
+    "share/vulkan/implicit_layer.d/VkLayer_LSFGVK_frame_generation.json",
+    "share/vulkan/implicit_layer.d/VkLayer_LSFGVK_frame_generation.x86.json",
+)
+CONFIG = ".config/lsfg-vk/conf.toml"
+MARKER = "# Managed by Panel de Control"
+MULTIPLIERS = (2, 3, 4, 5, 6)
+# lsfg-vk rejects a flow_scale outside 0.25-1.0 (lsfg-vk-config/src/config.cpp); its own default is 1.0.
+FLOW_SCALE_MIN = 0.25
+FLOW_SCALE_MAX = 1.0
+# What Panel pre-selects for a profile it creates: lighter than lsfg-vk's own 1.0 for handheld GPUs.
+FLOW_SCALE_DEFAULT = 0.75
+# Profiles saved before the free value kept one of these names.
+FLOW_PRESETS = {"quality": 1.0, "balanced": 0.75, "performance": 0.5, "fastest": 0.25}
+# lsfg-vk rejects a config without any [[profile]] and then fails every present (the game freezes).
+PLACEHOLDER = "pdc-none"
+PAUSED_LIMIT = 50
+# Gamescope's own WSI layer and lsfg-vk fight over the swapchain inside a gamescope session.
+LAUNCH_ENV = {"ENABLE_GAMESCOPE_WSI": "0"}
+NATIVE_LAUNCH_ENV = {**LAUNCH_ENV, "DXVK_HDR": "0"}
+
+
+class LsfgError(Exception):
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+def find_dll(home: str, name: str = DLL_NAME) -> Path | None:
+    for library in games.library_paths(home):
+        candidate = library / "steamapps/common/Lossless Scaling" / name
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def lossless_installed(home: str) -> bool:
+    return any((library / f"steamapps/appmanifest_{LOSSLESS_APPID}.acf").is_file() for library in games.library_paths(home))
+
+
+class Lsfg:
+    def __init__(self, home: str, state_dir: Path, arm: bool | None = None):
+        self.arm = device_tree.is_arm() if arm is None else arm
+        self._lock = threading.RLock()
+        self.home = Path(home)
+        self.local = self.home / ".local"
+        self.manifest_path = Path(state_dir) / "lsfg.json"
+        self.config_path = self.home / CONFIG
+        self.runtime_log = RuntimeLog(self.home)
+        self._closed = False
+        self.installation: dict = {}
+
+    # ---- state -------------------------------------------------------------------------------
+    def _manifest(self) -> dict:
+        try:
+            data = json.loads(self.manifest_path.read_text())
+        except (OSError, ValueError):
+            return {"files": {}, "profiles": {}}
+        data.setdefault("files", {})
+        data.setdefault("profiles", {})
+        for profile in data["profiles"].values():
+            preset = profile.get("flow")
+            profile.setdefault("flow_scale", FLOW_PRESETS.get(preset, FLOW_SCALE_DEFAULT))
+            # A saved value that matches a preset shows as that preset; any other is the manual one.
+            profile.setdefault("flow_manual", profile["flow_scale"] not in FLOW_PRESETS.values())
+            # Kept in step so a previous version, which only reads `flow`, still loads the profile.
+            profile["flow"] = _nearest_preset(profile["flow_scale"])
+        return data
+
+    def _own(self, path: Path) -> None:
+        """Files in the user's home, and the folders made for them, stay the user's: Decky runs this as root."""
+        ownership.own_with_parents(self.home, path)
+
+    def _save(self, data: dict, publish=None) -> None:
+        self._write_bytes(self.manifest_path, json.dumps(data, indent=1).encode(), publish)
+
+    def native_layer(self) -> bool:
+        return all((self.local / f).is_file() for f in NATIVE_LAYER_FILES)
+
+    def _ours(self) -> bool:
+        if self.arm:
+            return bool(self._manifest().get("native")) and self.native_layer()
+        files = self._manifest()["files"]
+        return all(f in files and (self.local / f).is_file() for f in LAYER_FILES)
+
+    def _foreign(self) -> bool:
+        """Another tool's layer or config: Panel reads it but never writes over it."""
+        layer = not self.arm and (self.local / LAYER_FILES[2]).exists() and not self._manifest()["files"]
+        try:
+            return layer or self._foreign_config()
+        except OSError:
+            return layer
+
+    def _foreign_config(self) -> bool:
+        if not self.config_path.is_file():
+            return self.config_path.exists() or self.config_path.is_symlink()
+        try:
+            with self.config_path.open(encoding="utf-8", errors="replace") as config:
+                return config.readline().rstrip("\r\n") != MARKER
+        except FileNotFoundError:
+            return False
+
+    def status(self) -> dict:
+        with self._lock:
+            self._watch_log()
+            dll = find_dll(str(self.home), NATIVE_DLL_NAME if self.arm else DLL_NAME)
+            installed = self._ours() and (self.arm or self.config_path.is_file())
+            return {
+                "arm": self.arm,
+                "unavailable": "lsfg_arm_no_layer" if self.arm and not self.native_layer() else None,
+                "installed": installed,
+                "version": self._manifest().get("version") if installed else None,
+                "foreign": self._foreign(),
+                "lossless": lossless_installed(str(self.home)),
+                "dll": str(dll) if dll else None,
+                "profiles": self._manifest()["profiles"],
+                "foreign_backup": bool(self._manifest().get("foreign_backup")),
+            }
+
+    def _watch_log(self):
+        if self._closed or self.arm or self._foreign() or not self.config_path.is_file():
+            return
+        try:
+            config = tomllib.loads(self.config_path.read_text())
+            settings = config.get("global")
+            if isinstance(settings, dict) and settings.get("log_file") == str(self.runtime_log.path):
+                if not self.runtime_log.running and self.runtime_log.prepare():
+                    self.runtime_log.start()
+        except (OSError, ValueError):
+            pass
+
+    def report(self) -> dict:
+        with self._lock:
+            return {**self.status(), "installation": self.installation, "runtime_log": self.runtime_log.report()}
+
+    def close(self):
+        self._closed = True
+        self.runtime_log.close()
+
+    # ---- layer -------------------------------------------------------------------------------
+    def _safe_path(self, path: Path, root: Path) -> None:
+        if path != root and root not in path.parents:
+            raise LsfgError("lsfg_conflict")
+        current = path
+        while True:
+            if current.is_symlink():
+                raise LsfgError("lsfg_conflict")
+            if current == root:
+                break
+            current = current.parent
+
+    def _check_write_path(self, path: Path) -> None:
+        root = self.manifest_path.parent if path == self.manifest_path else self.home
+        self._safe_path(path, root)
+
+    def _write_bytes(self, path: Path, content: bytes, publish=None) -> None:
+        staged = self._stage_bytes(path, content)
+        try:
+            (publish or os.replace)(staged, path)
+        finally:
+            staged.unlink(missing_ok=True)
+
+    def _stage_bytes(self, path: Path, content: bytes) -> Path:
+        self._check_write_path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, name = tempfile.mkstemp(prefix=".lsfg-", dir=path.parent)
+        staged = Path(name)
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(content)
+            staged.chmod(0o644)
+            if self.home in path.parents:
+                self._own(staged)
+            return staged
+        except Exception:
+            staged.unlink(missing_ok=True)
+            raise
+
+    def _installation_files(self, data: dict, archive: dict) -> dict:
+        files = self.installation["files"]
+        for relative, expected in archive.items():
+            target = self.local / relative
+            try:
+                self._safe_path(target, self.home)
+            except LsfgError:
+                files[relative] = "unsafe_path"
+                raise
+            recorded = data["files"].get(relative)
+            if not target.exists():
+                files[relative] = "missing_owned" if recorded else "missing"
+            elif not target.is_file():
+                files[relative] = "not_regular"
+                raise LsfgError("lsfg_conflict")
+            else:
+                digest = sha256(target)
+                if recorded and digest == recorded:
+                    files[relative] = "owned"
+                elif digest == expected:
+                    files[relative] = "matches_archive"
+                elif recorded:
+                    files[relative] = "owned_modified"
+                    raise LsfgError("lsfg_conflict")
+                else:
+                    files[relative] = "untracked_mismatch"
+                    raise LsfgError("lsfg_foreign" if self._foreign() else "lsfg_conflict")
+        return files.copy()
+
+    def _check_config(self) -> bool:
+        self._safe_path(self.config_path, self.home)
+        if self._foreign_config():
+            raise LsfgError("lsfg_foreign")
+        return self.config_path.is_file()
+
+    def install_native(self) -> dict:
+        """ARM64: adopt the user's own v1 layer without touching it; only Panel's config is written."""
+        with self._lock:
+            if not self.arm or not self.native_layer():
+                raise LsfgError("lsfg_arm_no_layer")
+            data = self._manifest()
+            self._safe_path(self.manifest_path, self.manifest_path.parent)
+            preserve_config = self._check_config() and bool(data.get("native"))
+            data.update(native=True, version="native-v1")
+            try:
+                self._save(data)
+                if not preserve_config:
+                    self._write_config(data)
+            except OSError as error:
+                raise LsfgError("lsfg_write_failed") from error
+            return self.status()
+
+    @staticmethod
+    def _identity(path: Path) -> tuple | None:
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            return None
+        return info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns
+
+    @staticmethod
+    def _displace(path: Path, *, keep_original: bool = False) -> Path:
+        fd, name = tempfile.mkstemp(prefix=".lsfg-recovery-", dir=path.parent)
+        os.close(fd)
+        moved = Path(name)
+        try:
+            if keep_original:
+                moved.unlink()
+                os.link(path, moved, follow_symlinks=False)
+            else:
+                os.replace(path, moved)
+        except OSError:
+            moved.unlink(missing_ok=True)
+            raise
+        return moved
+
+    def _rollback(self, published: dict, displaced: dict) -> bool:
+        failed = False
+        for path in reversed(displaced | published):
+            try:
+                self._check_write_path(path)
+                current = self._identity(path)
+                if path == self.manifest_path and path in displaced:
+                    backup = displaced[path]
+                    if current is None or current == published.get(path):
+                        os.replace(backup, path)
+                    elif current == self._identity(backup):
+                        backup.unlink()
+                    else:
+                        failed = True
+                    continue
+                if current is not None and current == published.get(path):
+                    moved = self._displace(path)
+                    if self._identity(moved) == current:
+                        moved.unlink()
+                    else:
+                        # Keep a concurrent replacement even if it arrived just before the rename.
+                        os.link(moved, path, follow_symlinks=False)
+                        moved.unlink()
+                if path in displaced:
+                    os.link(displaced[path], path, follow_symlinks=False)
+                    displaced[path].unlink()
+                elif self._identity(path) is not None:
+                    failed = True
+            except (OSError, LsfgError):
+                failed = True
+        return failed
+
+    def repair_config(self) -> dict | None:
+        with self._lock:
+            if not self.arm and not self.config_path.exists() and self._ours():
+                return self.install(None, None)
+        return None
+
+    def install(self, unpacked: Path | None, version: str | None, before_commit=None) -> dict:
+        if self.arm:
+            raise LsfgError("lsfg_arm_no_layer")
+        with self._lock:
+            attempt = self.installation = {"state": "checking", "step": "config", "files": {}}
+            staged = {}
+            published = {}
+            displaced = {}
+            known = {}
+
+            def publish(source: Path, target: Path) -> None:
+                relative = target.relative_to(self.local).as_posix() if self.local in target.parents else None
+                try:
+                    self._check_write_path(target)
+                except LsfgError:
+                    if relative:
+                        attempt["files"][relative] = "unsafe_path"
+                    raise
+                replace_manifest = target == self.manifest_path and target in known
+                if target in known:
+                    old = displaced[target] = self._displace(target, keep_original=replace_manifest)
+                    if not stat.S_ISREG(old.lstat().st_mode) or sha256(old) != known[target]:
+                        if relative:
+                            attempt["files"][relative] = "owned_modified"
+                        raise LsfgError("lsfg_conflict")
+                identity = self._identity(source)
+                try:
+                    if replace_manifest:
+                        os.replace(source, target)
+                    else:
+                        os.link(source, target)
+                except FileExistsError:
+                    if relative:
+                        attempt["files"][relative] = "appeared"
+                    raise LsfgError("lsfg_conflict") from None
+                published[target] = identity
+
+            try:
+                preserve_config = self._check_config()
+                attempt["config"] = "present" if preserve_config else "missing"
+                attempt["step"] = "manifest"
+                self._safe_path(self.manifest_path, self.manifest_path.parent)
+                if self.manifest_path.is_file():
+                    known[self.manifest_path] = sha256(self.manifest_path)
+                data = self._manifest()
+                had_installation = bool(data["files"] or data["profiles"])
+                attempt["step"] = "archive"
+                recorded = data["files"]
+                if unpacked is None:
+                    files = {relative: recorded[relative] for relative in LAYER_FILES}
+                else:
+                    files = {}
+                    for relative in LAYER_FILES:
+                        source = unpacked / relative
+                        self._safe_path(source, unpacked)
+                        if not source.is_file():
+                            raise LsfgError("lsfg_archive")
+                        files[relative] = sha256(source)
+                attempt["step"] = "layer"
+                plan = self._installation_files(data, files)
+                for relative, state in plan.items():
+                    if state == "matches_archive" or (state == "owned" and files[relative] == recorded[relative]):
+                        continue
+                    if unpacked is None:
+                        raise LsfgError("lsfg_conflict")
+                    target = self.local / relative
+                    staged[relative] = self._stage_bytes(target, (unpacked / relative).read_bytes())
+                    if files[relative] != sha256(staged[relative]):
+                        raise LsfgError("lsfg_archive")
+                if before_commit is not None:
+                    before_commit()
+                attempt["step"] = "publish"
+                for relative, source in staged.items():
+                    target = self.local / relative
+                    if plan[relative] == "owned":
+                        known[target] = data["files"][relative]
+                    publish(source, target)
+                if unpacked is not None:
+                    data.update(files=files, version=version)
+                    self._save(data, publish)
+                if not preserve_config:
+                    attempt["step"] = "publish_config"
+                    self._write_config(data, publish)
+                    attempt["config"] = "recreated" if had_installation else "created"
+                attempt["step"] = "verify"
+                if not self._check_config():
+                    attempt["config"] = "missing"
+                    raise LsfgError("lsfg_conflict")
+                for relative, expected in files.items():
+                    target = self.local / relative
+                    self._safe_path(target, self.home)
+                    if not target.is_file() or sha256(target) != expected:
+                        attempt["files"][relative] = "changed_during_install"
+                        raise LsfgError("lsfg_conflict")
+                attempt.update(state="done", step="complete", config_preserved=preserve_config,
+                               retained=sorted(files.keys() - staged.keys()))
+            except Exception as error:
+                failed = self._rollback(published, displaced)
+                code = ("lsfg_restore_failed" if failed else "lsfg_write_failed" if isinstance(error, OSError)
+                        else getattr(error, "code", type(error).__name__))
+                attempt.update(state="rollback_failed" if failed else "rolled_back" if published or displaced else "blocked",
+                               error=code)
+                if failed or isinstance(error, OSError):
+                    raise LsfgError(code) from error
+                raise
+            else:
+                for path in displaced.values():
+                    path.unlink(missing_ok=True)
+            finally:
+                for path in staged.values():
+                    path.unlink(missing_ok=True)
+            return self.status()
+
+    def uninstall(self) -> dict:
+        with self._lock:
+            data = self._manifest()
+            if not data["files"] and not data.get("native"):
+                return self.status()
+            kept = data.get("foreign_backup")
+            for relative, digest in data["files"].items():
+                path = self.local / relative
+                if path.is_file() and (not digest or sha256(path) == digest):
+                    path.unlink()
+            if self.config_path.is_file() and not self._foreign():
+                self.config_path.unlink()
+            self._save({"files": {}, "profiles": {}, **({"foreign_backup": kept} if kept else {})})
+            # Games whose launch options still ask for a Panel profile that no longer exists.
+            return {**self.status(), "cleared": sorted({*data["profiles"], *data.get("paused", [])})}
+
+    # ---- another tool's lsfg-vk --------------------------------------------------------------
+    def adopt_foreign(self) -> dict:
+        """Set another tool's layer and config aside, restorable, so Panel's own can go in."""
+        with self._lock:
+            if not self._foreign():
+                raise LsfgError("lsfg_not_foreign")
+            backup = self.manifest_path.parent / "lsfg-foreign"
+            backup.mkdir(parents=True, exist_ok=True)
+            moved = []
+            for path in [*(() if self.arm else (self.local / f for f in LAYER_FILES)), self.config_path]:
+                if path.is_file():
+                    relative = path.relative_to(self.home).as_posix()
+                    (backup / relative).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.move(str(path), str(backup / relative))
+                    moved.append(relative)
+            data = self._manifest()
+            data["foreign_backup"] = {"dir": str(backup), "items": moved}
+            data["files"] = {name: digest for name, digest in data["files"].items()
+                             if (Path(".local") / name).as_posix() not in moved}
+            self._save(data)
+            return self.status()
+
+    def restore_foreign(self) -> dict:
+        with self._lock:
+            data = self._manifest()
+            record = data.get("foreign_backup")
+            if not record:
+                raise LsfgError("lsfg_no_backup")
+            if self._ours():
+                raise LsfgError("lsfg_installed")
+            backup = Path(record["dir"])
+            left = []
+            for relative in record.get("items", []):
+                source, target = backup / relative, self.home / relative
+                if not source.is_file():
+                    continue
+                if target.exists():
+                    left.append(relative)
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(source), str(target))
+            if left:
+                # Something else wrote these since; the user's copies stay in the backup instead of being lost.
+                data["foreign_backup"] = {**record, "items": left}
+            else:
+                shutil.rmtree(backup, ignore_errors=True)
+                data.pop("foreign_backup", None)
+            self._save(data)
+            return self.status()
+
+    # ---- per-game profiles -------------------------------------------------------------------
+    def set_game(self, appid: str, name: str, config: dict | None, exe: str | None = None) -> dict:
+        """Returns the environment the game's launch options must carry (empty when it is off)."""
+        with self._lock:
+            if not self._ours():
+                raise LsfgError("lsfg_missing")
+            data = self._manifest()
+            paused = [a for a in data.get("paused", []) if a != appid]
+            if config is None:
+                # A running game still asks for its profile by name: keep it, generating nothing.
+                if data["profiles"].pop(appid, None) is not None:
+                    paused.append(appid)
+            else:
+                multiplier = int(config.get("multiplier", 2))
+                flow_scale = _flow_scale(config)
+                if multiplier not in MULTIPLIERS or flow_scale is None:
+                    raise LsfgError("lsfg_invalid")
+                manual = bool(config.get("flow_manual")) or flow_scale not in FLOW_PRESETS.values()
+                data["profiles"][appid] = {
+                    "name": str(name or appid)[:80],
+                    "multiplier": multiplier,
+                    "flow": _nearest_preset(flow_scale),
+                    "flow_scale": flow_scale,
+                    "flow_manual": manual,
+                    "manual_scale": flow_scale if manual else _flow_scale({"flow_scale": config.get("manual_scale")}),
+                    "performance": bool(config.get("performance", True)),
+                    "exe": Path(exe).name if exe else None,
+                }
+            data["paused"] = paused[-PAUSED_LIMIT:]
+            self._save(data)
+            self._write_config(data)
+            if appid not in data["profiles"]:
+                env = {}
+            elif self.arm:
+                env = {**NATIVE_LAUNCH_ENV, "LSFG_PROCESS": profile_name(appid),
+                       "LSFG_CONFIG": shlex.quote(str(self.config_path))}
+            else:
+                env = {**LAUNCH_ENV, "LSFGVK_PROFILE": profile_name(appid),
+                       "LSFGVK_CONFIG": shlex.quote(str(self.config_path))}
+            return {"env": env, "profile": data["profiles"].get(appid)}
+
+    def _write_config(self, data: dict, publish=None) -> None:
+        if publish is None and self._foreign():
+            raise LsfgError("lsfg_foreign")
+        if self.arm:
+            return self._write_native_config(data)
+        dll = find_dll(str(self.home))
+        lines = [MARKER, "version = 2", "", "[global]", "allow_fp16 = true"]
+        if not self._closed and self.runtime_log.prepare():
+            lines += ["log_level = \"info\"", f"log_file = {_toml(str(self.runtime_log.path))}"]
+        if dll:
+            lines.append(f"dll = {_toml(str(dll))}")
+        for appid in data.get("paused", []):
+            if appid not in data["profiles"]:
+                lines += ["", "[[profile]]", "name = " + _toml(profile_name(appid)), "multiplier = 1"]
+        if not data["profiles"] and not data.get("paused"):
+            lines += ["", "[[profile]]", "name = " + _toml(PLACEHOLDER)]
+        for appid, profile in sorted(data["profiles"].items()):
+            lines += ["", f"# {profile['name']}", "[[profile]]", "name = " + _toml(profile_name(appid))]
+            if profile.get("exe"):
+                lines.append(f"active_in = [{_toml(profile['exe'])}]")
+            lines += [
+                f"multiplier = {profile['multiplier']}",
+                f"flow_scale = {profile['flow_scale']}",
+                f"performance_mode = {'true' if profile['performance'] else 'false'}",
+            ]
+        self._write_bytes(self.config_path, ("\n".join(lines) + "\n").encode(), publish)
+        if publish is None:
+            self._watch_log()
+
+    def _write_native_config(self, data: dict) -> None:
+        dll = find_dll(str(self.home), NATIVE_DLL_NAME)
+        lines = [MARKER, "version = 1", "", "[global]"]
+        if dll:
+            lines.append(f"dll = {_toml(str(dll))}")
+        lines.append("no_fp16 = false")
+        for appid, profile in sorted(data["profiles"].items()):
+            lines += [
+                "", f"# {profile['name']}", "[[game]]", "exe = " + _toml(profile_name(appid)),
+                f"multiplier = {profile['multiplier']}",
+                f"flow_scale = {profile['flow_scale']}",
+                f"performance_mode = {'true' if profile['performance'] else 'false'}",
+            ]
+        self._write_bytes(self.config_path, ("\n".join(lines) + "\n").encode())
+
+
+def profile_name(appid: str) -> str:
+    """Spaceless so `LSFGVK_PROFILE=` needs no quoting in Steam's launch options."""
+    return f"pdc-{appid}"
+
+
+def _flow_scale(config: dict) -> float | None:
+    """`flow_scale` wins; a legacy preset name still works; neither means Panel's default. None when out of lsfg-vk's range."""
+    if "flow_scale" in config:
+        value = config["flow_scale"]
+    elif "flow" in config:
+        value = FLOW_PRESETS.get(config["flow"])
+    else:
+        value = FLOW_SCALE_DEFAULT
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return None
+    value = round(float(value), 2)
+    return value if FLOW_SCALE_MIN <= value <= FLOW_SCALE_MAX else None
+
+
+def _nearest_preset(scale: float) -> str:
+    return min(FLOW_PRESETS, key=lambda name: abs(FLOW_PRESETS[name] - scale))
+
+
+def _toml(value: str) -> str:
+    return json.dumps(value, ensure_ascii=False)

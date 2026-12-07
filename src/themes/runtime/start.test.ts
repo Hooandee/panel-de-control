@@ -184,6 +184,49 @@ describe("startThemesRuntime", () => {
     expect(dispose).toHaveBeenCalledOnce();
   });
 
+  it("rereads CSS Loader once per refresh moment, and only while a theme runtime is mounted", () => {
+    vi.useFakeTimers();
+    try {
+      const refresh = vi.fn(async () => {});
+      const stopMoments = vi.fn();
+      let moment!: () => void;
+      let mounted = false;
+      const stop = startThemesRuntime({
+        client: { getSnapshot: () => ({ snapshot: READY }), subscribe: vi.fn(() => vi.fn()), refresh },
+        getSteamDocument: () => ({ title: "SP" }) as unknown as Document,
+        subscribeRefreshMoments: (listener) => {
+          moment = listener;
+          return stopMoments;
+        },
+        createManager: () => ({ reconcile: vi.fn(), hasRuntimes: () => mounted, dispose: vi.fn() }),
+      });
+
+      moment();
+      vi.advanceTimersByTime(1_000);
+      expect(refresh).not.toHaveBeenCalled();
+
+      mounted = true;
+      moment();
+      moment();
+      moment();
+      expect(refresh).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(250);
+      expect(refresh).toHaveBeenCalledOnce();
+
+      moment();
+      vi.advanceTimersByTime(250);
+      expect(refresh).toHaveBeenCalledTimes(2);
+
+      moment();
+      stop();
+      vi.advanceTimersByTime(1_000);
+      expect(refresh).toHaveBeenCalledTimes(2);
+      expect(stopMoments).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("rereads extension receipts after a theme package changes on disk, even at the same version", () => {
     const steamDocument = { title: "SP" } as unknown as Document;
     const refreshDescriptors = vi.fn(async () => {});

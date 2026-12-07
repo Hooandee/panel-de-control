@@ -40,18 +40,21 @@ public sealed class ReportRequest
     public const int MaximumTextLength = 4000;
 
     /// <summary>Areas a Windows report can be about while Windows support is in preview.</summary>
-    public static readonly string[] AvailableCategories = { "themes" };
+    public static readonly string[] AvailableCategories = { "themes", "upscalers" };
 
     private ReportRequest()
     {
     }
 
-    public ReportRequest(ReportKind kind, string[] categories, string text)
+    public ReportRequest(ReportKind kind, string[] categories, string text, string? appId = null)
     {
         Kind = kind;
         Categories = categories;
         Text = text;
+        AppId = appId;
     }
+
+    public const int MaximumAppIdLength = 10;
 
     [DataMember(Name = "kind", Order = 1, IsRequired = true)]
     public ReportKind Kind { get; private set; }
@@ -61,6 +64,10 @@ public sealed class ReportRequest
 
     [DataMember(Name = "text", Order = 3, IsRequired = true)]
     public string Text { get; private set; } = string.Empty;
+
+    /// <summary>The Steam game an Escaladores report is about, when the widget knows it.</summary>
+    [DataMember(Name = "appid", Order = 4, IsRequired = false, EmitDefaultValue = false)]
+    public string? AppId { get; private set; }
 
     public void Validate()
     {
@@ -86,6 +93,12 @@ public sealed class ReportRequest
         if (Text.Length > MaximumTextLength)
         {
             throw new InvalidDataException("report_text_too_long");
+        }
+
+        if (AppId is not null &&
+            (AppId.Length == 0 || AppId.Length > MaximumAppIdLength || AppId.Any(character => character < '0' || character > '9')))
+        {
+            throw new InvalidDataException("report_appid_invalid");
         }
     }
 }

@@ -1,5 +1,5 @@
 import { FC, ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ModalRoot, Focusable, DialogButton, TextField } from "@decky/ui";
+import { ModalRoot, Focusable, DialogButton, TextField, findSP } from "@decky/ui";
 import { createThemeNavigationAccess } from "../themes/runtime/navigationAccess";
 import { showModal } from "../navigation/showModal";
 import { LuBug, LuLightbulb } from "react-icons/lu";
@@ -9,6 +9,7 @@ import { theme } from "../theme";
 import { getDevice, submitReport, DeviceInfo, ReportResult } from "../api";
 import {
   REPORT_CATEGORIES,
+  REPORT_UI_SURFACE,
   ReportCategory,
   ReportKind,
   buildReportContext,
@@ -18,10 +19,13 @@ import {
 import { steamOverlay } from "../mangohud/steamOverlay";
 import { FocusRoot } from "./FocusRoot";
 import { launchReportContext } from "../launch/reportContext";
+import { upscalersReportContext } from "../report/upscalersContext";
 import { quickAccessTabDiagnostics } from "../deckyInternal";
 import { getQamDocument } from "../qamDocument";
 import { displayReport } from "../themes/themeHealth";
 import { readSteamDisplay } from "../themes/useThemeHealth";
+import { themeSurfaceReport } from "../themes/themeSurfaceReport";
+import { recordUiEvent } from "../system/uiEvents";
 
 type Phase = "form" | "sending" | "done" | "error";
 
@@ -151,6 +155,17 @@ const ReportBody: FC<ReportModalProps> = ({ closeModal, initialCategories = [] }
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    recordUiEvent("report", "phase", { phase });
+  }, [phase]);
+
+  useEffect(() => {
+    const form = rootRef.current?.closest("form");
+    const confirm = () => recordUiEvent("report", "confirm", {});
+    form?.addEventListener("submit", confirm);
+    return () => form?.removeEventListener("submit", confirm);
+  }, []);
+
+  useEffect(() => {
     getDevice().then(setDevice).catch(() => {});
   }, []);
 
@@ -165,6 +180,12 @@ const ReportBody: FC<ReportModalProps> = ({ closeModal, initialCategories = [] }
     const themeDisplay = selected.includes("themes")
       ? await readSteamDisplay().then(displayReport).catch(() => undefined)
       : undefined;
+    let themeSurface: Record<string, unknown> | undefined;
+    if (selected.includes("themes")) {
+      try {
+        themeSurface = themeSurfaceReport(findSP());
+      } catch {}
+    }
     const context = buildReportContext(
       selected,
       steamDisplay,
@@ -173,7 +194,9 @@ const ReportBody: FC<ReportModalProps> = ({ closeModal, initialCategories = [] }
       kind,
       selected.includes("hud") ? steamOverlay.diagnostics() : undefined,
       themeDisplay,
+      themeSurface,
     );
+    if (selected.includes("upscalers")) context.upscalers = await upscalersReportContext();
     submitReport(selected, text, context)
       .then((r) => {
         setResult(r);
@@ -218,6 +241,16 @@ const ReportBody: FC<ReportModalProps> = ({ closeModal, initialCategories = [] }
   const chooseKind = (next: ReportKind) => {
     setKind(next);
     setChoosingKind(false);
+  };
+
+  const chooseCategory = (id: ReportCategory) => {
+    const selectedNext = !selected.includes(id);
+    setSelected((current) => toggleCategory(current, id));
+    recordUiEvent("report", "category", {
+      surface: REPORT_UI_SURFACE,
+      category: id,
+      selected: selectedNext,
+    });
   };
 
   useLayoutEffect(() => {
@@ -362,7 +395,7 @@ const ReportBody: FC<ReportModalProps> = ({ closeModal, initialCategories = [] }
               key={id}
               label={t(`report.cat.${id}`)}
               on={selected.includes(id)}
-              onClick={() => setSelected((s) => toggleCategory(s, id))}
+              onClick={() => chooseCategory(id)}
             />
           ))}
         </Focusable>
@@ -373,6 +406,8 @@ const ReportBody: FC<ReportModalProps> = ({ closeModal, initialCategories = [] }
         <TextField
           value={text}
           onChange={(e) => setText(e.target.value)}
+          onFocus={() => recordUiEvent("report", "text_focus", { surface: REPORT_UI_SURFACE })}
+          onBlur={() => recordUiEvent("report", "text_blur", { surface: REPORT_UI_SURFACE })}
         />
         {text.trim().length === 0 && (
           <div style={{ fontSize: `var(--pdc-modal-caption, ${theme.font.caption}px)`, color: theme.color.textMuted }}>
@@ -408,13 +443,19 @@ const ReportBody: FC<ReportModalProps> = ({ closeModal, initialCategories = [] }
   );
 };
 
-const ReportModal: FC<ReportModalProps> = ({ closeModal, initialCategories }) => (
-  <ModalRoot closeModal={closeModal} bAllowFullSize>
-    <FocusRoot settingsModal="report">
-      <ReportBody closeModal={closeModal} initialCategories={initialCategories} />
-    </FocusRoot>
-  </ModalRoot>
-);
+const ReportModal: FC<ReportModalProps> = ({ closeModal, initialCategories }) => {
+  const close = () => {
+    recordUiEvent("report", "close", {});
+    closeModal?.();
+  };
+  return (
+    <ModalRoot closeModal={close} bAllowFullSize bOKDisabled>
+      <FocusRoot settingsModal="report">
+        <ReportBody closeModal={close} initialCategories={initialCategories} />
+      </FocusRoot>
+    </ModalRoot>
+  );
+};
 
 export function openReportModal(initialCategories?: ReportCategory[]): void {
   showModal(<ReportModal initialCategories={initialCategories} />, window);

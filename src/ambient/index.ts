@@ -1,12 +1,16 @@
-import { routerHook } from "@decky/api";
+import { createElement } from "react";
+import { registerGlobal } from "../platform/globalComponent";
 
 import { registerCatalog } from "../i18n";
 import type { GameSessionPort } from "../platform/gameSessions";
 import type { PowerPort } from "../platform/power";
+import { getAmbientThemeImages, keepAmbientThemeImages, registerAmbientThemeImage } from "./steam/rpc";
 import { AmbientRuntime } from "./steam/runtime";
 import { AmbientThemeChannel } from "./steam/themeChannel";
-import { FloatingPlayer } from "./ui/FloatingPlayer";
+import { ThemeImages } from "./steam/themeImages";
+import { FloatingPlayer, type FloatingPlayerProps } from "./ui/FloatingPlayer";
 import { QamSidePlayer } from "./ui/QamSidePlayer";
+import { openThemeImagePicker } from "./ui/ThemeImagePicker";
 import { AMBIENT_STRINGS } from "./ui/strings";
 import { setAmbientRuntime } from "./ui/useAmbient";
 
@@ -22,56 +26,43 @@ export interface AmbientHost {
   power: PowerPort;
   notify: (title: string, body: string) => void;
   translate: (key: string, vars?: Record<string, string>) => string;
+  recordEvent?: FloatingPlayerProps["recordEvent"];
 }
 
 /** Starts the Ambient domain at plugin load; the returned function tears it down completely. */
 export function startAmbient(host: AmbientHost): () => void {
+  const stopThemeImages = startThemeImages();
   let runtime: AmbientRuntime;
   try {
     runtime = new AmbientRuntime(host, ambientThemeChannel);
   } catch (error) {
     console.warn("[ambient:start_failed]", error);
-    return () => undefined;
+    return stopThemeImages;
   }
   setAmbientRuntime(runtime);
   runtime.start().catch((error) => console.warn("[ambient:start_failed]", error));
   const sidePlayer = registerGlobal("PanelDeControlAmbientQamPlayer", QamSidePlayer);
-  const floating = registerGlobal("PanelDeControlAmbientFloating", FloatingPlayer);
+  const floating = registerGlobal("PanelDeControlAmbientFloating", () => createElement(FloatingPlayer, { recordEvent: host.recordEvent }));
   return () => {
     floating();
     sidePlayer();
     setAmbientRuntime(null);
     runtime.stop();
+    stopThemeImages();
   };
 }
 
-const Nothing = () => null;
-
-/**
- * Decky re-renders global components only when their count changes, so a reload (old removed,
- * new added) would keep rendering the previous bundle's component. A throwaway entry added and
- * removed right after forces it to pick up the current one.
- */
-function registerGlobal(name: string, component: Parameters<typeof routerHook.addGlobalComponent>[1]): () => void {
-  const nudge = `${name}:refresh`;
-  try {
-    routerHook.addGlobalComponent(name, component);
-    routerHook.addGlobalComponent(nudge, Nothing);
-    setTimeout(() => {
-      try {
-        routerHook.removeGlobalComponent(nudge);
-      } catch {
-        /* router gone */
-      }
-    }, 0);
-  } catch {
-    return () => undefined;
-  }
+/** Theme pictures load on their own RPC, so they resolve with Ambiente's background off or its runtime down. */
+function startThemeImages(): () => void {
+  const images = new ThemeImages({
+    list: () => getAmbientThemeImages(),
+    register: (ref, owner, maxSide) => registerAmbientThemeImage(ref, owner, maxSide),
+    keep: (owner, refs) => keepAmbientThemeImages(owner, refs),
+  }, openThemeImagePicker);
+  ambientThemeChannel.setImages(images);
+  void images.refresh();
   return () => {
-    try {
-      routerHook.removeGlobalComponent(name);
-    } catch {
-      /* router already gone */
-    }
+    ambientThemeChannel.setImages(null);
+    images.stop();
   };
 }

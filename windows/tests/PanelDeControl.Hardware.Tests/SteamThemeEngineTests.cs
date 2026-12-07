@@ -124,18 +124,107 @@ public sealed class SteamThemeEngineTests : IDisposable
         Assert.Equal(2, devTools.HostUpdates);
     }
 
-    [Fact]
-    public async Task ReplacesAnOlderHostLeftInSteamByAPreviousBuild()
+    [Theory]
+    [InlineData(6)] // Previous full host.
+    [InlineData(7)] // Minimal 0.81.2 Pictures backport, without storage.
+    public async Task ReplacesAnOlderHostLeftInSteamByAPreviousBuild(int previousVersion)
     {
         devTools.Targets = new[] { Shared(), Page("bp", "SP", BigPictureUrl) };
         var engine = Engine(Theme(), extension: true);
         await engine.CycleAsync(default);
 
-        devTools.HostVersionInSteam = SteamThemeEngine.HostVersion - 1;
+        devTools.HostVersionInSteam = previousVersion;
         await engine.CycleAsync(default);
 
         Assert.Equal(2, devTools.HostLoads);
         Assert.Equal(2, devTools.HostUpdates);
+    }
+
+    [Fact]
+    public async Task PublishesOnlyTheCatalogKeyWhenIdentityBecomesAvailable()
+    {
+        devTools.Targets = new[] { Shared(), Page("bp", "SP", BigPictureUrl) };
+        var clock = new MutableClock();
+        var reads = 0;
+        var loads = 0;
+        var engine = new SteamThemeEngine(devTools, steam, () =>
+        {
+            loads++;
+            return Inputs(Array.Empty<ThemeSelection>(), extension: true);
+        }, () => "host", new FixedTable(null),
+            readProfileKey: () => ++reads == 1 ? null : "rog_xbox_ally_x", clock: clock);
+        await engine.CycleAsync(default);
+        Assert.Equal(JsonValueKind.Null, devTools.LastHostState.GetProperty("profileKey").ValueKind);
+
+        clock.UtcNow = clock.UtcNow.AddSeconds(29);
+        await engine.CycleAsync(default);
+        Assert.Equal(1, reads);
+        clock.UtcNow = clock.UtcNow.AddSeconds(1);
+        await engine.CycleAsync(default);
+        Assert.Equal("rog_xbox_ally_x", devTools.LastHostState.GetProperty("profileKey").GetString());
+
+        clock.UtcNow = clock.UtcNow.AddHours(1);
+        await engine.CycleAsync(default);
+        Assert.Equal(2, reads);
+        Assert.Equal(2, devTools.HostUpdates);
+        Assert.Equal(1, loads);
+    }
+
+    private sealed class MutableClock : IClock
+    {
+        public DateTimeOffset UtcNow { get; set; } = DateTimeOffset.UnixEpoch;
+    }
+
+    [Fact]
+    public async Task PublishesCompanionPicturesDirectoryAndRefreshesWhenItChanges()
+    {
+        devTools.Targets = new[] { Shared(), Page("bp", "SP", BigPictureUrl) };
+        string? pictures = @"C:\Users\Player\OneDrive\Imágenes";
+        var engine = new SteamThemeEngine(devTools, steam,
+            () => Inputs(Array.Empty<ThemeSelection>(), extension: true), () => "host",
+            new FixedTable(null), picturesDirectory: () => pictures);
+        await engine.CycleAsync(default);
+        Assert.Equal(pictures, devTools.LastHostState.GetProperty("picturesDirectory").GetString());
+        pictures = @"D:\Photos";
+        await engine.CycleAsync(default);
+        Assert.Equal(pictures, devTools.LastHostState.GetProperty("picturesDirectory").GetString());
+        pictures = null;
+        await engine.CycleAsync(default);
+        Assert.Equal(JsonValueKind.Null, devTools.LastHostState.GetProperty("picturesDirectory").ValueKind);
+        Assert.Equal(3, devTools.HostUpdates);
+    }
+
+    [Fact]
+    public async Task PersistsThemeStorageWritesAndSeedsTheHost()
+    {
+        devTools.Targets = new[] { Shared(), Page("bp", "SP", BigPictureUrl) };
+        var store = new ThemeStorageStore(root);
+        Assert.Null(store.Set("hooandee-eclipse", "layout", "list"));
+        var engine = new SteamThemeEngine(
+            devTools,
+            steam,
+            () => Inputs(new[] { new ThemeSelection(Theme(), new Dictionary<string, string>()) }, extension: true),
+            () => "host-bundle",
+            new FixedTable(null),
+            store);
+
+        devTools.StorageStatus = """{"seeded":false,"pending":1}""";
+        devTools.StorageWrites = """[{"seq":7,"catalogId":"hooandee-eclipse","key":"layout","value":"grid"},{"seq":8,"catalogId":"../x","key":"layout","value":"bad"}]""";
+        await engine.CycleAsync(default);
+
+        Assert.Equal("grid", store.Snapshot().Themes["hooandee-eclipse"]["layout"]);
+        using (var settlement = JsonDocument.Parse(devTools.Settlements.Single()))
+        {
+            Assert.Equal("grid", settlement.RootElement.GetProperty("seed").GetProperty("hooandee-eclipse").GetProperty("layout").GetString());
+            var results = settlement.RootElement.GetProperty("results").EnumerateArray().ToArray();
+            Assert.Equal(7, results[0].GetProperty("seq").GetInt64());
+            Assert.True(results[0].GetProperty("ok").GetBoolean());
+            Assert.False(results[1].GetProperty("ok").GetBoolean());
+        }
+
+        devTools.StorageStatus = """{"seeded":true,"pending":0}""";
+        await engine.CycleAsync(default);
+        Assert.Single(devTools.Settlements);
     }
 
     [Fact]
@@ -273,6 +362,14 @@ public sealed class SteamThemeEngineTests : IDisposable
 
         public int HostUpdates { get; private set; }
 
+        public JsonElement LastHostState { get; private set; }
+
+        public string? StorageStatus { get; set; }
+
+        public string StorageWrites { get; set; } = "[]";
+
+        public List<string> Settlements { get; } = new();
+
         public void ResetHost()
         {
             hostPresent = false;
@@ -309,9 +406,24 @@ public sealed class SteamThemeEngineTests : IDisposable
                 return hostPresent ? HostStatus() : Json("null");
             }
 
+            if (expression.Contains("__pdcWindowsThemeHost.storageTake()", StringComparison.Ordinal))
+            {
+                return Json(StorageWrites);
+            }
+
+            const string settle = "__pdcWindowsThemeHost.storageSettle(";
+            if (expression.Contains(settle, StringComparison.Ordinal))
+            {
+                var start = expression.IndexOf(settle, StringComparison.Ordinal) + settle.Length;
+                Settlements.Add(expression[start..^1]);
+                return Json("""{"seeded":true,"pending":0}""");
+            }
+
             if (expression.Contains("__pdcWindowsThemeHost.update(", StringComparison.Ordinal))
             {
                 HostUpdates++;
+                var stateStart = expression.IndexOf(".update(", StringComparison.Ordinal) + ".update(".Length;
+                LastHostState = Json(expression[stateStart..^1]);
                 var revision = Regex.Match(expression, @"""revision"":(\d+)");
                 hostRevision = long.Parse(revision.Groups[1].Value);
                 return HostStatus();
@@ -344,7 +456,7 @@ public sealed class SteamThemeEngineTests : IDisposable
 
         private JsonElement HostStatus() => Json($$"""
             {"hostVersion":{{HostVersionInSteam}},"revision":{{hostRevision}},"steamDocument":true,"qamDocument":true,
-             "mounted":{{(hostRevision > 0 ? "[\"hooandee-eclipse@0.2.5\"]" : "[]")}},"errors":[]}
+             "mounted":{{(hostRevision > 0 ? "[\"hooandee-eclipse@0.2.5\"]" : "[]")}},"errors":[]{{(StorageStatus is null ? "" : $",\"storage\":{StorageStatus}")}}}
             """);
 
         private static JsonElement Json(string json)

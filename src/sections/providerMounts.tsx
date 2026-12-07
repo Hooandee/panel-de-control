@@ -5,6 +5,7 @@ import { LuCpu, LuPlugZap } from "react-icons/lu";
 import {
   dismissChargerNotice,
   dismissKernelSupportNotice,
+  setHideTdpSteamosCard,
   setSeenTdpConflictTakeover,
 } from "../api";
 import { useI18n } from "../i18n";
@@ -18,6 +19,7 @@ import { useController } from "../mandos/useController";
 import { MandosProvider } from "../mandos/mandosContext";
 import { useTdp } from "../tdp/useTdp";
 import { useTdpConflict } from "../tdp/useTdpConflict";
+import { conflictCardVisible, steamOnlyConflict } from "../tdp/conflict";
 import { PotenciaProvider } from "../tdp/potenciaContext";
 import { useModules, setModuleDisabled } from "../customize/modules";
 import { effectiveEnabled } from "../customize/moduleLogic";
@@ -92,14 +94,20 @@ export const PotenciaProviderMount: FC<{
   const autoTdpEnabled = effectiveEnabled("autoTdp", disabled)
     && tdp?.supports_auto_tdp !== false;
 
-  // Re-enable the power module (master switch on) via the editor's path, then re-pull
-  // the TDP state so the monitor view clears. Returns the promise for the button guard.
-  const onReactivate = useCallback(
-    () => setModuleDisabled("power", false).then(() => refresh()),
-    [refresh],
-  );
-  const onDisablePdcTdp = useCallback(
-    () => setModuleDisabled("power", true).then(() => refresh()),
+  const powerDisabled = disabled.has("power");
+  const lastPowerDisabled = useRef(powerDisabled);
+  useEffect(() => {
+    if (lastPowerDisabled.current === powerDisabled) return;
+    lastPowerDisabled.current = powerDisabled;
+    refresh();
+  }, [powerDisabled, refresh]);
+
+  const onReactivate = useCallback(() => setModuleDisabled("power", false), []);
+  const onDisablePdcTdp = useCallback(async () => {
+    await setModuleDisabled("power", true);
+  }, []);
+  const onHideSteamCard = useCallback(
+    () => setHideTdpSteamosCard(true).then(() => refresh()).catch(() => {}),
     [refresh],
   );
   const onDismissCharger = useCallback(
@@ -128,14 +136,22 @@ export const PotenciaProviderMount: FC<{
   }, [conflict.conflict, conflict.takeoverAvailable, tdp, refresh]);
 
   return (
-    <PotenciaProvider value={{ ...tdpCtl, monitorOnly: conflict.monitorOnly, autoTdpEnabled, onReactivate }}>
-      {conflict.conflict && (
+    <PotenciaProvider value={{
+      ...tdpCtl,
+      monitorOnly: conflict.monitorOnly,
+      autoTdpEnabled,
+      onReactivate,
+      steamOsManagerActive: conflict.steamOsManagerActive,
+      onReleaseControl: onDisablePdcTdp,
+    }}>
+      {conflictCardVisible(conflict, tdp?.hide_tdp_steamos_card === true) && (
         <PanelSectionRow>
           <TdpConflictCard
             rivals={conflict.rivals}
             onDisableSdtdp={() => void conflict.disableSdtdp()}
             onTakeHhd={() => void conflict.takeHhd()}
             onDisablePdcTdp={() => void onDisablePdcTdp()}
+            onHide={steamOnlyConflict(conflict.rivals) ? () => void onHideSteamCard() : undefined}
           />
         </PanelSectionRow>
       )}

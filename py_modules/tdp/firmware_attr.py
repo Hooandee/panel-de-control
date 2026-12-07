@@ -69,6 +69,8 @@ class FirmwareAttrBackend(TDPBackend):
     (lenovo-wmi-other), MSI (msi-wmi-platform): ppt_pl1_spl/ppt_pl2_sppt/ppt_pl3_fppt
     with current_value (watts) + min_value/max_value. Never raises."""
 
+    reports_live_max = True
+
     low_battery_hold_strategy = "primary"
 
     def __init__(
@@ -88,12 +90,15 @@ class FirmwareAttrBackend(TDPBackend):
         safety_lock_path=None,
         restore_on_release=False,
         ownership_lock_path=None,
+        relinquish_failed_restore=False,
+        clamp_ownership_snapshot=False,
         named_profile_owns_rails=False,
         optional_rails=None,
         probe_live_max_on_ac=False,
         rearm_custom_on_ignored_writes=False,
         rearm_custom_on_unapplied_writes=False,
         firmware_handoff_profile=None,
+        firmware_fallback_rails=None,
         write_max_ac=None,
     ):
         self.name = f"firmware-attr:{driver_prefix}"
@@ -106,6 +111,8 @@ class FirmwareAttrBackend(TDPBackend):
         self._trust_live_bounds = bool(trust_live_bounds)
         self._safety_lock = RuntimeSafetyLock(safety_lock_path)
         self._restore_on_release = bool(restore_on_release)
+        self._relinquish_failed_restore = bool(relinquish_failed_restore)
+        self._clamp_ownership_snapshot = bool(clamp_ownership_snapshot)
         self.reselection_safe_after_use = self._restore_on_release
         self._ownership_lock = RuntimeSafetyLock(ownership_lock_path)
         self._named_profile_owns_rails = bool(named_profile_owns_rails)
@@ -123,9 +130,11 @@ class FirmwareAttrBackend(TDPBackend):
         self._last_custom_rearm = None
         self._rollback_rearmed = False
         self._handoff_profile = firmware_handoff_profile
+        self._firmware_fallback_rails = _normalise_rail_values(firmware_fallback_rails)
         self._handoff = None
         self._custom_return_pending = False
         self._last_write_error = None
+        self._firmware_io_error = False
         self.cap_boost_to_active = bool(cap_boost_to_active)
         self._readback_settle_delays = tuple(
             float(delay) for delay in (readback_settle_delays or ())
@@ -298,6 +307,43 @@ class FirmwareAttrBackend(TDPBackend):
                 mismatches.append(f"platform-profile={current_profile}")
         return mismatches
 
+    def _firmware_holds_rails(self, surfaces, snapshot, targets, profile):
+        # Lenovo firmware pins its own rails at <=20 % battery and ignores (or EBUSYs)
+        # both the write and the rollback. If no rail kept a value this transaction
+        # wrote, nothing of Panel's is left behind and the lock would only hide TDP.
+        # Models that re-arm on unapplied writes or hand off to a named profile keep
+        # their lock.
+        if self._rearm_custom_on_unapplied_writes or self._handoff_profile is not None:
+            return False
+        if not targets or self._snapshot_mismatches(
+            surfaces, snapshot, profile, compare_values=False,
+        ):
+            return False
+        # 83L3 drops back to its own rails mid-game; they may share a value with the target.
+        fallback = self._firmware_fallback_rails
+        if fallback and all(
+            fallback.get(rail) is not None and self._read_int(path) == fallback[rail]
+            for _surface, rail, path in surfaces
+        ):
+            return True
+        for _surface, _rail, path in surfaces:
+            target = targets.get(path)
+            if target is None:
+                return False
+            if target != snapshot[path] and self._read_int(path) == target:
+                return False
+        return True
+
+    @staticmethod
+    def _payload_targets(payload, paths_by_label):
+        saved = payload.get("targets") if isinstance(payload, dict) else None
+        if not isinstance(saved, dict) or set(saved) != set(paths_by_label):
+            return {}
+        try:
+            return {paths_by_label[label]: int(value) for label, value in saved.items()}
+        except (TypeError, ValueError):
+            return {}
+
     def _named_profile_owns_transaction_rails(self, purpose, profile):
         return (
             purpose == "transaction"
@@ -320,11 +366,15 @@ class FirmwareAttrBackend(TDPBackend):
         write_failures = []
         if restore_rails:
             for surface, rail, path in reversed(surfaces):
+                if self._unchanged_after_io_error(path, snapshot[path]):
+                    continue
                 if not self._write(path, snapshot[path]):
                     write_failures.append(self._failed_write_label(surface, rail))
-        if self._pp_dir and not self._write(
-            os.path.join(self._pp_dir, "profile"),
-            profile,
+        profile_path = os.path.join(self._pp_dir, "profile") if self._pp_dir else None
+        if (
+            profile_path
+            and not (self._firmware_io_error and self.read_profile() == profile)
+            and not self._write(profile_path, profile)
         ):
             write_failures.append("platform-profile")
 
@@ -406,6 +456,9 @@ class FirmwareAttrBackend(TDPBackend):
             snapshot = {current[label]: int(value) for label, value in saved.items()}
         except (TypeError, ValueError):
             return self._unrestorable(purpose, f"firmware {purpose} snapshot invalid")
+        adjusted = []
+        if purpose == "ownership" and self._clamp_ownership_snapshot:
+            snapshot, adjusted = self._snapshot_within_live_bounds(surfaces, snapshot)
         profile = payload.get("profile")
         if isinstance(profile, str) and not self._pp_dir:
             return self._unrestorable(purpose, f"firmware {purpose} profile unavailable")
@@ -430,6 +483,17 @@ class FirmwareAttrBackend(TDPBackend):
             restore_rails=not profile_owns_rails,
             allow_rearm=not payload.get("custom_rearm_attempted"),
         )
+        if (
+            not recovered
+            and purpose == "transaction"
+            and self._firmware_holds_rails(
+                surfaces,
+                snapshot,
+                self._payload_targets(payload, current),
+                profile,
+            )
+        ):
+            recovered = True
         if not recovered:
             detail = f"firmware {purpose} recovery failed: " + ", ".join(problems)
             payload = {**payload, "state": "rollback_failed", "detail": detail}
@@ -468,7 +532,10 @@ class FirmwareAttrBackend(TDPBackend):
             self._owns_state = False
             self._ownership_recovery_pending = False
         self._write_circuit_open = None
-        return {"ok": True, "detail": f"firmware {purpose} recovered"}
+        detail = f"firmware {purpose} recovered"
+        if adjusted:
+            detail += "; snapshot clamped to live bounds: " + ", ".join(adjusted)
+        return {"ok": True, "detail": detail}
 
     def _retry_firmware_handoff(self, payload):
         detail = "firmware handoff not confirmed"
@@ -523,7 +590,28 @@ class FirmwareAttrBackend(TDPBackend):
         if self._handoff is not None:
             self._handoff["retry_at"] = 0.0
 
+    def recovery_diagnostics(self):
+        payload = self._runtime_lock_payload
+        snapshot = payload.get("snapshot", {}) if isinstance(payload, dict) else {}
+        return {
+            "profile": self.read_profile(),
+            "rails": {
+                rail: self._read_int(self._attr(attr))
+                for rail, attr in _RAIL_ATTRS if rail in self._primary_rails
+            },
+            "transaction": None if payload is None else {
+                "state": payload.get("state"),
+                "profile": payload.get("profile"),
+                "snapshot": {
+                    rail: snapshot.get(self._surface_label(self.name, rail))
+                    for rail in self._primary_rails
+                },
+            },
+            "ownership_pending": self._ownership_recovery_pending,
+        }
+
     def recover_runtime_transaction(self):
+        self._firmware_io_error = False
         result = {"ok": True, "detail": "no firmware recovery pending"}
         if self._runtime_lock_payload is not None:
             self._refresh_recovery_capabilities()
@@ -535,8 +623,30 @@ class FirmwareAttrBackend(TDPBackend):
             if self._handoff is not None:
                 result = recovered
         if self._ownership_recovery_pending:
-            return self._restore_payload("ownership")
+            return self._restore_ownership()
         return result
+
+    def _restore_ownership(self):
+        restored = self._restore_payload("ownership")
+        if restored["ok"] or not self._relinquish_failed_restore:
+            return restored
+        # A hand-back the firmware refuses must not cost the user TDP control.
+        if not self.relinquish_ownership()["ok"]:
+            return restored
+        self._write_circuit_open = None
+        diary = journal.active
+        if diary is not None:
+            diary.write(
+                "WARNING", "tdp", "ownership_relinquished",
+                backend=self.name, detail=restored["detail"],
+            )
+        return {
+            "ok": True,
+            "relinquished": True,
+            "detail": "firmware ownership snapshot abandoned after failed restore ("
+            + restored["detail"]
+            + "); Panel resumes control",
+        }
 
     def relinquish_ownership(self):
         if self._runtime_lock_payload is not None:
@@ -614,8 +724,15 @@ class FirmwareAttrBackend(TDPBackend):
             return True
         except OSError as error:
             self._last_write_error = errno.errorcode.get(error.errno, "OSError")
+            if error.errno == errno.EIO:
+                self._firmware_io_error = True
             journal.write_failed(path, value, error)
             return False
+
+    def _unchanged_after_io_error(self, path, value):
+        # Lenovo WMI answers EIO only after a ~4 s timeout. Once the firmware is failing,
+        # rewriting a rail that already reads the snapshot only stacks more timeouts.
+        return self._firmware_io_error and self._read_int(path) == value
 
     def _write_rejected_above_live_max(self, surface, rail, value, ac):
         if not (
@@ -643,6 +760,33 @@ class FirmwareAttrBackend(TDPBackend):
             if live_hi is not None and value > live_hi:
                 bounded[path] = live_hi
         return bounded
+
+    def _snapshot_within_live_bounds(self, surfaces, snapshot):
+        # asus-armoury keeps separate AC and battery caches (untouched ones read the AC
+        # default) and range-checks writes against the current source: a snapshot taken
+        # on the charger is EINVAL on every rail once restored on battery.
+        attrs = dict(_RAIL_ATTRS)
+        bounded = dict(snapshot)
+        adjusted = []
+        for surface, rail, path in surfaces:
+            value = bounded.get(path)
+            if surface != self.name or value is None:
+                continue
+            lo, hi = self._live_bounds(attrs[rail])
+            hi = self._effective_live_max(rail, hi)
+            lo = lo if lo is not None and lo > 0 else None
+            hi = hi if hi is not None and hi > 0 else None
+            if lo is not None and hi is not None and lo > hi:
+                continue
+            clamped = value
+            if lo is not None and clamped < lo:
+                clamped = lo
+            if hi is not None and clamped > hi:
+                clamped = hi
+            if clamped != value:
+                bounded[path] = clamped
+                adjusted.append(f"{self._surface_label(surface, rail)}={value}->{clamped}")
+        return bounded, adjusted
 
     def _failed_write_label(self, surface, rail):
         label = self._surface_label(surface, rail)
@@ -953,6 +1097,7 @@ class FirmwareAttrBackend(TDPBackend):
         }
         surfaces = self._transaction_surfaces(targets)
         snapshot, previous_profile, missing = self._capture_transaction(surfaces)
+        self._firmware_io_error = False
         if missing:
             return TdpResult(
                 pl1,
@@ -964,11 +1109,14 @@ class FirmwareAttrBackend(TDPBackend):
             )
         first_claim = self._restore_on_release and self._owned_payload is None
         if first_claim:
+            owned = snapshot
+            if self._clamp_ownership_snapshot:
+                owned, _adjusted = self._snapshot_within_live_bounds(surfaces, snapshot)
             owned_payload = {
                 "state": "ownership_pending",
                 "detail": "firmware ownership snapshot pending",
                 "snapshot": {
-                    self._surface_label(surface, rail): snapshot[path]
+                    self._surface_label(surface, rail): owned[path]
                     for surface, rail, path in surfaces
                 },
                 "profile": previous_profile,
@@ -988,6 +1136,10 @@ class FirmwareAttrBackend(TDPBackend):
             "snapshot": {
                 self._surface_label(surface, rail): snapshot[path]
                 for surface, rail, path in surfaces
+            },
+            "targets": {
+                self._surface_label(surface, rail): targets[rail]
+                for surface, rail, _path in surfaces
             },
             "profile": previous_profile,
         }
@@ -1092,6 +1244,14 @@ class FirmwareAttrBackend(TDPBackend):
                 ),
             )
             rollback_detail = "rollback confirmed"
+            if not rollback_ok and self._firmware_holds_rails(
+                surfaces,
+                snapshot,
+                {path: targets[rail] for _surface, rail, path in surfaces},
+                previous_profile,
+            ):
+                rollback_ok = True
+                rollback_detail = "firmware holds rails: " + ", ".join(rollback_problems)
             if self._handoff is not None or (
                 self._handoff_profile is not None
                 and previous_profile == self._handoff_profile
@@ -1275,8 +1435,8 @@ class FirmwareAttrBackend(TDPBackend):
                 return False
         if self._owned_payload is None:
             return not self._ownership_recovery_pending
-        restored = self._restore_payload("ownership")
-        return bool(restored["ok"])
+        restored = self._restore_ownership()
+        return bool(restored["ok"] and not restored.get("relinquished"))
 
     def _observation_mismatches(self, observation, targets):
         bad = []

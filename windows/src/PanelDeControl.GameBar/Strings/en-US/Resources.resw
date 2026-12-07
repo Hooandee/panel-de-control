@@ -466,6 +466,7 @@
   <data name="ThemesEarlyAvailable" xml:space="preserve"><value>Early {0}</value></data>
   <data name="ThemesPickerUnavailable" xml:space="preserve"><value>the file picker could not open; it also opens from Panel de Control in Start</value></data>
   <data name="ThemesStateRuntimeConflict" xml:space="preserve"><value>with another theme on there are no animations; one needs to be turned off</value></data>
+  <data name="ThemesKeyboardsHeading" xml:space="preserve"><value>Keyboards</value></data>
   <data name="ThemesErrorEarlyUnpublished" xml:space="preserve"><value>that zip is not a published early of this theme</value></data>
   <data name="ThemesGroup_appearance" xml:space="preserve"><value>Appearance</value></data>
   <data name="ThemesGroup_grid" xml:space="preserve"><value>Grid</value></data>
@@ -486,6 +487,8 @@
   <data name="ReportDescribe" xml:space="preserve"><value>Tell me what happened (required)</value></data>
   <data name="ReportDescribeFeature" xml:space="preserve"><value>Tell me what you would like (required)</value></data>
   <data name="ReportDescribeHint" xml:space="preserve"><value>Say what you expected and what happened.</value></data>
+  <data name="ReportDescribeHintUpscalers" xml:space="preserve"><value>Which game, what you did and what happened.</value></data>
+  <data name="ReportTooShort" xml:space="preserve"><value>Tell me a bit more: at least {0} characters.</value></data>
   <data name="ReportDescribeHintFeature" xml:space="preserve"><value>Explain what you want to achieve and include an example if you can.</value></data>
   <data name="ReportPrivacyPublic" xml:space="preserve"><value>Public: the report only shows a summary (model, version, categories and your text).</value></data>
   <data name="ReportPrivacyPrivate" xml:space="preserve"><value>Private: the full logs and state are NOT public; they're encrypted and only Hooandee can read them.</value></data>
@@ -503,4 +506,195 @@
   <data name="ThemesRemoveDescription" xml:space="preserve"><value>Its files and settings will be deleted. It can be installed again later.</value></data>
   <data name="ThemesRemoveConfirm" xml:space="preserve"><value>Remove</value></data>
   <data name="ThemesRemoveCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="SteamHomeButtonText.Text" xml:space="preserve">
+    <value>Go to Steam Home</value>
+  </data>
+  <data name="SteamHomeButton.[using:Windows.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Go to Steam Home</value>
+  </data>
+  <data name="SkinLabel" xml:space="preserve"><value>Panel style</value></data>
+  <data name="SkinGlass" xml:space="preserve"><value>Glass</value></data>
+  <data name="SkinInstrument" xml:space="preserve"><value>Instrument</value></data>
+  <data name="SkinEditorial" xml:space="preserve"><value>Editorial</value></data>
+  <data name="SkinOwnAccent" xml:space="preserve"><value>This style brings its own color.</value></data>
+  <data name="ReadOnlyNote" xml:space="preserve"><value>Read-only on Windows for now: these values are shown but cannot be changed here yet.</value></data>
+  <data name="BlockUpscalersTitle" xml:space="preserve"><value>Upscalers</value></data>
+  <data name="BlockUpscalersDesc" xml:space="preserve"><value>FSR, XeSS and Frame Generation for your Steam games (experimental).</value></data>
+  <data name="UpscalersIntro" xml:space="preserve"><value>Add FSR, XeSS and Frame Generation to your Steam games. Experimental.</value></data>
+  <data name="UpscalersLoading" xml:space="preserve"><value>Loading…</value></data>
+  <data name="UpscalersGpu" xml:space="preserve"><value>GPU: {0}</value></data>
+  <data name="UpscalersGpuUnknown" xml:space="preserve"><value>not detected</value></data>
+  <data name="UpscalersNoSteam" xml:space="preserve"><value>Steam was not found.</value></data>
+  <data name="UpscalersNoGames" xml:space="preserve"><value>No installed games.</value></data>
+  <data name="UpscalersStateInstalled" xml:space="preserve"><value>Installed</value></data>
+  <data name="UpscalersStateInstalledUnknown" xml:space="preserve"><value>Installed by Panel de Control (unknown version)</value></data>
+  <data name="UpscalersStateMissing" xml:space="preserve"><value>Files not found</value></data>
+  <data name="UpscalersStateForeign" xml:space="preserve"><value>OptiScaler installed by hand</value></data>
+  <data name="UpscalersStateRunning" xml:space="preserve"><value>Running</value></data>
+  <data name="UpscalersStateUpdating" xml:space="preserve"><value>Updating</value></data>
+  <data name="UpscalersBuildLabel" xml:space="preserve"><value>Upscaler and models</value></data>
+  <data name="UpscalersQualityLabel" xml:space="preserve"><value>Quality</value></data>
+  <data name="UpscalersQuality_native" xml:space="preserve"><value>Native</value></data>
+  <data name="UpscalersQuality_quality" xml:space="preserve"><value>Quality</value></data>
+  <data name="UpscalersQuality_balanced" xml:space="preserve"><value>Balanced</value></data>
+  <data name="UpscalersQuality_performance" xml:space="preserve"><value>Performance</value></data>
+  <data name="UpscalersInGameLabel" xml:space="preserve"><value>In-game badge</value></data>
+  <data name="UpscalersInGame_off" xml:space="preserve"><value>Off</value></data>
+  <data name="UpscalersInGame_start" xml:space="preserve"><value>At start</value></data>
+  <data name="UpscalersInGame_always" xml:space="preserve"><value>Always</value></data>
+  <data name="UpscalersMegabytes" xml:space="preserve"><value>{0} MB</value></data>
+  <data name="UpscalersRecommended" xml:space="preserve"><value>Recommended</value></data>
+  <data name="UpscalersProgressPrepare" xml:space="preserve"><value>Preparing…</value></data>
+  <data name="UpscalersProgressDownloadStart" xml:space="preserve"><value>Downloading…</value></data>
+  <data name="UpscalersProgressDownload" xml:space="preserve"><value>Downloading · {0} / {1} MB</value></data>
+  <data name="UpscalersProgressInstall" xml:space="preserve"><value>Installing…</value></data>
+  <data name="UpscalersProgressRestore" xml:space="preserve"><value>Restoring the original files…</value></data>
+  <data name="UpscalersRemovedOk" xml:space="preserve"><value>Removed. The original files are back.</value></data>
+  <data name="UpscalersUnconfirmed" xml:space="preserve"><value>Couldn't confirm the result. Reopen Panel de Control.</value></data>
+  <data name="UpscalersErrRunning" xml:space="preserve"><value>Close the game first.</value></data>
+  <data name="UpscalersErrUpdating" xml:space="preserve"><value>Steam is updating the game. Wait for it to finish.</value></data>
+  <data name="UpscalersErrUpdatePending" xml:space="preserve"><value>The game has a pending Steam update. Finish it first.</value></data>
+  <data name="UpscalersErrBusy" xml:space="preserve"><value>Another operation is already running.</value></data>
+  <data name="UpscalersErrAntiCheat" xml:space="preserve"><value>This game has anti-cheat: using it online can get you banned</value></data>
+  <data name="UpscalersAntiCheatConfirm" xml:space="preserve"><value>I understand the risk</value></data>
+  <data name="UpscalersNoticeWarframeDx12" xml:space="preserve"><value>Warframe opens in DirectX 11, where it quits with the upscaler. In its launcher, open Settings and set Graphics API to DirectX 12, then in the game's Options → Video set Upscaling Method to DLSS</value></data>
+  <data name="UpscalersNoticeRdr2Dx12" xml:space="preserve"><value>Run the game in DirectX 12: in Settings → Graphics, set the graphics API to DirectX 12 and turn on FSR 2.0</value></data>
+  <data name="UpscalersNoticeDlssRemoved" xml:space="preserve"><value>Since its latest update, this game no longer offers DLSS and OptiScaler can't replace its upscaling. A solution is being worked on</value></data>
+  <data name="UpscalersNoticeDx11Launch" xml:space="preserve"><value>This game opens in DirectX 11. For FSR 4 to work, pick DLSS in its graphics settings</value></data>
+  <data name="UpscalersGameSetting" xml:space="preserve"><value>In the game's graphics settings, set “{0}” to “{1}”</value></data>
+  <data name="UpscalersInject" xml:space="preserve"><value>Panel de Control loads OptiScaler when the game starts.</value></data>
+  <data name="UpscalersErrProtectedFolder" xml:space="preserve"><value>The game folder is protected. It can't be modified.</value></data>
+  <data name="UpscalersErrAntivirus" xml:space="preserve"><value>Windows antivirus blocked a file of the mod. Panel de Control does not install it: if you trust it, allow it in Windows Security and activate again.</value></data>
+  <data name="UpscalersErrForeign" xml:space="preserve"><value>The game already has an upscaler from another tool. Left untouched.</value></data>
+  <data name="UpscalersErrRecipeUnsupported" xml:space="preserve"><value>This game needs setup Windows can't apply yet.</value></data>
+  <data name="UpscalersErrDownload" xml:space="preserve"><value>Couldn't download or verify the file. Check your connection and retry.</value></data>
+  <data name="UpscalersErrNoSpace" xml:space="preserve"><value>Not enough disk space.</value></data>
+  <data name="UpscalersErrInstallUnverified" xml:space="preserve"><value>The install couldn't be verified. Try removing it and installing again.</value></data>
+  <data name="UpscalersErrFilesKept" xml:space="preserve"><value>Some files were kept because they changed since the install.</value></data>
+  <data name="UpscalersErrNoExe" xml:space="preserve"><value>The game's executable wasn't found.</value></data>
+  <data name="UpscalersErrNoBuilds" xml:space="preserve"><value>No versions available for your GPU.</value></data>
+  <data name="UpscalersErrCompanion" xml:space="preserve"><value>Couldn't reach the Panel de Control service.</value></data>
+  <data name="UpscalersProgressPython" xml:space="preserve"><value>Getting Python ready for HelixSR…</value></data>
+  <data name="UpscalersProgressUnpack" xml:space="preserve"><value>Getting HelixSR ready…</value></data>
+  <data name="UpscalersHelixPick" xml:space="preserve"><value>In the game, pick AMD FSR. Quality is set in its menu.</value></data>
+  <data name="UpscalersErrHelixNoFsr" xml:space="preserve"><value>This game has no FSR 3.1, so HLX FSR 4 has nothing to replace.</value></data>
+  <data name="UpscalersErrHelixFailed" xml:space="preserve"><value>HelixSR couldn't finish.</value></data>
+  <data name="UpscalersErrHelixMissing" xml:space="preserve"><value>HelixSR isn't downloaded.</value></data>
+  <data name="UpscalersErrGeneric" xml:space="preserve"><value>The operation couldn't be completed.</value></data>
+  <data name="NavUpscalers" xml:space="preserve">
+    <value>Upscalers</value>
+  </data>
+  <data name="NavUpscalersDesc" xml:space="preserve">
+    <value>Sharper image and more FPS in your games</value>
+  </data>
+  <data name="UpscalersUntested" xml:space="preserve">
+    <value>May not run on your GPU</value>
+  </data>
+  <data name="UpscalersExperimentalLabel" xml:space="preserve"><value>Experimental</value></data>
+  <data name="UpscalersBack" xml:space="preserve"><value>Games</value></data>
+  <data name="UpscalersStatusNone" xml:space="preserve"><value>No Panel de Control upscaler</value></data>
+  <data name="UpscalersStatusInstalled" xml:space="preserve"><value>{0} installed</value></data>
+  <data name="UpscalersStateWorking" xml:space="preserve"><value>{0} working</value></data>
+  <data name="UpscalersStatusBroken" xml:space="preserve"><value>Needs a repair</value></data>
+  <data name="UpscalersStatusLoaded" xml:space="preserve"><value>Enable upscaling in the game’s graphics settings</value></data>
+  <data name="UpscalersStatusPending" xml:space="preserve"><value>Play a bit to check it</value></data>
+  <data name="UpscalersForeignTitle" xml:space="preserve"><value>It already has an OptiScaler that isn't Panel de Control's</value></data>
+  <data name="UpscalersSubUses" xml:space="preserve"><value>Uses {0}</value></data>
+  <data name="UpscalersAdvanced" xml:space="preserve"><value>Advanced</value></data>
+  <data name="UpscalersExe" xml:space="preserve"><value>Game executable</value></data>
+  <data name="UpscalersApis" xml:space="preserve"><value>Graphics APIs</value></data>
+  <data name="UpscalersSettingsTitle" xml:space="preserve"><value>Settings without reinstalling</value></data>
+  <data name="UpscalersFrameGen" xml:space="preserve"><value>Frame generation</value></data>
+  <data name="UpscalersRoute_game" xml:space="preserve"><value>Game's own</value></data>
+  <data name="UpscalersRoute_optiscaler" xml:space="preserve"><value>OptiFG</value></data>
+  <data name="UpscalersRoute_anr" xml:space="preserve"><value>Apex ANR</value></data>
+  <data name="UpscalersRoute_helixsr-fg" xml:space="preserve"><value>HelixSR-FG</value></data>
+  <data name="UpscalersErrHelixFgReinstall" xml:space="preserve"><value>Reinstall to add HelixSR-FG.</value></data>
+  <data name="UpscalersErrHelixFgLayout" xml:space="preserve"><value>The HelixSR-FG package does not contain its provider files.</value></data>
+  <data name="UpscalersErrHelixFgConflict" xml:space="preserve"><value>The game already has HelixSR-FG files that Panel de Control does not own.</value></data>
+  <data name="UpscalersApply" xml:space="preserve"><value>Apply changes</value></data>
+  <data name="UpscalersApplied" xml:space="preserve"><value>Saved</value></data>
+  <data name="UpscalersAppliedNextLaunch" xml:space="preserve"><value>Saved. Restart the game to apply it</value></data>
+  <data name="UpscalersSharpness" xml:space="preserve"><value>Sharpness</value></data>
+  <data name="UpscalersSharpnessApply" xml:space="preserve"><value>Apply image settings</value></data>
+  <data name="UpscalersRestore" xml:space="preserve"><value>Restore image settings</value></data>
+  <data name="UpscalersInt8" xml:space="preserve"><value>INT8 acceleration</value></data>
+  <data name="UpscalersIniTitle" xml:space="preserve"><value>All OptiScaler options</value></data>
+  <data name="UpscalersIniKey" xml:space="preserve"><value>Option (Section.Key)</value></data>
+  <data name="UpscalersIniValue" xml:space="preserve"><value>Value</value></data>
+  <data name="UpscalersIniSave" xml:space="preserve"><value>Save option</value></data>
+  <data name="UpscalersIniSaved" xml:space="preserve"><value>Saved. Restart the game to apply it</value></data>
+  <data name="UpscalersIniManaged" xml:space="preserve"><value>Set by Panel de Control</value></data>
+  <data name="UpscalersErrIniManaged" xml:space="preserve"><value>Panel de Control sets that option: change it with the settings above.</value></data>
+  <data name="UpscalersErrIniKey" xml:space="preserve"><value>OptiScaler.ini has no such option.</value></data>
+  <data name="UpscalersErrIniValue" xml:space="preserve"><value>That value is not valid for this option.</value></data>
+  <data name="UpscalersErrAnrReinstall" xml:space="preserve"><value>ANR needs the upscaler reinstalled on OptiScaler 10.</value></data>
+  <data name="UpscalersErrFgRoute" xml:space="preserve"><value>That frame generation is not available in this game.</value></data>
+  <data name="UpscalersErrIniChanged" xml:space="preserve"><value>OptiScaler.ini changed in the meantime. Try again.</value></data>
+  <data name="UpscalersVerify" xml:space="preserve"><value>Check that it works</value></data>
+  <data name="UpscalersCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="UpscalersExeLabel" xml:space="preserve"><value>Game executable (path inside its folder)</value></data>
+  <data name="UpscalersExeSave" xml:space="preserve"><value>Use this executable</value></data>
+  <data name="UpscalersExeAuto" xml:space="preserve"><value>Detect it automatically</value></data>
+  <data name="UpscalersErrInvalidExe" xml:space="preserve"><value>That executable is not inside the game folder.</value></data>
+  <data name="UpscalersErrCancelled" xml:space="preserve"><value>Cancelled. The game was left as it was.</value></data>
+  <data name="UpscalersAdoptForeign" xml:space="preserve"><value>Set the other tool's aside</value></data>
+  <data name="UpscalersRestoreForeign" xml:space="preserve"><value>Restore the previous one</value></data>
+  <data name="UpscalersAdoptedForeign" xml:space="preserve"><value>Set aside. You can now activate one from Panel de Control</value></data>
+  <data name="UpscalersRestoredForeign" xml:space="preserve"><value>Restored as it was</value></data>
+  <data name="UpscalersForeignKept" xml:space="preserve"><value>Kept aside</value></data>
+  <data name="UpscalersErrForeignHelix" xml:space="preserve"><value>HelixSR from another tool: remove it with its installer.</value></data>
+  <data name="UpscalersErrNoForeign" xml:space="preserve"><value>Nothing from another tool is left to set aside.</value></data>
+  <data name="UpscalersErrStillPatched" xml:space="preserve"><value>Remove the upscaler Panel de Control installed first.</value></data>
+  <data name="UpscalersErrForeignBackupPending" xml:space="preserve"><value>Restore what Panel de Control set aside from the other tool first.</value></data>
+  <data name="UpscalersSourcesTitle" xml:space="preserve"><value>Mods and your own files</value></data>
+  <data name="UpscalersModPassword" xml:space="preserve"><value>Archive password</value></data>
+  <data name="UpscalersModUsePassword" xml:space="preserve"><value>Use password</value></data>
+  <data name="UpscalersModRemove" xml:space="preserve"><value>Remove</value></data>
+  <data name="UpscalersModWhere" xml:space="preserve"><value>Download it here:</value></data>
+  <data name="UpscalersBrowse" xml:space="preserve"><value>Choose file</value></data>
+  <data name="UpscalersErrModPassword" xml:space="preserve"><value>That archive has a password: type it and try again.</value></data>
+  <data name="UpscalersErrModPasswordWrong" xml:space="preserve"><value>The password is not right.</value></data>
+  <data name="UpscalersErrModPasswordUnsupported" xml:space="preserve"><value>Password-protected archives (zip, 7z or rar) need 7-Zip installed.</value></data>
+  <data name="UpscalersErrModPasswordInvalid" xml:space="preserve"><value>The password can't contain a double quote (&quot;).</value></data>
+  <data name="UpscalersErrModNameUnsupported" xml:space="preserve"><value>Without 7-Zip installed, this archive's file names can't be read. Install 7-Zip.</value></data>
+  <data name="UpscalersErrModUnreadable" xml:space="preserve"><value>That file can't be read or has unsafe content.</value></data>
+  <data name="UpscalersErrModAntivirus" xml:space="preserve"><value>Windows Defender blocked a file of the mod while unpacking it. If you trust where it came from, allow it in Protection history and use the file again.</value></data>
+  <data name="UpscalersErrModLayout" xml:space="preserve"><value>I can't tell where each file of that mod goes.</value></data>
+  <data name="UpscalersErrModConflict" xml:space="preserve"><value>The mod brings files that clash with those of Panel de Control.</value></data>
+  <data name="UpscalersErrModMoved" xml:space="preserve"><value>The saved mod is no longer where it was: add it again.</value></data>
+  <data name="UpscalersErrUserFileWrong" xml:space="preserve"><value>That file is not the one the recipe asks for.</value></data>
+  <data name="UpscalersNeedRuntime" xml:space="preserve"><value>{0} is missing: install it so the game starts with this recipe.</value></data>
+  <data name="UpscalersNeedRuntimeOutdated" xml:space="preserve"><value>{0} is outdated: {1} or newer is needed.</value></data>
+  <data name="UpscalersNeedOpen" xml:space="preserve"><value>Download</value></data>
+  <data name="UpscalersErrOpenPage" xml:space="preserve"><value>Could not open the download page.</value></data>
+  <data name="UpscalersNeedReframework" xml:space="preserve"><value>This game needs REFramework for OptiScaler to see its upscaler</value></data>
+  <data name="UpscalersNeedNvngxDlss" xml:space="preserve"><value>This game needs a copy of nvngx_dlss.dll next to its executable</value></data>
+  <data name="UpscalersNeedAntiCheatOff" xml:space="preserve"><value>The game's anti-cheat has to be off for OptiScaler to load</value></data>
+  <data name="UpscalersBeta" xml:space="preserve"><value>Beta</value></data>
+  <data name="UpscalersDllMode" xml:space="preserve"><value>DLL mode</value></data>
+  <data name="UpscalersTestedPackage" xml:space="preserve"><value>Tested package</value></data>
+  <data name="UpscalersInputActivate" xml:space="preserve"><value>In the game, choose {0}.</value></data>
+  <data name="UpscalersDllNoOptions" xml:space="preserve"><value>In DLL mode, change quality in the game.</value></data>
+  <data name="UpscalersDllCheck" xml:space="preserve"><value>Check the version in the game settings</value></data>
+  <data name="UpscalersModel_full" xml:space="preserve"><value>Full</value></data>
+  <data name="UpscalersActivate" xml:space="preserve"><value>Turn on {0}</value></data>
+  <data name="UpscalersDeactivate" xml:space="preserve"><value>Turn off {0}</value></data>
+  <data name="UpscalersDeactivatePlain" xml:space="preserve"><value>Turn off</value></data>
+  <data name="UpscalersUserFileMissing" xml:space="preserve"><value>Missing</value></data>
+  <data name="UpscalersUserFileWhere" xml:space="preserve"><value>Version {0} at {1}</value></data>
+  <data name="UpscalersUserFileUse" xml:space="preserve"><value>Use {0}</value></data>
+  <data name="UpscalersUserFileChange" xml:space="preserve"><value>Change file</value></data>
+  <data name="UpscalersUserFileAvoid" xml:space="preserve"><value>{0} doesn't load; {1} is the one that works</value></data>
+  <data name="UpscalersUserFileRecommended" xml:space="preserve"><value>Recommended: {0}</value></data>
+  <data name="UpscalersModAdd" xml:space="preserve"><value>Add a mod</value></data>
+  <data name="UpscalersModTitle" xml:space="preserve"><value>Game mod</value></data>
+  <data name="UpscalersModNamed" xml:space="preserve"><value>{0} mod</value></data>
+  <data name="UpscalersModRequired" xml:space="preserve"><value>Required to upscale</value></data>
+  <data name="UpscalersModStateReady" xml:space="preserve"><value>Ready</value></data>
+  <data name="UpscalersModStateBlocked" xml:space="preserve"><value>Blocked</value></data>
+  <data name="UpscalersModBlockedNote" xml:space="preserve"><value>Windows Defender blocked or removed a file of the mod. If you trust where it came from, allow it in Protection history and choose the file again.</value></data>
+  <data name="UpscalersOpenProtectionHistory" xml:space="preserve"><value>Open Protection history</value></data>
+  <data name="UpscalersModStateActive" xml:space="preserve"><value>Active</value></data>
+  <data name="UpscalersModStateRemoving" xml:space="preserve"><value>Removing</value></data>
 </root>

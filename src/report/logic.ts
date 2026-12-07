@@ -1,5 +1,6 @@
 import type { SteamOverlayDiagnostics } from "../mangohud/steamOverlay";
 import { steamPerformanceDiagnostics } from "../steam/performanceDiagnostics";
+import { steamClientLayoutReport } from "./steamClientLayout";
 
 export const REPORT_CATEGORIES = [
   "tdp",
@@ -13,9 +14,15 @@ export const REPORT_CATEGORIES = [
   "system",
   "audio",
   "launch",
+  "upscalers",
   "themes",
+  "ui",
+  "ambient",
+  "accessories",
   "other",
 ] as const;
+
+export const REPORT_UI_SURFACE = "steam_qam";
 
 export type ReportCategory = (typeof REPORT_CATEGORIES)[number];
 export type ReportKind = "bug" | "feature";
@@ -63,10 +70,12 @@ export function buildReportContext(
   kind: ReportKind = "bug",
   steamOverlay?: SteamOverlayDiagnostics,
   themeDisplay?: Record<string, unknown>,
+  themeSurface?: Record<string, unknown>,
 ): Record<string, unknown> {
   const steamPerformance = steamPerformanceDiagnostics();
   return {
     ...(themeDisplay ? { theme_display: themeDisplay } : {}),
+    ...(themeSurface ? { theme_surface: themeSurface } : {}),
     ...launch,
     ...displayReportContext(selected, display),
     ...(selected.includes("hud") && steamOverlay
@@ -74,6 +83,8 @@ export function buildReportContext(
       : {}),
     qam,
     ...(steamPerformance ? { steam_performance: steamPerformance } : {}),
+    steam_client_layout: steamClientLayoutReport(),
+    report_ui: { surface: REPORT_UI_SURFACE },
     report_kind: kind,
   };
 }

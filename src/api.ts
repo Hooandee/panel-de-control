@@ -4,6 +4,8 @@ import { callable } from "@decky/api";
 import type { LaunchTools } from "./launch/catalog";
 import type { CleanerPlan, CleanerResult, CleanerState } from "./cleaner/types";
 import type { ProtonPlan, ProtonResult, ProtonState } from "./cleaner/protonTypes";
+import { UPSCALERS_OVERVIEW_EVENT } from "./upscalers/types";
+import type { AutoRepairResult, GameDetail, IniSection, UpscalerChoice, UpscalerJob, UpscalersOverview, VerifyResult } from "./upscalers/types";
 
 // callable<[arg types], ReturnType>("exact_backend_method_name")
 // Names must match the Python `async def` on the Plugin class exactly.
@@ -12,7 +14,7 @@ export const getVersion = callable<[], string>("get_version");
 export const getSteamCleanerState = callable<[], CleanerState>("get_steam_cleaner_state");
 export const scanSteamCleaner = callable<[], CleanerState>("scan_steam_cleaner");
 export const prepareSteamCleaner = callable<[
-  scanId: string, entryIds: string[],
+  scanId: string, entryIds: string[], forceEntryIds?: string[],
 ], CleanerPlan>("prepare_steam_cleaner");
 export const executeSteamCleaner = callable<[
   planId: string, confirmCompatdata: boolean,
@@ -43,7 +45,7 @@ export const prepareRemoteThemeInstall = callable<[
 ], unknown>("prepare_remote_theme_install");
 export const checkThemeReleases = callable<[force: boolean], unknown>("check_theme_releases");
 export const checkThemeEarly = callable<[force: boolean], unknown>("check_theme_early");
-export const prepareEarlyThemeInstall = callable<[archivePath: string], unknown>("prepare_early_theme_install");
+export const prepareEarlyThemeInstall = callable<[archivePath: string, catalogId?: string], unknown>("prepare_early_theme_install");
 export const earlyThemeArchiveFolder = callable<[], string>("early_theme_archive_folder");
 export const listThemeExtensions = callable<[], unknown>("list_theme_extensions");
 export const getThemeHealth = callable<[], unknown>("get_theme_health");
@@ -54,10 +56,21 @@ export const getThemePatchLabels = callable<[
   catalogId: string,
   cssLoaderName: string,
 ], unknown>("get_theme_patch_labels");
+export const getThemeActions = callable<[
+  catalogId: string,
+  cssLoaderName: string,
+], unknown>("get_theme_actions");
 export const loadThemeExtension = callable<[
   catalogId: string,
   version: string,
 ], unknown>("load_theme_extension");
+export const getThemeStorage = callable<[catalogId: string, key: string], unknown>("get_theme_storage");
+export const setThemeStorage = callable<[
+  catalogId: string,
+  key: string,
+  value: string,
+], unknown>("set_theme_storage");
+export const forceCloseGame = callable<[appid: string], unknown>("force_close_game");
 export const commitThemeInstall = callable<[transaction: string], unknown>("commit_theme_install");
 export const discardThemeExtensionReceipt = callable<[catalogId: string], unknown>(
   "discard_theme_extension_receipt",
@@ -137,6 +150,8 @@ export interface DeviceInfo {
   tdp_max: number;
   tdp_max_charger: number;
   is_generic: boolean;
+  monitor_only_power_fans?: boolean;
+  capped_ryzenadj_max_w?: number | null;
   // When true, the shell shows the experimental marker for this recognised model.
   experimental: boolean;
   cooler_max: number | null;
@@ -155,6 +170,7 @@ export interface DeviceInfo {
 }
 
 export const getDevice = callable<[], DeviceInfo>("get_device");
+export const getThemeDeviceProfileKey = callable<[], string | null>("get_theme_device_profile_key");
 
 export type DesktopPowerMode = "free" | "silent" | "balanced" | "performance" | "custom";
 export interface DesktopTelemetry {
@@ -381,6 +397,8 @@ export interface TdpState {
   // One-time full-screen notices already shown (durable across reboot).
   seen_autotdp_notice: boolean;
   seen_tdp_conflict_takeover: boolean;
+  // The user closed the "Stop controlling TDP" card; Panel keeps control.
+  hide_tdp_steamos_card: boolean;
   // AC kept dropping and coming back; null while power has been steady.
   charger_unstable: ChargerUnstable | null;
   // The kernel has asus-armoury but no power limits for this board yet, so TDP runs
@@ -473,7 +491,7 @@ export interface GamePowerOwnerState {
   observed: boolean;
   steam_profile: SteamPowerProfile | null;
   explicit_owner: GamePowerOwner | null;
-  owner: GamePowerOwner | "unresolved";
+  owner: GamePowerOwner | "unresolved" | null;
   write_allowed: boolean;
   reason: string;
   steam_settings?: Record<string, number | boolean>;
@@ -596,6 +614,8 @@ export const setSeenAutotdpNotice =
   callable<[seen: boolean], boolean>("set_seen_autotdp_notice");
 export const setSeenTdpConflictTakeover =
   callable<[seen: boolean], boolean>("set_seen_tdp_conflict_takeover");
+export const setHideTdpSteamosCard =
+  callable<[hidden: boolean], boolean>("set_hide_tdp_steamos_card");
 export const dismissChargerNotice = callable<[], boolean>("dismiss_charger_notice");
 export const dismissKernelSupportNotice = callable<[], boolean>("dismiss_kernel_support_notice");
 
@@ -621,6 +641,7 @@ export interface FanCurveState {
   firmware_points: { temp: number; pct: number }[] | null;
   preset: FanPreset;
   points: [number, number][] | null;
+  custom_points?: [number, number][] | null;
   // Silence↔cool bias for the adaptive mode (-100..100, 0 otherwise).
   bias: number;
   global_preset: FanPreset;
@@ -652,7 +673,16 @@ export interface FanCurveState {
   kernel_pending?: boolean;
   device_key?: string | null;
   independent?: boolean;
-  channels?: DesktopFanChannel[];
+  // Desktop PCs: the independent channels. With `split` (ASUS): one entry per fan
+  // (cpu = pwm1, gpu = pwm2) carrying its own curve.
+  channels?: Array<DesktopFanChannel | SplitFanChannel>;
+  // The hardware exposes two independent tables (ASUS) -> "Juntos / Por separado" is offered.
+  split_available?: boolean;
+  // Per-channel mode is active (always false when !split_available).
+  split?: boolean;
+  split_preset?: Exclude<FanPreset, "adaptive">;
+  points_by_channel?: Record<SplitFanKey, [number, number][]> | null;
+  custom_points_by_channel?: Record<SplitFanKey, [number, number][]> | null;
   apply_ok?: boolean;
   rollback_ok?: boolean;
   board_fans?: BoardFanState;
@@ -682,7 +712,16 @@ export interface BoardFanState {
   loaded?: string[];
   loaded_by_panel?: string[];
   channels?: number;
+  control_off?: boolean;
   last?: { action: string; ok: boolean; channels: number; detail: string } | null;
+}
+
+export type SplitFanKey = "cpu" | "gpu";
+
+export interface SplitFanChannel {
+  key: SplitFanKey;
+  preset: Exclude<FanPreset, "adaptive">;
+  points: [number, number][] | null;
 }
 
 export interface DesktopFanChannel {
@@ -775,7 +814,11 @@ export const setFanPreset =
 export const setFanFollowGlobal =
   callable<[follow: boolean, appid: string | null], FanCurveState>("set_fan_follow_global");
 export const setFanCurvePoints =
-  callable<[points: [number, number][], scope: FanScope, appid: string | null], FanCurveState>("set_fan_curve_points");
+  callable<[points: [number, number][], scope: FanScope, appid: string | null, channel?: SplitFanKey | null],
+    FanCurveState>("set_fan_curve_points");
+// Joined <-> per-channel ("Juntos / Por separado"); only where `split_available`.
+export const setFanSplit =
+  callable<[split: boolean, scope: FanScope, appid: string | null], FanCurveState>("set_fan_split");
 export const setFanCurveAuto =
   callable<[scope: FanScope, appid: string | null], FanCurveState>("set_fan_auto");
 // Adaptive (learned) mode. Selecting it drives the learned curve (or firmware auto
@@ -910,6 +953,8 @@ export interface CpuState {
   cores_supported: boolean;
   max_cores: number | null;
   active_cores: number | null;
+  active_threads?: number | null;
+  core_threads?: { present: number; online: number }[] | null;
   frequency: CpuFrequencyState;
   follows_global: boolean;
   has_game_profile: boolean;
@@ -929,6 +974,7 @@ export interface EcoState {
   tdp_min_w: number;
   tdp_unit?: PowerUnit;
   affects_boost: boolean;
+  affects_tdp?: boolean;
   // Brightness % to wake back to (the pre-eco snapshot).
   wake_brightness: number;
   // gamescope can switch the internal panel off (otherwise: black layer + minimum brightness).
@@ -1235,6 +1281,7 @@ export interface GameProfileRow {
   gpu?: { manual: boolean; min: number | null; max: number | null; follows_global: boolean };
   mandos?: { count: number; follows_global: boolean };
   audio?: { follows_global: boolean };
+  hud?: { enabled: boolean; follows_global: boolean };
 }
 export const listGameProfiles = callable<[], GameProfileRow[]>("list_game_profiles");
 export const resetGameProfiles =
@@ -1245,8 +1292,19 @@ import type { HudModel, HudState } from "./mangohud/model";
 export type { HudModel, HudState } from "./mangohud/model";
 
 export const getHudState = callable<[], HudState>("get_hud_state");
-export const setHudConfig = callable<[model: HudModel], HudState>("set_hud_config");
-export const resetHud = callable<[], HudState>("reset_hud");
+export const setHudConfig = callable<
+  [model: HudModel, scope: Scope, appid: string | null, contextAppid: string | null],
+  HudState
+>("set_hud_config");
+export const resetHud = callable<
+  [scope: Scope, appid: string | null, contextAppid: string | null],
+  HudState
+>("reset_hud");
+export const setHudFollowGlobal = callable<
+  [follow: boolean, appid: string, contextAppid: string | null],
+  HudState
+>("set_hud_follow_global");
+export const listHudGames = callable<[], string[]>("list_hud_games");
 export const reloadHud = callable<[], HudState>("reload_hud");
 export const resolveHudConflict =
   callable<[action: "keep_external" | "use_pdc"], HudState>("resolve_hud_conflict");
@@ -1342,5 +1400,215 @@ export const closeRemoteAccessPairing = callable<[], RemoteAccessState>("close_r
 export const answerRemoteAccessPairing = callable<[accept: boolean], RemoteAccessState>("answer_remote_access_pairing");
 export const forgetRemoteAccessKeys = callable<[], RemoteAccessState>("forget_remote_access_keys");
 
+export interface AccessorySceneMeta {
+  id: string;
+  category: string;
+  labelKey: string;
+  options: string[];
+}
+export interface NightSchedule {
+  enabled: boolean;
+  from: string;
+  to: string;
+}
+export interface AccessoriesState {
+  ok?: boolean;
+  error?: string;
+  supported: boolean;
+  enabled: boolean;
+  present: boolean;
+  detected: boolean;
+  probe: "idle_no_scene" | "not_found" | "no_tty" | "busy" | "open_failed" | "not_a_panel" | "connected";
+  usb_driver: string | null;
+  handshake: string | null;
+  port: string | null;
+  bus_port: string | null;
+  strong_supply: boolean | null;
+  busy_by: string | null;
+  scene: string | null;
+  options: Record<string, unknown>;
+  brightness: number;
+  pwm: number | null;
+  power: boolean;
+  night: NightSchedule;
+  night_active: boolean;
+  game_scene: string | null;
+  game_options?: Record<string, unknown>;
+  showing: string | null;
+  shown_options?: Record<string, unknown>;
+  last_layout?: { blocks?: unknown[] } | null;
+  refused?: boolean;
+  alerts: { achievements: boolean };
+  on_suspend: "off" | "pet";
+  speedrun_paused?: boolean;
+  suspended: boolean;
+  catalog: AccessorySceneMeta[];
+}
+export interface PixelFrames {
+  ok?: boolean;
+  error?: string;
+  palette: number[][];
+  frames: string[];
+  delays: number[];
+  firmwareAnimation: number | null;
+  ready?: boolean;
+}
+export const getAccessoriesState = callable<[], AccessoriesState>("get_accessories_state");
+export const setAccessoryScene = callable<[sceneId: string, options: Record<string, unknown>], AccessoriesState>("set_accessory_scene");
+export const setAccessoryLanguage = callable<[language: string], AccessoriesState>("set_accessory_language");
+export const setAccessoryBrightness = callable<[percent: number], AccessoriesState>("set_accessory_brightness");
+export const setAccessoryPower = callable<[on: boolean], AccessoriesState>("set_accessory_power");
+export const previewAccessoryScene = callable<[sceneId: string, options: Record<string, unknown>], PixelFrames>("preview_accessory_scene");
+export interface ComposedLayout extends PixelFrames {
+  blocks: Record<string, unknown>[];
+  boxes: { x: number; y: number; w: number; h: number }[];
+  mode: "static" | "animated" | "clock" | "live";
+}
+export const composeAccessoryLayout = callable<[layout: { blocks: unknown[] }, place: number | null], ComposedLayout>("compose_accessory_layout");
+export const getAccessoryStickers = callable<[], { palette: Record<string, number[]>; stickers: Record<string, string[][]> }>("get_accessory_stickers");
+export const accessoryEvent = callable<[name: string, data: Record<string, unknown>], boolean>("accessory_event");
+export interface WeatherCity {
+  name: string;
+  detail: string;
+  lat: number;
+  lon: number;
+}
+export const searchAccessoryCities = callable<[query: string, language: string], { cities: WeatherCity[] }>("search_accessory_cities");
+export const locateAccessoryCity = callable<[], { city: WeatherCity | null }>("locate_accessory_city");
+export interface DrawingSummary {
+  id: string;
+  name: string;
+  frames: number;
+  fps: number;
+  thumb: string;
+}
+export const listAccessoryDrawings = callable<[], { drawings: DrawingSummary[] }>("list_accessory_drawings");
+export const saveAccessoryDrawing = callable<[drawing: { id?: string; name: string; frames: string[]; fps: number }], { ok: boolean; id?: string; error?: string }>("save_accessory_drawing");
+export const deleteAccessoryDrawing = callable<[id: string], { ok: boolean }>("delete_accessory_drawing");
+export const readAccessoryImage = callable<[path: string], { ok: boolean; mime?: string; data?: string; error?: string }>("read_accessory_image");
+export const loadAccessoryDrawing = callable<[id: string], { ok: boolean; id?: string; name?: string; frames?: string[]; fps?: number }>("load_accessory_drawing");
+export const retryAccessoryProbe = callable<[], { ok: boolean }>("retry_accessory_probe");
+export const pauseJsauxApp = callable<[], { ok: boolean }>("pause_jsaux_app");
+export const setAccessoryNight = callable<[night: NightSchedule], AccessoriesState>("set_accessory_night");
+export const setAccessoryGameScene = callable<[sceneId: string | null, options?: Record<string, unknown>], AccessoriesState>("set_accessory_game_scene");
+export interface PetNeeds {
+  hunger: number;
+  energy: number;
+  fun: number;
+  love: number;
+}
+export interface PetState {
+  name: string;
+  needs: PetNeeds;
+  traits: Record<string, number>;
+  asleep: boolean;
+  favourite: string | null;
+  age_days: number;
+  achievements: number;
+  usual_hours: [number, number] | null;
+}
+export type PetAction = "feed" | "play" | "pet" | "sleep" | "wake";
+export const getAccessoryPet = callable<[], PetState>("get_accessory_pet");
+export const accessoryPetAction = callable<[kind: PetAction], { ok: boolean; reaction?: string; pet?: PetState; error?: string }>("accessory_pet_action");
+export const renameAccessoryPet = callable<[name: string], PetState>("rename_accessory_pet");
+export const setAccessoryOnSuspend = callable<[mode: "off" | "pet"], AccessoriesState>("set_accessory_on_suspend");
+export const accessorySuspend = callable<[], AccessoriesState>("accessory_suspend");
+export const accessoryResume = callable<[], AccessoriesState>("accessory_resume");
+export const setAccessoryAlerts = callable<[prefs: { achievements: boolean }], AccessoriesState>("set_accessory_alerts");
 export const getDuoArtwork = callable<[], Record<string, import("./themes/artwork").GameArtwork>>("get_duo_artwork");
+export const getThemeGroups = callable<[account: string], unknown[]>("get_theme_groups");
+export const setThemeGroups = callable<[account: string, groups: unknown[]], { ok: boolean; error?: string; groups?: unknown[] }>("set_theme_groups");
+export const getTabMasterTabs = callable<[account: string], unknown[]>("get_tab_master_tabs");
 export const setDuoArtwork = callable<[number, import("./themes/artwork").GameArtwork | null], { ok: boolean; error?: string }>("set_duo_artwork");
+export const getThemeArtwork = callable<[store: import("./themes/artwork").ThemeArtworkStore], Record<string, import("./themes/artwork").GameArtwork>>("get_theme_artwork");
+export const setThemeArtwork = callable<[store: import("./themes/artwork").ThemeArtworkStore, appId: number, artwork: import("./themes/artwork").GameArtwork | null], { ok: boolean; error?: string }>("set_theme_artwork");
+
+export interface SelectorInventory { appids: number[]; complete: boolean; rejected?: Record<string, number> }
+export const getUpscalersSelectorInstalls = callable<[libraries: string[]], SelectorInventory>("get_upscalers_selector_installs");
+const readUpscalersOverview = callable<[], UpscalersOverview>("get_upscalers_overview");
+let overviewRequest = 0;
+let latestOverviewRequest = 0;
+
+export async function getUpscalersOverview(): Promise<UpscalersOverview> {
+  const request = ++overviewRequest;
+  const overview = await readUpscalersOverview();
+  if (request > latestOverviewRequest) {
+    latestOverviewRequest = request;
+    window.dispatchEvent(new CustomEvent(UPSCALERS_OVERVIEW_EVENT, { detail: overview }));
+  }
+  return overview;
+}
+
+export const recordAutoRepair = callable<[appid: string, result: AutoRepairResult, buildid?: string], boolean>("record_auto_repair");
+export interface GameCompat { native: boolean; inputs: string[]; preferred?: string; unavailable?: string }
+export const getUpscalersCompat = callable<[appids: string[], libraries?: string[]], Record<string, GameCompat>>("get_upscalers_compat");
+export const searchUpscalerGames = callable<[term: string], { id: number; name: string }[]>("search_upscaler_games");
+export const setUpscalerIdentity = callable<[appid: string, steamAppid: number | null, name: string | null], GameDetail>("set_upscaler_identity");
+export const getUpscalersGame = callable<[appid: string, hint?: import("./upscalers/shortcutHint").ShortcutHint | null], GameDetail>("get_upscalers_game");
+export const getUpscalerUserFileCandidates = callable<[dependencyId: string], { folder: string; candidates: import("./upscalers/types").UserFileCandidate[] }>("get_upscaler_user_file_candidates");
+export const addUpscalerUserFile = callable<[appid: string, dependencyId: string, path: string], GameDetail>("add_upscaler_user_file");
+export const removeUpscalerUserFile = callable<[appid: string, dependencyId: string], GameDetail>("remove_upscaler_user_file");
+export const getUpscalerModCandidates = callable<[appid: string], { folder: string; candidates: { path: string; filename: string; size: number }[]; downloading?: { filename: string; size: number } | null }>("get_upscaler_mod_candidates");
+export const addUpscalerMod = callable<[appid: string, path: string, password?: string], GameDetail>("add_upscaler_mod");
+export const removeUpscalerMod = callable<[appid: string], GameDetail>("remove_upscaler_mod");
+export const setUpscalersExe = callable<[appid: string, exe: string | null], GameDetail>("set_upscalers_exe");
+export const installUpscaler = callable<[appid: string, choice: UpscalerChoice], UpscalerJob>("install_upscaler");
+export const recordUpscalerArgs = callable<[appid: string, args: string[], overrides?: string[], env?: string[]], { added_args: string[] }>("record_upscaler_args");
+export const beginScalerTransition = callable<[appid: string, geLiveAppid?: number | null, geNonSteam?: boolean, autoRepairBuildid?: string | null, recoveryToken?: string | null, autoCorrectionTicket?: string | null], { token: string; restore: UpscalerJob["result"] | null; recovery: boolean; previous_mako: MakoProfile | null; helix_removed?: boolean; launch_receipt?: import("./upscalers/launchOwnership").LaunchReceipt | null; ge_transition?: UpscalerJob["ge_transition"] }>("begin_scaler_transition");
+export const finishScalerTransition = callable<[appid: string, token: string, rollback: boolean], UpscalerJob["result"] | null>("finish_scaler_transition");
+export const uninstallUpscaler = callable<[appid: string], UpscalerJob>("uninstall_upscaler");
+export const configureUpscaler = callable<[appid: string, choice: UpscalerChoice | { fg: "off" }], { options: UpscalerChoice; live?: boolean }>("configure_upscaler");
+export const refreshUpscalerWiki = callable<[appid?: string], { updated: boolean; fresh: boolean }>("refresh_upscaler_wiki");
+export interface UpscalerImageSettings {
+  supported: boolean;
+  sharpness: { enabled: boolean | null; value: number | null } | null;
+  int8: "auto" | "on" | "off" | null;
+  managed: boolean;
+  reason?: string;
+}
+export interface UpscalerImagePatch {
+  sharpness?: { enabled: boolean; value: number };
+  int8?: "auto" | "on" | "off";
+}
+export const getUpscalerImageSettings = callable<[appid: string], UpscalerImageSettings>("get_upscaler_image_settings");
+export const setUpscalerImageSettings = callable<[appid: string, values: UpscalerImagePatch], UpscalerImageSettings>("set_upscaler_image_settings");
+export const restoreUpscalerImageSettings = callable<[appid: string], UpscalerImageSettings>("restore_upscaler_image_settings");
+export const getUpscalerIni = callable<[appid: string], { sections: IniSection[] }>("get_upscaler_ini");
+export const setUpscalerIni = callable<[appid: string, key: string, value: string], { key: string; value: string }>("set_upscaler_ini");
+export const getUpscalerLive = callable<[appid: string], { result: string; resolution?: { render: number[]; output: number[] } | null; initial_resolution?: { render: number[]; output: number[] } | null; resolution_source?: "initialization_only" | "unavailable"; fg?: boolean | null; fg_toggle?: boolean; fg_provider_state?: "prepared" | "loaded"; fps?: number | null; fallback?: import("./upscalers/types").ScalerFallback | null; xefg_requested_multiplier?: number | null; xefg_max_multiplier?: number | null; xefg_selected_multiplier?: number | null; provider_family?: "fsr" | "dlss" | "xess" | null; provider_name?: "FSR" | "DLSS" | "XeSS" | null; provider_version?: string | null; provider_model?: string | null; provider_source?: "optiscaler_log" | "unavailable"; provider_confidence?: "log_provider" | "family_only" | "unknown" }>("get_upscaler_live");
+export interface LsfgProfile { name: string; multiplier: 2 | 3 | 4 | 5 | 6; flow_scale: number; flow_manual?: boolean; manual_scale?: number | null; performance: boolean }
+export interface EngineUpdate { state: "current" | "available" | "updated" | "deferred" | "failed" | "unmanaged"; version: string; available?: string; blocker?: string; code?: string }
+export const refreshFrameGenEngine = callable<[engine: "mako" | "mako5" | "lsfg", apply?: boolean], EngineUpdate>("refresh_framegen_engine");
+export interface LsfgStatus { arm?: boolean; unavailable?: string | null; version?: string | null; installed: boolean; foreign: boolean; foreign_backup?: boolean; cleared?: string[]; lossless: boolean; dll: string | null; profiles: Record<string, LsfgProfile> }
+export const adoptForeignLsfg = callable<[], LsfgStatus>("adopt_foreign_lsfg");
+export const restoreForeignLsfg = callable<[], LsfgStatus>("restore_foreign_lsfg");
+export const adoptForeignUpscaler = callable<[appid: string], { moved: string[] }>("adopt_foreign_upscaler");
+export const restoreForeignUpscaler = callable<[appid: string], { restored: string[] }>("restore_foreign_upscaler");
+export const getLsfgStatus = callable<[], LsfgStatus>("get_lsfg_status");
+export const installLsfg = callable<[], LsfgStatus>("install_lsfg");
+export const setLsfgGame = callable<[appid: string, config: Partial<LsfgProfile> | null], { env: Record<string, string>; profile: LsfgProfile | null }>("set_lsfg_game");
+export type MakoFgMode = "quality" | "balanced" | "performance" | "extra-performance";
+export interface MakoProfile { enabled?: boolean; engine?: 4 | 5; fg_mode?: MakoFgMode; flow_scale?: number; scaling_enabled?: boolean; scaling_factor?: number; scaling_sharpness?: number; hdr?: boolean; name?: string; mode: "fixed" | "adaptive"; multiplier: 2 | 3 | 4 | 5; target_fps: number; max_multiplier: 2 | 3 | 4 | 5; flow: "quality" | "balanced" | "performance" | "fastest" | "manual"; performance: boolean }
+export interface MakoStatus { scaler_transition_pending?: boolean; spatial_ready?: boolean; installed: boolean; ready: boolean; supported: boolean; reason: string | null; dll: boolean; foreign: boolean; display_hdr?: boolean; foreign_hdr?: boolean; foreign_hdr_source?: "wrapper" | "launcher_conf" | null; version: string | null; notice_dismissed?: boolean; v5?: { installed: boolean; ready: boolean; reason: string | null; version: string | null }; profiles: Record<string, MakoProfile> }
+export const getMakoStatus = callable<[appid?: string], MakoStatus>("get_mako_status");
+export const installMako = callable<[line?: 4 | 5], MakoStatus>("install_mako");
+export const dismissMakoNotice = callable<[], MakoStatus>("dismiss_mako_notice");
+interface MakoLaunch { env: Record<string, string>; wrappers: string[] }
+export const setMakoGame = callable<[appid: string, config: Partial<MakoProfile> | null], MakoLaunch & {
+  profile: MakoProfile | null;
+  previous_launch?: MakoLaunch;
+}>("set_mako_game");
+export const getMakoRuntime = callable<[appid: string], { observed: boolean; active?: boolean | null; scaling_active?: boolean; spatial_resolution?: { render: [number, number]; output: [number, number] } | null; spatial_methods?: { requested_method?: string; active_method?: string }; scaling_inactive_reason?: "gamescope-presentation-target-no-headroom" | null; role?: string; requested?: Record<string, number | boolean | string>; applied?: Record<string, number | boolean | string>; pending?: Partial<Record<"frame_generation_private" | "spatial_private" | "swapchain_recreation" | "process_restart", boolean>>; error?: string | null; version?: string | null; engine?: 4 | 5; launched?: { engine: 4 | 5; fg_mode: MakoFgMode | null; hdr?: boolean } | null }>("get_mako_runtime");
+export const getUpscalerLaunchReceipt = callable<[appid: string, owner: string], import("./upscalers/launchOwnership").LaunchReceipt | null>("get_upscaler_launch_receipt");
+export const setUpscalerLaunchReceipt = callable<[appid: string, owner: string, receipt: import("./upscalers/launchOwnership").LaunchReceipt], boolean>("set_upscaler_launch_receipt");
+export type UpscalerKey = "menu" | "fg" | "fps" | "fps_style";
+export const pressUpscalerKey = callable<[appid: string, action: UpscalerKey], { pressed: string }>("press_upscaler_key");
+export const captureUpscalerFrame = callable<[appid: string], import("./upscalers/CompareView").Shot>("capture_upscaler_frame");
+export const verifyUpscaler = callable<[appid: string], VerifyResult>("verify_upscaler");
+export const getUpscalersJob = callable<[], UpscalerJob | null>("get_upscalers_job");
+export const cancelUpscalersJob = callable<[], UpscalerJob | null>("cancel_upscalers_job");
+// A theme's menus over the running game freeze it meanwhile (py_modules/game_freeze.py).
+export const pauseThemeGame = callable<[appid: string, ms: number], boolean>("pause_theme_game");
+export const resumeThemeGame = callable<[], void>("resume_theme_game");
+export const getThemeHltb = callable<[appid: string, name: string], unknown>("get_theme_hltb");
+export const getThemeProtonDb = callable<[appid: string], unknown>("get_theme_protondb");

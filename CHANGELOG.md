@@ -1,6 +1,2126 @@
 # Changelog
 
-## Unreleased
+## [0.104.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.103.0...panel-de-control-v0.104.0) (2026-12-05)
+
+
+### Español
+
+* Pulsar Activar en Escaladores ahora es más automático. Si para tu juego y tu equipo hay una combinación ya probada, la ficha empieza con ella.
+* Si una actualización del juego pisa los archivos del escalador, Panel de Control lo vuelve a instalar solo, una vez, con el juego cerrado y con tus mismos ajustes.
+* Si una versión de OptiScaler hace que el juego se cierre o que FSR 4 acabe funcionando como FSR 3, Panel de Control prueba sola otra versión en la siguiente partida y te lo dice. Si ninguna funciona, deja todo como estaba.
+* Nueva generación de frames HelixSR-FG ×2 en los juegos que traen la de DLSS. El banner sobre el juego dice si está preparada o cargada, nunca que genera sin pruebas.
+* Nueva opción Vulkan nativo, en pruebas, para juegos Vulkan donde FSR 4 no recibía la imagen. En DOOM: The Dark Ages pasa de cerrarse a funcionar con FSR 4.
+* OptiScaler, HelixSR y la generación de frames de Apex están al día. FSR 4.1.2 llega de forma oficial a más gráficas AMD y la de Apex ya funciona en juegos HDR.
+* La versión de FSR que ves es la que corre de verdad. Donde antes ponía FSR 4.1.1 ahora pone FSR 4.1.2 INT8, y si el juego cae a FSR 3, la ficha y el banner sobre el juego lo dicen.
+* Si Steam apunta a una carpeta del juego que ya no existe, ahora puedes elegir el .exe a mano en vez de quedarte sin opciones.
+* Si ya usas el FSR 4 o la generación de frames de GE-Proton, Panel de Control te pregunta antes de sustituirlos y los deja como estaban al quitar el escalador.
+* Final Fantasy XV ya se puede escalar con FSR 4 con un solo botón. Al quitarlo, ReShade vuelve a tus ajustes de antes.
+* Si usas Mako también desde otra herramienta, Panel de Control ya no pisa su configuración: cada juego tiene su propio perfil.
+* Algunas versiones de FSR no llegaban a instalarse en ciertos sistemas porque no se podía descomprimir el paquete. Ya se instalan bien.
+* En las gráficas Intel Arc compatibles ya se puede usar la generación de frames XeFG, también en juegos que traen una versión antigua.
+* En Windows, elegir a mano el ejecutable de un juego en Escaladores vuelve a funcionar.
+* En Escaladores, los valores de los selectores ya no salen cortados cuando el menú rápido es más grande, como durante una partida.
+* Al moverte con el mando por Escaladores, las filas ya no cambian de tamaño, y en Comparar el botón B te devuelve donde estabas.
+* El aviso de reiniciar el juego tras cambiar Mako solo aparece cuando de verdad hace falta.
+
+### English
+
+* Turning on an upscaler in Upscalers is now more automatic. If there is an already tested setup for your game and your device, the game page starts with it.
+* If a game update overwrites the upscaler files, Panel de Control installs it again on its own, once, with the game closed and with your same settings.
+* If an OptiScaler version makes the game close or makes FSR 4 end up running as FSR 3, Panel de Control tries another version by itself on the next play session and tells you. If none works, it puts everything back as it was.
+* New HelixSR-FG ×2 frame generation in games that ship DLSS frame generation. The in-game banner says whether it is ready or loaded, never that it is generating without proof.
+* New Native Vulkan option, in testing, for Vulkan games where FSR 4 was not getting the image. DOOM: The Dark Ages goes from closing to working with FSR 4.
+* OptiScaler, HelixSR and Apex frame generation are up to date. FSR 4.1.2 officially reaches more AMD graphics, and Apex frame generation now works in HDR games.
+* The FSR version you see is the one that really runs. Where it used to say FSR 4.1.1 it now says FSR 4.1.2 INT8, and if the game falls back to FSR 3, the game page and the in-game banner say so.
+* If Steam points to a game folder that no longer exists, you can now pick the .exe by hand instead of being left with no options.
+* If you already use GE-Proton's FSR 4 or frame generation, Panel de Control asks before replacing them and puts them back when you remove the upscaler.
+* Final Fantasy XV can now be upscaled with FSR 4 with a single button. Removing it brings ReShade back to your previous settings.
+* If you also use Mako from another tool, Panel de Control no longer overwrites its settings: each game has its own profile.
+* Some FSR versions failed to install on certain systems because the package could not be unpacked. They install fine now.
+* Supported Intel Arc graphics can now use XeFG frame generation, also in games that ship an older version.
+* On Windows, picking a game's executable by hand in Upscalers works again.
+* In Upscalers, picker values are no longer cut off when the quick access menu is bigger, like during a game.
+* When you move through Upscalers with the controller, rows no longer change size, and in Compare the B button takes you back where you were.
+* The notice to restart the game after changing Mako only shows up when it is really needed.
+
+### Italiano
+
+* Premere Attiva in Upscaler ora è più automatico. Se per il tuo gioco e il tuo dispositivo c'è una combinazione già provata, la scheda parte da quella.
+* Se un aggiornamento del gioco sovrascrive i file dell'upscaler, Panel de Control lo reinstalla da solo, una volta, a gioco chiuso e con le stesse impostazioni.
+* Se una versione di OptiScaler fa chiudere il gioco o fa finire FSR 4 a funzionare come FSR 3, Panel de Control prova da solo un'altra versione alla partita successiva e te lo dice. Se nessuna funziona, rimette tutto com'era.
+* Nuova generazione di frame HelixSR-FG ×2 nei giochi che hanno quella di DLSS. Il banner sul gioco dice se è pronta o caricata, mai che sta generando senza prove.
+* Nuova opzione Vulkan nativo, in prova, per i giochi Vulkan in cui FSR 4 non riceveva l'immagine. DOOM: The Dark Ages passa dal chiudersi al funzionare con FSR 4.
+* OptiScaler, HelixSR e la generazione di frame di Apex sono aggiornati. FSR 4.1.2 arriva ufficialmente su più schede AMD e quella di Apex ora funziona nei giochi HDR.
+* La versione di FSR che vedi è quella che gira davvero. Dove prima c'era FSR 4.1.1 ora c'è FSR 4.1.2 INT8, e se il gioco ripiega su FSR 3, la scheda e il banner sul gioco lo dicono.
+* Se Steam punta a una cartella del gioco che non esiste più, ora puoi scegliere l'.exe a mano invece di restare senza opzioni.
+* Se usi già FSR 4 o la generazione di frame di GE-Proton, Panel de Control ti chiede prima di sostituirli e li rimette com'erano quando togli l'upscaler.
+* Final Fantasy XV ora si può scalare con FSR 4 con un solo pulsante. Togliendolo, ReShade torna alle tue impostazioni di prima.
+* Se usi Mako anche da un altro strumento, Panel de Control non sovrascrive più la sua configurazione: ogni gioco ha il suo profilo.
+* Alcune versioni di FSR non si installavano su certi sistemi perché il pacchetto non si poteva estrarre. Ora si installano bene.
+* Sulle schede Intel Arc compatibili ora si può usare la generazione di frame XeFG, anche nei giochi che ne hanno una versione vecchia.
+* Su Windows, scegliere a mano l'eseguibile di un gioco in Upscaler funziona di nuovo.
+* In Upscaler, i valori dei selettori non vengono più tagliati quando il menu rapido è più grande, come durante una partita.
+* Muovendoti con il controller in Upscaler, le righe non cambiano più dimensione, e in Confronta il tasto B ti riporta dov'eri.
+* L'avviso di riavviare il gioco dopo aver cambiato Mako compare solo quando serve davvero.
+
+### Deutsch
+
+* Aktivieren in Upscaler ist jetzt automatischer. Gibt es für dein Spiel und dein Gerät eine bereits getestete Kombination, startet die Spielseite damit.
+* Überschreibt ein Spielupdate die Upscaler-Dateien, installiert Panel de Control ihn von selbst neu, einmal, bei geschlossenem Spiel und mit deinen Einstellungen.
+* Wenn eine OptiScaler-Version das Spiel schließt oder FSR 4 am Ende wie FSR 3 läuft, probiert Panel de Control beim nächsten Spielen von selbst eine andere Version und sagt es dir. Funktioniert keine, bleibt alles wie vorher.
+* Neue Frame-Generierung HelixSR-FG ×2 in Spielen, die DLSS-Frame-Generierung mitbringen. Das Banner im Spiel zeigt, ob sie bereit oder geladen ist, und behauptet nie ohne Beleg, dass sie generiert.
+* Neue Option Natives Vulkan, im Test, für Vulkan-Spiele, in denen FSR 4 das Bild nicht bekam. DOOM: The Dark Ages stürzt nicht mehr ab und läuft mit FSR 4.
+* OptiScaler, HelixSR und die Frame-Generierung von Apex sind aktuell. FSR 4.1.2 kommt offiziell auf mehr AMD-Grafikchips, und die von Apex funktioniert jetzt in HDR-Spielen.
+* Die angezeigte FSR-Version ist die, die wirklich läuft. Wo vorher FSR 4.1.1 stand, steht jetzt FSR 4.1.2 INT8, und fällt das Spiel auf FSR 3 zurück, sagen es Spielseite und Banner im Spiel.
+* Zeigt Steam auf einen Spielordner, den es nicht mehr gibt, kannst du die .exe jetzt von Hand wählen, statt ohne Optionen dazustehen.
+* Nutzt du schon FSR 4 oder die Frame-Generierung von GE-Proton, fragt Panel de Control, bevor es sie ersetzt, und stellt sie beim Entfernen des Upscalers wieder her.
+* Final Fantasy XV lässt sich jetzt mit einem Knopf per FSR 4 hochskalieren. Beim Entfernen kehrt ReShade zu deinen vorherigen Einstellungen zurück.
+* Wenn du Mako auch über ein anderes Werkzeug nutzt, überschreibt Panel de Control dessen Einstellungen nicht mehr: Jedes Spiel hat sein eigenes Profil.
+* Manche FSR-Versionen ließen sich auf einigen Systemen nicht installieren, weil das Paket nicht entpackt werden konnte. Jetzt klappt es.
+* Auf unterstützten Intel-Arc-Grafikchips gibt es jetzt XeFG-Frame-Generierung, auch in Spielen mit einer älteren Version.
+* Unter Windows funktioniert es wieder, in Upscaler die ausführbare Datei eines Spiels von Hand zu wählen.
+* In Upscaler werden die Werte der Auswahlfelder nicht mehr abgeschnitten, wenn das Schnellzugriffsmenü größer ist, etwa während eines Spiels.
+* Wenn du dich mit dem Controller durch Upscaler bewegst, ändern die Zeilen nicht mehr ihre Größe, und in Vergleichen bringt dich B dorthin zurück, wo du warst.
+* Der Hinweis, das Spiel nach einer Mako-Änderung neu zu starten, erscheint nur noch, wenn es wirklich nötig ist.
+
+### Português (Brasil)
+
+* Apertar Ativar em Upscalers agora é mais automático. Se existe uma combinação já testada para o seu jogo e o seu aparelho, a ficha começa com ela.
+* Se uma atualização do jogo sobrescreve os arquivos do escalador, o Panel de Control instala de novo sozinho, uma vez, com o jogo fechado e com os mesmos ajustes.
+* Se uma versão do OptiScaler faz o jogo fechar ou faz o FSR 4 acabar rodando como FSR 3, o Panel de Control tenta sozinho outra versão na próxima partida e avisa você. Se nenhuma funcionar, deixa tudo como estava.
+* Nova geração de quadros HelixSR-FG ×2 nos jogos que trazem a do DLSS. O banner no jogo diz se ela está pronta ou carregada, nunca que está gerando sem provas.
+* Nova opção Vulkan nativo, em teste, para jogos Vulkan em que o FSR 4 não recebia a imagem. DOOM: The Dark Ages deixa de fechar e funciona com FSR 4.
+* OptiScaler, HelixSR e a geração de quadros da Apex estão atualizados. O FSR 4.1.2 chega oficialmente a mais placas AMD e a da Apex agora funciona em jogos HDR.
+* A versão do FSR que você vê é a que roda de verdade. Onde antes aparecia FSR 4.1.1 agora aparece FSR 4.1.2 INT8, e se o jogo cair para FSR 3, a ficha e o banner no jogo avisam.
+* Se a Steam aponta para uma pasta do jogo que não existe mais, agora você pode escolher o .exe na mão em vez de ficar sem opções.
+* Se você já usa o FSR 4 ou a geração de quadros do GE-Proton, o Panel de Control pergunta antes de substituí-los e os devolve ao remover o escalador.
+* Final Fantasy XV agora pode ser escalado com FSR 4 com um único botão. Ao remover, o ReShade volta aos seus ajustes anteriores.
+* Se você também usa o Mako por outra ferramenta, o Panel de Control não sobrescreve mais a configuração dela: cada jogo tem seu próprio perfil.
+* Algumas versões do FSR não chegavam a instalar em certos sistemas porque o pacote não podia ser descompactado. Agora instalam normalmente.
+* Nas placas Intel Arc compatíveis já dá para usar a geração de quadros XeFG, também em jogos que trazem uma versão antiga.
+* No Windows, escolher na mão o executável de um jogo em Upscalers voltou a funcionar.
+* Em Upscalers, os valores dos seletores não aparecem mais cortados quando o menu de acesso rápido fica maior, como durante uma partida.
+* Ao navegar com o controle por Upscalers, as linhas não mudam mais de tamanho, e em Comparar o botão B leva você de volta para onde estava.
+* O aviso para reiniciar o jogo depois de mudar o Mako só aparece quando é realmente necessário.
+
+### Français
+
+* Appuyer sur Activer dans Upscalers est maintenant plus automatique. S'il existe une combinaison déjà testée pour votre jeu et votre appareil, la fiche commence avec elle.
+* Si une mise à jour du jeu écrase les fichiers de l'upscaler, Panel de Control le réinstalle tout seul, une fois, jeu fermé et avec vos mêmes réglages.
+* Si une version d'OptiScaler fait fermer le jeu ou fait tourner FSR 4 comme FSR 3, Panel de Control essaie tout seul une autre version à la partie suivante et vous le dit. Si aucune ne marche, tout revient comme avant.
+* Nouvelle génération d'images HelixSR-FG ×2 dans les jeux qui proposent celle de DLSS. La bannière en jeu indique si elle est prête ou chargée, jamais qu'elle génère sans preuve.
+* Nouvelle option Vulkan natif, en test, pour les jeux Vulkan où FSR 4 ne recevait pas l'image. DOOM : The Dark Ages ne se ferme plus et fonctionne avec FSR 4.
+* OptiScaler, HelixSR et la génération d'images d'Apex sont à jour. FSR 4.1.2 arrive officiellement sur plus de cartes AMD, et celle d'Apex fonctionne maintenant dans les jeux HDR.
+* La version de FSR affichée est celle qui tourne vraiment. Là où il y avait FSR 4.1.1, il y a maintenant FSR 4.1.2 INT8, et si le jeu revient à FSR 3, la fiche et la bannière en jeu le disent.
+* Si Steam pointe vers un dossier de jeu qui n'existe plus, vous pouvez maintenant choisir l'.exe à la main au lieu de rester sans solution.
+* Si vous utilisez déjà le FSR 4 ou la génération d'images de GE-Proton, Panel de Control vous demande avant de les remplacer et les remet en place quand vous retirez l'upscaler.
+* Final Fantasy XV peut maintenant être mis à l'échelle avec FSR 4 en un seul bouton. En le retirant, ReShade retrouve vos réglages d'avant.
+* Si vous utilisez aussi Mako depuis un autre outil, Panel de Control n'écrase plus sa configuration : chaque jeu a son propre profil.
+* Certaines versions de FSR ne s'installaient pas sur certains systèmes parce que le paquet ne pouvait pas être décompressé. Elles s'installent bien maintenant.
+* Sur les cartes Intel Arc compatibles, la génération d'images XeFG est maintenant disponible, y compris dans les jeux qui en ont une ancienne version.
+* Sous Windows, choisir à la main l'exécutable d'un jeu dans Upscalers fonctionne de nouveau.
+* Dans Upscalers, les valeurs des sélecteurs ne sont plus coupées quand le menu d'accès rapide est plus grand, comme pendant une partie.
+* Quand vous naviguez dans Upscalers à la manette, les lignes ne changent plus de taille, et dans Comparer le bouton B vous ramène là où vous étiez.
+* L'avis de redémarrer le jeu après un changement de Mako n'apparaît que lorsque c'est vraiment nécessaire.
+
+## [0.103.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.102.0...panel-de-control-v0.103.0) (2026-12-03)
+
+
+### Español
+
+* Preparándonos para la salida de Blades, Deko, Neón y Vapor: en Temas ya tienen su portada y su descripción.
+* Al cambiar una opción de un tema en CSS Loader, el cambio se ve en cuanto cierras el menú rápido o abres el teclado.
+* En la ROG Ally con SteamOS, actualizar Panel de Control podía dejar el TDP como no disponible hasta reiniciar. Ya no pasa.
+
+### English
+
+* Getting ready for Blades, Deko, Neón and Vapor: they now have their cover and description in Themes.
+* When you change a theme option in CSS Loader, it shows as soon as you close the quick access menu or open the keyboard.
+* On the ROG Ally with SteamOS, updating Panel de Control could leave TDP unavailable until a restart. That no longer happens.
+
+### Italiano
+
+* Ci prepariamo all'arrivo di Blades, Deko, Neón e Vapor: in Temi hanno già la loro copertina e la loro descrizione.
+* Quando cambi un'opzione di un tema in CSS Loader, la modifica si vede appena chiudi il menu rapido o apri la tastiera.
+* Su ROG Ally con SteamOS, aggiornare Panel de Control poteva lasciare il TDP non disponibile fino al riavvio. Ora non succede più.
+
+### Deutsch
+
+* Wir bereiten Blades, Deko, Neón und Vapor vor: Unter Themes haben sie jetzt ihr Titelbild und ihre Beschreibung.
+* Wenn du eine Theme-Option in CSS Loader änderst, siehst du sie, sobald du das Schnellzugriffsmenü schließt oder die Tastatur öffnest.
+* Auf dem ROG Ally mit SteamOS konnte ein Update von Panel de Control die TDP bis zum Neustart unverfügbar machen. Das passiert nicht mehr.
+
+### Português (Brasil)
+
+* Preparando a chegada de Blades, Deko, Neón e Vapor: em Temas eles já têm capa e descrição.
+* Ao mudar uma opção de um tema no CSS Loader, a mudança aparece assim que você fecha o menu de acesso rápido ou abre o teclado.
+* No ROG Ally com SteamOS, atualizar o Panel de Control podia deixar o TDP indisponível até reiniciar. Isso não acontece mais.
+
+### Français
+
+* Nous préparons l'arrivée de Blades, Deko, Neón et Vapor : dans Thèmes, ils ont déjà leur image et leur description.
+* Quand vous changez une option d'un thème dans CSS Loader, le changement apparaît dès que vous fermez le menu d'accès rapide ou ouvrez le clavier.
+* Sur la ROG Ally sous SteamOS, mettre à jour Panel de Control pouvait rendre le TDP indisponible jusqu'au redémarrage. Ce n'est plus le cas.
+
+## [0.102.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.3...panel-de-control-v0.102.0) (2026-12-02)
+
+
+### Español
+
+* En Linux, al enviar un reporte puedes elegir UI / Interfaz si el problema está en la propia interfaz de Panel de Control. El reporte indica que se abrió desde el menú rápido de Steam.
+
+### English
+
+* On Linux, choose UI / Interface when reporting a problem with the Panel de Control interface. The report also records that it was opened from the Steam quick access menu.
+
+### Italiano
+
+* Su Linux, quando invii una segnalazione, puoi scegliere Interfaccia se il problema riguarda l'interfaccia di Panel de Control. La segnalazione indica anche che è stata aperta dal menu rapido di Steam.
+
+### Deutsch
+
+* Unter Linux kannst du beim Senden eines Berichts Benutzeroberfläche wählen, wenn das Problem die Oberfläche von Panel de Control betrifft. Der Bericht hält außerdem fest, dass du ihn über das Steam-Schnellzugriffsmenü geöffnet hast.
+
+### Português (Brasil)
+
+* No Linux, ao enviar um relato, você pode escolher Interface se o problema for na interface do Panel de Control. O relato também registra que foi aberto pelo menu de acesso rápido da Steam.
+
+### Français
+
+* Sous Linux, vous pouvez choisir Interface pour signaler un problème avec l'interface de Panel de Control. Le rapport indique aussi qu'il a été ouvert depuis le menu d'accès rapide de Steam.
+
+## [0.101.3](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.2...panel-de-control-v0.101.3) (2026-12-02)
+
+
+### Español
+
+* Si ya tenías un juego configurado con Lossless Scaling y la instalación quedó a medias, abre su ficha y pulsa Reparar en Generación de frames. Se conservan el multiplicador, los demás ajustes y las opciones de lanzamiento.
+
+### English
+
+* If you'd already set up Lossless Scaling for a game and the installation was left incomplete, open the game's page and select Repair under Frame generation. Your multiplier, other settings and launch options stay as they were.
+
+### Italiano
+
+* Se avevi già configurato Lossless Scaling per un gioco e l'installazione è rimasta incompleta, apri la scheda del gioco e premi Ripara in Generazione di frame. Il moltiplicatore, le altre impostazioni e le opzioni di avvio restano come prima.
+
+### Deutsch
+
+* Wenn du Lossless Scaling schon für ein Spiel eingerichtet hast und die Installation unvollständig ist, öffne die Seite des Spiels und wähle unter Frame Generation den Punkt Reparieren. Dein Multiplikator, die übrigen Einstellungen und die Startoptionen bleiben erhalten.
+
+### Português (Brasil)
+
+* Se você já tinha configurado o Lossless Scaling para um jogo e a instalação ficou pela metade, abra a página do jogo e selecione Reparar em Geração de quadros. O multiplicador, os outros ajustes e as opções de inicialização ficam como estavam.
+
+### Français
+
+* Si vous aviez déjà configuré Lossless Scaling pour un jeu et que l'installation est incomplète, ouvrez la fiche du jeu et sélectionnez Réparer dans Génération d'images. Vous gardez votre multiplicateur, vos autres réglages et vos options de lancement.
+
+## [0.101.2](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.1...panel-de-control-v0.101.2) (2026-12-02)
+
+
+### Español
+
+* Si un juego se veía mal en HDR con Mako y no había forma de quitarlo, ahora cada juego tiene su opción HDR en Mako, apagada de serie. Solo aparece si tu pantalla tiene el HDR activado.
+* Si tenías el plugin oficial de MAKO, Panel te avisa de que no es compatible y con Usar Panel de Control pasa el juego a su propio Mako, con el HDR apagado.
+* La actualización de Mako ya no se queda atascada cuando GitHub limita las descargas: usa la versión verificada que trae el plugin.
+* Si Panel te pedía conectar la JSAUX PIXEL con la pantalla ya enchufada, ahora la detecta aunque todavía no hayas elegido escena, y Mostrar en el panel pone la primera.
+* Si la JSAUX PIXEL está enchufada pero no responde, Panel intenta recuperarla solo, te lo dice en vez de pedirte que la conectes y tienes un botón Reintentar.
+* Las portadas de juego que no salían en la JSAUX PIXEL ya aparecen, también las de juegos que no son de Steam si les has puesto arte propio.
+* La vista previa y las miniaturas de escenas ya no se salen de sus tarjetas, y la etiqueta de vista previa ya no tapa la escena.
+
+### English
+
+* If a game looked wrong in HDR with Mako and there was no way to turn it off, each game now has its own HDR option in Mako, off by default. It only shows up when your display has HDR turned on.
+* If you had the official MAKO plugin, Panel tells you it isn't compatible, and Use Panel de Control moves the game to Panel's own Mako with HDR off.
+* The Mako update no longer gets stuck when GitHub limits downloads: it uses the verified version that comes with the plugin.
+* If Panel asked you to connect the JSAUX PIXEL while it was already plugged in, it now finds it even before you pick a scene, and Show on the display sets the first one.
+* If the JSAUX PIXEL is plugged in but doesn't answer, Panel tries to bring it back by itself, tells you so instead of asking you to connect it, and gives you a Retry button.
+* Game covers that didn't show up on the JSAUX PIXEL now appear, including non-Steam games if you gave them your own art.
+* The preview and the scene thumbnails no longer spill out of their cards, and the preview label no longer covers the scene.
+
+### Italiano
+
+* Se un gioco si vedeva male in HDR con Mako e non c'era modo di toglierlo, ora ogni gioco ha la sua opzione HDR in Mako, spenta di default. Compare solo se il tuo schermo ha l'HDR attivo.
+* Se avevi il plugin ufficiale di MAKO, Panel ti avvisa che non è compatibile e con Usa Panel de Control passa il gioco al suo Mako, con l'HDR spento.
+* L'aggiornamento di Mako non si blocca più quando GitHub limita i download: usa la versione verificata inclusa nel plugin.
+* Se Panel ti chiedeva di collegare il JSAUX PIXEL con lo schermo già attaccato, ora lo trova anche prima che tu scelga una scena, e Mostra sullo schermo imposta la prima.
+* Se il JSAUX PIXEL è collegato ma non risponde, Panel prova a recuperarlo da solo, te lo dice invece di chiederti di collegarlo e hai un pulsante Riprova.
+* Le copertine dei giochi che non comparivano sul JSAUX PIXEL ora si vedono, anche quelle dei giochi non Steam se gli hai messo una tua immagine.
+* L'anteprima e le miniature delle scene non escono più dalle loro schede, e l'etichetta dell'anteprima non copre più la scena.
+
+### Deutsch
+
+* Wenn ein Spiel mit Mako in HDR falsch aussah und du es nicht abschalten konntest, hat jetzt jedes Spiel seine eigene HDR-Option in Mako, standardmäßig aus. Sie erscheint nur, wenn dein Bildschirm HDR eingeschaltet hat.
+* Wenn du das offizielle MAKO-Plugin hattest, sagt dir Panel, dass es nicht kompatibel ist, und Panel de Control verwenden stellt das Spiel auf Panels eigenes Mako um, mit HDR aus.
+* Das Mako-Update bleibt nicht mehr hängen, wenn GitHub Downloads begrenzt: Es nimmt die geprüfte Version, die im Plugin steckt.
+* Wenn Panel dich bat, das JSAUX PIXEL anzuschließen, obwohl es schon steckte, findet es das Display jetzt auch, bevor du eine Szene wählst, und Auf dem Display zeigen setzt die erste.
+* Wenn das JSAUX PIXEL angeschlossen ist, aber nicht antwortet, versucht Panel es selbst wiederherzustellen, sagt dir das, statt dich zum Anschließen aufzufordern, und gibt dir den Knopf Erneut versuchen.
+* Spielcover, die auf dem JSAUX PIXEL fehlten, erscheinen jetzt, auch bei Nicht-Steam-Spielen, wenn du ihnen eigene Bilder gegeben hast.
+* Vorschau und Szenen-Miniaturen ragen nicht mehr aus ihren Karten, und das Vorschau-Label verdeckt die Szene nicht mehr.
+
+### Português (Brasil)
+
+* Se um jogo ficava estranho em HDR com o Mako e não tinha como desligar, agora cada jogo tem sua própria opção de HDR no Mako, desligada por padrão. Ela só aparece se a sua tela estiver com o HDR ligado.
+* Se você tinha o plugin oficial do MAKO, o Panel avisa que ele não é compatível, e Usar o Panel de Control passa o jogo para o Mako do próprio Panel, com o HDR desligado.
+* A atualização do Mako não trava mais quando o GitHub limita os downloads: ela usa a versão verificada que vem com o plugin.
+* Se o Panel pedia para conectar a JSAUX PIXEL com a tela já plugada, agora ele encontra a tela mesmo antes de você escolher uma cena, e Mostrar na tela coloca a primeira.
+* Se a JSAUX PIXEL está plugada mas não responde, o Panel tenta recuperá-la sozinho, avisa você em vez de pedir para conectar e mostra um botão Tentar de novo.
+* As capas de jogo que não apareciam na JSAUX PIXEL agora aparecem, inclusive as de jogos fora da Steam se você colocou uma arte sua.
+* A prévia e as miniaturas das cenas não saem mais dos cartões, e a etiqueta da prévia não cobre mais a cena.
+
+### Français
+
+* Si un jeu s'affichait mal en HDR avec Mako sans moyen de le couper, chaque jeu a maintenant sa propre option HDR dans Mako, désactivée par défaut. Elle n'apparaît que si votre écran a le HDR activé.
+* Si vous aviez le plugin officiel MAKO, Panel vous prévient qu'il n'est pas compatible, et Utiliser Panel de Control fait passer le jeu sur le Mako de Panel, avec le HDR coupé.
+* La mise à jour de Mako ne reste plus bloquée quand GitHub limite les téléchargements : elle utilise la version vérifiée fournie avec le plugin.
+* Si Panel vous demandait de brancher le JSAUX PIXEL alors qu'il l'était déjà, il le trouve maintenant même avant que vous choisissiez une scène, et Afficher sur l'écran met la première.
+* Si le JSAUX PIXEL est branché mais ne répond pas, Panel essaie de le récupérer tout seul, vous le dit au lieu de vous demander de le brancher et vous propose un bouton Réessayer.
+* Les jaquettes de jeux qui n'apparaissaient pas sur le JSAUX PIXEL s'affichent maintenant, y compris celles des jeux hors Steam si vous leur avez mis votre propre image.
+* L'aperçu et les miniatures des scènes ne débordent plus de leurs cartes, et l'étiquette d'aperçu ne cache plus la scène.
+
+## [0.101.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.0...panel-de-control-v0.101.1) (2026-12-01)
+
+
+### Español
+
+* Si seguías viendo Mako 5.0 aunque ya había salido la 5.5, ahora se actualiza bien. La actualización se quedaba esperando para siempre después de cerrar un juego, y con Lossless Scaling podía pasar lo mismo. Si no puede actualizarse sola, aparece el botón Actualizar a Mako 5.5, que te enseña la descarga y te dice qué lo impide si todavía no puede.
+* El selector de generación de frames muestra la versión nueva en cuanto termina de actualizarse, en vez de quedarse con la anterior.
+
+### English
+
+* If you kept seeing Mako 5.0 even though 5.5 was out, it now updates properly. The update waited forever after you closed a game, and the same could happen with Lossless Scaling. If it can't update by itself, an Update to Mako 5.5 button shows up, shows the download and tells you what's stopping it if it can't update yet.
+* The frame generation picker shows the new version as soon as the update finishes, instead of sticking to the old one.
+
+### Italiano
+
+* Se continuavi a vedere Mako 5.0 anche se era già uscito il 5.5, ora si aggiorna come si deve. L'aggiornamento restava in attesa per sempre dopo aver chiuso un gioco, e con Lossless Scaling poteva succedere lo stesso. Se non riesce ad aggiornarsi da solo, compare il pulsante Aggiorna a Mako 5.5, che ti mostra il download e ti dice cosa lo blocca se non può ancora farlo.
+* Il selettore della generazione dei frame mostra la versione nuova appena finisce l'aggiornamento, invece di restare su quella vecchia.
+
+### Deutsch
+
+* Wenn du weiter Mako 5.0 gesehen hast, obwohl 5.5 schon draußen war, aktualisiert es sich jetzt richtig. Das Update wartete nach dem Beenden eines Spiels ewig, und bei Lossless Scaling konnte das Gleiche passieren. Kann es sich nicht selbst aktualisieren, erscheint der Knopf Auf Mako 5.5 aktualisieren, der dir den Download zeigt und sagt, was ihn noch blockiert.
+* Die Auswahl der Frame-Generierung zeigt die neue Version, sobald das Update fertig ist, statt bei der alten zu bleiben.
+
+### Português (Brasil)
+
+* Se você continuava vendo o Mako 5.0 mesmo com o 5.5 já lançado, agora ele atualiza direito. A atualização ficava esperando para sempre depois de fechar um jogo, e com o Lossless Scaling podia acontecer o mesmo. Se ele não conseguir atualizar sozinho, aparece o botão Atualizar para Mako 5.5, que mostra o download e diz o que está impedindo se ainda não der.
+* O seletor de geração de quadros mostra a versão nova assim que a atualização termina, em vez de ficar na antiga.
+
+### Français
+
+* Si vous voyiez toujours Mako 5.0 alors que la 5.5 était sortie, il se met maintenant à jour correctement. La mise à jour attendait indéfiniment après la fermeture d'un jeu, et la même chose pouvait arriver avec Lossless Scaling. S'il ne peut pas se mettre à jour tout seul, le bouton Mettre à jour vers Mako 5.5 apparaît, montre le téléchargement et vous dit ce qui le bloque s'il ne peut pas encore le faire.
+* Le sélecteur de génération d'images affiche la nouvelle version dès que la mise à jour est terminée, au lieu de rester sur l'ancienne.
+
+## [0.101.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.100.0...panel-de-control-v0.101.0) (2026-12-01)
+
+
+### Español
+
+* Los escaladores marcan con una estrella el modo y el modelo que hemos probado en cada juego con tu equipo, y ya vienen elegidos. Si el juego necesita un ajuste en su menú de gráficos, lo verás justo encima de Activar.
+* Llega Mako 5.5, con un nuevo modelo de generación de frames que deja menos ghosting en los bordes de lo que se mueve rápido. Si ya tenías Mako 5, se actualiza solo. Además, los juegos tardan menos en arrancar la primera vez.
+* El selector, la lista de juegos y el aviso dentro del juego te dicen qué versión de Mako tienes instalada.
+* Los juegos con Luma, como Metaphor: ReFantazio o Final Fantasy VII Remake, ya no se quedan sin arrancar por falta de Visual C++. Panel de Control usa el que ya instaló Steam y, si no está, lo instala con el instalador del propio Steam.
+* En 007 First Light te decimos qué opción elegir en el menú del juego para que el escalado funcione. Además, el registro de OptiScaler ya no crece hasta ocupar varios gigas.
+* En equipos ARM, Lossless Scaling ya no te ofrece cambiar a la rama beta, porque ahí no funciona.
+
+### English
+
+* Upscalers now mark with a star the mode and model we tested for each game on your device, and pick them for you. If the game needs a change in its own graphics menu, you'll see it right above Activate.
+* Mako 5.5 is here, with a new frame generation model that leaves less ghosting around fast moving edges. If you already had Mako 5, it updates by itself. Games also take less time to start the first time.
+* The picker, the game list and the in-game notice tell you which Mako version you have installed.
+* Games with Luma, such as Metaphor: ReFantazio or Final Fantasy VII Remake, no longer fail to start because Visual C++ is missing. Panel de Control uses the one Steam already installed and, if it isn't there, installs it with Steam's own installer.
+* In 007 First Light we tell you which option to pick in the game's menu so upscaling works. The OptiScaler log also no longer grows to several gigabytes.
+* On ARM devices, Lossless Scaling no longer offers to switch to the beta branch, since it doesn't work there.
+
+### Italiano
+
+* Gli upscaler segnano con una stella la modalità e il modello che abbiamo provato per ogni gioco sul tuo dispositivo, e li scelgono già per te. Se il gioco richiede una modifica nel suo menu grafico, la vedi subito sopra Attiva.
+* Arriva Mako 5.5, con un nuovo modello di generazione dei frame che lascia meno ghosting sui bordi di ciò che si muove veloce. Se avevi già Mako 5, si aggiorna da solo. Inoltre i giochi si avviano più in fretta la prima volta.
+* Il selettore, l'elenco dei giochi e l'avviso in gioco ti dicono quale versione di Mako hai installato.
+* I giochi con Luma, come Metaphor: ReFantazio o Final Fantasy VII Remake, non restano più senza avviarsi per la mancanza di Visual C++. Panel de Control usa quello già installato da Steam e, se non c'è, lo installa con il programma di installazione di Steam.
+* In 007 First Light ti diciamo quale opzione scegliere nel menu del gioco perché l'upscaling funzioni. Inoltre il log di OptiScaler non cresce più fino a occupare diversi gigabyte.
+* Sui dispositivi ARM, Lossless Scaling non ti propone più di passare al ramo beta, perché lì non funziona.
+
+### Deutsch
+
+* Die Upscaler markieren mit einem Stern den Modus und das Modell, die wir für jedes Spiel auf deinem Gerät getestet haben, und wählen sie gleich für dich aus. Braucht das Spiel eine Änderung im eigenen Grafikmenü, siehst du das direkt über Aktivieren.
+* Mako 5.5 ist da, mit einem neuen Modell zur Frame-Generierung, das an schnell bewegten Kanten weniger Ghosting hinterlässt. Wenn du Mako 5 schon hattest, aktualisiert es sich von selbst. Außerdem starten Spiele beim ersten Mal schneller.
+* Auswahl, Spieleliste und Hinweis im Spiel zeigen dir, welche Mako-Version installiert ist.
+* Spiele mit Luma wie Metaphor: ReFantazio oder Final Fantasy VII Remake starten wieder, auch wenn Visual C++ fehlte. Panel de Control nutzt die Version, die Steam schon installiert hat, und installiert sie sonst mit dem Installer von Steam.
+* In 007 First Light sagen wir dir, welche Option du im Spielmenü wählen musst, damit das Upscaling greift. Außerdem wächst das OptiScaler-Protokoll nicht mehr auf mehrere Gigabyte an.
+* Auf ARM-Geräten bietet Lossless Scaling keinen Wechsel mehr zum Beta-Zweig an, weil er dort nicht funktioniert.
+
+### Português (Brasil)
+
+* Os upscalers marcam com uma estrela o modo e o modelo que testamos em cada jogo no seu aparelho, e já vêm selecionados. Se o jogo precisar de um ajuste no próprio menu gráfico, você vê isso logo acima de Ativar.
+* Chegou o Mako 5.5, com um novo modelo de geração de quadros que deixa menos ghosting nas bordas do que se move rápido. Se você já tinha o Mako 5, ele se atualiza sozinho. Além disso, os jogos abrem mais rápido na primeira vez.
+* O seletor, a lista de jogos e o aviso dentro do jogo mostram qual versão do Mako você tem instalada.
+* Os jogos com Luma, como Metaphor: ReFantazio ou Final Fantasy VII Remake, não deixam mais de abrir por falta do Visual C++. O Panel de Control usa o que a Steam já instalou e, se não estiver lá, instala com o instalador da própria Steam.
+* No 007 First Light, a gente diz qual opção escolher no menu do jogo para o upscaling funcionar. Além disso, o log do OptiScaler não cresce mais até ocupar vários gigabytes.
+* Em aparelhos ARM, o Lossless Scaling não oferece mais a troca para o ramo beta, porque ele não funciona ali.
+
+### Français
+
+* Les upscalers marquent d'une étoile le mode et le modèle que nous avons testés pour chaque jeu sur votre appareil, et les choisissent pour vous. Si le jeu demande un réglage dans son propre menu graphique, vous le voyez juste au-dessus d'Activer.
+* Mako 5.5 arrive, avec un nouveau modèle de génération d'images qui laisse moins de ghosting sur les bords de ce qui bouge vite. Si vous aviez déjà Mako 5, il se met à jour tout seul. Les jeux démarrent aussi plus vite la première fois.
+* Le sélecteur, la liste des jeux et l'avis en jeu vous indiquent quelle version de Mako est installée.
+* Les jeux avec Luma, comme Metaphor : ReFantazio ou Final Fantasy VII Remake, ne refusent plus de démarrer faute de Visual C++. Panel de Control utilise celui que Steam a déjà installé et, s'il n'est pas là, l'installe avec l'installateur de Steam.
+* Dans 007 First Light, nous vous indiquons l'option à choisir dans le menu du jeu pour que l'upscaling fonctionne. Le journal d'OptiScaler ne grossit plus non plus jusqu'à occuper plusieurs gigaoctets.
+* Sur les appareils ARM, Lossless Scaling ne propose plus de passer à la branche bêta, car elle n'y fonctionne pas.
+
+## [0.100.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.99.0...panel-de-control-v0.100.0) (2026-11-30)
+
+
+### Español
+
+* Los temas y los launchers ya leen el modelo de tu máquina desde Panel de Control.
+
+### English
+
+* Themes and launchers now read your device's model from Panel de Control.
+
+### Italiano
+
+* I temi e i launcher ora leggono il modello del tuo dispositivo da Panel de Control.
+
+### Deutsch
+
+* Themes und Launcher lesen das Modell deines Geräts jetzt aus Panel de Control.
+
+### Português (Brasil)
+
+* Os temas e os launchers agora leem o modelo do seu aparelho pelo Panel de Control.
+
+### Français
+
+* Les thèmes et les launchers lisent maintenant le modèle de votre appareil depuis Panel de Control.
+
+## [0.99.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.98.0...panel-de-control-v0.99.0) (2026-11-30)
+
+
+### Español
+
+* Ya puedes poner FSR 4 y XeSS en tus juegos de Steam desde el widget de la Game Bar en Windows, como en Linux. Eliges el juego y la versión (FSR 4.1.2 Lite o Completo, FSR 4.1.1, XeSS o HLX FSR 4) y Panel de Control descarga e instala lo que haga falta. Al quitarlo, la carpeta del juego queda como estaba. Es experimental y se activa en los ajustes del widget.
+* Elden Ring, Warframe, Monster Hunter y otros juegos que necesitan algo más usan en Windows las mismas recetas que en Linux, con su ajuste o su opción de arranque. Si hay que cambiar algo en el menú del juego, Panel de Control te lo dice.
+* Algunos juegos solo activan el escalador con un mod que hay que descargar a mano, como el de Elden Ring. Panel de Control te dice cuál necesitas y dónde conseguirlo, eliges el archivo descargado y lo instala y lo quita junto con el escalador. Si Windows Defender lo bloquea, te avisa y te lleva al Historial de protección.
+* La calidad y la nitidez se cambian desde el widget sin reinstalar. Si el juego está abierto, se aplican la próxima vez que lo arranques.
+* Después de jugar un rato, el botón Comprobar que funciona te dice si el escalador está activo o si falta elegirlo en los gráficos del juego.
+* Mientras juegas en Windows, arriba de la pantalla ves qué escalador está activo y a qué resolución. Si FSR 4 no ha arrancado y el juego usa uno más antiguo, también te lo dice. Puedes verlo solo al empezar, siempre o nunca.
+* El widget de Windows tiene tres estilos nuevos que se cambian en Temas. Cristal es translúcido y puedes elegir su color. Instrumento es oscuro, con tonos ámbar, como un panel de mandos. Editorial va en blanco y negro con un toque de lima.
+* Al quitar un escalador también se borran los archivos que Luma y ReShade crean al jugar y las carpetas de los mods. Si un archivo está en uso y no se puede borrar, el resto se quita igual y no pierdes los archivos originales del juego.
+* Si Panel de Control había cambiado algo en el juego, como poner Red Dead Redemption 2 en DirectX 12, lo deshace al quitar el escalador. También en Linux.
+* Si el archivo de un mod tiene contraseña, Panel de Control te la pide solo para ese archivo y puedes volver atrás si te equivocas.
+
+### English
+
+* You can now add FSR 4 and XeSS to your Steam games from the Game Bar widget on Windows, like on Linux. Pick the game and the version (FSR 4.1.2 Lite or Full, FSR 4.1.1, XeSS or HLX FSR 4) and Panel de Control downloads and installs what's needed. When you remove it, the game folder is left as it was. It's experimental and you turn it on in the widget's settings.
+* Elden Ring, Warframe, Monster Hunter and other games that need extra steps use the same recipes on Windows as on Linux, with their setting or launch option. If something needs changing in the game's menu, Panel de Control tells you.
+* Some games only turn the upscaler on with a mod you have to download yourself, like Elden Ring's. Panel de Control tells you which one you need and where to get it, you pick the downloaded file and it's installed and removed together with the upscaler. If Windows Defender blocks it, you're told and taken to Protection history.
+* Quality and sharpness change from the widget without reinstalling. If the game is open, they apply the next time you start it.
+* After playing for a bit, the Check that it works button tells you whether the upscaler is active or still needs picking in the game's graphics menu.
+* While you play on Windows, the top of the screen shows which upscaler is active and at what resolution. If FSR 4 didn't start and the game uses an older one, it tells you that too. Show it only at the start, always or never.
+* The Windows widget has three new styles you switch in Themes. Glass is translucent and you can pick its colour. Instrument is dark with amber tones, like a control panel. Editorial is black and white with a touch of lime.
+* Removing an upscaler also deletes the files Luma and ReShade create while you play and the folders mods set up. If a file is in use and can't be deleted, the rest still comes out and you don't lose the game's original files.
+* If Panel de Control changed something in the game, like setting Red Dead Redemption 2 to DirectX 12, it undoes it when you remove the upscaler. On Linux too.
+* If a mod's archive has a password, Panel de Control asks for it just for that file, and you can go back if you get it wrong.
+
+### Italiano
+
+* Ora puoi aggiungere FSR 4 e XeSS ai tuoi giochi Steam dal widget della Game Bar su Windows, come su Linux. Scegli il gioco e la versione (FSR 4.1.2 Lite o Completo, FSR 4.1.1, XeSS o HLX FSR 4) e Panel de Control scarica e installa quello che serve. Quando lo togli, la cartella del gioco resta com'era. È sperimentale e si attiva nelle impostazioni del widget.
+* Elden Ring, Warframe, Monster Hunter e altri giochi che richiedono qualche passo in più usano su Windows le stesse ricette di Linux, con la loro impostazione o opzione di avvio. Se c'è da cambiare qualcosa nel menu del gioco, Panel de Control te lo dice.
+* Alcuni giochi attivano l'upscaler solo con una mod da scaricare a mano, come quella di Elden Ring. Panel de Control ti dice quale serve e dove trovarla, scegli il file scaricato e viene installato e tolto insieme all'upscaler. Se Windows Defender lo blocca, te lo dice e ti porta alla Cronologia protezione.
+* Qualità e nitidezza si cambiano dal widget senza reinstallare. Se il gioco è aperto, si applicano al prossimo avvio.
+* Dopo aver giocato un po', il pulsante Verifica che funzioni ti dice se l'upscaler è attivo o se devi ancora sceglierlo nel menu grafico del gioco.
+* Mentre giochi su Windows, in alto sullo schermo vedi quale upscaler è attivo e a che risoluzione. Se FSR 4 non è partito e il gioco ne usa uno più vecchio, te lo dice. Puoi vederlo solo all'inizio, sempre o mai.
+* Il widget di Windows ha tre nuovi stili che si cambiano in Temi. Vetro è traslucido e puoi sceglierne il colore. Strumento è scuro, con toni ambra, come un pannello di comando. Editoriale è in bianco e nero con un tocco di lime.
+* Quando togli un upscaler vengono eliminati anche i file che Luma e ReShade creano mentre giochi e le cartelle delle mod. Se un file è in uso e non si può eliminare, il resto viene tolto lo stesso e non perdi i file originali del gioco.
+* Se Panel de Control aveva cambiato qualcosa nel gioco, come mettere Red Dead Redemption 2 in DirectX 12, lo annulla quando togli l'upscaler. Anche su Linux.
+* Se l'archivio di una mod ha una password, Panel de Control la chiede solo per quel file e puoi tornare indietro se sbagli.
+
+### Deutsch
+
+* Du kannst deinen Steam Spielen jetzt unter Windows über das Game Bar Widget FSR 4 und XeSS hinzufügen, wie unter Linux. Spiel und Version auswählen (FSR 4.1.2 Lite oder Voll, FSR 4.1.1, XeSS oder HLX FSR 4), und Panel de Control lädt herunter und installiert, was nötig ist. Beim Entfernen bleibt der Spielordner wie vorher. Die Funktion ist experimentell und wird in den Einstellungen des Widgets eingeschaltet.
+* Elden Ring, Warframe, Monster Hunter und andere Spiele, die mehr brauchen, nutzen unter Windows dieselben Rezepte wie unter Linux, mit ihrer Einstellung oder Startoption. Muss im Spielmenü etwas umgestellt werden, sagt dir Panel de Control Bescheid.
+* Manche Spiele schalten den Upscaler nur mit einer Mod ein, die man selbst herunterladen muss, etwa bei Elden Ring. Panel de Control sagt dir, welche du brauchst und wo du sie bekommst. Du wählst die heruntergeladene Datei aus, und sie wird zusammen mit dem Upscaler installiert und entfernt. Blockiert Windows Defender sie, erfährst du es und landest im Schutzverlauf.
+* Qualität und Schärfe änderst du im Widget ohne Neuinstallation. Läuft das Spiel gerade, gelten sie ab dem nächsten Start.
+* Nach einer Weile Spielen sagt dir der Knopf Prüfen, ob es funktioniert, ob der Upscaler aktiv ist oder ob du ihn noch im Grafikmenü des Spiels auswählen musst.
+* Beim Spielen unter Windows siehst du oben auf dem Bildschirm, welcher Upscaler aktiv ist und mit welcher Auflösung. Ist FSR 4 nicht gestartet und das Spiel nutzt einen älteren, zeigt es dir das auch. Du kannst es nur beim Start, immer oder nie anzeigen.
+* Das Windows Widget hat drei neue Stile, die du unter Themes wechselst. Glas ist durchscheinend und du kannst seine Farbe wählen. Instrument ist dunkel mit Bernsteintönen, wie ein Bedienpult. Editorial ist schwarz und weiß mit einem Hauch Limette.
+* Beim Entfernen eines Upscalers werden auch die Dateien gelöscht, die Luma und ReShade beim Spielen anlegen, und die Ordner von Mods. Ist eine Datei in Benutzung und lässt sich nicht löschen, wird der Rest trotzdem entfernt und du verlierst keine Originaldateien des Spiels.
+* Hat Panel de Control etwas im Spiel geändert, etwa Red Dead Redemption 2 auf DirectX 12 gestellt, wird das beim Entfernen des Upscalers rückgängig gemacht. Auch unter Linux.
+* Hat das Archiv einer Mod ein Passwort, fragt Panel de Control nur für diese Datei danach, und du kannst zurückgehen, wenn du dich vertippst.
+
+### Português (Brasil)
+
+* Agora dá para colocar FSR 4 e XeSS nos seus jogos da Steam pelo widget da Game Bar no Windows, como no Linux. Você escolhe o jogo e a versão (FSR 4.1.2 Lite ou Completo, FSR 4.1.1, XeSS ou HLX FSR 4) e o Panel de Control baixa e instala o que for preciso. Ao remover, a pasta do jogo fica como estava. É experimental e se ativa nas configurações do widget.
+* Elden Ring, Warframe, Monster Hunter e outros jogos que precisam de algo a mais usam no Windows as mesmas receitas do Linux, com a configuração ou o parâmetro de inicialização de cada um. Se for preciso mudar algo no menu do jogo, o Panel de Control avisa.
+* Alguns jogos só ativam o upscaler com um mod que precisa ser baixado à mão, como o do Elden Ring. O Panel de Control diz qual você precisa e onde conseguir, você escolhe o arquivo baixado e ele é instalado e removido junto com o upscaler. Se o Windows Defender bloquear, você fica sabendo e vai direto para o Histórico de proteção.
+* A qualidade e a nitidez mudam pelo widget sem reinstalar. Se o jogo estiver aberto, valem a partir da próxima vez que você abrir.
+* Depois de jogar um pouco, o botão Verificar se funciona diz se o upscaler está ativo ou se ainda falta escolhê-lo no menu de gráficos do jogo.
+* Enquanto você joga no Windows, o topo da tela mostra qual upscaler está ativo e em qual resolução. Se o FSR 4 não iniciou e o jogo usa um mais antigo, ele também avisa. Dá para ver só no começo, sempre ou nunca.
+* O widget do Windows tem três estilos novos que você troca em Temas. Vidro é translúcido e você escolhe a cor. Instrumento é escuro, com tons de âmbar, como um painel de controle. Editorial é preto e branco com um toque de verde limão.
+* Ao remover um upscaler, os arquivos que o Luma e o ReShade criam enquanto você joga e as pastas dos mods também são apagados. Se um arquivo estiver em uso e não puder ser apagado, o resto sai do mesmo jeito e você não perde os arquivos originais do jogo.
+* Se o Panel de Control mudou algo no jogo, como colocar o Red Dead Redemption 2 em DirectX 12, ele desfaz isso ao remover o upscaler. No Linux também.
+* Se o arquivo de um mod tiver senha, o Panel de Control pede a senha só para esse arquivo e você pode voltar se errar.
+
+### Français
+
+* Vous pouvez maintenant ajouter FSR 4 et XeSS à vos jeux Steam depuis le widget de la Game Bar sous Windows, comme sous Linux. Choisissez le jeu et la version (FSR 4.1.2 Lite ou Complet, FSR 4.1.1, XeSS ou HLX FSR 4) et Panel de Control télécharge et installe ce qu'il faut. Quand vous le retirez, le dossier du jeu reste comme avant. C'est expérimental et ça s'active dans les réglages du widget.
+* Elden Ring, Warframe, Monster Hunter et d'autres jeux qui demandent un peu plus utilisent sous Windows les mêmes recettes que sous Linux, avec leur réglage ou leur option de lancement. S'il faut changer quelque chose dans le menu du jeu, Panel de Control vous le dit.
+* Certains jeux n'activent l'upscaler qu'avec un mod à télécharger soi-même, comme celui d'Elden Ring. Panel de Control vous dit lequel il faut et où le trouver, vous choisissez le fichier téléchargé et il est installé et retiré avec l'upscaler. Si Windows Defender le bloque, vous êtes prévenu et envoyé vers l'Historique de protection.
+* La qualité et la netteté se changent depuis le widget sans réinstaller. Si le jeu est ouvert, elles s'appliquent au prochain lancement.
+* Après quelques minutes de jeu, le bouton Vérifier que ça marche vous dit si l'upscaler est actif ou s'il faut encore le choisir dans le menu graphique du jeu.
+* Pendant que vous jouez sous Windows, le haut de l'écran indique quel upscaler est actif et à quelle résolution. Si FSR 4 n'a pas démarré et que le jeu en utilise un plus ancien, il vous le dit aussi. Affichez-le seulement au début, toujours ou jamais.
+* Le widget Windows a trois nouveaux styles qui se changent dans Thèmes. Verre est translucide et vous choisissez sa couleur. Instrument est sombre, aux tons ambre, comme un tableau de bord. Éditorial est en noir et blanc avec une touche de vert citron.
+* Quand vous retirez un upscaler, les fichiers que Luma et ReShade créent pendant le jeu et les dossiers des mods sont aussi supprimés. Si un fichier est utilisé et ne peut pas être supprimé, le reste est quand même retiré et vous ne perdez pas les fichiers d'origine du jeu.
+* Si Panel de Control avait changé quelque chose dans le jeu, comme passer Red Dead Redemption 2 en DirectX 12, il l'annule quand vous retirez l'upscaler. Sous Linux aussi.
+* Si l'archive d'un mod a un mot de passe, Panel de Control le demande seulement pour ce fichier, et vous pouvez revenir en arrière si vous vous trompez.
+
+## [0.98.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.97.0...panel-de-control-v0.98.0) (2026-11-29)
+
+
+### Español
+
+* **TDP en la AYANEO FLIP 1S DS.** Panel de Control añade soporte experimental en Linux. Puedes ajustar el TDP hasta 25 W tanto con batería como con cargador. El control de TDP viene activado en instalaciones nuevas. Si ya lo habías desactivado, seguirá así al actualizar.
+* **Hilos de CPU y ventilador.** En esta consola, abrir Panel de Control ya no reactiva los hilos de CPU que habías desactivado. Puedes consultar las RPM del ventilador si el sistema las muestra. El sistema o las herramientas que ya usas siguen controlando la GPU y el ventilador.
+
+### English
+
+* **TDP on the AYANEO FLIP 1S DS.** Panel de Control adds experimental Linux support. You can set the TDP up to 25 W on battery or while plugged in. TDP control starts enabled on a fresh install. If you previously turned it off, it stays off after the update.
+* **CPU threads and fan speed.** On this handheld, opening Panel de Control keeps disabled CPU threads offline. You can check the fan speed in RPM when the system reports it. The system or your existing tools continue to control the GPU and fan.
+
+### Italiano
+
+* **TDP su AYANEO FLIP 1S DS.** Panel de Control introduce il supporto sperimentale su Linux. Puoi impostare il TDP fino a 25 W sia a batteria sia con il caricatore collegato. Nelle nuove installazioni il controllo del TDP è attivo. Se lo avevi disattivato, rimane disattivato dopo l’aggiornamento.
+* **Thread della CPU e velocità della ventola.** Su questa console, quando apri Panel de Control i thread della CPU che avevi disattivato restano tali. Puoi vedere i giri al minuto della ventola se il sistema li rileva. La GPU e la ventola restano sotto il controllo del sistema o degli strumenti che già usi.
+
+### Deutsch
+
+* **TDP auf dem AYANEO FLIP 1S DS.** Panel de Control unterstützt das Gerät unter Linux jetzt experimentell. Du kannst die TDP im Akku- und Netzbetrieb auf bis zu 25 W einstellen. Bei einer Neuinstallation ist die TDP-Steuerung eingeschaltet. Hattest du sie ausgeschaltet, bleibt sie nach dem Update aus.
+* **CPU-Threads und Lüfterdrehzahl.** Auf diesem Handheld bleiben deaktivierte CPU-Threads beim Öffnen von Panel de Control ausgeschaltet. Du kannst die Lüfterdrehzahl in Umdrehungen pro Minute ablesen, wenn das System sie meldet. Die Steuerung von GPU und Lüfter übernehmen weiterhin das System oder deine bisherigen Tools.
+
+### Português (Brasil)
+
+* **TDP no AYANEO FLIP 1S DS.** O Panel de Control ganhou suporte experimental ao aparelho no Linux. Você pode ajustar o TDP até 25 W tanto na bateria quanto com o carregador conectado. O controle de TDP vem ativado em instalações novas. Se você já o desativou, ele continua desativado após a atualização.
+* **Threads da CPU e velocidade da ventoinha.** Nesse aparelho, abrir o Panel de Control mantém desativadas as threads da CPU que você desligou. Você pode ver a rotação da ventoinha em RPM quando o sistema informa esse valor. O sistema ou as ferramentas que você já usa continuam controlando a GPU e a ventoinha.
+
+### Français
+
+* **TDP sur l’AYANEO FLIP 1S DS.** Panel de Control propose une prise en charge expérimentale sous Linux. Vous pouvez régler le TDP jusqu’à 25 W sur batterie comme sur secteur. Le contrôle du TDP est activé à la première installation. Si vous l’aviez désactivé, il le reste après la mise à jour.
+* **Threads du processeur et vitesse du ventilateur.** Sur cette console, les threads du processeur que vous aviez désactivés restent désactivés à l’ouverture de Panel de Control. Vous pouvez consulter la vitesse du ventilateur en tours par minute si le système la fournit. Le système ou vos outils habituels gardent le contrôle du GPU et du ventilateur.
+
+## [0.97.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.96.0...panel-de-control-v0.97.0) (2026-11-26)
+
+
+### Español
+
+* **FSR 4 en Diablo IV:** Si tu gráfica lo admite, Panel de Control usa el FSR 4 de Proton, que no toca los archivos del juego. En el resto, instala una versión de OptiScaler que el juego acepta, porque con otras se cerraba a los pocos minutos de entrar en partida.
+* **Juegos que se cierran con mods:** En los juegos con antitrampas que cierran al detectar programas no firmados, Panel de Control recomienda ahora una versión que el juego acepta. Si un escalador hace que un juego se cierre nada más arrancar, la próxima vez te recomienda otro. Puedes seguir instalando el que quieras.
+* **FSR 4 con las versiones nuevas de OptiScaler:** Con OptiScaler 0.9.5 o posterior, FSR 4 podía acabar funcionando como FSR 3 sin avisar. Ya se configura bien.
+* **Gráficas RX 9060 y RX 9070 junto a una gráfica integrada:** Panel de Control ya reconoce la gráfica dedicada y ofrece FSR 4 en su versión completa.
+* **FSR 4.1.2 Lite al día:** Las DLL de FSR 4.1.2 Lite se actualizan a su última versión. En gráficas dedicadas RX 7000 hay dos variantes: una idéntica a la de AMD y otra más rápida que no da exactamente la misma imagen.
+* **Atajos de otras tiendas:** Los juegos de otras tiendas en los que no se puede instalar un escalador ya aparecen en la lista con el motivo, en vez de desaparecer. Los atajos con algún dato repetido ya no impiden encontrar el resto.
+* **God of War Ragnarök:** Panel de Control ya no recomienda HelixSR en este juego, porque hacía desaparecer FSR de su menú de gráficos.
+* **Etiqueta del escalador en más temas:** Los temas que dibujan las portadas a su manera ya pueden mostrar qué escalador tiene cada juego.
+* **Lossless Scaling en consolas ARM:** Si ya tienes instalada la versión para ARM, Panel de Control la usa y configura cada juego, en vez de descargar una que no funciona ahí.
+
+### English
+
+* **FSR 4 in Diablo IV:** If your graphics card supports it, Panel de Control uses Proton's FSR 4, which doesn't touch the game's files. Otherwise it installs a version of OptiScaler the game accepts, because with other versions it closed a few minutes into a match.
+* **Games that close with mods:** In games with anti-cheat that close when they spot unsigned software, Panel de Control now recommends a version the game accepts. If an upscaler makes a game close right after it starts, it recommends a different one next time. You can still install whichever you want.
+* **FSR 4 with newer OptiScaler versions:** With OptiScaler 0.9.5 or later, FSR 4 could quietly end up running as FSR 3. It's now set up correctly.
+* **RX 9060 and RX 9070 cards next to integrated graphics:** Panel de Control now recognises the dedicated card and offers the full version of FSR 4.
+* **FSR 4.1.2 Lite up to date:** The FSR 4.1.2 Lite DLLs are updated to their latest version. Dedicated RX 7000 cards get two variants: one identical to AMD's and a faster one that doesn't give exactly the same image.
+* **Shortcuts from other stores:** Games from other stores where an upscaler can't be installed now show up in the list with the reason instead of disappearing. Shortcuts with a repeated field no longer stop the rest from being found.
+* **God of War Ragnarök:** Panel de Control no longer recommends HelixSR in this game, because it made FSR disappear from its graphics menu.
+* **Upscaler label in more themes:** Themes that draw covers their own way can now show which upscaler each game has.
+* **Lossless Scaling on ARM consoles:** If you already have the ARM version installed, Panel de Control uses it and sets up each game, instead of downloading one that doesn't work there.
+
+### Italiano
+
+* **FSR 4 in Diablo IV:** Se la tua scheda video lo supporta, Panel de Control usa l'FSR 4 di Proton, che non tocca i file del gioco. Altrimenti installa una versione di OptiScaler che il gioco accetta, perché con le altre si chiudeva dopo pochi minuti di partita.
+* **Giochi che si chiudono con le mod:** Nei giochi con anticheat che si chiudono quando trovano programmi non firmati, Panel de Control ora consiglia una versione che il gioco accetta. Se un upscaler fa chiudere un gioco appena avviato, la volta dopo te ne consiglia un altro. Puoi comunque installare quello che vuoi.
+* **FSR 4 con le versioni nuove di OptiScaler:** Con OptiScaler 0.9.5 o successivo, FSR 4 poteva finire a funzionare come FSR 3 senza avvisare. Ora viene configurato bene.
+* **Schede RX 9060 e RX 9070 insieme a una grafica integrata:** Panel de Control ora riconosce la scheda dedicata e offre FSR 4 nella versione completa.
+* **FSR 4.1.2 Lite aggiornato:** Le DLL di FSR 4.1.2 Lite passano all'ultima versione. Sulle schede dedicate RX 7000 ci sono due varianti: una identica a quella di AMD e una più veloce che non dà esattamente la stessa immagine.
+* **Scorciatoie di altri store:** I giochi di altri store dove non si può installare un upscaler ora compaiono nella lista con il motivo, invece di sparire. Le scorciatoie con un dato ripetuto non impediscono più di trovare le altre.
+* **God of War Ragnarök:** Panel de Control non consiglia più HelixSR in questo gioco, perché faceva sparire FSR dal suo menu grafico.
+* **Etichetta dell'upscaler in più temi:** I temi che disegnano le copertine a modo loro ora possono mostrare quale upscaler ha ogni gioco.
+* **Lossless Scaling sulle console ARM:** Se hai già installato la versione per ARM, Panel de Control la usa e configura ogni gioco, invece di scaricarne una che lì non funziona.
+
+### Deutsch
+
+* **FSR 4 in Diablo IV:** Wenn deine Grafikkarte es unterstützt, nutzt Panel de Control das FSR 4 von Proton, das die Spieldateien nicht anfasst. Sonst installiert es eine OptiScaler-Version, die das Spiel akzeptiert, denn mit anderen schloss es sich nach ein paar Minuten im Spiel.
+* **Spiele, die sich bei Mods schließen:** In Spielen mit Anti-Cheat, die sich bei nicht signierter Software schließen, empfiehlt Panel de Control jetzt eine Version, die das Spiel akzeptiert. Wenn ein Upscaler ein Spiel direkt nach dem Start schließt, empfiehlt es beim nächsten Mal einen anderen. Du kannst trotzdem installieren, was du willst.
+* **FSR 4 mit neueren OptiScaler-Versionen:** Mit OptiScaler 0.9.5 oder neuer konnte FSR 4 unbemerkt als FSR 3 laufen. Das wird jetzt richtig eingestellt.
+* **RX 9060 und RX 9070 neben integrierter Grafik:** Panel de Control erkennt jetzt die dedizierte Karte und bietet die volle Version von FSR 4 an.
+* **FSR 4.1.2 Lite aktuell:** Die DLLs von FSR 4.1.2 Lite sind auf dem neuesten Stand. Dedizierte RX-7000-Karten bekommen zwei Varianten: eine, die mit der von AMD identisch ist, und eine schnellere, die nicht ganz dasselbe Bild liefert.
+* **Verknüpfungen aus anderen Stores:** Spiele aus anderen Stores, in denen sich kein Upscaler installieren lässt, erscheinen jetzt mit dem Grund in der Liste, statt zu verschwinden. Verknüpfungen mit einem doppelten Eintrag verhindern nicht mehr, dass die anderen gefunden werden.
+* **God of War Ragnarök:** Panel de Control empfiehlt in diesem Spiel kein HelixSR mehr, weil damit FSR aus dem Grafikmenü verschwand.
+* **Upscaler-Hinweis in mehr Themes:** Themes, die Cover auf ihre eigene Art zeichnen, können jetzt zeigen, welchen Upscaler jedes Spiel hat.
+* **Lossless Scaling auf ARM-Konsolen:** Wenn du die ARM-Version schon installiert hast, nutzt Panel de Control sie und richtet jedes Spiel ein, statt eine herunterzuladen, die dort nicht läuft.
+
+### Português (Brasil)
+
+* **FSR 4 no Diablo IV:** Se a sua placa de vídeo suporta, o Panel de Control usa o FSR 4 do Proton, que não mexe nos arquivos do jogo. Nos outros casos, instala uma versão do OptiScaler que o jogo aceita, porque com outras ele fechava poucos minutos depois de entrar na partida.
+* **Jogos que fecham com mods:** Em jogos com anticheat que fecham ao detectar programas sem assinatura, o Panel de Control agora recomenda uma versão que o jogo aceita. Se um upscaler faz um jogo fechar logo depois de abrir, na próxima vez ele recomenda outro. Você continua podendo instalar o que quiser.
+* **FSR 4 com as versões novas do OptiScaler:** Com o OptiScaler 0.9.5 ou mais novo, o FSR 4 podia acabar funcionando como FSR 3 sem avisar. Agora ele é configurado direito.
+* **Placas RX 9060 e RX 9070 junto com gráfico integrado:** O Panel de Control agora reconhece a placa dedicada e oferece o FSR 4 na versão completa.
+* **FSR 4.1.2 Lite atualizado:** As DLLs do FSR 4.1.2 Lite foram atualizadas para a versão mais recente. Nas placas dedicadas RX 7000 há duas variantes: uma idêntica à da AMD e outra mais rápida que não dá exatamente a mesma imagem.
+* **Atalhos de outras lojas:** Jogos de outras lojas em que não dá para instalar um upscaler agora aparecem na lista com o motivo, em vez de sumir. Atalhos com algum dado repetido não impedem mais que os outros sejam encontrados.
+* **God of War Ragnarök:** O Panel de Control não recomenda mais o HelixSR neste jogo, porque ele fazia o FSR sumir do menu de gráficos.
+* **Etiqueta do upscaler em mais temas:** Temas que desenham as capas do seu próprio jeito agora podem mostrar qual upscaler cada jogo tem.
+* **Lossless Scaling em consoles ARM:** Se você já tem a versão para ARM instalada, o Panel de Control usa ela e configura cada jogo, em vez de baixar uma que não funciona ali.
+
+### Français
+
+* **FSR 4 dans Diablo IV :** Si votre carte graphique le permet, Panel de Control utilise le FSR 4 de Proton, qui ne touche pas aux fichiers du jeu. Sinon, il installe une version d'OptiScaler que le jeu accepte, car avec les autres il se fermait au bout de quelques minutes de partie.
+* **Jeux qui se ferment avec des mods :** Dans les jeux avec anti-triche qui se ferment quand ils repèrent un programme non signé, Panel de Control recommande maintenant une version que le jeu accepte. Si un upscaler fait fermer un jeu juste après son lancement, il en recommande un autre la fois suivante. Vous pouvez toujours installer celui que vous voulez.
+* **FSR 4 avec les nouvelles versions d'OptiScaler :** Avec OptiScaler 0.9.5 ou plus récent, FSR 4 pouvait finir par tourner comme FSR 3 sans prévenir. Il est maintenant bien configuré.
+* **Cartes RX 9060 et RX 9070 avec une puce graphique intégrée :** Panel de Control reconnaît maintenant la carte dédiée et propose FSR 4 dans sa version complète.
+* **FSR 4.1.2 Lite à jour :** Les DLL de FSR 4.1.2 Lite passent à leur dernière version. Les cartes dédiées RX 7000 ont deux variantes : une identique à celle d'AMD et une plus rapide qui ne donne pas exactement la même image.
+* **Raccourcis d'autres boutiques :** Les jeux d'autres boutiques où l'on ne peut pas installer d'upscaler apparaissent maintenant dans la liste avec la raison, au lieu de disparaître. Les raccourcis avec une donnée en double n'empêchent plus de trouver les autres.
+* **God of War Ragnarök :** Panel de Control ne recommande plus HelixSR dans ce jeu, car il faisait disparaître FSR de son menu graphique.
+* **Étiquette de l'upscaler dans plus de thèmes :** Les thèmes qui dessinent les jaquettes à leur façon peuvent maintenant afficher l'upscaler de chaque jeu.
+* **Lossless Scaling sur les consoles ARM :** Si vous avez déjà installé la version pour ARM, Panel de Control l'utilise et configure chaque jeu, au lieu d'en télécharger une qui n'y fonctionne pas.
+
+## [0.96.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.95.1...panel-de-control-v0.96.0) (2026-11-25)
+
+
+### Español
+
+* **La pantalla JSAUX PIXEL de la Steam Machine, desde Panel de Control:** En Accesorios eliges qué muestra el panel LED: relojes, el tiempo de tu ciudad, el rendimiento del equipo, animaciones o una mascota que vive contigo. También ajustas el brillo, lo apagas, programas un horario de noche y decides qué hace al suspender. Si la app de JSAUX está usando el panel, un botón te lo devuelve.
+* **Cambia solo cuando juegas:** Puedes elegir qué se ve durante una partida, como la portada del juego, el tiempo de sesión, los FPS o un cronómetro de speedrun, y al salir vuelve tu escena. Los logros aparecen un momento en el panel.
+* **Dibuja y monta tus propias pantallas:** Hay un editor de dibujo con fotogramas para animar y otro para combinar reloj, métricas, texto, pegatinas y tus dibujos. Los dos se manejan bien con el mando y tienen deshacer. También puedes importar una imagen o un GIF.
+* **El panel se cuida solo:** Solo se escribe en la pantalla cuando de verdad cambia algo, para no desgastarla. Los textos del panel salen en el idioma de Panel de Control.
+
+### English
+
+* **The Steam Machine's JSAUX PIXEL display, from Panel de Control:** In Accessories you pick what the LED panel shows: clocks, the weather in your city, how your system is running, animations or a pet that lives with you. You can also set the brightness, turn it off, schedule a night window and choose what it does when the system sleeps. If the JSAUX app is using the panel, one button hands it back.
+* **It switches on its own when you play:** You can choose what shows during a game, like the game's cover, session time, FPS or a speedrun timer, and your scene comes back when you quit. Achievements pop up on the panel for a moment.
+* **Draw and build your own screens:** There is a drawing editor with frames to animate and another one to combine clocks, stats, text, stickers and your drawings. Both work well with a controller and have undo. You can also import an image or a GIF.
+* **The panel looks after itself:** The display is only written when something really changes, so it doesn't wear out. Text on the panel follows Panel de Control's language.
+
+### Italiano
+
+* **Il display JSAUX PIXEL della Steam Machine, da Panel de Control:** In Accessori scegli cosa mostra il pannello LED: orologi, il meteo della tua città, le prestazioni del sistema, animazioni o un animaletto che vive con te. Puoi anche regolare la luminosità, spegnerlo, programmare una fascia notturna e scegliere cosa fa quando il sistema va in sospensione. Se l'app di JSAUX sta usando il pannello, un pulsante te lo restituisce.
+* **Cambia da solo quando giochi:** Puoi scegliere cosa si vede durante una partita, come la copertina del gioco, il tempo di sessione, gli FPS o un cronometro da speedrun, e quando esci torna la tua scena. Gli obiettivi compaiono per un momento sul pannello.
+* **Disegna e componi le tue schermate:** C'è un editor di disegno con fotogrammi per animare e un altro per combinare orologio, statistiche, testo, adesivi e i tuoi disegni. Entrambi si usano bene con il controller e hanno l'annulla. Puoi anche importare un'immagine o una GIF.
+* **Il pannello si protegge da solo:** Il display viene scritto solo quando cambia davvero qualcosa, così non si consuma. I testi sul pannello seguono la lingua di Panel de Control.
+
+### Deutsch
+
+* **Das JSAUX-PIXEL-Display der Steam Machine, direkt aus Panel de Control:** Unter Zubehör wählst du, was das LED-Panel zeigt: Uhren, das Wetter in deiner Stadt, die Leistung deines Systems, Animationen oder ein Haustier, das bei dir wohnt. Du kannst auch die Helligkeit einstellen, es ausschalten, eine Nachtzeit planen und festlegen, was im Standby passiert. Wenn die JSAUX-App das Panel benutzt, holst du es dir mit einem Knopf zurück.
+* **Es wechselt von selbst, wenn du spielst:** Du kannst wählen, was während eines Spiels zu sehen ist, etwa das Cover, die Sitzungszeit, die FPS oder ein Speedrun-Timer, und beim Beenden kommt deine Szene zurück. Erfolge erscheinen kurz auf dem Panel.
+* **Zeichne und baue deine eigenen Anzeigen:** Es gibt einen Zeicheneditor mit Einzelbildern zum Animieren und einen zweiten, um Uhr, Werte, Text, Sticker und deine Zeichnungen zu kombinieren. Beide lassen sich gut mit dem Controller bedienen und haben Rückgängig. Du kannst auch ein Bild oder ein GIF importieren.
+* **Das Panel schont sich selbst:** Auf das Display wird nur geschrieben, wenn sich wirklich etwas ändert, damit es sich nicht abnutzt. Texte auf dem Panel folgen der Sprache von Panel de Control.
+
+### Português (Brasil)
+
+* **A tela JSAUX PIXEL do Steam Machine, pelo Panel de Control:** Em Acessórios você escolhe o que o painel de LED mostra: relógios, o clima da sua cidade, o desempenho do sistema, animações ou um bichinho que vive com você. Também dá para ajustar o brilho, desligar, programar um horário noturno e escolher o que acontece quando o sistema entra em suspensão. Se o app da JSAUX estiver usando o painel, um botão devolve o controle para você.
+* **Muda sozinho quando você joga:** Você pode escolher o que aparece durante uma partida, como a capa do jogo, o tempo de sessão, os FPS ou um cronômetro de speedrun, e ao sair sua cena volta. As conquistas aparecem por um momento no painel.
+* **Desenhe e monte suas próprias telas:** Tem um editor de desenho com quadros para animar e outro para juntar relógio, métricas, texto, adesivos e seus desenhos. Os dois funcionam bem com o controle e têm desfazer. Você também pode importar uma imagem ou um GIF.
+* **O painel se cuida sozinho:** A tela só é gravada quando algo muda de verdade, para não se desgastar. Os textos do painel seguem o idioma do Panel de Control.
+
+### Français
+
+* **L'écran JSAUX PIXEL de la Steam Machine, depuis Panel de Control :** Dans Accessoires, vous choisissez ce qu'affiche le panneau LED : horloges, la météo de votre ville, les performances du système, des animations ou un petit compagnon qui vit avec vous. Vous pouvez aussi régler la luminosité, l'éteindre, programmer une plage de nuit et choisir ce qu'il fait quand le système se met en veille. Si l'application JSAUX utilise le panneau, un bouton vous le rend.
+* **Il change tout seul quand vous jouez :** Vous pouvez choisir ce qui s'affiche pendant une partie, comme la jaquette du jeu, le temps de session, les FPS ou un chrono de speedrun, et votre scène revient quand vous quittez. Les succès s'affichent un instant sur le panneau.
+* **Dessinez et composez vos propres écrans :** Il y a un éditeur de dessin avec des images pour animer et un autre pour assembler horloge, statistiques, texte, autocollants et vos dessins. Les deux se pilotent bien à la manette et permettent d'annuler. Vous pouvez aussi importer une image ou un GIF.
+* **Le panneau se ménage tout seul :** L'écran n'est réécrit que quand quelque chose change vraiment, pour ne pas l'user. Les textes du panneau suivent la langue de Panel de Control.
+
+## [0.95.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.95.0...panel-de-control-v0.95.1) (2026-11-24)
+
+
+### Español
+
+* **Monster Hunter Rise ya funciona con Escaladores:** OptiScaler se cargaba pero el juego nunca ofrecía DLSS, así que no escalaba nada. Ahora se instala como pide la guía de OptiScaler para este juego, con REFramework incluido, y en sus opciones gráficas aparece DLSS para elegirlo.
+* **Más juegos reciben el archivo que necesitan:** Cuando la guía de OptiScaler pide instalarlo con otro nombre de archivo, Panel de Control ahora le hace caso en todos los juegos. Antes lo ignoraba en casi todos y juegos como INDIKA, Persona 3 Reload o la trilogía de GTA podían cargar el escalador sin que hiciera nada.
+* **God of War Ragnarök ya no se rompe con el modo DLL:** Cambiar su librería de FSR hacía que el juego mostrara un error al arrancar. Ahora ese modo no se ofrece en este juego y se usa OptiScaler, que sí funciona.
+* **Activar un tema ya no lo desactiva al momento:** Al pulsar Activar tema, el botón pasaba a Desactivar tema y una segunda pulsación lo apagaba antes de verlo. Ahora muestra Tema activado unos segundos y no hace caso a esa segunda pulsación.
+* **Tus propios temas ya no salen como un problema:** La comprobación de temas marcaba los temas de CSS Loader que tú usas aunque no tuvieras activo ninguno de los nuestros, y Solucionar los apagaba. Ahora solo los señala si chocan con un tema nuestro activo.
+* **Los fondos de los juegos se ven en más juegos:** En los temas que pintan su propio fondo, algunos juegos y los accesos directos que no son de Steam se quedaban sin imagen. Ahora se usa la imagen real del juego, también la que hayas puesto tú.
+* **Eliges qué suena al seleccionar un juego:** En Ambiente puedes decidir si suena la banda sonora de Apple Music, el audio del tráiler, uno primero y el otro si no hay, o dejarlo como estaba.
+* **El TDP de la MSI Claw A8 con SteamOS vuelve a subir:** Se quedaba en unos 20 W aunque eligieras más. Ahora el límite que pones se aplica de verdad.
+
+### English
+
+* **Monster Hunter Rise now works with Upscalers:** OptiScaler loaded but the game never offered DLSS, so nothing was upscaled. It now installs the way the OptiScaler guide asks for this game, REFramework included, and DLSS shows up in its graphics options to pick.
+* **More games get the file they need:** When the OptiScaler guide asks for it to be installed under a different file name, Panel de Control now follows it in every game. Before, it ignored it in almost all of them, and games like INDIKA, Persona 3 Reload or the GTA trilogy could load the upscaler without it doing anything.
+* **God of War Ragnarök no longer breaks with DLL mode:** Swapping its FSR library made the game show an error at start. That mode is no longer offered for this game and OptiScaler is used instead, which works.
+* **Activating a theme no longer turns it off right away:** After pressing Activate theme, the button became Deactivate theme and a second press switched the theme off before you could see it. It now shows Theme activated for a few seconds and ignores that second press.
+* **Your own themes no longer show up as a problem:** The theme check flagged the CSS Loader themes you use even with none of ours on, and Fix switched them off. It now only points them out when they clash with one of our themes that is on.
+* **Game backgrounds show in more games:** In themes that draw their own background, some games and non-Steam shortcuts were left without an image. The game's real image is used now, including one you set yourself.
+* **You choose what plays when you select a game:** In Ambient you can pick the Apple Music soundtrack, the trailer audio, one first and the other when there is none, or keep it as it was.
+* **The MSI Claw A8 TDP on SteamOS goes up again:** It stayed around 20 W even when you picked more. The limit you set now really applies.
+
+### Italiano
+
+* **Monster Hunter Rise ora funziona con Upscaler:** OptiScaler si caricava ma il gioco non offriva mai DLSS, quindi non scalava nulla. Ora si installa come chiede la guida di OptiScaler per questo gioco, REFramework incluso, e nelle opzioni grafiche compare DLSS da scegliere.
+* **Più giochi ricevono il file di cui hanno bisogno:** Quando la guida di OptiScaler chiede di installarlo con un altro nome di file, Panel de Control ora la segue in tutti i giochi. Prima la ignorava in quasi tutti, e giochi come INDIKA, Persona 3 Reload o la trilogia di GTA potevano caricare l'upscaler senza che facesse nulla.
+* **God of War Ragnarök non si rompe più con la modalità DLL:** Cambiare la sua libreria FSR faceva comparire un errore all'avvio. Ora questa modalità non viene offerta per questo gioco e si usa OptiScaler, che funziona.
+* **Attivare un tema non lo disattiva più subito:** Dopo aver premuto Attiva tema, il pulsante diventava Disattiva tema e una seconda pressione spegneva il tema prima di vederlo. Ora mostra Tema attivato per qualche secondo e ignora quella seconda pressione.
+* **I tuoi temi non risultano più un problema:** Il controllo dei temi segnalava i temi di CSS Loader che usi anche senza nessuno dei nostri attivo, e Risolvi li spegneva. Ora li indica solo se si scontrano con un nostro tema attivo.
+* **Gli sfondi dei giochi si vedono in più giochi:** Nei temi che disegnano il proprio sfondo, alcuni giochi e i collegamenti non Steam restavano senza immagine. Ora si usa l'immagine vera del gioco, anche quella che hai messo tu.
+* **Scegli cosa suona quando selezioni un gioco:** In Atmosfera puoi scegliere la colonna sonora di Apple Music, l'audio del trailer, uno prima e l'altro se manca, oppure lasciarlo com'era.
+* **Il TDP della MSI Claw A8 con SteamOS torna a salire:** Restava intorno ai 20 W anche se ne sceglievi di più. Ora il limite che imposti si applica davvero.
+
+### Deutsch
+
+* **Monster Hunter Rise funktioniert jetzt mit Upscaler:** OptiScaler wurde geladen, aber das Spiel bot nie DLSS an, also wurde nichts hochskaliert. Jetzt wird es so installiert, wie die OptiScaler-Anleitung es für dieses Spiel verlangt, mit REFramework, und in den Grafikoptionen erscheint DLSS zur Auswahl.
+* **Mehr Spiele bekommen die Datei, die sie brauchen:** Wenn die OptiScaler-Anleitung einen anderen Dateinamen für die Installation verlangt, hält sich Panel de Control jetzt in jedem Spiel daran. Vorher wurde das fast überall ignoriert, und Spiele wie INDIKA, Persona 3 Reload oder die GTA-Trilogie konnten den Upscaler laden, ohne dass er etwas tat.
+* **God of War Ragnarök geht mit dem DLL-Modus nicht mehr kaputt:** Das Austauschen seiner FSR-Bibliothek ließ das Spiel beim Start einen Fehler zeigen. Dieser Modus wird für das Spiel nicht mehr angeboten, stattdessen läuft OptiScaler, das funktioniert.
+* **Ein Theme zu aktivieren schaltet es nicht mehr sofort aus:** Nach Theme aktivieren wurde der Knopf zu Theme deaktivieren, und ein zweiter Druck schaltete das Theme aus, bevor man es sah. Jetzt zeigt er ein paar Sekunden Theme aktiviert und ignoriert diesen zweiten Druck.
+* **Deine eigenen Themes gelten nicht mehr als Problem:** Die Theme-Prüfung markierte deine CSS-Loader-Themes, auch wenn keins von unseren aktiv war, und Beheben schaltete sie aus. Jetzt weist sie nur darauf hin, wenn sie mit einem aktiven Theme von uns kollidieren.
+* **Spielhintergründe erscheinen in mehr Spielen:** In Themes mit eigenem Hintergrund blieben manche Spiele und Nicht-Steam-Verknüpfungen ohne Bild. Jetzt wird das echte Bild des Spiels verwendet, auch eines, das du selbst gesetzt hast.
+* **Du wählst, was beim Auswählen eines Spiels läuft:** In Ambiente kannst du den Soundtrack von Apple Music, den Trailer-Ton, eins zuerst und das andere, wenn es fehlt, wählen oder alles lassen, wie es war.
+* **Die TDP der MSI Claw A8 unter SteamOS steigt wieder:** Sie blieb bei etwa 20 W, auch wenn du mehr eingestellt hast. Jetzt gilt das Limit, das du setzt, wirklich.
+
+### Português (Brasil)
+
+* **Monster Hunter Rise agora funciona com o Upscalers:** O OptiScaler carregava, mas o jogo nunca oferecia DLSS, então nada era escalado. Agora ele é instalado como o guia do OptiScaler pede para esse jogo, com o REFramework incluído, e o DLSS aparece nas opções gráficas para escolher.
+* **Mais jogos recebem o arquivo de que precisam:** Quando o guia do OptiScaler pede para instalar com outro nome de arquivo, o Panel de Control agora segue isso em todos os jogos. Antes ele ignorava em quase todos, e jogos como INDIKA, Persona 3 Reload ou a trilogia GTA podiam carregar o upscaler sem que ele fizesse nada.
+* **God of War Ragnarök não quebra mais com o modo DLL:** Trocar a biblioteca de FSR fazia o jogo mostrar um erro ao abrir. Agora esse modo não é oferecido nesse jogo e o OptiScaler é usado no lugar, que funciona.
+* **Ativar um tema não o desativa mais na hora:** Depois de apertar Ativar tema, o botão virava Desativar tema e um segundo toque desligava o tema antes de você ver. Agora ele mostra Tema ativado por alguns segundos e ignora esse segundo toque.
+* **Seus próprios temas não aparecem mais como problema:** A verificação de temas marcava os temas do CSS Loader que você usa mesmo sem nenhum dos nossos ativo, e Resolver os desligava. Agora só aponta quando eles batem com um tema nosso ativo.
+* **Os fundos dos jogos aparecem em mais jogos:** Nos temas que desenham o próprio fundo, alguns jogos e atalhos que não são da Steam ficavam sem imagem. Agora é usada a imagem real do jogo, inclusive a que você mesmo colocou.
+* **Você escolhe o que toca ao selecionar um jogo:** Em Ambiente você pode escolher a trilha do Apple Music, o áudio do trailer, um primeiro e o outro se não houver, ou deixar como estava.
+* **O TDP do MSI Claw A8 no SteamOS volta a subir:** Ficava em uns 20 W mesmo escolhendo mais. Agora o limite que você define é aplicado de verdade.
+
+### Français
+
+* **Monster Hunter Rise fonctionne maintenant avec Upscalers :** OptiScaler se chargeait mais le jeu ne proposait jamais DLSS, donc rien n'était mis à l'échelle. Il s'installe maintenant comme le demande le guide d'OptiScaler pour ce jeu, REFramework compris, et DLSS apparaît dans ses options graphiques.
+* **Plus de jeux reçoivent le fichier dont ils ont besoin :** Quand le guide d'OptiScaler demande de l'installer sous un autre nom de fichier, Panel de Control le suit maintenant dans tous les jeux. Avant, il l'ignorait presque partout, et des jeux comme INDIKA, Persona 3 Reload ou la trilogie GTA pouvaient charger l'upscaler sans qu'il fasse quoi que ce soit.
+* **God of War Ragnarök ne casse plus avec le mode DLL :** Remplacer sa bibliothèque FSR faisait afficher une erreur au lancement. Ce mode n'est plus proposé pour ce jeu et OptiScaler est utilisé à la place, ce qui fonctionne.
+* **Activer un thème ne le désactive plus aussitôt :** Après Activer le thème, le bouton devenait Désactiver le thème et un deuxième appui éteignait le thème avant qu'on le voie. Il affiche maintenant Thème activé quelques secondes et ignore ce deuxième appui.
+* **Vos propres thèmes ne sont plus signalés comme un problème :** La vérification des thèmes signalait les thèmes CSS Loader que vous utilisez même sans aucun des nôtres actif, et Corriger les éteignait. Elle ne les signale maintenant que s'ils entrent en conflit avec l'un de nos thèmes actifs.
+* **Les fonds des jeux s'affichent dans plus de jeux :** Dans les thèmes qui dessinent leur propre fond, certains jeux et les raccourcis hors Steam restaient sans image. La vraie image du jeu est maintenant utilisée, y compris celle que vous avez mise vous-même.
+* **Vous choisissez ce qui joue quand vous sélectionnez un jeu :** Dans Ambiance, vous pouvez choisir la bande-son Apple Music, le son de la bande-annonce, l'un d'abord et l'autre s'il n'y en a pas, ou garder le réglage d'avant.
+* **Le TDP du MSI Claw A8 sous SteamOS remonte :** Il restait vers 20 W même en choisissant plus. La limite que vous réglez s'applique maintenant vraiment.
+
+## [0.95.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.94.3...panel-de-control-v0.95.0) (2026-11-23)
+
+
+### Español
+
+* **Warframe ya funciona con Escaladores:** Al abrir el juego, su lanzador borraba los archivos del escalador y la instalación salía rota cada vez. Ahora Panel de Control los protege y los carga de una forma que Warframe sí acepta. En la ficha del juego verás cómo pasarlo a DirectX 12 y elegir DLSS, que es como funciona.
+* **Red Dead Redemption 2 pasa solo a DirectX 12:** En Vulkan, que es como arranca por defecto, el juego se cerraba al activar FSR 2 con el escalador. Ahora Panel de Control lo cambia a DirectX 12 al instalar el escalador y lo deja como estaba al quitarlo.
+* **Puedes dejar que el juego decida la calidad:** Con el nuevo interruptor Usar la calidad del juego, el preset de calidad del juego y el menú de OptiScaler vuelven a cambiar la resolución. Antes la calidad de Panel de Control los anulaba.
+* **Resident Evil Village tiene su propio escalado:** Ahora se instala igual que en los otros Resident Evil, con su versión de REFramework, y solo hace falta descargar el plugin que se indica en la ficha.
+* **La descarga de un mod ya no se queda esperando para siempre:** Si el archivo no llega a Descargas en 15 minutos, la ficha te lo dice para que lo vuelvas a descargar o lo elijas a mano.
+* **Los temas pueden dar estilo a más controles:** Algunos botones y desplegables de Panel de Control ya se pueden personalizar desde los temas.
+
+### English
+
+* **Warframe now works with Upscalers:** When the game started, its launcher deleted the upscaler files and the install came out broken every time. Panel de Control now protects them and loads them in a way Warframe accepts. The game's page shows how to switch it to DirectX 12 and pick DLSS, which is how it works.
+* **Red Dead Redemption 2 switches to DirectX 12 on its own:** In Vulkan, its default, the game quit when FSR 2 was turned on with the upscaler. Panel de Control now switches it to DirectX 12 when installing the upscaler and puts it back when removing it.
+* **You can let the game decide the quality:** With the new Use the game's quality switch, the game's quality preset and OptiScaler's menu change the resolution again. Before, Panel de Control's quality overrode them.
+* **Resident Evil Village gets its own upscaling:** It now installs like the other Resident Evil games, with its own REFramework build, and you only need to download the plugin shown on its page.
+* **A mod download no longer waits forever:** If the file doesn't reach Downloads within 15 minutes, the page tells you so you can download it again or pick it by hand.
+* **Themes can style more controls:** Some Panel de Control buttons and folds can now be customised by themes.
+
+### Italiano
+
+* **Warframe ora funziona con Upscaler:** All'avvio del gioco, il suo launcher cancellava i file dell'upscaler e l'installazione risultava rotta ogni volta. Ora Panel de Control li protegge e li carica in un modo che Warframe accetta. Nella scheda del gioco trovi come passarlo a DirectX 12 e scegliere DLSS, che è come funziona.
+* **Red Dead Redemption 2 passa da solo a DirectX 12:** In Vulkan, che è l'impostazione predefinita, il gioco si chiudeva attivando FSR 2 con l'upscaler. Ora Panel de Control lo passa a DirectX 12 quando installi l'upscaler e lo rimette com'era quando lo togli.
+* **Puoi lasciare che sia il gioco a decidere la qualità:** Con il nuovo interruttore Usa la qualità del gioco, il preset di qualità del gioco e il menu di OptiScaler tornano a cambiare la risoluzione. Prima la qualità di Panel de Control li annullava.
+* **Resident Evil Village ha il suo upscaling:** Ora si installa come negli altri Resident Evil, con la sua versione di REFramework, e basta scaricare il plugin indicato nella scheda.
+* **Il download di una mod non resta più in attesa all'infinito:** Se il file non arriva in Download entro 15 minuti, la scheda te lo dice così puoi riscaricarlo o sceglierlo a mano.
+* **I temi possono personalizzare più controlli:** Alcuni pulsanti e menu a comparsa di Panel de Control ora si possono personalizzare dai temi.
+
+### Deutsch
+
+* **Warframe funktioniert jetzt mit Upscaler:** Beim Start löschte der Launcher des Spiels die Upscaler-Dateien, und die Installation war jedes Mal kaputt. Jetzt schützt Panel de Control sie und lädt sie so, dass Warframe sie annimmt. Auf der Seite des Spiels steht, wie du auf DirectX 12 umstellst und DLSS wählst, denn so funktioniert es.
+* **Red Dead Redemption 2 wechselt von selbst zu DirectX 12:** Unter Vulkan, der Standardeinstellung, beendete sich das Spiel, sobald FSR 2 mit dem Upscaler aktiviert wurde. Jetzt stellt Panel de Control beim Installieren des Upscalers auf DirectX 12 um und setzt es beim Entfernen zurück.
+* **Du kannst die Qualität dem Spiel überlassen:** Mit dem neuen Schalter Qualität des Spiels verwenden ändern die Qualitätsvoreinstellung des Spiels und das OptiScaler-Menü wieder die Auflösung. Vorher hat die Qualität von Panel de Control sie überschrieben.
+* **Resident Evil Village bekommt sein eigenes Upscaling:** Es wird jetzt wie die anderen Resident-Evil-Spiele installiert, mit seiner eigenen REFramework-Version, und du musst nur das auf seiner Seite genannte Plugin herunterladen.
+* **Ein Mod-Download wartet nicht mehr ewig:** Kommt die Datei nicht innerhalb von 15 Minuten in Downloads an, sagt dir die Seite Bescheid, damit du sie erneut herunterlädst oder von Hand auswählst.
+* **Themes können mehr Bedienelemente gestalten:** Einige Schaltflächen und Klappbereiche von Panel de Control lassen sich jetzt über Themes anpassen.
+
+### Português (Brasil)
+
+* **Warframe agora funciona com o Upscalers:** Ao abrir o jogo, o launcher dele apagava os arquivos do upscaler e a instalação ficava quebrada toda vez. Agora o Panel de Control protege esses arquivos e os carrega de um jeito que o Warframe aceita. Na página do jogo você vê como passar para DirectX 12 e escolher DLSS, que é como funciona.
+* **Red Dead Redemption 2 muda sozinho para DirectX 12:** Em Vulkan, que é o padrão, o jogo fechava ao ativar o FSR 2 com o upscaler. Agora o Panel de Control muda para DirectX 12 ao instalar o upscaler e volta como estava ao removê-lo.
+* **Você pode deixar o jogo decidir a qualidade:** Com o novo botão Usar a qualidade do jogo, a predefinição de qualidade do jogo e o menu do OptiScaler voltam a mudar a resolução. Antes, a qualidade do Panel de Control se sobrepunha a eles.
+* **Resident Evil Village tem seu próprio upscaling:** Agora ele é instalado como os outros Resident Evil, com sua própria versão do REFramework, e só é preciso baixar o plugin indicado na página.
+* **O download de um mod não fica mais esperando para sempre:** Se o arquivo não chegar em Downloads em 15 minutos, a página avisa para você baixar de novo ou escolher na mão.
+* **Os temas podem personalizar mais controles:** Alguns botões e seções recolhíveis do Panel de Control agora podem ser personalizados pelos temas.
+
+### Français
+
+* **Warframe fonctionne maintenant avec Upscalers :** Au lancement du jeu, son launcher supprimait les fichiers de l'upscaler et l'installation était cassée à chaque fois. Panel de Control les protège maintenant et les charge d'une façon que Warframe accepte. La page du jeu indique comment passer en DirectX 12 et choisir DLSS, car c'est ainsi qu'il fonctionne.
+* **Red Dead Redemption 2 passe tout seul en DirectX 12 :** En Vulkan, son réglage par défaut, le jeu se fermait quand FSR 2 était activé avec l'upscaler. Panel de Control le passe maintenant en DirectX 12 à l'installation de l'upscaler et le remet comme avant quand vous le retirez.
+* **Vous pouvez laisser le jeu décider de la qualité :** Avec le nouvel interrupteur Utiliser la qualité du jeu, le préréglage de qualité du jeu et le menu d'OptiScaler changent de nouveau la résolution. Avant, la qualité de Panel de Control les remplaçait.
+* **Resident Evil Village a son propre upscaling :** Il s'installe maintenant comme les autres Resident Evil, avec sa propre version de REFramework, et il suffit de télécharger le plugin indiqué sur sa page.
+* **Le téléchargement d'un mod n'attend plus indéfiniment :** Si le fichier n'arrive pas dans Téléchargements en 15 minutes, la page vous le signale pour que vous le téléchargiez de nouveau ou le choisissiez à la main.
+* **Les thèmes peuvent personnaliser plus de contrôles :** Certains boutons et volets de Panel de Control peuvent maintenant être personnalisés par les thèmes.
+
+## [0.94.3](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.94.2...panel-de-control-v0.94.3) (2026-11-23)
+
+
+### Español
+
+* **Escaladores enseña enseguida los juegos que no son de Steam:** Los accesos directos que añades a Steam tardaban mucho en salir en Escaladores, o no salían, porque esperaban a que se revisara toda tu biblioteca. Ahora aparecen en cuanto están listos.
+* **Panel ya no se queda colgado mientras Escaladores revisa tus juegos:** Al abrir Escaladores, Potencia y otras secciones podían quedarse cargando varios segundos. Ahora Panel sigue respondiendo mientras revisa los juegos.
+* **Mako se instala aunque quedara una instalación a medias:** Si una instalación anterior de Mako se había cortado, activarlo daba fallo una y otra vez. Ahora Panel limpia lo que quedó y lo instala.
+* **El TDP de la Legion Go S ya no desaparece a mitad de partida:** En algunos modelos el TDP dejaba de estar disponible jugando y no volvía hasta reiniciar. Además, cuando se levanta el límite por batería baja, tu TDP se vuelve a aplicar sin tener que apagar la pantalla.
+* **El HUD ya no enseña el consumo de CPU y GPU a 0 W en equipos Intel:** Esas lecturas siempre marcaban 0 porque el sistema no las da. Ahora se ocultan.
+* **Ambiente avisa cuando no puede poner tráileres:** Si el fondo lo pone tu tema, los tráileres de los juegos no se ven. Ahora Ambiente te lo dice y te deja usar su fondo.
+* **Los ajustes de color de Pantalla van de uno en uno:** Antes saltaban de cinco en cinco y costaba afinar.
+* **Quitar MangoHud en Parámetros lo quita de verdad:** Al desmarcarlo, a veces la superposición seguía apareciendo. Ahora la opción controla también la variable que lo activaba.
+* **Loop muestra las horas de los juegos que no son de Steam:** En el Inicio de Loop salían como nunca jugados. Actualiza Loop desde Temas para verlo.
+
+### English
+
+* **Upscalers shows non-Steam games right away:** Shortcuts you add to Steam took a long time to show up in Upscalers, or never did, because they waited for your whole library to be checked. They now appear as soon as they're ready.
+* **Panel no longer hangs while Upscalers checks your games:** Opening Upscalers could leave Power and other sections loading for several seconds. Panel now keeps responding while it checks the games.
+* **Mako installs even after an interrupted install:** If an earlier Mako install was cut short, turning it on failed every time. Panel now cleans up what was left and installs it.
+* **The Legion Go S TDP no longer disappears mid-game:** On some models the TDP became unavailable while playing and didn't come back until a restart. Also, once the low-battery limit is lifted, your TDP is applied again without turning the screen off.
+* **The HUD no longer shows CPU and GPU power at 0 W on Intel devices:** Those readings always showed 0 because the system doesn't provide them. They're now hidden.
+* **Ambient tells you when it can't play trailers:** If your theme draws the background, game trailers don't show. Ambient now tells you and lets you use its own background.
+* **Display colour settings move one step at a time:** They used to jump in steps of five, which made fine-tuning hard.
+* **Turning MangoHud off in Parameters really turns it off:** After unticking it, the overlay sometimes kept showing up. The option now also controls the variable that turned it on.
+* **Loop shows the playtime of non-Steam games:** On Loop's Home they showed up as never played. Update Loop from Themes to see it.
+
+### Italiano
+
+* **Upscaler mostra subito i giochi non Steam:** Le scorciatoie che aggiungi a Steam ci mettevano tanto a comparire in Upscaler, o non comparivano, perché aspettavano il controllo di tutta la libreria. Ora compaiono appena sono pronte.
+* **Panel non si blocca più mentre Upscaler controlla i tuoi giochi:** Aprendo Upscaler, Potenza e altre sezioni potevano restare a caricare per diversi secondi. Ora Panel continua a rispondere mentre controlla i giochi.
+* **Mako si installa anche dopo un'installazione interrotta:** Se un'installazione precedente di Mako si era interrotta, attivarlo falliva ogni volta. Ora Panel ripulisce ciò che era rimasto e lo installa.
+* **Il TDP della Legion Go S non sparisce più a metà partita:** Su alcuni modelli il TDP smetteva di essere disponibile mentre giocavi e tornava solo riavviando. Inoltre, quando viene tolto il limite per batteria scarica, il tuo TDP viene riapplicato senza dover spegnere lo schermo.
+* **L'HUD non mostra più il consumo di CPU e GPU a 0 W sui dispositivi Intel:** Quelle letture segnavano sempre 0 perché il sistema non le fornisce. Ora sono nascoste.
+* **Atmosfera avvisa quando non può mostrare i trailer:** Se lo sfondo lo disegna il tuo tema, i trailer dei giochi non si vedono. Ora Atmosfera te lo dice e ti lascia usare il suo sfondo.
+* **Le regolazioni del colore in Schermo vanno di uno in uno:** Prima saltavano di cinque in cinque ed era difficile regolarle con precisione.
+* **Togliere MangoHud in Parametri lo toglie davvero:** Dopo averlo deselezionato, a volte l'overlay continuava a comparire. Ora l'opzione controlla anche la variabile che lo attivava.
+* **Loop mostra le ore dei giochi non Steam:** Nella Home di Loop risultavano mai giocati. Aggiorna Loop da Temi per vederle.
+
+### Deutsch
+
+* **Upscaler zeigt Nicht-Steam-Spiele sofort:** Verknüpfungen, die du zu Steam hinzufügst, brauchten lange, bis sie in Upscaler erschienen, oder tauchten gar nicht auf, weil sie auf die Prüfung deiner ganzen Bibliothek warteten. Jetzt erscheinen sie, sobald sie bereit sind.
+* **Panel hängt nicht mehr, während Upscaler deine Spiele prüft:** Beim Öffnen von Upscaler konnten Leistung und andere Bereiche mehrere Sekunden lang laden. Jetzt reagiert Panel weiter, während es die Spiele prüft.
+* **Mako lässt sich auch nach einer abgebrochenen Installation installieren:** Wenn eine frühere Mako-Installation abgebrochen war, schlug das Einschalten jedes Mal fehl. Jetzt räumt Panel die Reste auf und installiert es.
+* **Der TDP der Legion Go S verschwindet nicht mehr mitten im Spiel:** Bei manchen Modellen war der TDP beim Spielen plötzlich nicht mehr verfügbar und kam erst nach einem Neustart zurück. Außerdem wird dein TDP wieder angewendet, sobald die Begrenzung bei niedrigem Akku aufgehoben ist, ohne dass du den Bildschirm ausschalten musst.
+* **Das HUD zeigt auf Intel-Geräten keinen CPU- und GPU-Verbrauch von 0 W mehr:** Diese Werte standen immer auf 0, weil das System sie nicht liefert. Jetzt werden sie ausgeblendet.
+* **Ambiente sagt Bescheid, wenn es keine Trailer abspielen kann:** Wenn dein Theme den Hintergrund zeichnet, sind Spieltrailer nicht zu sehen. Jetzt sagt Ambiente dir das und lässt dich seinen eigenen Hintergrund nutzen.
+* **Die Farbregler unter Bildschirm gehen in Einerschritten:** Vorher sprangen sie in Fünferschritten, und Feineinstellung war schwer.
+* **MangoHud unter Startoptionen auszuschalten, schaltet es wirklich aus:** Nach dem Abwählen tauchte das Overlay manchmal trotzdem auf. Jetzt steuert die Option auch die Variable, die es eingeschaltet hat.
+* **Loop zeigt die Spielzeit von Nicht-Steam-Spielen:** Auf dem Home von Loop galten sie als nie gespielt. Aktualisiere Loop unter Themes, um sie zu sehen.
+
+### Português (Brasil)
+
+* **Upscalers mostra na hora os jogos que não são da Steam:** Os atalhos que você adiciona ao Steam demoravam muito para aparecer no Upscalers, ou nem apareciam, porque esperavam a verificação da biblioteca inteira. Agora aparecem assim que ficam prontos.
+* **O Panel não trava mais enquanto o Upscalers verifica seus jogos:** Ao abrir o Upscalers, Potência e outras seções podiam ficar carregando por vários segundos. Agora o Panel continua respondendo enquanto verifica os jogos.
+* **O Mako instala mesmo depois de uma instalação interrompida:** Se uma instalação anterior do Mako tinha sido cortada, ativar dava erro toda vez. Agora o Panel limpa o que sobrou e instala.
+* **O TDP do Legion Go S não some mais no meio da partida:** Em alguns modelos o TDP deixava de estar disponível durante o jogo e só voltava reiniciando. Além disso, quando o limite de bateria baixa é liberado, seu TDP volta a ser aplicado sem precisar desligar a tela.
+* **O HUD não mostra mais o consumo de CPU e GPU em 0 W em aparelhos Intel:** Essas leituras sempre marcavam 0 porque o sistema não as fornece. Agora ficam ocultas.
+* **O Ambiente avisa quando não consegue mostrar trailers:** Se o fundo é desenhado pelo seu tema, os trailers dos jogos não aparecem. Agora o Ambiente avisa e deixa você usar o fundo dele.
+* **Os ajustes de cor em Tela vão de um em um:** Antes pulavam de cinco em cinco e era difícil ajustar com precisão.
+* **Desligar o MangoHud em Opções de inicialização desliga de verdade:** Depois de desmarcar, às vezes a sobreposição continuava aparecendo. Agora a opção controla também a variável que o ativava.
+* **O Loop mostra as horas dos jogos que não são da Steam:** Na tela inicial do Loop eles apareciam como nunca jogados. Atualize o Loop em Temas para ver.
+
+### Français
+
+* **Upscalers affiche tout de suite les jeux non Steam :** Les raccourcis que vous ajoutez à Steam mettaient longtemps à apparaître dans Upscalers, voire jamais, parce qu'ils attendaient la vérification de toute votre bibliothèque. Ils apparaissent maintenant dès qu'ils sont prêts.
+* **Panel ne se fige plus pendant qu'Upscalers vérifie vos jeux :** En ouvrant Upscalers, Puissance et d'autres sections pouvaient rester en chargement plusieurs secondes. Panel continue maintenant de répondre pendant la vérification des jeux.
+* **Mako s'installe même après une installation interrompue :** Si une installation précédente de Mako avait été coupée, l'activer échouait à chaque fois. Panel nettoie maintenant ce qui restait et l'installe.
+* **Le TDP de la Legion Go S ne disparaît plus en pleine partie :** Sur certains modèles, le TDP n'était plus disponible en jeu et ne revenait qu'après un redémarrage. En plus, quand la limite de batterie faible est levée, votre TDP est de nouveau appliqué sans avoir à éteindre l'écran.
+* **Le HUD n'affiche plus la consommation CPU et GPU à 0 W sur les appareils Intel :** Ces valeurs affichaient toujours 0 parce que le système ne les fournit pas. Elles sont maintenant masquées.
+* **Ambiance prévient quand les bandes-annonces ne peuvent pas s'afficher :** Si le fond est dessiné par votre thème, les bandes-annonces des jeux ne s'affichent pas. Ambiance vous le dit maintenant et vous laisse utiliser son propre fond.
+* **Les réglages de couleur d'Écran avancent d'un cran à la fois :** Avant, ils sautaient de cinq en cinq et c'était difficile d'affiner.
+* **Désactiver MangoHud dans Lancement le désactive vraiment :** Après l'avoir décoché, la surimpression continuait parfois de s'afficher. L'option contrôle maintenant aussi la variable qui l'activait.
+* **Loop affiche le temps de jeu des jeux non Steam :** Sur l'accueil de Loop, ils apparaissaient comme jamais joués. Mettez Loop à jour depuis Thèmes pour le voir.
+
+## [0.94.2](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.94.1...panel-de-control-v0.94.2) (2026-11-22)
+
+### Español
+
+* **Al despertar, el perfil de CPU ya no se aplica antes de tiempo:** Si usabas menos núcleos o el SMT desactivado, al volver de la suspensión el equipo podía congelarse o reiniciarse porque el perfil se aplicaba demasiado pronto. Ahora espera a que el equipo termine de despertar. Lo mismo pasa con el TDP y el límite de carga cuando enchufas o desenchufas el cargador justo al despertar.
+* **Actualizar un tema que estás usando ya no bloquea Steam:** Al instalar la versión nueva de un tema activo, Steam podía quedarse sin responder. Ahora el tema se para antes de cambiar sus archivos y vuelve a arrancar con la versión nueva.
+* **Escaladores muestra todos tus juegos instalados:** Algunos juegos de Steam no salían en la lista de Escaladores aunque estaban instalados, sobre todo mientras Steam los actualizaba o si un disco tardaba en responder. Ahora aparecen igualmente.
+
+### English
+
+* **Waking up no longer applies your CPU profile too early:** If you used fewer cores or turned SMT off, coming back from sleep could freeze or restart the device because the profile was applied too soon. It now waits until the device has finished waking up. The same goes for TDP and the charge limit when you plug or unplug the charger right after waking.
+* **Updating a theme you're using no longer freezes Steam:** Installing a new version of an active theme could leave Steam unresponsive. The theme now stops before its files change and starts again with the new version.
+* **Upscalers shows all your installed games:** Some Steam games didn't show up in the Upscalers list even though they were installed, mostly while Steam was updating them or when a drive was slow to respond. They now show up anyway.
+
+### Italiano
+
+* **Al risveglio il profilo CPU non si applica più troppo presto:** Se usavi meno core o lo SMT disattivato, al ritorno dalla sospensione il dispositivo poteva bloccarsi o riavviarsi perché il profilo veniva applicato troppo presto. Ora aspetta che il dispositivo abbia finito di svegliarsi. Lo stesso vale per il TDP e il limite di carica quando colleghi o scolleghi il caricatore subito dopo il risveglio.
+* **Aggiornare un tema che stai usando non blocca più Steam:** Installare la nuova versione di un tema attivo poteva lasciare Steam senza risposta. Ora il tema si ferma prima di cambiare i suoi file e riparte con la nuova versione.
+* **Upscaler mostra tutti i tuoi giochi installati:** Alcuni giochi di Steam non comparivano nella lista di Upscaler anche se erano installati, soprattutto mentre Steam li aggiornava o se un disco rispondeva lentamente. Ora compaiono comunque.
+
+### Deutsch
+
+* **Beim Aufwachen greift dein CPU-Profil nicht mehr zu früh:** Wenn du weniger Kerne genutzt oder SMT ausgeschaltet hattest, konnte das Gerät nach dem Ruhezustand einfrieren oder neu starten, weil das Profil zu früh angewendet wurde. Jetzt wartet es, bis das Gerät ganz aufgewacht ist. Das gilt auch für TDP und Ladelimit, wenn du direkt nach dem Aufwachen das Ladegerät ansteckst oder abziehst.
+* **Ein Theme zu aktualisieren, das du gerade nutzt, friert Steam nicht mehr ein:** Die neue Version eines aktiven Themes zu installieren, konnte Steam hängen lassen. Jetzt stoppt das Theme, bevor sich seine Dateien ändern, und startet danach mit der neuen Version.
+* **Upscaler zeigt alle deine installierten Spiele:** Manche Steam-Spiele fehlten in der Liste von Upscaler, obwohl sie installiert waren, vor allem während Steam sie aktualisierte oder wenn ein Laufwerk langsam antwortete. Jetzt erscheinen sie trotzdem.
+
+### Português (Brasil)
+
+* **Ao acordar, o perfil de CPU não é mais aplicado cedo demais:** Se você usava menos núcleos ou o SMT desligado, ao voltar da suspensão o aparelho podia travar ou reiniciar porque o perfil era aplicado cedo demais. Agora ele espera o aparelho terminar de acordar. O mesmo vale para o TDP e o limite de carga quando você conecta ou desconecta o carregador logo depois de acordar.
+* **Atualizar um tema que você está usando não trava mais o Steam:** Instalar a versão nova de um tema ativo podia deixar o Steam sem responder. Agora o tema para antes de trocar os arquivos e volta a funcionar com a versão nova.
+* **Upscalers mostra todos os seus jogos instalados:** Alguns jogos da Steam não apareciam na lista do Upscalers mesmo instalados, principalmente enquanto o Steam os atualizava ou quando um disco demorava para responder. Agora eles aparecem mesmo assim.
+
+### Français
+
+* **Au réveil, votre profil CPU ne s'applique plus trop tôt :** Si vous utilisiez moins de cœurs ou le SMT désactivé, l'appareil pouvait se figer ou redémarrer en sortant de veille parce que le profil s'appliquait trop tôt. Il attend maintenant que l'appareil ait fini de se réveiller. C'est pareil pour le TDP et la limite de charge quand vous branchez ou débranchez le chargeur juste après le réveil.
+* **Mettre à jour un thème que vous utilisez ne bloque plus Steam :** Installer la nouvelle version d'un thème actif pouvait laisser Steam sans réponse. Le thème s'arrête maintenant avant que ses fichiers changent et redémarre avec la nouvelle version.
+* **Upscalers affiche tous vos jeux installés :** Certains jeux Steam n'apparaissaient pas dans la liste d'Upscalers alors qu'ils étaient installés, surtout pendant que Steam les mettait à jour ou quand un disque tardait à répondre. Ils apparaissent maintenant quand même.
+
+## [0.94.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.94.0...panel-de-control-v0.94.1) (2026-11-19)
+
+
+### Español
+
+* **Escaladores encuentra tus juegos aunque estén en otra biblioteca:** En algunos equipos, Escaladores decía que un juego no estaba instalado aunque Steam lo abría sin problema, sobre todo con juegos en la tarjeta SD o en otro disco. Ahora busca los juegos en las mismas bibliotecas que usa Steam y, si hace falta, también en los discos conectados.
+
+### English
+
+* **Upscalers finds your games even in another library:** On some devices, Upscalers said a game wasn't installed even though Steam launched it fine, mostly with games on the SD card or another drive. It now looks for games in the same libraries Steam uses and, when needed, on the connected drives too.
+
+### Italiano
+
+* **Upscaler trova i tuoi giochi anche in un'altra libreria:** Su alcuni dispositivi, Upscaler diceva che un gioco non era installato anche se Steam lo avviava senza problemi, soprattutto con giochi sulla scheda SD o su un altro disco. Ora cerca i giochi nelle stesse librerie che usa Steam e, se serve, anche nei dischi collegati.
+
+### Deutsch
+
+* **Upscaler findet deine Spiele auch in einer anderen Bibliothek:** Auf manchen Geräten meldete Upscaler, ein Spiel sei nicht installiert, obwohl Steam es problemlos startete, vor allem bei Spielen auf der SD-Karte oder einem anderen Laufwerk. Jetzt sucht es die Spiele in denselben Bibliotheken wie Steam und bei Bedarf auch auf den angeschlossenen Laufwerken.
+
+### Português (Brasil)
+
+* **Upscalers encontra seus jogos mesmo em outra biblioteca:** Em alguns aparelhos, Upscalers dizia que um jogo não estava instalado mesmo com o Steam abrindo o jogo normalmente, principalmente com jogos no cartão SD ou em outro disco. Agora ele procura os jogos nas mesmas bibliotecas que o Steam usa e, se precisar, também nos discos conectados.
+
+### Français
+
+* **Upscalers trouve vos jeux même dans une autre bibliothèque :** Sur certains appareils, Upscalers indiquait qu'un jeu n'était pas installé alors que Steam le lançait sans souci, surtout pour les jeux sur la carte SD ou sur un autre disque. Il cherche maintenant les jeux dans les mêmes bibliothèques que Steam et, si besoin, aussi sur les disques branchés.
+
+## [0.94.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.93.0...panel-de-control-v0.94.0) (2026-11-19)
+
+
+### Español
+
+* **Los filtros del fondo también funcionan con temas que pintan su propio fondo:** Si usas un tema que dibuja el fondo de Ambiente a su manera, Difuminado, Oscurecer y Viñeta antes no hacían nada. Ahora se aplican igual que con el fondo normal, siempre que el tema esté actualizado.
+
+### English
+
+* **Background filters also work with themes that paint their own background:** If you use a theme that draws Ambient's background its own way, Blur, Darken and Vignette used to do nothing. They now apply just like on the regular background, as long as the theme is up to date.
+
+### Italiano
+
+* **I filtri dello sfondo funzionano anche con i temi che disegnano il proprio sfondo:** Se usi un tema che disegna lo sfondo di Atmosfera a modo suo, Sfocatura, Scurisci e Vignettatura prima non facevano niente. Ora si applicano come con lo sfondo normale, purché il tema sia aggiornato.
+
+### Deutsch
+
+* **Die Hintergrundfilter gehen jetzt auch mit Themes, die ihren eigenen Hintergrund zeichnen:** Wenn du ein Theme nutzt, das den Hintergrund von Ambiente selbst zeichnet, haben Weichzeichnen, Abdunkeln und Vignette bisher nichts bewirkt. Jetzt wirken sie wie beim normalen Hintergrund, solange das Theme aktuell ist.
+
+### Português (Brasil)
+
+* **Os filtros do fundo também funcionam com temas que desenham o próprio fundo:** Se você usa um tema que desenha o fundo do Ambiente do jeito dele, Desfoque, Escurecer e Vinheta antes não faziam nada. Agora eles funcionam igual ao fundo normal, desde que o tema esteja atualizado.
+
+### Français
+
+* **Les filtres du fond marchent aussi avec les thèmes qui dessinent leur propre fond :** Si vous utilisez un thème qui dessine le fond d'Ambiance à sa façon, Flou, Assombrir et Vignette n'avaient aucun effet. Ils s'appliquent maintenant comme sur le fond normal, tant que le thème est à jour.
+
+## [0.93.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.92.0...panel-de-control-v0.93.0) (2026-11-19)
+
+
+### Español
+
+* **Luma se instala solo en 30 juegos más:** Metaphor: ReFantazio, Granblue Fantasy: Relink, Quantum Break, Prey, Dishonored 2, Watch Dogs 2 y 24 juegos de Unreal Engine como Stray, Psychonauts 2 o STAR WARS Jedi: Fallen Order. Al activar el escalador, Panel de Control instala Luma y lo que necesita, igual que ya hacía en Final Fantasy VII Remake y Persona 5 Royal. En estos juegos ya no te pide elegir DLSS en el menú, porque de eso se encarga Luma.
+* **Mods para los juegos que los necesitan:** Si un juego necesita un mod para escalar, su ficha muestra una tarjeta con Descargar y Elegir archivo. Descargar abre la página del mod en el navegador de Steam y lo recoge en cuanto termina de bajar, sin salir del modo de juego. Sirven archivos .zip, .7z y .rar, también con contraseña. En cualquier otro juego tienes Añadir un mod.
+* **Elden Ring con ERSS-FG, sin tocar nada:** Con el mod ERSS-FG, Panel de Control deja Elden Ring listo para jugar: FSR 4.1.2 y la generación de frames del mod activadas, lo que el mod necesita instalado y el juego arrancando sin el anticheat, así que se juega sin conexión. La píldora del juego muestra ERSS-FG debajo del escalador. Además, el escalador se instala junto al juego y no junto a la guía o el libro de arte.
+* **Panel de Control ya no se queda parado al abrir Escaladores:** Con muchos juegos instalados, sobre todo en la tarjeta SD, Panel de Control podía dejar de responder varios segundos mientras revisaba los juegos. Ahora sigue respondiendo.
+* **Activar con el juego abierto:** Si activas un escalador por primera vez con el juego abierto, Panel de Control espera a que lo cierres en vez de pedirte una y otra vez que lo cierres antes.
+* **Avisos que dicen qué falta:** Si el juego carga OptiScaler pero no escala porque le falta un mod, la ficha te dice qué mod es. Y si tienes una versión de un complemento que no funciona, como pasa en Resident Evil 4, te dice qué versión poner.
+* **Filtros del fondo en Ambiente:** En Fondo tienes Difuminado, Oscurecer y Viñeta, para que se lea mejor lo que hay encima. Funcionan con imágenes, vídeos y tráileres. Con el fondo difuminado, la imagen deja de moverse.
+
+### English
+
+* **Luma installs on its own in 30 more games:** Metaphor: ReFantazio, Granblue Fantasy: Relink, Quantum Break, Prey, Dishonored 2, Watch Dogs 2 and 24 Unreal Engine games such as Stray, Psychonauts 2 and STAR WARS Jedi: Fallen Order. When you turn on the upscaler, Panel de Control installs Luma and what it needs, as it already did for Final Fantasy VII Remake and Persona 5 Royal. These games no longer ask you to pick DLSS in their menu, because Luma takes care of it.
+* **Mods for the games that need them:** If a game needs a mod to upscale, its page shows a card with Download and Choose file. Download opens the mod's page in Steam's browser and picks the file up as soon as it finishes, without leaving Game Mode. .zip, .7z and .rar files work, including password-protected ones. Any other game has Add a mod.
+* **Elden Ring with ERSS-FG, nothing to set up:** With the ERSS-FG mod, Panel de Control gets Elden Ring ready to play: FSR 4.1.2 and the mod's frame generation turned on, what the mod needs installed, and the game starting without the anti-cheat, so it plays offline. The in-game pill shows ERSS-FG under the upscaler. The upscaler also goes next to the game instead of next to the guide or the artbook.
+* **Panel de Control no longer freezes when you open Upscalers:** With many games installed, especially on the SD card, Panel de Control could stop responding for several seconds while it checked them. It now keeps responding.
+* **Turning it on with the game open:** If you turn on an upscaler for the first time with the game open, Panel de Control waits for you to close it instead of asking you over and over to close it first.
+* **Messages that say what is missing:** If the game loads OptiScaler but doesn't upscale because a mod is missing, the page tells you which mod. And if you have a version of an add-on that doesn't work, as happens in Resident Evil 4, it tells you which version to use.
+* **Background filters in Ambient:** In Background you now have Blur, Darken and Vignette, so what sits on top is easier to read. They work with images, videos and trailers. While the background is blurred, the picture stops moving.
+
+### Italiano
+
+* **Luma si installa da solo in altri 30 giochi:** Metaphor: ReFantazio, Granblue Fantasy: Relink, Quantum Break, Prey, Dishonored 2, Watch Dogs 2 e 24 giochi Unreal Engine come Stray, Psychonauts 2 o STAR WARS Jedi: Fallen Order. Quando attivi l'upscaler, Panel de Control installa Luma e quello che gli serve, come già faceva con Final Fantasy VII Remake e Persona 5 Royal. In questi giochi non ti chiede più di scegliere DLSS nel menu, perché ci pensa Luma.
+* **Mod per i giochi che ne hanno bisogno:** Se un gioco ha bisogno di una mod per l'upscaling, la sua scheda mostra una scheda con Scarica e Scegli file. Scarica apre la pagina della mod nel browser di Steam e prende il file appena finisce di scaricarsi, senza uscire dalla Modalità gioco. Vanno bene file .zip, .7z e .rar, anche protetti da password. In qualsiasi altro gioco hai Aggiungi una mod.
+* **Elden Ring con ERSS-FG, senza toccare niente:** Con la mod ERSS-FG, Panel de Control prepara Elden Ring per giocare: FSR 4.1.2 e la generazione di frame della mod attive, quello che serve alla mod installato e il gioco che parte senza anticheat, quindi si gioca offline. La pillola del gioco mostra ERSS-FG sotto l'upscaler. Inoltre l'upscaler si installa accanto al gioco e non accanto alla guida o all'artbook.
+* **Panel de Control non si blocca più aprendo Upscaler:** Con molti giochi installati, soprattutto sulla scheda SD, Panel de Control poteva smettere di rispondere per qualche secondo mentre li controllava. Ora continua a rispondere.
+* **Attivarlo con il gioco aperto:** Se attivi un upscaler per la prima volta con il gioco aperto, Panel de Control aspetta che tu lo chiuda invece di chiederti ogni volta di chiuderlo prima.
+* **Avvisi che dicono cosa manca:** Se il gioco carica OptiScaler ma non fa l'upscaling perché manca una mod, la scheda ti dice quale. E se hai una versione di un componente aggiuntivo che non funziona, come succede in Resident Evil 4, ti dice quale versione usare.
+* **Filtri dello sfondo in Atmosfera:** In Sfondo ora hai Sfocatura, Scurisci e Vignettatura, così quello che c'è sopra si legge meglio. Funzionano con immagini, video e trailer. Con lo sfondo sfocato, l'immagine smette di muoversi.
+
+### Deutsch
+
+* **Luma wird in 30 weiteren Spielen von selbst installiert:** Metaphor: ReFantazio, Granblue Fantasy: Relink, Quantum Break, Prey, Dishonored 2, Watch Dogs 2 und 24 Unreal-Engine-Spiele wie Stray, Psychonauts 2 oder STAR WARS Jedi: Fallen Order. Wenn du den Upscaler einschaltest, installiert Panel de Control Luma und alles, was es braucht, wie schon bei Final Fantasy VII Remake und Persona 5 Royal. Diese Spiele verlangen nicht mehr, dass du im Menü DLSS wählst, denn darum kümmert sich Luma.
+* **Mods für Spiele, die eine brauchen:** Braucht ein Spiel eine Mod zum Hochskalieren, zeigt seine Seite eine Karte mit Herunterladen und Datei wählen. Herunterladen öffnet die Seite der Mod im Steam-Browser und übernimmt die Datei, sobald der Download fertig ist, ohne den Spielmodus zu verlassen. .zip-, .7z- und .rar-Dateien gehen, auch mit Passwort. Bei jedem anderen Spiel gibt es Mod hinzufügen.
+* **Elden Ring mit ERSS-FG, ohne etwas einzustellen:** Mit der Mod ERSS-FG macht Panel de Control Elden Ring spielbereit: FSR 4.1.2 und die Frame-Generierung der Mod sind an, was die Mod braucht, ist installiert, und das Spiel startet ohne Anti-Cheat, also offline. Die Pille im Spiel zeigt ERSS-FG unter dem Upscaler. Außerdem landet der Upscaler neben dem Spiel und nicht neben dem Guide oder dem Artbook.
+* **Panel de Control hängt beim Öffnen von Upscaler nicht mehr:** Mit vielen installierten Spielen, vor allem auf der SD-Karte, konnte Panel de Control einige Sekunden nicht reagieren, während es sie prüfte. Jetzt reagiert es weiter.
+* **Einschalten bei offenem Spiel:** Schaltest du einen Upscaler zum ersten Mal bei offenem Spiel ein, wartet Panel de Control, bis du es schließt, statt dich immer wieder aufzufordern, es vorher zu schließen.
+* **Hinweise, die sagen, was fehlt:** Lädt das Spiel OptiScaler, skaliert aber nicht hoch, weil eine Mod fehlt, sagt dir die Seite, welche. Und wenn du eine Version einer Erweiterung hast, die nicht funktioniert, wie bei Resident Evil 4, sagt sie dir, welche Version du brauchst.
+* **Hintergrundfilter in Ambiente:** Unter Hintergrund gibt es jetzt Weichzeichnen, Abdunkeln und Vignette, damit sich lesen lässt, was darüber liegt. Sie funktionieren mit Bildern, Videos und Trailern. Ist der Hintergrund weichgezeichnet, bewegt sich das Bild nicht mehr.
+
+### Português (Brasil)
+
+* **O Luma se instala sozinho em mais 30 jogos:** Metaphor: ReFantazio, Granblue Fantasy: Relink, Quantum Break, Prey, Dishonored 2, Watch Dogs 2 e 24 jogos de Unreal Engine como Stray, Psychonauts 2 e STAR WARS Jedi: Fallen Order. Quando você ativa o upscaler, o Panel de Control instala o Luma e o que ele precisa, como já fazia em Final Fantasy VII Remake e Persona 5 Royal. Esses jogos não pedem mais que você escolha DLSS no menu, porque o Luma cuida disso.
+* **Mods para os jogos que precisam:** Se um jogo precisa de um mod para fazer upscaling, a página dele mostra um cartão com Baixar e Escolher arquivo. Baixar abre a página do mod no navegador do Steam e pega o arquivo assim que o download termina, sem sair do Modo Jogo. Funcionam arquivos .zip, .7z e .rar, inclusive com senha. Em qualquer outro jogo você tem Adicionar um mod.
+* **Elden Ring com ERSS-FG, sem mexer em nada:** Com o mod ERSS-FG, o Panel de Control deixa Elden Ring pronto para jogar: FSR 4.1.2 e a geração de quadros do mod ativadas, o que o mod precisa instalado e o jogo abrindo sem o anticheat, então ele roda offline. A pílula do jogo mostra ERSS-FG embaixo do upscaler. Além disso, o upscaler é instalado junto do jogo e não junto do guia ou do artbook.
+* **O Panel de Control não trava mais ao abrir Upscalers:** Com muitos jogos instalados, principalmente no cartão SD, o Panel de Control podia parar de responder por alguns segundos enquanto verificava os jogos. Agora ele continua respondendo.
+* **Ativar com o jogo aberto:** Se você ativar um upscaler pela primeira vez com o jogo aberto, o Panel de Control espera você fechar o jogo, em vez de pedir toda hora para fechar antes.
+* **Avisos que dizem o que falta:** Se o jogo carrega o OptiScaler mas não faz upscaling porque falta um mod, a página diz qual mod é. E se você tiver uma versão de um complemento que não funciona, como acontece em Resident Evil 4, ela diz qual versão usar.
+* **Filtros do fundo no Ambiente:** Em Fundo agora você tem Desfoque, Escurecer e Vinheta, para ficar mais fácil ler o que está por cima. Funcionam com imagens, vídeos e trailers. Com o fundo desfocado, a imagem para de se mexer.
+
+### Français
+
+* **Luma s'installe tout seul dans 30 jeux de plus :** Metaphor: ReFantazio, Granblue Fantasy: Relink, Quantum Break, Prey, Dishonored 2, Watch Dogs 2 et 24 jeux Unreal Engine comme Stray, Psychonauts 2 ou STAR WARS Jedi: Fallen Order. Quand vous activez l'upscaler, Panel de Control installe Luma et ce dont il a besoin, comme il le faisait déjà pour Final Fantasy VII Remake et Persona 5 Royal. Ces jeux ne vous demandent plus de choisir DLSS dans leur menu, car Luma s'en charge.
+* **Des mods pour les jeux qui en ont besoin :** Si un jeu a besoin d'un mod pour l'upscaling, sa page affiche une carte avec Télécharger et Choisir un fichier. Télécharger ouvre la page du mod dans le navigateur de Steam et récupère le fichier dès la fin du téléchargement, sans quitter le mode Jeu. Les fichiers .zip, .7z et .rar fonctionnent, y compris avec mot de passe. Dans tous les autres jeux, vous avez Ajouter un mod.
+* **Elden Ring avec ERSS-FG, sans rien régler :** Avec le mod ERSS-FG, Panel de Control prépare Elden Ring : FSR 4.1.2 et la génération d'images du mod activés, ce dont le mod a besoin installé, et le jeu qui démarre sans l'anti-triche, donc il se joue hors ligne. La pastille du jeu affiche ERSS-FG sous l'upscaler. En plus, l'upscaler s'installe à côté du jeu et non à côté du guide ou de l'artbook.
+* **Panel de Control ne se fige plus à l'ouverture d'Upscalers :** Avec beaucoup de jeux installés, surtout sur la carte SD, Panel de Control pouvait ne plus répondre pendant quelques secondes le temps de les vérifier. Il continue maintenant de répondre.
+* **Activer avec le jeu ouvert :** Si vous activez un upscaler pour la première fois avec le jeu ouvert, Panel de Control attend que vous le fermiez au lieu de vous demander sans arrêt de le fermer d'abord.
+* **Des messages qui disent ce qui manque :** Si le jeu charge OptiScaler mais ne fait pas d'upscaling parce qu'il manque un mod, la page vous dit lequel. Et si vous avez une version d'un module qui ne fonctionne pas, comme dans Resident Evil 4, elle vous dit quelle version utiliser.
+* **Filtres du fond dans Ambiance :** Dans Fond, vous avez maintenant Flou, Assombrir et Vignette, pour mieux lire ce qui est au premier plan. Ils fonctionnent avec les images, les vidéos et les bandes-annonces. Quand le fond est flou, l'image ne bouge plus.
+
+## [0.92.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.91.1...panel-de-control-v0.92.0) (2026-11-18)
+
+
+### Español
+
+* **Generación de frames con Apex Neural Rendering (Beta):** En juegos DX12 que tienen Generación de frames de DLSS, con gráfica AMD, ya puedes elegir Apex ANR en el selector de generación de frames. Panel pasa el juego a OptiScaler 10 con FSR 4.1.2 y lo deja todo listo; tú solo activas la Generación de frames de DLSS en el juego. Varios juegos traen una nota con las opciones exactas de su menú, y la píldora del juego te dice si está generando frames.
+* **Mako 5:** Ahora puedes elegir Mako 5 junto a Mako 4 Lossless. Trae su propio modelo de generación de frames, así que no necesitas tener Lossless Scaling. La píldora, las portadas y la lista de juegos dicen qué versión estás usando.
+* **Mako responde mientras se descarga:** El estado de Mako ya no se queda colgado mientras baja. Y si las opciones de lanzamiento del juego pierden lo que había puesto Panel, al guardar se vuelven a poner.
+* **Arreglos en algunos juegos:** Cyberpunk 2077 se salta su lanzador, que se quedaba colgado, y Deep Rock Galactic arranca en DX12. En The Last of Us Part II y Spider-Man 2, Panel ya no confunde el programa de informes de errores con el juego.
+
+### English
+
+* **Frame generation with Apex Neural Rendering (Beta):** In DX12 games that have DLSS Frame Generation, on AMD graphics, you can now pick Apex ANR in the frame generation selector. Panel moves the game to OptiScaler 10 with FSR 4.1.2 and sets everything up; you just turn on DLSS Frame Generation in the game. Several games come with a note listing the exact options to set in their menu, and the in-game pill tells you whether it is generating frames.
+* **Mako 5:** You can now pick Mako 5 next to Mako 4 Lossless. It comes with its own frame generation model, so you don't need Lossless Scaling. The pill, covers and game list show which version you are using.
+* **Mako keeps responding while it downloads:** Mako's status no longer hangs while it downloads. And if the game's launch options lose what Panel had added, saving puts it back.
+* **Fixes for some games:** Cyberpunk 2077 skips its launcher, which used to hang, and Deep Rock Galactic starts in DX12. In The Last of Us Part II and Spider-Man 2, Panel no longer mistakes the crash reporter for the game.
+
+### Italiano
+
+* **Generazione di frame con Apex Neural Rendering (Beta):** Nei giochi DX12 che hanno la Generazione di frame DLSS, con grafica AMD, ora puoi scegliere Apex ANR nel selettore della generazione di frame. Panel passa il gioco a OptiScaler 10 con FSR 4.1.2 e prepara tutto; tu devi solo attivare la Generazione di frame DLSS nel gioco. Diversi giochi hanno una nota con le opzioni esatte da impostare nel loro menu, e la pillola del gioco ti dice se sta generando frame.
+* **Mako 5:** Ora puoi scegliere Mako 5 accanto a Mako 4 Lossless. Ha un suo modello di generazione di frame, quindi non ti serve Lossless Scaling. La pillola, le copertine e l'elenco dei giochi mostrano quale versione stai usando.
+* **Mako risponde mentre si scarica:** Lo stato di Mako non si blocca più durante il download. E se le opzioni di avvio del gioco perdono quello che aveva messo Panel, salvando vengono rimesse.
+* **Correzioni per alcuni giochi:** Cyberpunk 2077 salta il suo launcher, che si bloccava, e Deep Rock Galactic si avvia in DX12. In The Last of Us Part II e Spider-Man 2, Panel non scambia più il programma di segnalazione errori per il gioco.
+
+### Deutsch
+
+* **Frame-Generierung mit Apex Neural Rendering (Beta):** In DX12-Spielen mit DLSS Frame Generation kannst du mit AMD-Grafik jetzt Apex ANR in der Auswahl der Frame-Generierung wählen. Panel stellt das Spiel auf OptiScaler 10 mit FSR 4.1.2 um und richtet alles ein; du schaltest nur DLSS Frame Generation im Spiel ein. Mehrere Spiele haben einen Hinweis mit den genauen Optionen für ihr Menü, und die Pille im Spiel zeigt dir, ob Frames generiert werden.
+* **Mako 5:** Du kannst jetzt Mako 5 neben Mako 4 Lossless wählen. Es bringt ein eigenes Modell für die Frame-Generierung mit, du brauchst also kein Lossless Scaling. Pille, Cover und Spieleliste zeigen, welche Version du nutzt.
+* **Mako reagiert auch während des Downloads:** Der Status von Mako hängt beim Herunterladen nicht mehr. Und wenn die Startoptionen des Spiels verlieren, was Panel eingetragen hatte, werden sie beim Speichern wieder gesetzt.
+* **Korrekturen für einige Spiele:** Cyberpunk 2077 überspringt seinen Launcher, der hängen blieb, und Deep Rock Galactic startet in DX12. Bei The Last of Us Part II und Spider-Man 2 hält Panel das Programm für Fehlerberichte nicht mehr für das Spiel.
+
+### Português (Brasil)
+
+* **Geração de quadros com Apex Neural Rendering (Beta):** Em jogos DX12 que têm Geração de quadros DLSS, com placa AMD, agora você pode escolher Apex ANR no seletor de geração de quadros. O Panel passa o jogo para o OptiScaler 10 com FSR 4.1.2 e deixa tudo pronto; você só ativa a Geração de quadros DLSS no jogo. Vários jogos vêm com uma nota com as opções exatas do menu, e a pílula do jogo mostra se ele está gerando quadros.
+* **Mako 5:** Agora você pode escolher o Mako 5 ao lado do Mako 4 Lossless. Ele traz seu próprio modelo de geração de quadros, então você não precisa ter o Lossless Scaling. A pílula, as capas e a lista de jogos mostram qual versão você está usando.
+* **O Mako responde enquanto baixa:** O status do Mako não trava mais durante o download. E se as opções de inicialização do jogo perderem o que o Panel tinha colocado, ao salvar elas voltam.
+* **Correções em alguns jogos:** Cyberpunk 2077 pula o próprio launcher, que travava, e Deep Rock Galactic abre em DX12. Em The Last of Us Part II e Spider-Man 2, o Panel não confunde mais o programa de relatório de erros com o jogo.
+
+### Français
+
+* **Génération d'images avec Apex Neural Rendering (Bêta) :** Dans les jeux DX12 qui ont la Génération d'images DLSS, avec une carte graphique AMD, tu peux maintenant choisir Apex ANR dans le sélecteur de génération d'images. Panel passe le jeu sur OptiScaler 10 avec FSR 4.1.2 et prépare tout ; tu n'as qu'à activer la Génération d'images DLSS dans le jeu. Plusieurs jeux ont une note avec les options exactes à régler dans leur menu, et la pastille du jeu t'indique s'il génère des images.
+* **Mako 5 :** Tu peux maintenant choisir Mako 5 à côté de Mako 4 Lossless. Il a son propre modèle de génération d'images, donc tu n'as pas besoin de Lossless Scaling. La pastille, les jaquettes et la liste des jeux indiquent quelle version tu utilises.
+* **Mako répond pendant son téléchargement :** L'état de Mako ne reste plus bloqué pendant le téléchargement. Et si les options de lancement du jeu perdent ce que Panel avait ajouté, elles sont remises quand tu enregistres.
+* **Corrections pour certains jeux :** Cyberpunk 2077 passe son lanceur, qui restait bloqué, et Deep Rock Galactic démarre en DX12. Dans The Last of Us Part II et Spider-Man 2, Panel ne prend plus le programme de rapport d'erreurs pour le jeu.
+
+## [0.91.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.91.0...panel-de-control-v0.91.1) (2026-11-18)
+
+
+### Español
+
+* **La app de escritorio vuelve a abrirse bien:** En Windows, al abrir Panel de Control fuera de la Game Bar solo se veía el nombre del equipo, sin ninguna sección. Ya se abre completa.
+* **Fuera de una partida, el botón Xbox solo abre la Game Bar:** Con Big Picture delante o sin ningún juego abierto, pulsar el botón Xbox también hacía saltar el Inicio del tema, y con un juego abierto podía acabar en una pantalla negra de carga con el juego escondido detrás. Ahora una pulsación abre solo la Game Bar y dos no hacen nada.
+* **Dos pulsaciones con un juego recién abierto te llevan al Inicio:** Si abrías un juego desde el tema y pulsabas dos veces el botón Xbox, se quedaba la pantalla negra de carga con el logo del juego durante casi un minuto sin responder al mando. Ahora vas directo al Inicio con el juego abierto, también si pulsas mientras se está cargando.
+
+### English
+
+* **The desktop app opens properly again:** On Windows, opening Panel de Control outside Game Bar showed only the device name and no sections. It now opens in full.
+* **Outside a game, the Xbox button only opens Game Bar:** With Big Picture in front or no game open, pressing the Xbox button also jumped to the theme's Home, and with a game open it could end on a black loading screen with the game hidden behind it. Now one press opens just Game Bar and two do nothing.
+* **Two presses right after opening a game take you Home:** If you opened a game from the theme and pressed the Xbox button twice, the black loading screen with the game's logo stayed for almost a minute and ignored the controller. Now you go straight Home with the game still open, also if you press while it is loading.
+
+### Italiano
+
+* **L'app desktop si apre di nuovo bene:** Su Windows, aprendo Panel de Control fuori dalla Game Bar si vedeva solo il nome del dispositivo, senza nessuna sezione. Ora si apre completa.
+* **Fuori da una partita, il tasto Xbox apre solo la Game Bar:** Con Big Picture davanti o senza nessun gioco aperto, premere il tasto Xbox faceva saltare anche la Home del tema, e con un gioco aperto si poteva finire su una schermata nera di caricamento con il gioco nascosto dietro. Ora una pressione apre solo la Game Bar e due non fanno nulla.
+* **Due pressioni con un gioco appena aperto ti portano alla Home:** Se aprivi un gioco dal tema e premevi due volte il tasto Xbox, la schermata nera di caricamento con il logo del gioco restava quasi un minuto senza rispondere al controller. Ora vai dritto alla Home con il gioco aperto, anche se premi mentre si sta caricando.
+
+### Deutsch
+
+* **Die Desktop-App öffnet sich wieder richtig:** Unter Windows zeigte Panel de Control außerhalb der Game Bar nur den Gerätenamen und keinen Bereich. Jetzt öffnet sie sich vollständig.
+* **Außerhalb eines Spiels öffnet die Xbox-Taste nur die Game Bar:** Mit Big Picture im Vordergrund oder ohne offenes Spiel sprang die Xbox-Taste auch zum Home des Themes, und mit offenem Spiel konnte man auf einem schwarzen Ladebildschirm landen, hinter dem das Spiel versteckt war. Jetzt öffnet ein Druck nur die Game Bar und zwei tun nichts.
+* **Zwei Drücke direkt nach dem Start eines Spiels bringen dich zum Home:** Wenn du ein Spiel aus dem Theme gestartet und zweimal die Xbox-Taste gedrückt hast, blieb der schwarze Ladebildschirm mit dem Spiellogo fast eine Minute stehen und reagierte nicht auf den Controller. Jetzt landest du direkt im Home und das Spiel bleibt offen, auch wenn du während des Ladens drückst.
+
+### Português (Brasil)
+
+* **O app de desktop volta a abrir direito:** No Windows, ao abrir o Panel de Control fora da Game Bar aparecia só o nome do aparelho, sem nenhuma seção. Agora ele abre completo.
+* **Fora de uma partida, o botão Xbox só abre a Game Bar:** Com o Big Picture na frente ou sem nenhum jogo aberto, apertar o botão Xbox também pulava para o Início do tema, e com um jogo aberto dava para cair numa tela preta de carregamento com o jogo escondido atrás. Agora um toque abre só a Game Bar e dois não fazem nada.
+* **Dois toques logo depois de abrir um jogo te levam ao Início:** Se você abria um jogo pelo tema e apertava o botão Xbox duas vezes, a tela preta de carregamento com o logo do jogo ficava quase um minuto sem responder ao controle. Agora você vai direto ao Início com o jogo aberto, também se apertar enquanto ele carrega.
+
+### Français
+
+* **L'application de bureau s'ouvre de nouveau correctement :** Sous Windows, en ouvrant Panel de Control hors de la Game Bar, on ne voyait que le nom de l'appareil, sans aucune section. Elle s'ouvre maintenant en entier.
+* **Hors d'une partie, le bouton Xbox ouvre seulement la Game Bar :** Avec Big Picture au premier plan ou sans jeu ouvert, appuyer sur le bouton Xbox faisait aussi apparaître l'Accueil du thème, et avec un jeu ouvert on pouvait tomber sur un écran noir de chargement avec le jeu caché derrière. Maintenant un appui ouvre seulement la Game Bar et deux ne font rien.
+* **Deux appuis juste après avoir lancé un jeu t'amènent à l'Accueil :** Si tu lançais un jeu depuis le thème et appuyais deux fois sur le bouton Xbox, l'écran noir de chargement avec le logo du jeu restait presque une minute sans réagir à la manette. Maintenant tu vas directement à l'Accueil avec le jeu ouvert, même si tu appuies pendant le chargement.
+
+## [0.91.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.90.0...panel-de-control-v0.91.0) (2026-11-17)
+
+
+### Español
+
+* **La Game Bar ya se puede usar en mitad de una partida:** En Windows, con un juego abierto, el botón Xbox abría la Game Bar pero Big Picture se ponía encima con el Inicio del tema, y no había forma de tocar el TDP ni el widget de Panel de Control. Ahora una pulsación abre solo la Game Bar y el juego sigue a la vista.
+* **Dos pulsaciones te llevan al Inicio sin cerrar el juego:** Pulsa el botón Xbox dos veces seguidas durante la partida y vas al Inicio del tema con el juego abierto. El widget de Panel de Control tiene también un botón nuevo, Ir al Inicio de Steam, que hace lo mismo.
+* **Al reanudar vuelves al juego:** Desde el Inicio del tema, Reanudar pone el juego otra vez delante, también si lo abriste desde otro lanzador como Ubisoft, EA o Rockstar.
+* **El sonido del juego se corta en el Inicio:** Los temas que silencian el juego mientras estás en el Inicio no conseguían hacerlo en Windows. Ahora el juego se calla al ir al Inicio y vuelve a sonar al reanudar.
+
+### English
+
+* **Game Bar now works in the middle of a game:** On Windows, with a game open, the Xbox button opened Game Bar but Big Picture jumped on top with the theme's Home, so there was no way to reach TDP or the Panel de Control widget. Now one press opens just Game Bar and the game stays in view.
+* **Two presses take you Home without closing the game:** Press the Xbox button twice in a row while playing and you land on the theme's Home with the game still open. The Panel de Control widget also has a new Go to Steam Home button that does the same.
+* **Resume takes you back to the game:** From the theme's Home, Resume brings the game to the front again, also when you started it from another launcher like Ubisoft, EA or Rockstar.
+* **Game sound stops on Home:** Themes that silence the game while you're on Home couldn't do it on Windows. Now the game goes quiet when you go Home and plays again when you resume.
+
+### Italiano
+
+* **La Game Bar ora funziona a metà partita:** Su Windows, con un gioco aperto, il tasto Xbox apriva la Game Bar ma Big Picture si metteva sopra con la Home del tema, e non c'era modo di toccare il TDP né il widget di Panel de Control. Ora una pressione apre solo la Game Bar e il gioco resta in vista.
+* **Due pressioni ti portano alla Home senza chiudere il gioco:** Premi il tasto Xbox due volte di seguito durante la partita e arrivi alla Home del tema con il gioco ancora aperto. Il widget di Panel de Control ha anche un nuovo pulsante, Vai alla Home di Steam, che fa lo stesso.
+* **Riprendendo torni al gioco:** Dalla Home del tema, Riprendi rimette il gioco in primo piano, anche se l'hai avviato da un altro launcher come Ubisoft, EA o Rockstar.
+* **L'audio del gioco si ferma sulla Home:** I temi che silenziano il gioco mentre sei sulla Home non ci riuscivano su Windows. Ora il gioco tace quando vai alla Home e torna a suonare quando riprendi.
+
+### Deutsch
+
+* **Die Game Bar funktioniert jetzt mitten im Spiel:** Unter Windows öffnete die Xbox-Taste bei laufendem Spiel zwar die Game Bar, aber Big Picture legte sich mit der Startseite des Themes darüber, sodass TDP und das Widget von Panel de Control nicht erreichbar waren. Jetzt öffnet ein Druck nur die Game Bar und das Spiel bleibt sichtbar.
+* **Zweimal drücken bringt dich zur Startseite, ohne das Spiel zu schließen:** Drück im Spiel zweimal hintereinander die Xbox-Taste und du landest auf der Startseite des Themes, während das Spiel offen bleibt. Das Widget von Panel de Control hat dafür auch eine neue Schaltfläche, Zur Steam-Startseite.
+* **Fortsetzen bringt dich zurück ins Spiel:** Auf der Startseite des Themes holt Fortsetzen das Spiel wieder nach vorne, auch wenn du es über einen anderen Launcher wie Ubisoft, EA oder Rockstar gestartet hast.
+* **Der Spielton verstummt auf der Startseite:** Themes, die das Spiel auf der Startseite stummschalten, schafften das unter Windows nicht. Jetzt wird das Spiel auf der Startseite still und ist beim Fortsetzen wieder zu hören.
+
+### Português (Brasil)
+
+* **A Game Bar agora funciona no meio da partida:** No Windows, com um jogo aberto, o botão Xbox abria a Game Bar, mas o Big Picture ficava por cima com o Início do tema e não dava para mexer no TDP nem no widget do Panel de Control. Agora um toque abre só a Game Bar e o jogo continua à vista.
+* **Dois toques te levam ao Início sem fechar o jogo:** Aperte o botão Xbox duas vezes seguidas durante a partida e você vai para o Início do tema com o jogo ainda aberto. O widget do Panel de Control também tem um botão novo, Ir para o Início do Steam, que faz o mesmo.
+* **Ao retomar você volta ao jogo:** No Início do tema, Retomar traz o jogo de volta para a frente, também quando você o abriu por outro launcher, como Ubisoft, EA ou Rockstar.
+* **O som do jogo para no Início:** Os temas que silenciam o jogo enquanto você está no Início não conseguiam fazer isso no Windows. Agora o jogo fica em silêncio ao ir para o Início e volta a tocar ao retomar.
+
+### Français
+
+* **La Game Bar fonctionne maintenant en pleine partie :** Sous Windows, avec un jeu ouvert, le bouton Xbox ouvrait la Game Bar mais Big Picture passait par-dessus avec l'accueil du thème, et impossible d'atteindre le TDP ou le widget de Panel de Control. Maintenant, un appui ouvre seulement la Game Bar et le jeu reste visible.
+* **Deux appuis vous mènent à l'accueil sans fermer le jeu :** Appuyez deux fois de suite sur le bouton Xbox en jeu et vous arrivez sur l'accueil du thème avec le jeu toujours ouvert. Le widget de Panel de Control a aussi un nouveau bouton, Aller à l'accueil de Steam, qui fait la même chose.
+* **Reprendre vous ramène au jeu :** Depuis l'accueil du thème, Reprendre remet le jeu au premier plan, même si vous l'avez lancé depuis un autre lanceur comme Ubisoft, EA ou Rockstar.
+* **Le son du jeu se coupe sur l'accueil :** Les thèmes qui coupent le son du jeu pendant que vous êtes sur l'accueil n'y arrivaient pas sous Windows. Maintenant, le jeu se tait quand vous allez à l'accueil et se fait entendre de nouveau quand vous reprenez.
+
+## [0.90.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.89.3...panel-de-control-v0.90.0) (2026-11-16)
+
+
+### Español
+
+* **Los dos ventiladores de la ROG Ally, por separado:** En la familia ROG Ally, el editor de curva tiene ahora «Juntos» y «Por separado». Por separado, cada ventilador sigue su propia curva, con los preajustes aplicados a los dos. Si vuelves a «Juntos», recuperas tu curva de siempre. En las consolas con un solo ventilador no cambia nada.
+* **HUD distinto para cada juego:** El HUD tiene las mismas pestañas Global y Juego que la potencia o los ventiladores. Puedes dejarlo apagado para todos y encendido solo en un juego, o al revés, y se aplica solo al abrirlo. En Parámetros verás qué juegos tienen su propio HUD.
+* **El aviso de control del TDP se puede ocultar:** La tarjeta que avisa de que Steam también puede gestionar la potencia tiene «No volver a mostrar», y devolver el control a Steam sigue a mano dentro de la sección. Si Steam es quien controla el TDP, la sección lo dice claramente y te deja recuperarlo con un toque.
+* **El TDP, también en tus menús personalizados:** Hay un bloque nuevo que solo trae el control de vatios, para ponerlo en cualquier menú personalizado.
+* **Generación de frames de Lossless Scaling más fácil de ajustar:** La calidad de generación mantiene sus opciones de siempre y añade Manual, con un deslizador que va de más rendimiento a más calidad.
+* **FSR 4 funciona en Arknights: Endfield:** Antes OptiScaler se instalaba en la carpeta equivocada y el juego no lo cargaba. Ahora Panel de Control lo coloca junto al juego y lo abre en DirectX 11, que es como FSR 4 funciona en Linux. Solo tienes que elegir DLSS en los ajustes gráficos del juego; la tarjeta te lo recuerda.
+* **Panel de Control avisa si FSR 4 no llega a usarse:** Cuando un juego no puede usar FSR 4 y cambia a FSR 2, la tarjeta y la etiqueta del juego lo dicen, en lugar de seguir mostrando FSR 4.
+* **Escaladores más fiables:** Panel de Control ya no confunde el programa antitrampas con el juego al elegir dónde instalar, sigue las indicaciones de DirectX 12 de cada juego y la etiqueta del juego se actualiza en cuanto termina una instalación.
+* **El Modo Descarga se apaga solo al terminar:** Cuando acaba la descarga de Steam que empezó con el modo activo, la consola vuelve a tu potencia normal sin que tengas que tocarla.
+* **El TDP de las Legion no desaparece con poca batería:** En la Legion Go 2 con la batería baja, el firmware bloquea la potencia y Panel de Control mostraba el TDP como no disponible. Ahora sigue disponible y lo aplica en cuanto el firmware lo permite.
+* **La Legion Go S ya no se queda congelada:** Leer el límite de carga podía tardar unos segundos en la Go S y dejaba Panel de Control sin responder. Ahora esa lectura va aparte y no afecta a nada más.
+* **El límite de carga ya no se deshace solo:** Un cambio confirmado del límite de carga ya no vuelve al valor anterior por una lectura atrasada.
+* **La MSI Claw A8 recupera el TDP tras reiniciar Decky:** Panel de Control vuelve a controlar la potencia sin perder los valores originales de la consola.
+* **La CPU vuelve a su velocidad máxima al salir del Modo Eco:** Si al salir la CPU se quedaba limitada, Panel de Control lo detecta y lo corrige sin reiniciar. Al volver de la suspensión, los núcleos y el SMT se respetan como los dejaste.
+* **Más radios funcionan en Ambiente:** Las emisoras que solo emiten por http ya suenan, también al cambiar de una emisora a otra mientras suena música.
+* **Tus listas de música, también:** Ambiente lee las listas .m3u y .m3u8 de las carpetas que elijas.
+* **El reproductor lateral ya no tapa el teclado:** Se oculta mientras escribes con el teclado de Steam y vuelve después.
+* **Puedes volver a tu fondo:** Si eliges el fondo de un tema, ahora puedes recuperar el tuyo cuando quieras. Los temas compatibles reciben también la imagen del juego seleccionado.
+* **Tus variables de lanzamiento, a la vista:** Las variables personalizadas aparecen en el editor de cada juego sin tener que desplegar Avanzado.
+* **El limpiador deja elegir tus Proton personalizados:** Aunque falle la lectura de algún juego que no tiene nada que ver, los Proton que no usa ningún juego se pueden seleccionar.
+* **Los temas avisan si falta reiniciar Decky:** Si tras actualizar Panel de Control los temas no aparecen porque Decky sigue con la versión anterior cargada, verás un aviso para reiniciarlo con un toque.
+* **El HUD horizontal ya no se mueve:** Los valores de Panel de Control ocupan siempre el mismo espacio, así que la fila no baila cuando un número gana una cifra.
+* **Editar la curva del ventilador gasta menos:** El editor ya no hace trabajar a la gráfica sin parar mientras está abierto, y las curvas manuales se conservan al cambiar de modo.
+* **El ecualizador ya no te cambia el volumen:** Al desactivarlo, el volumen del sistema deja de volver al valor anterior, y el balance ya no pega un salto.
+* **Tu reporte no se pierde al pulsar Intro:** Al escribir un reporte con el teclado virtual, Intro ya no lo cancela.
+* **El ventilador de la PS5 muestra su porcentaje:** Se ve el porcentaje real en lugar de unas revoluciones inventadas.
+
+### English
+
+* **The ROG Ally's two fans, separately:** On the ROG Ally family, the curve editor now offers Joined and Split. Split gives each fan its own curve, with presets applied to both. Going back to Joined restores your usual curve. Nothing changes on single-fan devices.
+* **A different HUD for each game:** The HUD has the same Global and Game tabs as power or fans. You can keep it off everywhere and on in one game, or the other way round, and it applies on its own when the game opens. Launch options show which games have their own HUD.
+* **The TDP control notice can be hidden:** The card warning that Steam can also manage power has «Don't show again», and giving control back to Steam is still at hand inside the section. When Steam is the one controlling TDP, the section says so clearly and lets you take it back with one tap.
+* **TDP in your custom menus too:** A new block holds just the watts control, so you can place it in any custom menu.
+* **Lossless Scaling frame generation is easier to tune:** Generation quality keeps its usual options and adds Manual, with a slider that goes from more performance to more quality.
+* **FSR 4 works in Arknights: Endfield:** OptiScaler used to be installed in the wrong folder and the game never loaded it. Panel de Control now places it next to the game and launches it in DirectX 11, which is how FSR 4 works on Linux. Just pick DLSS in the game's graphics settings; the card reminds you.
+* **Panel de Control tells you when FSR 4 is not used:** When a game cannot use FSR 4 and switches to FSR 2, the card and the game label say so instead of still showing FSR 4.
+* **More reliable upscalers:** Panel de Control no longer mistakes the anti-cheat program for the game when choosing where to install, follows each game's DirectX 12 notes, and the game label updates as soon as an install finishes.
+* **Download mode turns itself off when done:** When the Steam download that started with the mode on finishes, the console goes back to your normal power without you touching it.
+* **Legion TDP no longer disappears on low battery:** On the Legion Go 2 with a low battery, the firmware locks power and Panel de Control showed TDP as unavailable. It now stays available and applies as soon as the firmware allows it.
+* **The Legion Go S no longer freezes:** Reading the charge limit could take a few seconds on the Go S and left Panel de Control unresponsive. That read now runs on its own and does not hold anything else up.
+* **The charge limit no longer undoes itself:** A confirmed charge limit change no longer goes back to the previous value because of a late reading.
+* **MSI Claw A8 gets TDP back after restarting Decky:** Panel de Control takes power control again without losing the console's original values.
+* **The CPU gets back to full speed after Eco mode:** If the CPU stayed capped after leaving, Panel de Control spots it and fixes it without a reboot. After waking from sleep, cores and SMT stay as you left them.
+* **More radios work in Ambient:** Stations that only stream over http now play, also when switching from one station to another while music is playing.
+* **Your playlists too:** Ambient reads .m3u and .m3u8 lists from the folders you choose.
+* **The side player no longer covers the keyboard:** It hides while you type with Steam's keyboard and comes back afterwards.
+* **You can go back to your background:** If you pick a theme's background, you can now get yours back whenever you want. Compatible themes also receive the selected game's artwork.
+* **Your launch variables, in sight:** Custom variables show up in each game's editor without unfolding Advanced.
+* **The cleaner lets you select your custom Protons:** Even if reading some unrelated game fails, Protons that no game uses can be selected.
+* **Themes tell you when Decky needs a restart:** If themes do not show up after updating Panel de Control because Decky still has the old version loaded, you get a notice to restart it with one tap.
+* **The horizontal HUD stops shifting:** Panel de Control values always take the same space, so the row no longer jumps when a number gains a digit.
+* **Editing the fan curve uses less power:** The editor no longer keeps the GPU busy while it is open, and manual curves are kept when switching modes.
+* **The equalizer no longer changes your volume:** Turning it off stops the system volume from jumping back, and balance no longer spikes.
+* **Your report is not lost when you press Enter:** When writing a report with the virtual keyboard, Enter no longer cancels it.
+* **The PS5 fan shows its percentage:** You see the real percentage instead of made-up RPM.
+
+### Italiano
+
+* **Le due ventole della ROG Ally, separate:** Sulla famiglia ROG Ally, l'editor della curva offre ora «Insieme» e «Separate». Separate dà a ogni ventola la sua curva, con i preset applicati a entrambe. Tornando a Insieme ritrovi la curva di sempre. Nulla cambia sulle console con una sola ventola.
+* **Un HUD diverso per ogni gioco:** L'HUD ha le stesse schede Globale e Gioco della potenza o delle ventole. Puoi tenerlo spento ovunque e acceso in un solo gioco, o il contrario, e si applica da solo quando il gioco si apre. Nei parametri vedi quali giochi hanno un HUD proprio.
+* **L'avviso sul controllo del TDP si può nascondere:** La scheda che avvisa che anche Steam può gestire la potenza ha «Non mostrare più», e restituire il controllo a Steam resta a portata di mano nella sezione. Quando è Steam a controllare il TDP, la sezione lo dice chiaramente e ti permette di riprenderlo con un tocco.
+* **Il TDP anche nei menu personalizzati:** Un nuovo blocco contiene solo il controllo dei watt, da mettere in qualsiasi menu personalizzato.
+* **La generazione di frame di Lossless Scaling si regola più facilmente:** La qualità di generazione mantiene le opzioni di sempre e aggiunge Manuale, con un cursore che va da più prestazioni a più qualità.
+* **FSR 4 funziona in Arknights: Endfield:** Prima OptiScaler veniva installato nella cartella sbagliata e il gioco non lo caricava. Ora Panel de Control lo mette accanto al gioco e lo avvia in DirectX 11, che è il modo in cui FSR 4 funziona su Linux. Basta scegliere DLSS nelle impostazioni grafiche del gioco; la scheda te lo ricorda.
+* **Panel de Control avvisa se FSR 4 non viene usato:** Quando un gioco non può usare FSR 4 e passa a FSR 2, la scheda e l'etichetta del gioco lo indicano invece di mostrare ancora FSR 4.
+* **Upscaler più affidabili:** Panel de Control non scambia più il programma anti-cheat per il gioco quando sceglie dove installare, segue le indicazioni DirectX 12 di ogni gioco e l'etichetta del gioco si aggiorna appena finisce un'installazione.
+* **La modalità Download si spegne da sola alla fine:** Quando termina il download di Steam iniziato con la modalità attiva, la console torna alla potenza normale senza che tu debba toccarla.
+* **Il TDP delle Legion non sparisce con la batteria scarica:** Sulla Legion Go 2 con batteria bassa il firmware blocca la potenza e Panel de Control mostrava il TDP come non disponibile. Ora resta disponibile e si applica appena il firmware lo permette.
+* **La Legion Go S non si blocca più:** Leggere il limite di carica poteva richiedere qualche secondo sulla Go S e lasciava Panel de Control senza risposta. Ora quella lettura va per conto suo e non blocca nient'altro.
+* **Il limite di carica non si annulla più da solo:** Una modifica confermata del limite di carica non torna più al valore precedente per una lettura in ritardo.
+* **La MSI Claw A8 recupera il TDP dopo il riavvio di Decky:** Panel de Control riprende il controllo della potenza senza perdere i valori originali della console.
+* **La CPU torna alla velocità massima dopo la modalità Eco:** Se all'uscita la CPU restava limitata, Panel de Control se ne accorge e la sistema senza riavviare. Dopo la sospensione, core e SMT restano come li avevi lasciati.
+* **Più radio funzionano in Ambiente:** Le emittenti che trasmettono solo via http ora suonano, anche passando da un'emittente all'altra mentre c'è musica.
+* **Anche le tue playlist:** Ambiente legge le liste .m3u e .m3u8 dalle cartelle che scegli.
+* **Il lettore laterale non copre più la tastiera:** Si nasconde mentre scrivi con la tastiera di Steam e poi ricompare.
+* **Puoi tornare al tuo sfondo:** Se scegli lo sfondo di un tema, ora puoi riavere il tuo quando vuoi. I temi compatibili ricevono anche l'immagine del gioco selezionato.
+* **Le tue variabili di avvio, in vista:** Le variabili personalizzate compaiono nell'editor di ogni gioco senza dover aprire Avanzate.
+* **Il pulitore lascia selezionare i tuoi Proton personalizzati:** Anche se la lettura di un gioco che non c'entra non riesce, i Proton che nessun gioco usa si possono selezionare.
+* **I temi avvisano se serve riavviare Decky:** Se dopo l'aggiornamento di Panel de Control i temi non compaiono perché Decky ha ancora caricata la versione precedente, vedrai un avviso per riavviarlo con un tocco.
+* **L'HUD orizzontale non si sposta più:** I valori di Panel de Control occupano sempre lo stesso spazio, così la riga non balla quando un numero guadagna una cifra.
+* **Modificare la curva della ventola consuma meno:** L'editor non tiene più occupata la GPU mentre è aperto, e le curve manuali restano quando cambi modalità.
+* **L'equalizzatore non ti cambia più il volume:** Disattivandolo, il volume di sistema non torna più al valore precedente e il bilanciamento non ha più sbalzi.
+* **Il tuo report non si perde premendo Invio:** Scrivendo un report con la tastiera virtuale, Invio non lo annulla più.
+* **La ventola della PS5 mostra la sua percentuale:** Vedi la percentuale reale invece di giri inventati.
+
+### Deutsch
+
+* **Die zwei Lüfter der ROG Ally, getrennt:** In der ROG-Ally-Familie bietet der Kurveneditor jetzt «Gemeinsam» und «Getrennt». Getrennt bekommt jeder Lüfter seine eigene Kurve, Voreinstellungen gelten für beide. Zurück auf Gemeinsam bekommst du deine gewohnte Kurve wieder. Auf Geräten mit nur einem Lüfter ändert sich nichts.
+* **Ein eigenes HUD für jedes Spiel:** Das HUD hat dieselben Tabs Global und Spiel wie Leistung oder Lüfter. Du kannst es überall aus und nur in einem Spiel an lassen oder umgekehrt, und es greift von selbst, sobald das Spiel startet. In den Startoptionen siehst du, welche Spiele ein eigenes HUD haben.
+* **Der Hinweis zur TDP-Steuerung lässt sich ausblenden:** Die Karte, die darauf hinweist, dass auch Steam die Leistung verwalten kann, hat «Nicht mehr anzeigen», und die Steuerung an Steam zurückzugeben bleibt im Abschnitt griffbereit. Wenn Steam die TDP steuert, sagt der Abschnitt das klar und du holst sie dir mit einem Tippen zurück.
+* **TDP auch in deinen eigenen Menüs:** Ein neuer Baustein enthält nur die Watt-Steuerung, damit du ihn in jedes eigene Menü setzen kannst.
+* **Die Bildgenerierung von Lossless Scaling lässt sich leichter einstellen:** Die Generierungsqualität behält ihre gewohnten Optionen und bekommt Manuell dazu, mit einem Regler von mehr Leistung bis mehr Qualität.
+* **FSR 4 funktioniert in Arknights: Endfield:** Bisher wurde OptiScaler in den falschen Ordner installiert und das Spiel hat es nie geladen. Panel de Control legt es jetzt neben das Spiel und startet es in DirectX 11, so funktioniert FSR 4 unter Linux. Wähle einfach DLSS in den Grafikeinstellungen des Spiels; die Karte erinnert dich daran.
+* **Panel de Control sagt dir, wenn FSR 4 nicht genutzt wird:** Wenn ein Spiel FSR 4 nicht nutzen kann und zu FSR 2 wechselt, zeigen Karte und Spielbeschriftung das an, statt weiter FSR 4 anzuzeigen.
+* **Zuverlässigere Upscaler:** Panel de Control verwechselt das Anti-Cheat-Programm nicht mehr mit dem Spiel, wenn es den Installationsort wählt, folgt den DirectX-12-Hinweisen jedes Spiels, und die Spielbeschriftung aktualisiert sich, sobald eine Installation fertig ist.
+* **Der Download-Modus schaltet sich nach dem Download selbst ab:** Wenn der Steam-Download, der mit aktivem Modus begonnen hat, fertig ist, kehrt die Konsole zu deiner normalen Leistung zurück, ohne dass du etwas tun musst.
+* **Die TDP der Legion verschwindet bei wenig Akku nicht mehr:** Auf der Legion Go 2 sperrt die Firmware bei niedrigem Akkustand die Leistung, und Panel de Control zeigte die TDP als nicht verfügbar. Jetzt bleibt sie verfügbar und wird angewendet, sobald die Firmware es zulässt.
+* **Die Legion Go S friert nicht mehr ein:** Das Auslesen des Ladelimits konnte auf der Go S einige Sekunden dauern und ließ Panel de Control hängen. Jetzt läuft das getrennt und hält nichts anderes auf.
+* **Das Ladelimit macht sich nicht mehr selbst rückgängig:** Eine bestätigte Änderung des Ladelimits springt nicht mehr wegen einer verspäteten Messung auf den alten Wert zurück.
+* **Die MSI Claw A8 bekommt die TDP nach einem Decky-Neustart zurück:** Panel de Control übernimmt die Leistungssteuerung wieder, ohne die ursprünglichen Werte der Konsole zu verlieren.
+* **Die CPU kommt nach dem Eco-Modus wieder auf volle Geschwindigkeit:** Blieb die CPU nach dem Verlassen begrenzt, erkennt Panel de Control das und behebt es ohne Neustart. Nach dem Aufwachen aus dem Ruhezustand bleiben Kerne und SMT so, wie du sie eingestellt hast.
+* **Mehr Radiosender funktionieren in Ambient:** Sender, die nur über http streamen, spielen jetzt, auch wenn du bei laufender Musik von einem Sender zum anderen wechselst.
+* **Auch deine Playlists:** Ambient liest .m3u- und .m3u8-Listen aus den Ordnern, die du auswählst.
+* **Der seitliche Player verdeckt die Tastatur nicht mehr:** Er blendet sich aus, während du mit der Steam-Tastatur schreibst, und kommt danach zurück.
+* **Du kannst zu deinem Hintergrund zurück:** Wenn du den Hintergrund eines Themes wählst, bekommst du deinen jetzt jederzeit zurück. Kompatible Themes erhalten außerdem das Bild des ausgewählten Spiels.
+* **Deine Startvariablen im Blick:** Eigene Variablen erscheinen im Editor jedes Spiels, ohne Erweitert aufklappen zu müssen.
+* **Der Aufräumer lässt deine eigenen Protons auswählen:** Auch wenn das Auslesen eines unbeteiligten Spiels fehlschlägt, lassen sich Protons, die kein Spiel nutzt, auswählen.
+* **Themes melden, wenn Decky neu gestartet werden muss:** Erscheinen nach einem Update von Panel de Control keine Themes, weil Decky noch die alte Version geladen hat, siehst du einen Hinweis, um es mit einem Tippen neu zu starten.
+* **Das horizontale HUD verrutscht nicht mehr:** Werte von Panel de Control nehmen immer gleich viel Platz ein, damit die Zeile nicht springt, wenn eine Zahl eine Stelle dazubekommt.
+* **Die Lüfterkurve zu bearbeiten kostet weniger:** Der Editor beschäftigt die GPU nicht mehr dauernd, solange er offen ist, und manuelle Kurven bleiben beim Moduswechsel erhalten.
+* **Der Equalizer verändert deine Lautstärke nicht mehr:** Beim Ausschalten springt die Systemlautstärke nicht mehr zurück, und die Balance macht keinen Sprung mehr.
+* **Dein Bericht geht beim Drücken von Enter nicht verloren:** Wenn du einen Bericht mit der Bildschirmtastatur schreibst, bricht Enter ihn nicht mehr ab.
+* **Der PS5-Lüfter zeigt seinen Prozentwert:** Du siehst den echten Prozentwert statt erfundener Drehzahlen.
+
+### Português (Brasil)
+
+* **As duas ventoinhas do ROG Ally, separadas:** Na família ROG Ally, o editor de curva agora oferece «Juntas» e «Separadas». Separadas, cada ventoinha segue a sua própria curva, com as predefinições aplicadas às duas. Voltando para Juntas, você recupera a curva de sempre. Nada muda nos aparelhos com uma só ventoinha.
+* **Um HUD diferente para cada jogo:** O HUD tem as mesmas abas Global e Jogo da potência ou das ventoinhas. Você pode deixá-lo desligado em tudo e ligado em um jogo só, ou o contrário, e ele é aplicado sozinho quando o jogo abre. Nos parâmetros você vê quais jogos têm HUD próprio.
+* **O aviso de controle do TDP pode ser ocultado:** O cartão que avisa que o Steam também pode gerenciar a potência tem «Não mostrar de novo», e devolver o controle ao Steam continua à mão dentro da seção. Quando é o Steam que controla o TDP, a seção diz isso claramente e deixa você recuperá-lo com um toque.
+* **O TDP também nos seus menus personalizados:** Um bloco novo traz só o controle de watts, para colocar em qualquer menu personalizado.
+* **A geração de quadros do Lossless Scaling ficou mais fácil de ajustar:** A qualidade de geração mantém as opções de sempre e ganha Manual, com um controle deslizante que vai de mais desempenho a mais qualidade.
+* **O FSR 4 funciona em Arknights: Endfield:** Antes o OptiScaler era instalado na pasta errada e o jogo nunca o carregava. Agora o Panel de Control coloca ele junto do jogo e o abre em DirectX 11, que é como o FSR 4 funciona no Linux. É só escolher DLSS nas configurações gráficas do jogo; o cartão lembra você disso.
+* **O Panel de Control avisa quando o FSR 4 não é usado:** Quando um jogo não consegue usar o FSR 4 e muda para o FSR 2, o cartão e a etiqueta do jogo mostram isso em vez de continuar exibindo FSR 4.
+* **Escaladores mais confiáveis:** O Panel de Control não confunde mais o programa antitrapaça com o jogo ao escolher onde instalar, segue as indicações de DirectX 12 de cada jogo, e a etiqueta do jogo é atualizada assim que uma instalação termina.
+* **O Modo Download desliga sozinho no final:** Quando o download do Steam que começou com o modo ativo termina, o console volta para a sua potência normal sem você precisar mexer.
+* **O TDP dos Legion não some com pouca bateria:** No Legion Go 2 com a bateria baixa, o firmware trava a potência e o Panel de Control mostrava o TDP como indisponível. Agora ele continua disponível e é aplicado assim que o firmware deixa.
+* **O Legion Go S não trava mais:** Ler o limite de carga podia levar alguns segundos no Go S e deixava o Panel de Control sem responder. Agora essa leitura roda à parte e não segura mais nada.
+* **O limite de carga não se desfaz sozinho:** Uma mudança confirmada no limite de carga não volta mais ao valor anterior por causa de uma leitura atrasada.
+* **O MSI Claw A8 recupera o TDP depois de reiniciar o Decky:** O Panel de Control volta a controlar a potência sem perder os valores originais do console.
+* **A CPU volta à velocidade máxima ao sair do Modo Eco:** Se a CPU ficava limitada ao sair, o Panel de Control percebe e corrige sem reiniciar. Ao voltar da suspensão, os núcleos e o SMT ficam como você deixou.
+* **Mais rádios funcionam no Ambiente:** As emissoras que só transmitem por http agora tocam, também ao trocar de uma emissora para outra com música tocando.
+* **Suas playlists também:** O Ambiente lê as listas .m3u e .m3u8 das pastas que você escolher.
+* **O player lateral não cobre mais o teclado:** Ele se esconde enquanto você digita com o teclado do Steam e volta depois.
+* **Você pode voltar para o seu fundo:** Se escolher o fundo de um tema, agora pode recuperar o seu quando quiser. Os temas compatíveis também recebem a imagem do jogo selecionado.
+* **Suas variáveis de inicialização, à vista:** As variáveis personalizadas aparecem no editor de cada jogo sem precisar abrir Avançado.
+* **O limpador deixa escolher seus Proton personalizados:** Mesmo que a leitura de algum jogo que não tem nada a ver falhe, os Proton que nenhum jogo usa podem ser selecionados.
+* **Os temas avisam quando falta reiniciar o Decky:** Se depois de atualizar o Panel de Control os temas não aparecem porque o Decky ainda está com a versão antiga carregada, você vê um aviso para reiniciá-lo com um toque.
+* **O HUD horizontal não se mexe mais:** Os valores do Panel de Control ocupam sempre o mesmo espaço, então a linha não pula quando um número ganha um dígito.
+* **Editar a curva da ventoinha gasta menos:** O editor não deixa mais a GPU trabalhando sem parar enquanto está aberto, e as curvas manuais são mantidas ao trocar de modo.
+* **O equalizador não muda mais o seu volume:** Ao desligá-lo, o volume do sistema não volta mais ao valor anterior, e o balanço não dá mais salto.
+* **Seu relatório não se perde ao apertar Enter:** Ao escrever um relatório com o teclado virtual, o Enter não o cancela mais.
+* **A ventoinha do PS5 mostra a sua porcentagem:** Você vê a porcentagem real em vez de rotações inventadas.
+
+### Français
+
+* **Les deux ventilateurs de la ROG Ally, séparément :** Sur la famille ROG Ally, l'éditeur de courbe propose maintenant « Ensemble » et « Séparément ». Séparément, chaque ventilateur suit sa propre courbe, avec les préréglages appliqués aux deux. En revenant à Ensemble, vous retrouvez votre courbe habituelle. Rien ne change sur les appareils à un seul ventilateur.
+* **Un HUD différent pour chaque jeu :** Le HUD a les mêmes onglets Global et Jeu que la puissance ou les ventilateurs. Vous pouvez le laisser éteint partout et allumé dans un seul jeu, ou l'inverse, et il s'applique tout seul à l'ouverture du jeu. Dans les paramètres, vous voyez quels jeux ont leur propre HUD.
+* **L'avis sur le contrôle du TDP peut être masqué :** La carte qui prévient que Steam peut aussi gérer la puissance a « Ne plus afficher », et rendre le contrôle à Steam reste sous la main dans la section. Quand c'est Steam qui contrôle le TDP, la section le dit clairement et vous permet de le reprendre d'un geste.
+* **Le TDP aussi dans vos menus personnalisés :** Un nouveau bloc ne contient que le réglage des watts, à placer dans n'importe quel menu personnalisé.
+* **La génération d'images de Lossless Scaling se règle plus facilement :** La qualité de génération garde ses options habituelles et ajoute Manuel, avec un curseur qui va de plus de performances à plus de qualité.
+* **FSR 4 fonctionne dans Arknights: Endfield :** Avant, OptiScaler était installé dans le mauvais dossier et le jeu ne le chargeait jamais. Panel de Control le place maintenant à côté du jeu et le lance en DirectX 11, c'est ainsi que FSR 4 fonctionne sous Linux. Il suffit de choisir DLSS dans les réglages graphiques du jeu ; la carte vous le rappelle.
+* **Panel de Control vous prévient si FSR 4 n'est pas utilisé :** Quand un jeu ne peut pas utiliser FSR 4 et passe à FSR 2, la carte et l'étiquette du jeu l'indiquent au lieu d'afficher encore FSR 4.
+* **Des upscalers plus fiables :** Panel de Control ne confond plus le programme anti-triche avec le jeu au moment de choisir où installer, suit les indications DirectX 12 de chaque jeu, et l'étiquette du jeu se met à jour dès qu'une installation se termine.
+* **Le mode Téléchargement s'arrête tout seul à la fin :** Quand le téléchargement Steam lancé avec le mode actif se termine, la console revient à votre puissance normale sans que vous ayez à la toucher.
+* **Le TDP des Legion ne disparaît plus avec peu de batterie :** Sur la Legion Go 2 avec une batterie faible, le firmware bloque la puissance et Panel de Control affichait le TDP comme indisponible. Il reste maintenant disponible et s'applique dès que le firmware le permet.
+* **La Legion Go S ne se fige plus :** Lire la limite de charge pouvait prendre quelques secondes sur la Go S et laissait Panel de Control sans réponse. Cette lecture se fait maintenant à part et ne bloque plus rien d'autre.
+* **La limite de charge ne s'annule plus toute seule :** Un changement confirmé de la limite de charge ne revient plus à la valeur précédente à cause d'une lecture en retard.
+* **La MSI Claw A8 retrouve le TDP après un redémarrage de Decky :** Panel de Control reprend le contrôle de la puissance sans perdre les valeurs d'origine de la console.
+* **Le processeur retrouve sa vitesse maximale après le mode Éco :** Si le processeur restait bridé à la sortie, Panel de Control le détecte et le corrige sans redémarrer. Au réveil de la mise en veille, les cœurs et le SMT restent comme vous les avez laissés.
+* **Plus de radios fonctionnent dans Ambiance :** Les stations qui ne diffusent qu'en http jouent maintenant, aussi quand vous passez d'une station à l'autre pendant que la musique joue.
+* **Vos listes de lecture aussi :** Ambiance lit les listes .m3u et .m3u8 des dossiers que vous choisissez.
+* **Le lecteur latéral ne cache plus le clavier :** Il se masque pendant que vous tapez avec le clavier de Steam et revient ensuite.
+* **Vous pouvez retrouver votre fond :** Si vous choisissez le fond d'un thème, vous pouvez maintenant récupérer le vôtre quand vous voulez. Les thèmes compatibles reçoivent aussi l'image du jeu sélectionné.
+* **Vos variables de lancement, bien visibles :** Les variables personnalisées apparaissent dans l'éditeur de chaque jeu sans devoir ouvrir Avancé.
+* **Le nettoyeur permet de choisir vos Proton personnalisés :** Même si la lecture d'un jeu sans rapport échoue, les Proton qu'aucun jeu n'utilise peuvent être sélectionnés.
+* **Les thèmes préviennent quand Decky doit redémarrer :** Si après une mise à jour de Panel de Control les thèmes n'apparaissent pas parce que Decky a encore l'ancienne version chargée, un avis vous propose de le redémarrer d'un geste.
+* **Le HUD horizontal ne bouge plus :** Les valeurs de Panel de Control prennent toujours la même place, la ligne ne saute plus quand un nombre gagne un chiffre.
+* **Modifier la courbe du ventilateur consomme moins :** L'éditeur n'occupe plus le GPU en continu tant qu'il est ouvert, et les courbes manuelles sont conservées quand vous changez de mode.
+* **L'égaliseur ne change plus votre volume :** En le désactivant, le volume du système ne revient plus à sa valeur précédente et la balance ne fait plus de saut.
+* **Votre rapport n'est plus perdu quand vous appuyez sur Entrée :** En écrivant un rapport avec le clavier virtuel, Entrée ne l'annule plus.
+* **Le ventilateur de la PS5 affiche son pourcentage :** Vous voyez le pourcentage réel au lieu de tours inventés.
+
+## [0.89.3](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.89.2...panel-de-control-v0.89.3) (2026-11-14)
+
+
+### Español
+
+* **Las portadas personalizadas de Duo ya no desaparecen:** Al encender la consola o al volver del modo escritorio, Duo a veces mostraba las portadas normales en lugar de las tuyas hasta que abrías el editor de portadas. Panel de Control ahora las sigue pidiendo hasta que llegan y las vuelve a cargar si hace falta, así que siempre ves las que elegiste.
+* **Los reportes ayudan a arreglar antes los fallos de los temas:** Cuando un tema se quedaba en negro o tardaba en mostrar sus portadas, el reporte no lo reflejaba. Ahora incluye los avisos que deja el propio tema, sin datos personales.
+
+### English
+
+* **Duo's custom covers no longer disappear:** After turning the console on or coming back from Desktop Mode, Duo sometimes showed the standard covers instead of yours until you opened the cover editor. Panel de Control now keeps asking for them until they arrive and loads them again when needed, so you always see the ones you picked.
+* **Reports help fix theme problems sooner:** When a theme went black or was slow to show its covers, the report did not show it. It now includes the notes the theme itself leaves, with no personal data.
+
+### Italiano
+
+* **Le copertine personalizzate di Duo non scompaiono più:** All'accensione della console o al ritorno dalla modalità desktop, Duo a volte mostrava le copertine normali invece delle tue finché non aprivi l'editor delle copertine. Panel de Control ora continua a richiederle finché non arrivano e le ricarica quando serve, così vedi sempre quelle che hai scelto.
+* **I report aiutano a risolvere prima i problemi dei temi:** Quando un tema restava nero o tardava a mostrare le copertine, il report non lo indicava. Ora include le note lasciate dal tema stesso, senza dati personali.
+
+### Deutsch
+
+* **Duos eigene Cover verschwinden nicht mehr:** Nach dem Einschalten der Konsole oder der Rückkehr aus dem Desktopmodus zeigte Duo manchmal die normalen Cover statt deiner eigenen, bis du den Cover-Editor geöffnet hast. Panel de Control fragt sie jetzt so lange an, bis sie da sind, und lädt sie bei Bedarf neu, sodass du immer die siehst, die du ausgewählt hast.
+* **Berichte helfen, Probleme mit Themes schneller zu beheben:** Wenn ein Theme schwarz blieb oder seine Cover nur langsam zeigte, stand davon nichts im Bericht. Jetzt enthält er die Hinweise, die das Theme selbst hinterlässt, ohne persönliche Daten.
+
+### Português (Brasil)
+
+* **As capas personalizadas do Duo não somem mais:** Ao ligar o console ou voltar do modo desktop, o Duo às vezes mostrava as capas normais em vez das suas até você abrir o editor de capas. O Panel de Control agora continua pedindo as capas até elas chegarem e as carrega de novo quando precisa, então você sempre vê as que escolheu.
+* **Os relatórios ajudam a corrigir antes os problemas dos temas:** Quando um tema ficava preto ou demorava para mostrar as capas, o relatório não mostrava isso. Agora ele inclui os avisos que o próprio tema deixa, sem dados pessoais.
+
+### Français
+
+* **Les jaquettes personnalisées de Duo ne disparaissent plus :** Au démarrage de la console ou au retour du mode bureau, Duo affichait parfois les jaquettes normales au lieu des vôtres jusqu'à ce que vous ouvriez l'éditeur de jaquettes. Panel de Control continue maintenant à les demander jusqu'à ce qu'elles arrivent et les recharge si besoin, pour que vous voyiez toujours celles que vous avez choisies.
+* **Les rapports aident à corriger plus vite les problèmes de thèmes :** Quand un thème restait noir ou tardait à afficher ses jaquettes, le rapport ne le montrait pas. Il inclut maintenant les indications laissées par le thème lui-même, sans données personnelles.
+
+## [0.89.2](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.89.1...panel-de-control-v0.89.2) (2026-11-14)
+
+
+### Español
+
+* **Los reportes de temas dicen por qué falla la instalación:** Cuando un tema no se podía instalar, el reporte solo decía unsafe_archive. Ahora incluye el motivo exacto y si tienes activado Fondo ampliado en la página de inicio de Steam, para poder arreglar antes los problemas de los temas.
+
+### English
+
+* **Theme reports now say why an install failed:** When a theme could not be installed, the report only said unsafe_archive. It now includes the exact reason and whether Steam's Expanded background is turned on for the Home page, so theme problems can be fixed sooner.
+
+### Italiano
+
+* **I report dei temi dicono perché l'installazione non riesce:** Quando un tema non si poteva installare, il report diceva solo unsafe_archive. Ora include il motivo esatto e se hai attivato lo Sfondo ampliato nella pagina iniziale di Steam, così i problemi dei temi si risolvono prima.
+
+### Deutsch
+
+* **Theme-Berichte nennen den Grund für eine fehlgeschlagene Installation:** Wenn sich ein Theme nicht installieren ließ, stand im Bericht nur unsafe_archive. Jetzt enthält er den genauen Grund und ob in Steam auf der Startseite der erweiterte Hintergrund aktiv ist, damit Probleme mit Themes schneller behoben werden.
+
+### Português (Brasil)
+
+* **Os relatórios de temas dizem por que a instalação falhou:** Quando um tema não podia ser instalado, o relatório só dizia unsafe_archive. Agora ele inclui o motivo exato e se o Fundo ampliado está ativado na página inicial do Steam, para que os problemas dos temas sejam resolvidos mais rápido.
+
+### Français
+
+* **Les rapports de thèmes indiquent pourquoi l'installation a échoué :** Quand un thème ne pouvait pas être installé, le rapport indiquait seulement unsafe_archive. Il inclut maintenant la raison exacte et si l'arrière-plan étendu est activé sur la page d'accueil de Steam, pour que les problèmes de thèmes soient corrigés plus vite.
+
+## [0.89.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.89.0...panel-de-control-v0.89.1) (2026-11-13)
+
+
+### Español
+
+* **Persona 5 Royal ya escala sin pasos a mano:** Escaladores solo avisaba de que el juego necesita Luma y no se podía activar. Ahora instala Luma y todo lo que necesita por su cuenta: eliges DLSS en los ajustes del juego y Panel de Control aplica FSR 4.1.2 Lite. La escala de renderizado se cambia desde el propio juego.
+* **Se prepara el terreno para Loop:** La tarjeta de Loop en Temas ya enseña su propio menú y el modo Escalera, como parte de los preparativos para su lanzamiento.
+
+### English
+
+* **Persona 5 Royal now upscales with no manual steps:** Escaladores only said the game needs Luma and could not turn it on. It now installs Luma and everything it needs by itself: pick DLSS in the game's settings and Panel de Control applies FSR 4.1.2 Lite. The render scale is changed from the game itself.
+* **Getting ready for Loop:** Loop's card in Themes now shows its own menu and the Escalera mode, as part of the groundwork for its launch.
+
+### Italiano
+
+* **Persona 5 Royal ora si scala senza passaggi manuali:** Escaladores diceva solo che il gioco ha bisogno di Luma e non si poteva attivare. Ora installa Luma e tutto ciò che serve da solo: scegli DLSS nelle impostazioni del gioco e Panel de Control applica FSR 4.1.2 Lite. La scala di rendering si cambia dal gioco stesso.
+* **Si prepara il terreno per Loop:** La scheda di Loop in Temi ora mostra il suo menu e la modalità Escalera, come parte dei preparativi per il suo lancio.
+
+### Deutsch
+
+* **Persona 5 Royal skaliert jetzt ohne Handarbeit:** Escaladores wies nur darauf hin, dass das Spiel Luma braucht, und ließ sich nicht einschalten. Jetzt installiert es Luma und alles Nötige selbst: Wähle DLSS in den Spieleinstellungen und Panel de Control wendet FSR 4.1.2 Lite an. Die Renderskalierung stellst du im Spiel selbst ein.
+* **Vorbereitungen für Loop:** Die Karte von Loop unter Themes zeigt jetzt sein eigenes Menü und den Modus Escalera, als Teil der Vorbereitungen für seinen Start.
+
+### Português (Brasil)
+
+* **Persona 5 Royal agora escala sem passos manuais:** O Escaladores só avisava que o jogo precisa do Luma e não dava para ativar. Agora ele instala o Luma e tudo de que precisa sozinho: escolha DLSS nas configurações do jogo e o Panel de Control aplica o FSR 4.1.2 Lite. A escala de renderização é ajustada no próprio jogo.
+* **Preparando o terreno para o Loop:** O card do Loop em Temas agora mostra o menu dele e o modo Escalera, como parte dos preparativos para o lançamento.
+
+### Français
+
+* **Persona 5 Royal se met à l'échelle sans étapes manuelles :** Escaladores se contentait d'indiquer que le jeu a besoin de Luma et ne pouvait pas l'activer. Il installe maintenant Luma et tout ce qu'il faut tout seul : choisissez DLSS dans les réglages du jeu et Panel de Control applique FSR 4.1.2 Lite. L'échelle de rendu se règle dans le jeu lui-même.
+* **On prépare le terrain pour Loop :** La carte de Loop dans Thèmes montre maintenant son propre menu et le mode Escalera, dans le cadre des préparatifs de son lancement.
+
+## [0.89.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.88.0...panel-de-control-v0.89.0) (2026-11-12)
+
+
+### Español
+
+* **Panel de Control vuelve a arrancar en Armada:** Tras la última actualización de Armada se quedaba cargando sin fin en el Odin 3, la Pocket Fit, la Retroid Pocket 6 y otras máquinas ARM. Ya carga con normalidad.
+* **Se acabaron los cuelgues al despertar con núcleos apagados:** Si tenías núcleos de CPU apagados, algunas máquinas como la Steam Deck LCD, la Legion Go o la GPD Win 5 se quedaban colgadas al volver del reposo y había que forzar el apagado. Ahora todos los núcleos se encienden justo antes de suspender y tu límite vuelve unos segundos después de despertar.
+* **Descargas con la pantalla apagada en la Steam Deck:** Panel de Control se peleaba con el modo descarga de Steam, y la Deck podía colgarse o apagarse mientras descargaba con la pantalla apagada. Ahora le deja el control mientras dura la descarga y lo recupera al terminar.
+* **El HUD se apaga de verdad:** Al desactivarlo aparecía el HUD completo de Steam con la gráfica de frametime. Ahora desaparece del todo y vuelve como estaba al encenderlo.
+* **Valores del HUD siempre al día:** El TDP, el consumo y el ventilador se quedaban congelados si el HUD arrancaba después que Panel de Control. Ahora se vuelve a enganchar solo, y lo que cambia sin parar se refresca cada 10 segundos en lugar de cada 2, lo que quita trabajo al HUD.
+* **Batería en el HUD:** Nuevas filas con el consumo de la batería y el tiempo que le queda mientras se descarga. En las MSI Claw con Intel el consumo ya no sale como un guion.
+* **Desactivar es desactivar:** Con el control de ventiladores apagado, Panel de Control los devolvía a automático en cada cambio de juego o al despertar, pisando a herramientas como CoolerControl. Ahora los suelta una vez y no vuelve a tocarlos. En los PC de sobremesa, apagar los ventiladores de placa ya detiene la curva.
+* **TDP bajo en la ROG Ally:** El firmware de ASUS no acepta menos de 15 W en los picos, así que con 8 W la media se respeta pero hay picos cortos más altos. La sección Potencia ahora lo explica, en vez de parecer que ignora tu límite.
+* **Potencia ya no se queda cargando en la Legion Go S:** Con el firmware que tarda en responder, la sección Potencia se quedaba cargando y el arranque pasaba del minuto. Ahora abre con normalidad.
+* **MSI Claw:** En las Claw con Intel y en batería ya no sale el aviso de que algo te cambia el TDP: es el límite de batería del propio firmware y ahora se trata como tal. En la Claw A8 vuelven SPPT y FPPT también fuera de Anatase.
+* **Legion Go original con ventiladores, límite de carga y M2:** La curva de ventilador y el límite de carga al 80 % no aparecían con los sistemas actuales. Ya están de vuelta, y el botón M2 se puede reasignar también con las versiones nuevas de InputPlumber.
+* **Ventilador del Odin 3 en Pocknix:** Panel de Control y el control de ventilador de Pocknix ya no se pelean. Al poner una curva se encarga Panel de Control y en Automático se lo devuelve a Pocknix.
+* **Cambiar de escalador después de actualizar el juego:** Si una actualización del juego o HelixSR Desktop quitaban HelixSR, Escaladores seguía creyéndolo instalado y no dejaba pasar a otro escalador. Ahora se da cuenta y el cambio funciona.
+* **Mako se desactiva siempre:** Si las opciones de lanzamiento de Mako cambiaban por fuera, desactivarlo o pasar a Lossless fallaba con «No se pudieron guardar los cambios». Ahora se quita sin problemas.
+* **Mako en emuladores compartidos:** Con varios juegos en el mismo emulador, como Breath of the Wild y Tears of the Kingdom, Mako solo funcionaba en el primero. Ahora cada juego tiene el suyo.
+* **Etiqueta de las portadas opcional:** Una opción nueva en Escaladores oculta la etiqueta verde del escalador, como «FSR 4.1», en las portadas.
+* **Unifideck más limpio:** Los juegos de Unifideck que no están instalados ya no aparecen en Escaladores como juegos de Linux.
+* **Avisos que ayudan a elegir:** En la Steam Machine con juegos a 4K, Escaladores avisa de que HelixSR o la calidad nativa pueden agotar la memoria de vídeo. En Where Winds Meet explica por qué OptiScaler no tiene nada que sustituir. No se bloquea nada.
+* **Temas sin errores de espera en bucle:** Si una pestaña de Steam no respondía, los temas podían quedarse reintentando sin fin con errores de tiempo de espera. Ahora dejan de insistir, esperan a CSS Loader y vuelven a dejar los temas como estaban.
+* **Un solo tema de teclado a la vez:** Con dos temas de teclado activos se mezclaban y el teclado quedaba a medias. Ahora, al activar uno, el anterior se apaga.
+* **How Long to Beat y ProtonDB en los temas:** Los temas ya pueden mostrar cuánto se tarda en terminar un juego y su medalla de ProtonDB en la ficha del juego.
+* **Fondos de vídeo tras reiniciar Steam:** Después de reiniciar Steam, algunos fondos de vídeo de Ambiente se quedaban en negro o en gris. Ahora se prepara una copia que Steam sí puede reproducir y se usa esa.
+* **Trailers con temas de CSS Loader:** Con temas como Obsidian y un color puesto en el fondo de juegos recientes, ese color tapaba el trailer del juego. Ya se ve el trailer.
+* **El reproductor deja libre el teclado:** El mini reproductor de Ambiente ya no se pone encima del teclado de Steam en el chat o en la búsqueda. Se esconde mientras escribes y la música sigue sonando.
+* **La música ya no arranca sola:** Al encender Steam, la radio o la música de Ambiente se quedan en pausa hasta que les das al play.
+* **Listas M3U pegadas como enlace:** Un enlace a una lista de canales, como la de TDTChannels, va a Listas en vez de intentar reproducirse como una sola emisora.
+* **Pantalla inferior de la AYANEO Pocket DS del derecho:** Ya no sale boca abajo. Se gira según cómo está montada la pantalla en cada máquina.
+
+### English
+
+* **Panel de Control starts again on Armada:** After the latest Armada update it kept loading forever on the Odin 3, the Pocket Fit, the Retroid Pocket 6 and other ARM machines. It now loads normally.
+* **No more freezes when waking with cores switched off:** If you had CPU cores switched off, some machines such as the Steam Deck LCD, the Legion Go or the GPD Win 5 froze when waking from sleep and needed a forced power off. Now every core comes back on right before sleeping, and your limit returns a few seconds after waking.
+* **Downloads with the screen off on the Steam Deck:** Panel de Control fought Steam's download mode, and the Deck could freeze or power off while downloading with the screen off. It now leaves Steam in charge while the download lasts and takes over again when it ends.
+* **The HUD really turns off:** Switching it off brought up Steam's full HUD with the frametime graph. It now disappears completely and comes back as it was when you turn it on.
+* **HUD values always up to date:** TDP, power draw and fan speed froze if the HUD started after Panel de Control. It now reattaches on its own, and values that change all the time refresh every 10 seconds instead of every 2, which takes load off the HUD.
+* **Battery in the HUD:** New rows show battery power draw and the time left while discharging. On Intel MSI Claw handhelds power draw no longer shows as a dash.
+* **Off means off:** With fan control turned off, Panel de Control handed the fans back to automatic on every game change or wake, overriding tools like CoolerControl. It now lets go once and leaves them alone. On desktop PCs, turning board fans off now stops the curve.
+* **Low TDP on the ROG Ally:** ASUS firmware does not accept less than 15 W for peaks, so at 8 W the average holds but short peaks go higher. The Power section now explains this instead of looking like it ignores your limit.
+* **Power no longer stuck loading on the Legion Go S:** With firmware that is slow to answer, the Power section kept loading and startup took over a minute. It now opens normally.
+* **MSI Claw:** On Intel Claw handhelds running on battery, the notice that something is changing your TDP is gone: it is the firmware's own battery limit and is now treated as one. On the Claw A8, SPPT and FPPT are back outside Anatase too.
+* **Original Legion Go gets fans, charge limit and M2:** The fan curve and the 80 % charge limit were missing on current systems. They are back, and the M2 button can be remapped on newer InputPlumber versions too.
+* **Odin 3 fan on Pocknix:** Panel de Control and Pocknix's fan control no longer fight. With a curve set Panel de Control takes over, and on Auto it hands the fan back to Pocknix.
+* **Switching upscalers after a game update:** If a game update or HelixSR Desktop removed HelixSR, Escaladores still thought it was installed and would not switch to another upscaler. It now notices and the switch works.
+* **Mako always turns off:** If Mako's launch options were changed elsewhere, turning it off or moving to Lossless failed with "Could not save the changes". It now comes off cleanly.
+* **Mako on shared emulators:** With several games on the same emulator, like Breath of the Wild and Tears of the Kingdom, Mako only worked on the first one. Each game now gets its own.
+* **Optional cover badges:** A new option in Escaladores hides the green upscaler badge, like "FSR 4.1", on covers.
+* **Cleaner Unifideck list:** Unifideck games that are not installed no longer show up in Escaladores as Linux games.
+* **Notices that help you choose:** On the Steam Machine with games at 4K, Escaladores warns that HelixSR or native quality can run out of video memory. In Where Winds Meet it explains why OptiScaler has nothing to replace. Nothing is blocked.
+* **Themes without endless timeout errors:** If a Steam tab stopped answering, themes could keep retrying forever with timeout errors. They now stop insisting, wait for CSS Loader and put your themes back as they were.
+* **One keyboard theme at a time:** With two keyboard themes on, they got mixed and the keyboard was left half done. Turning one on now turns the previous one off.
+* **How Long to Beat and ProtonDB in themes:** Themes can now show how long a game takes to beat and its ProtonDB medal on the game page.
+* **Video backgrounds after restarting Steam:** After a Steam restart, some Ambiente video backgrounds stayed black or grey. A copy that Steam can play is now made and used instead.
+* **Trailers with CSS Loader themes:** With themes like Obsidian and a colour set for the recent games background, that colour covered the game trailer. The trailer now shows.
+* **The player stays off the keyboard:** Ambiente's mini player no longer sits on top of Steam's keyboard in chat or search. It hides while you type and the music keeps playing.
+* **Music no longer starts by itself:** When Steam starts, Ambiente's radio or music stays paused until you press play.
+* **M3U lists pasted as a link:** A link to a channel list, like TDTChannels', goes to Lists instead of being played as a single station.
+* **AYANEO Pocket DS bottom screen the right way up:** It no longer shows upside down. It now turns the way the screen is mounted on each machine.
+
+### Italiano
+
+* **Panel de Control torna ad avviarsi su Armada:** Dopo l'ultimo aggiornamento di Armada restava in caricamento infinito su Odin 3, Pocket Fit, Retroid Pocket 6 e altre macchine ARM. Ora si carica normalmente.
+* **Basta blocchi al risveglio con i core spenti:** Se avevi dei core della CPU spenti, alcune macchine come Steam Deck LCD, Legion Go o GPD Win 5 si bloccavano al risveglio e bisognava forzare lo spegnimento. Ora tutti i core si riaccendono appena prima della sospensione e il tuo limite torna pochi secondi dopo il risveglio.
+* **Download a schermo spento su Steam Deck:** Panel de Control litigava con la modalità download di Steam, e il Deck poteva bloccarsi o spegnersi mentre scaricava a schermo spento. Ora lascia il controllo a Steam per tutta la durata del download e lo riprende alla fine.
+* **L'HUD si spegne davvero:** Disattivandolo compariva l'HUD completo di Steam con il grafico del frametime. Ora sparisce del tutto e torna com'era quando lo riattivi.
+* **Valori dell'HUD sempre aggiornati:** TDP, consumo e ventola restavano bloccati se l'HUD partiva dopo Panel de Control. Ora si ricollega da solo, e i valori che cambiano di continuo si aggiornano ogni 10 secondi invece che ogni 2, alleggerendo l'HUD.
+* **Batteria nell'HUD:** Nuove righe con il consumo della batteria e l'autonomia residua durante la scarica. Sulle MSI Claw con Intel il consumo non appare più come un trattino.
+* **Disattivato vuol dire disattivato:** Con il controllo delle ventole spento, Panel de Control le rimetteva in automatico a ogni cambio di gioco o risveglio, scavalcando strumenti come CoolerControl. Ora le rilascia una volta e non le tocca più. Sui PC desktop, spegnere le ventole della scheda madre ora ferma la curva.
+* **TDP basso su ROG Ally:** Il firmware ASUS non accetta meno di 15 W per i picchi, quindi a 8 W la media viene rispettata ma ci sono brevi picchi più alti. La sezione Potenza ora lo spiega, invece di sembrare che ignori il tuo limite.
+* **Potenza non resta più in caricamento su Legion Go S:** Con il firmware lento a rispondere, la sezione Potenza restava in caricamento e l'avvio superava il minuto. Ora si apre normalmente.
+* **MSI Claw:** Sulle Claw con Intel a batteria non compare più l'avviso che qualcosa cambia il tuo TDP: è il limite di batteria del firmware e ora viene trattato come tale. Sulla Claw A8 tornano SPPT e FPPT anche fuori da Anatase.
+* **Legion Go originale con ventole, limite di carica e M2:** La curva delle ventole e il limite di carica all'80 % mancavano sui sistemi attuali. Sono tornati, e il tasto M2 si può rimappare anche con le versioni nuove di InputPlumber.
+* **Ventola di Odin 3 su Pocknix:** Panel de Control e il controllo ventola di Pocknix non litigano più. Con una curva impostata se ne occupa Panel de Control, e in Automatico la ventola torna a Pocknix.
+* **Cambiare upscaler dopo un aggiornamento del gioco:** Se un aggiornamento del gioco o HelixSR Desktop toglievano HelixSR, Escaladores lo credeva ancora installato e non lasciava passare a un altro upscaler. Ora se ne accorge e il cambio funziona.
+* **Mako si disattiva sempre:** Se le opzioni di avvio di Mako venivano cambiate altrove, disattivarlo o passare a Lossless falliva con «Impossibile salvare le modifiche». Ora si toglie senza problemi.
+* **Mako sugli emulatori condivisi:** Con più giochi sullo stesso emulatore, come Breath of the Wild e Tears of the Kingdom, Mako funzionava solo sul primo. Ora ogni gioco ha il suo.
+* **Etichetta sulle copertine facoltativa:** Una nuova opzione in Escaladores nasconde l'etichetta verde dell'upscaler, come «FSR 4.1», sulle copertine.
+* **Unifideck più pulito:** I giochi di Unifideck non installati non compaiono più in Escaladores come giochi Linux.
+* **Avvisi che aiutano a scegliere:** Sulla Steam Machine con giochi in 4K, Escaladores avvisa che HelixSR o la qualità nativa possono esaurire la memoria video. In Where Winds Meet spiega perché OptiScaler non ha niente da sostituire. Non viene bloccato nulla.
+* **Temi senza errori di attesa a ripetizione:** Se una scheda di Steam non rispondeva, i temi potevano riprovare all'infinito con errori di timeout. Ora smettono di insistere, aspettano CSS Loader e rimettono i temi com'erano.
+* **Un solo tema della tastiera alla volta:** Con due temi della tastiera attivi si mescolavano e la tastiera restava a metà. Ora, attivandone uno, il precedente si spegne.
+* **How Long to Beat e ProtonDB nei temi:** I temi ora possono mostrare quanto ci vuole a finire un gioco e la sua medaglia ProtonDB nella scheda del gioco.
+* **Sfondi video dopo il riavvio di Steam:** Dopo un riavvio di Steam alcuni sfondi video di Ambiente restavano neri o grigi. Ora viene preparata una copia che Steam riesce a riprodurre e si usa quella.
+* **Trailer con i temi di CSS Loader:** Con temi come Obsidian e un colore impostato per lo sfondo dei giochi recenti, quel colore copriva il trailer del gioco. Ora il trailer si vede.
+* **Il lettore lascia libera la tastiera:** Il mini lettore di Ambiente non si mette più sopra la tastiera di Steam nella chat o nella ricerca. Si nasconde mentre scrivi e la musica continua.
+* **La musica non parte più da sola:** All'avvio di Steam la radio o la musica di Ambiente restano in pausa finché non premi play.
+* **Liste M3U incollate come link:** Un link a una lista di canali, come quella di TDTChannels, va in Liste invece di essere riprodotto come una singola emittente.
+* **Schermo inferiore di AYANEO Pocket DS nel verso giusto:** Non appare più capovolto. Ora ruota secondo come è montato lo schermo su ogni macchina.
+
+### Deutsch
+
+* **Panel de Control startet wieder unter Armada:** Nach dem letzten Armada-Update lud es auf dem Odin 3, dem Pocket Fit, dem Retroid Pocket 6 und anderen ARM-Geräten endlos. Jetzt lädt es wieder normal.
+* **Keine Hänger mehr beim Aufwachen mit abgeschalteten Kernen:** Wenn CPU-Kerne abgeschaltet waren, froren manche Geräte wie das Steam Deck LCD, der Legion Go oder der GPD Win 5 beim Aufwachen ein und mussten hart ausgeschaltet werden. Jetzt werden alle Kerne kurz vor dem Ruhezustand wieder eingeschaltet, und dein Limit kommt wenige Sekunden nach dem Aufwachen zurück.
+* **Downloads bei ausgeschaltetem Bildschirm auf dem Steam Deck:** Panel de Control kam dem Download-Modus von Steam in die Quere, und das Deck konnte beim Herunterladen mit ausgeschaltetem Bildschirm hängen bleiben oder sich ausschalten. Jetzt überlässt es Steam die Kontrolle, solange der Download läuft, und übernimmt danach wieder.
+* **Das HUD geht wirklich aus:** Beim Ausschalten erschien das vollständige HUD von Steam mit der Frametime-Grafik. Jetzt verschwindet es ganz und kommt beim Einschalten so zurück, wie es war.
+* **HUD-Werte immer aktuell:** TDP, Verbrauch und Lüfter froren ein, wenn das HUD nach Panel de Control startete. Jetzt verbindet es sich von selbst neu, und Werte, die sich ständig ändern, werden alle 10 statt alle 2 Sekunden aktualisiert, was das HUD entlastet.
+* **Akku im HUD:** Neue Zeilen zeigen beim Entladen den Akkuverbrauch und die Restlaufzeit. Auf MSI Claw mit Intel erscheint der Verbrauch nicht mehr als Strich.
+* **Aus heißt aus:** Bei ausgeschalteter Lüftersteuerung setzte Panel de Control die Lüfter bei jedem Spielwechsel oder Aufwachen auf Automatik zurück und überging Tools wie CoolerControl. Jetzt gibt es sie einmal frei und lässt sie danach in Ruhe. Auf Desktop-PCs stoppt das Ausschalten der Mainboard-Lüfter jetzt die Kurve.
+* **Niedriger TDP auf dem ROG Ally:** Die ASUS-Firmware akzeptiert für Spitzen nicht weniger als 15 W, daher hält bei 8 W der Durchschnitt, aber kurze Spitzen liegen höher. Der Bereich Leistung erklärt das jetzt, statt so zu wirken, als würde er dein Limit ignorieren.
+* **Leistung lädt auf dem Legion Go S nicht mehr endlos:** Mit Firmware, die langsam antwortet, blieb der Bereich Leistung beim Laden hängen und der Start dauerte über eine Minute. Jetzt öffnet er normal.
+* **MSI Claw:** Auf Claw mit Intel im Akkubetrieb erscheint der Hinweis, dass etwas deinen TDP ändert, nicht mehr: Das ist das Akkulimit der Firmware und wird jetzt auch so behandelt. Auf dem Claw A8 sind SPPT und FPPT auch außerhalb von Anatase zurück.
+* **Original Legion Go mit Lüftern, Ladelimit und M2:** Lüfterkurve und 80-%-Ladelimit fehlten auf aktuellen Systemen. Sie sind zurück, und die M2-Taste lässt sich auch mit neueren InputPlumber-Versionen belegen.
+* **Odin-3-Lüfter unter Pocknix:** Panel de Control und die Lüftersteuerung von Pocknix kommen sich nicht mehr in die Quere. Mit einer Kurve übernimmt Panel de Control, auf Automatisch geht der Lüfter zurück an Pocknix.
+* **Upscaler nach einem Spiel-Update wechseln:** Wenn ein Spiel-Update oder HelixSR Desktop HelixSR entfernt hatte, hielt Escaladores es weiter für installiert und ließ keinen anderen Upscaler zu. Jetzt merkt es das und der Wechsel klappt.
+* **Mako lässt sich immer ausschalten:** Wurden die Startoptionen von Mako anderswo geändert, schlug Ausschalten oder der Wechsel zu Lossless mit „Änderungen konnten nicht gespeichert werden“ fehl. Jetzt wird es sauber entfernt.
+* **Mako auf gemeinsam genutzten Emulatoren:** Mit mehreren Spielen auf demselben Emulator, etwa Breath of the Wild und Tears of the Kingdom, funktionierte Mako nur beim ersten. Jetzt hat jedes Spiel sein eigenes.
+* **Abzeichen auf den Covern optional:** Eine neue Option in Escaladores blendet das grüne Upscaler-Abzeichen wie „FSR 4.1“ auf den Covern aus.
+* **Aufgeräumtere Unifideck-Liste:** Nicht installierte Unifideck-Spiele erscheinen in Escaladores nicht mehr als Linux-Spiele.
+* **Hinweise, die bei der Wahl helfen:** Auf der Steam Machine mit Spielen in 4K warnt Escaladores, dass HelixSR oder native Qualität den Grafikspeicher erschöpfen können. Bei Where Winds Meet erklärt es, warum OptiScaler nichts zu ersetzen hat. Nichts wird blockiert.
+* **Themes ohne endlose Timeout-Fehler:** Wenn ein Steam-Tab nicht mehr antwortete, konnten Themes endlos mit Timeout-Fehlern neu versuchen. Jetzt hören sie auf, warten auf CSS Loader und stellen deine Themes wieder so her, wie sie waren.
+* **Nur ein Tastatur-Theme gleichzeitig:** Mit zwei aktiven Tastatur-Themes vermischten sie sich und die Tastatur blieb halb fertig. Jetzt schaltet das Aktivieren eines Themes das vorherige ab.
+* **How Long to Beat und ProtonDB in Themes:** Themes können jetzt auf der Spielseite anzeigen, wie lange ein Spiel dauert und welche ProtonDB-Medaille es hat.
+* **Videohintergründe nach einem Steam-Neustart:** Nach einem Neustart von Steam blieben manche Videohintergründe in Ambiente schwarz oder grau. Jetzt wird eine Kopie erstellt, die Steam abspielen kann, und diese verwendet.
+* **Trailer mit CSS-Loader-Themes:** Mit Themes wie Obsidian und einer Farbe für den Hintergrund der zuletzt gespielten Spiele verdeckte diese Farbe den Trailer. Jetzt ist der Trailer zu sehen.
+* **Der Player lässt die Tastatur frei:** Der Mini-Player von Ambiente liegt nicht mehr über der Steam-Tastatur im Chat oder in der Suche. Er blendet sich beim Tippen aus und die Musik läuft weiter.
+* **Musik startet nicht mehr von selbst:** Beim Start von Steam bleiben Radio oder Musik in Ambiente pausiert, bis du auf Play drückst.
+* **Als Link eingefügte M3U-Listen:** Ein Link zu einer Senderliste, etwa der von TDTChannels, landet unter Listen, statt als einzelner Sender abgespielt zu werden.
+* **Unterer Bildschirm des AYANEO Pocket DS richtig herum:** Er steht nicht mehr auf dem Kopf. Er dreht sich jetzt so, wie der Bildschirm im jeweiligen Gerät eingebaut ist.
+
+### Português (Brasil)
+
+* **Panel de Control volta a abrir no Armada:** Depois da última atualização do Armada ele ficava carregando sem parar no Odin 3, no Pocket Fit, no Retroid Pocket 6 e em outras máquinas ARM. Agora carrega normalmente.
+* **Chega de travar ao acordar com núcleos desligados:** Se você tinha núcleos da CPU desligados, algumas máquinas como o Steam Deck LCD, o Legion Go ou o GPD Win 5 travavam ao voltar do repouso e era preciso forçar o desligamento. Agora todos os núcleos ligam logo antes de suspender, e seu limite volta alguns segundos depois de acordar.
+* **Downloads com a tela apagada no Steam Deck:** O Panel de Control brigava com o modo de download da Steam, e o Deck podia travar ou desligar baixando com a tela apagada. Agora ele deixa a Steam no controle enquanto o download dura e retoma quando termina.
+* **O HUD desliga de verdade:** Ao desativar, aparecia o HUD completo da Steam com o gráfico de frametime. Agora ele some por completo e volta como estava quando você liga de novo.
+* **Valores do HUD sempre atualizados:** TDP, consumo e ventoinha ficavam congelados se o HUD abrisse depois do Panel de Control. Agora ele se reconecta sozinho, e o que muda o tempo todo atualiza a cada 10 segundos em vez de a cada 2, aliviando o HUD.
+* **Bateria no HUD:** Novas linhas mostram o consumo da bateria e o tempo restante enquanto ela descarrega. Nos MSI Claw com Intel o consumo não aparece mais como um traço.
+* **Desligado é desligado:** Com o controle das ventoinhas desligado, o Panel de Control as devolvia ao automático a cada troca de jogo ou ao acordar, passando por cima de ferramentas como o CoolerControl. Agora ele solta uma vez e não mexe mais. Nos PCs de mesa, desligar as ventoinhas da placa agora para a curva.
+* **TDP baixo no ROG Ally:** O firmware da ASUS não aceita menos de 15 W nos picos, então com 8 W a média é respeitada, mas há picos curtos mais altos. A seção Potência agora explica isso, em vez de parecer que ignora seu limite.
+* **Potência não fica mais carregando no Legion Go S:** Com o firmware que demora a responder, a seção Potência ficava carregando e a inicialização passava de um minuto. Agora abre normalmente.
+* **MSI Claw:** Nos Claw com Intel na bateria, o aviso de que algo está mudando seu TDP não aparece mais: é o limite de bateria do próprio firmware e agora é tratado assim. No Claw A8, SPPT e FPPT voltam também fora do Anatase.
+* **Legion Go original com ventoinhas, limite de carga e M2:** A curva das ventoinhas e o limite de carga em 80 % não apareciam nos sistemas atuais. Voltaram, e o botão M2 pode ser remapeado também nas versões novas do InputPlumber.
+* **Ventoinha do Odin 3 no Pocknix:** O Panel de Control e o controle de ventoinha do Pocknix não brigam mais. Com uma curva definida, o Panel de Control assume, e no Automático devolve a ventoinha ao Pocknix.
+* **Trocar de upscaler depois de atualizar o jogo:** Se uma atualização do jogo ou o HelixSR Desktop tiravam o HelixSR, o Escaladores continuava achando que ele estava instalado e não deixava trocar de upscaler. Agora ele percebe e a troca funciona.
+* **Mako sempre desliga:** Se as opções de inicialização do Mako fossem mudadas por fora, desligar ou trocar para o Lossless falhava com "Não foi possível salvar as alterações". Agora ele sai sem problemas.
+* **Mako em emuladores compartilhados:** Com vários jogos no mesmo emulador, como Breath of the Wild e Tears of the Kingdom, o Mako só funcionava no primeiro. Agora cada jogo tem o seu.
+* **Etiqueta nas capas opcional:** Uma opção nova no Escaladores esconde a etiqueta verde do upscaler, como "FSR 4.1", nas capas.
+* **Lista do Unifideck mais limpa:** Jogos do Unifideck que não estão instalados não aparecem mais no Escaladores como jogos de Linux.
+* **Avisos que ajudam a escolher:** No Steam Machine com jogos em 4K, o Escaladores avisa que o HelixSR ou a qualidade nativa podem esgotar a memória de vídeo. Em Where Winds Meet, explica por que o OptiScaler não tem nada para substituir. Nada é bloqueado.
+* **Temas sem erros de espera sem fim:** Se uma aba da Steam parava de responder, os temas podiam ficar tentando de novo sem parar com erros de tempo esgotado. Agora eles param de insistir, esperam o CSS Loader e deixam seus temas como estavam.
+* **Um tema de teclado por vez:** Com dois temas de teclado ativos eles se misturavam e o teclado ficava pela metade. Agora, ao ativar um, o anterior é desligado.
+* **How Long to Beat e ProtonDB nos temas:** Os temas agora podem mostrar quanto tempo leva para terminar um jogo e a medalha do ProtonDB na página do jogo.
+* **Fundos de vídeo depois de reiniciar a Steam:** Depois de reiniciar a Steam, alguns fundos de vídeo do Ambiente ficavam pretos ou cinza. Agora é feita uma cópia que a Steam consegue reproduzir, e ela é usada no lugar.
+* **Trailers com temas do CSS Loader:** Com temas como o Obsidian e uma cor definida no fundo dos jogos recentes, essa cor cobria o trailer do jogo. Agora o trailer aparece.
+* **O player deixa o teclado livre:** O mini player do Ambiente não fica mais em cima do teclado da Steam no chat ou na busca. Ele se esconde enquanto você digita e a música continua tocando.
+* **A música não começa mais sozinha:** Ao abrir a Steam, o rádio ou a música do Ambiente ficam pausados até você apertar play.
+* **Listas M3U coladas como link:** Um link para uma lista de canais, como a da TDTChannels, vai para Listas em vez de tocar como uma única rádio.
+* **Tela inferior do AYANEO Pocket DS do lado certo:** Ela não aparece mais de cabeça para baixo. Agora gira conforme a tela está montada em cada máquina.
+
+### Français
+
+* **Panel de Control redémarre sur Armada :** Après la dernière mise à jour d'Armada, il chargeait sans fin sur l'Odin 3, la Pocket Fit, la Retroid Pocket 6 et d'autres machines ARM. Il se charge de nouveau normalement.
+* **Fini les blocages au réveil avec des cœurs désactivés :** Si vous aviez désactivé des cœurs du processeur, certaines machines comme le Steam Deck LCD, la Legion Go ou le GPD Win 5 se figeaient au sortir de la veille et il fallait forcer l'extinction. Désormais tous les cœurs se rallument juste avant la mise en veille, et votre limite revient quelques secondes après le réveil.
+* **Téléchargements écran éteint sur le Steam Deck :** Panel de Control se battait avec le mode téléchargement de Steam, et le Deck pouvait se figer ou s'éteindre en téléchargeant écran éteint. Il laisse maintenant Steam aux commandes pendant le téléchargement et reprend la main à la fin.
+* **Le HUD s'éteint vraiment :** En le désactivant, le HUD complet de Steam apparaissait avec le graphique du frametime. Il disparaît maintenant complètement et revient tel quel quand vous le rallumez.
+* **Valeurs du HUD toujours à jour :** Le TDP, la consommation et le ventilateur restaient figés si le HUD démarrait après Panel de Control. Il se reconnecte maintenant tout seul, et les valeurs qui changent sans arrêt se mettent à jour toutes les 10 secondes au lieu de 2, ce qui allège le HUD.
+* **La batterie dans le HUD :** De nouvelles lignes affichent la consommation de la batterie et l'autonomie restante pendant la décharge. Sur les MSI Claw Intel, la consommation ne s'affiche plus comme un tiret.
+* **Désactivé veut dire désactivé :** Avec le contrôle des ventilateurs coupé, Panel de Control les remettait en automatique à chaque changement de jeu ou réveil, en écrasant des outils comme CoolerControl. Il les libère maintenant une fois et n'y touche plus. Sur les PC de bureau, couper les ventilateurs de la carte mère arrête désormais la courbe.
+* **TDP bas sur la ROG Ally :** Le firmware ASUS n'accepte pas moins de 15 W pour les pics, donc à 8 W la moyenne est respectée mais de courts pics montent plus haut. La section Puissance l'explique maintenant, au lieu de donner l'impression d'ignorer votre limite.
+* **Puissance ne reste plus en chargement sur la Legion Go S :** Avec un firmware lent à répondre, la section Puissance restait en chargement et le démarrage dépassait la minute. Elle s'ouvre maintenant normalement.
+* **MSI Claw :** Sur les Claw Intel sur batterie, l'avertissement indiquant que quelque chose modifie votre TDP a disparu : c'est la limite batterie du firmware, désormais traitée comme telle. Sur la Claw A8, SPPT et FPPT reviennent aussi en dehors d'Anatase.
+* **Legion Go d'origine avec ventilateurs, limite de charge et M2 :** La courbe des ventilateurs et la limite de charge à 80 % manquaient sur les systèmes actuels. Elles sont de retour, et le bouton M2 peut aussi être réassigné avec les nouvelles versions d'InputPlumber.
+* **Ventilateur de l'Odin 3 sous Pocknix :** Panel de Control et le contrôle du ventilateur de Pocknix ne se battent plus. Avec une courbe, Panel de Control prend la main, et en Automatique il rend le ventilateur à Pocknix.
+* **Changer d'upscaler après une mise à jour du jeu :** Si une mise à jour du jeu ou HelixSR Desktop retirait HelixSR, Escaladores le croyait toujours installé et refusait de passer à un autre upscaler. Il s'en rend compte maintenant et le changement fonctionne.
+* **Mako se désactive toujours :** Si les options de lancement de Mako étaient modifiées ailleurs, le désactiver ou passer à Lossless échouait avec « Impossible d'enregistrer les modifications ». Il se retire maintenant proprement.
+* **Mako sur les émulateurs partagés :** Avec plusieurs jeux sur le même émulateur, comme Breath of the Wild et Tears of the Kingdom, Mako ne fonctionnait que sur le premier. Chaque jeu a maintenant le sien.
+* **Badge sur les jaquettes facultatif :** Une nouvelle option dans Escaladores masque le badge vert de l'upscaler, comme « FSR 4.1 », sur les jaquettes.
+* **Liste Unifideck plus propre :** Les jeux Unifideck non installés n'apparaissent plus dans Escaladores comme des jeux Linux.
+* **Des avertissements qui aident à choisir :** Sur la Steam Machine avec des jeux en 4K, Escaladores prévient que HelixSR ou la qualité native peuvent épuiser la mémoire vidéo. Dans Where Winds Meet, il explique pourquoi OptiScaler n'a rien à remplacer. Rien n'est bloqué.
+* **Thèmes sans erreurs d'attente à répétition :** Si un onglet de Steam ne répondait plus, les thèmes pouvaient réessayer sans fin avec des erreurs de délai dépassé. Ils arrêtent maintenant d'insister, attendent CSS Loader et remettent vos thèmes comme avant.
+* **Un seul thème de clavier à la fois :** Avec deux thèmes de clavier actifs, ils se mélangeaient et le clavier restait à moitié appliqué. Activer un thème désactive maintenant le précédent.
+* **How Long to Beat et ProtonDB dans les thèmes :** Les thèmes peuvent maintenant afficher le temps nécessaire pour finir un jeu et sa médaille ProtonDB sur la page du jeu.
+* **Fonds vidéo après un redémarrage de Steam :** Après un redémarrage de Steam, certains fonds vidéo d'Ambiente restaient noirs ou gris. Une copie que Steam sait lire est maintenant préparée et utilisée à la place.
+* **Bandes-annonces avec les thèmes CSS Loader :** Avec des thèmes comme Obsidian et une couleur choisie pour le fond des jeux récents, cette couleur masquait la bande-annonce. Elle s'affiche maintenant.
+* **Le lecteur laisse le clavier libre :** Le mini-lecteur d'Ambiente ne se place plus au-dessus du clavier de Steam dans le chat ou la recherche. Il se cache pendant la saisie et la musique continue.
+* **La musique ne démarre plus toute seule :** Au lancement de Steam, la radio ou la musique d'Ambiente restent en pause jusqu'à ce que vous appuyiez sur lecture.
+* **Listes M3U collées comme lien :** Un lien vers une liste de chaînes, comme celle de TDTChannels, va dans Listes au lieu d'être lu comme une seule station.
+* **Écran inférieur de l'AYANEO Pocket DS dans le bon sens :** Il ne s'affiche plus à l'envers. Il pivote maintenant selon le montage de l'écran sur chaque machine.
+
+## [0.88.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.87.0...panel-de-control-v0.88.0) (2026-11-11)
+
+
+### Español
+
+* **Preparado para Vida 0.2.0:** La nueva versión de Vida necesita este Panel de Control, así que actualiza primero aquí y Vida te llegará justo después.
+* **Botones de los temas en sus ajustes:** Los temas ya pueden poner sus propios botones al lado del de actualizar. Vida estrena uno para restablecer el menú principal si te has liado colocando burbujas, y te pregunta antes de hacerlo.
+* **Tus fotos de fondo:** Desde el modo organizar de Vida puedes elegir cualquier foto tuya con el explorador de Ambiente y ponerla de fondo en una página. Se ajusta sola a tu pantalla y, si la quitas, deja de ocupar espacio.
+* **Personalización va al momento:** Lo que cambias en la app de Vida se aplica en el acto, sin avisos de guardado ni errores en Temas y sin tocar los estilos de otros temas. También ve las portadas de todos tus juegos de Steam.
+* **Tu música manda:** Si tienes música puesta en Ambiente, Vida baja la suya y vuelve cuando termina la tuya.
+
+### English
+
+* **Ready for Vida 0.2.0:** The new Vida needs this version of Panel de Control, so update here first and Vida will follow right after.
+* **Theme buttons in their settings:** Themes can now add their own buttons next to the update one. Vida uses it to reset the home screen when your bubbles end up all over the place, and asks before doing it.
+* **Your photos as backgrounds:** In Vida's organise mode you can pick any of your photos with Ambiente's explorer and set it as a page background. It fits your screen on its own and stops taking up space once you remove it.
+* **Customisation applies right away:** Whatever you change in Vida's app takes effect straight away, with no saving notice or errors in Themes, and other themes' styles stay as they were. It also sees the artwork of every game on your Steam account.
+* **Your music comes first:** If you have music playing in Ambiente, Vida turns its own down and comes back when yours ends.
+
+### Italiano
+
+* **Pronto per Vida 0.2.0:** La nuova Vida ha bisogno di questo Panel de Control, quindi aggiorna prima qui e Vida arriverà subito dopo.
+* **Pulsanti dei temi nelle loro impostazioni:** I temi ora possono mettere i propri pulsanti accanto a quello di aggiornamento. Vida ne usa uno per ripristinare il menu principale quando le bolle sono finite un po' ovunque, e chiede prima di farlo.
+* **Le tue foto come sfondo:** Dalla modalità organizza di Vida puoi scegliere una tua foto con l'esploratore di Ambiente e metterla come sfondo di una pagina. Si adatta da sola allo schermo e, se la togli, non occupa più spazio.
+* **Personalizzazione si applica subito:** Quello che cambi nell'app di Vida vale all'istante, senza avvisi di salvataggio né errori in Temi, e gli stili degli altri temi restano come sono. Vede anche le copertine di tutti i tuoi giochi di Steam.
+* **La tua musica ha la precedenza:** Se hai musica in riproduzione in Ambiente, Vida abbassa la sua e riprende quando la tua finisce.
+
+### Deutsch
+
+* **Bereit für Vida 0.2.0:** Das neue Vida braucht diese Version von Panel de Control. Aktualisiere also zuerst hier, Vida folgt gleich danach.
+* **Theme-Schaltflächen in den Einstellungen:** Themes können jetzt eigene Schaltflächen neben die zum Aktualisieren setzen. Vida nutzt das, um den Startbildschirm zurückzusetzen, wenn deine Blasen kreuz und quer liegen, und fragt vorher nach.
+* **Deine Fotos als Hintergrund:** Im Ordnen-Modus von Vida kannst du mit dem Explorer von Ambiente ein eigenes Foto als Hintergrund einer Seite wählen. Es passt sich von selbst an deinen Bildschirm an und belegt keinen Platz mehr, sobald du es entfernst.
+* **Personalisierung wirkt sofort:** Was du in Vidas App änderst, gilt sofort, ohne Speicherhinweis oder Fehler unter Themes, und die Stile anderer Themes bleiben, wie sie sind. Sie sieht außerdem die Bilder aller Spiele in deinem Steam-Konto.
+* **Deine Musik hat Vorrang:** Läuft in Ambiente deine Musik, wird Vida leiser und kommt zurück, wenn deine endet.
+
+### Português (Brasil)
+
+* **Pronto para o Vida 0.2.0:** O novo Vida precisa desta versão do Panel de Control, então atualize aqui primeiro e o Vida chega logo em seguida.
+* **Botões dos temas nos ajustes:** Os temas agora podem colocar botões próprios ao lado do de atualizar. O Vida usa isso para redefinir o menu principal quando suas bolhas ficam espalhadas, e pergunta antes de fazer.
+* **Suas fotos como fundo:** No modo organizar do Vida, você escolhe qualquer foto sua pelo explorador do Ambiente e coloca como fundo de uma página. Ela se ajusta sozinha à tela e para de ocupar espaço quando você tira.
+* **Personalização vale na hora:** O que você muda no app do Vida vale na hora, sem aviso de salvamento nem erros em Temas, e os estilos de outros temas continuam como estavam. Ele também vê as capas de todos os jogos da sua conta Steam.
+* **Sua música vem primeiro:** Se tem música tocando no Ambiente, o Vida abaixa a dele e volta quando a sua termina.
+
+### Français
+
+* **Prêt pour Vida 0.2.0 :** Le nouveau Vida a besoin de cette version de Panel de Control. Mettez d'abord à jour ici, Vida suivra juste après.
+* **Les boutons des thèmes dans leurs réglages :** Les thèmes peuvent maintenant placer leurs propres boutons à côté de celui de mise à jour. Vida s'en sert pour réinitialiser l'écran d'accueil quand vos bulles sont un peu partout, et demande avant de le faire.
+* **Vos photos en fond :** Depuis le mode organisation de Vida, choisissez n'importe quelle photo avec l'explorateur d'Ambiente et mettez-la en fond d'une page. Elle s'adapte seule à votre écran et ne prend plus de place une fois retirée.
+* **La personnalisation s'applique tout de suite :** Ce que vous changez dans l'app de Vida s'applique aussitôt, sans avis d'enregistrement ni erreurs dans Thèmes, et les styles des autres thèmes restent tels quels. Elle voit aussi les illustrations de tous les jeux de votre compte Steam.
+* **Votre musique passe avant :** Si de la musique joue dans Ambiente, Vida baisse la sienne et revient quand la vôtre se termine.
+
+## [0.87.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.86.1...panel-de-control-v0.87.0) (2026-11-11)
+
+
+### Español
+
+* **FSR 4 en Resident Evil 2, 3, 4 y 7:** Escaladores los prepara por completo. Solo hay que descargar un archivo que Panel de Control no puede repartir; la ficha del juego abre su página y lo recoge sola cuando llega a Descargas.
+* **Baldur's Gate 3 sin pasos a mano:** Con Proton, el juego arranca directo donde funciona FSR 4 y la ficha indica que hay que elegir DLSS en el juego. La versión de Linux ya no pide un ejecutable que no existe: se reconoce como juego de Linux, con Mako y Lossless Scaling.
+* **Juegos añadidos con PortProton, Unifideck o un script:** Salían como juegos de Linux y solo ofrecían Mako. Ahora se reconocen como juegos de Windows y los ajustes se guardan donde cada lanzador los lee.
+* **Final Fantasy VII Remake ya no se queda atascado:** La instalación fallaba y después siempre salía «No se pudo completar la restauración». Además, los componentes de Windows que necesita se instalan aunque Proton esté en otra biblioteca o en la tarjeta SD; si aun así faltan, el juego se instala igual y la ficha ofrece reintentarlo.
+* **Lossless Scaling se instala en Bazzite:** La instalación se quedaba a medias y fallaba una y otra vez.
+* **Mako de otra herramienta:** Un resto del plugin MAKO antiguo ya no bloquea Mako en todos los juegos. Si un juego conserva esa configuración, la ficha ofrece limpiarla, y Mako se puede volver a activar aunque sus opciones de lanzamiento se hubieran borrado a mano.
+* **El estado dice la verdad en juegos DirectX 11:** Se quedaban en «instalado» y el aviso en el juego solo mostraba la generación de frames, aunque FSR 4 estuviera funcionando.
+* **Nada se bloquea por un mod que falta:** Los juegos que necesitan un mod aparte se pueden activar igual, con un aviso de una línea.
+
+### English
+
+* **FSR 4 in Resident Evil 2, 3, 4 and 7:** Upscalers sets them up completely. Only one file has to be downloaded by hand, because Panel de Control cannot redistribute it; the game page opens its page and picks the file up once it lands in Downloads.
+* **Baldur's Gate 3 with no manual steps:** With Proton, the game starts straight where FSR 4 works and the page says to pick DLSS in the game. The Linux version no longer asks for an executable that does not exist: it is recognised as a Linux game, with Mako and Lossless Scaling.
+* **Games added through PortProton, Unifideck or a script:** They showed up as Linux games and only offered Mako. They are now recognised as Windows games, and the settings are saved where each launcher reads them.
+* **Final Fantasy VII Remake no longer gets stuck:** The install failed and afterwards "Restoration could not be completed" came up every time. The Windows components it needs also install when Proton lives in another library or on the SD card; if they are still missing, the game installs anyway and the page offers to retry.
+* **Lossless Scaling installs on Bazzite:** The install stopped halfway and failed over and over.
+* **Mako from another tool:** A leftover from the old MAKO plugin no longer blocks Mako in every game. If a game still carries that setup, the page offers to clear it, and Mako can be turned on again even after its launch options were deleted by hand.
+* **The status tells the truth in DirectX 11 games:** They stayed at "installed" and the in-game notice only showed frame generation, even with FSR 4 running.
+* **A missing mod never blocks anything:** Games that need a separate mod can still be activated, with a one-line notice.
+
+### Italiano
+
+* **FSR 4 in Resident Evil 2, 3, 4 e 7:** Upscaler li prepara per intero. Va scaricato a mano un solo file, che Panel de Control non può distribuire; la scheda del gioco apre la sua pagina e lo raccoglie da sola quando arriva in Download.
+* **Baldur's Gate 3 senza passaggi manuali:** Con Proton il gioco parte direttamente dove funziona FSR 4 e la scheda indica di scegliere DLSS nel gioco. La versione Linux non chiede più un eseguibile che non esiste: viene riconosciuta come gioco Linux, con Mako e Lossless Scaling.
+* **Giochi aggiunti con PortProton, Unifideck o uno script:** Comparivano come giochi Linux e offrivano solo Mako. Ora vengono riconosciuti come giochi Windows e le impostazioni si salvano dove ogni launcher le legge.
+* **Final Fantasy VII Remake non si blocca più:** L'installazione falliva e poi compariva sempre «Ripristino incompleto». Inoltre i componenti di Windows necessari si installano anche se Proton si trova in un'altra libreria o sulla scheda SD; se mancano comunque, il gioco si installa lo stesso e la scheda propone di riprovare.
+* **Lossless Scaling si installa su Bazzite:** L'installazione si fermava a metà e falliva ogni volta.
+* **Mako di un altro strumento:** Un residuo del vecchio plugin MAKO non blocca più Mako in tutti i giochi. Se un gioco conserva quella configurazione, la scheda propone di rimuoverla, e Mako si può riattivare anche dopo che le sue opzioni di avvio sono state cancellate a mano.
+* **Lo stato dice il vero nei giochi DirectX 11:** Restavano su «installato» e l'avviso nel gioco mostrava solo la generazione di frame, anche con FSR 4 in funzione.
+* **Una mod mancante non blocca nulla:** I giochi che richiedono una mod a parte si possono attivare comunque, con un avviso di una riga.
+
+### Deutsch
+
+* **FSR 4 in Resident Evil 2, 3, 4 und 7:** Upscaler richtet sie vollständig ein. Nur eine Datei muss von Hand heruntergeladen werden, weil Panel de Control sie nicht weitergeben darf; die Spielseite öffnet ihre Seite und übernimmt die Datei, sobald sie in Downloads liegt.
+* **Baldur's Gate 3 ohne Handarbeit:** Mit Proton startet das Spiel direkt dort, wo FSR 4 funktioniert, und die Seite weist darauf hin, im Spiel DLSS zu wählen. Die Linux-Version fragt nicht mehr nach einer Programmdatei, die es nicht gibt: Sie wird als Linux-Spiel erkannt, mit Mako und Lossless Scaling.
+* **Über PortProton, Unifideck oder ein Skript hinzugefügte Spiele:** Sie erschienen als Linux-Spiele und boten nur Mako an. Jetzt werden sie als Windows-Spiele erkannt, und die Einstellungen landen dort, wo der jeweilige Launcher sie liest.
+* **Final Fantasy VII Remake bleibt nicht mehr hängen:** Die Installation schlug fehl und danach erschien jedes Mal „Wiederherstellung nicht abgeschlossen“. Außerdem werden die benötigten Windows-Komponenten auch dann installiert, wenn Proton in einer anderen Bibliothek oder auf der SD-Karte liegt; fehlen sie trotzdem, wird das Spiel dennoch eingerichtet und die Seite bietet einen neuen Versuch an.
+* **Lossless Scaling lässt sich auf Bazzite installieren:** Die Installation blieb auf halbem Weg stehen und schlug immer wieder fehl.
+* **Mako aus einem anderen Tool:** Ein Überbleibsel des alten MAKO-Plugins sperrt Mako nicht mehr in allen Spielen. Trägt ein Spiel diese Einrichtung noch, bietet die Seite an, sie zu entfernen, und Mako lässt sich wieder einschalten, auch wenn seine Startoptionen von Hand gelöscht wurden.
+* **Der Status stimmt bei DirectX-11-Spielen:** Sie blieben bei „installiert“ und der Hinweis im Spiel zeigte nur die Frame-Generierung, obwohl FSR 4 lief.
+* **Ein fehlender Mod sperrt nichts:** Spiele, die einen separaten Mod brauchen, lassen sich trotzdem aktivieren, mit einem einzeiligen Hinweis.
+
+### Português (Brasil)
+
+* **FSR 4 em Resident Evil 2, 3, 4 e 7:** O Upscalers prepara tudo. Só um arquivo precisa ser baixado à mão, porque o Panel de Control não pode distribuí-lo; a página do jogo abre o site dele e recolhe o arquivo sozinha quando ele chega em Downloads.
+* **Baldur's Gate 3 sem passos manuais:** Com o Proton, o jogo abre direto onde o FSR 4 funciona e a página avisa para escolher DLSS no jogo. A versão de Linux não pede mais um executável que não existe: é reconhecida como jogo de Linux, com Mako e Lossless Scaling.
+* **Jogos adicionados pelo PortProton, Unifideck ou um script:** Apareciam como jogos de Linux e só ofereciam o Mako. Agora são reconhecidos como jogos de Windows, e os ajustes são salvos onde cada launcher os lê.
+* **Final Fantasy VII Remake não trava mais:** A instalação falhava e depois sempre aparecia «Não foi possível concluir a restauração». Além disso, os componentes do Windows necessários são instalados mesmo com o Proton em outra biblioteca ou no cartão SD; se ainda faltarem, o jogo é instalado assim mesmo e a página oferece tentar de novo.
+* **Lossless Scaling instala no Bazzite:** A instalação parava no meio e falhava repetidamente.
+* **Mako de outra ferramenta:** Um resto do plugin MAKO antigo não bloqueia mais o Mako em todos os jogos. Se um jogo ainda traz essa configuração, a página oferece limpá-la, e o Mako pode ser ativado de novo mesmo depois de suas opções de inicialização terem sido apagadas à mão.
+* **O status diz a verdade em jogos DirectX 11:** Ficavam em «instalado» e o aviso no jogo só mostrava a geração de frames, mesmo com o FSR 4 funcionando.
+* **Um mod que falta não bloqueia nada:** Jogos que precisam de um mod à parte podem ser ativados do mesmo jeito, com um aviso de uma linha.
+
+### Français
+
+* **FSR 4 dans Resident Evil 2, 3, 4 et 7 :** Upscalers les prépare entièrement. Un seul fichier est à télécharger à la main, car Panel de Control ne peut pas le redistribuer ; la page du jeu ouvre sa page et récupère le fichier dès qu'il arrive dans Téléchargements.
+* **Baldur's Gate 3 sans étape manuelle :** Avec Proton, le jeu démarre directement là où FSR 4 fonctionne et la page indique de choisir DLSS dans le jeu. La version Linux ne demande plus un exécutable qui n'existe pas : elle est reconnue comme un jeu Linux, avec Mako et Lossless Scaling.
+* **Jeux ajoutés via PortProton, Unifideck ou un script :** Ils apparaissaient comme des jeux Linux et ne proposaient que Mako. Ils sont désormais reconnus comme des jeux Windows, et les réglages sont enregistrés là où chaque lanceur les lit.
+* **Final Fantasy VII Remake ne reste plus bloqué :** L'installation échouait, puis « La restauration a échoué » s'affichait à chaque fois. De plus, les composants Windows nécessaires s'installent même si Proton se trouve dans une autre bibliothèque ou sur la carte SD ; s'ils manquent malgré tout, le jeu est installé quand même et la page propose de réessayer.
+* **Lossless Scaling s'installe sur Bazzite :** L'installation s'arrêtait en cours de route et échouait sans cesse.
+* **Mako d'un autre outil :** Un reste de l'ancien plugin MAKO ne bloque plus Mako dans tous les jeux. Si un jeu garde cette configuration, la page propose de l'effacer, et Mako peut être réactivé même après la suppression manuelle de ses options de lancement.
+* **L'état dit vrai dans les jeux DirectX 11 :** Ils restaient sur « installé » et l'avis en jeu n'affichait que la génération d'images, alors que FSR 4 fonctionnait.
+* **Un mod manquant ne bloque rien :** Les jeux qui demandent un mod à part peuvent être activés quand même, avec un avis d'une ligne.
+
+## [0.86.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.86.0...panel-de-control-v0.86.1) (2026-11-10)
+
+
+### Español
+
+* **La biblioteca de Steam vuelve a funcionar:** Desde 0.86.0, al abrir la biblioteca, el engranaje de un juego o sus propiedades podía salir una pantalla de error que culpaba a Panel de Control, y solo se iba reiniciando Steam. Pasaba cuando Steam tardaba en cargar tus colecciones. Ya no ocurre, y si te había pasado, se arregla solo al actualizar, sin reiniciar Steam.
+* **Reportes más completos:** Los reportes incluyen ahora los errores de la propia interfaz de Steam, para dar antes con fallos como este.
+
+### English
+
+* **Steam's library works again:** Since 0.86.0, opening the library, a game's gear menu or its properties could end on an error screen blaming Panel de Control, and only restarting Steam made it go away. It happened when Steam was slow to load your collections. That no longer happens, and if it already hit you, updating fixes it on its own, without restarting Steam.
+* **More complete reports:** Reports now include errors from Steam's own interface, so problems like this one are found much sooner.
+
+### Italiano
+
+* **La libreria di Steam torna a funzionare:** Dalla 0.86.0, aprendo la libreria, l'ingranaggio di un gioco o le sue proprietà poteva comparire una schermata di errore che dava la colpa a Panel de Control, e spariva solo riavviando Steam. Succedeva quando Steam era lento a caricare le tue raccolte. Ora non succede più e, se ti era già capitato, aggiornando si risolve da solo, senza riavviare Steam.
+* **Segnalazioni più complete:** Le segnalazioni ora includono gli errori dell'interfaccia di Steam stessa, così problemi come questo si trovano molto prima.
+
+### Deutsch
+
+* **Die Steam-Bibliothek funktioniert wieder:** Seit 0.86.0 konnte beim Öffnen der Bibliothek, des Zahnrads eines Spiels oder seiner Eigenschaften ein Fehlerbildschirm erscheinen, der Panel de Control die Schuld gab, und nur ein Neustart von Steam half. Das passierte, wenn Steam deine Sammlungen nur langsam lud. Das kommt nicht mehr vor, und falls es dich schon erwischt hat, behebt das Update es von selbst, ohne Steam neu zu starten.
+* **Vollständigere Berichte:** Berichte enthalten jetzt auch Fehler aus der Oberfläche von Steam selbst, damit Probleme wie dieses viel früher auffallen.
+
+### Português (Brasil)
+
+* **A biblioteca da Steam voltou a funcionar:** Desde a 0.86.0, ao abrir a biblioteca, a engrenagem de um jogo ou as propriedades dele, podia aparecer uma tela de erro culpando o Panel de Control, que só sumia reiniciando a Steam. Acontecia quando a Steam demorava para carregar suas coleções. Isso não acontece mais e, se já tinha acontecido com você, a atualização resolve sozinha, sem reiniciar a Steam.
+* **Relatórios mais completos:** Os relatórios agora incluem os erros da própria interface da Steam, para encontrar problemas como este bem antes.
+
+### Français
+
+* **La bibliothèque Steam fonctionne à nouveau :** Depuis la 0.86.0, ouvrir la bibliothèque, la roue crantée d'un jeu ou ses propriétés pouvait afficher un écran d'erreur qui accusait Panel de Control, et seul un redémarrage de Steam le faisait disparaître. Cela arrivait quand Steam tardait à charger tes collections. Ça n'arrive plus et, si c'était déjà le cas, la mise à jour le corrige toute seule, sans redémarrer Steam.
+* **Rapports plus complets :** Les rapports incluent désormais les erreurs de l'interface de Steam elle-même, pour repérer bien plus tôt des problèmes comme celui-ci.
+
+## [0.86.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.85.0...panel-de-control-v0.86.0) (2026-11-09)
+
+
+### Español
+
+* **FSR 4 en todas las consolas AMD:** La ROG Ally con Ryzen Z1 y la Legion Go 2 no se reconocían como AMD y Escaladores no dejaba usar FSR 4. Ahora se reconocen todas, y si el nombre del chip no basta, Panel de Control identifica la gráfica directamente.
+* **Escaladores nunca te bloquea una versión:** Puedes elegir cualquiera. En gráficas AMD no verás avisos; en otras, las versiones que quizá no funcionen llevan una nota corta.
+* **Reportes más útiles:** Cuando nos envías un reporte, incluye tu gráfica y las versiones de Escaladores que te ofrecía Panel de Control, para encontrar el fallo sin tener que preguntarte.
+
+### English
+
+* **FSR 4 on every AMD handheld:** The ROG Ally with the Ryzen Z1 and the Legion Go 2 weren't recognised as AMD, so Upscalers wouldn't let you use FSR 4. They're all recognised now, and when the chip's name isn't enough, Panel de Control identifies the graphics chip directly.
+* **Upscalers never blocks a version:** You can pick any of them. On AMD graphics you won't see any warnings; elsewhere, versions that may not work carry a short note.
+* **More useful reports:** When you send us a report, it includes your graphics chip and the Upscalers versions Panel de Control offered you, so we can find the problem without having to ask.
+
+### Italiano
+
+* **FSR 4 su tutte le console AMD:** Il ROG Ally con Ryzen Z1 e il Legion Go 2 non venivano riconosciuti come AMD e Upscaler non permetteva di usare FSR 4. Ora vengono riconosciuti tutti e, quando il nome del chip non basta, Panel de Control identifica direttamente la scheda grafica.
+* **Upscaler non blocca mai una versione:** Puoi sceglierne qualsiasi. Sulle schede grafiche AMD non vedrai avvisi; sulle altre, le versioni che potrebbero non funzionare hanno una breve nota.
+* **Segnalazioni più utili:** Quando ci invii una segnalazione, include la tua scheda grafica e le versioni di Upscaler che Panel de Control ti offriva, così troviamo il problema senza doverti chiedere nulla.
+
+### Deutsch
+
+* **FSR 4 auf allen AMD-Handhelds:** Der ROG Ally mit Ryzen Z1 und der Legion Go 2 wurden nicht als AMD erkannt, daher ließ Upscaler FSR 4 nicht zu. Jetzt werden alle erkannt, und reicht der Chipname nicht aus, erkennt Panel de Control den Grafikchip direkt.
+* **Upscaler sperrt nie eine Version:** Du kannst jede wählen. Mit AMD-Grafik siehst du keine Warnungen; bei anderen tragen Versionen, die eventuell nicht laufen, einen kurzen Hinweis.
+* **Hilfreichere Berichte:** Wenn du uns einen Bericht schickst, enthält er deinen Grafikchip und die Upscaler-Versionen, die Panel de Control dir angeboten hat, damit wir das Problem finden, ohne nachfragen zu müssen.
+
+### Português (Brasil)
+
+* **FSR 4 em todos os portáteis AMD:** O ROG Ally com Ryzen Z1 e o Legion Go 2 não eram reconhecidos como AMD, e o Upscalers não deixava usar o FSR 4. Agora todos são reconhecidos e, quando o nome do chip não basta, o Panel de Control identifica a placa de vídeo diretamente.
+* **O Upscalers nunca bloqueia uma versão:** Você pode escolher qualquer uma. Em placas AMD você não verá avisos; nas outras, as versões que talvez não funcionem trazem uma nota curta.
+* **Relatórios mais úteis:** Quando você nos envia um relatório, ele inclui sua placa de vídeo e as versões do Upscalers que o Panel de Control oferecia, para encontrarmos o problema sem precisar perguntar.
+
+### Français
+
+* **FSR 4 sur toutes les consoles AMD :** La ROG Ally avec Ryzen Z1 et la Legion Go 2 n’étaient pas reconnues comme AMD, et Upscalers ne permettait pas d’utiliser FSR 4. Elles sont désormais toutes reconnues, et quand le nom de la puce ne suffit pas, Panel de Control identifie directement la puce graphique.
+* **Upscalers ne bloque jamais une version :** Vous pouvez choisir n’importe laquelle. Avec une puce graphique AMD, vous ne verrez aucun avertissement ; sur les autres, les versions qui risquent de ne pas fonctionner portent une courte note.
+* **Des rapports plus utiles :** Quand vous nous envoyez un rapport, il inclut votre puce graphique et les versions d’Upscalers que Panel de Control vous proposait, pour trouver le problème sans avoir à vous le demander.
+
+## [0.85.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.84.4...panel-de-control-v0.85.0) (2026-11-09)
+
+
+### Español
+
+* **Escaladores:** Elige para cada juego FSR 4 con OptiScaler, el cambio de DLL de FSR, HelixSR o el FSR 4 de Proton, y Panel de Control hace el resto: descarga la última versión verificada, instala lo que el juego necesite (como REFramework o Luma) y lo deja todo como estaba al quitarlo. Cada juego trae una sugerencia, pero puedes elegir la combinación que quieras.
+* **Generación de fotogramas:** Añade Mako o Lossless Scaling, o usa la del propio juego o la de OptiScaler.
+* **Cambios con el juego abierto:** La calidad y la nitidez se guardan para el próximo arranque, y una nueva versión se instala al cerrar el juego o al momento con «Reiniciar el juego».
+* **Grupos de juegos para todos los temas:** Crea grupos a mano o por reglas (instalados, tiempo jugado, compatibilidad con Deck, etiquetas y más) y todos los temas compatibles verán los mismos. También puedes importar tus pestañas de Tab Master.
+* **Ambiente en temas con inicio propio:** La banda sonora, el tráiler y el fondo del juego seleccionado ya funcionan en los temas que dibujan su propio inicio.
+* **Logo de las portadas a tu medida:** Ajusta el tamaño y la posición del logo desde el editor de portadas.
+
+### English
+
+* **Upscalers:** Pick FSR 4 through OptiScaler, an FSR DLL swap, HelixSR or Proton's FSR 4 for each game, and Panel de Control does the rest: it downloads the newest verified version, installs whatever the game needs (like REFramework or Luma) and puts everything back when you remove it. Each game comes with a suggestion, but you can choose any combination you like.
+* **Frame generation:** Add Mako or Lossless Scaling, or use the game's own or OptiScaler's.
+* **Changes while you play:** Quality and sharpness are saved for the next launch, and a new version installs when you close the game, or right away with "Restart the game".
+* **Game groups for every theme:** Create groups by hand or with rules (installed, time played, Deck compatibility, tags and more), and every compatible theme sees the same ones. You can also import your Tab Master tabs.
+* **Ambiente in themes with their own Home:** The selected game's soundtrack, trailer and background now work in themes that draw their own Home.
+* **Cover logos your way:** Adjust the logo's size and position in the cover editor.
+
+### Italiano
+
+* **Upscaler:** Scegli per ogni gioco FSR 4 con OptiScaler, la sostituzione della DLL di FSR, HelixSR o l’FSR 4 di Proton, e Panel de Control fa il resto: scarica l’ultima versione verificata, installa ciò che serve al gioco (come REFramework o Luma) e rimette tutto com’era quando lo rimuovi. Ogni gioco ha un suggerimento, ma puoi scegliere la combinazione che preferisci.
+* **Generazione dei fotogrammi:** Aggiungi Mako o Lossless Scaling, oppure usa quella del gioco o di OptiScaler.
+* **Modifiche a gioco aperto:** Qualità e nitidezza vengono salvate per il prossimo avvio, e una nuova versione si installa quando chiudi il gioco, o subito con «Riavvia il gioco».
+* **Gruppi di giochi per tutti i temi:** Crea gruppi a mano o con regole (installati, tempo di gioco, compatibilità con Deck, tag e altro) e tutti i temi compatibili vedranno gli stessi. Puoi anche importare le tue schede di Tab Master.
+* **Ambiente nei temi con una home propria:** La colonna sonora, il trailer e lo sfondo del gioco selezionato ora funzionano anche nei temi che disegnano la propria home.
+* **Logo delle copertine come vuoi tu:** Regola dimensione e posizione del logo dall’editor delle copertine.
+
+### Deutsch
+
+* **Upscaler:** Wähle für jedes Spiel FSR 4 über OptiScaler, den Austausch der FSR-DLL, HelixSR oder Protons FSR 4, und Panel de Control erledigt den Rest: Es lädt die neueste geprüfte Version, installiert, was das Spiel braucht (etwa REFramework oder Luma), und stellt beim Entfernen alles wieder her. Jedes Spiel bringt einen Vorschlag mit, du kannst aber jede Kombination wählen.
+* **Bildgenerierung:** Füge Mako oder Lossless Scaling hinzu oder nutze die des Spiels oder von OptiScaler.
+* **Änderungen bei laufendem Spiel:** Qualität und Schärfe werden für den nächsten Start gespeichert, und eine neue Version wird beim Schließen des Spiels installiert oder sofort mit „Spiel neu starten“.
+* **Spielgruppen für alle Themes:** Erstelle Gruppen von Hand oder mit Regeln (installiert, Spielzeit, Deck-Kompatibilität, Tags und mehr), und alle unterstützten Themes sehen dieselben. Du kannst auch deine Tab-Master-Tabs importieren.
+* **Ambiente in Themes mit eigenem Startbildschirm:** Soundtrack, Trailer und Hintergrund des ausgewählten Spiels funktionieren jetzt auch in Themes, die ihren eigenen Startbildschirm zeichnen.
+* **Cover-Logos nach deinem Geschmack:** Passe Größe und Position des Logos im Cover-Editor an.
+
+### Português (Brasil)
+
+* **Upscalers:** Escolha para cada jogo o FSR 4 com OptiScaler, a troca da DLL do FSR, o HelixSR ou o FSR 4 do Proton, e o Panel de Control faz o resto: baixa a versão verificada mais recente, instala o que o jogo precisar (como REFramework ou Luma) e deixa tudo como estava quando você remove. Cada jogo vem com uma sugestão, mas você pode escolher a combinação que quiser.
+* **Geração de quadros:** Adicione Mako ou Lossless Scaling, ou use a do próprio jogo ou a do OptiScaler.
+* **Mudanças com o jogo aberto:** Qualidade e nitidez ficam salvas para a próxima abertura, e uma nova versão é instalada quando você fecha o jogo, ou na hora com "Reiniciar o jogo".
+* **Grupos de jogos para todos os temas:** Crie grupos à mão ou com regras (instalados, tempo jogado, compatibilidade com o Deck, tags e mais), e todos os temas compatíveis veem os mesmos. Você também pode importar suas abas do Tab Master.
+* **Ambiente em temas com início próprio:** A trilha sonora, o trailer e o fundo do jogo selecionado agora funcionam nos temas que desenham o próprio início.
+* **Logo das capas do seu jeito:** Ajuste o tamanho e a posição do logo no editor de capas.
+
+### Français
+
+* **Upscalers :** Choisissez pour chaque jeu FSR 4 avec OptiScaler, le remplacement de la DLL FSR, HelixSR ou le FSR 4 de Proton, et Panel de Control s’occupe du reste : il télécharge la dernière version vérifiée, installe ce dont le jeu a besoin (comme REFramework ou Luma) et remet tout en place quand vous le retirez. Chaque jeu propose une suggestion, mais vous pouvez choisir la combinaison que vous voulez.
+* **Génération d’images :** Ajoutez Mako ou Lossless Scaling, ou utilisez celle du jeu ou celle d’OptiScaler.
+* **Des changements en cours de partie :** La qualité et la netteté sont enregistrées pour le prochain lancement, et une nouvelle version s’installe à la fermeture du jeu, ou tout de suite avec « Relancer le jeu ».
+* **Des groupes de jeux pour tous les thèmes :** Créez des groupes à la main ou avec des règles (installés, temps de jeu, compatibilité Deck, tags et plus), et tous les thèmes compatibles voient les mêmes. Vous pouvez aussi importer vos onglets Tab Master.
+* **Ambiente dans les thèmes avec leur propre accueil :** La bande-son, la bande-annonce et le fond du jeu sélectionné fonctionnent désormais dans les thèmes qui dessinent leur propre accueil.
+* **Le logo des jaquettes à votre goût :** Réglez la taille et la position du logo dans l’éditeur de jaquettes.
+
+## [0.84.4](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.84.3...panel-de-control-v0.84.4) (2026-11-08)
+
+
+### Español
+
+* **El botón Xbox vuelve a sacarte del juego en Windows:** En la ROG Xbox Ally, Windows se queda ahora el botón Xbox para la Game Bar y Steam no lo recibía, así que con Vida o Duo no había forma de salir de un juego. Ahora te lleva al inicio del tema, también desde apps como Fotos o Trofeos. La Game Bar se sigue abriendo.
+* **Pausa del juego en los menús, ahora también en Windows:** Si la activas en tu tema (en Vida viene apagada), el juego se detiene mientras estás en sus menús y sigue al volver, como ya pasaba en SteamOS.
+
+### English
+
+* **The Xbox button takes you out of your game again on Windows:** On the ROG Xbox Ally, Windows now keeps the Xbox button for Game Bar and Steam never got it, so with Vida or Duo there was no way to leave a game. It now takes you to your theme's home, also from apps like Photos or Trophies. Game Bar still opens.
+* **Pause the game in menus, now on Windows too:** If you turn it on in your theme (it's off by default in Vida), your game stops while you're in its menus and picks up when you go back, as it already did on SteamOS.
+
+### Italiano
+
+* **Il tasto Xbox torna a farti uscire dal gioco su Windows:** Sulla ROG Xbox Ally, Windows ora tiene il tasto Xbox per la Game Bar e Steam non lo riceveva, quindi con Vida o Duo non c'era modo di uscire da un gioco. Ora ti porta alla home del tema, anche da app come Foto o Trofei. La Game Bar continua ad aprirsi.
+* **Pausa del gioco nei menu, ora anche su Windows:** Se la attivi nel tuo tema (in Vida è disattivata), il gioco si ferma mentre sei nei suoi menu e riprende quando torni, come già succedeva su SteamOS.
+
+### Deutsch
+
+* **Die Xbox-Taste bringt dich unter Windows wieder aus dem Spiel:** Auf dem ROG Xbox Ally behält Windows die Xbox-Taste jetzt für die Game Bar, und Steam bekam sie nicht mit. Mit Vida oder Duo kam man so nicht mehr aus einem Spiel heraus. Jetzt bringt sie dich zum Startbildschirm des Themes, auch aus Apps wie Fotos oder Trophäen. Die Game Bar öffnet sich weiterhin.
+* **Spielpause in den Menüs, jetzt auch unter Windows:** Wenn du sie in deinem Theme einschaltest (in Vida ist sie aus), hält das Spiel an, solange du in den Menüs bist, und läuft weiter, wenn du zurückkehrst, wie schon unter SteamOS.
+
+### Português (Brasil)
+
+* **O botão Xbox volta a tirar você do jogo no Windows:** No ROG Xbox Ally, o Windows agora reserva o botão Xbox para a Game Bar e o Steam não o recebia, então com Vida ou Duo não havia como sair de um jogo. Agora ele leva você ao início do tema, também a partir de apps como Fotos ou Troféus. A Game Bar continua abrindo.
+* **Pausa do jogo nos menus, agora também no Windows:** Se você ativá-la no seu tema (no Vida ela vem desligada), o jogo para enquanto você está nos menus e continua quando você volta, como já acontecia no SteamOS.
+
+### Français
+
+* **Le bouton Xbox vous fait de nouveau quitter le jeu sous Windows :** Sur la ROG Xbox Ally, Windows garde désormais le bouton Xbox pour la Game Bar et Steam ne le recevait pas : avec Vida ou Duo, impossible de quitter un jeu. Il vous ramène maintenant à l’accueil du thème, y compris depuis des apps comme Photos ou Trophées. La Game Bar s’ouvre toujours.
+* **Pause du jeu dans les menus, désormais aussi sous Windows :** Si vous l’activez dans votre thème (elle est désactivée par défaut dans Vida), le jeu s’arrête pendant que vous êtes dans ses menus et reprend à votre retour, comme c’était déjà le cas sous SteamOS.
+
+## [0.84.3](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.84.2...panel-de-control-v0.84.3) (2026-11-06)
+
+
+### Español
+
+* **Menos parpadeos al usar temas:** Corregida la comprobación de fondos que podía hacer aparecer el indicador de volumen sin tocarlo o provocar destellos en los menús. Se respeta el fondo que hayas elegido.
+* **El sonido del juego y tu música, a tu gusto:** Ahora puedes dar más protagonismo a uno u otra con un solo control de balance. Los controles de volumen por separado siguen en Más ajustes.
+* **Capturas directas a Imágenes en Windows:** Los temas compatibles pueden guardarlas sin abrir el explorador ni sacarte de Steam, también si tienes la carpeta Imágenes en otra ubicación.
+
+### English
+
+* **Less flicker when using themes:** Fixed a background check that could make the volume indicator appear on its own or cause menus to flash. Your chosen background is respected.
+* **Balance your game and your music:** A single balance control now lets you give either one more room. Separate volume controls are still available in More settings.
+* **Save screenshots straight to Pictures on Windows:** Compatible themes can save them without opening File Explorer or taking you out of Steam, even if your Pictures folder is stored elsewhere.
+
+### Italiano
+
+* **Meno sfarfallii con i temi:** Corretto un controllo degli sfondi che poteva far apparire da solo l’indicatore del volume o causare lampeggi nei menu. Lo sfondo che hai scelto viene rispettato.
+* **Il gioco e la tua musica, come piacciono a te:** Un solo controllo di bilanciamento permette di dare più spazio all’uno o all’altra. I volumi separati restano disponibili in Altre impostazioni.
+* **Screenshot direttamente in Immagini su Windows:** I temi compatibili possono salvarli senza aprire Esplora file né farti uscire da Steam, anche se la cartella Immagini si trova altrove.
+
+### Deutsch
+
+* **Weniger Flackern mit Themes:** Eine Hintergrundprüfung konnte die Lautstärkeanzeige von selbst einblenden oder Menüs kurz aufblitzen lassen. Das ist korrigiert, und dein gewählter Hintergrund bleibt berücksichtigt.
+* **Spiel und Musik nach deinem Geschmack:** Mit einem einzigen Balance-Regler kannst du jetzt entweder das Spiel oder deine Musik stärker hervorheben. Die getrennten Lautstärkeregler findest du weiterhin unter Weitere Einstellungen.
+* **Screenshots unter Windows direkt in Bilder speichern:** Unterstützte Themes können sie speichern, ohne den Explorer zu öffnen oder Steam zu verlassen, auch wenn dein Bilder-Ordner an einem anderen Ort liegt.
+
+### Português (Brasil)
+
+* **Menos piscadas ao usar temas:** Corrigida uma verificação dos fundos que podia fazer o indicador de volume aparecer sozinho ou os menus piscarem. O fundo que você escolheu continua sendo respeitado.
+* **O som do jogo e sua música do seu jeito:** Agora dá para destacar um ou outro com um único controle de balanço. Os controles de volume separados continuam em Mais configurações.
+* **Capturas direto para Imagens no Windows:** Os temas compatíveis podem salvá-las sem abrir o Explorador de Arquivos nem tirar você do Steam, mesmo que a pasta Imagens esteja em outro local.
+
+### Français
+
+* **Moins de clignotements avec les thèmes :** Une vérification des fonds pouvait faire apparaître toute seule la barre de volume ou faire clignoter les menus. C’est corrigé, et le fond que vous avez choisi est respecté.
+* **Le jeu et votre musique, comme vous les aimez :** Un seul curseur de balance permet désormais de donner plus de place à l’un ou à l’autre. Les volumes séparés restent disponibles dans Plus de réglages.
+* **Les captures directement dans Images sous Windows :** Les thèmes compatibles peuvent les enregistrer sans ouvrir l’Explorateur de fichiers ni vous faire quitter Steam, même si votre dossier Images se trouve ailleurs.
+
+## [0.84.2](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.84.1...panel-de-control-v0.84.2) (2026-11-05)
+
+
+### Español
+
+* **Instalar Panel de Control ya no baja la potencia:** En las Legion y en la Steam Deck, la primera vez parte de los vatios que ya tenía la consola, así que los juegos van igual hasta que muevas el control. Antes empezaba con un valor más bajo; en una Legion Go S eran 15 W cuando SteamOS da hasta 33 W, y se notaba en los FPS.
+* **En la Legion Go y la Legion Go S, desactivar el TDP devuelve la potencia de SteamOS:** Si desactivas el control de TDP de Panel de Control o lo desinstalas, la consola vuelve a la potencia que le da SteamOS. Antes se quedaba con los últimos vatios de Panel de Control hasta reiniciar.
+
+### English
+
+* **Installing Panel de Control no longer lowers your power:** On Legion devices and the Steam Deck, it now starts from the watts your device was already using, so games run the same until you move the slider. Before, it started lower; on a Legion Go S that meant 15 W while SteamOS allows up to 33 W, and the drop showed in your FPS.
+* **On the Legion Go and Legion Go S, turning TDP off gives power back to SteamOS:** If you turn off Panel de Control's TDP control or uninstall it, your device goes back to the power SteamOS gives it. Before, it kept Panel de Control's last watts until you restarted.
+
+### Italiano
+
+* **Installare Panel de Control non abbassa più la potenza:** Sui Legion e sullo Steam Deck, la prima volta parte dai watt che la console stava già usando, quindi i giochi vanno come prima finché non sposti il cursore. Prima partiva da un valore più basso; su una Legion Go S erano 15 W mentre SteamOS arriva a 33 W, e si notava negli FPS.
+* **Su Legion Go e Legion Go S, disattivare il TDP restituisce la potenza di SteamOS:** Se disattivi il controllo del TDP di Panel de Control o lo disinstalli, la console torna alla potenza che le dà SteamOS. Prima restava con gli ultimi watt di Panel de Control fino al riavvio.
+
+### Deutsch
+
+* **Die Installation von Panel de Control senkt die Leistung nicht mehr:** Auf Legion-Geräten und dem Steam Deck startet es beim ersten Mal mit den Watt, die das Gerät schon nutzte. Spiele laufen also gleich, bis du den Regler bewegst. Vorher startete es niedriger; auf einer Legion Go S waren es 15 W, obwohl SteamOS bis zu 33 W erlaubt, und das sah man an den FPS.
+* **Auf Legion Go und Legion Go S gibt das Ausschalten des TDP die Leistung an SteamOS zurück:** Wenn du die TDP-Steuerung von Panel de Control ausschaltest oder es deinstallierst, kehrt das Gerät zu der Leistung zurück, die SteamOS ihm gibt. Vorher blieben bis zum Neustart die letzten Watt von Panel de Control aktiv.
+
+### Português (Brasil)
+
+* **Instalar o Panel de Control não reduz mais a potência:** Nos Legion e no Steam Deck, na primeira vez ele parte dos watts que o aparelho já usava, então os jogos rodam igual até você mexer no controle. Antes começava com um valor mais baixo; num Legion Go S eram 15 W enquanto o SteamOS libera até 33 W, e isso aparecia nos FPS.
+* **No Legion Go e no Legion Go S, desativar o TDP devolve a potência do SteamOS:** Se você desativar o controle de TDP do Panel de Control ou desinstalá-lo, o aparelho volta à potência que o SteamOS dá a ele. Antes ficava com os últimos watts do Panel de Control até reiniciar.
+
+### Français
+
+* **Installer Panel de Control ne baisse plus la puissance :** Sur les Legion et le Steam Deck, il part la première fois des watts que la console utilisait déjà, donc les jeux tournent pareil tant que tu ne touches pas au curseur. Avant, il démarrait plus bas ; sur une Legion Go S c’était 15 W alors que SteamOS va jusqu’à 33 W, et ça se voyait sur les FPS.
+* **Sur la Legion Go et la Legion Go S, désactiver le TDP rend la puissance à SteamOS :** Si tu désactives le contrôle du TDP de Panel de Control ou que tu le désinstalles, la console revient à la puissance que lui donne SteamOS. Avant, elle gardait les derniers watts de Panel de Control jusqu’au redémarrage.
+
+## [0.84.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.84.0...panel-de-control-v0.84.1) (2026-11-05)
+
+### Español
+
+* **Vuelve a usar la máquina sin acordarte del Modo Descarga:** Si empiezas a navegar y sigues usándola, se desactiva solo y recupera tus ajustes de rendimiento. Un toque para despertar la pantalla lo mantiene activo.
+* **Reportes más útiles:** Recogen mejor qué estaba consumiendo recursos y cómo estaban los ajustes de rendimiento, para ayudarnos a encontrar la causa de los problemas de lentitud.
+
+### English
+
+* **Pick up your device without worrying about Download Mode:** When you start navigating and keep using it, Download Mode turns off automatically and restores your performance settings. A single tap to wake the screen leaves it on.
+* **More useful reports:** Reports give us a clearer picture of what was using resources and which performance settings were active, helping us track down slowdowns.
+
+### Italiano
+
+* **Riprendi a usare il dispositivo senza pensare alla modalità Download:** Quando inizi a navigare e continui a usarlo, la modalità si disattiva da sola e ripristina le tue impostazioni di prestazioni. Un tocco per riattivare lo schermo la lascia attiva.
+* **Segnalazioni più utili:** Mostrano meglio cosa stava consumando risorse e quali impostazioni di prestazioni erano attive, aiutandoci a trovare la causa dei rallentamenti.
+
+### Deutsch
+
+* **Nutze dein Gerät wieder, ohne an den Download-Modus denken zu müssen:** Wenn du durch die Menüs navigierst und das Gerät weiter bedienst, schaltet sich der Modus automatisch aus und stellt deine Leistungseinstellungen wieder her. Ein kurzes Antippen zum Aufwecken des Bildschirms lässt ihn aktiv.
+* **Aussagekräftigere Fehlerberichte:** Sie zeigen genauer, was Ressourcen verbraucht hat und welche Leistungseinstellungen aktiv waren. So können wir die Ursache von Verlangsamungen besser finden.
+
+### Português (Brasil)
+
+* **Volte a usar o dispositivo sem se preocupar com o Modo Download:** Ao começar a navegar e continuar usando o aparelho, o modo é desativado sozinho e suas configurações de desempenho são restauradas. Um toque para acender a tela mantém o modo ativo.
+* **Relatos mais úteis:** Mostram melhor o que estava consumindo recursos e quais configurações de desempenho estavam ativas, ajudando a encontrar a causa da lentidão.
+
+### Français
+
+* **Reprenez votre appareil sans penser au mode Téléchargement :** Lorsque vous commencez à naviguer et continuez à l’utiliser, le mode se désactive tout seul et rétablit vos réglages de performances. Un simple appui pour réveiller l’écran le laisse actif.
+* **Des rapports plus utiles :** Ils montrent plus clairement ce qui consommait des ressources et les réglages de performances actifs, pour nous aider à trouver la cause des ralentissements.
+
+## [0.84.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.83.0...panel-de-control-v0.84.0) (2026-11-04)
+
+
+### Español
+
+* **Menús fluidos con un juego abierto:** Los temas pueden pausar el juego mientras su menú está encima, así el menú va fluido aunque el juego sea muy exigente. El juego vuelve en cuanto regresas a él, y solo se pausa si el tema lo ofrece y tú activas su opción.
+
+### English
+
+* **Smooth menus with a game open:** Themes can pause the game while their menu is on top, so the menu stays smooth even with a demanding game. The game resumes as soon as you go back to it, and it only pauses if the theme offers it and you turn its option on.
+
+### Italiano
+
+* **Menu fluidi con un gioco aperto:** I temi possono mettere in pausa il gioco mentre il loro menu è sopra, così il menu resta fluido anche con un gioco esigente. Il gioco riprende appena ci torni e va in pausa solo se il tema lo offre e attivi la sua opzione.
+
+### Deutsch
+
+* **Flüssige Menüs bei offenem Spiel:** Themes können das Spiel anhalten, solange ihr Menü darüber liegt, damit das Menü auch bei einem anspruchsvollen Spiel flüssig bleibt. Das Spiel läuft weiter, sobald du zurückkehrst, und es wird nur angehalten, wenn das Theme das anbietet und du seine Option einschaltest.
+
+### Português (Brasil)
+
+* **Menus fluidos com um jogo aberto:** Os temas podem pausar o jogo enquanto o menu deles está por cima, assim o menu fica fluido mesmo com um jogo pesado. O jogo volta assim que você retorna a ele, e só é pausado se o tema oferecer isso e você ativar a opção.
+
+### Français
+
+* **Des menus fluides avec un jeu ouvert :** Les thèmes peuvent mettre le jeu en pause tant que leur menu est par-dessus, pour que le menu reste fluide même avec un jeu exigeant. Le jeu reprend dès que tu y reviens, et il ne se met en pause que si le thème le propose et que tu actives son option.
+
+## [0.83.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.82.1...panel-de-control-v0.83.0) (2026-11-04)
+
+
+### Español
+
+* **La MSI Claw 8 EX AI+ ya aplica el TDP:** Panel de Control la reconoce como lo que es, con su rango de 8 a 35 W y los botones M1 y M2. El límite que eliges ahora sí cambia lo que consume el procesador; antes el control se movía pero el consumo seguía igual.
+* **TDP más fiable en Intel:** En portátiles Intel como la MSI Claw o la OneXPlayer 3, a veces el procesador se quedaba por debajo del TDP que ponías. Ahora se aplica el valor que eliges, y si dejas de controlar el TDP desde Panel de Control, la consola recupera el que tenía.
+* **Sin parones al volver del reposo:** Panel de Control ya no se queda congelado unos segundos al despertar la consola tras un reposo largo.
+
+### English
+
+* **The MSI Claw 8 EX AI+ now applies TDP:** Panel de Control recognizes it properly, with its 8 to 35 W range and the M1 and M2 buttons. The limit you choose now actually changes what the processor draws; before, the control moved but power stayed the same.
+* **More reliable TDP on Intel:** On Intel handhelds like the MSI Claw or the OneXPlayer 3, the processor sometimes stayed below the TDP you set. Now the value you choose is applied, and if you stop managing TDP from Panel de Control, the console gets back the one it had.
+* **No more freezes after sleep:** Panel de Control no longer freezes for a few seconds when the console wakes up from a long sleep.
+
+### Italiano
+
+* **La MSI Claw 8 EX AI+ ora applica il TDP:** Panel de Control la riconosce correttamente, con l'intervallo da 8 a 35 W e i pulsanti M1 e M2. Il limite che scegli ora cambia davvero il consumo del processore; prima il controllo si spostava ma il consumo restava uguale.
+* **TDP più affidabile su Intel:** Sulle console portatili Intel come la MSI Claw o la OneXPlayer 3, a volte il processore restava sotto il TDP impostato. Ora viene applicato il valore che scegli e, se smetti di gestire il TDP da Panel de Control, la console torna a quello che aveva.
+* **Niente blocchi dopo lo standby:** Panel de Control non si blocca più per qualche secondo quando la console si risveglia da uno standby lungo.
+
+### Deutsch
+
+* **Die MSI Claw 8 EX AI+ übernimmt jetzt die TDP:** Panel de Control erkennt sie richtig, mit ihrem Bereich von 8 bis 35 W und den Tasten M1 und M2. Das gewählte Limit verändert jetzt wirklich, wie viel der Prozessor verbraucht; vorher bewegte sich der Regler, aber der Verbrauch blieb gleich.
+* **Zuverlässigere TDP bei Intel:** Auf Intel-Handhelds wie der MSI Claw oder der OneXPlayer 3 blieb der Prozessor manchmal unter der eingestellten TDP. Jetzt wird der gewählte Wert übernommen, und wenn du die TDP nicht mehr über Panel de Control steuerst, bekommt die Konsole ihren vorherigen Wert zurück.
+* **Keine Hänger nach dem Ruhezustand:** Panel de Control friert nicht mehr für einige Sekunden ein, wenn die Konsole aus einem langen Ruhezustand aufwacht.
+
+### Português (Brasil)
+
+* **O MSI Claw 8 EX AI+ agora aplica o TDP:** O Panel de Control reconhece o aparelho corretamente, com a faixa de 8 a 35 W e os botões M1 e M2. O limite que você escolhe agora muda de verdade o consumo do processador; antes o controle se mexia, mas o consumo continuava igual.
+* **TDP mais confiável em Intel:** Em portáteis Intel como o MSI Claw ou o OneXPlayer 3, às vezes o processador ficava abaixo do TDP que você definia. Agora o valor escolhido é aplicado e, se você deixar de controlar o TDP pelo Panel de Control, o console volta ao que tinha.
+* **Sem travadas ao sair da suspensão:** O Panel de Control não fica mais travado por alguns segundos quando o console acorda depois de uma suspensão longa.
+
+### Français
+
+* **La MSI Claw 8 EX AI+ applique maintenant le TDP :** Panel de Control la reconnaît correctement, avec sa plage de 8 à 35 W et les boutons M1 et M2. La limite que tu choisis change maintenant vraiment la consommation du processeur ; avant, le réglage bougeait mais la consommation restait la même.
+* **TDP plus fiable sur Intel :** Sur les consoles portables Intel comme la MSI Claw ou la OneXPlayer 3, le processeur restait parfois en dessous du TDP choisi. Maintenant la valeur que tu choisis est appliquée et, si tu arrêtes de gérer le TDP depuis Panel de Control, la console retrouve celle qu'elle avait.
+* **Plus de blocages au réveil :** Panel de Control ne se fige plus quelques secondes quand la console se réveille après une longue mise en veille.
+
+## [0.82.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.82.0...panel-de-control-v0.82.1) (2026-11-03)
+
+
+### Español
+
+* **Tus canciones al elegir Mi música:** Si antes estabas escuchando la radio, ahora se reproducen las canciones de tu biblioteca en lugar de volver a la emisora anterior.
+* **Fondos que cargan con más cuidado:** Ambiente conserva el fondo anterior o el de Steam mientras carga un vídeo o tráiler, y vuelve a intentarlo si falla. Además, algunos cambios de apariencia ya no se confunden con un tema que sustituye el fondo.
+* **Tú decides qué limpiar:** Los juegos ya no desaparecen de Limpieza cuando Panel no puede comprobar si sus datos están en uso. Puedes revisar el motivo y marcarlos igualmente tras aceptar un aviso. Solo te lo pedirá una vez por sesión; después, la explicación queda junto a la entrada.
+* **Una gráfica para ver los tirones:** El HUD permite añadir una gráfica de frametime, que muestra cuánto tarda cada fotograma y ayuda a ver los picos. También se oculta correctamente «Display server» al desmarcarlo y se eliminan los separadores vacíos del HUD horizontal.
+* **Los botones del inventario quedan a mano:** Las fichas del inventario de Steam se mantienen dentro de la pantalla al crecer. Si no cabe todo, puedes desplazarte por su contenido y llegar a los controles con el mando.
+* **Reportar un problema de Ambiente:** Al enviar un reporte, ya puedes elegir Ambiente para los problemas de fondos, música o radio.
+
+### English
+
+* **Your songs when you choose My music:** If you were listening to the radio, your library's songs now play instead of returning to the previous station.
+* **Smoother background loading:** Ambient keeps the previous background or Steam's background visible while a video or trailer loads, and retries if it fails. Some appearance changes are also no longer mistaken for a theme that replaces the background.
+* **You choose what to clean:** Games no longer disappear from Cleanup when Panel cannot check whether their data is in use. You can review the reason and select them anyway after accepting a warning. You only need to accept it once per session; afterwards, the explanation stays beside the entry.
+* **A graph to help spot stutters:** The HUD now offers a frametime graph showing how long each frame takes, making spikes easier to spot. Unchecking “Display server” also hides it correctly, and empty separators are removed from the horizontal HUD.
+* **Inventory buttons stay within reach:** Steam inventory item panels stay on screen as they grow. If the content does not fit, you can scroll through it and reach the controls with your controller.
+* **Report an Ambient problem:** When sending a report, you can now choose Ambient for background, music or radio problems.
+
+### Italiano
+
+* **Le tue canzoni quando scegli La mia musica:** Se prima ascoltavi la radio, ora partono le canzoni della tua libreria invece di tornare alla stazione precedente.
+* **Sfondi che si caricano meglio:** Atmosfera mantiene lo sfondo precedente o quello di Steam mentre carica un video o un trailer e riprova se il caricamento fallisce. Alcune modifiche all'aspetto non vengono più scambiate per un tema che sostituisce lo sfondo.
+* **Decidi tu cosa pulire:** I giochi non scompaiono più da Pulizia quando Panel non riesce a verificare se i loro dati sono in uso. Puoi leggere il motivo e selezionarli comunque dopo aver accettato un avviso. Ti verrà chiesto solo una volta per sessione; poi la spiegazione resta accanto alla voce.
+* **Un grafico per individuare gli scatti:** Nell'HUD puoi aggiungere un grafico del frametime, che mostra quanto tempo richiede ogni fotogramma e aiuta a vedere i picchi. Disattivando «Display server» la voce viene nascosta correttamente e nell'HUD orizzontale non restano separatori vuoti.
+* **I pulsanti dell'inventario restano raggiungibili:** Le schede degli oggetti nell'inventario di Steam rimangono dentro lo schermo quando si espandono. Se il contenuto non entra tutto, puoi scorrerlo e raggiungere i comandi con il controller.
+* **Segnalare un problema di Atmosfera:** Quando invii una segnalazione, puoi scegliere Atmosfera per i problemi di sfondi, musica o radio.
+
+### Deutsch
+
+* **Deine Songs unter Meine Musik:** Wenn du vorher Radio gehört hast, werden jetzt die Songs aus deiner Bibliothek abgespielt, statt zum vorherigen Sender zurückzukehren.
+* **Hintergründe laden zuverlässiger:** Ambiente zeigt den bisherigen Hintergrund oder den Steam-Hintergrund weiter an, während ein Video oder Trailer lädt, und versucht es bei einem Fehler erneut. Einige Änderungen am Erscheinungsbild werden nicht mehr mit einem Theme verwechselt, das den Hintergrund ersetzt.
+* **Du entscheidest, was aufgeräumt wird:** Spiele verschwinden nicht mehr aus der Bereinigung, wenn Panel nicht prüfen kann, ob ihre Daten gerade verwendet werden. Du kannst den Grund lesen und sie nach Bestätigung eines Hinweises trotzdem auswählen. Die Bestätigung ist nur einmal pro Sitzung nötig; danach bleibt die Erklärung beim Eintrag stehen.
+* **Ein Diagramm, das Ruckler sichtbar macht:** Im HUD lässt sich jetzt ein Frametime-Diagramm einblenden. Es zeigt, wie lange jedes Bild braucht, und macht Spitzen leichter erkennbar. „Display server“ wird beim Abwählen korrekt ausgeblendet, und leere Trennlinien im horizontalen HUD entfallen.
+* **Inventarschaltflächen bleiben erreichbar:** Die Detailfenster im Steam-Inventar bleiben auf dem Bildschirm, wenn sie größer werden. Passt nicht alles hinein, kannst du durch den Inhalt scrollen und die Schaltflächen mit dem Controller erreichen.
+* **Probleme mit Ambiente melden:** Beim Senden eines Berichts kannst du jetzt Ambiente für Probleme mit Hintergründen, Musik oder Radio auswählen.
+
+### Português (Brasil)
+
+* **Suas músicas ao escolher Minha música:** Se você estava ouvindo rádio, agora as músicas da sua biblioteca começam a tocar em vez de voltar à estação anterior.
+* **Carregamento melhor dos fundos:** O Ambiente mantém o fundo anterior ou o do Steam enquanto carrega um vídeo ou trailer e tenta novamente se houver uma falha. Algumas mudanças de aparência deixam de ser confundidas com um tema que substitui o fundo.
+* **Você decide o que limpar:** Os jogos não somem mais da Limpeza quando o Panel não consegue verificar se os dados estão em uso. Você pode ler o motivo e selecioná-los mesmo assim depois de aceitar um aviso. Só precisa aceitar uma vez por sessão; depois, a explicação continua ao lado do item.
+* **Um gráfico para identificar engasgos:** O HUD permite adicionar um gráfico de frametime, que mostra quanto tempo cada quadro leva e ajuda a perceber os picos. Desmarcar “Display server” também oculta a informação corretamente, e os separadores vazios do HUD horizontal foram removidos.
+* **Os botões do inventário ficam ao alcance:** As fichas dos itens no inventário do Steam continuam dentro da tela quando aumentam. Se o conteúdo não couber inteiro, você pode rolar e chegar aos botões com o controle.
+* **Relatar um problema do Ambiente:** Ao enviar um relatório, você já pode escolher Ambiente para problemas com fundos, música ou rádio.
+
+### Français
+
+* **Tes morceaux quand tu choisis Ma musique :** Si tu écoutais la radio, ce sont maintenant les morceaux de ta bibliothèque qui démarrent, au lieu de revenir à la station précédente.
+* **Des fonds qui se chargent mieux :** Ambiance conserve le fond précédent ou celui de Steam pendant le chargement d'une vidéo ou d'une bande-annonce, et réessaie en cas d'échec. Certaines modifications d'apparence ne sont plus prises pour un thème qui remplace le fond.
+* **Tu décides quoi nettoyer :** Les jeux ne disparaissent plus du Nettoyage lorsque Panel ne peut pas vérifier si leurs données sont utilisées. Tu peux lire la raison et les sélectionner quand même après avoir accepté un avertissement. Cette confirmation n'est demandée qu'une fois par session ; ensuite, l'explication reste à côté de l'entrée.
+* **Un graphique pour repérer les saccades :** Tu peux ajouter au HUD un graphique de frametime, qui montre le temps nécessaire à chaque image et aide à repérer les pics. Décocher « Display server » masque correctement cette information, et les séparateurs vides du HUD horizontal ont été supprimés.
+* **Les boutons de l'inventaire restent accessibles :** Les fiches des objets de l'inventaire Steam restent dans l'écran lorsqu'elles s'agrandissent. Si tout ne tient pas, tu peux faire défiler le contenu et atteindre les commandes à la manette.
+* **Signaler un problème d'Ambiance :** Lorsque tu envoies un rapport, tu peux désormais choisir Ambiance pour les problèmes de fonds, de musique ou de radio.
+
+## [0.82.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.81.3...panel-de-control-v0.82.0) (2026-11-02)
+
+### Español
+
+* **Los temas recuerdan tus ajustes:** Lo que personalizas en un tema, como el dock, los grupos o el orden de la biblioteca, ya no se pierde al reiniciar o apagar la consola.
+* **Cerrar un juego que se ha quedado colgado:** Los temas pueden cerrar del todo un juego que no responde al salir, sin tener que reiniciar la consola.
+* **Avisos de los temas early:** Si tienes un tema early y sale una versión nueva, su ficha te lo dice. Sin conexión, tus temas early siguen apareciendo y la página te avisa de que estás sin conexión en lugar de decir que no hay actualizaciones.
+
+### English
+
+* **Themes remember your settings:** What you customize in a theme, like the dock, groups or library order, is no longer lost when you restart or turn off the console.
+* **Close a game that got stuck:** Themes can fully close a game that stops responding when you quit it, without restarting the console.
+* **Early theme notices:** If you have an early theme and a new version comes out, its card tells you. Offline, your early themes still show up and the page tells you you're offline instead of saying there are no updates.
+
+### Italiano
+
+* **I temi ricordano le tue impostazioni:** Quello che personalizzi in un tema, come il dock, i gruppi o l'ordine della libreria, non si perde più quando riavvii o spegni la console.
+* **Chiudere un gioco bloccato:** I temi possono chiudere del tutto un gioco che non risponde quando ne esci, senza dover riavviare la console.
+* **Avvisi dei temi early:** Se hai un tema early ed esce una nuova versione, la sua scheda te lo dice. Senza connessione i tuoi temi early continuano a comparire e la pagina ti avvisa che sei offline invece di dire che non ci sono aggiornamenti.
+
+### Deutsch
+
+* **Themes merken sich deine Einstellungen:** Was du in einem Theme anpasst, etwa das Dock, die Gruppen oder die Reihenfolge der Bibliothek, geht beim Neustart oder Ausschalten der Konsole nicht mehr verloren.
+* **Ein hängendes Spiel beenden:** Themes können ein Spiel, das beim Beenden nicht mehr reagiert, vollständig schließen, ohne dass du die Konsole neu starten musst.
+* **Hinweise zu Early-Themes:** Wenn du ein Early-Theme hast und eine neue Version erscheint, zeigt es dir seine Karte an. Ohne Verbindung bleiben deine Early-Themes sichtbar und die Seite sagt dir, dass du offline bist, statt zu melden, dass es keine Updates gibt.
+
+### Português (Brasil)
+
+* **Os temas lembram seus ajustes:** O que você personaliza em um tema, como o dock, os grupos ou a ordem da biblioteca, não se perde mais ao reiniciar ou desligar o console.
+* **Fechar um jogo travado:** Os temas podem fechar de vez um jogo que para de responder ao sair, sem precisar reiniciar o console.
+* **Avisos dos temas early:** Se você tem um tema early e sai uma versão nova, o card dele avisa. Sem conexão, seus temas early continuam aparecendo e a página avisa que você está offline em vez de dizer que não há atualizações.
+
+### Français
+
+* **Les thèmes se souviennent de tes réglages :** Ce que tu personnalises dans un thème, comme le dock, les groupes ou l'ordre de la bibliothèque, ne se perd plus quand tu redémarres ou éteins la console.
+* **Fermer un jeu bloqué :** Les thèmes peuvent fermer complètement un jeu qui ne répond plus quand tu le quittes, sans redémarrer la console.
+* **Avis des thèmes early :** Si tu as un thème early et qu'une nouvelle version sort, sa fiche te le dit. Hors connexion, tes thèmes early restent visibles et la page t'indique que tu es hors ligne au lieu de dire qu'il n'y a pas de mise à jour.
+
+## [0.81.3](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.81.2...panel-de-control-v0.81.3) (2026-11-02)
+
+
+### Bug Fixes
+
+* **theme:** read the theme accent once per quick access menu, not on every opening ([#1094](https://github.com/Hooandee/panel-de-control/issues/1094)) ([3458a30](https://github.com/Hooandee/panel-de-control/commit/3458a30966b2e2505763765424e54458cb73f20b))
 
 ## [0.81.2](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.81.1...panel-de-control-v0.81.2) (2026-10-30)
 

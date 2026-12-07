@@ -1369,6 +1369,8 @@ def test_exact_legion_go_s_83n6_diagnostics_keep_reported_sentinel_max(tmp_path)
     assert backend.diagnostics() == {
         "boost_capped_to_active": True,
         "ignored_live_maxes": {},
+        "ownership_recovery_pending": False,
+        "owns_state": False,
         "probe_live_max_on_ac": True,
         "readback_settle_ms": 750,
         "reported_live_bounds": {
@@ -1465,7 +1467,7 @@ def test_msi_claw_a8_never_uses_intel_msi_firmware_attr(tmp_path):
 
     assert backend.supported is True
     assert backend.name == "ryzenadj"
-    assert [item["candidate"] for item in backend.probe_trace] == ["ryzenadj"]
+    assert [item["candidate"] for item in backend.probe_trace] == ["msi_a8", "ryzenadj"]
 
 
 def test_msi_claw_a8_without_ryzenadj_fails_closed(tmp_path):
@@ -1479,7 +1481,7 @@ def test_msi_claw_a8_without_ryzenadj_fails_closed(tmp_path):
     )
 
     assert isinstance(backend, NullBackend)
-    assert [item["candidate"] for item in backend.probe_trace] == ["ryzenadj"]
+    assert [item["candidate"] for item in backend.probe_trace] == ["msi_a8", "ryzenadj"]
 
 
 def test_steam_deck_uses_hwmon(tmp_path):
@@ -2636,3 +2638,102 @@ def test_go2_handoff_journal_identifies_failure_stage(tmp_path, monkeypatch, fai
     assert event["result"]["stage"] == stage
     if failure == "readback":
         assert event["result"]["observed_profile"] == "custom"
+
+
+_MSI = "Micro-Star International Co., Ltd."
+
+
+def _mk_claw_ex_dmi(root):
+    d = os.path.join(root, "sys/class/dmi/id")
+    os.makedirs(d, exist_ok=True)
+    for name, value in (
+        ("sys_vendor", _MSI),
+        ("product_name", "Claw 8 EX AI+ CG3EM"),
+        ("board_name", "MS-1T91"),
+    ):
+        with open(os.path.join(d, name), "w") as handle:
+            handle.write(value)
+
+
+def test_claw_8_ex_drives_both_rapl_surfaces_instead_of_unhonored_firmware(tmp_path):
+    # msi-wmi-platform echoes the write while RAPL keeps the firmware 40/50 W.
+    root = str(tmp_path)
+    _mk_claw_ex_dmi(root)
+    _mk_fw(root, "msi-wmi-platform")
+    _mk_rapl(root)
+    _mk_rapl(root, base="intel-rapl/intel-rapl:0")
+
+    backend = select_backend(
+        _p("msi_claw_8_ex_ai_plus"), root=root, ryzenadj_resolve=_NO_RYZENADJ
+    )
+
+    assert backend.supported is True
+    assert backend.name.startswith("intel-rapl")
+    assert backend.auto_tdp_safe is False
+    assert backend.set_tdp(12, False).ok is True
+    for base in ("intel-rapl-mmio/intel-rapl-mmio:0", "intel-rapl/intel-rapl:0"):
+        path = os.path.join(
+            root, "sys/devices/virtual/powercap", base, "constraint_0_power_limit_uw"
+        )
+        with open(path) as handle:
+            assert int(handle.read()) == 12_000_000
+    with open(os.path.join(
+        root,
+        "sys/class/firmware-attributes/msi-wmi-platform/attributes/ppt_pl1_spl/current_value",
+    )) as handle:
+        assert handle.read() == "15"
+
+
+def test_claw_8_ex_keeps_firmware_route_when_rapl_is_absent(tmp_path):
+    root = str(tmp_path)
+    _mk_claw_ex_dmi(root)
+    _mk_fw(root, "msi-wmi-platform")
+
+    backend = select_backend(
+        _p("msi_claw_8_ex_ai_plus"), root=root, ryzenadj_resolve=_NO_RYZENADJ
+    )
+
+    assert backend.supported is True
+    assert "msi-wmi-platform" in backend.name
+    assert [item["candidate"] for item in backend.probe_trace] == ["intel", "msi"]
+
+
+def test_every_intel_handheld_drives_both_rapl_surfaces(tmp_path):
+    root = str(tmp_path)
+    _mk_rapl(root)
+    _mk_rapl(root, base="intel-rapl/intel-rapl:0")
+
+    backend = select_backend(_p("msi_claw_8_ai_plus"), root=root, ryzenadj_resolve=_NO_RYZENADJ)
+
+    assert backend.name.startswith("intel-rapl")
+    assert backend.set_tdp(12, False).ok is True
+    for base in ("intel-rapl-mmio/intel-rapl-mmio:0", "intel-rapl/intel-rapl:0"):
+        path = os.path.join(root, "sys/devices/virtual/powercap", base, "constraint_0_power_limit_uw")
+        with open(path) as handle:
+            assert int(handle.read()) == 12_000_000
+    assert backend.release() is True
+    for base, firmware in (
+        ("intel-rapl-mmio/intel-rapl-mmio:0", 30_000_000),
+        ("intel-rapl/intel-rapl:0", 30_000_000),
+    ):
+        path = os.path.join(root, "sys/devices/virtual/powercap", base, "constraint_0_power_limit_uw")
+        with open(path) as handle:
+            assert int(handle.read()) == firmware
+
+
+def test_exact_legion_go_2_83n1_low_battery_pin_does_not_lock_tdp(tmp_path, monkeypatch):
+    # The 83N1 firmware runs its own rails at <=20 % battery and ignores
+    # writes; nothing Panel wrote is left, so TDP must stay available.
+    monkeypatch.setattr("tdp.firmware_attr.time.sleep", lambda _delay: None)
+    root = str(tmp_path)
+    _mk_legion_firmware(root, "83N1", "custom", current=(30, 30, 30))
+    backend = select_backend(_p("legion_go_2"), root=root, ryzenadj_resolve=_NO_RYZENADJ)
+    _go_2_firmware_out_of_custom(backend, root)
+    lock_path = os.path.join(root, "run/panel-de-control/firmware-lenovo-wmi-other.lock")
+
+    result = backend.set_levels(17, 17, 17, ac=False)
+
+    assert result.ok is False
+    assert result.failure_kind == "target_not_applied"
+    assert backend.ready() is True
+    assert not os.path.exists(lock_path)

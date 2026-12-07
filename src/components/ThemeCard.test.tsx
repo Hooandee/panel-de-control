@@ -74,6 +74,18 @@ describe("ThemeCard", () => {
     expect(screen.getByTestId("theme-preview")).toBeTruthy();
   });
 
+  it("anchors the cover vertically only for a theme that asks for it", () => {
+    const withCover = (id: string, name: string) => card({
+      id,
+      release: { ...card().release, catalogId: id, cssLoaderName: name },
+    });
+    const { rerender } = render(<ThemeCard card={withCover("hooandee-blades", "Hooandee Blades")} operation={null} onOpen={vi.fn()} />);
+    expect(screen.getByTestId("theme-preview-image").style.objectPosition).toBe("50% 7%");
+
+    rerender(<ThemeCard card={withCover("hooandee-gallery", "Hooandee Gallery")} operation={null} onOpen={vi.fn()} />);
+    expect(screen.getByTestId("theme-preview-image").style.objectPosition).toBe("50% 50%");
+  });
+
   it("falls back to the neutral preview when the HOOANDEE cover cannot load", () => {
     render(<ThemeCard card={card({
       id: "hooandee-gallery",
@@ -107,6 +119,26 @@ describe("ThemeCard", () => {
 
     expect(screen.getByText("themes.remote.card.update")).toBeTruthy();
     expect(screen.queryByText("themes.remote.card.version")).toBeNull();
+  });
+
+  it("tells offline apart from up to date and shows a newer early build", () => {
+    const { rerender } = render(<ThemeCard card={card({
+      installed: true, installedVersion: "1.2.3", versionRelation: "current", offline: true,
+    })} operation={null} onOpen={vi.fn()} />);
+
+    expect(screen.getByText("themes.remote.card.offline")).toBeTruthy();
+
+    rerender(<ThemeCard card={card({
+      installed: true, installedVersion: "1.2.3", versionRelation: "current", offline: false,
+    })} operation={null} onOpen={vi.fn()} />);
+    expect(screen.queryByText("themes.remote.card.offline")).toBeNull();
+
+    rerender(<ThemeCard card={card({
+      installed: true, installedVersion: "0.2.0", installable: false, targetVersion: undefined,
+      versionRelation: "unknown", earlyOnly: true, early: { version: "0.3.0", installable: true }, earlyUpdateAvailable: true,
+    })} operation={null} onOpen={vi.fn()} />);
+    expect(screen.getByText("themes.early.card.update")).toBeTruthy();
+    expect(screen.queryByText("themes.early.version")).toBeNull();
   });
 
   it("remains browsable when incompatible", () => {

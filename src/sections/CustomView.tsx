@@ -5,34 +5,36 @@ import { providersFor } from "../customize/views";
 import { useViews } from "../customize/viewStore";
 import { useModules } from "../customize/modules";
 import { effectiveEnabled } from "../customize/moduleLogic";
-import { blockAvailableInMode, POWER_TAB } from "../customize/manifest";
+import { blockAvailableInMode, blockAvailableOnDevice, POWER_TAB } from "../customize/manifest";
+import { useDevice } from "../system/useDevice";
 import { useDesktopState } from "../desktop/useDesktop";
 import { usePotencia } from "../tdp/potenciaContext";
 import { TdpMonitorNotice } from "../components/TdpMonitorNotice";
 import { PotenciaProviderMount, SECTION_PROVIDERS } from "./providerMounts";
 
-const POWER_PROFILE_BLOCKS = new Set(["tdp", "autoTdp", "steamPerformance"]);
+const POWER_PROFILE_BLOCKS = new Set(["tdp", "tdpWatts", "autoTdp", "steamPerformance"]);
 
 const PowerMonitorFallback: FC = () => {
-  const { monitorOnly, onReactivate, tdp } = usePotencia();
+  const { monitorOnly, onReactivate, tdp, steamOsManagerActive } = usePotencia();
   if (!tdp?.supported || !monitorOnly) return null;
-  return <TdpMonitorNotice onReactivate={onReactivate} />;
+  return <TdpMonitorNotice steam={steamOsManagerActive} onReactivate={onReactivate} />;
 };
 
 export const CustomView: FC<{ viewId: string }> = ({ viewId }) => {
   const views = useViews();
   const disabled = useModules();
+  const device = useDevice();
   const desktopMode = !!useDesktopState().state?.enabled;
   const view = views.find((v) => v.id === viewId);
   // Drop blocks whose section module is off. Potencia is the exception (mirrors the
   // shell): master-off means monitor-only, not gone, so its blocks stay.
   const blocks = useMemo(
     () => (view?.blocks ?? []).filter((id) => {
-      if (!blockAvailableInMode(id, desktopMode)) return false;
+      if (!blockAvailableInMode(id, desktopMode) || !blockAvailableOnDevice(id, device)) return false;
       const sid = getBlockDef(id)?.sectionId;
       return !sid || sid === POWER_TAB || effectiveEnabled(sid, disabled);
     }),
-    [view, disabled, desktopMode],
+    [view, disabled, desktopMode, device],
   );
 
   const sections = useMemo(
@@ -40,7 +42,7 @@ export const CustomView: FC<{ viewId: string }> = ({ viewId }) => {
     [blocks],
   );
 
-  const needsPowerFallback = blocks.includes("autoTdp") && !blocks.includes("tdp");
+  const needsPowerFallback = blocks.includes("autoTdp") && !blocks.includes("tdp") && !blocks.includes("tdpWatts");
   const needsPowerProfileSelector = blocks.some((id) => POWER_PROFILE_BLOCKS.has(id));
 
   const content: ReactNode = (

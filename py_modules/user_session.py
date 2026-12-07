@@ -2,6 +2,7 @@
 
 import os
 import pwd
+from pathlib import Path
 from typing import Callable, NamedTuple
 
 from controllers.detect import clean_env, resolve_bin
@@ -51,3 +52,14 @@ def spawn_args(
         if shell:
             env["SHELL"] = shell
     return [host_binary(resolve(argv[0])), *argv[1:]], env, identity
+
+
+def spawn_for_home(home, argv: list[str]) -> tuple[list[str], dict] | None:
+    """(command, subprocess kwargs) to run argv as the user who owns `home`; None when root finds no session for them."""
+    if os.geteuid() != 0:
+        return argv, {"env": {**clean_env(), "HOME": str(home)}}
+    session = session_for_uid(Path(home).stat().st_uid)
+    if session is None:
+        return None
+    command, env, identity = spawn_args(session, argv)
+    return command, {"env": env, **identity}

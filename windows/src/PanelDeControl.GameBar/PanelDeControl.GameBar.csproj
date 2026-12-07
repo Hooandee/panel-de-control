@@ -55,14 +55,24 @@
     <Compile Include="BrightnessControlClient.cs" />
     <Compile Include="RefreshRateClient.cs" />
     <Compile Include="ReportClient.cs" />
+    <Compile Include="Skins.cs" />
+    <Compile Include="Components.cs" />
     <Compile Include="CpuControlClient.cs" />
     <Compile Include="CrashLog.cs" />
     <Compile Include="HardwareBrokerLauncher.cs" />
     <Compile Include="InventoryClient.cs" />
+    <Compile Include="Motion.cs" />
     <Compile Include="TelemetryClient.cs" />
     <Compile Include="TdpControlClient.cs" />
     <Compile Include="ThemesClient.cs" />
     <Compile Include="ThemesView.cs" />
+    <Compile Include="UpscalersClient.cs" />
+    <Compile Include="UpscalersView.cs" />
+    <Compile Include="VisibleStackPanel.cs" />
+    <Compile Include="UpscalersView.Settings.cs" />
+    <Compile Include="UpscalersView.Game.cs" />
+    <Compile Include="UpscalersView.Mods.cs" />
+    <Compile Include="UpscalersView.Needs.cs" />
     <Compile Include="VolumeControlClient.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
@@ -79,6 +89,22 @@
       <SubType>Designer</SubType>
     </ApplicationDefinition>
     <Page Include="Theme\PdcTokens.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Theme\Skins\PdcSkinGlass.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Theme\Skins\PdcSkinInstrument.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Theme\Skins\PdcSkinEditorial.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Theme\PdcComponents.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
@@ -103,6 +129,9 @@
     <Content Include="Assets\SplashScreen.png" />
     <Content Include="Assets\WidgetIcon.png" />
     <Content Include="Properties\Default.rd.xml" />
+    <Content Include="..\..\..\src\assets\blades-cover.jpg">
+      <Link>Assets\ThemeCovers\blades-cover.jpg</Link>
+    </Content>
     <Content Include="..\..\..\src\assets\duo-cover.jpg">
       <Link>Assets\ThemeCovers\duo-cover.jpg</Link>
     </Content>
@@ -112,8 +141,26 @@
     <Content Include="..\..\..\src\assets\hooandee-cover.jpg">
       <Link>Assets\ThemeCovers\hooandee-cover.jpg</Link>
     </Content>
+    <Content Include="..\..\..\src\assets\loop-cover.jpg">
+      <Link>Assets\ThemeCovers\loop-cover.jpg</Link>
+    </Content>
     <Content Include="..\..\..\src\assets\luminous-atlas-cover.jpg">
       <Link>Assets\ThemeCovers\luminous-atlas-cover.jpg</Link>
+    </Content>
+    <Content Include="..\..\..\src\assets\terciopelo-cover.jpg">
+      <Link>Assets\ThemeCovers\terciopelo-cover.jpg</Link>
+    </Content>
+    <Content Include="..\..\..\src\assets\lobo-blanco-cover.jpg">
+      <Link>Assets\ThemeCovers\lobo-blanco-cover.jpg</Link>
+    </Content>
+    <Content Include="..\..\..\src\assets\neon-cover.jpg">
+      <Link>Assets\ThemeCovers\neon-cover.jpg</Link>
+    </Content>
+    <Content Include="..\..\..\src\assets\vapor-cover.jpg">
+      <Link>Assets\ThemeCovers\vapor-cover.jpg</Link>
+    </Content>
+    <Content Include="..\..\..\src\assets\deko-cover.jpg">
+      <Link>Assets\ThemeCovers\deko-cover.jpg</Link>
     </Content>
     <Content Include="Assets\WidgetIcon.png">
       <Link>GameBar\PanelDeControl\WidgetIcon.png</Link>

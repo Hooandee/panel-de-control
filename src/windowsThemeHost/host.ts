@@ -8,16 +8,27 @@ import {
 } from "../themes/themeExtensionClient";
 import { installHostClassMaps } from "./classMaps";
 import { installHostGameAudio } from "./gameAudio";
+import { installHostGamePause } from "./gamePause";
 import { applyQamGeometry, measureQamGeometry, type QamGeometry } from "./qamGeometry";
 import { installOverlayToastPosition } from "./notificationPosition";
 import { installSteamButtonHome } from "./steamButton";
+import { createThemeStorage } from "../themes/runtime/themeStorage";
+import {
+  createWindowsThemeStorage,
+  type WindowsStorageSettlement,
+  type WindowsStorageStatus,
+  type WindowsStorageWrite,
+} from "./storage";
 
-export const WINDOWS_THEME_HOST_VERSION = 5;
+export const WINDOWS_THEME_HOST_VERSION = 14;
 
 export interface WindowsThemeHostState {
   revision: number;
   snapshot: CssLoaderSnapshot;
   extensions: readonly ThemeExtensionPayload[];
+  /** Resolved by the signed-in user companion; absent means unavailable. */
+  picturesDirectory?: string | null;
+  profileKey?: string | null;
 }
 
 export interface WindowsThemeHostStatus {
@@ -28,12 +39,24 @@ export interface WindowsThemeHostStatus {
   mounted: readonly string[];
   errors: readonly string[];
   gameSilenced: boolean;
+  /** The game a theme holds frozen while its lease lasts (gamePause.ts), or null. */
+  gamePaused: string | null;
+  /** Steam runs a game behind its UI. */
+  gameRunning: boolean;
+  storage: WindowsStorageStatus;
+  picturesDirectory: string | null;
 }
 
 export interface WindowsThemeHost {
   readonly hostVersion: number;
   update(state: WindowsThemeHostState): WindowsThemeHostStatus;
   status(): WindowsThemeHostStatus;
+  /** Writes theme runtimes made since the last settlement, oldest first; the companion persists them. */
+  storageTake(): WindowsStorageWrite[];
+  storageSettle(settlement: WindowsStorageSettlement): WindowsStorageStatus;
+  /** The Xbox button Game Bar kept from Steam (the companion calls these); see steamButton.ts. */
+  gameBarShown(foregroundWasSteam: boolean): string;
+  gameHome(): string;
   dispose(): void;
 }
 
@@ -93,6 +116,7 @@ export function createWindowsThemeHost(scope: typeof globalThis = globalThis): W
     extensions: [],
   };
   const listeners = new Set<() => void>();
+  const profileListeners = new Set<(key: string | null) => void>();
   const mounted = new Set<string>();
   const errors: string[] = [];
   const recordError = (code: string) => {
@@ -138,7 +162,9 @@ export function createWindowsThemeHost(scope: typeof globalThis = globalThis): W
     for (const listener of [...qamListeners]) listener(doc);
   };
 
+  const storage = createWindowsThemeStorage();
   const gameAudio = installHostGameAudio(scope);
+  const gamePause = installHostGamePause(scope);
   const releaseClassMaps = installHostClassMaps(scope);
 
   let qamGeometry: QamGeometry | null = null;
@@ -163,7 +189,7 @@ export function createWindowsThemeHost(scope: typeof globalThis = globalThis): W
   const geometryTimer = setInterval(syncQamGeometry, QAM_GEOMETRY_POLL_MS);
   syncQamGeometry();
 
-  const stopSteamButton = installSteamButtonHome(scope, () => mounted.size > 0, recordError);
+  const stopSteamButton = installSteamButtonHome(scope, () => mounted.size > 0, recordError, globalThis, gamePause.thawForRaise);
   const stopToastPosition = installOverlayToastPosition(scope, () => mounted.size > 0);
 
   const stopRuntime = startThemesRuntime({
@@ -192,6 +218,15 @@ export function createWindowsThemeHost(scope: typeof globalThis = globalThis): W
         }
       };
     },
+    storage: createThemeStorage(storage.backend),
+    games: gamePause.games,
+    device: {
+      getProfileKey: async () => state.profileKey ?? null,
+      subscribe(listener) {
+        profileListeners.add(listener);
+        return () => { profileListeners.delete(listener); };
+      },
+    },
     evaluate: trackMounts,
     log: recordError,
   });
@@ -204,24 +239,47 @@ export function createWindowsThemeHost(scope: typeof globalThis = globalThis): W
     mounted: [...mounted].sort(),
     errors: [...errors],
     gameSilenced: gameAudio.silenced(),
+    gamePaused: gamePause.paused(),
+    gameRunning: stopSteamButton.gameRunning(),
+    storage: storage.status(),
+    picturesDirectory: state.picturesDirectory ?? null,
   });
 
   return Object.freeze({
     hostVersion: WINDOWS_THEME_HOST_VERSION,
     update(next: WindowsThemeHostState) {
       if (next.revision <= state.revision) return status();
+      const previousProfile = state.profileKey ?? null;
+      const profileKey = typeof next.profileKey === "string" && next.profileKey.trim() ? next.profileKey : null;
       state = {
         revision: next.revision,
         snapshot: next.snapshot,
         extensions: next.extensions.map(parseThemeExtensionPayload),
+        profileKey,
+        picturesDirectory: typeof next.picturesDirectory === "string" && next.picturesDirectory.trim() ? next.picturesDirectory : null,
       };
       for (const listener of [...listeners]) listener();
+      if (profileKey !== previousProfile) {
+        for (const listener of [...profileListeners]) {
+          try {
+            listener(profileKey);
+          } catch {
+            recordError("device_listener_failed");
+          }
+        }
+      }
       return status();
     },
     status,
+    storageTake: storage.take,
+    storageSettle: storage.settle,
+    gameBarShown: (foregroundWasSteam: boolean) => stopSteamButton.gameBarShown(foregroundWasSteam === true),
+    gameHome: () => stopSteamButton.gameHome(),
     dispose() {
       stopRuntime();
+      storage.dispose();
       gameAudio.dispose();
+      gamePause.dispose();
       stopSteamButton();
       stopToastPosition();
       releaseClassMaps();
@@ -231,6 +289,7 @@ export function createWindowsThemeHost(scope: typeof globalThis = globalThis): W
       releaseRpcHost();
       if (qamTimer !== undefined) clearInterval(qamTimer);
       listeners.clear();
+      profileListeners.clear();
       qamListeners.clear();
     },
   });
