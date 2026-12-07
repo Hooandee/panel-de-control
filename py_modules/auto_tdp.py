@@ -237,6 +237,13 @@ class AutoTdpController:
         self._clear_recovery_evidence()
         return self._result("paused", reason, previous)
 
+    def _rise_step(self, deficit):
+        """Size a rise from the deficit: a sustained shortfall of 14 FPS needs
+        roughly 6 W at a conservative 1.25 FPS per watt, not fourteen ticks."""
+        if deficit < self._urgent_deficit_fps:
+            return 1
+        return max(2, min(6, math.ceil(deficit / 1.25)))
+
     def _recover(self, previous, now, reason="fps_below_target", step=2):
         self._reset_stability()
         self._reset_qualification_candidates()
@@ -450,8 +457,11 @@ class AutoTdpController:
                 and self.setpoint < self.max_w
             ):
                 return self._result("holding", "fps_dip_wait", previous)
-            step = 2 if deficit >= self._urgent_deficit_fps else 1
-            if self.setpoint + step > self._rise_base + self._rise_budget_w:
+            step = self._rise_step(deficit)
+            if (
+                self.setpoint < self.max_w
+                and self.setpoint + step > self._rise_base + self._rise_budget_w
+            ):
                 sustained_for = (
                     now - self._low_since if self._low_since is not None else 0.0
                 )

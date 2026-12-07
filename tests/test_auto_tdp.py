@@ -435,7 +435,8 @@ def test_low_fps_recovers_even_when_secondary_signals_look_like_low_demand():
     result = step(control, fps=12, gpu=8, after=2)
 
     assert (hitch.setpoint, hitch.reason) == (20, "fps_dip")
-    assert (result.setpoint, result.state, result.changed) == (22, "recovering", True)
+    # A 28 FPS deficit is sized from the deficit, not a fixed two watts.
+    assert (result.setpoint, result.state, result.changed) == (26, "recovering", True)
     assert result.reason == "fps_below_target"
 
 
@@ -447,7 +448,7 @@ def test_qualified_load_collapse_recovers_for_a_low_fps_sample():
     menu = step(control, fps=20, gpu=8, after=1)
 
     assert (first.setpoint, first.reason) == (20, "fps_dip")
-    assert (menu.setpoint, menu.state, menu.changed) == (22, "recovering", True)
+    assert (menu.setpoint, menu.state, menu.changed) == (26, "recovering", True)
     assert menu.reason == "fps_below_target"
 
 
@@ -852,12 +853,6 @@ def test_rise_budget_stops_hitch_ratcheting():
     control = controller(initial=20, maximum=35, target=40, warmup_s=0)
 
     step(control, fps=30, gpu=70)
-    assert step(control, fps=30, gpu=70, after=2).setpoint == 22
-    step(control, fps=40, gpu=70, after=2)
-    step(control, fps=30, gpu=70, after=2)
-    assert step(control, fps=30, gpu=70, after=2).setpoint == 24
-    step(control, fps=40, gpu=70, after=2)
-    step(control, fps=30, gpu=70, after=2)
     assert step(control, fps=30, gpu=70, after=2).setpoint == 26
     step(control, fps=40, gpu=70, after=2)
     step(control, fps=30, gpu=70, after=2)
