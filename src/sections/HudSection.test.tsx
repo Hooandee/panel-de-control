@@ -7,7 +7,8 @@ const mocks = vi.hoisted(() => ({
   setModel: vi.fn(),
   setEnabled: vi.fn(),
   resolveConflict: vi.fn(),
-  ensureFullHudVisible: vi.fn(async () => ({})),
+  ensureFullHudVisible: vi.fn(async () => ({ master_enabled: true, last_activation: { outcome: "confirmed" } })),
+  rememberHiddenLevel: vi.fn(),
   ensureHudHidden: vi.fn(async () => ({ master_enabled: false })),
   reset: vi.fn(),
   showModal: vi.fn(),
@@ -114,6 +115,8 @@ vi.mock("../mangohud/useHud", async () => {
   };
 });
 
+vi.mock("../system/pdcStorage", () => ({ readString: () => null, writeString: vi.fn(), removeString: vi.fn() }));
+
 vi.mock("../system/collapseState", () => ({
   isCollapsed: () => true,
   setCollapsed: vi.fn(),
@@ -121,7 +124,8 @@ vi.mock("../system/collapseState", () => ({
 
 vi.mock("../mangohud/steamOverlay", () => ({
   steamOverlay: {
-    diagnostics: () => ({ master_enabled: mocks.steamMasterEnabled }),
+    diagnostics: () => ({ master_enabled: mocks.steamMasterEnabled, raw_level: mocks.steamMasterEnabled ? 2 : 0 }),
+    rememberHiddenLevel: mocks.rememberHiddenLevel,
     ensureFullHudVisible: mocks.ensureFullHudVisible,
     ensureHudHidden: mocks.ensureHudHidden,
   },
@@ -151,8 +155,8 @@ import { HudStream } from "../hud/steam/stream";
 import { setHudRuntime } from "../hud/ui/useHudRuntime";
 import type { HudSettings } from "../hud/core/types";
 
-function customHud(mode: HudSettings["mode"]) {
-  const settings: HudSettings = { version: 1, enabled: false, mode, active: "gallery:cristal", rateHz: 2, layouts: {} };
+function customHud(mode: HudSettings["mode"], enabled = false) {
+  const settings: HudSettings = { version: 1, enabled, mode, active: "gallery:cristal", rateHz: 2, layouts: {} };
   const save = vi.fn(async (next: HudSettings) => next);
   const runtime = new HudRuntime({
     gameSessions: { current: () => null, subscribe: () => () => undefined },
@@ -168,22 +172,84 @@ describe("HudSection mode", () => {
   afterEach(() => {
     cleanup();
     setHudRuntime(null);
+    vi.clearAllMocks();
+    mocks.hudEnabled = false;
+    mocks.steamMasterEnabled = true;
   });
 
-  it("shows the custom HUD instead of the classic editor in its mode", () => {
+  it("puts the master toggle first and the v2 switch right below it", () => {
     customHud("v2");
     render(<HudSection />);
-    expect(screen.getByText("copy:hud2.show")).toBeTruthy();
+    const labels = screen.getAllByRole("button").map((button) => button.textContent);
+    expect(labels.indexOf("copy:hud.show")).toBe(0);
+    expect(labels.indexOf("copy:hud2.switch")).toBe(1);
     expect(screen.queryByText("copy:hud.metric.fps")).toBeNull();
   });
 
-  it("keeps the classic editor in classic mode and switches on request", async () => {
-    const save = customHud("classic");
+  it("keeps the classic editor in classic mode", () => {
+    customHud("classic");
     render(<HudSection />);
     expect(screen.getByText("copy:hud.metric.fps")).toBeTruthy();
-    expect(screen.queryByText("copy:hud2.show")).toBeNull();
-    await act(async () => fireEvent.click(screen.getByText("copy:hud2.mode.v2")));
-    expect(save).toHaveBeenCalledWith(expect.objectContaining({ mode: "v2" }));
+    expect(screen.getByText("copy:hud2.switch")).toBeTruthy();
+  });
+
+  it("hides the classic HUD in Steam and carries the master over when v2 is switched on", async () => {
+    mocks.hudEnabled = true;
+    const save = customHud("classic");
+    render(<HudSection />);
+    await act(async () => fireEvent.click(screen.getByText("copy:hud2.switch")));
+    expect(mocks.ensureHudHidden).toHaveBeenCalledOnce();
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ mode: "v2", enabled: true }));
+  });
+
+  it("switches back to the classic HUD with the master of v2 and restores Steam's level", async () => {
+    mocks.hudEnabled = false;
+    const save = customHud("v2", true);
+    render(<HudSection />);
+    await act(async () => fireEvent.click(screen.getByText("copy:hud2.switch")));
+    expect(mocks.setEnabled).toHaveBeenCalledWith(true);
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ mode: "classic", enabled: true }));
+    expect(mocks.ensureFullHudVisible).toHaveBeenCalledOnce();
+  });
+
+  it("master off in v2 turns off only v2 and leaves Steam's level alone", async () => {
+    const save = customHud("v2", true);
+    render(<HudSection />);
+    await act(async () => fireEvent.click(screen.getByText("copy:hud.show")));
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ mode: "v2", enabled: false }));
+    expect(mocks.ensureHudHidden).not.toHaveBeenCalled();
+    expect(mocks.ensureFullHudVisible).not.toHaveBeenCalled();
+  });
+
+  it("master off in classic hides Steam's overlay and does not touch v2", async () => {
+    mocks.hudEnabled = true;
+    const save = customHud("classic", true);
+    render(<HudSection />);
+    await act(async () => fireEvent.click(screen.getByText("copy:hud.show")));
+    expect(mocks.setEnabled).toHaveBeenCalledWith(false);
+    expect(mocks.ensureHudHidden).toHaveBeenCalledOnce();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("shows an error with a retry instead of falling back silently when the state cannot load", async () => {
+    const getState = vi.fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ settings: { version: 1, enabled: false, mode: "v2", active: "gallery:cristal", rateHz: 2, layouts: {} }, capabilities: {}, fpsSource: "gamescope" });
+    const runtime = new HudRuntime({
+      gameSessions: { current: () => null, subscribe: () => () => undefined },
+      stream: new HudStream({ listen: () => () => undefined, watch: async () => true }),
+      rpc: { getState, save: async (next) => next },
+    });
+    setHudRuntime(runtime);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await runtime.reload();
+    render(<HudSection />);
+    expect(screen.getByText("copy:hud2.loadError")).toBeTruthy();
+    expect(screen.queryByText("copy:hud.metric.fps")).toBeNull();
+    await act(async () => fireEvent.click(screen.getByText("copy:hud2.retry")));
+    expect(getState).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("copy:hud2.loadError")).toBeNull();
+    expect(screen.getByText("copy:hud2.switch")).toBeTruthy();
   });
 });
 
@@ -203,7 +269,7 @@ describe("HudSection QAM composition", () => {
     render(<HudSection />);
 
     expect(screen.getAllByTestId("hud-stack")).toHaveLength(1);
-    expect(document.querySelectorAll("[data-panel-section-row]")).toHaveLength(1);
+    expect(document.querySelectorAll("[data-panel-section-row]")).toHaveLength(2);
     expect(screen.getByText("copy:hud.metric.fps").closest("[aria-expanded]")).not.toBeNull();
     expect(screen.getByText("copy:hud.metric.ram").closest("[aria-expanded]")).toBeNull();
     expect(screen.getByText("copy:hud.elem.separator").closest("[aria-expanded]")).toBeNull();

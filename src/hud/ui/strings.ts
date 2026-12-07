@@ -1,10 +1,11 @@
 import type { Lang } from "../../i18n";
 
 const es = {
-  "hud2.mode.v2": "Panel de Control",
-  "hud2.mode.classic": "Clásico (MangoHud)",
-  "hud2.show": "Mostrar HUD",
-  "hud2.show.desc": "Se dibuja encima del juego con el diseño elegido.",
+  "hud2.switch": "HUD v2",
+  "hud2.switch.desc": "El HUD v1 (MangoHud) se retirará en una versión futura.",
+  "hud2.loadError": "No se pudieron cargar los ajustes del HUD.",
+  "hud2.retry": "Reintentar",
+  "hud2.hideSteamHud": "Ocultar el HUD de Steam",
   "hud2.designs": "Diseños",
   "hud2.design.cristal": "Cristal",
   "hud2.design.arcade": "Arcade",
@@ -19,10 +20,11 @@ const es = {
 };
 
 const en: typeof es = {
-  "hud2.mode.v2": "Panel de Control",
-  "hud2.mode.classic": "Classic (MangoHud)",
-  "hud2.show": "Show HUD",
-  "hud2.show.desc": "Drawn over the game with the chosen design.",
+  "hud2.switch": "HUD v2",
+  "hud2.switch.desc": "HUD v1 (MangoHud) will be removed in a future version.",
+  "hud2.loadError": "Couldn't load the HUD settings.",
+  "hud2.retry": "Retry",
+  "hud2.hideSteamHud": "Hide Steam's HUD",
   "hud2.designs": "Designs",
   "hud2.design.cristal": "Glass",
   "hud2.design.arcade": "Arcade",
@@ -37,10 +39,11 @@ const en: typeof es = {
 };
 
 const it: typeof es = {
-  "hud2.mode.v2": "Panel de Control",
-  "hud2.mode.classic": "Classico (MangoHud)",
-  "hud2.show": "Mostra HUD",
-  "hud2.show.desc": "Viene disegnato sopra il gioco con il design scelto.",
+  "hud2.switch": "HUD v2",
+  "hud2.switch.desc": "L'HUD v1 (MangoHud) verrà rimosso in una versione futura.",
+  "hud2.loadError": "Impossibile caricare le impostazioni dell'HUD.",
+  "hud2.retry": "Riprova",
+  "hud2.hideSteamHud": "Nascondi l'HUD di Steam",
   "hud2.designs": "Design",
   "hud2.design.cristal": "Cristallo",
   "hud2.design.arcade": "Arcade",
@@ -55,10 +58,11 @@ const it: typeof es = {
 };
 
 const de: typeof es = {
-  "hud2.mode.v2": "Panel de Control",
-  "hud2.mode.classic": "Klassisch (MangoHud)",
-  "hud2.show": "HUD anzeigen",
-  "hud2.show.desc": "Wird mit dem gewählten Design über das Spiel gezeichnet.",
+  "hud2.switch": "HUD v2",
+  "hud2.switch.desc": "HUD v1 (MangoHud) wird in einer zukünftigen Version entfernt.",
+  "hud2.loadError": "Die HUD-Einstellungen konnten nicht geladen werden.",
+  "hud2.retry": "Erneut versuchen",
+  "hud2.hideSteamHud": "Steam-HUD ausblenden",
   "hud2.designs": "Designs",
   "hud2.design.cristal": "Glas",
   "hud2.design.arcade": "Arcade",
@@ -73,10 +77,11 @@ const de: typeof es = {
 };
 
 const ptBR: typeof es = {
-  "hud2.mode.v2": "Panel de Control",
-  "hud2.mode.classic": "Clássico (MangoHud)",
-  "hud2.show": "Mostrar HUD",
-  "hud2.show.desc": "É desenhado sobre o jogo com o design escolhido.",
+  "hud2.switch": "HUD v2",
+  "hud2.switch.desc": "O HUD v1 (MangoHud) será removido em uma versão futura.",
+  "hud2.loadError": "Não foi possível carregar as configurações do HUD.",
+  "hud2.retry": "Tentar novamente",
+  "hud2.hideSteamHud": "Ocultar o HUD do Steam",
   "hud2.designs": "Designs",
   "hud2.design.cristal": "Cristal",
   "hud2.design.arcade": "Arcade",
@@ -91,10 +96,11 @@ const ptBR: typeof es = {
 };
 
 const fr: typeof es = {
-  "hud2.mode.v2": "Panel de Control",
-  "hud2.mode.classic": "Classique (MangoHud)",
-  "hud2.show": "Afficher le HUD",
-  "hud2.show.desc": "Dessiné par-dessus le jeu avec le design choisi.",
+  "hud2.switch": "HUD v2",
+  "hud2.switch.desc": "Le HUD v1 (MangoHud) sera retiré dans une prochaine version.",
+  "hud2.loadError": "Impossible de charger les réglages du HUD.",
+  "hud2.retry": "Réessayer",
+  "hud2.hideSteamHud": "Masquer le HUD de Steam",
   "hud2.designs": "Designs",
   "hud2.design.cristal": "Verre",
   "hud2.design.arcade": "Arcade",

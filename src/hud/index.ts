@@ -19,7 +19,7 @@ export interface HudHost {
 }
 
 /** Starts the custom overlay at plugin load; the returned function tears it down completely. */
-export function startHud(host: HudHost): () => void {
+export function startHud(host: HudHost): () => Promise<void> {
   const runtime = new HudRuntime({ gameSessions: host.gameSessions, focus: createSteamFocusPort(), stream: new HudStream(hudStreamPort), rpc: hudRpc });
   setHudRuntime(runtime);
   runtime.start();
@@ -29,6 +29,6 @@ export function startHud(host: HudHost): () => void {
     editorRoute();
     overlay();
     setHudRuntime(null);
-    runtime.stop();
+    return runtime.stop();
   };
 }

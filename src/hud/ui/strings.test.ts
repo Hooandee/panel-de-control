@@ -21,7 +21,7 @@ describe("custom HUD copy", () => {
         expect(text).not.toContain("·");
         expect(text).not.toMatch(/\bnosotros\b|\bwe\b/i);
       }
-      expect(HUD_V2_STRINGS[lang]["hud2.mode.v2"]).toBe("Panel de Control");
+      expect(HUD_V2_STRINGS[lang]["hud2.switch"]).toBe("HUD v2");
     }
   });
 });

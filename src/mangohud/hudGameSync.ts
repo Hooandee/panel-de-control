@@ -1,4 +1,5 @@
 import { getHudState } from "../api";
+import { getHudRuntime } from "../hud/ui/useHudRuntime";
 import { steamOverlay } from "./steamOverlay";
 
 /**
@@ -20,6 +21,8 @@ export function resetHudGameSyncForTest(): void {
 }
 
 export async function syncSteamOverlayForGame(): Promise<void> {
+  // While HUD v2 is selected the classic HUD stays hidden: its per-game profiles must not raise Steam's level.
+  if (getHudRuntime()?.snapshot().state?.settings.mode === "v2") return;
   const state = await getHudState();
   const own = state.followsGlobal === false;
   if (!own && !engaged) return;
