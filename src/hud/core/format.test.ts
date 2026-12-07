@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { defaultColorRule } from "./colorRules";
 import { colorFor, formatValue, graphTop, rangeOf } from "./format";
 import type { PieceStyle } from "./types";
 
@@ -41,5 +42,17 @@ describe("overlay value formatting", () => {
     expect(graphTop("fps", [60, 60])).toBe(120);
     expect(graphTop("cpu_temp", [60])).toBe(100);
     expect(graphTop("power", [])).toBe(40);
+  });
+});
+
+describe("performance color rule", () => {
+  const style = { ...base, colorRule: defaultColorRule("fps") } as PieceStyle;
+  it("keeps a 30 fps cap out of the red", () => {
+    expect(colorFor(style, 30)).toBe("#fbbf24");
+    expect(colorFor(style, 29.4)).toBe("#fbbf24");
+  });
+  it("is red below 20 and green from 45", () => {
+    expect(colorFor(style, 19)).toBe("#f87171");
+    expect(colorFor(style, 45)).toBe("#4ade80");
   });
 });

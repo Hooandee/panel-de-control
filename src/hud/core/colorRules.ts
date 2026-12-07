@@ -4,7 +4,7 @@ const GREEN = "#4ade80";
 const AMBER = "#fbbf24";
 const RED = "#f87171";
 
-export const PERFORMANCE: ColorStop[] = [{ at: 0, color: RED }, { at: 30, color: AMBER }, { at: 50, color: GREEN }];
+export const PERFORMANCE: ColorStop[] = [{ at: 0, color: RED }, { at: 20, color: AMBER }, { at: 45, color: GREEN }];
 export const HEAT: ColorStop[] = [{ at: 0, color: "#7dd3fc" }, { at: 75, color: AMBER }, { at: 88, color: RED }];
 const FRAME: ColorStop[] = [{ at: 0, color: GREEN }, { at: 25, color: AMBER }, { at: 40, color: RED }];
 const LOAD: ColorStop[] = [{ at: 0, color: GREEN }, { at: 70, color: AMBER }, { at: 90, color: RED }];
