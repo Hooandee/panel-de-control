@@ -833,6 +833,7 @@ export class AmbientRuntime {
     // A theme that draws its own Home reports the selection; Steam's carousel is not there.
     const themed = this.channel.themeSelection();
     if (themed) return themed.appid;
+    if (this.channel.activeClaim()?.surfaces.includes("home")) return null;
     const container = steamClass("RecentGamesContainer");
     return doc && container ? selectedAppIdIn(doc.querySelector(`.${container}`)) : null;
   }
