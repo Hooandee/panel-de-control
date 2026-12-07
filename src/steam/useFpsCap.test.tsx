@@ -141,7 +141,7 @@ describe("useFpsCap", () => {
     );
 
     await act(async () => {
-      await Promise.resolve();
+      vi.advanceTimersByTime(400);
     });
     expect(settings.apply).toHaveBeenCalledWith(
       expect.objectContaining({ enabled: true, targetFps: 60 }),
@@ -181,7 +181,7 @@ describe("useFpsCap", () => {
     renderHook(() => useFpsCap("game", 42, 60, true));
 
     await act(async () => {
-      await Promise.resolve();
+      vi.advanceTimersByTime(400);
     });
 
     expect(settings.apply).toHaveBeenCalledWith(

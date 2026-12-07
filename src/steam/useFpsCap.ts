@@ -74,7 +74,6 @@ export function useFpsCap(
   useEffect(() => {
     setWanted(readPref(prefKey));
   }, [prefKey]);
-  const previousTarget = useRef(targetFps);
   const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const refresh = useCallback(() => {
@@ -167,51 +166,51 @@ export function useFpsCap(
 
   const lastSync = useRef<{ target: number; at: number } | null>(null);
 
-  // While the cap is on it is managed: a target change re-applies it after the
-  // slider settles. The timer only depends on the target, so the profile poll
-  // cannot cancel it, and it re-checks the live state when it fires.
-  useEffect(() => {
-    const previous = previousTarget.current;
-    previousTarget.current = targetFps;
-    if (syncTimer.current) {
-      clearTimeout(syncTimer.current);
-      syncTimer.current = null;
-    }
-    if (!activeRef.current || previous === targetFps || requiresRef.current) return;
-    if (!stateRef.current.capped) return;
-    syncTimer.current = setTimeout(() => {
-      syncTimer.current = null;
-      if (!activeRef.current || requiresRef.current) return;
-      const latest = stateRef.current;
-      const desired = fpsCapValue(targetFps, latest.options);
-      if (!latest.capped || desired === null || latest.value === desired) return;
-      lastSync.current = { target: targetFps, at: Date.now() };
-      toggleRef.current(true);
-    }, 400);
-  }, [active, targetFps]);
+  const pendingKey = useRef<string | null>(null);
 
-  // The cap is managed by default: on mount, a target change or any drift, the
-  // stored limit is aligned with the target (creating the per-game profile when
-  // Steam is still on the global one). A 10 s guard keeps a rejected write from
-  // spinning.
+  // One sync path: the cap is managed by default. A target change, a new
+  // session or any drift schedules a single debounced write. A profile poll
+  // with the same state neither cancels it nor queues a second one, so the
+  // timer cannot be starved and a slider drag writes only once.
   useEffect(() => {
     if (!active || !wanted || busy || scopeMismatch) return;
     if (!state.available) return;
     const desired = fpsCapValue(targetFps, state.options);
     const needsProfile = requiresRef.current;
-    if (
-      !needsProfile
-      && (desired === null || (state.capped && state.value === desired))
-    ) return;
-    const now = Date.now();
-    const last = lastSync.current;
-    if (last && last.target === targetFps && now - last.at < 10000) return;
-    lastSync.current = { target: targetFps, at: now };
-    if (syncTimer.current) {
-      clearTimeout(syncTimer.current);
-      syncTimer.current = null;
+    const satisfied = !needsProfile && state.capped && state.value === desired;
+    if (satisfied) {
+      pendingKey.current = null;
+      if (syncTimer.current) {
+        clearTimeout(syncTimer.current);
+        syncTimer.current = null;
+      }
+      return;
     }
-    toggleRef.current(true);
+    if (!needsProfile && desired === null) return;
+    const key = `${targetFps}|${state.value}|${state.capped}|${needsProfile}`;
+    if (pendingKey.current === key) return;
+    pendingKey.current = key;
+    if (syncTimer.current) clearTimeout(syncTimer.current);
+    syncTimer.current = setTimeout(() => {
+      syncTimer.current = null;
+      pendingKey.current = null;
+      if (!activeRef.current || !wantedRef.current) return;
+      const latest = stateRef.current;
+      const latestDesired = fpsCapValue(targetFps, latest.options);
+      const latestNeeds = requiresRef.current;
+      if (
+        !latestNeeds
+        && (
+          latestDesired === null
+          || (latest.capped && latest.value === latestDesired)
+        )
+      ) return;
+      const now = Date.now();
+      const last = lastSync.current;
+      if (last && last.target === targetFps && now - last.at < 10000) return;
+      lastSync.current = { target: targetFps, at: now };
+      toggleRef.current(true);
+    }, 400);
   }, [active, wanted, busy, scopeMismatch, requiresGameProfile, state, targetFps]);
 
   useEffect(() => () => {
