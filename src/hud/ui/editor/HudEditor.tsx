@@ -303,7 +303,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   const topTitle = (
     <div className="pdc-hud-title" style={{ position: "relative", width: "100%", maxWidth: 440, minWidth: 0 }}>
       <style>{titleCss()}</style>
-      <TextField value={layout.name} aria-label={t("hud2.editor.design.name")} onChange={(event) => change({ ...layout, name: event.target.value.slice(0, 40) }, "name")} />
+      <TextField value={layout.name} spellCheck={false} autoCorrect="off" aria-label={t("hud2.editor.design.name")} onChange={(event) => change({ ...layout, name: event.target.value.slice(0, 40) }, "name")} />
       <LuPencil aria-hidden style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", fontSize: 14, color: theme.color.textMuted, pointerEvents: "none" }} />
     </div>
   );

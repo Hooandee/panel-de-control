@@ -15,7 +15,7 @@ vi.mock("@decky/ui", () => ({
     <div {...props} onClick={() => { onActivate?.(); onClick?.(); }}>{children}</div>
   ),
   DialogButton: ({ children, onClick, ...props }: { children?: ReactNode; onClick?: () => void }) => <button {...props} onClick={onClick}>{children}</button>,
-  NavEntryPositionPreferences: { MAINTAIN_X: 2 },
+  NavEntryPositionPreferences: { MAINTAIN_X: 2, PREFERRED_CHILD: 4 },
   PanelSectionRow: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   ToggleField: ({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void }) => (
     <button disabled={disabled} aria-pressed={checked} onClick={() => onChange(!checked)}>{label}</button>
@@ -26,8 +26,8 @@ vi.mock("../../i18n", () => ({ useI18n: () => ({ lang: "es", t: (key: string, va
 const modal = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("../../navigation/showModal", () => ({ showModal: modal.open }));
 const editor = vi.hoisted(() => ({ open: vi.fn() }));
-vi.mock("./editor/openHudEditor", () => ({ openHudEditor: editor.open }));
 vi.mock("../../components/ConfirmDialog", () => ({ ConfirmDialog: () => null }));
+vi.mock("./editor/openHudEditor", () => ({ openHudEditor: editor.open }));
 vi.mock("../../platform/overGameComposition", () => ({ canDrawOverGames: () => platform.canDraw }));
 const hide = vi.hoisted(() => vi.fn(async () => ({})));
 const onUseClassic = vi.fn();

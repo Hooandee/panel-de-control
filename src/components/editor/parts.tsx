@@ -1,5 +1,5 @@
 import { DialogButton, Focusable, NavEntryPositionPreferences } from "@decky/ui";
-import { FC, ReactNode, useState } from "react";
+import { CSSProperties, FC, ReactNode, useState } from "react";
 import { LuChevronDown, LuChevronRight } from "react-icons/lu";
 
 import { theme } from "../../theme";
@@ -24,28 +24,54 @@ export const ChipRow: FC<{ children: ReactNode }> = ({ children }) => (
   <Focusable flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X} style={{ display: "flex", gap: theme.space.xs }}>{children}</Focusable>
 );
 
-// Never `disabled`: Steam drops gamepad focus when the focused control becomes disabled.
+/**
+ * Never `disabled`: Steam drops gamepad focus when the focused control becomes disabled. A dimmed one that
+ * nothing can press is skipped by the d-pad, except while it holds the focus (pressing the last undo dims it).
+ */
+function useSkippedWhenDimmed(dimmed: boolean | undefined) {
+  const [held, setHeld] = useState(false);
+  return {
+    focusable: !dimmed || held,
+    onGamepadFocus: () => setHeld(true),
+    onGamepadBlur: () => setHeld(false),
+  } as const;
+}
+
+/**
+ * A theme may force `width: 100%` on every `.DialogButton`, beating any inline width. The button fills a
+ * wrapper that owns the size, so the width is the wrapper's whatever a theme or Steam says.
+ */
+const Slot: FC<{ children: ReactNode; style: CSSProperties }> = ({ children, style }) => (
+  <div style={{ display: "flex", minWidth: 0, maxWidth: "100%", boxSizing: "border-box", ...style }}>{children}</div>
+);
+
 export const IconButton: FC<{ label: string; onPress: () => void; disabled?: boolean; children: ReactNode }> = ({ label, onPress, disabled, children }) => {
   const m = useEditorMetrics();
+  const skip = useSkippedWhenDimmed(disabled);
   return (
-    <DialogButton onClick={() => { if (!disabled) onPress(); }} aria-label={label} aria-disabled={disabled}
-      style={{ minWidth: 0, width: m.iconW, height: m.iconH, padding: 0, display: "flex", alignItems: "center", justifyContent: "center", flex: "0 0 auto",
-        fontSize: m.body + 3, opacity: disabled ? 0.4 : 1 }}>
-      {children}
-    </DialogButton>
+    <Slot style={{ width: m.iconW, flex: "0 0 auto" }}>
+      <DialogButton onClick={() => { if (!disabled) onPress(); }} aria-label={label} aria-disabled={disabled} {...skip}
+        style={{ minWidth: 0, width: "100%", height: m.iconH, padding: 0, display: "flex", alignItems: "center", justifyContent: "center",
+          fontSize: m.body + 3, opacity: disabled ? 0.4 : 1 }}>
+        {children}
+      </DialogButton>
+    </Slot>
   );
 };
 
 /** An icon with its full name beside it: the label never truncates, it wraps. `tone="danger"` colors a destructive action. */
 export const ActionButton: FC<{ label: string; icon: ReactNode; onPress: () => void; disabled?: boolean; tone?: "danger"; grow?: boolean; stacked?: boolean }> = ({ label, icon, onPress, disabled, tone, grow = false, stacked = false }) => {
   const m = useEditorMetrics();
+  const skip = useSkippedWhenDimmed(disabled);
   return (
-    <DialogButton onClick={() => { if (!disabled) onPress(); }} aria-label={label} aria-disabled={disabled}
-      style={{ minWidth: 0, width: grow ? "auto" : undefined, flex: grow ? "1 1 0" : "0 0 auto", height: "auto", minHeight: m.iconH, padding: stacked ? theme.space.xs : `${theme.space.xs}px ${theme.space.sm}px`, display: "flex", flexDirection: stacked ? "column" : "row", alignItems: "center", justifyContent: "center",
-        gap: stacked ? 2 : theme.space.sm, fontSize: stacked ? m.caption : m.body, lineHeight: 1.15, textAlign: "center", opacity: disabled ? 0.4 : 1, ...(tone === "danger" && !disabled ? { color: theme.color.danger } : {}) }}>
-      <span style={{ display: "flex", fontSize: m.body + 3 }}>{icon}</span>
-      <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{label}</span>
-    </DialogButton>
+    <Slot style={{ flex: grow ? "1 1 0" : "0 0 auto" }}>
+      <DialogButton onClick={() => { if (!disabled) onPress(); }} aria-label={label} aria-disabled={disabled} {...skip}
+        style={{ minWidth: 0, width: "100%", height: "auto", minHeight: m.iconH, padding: stacked ? theme.space.xs : `${theme.space.xs}px ${theme.space.sm}px`, display: "flex", flexDirection: stacked ? "column" : "row", alignItems: "center", justifyContent: "center",
+          gap: stacked ? 2 : theme.space.sm, fontSize: stacked ? m.caption : m.body, lineHeight: 1.15, textAlign: "center", opacity: disabled ? 0.4 : 1, ...(tone === "danger" && !disabled ? { color: theme.color.danger } : {}) }}>
+        <span style={{ display: "flex", fontSize: m.body + 3 }}>{icon}</span>
+        <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{label}</span>
+      </DialogButton>
+    </Slot>
   );
 };
 

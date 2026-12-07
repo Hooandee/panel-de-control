@@ -2,8 +2,8 @@ import { DialogButton, Focusable, NavEntryPositionPreferences, PanelSectionRow }
 import { FC, memo, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { LuCheck, LuPencil, LuPlus, LuRadio, LuTrash2 } from "react-icons/lu";
 
-import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { iconChipStyle } from "../../components/chipStyle";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ListRow, RowList } from "../../components/editor/ListRow";
 import { useElementSize } from "../../components/editor/useElementSize";
 import { NoticeRow } from "../../components/NoticeRow";
@@ -63,17 +63,18 @@ const Group: FC<{ title: string; children: ReactNode }> = ({ title, children }) 
   </PanelSectionRow>
 );
 
-/** Quiet icon action that keeps the height of its row (a name that wraps makes the row taller); never `disabled`, so the gamepad focus stays. */
+/** Quiet icon action that keeps the height of its row (a name that wraps makes the row taller). Not a `DialogButton`: a theme forces
+ *  `width: 100%` and a minimum height on every one in the quick access menu, which pushed the name out of its row. */
 const RowAction: FC<{ label: string; onPress: () => void; children: ReactNode }> = ({ label, onPress, children }) => (
-  <DialogButton onClick={onPress} aria-label={label}
-    style={{ minWidth: 0, width: 36, height: "auto", padding: 0, flex: "0 0 auto", display: "flex", alignItems: "center", justifyContent: "center", fontSize: theme.font.body + 2,
-      background: "transparent", color: theme.color.textMuted, borderRadius: theme.radius.sm, boxShadow: `inset 0 0 0 1px ${theme.color.outline}` }}>
+  <QamAction onPress={onPress} label={label}
+    style={{ width: 36, minWidth: 36, maxWidth: 36, flex: "0 0 36px", boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", fontSize: theme.font.body + 2,
+      color: theme.color.textMuted, borderRadius: theme.radius.sm, boxShadow: `inset 0 0 0 1px ${theme.color.outline}` }}>
     {children}
-  </DialogButton>
+  </QamAction>
 );
 
-const TemplateCard: FC<{ id: GalleryId; name: string; active: boolean; capabilities: Capabilities; locale: string; onPick: () => void }> = memo(({ id, name, active, capabilities, locale, onPick }) => (
-  <DialogButton onClick={onPick} aria-label={name} aria-pressed={active}
+const TemplateCard: FC<{ id: GalleryId; name: string; active: boolean; entry: boolean; capabilities: Capabilities; locale: string; onPick: () => void }> = memo(({ id, name, active, entry, capabilities, locale, onPick }) => (
+  <DialogButton onClick={onPick} aria-label={name} aria-pressed={active} {...(entry ? { preferredFocus: true } : {})}
     style={{ ...iconChipStyle(active), flex: "1 1 0", minWidth: 0, width: "auto", height: "auto", gap: theme.space.xs, padding: theme.space.xs, fontSize: 13, color: theme.color.textPrimary }}>
     <span style={{ position: "relative", display: "block", width: "100%" }}>
       <FitThumb layout={GALLERY[id]} capabilities={capabilities} locale={locale} ratio={CARD_RATIO} padding={theme.space.xs} />
@@ -130,6 +131,8 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
   const own = Object.values(settings.layouts);
   const full = own.length >= MAX_OWN;
   const active = settings.layouts[settings.active];
+  // Coming down from the design in use, the grid is entered at the template in use, or at the first one.
+  const entryTemplate = settings.active.startsWith("gallery:") && GALLERY_IDS.includes(settings.active.slice("gallery:".length) as GalleryId) ? settings.active.slice("gallery:".length) : GALLERY_IDS[0];
   const activeName = active ? active.name : t(`hud2.design.${settings.active.replace("gallery:", "")}`);
 
   const edit = () => {
@@ -148,6 +151,7 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
   };
   const remove = (id: string, name: string) => void showModal(
     <ConfirmDialog
+      destructive
       title={t("hud2.editor.deleteTitle", { name })}
       desc={t("hud2.editor.deleteDesc")}
       confirmLabel={t("hud2.editor.delete")}
@@ -191,11 +195,11 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
       </Group>
 
       <Group title={t("hud2.templates")}>
-        <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
+        <Focusable flow-children="column" navEntryPreferPosition={NavEntryPositionPreferences.PREFERRED_CHILD} style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
           {[0, 2, 4].map((from) => (
             <Focusable key={from} flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X} style={{ display: "flex", gap: theme.space.sm }}>
               {GALLERY_IDS.slice(from, from + 2).map((id) => (
-                <TemplateCard key={id} id={id} name={t(`hud2.design.${id}`)} active={settings.active === `gallery:${id}`} capabilities={capabilities} locale={lang}
+                <TemplateCard key={id} id={id} name={t(`hud2.design.${id}`)} active={settings.active === `gallery:${id}`} entry={id === entryTemplate} capabilities={capabilities} locale={lang}
                   onPick={() => save({ active: `gallery:${id}` })} />
               ))}
             </Focusable>
