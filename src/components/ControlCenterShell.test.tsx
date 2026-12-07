@@ -362,6 +362,49 @@ describe("ControlCenterShell", () => {
       vi.useRealTimers();
     });
 
+    it("moves a zero-sized Steam focus onto the first Dashboard card on Home", () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const ghost = document.createElement("div");
+      ghost.className = "gpfocus";
+      vi.spyOn(ghost, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 0, 0));
+      document.body.append(ghost);
+      renderShell();
+      flushFrames();
+      act(() => { vi.advanceTimersByTime(60); });
+      expect(focusNavigation.focus).toHaveBeenCalled();
+      ghost.remove();
+      vi.useRealTimers();
+    });
+
+    it("leaves a missing focus to Steam on Home", () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      renderShell();
+      flushFrames();
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(focusNavigation.focus).not.toHaveBeenCalled();
+      vi.useRealTimers();
+    });
+
+    it("keeps a visible focus that follows a stale zero-sized one", () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const ghost = document.createElement("div");
+      ghost.className = "gpfocus";
+      vi.spyOn(ghost, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 0, 0));
+      const real = document.createElement("div");
+      real.className = "gpfocus";
+      vi.spyOn(real, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 40, 20));
+      vi.spyOn(real, "getClientRects").mockReturnValue([new DOMRect(0, 0, 40, 20)] as unknown as DOMRectList);
+      document.body.append(ghost, real);
+      act(() => setShellMode("detail"));
+      renderShell();
+      flushFrames();
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(focusNavigation.focus).not.toHaveBeenCalled();
+      ghost.remove();
+      real.remove();
+      vi.useRealTimers();
+    });
+
     it("leaves a missing focus to Steam until the last check", () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       act(() => setShellMode("detail"));
@@ -1010,6 +1053,18 @@ describe("ControlCenterShell", () => {
     expect(screen.queryByText("Aprendizaje en pausa")).toBeNull();
     expect(container.querySelectorAll(".pdc-root")).toHaveLength(1);
     expect(getQamDocument()).toBe(container.ownerDocument);
+  });
+
+  it("does not make the update action the first focusable on Home", () => {
+    setShellMode("home");
+    renderShell({
+      updateInfo: { current: "1", latest: "2", has_update: true, notes: "", download_url: "", error: "" },
+    });
+    const surface = screen.getByTestId("shell-surface");
+    const first = surface.querySelector<HTMLElement>('button,[role="button"],[tabindex="0"]');
+    expect(first?.textContent).not.toContain("Actualizar");
+    const card = screen.getByTestId("dashboard");
+    expect(Boolean(card.compareDocumentPosition(screen.getByRole("status")) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   });
 
   it("preserves the settings alert dot after dismissing the update notice", () => {

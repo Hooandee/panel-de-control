@@ -58,7 +58,7 @@ const VisibleUpdateNotice: FC<{ lang: Lang; info: UpdateInfo }> = ({ lang, info 
   const cardRef = useRef<HTMLDivElement>(null);
   const update = () => { showModal(<UpdateModal lang={lang} latest={info.latest} notes={info.notes} />); };
   const later = () => {
-    refocusWhenRemoved(cardRef.current);
+    refocusWhenRemoved(cardRef.current, true);
     dismiss(info.latest);
   };
 

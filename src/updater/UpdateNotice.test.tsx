@@ -59,6 +59,14 @@ describe("UpdateNotice", () => {
     expect(modal.props).toEqual({ lang: "es", latest: "0.64.0", notes: "Release notes" });
   });
 
+  it("opens a single modal when activated twice synchronously", () => {
+    render(tray());
+    const button = screen.getByRole("button", { name: "Actualizar" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(showModal).toHaveBeenCalledOnce();
+  });
+
   it("hides during installation and returns on error", () => {
     const view = render(tray());
     view.rerender(<UpdateNotice lang="es" info={info} status="installing" />);

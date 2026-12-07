@@ -63,10 +63,14 @@ const ENTRY_FOCUS_FALLBACK_MS = [60, 160, 400] as const;
 type FocusState = "none" | "ghost" | "visible";
 
 function focusState(doc: Document): FocusState {
-  const focused = doc.querySelector(".gpfocus");
-  if (!focused) return "none";
-  const { width, height } = focused.getBoundingClientRect();
-  return width > 0 && height > 0 ? "visible" : "ghost";
+  const focused = Array.from(doc.querySelectorAll(".gpfocus"));
+  if (!focused.length) return "none";
+  const shown = focused.some((element) => {
+    if (element.getClientRects().length === 0) return false;
+    const { width, height } = element.getBoundingClientRect();
+    return width > 0 && height > 0;
+  });
+  return shown ? "visible" : "ghost";
 }
 
 function focusShellDestination(surface: HTMLElement, mode: ShellMode, activeId: string | null): void {
@@ -136,7 +140,6 @@ export function ControlCenterShell({
 
   useLayoutEffect(() => {
     const request = pendingFocus.current?.mode === resolved.mode ? pendingFocus.current : null;
-    if (!sectionViewKey && !request) return;
     pendingFocus.current = null;
     const surface = shellSurface.current;
     const doc = surface?.ownerDocument;
@@ -159,13 +162,20 @@ export function ControlCenterShell({
     // leave it with none, and then the section takes it.
     const lastFallbackMs = ENTRY_FOCUS_FALLBACK_MS[ENTRY_FOCUS_FALLBACK_MS.length - 1];
     // Early checks leave a missing focus to Steam, which may still assign it.
-    const fallbacks = request ? [] : ENTRY_FOCUS_FALLBACK_MS.map((delay) => view.setTimeout(() => {
-      if (cancelled || !surface.isConnected || doc.visibilityState === "hidden") return;
-      const state = focusState(doc);
-      if (state === "ghost" || (delay === lastFallbackMs && state === "none")) {
-        focusShellDestination(surface, resolved.mode, dashboardOrigin);
-      }
-    }, delay));
+    const fallbacks: number[] = [];
+    if (!request) {
+      ENTRY_FOCUS_FALLBACK_MS.forEach((delay) => fallbacks.push(view.setTimeout(() => {
+        if (cancelled || !surface.isConnected || doc.visibilityState === "hidden") return;
+        const state = focusState(doc);
+        if (state === "visible") {
+          fallbacks.forEach((timer) => view.clearTimeout(timer));
+          return;
+        }
+        if (state === "ghost" || (sectionViewKey && delay === lastFallbackMs && state === "none")) {
+          focusShellDestination(surface, resolved.mode, dashboardOrigin);
+        }
+      }, delay)));
+    }
     return () => {
       cancelled = true;
       view.cancelAnimationFrame(frame);
@@ -254,7 +264,7 @@ export function ControlCenterShell({
                 onOpenSettings={openSettings}
                 scope={learningScope}
               />
-              <UpdateNotice lang={lang} info={updateInfo} status={updateStatus} />
+              {resolved.mode !== "home" ? <UpdateNotice lang={lang} info={updateInfo} status={updateStatus} /> : null}
               {resolved.mode === "home" ? (
                 <div data-testid="dashboard">
                   <Dashboard
@@ -265,6 +275,7 @@ export function ControlCenterShell({
                   />
                 </div>
               ) : null}
+              {resolved.mode === "home" ? <UpdateNotice lang={lang} info={updateInfo} status={updateStatus} /> : null}
             </div>
           </PanelSectionRow>
           {resolved.mode !== "home" && active && Active ? (
