@@ -22,11 +22,13 @@ export const ListRow: FC<{
   trailing?: ReactNode;
   /** Accessible name when it differs from `label`. */
   ariaLabel?: string;
-}> = ({ label, onPick, active = false, note, reason, leading, trailing, ariaLabel }) => {
+  /** The row opens and closes a block under it. */
+  expanded?: boolean;
+}> = ({ label, onPick, active = false, note, reason, leading, trailing, ariaLabel, expanded }) => {
   const m = useEditorMetrics();
   const second = reason ?? note;
   return (
-    <DialogButton onClick={() => { if (!reason) onPick(); }} aria-label={ariaLabel ?? label} aria-pressed={active} aria-disabled={!!reason}
+    <DialogButton onClick={() => { if (!reason) onPick(); }} aria-label={ariaLabel ?? label} aria-pressed={expanded === undefined ? active : undefined} aria-expanded={expanded} aria-disabled={!!reason}
       style={{ ...rowChipStyle(active), width: "100%", minWidth: 0, height: "auto", minHeight: m.row, boxSizing: "border-box", padding: `${theme.space.xs + 2}px ${theme.space.md}px`,
         gap: theme.space.md, textAlign: "left", justifyContent: "flex-start", fontSize: m.body, lineHeight: 1.2, opacity: reason ? 0.6 : 1 }}>
       {leading && <span style={{ display: "flex", flex: "0 0 auto", alignItems: "center", justifyContent: "center" }}>{leading}</span>}

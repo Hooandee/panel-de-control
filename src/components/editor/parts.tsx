@@ -3,7 +3,7 @@ import { FC, ReactNode, useState } from "react";
 import { LuChevronDown, LuChevronRight } from "react-icons/lu";
 
 import { theme } from "../../theme";
-import { iconChipStyle } from "../chipStyle";
+import { iconChipStyle, rowChipStyle } from "../chipStyle";
 import { useEditorMetrics } from "./metrics";
 
 /** Equal-width chip with the icon over its name: tools, helpers and speeds. `pressed` marks a toggle for assistive tech. */
@@ -57,16 +57,34 @@ export const InspectorGroup: FC<{ label: string; children: ReactNode }> = ({ lab
   </div>
 );
 
-/** A section the user opens on demand (advanced options): the header is one button, the body stays out of the focus order while closed. */
-export const Collapsible: FC<{ label: string; defaultOpen?: boolean; children: ReactNode }> = ({ label, defaultOpen = false, children }) => {
+/**
+ * A section the user opens on demand (advanced options): the header is one button, the body stays out of the focus order while closed.
+ * `variant="row"` draws the header as a list row (outlined, with `summary` under the name) to sit among them.
+ */
+export const Collapsible: FC<{ label: string; defaultOpen?: boolean; variant?: "row"; summary?: string; children: ReactNode }> = ({ label, defaultOpen = false, variant, summary, children }) => {
   const [open, setOpen] = useState(defaultOpen);
+  const m = useEditorMetrics();
+  const row = variant === "row";
+  const chevron = open ? <LuChevronDown /> : <LuChevronRight />;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
-      <DialogButton onClick={() => setOpen(!open)} aria-expanded={open} aria-label={label}
-        style={{ minWidth: 0, width: "auto", padding: `${theme.space.sm}px ${theme.space.md}px`, display: "flex", alignItems: "center", gap: theme.space.sm, fontSize: theme.font.body }}>
-        {open ? <LuChevronDown /> : <LuChevronRight />}
-        <span style={{ flex: 1, textAlign: "left" }}>{label}</span>
-      </DialogButton>
+      {row ? (
+        <DialogButton onClick={() => setOpen(!open)} aria-expanded={open} aria-label={label}
+          style={{ ...rowChipStyle(false), width: "100%", minWidth: 0, height: "auto", minHeight: m.row, boxSizing: "border-box", padding: `${theme.space.xs + 2}px ${theme.space.md}px`,
+            gap: theme.space.md, textAlign: "left", justifyContent: "flex-start", fontSize: m.body, lineHeight: 1.2 }}>
+          <span style={{ display: "flex", flexDirection: "column", gap: 1, flex: "1 1 0", minWidth: 0 }}>
+            <span style={{ fontWeight: 500, overflowWrap: "anywhere" }}>{label}</span>
+            {summary && <span style={{ fontSize: m.caption, color: theme.color.textMuted, fontWeight: 400, lineHeight: 1.25, overflowWrap: "anywhere" }}>{summary}</span>}
+          </span>
+          <span style={{ display: "flex", flex: "0 0 auto", color: theme.color.textMuted }}>{chevron}</span>
+        </DialogButton>
+      ) : (
+        <DialogButton onClick={() => setOpen(!open)} aria-expanded={open} aria-label={label}
+          style={{ minWidth: 0, width: "auto", padding: `${theme.space.sm}px ${theme.space.md}px`, display: "flex", alignItems: "center", gap: theme.space.sm, fontSize: theme.font.body }}>
+          {chevron}
+          <span style={{ flex: 1, textAlign: "left" }}>{label}</span>
+        </DialogButton>
+      )}
       {open && children}
     </div>
   );

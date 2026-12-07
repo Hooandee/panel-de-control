@@ -109,14 +109,25 @@ describe("HUD editor flows", () => {
     fireEvent.pointerDown(piece(container, "low"), { pointerId: 1, clientX: 70, clientY: 60 });
     fireEvent.pointerUp(canvas() ? piece(container, "low").parentElement!.parentElement! : container, { pointerId: 1 });
     fireEvent.click(tab("piece"));
-    expect(size()).toBe("1.8");
+    expect(size()).toBe("1,8");
     fireEvent.click(label("hud2.editor.piece.size: hud2.editor.piece.more"));
-    expect(size()).toBe("2.0");
+    expect(size()).toBe("2,0");
     expect(session.latest.layout.pieces.find((p) => p.id === "low")?.style.size).toBe(2);
     fireEvent.click(label("hud2.editor.undo"));
-    expect(size()).toBe("1.8");
+    expect(size()).toBe("1,8");
     fireEvent.click(label("hud2.editor.redo"));
-    expect(size()).toBe("2.0");
+    expect(size()).toBe("2,0");
+  });
+
+  it("keeps the hue controls behind Other color", () => {
+    const { session, wrap } = setup(cabina());
+    const { container } = render(wrap(<HudEditor session={session} />));
+    fireEvent.pointerDown(piece(container, "low"), { pointerId: 1, clientX: 70, clientY: 60 });
+    fireEvent.click(tab("piece"));
+    expect(screen.queryByLabelText("hud2.editor.color.saturation")).toBeNull();
+    fireEvent.click(label("hud2.editor.piece.colorOther"));
+    expect(screen.getByRole("spinbutton", { name: "hud2.editor.color.saturation" })).toBeTruthy();
+    expect(label("hud2.editor.piece.colorOther").getAttribute("aria-expanded")).toBe("true");
   });
 
   it("presses of one stepper in a row are one step of history", () => {
@@ -125,9 +136,9 @@ describe("HUD editor flows", () => {
     fireEvent.pointerDown(piece(container, "low"), { pointerId: 1, clientX: 70, clientY: 60 });
     fireEvent.click(tab("piece"));
     for (let i = 0; i < 3; i += 1) fireEvent.click(label("hud2.editor.piece.size: hud2.editor.piece.more"));
-    expect(size()).toBe("2.4");
+    expect(size()).toBe("2,4");
     fireEvent.click(label("hud2.editor.undo"));
-    expect(size()).toBe("1.8");
+    expect(size()).toBe("1,8");
     expect(label("hud2.editor.undo").getAttribute("aria-disabled")).toBe("true");
   });
 

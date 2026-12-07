@@ -11,8 +11,10 @@ import { GroupView, type LiveSource } from "./pieces";
 /** Height (px) the design is laid out at before it is scaled: large enough that text and rings stay crisp when zoomed. */
 const REFERENCE_HEIGHT = 480;
 const REFERENCE_ASPECT = 16 / 10;
+/** Width over height of the design's box under which `tallBoost` applies. */
+const TALL_ASPECT = 0.4;
 
-interface Crop { scale: number; x: number; y: number }
+interface Crop { scale: number; x: number; y: number; cut?: boolean }
 
 /**
  * A design drawn by the overlay's own renderers, zoomed to the box its pieces occupy so it fills the
@@ -32,7 +34,12 @@ export const TemplateThumb: FC<{
   padding?: number;
   /** Zoom limit, so a single small piece is not blown up. */
   maxScale?: number;
-}> = ({ layout, width, height, capabilities, locale, scene = SCENE, source, padding = theme.space.md, maxScale = 2.2 }) => {
+  /**
+   * Tall, narrow designs are height-limited and end up tiny in a wide thumbnail: with a factor above 1 they
+   * zoom that much past the height limit, anchored at the top, and fade out at the bottom edge.
+   */
+  tallBoost?: number;
+}> = ({ layout, width, height, capabilities, locale, scene = SCENE, source, padding = theme.space.md, maxScale = 2.2, tallBoost = 1 }) => {
   const screen = useRef<HTMLDivElement>(null);
   const [crop, setCrop] = useState<Crop | null>(null);
   const sample = useMemo<LiveSource>(() => {
@@ -68,18 +75,23 @@ export const TemplateThumb: FC<{
         setCrop({ scale: whole, x: (width - screenWidth * whole) / 2, y: (height - REFERENCE_HEIGHT * whole) / 2 });
         return;
       }
-      const scale = Math.min((width - padding * 2) / (right - left), (height - padding * 2) / (bottom - top), maxScale);
-      const next = { scale, x: (width - (right - left) * scale) / 2 - left * scale, y: (height - (bottom - top) * scale) / 2 - top * scale };
+      const fitWidth = (width - padding * 2) / (right - left);
+      const fitHeight = (height - padding * 2) / (bottom - top);
+      const tall = tallBoost > 1 && (right - left) / (bottom - top) < TALL_ASPECT;
+      const scale = Math.min(fitWidth, tall ? fitHeight * tallBoost : fitHeight, maxScale);
+      const cut = scale > fitHeight + 0.001;
+      const next = { scale, cut, x: (width - (right - left) * scale) / 2 - left * scale, y: cut ? padding - top * scale : (height - (bottom - top) * scale) / 2 - top * scale };
       setCrop((previous) => (previous && Math.abs(previous.scale - next.scale) < 0.001 && Math.abs(previous.x - next.x) < 0.5 && Math.abs(previous.y - next.y) < 0.5 ? previous : next));
     };
     measure();
     // Text changes width once its font arrives.
     void node.ownerDocument.fonts?.ready.then(measure);
     return () => { alive = false; };
-  }, [groups, width, height, padding, maxScale, screenWidth, capabilities]);
+  }, [groups, width, height, padding, maxScale, tallBoost, screenWidth, capabilities]);
 
   return (
-    <div aria-hidden style={{ position: "relative", width, height, overflow: "hidden", background: scene, borderRadius: theme.radius.sm, pointerEvents: "none", flex: "0 0 auto" }}>
+    <div aria-hidden style={{ position: "relative", width, height, overflow: "hidden", background: scene, borderRadius: theme.radius.sm, pointerEvents: "none", flex: "0 0 auto",
+      ...(crop?.cut ? { maskImage: `linear-gradient(to bottom, #000 calc(100% - ${padding * 2}px), transparent)` } : {}) }}>
       <div ref={screen}
         style={{ position: "absolute", left: 0, top: 0, width: screenWidth, height: REFERENCE_HEIGHT, transformOrigin: "0 0", visibility: crop ? "visible" : "hidden",
           transform: crop ? `translate(${crop.x}px, ${crop.y}px) scale(${crop.scale})` : undefined, ["--pdc-hud-u" as string]: `${REFERENCE_HEIGHT / 100}px` }}>

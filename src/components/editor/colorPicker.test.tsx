@@ -66,6 +66,13 @@ describe("Collapsible and PadLegend", () => {
     expect(screen.getByLabelText("Advanced").getAttribute("aria-expanded")).toBe("true");
   });
 
+  it("draws the row variant with its summary and the same open state", () => {
+    render(<Collapsible variant="row" label="What" summary="CPU"><span>inside</span></Collapsible>);
+    expect(screen.getByText("CPU")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("What"));
+    expect(screen.getByText("inside")).toBeTruthy();
+  });
+
   it("lists each button with its action", () => {
     render(<PadLegend items={[{ glyph: "A", label: "grab" }, { glyph: "B", label: "back" }]} />);
     expect(screen.getByRole("note").textContent).toBe("AgrabBback");

@@ -9,7 +9,7 @@ import { GALLERY_IDS } from "../../core/gallery";
 import { TEMPLATE_PALETTES, type SceneId } from "../../core/palettes";
 import { encodeLayout } from "../../core/share";
 import type { HudLayout } from "../../core/types";
-import { Dots } from "./tiles";
+import { Dots, Lead } from "./tiles";
 
 export type SceneChoice = SceneId | "game";
 
@@ -55,8 +55,8 @@ export const DesignTab: FC<{
       <InspectorGroup label={t("hud2.editor.design.restyle")}>
         {hint(t("hud2.editor.design.restyleDesc"))}
         <RowList>
-          {GALLERY_IDS.map((id) => <ListRow key={id} label={t(`hud2.design.${id}`)} leading={<Dots colors={TEMPLATE_PALETTES[id]} />} onPick={() => onTemplate(id)} />)}
-          <ListRow label={t("hud2.editor.design.restart")} leading={<LuLayoutTemplate />} onPick={onRestart} />
+          {GALLERY_IDS.map((id) => <ListRow key={id} label={t(`hud2.design.${id}`)} leading={<Lead><Dots colors={TEMPLATE_PALETTES[id]} /></Lead>} onPick={() => onTemplate(id)} />)}
+          <ListRow label={t("hud2.editor.design.restart")} leading={<Lead><LuLayoutTemplate /></Lead>} onPick={onRestart} />
         </RowList>
       </InspectorGroup>
 

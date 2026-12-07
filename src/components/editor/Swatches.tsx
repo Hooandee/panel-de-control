@@ -8,25 +8,29 @@ export interface SwatchOption {
   /** Any CSS background: a colour or a gradient. */
   color: string;
   label: string;
+  /** Idle edge when the colour is too close to the background to see (a black swatch on a dark panel). */
+  edge?: string;
 }
 
 /**
  * A colour list in rows of `columns`, each row its own focus group so the d-pad keeps its column.
  * `custom` appends a last entry (open a picker, enter a value) drawn with the editor's custom swatch.
  */
-export function Swatches({ options, value, onChange, columns = 4, custom }: {
+export function Swatches({ options, value, onChange, columns = 4, custom, align = false }: {
   options: SwatchOption[];
   value: string | null;
   onChange: (id: string) => void;
   columns?: number;
   custom?: { label: string; selected?: boolean; onPick: () => void; icon?: ReactNode };
+  /** Keep every swatch the width of a full row: a short last row leaves its cells empty instead of stretching them. */
+  align?: boolean;
 }) {
   const cells: (SwatchOption | "custom")[] = custom ? [...options, "custom"] : options;
   const rows: (SwatchOption | "custom")[][] = [];
   for (let i = 0; i < cells.length; i += columns) rows.push(cells.slice(i, i + columns));
-  const ring = (selected: boolean) => selected
+  const ring = (selected: boolean, edge?: string) => selected
     ? `0 0 0 2px ${theme.color.surface}, 0 0 0 4px ${theme.color.accent}`
-    : `inset 0 0 0 1px ${theme.color.outline}`;
+    : `inset 0 0 0 1px ${edge ?? theme.color.outline}`;
   return (
     <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>
       {rows.map((row, r) => (
@@ -45,11 +49,12 @@ export function Swatches({ options, value, onChange, columns = 4, custom }: {
             const pick = () => onChange(option.id);
             return (
               <Focusable key={option.id} onActivate={pick} onClick={pick} aria-label={option.label} aria-checked={option.id === value}
-                style={{ flex: 1, height: 28, borderRadius: theme.radius.sm, background: option.color, boxShadow: ring(option.id === value) }}>
+                style={{ flex: 1, height: 28, borderRadius: theme.radius.sm, background: option.color, boxShadow: ring(option.id === value, option.edge) }}>
                 <span />
               </Focusable>
             );
           })}
+          {align && Array.from({ length: columns - row.length }, (_, i) => <span key={`pad${i}`} aria-hidden style={{ flex: 1 }} />)}
         </Focusable>
       ))}
     </Focusable>
