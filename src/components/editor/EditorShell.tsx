@@ -22,6 +22,8 @@ interface Props {
   onPrimary: () => void;
   onClose: () => void;
   notice?: ReactNode;
+  /** The gamepad map, a line above the notice at the bottom left. */
+  legend?: ReactNode;
 }
 
 /**
@@ -30,7 +32,7 @@ interface Props {
  * room for the dialog's own padding (12px + 2.25vh a side) and the margins Steam keeps around it.
  */
 export const EditorShell: FC<Props> = ({
-  icon, title, subtitle, fit, stage, stageFooter, inspector, backLabel, primaryLabel, primaryIcon, primaryBusy, onPrimary, onClose, notice,
+  icon, title, subtitle, fit, stage, stageFooter, inspector, backLabel, primaryLabel, primaryIcon, primaryBusy, onPrimary, onClose, notice, legend,
 }) => {
   const area = useRef<HTMLDivElement>(null);
   const pitch = useFitPitch(area, fit);
@@ -59,7 +61,10 @@ export const EditorShell: FC<Props> = ({
       </Focusable>
 
       <Focusable flow-children="row" style={{ display: "flex", alignItems: "center", gap: theme.space.sm, flex: "0 0 auto" }}>
-        <div style={{ flex: 1, minWidth: 0, fontSize: theme.font.caption, color: theme.color.warn }}>{notice}</div>
+        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+          {legend}
+          {notice && <div style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{notice}</div>}
+        </div>
         <DialogButton onClick={onClose} style={{ width: "auto", minWidth: 140 }}>{backLabel}</DialogButton>
         <DialogButton onClick={() => { if (!primaryBusy) onPrimary(); }} aria-disabled={primaryBusy}
           style={{ opacity: primaryBusy ? 0.6 : 1, width: "auto", minWidth: 220, display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space.sm,
