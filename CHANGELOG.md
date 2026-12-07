@@ -3,15 +3,47 @@
 ## [0.105.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.104.0...panel-de-control-v0.105.0) (2026-12-07)
 
 
-### Features
+### Español
 
-* configure Skyrim SE upscaling on Linux ([#1634](https://github.com/Hooandee/panel-de-control/issues/1634)) ([a87982f](https://github.com/Hooandee/panel-de-control/commit/a87982fe2b9dc08e374c956a9eaa77611a9e45f0))
+* Skyrim Special Edition ya se puede escalar en Linux desde su ficha en Escaladores. Panel de Control te pide los mods que necesita (SKSE, Address Library y Engine Fixes) y, al pulsar Activar, deja el juego listo para arrancar con SKSE y Community Shaders.
+* Si cambias o quitas la generación de frames, se conservan los ajustes que hubieras puesto a mano. Si una instalación falla a medias, puedes reintentarla y lo que tenías antes vuelve a su sitio.
+* La banda sonora del juego ya no sigue sonando por debajo de los temas que dibujan su propio Inicio.
+* Al apagar o cambiar de tema, Panel de Control libera todo lo que el tema estaba usando.
 
+### English
 
-### Bug Fixes
+* Skyrim Special Edition can now be upscaled on Linux from its page in Upscalers. Panel de Control asks for the mods it needs (SKSE, Address Library and Engine Fixes) and, when you press Turn on, sets the game up to start with SKSE and Community Shaders.
+* If you change or remove frame generation, the settings you made by hand are kept. If an install fails halfway, you can retry it and what you had before is put back.
+* The game soundtrack no longer keeps playing under themes that draw their own Home.
+* When you turn off or switch themes, Panel de Control frees everything the theme was using.
 
-* **ambient:** stop game soundtracks under themes that draw their own Home ([#1076](https://github.com/Hooandee/panel-de-control/issues/1076)) ([7f40735](https://github.com/Hooandee/panel-de-control/commit/7f40735c01316c88d3a656b4ee34be02c42428f1))
-* **themes:** release an ABI 1 theme runtime's resources when it stops or is superseded ([#1429](https://github.com/Hooandee/panel-de-control/issues/1429)) ([3ec8bf1](https://github.com/Hooandee/panel-de-control/commit/3ec8bf1be80f6896eeebbfff11661088a44b2aa5))
+### Italiano
+
+* Ora Skyrim Special Edition si può scalare su Linux dalla sua scheda in Upscaler. Panel de Control ti chiede le mod di cui ha bisogno (SKSE, Address Library ed Engine Fixes) e, quando premi Attiva, prepara il gioco per avviarsi con SKSE e Community Shaders.
+* Se cambi o togli la generazione di frame, le impostazioni che avevi messo a mano restano. Se un'installazione si interrompe a metà, puoi riprovare e ciò che avevi prima torna al suo posto.
+* La colonna sonora del gioco non continua più a suonare sotto i temi che disegnano la propria Home.
+* Quando spegni o cambi tema, Panel de Control libera tutto ciò che il tema stava usando.
+
+### Deutsch
+
+* Skyrim Special Edition lässt sich unter Linux jetzt über seine Seite in Upscaler hochskalieren. Panel de Control fragt nach den nötigen Mods (SKSE, Address Library und Engine Fixes) und richtet das Spiel beim Tippen auf Aktivieren so ein, dass es mit SKSE und Community Shaders startet.
+* Wenn du die Frame-Generierung änderst oder entfernst, bleiben deine von Hand gesetzten Einstellungen erhalten. Bricht eine Installation mittendrin ab, kannst du es erneut versuchen, und dein vorheriger Stand wird wiederhergestellt.
+* Der Soundtrack des Spiels läuft nicht mehr unter Themes weiter, die ihren eigenen Startbildschirm zeichnen.
+* Wenn du ein Theme ausschaltest oder wechselst, gibt Panel de Control alles frei, was das Theme benutzt hat.
+
+### Português (Brasil)
+
+* Agora dá para usar upscaling no Skyrim Special Edition no Linux pela página dele em Upscalers. O Panel de Control pede os mods de que ele precisa (SKSE, Address Library e Engine Fixes) e, ao tocar em Ativar, deixa o jogo pronto para iniciar com SKSE e Community Shaders.
+* Se você mudar ou remover a geração de quadros, as configurações que você fez à mão são mantidas. Se uma instalação falhar no meio, dá para tentar de novo e o que você tinha antes volta ao lugar.
+* A trilha sonora do jogo não continua mais tocando por baixo dos temas que desenham a própria tela inicial.
+* Ao desligar ou trocar de tema, o Panel de Control libera tudo o que o tema estava usando.
+
+### Français
+
+* Skyrim Special Edition peut maintenant profiter de l'upscaling sous Linux depuis sa fiche dans Upscalers. Panel de Control vous demande les mods nécessaires (SKSE, Address Library et Engine Fixes) et, quand vous appuyez sur Activer, prépare le jeu pour qu'il démarre avec SKSE et Community Shaders.
+* Si vous changez ou retirez la génération d'images, les réglages faits à la main sont conservés. Si une installation échoue en cours de route, vous pouvez la relancer et ce que vous aviez avant est remis en place.
+* La bande-son du jeu ne continue plus de jouer sous les thèmes qui dessinent leur propre accueil.
+* Quand vous désactivez ou changez de thème, Panel de Control libère tout ce que le thème utilisait.
 
 ## [0.104.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.103.0...panel-de-control-v0.104.0) (2026-12-05)
 
