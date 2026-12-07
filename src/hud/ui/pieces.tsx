@@ -118,6 +118,9 @@ function writeValue(node: HTMLElement, text: string, tight: boolean): void {
   node.replaceChildren(text.slice(0, at), mark, text.slice(at + 1));
 }
 
+/** Michroma draws the degree sign as a ring and the percent sign crushed, so units of that face are set in Inter. */
+const unitFace = (piece: HudPiece): CSSProperties => (piece.style.font === "michroma" ? { fontFamily: FONT_FAMILY.inter, fontWeight: FONT_WEIGHT.inter } : {});
+
 const unitText = (unit: string, tight: boolean) => (tight && unit.startsWith("°") ? <><span style={narrow}>°</span>{unit.slice(1)}</> : unit);
 
 const Readout: FC<{ piece: HudPiece; source: LiveSource; locale: string; boxed: boolean; joint?: Joint }> = ({ piece, source, locale, boxed, joint }) => {
@@ -144,7 +147,7 @@ const Readout: FC<{ piece: HudPiece; source: LiveSource; locale: string; boxed: 
         : <span style={{ ...secondary(piece), ...upright }}>{label}</span>)}
       <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3em", ...(tagged ? { flex: 1, justifyContent: "flex-end", padding: PAD } : {}) }}>
         <span style={upright}><span ref={value} data-value>{piece.kind === "text" ? piece.text : DASH}</span></span>
-        {unit && <span style={{ ...secondary(piece, true), ...upright }}>{unitText(unit, tight)}</span>}
+        {unit && <span style={{ ...secondary(piece, true), ...unitFace(piece), ...upright }}>{unitText(unit, tight)}</span>}
       </span>
     </div>
   );
@@ -172,7 +175,7 @@ const Ring: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
       </svg>
       {(piece.style.label || piece.style.unit) && (
         <span style={{ display: "inline-flex", flexDirection: "column", gap: "0.15em" }}>
-          <span style={{ fontSize: "0.85em" }}><span ref={value} data-value>{DASH}</span>{unit && <span style={small}> {unit}</span>}</span>
+          <span style={{ fontSize: "0.85em" }}><span ref={value} data-value>{DASH}</span>{unit && <span style={{ ...small, ...unitFace(piece) }}> {unit}</span>}</span>
           {piece.style.label && <span style={small}>{LABELS[piece.metric!]}</span>}
         </span>
       )}
@@ -197,7 +200,7 @@ const Bar: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ piec
     <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, true), color: "#ffffff", flexDirection: "column", alignItems: "stretch", gap: "0.3em", letterSpacing: "0.08em" }}>
       <span style={{ display: "flex", justifyContent: "space-between", gap: "0.6em" }}>
         {piece.style.label && <span>{LABELS[piece.metric!]}</span>}
-        <span><span ref={value} data-value>{DASH}</span>{unit}</span>
+        <span><span ref={value} data-value>{DASH}</span><span style={unitFace(piece)}>{unit}</span></span>
       </span>
       <span style={{ display: "block", width: "7em", height: "0.45em", borderRadius: "0.25em", background: "rgba(255,255,255,0.18)", overflow: "hidden" }}>
         <span ref={fill} style={{ display: "block", height: "100%", width: "0%", background: piece.style.color }} />
@@ -312,7 +315,7 @@ const Graph: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: J
     <div className="pdc-hud-piece" data-piece={piece.id} style={frame(piece, true, joint)}>
       {labelOf(piece) && <span style={secondary(piece)}>{labelOf(piece)}</span>}
       <canvas ref={canvas} style={graticule ? { width: "8em", height: "6.4em", display: "block" } : { width: "6em", height: "1.6em", display: "block" }} />
-      {piece.style.unit && <span style={{ fontSize: "0.7em" }}><span ref={value} data-value>{DASH}</span><span style={secondary(piece)}> {formatValue(piece.metric!, null, locale).unit}</span></span>}
+      {piece.style.unit && <span style={{ fontSize: "0.7em" }}><span ref={value} data-value>{DASH}</span><span style={{ ...secondary(piece), ...unitFace(piece) }}> {formatValue(piece.metric!, null, locale).unit}</span></span>}
     </div>
   );
 };
@@ -339,7 +342,7 @@ const Gauge: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: J
       </svg>
       <span style={{ position: "absolute", left: 0, right: 0, bottom: "0.1em", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: "0.12em" }}>
         <span ref={value} data-value style={{ fontSize: "1.05em" }}>{DASH}</span>
-        {unit && <span style={{ ...small, fontSize: "0.6em", letterSpacing: "0.1em" }}>{unit}</span>}
+        {unit && <span style={{ ...small, ...unitFace(piece), fontSize: "0.6em", letterSpacing: "0.1em" }}>{unit}</span>}
       </span>
     </div>
   );
@@ -377,7 +380,7 @@ const Blocks: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: 
       </span>
       <span style={{ display: "inline-flex", gap: "0.3em", alignItems: "center", minWidth: "3.6ch", justifyContent: "flex-end" }}>
         <span ref={value} data-value>{DASH}</span>
-        {unit && <span style={secondary(piece)}>{unit}</span>}
+        {unit && <span style={{ ...secondary(piece), ...unitFace(piece) }}>{unit}</span>}
       </span>
     </div>
   );
@@ -490,10 +493,10 @@ const Dial: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
   const step = (high - low) / 12;
   const marks = Array.from({ length: 13 }, (_, index) => low + index * step);
   const arcs = zones.filter((zone) => zone.to > zone.from).map((zone) => {
-    const [x0, y0] = polar(angleOf(zone.from), 37);
-    const [x1, y1] = polar(angleOf(zone.to), 37);
+    const [x0, y0] = polar(angleOf(zone.from), 31);
+    const [x1, y1] = polar(angleOf(zone.to), 31);
     const large = angleOf(zone.to) - angleOf(zone.from) > 180 ? 1 : 0;
-    return <path key={zone.from} d={`M${x0.toFixed(2)} ${y0.toFixed(2)} A37 37 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`} fill="none" stroke={zone.color} strokeWidth="3" />;
+    return <path key={zone.from} d={`M${x0.toFixed(2)} ${y0.toFixed(2)} A31 31 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`} fill="none" stroke={zone.color} strokeWidth="3" />;
   });
   return (
     <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, false), display: "block", position: "relative", width: "7em", height: "7em" }}>
@@ -509,16 +512,16 @@ const Dial: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
         {arcs}
         {marks.map((mark, index) => {
           const major = index % 2 === 0;
-          const [x0, y0] = polar(angleOf(mark), 34);
-          const [x1, y1] = polar(angleOf(mark), major ? 28.5 : 31);
+          const [x0, y0] = polar(angleOf(mark), 30);
+          const [x1, y1] = polar(angleOf(mark), major ? 25 : 27.5);
           return <line key={mark} x1={x0} y1={y0} x2={x1} y2={y1} stroke={zoneAt(mark)} strokeWidth={major ? 2 : 1.2} />;
         })}
         {marks.filter((_, index) => index % 4 === 0).map((mark) => {
-          const [x, y] = polar(angleOf(mark), 44);
-          return <text key={mark} data-tick x={x} y={y} fill={numerals} fontSize="8" textAnchor="middle" dominantBaseline="central">{Math.round(mark)}</text>;
+          const [x, y] = polar(angleOf(mark), 40.5);
+          return <text key={mark} data-tick x={x} y={y} fill={numerals} fontSize="6.5" textAnchor="middle" dominantBaseline="central">{Math.round(mark)}</text>;
         })}
         <g ref={needle} transform={`rotate(${DIAL_START} 50 50)`} style={{ visibility: "hidden" }}>
-          <line x1="44" y1="50" x2="83" y2="50" stroke={style.color} strokeWidth="2.6" strokeLinecap="round" />
+          <line x1="44" y1="50" x2="79" y2="50" stroke={style.color} strokeWidth="2.6" strokeLinecap="round" />
         </g>
         <circle cx="50" cy="50" r="4.5" fill={style.color} />
       </svg>
@@ -558,18 +561,21 @@ function plateOf(group: PieceGroup): CSSProperties {
   return { background: bg, border: border ? `${vh(0.12)} solid ${border}` : undefined, borderRadius: vh(radius / 8) };
 }
 
-const SCRIM_PAD = { top: 3, side: 2.4, bottom: 3.4 };
+const SCRIM_PAD = { side: 2.4, bottom: 3.4 };
 
-/** Sits behind the group, fading to nothing downward and at both ends, so the text needs no outline of its own. */
-const Scrim: FC = () => (
+/** Sits behind the group and reaches up to the top edge of the screen, fading to nothing downward and at both ends, so the text needs no outline of its own. */
+const Scrim: FC<{ y: number }> = ({ y }) => (
   <div
     aria-hidden
     data-scrim
     style={{
       position: "absolute",
       zIndex: -1,
-      inset: `${vh(-SCRIM_PAD.top)} ${vh(-SCRIM_PAD.side)} ${vh(-SCRIM_PAD.bottom)}`,
-      background: "linear-gradient(to bottom, rgba(0,0,0,0.62), rgba(0,0,0,0.5) 45%, rgba(0,0,0,0.2) 78%, rgba(0,0,0,0))",
+      top: vh(-y * 100),
+      left: vh(-SCRIM_PAD.side),
+      right: vh(-SCRIM_PAD.side),
+      bottom: vh(-SCRIM_PAD.bottom),
+      background: "linear-gradient(to bottom, rgba(0,0,0,0.45), rgba(0,0,0,0))",
       WebkitMaskImage: "linear-gradient(to right, transparent, black 12%, black 88%, transparent)",
       maskImage: "linear-gradient(to right, transparent, black 12%, black 88%, transparent)",
     }}
@@ -592,7 +598,7 @@ export const GroupView: FC<{ group: PieceGroup; source: LiveSource; locale: stri
       gap: vh(group.gap),
     }}
   >
-    {group.pieces[0]?.style.scrim && <Scrim />}
+    {group.pieces[0]?.style.scrim && <Scrim y={group.y} />}
     {group.pieces.map((piece, index) => <PieceView key={piece.id} piece={piece} source={source} locale={locale} joint={jointOf(group, index)} />)}
   </div>
 );
