@@ -1,10 +1,10 @@
 import { FC, ReactNode, useMemo } from "react";
 
 import { theme } from "../../../theme";
-import { SCENES } from "../../core/palettes";
 import { sampleSnapshot } from "../../core/sample";
 import type { Capabilities, HudPiece, Shape } from "../../core/types";
 import { PieceView, type LiveSource } from "../pieces";
+import { useThumbScene } from "./previewBackground";
 
 /** What each shape looks like, drawn by the overlay's own renderer at a small fixed scale. */
 const MINI_SIZE: Record<Shape, number> = { text: 3.4, pill: 3.2, ring: 3, bar: 3.2, graph: 3, gauge: 2.6, tape: 1.4, blocks: 2.2, dial: 1.7 };
@@ -15,9 +15,10 @@ export const ShapePreview: FC<{ piece: HudPiece; shape: Shape; capabilities: Cap
     const snapshot = sampleSnapshot(capabilities);
     return { latest: () => snapshot, subscribe: () => () => undefined };
   }, [capabilities]);
+  const scene = useThumbScene();
   const sample: HudPiece = { ...piece, id: `preview-${shape}`, shape, style: { ...piece.style, size: MINI_SIZE[shape] } };
   return (
-    <div aria-hidden style={{ position: "relative", height, width, flex: "0 0 auto", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", pointerEvents: "none", background: SCENES.dark, borderRadius: theme.radius.sm, ["--pdc-hud-u" as string]: `${MINI_UNIT_PX}px` }}>
+    <div aria-hidden style={{ position: "relative", height, width, flex: "0 0 auto", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", pointerEvents: "none", background: scene, borderRadius: theme.radius.sm, ["--pdc-hud-u" as string]: `${MINI_UNIT_PX}px` }}>
       <PieceView piece={sample} source={source} locale={locale} />
     </div>
   );

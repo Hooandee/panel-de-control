@@ -41,17 +41,10 @@ export function withAlpha(color: string, alpha: number): string {
 
 export type SceneId = "bright" | "dark";
 
+const GRAIN = "repeating-conic-gradient(#ffffff09 0 25%, #00000009 0 50%) 0 0 / 3px 3px";
+
+/** Plain stand-ins for a game picture: graphite for judging light designs, warm grey for judging dark ones. */
 export const SCENES: Record<SceneId, string> = {
-  bright: [
-    "radial-gradient(120% 70% at 70% 110%, #3f7d4f 0 40%, transparent 41%)",
-    "radial-gradient(90% 60% at 20% 105%, #356b44 0 45%, transparent 46%)",
-    "radial-gradient(circle at 60% 30%, #fff6d6 0 6%, #ffe6a055 11%, transparent 18%)",
-    "linear-gradient(180deg, #8ec9f2 0%, #bfe3f7 45%, #e8f3da 75%, #d7e4b8 100%)",
-  ].join(", "),
-  dark: [
-    "radial-gradient(120% 70% at 70% 110%, #0a1510 0 40%, transparent 41%)",
-    "radial-gradient(90% 60% at 20% 105%, #070f0b 0 45%, transparent 46%)",
-    "radial-gradient(circle at 60% 34%, #2b3560 0 4%, #1a2140 8%, transparent 16%)",
-    "linear-gradient(180deg, #05070d 0%, #0a1020 45%, #0d1626 75%, #060a12 100%)",
-  ].join(", "),
+  bright: [GRAIN, "radial-gradient(130% 110% at 50% 45%, transparent 55%, #5a554c33 100%)", "linear-gradient(180deg, #b9b4aa 0%, #aaa59b 100%)"].join(", "),
+  dark: [GRAIN, "radial-gradient(130% 110% at 50% 45%, transparent 50%, #00000066 100%)", "linear-gradient(180deg, #2a2d32 0%, #1c1e22 100%)"].join(", "),
 };
