@@ -24,16 +24,21 @@ export const ListRow: FC<{
   ariaLabel?: string;
   /** The row opens and closes a block under it. */
   expanded?: boolean;
-}> = ({ label, onPick, active = false, note, reason, leading, trailing, ariaLabel, expanded }) => {
+  /** Tighter gaps and padding, for rows that share the line with other controls. */
+  dense?: boolean;
+  /** Longest the name gets, in lines, before it ends in an ellipsis (the full name stays in the accessible name). */
+  clamp?: number;
+}> = ({ label, onPick, active = false, note, reason, leading, trailing, ariaLabel, expanded, dense = false, clamp }) => {
   const m = useEditorMetrics();
   const second = reason ?? note;
   return (
     <DialogButton onClick={() => { if (!reason) onPick(); }} aria-label={ariaLabel ?? label} aria-pressed={expanded === undefined ? active : undefined} aria-expanded={expanded} aria-disabled={!!reason}
-      style={{ ...rowChipStyle(active), width: "100%", minWidth: 0, height: "auto", minHeight: m.row, boxSizing: "border-box", padding: `${theme.space.xs + 2}px ${theme.space.md}px`,
-        gap: theme.space.md, textAlign: "left", justifyContent: "flex-start", fontSize: m.body, lineHeight: 1.2, opacity: reason ? 0.6 : 1 }}>
+      style={{ ...rowChipStyle(active), width: "100%", minWidth: 0, height: "auto", minHeight: m.row, boxSizing: "border-box", padding: dense ? `${theme.space.xs}px ${theme.space.sm}px` : `${theme.space.xs + 2}px ${theme.space.md}px`,
+        gap: dense ? theme.space.sm : theme.space.md, textAlign: "left", justifyContent: "flex-start", fontSize: m.body, lineHeight: 1.2, opacity: reason ? 0.6 : 1 }}>
       {leading && <span style={{ display: "flex", flex: "0 0 auto", alignItems: "center", justifyContent: "center" }}>{leading}</span>}
       <span style={{ display: "flex", flexDirection: "column", gap: 1, flex: "1 1 0", minWidth: 0 }}>
-        <span style={{ fontWeight: active ? 700 : 500, overflowWrap: "anywhere" }}>{label}</span>
+        <span style={{ fontSize: m.body, lineHeight: 1.2, textAlign: "left", fontWeight: active ? 700 : 500, overflowWrap: "anywhere",
+          ...(clamp ? { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: clamp, overflow: "hidden" } : {}) }}>{label}</span>
         {second && <span style={{ fontSize: m.caption, color: theme.color.textMuted, fontWeight: 400, lineHeight: 1.25 }}>{second}</span>}
       </span>
       {trailing && <span style={{ display: "flex", flex: "0 0 auto", alignItems: "center" }}>{trailing}</span>}

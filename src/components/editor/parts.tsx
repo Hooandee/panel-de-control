@@ -9,8 +9,8 @@ import { useEditorMetrics } from "./metrics";
 /** Equal-width chip with the icon over its name: tools, helpers and speeds. `pressed` marks a toggle for assistive tech. */
 export const Chip: FC<{ active: boolean; label: string; icon?: ReactNode; onPick: () => void; pressed?: boolean }> = ({ active, label, icon, onPick, pressed }) => (
   <DialogButton onClick={onPick} aria-label={label} aria-pressed={pressed} style={{ ...iconChipStyle(active), minWidth: 0, width: "auto" }}>
-    {icon && <span style={{ display: "flex", fontSize: 16 }}>{icon}</span>}
-    <span style={{ maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
+    {icon && <span style={{ display: "flex", flex: "0 0 auto", fontSize: 16 }}>{icon}</span>}
+    <span style={{ maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: theme.font.caption, lineHeight: 1.25 }}>{label}</span>
   </DialogButton>
 );
 
@@ -53,7 +53,7 @@ export const IconButton: FC<{ label: string; onPress: () => void; disabled?: boo
       <DialogButton onClick={() => { if (!disabled) onPress(); }} aria-label={label} aria-disabled={disabled} {...skip}
         style={{ minWidth: 0, width: "100%", height: m.iconH, padding: 0, display: "flex", alignItems: "center", justifyContent: "center",
           fontSize: m.body + 3, opacity: disabled ? 0.4 : 1 }}>
-        {children}
+        <span style={{ display: "flex", flex: "0 0 auto", width: "1em", height: "1em", fontSize: m.body + 3 }}>{children}</span>
       </DialogButton>
     </Slot>
   );
@@ -68,8 +68,8 @@ export const ActionButton: FC<{ label: string; icon: ReactNode; onPress: () => v
       <DialogButton onClick={() => { if (!disabled) onPress(); }} aria-label={label} aria-disabled={disabled} {...skip}
         style={{ minWidth: 0, width: "100%", height: "auto", minHeight: m.iconH, padding: stacked ? theme.space.xs : `${theme.space.xs}px ${theme.space.sm}px`, display: "flex", flexDirection: stacked ? "column" : "row", alignItems: "center", justifyContent: "center",
           gap: stacked ? 2 : theme.space.sm, fontSize: stacked ? m.caption : m.body, lineHeight: 1.15, textAlign: "center", opacity: disabled ? 0.4 : 1, ...(tone === "danger" && !disabled ? { color: theme.color.danger } : {}) }}>
-        <span style={{ display: "flex", fontSize: m.body + 3 }}>{icon}</span>
-        <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{label}</span>
+        <span style={{ display: "flex", flex: "0 0 auto", fontSize: m.body + 3 }}>{icon}</span>
+        <span style={{ minWidth: 0, overflowWrap: "anywhere", fontSize: stacked ? m.caption : m.body, lineHeight: 1.15 }}>{label}</span>
       </DialogButton>
     </Slot>
   );

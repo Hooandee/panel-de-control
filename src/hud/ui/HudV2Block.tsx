@@ -11,6 +11,7 @@ import { QamAction } from "../../components/QamAction";
 import { segmentItemStyle } from "../../components/segmented";
 import { useI18n } from "../../i18n";
 import { steamOverlay } from "../../mangohud/steamOverlay";
+import { focusControl } from "../../navigation/refocusWhenRemoved";
 import { showModal } from "../../navigation/showModal";
 import { canDrawOverGames } from "../../platform/overGameComposition";
 import { theme } from "../../theme";
@@ -31,6 +32,9 @@ const RATIO = 0.625;
 /** Template cards are wider than tall: the pieces of a design fill a band, so a 16:10 box only adds empty sky. */
 const CARD_RATIO = 0.5;
 const LIVE_DELAY_MS = 150;
+const FOCUS_RETRY_MS = [60, 250, 600];
+const CREATE = "\u0000create";
+let afterDelete: string | null = null;
 
 /** A design drawn at the width its box has, so it stays crisp at every QAM size. Sample data unless `live` is given. */
 const FitThumb: FC<{ layout: HudLayout; capabilities: Capabilities; locale: string; ratio?: number; padding?: number; live?: LiveSource }> = memo(({ layout, capabilities, locale, ratio = RATIO, padding = theme.space.sm, live }) => {
@@ -97,6 +101,27 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
   const settings = state?.settings;
   const layout = useMemo(() => (settings ? resolveLayout(settings) : null), [settings]);
 
+  // Deleting a design drops the focus with its row; it goes to the row that takes its place (or the one above, or "create").
+  // Module-level: the block can be rebuilt by the save that removes the row.
+  const ownKey = settings ? Object.keys(settings.layouts).join(",") : "";
+  const designs = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const scope = designs.current;
+    if (!afterDelete || !scope) return;
+    const win = scope.ownerDocument.defaultView ?? window;
+    const wanted = afterDelete;
+    const target = () => wanted === CREATE
+      ? scope.querySelector<HTMLElement>(`[data-pdc-part="create-design"]`)
+      : scope.querySelector<HTMLElement>(`[data-pdc-design="${wanted}"] .DialogButton`);
+    // Steam hands the focus back to the dialog's opener as the dialog closes, so the move is retried until it sticks.
+    FOCUS_RETRY_MS.forEach((delay, index) => win.setTimeout(() => {
+      if (afterDelete !== wanted) return;
+      const element = target();
+      if (element && !element.classList.contains("gpfocus")) focusControl(element);
+      if (index === FOCUS_RETRY_MS.length - 1) afterDelete = null;
+    }, delay));
+  }, [ownKey]);
+
   // Only the design in use is live, and only while a game runs; every other preview is drawn once from sample data.
   const gameId = view.game ? (view.game.liveAppid ?? 0) : null;
   const live = !!(settings?.enabled && gameId !== null && layout);
@@ -156,7 +181,11 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
       desc={t("hud2.editor.deleteDesc")}
       confirmLabel={t("hud2.editor.delete")}
       cancelLabel={t("hud2.editor.cancel")}
-      onConfirm={() => void runtime.save(deleteLayout(runtime.snapshot().state?.settings ?? settings, id))}
+      onConfirm={() => {
+        const at = own.findIndex((design) => design.id === id);
+        afterDelete = (own[at + 1] ?? own[at - 1])?.id ?? CREATE;
+        void runtime.save(deleteLayout(runtime.snapshot().state?.settings ?? settings, id));
+      }}
     />,
   );
 
@@ -208,14 +237,15 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
       </Group>
 
       <Group title={t("hud2.editor.mine")}>
+        <div ref={designs} style={{ display: "contents" }}>
         {own.length === 0 && <NoticeRow>{t("hud2.empty")}</NoticeRow>}
         {own.length > 0 && (
           <RowList>
             {own.map((design) => (
-              <Focusable key={design.id} flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X} style={{ display: "flex", alignItems: "stretch", gap: theme.space.xs }}>
+              <Focusable key={design.id} flow-children="row" data-pdc-design={design.id} navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X} style={{ display: "flex", alignItems: "stretch", gap: theme.space.xs }}>
                 <div style={{ flex: "1 1 0", minWidth: 0 }}>
-                  <ListRow label={design.name} ariaLabel={t("hud2.useNamed", { name: design.name })} active={settings.active === design.id}
-                    leading={<TemplateThumb layout={design} width={56} height={35} capabilities={capabilities} locale={lang} padding={theme.space.xs} />}
+                  <ListRow dense clamp={2} label={design.name} ariaLabel={t("hud2.useNamed", { name: design.name })} active={settings.active === design.id}
+                    leading={<TemplateThumb layout={design} width={44} height={28} capabilities={capabilities} locale={lang} padding={theme.space.xs} />}
                     onPick={() => save({ active: design.id })} />
                 </div>
                 <RowAction label={t("hud2.editNamed", { name: design.name })} onPress={() => openHudEditor(runtime, { layout: design, created: false })}><LuPencil /></RowAction>
@@ -224,12 +254,13 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
             ))}
           </RowList>
         )}
-        <QamAction onPress={create} label={t("hud2.create")}
+        <QamAction onPress={create} label={t("hud2.create")} part="create-design"
           style={{ ...segmentItemStyle(false), gap: theme.space.sm, padding: `${theme.space.sm}px ${theme.space.md}px`, boxShadow: `inset 0 0 0 1px ${theme.color.outline}`, color: theme.color.textPrimary, opacity: full ? 0.4 : 1 }}>
           <LuPlus aria-hidden />
           {t("hud2.create")}
         </QamAction>
         {full && <NoticeRow>{t("hud2.editor.limit")}</NoticeRow>}
+        </div>
       </Group>
     </>
   );
