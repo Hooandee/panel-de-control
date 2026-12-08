@@ -7,6 +7,7 @@ import {
   type CssLoaderSlowMutation,
 } from "./cssLoaderAdapter";
 import type { CssLoaderSnapshot } from "./cssLoaderTypes";
+import { createClassMapReload, type ClassMapReload } from "./classTranslation/reload";
 import { createDeckyCssLoaderHost } from "./deckyCssLoaderHost";
 import { createPanelThemeInstaller } from "./panelThemeInstallHost";
 import { createPanelThemeActivationJournal } from "./panelThemeActivationJournal";
@@ -110,6 +111,7 @@ export interface ThemesDependencies {
   reportFailure?: (failure: ThemeFailureReport) => void;
   sectionHandoffs?: SectionHandoffStore;
   cleanup?: ThemeCleanupHost;
+  classMapReload?: ClassMapReload;
   refreshIntervalMs?: number;
   publicationRefreshIntervalMs?: number;
   publicationFailureRetryIntervalMs?: number;
@@ -215,6 +217,7 @@ export function createProductionThemesDependencies(): ThemesDependencies {
       write: (handoffs) => sectionHandoffStore?.write(handoffs),
     },
     cleanup: createThemeCleanupHost(),
+    classMapReload: createClassMapReload(),
   };
   return productionDependencies;
 }
@@ -280,6 +283,7 @@ export class ThemesClient {
   private refreshTimer: ReturnType<typeof setInterval> | undefined;
   private refreshTimerIntervalMs: number | undefined;
   private recoveryChecked = false;
+  private classMapReloadChecked = false;
   private recoveryPromise: Promise<CssLoaderReadySnapshot | null> | null = null;
   private refreshPromise: Promise<void> | null = null;
   private publicationRequestSequence = 0;
@@ -900,8 +904,9 @@ export class ThemesClient {
   }
 
   private async runPendingRecovery(): Promise<CssLoaderReadySnapshot | null> {
-    const activationRecovery = await this.dependencies.activator.reconcilePendingRecovery?.() ?? null;
+    let activationRecovery = await this.dependencies.activator.reconcilePendingRecovery?.() ?? null;
     if (this.dependencies.activator.takeAbandonedRecovery?.()) this.update({ recoveryKeptCurrent: true });
+    activationRecovery = await this.reloadForClassMap(activationRecovery) ?? activationRecovery;
     if (this.recoveryChecked) return activationRecovery;
     const recoveries = await this.dependencies.installer.pendingRecoveries();
     if (recoveries.length === 0) {
@@ -926,6 +931,37 @@ export class ThemesClient {
     this.installReconcileFailures = 0;
     this.recoveryChecked = true;
     return reconciled;
+  }
+
+  // A new Steam class map rewrites installed Panel themes on disk; CSS Loader serves them only after a reset.
+  private async reloadForClassMap(
+    before: CssLoaderReadySnapshot | null,
+  ): Promise<CssLoaderReadySnapshot | null> {
+    const reload = this.dependencies.classMapReload;
+    if (!reload || this.classMapReloadChecked) return null;
+    this.classMapReloadChecked = true;
+    try {
+      const themes = await reload.pending();
+      if (themes.length === 0) return null;
+      let reloaded: CssLoaderReadySnapshot | null = null;
+      try {
+        reloaded = await this.dependencies.adapter.restoreThemeSnapshot(
+          before ?? await this.dependencies.adapter.requireReady(),
+          themes,
+        );
+      } catch (error) {
+        this.report("recovering", error, "class_map_reload_failed");
+      }
+      try {
+        await reload.acknowledge();
+      } catch (error) {
+        this.report("recovering", error, "class_map_reload_failed");
+      }
+      return reloaded;
+    } catch (error) {
+      this.report("recovering", error, "class_map_reload_failed");
+      return null;
+    }
   }
 
   private async mutate(

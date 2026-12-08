@@ -19,10 +19,11 @@ const PAYLOAD_ENTRIES = [
   "py_modules",
   "game-recipes",
   "shared/upscalers",
+  "data/steam-classes",
   "assets",
   "bin",
 ];
-const DATA_DIRECTORIES = ["game-recipes", join("shared", "upscalers")];
+const DATA_DIRECTORIES = ["game-recipes", join("shared", "upscalers"), join("data", "steam-classes")];
 const FORBIDDEN_DIRECTORIES = new Set([
   ".theme-private",
   "theme-packages",
