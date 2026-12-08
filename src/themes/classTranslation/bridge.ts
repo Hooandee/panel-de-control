@@ -19,6 +19,17 @@ export interface SteamClassBridgeDiagnostics {
   aliases: number;
 }
 
+export interface SteamClassCoverage {
+  seen: number;
+  known: number;
+  covers: boolean;
+}
+
+/** Hashed class tokens: stable (`_?` 20-22 chars), legible (`module_Name_xxxxx`) or beta (11 chars and a dash). */
+const SAMPLED_TOKEN = /^(?:_?[A-Za-z0-9_-]{20,22}|[A-Za-z0-9]+_[A-Za-z0-9]+_[A-Za-z0-9_-]{4,6}|_?[A-Za-z0-9_-]{11}-)$/;
+export const COVERAGE_MAX_SAMPLE = 400;
+export const COVERAGE_MIN_SAMPLE = 30;
+
 export interface SteamClassBridge {
   readonly version: 1;
   readonly bundler: SteamBundler;
@@ -27,6 +38,8 @@ export interface SteamClassBridge {
   selector(selector: string): string;
   translateClassMaps(maps: readonly Readonly<Record<string, string>>[]): readonly Readonly<Record<string, string>>[];
   diagnostics(): SteamClassBridgeDiagnostics;
+  /** Samples hashed class tokens on a Steam document and counts the ones the class map knows. */
+  coverage(document: Document | null | undefined): SteamClassCoverage | null;
 }
 
 type BridgeScope = typeof globalThis & {
@@ -203,6 +216,29 @@ export function createSteamClassBridge(scope: BridgeScope, data: ClassMapData | 
     if (has(map, hash)) return map[hash];
     return has(aliases, hash) ? aliases[hash] : undefined;
   };
+  let betaNames: Set<string> | null = null;
+  const knows = (token: string): boolean => {
+    if (has(map, token) || has(aliases, token)) return true;
+    betaNames ??= new Set([...Object.values(map), ...Object.values(aliases)]);
+    return betaNames.has(token);
+  };
+  const coverage = (document: Document | null | undefined): SteamClassCoverage | null => {
+    if (!document) return null;
+    const tokens = new Set<string>();
+    try {
+      for (const element of Array.from(document.querySelectorAll("[class]"))) {
+        for (const token of Array.from(element.classList)) {
+          if (tokens.size >= COVERAGE_MAX_SAMPLE) break;
+          if (SAMPLED_TOKEN.test(token)) tokens.add(token);
+        }
+        if (tokens.size >= COVERAGE_MAX_SAMPLE) break;
+      }
+    } catch {
+      return null;
+    }
+    const known = Array.from(tokens).filter(knows).length;
+    return { seen: tokens.size, known, covers: !(tokens.size >= COVERAGE_MIN_SAMPLE && known / tokens.size < 0.5) };
+  };
   const translate = (hash: string): string => (bundler() === "vite" ? own(hash) ?? hash : hash);
   const attribute = (value: string): string | undefined => {
     const match = ATTRIBUTE_CLASS.exec(value);
@@ -235,6 +271,7 @@ export function createSteamClassBridge(scope: BridgeScope, data: ClassMapData | 
         )))
         : maps
     ),
+    coverage,
     diagnostics: (): SteamClassBridgeDiagnostics => ({
       bundler: bundler(),
       clstamp: readClstamp(scope),

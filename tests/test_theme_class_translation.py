@@ -130,3 +130,23 @@ def test_install_without_a_map_leaves_css_alone(tmp_path, maps):
     themes = tmp_path / "themes"
     _prepare_theme_archive(archive, descriptor, themes)
     assert (themes / THEME_NAME / "tokens.css").read_text() == ".AAA { a: b }\n"
+
+
+def test_swallowed_translation_errors_are_logged_with_the_theme_name(tmp_path, monkeypatch, caplog):
+    def fail(*_args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(translation, "translate_tree", fail)
+    with caplog.at_level("WARNING"):
+        theme_packages._translate_staged_classes(tmp_path / "extracted", tmp_path / "receipts", "token", "Some Theme")
+    assert "Some Theme" in caplog.text and "disk full" in caplog.text
+
+    caplog.clear()
+    themes = tmp_path / "themes"
+    (themes / "Broken Theme").mkdir(parents=True)
+    monkeypatch.setattr(translation, "_is_panel_theme", lambda _directory: True)
+    monkeypatch.setattr(translation, "_retranslate_theme", lambda *_args: (_ for _ in ()).throw(OSError("read-only")))
+    monkeypatch.setattr(translation.steam_class_map, "fingerprint", lambda: "new")
+    with caplog.at_level("WARNING"):
+        translation.retranslate_installed(themes, tmp_path / "receipts" / "r.json")
+    assert "Broken Theme" in caplog.text and "read-only" in caplog.text

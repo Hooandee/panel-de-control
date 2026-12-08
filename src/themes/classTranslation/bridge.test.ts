@@ -131,3 +131,40 @@ describe("installed bridge", () => {
     expect((target as unknown as Record<string, unknown>)[STEAM_CLASS_BRIDGE_KEY]).toBeUndefined();
   });
 });
+
+describe("class map coverage", () => {
+  const documentWith = (...tokens: string[]): Document => ({
+    querySelectorAll: () => tokens.map((token) => ({ classList: [token] })),
+  }) as unknown as Document;
+  const betaToken = (index: number) => `beta${String(index).padStart(3, "0")}xxxx-`;
+  const bridgeKnowing = (count: number) => createSteamClassBridge(
+    scope({ CLSTAMP: 1 }),
+    { map: Object.fromEntries(Array.from({ length: count }, (_, index) => [`stable${String(index).padStart(14, "0")}`, betaToken(index)])) },
+  );
+
+  it("counts stable keys, legible aliases and beta names the map knows", () => {
+    const bridge = createSteamClassBridge(scope({ CLSTAMP: 1 }), {
+      map: { AbCdEfGhIjKlMnOpQrSt1: "known000xxx-" },
+      aliases: { appdetails_Header_1x2y3: "known001xxx-" },
+    });
+    const result = bridge.coverage(documentWith(
+      "AbCdEfGhIjKlMnOpQrSt1", "appdetails_Header_1x2y3", "known000xxx-", "unknw000xxx-", "short", "plain-class",
+    ));
+    expect(result).toEqual({ seen: 4, known: 3, covers: true });
+  });
+
+  it("flags a map that misses most of a large sample and ignores a small one", () => {
+    const missing = Array.from({ length: 40 }, (_, index) => `miss${String(index).padStart(3, "0")}xxxx-`);
+    expect(bridgeKnowing(0).coverage(documentWith(...missing))).toEqual({ seen: 40, known: 0, covers: false });
+    expect(bridgeKnowing(0).coverage(documentWith(...missing.slice(0, 29)))).toMatchObject({ covers: true });
+    const half = Array.from({ length: 30 }, (_, index) => betaToken(index));
+    expect(bridgeKnowing(15).coverage(documentWith(...half))).toEqual({ seen: 30, known: 15, covers: true });
+    expect(bridgeKnowing(14).coverage(documentWith(...half))).toEqual({ seen: 30, known: 14, covers: false });
+  });
+
+  it("caps the sample and is null without a document", () => {
+    const many = Array.from({ length: 600 }, (_, index) => `many${String(index).padStart(4, "0")}xxx-`);
+    expect(bridgeKnowing(0).coverage(documentWith(...many))?.seen).toBe(400);
+    expect(bridgeKnowing(0).coverage(null)).toBeNull();
+  });
+});

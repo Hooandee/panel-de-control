@@ -16302,6 +16302,9 @@ class Plugin(AmbientRpc):
             "aliases": report.get("aliases") if isinstance(report.get("aliases"), int) else None,
             "stable_clstamp": report.get("stableClstamp") if isinstance(report.get("stableClstamp"), str) else None,
             "beta_clstamp": report.get("betaClstamp") if isinstance(report.get("betaClstamp"), str) else None,
+            "classes_seen": report.get("classesSeen") if isinstance(report.get("classesSeen"), int) else None,
+            "classes_known": report.get("classesKnown") if isinstance(report.get("classesKnown"), int) else None,
+            "covers_steam": report.get("coversSteam") if isinstance(report.get("coversSteam"), bool) else None,
         }
         return True
 

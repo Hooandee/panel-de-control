@@ -337,8 +337,11 @@ export default definePlugin(() => {
     actions: themeActionsChannel,
   });
   const reportClassBridge = () => {
-    const report = getSteamClassBridge()?.diagnostics();
-    if (report) void recordSteamClassBridge({ ...report }).catch(() => undefined);
+    const bridge = getSteamClassBridge();
+    const report = bridge?.diagnostics();
+    if (!bridge || !report) return;
+    const coverage = bridge.coverage(findSP()?.document);
+    void recordSteamClassBridge({ ...report, ...(coverage ? { classesSeen: coverage.seen, classesKnown: coverage.known, coversSteam: coverage.covers } : {}) }).catch(() => undefined);
   };
   reportClassBridge();
   const classBridgeReportTimer = setTimeout(reportClassBridge, 15_000);

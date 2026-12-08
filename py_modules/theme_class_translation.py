@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 import tempfile
@@ -8,6 +9,8 @@ from pathlib import Path
 from typing import Any
 
 import steam_class_map
+
+_LOG = logging.getLogger(__name__)
 
 PRISTINE_DIRNAME = "theme-class-pristine"
 MARKER_FILENAME = "theme-class-map.json"
@@ -187,7 +190,8 @@ def retranslate_installed(themes_root: Path, receipts_path: Path) -> list[str]:
     rewritten: list[str] = []
     try:
         entries = sorted(themes_root.iterdir())
-    except OSError:
+    except OSError as error:
+        _LOG.warning("Theme class re-translation skipped: cannot list %s (%s)", themes_root, error)
         return []
     for directory in entries:
         if not directory.is_dir() or not _is_panel_theme(directory):
@@ -195,7 +199,8 @@ def retranslate_installed(themes_root: Path, receipts_path: Path) -> list[str]:
         try:
             if _retranslate_theme(directory, store / directory.name, _installed_version(directory)):
                 rewritten.append(directory.name)
-        except OSError:
+        except OSError as error:
+            _LOG.warning("Theme class re-translation failed for %s (%s)", directory.name, error)
             continue
     if store.is_dir():
         for entry in store.iterdir():

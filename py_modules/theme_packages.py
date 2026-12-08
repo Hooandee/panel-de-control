@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import secrets
@@ -1640,7 +1641,7 @@ def prepare_theme_archive(
                 theme_name,
             )
             new_receipt = _validate_identity(extracted, theme_id, theme_name, version)
-            _translate_staged_classes(extracted, receipt_store, transaction_token)
+            _translate_staged_classes(extracted, receipt_store, transaction_token, theme_name)
             _preserve_css_loader_state(css_loader_state_source, extracted)
             _set_tree_ownership(extracted, css_loader_owner.st_uid, css_loader_owner.st_gid)
             _fsync_tree(extracted)
@@ -1672,13 +1673,14 @@ def prepare_theme_archive(
                     pass
 
 
-def _translate_staged_classes(extracted: Path, receipts_path: Path, token: str) -> None:
+def _translate_staged_classes(extracted: Path, receipts_path: Path, token: str, theme_name: str = "") -> None:
     staging = theme_class_translation.staging_path(receipts_path, token)
     try:
         theme_class_translation.discard_staged(staging)
         staging.mkdir(parents=True, exist_ok=True)
         theme_class_translation.translate_tree(extracted, staging)
-    except OSError:
+    except OSError as error:
+        logging.getLogger(__name__).warning("Theme class translation failed for %s (%s)", theme_name or extracted.name, error)
         theme_class_translation.discard_staged(staging)
 
 
