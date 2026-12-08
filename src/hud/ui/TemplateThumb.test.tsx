@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GALLERY, GALLERY_IDS } from "../core/gallery";
 import { TemplateThumb, cropFor } from "./TemplateThumb";
 
+vi.mock("@decky/api", () => ({ callable: () => () => Promise.resolve([]) }));
 const realRect = HTMLElement.prototype.getBoundingClientRect;
 const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
 

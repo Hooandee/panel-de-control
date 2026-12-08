@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
+vi.mock("@decky/api", () => ({ callable: () => () => Promise.resolve([]) }));
 vi.mock("@decky/ui", () => ({
   Focusable: ({
     children,

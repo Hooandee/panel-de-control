@@ -4,6 +4,7 @@ import { theme } from "../../theme";
 import { groupsOf } from "../core/groups";
 import { sampleSnapshot } from "../core/sample";
 import type { Capabilities, HudLayout } from "../core/types";
+import { useThumbScene } from "./editor/previewBackground";
 import { ensureFonts } from "./fonts";
 import { GroupView, type LiveSource } from "./pieces";
 
@@ -54,14 +55,6 @@ function fadeOf(cut: Crop["cut"], padding: number): string | undefined {
   return masks.join(", ");
 }
 
-/** A dim night scene behind the thumbnails: dark enough that light figures read as they do in a game, light enough that dark plates keep their edge. */
-export const THUMB_SCENE = [
-  "radial-gradient(120% 70% at 72% 112%, #18241f 0 40%, transparent 41%)",
-  "radial-gradient(90% 60% at 18% 106%, #121c18 0 45%, transparent 46%)",
-  "radial-gradient(circle at 64% 30%, #c9d6ff38 0 4%, #8fa3d622 9%, transparent 18%)",
-  "linear-gradient(180deg, #2b3552 0%, #34395a 38%, #2d3047 62%, #161b26 100%)",
-].join(", ");
-
 /**
  * A design drawn by the overlay's own renderers, zoomed to the box its pieces occupy so it fills the
  * thumbnail instead of sitting small in a corner of a game scene. Sample data unless `source` is given.
@@ -72,7 +65,7 @@ export const TemplateThumb: FC<{
   height: number;
   capabilities: Capabilities;
   locale: string;
-  /** Any CSS background drawn behind the design (defaults to a stand-in game scene). */
+  /** Any CSS background drawn behind the design (defaults to the shared test scene). */
   scene?: string;
   /** Live data in place of the sample. */
   source?: LiveSource;
@@ -85,8 +78,9 @@ export const TemplateThumb: FC<{
    * that much further, kept at their top or at the side they are anchored to, and fade out where they are cut.
    */
   boost?: number;
-}> = ({ layout, width, height, capabilities, locale, scene = THUMB_SCENE, source, padding = theme.space.md, maxScale = 2.2, boost = 1 }) => {
+}> = ({ layout, width, height, capabilities, locale, scene, source, padding = theme.space.md, maxScale = 2.2, boost = 1 }) => {
   const screen = useRef<HTMLDivElement>(null);
+  const shared = useThumbScene();
   const [crop, setCrop] = useState<Crop | null>(null);
   const sample = useMemo<LiveSource>(() => {
     const snapshot = sampleSnapshot(capabilities);
@@ -131,7 +125,7 @@ export const TemplateThumb: FC<{
   }, [groups, width, height, padding, maxScale, boost, screenWidth, capabilities, layout]);
 
   return (
-    <div aria-hidden style={{ position: "relative", width, height, overflow: "hidden", background: scene, borderRadius: theme.radius.sm, pointerEvents: "none", flex: "0 0 auto",
+    <div aria-hidden style={{ position: "relative", width, height, overflow: "hidden", background: scene ?? shared, borderRadius: theme.radius.sm, pointerEvents: "none", flex: "0 0 auto",
       ...(crop?.cut ? { maskImage: fadeOf(crop.cut, padding), WebkitMaskImage: fadeOf(crop.cut, padding), maskComposite: "intersect", WebkitMaskComposite: "source-in" } : {}) }}>
       <div ref={screen}
         style={{ position: "absolute", left: 0, top: 0, width: screenWidth, height: REFERENCE_HEIGHT, transformOrigin: "0 0", visibility: crop ? "visible" : "hidden",
