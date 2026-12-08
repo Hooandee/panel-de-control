@@ -8,6 +8,10 @@ export type MetricId = (typeof METRICS)[number];
 export const SHAPES = ["text", "pill", "ring", "bar", "graph", "gauge", "tape", "blocks", "dial"] as const;
 export type Shape = (typeof SHAPES)[number];
 
+/** Surface treatment of a plate: lit glass, or a CRT screen with scanlines. */
+export const FINISHES = ["glass", "crt"] as const;
+export type Finish = (typeof FINISHES)[number];
+
 export type Anchor = "tl" | "tr" | "bl" | "br" | "tc" | "bc";
 export type FontId = "inter" | "space" | "orbitron" | "pixel" | "mono" | "b612" | "barlow" | "michroma";
 
@@ -38,6 +42,8 @@ export interface PieceStyle {
   scrim?: boolean;
   /** Labels and units in lowercase. */
   lower?: boolean;
+  /** Surface of the plate, drawn over `bg`. Read from the group's first piece when the group shares one plate. */
+  finish?: Finish;
   colorRule?: { stops: ColorStop[] };
 }
 

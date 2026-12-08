@@ -3,7 +3,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { HudPiece, HudSnapshot } from "../core/types";
-import { GroupView, PieceView, type LiveSource } from "./pieces";
+import { GroupView, PieceView, surfaceOf, type LiveSource } from "./pieces";
 
 const observers: Array<() => void> = [];
 class Observer {
@@ -93,6 +93,16 @@ describe("dial piece", () => {
     expect(full.container.querySelector("g")!.getAttribute("transform")).toBe("rotate(405 50 50)");
   });
 
+  it("names what it reads above the hub and numbers only round marks", () => {
+    const temp = render(<PieceView piece={piece("dial", "cpu_temp")} source={reading({ cpu_temp: 64 })} locale="en" />);
+    expect(temp.container.querySelector("[data-caption]")!.textContent).toBe("CPU °C");
+    expect([...temp.container.querySelectorAll("[data-tick]")].map((tick) => tick.textContent)).toEqual(["30", "100"]);
+    cleanup();
+    const fps = render(<PieceView piece={piece("dial", "fps")} source={reading({ fps: 60 })} locale="en" />);
+    expect(fps.container.querySelector("[data-caption]")!.textContent).toBe("FPS");
+    expect([...fps.container.querySelectorAll("[data-tick]")].map((tick) => tick.textContent)).toEqual(["0", "40", "80", "120"]);
+  });
+
   it("hides the needle without data", () => {
     const { container } = render(<PieceView piece={piece("dial", "fps")} source={reading({ fps: null })} locale="en" />);
     expect(container.querySelector<SVGGElement>("g")!.style.visibility).toBe("hidden");
@@ -172,5 +182,29 @@ describe("number marks and scrim", () => {
     cleanup();
     const bare = render(<GroupView group={{ ...group, pieces: [piece("text", "fps")] }} source={reading({ fps: 60 })} locale="en" />);
     expect(bare.container.querySelector("[data-scrim]")).toBeNull();
+  });
+});
+
+describe("plate finishes", () => {
+  it("draws glass as a lit tint over the plate color, with a bright rim and no blur", () => {
+    const { container } = render(<PieceView piece={piece("pill", "fps", { bg: "#1b243366", finish: "glass" })} source={reading({ fps: 60 })} locale="en" />);
+    const plate = container.querySelector<HTMLElement>(".pdc-hud-piece")!;
+    expect(plate.style.background).toContain("linear-gradient");
+    expect(plate.style.background).toContain("#1b243366");
+    expect(plate.style.boxShadow).toContain("inset");
+    expect(plate.style.backdropFilter ?? "").toBe("");
+  });
+
+  it("gives a joined column one CRT screen with scanlines", () => {
+    expect(String(surfaceOf({ ...base, bg: "#080602f0", finish: "crt" }).background)).toMatch(/^repeating-linear-gradient.*#080602f0$/);
+    const rows = [piece("pill", "fps", { bg: "#080602f0", finish: "crt" }), { ...piece("pill", "low1", { bg: "#080602f0", finish: "crt" }), id: "q" }];
+    const group = { key: "g", x: 0, y: 0, anchor: "tl" as const, flow: "column" as const, gap: 0, pieces: rows };
+    const { container } = render(<GroupView group={group} source={reading({ fps: 60, low1: 50 })} locale="en" />);
+    for (const node of container.querySelectorAll<HTMLElement>(".pdc-hud-piece")) expect(node.style.background).toBe("");
+  });
+
+  it("leaves a plain plate as its color", () => {
+    const { container } = render(<PieceView piece={piece("pill", "fps", { bg: "#101010" })} source={reading({ fps: 60 })} locale="en" />);
+    expect(container.querySelector<HTMLElement>(".pdc-hud-piece")!.style.background).toBe("#101010");
   });
 });

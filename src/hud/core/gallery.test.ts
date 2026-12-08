@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_GALLERY, GALLERY, GALLERY_IDS, resolveLayout } from "./gallery";
+import { DEFAULT_GALLERY, GALLERY, GALLERY_IDS, galleryIdOf, resolveLayout, successorOf } from "./gallery";
 import { groupsOf } from "./groups";
 import { METRICS, SHAPES } from "./types";
 
@@ -23,10 +23,18 @@ describe("built-in designs", () => {
     }
   });
 
-  it("are the six approved ones, and the first is the default", () => {
-    expect([...GALLERY_IDS]).toEqual(["margen", "cabina", "boxes", "fosforo", "tacometro", "osciloscopio"]);
-    expect(DEFAULT_GALLERY).toBe("margen");
-    expect(GALLERY[DEFAULT_GALLERY]).toBeDefined();
+  it("are the twelve approved ones, and the discreet one is the default", () => {
+    expect([...GALLERY_IDS]).toEqual(["nitido", "punto", "cinta", "cristal", "arena", "salpicadero", "sector", "horizonte", "traza", "fosforo", "neon", "orbita"]);
+    expect(DEFAULT_GALLERY).toBe("nitido");
+    expect(GALLERY[DEFAULT_GALLERY].pieces.every((piece) => !piece.style.bg)).toBe(true);
+  });
+
+  it("send every retired id to a template that exists", () => {
+    for (const old of ["margen", "cabina", "boxes", "tacometro", "osciloscopio"]) expect(GALLERY_IDS).toContain(successorOf(old));
+    expect(successorOf("constructor")).toBeUndefined();
+    expect(galleryIdOf("gallery:cabina")).toBe("horizonte");
+    expect(galleryIdOf("gallery:ghost")).toBeNull();
+    expect(galleryIdOf("mine-1")).toBeNull();
   });
 
   it("start inside the safe margins and away from the middle of the screen", () => {
@@ -54,22 +62,46 @@ describe("built-in designs", () => {
 
   it("gives each design its memorable element", () => {
     const shapes = (id: (typeof GALLERY_IDS)[number]) => GALLERY[id].pieces.map((piece) => piece.shape);
-    expect(shapes("cabina")).toContain("tape");
+    expect(shapes("horizonte")).toContain("tape");
     expect(shapes("fosforo")).toContain("blocks");
-    expect(shapes("tacometro")).toContain("dial");
-    expect(GALLERY.boxes.pieces.every((piece) => piece.style.skew === -12)).toBe(true);
-    expect(GALLERY.osciloscopio.pieces.some((piece) => piece.style.grid === "graticule")).toBe(true);
-    expect(GALLERY.margen.pieces[0].style.colorRule).toBeDefined();
-    expect(GALLERY.margen.pieces.slice(1).every((piece) => !piece.style.colorRule)).toBe(true);
+    expect(GALLERY.fosforo.pieces.every((piece) => piece.style.finish === "crt")).toBe(true);
+    expect(GALLERY.cristal.pieces.every((piece) => piece.style.finish === "glass")).toBe(true);
+    expect(shapes("salpicadero").every((shape) => shape === "dial")).toBe(true);
+    expect(shapes("orbita").every((shape) => shape === "ring")).toBe(true);
+    expect(shapes("sector")).toEqual(expect.arrayContaining(["graph", "bar"]));
+    expect(GALLERY.arena.pieces.every((piece) => piece.style.skew === -14 && piece.style.tag)).toBe(true);
+    expect(GALLERY.traza.pieces.some((piece) => piece.style.grid === "graticule")).toBe(true);
+    expect(GALLERY.punto.pieces).toHaveLength(2);
+    expect(GALLERY.nitido.pieces[0].style.colorRule).toBeDefined();
+    expect(GALLERY.nitido.pieces.slice(1).every((piece) => !piece.style.colorRule)).toBe(true);
+  });
+
+  it("vary where they sit on the screen", () => {
+    const spots = new Set(GALLERY_IDS.map((id) => GALLERY[id].pieces[0].anchor));
+    expect([...spots].sort()).toEqual(["bc", "bl", "br", "tc", "tl", "tr"]);
+  });
+
+  it("keep something on screen, and their balance, on a machine without battery or TDP", () => {
+    const desktop = { battery: false, battery_time: false, tdp: false, power: false };
+    for (const id of GALLERY_IDS) {
+      const drawn = groupsOf(GALLERY[id], desktop).flatMap((group) => group.pieces);
+      expect(drawn.length, id).toBeGreaterThanOrEqual(Math.min(2, GALLERY[id].pieces.length));
+      expect(drawn.some((piece) => piece.metric === "battery" || piece.metric === "tdp"), id).toBe(false);
+    }
+    // The score bug keeps two cells either side of FPS.
+    const bug = groupsOf(GALLERY.arena, desktop)[0].pieces.map((piece) => piece.metric);
+    expect(bug.indexOf("fps")).toBe(2);
+    expect(bug).toHaveLength(5);
   });
 
   it("resolves the active design and falls back to the default for unknown or removed ids", () => {
     const own = { id: "mine", name: "Mío", mode: "free" as const, pieces: [] };
     const settings = { version: 1 as const, enabled: true, mode: "v2" as const, rateHz: 2, layouts: { mine: own } };
-    expect(resolveLayout({ ...settings, active: "gallery:cabina" })).toBe(GALLERY.cabina);
+    expect(resolveLayout({ ...settings, active: "gallery:cristal" })).toBe(GALLERY.cristal);
+    expect(resolveLayout({ ...settings, active: "gallery:cabina" })).toBe(GALLERY.horizonte);
     expect(resolveLayout({ ...settings, active: "mine" })).toBe(own);
-    expect(resolveLayout({ ...settings, active: "ghost" })).toBe(GALLERY.margen);
-    expect(resolveLayout({ ...settings, active: "gallery:cristal" })).toBe(GALLERY.margen);
+    expect(resolveLayout({ ...settings, active: "ghost" })).toBe(GALLERY.nitido);
+    expect(resolveLayout({ ...settings, active: "gallery:vidriera" })).toBe(GALLERY.nitido);
   });
 });
 
@@ -85,8 +117,8 @@ describe("Fósforo", () => {
   });
 });
 
-describe("Tacómetro", () => {
-  const shown = (caps: Parameters<typeof groupsOf>[1]) => groupsOf(GALLERY.tacometro, caps).flatMap((g) => g.pieces.map((p) => p.metric));
+describe("Salpicadero", () => {
+  const shown = (caps: Parameters<typeof groupsOf>[1]) => groupsOf(GALLERY.salpicadero, caps).flatMap((g) => g.pieces.map((p) => p.metric));
 
   it("with every sensor draws temperature, FPS and battery", () => {
     expect(shown({})).toEqual(["cpu_temp", "fps", "battery"]);

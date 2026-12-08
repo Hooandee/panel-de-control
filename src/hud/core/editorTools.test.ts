@@ -11,7 +11,7 @@ import { animatedSample, createSampleSource } from "./sampleStream";
 import { SHARE_PREFIX, decodeLayout, encodeLayout } from "./share";
 import type { HudLayout } from "./types";
 
-const stack = (): HudLayout => ({ ...structuredClone(GALLERY.margen), id: "mine-1", name: "Mío" });
+const stack = (): HudLayout => ({ ...structuredClone(GALLERY.nitido), id: "mine-1", name: "Mío" });
 const free = (): HudLayout => ({ id: "f", name: "F", mode: "free", pieces: [] });
 
 afterEach(() => vi.useRealTimers());
@@ -93,32 +93,32 @@ describe("add next to the selection", () => {
 describe("template style", () => {
   it("restyles every piece and keeps metrics, shapes and positions", () => {
     const before = stack();
-    const after = applyTemplateStyle(before, "cabina");
+    const after = applyTemplateStyle(before, "horizonte");
     expect(after.pieces.map((p) => [p.id, p.metric, p.shape, p.x, p.y, p.group])).toEqual(before.pieces.map((p) => [p.id, p.metric, p.shape, p.x, p.y, p.group]));
     expect(after.pieces.every((p) => p.style.font === "b612")).toBe(true);
-    expect(after.pieces[0].style.bg).toBe(GALLERY.cabina.pieces[0].style.bg);
+    expect(after.pieces[0].style.bg).toBe(GALLERY.horizonte.pieces[0].style.bg);
     expect(after.flow).toBe("column");
     expect(after.gap).toBe(0.4);
     expect(before.pieces[0].style.font).toBe("inter");
   });
 
   it("brings back the scrim only on the first piece of each group", () => {
-    const after = applyTemplateStyle(applyTemplateStyle(stack(), "cabina"), "margen");
+    const after = applyTemplateStyle(applyTemplateStyle(stack(), "horizonte"), "nitido");
     expect(after.pieces.map((p) => !!p.style.scrim)).toEqual([true, false, false, false, false, false]);
-    expect(applyTemplateStyle(stack(), "cabina").pieces.some((p) => p.style.scrim)).toBe(false);
+    expect(applyTemplateStyle(stack(), "horizonte").pieces.some((p) => p.style.scrim)).toBe(false);
   });
 
   it("keeps a graph's grid only from a template that draws one", () => {
     const graph: HudLayout = { ...free(), pieces: [{ ...addPiece(free(), { kind: "metric", metric: "frametime", shape: "graph" }).layout.pieces[0] }] };
-    expect(applyTemplateStyle(graph, "osciloscopio").pieces[0].style.grid).toBe("graticule");
+    expect(applyTemplateStyle(graph, "traza").pieces[0].style.grid).toBe("graticule");
     expect(applyTemplateStyle(graph, "fosforo").pieces[0].style.grid).toBeUndefined();
   });
 
   it("replaces the content with a template and keeps id and name", () => {
-    const next = replaceWithTemplate(stack(), "osciloscopio");
+    const next = replaceWithTemplate(stack(), "traza");
     expect(next).toMatchObject({ id: "mine-1", name: "Mío", flow: "column" });
-    expect(next.pieces).toEqual(GALLERY.osciloscopio.pieces);
-    expect(next.pieces[0]).not.toBe(GALLERY.osciloscopio.pieces[0]);
+    expect(next.pieces).toEqual(GALLERY.traza.pieces);
+    expect(next.pieces[0]).not.toBe(GALLERY.traza.pieces[0]);
   });
 });
 
@@ -208,7 +208,7 @@ describe("piece details", () => {
   });
 
   it("sets the scrim on the first piece of the group", () => {
-    const base = applyTemplateStyle(stack(), "cabina");
+    const base = applyTemplateStyle(stack(), "horizonte");
     const on = setScrim(base, "gpu", true);
     expect(on.pieces.map((p) => !!p.style.scrim)).toEqual([true, false, false, false, false, false, false].slice(0, base.pieces.length));
     expect(setScrim(on, "gpu", false).pieces.some((p) => p.style.scrim)).toBe(false);

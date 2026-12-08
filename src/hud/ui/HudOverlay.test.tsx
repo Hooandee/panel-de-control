@@ -27,7 +27,7 @@ vi.mock("../../platform/overGameComposition", () => ({
 }));
 
 const settings = (overrides: Partial<HudSettings> = {}): HudSettings => ({
-  version: 1, enabled: true, mode: "v2", active: "gallery:margen", rateHz: 2, layouts: {}, ...overrides,
+  version: 1, enabled: true, mode: "v2", active: "gallery:nitido", rateHz: 2, layouts: {}, ...overrides,
 });
 
 function setup(game: { appid: string; liveAppid: number } | null, s: HudSettings = settings(), capabilities: Record<string, boolean> = { fps: true }) {
@@ -90,7 +90,7 @@ describe("custom overlay", () => {
     const { runtime, watch } = setup({ appid: "7", liveAppid: 7 });
     render(<HudOverlay />);
     await act(async () => undefined);
-    await act(async () => runtime.adopt({ settings: settings({ active: "gallery:cabina" }), capabilities: { fps: true }, fpsSource: "gamescope" }));
+    await act(async () => runtime.adopt({ settings: settings({ active: "gallery:horizonte" }), capabilities: { fps: true }, fpsSource: "gamescope" }));
     expect(watch.mock.calls.map((call) => (call as unknown[])[0])).toEqual([true, true]);
     expect(watch).toHaveBeenLastCalledWith(true, ["battery", "cpu_temp", "fps", "frametime", "gpu_temp", "low1", "tdp"], 7);
   });
@@ -130,11 +130,11 @@ describe("custom overlay", () => {
   });
 
   it("never offers anything the controller could focus", async () => {
-    setup({ appid: "7", liveAppid: 7 }, settings({ active: "gallery:osciloscopio" }));
+    setup({ appid: "7", liveAppid: 7 }, settings({ active: "gallery:traza" }));
     render(<HudOverlay />);
     await act(async () => undefined);
     const host = document.getElementById("pdc-hud-v2")!;
-    expect(host.querySelectorAll(".pdc-hud-piece").length).toBe(GALLERY.osciloscopio.pieces.length);
+    expect(host.querySelectorAll(".pdc-hud-piece").length).toBe(GALLERY.traza.pieces.length);
     expect(host.querySelector("[tabindex], button, input, a")).toBeNull();
     expect(host.style.pointerEvents).toBe("none");
   });

@@ -4,21 +4,21 @@ import { ruleFor, ruleKind } from "./colorRules";
 import { withDraft, withoutCreated } from "./draft";
 import type { HudSettings } from "./types";
 
-const settings: HudSettings = { version: 1, enabled: true, mode: "v2", active: "gallery:cabina", rateHz: 2, layouts: { a: { id: "a", name: "A", mode: "free", pieces: [] } } };
+const settings: HudSettings = { version: 1, enabled: true, mode: "v2", active: "gallery:horizonte", rateHz: 2, layouts: { a: { id: "a", name: "A", mode: "free", pieces: [] } } };
 const layout = { id: "b", name: "B", mode: "free" as const, pieces: [] };
 
 describe("draft in settings", () => {
   it("saves the draft without taking over, or takes over when used", () => {
     const saved = withDraft(settings, { layout, rateHz: 3 }, false);
-    expect(saved).toMatchObject({ rateHz: 3, active: "gallery:cabina" });
+    expect(saved).toMatchObject({ rateHz: 3, active: "gallery:horizonte" });
     expect(Object.keys(saved.layouts)).toEqual(["a", "b"]);
     expect(withDraft(settings, { layout, rateHz: 2 }, true).active).toBe("b");
   });
 
   it("takes a created design back and keeps what was in use", () => {
     const used = withDraft(settings, { layout, rateHz: 2 }, true);
-    expect(withoutCreated(used, "b", "gallery:cabina")).toMatchObject({ active: "gallery:cabina", layouts: { a: settings.layouts.a } });
-    expect(withoutCreated(settings, "b", "a").active).toBe("gallery:cabina");
+    expect(withoutCreated(used, "b", "gallery:horizonte")).toMatchObject({ active: "gallery:horizonte", layouts: { a: settings.layouts.a } });
+    expect(withoutCreated(settings, "b", "a").active).toBe("gallery:horizonte");
   });
 });
 

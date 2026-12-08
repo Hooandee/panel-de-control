@@ -7,7 +7,7 @@
     "version": {"const": 1},
     "enabled": {"type": "boolean"},
     "mode": {"enum": ["v2", "classic"]},
-    "active": {"type": "string", "description": "gallery:<margen|cabina|boxes|fosforo|tacometro|osciloscopio> or a key of layouts"},
+    "active": {"type": "string", "description": "gallery:<nitido|punto|cinta|cristal|arena|salpicadero|sector|horizonte|traza|fosforo|neon|orbita> or a key of layouts; the retired margen, cabina, boxes, tacometro and osciloscopio are read as nitido, horizonte, sector, salpicadero and traza"},
     "rateHz": {"type": "integer", "minimum": 1, "maximum": 4},
     "layouts": {"type": "object", "maxProperties": 30, "additionalProperties": {"$ref": "#/$defs/layout"}}
   },
@@ -56,6 +56,7 @@
             "grid": {"enum": ["graticule"], "description": "scale behind a graph; omitted when none"},
             "scrim": {"type": "boolean", "description": "soft gradient behind the whole group; omitted when false"},
             "lower": {"type": "boolean", "description": "lowercase labels; omitted when false"},
+            "finish": {"enum": ["glass", "crt"], "description": "plate surface drawn over bg; omitted when plain"},
             "label": {"type": "boolean"},
             "unit": {"type": "boolean"},
             "colorRule": {"type": "object", "properties": {"stops": {"type": "array", "maxItems": 6}}}

@@ -2,7 +2,7 @@ import { FC, useCallback, useEffect, useId, useLayoutEffect, useRef, type CSSPro
 
 import { DASH, LABELS, colorFor, formatValue, fraction, graphTop, rangeOf } from "../core/format";
 import type { PieceGroup } from "../core/groups";
-import type { HudPiece, HudSnapshot } from "../core/types";
+import type { HudPiece, HudSnapshot, PieceStyle } from "../core/types";
 import { FONT_FAMILY, FONT_STYLE, FONT_WEIGHT } from "./fonts";
 import { drawGraph, refsOf } from "./graphDraw";
 
@@ -54,6 +54,28 @@ const SHADOWS: Record<string, (color: string) => string | undefined> = {
 
 const BAR = "0.22em";
 
+/**
+ * The plate's surface. The overlay window cannot see the game's pixels, so glass is drawn, not blurred:
+ * a tinted body, a bright rim along the top edge, a softer one at the bottom and a lift shadow.
+ * CRT is the dark screen of a terminal: scanlines, a faint phosphor bloom and dark corners.
+ */
+export function surfaceOf(style: PieceStyle): CSSProperties {
+  if (style.finish === "glass") {
+    return {
+      background: `linear-gradient(180deg, rgba(255,255,255,0.32) 0%, rgba(255,255,255,0.1) 44%, rgba(255,255,255,0.03) 56%, rgba(255,255,255,0.14) 100%), ${style.bg ?? "rgba(24,30,42,0.4)"}`,
+      boxShadow: `inset 0 ${vh(0.16)} ${vh(0.08)} rgba(255,255,255,0.6), inset 0 ${vh(-0.12)} ${vh(0.35)} rgba(255,255,255,0.22), inset 0 0 0 ${vh(0.1)} rgba(255,255,255,0.2), 0 ${vh(0.5)} ${vh(1.8)} rgba(0,0,0,0.3)`,
+      textShadow: "0 0.04em 0.18em rgba(0,0,0,0.35)",
+    };
+  }
+  if (style.finish === "crt") {
+    return {
+      background: `repeating-linear-gradient(180deg, rgba(0,0,0,0) 0 ${vh(0.18)}, rgba(0,0,0,0.42) ${vh(0.18)} ${vh(0.36)}), radial-gradient(120% 140% at 50% 35%, ${style.color.slice(0, 7)}1f, rgba(0,0,0,0) 62%), ${style.bg ?? "#000000"}`,
+      boxShadow: `inset 0 0 ${vh(1.6)} rgba(0,0,0,0.85)`,
+    };
+  }
+  return { background: style.bg };
+}
+
 /** Plate padding in screen units, so it follows the piece's size and lands on the same pixels at any resolution. Sides take about twice the top and bottom, which the line box already pads. */
 const padOf = (piece: HudPiece, joint?: Joint): string => {
   const { size } = piece.style;
@@ -86,12 +108,12 @@ function frame(piece: HudPiece, boxed: boolean, joint?: Joint): CSSProperties {
     whiteSpace: "nowrap",
     fontVariantNumeric: "tabular-nums",
     ...(joint ? { padding: padOf(piece, joint) } : {}),
-    ...(boxed && !joint && (style.bg || style.border || skew) ? {
+    ...(boxed && !joint && (style.bg || style.border || skew || style.finish) ? {
       padding: isTagged(piece) ? 0 : padOf(piece),
-      background: style.bg,
+      boxShadow: style.shadow === "soft" ? `0 ${vh(0.5)} ${vh(1.6)} rgba(0,0,0,0.3)` : undefined,
+      ...surfaceOf(style),
       ...(skew ? { transform: `skewX(${skew}deg)`, position: "relative" } : { border: style.border ? `${vh(0.12)} solid ${style.border}` : undefined }),
       borderRadius: skew ? 0 : vh(style.radius / 8),
-      boxShadow: style.shadow === "soft" ? `0 ${vh(0.5)} ${vh(1.6)} rgba(0,0,0,0.3)` : undefined,
     } : {}),
   };
 }
@@ -506,6 +528,10 @@ const Dial: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [piece, locale]);
   useLive(source, apply);
+  // The dial names what it reads above the hub: its label, or the unit when the metric has no label (FPS).
+  const unit = style.unit ? formatValue(metric, null, locale).unit : "";
+  const label = labelOf(piece);
+  const caption = label && unit ? `${label} ${unit}` : label || unit;
   const zones = (style.colorRule?.stops ?? [{ at: low, color: style.accent ?? style.color }]).map((stop, index, all) => ({
     from: Math.max(low, Math.min(high, index === 0 ? low : stop.at)),
     to: Math.max(low, Math.min(high, all[index + 1]?.at ?? high)),
@@ -538,7 +564,7 @@ const Dial: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
           const [x1, y1] = polar(angleOf(mark), major ? 25 : 27.5);
           return <line key={mark} x1={x0} y1={y0} x2={x1} y2={y1} stroke={zoneAt(mark)} strokeWidth={major ? 2 : 1.2} />;
         })}
-        {marks.filter((_, index) => index % 4 === 0).map((mark) => {
+        {marks.filter((mark, index) => index % 4 === 0 && (index === 0 || index === 12 || Number.isInteger(mark / 10))).map((mark) => {
           const [x, y] = polar(angleOf(mark), 40.5);
           return <text key={mark} data-tick x={x} y={y} fill={numerals} fontSize="6.5" textAnchor="middle" dominantBaseline="central">{Math.round(mark)}</text>;
         })}
@@ -547,6 +573,7 @@ const Dial: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
         </g>
         <circle cx="50" cy="50" r="4.5" fill={style.color} />
       </svg>
+      {caption && <span data-caption style={{ ...small, ...unitFace(piece), position: "absolute", left: 0, right: 0, top: "29%", textAlign: "center", fontSize: "0.46em", color: numerals, opacity: 0.8, transform: "translateY(-50%)" }}>{caption}</span>}
       <span ref={value} data-value style={{ position: "absolute", left: 0, right: 0, top: "75%", textAlign: "center", fontSize: "0.8em", color: numerals }}>{DASH}</span>
     </div>
   );
@@ -579,8 +606,8 @@ const jointOf = (group: PieceGroup, index: number): Joint | undefined => {
 /** The plate of a joined column: the first piece's background, border and corners, drawn once behind every row. */
 function plateOf(group: PieceGroup): CSSProperties {
   if (!jointOf(group, 0)) return {};
-  const { bg, border, radius } = group.pieces[0].style;
-  return { background: bg, border: border ? `${vh(0.12)} solid ${border}` : undefined, borderRadius: vh(radius / 8) };
+  const first = group.pieces[0].style;
+  return { ...surfaceOf(first), border: first.border ? `${vh(0.12)} solid ${first.border}` : undefined, borderRadius: vh(first.radius / 8) };
 }
 
 const SCRIM_PAD = { side: 2.4, bottom: 3.4 };

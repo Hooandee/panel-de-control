@@ -16,7 +16,7 @@ import { showModal } from "../../navigation/showModal";
 import { canDrawOverGames } from "../../platform/overGameComposition";
 import { theme } from "../../theme";
 import { deleteLayout, forkGallery, newLayout } from "../core/editor";
-import { GALLERY, GALLERY_IDS, resolveLayout, type GalleryId } from "../core/gallery";
+import { DEFAULT_GALLERY, GALLERY, GALLERY_IDS, galleryIdOf, resolveLayout, type GalleryId } from "../core/gallery";
 import { metricsOf } from "../core/groups";
 import type { Capabilities, HudLayout } from "../core/types";
 import type { HudRuntime } from "../steam/runtime";
@@ -31,19 +31,23 @@ const MAX_OWN = 30;
 const RATIO = 0.625;
 /** Template cards are wider than tall: the pieces of a design fill a band, so a 16:10 box only adds empty sky. */
 const CARD_RATIO = 0.5;
+/** A long strip or a tall column is zoomed past the whole-design fit and cut, so its figures stay legible in a half-width card. */
+const CARD_BOOST = 2.4;
+/** Keeps a one-figure design near its true proportion instead of blowing it up to fill the card. */
+const CARD_MAX_SCALE = 1.1;
 const LIVE_DELAY_MS = 150;
 const FOCUS_RETRY_MS = [60, 250, 600];
 const CREATE = "\u0000create";
 let afterDelete: string | null = null;
 
 /** A design drawn at the width its box has, so it stays crisp at every QAM size. Sample data unless `live` is given. */
-const FitThumb: FC<{ layout: HudLayout; capabilities: Capabilities; locale: string; ratio?: number; padding?: number; live?: LiveSource }> = memo(({ layout, capabilities, locale, ratio = RATIO, padding = theme.space.sm, live }) => {
+const FitThumb: FC<{ layout: HudLayout; capabilities: Capabilities; locale: string; ratio?: number; padding?: number; live?: LiveSource; boost?: number; maxScale?: number }> = memo(({ layout, capabilities, locale, ratio = RATIO, padding = theme.space.sm, live, boost, maxScale }) => {
   const box = useRef<HTMLDivElement>(null);
   const { width } = useElementSize(box);
   const height = Math.round(width * ratio);
   return (
     <div ref={box} style={{ width: "100%", aspectRatio: `1 / ${ratio}`, minWidth: 0 }}>
-      {width > 0 && <TemplateThumb layout={layout} width={width} height={height} capabilities={capabilities} locale={locale} source={live} padding={padding} />}
+      {width > 0 && <TemplateThumb layout={layout} width={width} height={height} capabilities={capabilities} locale={locale} source={live} padding={padding} boost={boost} maxScale={maxScale} />}
     </div>
   );
 });
@@ -81,7 +85,7 @@ const TemplateCard: FC<{ id: GalleryId; name: string; active: boolean; entry: bo
   <DialogButton onClick={onPick} aria-label={name} aria-pressed={active} {...(entry ? { preferredFocus: true } : {})}
     style={{ ...iconChipStyle(active), flex: "1 1 0", minWidth: 0, width: "auto", height: "auto", gap: theme.space.xs, padding: theme.space.xs, fontSize: 13, color: theme.color.textPrimary }}>
     <span style={{ position: "relative", display: "block", width: "100%" }}>
-      <FitThumb layout={GALLERY[id]} capabilities={capabilities} locale={locale} ratio={CARD_RATIO} padding={theme.space.xs} />
+      <FitThumb layout={GALLERY[id]} capabilities={capabilities} locale={locale} ratio={CARD_RATIO} padding={theme.space.xs} boost={CARD_BOOST} maxScale={CARD_MAX_SCALE} />
       {active && <Chosen />}
     </span>
     <span style={{ fontWeight: active ? 700 : 500, lineHeight: 1.1, textAlign: "center", overflowWrap: "anywhere", paddingBottom: 2 }}>{name}</span>
@@ -157,15 +161,16 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
   const full = own.length >= MAX_OWN;
   const active = settings.layouts[settings.active];
   // Coming down from the design in use, the grid is entered at the template in use, or at the first one.
-  const entryTemplate = settings.active.startsWith("gallery:") && GALLERY_IDS.includes(settings.active.slice("gallery:".length) as GalleryId) ? settings.active.slice("gallery:".length) : GALLERY_IDS[0];
-  const activeName = active ? active.name : t(`hud2.design.${settings.active.replace("gallery:", "")}`);
+  const template = galleryIdOf(settings.active);
+  const entryTemplate = template ?? GALLERY_IDS[0];
+  const activeName = active ? active.name : t(`hud2.design.${template ?? DEFAULT_GALLERY}`);
 
   const edit = () => {
     if (active) {
       openHudEditor(runtime, { layout: active, created: false });
       return;
     }
-    const id = (settings.active.startsWith("gallery:") ? settings.active.slice("gallery:".length) : "margen") as GalleryId;
+    const id = template ?? DEFAULT_GALLERY;
     const fork = forkGallery(settings, id, t("hud2.editor.copyName", { name: t(`hud2.design.${id}`) }));
     if (fork) openHudEditor(runtime, { layout: fork.settings.layouts[fork.layoutId], created: true });
   };
@@ -225,10 +230,10 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
 
       <Group title={t("hud2.templates")}>
         <Focusable flow-children="column" navEntryPreferPosition={NavEntryPositionPreferences.PREFERRED_CHILD} style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
-          {[0, 2, 4].map((from) => (
+          {GALLERY_IDS.filter((_, index) => index % 2 === 0).map((_, row) => row * 2).map((from) => (
             <Focusable key={from} flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X} style={{ display: "flex", gap: theme.space.sm }}>
               {GALLERY_IDS.slice(from, from + 2).map((id) => (
-                <TemplateCard key={id} id={id} name={t(`hud2.design.${id}`)} active={settings.active === `gallery:${id}`} entry={id === entryTemplate} capabilities={capabilities} locale={lang}
+                <TemplateCard key={id} id={id} name={t(`hud2.design.${id}`)} active={template === id} entry={id === entryTemplate} capabilities={capabilities} locale={lang}
                   onPick={() => save({ active: `gallery:${id}` })} />
               ))}
             </Focusable>

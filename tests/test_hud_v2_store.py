@@ -1,9 +1,10 @@
 import json
 import pathlib
+import re
 
 import pytest
 
-from hud_v2.model import DEFAULTS, normalize_settings
+from hud_v2.model import DEFAULTS, GALLERY, LEGACY_GALLERY, normalize_settings
 from hud_v2.store import HudV2Store
 
 FIXTURES = pathlib.Path(__file__).resolve().parent.parent / "shared" / "contracts" / "hud" / "fixtures"
@@ -36,7 +37,7 @@ def test_missing_file_loads_defaults(tmp_path):
 
 def test_save_round_trips_normalized(tmp_path):
     store = HudV2Store(str(tmp_path / "hud_v2.json"))
-    saved = store.save({"version": 1, "enabled": True, "mode": "v2", "rateHz": 3, "active": "gallery:cabina"})
+    saved = store.save({"version": 1, "enabled": True, "mode": "v2", "rateHz": 3, "active": "gallery:horizonte"})
     assert saved["rateHz"] == 3 and saved["enabled"] is True
     assert store.load() == saved
 
@@ -53,3 +54,12 @@ def test_future_version_keeps_a_copy(tmp_path):
     path.write_text(json.dumps({"version": 7}))
     assert HudV2Store(str(path)).load() == DEFAULTS
     assert (tmp_path / "hud_v2.json.bad").exists()
+
+
+def test_gallery_ids_and_retired_ids_match_the_frontend():
+    source = (FIXTURES.parent.parent.parent.parent / "src" / "hud" / "core" / "gallery.ts").read_text()
+    ids = re.search(r"GALLERY_IDS = \[([^\]]*)\]", source).group(1)
+    assert tuple(re.findall(r'"(\w+)"', ids)) == GALLERY
+    legacy = re.search(r"const LEGACY[^=]*= \{([^}]*)\}", source).group(1)
+    assert dict(re.findall(r'(\w+): "(\w+)"', legacy)) == LEGACY_GALLERY
+    assert set(LEGACY_GALLERY.values()) <= set(GALLERY)

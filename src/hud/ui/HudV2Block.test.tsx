@@ -34,7 +34,7 @@ const onUseClassic = vi.fn();
 vi.mock("../../mangohud/steamOverlay", () => ({ steamOverlay: { diagnostics: () => ({ master_enabled: platform.steamMaster }), ensureHudHidden: hide } }));
 
 const settings = (overrides: Partial<HudSettings> = {}): HudSettings => ({
-  version: 1, enabled: true, mode: "v2", active: "gallery:margen", rateHz: 2, layouts: {}, ...overrides,
+  version: 1, enabled: true, mode: "v2", active: "gallery:nitido", rateHz: 2, layouts: {}, ...overrides,
 });
 
 function setup(state: HudState) {
@@ -60,8 +60,8 @@ describe("custom HUD block", () => {
   it("saves the chosen built-in design", async () => {
     const { runtime, save } = setup({ settings: settings(), capabilities: { fps: true }, fpsSource: "gamescope" });
     render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
-    await act(async () => fireEvent.click(screen.getByText("hud2.design.osciloscopio")));
-    expect(save).toHaveBeenCalledWith(expect.objectContaining({ active: "gallery:osciloscopio" }));
+    await act(async () => fireEvent.click(screen.getByText("hud2.design.traza")));
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ active: "gallery:traza" }));
   });
 
   it("warns and offers the classic HUD when Steam cannot draw over games", async () => {
@@ -93,20 +93,20 @@ describe("custom HUD block", () => {
   });
 
   it("leaves out pieces of missing sensors in the preview and explains missing FPS", () => {
-    const { runtime } = setup({ settings: settings({ active: "gallery:margen" }), capabilities: { fps: false, cpu_temp: false }, fpsSource: "missing" });
+    const { runtime } = setup({ settings: settings({ active: "gallery:nitido" }), capabilities: { fps: false, cpu_temp: false }, fpsSource: "missing" });
     const { container } = render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
     expect(screen.getByText("hud2.noFps")).toBeTruthy();
     expect(container.querySelector('[data-piece="fps"]')).toBeNull();
     expect(container.querySelector('[data-piece="gpu"] [data-value]')?.textContent).toBe("71");
   });
 
-  it("editing a built-in design hands the editor a copy of one's own, saved only if it is used", async () => {
-    const { runtime, save } = setup({ settings: settings({ active: "gallery:cabina" }), capabilities: {}, fpsSource: "gamescope" });
+  it("editing a built-in design hands the editor a copy of one's own, saved only if it is used, even under a retired id", async () => {
+    const { runtime, save } = setup({ settings: settings({ active: "gallery:boxes" }), capabilities: {}, fpsSource: "gamescope" });
     render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
     await act(async () => fireEvent.click(screen.getByText("hud2.editor.edit")));
     expect(save).not.toHaveBeenCalled();
     const [, opened] = editor.open.mock.calls[0];
-    expect(opened).toMatchObject({ created: true, layout: { id: "mine-1", name: "hud2.editor.copyName:hud2.design.cabina" } });
+    expect(opened).toMatchObject({ created: true, layout: { id: "mine-1", name: "hud2.editor.copyName:hud2.design.sector" } });
     expect(opened.layout.pieces.length).toBeGreaterThan(0);
   });
 
@@ -138,7 +138,7 @@ describe("custom HUD block", () => {
     expect(save).not.toHaveBeenCalled();
     const dialog = modal.open.mock.calls[modal.open.mock.calls.length - 1][0] as { props: { onConfirm: () => void } };
     await act(async () => dialog.props.onConfirm());
-    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ active: "gallery:margen", layouts: {} }));
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ active: "gallery:nitido", layouts: {} }));
   });
 
   it("editing one's own design from its row opens it as it is", async () => {
@@ -150,11 +150,11 @@ describe("custom HUD block", () => {
   });
 
   it("invites creating a design when there are none, and marks the template in use", () => {
-    const { runtime } = setup({ settings: settings({ active: "gallery:boxes" }), capabilities: {}, fpsSource: "gamescope" });
+    const { runtime } = setup({ settings: settings({ active: "gallery:sector" }), capabilities: {}, fpsSource: "gamescope" });
     render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
     expect(screen.getByText("hud2.empty")).toBeTruthy();
-    expect(screen.getByLabelText("hud2.design.boxes").getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByLabelText("hud2.design.margen").getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByLabelText("hud2.design.sector").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByLabelText("hud2.design.nitido").getAttribute("aria-pressed")).toBe("false");
   });
 
   it("points out Steam's own overlay when both would show", () => {
