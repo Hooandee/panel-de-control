@@ -2,7 +2,7 @@ import { DialogButton, Focusable, NavEntryPositionPreferences, TextField } from 
 import { FC, useMemo, useRef, useState } from "react";
 import { LuFilePlus2, LuReplace, LuX } from "react-icons/lu";
 
-import { ActionButton, SheetActions, Sheet, StepAction, StepFrame, useEditorMetrics, useElementSize, type PadHint } from "../../../components/editor";
+import { ActionButton, SheetActions, Sheet, StepAction, StepFrame, useElementSize, type PadHint } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
 import { GALLERY, GALLERY_IDS, type GalleryId } from "../../core/gallery";
@@ -14,17 +14,16 @@ const COLUMNS = 4;
 
 const Card: FC<{ id: GalleryId; capabilities: Capabilities; locale: string; slot: React.RefObject<HTMLDivElement | null>; size: { width: number; height: number }; onPick: () => void }> = ({ id, capabilities, locale, slot, size, onPick }) => {
   const { t } = useI18n();
-  const m = useEditorMetrics();
   return (
     <DialogButton onClick={onPick} aria-label={t(`hud2.design.${id}`)}
       style={{ flex: "1 1 0", minWidth: 0, width: "auto", height: "auto", minHeight: 0, padding: theme.space.sm, boxSizing: "border-box", display: "flex", flexDirection: "column", alignItems: "stretch",
-        gap: theme.space.sm, textAlign: "left", borderRadius: theme.radius.md, background: theme.color.surfaceRaised }}>
+        gap: theme.space.sm, textAlign: "left", borderRadius: theme.ev.radiusMd, background: theme.ev.surfaceRaised }}>
       <div ref={slot} style={{ flex: "1 1 0", minHeight: 0, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
         {size.width > 0 && size.height > 0 && <TemplateThumb layout={GALLERY[id]} width={size.width} height={size.height} capabilities={capabilities} locale={locale} padding={theme.space.sm} maxScale={2} boost={4} boostWide={false} />}
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 2, flex: "0 0 auto", padding: `0 ${theme.space.xs}px ${theme.space.xs}px` }}>
-        <span style={{ fontSize: m.body + 2, fontWeight: 800, lineHeight: 1.2 }}>{t(`hud2.design.${id}`)}</span>
-        <span style={{ fontSize: m.caption, color: theme.color.textMuted, lineHeight: 1.3, height: m.caption * 1.3 * 2, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", fontWeight: 400 }}>{t(`hud2.editor.start.desc.${id}`)}</span>
+        <span style={{ fontSize: theme.ev.plus(theme.ev.fontBody, 2), fontWeight: 800, lineHeight: 1.2 }}>{t(`hud2.design.${id}`)}</span>
+        <span style={{ fontSize: theme.ev.fontCaption, color: theme.ev.textMuted, lineHeight: 1.3, height: `calc(${theme.ev.fontCaption} * 2.6)`, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", fontWeight: 400 }}>{t(`hud2.editor.start.desc.${id}`)}</span>
       </div>
     </DialogButton>
   );
@@ -54,25 +53,24 @@ export const StartStep: FC<{ capabilities: Capabilities; onPick: (id: GalleryId 
 /** Opens over the editor to import a pasted code: a preview of what it holds, or the reason it cannot be read. Focus lands on the field; B closes only this. */
 export const ImportSheet: FC<{ capabilities: Capabilities; onApply: (layout: HudLayout) => void; onBack: () => void }> = ({ capabilities, onApply, onBack }) => {
   const { t, lang } = useI18n();
-  const m = useEditorMetrics();
   const [text, setText] = useState("");
   const result = useMemo(() => (text.trim() ? decodeLayout(text, "import") : null), [text]);
   return (
     <Sheet title={t("hud2.editor.share.paste")} onClose={onBack} width={460}>
-      <span style={{ fontSize: m.caption, color: theme.color.textMuted }}>{t("hud2.editor.share.pasteHint")}</span>
-      <div style={{ borderRadius: theme.radius.md, background: theme.color.surfaceRaised, border: `1px solid ${theme.color.hairline}`, overflow: "hidden", fontSize: m.body }}>
+      <span style={{ fontSize: theme.ev.fontCaption, color: theme.ev.textMuted }}>{t("hud2.editor.share.pasteHint")}</span>
+      <div style={{ borderRadius: theme.ev.radiusMd, background: theme.ev.surfaceRaised, border: `1px solid ${theme.ev.hairline}`, overflow: "hidden", fontSize: theme.ev.fontBody }}>
         <TextField value={text} placeholder="PDCHUD1:" aria-label={t("hud2.editor.share.field")} onChange={(event) => setText(event.target.value)} />
       </div>
-      {result && !result.ok && <span role="alert" style={{ fontSize: m.body, color: theme.color.warn, lineHeight: 1.35 }}>{t(`hud2.editor.share.error.${result.reason}`)}</span>}
+      {result && !result.ok && <span role="alert" style={{ fontSize: theme.ev.fontBody, color: theme.color.warn, lineHeight: 1.35 }}>{t(`hud2.editor.share.error.${result.reason}`)}</span>}
       {result?.ok && (
         <div style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>
-          <span style={theme.sectionLabel}>{t("hud2.editor.share.preview")}</span>
+          <span style={theme.ev.sectionLabel}>{t("hud2.editor.share.preview")}</span>
           <TemplateThumb layout={result.layout} width={Math.min(420, 460 - theme.space.lg * 2)} height={120} capabilities={capabilities} locale={lang} />
-          <span style={{ fontSize: m.caption, color: theme.color.textMuted }}>{t("hud2.editor.share.applyDesc")}</span>
+          <span style={{ fontSize: theme.ev.fontCaption, color: theme.ev.textMuted }}>{t("hud2.editor.share.applyDesc")}</span>
         </div>
       )}
       <SheetActions>
-        <ActionButton label={t("hud2.editor.cancel")} icon={<LuX />} quiet grow onPress={onBack} />
+        <ActionButton label={t("hud2.editor.cancel")} icon={<LuX />} grow onPress={onBack} />
         <ActionButton label={t("hud2.editor.share.apply")} icon={<LuReplace />} tone="danger" grow disabled={!result?.ok} onPress={() => { if (result?.ok) onApply(result.layout); }} />
       </SheetActions>
     </Sheet>

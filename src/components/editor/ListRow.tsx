@@ -1,19 +1,15 @@
 import { DialogButton, Focusable } from "@decky/ui";
-import { createContext, CSSProperties, FC, ReactNode, useContext } from "react";
+import { createContext, FC, ReactNode } from "react";
 import { LuCheck } from "react-icons/lu";
 
 import { theme } from "../../theme";
-import { rowChipStyle } from "../chipStyle";
 import { useEditorMetrics } from "./metrics";
 
-/** Rows inside a full-screen inspector drop their outline: a faint fill when idle, an accent edge when chosen. */
+/** Kept for callers that still pass it: every row is flat now. */
 export const QuietRowsContext = createContext(false);
 
-/** The surface of a list row: outlined chips by default, the quiet look inside a `QuietRowsContext`. */
-export const rowSurface = (active: boolean, quiet: boolean): CSSProperties => (quiet
-  ? { ...rowChipStyle(active), background: active ? `rgba(${theme.color.accentRgb},0.16)` : theme.color.hairline, color: theme.color.textPrimary,
-    boxShadow: active ? `inset 3px 0 0 ${theme.color.accent}` : "none", transition: "background 140ms ease, box-shadow 140ms ease" }
-  : rowChipStyle(active));
+/** The class of a flat row: no box, a hairline under it, the chosen one in the accent; Steam and the theme paint the focus. */
+export const rowClass = (active: boolean): string => `pdc-ed-row${active ? " pdc-ed-on" : ""}`;
 
 /**
  * One choice per row: an optional leading visual, the full name (it wraps, never truncates) and a
@@ -39,17 +35,16 @@ export const ListRow: FC<{
   clamp?: number;
 }> = ({ label, onPick, active = false, note, reason, leading, trailing, ariaLabel, expanded, dense = false, clamp }) => {
   const m = useEditorMetrics();
-  const quiet = useContext(QuietRowsContext);
   const second = reason ?? note;
   return (
-    <DialogButton onClick={() => { if (!reason) onPick(); }} aria-label={ariaLabel ?? label} aria-pressed={expanded === undefined ? active : undefined} aria-expanded={expanded} aria-disabled={!!reason}
-      style={{ ...rowSurface(active, quiet), width: "100%", minWidth: 0, height: "auto", minHeight: m.row, boxSizing: "border-box", padding: dense ? `${theme.space.xs}px ${theme.space.sm}px` : `${theme.space.xs + 2}px ${theme.space.md}px`,
-        gap: dense ? theme.space.sm : theme.space.md, textAlign: "left", justifyContent: "flex-start", fontSize: m.body, lineHeight: 1.2, opacity: reason ? 0.6 : 1 }}>
+    <DialogButton className={rowClass(active)} onClick={() => { if (!reason) onPick(); }} aria-label={ariaLabel ?? label} aria-pressed={expanded === undefined ? active : undefined} aria-expanded={expanded} aria-disabled={!!reason}
+      style={{ display: "flex", alignItems: "center", width: "100%", minWidth: 0, height: "auto", minHeight: m.row, boxSizing: "border-box", padding: dense ? `${theme.space.xs}px ${theme.space.sm}px` : `${theme.space.xs + 2}px ${theme.space.md}px`,
+        gap: dense ? theme.space.sm : theme.space.md, textAlign: "left", justifyContent: "flex-start", fontSize: theme.ev.fontBody, lineHeight: 1.2, opacity: reason ? 0.6 : 1 }}>
       {leading && <span style={{ display: "flex", flex: "0 0 auto", alignItems: "center", justifyContent: "center" }}>{leading}</span>}
       <span style={{ display: "flex", flexDirection: "column", gap: 1, flex: "1 1 0", minWidth: 0 }}>
-        <span style={{ fontSize: m.body, lineHeight: 1.2, textAlign: "left", fontWeight: active ? 700 : 500, overflowWrap: "anywhere",
+        <span style={{ fontSize: theme.ev.fontBody, lineHeight: 1.2, textAlign: "left", fontWeight: 500, overflowWrap: "anywhere",
           ...(clamp ? { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: clamp, overflow: "hidden" } : {}) }}>{label}</span>
-        {second && <span style={{ fontSize: m.caption, color: theme.color.textMuted, fontWeight: 400, lineHeight: 1.25 }}>{second}</span>}
+        {second && <span style={{ fontSize: theme.ev.fontCaption, color: theme.ev.textMuted, fontWeight: 400, lineHeight: 1.25 }}>{second}</span>}
       </span>
       {trailing && <span style={{ display: "flex", flex: "0 0 auto", alignItems: "center" }}>{trailing}</span>}
     </DialogButton>
@@ -58,20 +53,17 @@ export const ListRow: FC<{
 
 /** Rows in one column: the d-pad walks them top to bottom, in the order they are drawn. */
 export const RowList: FC<{ children: ReactNode }> = ({ children }) => (
-  <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>{children}</Focusable>
+  <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column" }}>{children}</Focusable>
 );
 
-/** A tick box that is full when on: the trailing mark of a toggle row. */
-const Tick: FC<{ on: boolean }> = ({ on }) => (
-  <span aria-hidden style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 18, height: 18, borderRadius: theme.radius.sm / 2, fontSize: 13,
-    boxShadow: `inset 0 0 0 ${on ? 0 : 1}px ${theme.color.textMuted}`, background: on ? theme.color.accent : "transparent", color: theme.color.onAccent }}>
-    {on && <LuCheck />}
-  </span>
+/** The check of a chosen row, in the row's own colour. */
+const Check: FC<{ on: boolean }> = ({ on }) => (
+  <span aria-hidden style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 18, height: 18, fontSize: 16 }}>{on && <LuCheck />}</span>
 );
 
 /** A switch as a row: the name, an optional note and a tick that fills when on. */
 export const ToggleRow: FC<{ label: string; checked: boolean; onChange: (checked: boolean) => void; note?: string; leading?: ReactNode }> = ({ label, checked, onChange, note, leading }) => (
-  <ListRow label={label} note={note} leading={leading} active={checked} trailing={<Tick on={checked} />} onPick={() => onChange(!checked)} />
+  <ListRow label={label} note={note} leading={leading} active={checked} trailing={<Check on={checked} />} onPick={() => onChange(!checked)} />
 );
 
 /** One of a few choices as rows (the chosen one filled), for names too long for a segmented bar. */

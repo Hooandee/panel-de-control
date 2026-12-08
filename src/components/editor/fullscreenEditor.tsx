@@ -6,6 +6,7 @@ import { FocusRoot } from "../FocusRoot";
 import { theme } from "../../theme";
 import { confirmDestructive, DestructiveCopy, DestructiveSheet } from "./confirmDestructive";
 import { EditorContext, EditorControls } from "./EditorContext";
+import { EditorStyle } from "./EditorStyle";
 
 // Steam pins every dialog in its main window to 660 px, even a full-size one, which cut the
 // editors off. The class lifts that cap for these dialogs only; the shell sizes itself.
@@ -26,7 +27,7 @@ function ensureModalStyle(doc: Document) {
   style.textContent = `.${MODAL_CLASS} > .DialogContent { width: auto !important; max-width: 96vw; }
 ${content(modal)} { max-height: calc(100vh - 32px) !important; translate: none !important; overflow: auto !important; }
 ${full}, ${content(full)} { width: 100vw !important; max-width: none !important; height: 100vh !important; max-height: none !important; translate: none !important;
-  margin: 0 !important; padding: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: ${theme.color.surface} !important; }`;
+  margin: 0 !important; padding: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important; }`;
 }
 
 /** `modal` is a large dialog with Steam still around it; `fullscreen` covers Steam's whole main window with an opaque surface. */
@@ -98,8 +99,9 @@ const EditorModal: FC<{ content: ReactNode; discardCopy: () => DestructiveCopy; 
 
   return (
     <ModalRoot closeModal={leave} bAllowFullSize modalClassName={full ? `${MODAL_CLASS} ${FULL_CLASS}` : MODAL_CLASS}>
-      <FocusRoot>
-        <div ref={attach} style={full ? { position: "fixed", inset: 0, zIndex: 2147483000, background: theme.color.surface } : undefined}>
+      <FocusRoot native={full}>
+        <div ref={attach} data-pdc-editor style={full ? { position: "fixed", inset: 0, zIndex: 2147483000, background: theme.ev.surface } : undefined}>
+          <EditorStyle />
           <EditorContext.Provider value={controls}>
             {content}
             {confirming && <DestructiveSheet {...copy.current()} onCancel={cancelDiscard} onConfirm={() => { cancelDiscard(); close(); }} />}

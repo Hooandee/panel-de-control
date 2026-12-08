@@ -3,7 +3,7 @@ import { FC, useState } from "react";
 
 import { LuChevronDown, LuChevronRight, LuPalette } from "react-icons/lu";
 
-import { ChoiceRows, Collapsible, ColorPicker, InspectorGroup, ListRow, RowList, Segmented, Stepper, Swatches, ToggleRow, useEditorMetrics, type SwatchOption } from "../../../components/editor";
+import { ChoiceRows, Collapsible, ColorPicker, InspectorGroup, ListRow, RowList, Segmented, Stepper, Swatches, ToggleRow, type SwatchOption } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
 import { shapesFor } from "../../core/catalog";
@@ -33,7 +33,7 @@ const COLORS: string[] = PALETTE.filter((hex, index) => {
 });
 const isDark = (hex: string) => (channels(hex)?.reduce((sum, v) => sum + v, 0) ?? 255) < 3 * 0x50;
 /** A slash over the swatch's background: "none". */
-const NONE = `linear-gradient(135deg, transparent 44%, ${theme.color.danger} 44% 56%, transparent 56%), ${theme.color.surfaceRaised}`;
+const NONE = `linear-gradient(135deg, transparent 44%, ${theme.color.danger} 44% 56%, transparent 56%), ${theme.ev.surfaceRaised}`;
 
 export const PieceTab: FC<{
   layout: HudLayout;
@@ -43,10 +43,9 @@ export const PieceTab: FC<{
   onChange: (next: HudLayout, key?: string) => void;
 }> = ({ layout, selected, capabilities, locale, onChange }) => {
   const { t, lang } = useI18n();
-  const m = useEditorMetrics();
   const [custom, setCustom] = useState(false);
   const piece = layout.pieces.find((candidate) => candidate.id === selected);
-  if (!piece) return <div style={{ fontSize: m.body, color: theme.color.textMuted, lineHeight: 1.4 }}>{t("hud2.editor.stage.noPiece")}</div>;
+  if (!piece) return <div style={{ fontSize: theme.ev.fontBody, color: theme.ev.textMuted, lineHeight: 1.4 }}>{t("hud2.editor.stage.noPiece")}</div>;
   const { style } = piece;
   const id = piece.id;
   const metric = piece.kind === "metric";
@@ -60,7 +59,7 @@ export const PieceTab: FC<{
     </InspectorGroup>
   );
   const decimal = (value: number) => value.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const edge = theme.color.textMuted;
+  const edge = theme.ev.textMuted;
   const colorOption = (color: string): SwatchOption => ({ id: color, color, label: color, ...(isDark(color) ? { edge } : {}) });
   const colorSwatches = (value: string | undefined, onPick: (color: string | undefined) => void, none?: string) => (
     <Swatches
@@ -81,7 +80,7 @@ export const PieceTab: FC<{
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: theme.space.lg }}>
-      <div style={{ fontSize: m.title, fontWeight: 800, color: theme.color.textPrimary, lineHeight: 1.2, overflowWrap: "anywhere" }}>{pieceName(piece, t)}</div>
+      <div style={{ fontSize: theme.ev.fontTitle, fontWeight: 800, color: theme.ev.text, lineHeight: 1.2, overflowWrap: "anywhere" }}>{pieceName(piece, t)}</div>
 
       {metric ? (
         <Collapsible variant="row" label={t("hud2.editor.piece.what")}>
@@ -108,7 +107,7 @@ export const PieceTab: FC<{
         {colorSwatches(kind === "off" ? style.color : undefined, (color) => color && patch({ color, colorRule: undefined }))}
         <ListRow expanded={custom} label={t("hud2.editor.piece.colorOther")} leading={<LuPalette />} trailing={custom ? <LuChevronDown /> : <LuChevronRight />} onPick={() => setCustom(!custom)} />
         {custom && (
-          <div style={{ marginLeft: theme.space.md, paddingLeft: theme.space.md, boxShadow: `inset 2px 0 0 ${theme.color.outline}` }}>
+          <div style={{ marginLeft: theme.space.md, paddingLeft: theme.space.md, boxShadow: `inset 2px 0 0 ${theme.ev.hairline}` }}>
             <ColorPicker value={style.color} onChange={(color) => patch({ color, colorRule: undefined }, "color")}
               labels={{ hue: t("hud2.editor.color.hue"), saturation: t("hud2.editor.color.saturation"), brightness: t("hud2.editor.color.brightness"), less, more }} />
           </div>
@@ -138,7 +137,7 @@ export const PieceTab: FC<{
         <RowList>
           {FONTS.map((font) => (
             <ListRow key={font.id} label={font.name} active={style.font === font.id} onPick={() => patch({ font: font.id })}
-              leading={<span style={{ fontFamily: FONT_FAMILY[font.id], fontSize: m.body + 4, lineHeight: 1, width: 28, textAlign: "center" }}>Aa</span>} />
+              leading={<span style={{ fontFamily: FONT_FAMILY[font.id], fontSize: theme.ev.plus(theme.ev.fontBody, 4), lineHeight: 1, width: 28, textAlign: "center" }}>Aa</span>} />
           ))}
         </RowList>
       </InspectorGroup>

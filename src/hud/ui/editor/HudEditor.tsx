@@ -1,6 +1,6 @@
 import { Focusable, TextField } from "@decky/ui";
 import { FC, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { LuCopy, LuLayers, LuPalette, LuPencil, LuPlus, LuRedo2, LuSave, LuShapes, LuTrash2, LuUndo2 } from "react-icons/lu";
+import { LuChevronLeft, LuChevronRight, LuCopy, LuLayers, LuPalette, LuPencil, LuPlus, LuRedo2, LuSave, LuShapes, LuTrash2, LuUndo2 } from "react-icons/lu";
 
 import { ActionButton, FullscreenFrame, IconButton, TabStrip, useEditHistory, useEditorControls, useLive, useToast, type PadHint } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
@@ -12,7 +12,7 @@ import { type Draft, withDraft } from "../../core/draft";
 import { type GalleryId, resolveLayout } from "../../core/gallery";
 import { metricsOf } from "../../core/groups";
 import { MAX_PIECES } from "../../core/limits";
-import { moveLayer, selectionAfterRemoval, setHidden, stepSelection } from "../../core/layers";
+import { canMoveLayer, moveLayer, selectionAfterRemoval, setHidden, stepSelection } from "../../core/layers";
 import { nextQuickSize, scaleSizes, setSize } from "../../core/resize";
 import { createSampleSource } from "../../core/sampleStream";
 import type { HudLayout, MetricId } from "../../core/types";
@@ -50,14 +50,11 @@ export interface EditorSession {
 type Tab = "piece" | "add" | "layers" | "design";
 type Step = "start" | "edit";
 
-/** The name reads as a title: no box until it has the focus, then a thin accent edge. */
+/** The name reads as a title: no box of its own, the focus is the host's. */
 const titleCss = () => `
-.pdc-hud-title { border-radius: ${theme.radius.sm}px; box-shadow: inset 0 0 0 1px transparent; }
-.pdc-hud-title:hover { box-shadow: inset 0 0 0 1px ${theme.color.hairline}; }
-.pdc-hud-title:focus-within { box-shadow: inset 0 0 0 1px ${theme.color.accent}; }
 .pdc-hud-title > div { margin: 0 !important; padding: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
 .pdc-hud-title input { background: transparent !important; border: 0 !important; box-shadow: none !important; outline: none !important; height: 34px !important;
-  padding: 0 10px 0 32px !important; font-size: 17px !important; font-weight: 700 !important; color: ${theme.color.textPrimary} !important; text-overflow: ellipsis; }
+  padding: 0 10px 0 32px !important; font-size: ${theme.ev.fontTitle} !important; font-weight: 700 !important; color: ${theme.ev.text} !important; text-overflow: ellipsis; }
 `;
 
 const PAD_CONTEXT: (mode: ControlState["mode"]) => string = (mode) => (mode === "grab" ? "drop" : mode === "pick" ? "grab" : "pick");
@@ -250,21 +247,28 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   const stage = ({ width, height }: { width: number; height: number }) => (
     <Stage
       layout={layout} shown={shown} selected={selected} mode={mode} source={source} capabilities={capabilities} locale={lang} width={width} height={height}
-      background={preview.background} selectedName={current ? pieceName(current, t) : ""} emptyText={t("hud2.editor.stage.empty")}
-      labels={{ resize: t("hud2.editor.resize"), before: t("hud2.editor.reorder.before"), after: t("hud2.editor.reorder.after"), order: t("hud2.editor.reorder.label"), ok: t(`hud2.editor.legend.${PAD_CONTEXT(mode)}`), cancel: t("hud2.editor.legend.drop") }}
+      background={preview.background} emptyText={t("hud2.editor.stage.empty")}
+      labels={{ resize: t("hud2.editor.resize"), ok: t(`hud2.editor.legend.${PAD_CONTEXT(mode)}`), cancel: t("hud2.editor.legend.drop") }}
       tx={tx} onSelect={select} onPad={canvasPad}
       onPadBlur={() => { releaseGrab(); setPadMode("idle"); }}
-      onReorder={(delta) => { if (selected) change(moveLayer(layout, selected, delta)); }}
       onMeasured={(next) => { measured.current = next; }}
     />
   );
 
   const stageFooter = (
     <Focusable flow-children="row" style={{ display: "flex", alignItems: "center", gap: theme.space.sm, height: "100%" }}>
-      <ActionButton quiet label={t("hud2.editor.duplicate")} icon={<LuCopy />} onPress={duplicate} disabled={!current || full} />
-      <ActionButton quiet label={t("hud2.editor.remove")} icon={<LuTrash2 />} tone="danger" onPress={() => { if (current) remove(current.id); }} disabled={!current} />
-      <span style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: theme.space.xs, fontSize: theme.font.caption, color: theme.color.textMuted }}>
-        <span aria-hidden style={{ width: 6, height: 6, borderRadius: 3, flex: "0 0 auto", background: liveAppid !== null ? theme.color.ok : theme.color.textMuted }} />
+      {current && (
+        <span style={{ display: "flex", alignItems: "center", gap: theme.space.xs, minWidth: 0, flex: "0 1 auto", fontSize: theme.ev.fontBody, color: theme.ev.text }}>
+          <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 700 }}>{pieceName(current, t)}</span>
+          <span style={{ flex: "0 0 auto", color: theme.ev.textMuted, fontVariantNumeric: "tabular-nums" }}>{layout.pieces.indexOf(current) + 1}/{layout.pieces.length}</span>
+          <IconButton label={t("hud2.editor.reorder.before")} onPress={() => change(moveLayer(layout, current.id, -1))} disabled={!canMoveLayer(layout, current.id, -1)}><LuChevronLeft /></IconButton>
+          <IconButton label={t("hud2.editor.reorder.after")} onPress={() => change(moveLayer(layout, current.id, 1))} disabled={!canMoveLayer(layout, current.id, 1)}><LuChevronRight /></IconButton>
+        </span>
+      )}
+      <ActionButton label={t("hud2.editor.duplicate")} icon={<LuCopy />} onPress={duplicate} disabled={!current || full} />
+      <ActionButton label={t("hud2.editor.remove")} icon={<LuTrash2 />} tone="danger" onPress={() => { if (current) remove(current.id); }} disabled={!current} />
+      <span style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: theme.space.xs, fontSize: theme.ev.fontCaption, color: theme.ev.textMuted }}>
+        <span aria-hidden style={{ width: 6, height: 6, borderRadius: 3, flex: "0 0 auto", background: liveAppid !== null ? theme.color.ok : theme.ev.textMuted }} />
         {t(liveAppid !== null ? "hud2.editor.stage.live" : "hud2.editor.stage.sample")}
       </span>
     </Focusable>
@@ -321,13 +325,13 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
       style={{ position: "relative", width: "100%", maxWidth: 440, minWidth: 0 }}>
       <style>{titleCss()}</style>
       <TextField value={layout.name} spellCheck={false} autoCorrect="off" aria-label={t("hud2.editor.design.name")} onChange={(event) => change({ ...layout, name: event.target.value.slice(0, 40) }, "name")} />
-      <LuPencil aria-hidden style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", fontSize: 14, color: theme.color.textMuted, pointerEvents: "none" }} />
+      <LuPencil aria-hidden style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", fontSize: 14, color: theme.ev.textMuted, pointerEvents: "none" }} />
     </Focusable>
   );
   const undoRedo = (
     <Focusable flow-children="row" style={{ display: "flex", alignItems: "center", gap: theme.space.xs }}>
-      <IconButton quiet label={t("hud2.editor.undo")} onPress={() => { releaseGrab(); history.undo(); }} disabled={!history.canUndo}><LuUndo2 /></IconButton>
-      <IconButton quiet label={t("hud2.editor.redo")} onPress={() => { releaseGrab(); history.redo(); }} disabled={!history.canRedo}><LuRedo2 /></IconButton>
+      <IconButton label={t("hud2.editor.undo")} onPress={() => { releaseGrab(); history.undo(); }} disabled={!history.canUndo}><LuUndo2 /></IconButton>
+      <IconButton label={t("hud2.editor.redo")} onPress={() => { releaseGrab(); history.redo(); }} disabled={!history.canRedo}><LuRedo2 /></IconButton>
     </Focusable>
   );
 

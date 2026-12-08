@@ -11,6 +11,7 @@ export const THEME_COLOR_TOKENS = {
   onAccent: "--pdc-theme-on-accent",
   selectedFill: "--pdc-theme-selected-fill",
   selectedText: "--pdc-theme-selected-text",
+  focusFill: "--pdc-theme-focus-fill",
 } as const;
 
 export const THEME_RADIUS_TOKENS = {

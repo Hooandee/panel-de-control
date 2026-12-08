@@ -2,7 +2,7 @@ import { TextField } from "@decky/ui";
 import { FC, useState } from "react";
 import { LuClipboardPaste, LuCopy, LuLayoutTemplate, LuMinus, LuPlus } from "react-icons/lu";
 
-import { InspectorGroup, ListRow, RowList, Segmented, Stepper, useEditorMetrics } from "../../../components/editor";
+import { InspectorGroup, ListRow, RowList, Segmented, Stepper } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
 import { GALLERY, GALLERY_IDS } from "../../core/gallery";
@@ -28,7 +28,6 @@ export const DesignTab: FC<{
   onCopied: () => void;
 }> = ({ layout, capabilities, rateHz, background, onMode, onTemplate, onScale, onRate, onPickBackground, onRestart, onImport, onCopied }) => {
   const { t, lang } = useI18n();
-  const m = useEditorMetrics();
   const [code, setCode] = useState<string | null>(null);
 
   const copy = async () => {
@@ -43,7 +42,7 @@ export const DesignTab: FC<{
       setCode(text);
     }
   };
-  const hint = (text: string) => <span style={{ fontSize: m.caption, color: theme.color.textMuted, lineHeight: 1.35 }}>{text}</span>;
+  const hint = (text: string) => <span style={{ fontSize: theme.ev.fontCaption, color: theme.ev.textMuted, lineHeight: 1.35 }}>{text}</span>;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: theme.space.lg }}>
