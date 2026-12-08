@@ -45,7 +45,7 @@ class HudSampler:
             self._after = max(self._after, at)
         while self._frames and now - self._frames[0][0] > HISTORY_S:
             self._frames.popleft()
-        live = newest is not None and now - newest <= STALE_S and bool(self._frames)
+        live = app is not None and newest is not None and now - newest <= STALE_S and bool(self._frames)
 
         values: dict = {metric: None for metric in metrics}
         if live:

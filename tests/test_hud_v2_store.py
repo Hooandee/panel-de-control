@@ -63,3 +63,18 @@ def test_gallery_ids_and_retired_ids_match_the_frontend():
     legacy = re.search(r"const LEGACY[^=]*= \{([^}]*)\}", source).group(1)
     assert dict(re.findall(r'(\w+): "(\w+)"', legacy)) == LEGACY_GALLERY
     assert set(LEGACY_GALLERY.values()) <= set(GALLERY)
+
+
+def test_non_finite_numbers_are_dropped_from_color_rules_and_geometry():
+    piece = {
+        "id": "a", "kind": "metric", "metric": "fps", "shape": "text", "x": float("nan"), "y": float("inf"),
+        "style": {"size": float("inf"), "colorRule": {"stops": [
+            {"at": float("nan"), "color": "#ff0000"},
+            {"at": float("inf"), "color": "#00ff00"},
+            {"at": 30, "color": "#0000ff"},
+        ]}},
+    }
+    saved = normalize_settings({"version": 1, "layouts": {"x": {"pieces": [piece]}}})
+    out = saved["layouts"]["x"]["pieces"][0]
+    assert out["x"] == 0 and out["y"] == 0 and out["style"]["size"] == 3
+    assert out["style"]["colorRule"]["stops"] == [{"at": 30, "color": "#0000ff"}]

@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, Optional
 
-from ambient.adapters.optimizer import _run, find_ffmpeg
+from ambient.adapters.optimizer import find_ffmpeg, run_command
 from pdc_platform.steam_paths import steam_roots
 
 LIMIT = 24
@@ -29,7 +29,7 @@ Runner = Callable[[list, Optional[threading.Event], float], int]
 class ScreenshotLibrary:
     """The user's own Steam screenshots, listed newest first and served reduced so a stage can use them as a backdrop."""
 
-    def __init__(self, home: str, cache_dir: str, find: Callable[[], Optional[str]] = find_ffmpeg, run: Runner = _run):
+    def __init__(self, home: str, cache_dir: str, find: Callable[[], Optional[str]] = find_ffmpeg, run: Runner = run_command):
         self._home = home
         self._cache_dir = cache_dir
         self._find = find

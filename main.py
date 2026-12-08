@@ -11621,14 +11621,18 @@ class Plugin(AmbientRpc, HudV2Rpc):
         reading = primary.get(getattr(backend, "primary_rail", "pl1"))
         return reading.applied_w if reading is not None else None
 
+    def _hud_v2_tdp_capable(self) -> bool:
+        return bool(self._tdp_supported())
+
     def _hud_v2_has_gamescope(self) -> bool:
-        """Probed once per set of gamescope sockets: a restart can bring a newer protocol."""
+        """Positive answers are kept per set of gamescope sockets (a restart can bring a newer protocol); a miss is probed again."""
         found = tuple(gamescope_perf_sockets("/"))
         cached = getattr(self, "_hud_v2_gamescope_probe", None)
-        if cached is None or cached[0] != found:
-            cached = (found, bool(found) and gamescope_supports_perf_stats("/"))
-            self._hud_v2_gamescope_probe = cached
-        return cached[1]
+        if cached is not None and cached[0] == found and cached[1]:
+            return True
+        supported = bool(found) and gamescope_supports_perf_stats("/")
+        self._hud_v2_gamescope_probe = (found, supported)
+        return supported
 
     def _hud_v2_sensors(self, wanted: set) -> dict:
         """Live readings for the overlay; runs on a worker thread and reads only what is shown."""

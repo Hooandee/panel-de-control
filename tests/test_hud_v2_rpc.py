@@ -1,4 +1,5 @@
 import asyncio
+import types
 
 from hud_v2.rpc import HudV2Rpc, StreamUnsupported
 
@@ -99,7 +100,8 @@ def test_unsupported_emit_stops_the_stream_quietly(tmp_path):
         return host._support_hud_v2_state()
 
     support = run(scenario())
-    assert support["stream"] == "unsupported" and support["watching"] is True
+    assert support["stream"] == "unsupported" and support["watching"] is False
+    assert host.reader_calls == 2
 
 
 def test_watch_keeps_the_live_game_id_until_it_stops(tmp_path):
@@ -170,6 +172,12 @@ def test_a_failing_snapshot_is_logged_once_until_it_recovers(tmp_path, monkeypat
 
     events = []
     monkeypatch.setattr(rpc_module, "_diary", lambda event, **fields: events.append(event))
+    real_sleep = asyncio.sleep
+
+    async def quick(_seconds):
+        await real_sleep(0)
+
+    monkeypatch.setattr(rpc_module, "asyncio", types.SimpleNamespace(**{**vars(asyncio), "sleep": quick}))
     host = Host(tmp_path)
     calls = {"n": 0}
 
@@ -184,7 +192,10 @@ def test_a_failing_snapshot_is_logged_once_until_it_recovers(tmp_path, monkeypat
 
     async def scenario():
         await host.hud_v2_watch(True, ["cpu_temp"])
-        await asyncio.sleep(1.3)
+        for _ in range(200):
+            if "v2_snapshot_recovered" in events:
+                break
+            await real_sleep(0.005)
         await host.hud_v2_watch(False, [])
 
     run(scenario())
@@ -220,3 +231,36 @@ def test_capabilities_are_probed_once_not_on_every_state_read(tmp_path):
     first, second, after_first = run(scenario())
     assert after_first == 2 and len(reads) == after_first
     assert first["capabilities"] == second["capabilities"]
+
+
+def test_tdp_and_fps_are_answered_live_while_the_rest_stays_cached(tmp_path):
+    host = Host(tmp_path, sockets=False)
+    host.tdp_ready = False
+    host._hud_v2_tdp_capable = lambda: host.tdp_ready
+
+    async def scenario():
+        first = await host.get_hud_v2_state()
+        host._sockets, host.tdp_ready = True, True
+        second = await host.get_hud_v2_state()
+        return first, second
+
+    first, second = run(scenario())
+    assert first["capabilities"]["tdp"] is False and first["capabilities"]["fps"] is False
+    assert second["capabilities"]["tdp"] is True and second["capabilities"]["fps"] is True
+    assert second["fpsSource"] == "gamescope"
+
+
+def test_concurrent_state_reads_probe_the_sensors_once(tmp_path, monkeypatch):
+    import hud_v2.rpc as rpc_module
+
+    monkeypatch.setattr(rpc_module, "CAPABILITY_SECOND_READ_S", 0.05)
+    host = Host(tmp_path)
+    reads = []
+    original = host._hud_v2_sensors
+    host._hud_v2_sensors = lambda wanted: (reads.append(1), original(wanted))[1]
+
+    async def scenario():
+        await asyncio.gather(host.get_hud_v2_state(), host.get_hud_v2_state(), host.get_hud_v2_state())
+
+    run(scenario())
+    assert len(reads) == 2

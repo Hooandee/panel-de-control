@@ -238,7 +238,7 @@ def test_helper_lines_carry_the_longest_frame_and_old_lines_still_parse():
     assert gp.parse_bucket("12.5 7 4 150000000") == (12.5, 7, 4, 150_000_000, None)
 
 
-def test_helper_reports_the_longest_frame_of_each_bucket(monkeypatch, capsys):
+def test_helper_reports_the_longest_frame_of_each_bucket(monkeypatch):
     lines = []
     monkeypatch.setattr(gp.sys.stdout, "write", lambda text: lines.append(text))
     monkeypatch.setattr(gp.sys.stdout, "flush", lambda: None)
