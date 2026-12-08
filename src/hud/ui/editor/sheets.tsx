@@ -1,8 +1,8 @@
 import { DialogButton, Focusable, NavEntryPositionPreferences, TextField } from "@decky/ui";
 import { FC, useMemo, useRef, useState } from "react";
-import { LuFilePlus2 } from "react-icons/lu";
+import { LuFilePlus2, LuReplace, LuX } from "react-icons/lu";
 
-import { SheetActions, SheetButton, Sheet, StepAction, StepFrame, useEditorMetrics, useElementSize, type PadHint } from "../../../components/editor";
+import { ActionButton, SheetActions, Sheet, StepAction, StepFrame, useEditorMetrics, useElementSize, type PadHint } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
 import { GALLERY, GALLERY_IDS, type GalleryId } from "../../core/gallery";
@@ -20,7 +20,7 @@ const Card: FC<{ id: GalleryId; capabilities: Capabilities; locale: string; slot
       style={{ flex: "1 1 0", minWidth: 0, width: "auto", height: "auto", minHeight: 0, padding: theme.space.sm, boxSizing: "border-box", display: "flex", flexDirection: "column", alignItems: "stretch",
         gap: theme.space.sm, textAlign: "left", borderRadius: theme.radius.md, background: theme.color.surfaceRaised }}>
       <div ref={slot} style={{ flex: "1 1 0", minHeight: 0, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
-        {size.width > 0 && size.height > 0 && <TemplateThumb layout={GALLERY[id]} width={size.width} height={size.height} capabilities={capabilities} locale={locale} padding={theme.space.sm} maxScale={1.4} />}
+        {size.width > 0 && size.height > 0 && <TemplateThumb layout={GALLERY[id]} width={size.width} height={size.height} capabilities={capabilities} locale={locale} padding={theme.space.sm} maxScale={2} boost={4} boostWide={false} />}
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 2, flex: "0 0 auto", padding: `0 ${theme.space.xs}px ${theme.space.xs}px` }}>
         <span style={{ fontSize: m.body + 2, fontWeight: 800, lineHeight: 1.2 }}>{t(`hud2.design.${id}`)}</span>
@@ -60,7 +60,9 @@ export const ImportSheet: FC<{ capabilities: Capabilities; onApply: (layout: Hud
   return (
     <Sheet title={t("hud2.editor.share.paste")} onClose={onBack} width={460}>
       <span style={{ fontSize: m.caption, color: theme.color.textMuted }}>{t("hud2.editor.share.pasteHint")}</span>
-      <TextField value={text} aria-label={t("hud2.editor.share.field")} onChange={(event) => setText(event.target.value)} />
+      <div style={{ borderRadius: theme.radius.md, background: theme.color.surfaceRaised, border: `1px solid ${theme.color.hairline}`, overflow: "hidden", fontSize: m.body }}>
+        <TextField value={text} placeholder="PDCHUD1:" aria-label={t("hud2.editor.share.field")} onChange={(event) => setText(event.target.value)} />
+      </div>
       {result && !result.ok && <span role="alert" style={{ fontSize: m.body, color: theme.color.warn, lineHeight: 1.35 }}>{t(`hud2.editor.share.error.${result.reason}`)}</span>}
       {result?.ok && (
         <div style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>
@@ -70,8 +72,8 @@ export const ImportSheet: FC<{ capabilities: Capabilities; onApply: (layout: Hud
         </div>
       )}
       <SheetActions>
-        <SheetButton label={t("hud2.editor.share.back")} onPress={onBack} />
-        <SheetButton label={t("hud2.editor.share.apply")} tone="primary" disabled={!result?.ok} onPress={() => { if (result?.ok) onApply(result.layout); }} />
+        <ActionButton label={t("hud2.editor.cancel")} icon={<LuX />} quiet grow onPress={onBack} />
+        <ActionButton label={t("hud2.editor.share.apply")} icon={<LuReplace />} tone="danger" grow disabled={!result?.ok} onPress={() => { if (result?.ok) onApply(result.layout); }} />
       </SheetActions>
     </Sheet>
   );

@@ -1,10 +1,10 @@
-import { DialogButton, Focusable } from "@decky/ui";
+import { Focusable } from "@decky/ui";
 import { FC, ReactNode, useRef } from "react";
 
 import { theme } from "../../theme";
 import { useBackGuard } from "./EditorContext";
-import { EditorMetricsContext, useEditorMetrics } from "./metrics";
-import { HintBar, type PadHint } from "./parts";
+import { EditorMetricsContext } from "./metrics";
+import { ActionButton, HintBar, type PadHint } from "./parts";
 import { Toast } from "./Toast";
 import { useElementSize } from "./useElementSize";
 
@@ -36,14 +36,9 @@ export const StepFrame: FC<{ title: string; subtitle?: string; hints: PadHint[];
   );
 };
 
-/** A quiet full-width action under a step's content (start blank, skip). */
-export const StepAction: FC<{ label: string; icon?: ReactNode; onPress: () => void }> = ({ label, icon, onPress }) => {
-  const m = useEditorMetrics();
-  return (
-    <DialogButton onClick={onPress} aria-label={label}
-      style={{ width: "auto", minWidth: 0, alignSelf: "center", flex: "0 0 auto", height: "auto", minHeight: m.iconH, padding: `${theme.space.sm}px ${theme.space.lg}px`, display: "flex", alignItems: "center", gap: theme.space.sm, fontSize: m.body, lineHeight: 1.2 }}>
-      {icon && <span style={{ display: "flex" }}>{icon}</span>}
-      {label}
-    </DialogButton>
-  );
-};
+/** A quiet action under a step's content (start blank, skip): the shared quiet action button, centered. */
+export const StepAction: FC<{ label: string; icon?: ReactNode; onPress: () => void }> = ({ label, icon, onPress }) => (
+  <div style={{ alignSelf: "center", flex: "0 0 auto", maxWidth: "100%", display: "flex" }}>
+    <ActionButton label={label} icon={icon} onPress={onPress} quiet />
+  </div>
+);
