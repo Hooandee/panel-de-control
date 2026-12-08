@@ -23,15 +23,8 @@ export const ShapePreview: FC<{ piece: HudPiece; shape: Shape; capabilities: Cap
   );
 };
 
-/** The signature colors of a template, as dots: the tell of which look a row applies. */
-export const Dots: FC<{ colors: string[] }> = ({ colors }) => (
-  <span aria-hidden style={{ display: "flex", gap: 3 }}>
-    {colors.slice(0, 4).map((color) => <span key={color} style={{ width: 10, height: 10, borderRadius: "50%", background: color, boxShadow: `inset 0 0 0 1px ${theme.color.textMuted}` }} />)}
-  </span>
-);
-
-/** The leading zone of a design-tab row, one width for icons and dots so every name starts at the same x. */
-export const LEAD_WIDTH = 4 * 10 + 3 * 3;
+/** The leading zone of a design-tab row, one box for template previews and icons so every name starts at the same x. */
+export const LEAD = { width: 56, height: 30 };
 export const Lead: FC<{ children: ReactNode }> = ({ children }) => (
-  <span aria-hidden style={{ display: "flex", alignItems: "center", justifyContent: "flex-start", width: LEAD_WIDTH, fontSize: 16 }}>{children}</span>
+  <span aria-hidden style={{ display: "flex", alignItems: "center", justifyContent: "center", width: LEAD.width, height: LEAD.height, fontSize: 16 }}>{children}</span>
 );

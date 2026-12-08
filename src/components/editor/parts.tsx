@@ -1,9 +1,10 @@
 import { DialogButton, Focusable, NavEntryPositionPreferences } from "@decky/ui";
-import { CSSProperties, FC, ReactNode, useState } from "react";
+import { CSSProperties, FC, ReactNode, useContext, useState } from "react";
 import { LuChevronDown, LuChevronRight } from "react-icons/lu";
 
 import { theme } from "../../theme";
-import { iconChipStyle, rowChipStyle } from "../chipStyle";
+import { iconChipStyle } from "../chipStyle";
+import { QuietRowsContext, rowSurface } from "./ListRow";
 import { useEditorMetrics } from "./metrics";
 
 /** Equal-width chip with the icon over its name: tools, helpers and speeds. `pressed` marks a toggle for assistive tech. */
@@ -40,14 +41,17 @@ const Slot: FC<{ children: ReactNode; style: CSSProperties }> = ({ children, sty
   <div style={{ display: "flex", minWidth: 0, maxWidth: "100%", boxSizing: "border-box", ...style }}>{children}</div>
 );
 
-export const IconButton: FC<{ label: string; onPress: () => void; disabled?: boolean; children: ReactNode }> = ({ label, onPress, disabled, children }) => {
+/** Without a fill: for buttons that sit on a bar or under the stage and should not compete with what is around them. */
+const QUIET: CSSProperties = { background: "transparent", boxShadow: "none" };
+
+export const IconButton: FC<{ label: string; onPress: () => void; disabled?: boolean; quiet?: boolean; children: ReactNode }> = ({ label, onPress, disabled, quiet = false, children }) => {
   const m = useEditorMetrics();
   const skip = useSkippedWhenDimmed(disabled);
   return (
     <Slot style={{ width: m.iconW, flex: "0 0 auto" }}>
       <DialogButton onClick={() => { if (!disabled) onPress(); }} aria-label={label} aria-disabled={disabled} {...skip}
         style={{ minWidth: 0, width: "100%", height: m.iconH, padding: 0, display: "flex", alignItems: "center", justifyContent: "center",
-          fontSize: m.body + 3, opacity: disabled ? 0.4 : 1 }}>
+          fontSize: m.body + 3, opacity: disabled ? 0.4 : 1, ...(quiet ? QUIET : {}) }}>
         <span style={{ display: "flex", flex: "0 0 auto", width: "1em", height: "1em", fontSize: m.body + 3 }}>{children}</span>
       </DialogButton>
     </Slot>
@@ -55,14 +59,14 @@ export const IconButton: FC<{ label: string; onPress: () => void; disabled?: boo
 };
 
 /** An icon with its full name beside it: the label never truncates, it wraps. `tone="danger"` colors a destructive action. */
-export const ActionButton: FC<{ label: string; icon: ReactNode; onPress: () => void; disabled?: boolean; tone?: "danger"; grow?: boolean; stacked?: boolean }> = ({ label, icon, onPress, disabled, tone, grow = false, stacked = false }) => {
+export const ActionButton: FC<{ label: string; icon: ReactNode; onPress: () => void; disabled?: boolean; tone?: "danger"; grow?: boolean; stacked?: boolean; quiet?: boolean }> = ({ label, icon, onPress, disabled, tone, grow = false, stacked = false, quiet = false }) => {
   const m = useEditorMetrics();
   const skip = useSkippedWhenDimmed(disabled);
   return (
     <Slot style={{ flex: grow ? "1 1 0" : "0 0 auto" }}>
       <DialogButton onClick={() => { if (!disabled) onPress(); }} aria-label={label} aria-disabled={disabled} {...skip}
         style={{ minWidth: 0, width: "100%", height: "auto", minHeight: m.iconH, padding: stacked ? theme.space.xs : `${theme.space.xs}px ${theme.space.sm}px`, display: "flex", flexDirection: stacked ? "column" : "row", alignItems: "center", justifyContent: "center",
-          gap: stacked ? 2 : theme.space.sm, fontSize: stacked ? m.caption : m.body, lineHeight: 1.15, textAlign: "center", opacity: disabled ? 0.4 : 1, ...(tone === "danger" && !disabled ? { color: theme.color.danger } : {}) }}>
+          gap: stacked ? 2 : theme.space.sm, fontSize: stacked ? m.caption : m.body, lineHeight: 1.15, textAlign: "center", opacity: disabled ? 0.4 : 1, ...(quiet ? QUIET : {}), ...(tone === "danger" && !disabled ? { color: theme.color.danger } : {}) }}>
         <span style={{ display: "flex", flex: "0 0 auto", fontSize: m.body + 3 }}>{icon}</span>
         <span style={{ minWidth: 0, overflowWrap: "anywhere", fontSize: stacked ? m.caption : m.body, lineHeight: 1.15 }}>{label}</span>
       </DialogButton>
@@ -86,12 +90,13 @@ export const Collapsible: FC<{ label: string; defaultOpen?: boolean; variant?: "
   const [open, setOpen] = useState(defaultOpen);
   const m = useEditorMetrics();
   const row = variant === "row";
+  const quiet = useContext(QuietRowsContext);
   const chevron = open ? <LuChevronDown /> : <LuChevronRight />;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
       {row ? (
         <DialogButton onClick={() => setOpen(!open)} aria-expanded={open} aria-label={label}
-          style={{ ...rowChipStyle(false), width: "100%", minWidth: 0, height: "auto", minHeight: m.row, boxSizing: "border-box", padding: `${theme.space.xs + 2}px ${theme.space.md}px`,
+          style={{ ...rowSurface(false, quiet), width: "100%", minWidth: 0, height: "auto", minHeight: m.row, boxSizing: "border-box", padding: `${theme.space.xs + 2}px ${theme.space.md}px`,
             gap: theme.space.md, textAlign: "left", justifyContent: "flex-start", fontSize: m.body, lineHeight: 1.2 }}>
           <span style={{ display: "flex", flexDirection: "column", gap: 1, flex: "1 1 0", minWidth: 0 }}>
             <span style={{ fontWeight: 500, overflowWrap: "anywhere" }}>{label}</span>

@@ -198,10 +198,12 @@ export const Stage: FC<StageProps> = ({
       onGamepadBlur={pad.blur as never}
       onOKActionDescription={labels.ok}
       onCancelActionDescription={active ? labels.cancel : undefined}
-      style={{ position: "relative", width, height, flex: "0 0 auto", borderRadius: theme.radius.md, boxShadow: active ? `0 0 0 2px ${theme.color.accent}` : `0 0 0 1px ${theme.color.outline}` }}
+      style={{ position: "relative", width, height, flex: "0 0 auto", borderRadius: theme.radius.md, transition: "box-shadow 160ms ease",
+        boxShadow: active ? `0 0 0 2px ${theme.color.accent}, ${theme.editor.stageShadow}` : theme.editor.stageShadow }}
     >
       <div
         ref={mount}
+        data-hud-stage
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
@@ -219,17 +221,17 @@ export const Stage: FC<StageProps> = ({
             position: "absolute", pointerEvents: "none", borderRadius: theme.radius.sm, boxSizing: "border-box",
             left: `calc(${selectedBox.left * 100}% - 4px)`, top: `calc(${selectedBox.top * 100}% - 4px)`,
             width: `calc(${selectedBox.width * 100}% + 8px)`, height: `calc(${selectedBox.height * 100}% + 8px)`,
-            border: `2px solid ${theme.color.accent}`,
-            boxShadow: mode === "grab" ? `0 0 14px rgba(${theme.color.accentRgb},0.6)` : undefined,
+            border: `${theme.stroke}px solid ${theme.color.accent}`, transition: "box-shadow 160ms ease",
+            boxShadow: mode === "grab" ? `0 0 14px rgba(${theme.color.accentRgb},0.6)` : "none",
           }} />
         )}
         {selectedBox && (
           <div data-handle role="slider" aria-label={labels.resize} aria-valuenow={layout.pieces.find((piece) => piece.id === selected)?.style.size}
             style={{
-              position: "absolute", width: HANDLE_PX, height: HANDLE_PX, boxSizing: "border-box", borderRadius: 4, cursor: "nwse-resize",
+              position: "absolute", width: HANDLE_PX, height: HANDLE_PX, boxSizing: "border-box", borderRadius: HANDLE_PX / 2, cursor: "nwse-resize",
               left: `calc(${(selectedBox.left + selectedBox.width) * 100}% + 4px - ${HANDLE_PX / 2}px)`,
               top: `calc(${(selectedBox.top + selectedBox.height) * 100}% + 4px - ${HANDLE_PX / 2}px)`,
-              background: theme.color.accent, boxShadow: `0 0 0 2px ${theme.color.surface}`,
+              background: theme.color.textPrimary, boxShadow: `inset 0 0 0 4px ${theme.color.accent}, 0 1px 4px ${theme.color.surface}`,
             }} />
         )}
         {selectedBox && (
@@ -240,12 +242,12 @@ export const Stage: FC<StageProps> = ({
           }}>
             <span style={{
               pointerEvents: "none", display: "flex", alignItems: "center", height: CHIP_PX, boxSizing: "border-box", padding: "0 8px", whiteSpace: "nowrap",
-              borderRadius: theme.radius.sm, background: theme.color.accent, color: theme.color.onAccent, fontSize: theme.font.caption, fontWeight: 800,
+              borderRadius: theme.radius.sm, background: theme.color.surfaceRaised, color: theme.color.textPrimary, boxShadow: `inset 0 0 0 1px ${theme.color.accent}`,
+              fontSize: theme.font.caption, fontWeight: 700,
             }}>{selectedName}</span>
             {crowded && (
               <div role="group" aria-label={labels.order} title={labels.order}
-                style={{ display: "flex", alignItems: "center", gap: 2, height: BAR_PX - 6, padding: "0 2px 0 8px", borderRadius: theme.radius.sm, background: theme.color.surfaceRaised, boxShadow: `inset 0 0 0 1px ${theme.color.outline}` }}>
-                <span style={{ pointerEvents: "none", fontSize: theme.font.caption, fontWeight: 700, color: theme.color.textMuted, textTransform: "uppercase", letterSpacing: 0.4, paddingRight: 4 }}>{labels.order}</span>
+                style={{ display: "flex", alignItems: "center", gap: 2, height: BAR_PX - 6, padding: "0 2px", borderRadius: theme.radius.sm, background: theme.color.surfaceRaised, boxShadow: `inset 0 0 0 1px ${theme.color.outline}` }}>
                 {([-1, 1] as const).map((delta) => (
                   <div key={delta} role="button" aria-label={delta < 0 ? labels.before : labels.after} title={delta < 0 ? labels.before : labels.after} onClick={() => onReorder(delta)}
                     style={{ ...rowChipStyle(false), padding: "0 6px", color: theme.color.textPrimary, background: "transparent", boxShadow: "none", height: "100%" }}>

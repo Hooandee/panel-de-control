@@ -76,14 +76,15 @@ const Group: FC<{ title: string; children: ReactNode }> = ({ title, children }) 
 const RowAction: FC<{ label: string; onPress: () => void; children: ReactNode }> = ({ label, onPress, children }) => (
   <QamAction onPress={onPress} label={label}
     style={{ width: 36, minWidth: 36, maxWidth: 36, flex: "0 0 36px", boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", fontSize: theme.font.body + 2,
-      color: theme.color.textMuted, borderRadius: theme.radius.sm, boxShadow: `inset 0 0 0 1px ${theme.color.outline}` }}>
+      color: theme.color.textMuted, borderRadius: theme.radius.sm, background: theme.color.hairline }}>
     {children}
   </QamAction>
 );
 
 const TemplateCard: FC<{ id: GalleryId; name: string; active: boolean; entry: boolean; capabilities: Capabilities; locale: string; onPick: () => void }> = memo(({ id, name, active, entry, capabilities, locale, onPick }) => (
   <DialogButton onClick={onPick} aria-label={name} aria-pressed={active} {...(entry ? { preferredFocus: true } : {})}
-    style={{ ...iconChipStyle(active), flex: "1 1 0", minWidth: 0, width: "auto", height: "auto", gap: theme.space.xs, padding: theme.space.xs, fontSize: 13, color: theme.color.textPrimary }}>
+    style={{ ...iconChipStyle(active), ...(active ? {} : { background: "transparent", boxShadow: "none" }), flex: "1 1 0", minWidth: 0, width: "auto", height: "auto", gap: theme.space.xs, padding: theme.space.xs, fontSize: 13,
+      color: active ? theme.color.textPrimary : theme.color.textMuted, transition: "background 140ms ease, box-shadow 140ms ease, color 140ms ease" }}>
     <span style={{ position: "relative", display: "block", width: "100%" }}>
       <FitThumb layout={GALLERY[id]} capabilities={capabilities} locale={locale} ratio={CARD_RATIO} padding={theme.space.xs} boost={CARD_BOOST} maxScale={CARD_MAX_SCALE} />
       {active && <Chosen />}

@@ -1,9 +1,8 @@
 import { DialogButton, Focusable } from "@decky/ui";
-import { FC } from "react";
+import { FC, useContext } from "react";
 import { LuArrowDown, LuArrowUp, LuEye, LuEyeOff } from "react-icons/lu";
 
-import { rowChipStyle } from "../../../components/chipStyle";
-import { ActionButton, IconButton, useEditorMetrics } from "../../../components/editor";
+import { ActionButton, IconButton, QuietRowsContext, rowSurface, useEditorMetrics } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
 import { effectivePiece } from "../../core/groups";
@@ -24,6 +23,7 @@ export const LayersTab: FC<{
 }> = ({ layout, capabilities, selected, onSelect, onHide, onMove }) => {
   const { t } = useI18n();
   const m = useEditorMetrics();
+  const quiet = useContext(QuietRowsContext);
   if (!layout.pieces.length) return <div style={{ fontSize: m.body, color: theme.color.textMuted }}>{t("hud2.editor.layers.empty")}</div>;
   return (
     <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>
@@ -36,21 +36,21 @@ export const LayersTab: FC<{
           <div key={piece.id} style={{ display: "flex", flexDirection: "column", gap: theme.space.xs, opacity: piece.hidden || missing ? 0.65 : 1 }}>
             <Focusable flow-children="row" style={{ display: "flex", alignItems: "stretch", gap: theme.space.xs }}>
               <DialogButton onClick={() => onSelect(piece.id)} aria-label={name} aria-pressed={active}
-                style={{ ...rowChipStyle(active), flex: "1 1 0", minWidth: 0, width: "auto", height: "auto", minHeight: m.iconH, boxSizing: "border-box", padding: `${theme.space.xs + 2}px ${theme.space.md}px`,
+                style={{ ...rowSurface(active, quiet), flex: "1 1 0", minWidth: 0, width: "auto", height: "auto", minHeight: m.iconH, boxSizing: "border-box", padding: `${theme.space.xs + 2}px ${theme.space.md}px`,
                   textAlign: "left", justifyContent: "flex-start", fontSize: m.body, lineHeight: 1.2 }}>
                 <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
                   <span style={{ overflowWrap: "anywhere", fontWeight: active ? 700 : 500, textDecoration: piece.hidden ? "line-through" : "none" }}>{name}</span>
                   {missing && <span style={{ fontSize: theme.font.caption, fontWeight: 400, color: theme.color.textMuted }}>{t("hud2.editor.layers.unavailable")}</span>}
                 </span>
               </DialogButton>
-              <IconButton label={`${t(piece.hidden ? "hud2.editor.layers.show" : "hud2.editor.layers.hide")}: ${name}`} onPress={() => onHide(piece.id, !piece.hidden)}>
+              <IconButton quiet={quiet} label={`${t(piece.hidden ? "hud2.editor.layers.show" : "hud2.editor.layers.hide")}: ${name}`} onPress={() => onHide(piece.id, !piece.hidden)}>
                 {piece.hidden ? <LuEyeOff /> : <LuEye />}
               </IconButton>
             </Focusable>
             {active && (
               <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.xs }}>
-                <ActionButton grow label={t("hud2.editor.layers.up")} icon={<LuArrowUp />} disabled={!canMoveLayer(layout, piece.id, -1)} onPress={() => onMove(piece.id, -1)} />
-                <ActionButton grow label={t("hud2.editor.layers.down")} icon={<LuArrowDown />} disabled={!canMoveLayer(layout, piece.id, 1)} onPress={() => onMove(piece.id, 1)} />
+                <ActionButton grow quiet={quiet} label={t("hud2.editor.layers.up")} icon={<LuArrowUp />} disabled={!canMoveLayer(layout, piece.id, -1)} onPress={() => onMove(piece.id, -1)} />
+                <ActionButton grow quiet={quiet} label={t("hud2.editor.layers.down")} icon={<LuArrowDown />} disabled={!canMoveLayer(layout, piece.id, 1)} onPress={() => onMove(piece.id, 1)} />
               </Focusable>
             )}
           </div>

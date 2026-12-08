@@ -5,16 +5,17 @@ import { LuClipboardPaste, LuCopy, LuLayoutTemplate, LuMinus, LuPlus } from "rea
 import { InspectorGroup, ListRow, RowList, Segmented, Stepper, useEditorMetrics } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
-import { GALLERY_IDS } from "../../core/gallery";
-import { TEMPLATE_PALETTES } from "../../core/palettes";
+import { GALLERY, GALLERY_IDS } from "../../core/gallery";
 import { encodeLayout } from "../../core/share";
-import type { HudLayout } from "../../core/types";
+import type { Capabilities, HudLayout } from "../../core/types";
+import { TemplateThumb } from "../TemplateThumb";
 import { BgThumb, bgName } from "./BackgroundSheet";
 import type { Resolved } from "./previewBackground";
-import { Dots, Lead } from "./tiles";
+import { LEAD, Lead } from "./tiles";
 
 export const DesignTab: FC<{
   layout: HudLayout;
+  capabilities: Capabilities;
   rateHz: number;
   background: Resolved;
   onMode: (mode: HudLayout["mode"]) => void;
@@ -25,8 +26,8 @@ export const DesignTab: FC<{
   onRestart: () => void;
   onImport: () => void;
   onCopied: () => void;
-}> = ({ layout, rateHz, background, onMode, onTemplate, onScale, onRate, onPickBackground, onRestart, onImport, onCopied }) => {
-  const { t } = useI18n();
+}> = ({ layout, capabilities, rateHz, background, onMode, onTemplate, onScale, onRate, onPickBackground, onRestart, onImport, onCopied }) => {
+  const { t, lang } = useI18n();
   const m = useEditorMetrics();
   const [code, setCode] = useState<string | null>(null);
 
@@ -54,7 +55,7 @@ export const DesignTab: FC<{
       <InspectorGroup label={t("hud2.editor.design.restyle")}>
         {hint(t("hud2.editor.design.restyleDesc"))}
         <RowList>
-          {GALLERY_IDS.map((id) => <ListRow key={id} label={t(`hud2.design.${id}`)} leading={<Lead><Dots colors={TEMPLATE_PALETTES[id]} /></Lead>} onPick={() => onTemplate(id)} />)}
+          {GALLERY_IDS.map((id) => <ListRow key={id} label={t(`hud2.design.${id}`)} leading={<TemplateThumb layout={GALLERY[id]} width={LEAD.width} height={LEAD.height} capabilities={capabilities} locale={lang} padding={2} />} onPick={() => onTemplate(id)} />)}
           <ListRow label={t("hud2.editor.design.restart")} leading={<Lead><LuLayoutTemplate /></Lead>} onPick={onRestart} />
         </RowList>
       </InspectorGroup>
