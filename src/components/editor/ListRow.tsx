@@ -1,10 +1,19 @@
 import { DialogButton, Focusable } from "@decky/ui";
-import { FC, ReactNode } from "react";
+import { createContext, CSSProperties, FC, ReactNode, useContext } from "react";
 import { LuCheck } from "react-icons/lu";
 
 import { theme } from "../../theme";
 import { rowChipStyle } from "../chipStyle";
 import { useEditorMetrics } from "./metrics";
+
+/** Rows inside a full-screen inspector drop their outline: a faint fill when idle, an accent edge when chosen. */
+export const QuietRowsContext = createContext(false);
+
+/** The surface of a list row: outlined chips by default, the quiet look inside a `QuietRowsContext`. */
+export const rowSurface = (active: boolean, quiet: boolean): CSSProperties => (quiet
+  ? { ...rowChipStyle(active), background: active ? `rgba(${theme.color.accentRgb},0.16)` : theme.color.hairline, color: theme.color.textPrimary,
+    boxShadow: active ? `inset 3px 0 0 ${theme.color.accent}` : "none", transition: "background 140ms ease, box-shadow 140ms ease" }
+  : rowChipStyle(active));
 
 /**
  * One choice per row: an optional leading visual, the full name (it wraps, never truncates) and a
@@ -30,10 +39,11 @@ export const ListRow: FC<{
   clamp?: number;
 }> = ({ label, onPick, active = false, note, reason, leading, trailing, ariaLabel, expanded, dense = false, clamp }) => {
   const m = useEditorMetrics();
+  const quiet = useContext(QuietRowsContext);
   const second = reason ?? note;
   return (
     <DialogButton onClick={() => { if (!reason) onPick(); }} aria-label={ariaLabel ?? label} aria-pressed={expanded === undefined ? active : undefined} aria-expanded={expanded} aria-disabled={!!reason}
-      style={{ ...rowChipStyle(active), width: "100%", minWidth: 0, height: "auto", minHeight: m.row, boxSizing: "border-box", padding: dense ? `${theme.space.xs}px ${theme.space.sm}px` : `${theme.space.xs + 2}px ${theme.space.md}px`,
+      style={{ ...rowSurface(active, quiet), width: "100%", minWidth: 0, height: "auto", minHeight: m.row, boxSizing: "border-box", padding: dense ? `${theme.space.xs}px ${theme.space.sm}px` : `${theme.space.xs + 2}px ${theme.space.md}px`,
         gap: dense ? theme.space.sm : theme.space.md, textAlign: "left", justifyContent: "flex-start", fontSize: m.body, lineHeight: 1.2, opacity: reason ? 0.6 : 1 }}>
       {leading && <span style={{ display: "flex", flex: "0 0 auto", alignItems: "center", justifyContent: "center" }}>{leading}</span>}
       <span style={{ display: "flex", flexDirection: "column", gap: 1, flex: "1 1 0", minWidth: 0 }}>

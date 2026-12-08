@@ -151,6 +151,8 @@ export const theme = {
     customSwatch: "conic-gradient(#ff5a6e,#ffd23c,#5ae66e,#3c78ff,#aa64ff,#ff5a6e)",
     // Dim layer behind a sheet that opens over a full-screen editor.
     scrim: "rgba(0,0,0,0.66)",
+    // Lifts the stage of a full-screen editor off the frame without drawing a border around it.
+    stageShadow: "0 10px 30px rgba(0,0,0,0.5)",
     // Frame width (CSS px) from which the full-screen editors use the `wide` sizes (Steam Machine,
     // 1498 px) instead of the `compact` ones (Steam Deck, 854 px).
     wideFrom: 1200,

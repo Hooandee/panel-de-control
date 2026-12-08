@@ -18,7 +18,7 @@ export const NoticeRow: FC<{ tone?: Tone; children: ReactNode; action?: { label:
   return (
     <div role={tone === "info" ? "note" : "alert"}
       style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, minWidth: 0, padding: theme.space.sm + 2, borderRadius: theme.radius.sm,
-        background: tint ? `${tint}14` : "transparent", boxShadow: `inset 0 0 0 1px ${tint ? `${tint}55` : theme.color.outline}` }}>
+        background: tint ? `${tint}14` : "transparent", boxShadow: tint ? `inset 0 0 0 1px ${tint}40` : "none", ...(tint ? {} : { padding: `${theme.space.xs}px 0` }) }}>
       <div style={{ display: "flex", gap: theme.space.sm, alignItems: "flex-start", fontSize: theme.font.caption, lineHeight: 1.4, color: tint ? theme.color.textPrimary : theme.color.textMuted }}>
         <Icon aria-hidden size={14} color={tint || theme.color.textMuted} style={{ flex: "0 0 auto", marginTop: 1 }} />
         <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{children}</span>
@@ -26,7 +26,7 @@ export const NoticeRow: FC<{ tone?: Tone; children: ReactNode; action?: { label:
       {action && (
         <QamAction onPress={action.onPress}
           style={{ alignSelf: "stretch", justifyContent: "center", minHeight: 30, padding: `${theme.space.xs}px ${theme.space.sm}px`, borderRadius: theme.radius.sm,
-            boxShadow: `inset 0 0 0 1px ${tint ? `${tint}99` : theme.color.outline}`, background: theme.color.surfaceRaised, color: theme.color.textPrimary, fontSize: theme.font.caption, textAlign: "center", display: "flex", alignItems: "center", cursor: "pointer" }}>
+            background: tint ? `${tint}29` : theme.color.surfaceRaised, color: theme.color.textPrimary, fontWeight: 600, fontSize: theme.font.caption, textAlign: "center", display: "flex", alignItems: "center", cursor: "pointer" }}>
           {action.label}
         </QamAction>
       )}

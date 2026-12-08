@@ -52,7 +52,8 @@ beforeEach(() => {
   HTMLElement.prototype.getBoundingClientRect = function boxes(this: HTMLElement) {
     const id = this.dataset?.piece ?? this.dataset?.group;
     if (id === undefined) return rect(FRAME);
-    const all = [...document.querySelectorAll<HTMLElement>(this.dataset.piece !== undefined ? "[data-piece]" : "[data-group]")];
+    const scope = this.closest("[data-hud-stage]") ?? document;
+    const all = [...scope.querySelectorAll<HTMLElement>(this.dataset.piece !== undefined ? "[data-piece]" : "[data-group]")];
     const index = Math.max(0, all.indexOf(this));
     return rect({ left: 60 + index * 130, top: 40 + index * 50, width: 100, height: 30 });
   };
@@ -80,7 +81,9 @@ function setup(layout: HudLayout, { created = false, capabilities = {} as Record
   return { runtime, save, session, controls, wrap };
 }
 
-const piece = (container: HTMLElement, id: string) => container.querySelector<HTMLElement>(`[data-piece="${id}"]`)!;
+// Template previews in the inspector draw pieces too: only the stage's count.
+const stageOf = (container: HTMLElement) => container.querySelector<HTMLElement>("[data-hud-stage]")!;
+const piece = (container: HTMLElement, id: string) => stageOf(container).querySelector<HTMLElement>(`[data-piece="${id}"]`)!;
 const outer = () => [...pad.focusables].reverse().find((props) => props.onMenuButton)!;
 const canvas = () => [...pad.focusables].reverse().find((props) => props.onGamepadBlur)!;
 const press = (props: Record<string, any>, name: string, button?: number) => {
@@ -104,10 +107,10 @@ describe("HUD editor flows", () => {
     const { session, wrap } = setup(blank(), { created: true });
     const { container } = render(wrap(<HudEditor session={session} start />));
     fireEvent.click(label("hud2.design.nitido"));
-    expect(container.querySelectorAll(".pdc-hud-piece").length).toBeGreaterThan(0);
+    expect(stageOf(container).querySelectorAll(".pdc-hud-piece").length).toBeGreaterThan(0);
     expect(label("hud2.editor.undo").getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(label("hud2.editor.undo"));
-    expect(container.querySelectorAll(".pdc-hud-piece").length).toBeGreaterThan(0);
+    expect(stageOf(container).querySelectorAll(".pdc-hud-piece").length).toBeGreaterThan(0);
     expect(session.latest.layout.pieces.length).toBeGreaterThan(0);
   });
 
@@ -137,7 +140,7 @@ describe("HUD editor flows", () => {
     expect(screen.getByText("hud2.editor.start.title")).toBeTruthy();
     fireEvent.click(label("hud2.design.horizonte"));
     expect(screen.queryByText("hud2.editor.start.title")).toBeNull();
-    expect(container.querySelectorAll(".pdc-hud-piece")).toHaveLength(7);
+    expect(stageOf(container).querySelectorAll(".pdc-hud-piece")).toHaveLength(7);
     expect(runtime.snapshot().state?.settings.layouts["mine-1"].pieces).toHaveLength(0);
 
     fireEvent.pointerDown(piece(container, "low"), { pointerId: 1, clientX: 70, clientY: 60 });
@@ -158,7 +161,7 @@ describe("HUD editor flows", () => {
     const { container } = render(wrap(<HudEditor session={session} />));
     const missing = session.latest.layout.pieces.filter((p) => p.kind === "metric" && p.metric && ["tdp", "battery", "battery_time"].includes(p.metric));
     expect(missing.length).toBeGreaterThan(0);
-    for (const p of missing) expect(container.querySelector(`[data-piece="${p.id}"]`)).toBeNull();
+    for (const p of missing) expect(stageOf(container).querySelector(`[data-piece="${p.id}"]`)).toBeNull();
     fireEvent.click(tab("layers"));
     expect(screen.getAllByText("hud2.editor.layers.unavailable")).toHaveLength(missing.length);
     expect(session.latest.layout.pieces).toHaveLength(GALLERY.horizonte.pieces.length);

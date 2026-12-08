@@ -5,7 +5,7 @@ export { EditorShell } from "./EditorShell";
 export { closeFullscreenEditor, openFullscreenEditor, type EditorPresentation, type FullscreenEditorOptions } from "./fullscreenEditor";
 export { ActionButton, Chip, ChipRow, Collapsible, HintBar, IconButton, InspectorGroup, type PadHint } from "./parts";
 export { FullscreenFrame } from "./FullscreenFrame";
-export { ChoiceRows, ListRow, RowList, ToggleRow } from "./ListRow";
+export { ChoiceRows, ListRow, QuietRowsContext, RowList, rowSurface, ToggleRow } from "./ListRow";
 export { EditorMetricsContext, useEditorMetrics, type EditorMetrics } from "./metrics";
 export { Sheet, SheetActions, SheetButton } from "./Sheet";
 export { TabStrip, type TabOption } from "./TabStrip";

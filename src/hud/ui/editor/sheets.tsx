@@ -18,7 +18,7 @@ const Card: FC<{ id: GalleryId; capabilities: Capabilities; locale: string; slot
   return (
     <DialogButton onClick={onPick} aria-label={t(`hud2.design.${id}`)}
       style={{ flex: "1 1 0", minWidth: 0, width: "auto", height: "auto", minHeight: 0, padding: theme.space.sm, boxSizing: "border-box", display: "flex", flexDirection: "column", alignItems: "stretch",
-        gap: theme.space.sm, textAlign: "left", borderRadius: theme.radius.md, background: theme.color.surfaceRaised, boxShadow: `inset 0 0 0 1px ${theme.color.outline}` }}>
+        gap: theme.space.sm, textAlign: "left", borderRadius: theme.radius.md, background: theme.color.surfaceRaised }}>
       <div ref={slot} style={{ flex: "1 1 0", minHeight: 0, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
         {size.width > 0 && size.height > 0 && <TemplateThumb layout={GALLERY[id]} width={size.width} height={size.height} capabilities={capabilities} locale={locale} padding={theme.space.sm} maxScale={1.4} />}
       </div>

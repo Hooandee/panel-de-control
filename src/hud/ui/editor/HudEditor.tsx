@@ -261,9 +261,12 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
 
   const stageFooter = (
     <Focusable flow-children="row" style={{ display: "flex", alignItems: "center", gap: theme.space.sm, height: "100%" }}>
-      <ActionButton label={t("hud2.editor.duplicate")} icon={<LuCopy />} onPress={duplicate} disabled={!current || full} />
-      <ActionButton label={t("hud2.editor.remove")} icon={<LuTrash2 />} tone="danger" onPress={() => { if (current) remove(current.id); }} disabled={!current} />
-      <span style={{ flex: 1, minWidth: 0, textAlign: "right", fontSize: theme.font.caption, color: theme.color.textMuted }}>{t(liveAppid !== null ? "hud2.editor.stage.live" : "hud2.editor.stage.sample")}</span>
+      <ActionButton quiet label={t("hud2.editor.duplicate")} icon={<LuCopy />} onPress={duplicate} disabled={!current || full} />
+      <ActionButton quiet label={t("hud2.editor.remove")} icon={<LuTrash2 />} tone="danger" onPress={() => { if (current) remove(current.id); }} disabled={!current} />
+      <span style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: theme.space.xs, fontSize: theme.font.caption, color: theme.color.textMuted }}>
+        <span aria-hidden style={{ width: 6, height: 6, borderRadius: 3, flex: "0 0 auto", background: liveAppid !== null ? theme.color.ok : theme.color.textMuted }} />
+        {t(liveAppid !== null ? "hud2.editor.stage.live" : "hud2.editor.stage.sample")}
+      </span>
     </Focusable>
   );
 
@@ -285,7 +288,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
       )}
       {tab === "design" && (
         <DesignTab
-          layout={layout} rateHz={draft.rateHz} background={preview.current}
+          layout={layout} capabilities={capabilities} rateHz={draft.rateHz} background={preview.current}
           onMode={(next) => change(setMode(layout, next, measuredAnchors(layout, measured.current)))}
           onTemplate={(id) => { change(applyTemplateStyle(layout, id)); toast.show(t("hud2.editor.toast.styled")); }}
           onScale={(factor) => change(scaleSizes(layout, factor), "scale")}
@@ -323,8 +326,8 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   );
   const undoRedo = (
     <Focusable flow-children="row" style={{ display: "flex", alignItems: "center", gap: theme.space.xs }}>
-      <IconButton label={t("hud2.editor.undo")} onPress={() => { releaseGrab(); history.undo(); }} disabled={!history.canUndo}><LuUndo2 /></IconButton>
-      <IconButton label={t("hud2.editor.redo")} onPress={() => { releaseGrab(); history.redo(); }} disabled={!history.canRedo}><LuRedo2 /></IconButton>
+      <IconButton quiet label={t("hud2.editor.undo")} onPress={() => { releaseGrab(); history.undo(); }} disabled={!history.canUndo}><LuUndo2 /></IconButton>
+      <IconButton quiet label={t("hud2.editor.redo")} onPress={() => { releaseGrab(); history.redo(); }} disabled={!history.canRedo}><LuRedo2 /></IconButton>
     </Focusable>
   );
 
