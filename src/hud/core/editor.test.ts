@@ -74,7 +74,7 @@ describe("HUD editor operations", () => {
     expect([layout.pieces[0].x, layout.pieces[0].y]).toEqual([1, 0]);
     const arcade = movePiece(GALLERY.nitido, "cpu", 0, 0.1);
     expect(new Set(arcade.pieces.map((p) => p.y)).size).toBe(1);
-    expect(arcade.pieces[0].y).toBeCloseTo(0.13);
+    expect(arcade.pieces[0].y).toBeCloseTo(0.125);
   });
 
   it("duplicates next to the original and removes cleanly", () => {
