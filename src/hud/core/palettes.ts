@@ -46,10 +46,12 @@ const GRAIN = "repeating-conic-gradient(#ffffff09 0 25%, #00000009 0 50%) 0 0 / 
 /** Plain stand-ins for a game picture: graphite for judging light designs, warm grey for judging dark ones. */
 /** Fixed backdrop for every thumbnail: cold graphite, a soft light from the upper left, a vignette and a faint blurred band at the horizon. */
 export const THUMB_SCENE = [
-  "linear-gradient(180deg, transparent 56%, #ffffff0d 62%, transparent 70%)",
-  "radial-gradient(130% 110% at 50% 50%, transparent 52%, #00000059 100%)",
-  "radial-gradient(75% 65% at 22% 0%, #8a96a82e 0%, transparent 70%)",
-  "linear-gradient(180deg, #1d2126 0%, #16191d 100%)",
+  "radial-gradient(90% 110% at 85% 10%, #6a4530 0%, transparent 62%)",
+  "radial-gradient(80% 100% at 10% 95%, #2c3a55 0%, transparent 65%)",
+  "radial-gradient(70% 90% at 45% 55%, #3a2f45 0%, transparent 70%)",
+  "radial-gradient(60% 80% at 95% 95%, #24403d 0%, transparent 70%)",
+  "radial-gradient(70% 70% at 5% 5%, #3d3328 0%, transparent 70%)",
+  "#17181c",
 ].join(", ");
 
 export const SCENES: Record<SceneId, string> = {
