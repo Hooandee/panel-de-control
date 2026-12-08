@@ -222,8 +222,6 @@ _ENGINE_UPDATE_MAX_RETRIES = 18
 _ENGINE_RETRY_CODES = frozenset({"engine_network", "engine_metadata"})
 _CHARGER_NOTICE_SNOOZE_S = 7 * 24 * 3600
 _CHARGER_NOTICE_TTL_S = 24 * 3600
-# Stable fields only: live readings would make every refresh look like a change.
-# tests/test_journal_sections.py requires an entry for every section.
 _STEAM_CLASS_BRIDGE_FIELDS: tuple[tuple[str, str, type], ...] = (
     ("clstamp", "clstamp", str),
     ("entries", "entries", int),
@@ -235,6 +233,8 @@ _STEAM_CLASS_BRIDGE_FIELDS: tuple[tuple[str, str, type], ...] = (
     ("covers_steam", "coversSteam", bool),
 )
 
+# Stable fields only: live readings would make every refresh look like a change.
+# tests/test_journal_sections.py requires an entry for every section.
 _SUPPORT_SECTIONS: dict[str, tuple[tuple[str, tuple[str, ...] | None], ...]] = {
     "power": (
         ("get_tdp_state", (
