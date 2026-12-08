@@ -19,13 +19,13 @@ const WIDE_RATIO = 2.2;
 /** Which edges of the thumbnail cut through the design (each fades out). */
 export interface Crop { scale: number; x: number; y: number; cut?: { top?: boolean; bottom?: boolean; left?: boolean; right?: boolean } }
 
-export interface CropOptions { width: number; height: number; padding: number; maxScale: number; boost: number; align: "start" | "center" | "end" }
+export interface CropOptions { width: number; height: number; padding: number; maxScale: number; boost: number; align: "start" | "center" | "end"; boostWide?: boolean }
 
 /**
  * Zoom for the box the pieces occupy. A design much taller or wider than the thumbnail would come out tiny when fitted
  * whole: with `boost` above 1 it zooms that much further and is cut, kept at its top (tall) or at the side it is anchored to (wide).
  */
-export function cropFor(box: { left: number; top: number; right: number; bottom: number }, { width, height, padding, maxScale, boost, align }: CropOptions): Crop {
+export function cropFor(box: { left: number; top: number; right: number; bottom: number }, { width, height, padding, maxScale, boost, align, boostWide = true }: CropOptions): Crop {
   const w = box.right - box.left;
   const h = box.bottom - box.top;
   const fitWidth = (width - padding * 2) / w;
@@ -33,7 +33,7 @@ export function cropFor(box: { left: number; top: number; right: number; bottom:
   const aspect = w / h;
   const room = (width - padding * 2) / (height - padding * 2);
   const tall = boost > 1 && aspect < room * TALL_RATIO;
-  const wide = boost > 1 && aspect > room * WIDE_RATIO;
+  const wide = boost > 1 && boostWide && aspect > room * WIDE_RATIO;
   const scale = Math.min(wide ? fitWidth * boost : fitWidth, tall ? fitHeight * boost : fitHeight, maxScale);
   const cutY = scale > fitHeight + 0.001;
   const cutX = scale > fitWidth + 0.001;
@@ -78,7 +78,9 @@ export const TemplateThumb: FC<{
    * that much further, kept at their top or at the side they are anchored to, and fade out where they are cut.
    */
   boost?: number;
-}> = ({ layout, width, height, capabilities, locale, scene, source, padding = theme.space.md, maxScale = 2.2, boost = 1 }) => {
+  /** With `false`, `boost` zooms only into tall designs and wide ones always show whole. */
+  boostWide?: boolean;
+}> = ({ layout, width, height, capabilities, locale, scene, source, padding = theme.space.md, maxScale = 2.2, boost = 1, boostWide = true }) => {
   const screen = useRef<HTMLDivElement>(null);
   const [crop, setCrop] = useState<Crop | null>(null);
   const sample = useMemo<LiveSource>(() => {
@@ -114,14 +116,14 @@ export const TemplateThumb: FC<{
         setCrop({ scale: whole, x: (width - screenWidth * whole) / 2, y: (height - REFERENCE_HEIGHT * whole) / 2 });
         return;
       }
-      const next = cropFor({ left, top, right, bottom }, { width, height, padding, maxScale, boost, align: ALIGN[layout.pieces[0]?.anchor ?? "tl"] });
+      const next = cropFor({ left, top, right, bottom }, { width, height, padding, maxScale, boost, boostWide, align: ALIGN[layout.pieces[0]?.anchor ?? "tl"] });
       setCrop((previous) => (previous && Math.abs(previous.scale - next.scale) < 0.001 && Math.abs(previous.x - next.x) < 0.5 && Math.abs(previous.y - next.y) < 0.5 ? previous : next));
     };
     measure();
     // Text changes width once its font arrives.
     void node.ownerDocument.fonts?.ready.then(measure);
     return () => { alive = false; };
-  }, [groups, width, height, padding, maxScale, boost, screenWidth, capabilities, layout]);
+  }, [groups, width, height, padding, maxScale, boost, boostWide, screenWidth, capabilities, layout]);
 
   return (
     <div aria-hidden style={{ position: "relative", width, height, overflow: "hidden", background: scene ?? THUMB_SCENE, borderRadius: theme.radius.sm, pointerEvents: "none", flex: "0 0 auto",

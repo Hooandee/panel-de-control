@@ -63,7 +63,7 @@ const dashAt = { x: 0.5, y: 0.965, anchor: "bc" as const, group: "cluster" };
 const dash = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "michroma", color: DASH.needle, accent: DASH.cream, bg: DASH.face, border: DASH.bezel, ...look });
 
 // Sector: race telemetry on one carbon plate down the right edge. Frame time is colored like sector times: purple best, green good, yellow slow.
-const TELEMETRY = { carbon: "#111316e8", white: "#f2f3f4", yellow: "#ffd400", purple: "#a35cff", green: "#2fd36b", grey: "#8b9096" };
+const TELEMETRY = { carbon: "#111316e8", white: "#f2f3f4", yellow: "#ffd400", purple: "#a35cff", green: "#2fd36b", grey: "#b6bbc1" };
 const sectorAt = { x: 0.975, y: 0.2, anchor: "tr" as const, group: "tower" };
 const sector = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "barlow", size: 2.4, color: TELEMETRY.white, accent: TELEMETRY.yellow, bg: TELEMETRY.carbon, radius: 4, ...look });
 const sectorTimes = rule({ at: 0, color: TELEMETRY.purple }, { at: 8.4, color: TELEMETRY.green }, { at: 17.5, color: TELEMETRY.yellow });
@@ -168,11 +168,11 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     id: "gallery:sector", name: "Sector", mode: "stack", flow: "column", gap: 0,
     pieces: [
       metric("fps", "fps", "pill", sectorAt, sector({ size: 3.2, unit: false }), "FPS"),
-      metric("trace", "frametime", "graph", sectorAt, sector({ size: 2.4, label: false, colorRule: sectorTimes })),
-      metric("cpu", "cpu_load", "bar", sectorAt, sector({ size: 2, accent: TELEMETRY.grey, color: TELEMETRY.yellow })),
-      metric("gpu", "gpu_load", "bar", sectorAt, sector({ size: 2, accent: TELEMETRY.grey, color: TELEMETRY.yellow })),
-      metric("temp", "cpu_temp", "pill", sectorAt, sector({ size: 2.2 })),
-      metric("bat", "battery", "pill", sectorAt, sector({ size: 2.2 }), undefined, { fallback: "gpu_temp" }),
+      metric("trace", "frametime", "graph", sectorAt, sector({ size: 3.2, label: false, colorRule: sectorTimes })),
+      metric("cpu", "cpu_load", "bar", sectorAt, sector({ size: 2.6, accent: TELEMETRY.grey, color: TELEMETRY.yellow })),
+      metric("gpu", "gpu_load", "bar", sectorAt, sector({ size: 2.6, accent: TELEMETRY.grey, color: TELEMETRY.yellow })),
+      metric("temp", "cpu_temp", "pill", sectorAt, sector({ size: 2.6 })),
+      metric("bat", "battery", "pill", sectorAt, sector({ size: 2.6 }), undefined, { fallback: "gpu_temp" }),
     ],
   },
   horizonte: {
