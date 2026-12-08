@@ -1,12 +1,9 @@
 import { DialogButton, Focusable } from "@decky/ui";
-import { createContext, FC, ReactNode } from "react";
+import { FC, ReactNode } from "react";
 import { LuCheck } from "react-icons/lu";
 
 import { theme } from "../../theme";
 import { useEditorMetrics } from "./metrics";
-
-/** Kept for callers that still pass it: every row is flat now. */
-export const QuietRowsContext = createContext(false);
 
 /** The class of a flat row: no box, a hairline under it, the chosen one in the accent; Steam and the theme paint the focus. */
 export const rowClass = (active: boolean): string => `pdc-ed-row${active ? " pdc-ed-on" : ""}`;
