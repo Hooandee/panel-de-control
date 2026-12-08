@@ -48,8 +48,6 @@ public static class ThemesResponseBuilder
                 PagesApplied = application?.PagesApplied ?? 0,
                 RuntimeExpected = application?.RuntimeExpected ?? false,
                 RuntimeMounted = application?.RuntimeMounted ?? false,
-                ClassesTotal = application?.ClassesTotal ?? 0,
-                ClassesResolved = application?.ClassesResolved ?? 0,
                 Options = theme is null ? null : Options(theme, setting).ToArray(),
             });
         }
@@ -75,6 +73,9 @@ public static class ThemesResponseBuilder
             SteamClstamp = engine.Build.Clstamp,
             ClassMapStableClstamp = engine.Build.MapStableClstamp,
             ClassMapBetaClstamp = engine.Build.MapBetaClstamp,
+            SteamClassesSeen = engine.Coverage.Seen,
+            SteamClassesKnown = engine.Coverage.Known,
+            ClassMapCoversSteam = engine.Coverage.CoversSteam,
         };
     }
 

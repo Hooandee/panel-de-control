@@ -102,16 +102,15 @@ public sealed class ThemesContractTests
     }
 
     [Fact]
-    public void AppliedNeedsAtLeastOneSteamClassToMatch()
+    public void TheClassMapCoverageSurvivesTheWire()
     {
-        var unresolved = new ThemeEntry { Name = "X", Enabled = true, PagesExpected = 1, PagesApplied = 1, ClassesTotal = 40, ClassesResolved = 0 };
-        var resolved = new ThemeEntry { Name = "X", Enabled = true, PagesExpected = 1, PagesApplied = 1, ClassesTotal = 40, ClassesResolved = 3 };
-        var unmeasured = new ThemeEntry { Name = "X", Enabled = true, PagesExpected = 1, PagesApplied = 1 };
+        var response = new ThemesResponse { SteamClassesSeen = 120, SteamClassesKnown = 12, ClassMapCoversSteam = false };
 
-        Assert.False(unresolved.Applied);
-        Assert.True(unresolved.ClassesUnresolved);
-        Assert.True(resolved.Applied);
-        Assert.True(unmeasured.Applied);
+        var read = ThemesWireCodec.DeserializeResponse(ThemesWireCodec.SerializeResponse(response));
+
+        Assert.Equal(120, read.SteamClassesSeen);
+        Assert.Equal(12, read.SteamClassesKnown);
+        Assert.False(read.ClassMapCoversSteam);
     }
 
     [Fact]

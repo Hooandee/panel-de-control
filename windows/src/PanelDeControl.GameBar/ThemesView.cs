@@ -30,6 +30,7 @@ public sealed class ThemesView : UserControl
     private readonly TextBlock connectionDetail = new();
     private readonly Button connectionAction = new();
     private readonly Border connectionCard;
+    private readonly TextBlock classMapWarning = new();
     private readonly StackPanel themeList = new() { Spacing = 10 };
     private readonly TextBlock emptyText = new();
     private readonly Dictionary<string, ThemeCard> cards = new(StringComparer.Ordinal);
@@ -56,9 +57,15 @@ public sealed class ThemesView : UserControl
             Style = Components.Style("PdcCardStyle"),
             Child = new StackPanel { Children = { connectionTitle, connectionDetail, connectionAction } },
         };
+        classMapWarning.Style = Components.Style("PdcMutedStyle");
+        classMapWarning.TextWrapping = TextWrapping.WrapWholeWords;
+        classMapWarning.Foreground = Resource<Brush>("PdcWarnBrush");
+        classMapWarning.Text = Localized("ThemesClassMapStale");
+        classMapWarning.Visibility = Visibility.Collapsed;
         emptyText.Style = Components.Style("PdcMutedStyle");
         emptyText.TextWrapping = TextWrapping.WrapWholeWords;
         root.Children.Add(connectionCard);
+        root.Children.Add(classMapWarning);
         root.Children.Add(themeList);
         root.Children.Add(emptyText);
         Content = root;
@@ -93,6 +100,7 @@ public sealed class ThemesView : UserControl
         {
             last = response;
             ApplyConnection(response, operationError);
+            classMapWarning.Visibility = response.ClassMapCoversSteam ? Visibility.Collapsed : Visibility.Visible;
             // Home and system themes first, then the on-screen keyboard themes under their own heading.
             var installed = response.Themes
                 .Where(theme => theme.Installed || theme.PublishedVersion is not null || theme.EarlyVersion is not null)
@@ -586,11 +594,6 @@ public sealed class ThemesView : UserControl
         if (theme.Applied)
         {
             return ($"{version} · {string.Format(Localized("ThemesStateApplied"), theme.PagesApplied)}", "PdcOkBrush");
-        }
-
-        if (theme.PagesExpected > 0 && theme.PagesApplied == theme.PagesExpected && theme.ClassesUnresolved)
-        {
-            return ($"{version} · {string.Format(Localized("ThemesStateNoClasses"), theme.ClassesResolved, theme.ClassesTotal)}", "PdcWarnBrush");
         }
 
         if (theme.PagesExpected == 0)

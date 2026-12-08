@@ -14,10 +14,12 @@ public sealed class SteamClassMap
     private static readonly Lazy<SteamClassMap> Shared = new(LoadEmbedded);
 
     private readonly IReadOnlyDictionary<string, string> pairs;
+    private readonly Lazy<HashSet<string>> betaNames;
 
     public SteamClassMap(IReadOnlyDictionary<string, string> pairs, string? stableClstamp = null, string? betaClstamp = null)
     {
         this.pairs = pairs;
+        betaNames = new Lazy<HashSet<string>>(() => new HashSet<string>(pairs.Values, StringComparer.Ordinal));
         StableClstamp = stableClstamp;
         BetaClstamp = betaClstamp;
         var canonical = new StringBuilder();
@@ -41,6 +43,9 @@ public sealed class SteamClassMap
     public string? BetaClstamp { get; }
 
     public int Count => pairs.Count;
+
+    /// <summary>The token is a stable key, a legible alias or a beta name of the map.</summary>
+    public bool Knows(string token) => pairs.ContainsKey(token) || betaNames.Value.Contains(token);
 
     public bool TryGetBeta(string stable, out string beta)
     {

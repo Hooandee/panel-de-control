@@ -242,30 +242,55 @@ public sealed class SteamThemeEngineTests : IDisposable
         Assert.Equal(":is(.Home_Card,.\\30 abc-){color:red}", devTools.Pages["bp"].Sheets["pdc-theme:Hooandee Eclipse:home.css"]);
     }
 
+    private static string[] Tokens(string prefix, int count) =>
+        Enumerable.Range(0, count).Select(index => $"{prefix}{index:D3}-").ToArray();
+
     [Fact]
-    public async Task ReportsHowManyHashedClassesMatchAnElement()
+    public async Task ReportsHowManySampledSteamClassesTheMapKnows()
     {
         devTools.Targets = new[] { Page("bp", "SP", BigPictureUrl) };
-        devTools.ProbeMatches = selector => selector.Contains("beta-", StringComparison.Ordinal);
-        var engine = Engine(Theme(), map: HomeCardMap);
+        devTools.SampledClasses = Tokens("known", 40).Concat(Tokens("other", 10)).Select(token => token[..^1].PadRight(11, 'x') + "-").ToArray();
+        var known = devTools.SampledClasses.Take(40).ToDictionary(token => "stable" + token, token => token);
+        var engine = Engine(Theme(), map: new SteamClassMap(known, "1", "2"));
 
         var status = await engine.CycleAsync(default);
 
-        Assert.Equal(new ThemeApplication(1, 1, false, false, 1, 1), status.Themes["Hooandee Eclipse"]);
-        Assert.Equal(new ThemePageStatus("SP", 2, 2, 1, 1), Assert.Single(status.Pages));
+        Assert.Equal(new ClassCoverage(50, 40), status.Coverage);
+        Assert.True(status.Coverage.CoversSteam);
     }
 
     [Fact]
-    public async Task DoesNotClaimSuccessWhenNoHashedClassMatches()
+    public async Task FlagsAMapThatDoesNotCoverTheRunningSteam()
     {
         devTools.Targets = new[] { Page("bp", "SP", BigPictureUrl) };
-        devTools.ProbeMatches = _ => false;
+        devTools.SampledClasses = Tokens("zz", 60).Select(token => token[..^1].PadRight(11, 'x') + "-").ToArray();
         var engine = Engine(Theme(), map: HomeCardMap);
 
         var status = await engine.CycleAsync(default);
 
-        Assert.Equal(new ThemeApplication(1, 1, false, false, 1, 0), status.Themes["Hooandee Eclipse"]);
-        Assert.Equal(2, Assert.Single(status.Pages).Applied);
+        Assert.Equal(new ClassCoverage(60, 0), status.Coverage);
+        Assert.False(status.Coverage.CoversSteam);
+    }
+
+    [Fact]
+    public void ASmallSampleNeverFlagsTheMap()
+    {
+        Assert.True(new ClassCoverage(29, 0).CoversSteam);
+        Assert.False(new ClassCoverage(30, 14).CoversSteam);
+        Assert.True(new ClassCoverage(30, 15).CoversSteam);
+    }
+
+    [Fact]
+    public async Task DoesNotDependOnWhichThemesAreEnabled()
+    {
+        devTools.Targets = new[] { Page("bp", "SP", BigPictureUrl) };
+        devTools.SampledClasses = Tokens("zz", 60).Select(token => token[..^1].PadRight(11, 'x') + "-").ToArray();
+        var engine = Engine(Theme(), map: HomeCardMap);
+
+        var status = await engine.CycleAsync(default);
+
+        Assert.Equal(new ThemeApplication(1, 1, false, false), status.Themes["Hooandee Eclipse"]);
+        Assert.Equal(new ThemePageStatus("SP", 2, 2), Assert.Single(status.Pages));
     }
 
     [Fact]
@@ -281,26 +306,15 @@ public sealed class SteamThemeEngineTests : IDisposable
 
         clock.Now += TimeSpan.FromSeconds(31);
         await engine.CycleAsync(default);
+        Assert.Equal(1, devTools.Probes);
+
+        clock.Now += TimeSpan.FromSeconds(30);
+        await engine.CycleAsync(default);
         Assert.Equal(2, devTools.Probes);
 
         devTools.Pages["bp"].Reload();
         await engine.CycleAsync(default);
         Assert.Equal(3, devTools.Probes);
-    }
-
-    [Fact]
-    public async Task ProbesAnUnresolvedPageSoonerThanAResolvedOne()
-    {
-        devTools.Targets = new[] { Page("bp", "SP", BigPictureUrl) };
-        devTools.ProbeMatches = _ => false;
-        var clock = new TestClock();
-        var engine = Engine(Theme(), map: HomeCardMap, clock: clock);
-
-        await engine.CycleAsync(default);
-        clock.Now += TimeSpan.FromSeconds(11);
-        await engine.CycleAsync(default);
-
-        Assert.Equal(2, devTools.Probes);
     }
 
     [Fact]
@@ -602,7 +616,7 @@ public sealed class SteamThemeEngineTests : IDisposable
 
         public string Build { get; set; } = """{"bundler":"webpack","clstamp":null}""";
 
-        public Func<string, bool> ProbeMatches { get; set; } = _ => true;
+        public string[] SampledClasses { get; set; } = Array.Empty<string>();
 
         public int Probes { get; private set; }
 
@@ -640,13 +654,10 @@ public sealed class SteamThemeEngineTests : IDisposable
                 return Json(Build);
             }
 
-            if (expression.Contains("document.querySelector(selector)", StringComparison.Ordinal))
+            if (expression.Contains("document.querySelectorAll(\"[class]\")", StringComparison.Ordinal))
             {
                 Probes++;
-                var selectorsStart = expression.LastIndexOf("})(", StringComparison.Ordinal) + 3;
-                using var selectors = JsonDocument.Parse(expression[selectorsStart..^1]);
-                return Json(JsonSerializer.Serialize(string.Concat(
-                    selectors.RootElement.EnumerateArray().Select(selector => ProbeMatches(selector.GetString()!) ? "1" : "0"))));
+                return Json(JsonSerializer.Serialize(SampledClasses));
             }
 
             if (expression.Contains("webpackChunksteamui", StringComparison.Ordinal))
