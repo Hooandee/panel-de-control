@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../api", () => ({ getHudState: mocks.getHudState }));
-vi.mock("./steamOverlay", () => ({ steamOverlay: { ensureFullHudVisible: mocks.visible, ensureHudHidden: mocks.hidden } }));
+vi.mock("./steamOverlay", () => ({ steamOverlay: { ensureFullHudVisible: mocks.visible, ensureHudHidden: mocks.hidden, diagnostics: () => ({ raw_level: 0 }) } }));
 vi.mock("../hud/ui/useHudRuntime", () => ({
   getHudRuntime: () => ({
     whenLoaded: () => new Promise<void>((resolve) => { mocks.release = () => { mocks.loaded = true; resolve(); }; if (mocks.loaded) resolve(); }),
@@ -27,13 +27,21 @@ describe("syncSteamOverlayForGame with HUD v2 selected", () => {
     resetHudGameSyncForTest();
   });
 
-  it("never raises or lowers Steam's level, even for a game with its own classic profile", async () => {
+  it("never raises Steam's level, even for a game with its own classic profile, and lowers a level left on", async () => {
     mocks.mode = "v2";
     noteHudScope(true);
     mocks.getHudState.mockResolvedValue({ model: { enabled: true }, followsGlobal: false });
     await syncSteamOverlayForGame();
     expect(mocks.visible).not.toHaveBeenCalled();
+    expect(mocks.hidden).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves Steam alone in classic mode when nothing is engaged", async () => {
+    mocks.mode = "classic";
+    mocks.getHudState.mockResolvedValue({ model: { enabled: true }, followsGlobal: true });
+    await syncSteamOverlayForGame();
     expect(mocks.hidden).not.toHaveBeenCalled();
+    expect(mocks.visible).not.toHaveBeenCalled();
   });
 
   it("still follows the game's HUD in classic mode", async () => {
