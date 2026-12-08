@@ -81,6 +81,9 @@ function normalizePiece(raw: unknown): HudPiece | null {
   const group = text(raw.group, 20);
   if (group) piece.group = group;
   if (raw.hidden === true) piece.hidden = true;
+  if (kind === "metric" && METRICS.includes(raw.fallback as never)) piece.fallback = raw.fallback as HudPiece["fallback"];
+  const pairWith = text(raw.pairWith, 40);
+  if (pairWith) piece.pairWith = pairWith;
   return piece;
 }
 

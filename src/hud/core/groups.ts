@@ -23,10 +23,32 @@ export function isUnsupported(piece: HudPiece, capabilities: Capabilities | unde
   return piece.kind === "metric" && !!piece.metric && capabilities?.[piece.metric] === false;
 }
 
+/** The piece as drawn on this machine: its own metric, its fallback when the sensor is missing, or null when it has nothing to show. */
+export function effectivePiece(piece: HudPiece, capabilities: Capabilities | undefined): HudPiece | null {
+  if (!isUnsupported(piece, capabilities)) return piece;
+  if (!piece.fallback) return null;
+  const { fallback, style, ...rest } = piece;
+  // A color rule is tuned to its own metric's scale, so the substitute takes the plain piece color.
+  const { colorRule: _rule, ...plain } = style;
+  const swapped = { ...rest, metric: fallback, style: plain };
+  return isUnsupported(swapped, capabilities) ? null : swapped;
+}
+
+/** What is drawn: hidden pieces go, unsupported ones swap to their fallback or go, and a piece paired with one the machine cannot show goes too. */
+export function drawnPieces(layout: HudLayout, capabilities?: Capabilities): HudPiece[] {
+  const gone = new Set(layout.pieces.filter((piece) => !effectivePiece(piece, capabilities)).map((piece) => piece.id));
+  const out: HudPiece[] = [];
+  for (const piece of layout.pieces) {
+    if (piece.hidden || (piece.pairWith && gone.has(piece.pairWith))) continue;
+    const shown = effectivePiece(piece, capabilities);
+    if (shown) out.push(shown);
+  }
+  return out;
+}
+
 /** Stack mode lines pieces up in flex groups placed at their first piece; free mode places each piece alone. */
 export function groupsOf(source: HudLayout, capabilities?: Capabilities): PieceGroup[] {
-  const skipped = (piece: HudPiece) => piece.hidden || isUnsupported(piece, capabilities);
-  const layout = source.pieces.some(skipped) ? { ...source, pieces: source.pieces.filter((piece) => !skipped(piece)) } : source;
+  const layout = { ...source, pieces: drawnPieces(source, capabilities) };
   const flow = layout.flow ?? "row";
   const gap = layout.gap ?? DEFAULT_GAP;
   if (layout.mode === "free") {
@@ -44,8 +66,7 @@ export function groupsOf(source: HudLayout, capabilities?: Capabilities): PieceG
 
 export function metricsOf(layout: HudLayout, capabilities?: Capabilities): MetricId[] {
   const metrics = new Set<MetricId>();
-  for (const piece of layout.pieces) {
-    if (piece.hidden || isUnsupported(piece, capabilities)) continue;
+  for (const piece of drawnPieces(layout, capabilities)) {
     if (piece.kind === "metric" && piece.metric && !LOCAL.has(piece.metric)) metrics.add(piece.metric);
   }
   return [...metrics];

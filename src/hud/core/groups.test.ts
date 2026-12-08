@@ -89,3 +89,36 @@ describe("pieces the machine has no sensor for", () => {
     expect(stack).toEqual(before);
   });
 });
+
+describe("piece fallback and pairing", () => {
+  const bat = piece("bat", { metric: "battery", fallback: "gpu_temp" });
+  const layout: HudLayout = { id: "l", name: "L", mode: "stack", pieces: [piece("temp", { metric: "cpu_temp", pairWith: "bat" }), piece("fps"), bat] };
+  const drawn = (caps: Parameters<typeof groupsOf>[1]) => groupsOf(layout, caps).flatMap((g) => g.pieces.map((p) => [p.id, p.metric]));
+
+  it("draws the original metric when it is supported", () => {
+    expect(drawn({})).toEqual([["temp", "cpu_temp"], ["fps", "fps"], ["bat", "battery"]]);
+  });
+
+  it("draws the fallback when the metric is missing and the fallback is not", () => {
+    expect(drawn({ battery: false })).toEqual([["temp", "cpu_temp"], ["fps", "fps"], ["bat", "gpu_temp"]]);
+    expect(metricsOf(layout, { battery: false }).sort()).toEqual(["cpu_temp", "fps", "gpu_temp"]);
+  });
+
+  it("drops the color rule of the substituted piece", () => {
+    const withRule = { ...layout, pieces: [{ ...bat, style: { ...style, colorRule: { stops: [{ at: 0, color: "#ff0000" }] } } }] };
+    expect(groupsOf(withRule, { battery: false })[0].pieces[0].style.colorRule).toBeUndefined();
+  });
+
+  it("hides the piece, and the one paired with it, when neither metric exists", () => {
+    expect(drawn({ battery: false, gpu_temp: false })).toEqual([["fps", "fps"]]);
+  });
+
+  it("keeps a piece whose paired partner is only hidden by the user", () => {
+    const hiddenBat = { ...layout, pieces: layout.pieces.map((p) => (p.id === "bat" ? { ...p, hidden: true } : p)) };
+    expect(groupsOf(hiddenBat, {}).flatMap((g) => g.pieces.map((p) => p.id))).toEqual(["temp", "fps"]);
+  });
+
+  it("isUnsupported keeps describing the piece's own metric", () => {
+    expect(isUnsupported(bat, { battery: false })).toBe(true);
+  });
+});

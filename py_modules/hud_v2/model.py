@@ -116,6 +116,11 @@ def _piece(raw) -> dict | None:
         piece["group"] = group
     if raw.get("hidden") is True:
         piece["hidden"] = True
+    if kind == "metric" and raw.get("fallback") in METRICS:
+        piece["fallback"] = raw["fallback"]
+    pair_with = _text(raw.get("pairWith"), 40)
+    if pair_with:
+        piece["pairWith"] = pair_with
     piece["style"] = _style(raw.get("style"))
     return piece
 

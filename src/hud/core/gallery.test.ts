@@ -72,3 +72,31 @@ describe("built-in designs", () => {
     expect(resolveLayout({ ...settings, active: "gallery:cristal" })).toBe(GALLERY.margen);
   });
 });
+
+describe("Fósforo", () => {
+  it("is a dark glass plate with labels brighter than the values' glow", () => {
+    for (const piece of GALLERY.fosforo.pieces) {
+      expect(piece.style.shadow).toBe("glow");
+      const alpha = parseInt(piece.style.bg!.slice(7, 9), 16) / 255;
+      expect(alpha).toBeGreaterThanOrEqual(0.9);
+      expect(piece.style.accent).toBeDefined();
+      expect(piece.style.accent).not.toBe(piece.style.color);
+    }
+  });
+});
+
+describe("Tacómetro", () => {
+  const shown = (caps: Parameters<typeof groupsOf>[1]) => groupsOf(GALLERY.tacometro, caps).flatMap((g) => g.pieces.map((p) => p.metric));
+
+  it("with every sensor draws temperature, FPS and battery", () => {
+    expect(shown({})).toEqual(["cpu_temp", "fps", "battery"]);
+  });
+
+  it("without a battery the right dial reads GPU temperature", () => {
+    expect(shown({ battery: false })).toEqual(["cpu_temp", "fps", "gpu_temp"]);
+  });
+
+  it("without a battery or GPU temperature only the central dial stays, so it remains symmetric", () => {
+    expect(shown({ battery: false, gpu_temp: false })).toEqual(["fps"]);
+  });
+});

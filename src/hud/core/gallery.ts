@@ -11,8 +11,8 @@ const style = (overrides: Partial<PieceStyle>): PieceStyle => ({
 
 type Spot = Pick<HudPiece, "x" | "y" | "anchor"> & { group?: string };
 
-const metric = (id: string, metricId: HudPiece["metric"], shape: HudPiece["shape"], at: Spot, look: Partial<PieceStyle>, label?: string): HudPiece => ({
-  id, kind: "metric", metric: metricId, shape, ...at, ...(label ? { text: label } : {}), style: style(look),
+const metric = (id: string, metricId: HudPiece["metric"], shape: HudPiece["shape"], at: Spot, look: Partial<PieceStyle>, label?: string, links: Pick<HudPiece, "fallback" | "pairWith"> = {}): HudPiece => ({
+  id, kind: "metric", metric: metricId, shape, ...at, ...(label ? { text: label } : {}), ...links, style: style(look),
 });
 
 const rule = (...stops: ColorStop[]) => ({ stops });
@@ -41,10 +41,11 @@ const timing = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({
 });
 
 // Fósforo: amber phosphor terminal.
-const PHOSPHOR = { amber: "#ffb238", plate: "#0a0703cc" };
+// The plate is dark CRT glass, opaque enough to hold over a bright frame; labels burn hotter than the values.
+const PHOSPHOR = { amber: "#ffb238", label: "#ffd98a", plate: "#080602f0", rim: "#ffb23840" };
 const terminal = { x: 0.975, y: 0.03, anchor: "tr" as const, group: "term" };
 const phosphor = (look: Partial<PieceStyle> = {}): Partial<PieceStyle> => ({
-  font: "pixel", size: 3.6, color: PHOSPHOR.amber, bg: PHOSPHOR.plate, radius: 5, shadow: "glow", lower: true, ...look,
+  font: "pixel", size: 3.6, color: PHOSPHOR.amber, accent: PHOSPHOR.label, bg: PHOSPHOR.plate, border: PHOSPHOR.rim, radius: 5, shadow: "glow", lower: true, ...look,
 });
 
 // Tacómetro: car instrument cluster. The red zone sits at the low end, where low FPS is the danger.
@@ -110,9 +111,9 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
   tacometro: {
     id: "gallery:tacometro", name: "Tacómetro", mode: "stack", gap: 0.8,
     pieces: [
-      metric("temp", "cpu_temp", "gauge", clusterAt, cluster({ size: 2.4, radius: 100, colorRule: rule({ at: 0, color: CLUSTER.white }, { at: 80, color: CLUSTER.needle }, { at: 90, color: CLUSTER.red }) })),
+      metric("temp", "cpu_temp", "gauge", clusterAt, cluster({ size: 2.4, radius: 100, colorRule: rule({ at: 0, color: CLUSTER.white }, { at: 80, color: CLUSTER.needle }, { at: 90, color: CLUSTER.red }) }), undefined, { pairWith: "bat" }),
       metric("fps", "fps", "dial", clusterAt, cluster({ size: 3.1, colorRule: rule({ at: 0, color: CLUSTER.red }, { at: 30, color: CLUSTER.white }) })),
-      metric("bat", "battery", "gauge", clusterAt, cluster({ size: 2.4, radius: 100, colorRule: rule({ at: 0, color: CLUSTER.red }, { at: 15, color: CLUSTER.needle }, { at: 30, color: CLUSTER.white }) })),
+      metric("bat", "battery", "gauge", clusterAt, cluster({ size: 2.4, radius: 100, color: CLUSTER.white, colorRule: rule({ at: 0, color: CLUSTER.red }, { at: 15, color: CLUSTER.needle }, { at: 30, color: CLUSTER.white }) }), undefined, { fallback: "gpu_temp" }),
     ],
   },
   osciloscopio: {

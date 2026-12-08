@@ -92,5 +92,18 @@
       {"id": "a", "kind": "text", "text": "x", "shape": "text", "x": 0.5, "y": 0.5, "anchor": "tl", "hidden": true, "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}},
       {"id": "b", "kind": "text", "text": "x", "shape": "text", "x": 0.5, "y": 0.5, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}}
     ]}}}
+  },
+  {
+    "name": "fallback and pairWith are kept when valid",
+    "input": {"version": 1, "layouts": {"f": {"id": "f", "name": "F", "mode": "free", "pieces": [
+      {"id": "a", "kind": "metric", "metric": "battery", "shape": "gauge", "x": 0.5, "y": 0.5, "fallback": "gpu_temp", "pairWith": "b"},
+      {"id": "b", "kind": "metric", "metric": "fps", "shape": "text", "x": 0.5, "y": 0.5, "fallback": "nope", "pairWith": 7},
+      {"id": "c", "kind": "text", "text": "x", "shape": "text", "x": 0.5, "y": 0.5, "fallback": "fps"}
+    ]}}},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:margen", "rateHz": 2, "layouts": {"f": {"id": "f", "name": "F", "mode": "free", "pieces": [
+      {"id": "a", "kind": "metric", "metric": "battery", "shape": "gauge", "x": 0.5, "y": 0.5, "anchor": "tl", "fallback": "gpu_temp", "pairWith": "b", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}},
+      {"id": "b", "kind": "metric", "metric": "fps", "shape": "text", "x": 0.5, "y": 0.5, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}},
+      {"id": "c", "kind": "text", "text": "x", "shape": "text", "x": 0.5, "y": 0.5, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}}
+    ]}}}
   }
 ]

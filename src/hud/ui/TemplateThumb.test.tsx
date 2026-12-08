@@ -21,7 +21,7 @@ describe("TemplateThumb", () => {
     for (const id of GALLERY_IDS) {
       const layout = GALLERY[id];
       const { container, unmount } = render(<TemplateThumb layout={layout} width={200} height={90} capabilities={none} locale="es" />);
-      const expected = layout.pieces.filter((piece) => piece.kind !== "metric" || !(piece.metric && piece.metric in none)).length;
+      const expected = layout.pieces.filter((piece) => piece.kind !== "metric" || !(piece.metric && piece.metric in none) || piece.fallback).length;
       expect(container.querySelectorAll(".pdc-hud-piece"), id).toHaveLength(expected);
       expect(container.textContent, id).not.toMatch(/TDP|BAT/);
       unmount();

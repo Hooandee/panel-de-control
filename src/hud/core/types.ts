@@ -54,6 +54,10 @@ export interface HudPiece {
   group?: string;
   /** Kept in the design but not drawn over the game. */
   hidden?: boolean;
+  /** Metric drawn instead when the machine has no sensor for `metric`. */
+  fallback?: MetricId;
+  /** Id of a piece this one is drawn with: it goes when that piece has nothing to show, so a symmetric design stays symmetric. */
+  pairWith?: string;
   style: PieceStyle;
 }
 

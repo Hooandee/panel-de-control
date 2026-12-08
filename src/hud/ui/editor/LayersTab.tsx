@@ -6,7 +6,7 @@ import { rowChipStyle } from "../../../components/chipStyle";
 import { ActionButton, IconButton, useEditorMetrics } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
-import { isUnsupported } from "../../core/groups";
+import { effectivePiece } from "../../core/groups";
 import { canMoveLayer } from "../../core/layers";
 import { METRICS, type Capabilities, type HudLayout, type HudPiece } from "../../core/types";
 
@@ -28,9 +28,10 @@ export const LayersTab: FC<{
   return (
     <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>
       {layout.pieces.map((piece) => {
-        const name = pieceName(piece, t);
+        const shown = effectivePiece(piece, capabilities);
+        const name = pieceName(shown ?? piece, t);
         const active = piece.id === selected;
-        const missing = isUnsupported(piece, capabilities);
+        const missing = !shown;
         return (
           <div key={piece.id} style={{ display: "flex", flexDirection: "column", gap: theme.space.xs, opacity: piece.hidden || missing ? 0.65 : 1 }}>
             <Focusable flow-children="row" style={{ display: "flex", alignItems: "stretch", gap: theme.space.xs }}>

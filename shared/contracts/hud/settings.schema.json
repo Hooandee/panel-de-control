@@ -37,6 +37,8 @@
         "y": {"type": "number", "minimum": 0, "maximum": 1},
         "anchor": {"enum": ["tl", "tr", "bl", "br", "tc", "bc"]},
         "group": {"type": "string", "maxLength": 20},
+        "fallback": {"enum": ["fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "tdp", "power", "battery", "battery_time", "ram", "vram", "fan", "clock", "session"], "description": "metric drawn instead when the machine lacks the piece's metric"},
+        "pairWith": {"type": "string", "maxLength": 40, "description": "id of a piece this one is drawn with; hidden when that piece is not drawn"},
         "style": {
           "type": "object",
           "properties": {
