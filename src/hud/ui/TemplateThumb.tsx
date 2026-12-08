@@ -4,7 +4,7 @@ import { theme } from "../../theme";
 import { groupsOf } from "../core/groups";
 import { sampleSnapshot } from "../core/sample";
 import type { Capabilities, HudLayout } from "../core/types";
-import { useThumbScene } from "./editor/previewBackground";
+import { THUMB_SCENE } from "../core/palettes";
 import { ensureFonts } from "./fonts";
 import { GroupView, type LiveSource } from "./pieces";
 
@@ -80,7 +80,6 @@ export const TemplateThumb: FC<{
   boost?: number;
 }> = ({ layout, width, height, capabilities, locale, scene, source, padding = theme.space.md, maxScale = 2.2, boost = 1 }) => {
   const screen = useRef<HTMLDivElement>(null);
-  const shared = useThumbScene();
   const [crop, setCrop] = useState<Crop | null>(null);
   const sample = useMemo<LiveSource>(() => {
     const snapshot = sampleSnapshot(capabilities);
@@ -125,7 +124,7 @@ export const TemplateThumb: FC<{
   }, [groups, width, height, padding, maxScale, boost, screenWidth, capabilities, layout]);
 
   return (
-    <div aria-hidden style={{ position: "relative", width, height, overflow: "hidden", background: scene ?? shared, borderRadius: theme.radius.sm, pointerEvents: "none", flex: "0 0 auto",
+    <div aria-hidden style={{ position: "relative", width, height, overflow: "hidden", background: scene ?? THUMB_SCENE, borderRadius: theme.radius.sm, pointerEvents: "none", flex: "0 0 auto",
       ...(crop?.cut ? { maskImage: fadeOf(crop.cut, padding), WebkitMaskImage: fadeOf(crop.cut, padding), maskComposite: "intersect", WebkitMaskComposite: "source-in" } : {}) }}>
       <div ref={screen}
         style={{ position: "absolute", left: 0, top: 0, width: screenWidth, height: REFERENCE_HEIGHT, transformOrigin: "0 0", visibility: crop ? "visible" : "hidden",
