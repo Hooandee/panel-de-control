@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.106.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.105.0...panel-de-control-v0.106.0) (2026-12-08)
+
+
+### Features
+
+* **themes:** support the Vite Steam client beta ([#1652](https://github.com/Hooandee/panel-de-control/issues/1652)) ([a2ae821](https://github.com/Hooandee/panel-de-control/commit/a2ae821b04289c07376623b63216e0230ea64173))
+
 ## [0.105.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.104.0...panel-de-control-v0.105.0) (2026-12-07)
 
 
