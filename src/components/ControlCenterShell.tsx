@@ -12,7 +12,7 @@ import { setShellMode, type ShellMode, useShellMode } from "../sections/shellMod
 import type { SectionDef } from "../sections/types";
 import { useShoulderNav } from "../sections/useShoulderNav";
 import { theme } from "../theme";
-import { UpdateFloatingTray } from "../updater/UpdateFloatingTray";
+import { UpdateNotice } from "../updater/UpdateNotice";
 import type { UpdateStatus } from "../updater/useUpdate";
 import { AlertDot } from "../updater/AlertDot";
 import { Dashboard } from "./Dashboard";
@@ -58,7 +58,20 @@ function resetNearestVerticalScroller(element: HTMLElement | null): void {
 }
 
 const gamepadNavigation = createThemeNavigationAccess();
-const ENTRY_FOCUS_FALLBACK_MS = 400;
+const ENTRY_FOCUS_FALLBACK_MS = [60, 160, 400] as const;
+
+type FocusState = "none" | "ghost" | "visible";
+
+function focusState(doc: Document): FocusState {
+  const focused = Array.from(doc.querySelectorAll(".gpfocus"));
+  if (!focused.length) return "none";
+  const shown = focused.some((element) => {
+    if (element.getClientRects().length === 0) return false;
+    const { width, height } = element.getBoundingClientRect();
+    return width > 0 && height > 0;
+  });
+  return shown ? "visible" : "ghost";
+}
 
 function focusShellDestination(surface: HTMLElement, mode: ShellMode, activeId: string | null): void {
   const controls = 'button,input,select,textarea,[role="button"],[tabindex="0"]';
@@ -127,7 +140,6 @@ export function ControlCenterShell({
 
   useLayoutEffect(() => {
     const request = pendingFocus.current?.mode === resolved.mode ? pendingFocus.current : null;
-    if (!sectionViewKey && !request) return;
     pendingFocus.current = null;
     const surface = shellSurface.current;
     const doc = surface?.ownerDocument;
@@ -148,14 +160,26 @@ export function ControlCenterShell({
     });
     // Steam assigns entry focus itself; opening straight into a remembered section can
     // leave it with none, and then the section takes it.
-    const fallback = request ? undefined : view.setTimeout(() => {
-      if (cancelled || !surface.isConnected || doc.visibilityState === "hidden") return;
-      if (!doc.querySelector(".gpfocus")) focusShellDestination(surface, resolved.mode, dashboardOrigin);
-    }, ENTRY_FOCUS_FALLBACK_MS);
+    const lastFallbackMs = ENTRY_FOCUS_FALLBACK_MS[ENTRY_FOCUS_FALLBACK_MS.length - 1];
+    // Early checks leave a missing focus to Steam, which may still assign it.
+    const fallbacks: number[] = [];
+    if (!request) {
+      ENTRY_FOCUS_FALLBACK_MS.forEach((delay) => fallbacks.push(view.setTimeout(() => {
+        if (cancelled || !surface.isConnected || doc.visibilityState === "hidden") return;
+        const state = focusState(doc);
+        if (state === "visible") {
+          fallbacks.forEach((timer) => view.clearTimeout(timer));
+          return;
+        }
+        if (state === "ghost" || (sectionViewKey && delay === lastFallbackMs && state === "none")) {
+          focusShellDestination(surface, resolved.mode, dashboardOrigin);
+        }
+      }, delay)));
+    }
     return () => {
       cancelled = true;
       view.cancelAnimationFrame(frame);
-      if (fallback !== undefined) view.clearTimeout(fallback);
+      fallbacks.forEach((timer) => view.clearTimeout(timer));
     };
   }, [sectionViewKey, resolved.mode, resolved.activeId]);
 
@@ -240,6 +264,7 @@ export function ControlCenterShell({
                 onOpenSettings={openSettings}
                 scope={learningScope}
               />
+              {resolved.mode !== "home" ? <UpdateNotice lang={lang} info={updateInfo} status={updateStatus} /> : null}
               {resolved.mode === "home" ? (
                 <div data-testid="dashboard">
                   <Dashboard
@@ -250,6 +275,7 @@ export function ControlCenterShell({
                   />
                 </div>
               ) : null}
+              {resolved.mode === "home" ? <UpdateNotice lang={lang} info={updateInfo} status={updateStatus} /> : null}
             </div>
           </PanelSectionRow>
           {resolved.mode !== "home" && active && Active ? (
@@ -265,7 +291,6 @@ export function ControlCenterShell({
               </ReportingBoundary>
             </ErrorBoundary>
           ) : null}
-          <UpdateFloatingTray lang={lang} info={updateInfo} status={updateStatus} />
         </Focusable>
       </FocusRoot>
     </PanelSection>

@@ -11,14 +11,16 @@ const WATCH_WINDOW_MS = 2000;
 // Cancel in a destructive confirmation.
 export const PREFERRED_FOCUS = "data-preferred-focus";
 
-function neighbours(root: Element, block: HTMLElement): HTMLElement[] {
+function neighbours(root: Element, block: HTMLElement, towardsContent: boolean): HTMLElement[] {
   const group = block.parentElement?.closest(".Focusable") ?? root;
   const candidates = Array.from(root.querySelectorAll<HTMLElement>(".Focusable"))
     .filter((element) => !block.contains(element) && !element.contains(block));
-  const before = candidates.filter((element) =>
-    Boolean(element.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING)).reverse();
-  const after = candidates.filter((element) => !before.includes(element));
+  const preceding = candidates.filter((element) =>
+    Boolean(element.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const after = candidates.filter((element) => !preceding.includes(element));
   const inGroup = (element: HTMLElement) => group.contains(element);
+  if (towardsContent) return [...after.filter(inGroup), ...preceding.filter(inGroup), ...after, ...preceding];
+  const before = preceding.reverse();
   return [...before.filter(inGroup), ...after.filter(inGroup), ...before, ...after];
 }
 
@@ -26,7 +28,8 @@ function neighbours(root: Element, block: HTMLElement): HTMLElement[] {
 // focus on the pressed control until its activation ends, so focus cannot be moved
 // beforehand. Call this when the block holding focus is about to go: once it is gone,
 // focus moves to what replaced it, or, if focus was lost, to the nearest control.
-export function refocusWhenRemoved(block: HTMLElement | null): void {
+// With towardsContent, the fallback prefers the controls that follow the block.
+export function refocusWhenRemoved(block: HTMLElement | null, towardsContent = false): void {
   if (!block?.querySelector(".gpfocus") && !block?.classList.contains("gpfocus")) return;
   const root = block.closest(".pdc-root");
   const view = block.ownerDocument.defaultView;
@@ -34,7 +37,7 @@ export function refocusWhenRemoved(block: HTMLElement | null): void {
   const places: Element[] = [];
   for (let parent = block.parentElement; parent && root.contains(parent); parent = parent.parentElement) places.push(parent);
   const known = new Set(root.querySelectorAll(".Focusable"));
-  const fallbacks = neighbours(root, block);
+  const fallbacks = neighbours(root, block, towardsContent);
   const deadline = Date.now() + WATCH_WINDOW_MS;
   const watch = () => {
     if (block.isConnected) {
