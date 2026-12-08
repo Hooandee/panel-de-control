@@ -588,6 +588,11 @@ public sealed class ThemesView : UserControl
             return ($"{version} · {string.Format(Localized("ThemesStateApplied"), theme.PagesApplied)}", "PdcOkBrush");
         }
 
+        if (theme.PagesExpected > 0 && theme.PagesApplied == theme.PagesExpected && theme.ClassesUnresolved)
+        {
+            return ($"{version} · {string.Format(Localized("ThemesStateNoClasses"), theme.ClassesResolved, theme.ClassesTotal)}", "PdcWarnBrush");
+        }
+
         if (theme.PagesExpected == 0)
         {
             return ($"{version} · {Localized("ThemesStatePending")}", "PdcTextMutedBrush");

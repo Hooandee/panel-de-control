@@ -416,6 +416,7 @@
   <data name="ThemesStateApplied" xml:space="preserve"><value>appliqué sur {0} écrans</value></data>
   <data name="ThemesStatePending" xml:space="preserve"><value>sera appliqué à l'ouverture de Big Picture</value></data>
   <data name="ThemesStatePartial" xml:space="preserve"><value>appliqué sur {0} écrans sur {1}</value></data>
+  <data name="ThemesStateNoClasses" xml:space="preserve"><value>appliqué, mais seulement {0}/{1} classes Steam résolues</value></data>
   <data name="ThemesStateRuntimeMissing" xml:space="preserve"><value>le style est actif, il manque ses animations</value></data>
   <data name="ThemesErrorPackage" xml:space="preserve"><value>le paquet téléchargé n'a pas passé la vérification</value></data>
   <data name="ThemesErrorCatalog" xml:space="preserve"><value>le catalogue est indisponible ou a changé</value></data>

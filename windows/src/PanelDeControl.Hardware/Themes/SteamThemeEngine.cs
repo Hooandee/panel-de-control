@@ -15,7 +15,13 @@ public enum SteamThemeConnection
     Connected,
 }
 
-public sealed record ThemePageStatus(string Title, int Expected, int Applied);
+public sealed record ThemePageStatus(string Title, int Expected, int Applied, int ClassesTotal = 0, int ClassesResolved = 0);
+
+/// <summary>Which Steam build the shared context runs, read over DevTools, next to the build stamps the class map was made from.</summary>
+public sealed record SteamBuildInfo(string Bundler, string? Clstamp, string? MapStableClstamp, string? MapBetaClstamp)
+{
+    public static SteamBuildInfo Unknown { get; } = new("unknown", null, null, null);
+}
 
 public sealed record ThemeHostStatus(bool Present, bool SteamDocument, IReadOnlyList<string> Mounted, IReadOnlyList<string> Errors, bool GameRunning = false);
 
@@ -29,6 +35,8 @@ public sealed record ThemeEngineStatus(
 {
     public long InputsGeneration { get; init; }
 
+    public SteamBuildInfo Build { get; init; } = SteamBuildInfo.Unknown;
+
     internal string? LastErrorPage { get; init; }
 
     public static ThemeEngineStatus Initial { get; } = new(
@@ -41,7 +49,7 @@ public sealed record ThemeEngineStatus(
 }
 
 /// <summary>Readback of one enabled theme across every Steam page it targets.</summary>
-public sealed record ThemeApplication(int PagesExpected, int PagesApplied, bool RuntimeExpected, bool RuntimeMounted);
+public sealed record ThemeApplication(int PagesExpected, int PagesApplied, bool RuntimeExpected, bool RuntimeMounted, int ClassesTotal = 0, int ClassesResolved = 0);
 
 public sealed record ThemeEngineInputs(
     IReadOnlyList<ThemeSelection> Enabled,
@@ -61,10 +69,13 @@ public sealed class SteamThemeEngine
     private const string HostGlobal = "__pdcWindowsThemeHost";
 
     /// <summary>Must match <c>WINDOWS_THEME_HOST_VERSION</c>: an older host left in Steam by a previous build is replaced.</summary>
-    public const int HostVersion = 14;
+    public const int HostVersion = 15;
 
     private static readonly TimeSpan CycleInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan IdleCycleInterval = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan ProbeInterval = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan UnresolvedProbeInterval = TimeSpan.FromSeconds(10);
+    private const int MaximumProbedClasses = 300;
     private static readonly Regex InternalPageTitle = new(
         @"\A(?:QuickAccess|MainMenu|notificationtoasts|OverlayBrowser_Browser|SteamBrowser_Find|OverlayTab[0-9]+_Find)(?:_uid[0-9]{1,10})?\z",
         RegexOptions.CultureInvariant);
@@ -77,14 +88,16 @@ public sealed class SteamThemeEngine
     private readonly ThemeStorageStore? storage;
     private readonly Func<string?> picturesDirectory;
     private readonly Dictionary<string, PageSession> pages = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> cssCache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ClassUnionResult> cssCache = new(StringComparer.Ordinal);
     private readonly HashSet<string> inspectedPages = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim wake = new(0, int.MaxValue);
     private readonly object statusGate = new();
     private ThemeEngineInputs? inputs;
     private long requestedGeneration = 1;
     private long loadedGeneration;
-    private ClassTranslator translator = ClassTranslator.Identity;
+    private ClassTranslator? translator;
+    private readonly SteamClassMap? classMapOverride;
+    private SteamBuildInfo build = SteamBuildInfo.Unknown;
     private IReadOnlySet<string>? liveClasses;
     private string? liveClassesSession;
     private object? translatorTable;
@@ -110,8 +123,10 @@ public sealed class SteamThemeEngine
         ThemeStorageStore? storage = null,
         Func<string?>? picturesDirectory = null,
         Func<string?>? readProfileKey = null,
-        IClock? clock = null)
+        IClock? clock = null,
+        SteamClassMap? classMap = null)
     {
+        classMapOverride = classMap;
         this.readProfileKey = readProfileKey;
         this.clock = clock ?? new SystemClock();
         this.storage = storage;
@@ -122,6 +137,8 @@ public sealed class SteamThemeEngine
         this.hostBundle = hostBundle;
         this.classTable = classTable;
     }
+
+    private SteamClassMap ClassMap => classMapOverride ?? SteamClassMap.Embedded;
 
     public ThemeEngineStatus Status
     {
@@ -317,6 +334,10 @@ public sealed class SteamThemeEngine
 
         var pageStatuses = new List<ThemePageStatus>();
         var applied = current.Enabled.ToDictionary(selection => selection.Theme.Name, _ => (expected: 0, applied: 0), StringComparer.Ordinal);
+        var themeClasses = current.Enabled.ToDictionary(
+            selection => selection.Theme.Name,
+            _ => (total: new HashSet<string>(StringComparer.Ordinal), resolved: new HashSet<string>(StringComparer.Ordinal)),
+            StringComparer.Ordinal);
         var bigPictureSeen = false;
         foreach (var target in live.Where(target => target.Title != SharedContextTitle))
         {
@@ -333,9 +354,23 @@ public sealed class SteamThemeEngine
                 }
 
                 var session = await SessionAsync(target, cancellationToken).ConfigureAwait(false);
-                var count = await SyncPageAsync(target, session, sheets, cancellationToken).ConfigureAwait(false);
-                pageStatuses.Add(new ThemePageStatus(target.Title, sheets.Count, count));
-                fullReadback = count == sheets.Count;
+                var sync = await SyncPageAsync(target, session, sheets, cancellationToken).ConfigureAwait(false);
+                var probed = await ProbePageAsync(target.Id, session, sheets, sync, cancellationToken).ConfigureAwait(false);
+                var pageTotal = new HashSet<string>(StringComparer.Ordinal);
+                var pageResolved = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var (theme, classes) in probed)
+                {
+                    pageTotal.UnionWith(classes.Total);
+                    pageResolved.UnionWith(classes.Resolved);
+                    if (themeClasses.TryGetValue(theme, out var entry))
+                    {
+                        entry.total.UnionWith(classes.Total);
+                        entry.resolved.UnionWith(classes.Resolved);
+                    }
+                }
+
+                pageStatuses.Add(new ThemePageStatus(target.Title, sheets.Count, sync.Applied, pageTotal.Count, pageResolved.Count));
+                fullReadback = sync.Applied == sheets.Count;
             }
             catch (Exception exception) when (exception is CdpException or OperationCanceledException or System.Net.WebSockets.WebSocketException or IOException)
             {
@@ -359,7 +394,14 @@ public sealed class SteamThemeEngine
             {
                 var extension = current.Extensions.FirstOrDefault(candidate => candidate.CssLoaderName == selection.Theme.Name);
                 var mounted = extension is not null && host.Mounted.Contains($"{extension.CatalogId}@{extension.Version}");
-                return new ThemeApplication(applied[selection.Theme.Name].expected, applied[selection.Theme.Name].applied, extension is not null, mounted);
+                var classes = themeClasses[selection.Theme.Name];
+                return new ThemeApplication(
+                    applied[selection.Theme.Name].expected,
+                    applied[selection.Theme.Name].applied,
+                    extension is not null,
+                    mounted,
+                    classes.total.Count,
+                    classes.resolved.Count);
             },
             StringComparer.Ordinal);
         return new ThemeEngineStatus(
@@ -371,6 +413,7 @@ public sealed class SteamThemeEngine
             lastError)
         {
             LastErrorPage = lastErrorPage,
+            Build = build,
         };
     }
 
@@ -413,7 +456,10 @@ public sealed class SteamThemeEngine
             selection => selection.Theme.Name,
             selection => new ThemeApplication(0, 0, selection.Theme.Marker?.Extension is not null, false),
             StringComparer.Ordinal),
-        null);
+        null)
+    {
+        Build = build,
+    };
 
     internal void Publish(ThemeEngineStatus result)
     {
@@ -448,8 +494,12 @@ public sealed class SteamThemeEngine
                     pages_applied = theme.Value.PagesApplied,
                     runtime_expected = theme.Value.RuntimeExpected,
                     runtime_mounted = theme.Value.RuntimeMounted,
+                    classes_total = theme.Value.ClassesTotal,
+                    classes_resolved = theme.Value.ClassesResolved,
                 },
                 StringComparer.Ordinal),
+            steam_bundler = result.Build.Bundler,
+            steam_clstamp = result.Build.Clstamp,
             host_errors = result.Host.Errors.Distinct(StringComparer.Ordinal).OrderBy(error => error, StringComparer.Ordinal),
             last_error = result.LastError,
             last_error_page = result.LastErrorPage,
@@ -502,30 +552,110 @@ public sealed class SteamThemeEngine
         return session;
     }
 
-    private async Task<int> SyncPageAsync(DevToolsTarget target, ICdpSession session, IReadOnlyList<ThemeSheet> sheets, CancellationToken cancellationToken)
+    private sealed record PageSync(int Applied, string Fingerprint, bool Reapplied);
+
+    private async Task<PageSync> SyncPageAsync(DevToolsTarget target, ICdpSession session, IReadOnlyList<ThemeSheet> sheets, CancellationToken cancellationToken)
     {
         var page = pages[target.Id];
-        var css = sheets.Select(sheet => new { id = sheet.Id, css = Css(sheet) }).ToArray();
+        var css = sheets.Select(sheet => new { id = sheet.Id, css = Translated(sheet).Css }).ToArray();
         var fingerprint = Fingerprint(string.Join('\n', css.Select(sheet => sheet.id + "\0" + sheet.css)));
         var probe = await session.EvaluateAsync(
             $$"""(() => window.{{FingerprintGlobal}} === {{JsonSerializer.Serialize(fingerprint)}} ? document.head?.querySelectorAll("style[data-pdc-theme]").length ?? -1 : -1)()""",
             cancellationToken).ConfigureAwait(false);
         if (probe.ValueKind == JsonValueKind.Number && probe.GetInt32() == sheets.Count)
         {
-            return sheets.Count;
+            return new PageSync(sheets.Count, fingerprint, false);
         }
 
         var result = await session.EvaluateAsync(ApplyScript(JsonSerializer.Serialize(css), fingerprint), cancellationToken).ConfigureAwait(false);
         if (result.ValueKind != JsonValueKind.Object)
         {
-            return 0;
+            return new PageSync(0, fingerprint, true);
         }
 
         page.Classes = result.TryGetProperty("classes", out var classes) && classes.ValueKind == JsonValueKind.Array
             ? classes.EnumerateArray().Select(value => value.GetString() ?? string.Empty).Where(value => value.Length > 0).ToHashSet(StringComparer.Ordinal)
             : page.Classes;
-        return result.TryGetProperty("applied", out var count) && count.ValueKind == JsonValueKind.Number ? count.GetInt32() : 0;
+        return new PageSync(result.TryGetProperty("applied", out var count) && count.ValueKind == JsonValueKind.Number ? count.GetInt32() : 0, fingerprint, true);
     }
+
+    private sealed record ClassProbe(IReadOnlySet<string> Total, IReadOnlySet<string> Resolved);
+
+    /// <summary>
+    /// Counts, per theme, the Steam classes its sheets select that match an element on the page. A style tag
+    /// that is present says nothing about whether the sheet reaches anything. Runs when the sheets changed
+    /// or on a slow timer, never on every cycle.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, ClassProbe>> ProbePageAsync(
+        string pageId,
+        ICdpSession session,
+        IReadOnlyList<ThemeSheet> sheets,
+        PageSync sync,
+        CancellationToken cancellationToken)
+    {
+        var page = pages[pageId];
+        var wanted = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var group in sheets.GroupBy(sheet => sheet.ThemeName, StringComparer.Ordinal))
+        {
+            wanted[group.Key] = group.SelectMany(sheet => Translated(sheet).Keys).Distinct(StringComparer.Ordinal).Take(MaximumProbedClasses).ToList();
+        }
+
+        var now = clock.UtcNow;
+        if (page.Probe is not null && page.ProbeFingerprint == sync.Fingerprint && !sync.Reapplied && now < page.NextProbe)
+        {
+            return page.Probe;
+        }
+
+        var map = ClassMap;
+        var selectors = wanted.Values.SelectMany(keys => keys).Distinct(StringComparer.Ordinal)
+            .Select(key => (key, selector: map.TryGetBeta(key, out var beta)
+                ? $".{CssIdentifiers.Escape(key)},.{CssIdentifiers.Escape(beta)}"
+                : $".{CssIdentifiers.Escape(key)}"))
+            .ToArray();
+        var matches = new HashSet<string>(StringComparer.Ordinal);
+        var measured = selectors.Length == 0;
+        if (selectors.Length > 0)
+        {
+            var result = await session.EvaluateAsync(ProbeScript(JsonSerializer.Serialize(selectors.Select(item => item.selector))), cancellationToken).ConfigureAwait(false);
+            if (result.ValueKind == JsonValueKind.String && result.GetString() is { } bits && bits.Length == selectors.Length)
+            {
+                measured = true;
+                for (var index = 0; index < bits.Length; index++)
+                {
+                    if (bits[index] == '1')
+                    {
+                        matches.Add(selectors[index].key);
+                    }
+                }
+            }
+        }
+
+        var probed = new Dictionary<string, ClassProbe>(StringComparer.Ordinal);
+        if (measured)
+        {
+            foreach (var (theme, keys) in wanted)
+            {
+                probed[theme] = new ClassProbe(keys.ToHashSet(StringComparer.Ordinal), keys.Where(matches.Contains).ToHashSet(StringComparer.Ordinal));
+            }
+        }
+
+        page.Probe = probed;
+        page.ProbeFingerprint = sync.Fingerprint;
+        page.NextProbe = now + (probed.Values.Any(probe => probe.Total.Count > 0 && probe.Resolved.Count == 0) ? UnresolvedProbeInterval : ProbeInterval);
+        return probed;
+    }
+
+    private static string ProbeScript(string selectorsJson) => $$"""
+        ((selectors) => {
+          let bits = "";
+          for (const selector of selectors) {
+            let hit = false;
+            try { hit = document.querySelector(selector) !== null; } catch {}
+            bits += hit ? "1" : "0";
+          }
+          return bits;
+        })({{selectorsJson}})
+        """;
 
     // Same DOM shape as CSS Loader (style.css-loader-style, file text verbatim) because theme
     // runtimes find and budget their own sheets by it. Text is only rewritten when it changed so a
@@ -719,6 +849,7 @@ public sealed class SteamThemeEngine
                 ? classes.EnumerateArray().Select(value => value.GetString() ?? string.Empty).Where(value => value.Length > 0).ToHashSet(StringComparer.Ordinal)
                 : null;
             liveClassesSession = sessionId;
+            build = await ReadBuildAsync(session, cancellationToken).ConfigureAwait(false);
         }
 
         var table = classTable.Current(steam.BetaClient);
@@ -729,13 +860,37 @@ public sealed class SteamThemeEngine
 
         translatorTable = table;
         translatorClasses = liveClasses;
-        var next = table is null ? ClassTranslator.Identity : ClassTranslator.Create(table, liveClasses);
-        if (next.Fingerprint != translator.Fingerprint)
+        var next = ClassTranslator.Create(table ?? Array.Empty<IReadOnlyList<string>>(), liveClasses, ClassMap);
+        if (next.Fingerprint != translator?.Fingerprint)
         {
             translator = next;
             cssCache.Clear();
         }
     }
+
+    private async Task<SteamBuildInfo> ReadBuildAsync(ICdpSession session, CancellationToken cancellationToken)
+    {
+        var map = ClassMap;
+        var result = await session.EvaluateAsync(BuildScript, cancellationToken).ConfigureAwait(false);
+        string? Text(string name) =>
+            result.ValueKind == JsonValueKind.Object && result.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+        return new SteamBuildInfo(Text("bundler") is "webpack" or "vite" ? Text("bundler")! : "unknown", Text("clstamp"), map.StableClstamp, map.BetaClstamp);
+    }
+
+    private const string BuildScript = """
+        (() => {
+          try {
+            const clstamp = window.CLSTAMP == null ? null : String(window.CLSTAMP);
+            const bundler = Array.isArray(window.webpackChunksteamui)
+              ? "webpack"
+              : document.querySelector('script[type="module"]') || clstamp !== null ? "vite" : "unknown";
+            return { bundler, clstamp };
+          } catch {
+            return { bundler: "unknown", clstamp: null };
+          }
+        })()
+        """;
 
     // Webpack class maps are plain objects whose values are generated class names.
     private const string LiveClassesScript = """
@@ -748,7 +903,7 @@ public sealed class SteamThemeEngine
           }
           if (!require?.c) return null;
           const names = new Set();
-          const valid = /^[_a-zA-Z][_a-zA-Z0-9-]*$/;
+          const valid = /^[_a-zA-Z0-9-]+$/;
           for (const module of Object.values(require.c)) {
             const exports = module?.exports;
             if (!exports || typeof exports !== "object") continue;
@@ -767,7 +922,7 @@ public sealed class SteamThemeEngine
         })()
         """;
 
-    private string Css(ThemeSheet sheet)
+    private ClassUnionResult Translated(ThemeSheet sheet)
     {
         var key = sheet.Id;
         if (cssCache.TryGetValue(key, out var cached))
@@ -777,9 +932,10 @@ public sealed class SteamThemeEngine
 
         var theme = inputs!.Enabled.First(selection => selection.Theme.Name == sheet.ThemeName).Theme;
         var path = Path.Combine(theme.Directory, sheet.File.Replace('/', Path.DirectorySeparatorChar));
-        var css = translator.Translate(File.ReadAllText(path));
-        cssCache[key] = css;
-        return css;
+        translator ??= ClassTranslator.Create(Array.Empty<IReadOnlyList<string>>(), null, ClassMap);
+        var result = translator.TranslateWithKeys(File.ReadAllText(path));
+        cssCache[key] = result;
+        return result;
     }
 
     private static string Fingerprint(string value) =>
@@ -821,5 +977,11 @@ public sealed class SteamThemeEngine
         public ICdpSession Session { get; }
 
         public IReadOnlySet<string> Classes { get; set; } = new HashSet<string>();
+
+        public IReadOnlyDictionary<string, ClassProbe>? Probe { get; set; }
+
+        public string? ProbeFingerprint { get; set; }
+
+        public DateTimeOffset NextProbe { get; set; }
     }
 }
