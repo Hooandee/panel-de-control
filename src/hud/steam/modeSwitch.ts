@@ -23,6 +23,13 @@ const storedLevel = (): number | null => {
   return Number.isInteger(level) && level > 0 && level <= 4 ? level : null;
 };
 
+/** Hides Steam's own overlay for v2, remembering the user's level so switching back restores it. */
+export async function hideSteamHudForV2(overlay: Pick<Overlay, "diagnostics" | "ensureHudHidden">): Promise<void> {
+  const level = overlay.diagnostics().raw_level;
+  if (level !== null && level !== 0) writeString(LEVEL_KEY, String(level));
+  await overlay.ensureHudHidden();
+}
+
 /**
  * One master state follows the switch: "Mostrar HUD" keeps its value, the other HUD stays hidden.
  * v1 is hidden through Steam's overlay level (with readback) before v2 is shown, so both never draw together.
@@ -30,18 +37,18 @@ const storedLevel = (): number | null => {
 export async function switchHudMode(to: HudSettings["mode"], ports: ModeSwitchPorts): Promise<void> {
   const { overlay, settings } = ports;
   if (to === "v2") {
-    const level = overlay.diagnostics().raw_level;
-    if (level !== null && level !== 0) writeString(LEVEL_KEY, String(level));
-    await overlay.ensureHudHidden();
+    await hideSteamHudForV2(overlay);
     await ports.save({ ...settings, mode: "v2", enabled: ports.classicEnabled });
     return;
   }
   const master = settings.enabled;
   if (master !== ports.classicEnabled) ports.setClassicEnabled(master);
-  await ports.save({ ...settings, mode: "classic" });
   overlay.rememberHiddenLevel(storedLevel());
-  if (!master) return;
-  const after = await overlay.ensureFullHudVisible();
+  // Steam's level is what brings MangoHud back, so it goes first; the save runs alongside it.
+  const raising = master ? overlay.ensureFullHudVisible() : null;
+  await ports.save({ ...settings, mode: "classic" });
+  if (!raising) return;
+  const after = await raising;
   const outcome = after.last_activation.outcome;
   if (outcome === "confirmed" || outcome === "already_visible") removeString(LEVEL_KEY);
 }

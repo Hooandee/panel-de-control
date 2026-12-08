@@ -11,7 +11,7 @@ vi.mock("../../system/pdcStorage", () => ({
 
 import { SteamOverlayController } from "../../mangohud/steamOverlay";
 import type { HudSettings } from "../core/types";
-import { switchHudMode } from "./modeSwitch";
+import { hideSteamHudForV2, switchHudMode } from "./modeSwitch";
 
 const settings = (patch: Partial<HudSettings>): HudSettings => ({
   version: 1, enabled: true, mode: "classic", active: "gallery:cristal", rateHz: 2, layouts: {}, ...patch,
@@ -98,5 +98,29 @@ describe("switching between HUD v1 and v2", () => {
     const again = ports({ overlay: steam.controller(), settings: toClassic.saved[0], classicEnabled: false });
     await switchHudMode("v2", again.ports);
     expect(again.saved[0]).toMatchObject({ mode: "v2", enabled: false });
+  });
+
+  it("raises Steam's level before the slow save of the way back finishes", async () => {
+    const steam = fakeSteam(0);
+    memory.store.set("pdc:hud.steamLevelBeforeV2", "2");
+    const run = ports({ overlay: steam.controller(), settings: settings({ mode: "v2", enabled: true }), classicEnabled: true });
+    let finish!: () => void;
+    const slowSave = (next: HudSettings) => new Promise<void>((resolve) => { finish = () => { run.saved.push(next); resolve(); }; });
+    const switching = switchHudMode("classic", { ...run.ports, save: slowSave });
+    await Promise.resolve();
+    expect(steam.perf.msgSettingsGlobal.perf_overlay_level).toBe(2);
+    finish();
+    await switching;
+    expect(run.saved).toEqual([expect.objectContaining({ mode: "classic" })]);
+    expect(memory.store.has("pdc:hud.steamLevelBeforeV2")).toBe(false);
+  });
+
+  it("lowers a level left on at startup in v2 and restores it when going back to classic", async () => {
+    const steam = fakeSteam(3);
+    await hideSteamHudForV2(steam.controller());
+    expect(steam.perf.msgSettingsGlobal.perf_overlay_level).toBe(0);
+    const back = ports({ overlay: steam.controller(), settings: settings({ mode: "v2", enabled: true }), classicEnabled: true });
+    await switchHudMode("classic", back.ports);
+    expect(steam.perf.msgSettingsGlobal.perf_overlay_level).toBe(3);
   });
 });
