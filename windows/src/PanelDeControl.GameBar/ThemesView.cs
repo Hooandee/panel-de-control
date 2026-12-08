@@ -57,9 +57,8 @@ public sealed class ThemesView : UserControl
             Style = Components.Style("PdcCardStyle"),
             Child = new StackPanel { Children = { connectionTitle, connectionDetail, connectionAction } },
         };
-        classMapWarning.Style = Components.Style("PdcMutedStyle");
+        classMapWarning.Style = Components.Style("PdcWarnTextStyle");
         classMapWarning.TextWrapping = TextWrapping.WrapWholeWords;
-        classMapWarning.Foreground = Resource<Brush>("PdcWarnBrush");
         classMapWarning.Text = Localized("ThemesClassMapStale");
         classMapWarning.Visibility = Visibility.Collapsed;
         emptyText.Style = Components.Style("PdcMutedStyle");
