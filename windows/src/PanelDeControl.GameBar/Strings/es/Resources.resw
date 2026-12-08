@@ -456,7 +456,7 @@
   <data name="ThemesStateApplied" xml:space="preserve"><value>aplicado en {0} pantallas</value></data>
   <data name="ThemesStatePending" xml:space="preserve"><value>se aplicará al abrir Big Picture</value></data>
   <data name="ThemesStatePartial" xml:space="preserve"><value>aplicado en {0} de {1} pantallas</value></data>
-  <data name="ThemesClassMapStale" xml:space="preserve"><value>Steam ha cambiado sus clases y Panel aún no las conoce: los temas pueden verse incompletos hasta la próxima actualización.</value></data>
+  <data name="ThemesClassMapStale" xml:space="preserve"><value>Esta versión de Steam aún no es compatible del todo con los temas. Pueden verse incompletos hasta la próxima actualización de Panel de Control.</value></data>
   <data name="ThemesStateRuntimeMissing" xml:space="preserve"><value>el estilo está, faltan sus animaciones</value></data>
   <data name="ThemesErrorPackage" xml:space="preserve"><value>el paquete descargado no superó la verificación</value></data>
   <data name="ThemesErrorCatalog" xml:space="preserve"><value>el catálogo no está disponible o ha cambiado</value></data>

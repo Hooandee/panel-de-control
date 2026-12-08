@@ -98,6 +98,8 @@ function skipUrl(text: string, index: number): number {
   return Math.min(cursor + 1, text.length);
 }
 
+// Same threshold as the Python and C# translators: shorter fragments are too ambiguous to map.
+const MIN_FRAGMENT = 8;
 const ATTRIBUTE_CLASS = /^\[\s*class\s*([~|^$*]?=)\s*(["']?)([^"'\]\s]+)\2(\s+[iIsS])?\s*\]$/;
 
 function rewritePrelude(
@@ -246,9 +248,19 @@ export function createSteamClassBridge(scope: BridgeScope, data: ClassMapData | 
     return { seen: tokens.size, known, covers: !(tokens.size >= COVERAGE_MIN_SAMPLE && known / tokens.size < 0.5) };
   };
   const translate = (hash: string): string => (bundler() === "vite" ? own(hash) ?? hash : hash);
+  const fragments = new Map<string, string | undefined>();
+  const betaOfFragment = (fragment: string): string | undefined => {
+    if (!fragments.has(fragment)) {
+      const hits = Object.keys(map).filter((key) => key.includes(fragment));
+      fragments.set(fragment, hits.length === 1 ? map[hits[0]] : undefined);
+    }
+    return fragments.get(fragment);
+  };
   const attribute = (value: string): string | undefined => {
     const match = ATTRIBUTE_CLASS.exec(value);
-    const beta = match ? own(match[3]) : undefined;
+    const beta = match
+      ? own(match[3]) ?? (match[1] === "*=" && match[3].length >= MIN_FRAGMENT ? betaOfFragment(match[3]) : undefined)
+      : undefined;
     if (!match || beta === undefined) return undefined;
     const quote = match[2];
     const text = match[2] ? beta : escapeIdent(beta);

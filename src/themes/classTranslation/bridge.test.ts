@@ -54,6 +54,15 @@ describe("class translation", () => {
       .toBe(":is(.AAA,.bbbbbbbbbbb-).x");
   });
 
+  it("maps a class attribute substring only when it belongs to exactly one long key", () => {
+    const data: ClassMapData = { map: { uniquepartAAA: "bbbbbbbbbbb-", sharedfragX: "ccccccccccc-", sharedfragY: "ddddddddddd-", short: "eeeeeeeeeee-" } };
+    const vite = createSteamClassBridge(scope({}, true), data);
+    expect(vite.selector("[class*=\"uniquepart\"]")).toBe("[class*=\"bbbbbbbbbbb-\"]");
+    expect(vite.selector("[class*=\"sharedfrag\"]")).toBe("[class*=\"sharedfrag\"]");
+    expect(vite.selector("[class*=\"unique\"]")).toBe("[class*=\"unique\"]");
+    expect(vite.selector("[class^=\"uniquepart\"]")).toBe("[class^=\"uniquepart\"]");
+  });
+
   it("treats legible aliases like map keys", () => {
     expect(createSteamClassBridge(scope({}, true), MAP).translate("legible_Key_2KhPX")).toBe("ggggggggggg-");
     expect(createSteamClassBridge(scope(), MAP).selector(".legible_Key_2KhPX:hover"))
