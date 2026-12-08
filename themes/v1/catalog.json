@@ -172,7 +172,7 @@
       "schemaVersion": 1,
       "catalogId": "hooandee-luminous-atlas",
       "cssLoaderName": "Hooandee Luminous Atlas",
-      "version": "1.1.8",
+      "version": "1.1.9",
       "displayName": {
         "es": "Luminous Atlas",
         "en": "Luminous Atlas",
@@ -186,9 +186,9 @@
       "author": "Hooandee",
       "tags": [],
       "artifact": {
-        "url": "https://hooandee.github.io/panel-de-control/themes/v1/hooandee-luminous-atlas/1.1.8/theme.zip",
-        "size": 389397,
-        "sha256": "85d385e22f0e57232063ac04b7a2ae899b8616fce2e03b7963661b3719b81996"
+        "url": "https://hooandee.github.io/panel-de-control/themes/v1/hooandee-luminous-atlas/1.1.9/theme.zip",
+        "size": 389652,
+        "sha256": "cb72ef36c3072f380dff0679c20bf1bbcc890817eeb14466fd7142e8631e461d"
       },
       "minimumVersions": {
         "panel": "0.56.0",
@@ -196,9 +196,9 @@
         "cssLoaderBackend": 9
       },
       "notes": {
-        "es": "Las pestañas del menú rápido caben aunque haya muchas y Decky ya no queda recortado.",
-        "en": "The quick menu tabs now fit even when there are many of them, and Decky is no longer cut off.",
-        "it": "Le schede del menu rapido ora ci stanno anche quando sono molte e Decky non viene più tagliato."
+        "es": "Funciona en la beta de Steam (Steam Preview), además de en la versión estable. Para la beta necesitas Panel de Control 0.106.0 o posterior y, en Linux, Decky 4.",
+        "en": "Works on the Steam beta (Steam Preview) as well as on the stable client. The beta needs Panel de Control 0.106.0 or later and, on Linux, Decky 4.",
+        "it": "Funziona con la beta di Steam (Steam Preview), oltre che con la versione stabile. Per la beta servono Panel de Control 0.106.0 o successivo e, su Linux, Decky 4."
       }
     },
     {
