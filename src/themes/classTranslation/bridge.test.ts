@@ -7,10 +7,16 @@ import {
   getSteamClassBridge,
   installSteamClassBridge,
   rewriteSelector,
+  type ClassMapData,
 } from "./bridge";
-import classMap from "../../../data/steam-classes/map.json";
+import classMapJson from "../../../data/steam-classes/map.json";
 
-const MAP = { AAA: "bbbbbbbbbbb-", CCC: "7digit-", DDD: "-5dash" };
+const classMap = classMapJson as ClassMapData;
+
+const MAP: ClassMapData = {
+  map: { AAA: "bbbbbbbbbbb-", CCC: "7digit-", DDD: "-5dash" },
+  aliases: { legible_Key_2KhPX: "ggggggggggg-" },
+};
 
 function scope(extra: Record<string, unknown> = {}, moduleScript = false) {
   return {
@@ -48,6 +54,26 @@ describe("class translation", () => {
       .toBe(":is(.AAA,.bbbbbbbbbbb-).x");
   });
 
+  it("treats legible aliases like map keys", () => {
+    expect(createSteamClassBridge(scope({}, true), MAP).translate("legible_Key_2KhPX")).toBe("ggggggggggg-");
+    expect(createSteamClassBridge(scope(), MAP).selector(".legible_Key_2KhPX:hover"))
+      .toBe(":is(.legible_Key_2KhPX,.ggggggggggg-):hover");
+  });
+
+  it("rewrites whole stylesheets, only in selectors", () => {
+    const css = [
+      "/* .AAA */ .AAA, .CCC > b { color: red; background: url(a.AAA.png); content: \".AAA\"; }",
+      "@media (min-width: 1px) { .AAA:not(.DDD) { margin: 1.5px } }",
+      "[class*=\"AAA\"] { top: 0 } [class*=\"AAAx\"] { top: 0 }",
+    ].join("\n");
+    expect(createSteamClassBridge(scope({}, true), MAP).selector(css)).toBe([
+      "/* .AAA */ .bbbbbbbbbbb-, .\\37 digit- > b { color: red; background: url(a.AAA.png); content: \".AAA\"; }",
+      "@media (min-width: 1px) { .bbbbbbbbbbb-:not(.-\\35 dash) { margin: 1.5px } }",
+      "[class*=\"bbbbbbbbbbb-\"] { top: 0 } [class*=\"AAAx\"] { top: 0 }",
+    ].join("\n"));
+    expect(createSteamClassBridge(scope(), MAP).selector("[class*=\"AAA\"] { a: b }")).toBe("[class*=\"AAA\"] { a: b }");
+  });
+
   it("leaves strings, attribute selectors, escapes and comments alone", () => {
     const css = "[class*=\"AAA\"] /* .AAA */ .a\\.AAA, [x='.AAA']";
     expect(rewriteSelector(css, (hash) => (hash === "AAA" ? "X" : undefined))).toBe(css);
@@ -83,7 +109,7 @@ describe("class translation", () => {
 describe("installed bridge", () => {
   it("publishes the global, reports diagnostics and releases only its own object", () => {
     const target = scope({ CLSTAMP: 11299077 });
-    const release = installSteamClassBridge(target);
+    const release = installSteamClassBridge(target, classMap);
     const bridge = getSteamClassBridge(target)!;
     expect(bridge.version).toBe(1);
     expect(bridge.bundler).toBe("vite");
@@ -91,13 +117,14 @@ describe("installed bridge", () => {
     expect(bridge.diagnostics()).toMatchObject({
       bundler: "vite",
       entries: Object.keys(classMap.map).length,
-      stableClstamp: classMap.stable.clstamp,
-      betaClstamp: classMap.beta.clstamp,
+      aliases: Object.keys(classMap.aliases ?? {}).length,
+      stableClstamp: classMap.stable?.clstamp,
+      betaClstamp: classMap.beta?.clstamp,
     });
     const [stable, beta] = Object.entries(classMap.map)[0];
     expect(bridge.translate(stable)).toBe(beta);
 
-    const replacement = installSteamClassBridge(target);
+    const replacement = installSteamClassBridge(target, classMap);
     release();
     expect(getSteamClassBridge(target)).toBeDefined();
     replacement();

@@ -38,6 +38,7 @@ import {
   forceCloseGame,
   pauseThemeGame,
   resumeThemeGame,
+  getSteamClassMap,
   getThemeClassMapReload,
   getThemeHltb,
   getThemeProtonDb,
@@ -85,7 +86,7 @@ import { configureDeckyCssLoaderHost } from "./themes/deckyCssLoaderHost";
 import { configurePanelThemeInstallHost, onThemePackagesChanged } from "./themes/panelThemeInstallHost";
 import { configurePanelThemeActivationJournalHost } from "./themes/panelThemeActivationJournal";
 import { subscribeThemeRefreshMoments } from "./themes/runtime/refreshMoments";
-import { getSteamClassBridge } from "./themes/classTranslation/bridge";
+import { getSteamClassBridge, isClassMapData } from "./themes/classTranslation/bridge";
 import { configureClassMapReloadHost } from "./themes/classTranslation/reload";
 import { startThemesRuntime } from "./themes/runtime/start";
 import { themesClientOptionsWriter } from "./themes/runtime/themeOptions";
@@ -291,6 +292,10 @@ export default definePlugin(() => {
   const stopArtworkHydration = startArtworkHydration();
   const themeGroups = createGroupsClient({ read: getThemeGroups, write: setThemeGroups, tabMaster: getTabMasterTabs }, globalThis as SteamGlobals, { doc: document });
   const stopThemesRuntime = startThemesRuntime({
+    loadClassMap: async () => {
+      const data = await getSteamClassMap();
+      return isClassMapData(data) ? data : null;
+    },
     device: { getProfileKey: getThemeDeviceProfileKey },
     artwork: {
       duo: {

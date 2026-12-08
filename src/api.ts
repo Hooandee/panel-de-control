@@ -80,6 +80,7 @@ export const getThemeInstallRecoveries = callable<[], unknown>("get_theme_instal
 export const acknowledgeThemeInstallRollback = callable<[transaction: string], unknown>(
   "acknowledge_theme_install_rollback",
 );
+export const getSteamClassMap = callable<[], unknown>("get_steam_class_map");
 export const getThemeClassMapReload = callable<[], unknown>("get_theme_class_map_reload");
 export const acknowledgeThemeClassMapReload = callable<[], unknown>("acknowledge_theme_class_map_reload");
 export const recordSteamClassBridge = callable<[report: Record<string, unknown>], boolean>(

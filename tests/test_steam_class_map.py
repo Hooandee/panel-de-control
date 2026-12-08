@@ -24,6 +24,7 @@ def map_path(tmp_path: Path) -> Path:
         "stable": {"manifest": "1", "clstamp": "10"},
         "beta": {"manifest": "2", "clstamp": "20"},
         "map": MAP,
+        "aliases": {"legible_Key_2KhPX": "ggggggggggg-"},
     }), encoding="utf-8")
     return path
 
@@ -34,6 +35,12 @@ def tr(text: str, path: Path) -> str:
 
 def test_rewrites_a_class_selector_to_an_is_pair(map_path):
     assert tr(".AAA { color: red; }", map_path) == ":is(.AAA,.bbbbbbbbbbb-) { color: red; }"
+
+
+def test_legible_aliases_translate_like_map_keys(map_path):
+    assert tr(".legible_Key_2KhPX:hover{}", map_path) == ":is(.legible_Key_2KhPX,.ggggggggggg-):hover{}"
+    assert steam_class_map.describe(map_path)["aliases"] == 1
+    assert steam_class_map.raw(map_path)["aliases"] == {"legible_Key_2KhPX": "ggggggggggg-"}
 
 
 def test_only_exact_tokens_are_rewritten(map_path):

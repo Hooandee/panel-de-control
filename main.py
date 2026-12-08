@@ -16288,6 +16288,9 @@ class Plugin(AmbientRpc):
             "frontend": getattr(self, "_steam_class_bridge_report", None),
         }
 
+    async def get_steam_class_map(self) -> dict | None:
+        return await self._offload_call(steam_class_map.raw)
+
     async def record_steam_class_bridge(self, report: dict) -> bool:
         if not isinstance(report, dict):
             return False
@@ -16296,6 +16299,7 @@ class Plugin(AmbientRpc):
             "bundler": bundler if bundler in ("vite", "webpack", "unknown") else "unknown",
             "clstamp": report.get("clstamp") if isinstance(report.get("clstamp"), str) else None,
             "entries": report.get("entries") if isinstance(report.get("entries"), int) else None,
+            "aliases": report.get("aliases") if isinstance(report.get("aliases"), int) else None,
             "stable_clstamp": report.get("stableClstamp") if isinstance(report.get("stableClstamp"), str) else None,
             "beta_clstamp": report.get("betaClstamp") if isinstance(report.get("betaClstamp"), str) else None,
         }

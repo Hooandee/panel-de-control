@@ -1,4 +1,4 @@
-import { installSteamClassBridge } from "../classTranslation/bridge";
+import { detectBundler, installSteamClassBridge, type ClassMapData } from "../classTranslation/bridge";
 import type { ThemeGroupsAccess } from "../../groups/groupsClient";
 import type { ThemeArtworkAccess, ThemeArtworkStore } from "../artwork";
 import type { CssLoaderSnapshot } from "../cssLoaderTypes";
@@ -180,6 +180,11 @@ interface ThemesRuntimeOptions {
   actions?: ThemeActionsProvider;
   /** Turns a theme off in CSS Loader; omitted where Panel cannot (Windows). */
   retireTheme?(cssLoaderName: string, keep: string): Promise<boolean>;
+  /**
+   * Installs the Steam class bridge before any theme runtime is evaluated (runtimes compute selectors when they
+   * load). Windows installs its own bridge and omits this.
+   */
+  loadClassMap?(): Promise<ClassMapData | null>;
   evaluate?(source: string): ThemeExtensionExport;
   log?(code: string): void;
   createManager?(
@@ -211,8 +216,10 @@ export function startThemesRuntime({
   groups,
   actions,
   retireTheme,
+  loadClassMap,
 }: ThemesRuntimeOptions): () => void {
-  const releaseClassBridge = installSteamClassBridge(globalThis);
+  let releaseClassBridge: () => void = () => {};
+  let classBridgeReady = !loadClassMap;
   const qam = getQamDocument && subscribeQamDocument
     ? Object.freeze({
       getDocument: getQamDocument,
@@ -242,6 +249,7 @@ export function startThemesRuntime({
     () => { void client.refresh(); },
   );
   const reconcile = () => {
+    if (!classBridgeReady) return;
     const { snapshot, runtimeInstallHold } = client.getSnapshot();
     bridge.reconcile(snapshot, runtimeInstallHold ?? undefined);
   };
@@ -256,6 +264,16 @@ export function startThemesRuntime({
       if (!stopped) void client.refresh();
     }, REFRESH_MOMENT_SETTLE_MS);
   });
+  if (loadClassMap) {
+    const settle = (data: ClassMapData | null) => {
+      if (stopped) return;
+      releaseClassBridge = installSteamClassBridge(globalThis, data);
+      classBridgeReady = true;
+      reconcile();
+    };
+    if (detectBundler(globalThis) === "webpack") settle(null);
+    else void loadClassMap().then(settle, () => settle(null));
+  }
   reconcile();
 
   return () => {

@@ -8,6 +8,7 @@ import {
 } from "../themes/themeExtensionClient";
 import { installSteamClassBridge } from "../themes/classTranslation/bridge";
 import { installHostClassMaps } from "./classMaps";
+import { STEAM_CLASS_MAP } from "./classMapData";
 import { installHostGameAudio } from "./gameAudio";
 import { installHostGamePause } from "./gamePause";
 import { applyQamGeometry, measureQamGeometry, type QamGeometry } from "./qamGeometry";
@@ -167,7 +168,7 @@ export function createWindowsThemeHost(scope: typeof globalThis = globalThis): W
   const gameAudio = installHostGameAudio(scope);
   const gamePause = installHostGamePause(scope);
   const releaseClassMaps = installHostClassMaps(scope);
-  const releaseClassBridge = installSteamClassBridge(scope);
+  const releaseClassBridge = installSteamClassBridge(scope, STEAM_CLASS_MAP);
 
   let qamGeometry: QamGeometry | null = null;
   let geometryDocument: Document | null = null;

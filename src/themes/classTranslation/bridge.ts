@@ -1,14 +1,13 @@
-import classMapData from "../../../data/steam-classes/map.json";
-
 export const STEAM_CLASS_BRIDGE_KEY = "__pdcSteamClassBridge";
 
 export type SteamBundler = "vite" | "webpack" | "unknown";
 
-interface ClassMapFile {
-  schemaVersion: number;
-  stable: { manifest?: string; clstamp?: string };
-  beta: { manifest?: string; clstamp?: string };
+export interface ClassMapData {
+  schemaVersion?: number;
+  stable?: { manifest?: string; clstamp?: string };
+  beta?: { manifest?: string; clstamp?: string };
   map: Readonly<Record<string, string>>;
+  aliases?: Readonly<Record<string, string>>;
 }
 
 export interface SteamClassBridgeDiagnostics {
@@ -17,6 +16,7 @@ export interface SteamClassBridgeDiagnostics {
   stableClstamp: string | null;
   betaClstamp: string | null;
   entries: number;
+  aliases: number;
 }
 
 export interface SteamClassBridge {
@@ -35,7 +35,6 @@ type BridgeScope = typeof globalThis & {
   document?: Document;
 };
 
-const data = classMapData as ClassMapFile;
 const IDENT_CHAR = /[A-Za-z0-9_-]/;
 
 export function escapeIdent(value: string): string {
@@ -67,8 +66,15 @@ function skipString(text: string, index: number): number {
   return text.length;
 }
 
-/** Rewrites `.hash` class tokens in a selector; strings, comments, escapes and attribute selectors stay as written. */
-export function rewriteSelector(selector: string, replace: (hash: string) => string | undefined): string {
+const ATTRIBUTE_CLASS = /^\[\s*class\s*([~|^$*]?=)\s*(["']?)([^"'\]\s]+)\2(\s+[iIsS])?\s*\]$/;
+
+export interface SelectorRewrite {
+  className(hash: string): string | undefined;
+  /** Replacement for an exact-value `[class*="hash"]` attribute selector, when the value is a known class. */
+  attribute?(attribute: string): string | undefined;
+}
+
+function rewritePrelude(selector: string, rewrite: SelectorRewrite): string {
   let out = "";
   let index = 0;
   while (index < selector.length) {
@@ -92,7 +98,8 @@ export function rewriteSelector(selector: string, replace: (hash: string) => str
         else stop += selector[stop] === "\\" ? 2 : 1;
       }
       stop = Math.min(stop + 1, selector.length);
-      out += selector.slice(index, stop);
+      const attribute = selector.slice(index, stop);
+      out += rewrite.attribute?.(attribute) ?? attribute;
       index = stop;
     } else if (char === "." && index + 1 < selector.length) {
       let stop = index + 1;
@@ -100,8 +107,7 @@ export function rewriteSelector(selector: string, replace: (hash: string) => str
         stop < selector.length
         && (IDENT_CHAR.test(selector[stop]) || selector[stop] === "\\" || selector.charCodeAt(stop) > 0x7f)
       ) stop += selector[stop] === "\\" ? 2 : 1;
-      const replacement = replace(selector.slice(index + 1, stop));
-      out += replacement ?? selector.slice(index, stop);
+      out += rewrite.className(selector.slice(index + 1, stop)) ?? selector.slice(index, stop);
       index = stop;
     } else {
       out += char;
@@ -109,6 +115,56 @@ export function rewriteSelector(selector: string, replace: (hash: string) => str
     }
   }
   return out;
+}
+
+const AT_RULE = /^(?:\s|\/\*[\s\S]*?\*\/)*@([A-Za-z-]+)/;
+
+/**
+ * Rewrites class selectors in a selector list or a whole stylesheet. Declarations, comments, strings,
+ * url() and at-rule preludes other than @scope stay as written.
+ */
+export function rewriteSelector(text: string, replace: (hash: string) => string | undefined, attribute?: (attribute: string) => string | undefined): string {
+  const rewrite: SelectorRewrite = { className: replace, attribute };
+  const prelude = (segment: string): string => {
+    const atRule = AT_RULE.exec(segment);
+    return atRule && atRule[1].toLowerCase() !== "scope" ? segment : rewritePrelude(segment, rewrite);
+  };
+  let out = "";
+  let start = 0;
+  let index = 0;
+  let sawTerminator = false;
+  while (index < text.length) {
+    const char = text[index];
+    if (char === "/" && text.startsWith("/*", index)) {
+      const end = text.indexOf("*/", index + 2);
+      index = end < 0 ? text.length : end + 2;
+    } else if (char === "\"" || char === "'") {
+      index = skipString(text, index);
+    } else if (char === "\\") {
+      index += 2;
+    } else if ((char === "u" || char === "U") && /^url\(/i.test(text.slice(index, index + 4))
+      && (index === 0 || !(IDENT_CHAR.test(text[index - 1]) || text[index - 1] === "\\"))) {
+      let cursor = index + 4;
+      while (cursor < text.length && /\s/.test(text[cursor])) cursor += 1;
+      if (text[cursor] === "\"" || text[cursor] === "'") {
+        index = cursor;
+      } else {
+        while (cursor < text.length && text[cursor] !== ")") cursor += text[cursor] === "\\" ? 2 : 1;
+        index = Math.min(cursor + 1, text.length);
+      }
+    } else if (char === "{" || char === ";" || char === "}") {
+      sawTerminator = true;
+      const segment = text.slice(start, index);
+      out += char === "{" ? prelude(segment) : segment;
+      out += char;
+      index += 1;
+      start = index;
+    } else {
+      index += 1;
+    }
+  }
+  const rest = text.slice(start);
+  return out + (sawTerminator ? rest : prelude(rest));
 }
 
 export function detectBundler(scope: BridgeScope): SteamBundler {
@@ -127,10 +183,12 @@ function readClstamp(scope: BridgeScope): string | null {
   return typeof value === "string" || typeof value === "number" ? String(value) : null;
 }
 
-export function createSteamClassBridge(
-  scope: BridgeScope,
-  map: Readonly<Record<string, string>> = data.map,
-): SteamClassBridge {
+const EMPTY: ClassMapData = { map: {}, aliases: {} };
+
+export function createSteamClassBridge(scope: BridgeScope, data: ClassMapData | null = null): SteamClassBridge {
+  const source = data ?? EMPTY;
+  const map = source.map ?? {};
+  const aliases = source.aliases ?? {};
   let settled: SteamBundler | null = null;
   const bundler = (): SteamBundler => {
     if (settled) return settled;
@@ -138,10 +196,23 @@ export function createSteamClassBridge(
     if (detected !== "unknown") settled = detected;
     return detected;
   };
-  const own = (hash: string): string | undefined => (
-    Object.prototype.hasOwnProperty.call(map, hash) ? map[hash] : undefined
+  const has = (table: Readonly<Record<string, string>>, key: string): boolean => (
+    Object.prototype.hasOwnProperty.call(table, key)
   );
+  const own = (hash: string): string | undefined => {
+    if (has(map, hash)) return map[hash];
+    return has(aliases, hash) ? aliases[hash] : undefined;
+  };
   const translate = (hash: string): string => (bundler() === "vite" ? own(hash) ?? hash : hash);
+  const attribute = (value: string): string | undefined => {
+    const match = ATTRIBUTE_CLASS.exec(value);
+    const beta = match ? own(match[3]) : undefined;
+    if (!match || beta === undefined) return undefined;
+    const quote = match[2];
+    const text = match[2] ? beta : escapeIdent(beta);
+    const flag = match[4] ?? "";
+    return `[class${match[1]}${quote}${text}${quote}${flag}]`;
+  };
   const selector = (value: string): string => {
     const mode = bundler();
     if (mode === "webpack") return value;
@@ -149,7 +220,7 @@ export function createSteamClassBridge(
       const beta = own(hash);
       if (beta === undefined || beta === hash) return undefined;
       return mode === "vite" ? `.${escapeIdent(beta)}` : `:is(.${hash},.${escapeIdent(beta)})`;
-    });
+    }, mode === "vite" ? attribute : undefined);
   };
   return Object.freeze({
     version: 1 as const,
@@ -167,15 +238,16 @@ export function createSteamClassBridge(
     diagnostics: (): SteamClassBridgeDiagnostics => ({
       bundler: bundler(),
       clstamp: readClstamp(scope),
-      stableClstamp: data.stable.clstamp ?? null,
-      betaClstamp: data.beta.clstamp ?? null,
+      stableClstamp: source.stable?.clstamp ?? null,
+      betaClstamp: source.beta?.clstamp ?? null,
       entries: Object.keys(map).length,
+      aliases: Object.keys(aliases).length,
     }),
   });
 }
 
-export function installSteamClassBridge(scope: typeof globalThis): () => void {
-  const bridge = createSteamClassBridge(scope as BridgeScope);
+export function installSteamClassBridge(scope: typeof globalThis, data: ClassMapData | null = null): () => void {
+  const bridge = createSteamClassBridge(scope as BridgeScope, data);
   Object.defineProperty(scope, STEAM_CLASS_BRIDGE_KEY, {
     configurable: true,
     enumerable: false,
@@ -185,6 +257,11 @@ export function installSteamClassBridge(scope: typeof globalThis): () => void {
     const holder = scope as unknown as Record<string, unknown>;
     if (holder[STEAM_CLASS_BRIDGE_KEY] === bridge) delete holder[STEAM_CLASS_BRIDGE_KEY];
   };
+}
+
+export function isClassMapData(value: unknown): value is ClassMapData {
+  const map = (value as { map?: unknown } | null)?.map;
+  return typeof map === "object" && map !== null && !Array.isArray(map);
 }
 
 export function getSteamClassBridge(scope: typeof globalThis = globalThis): SteamClassBridge | undefined {

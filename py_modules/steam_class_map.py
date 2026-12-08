@@ -25,14 +25,18 @@ def load_map(path: Path | None = None) -> dict[str, Any]:
         table = data["map"]
         if data.get("schemaVersion") != 1 or not isinstance(table, dict):
             raise ValueError("unsupported class map")
+        aliases = data.get("aliases") or {}
+        if not isinstance(aliases, dict):
+            raise ValueError("invalid aliases")
         loaded = {
-            "table": {str(k): str(v) for k, v in table.items()},
+            "data": data,
+            "table": {str(k): str(v) for k, v in {**aliases, **table}.items()},
             "stable": dict(data.get("stable") or {}),
             "beta": dict(data.get("beta") or {}),
             "fingerprint": hashlib.sha256(raw).hexdigest(),
         }
     except (OSError, ValueError, KeyError, TypeError):
-        loaded = {"table": {}, "stable": {}, "beta": {}, "fingerprint": None}
+        loaded = {"data": None, "table": {}, "stable": {}, "beta": {}, "fingerprint": None}
     _cache[key] = loaded
     return loaded
 
@@ -41,11 +45,16 @@ def fingerprint(path: Path | None = None) -> str | None:
     return load_map(path)["fingerprint"]
 
 
+def raw(path: Path | None = None) -> dict[str, Any] | None:
+    return load_map(path)["data"]
+
+
 def describe(path: Path | None = None) -> dict[str, Any]:
     loaded = load_map(path)
     return {
         "loaded": bool(loaded["table"]),
-        "entries": len(loaded["table"]),
+        "entries": len((loaded["data"] or {}).get("map", {})),
+        "aliases": len((loaded["data"] or {}).get("aliases", {})),
         "stable_clstamp": loaded["stable"].get("clstamp"),
         "beta_clstamp": loaded["beta"].get("clstamp"),
         "fingerprint": (loaded["fingerprint"] or "")[:16] or None,
