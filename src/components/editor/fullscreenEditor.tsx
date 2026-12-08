@@ -15,9 +15,17 @@ const STYLE_ID = "pdc-fullscreen-editor-style";
 function ensureModalStyle(doc: Document) {
   const style = doc.getElementById(STYLE_ID) ?? doc.head.appendChild(doc.createElement("style"));
   style.id = STYLE_ID;
+  // Themes cap `.GenericDialogBase.DialogContent` (max-height, translate) with `!important` and
+  // attribute selectors (specificity up to 0,4,1), so the repeated class lifts ours above them.
+  // Steam sometimes puts a wrapper between the modal root and the content, hence both depths.
+  const modal = `.${MODAL_CLASS}`.repeat(4);
+  const full = `.${FULL_CLASS}`.repeat(5);
+  const content = (root: string) => `${root} > .DialogContent, ${root} > * > .DialogContent`;
   // The full-screen variant also strips the dialog's own frame: width, height, padding and surface.
+  // The windowed one stays inside the viewport and scrolls inside itself, so no button is cut off.
   style.textContent = `.${MODAL_CLASS} > .DialogContent { width: auto !important; max-width: 96vw; }
-.${FULL_CLASS}, .${FULL_CLASS} > .DialogContent { width: 100vw !important; max-width: none !important; height: 100vh !important; max-height: none !important;
+${content(modal)} { max-height: calc(100vh - 32px) !important; translate: none !important; overflow: auto !important; }
+${full}, ${content(full)} { width: 100vw !important; max-width: none !important; height: 100vh !important; max-height: none !important; translate: none !important;
   margin: 0 !important; padding: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: ${theme.color.surface} !important; }`;
 }
 
