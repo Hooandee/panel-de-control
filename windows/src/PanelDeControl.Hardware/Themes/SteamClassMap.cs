@@ -21,6 +21,7 @@ public sealed class SteamClassMap
         StableClstamp = stableClstamp;
         BetaClstamp = betaClstamp;
         var canonical = new StringBuilder();
+        canonical.Append(stableClstamp).Append('\n').Append(betaClstamp).Append('\n');
         foreach (var pair in pairs.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
             canonical.Append(pair.Key).Append('=').Append(pair.Value).Append('\n');
@@ -63,15 +64,24 @@ public sealed class SteamClassMap
         }
 
         var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var entry in map.EnumerateObject())
+        Collect(map, pairs);
+        if (root.TryGetProperty("aliases", out var aliases) && aliases.ValueKind == JsonValueKind.Object)
         {
-            if (entry.Value.ValueKind == JsonValueKind.String && entry.Name.Length > 0 && entry.Value.GetString() is { Length: > 0 } beta)
-            {
-                pairs[entry.Name] = beta;
-            }
+            Collect(aliases, pairs);
         }
 
         return new SteamClassMap(pairs, Clstamp(root, "stable"), Clstamp(root, "beta"));
+    }
+
+    private static void Collect(JsonElement source, Dictionary<string, string> pairs)
+    {
+        foreach (var entry in source.EnumerateObject())
+        {
+            if (entry.Value.ValueKind == JsonValueKind.String && entry.Name.Length > 0 && entry.Value.GetString() is { Length: > 0 } beta)
+            {
+                pairs.TryAdd(entry.Name, beta);
+            }
+        }
     }
 
     private static string? Clstamp(JsonElement root, string channel) =>

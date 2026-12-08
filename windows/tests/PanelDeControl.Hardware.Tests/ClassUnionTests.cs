@@ -111,6 +111,18 @@ public sealed class ClassUnionTests
             ClassUnion.Apply(".-AETeIlbutpdtPQANmNIa{x:y}", map).Css);
     }
 
+    [Fact]
+    public void AliasKeysAreAcceptedDirectlyAndStampsChangeTheFingerprint()
+    {
+        var map = SteamClassMap.Parse("""{"stable":{"clstamp":"1"},"beta":{"clstamp":"2"},"map":{"Aaa":"b-"},"aliases":{"vk_Key_2KhPX":"c-"}}""");
+
+        Assert.Equal(":is(.vk_Key_2KhPX,.c-){x:y}", ClassUnion.Apply(".vk_Key_2KhPX{x:y}", map).Css);
+        Assert.NotEqual(
+            map.Fingerprint,
+            SteamClassMap.Parse("""{"stable":{"clstamp":"1"},"beta":{"clstamp":"3"},"map":{"Aaa":"b-"},"aliases":{"vk_Key_2KhPX":"c-"}}""").Fingerprint);
+        Assert.True(SteamClassMap.Embedded.Count > 15000);
+    }
+
     [Theory]
     [InlineData("abc", "abc")]
     [InlineData("1abc", "\\31 abc")]
