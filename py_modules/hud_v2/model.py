@@ -3,7 +3,15 @@
 import re
 
 VERSION = 1
-GALLERY = ("margen", "cabina", "boxes", "fosforo", "tacometro", "osciloscopio")
+GALLERY = (
+    "nitido", "punto", "cinta", "cristal", "arena", "salpicadero",
+    "sector", "horizonte", "traza", "fosforo", "neon", "orbita",
+)
+# Templates that were renamed or replaced, kept so a saved choice lands on its closest successor.
+LEGACY_GALLERY = {
+    "margen": "nitido", "cabina": "horizonte", "boxes": "sector",
+    "tacometro": "salpicadero", "osciloscopio": "traza",
+}
 METRICS = (
     "fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "tdp", "power",
     "battery", "battery_time", "ram", "vram", "fan", "clock", "session",
@@ -13,6 +21,7 @@ TEXT_SHAPES = ("text", "pill")
 ANCHORS = ("tl", "tr", "bl", "br", "tc", "bc")
 FONTS = ("inter", "space", "orbitron", "pixel", "mono", "b612", "barlow", "michroma")
 SHADOWS = ("none", "soft", "glow")
+FINISHES = ("glass", "crt")
 DEFAULT_GAP = 0.8
 MAX_LAYOUTS = 30
 MAX_PIECES = 40
@@ -23,7 +32,7 @@ DEFAULTS = {
     "version": VERSION,
     "enabled": False,
     "mode": "classic",
-    "active": "gallery:margen",
+    "active": "gallery:nitido",
     "rateHz": 2,
     "layouts": {},
 }
@@ -74,6 +83,8 @@ def _style(raw) -> dict:
         style["scrim"] = True
     if raw.get("lower") is True:
         style["lower"] = True
+    if raw.get("finish") in FINISHES:
+        style["finish"] = raw["finish"]
     rule = raw.get("colorRule")
     stops = rule.get("stops") if isinstance(rule, dict) else None
     if isinstance(stops, list):
@@ -154,6 +165,8 @@ def normalize_settings(raw) -> dict:
         if isinstance(key, str) and key and (layout := _layout(key[:40], value)):
             layouts[layout["id"]] = layout
     active = raw.get("active")
+    if isinstance(active, str) and active.startswith("gallery:") and active[8:] in LEGACY_GALLERY:
+        active = "gallery:" + LEGACY_GALLERY[active[8:]]
     gallery = isinstance(active, str) and active.startswith("gallery:") and active[8:] in GALLERY
     return {
         "version": VERSION,

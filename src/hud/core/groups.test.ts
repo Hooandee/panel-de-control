@@ -109,6 +109,14 @@ describe("piece fallback and pairing", () => {
     expect(groupsOf(withRule, { battery: false })[0].pieces[0].style.colorRule).toBeUndefined();
   });
 
+  it("drops a label override, which named the missing metric", () => {
+    const named = { ...layout, pieces: [{ ...bat, text: "bat" }] };
+    const shown = groupsOf(named, { battery: false })[0].pieces[0];
+    expect(shown.metric).toBe("gpu_temp");
+    expect(shown.text).toBeUndefined();
+    expect(groupsOf(named, {})[0].pieces[0].text).toBe("bat");
+  });
+
   it("hides the piece, and the one paired with it, when neither metric exists", () => {
     expect(drawn({ battery: false, gpu_temp: false })).toEqual([["fps", "fps"]]);
   });

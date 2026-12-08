@@ -27,8 +27,8 @@ export function isUnsupported(piece: HudPiece, capabilities: Capabilities | unde
 export function effectivePiece(piece: HudPiece, capabilities: Capabilities | undefined): HudPiece | null {
   if (!isUnsupported(piece, capabilities)) return piece;
   if (!piece.fallback) return null;
-  const { fallback, style, ...rest } = piece;
-  // A color rule is tuned to its own metric's scale, so the substitute takes the plain piece color.
+  // A color rule is tuned to its own metric's scale and a label override names the missing metric, so the substitute drops both.
+  const { fallback, style, text: _label, ...rest } = piece;
   const { colorRule: _rule, ...plain } = style;
   const swapped = { ...rest, metric: fallback, style: plain };
   return isUnsupported(swapped, capabilities) ? null : swapped;

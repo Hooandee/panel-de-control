@@ -55,8 +55,8 @@ beforeEach(() => {
   };
 });
 
-const settingsWith = (layout: HudLayout, extra: Partial<HudSettings> = {}): HudSettings => ({ version: 1, enabled: true, mode: "v2", active: "gallery:margen", rateHz: 2, layouts: { [layout.id]: layout }, ...extra });
-const cabina = (): HudLayout => ({ ...structuredClone(GALLERY.cabina), id: "mine-1", name: "Mi cabina" });
+const settingsWith = (layout: HudLayout, extra: Partial<HudSettings> = {}): HudSettings => ({ version: 1, enabled: true, mode: "v2", active: "gallery:nitido", rateHz: 2, layouts: { [layout.id]: layout }, ...extra });
+const horizonte = (): HudLayout => ({ ...structuredClone(GALLERY.horizonte), id: "mine-1", name: "Mi horizonte" });
 const blank = (): HudLayout => ({ id: "mine-1", name: "Diseño 1", mode: "free", pieces: [] });
 
 function setup(layout: HudLayout, { created = false, capabilities = {} as Record<string, boolean> } = {}) {
@@ -69,7 +69,7 @@ function setup(layout: HudLayout, { created = false, capabilities = {} as Record
   });
   runtime.adopt({ settings, capabilities, fpsSource: "gamescope" });
   const original = { layout, rateHz: 2 };
-  const session: EditorSession = { runtime, original, latest: original, created, previousActive: "gallery:margen", used: false };
+  const session: EditorSession = { runtime, original, latest: original, created, previousActive: "gallery:nitido", used: false };
   const guards: (() => void)[] = [];
   const pushBackGuard = vi.fn((guard: () => void) => { guards.push(guard); return () => { guards.splice(guards.indexOf(guard), 1); }; });
   const controls = { close: vi.fn(), leave: vi.fn(), markDirty: vi.fn(), pushBackGuard, guards };
@@ -100,7 +100,7 @@ describe("HUD editor flows", () => {
   it("starts from a template on a new design, and undo never goes back before it", () => {
     const { session, wrap } = setup(blank(), { created: true });
     const { container } = render(wrap(<HudEditor session={session} start />));
-    fireEvent.click(label("hud2.design.margen"));
+    fireEvent.click(label("hud2.design.nitido"));
     expect(container.querySelectorAll(".pdc-hud-piece").length).toBeGreaterThan(0);
     expect(label("hud2.editor.undo").getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(label("hud2.editor.undo"));
@@ -109,7 +109,7 @@ describe("HUD editor flows", () => {
   });
 
   it("Enter and B inside the name field stop the editing and never reach the shell's discard", () => {
-    const { session, wrap } = setup(cabina());
+    const { session, wrap } = setup(horizonte());
     render(wrap(<HudEditor session={session} />));
     const title = () => [...pad.focusables].reverse().find((props) => props.className === "pdc-hud-title")!;
     const input = label("hud2.editor.design.name") as HTMLInputElement;
@@ -132,7 +132,7 @@ describe("HUD editor flows", () => {
     const { runtime, session, wrap } = setup(blank(), { created: true });
     const { container } = render(wrap(<HudEditor session={session} start />));
     expect(screen.getByText("hud2.editor.start.title")).toBeTruthy();
-    fireEvent.click(label("hud2.design.cabina"));
+    fireEvent.click(label("hud2.design.horizonte"));
     expect(screen.queryByText("hud2.editor.start.title")).toBeNull();
     expect(container.querySelectorAll(".pdc-hud-piece")).toHaveLength(7);
     expect(runtime.snapshot().state?.settings.layouts["mine-1"].pieces).toHaveLength(0);
@@ -151,18 +151,18 @@ describe("HUD editor flows", () => {
   });
 
   it("does not draw pieces of metrics the machine lacks but lists them in Layers as unavailable", () => {
-    const { session, wrap } = setup(cabina(), { capabilities: { tdp: false, battery: false, battery_time: false } });
+    const { session, wrap } = setup(horizonte(), { capabilities: { tdp: false, battery: false, battery_time: false } });
     const { container } = render(wrap(<HudEditor session={session} />));
     const missing = session.latest.layout.pieces.filter((p) => p.kind === "metric" && p.metric && ["tdp", "battery", "battery_time"].includes(p.metric));
     expect(missing.length).toBeGreaterThan(0);
     for (const p of missing) expect(container.querySelector(`[data-piece="${p.id}"]`)).toBeNull();
     fireEvent.click(tab("layers"));
     expect(screen.getAllByText("hud2.editor.layers.unavailable")).toHaveLength(missing.length);
-    expect(session.latest.layout.pieces).toHaveLength(GALLERY.cabina.pieces.length);
+    expect(session.latest.layout.pieces).toHaveLength(GALLERY.horizonte.pieces.length);
   });
 
   it("keeps the hue controls behind Other color", () => {
-    const { session, wrap } = setup(cabina());
+    const { session, wrap } = setup(horizonte());
     const { container } = render(wrap(<HudEditor session={session} />));
     fireEvent.pointerDown(piece(container, "low"), { pointerId: 1, clientX: 70, clientY: 60 });
     fireEvent.click(tab("piece"));
@@ -173,7 +173,7 @@ describe("HUD editor flows", () => {
   });
 
   it("presses of one stepper in a row are one step of history", () => {
-    const { session, wrap } = setup(cabina());
+    const { session, wrap } = setup(horizonte());
     const { container } = render(wrap(<HudEditor session={session} />));
     fireEvent.pointerDown(piece(container, "low"), { pointerId: 1, clientX: 70, clientY: 60 });
     fireEvent.click(tab("piece"));
@@ -185,19 +185,19 @@ describe("HUD editor flows", () => {
   });
 
   it("applies a template's style to every piece in one press, keeping what they show", () => {
-    const { session, wrap } = setup(cabina());
+    const { session, wrap } = setup(horizonte());
     const { container } = render(wrap(<HudEditor session={session} />));
     fireEvent.click(label("hud2.design.fosforo"));
     expect(piece(container, "fps").style.fontFamily).toContain("Pixel");
     expect(piece(container, "bat").style.fontFamily).toContain("Pixel");
-    expect(session.latest.layout.pieces.map((p) => p.metric)).toEqual(GALLERY.cabina.pieces.map((p) => p.metric));
+    expect(session.latest.layout.pieces.map((p) => p.metric)).toEqual(GALLERY.horizonte.pieces.map((p) => p.metric));
     expect(session.latest.layout.gap).toBe(0);
     fireEvent.click(label("hud2.editor.undo"));
     expect(piece(container, "fps").style.fontFamily).toContain("B612");
   });
 
   it("hides a layer without removing it, reorders and removes from the list", () => {
-    const { session, wrap } = setup(cabina());
+    const { session, wrap } = setup(horizonte());
     const { container } = render(wrap(<HudEditor session={session} />));
     fireEvent.click(tab("layers"));
     fireEvent.click(label("hud2.editor.layers.hide: hud2.metric.cpu_temp"));
@@ -213,7 +213,7 @@ describe("HUD editor flows", () => {
   });
 
   it("adds a piece next to the selection and selects it", () => {
-    const { session, wrap } = setup(cabina());
+    const { session, wrap } = setup(horizonte());
     const { container } = render(wrap(<HudEditor session={session} />));
     fireEvent.pointerDown(piece(container, "low"), { pointerId: 1, clientX: 70, clientY: 60 });
     fireEvent.click(tab("add"));
@@ -234,7 +234,7 @@ describe("HUD editor flows", () => {
   });
 
   it("changes the metric of a piece without losing its place", () => {
-    const { session, wrap } = setup(cabina());
+    const { session, wrap } = setup(horizonte());
     const { container } = render(wrap(<HudEditor session={session} />));
     fireEvent.pointerDown(piece(container, "tdp"), { pointerId: 1, clientX: 70, clientY: 60 });
     fireEvent.click(tab("piece"));
@@ -242,19 +242,19 @@ describe("HUD editor flows", () => {
     fireEvent.click(label("hud2.metric.power"));
     const changed = session.latest.layout.pieces.find((p) => p.id === "tdp")!;
     expect(changed.metric).toBe("power");
-    expect(changed.x).toBe(GALLERY.cabina.pieces.find((p) => p.id === "tdp")!.x);
+    expect(changed.x).toBe(GALLERY.horizonte.pieces.find((p) => p.id === "tdp")!.x);
   });
 
   it("copies the design as a code and imports it back, with a preview", async () => {
     const written: string[] = [];
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { written.push(text); } } });
-    const { session, wrap } = setup(cabina());
+    const { session, wrap } = setup(horizonte());
     render(wrap(<HudEditor session={session} />));
     await act(async () => { fireEvent.click(label("hud2.editor.share.copy")); });
     expect(written[0].startsWith("PDCHUD1:")).toBe(true);
     expect(screen.getByRole("status").textContent).toBe("hud2.editor.share.copied");
 
-    fireEvent.click(label("hud2.design.margen"));
+    fireEvent.click(label("hud2.design.nitido"));
     expect(session.latest.layout.pieces.every((p) => p.style.font === "inter")).toBe(true);
     fireEvent.click(label("hud2.editor.share.paste"));
     fireEvent.change(label("hud2.editor.share.field"), { target: { value: "PDCHUD1:@@@" } });
@@ -264,13 +264,13 @@ describe("HUD editor flows", () => {
     expect(screen.getByText("hud2.editor.share.preview")).toBeTruthy();
     fireEvent.click(label("hud2.editor.share.apply"));
     expect(session.latest.layout.pieces.every((p) => p.style.font === "b612")).toBe(true);
-    expect(session.latest.layout.name).toBe("Mi cabina");
+    expect(session.latest.layout.name).toBe("Mi horizonte");
     expect(session.latest.layout.flow).toBe("column");
   });
 
   it("shows the code to select by hand when the clipboard is not there", async () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
-    const { session, wrap } = setup(cabina());
+    const { session, wrap } = setup(horizonte());
     render(wrap(<HudEditor session={session} />));
     await act(async () => { fireEvent.click(label("hud2.editor.share.copy")); });
     expect((label("hud2.editor.share.field") as HTMLInputElement).value).toBe(encodeLayout(session.latest.layout));
@@ -279,7 +279,7 @@ describe("HUD editor flows", () => {
 
   it("saves shortly after a change without making the design the active one", async () => {
     vi.useFakeTimers();
-    const { runtime, save, session, controls, wrap } = setup(cabina());
+    const { runtime, save, session, controls, wrap } = setup(horizonte());
     render(wrap(<HudEditor session={session} />));
     expect(controls.markDirty).not.toHaveBeenCalled();
     fireEvent.click(label("hud2.editor.design.scaleMore"));
@@ -288,13 +288,13 @@ describe("HUD editor flows", () => {
     await act(async () => vi.advanceTimersByTime(700));
     expect(save).toHaveBeenCalledTimes(1);
     const saved = save.mock.calls[0][0];
-    expect(saved.active).toBe("gallery:margen");
+    expect(saved.active).toBe("gallery:nitido");
     expect(saved.layouts["mine-1"].pieces[0].style.size).toBeGreaterThan(2);
     expect(runtime.snapshot().state?.settings.layouts["mine-1"].pieces[0].style.size).toBeGreaterThan(2);
   });
 
   it("Back asks the shell to leave and Use this design closes it with the draft", () => {
-    const { session, controls, wrap } = setup(cabina());
+    const { session, controls, wrap } = setup(horizonte());
     render(wrap(<HudEditor session={session} />));
     fireEvent.click(label("hud2.editor.back"));
     expect(controls.leave).toHaveBeenCalledTimes(1);
@@ -310,7 +310,7 @@ describe("HUD editor flows", () => {
 
 describe("gamepad map", () => {
   it("A picks, A grabs, the d-pad moves a percent, A drops: the whole grab is one undo step", () => {
-    const { session, wrap } = setup(cabina());
+    const { session, wrap } = setup(horizonte());
     const { container } = render(wrap(<HudEditor session={session} />));
     const x0 = session.latest.layout.pieces[0].x;
     press(canvas(), "onActivate");
@@ -326,7 +326,7 @@ describe("gamepad map", () => {
   });
 
   it("B lets go of the piece first, then leaves the canvas, and is left to the editor after that", () => {
-    const { session, wrap } = setup(cabina());
+    const { session, wrap } = setup(horizonte());
     render(wrap(<HudEditor session={session} />));
     press(canvas(), "onActivate");
     press(canvas(), "onActivate");
@@ -339,7 +339,7 @@ describe("gamepad map", () => {
   });
 
   it("L1 and R1 go to the previous and next piece, L2 and R2 undo and redo", () => {
-    const { session, wrap } = setup(cabina());
+    const { session, wrap } = setup(horizonte());
     const { container } = render(wrap(<HudEditor session={session} />));
     press(outer(), "onButtonDown", 6);
     expect(container.querySelector("[data-handle]")).toBeTruthy();
@@ -361,7 +361,7 @@ describe("gamepad map", () => {
   });
 
   it("X duplicates the selection, Y walks its size through the presets, Menu uses the design", () => {
-    const { session, controls, wrap } = setup(cabina());
+    const { session, controls, wrap } = setup(horizonte());
     render(wrap(<HudEditor session={session} />));
     press(outer(), "onSecondaryButton");
     expect(session.latest.layout.pieces).toHaveLength(7);
@@ -378,7 +378,7 @@ describe("gamepad map", () => {
   });
 
   it("shows the map for the state of the canvas in the footer", () => {
-    const { session, wrap } = setup(cabina());
+    const { session, wrap } = setup(horizonte());
     render(wrap(<HudEditor session={session} />));
     const legend = () => screen.getByRole("note").textContent ?? "";
     expect(legend()).toContain("hud2.editor.legend.pick");
@@ -394,7 +394,7 @@ describe("gamepad map", () => {
 
 describe("pointer", () => {
   it("a drag is one step of history and the magnet does not leave it half done", () => {
-    const { session, wrap } = setup(cabina());
+    const { session, wrap } = setup(horizonte());
     const { container } = render(wrap(<HudEditor session={session} />));
     const frame = piece(container, "low").parentElement!.parentElement!;
     const y0 = session.latest.layout.pieces[0].y;
@@ -411,7 +411,7 @@ describe("pointer", () => {
   });
 
   it("the corner handle resizes the selected piece, in one step", () => {
-    const { session, wrap } = setup(cabina());
+    const { session, wrap } = setup(horizonte());
     const { container } = render(wrap(<HudEditor session={session} />));
     const frame = piece(container, "low").parentElement!.parentElement!;
     fireEvent.pointerDown(piece(container, "low"), { pointerId: 1, clientX: 70, clientY: 60 });
@@ -428,7 +428,7 @@ describe("pointer", () => {
   });
 
   it("stacked pieces reorder inside their group with the arrows over the selection", () => {
-    const { session, wrap } = setup(cabina());
+    const { session, wrap } = setup(horizonte());
     const { container } = render(wrap(<HudEditor session={session} />));
     fireEvent.pointerDown(piece(container, "low"), { pointerId: 1, clientX: 70, clientY: 60 });
     fireEvent.click(label("hud2.editor.reorder.before"));
@@ -438,40 +438,40 @@ describe("pointer", () => {
 
 describe("what stays saved", () => {
   it("using the design saves it and makes it the active one", () => {
-    const { runtime, save, session } = setup(cabina());
+    const { runtime, save, session } = setup(horizonte());
     session.used = true;
-    session.latest = { layout: { ...cabina(), name: "Listo" }, rateHz: 3 };
+    session.latest = { layout: { ...horizonte(), name: "Listo" }, rateHz: 3 };
     finishSession(session, false);
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ active: "mine-1", rateHz: 3 }));
     expect(runtime.snapshot().state?.settings.layouts["mine-1"].name).toBe("Listo");
   });
 
   it("closing without using restores a design that existed, and takes back one that was created", () => {
-    const existing = setup(cabina());
-    existing.session.latest = { layout: { ...cabina(), name: "Cambiado" }, rateHz: 4 };
+    const existing = setup(horizonte());
+    existing.session.latest = { layout: { ...horizonte(), name: "Cambiado" }, rateHz: 4 };
     finishSession(existing.session, false);
-    expect(existing.save.mock.calls[0][0].layouts["mine-1"].name).toBe("Mi cabina");
+    expect(existing.save.mock.calls[0][0].layouts["mine-1"].name).toBe("Mi horizonte");
     expect(existing.save.mock.calls[0][0].rateHz).toBe(2);
 
-    const made = setup(cabina(), { created: true });
+    const made = setup(horizonte(), { created: true });
     finishSession(made.session, false);
     expect(made.save.mock.calls[0][0].layouts["mine-1"]).toBeUndefined();
-    expect(made.save.mock.calls[0][0].active).toBe("gallery:margen");
+    expect(made.save.mock.calls[0][0].active).toBe("gallery:nitido");
   });
 
   it("a plugin reload keeps the work so far without activating it", () => {
-    const { save, session } = setup(cabina(), { created: true });
-    session.latest = { layout: { ...cabina(), name: "A medias" }, rateHz: 2 };
+    const { save, session } = setup(horizonte(), { created: true });
+    session.latest = { layout: { ...horizonte(), name: "A medias" }, rateHz: 2 };
     finishSession(session, true);
     expect(save.mock.calls[0][0].layouts["mine-1"].name).toBe("A medias");
-    expect(save.mock.calls[0][0].active).toBe("gallery:margen");
+    expect(save.mock.calls[0][0].active).toBe("gallery:nitido");
   });
 });
 
 describe("sheets, feedback and focus order", () => {
   it("the paste sheet takes the focus, B closes only the sheet and the editor stays", () => {
     vi.useFakeTimers();
-    const { session, controls, wrap } = setup(cabina());
+    const { session, controls, wrap } = setup(horizonte());
     render(wrap(<HudEditor session={session} />));
     fireEvent.click(label("hud2.editor.share.paste"));
     act(() => { vi.advanceTimersByTime(60); });
@@ -486,7 +486,7 @@ describe("sheets, feedback and focus order", () => {
 
   it("confirms copying and restyling with a toast", async () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => undefined } });
-    const { session, wrap } = setup(cabina());
+    const { session, wrap } = setup(horizonte());
     render(wrap(<HudEditor session={session} />));
     await act(async () => { fireEvent.click(label("hud2.editor.share.copy")); });
     expect(screen.getByRole("status").textContent).toBe("hud2.editor.share.copied");
@@ -495,7 +495,7 @@ describe("sheets, feedback and focus order", () => {
   });
 
   it("starting over from Design opens the start step and B returns to the canvas", () => {
-    const { session, controls, wrap } = setup(cabina());
+    const { session, controls, wrap } = setup(horizonte());
     render(wrap(<HudEditor session={session} />));
     fireEvent.click(label("hud2.editor.design.restart"));
     expect(screen.getByText("hud2.editor.start.title")).toBeTruthy();
@@ -505,13 +505,13 @@ describe("sheets, feedback and focus order", () => {
   });
 
   it("lists are one column the d-pad walks top to bottom", () => {
-    const { session, wrap } = setup(cabina());
+    const { session, wrap } = setup(horizonte());
     const { container } = render(wrap(<HudEditor session={session} />));
     const columnOf = (name: string) => label(name).parentElement!.getAttribute("data-flow");
     fireEvent.click(tab("add"));
     for (const metric of ["fps", "cpu_temp", "tdp", "ram"]) expect(columnOf(`hud2.metric.${metric}`)).toBe("column");
     fireEvent.click(tab("design"));
-    for (const id of ["margen", "fosforo", "osciloscopio"]) expect(columnOf(`hud2.design.${id}`)).toBe("column");
+    for (const id of ["nitido", "fosforo", "traza"]) expect(columnOf(`hud2.design.${id}`)).toBe("column");
     expect(columnOf("hud2.editor.share.copy")).toBe("column");
     expect(columnOf("hud2.editor.share.paste")).toBe("column");
     expect(container.querySelectorAll('[data-flow="row"] > button[aria-label^="hud2.metric"]')).toHaveLength(0);

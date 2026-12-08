@@ -1,5 +1,5 @@
-import { GALLERY_IDS } from "./gallery";
-import { METRICS, SHAPES, type Anchor, type FontId, type HudLayout, type HudPiece, type HudSettings, type PieceStyle, type Shape } from "./types";
+import { DEFAULT_GALLERY, GALLERY_IDS, successorOf } from "./gallery";
+import { FINISHES, METRICS, SHAPES, type Anchor, type FontId, type HudLayout, type HudPiece, type HudSettings, type PieceStyle, type Shape } from "./types";
 
 /** TypeScript twin of py_modules/hud_v2/model.py: the same limits and the same cleaning, checked against the shared fixtures. */
 const TEXT_SHAPES: readonly Shape[] = ["text", "pill"];
@@ -42,6 +42,7 @@ function normalizeStyle(input: unknown): PieceStyle {
   if (raw.grid === "graticule") style.grid = "graticule";
   if (raw.scrim === true) style.scrim = true;
   if (raw.lower === true) style.lower = true;
+  if (FINISHES.includes(raw.finish as never)) style.finish = raw.finish as PieceStyle["finish"];
   const stops = isObject(raw.colorRule) && Array.isArray(raw.colorRule.stops) ? raw.colorRule.stops : null;
   if (stops) {
     const clean = stops
@@ -98,7 +99,7 @@ export function normalizeLayout(key: string, raw: unknown): HudLayout | null {
 }
 
 export function normalizeSettings(raw: unknown): HudSettings {
-  const defaults: HudSettings = { version: 1, enabled: false, mode: "classic", active: "gallery:margen", rateHz: 2, layouts: {} };
+  const defaults: HudSettings = { version: 1, enabled: false, mode: "classic", active: `gallery:${DEFAULT_GALLERY}`, rateHz: 2, layouts: {} };
   if (!isObject(raw) || (raw.version ?? 1) !== 1) return defaults;
   const layouts: Record<string, HudLayout> = {};
   for (const [key, value] of Object.entries(isObject(raw.layouts) ? raw.layouts : {})) {
@@ -106,7 +107,8 @@ export function normalizeSettings(raw: unknown): HudSettings {
     const layout = key ? normalizeLayout(key.slice(0, 40), value) : null;
     if (layout) layouts[layout.id] = layout;
   }
-  const active = raw.active;
+  const successor = typeof raw.active === "string" && raw.active.startsWith("gallery:") ? successorOf(raw.active.slice(8)) : undefined;
+  const active = successor ? `gallery:${successor}` : raw.active;
   const gallery = typeof active === "string" && active.startsWith("gallery:") && (GALLERY_IDS as readonly string[]).includes(active.slice(8));
   return {
     version: 1,
