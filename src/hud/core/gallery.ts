@@ -31,9 +31,9 @@ const rule = (...stops: ColorStop[]) => ({ stops });
 
 const PERFORMANCE = rule(...PERFORMANCE_STOPS);
 
-// Nítido: white figures in the top margin over a soft scrim; only the FPS digits take a color.
-const nitidoAt = { x: 0.025, y: 0.03, anchor: "tl" as const, group: "line" };
-const nitido = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ size: 2.4, opacity: 0.9, shadow: "soft", accent: "#d5dbe1", ...look });
+// Nítido: one line of white figures centred in the top margin, clear of the corner most games keep for their own HUD.
+const nitidoAt = { x: 0.5, y: 0.025, anchor: "tc" as const, group: "line" };
+const nitido = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ size: 2.5, shadow: "soft", accent: "#ffffff", ...look });
 
 // Punto: one figure in the corner. White while the game runs well, red only when it does not.
 const puntoAt = { x: 0.975, y: 0.03, anchor: "tr" as const, group: "dot" };
@@ -50,9 +50,9 @@ const cristal = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({
   font: "space", size: 2.2, color: "#ffffff", accent: "#e6ecf5", bg: "#1b243366", radius: 100, finish: "glass", ...look,
 });
 
-// Arena: an esports score bug. Slanted navy plates with red tags, the FPS cell inverted in the middle.
+// Arena: an esports score bug along the bottom edge, below the game's own bars. Slanted navy plates with red tags, the FPS cell inverted in the middle.
 const ARENA = { navy: "#0e1433eb", red: "#ff1f4b", white: "#f6f7fb", ink: "#0e1433" };
-const arenaAt = { x: 0.5, y: 0.03, anchor: "tc" as const, group: "bug" };
+const arenaAt = { x: 0.5, y: 0.965, anchor: "bc" as const, group: "bug" };
 const arena = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({
   font: "barlow", size: 2.6, color: ARENA.white, bg: ARENA.navy, tag: ARENA.red, accent: ARENA.white, skew: -14, shadow: "soft", ...look,
 });
@@ -62,9 +62,9 @@ const DASH = { cream: "#ece6d8", needle: "#ff6a1a", red: "#e3262f", face: "#0b0c
 const dashAt = { x: 0.5, y: 0.965, anchor: "bc" as const, group: "cluster" };
 const dash = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "michroma", color: DASH.needle, accent: DASH.cream, bg: DASH.face, border: DASH.bezel, ...look });
 
-// Sector: race telemetry on one carbon plate. Frame time is colored like sector times: purple best, green good, yellow slow.
+// Sector: race telemetry on one carbon plate down the right edge. Frame time is colored like sector times: purple best, green good, yellow slow.
 const TELEMETRY = { carbon: "#111316e8", white: "#f2f3f4", yellow: "#ffd400", purple: "#a35cff", green: "#2fd36b", grey: "#8b9096" };
-const sectorAt = { x: 0.025, y: 0.03, anchor: "tl" as const, group: "tower" };
+const sectorAt = { x: 0.975, y: 0.2, anchor: "tr" as const, group: "tower" };
 const sector = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "barlow", size: 2.4, color: TELEMETRY.white, accent: TELEMETRY.yellow, bg: TELEMETRY.carbon, radius: 4, ...look });
 const sectorTimes = rule({ at: 0, color: TELEMETRY.purple }, { at: 8.4, color: TELEMETRY.green }, { at: 17.5, color: TELEMETRY.yellow });
 
@@ -93,7 +93,7 @@ const phosphor = (look: Partial<PieceStyle> = {}): Partial<PieceStyle> => ({
 const NEON = { magenta: "#ff3ea5", cyan: "#2de2e6", violet: "#b07cff", backing: "#0c0520c7", rim: "#ff3ea573", cyanRim: "#2de2e673" };
 const neonAt = { x: 0.975, y: 0.965, anchor: "br" as const, group: "sign" };
 const neon = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({
-  font: "orbitron", size: 2.2, color: NEON.violet, accent: NEON.magenta, bg: NEON.backing, border: NEON.rim, radius: 100, shadow: "glow", ...look,
+  font: "orbitron", size: 2.8, color: NEON.violet, accent: NEON.magenta, bg: NEON.backing, border: NEON.rim, radius: 100, shadow: "glow", ...look,
 });
 
 // Órbita: a column of rings down the right edge, quiet white tracks that fill with the load and warm up near the limit.
@@ -106,7 +106,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
   nitido: {
     id: "gallery:nitido", name: "Nítido", mode: "stack", gap: 2.4,
     pieces: [
-      metric("fps", "fps", "text", nitidoAt, nitido({ size: 3.4, scrim: true, accent: "#ffffff", colorRule: PERFORMANCE })),
+      metric("fps", "fps", "text", nitidoAt, nitido({ size: 3.4, scrim: true, colorRule: PERFORMANCE })),
       metric("low", "low1", "text", nitidoAt, nitido({ unit: false })),
       metric("frametime", "frametime", "text", nitidoAt, nitido({ label: false })),
       metric("cpu", "cpu_temp", "text", nitidoAt, nitido({})),
@@ -117,8 +117,8 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
   punto: {
     id: "gallery:punto", name: "Punto", mode: "stack", gap: 1.4,
     pieces: [
-      metric("low", "low1", "text", puntoAt, punto({ size: 1.9, opacity: 0.7, unit: false, scrim: true })),
-      metric("fps", "fps", "text", puntoAt, punto({ size: 3, opacity: 0.92, colorRule: rule({ at: 0, color: "#ff5d5d" }, { at: 30, color: "#ffffff" }) })),
+      metric("low", "low1", "text", puntoAt, punto({ size: 2, opacity: 0.9, unit: false, scrim: true })),
+      metric("fps", "fps", "text", puntoAt, punto({ size: 3.2, colorRule: rule({ at: 0, color: "#ff5d5d" }, { at: 30, color: "#ffffff" }) })),
     ],
   },
   cinta: {
@@ -211,7 +211,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     pieces: [
       metric("cpu", "cpu_temp", "pill", neonAt, neon({})),
       metric("gpu", "gpu_temp", "pill", neonAt, neon({})),
-      metric("fps", "fps", "pill", neonAt, neon({ size: 3, color: NEON.cyan, accent: NEON.magenta, border: NEON.cyanRim })),
+      metric("fps", "fps", "pill", neonAt, neon({ size: 3.8, color: NEON.cyan, accent: NEON.magenta, border: NEON.cyanRim })),
     ],
   },
   orbita: {

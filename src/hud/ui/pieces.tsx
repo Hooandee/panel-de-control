@@ -49,7 +49,7 @@ export type Joint = "first" | "middle" | "last";
 
 const SHADOWS: Record<string, (color: string) => string | undefined> = {
   glow: (color) => `0 0 0.18em ${color}b3, 0 0 0.55em ${color}66`,
-  soft: () => "0 0.08em 0.25em rgba(0,0,0,0.65)",
+  soft: () => "0 0 0.12em rgba(0,0,0,0.7), 0 0.08em 0.25em rgba(0,0,0,0.65)",
 };
 
 const BAR = "0.22em";
@@ -629,7 +629,7 @@ const Scrim: FC<{ y: number }> = ({ y }) => (
       left: vh(-SCRIM_PAD.side),
       right: vh(-SCRIM_PAD.side),
       bottom: vh(-SCRIM_PAD.bottom),
-      background: "linear-gradient(to bottom, rgba(0,0,0,0.45), rgba(0,0,0,0))",
+      background: "linear-gradient(to bottom, rgba(0,0,0,0.6), rgba(0,0,0,0))",
       WebkitMaskImage: "linear-gradient(to right, transparent, black 12%, black 88%, transparent)",
       maskImage: "linear-gradient(to right, transparent, black 12%, black 88%, transparent)",
     }}

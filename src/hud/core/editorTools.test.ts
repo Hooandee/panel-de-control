@@ -33,7 +33,7 @@ describe("resize", () => {
 
   it("scales every piece at once", () => {
     const scaled = scaleSizes(stack(), 1.5);
-    expect(scaled.pieces[1].style.size).toBe(3.6);
+    expect(scaled.pieces[1].style.size).toBe(3.8);
     expect(scaleSizes(stack(), 100).pieces.every((p) => p.style.size === 20)).toBe(true);
   });
 });

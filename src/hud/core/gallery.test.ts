@@ -76,6 +76,14 @@ describe("built-in designs", () => {
     expect(GALLERY.nitido.pieces.slice(1).every((piece) => !piece.style.colorRule)).toBe(true);
   });
 
+  it("leave the top-left corner to the game's own HUD", () => {
+    for (const id of GALLERY_IDS) {
+      for (const group of groupsOf(GALLERY[id])) {
+        if (group.anchor === "tl") expect(group.y, id).toBeGreaterThanOrEqual(0.2);
+      }
+    }
+  });
+
   it("vary where they sit on the screen", () => {
     const spots = new Set(GALLERY_IDS.map((id) => GALLERY[id].pieces[0].anchor));
     expect([...spots].sort()).toEqual(["bc", "bl", "br", "tc", "tl", "tr"]);
