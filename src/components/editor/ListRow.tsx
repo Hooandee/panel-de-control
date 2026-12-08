@@ -46,7 +46,7 @@ export const ListRow: FC<{
           ...(clamp ? { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: clamp, overflow: "hidden" } : {}) }}>{label}</span>
         {second && <span style={{ fontSize: theme.ev.fontCaption, color: theme.ev.textMuted, fontWeight: 400, lineHeight: 1.25 }}>{second}</span>}
       </span>
-      {trailing && <span style={{ display: "flex", flex: "0 0 auto", alignItems: "center" }}>{trailing}</span>}
+      {(trailing ?? (active && expanded === undefined ? <Check on /> : null)) && <span style={{ display: "flex", flex: "0 0 auto", alignItems: "center" }}>{trailing ?? <Check on />}</span>}
     </DialogButton>
   );
 };

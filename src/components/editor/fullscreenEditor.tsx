@@ -26,7 +26,8 @@ function ensureModalStyle(doc: Document) {
   // The windowed one stays inside the viewport and scrolls inside itself, so no button is cut off.
   style.textContent = `.${MODAL_CLASS} > .DialogContent { width: auto !important; max-width: 96vw; }
 ${content(modal)} { max-height: calc(100vh - 32px) !important; translate: none !important; overflow: auto !important; }
-${full}, ${content(full)} { width: 100vw !important; max-width: none !important; height: 100vh !important; max-height: none !important; translate: none !important;
+${full} { width: 100vw !important; max-width: none !important; left: 0 !important; height: auto !important; max-height: none !important; margin: 0 !important; padding: 0 !important; background: transparent !important; }
+${content(full)} { width: 100% !important; max-width: none !important; height: 100% !important; max-height: none !important; translate: none !important;
   margin: 0 !important; padding: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important; }`;
 }
 

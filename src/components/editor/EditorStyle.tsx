@@ -12,9 +12,9 @@ const REST = ":not(.gpfocus):not(:hover)";
 export const editorCss = (): string => {
   const e = theme.ev;
   return `
-${S} .pdc-ed-row { border-radius: 0; }
-${S} .pdc-ed-row${REST} { background: transparent; color: ${e.text}; box-shadow: inset 0 -1px 0 ${e.hairline}; }
-${S} .pdc-ed-row.pdc-ed-on${REST} { color: ${e.accent}; }
+${S} .pdc-ed-row.DialogButton { border-radius: 0 !important; border: 0 !important; }
+${S} .pdc-ed-row.DialogButton${REST} { background: transparent !important; color: ${e.text}; box-shadow: inset 0 -1px 0 ${e.hairline} !important; }
+${S} .pdc-ed-row.DialogButton.pdc-ed-on${REST} { color: ${e.accent} !important; }
 ${S} .DialogButton.pdc-ed-on${REST} { color: ${e.accent}; }
 ${S} .pdc-ed-focusable { border-radius: ${e.radiusSm}; }
 ${S} .pdc-ed-focusable.gpfocus:not([data-pdc-editor-canvas]) { background: ${e.focusFill}; color: ${e.focusText}; }
