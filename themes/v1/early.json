@@ -86,8 +86,13 @@
         "panel": "0.88.0"
       },
       "early": {
-        "version": "0.3.1",
+        "version": "0.3.2",
         "artifacts": [
+          {
+            "version": "0.3.2",
+            "size": 3413995,
+            "sha256": "2cef07d800b47323e69508077658d1a92934f82ae83e78edfefadfb5ecc160b7"
+          },
           {
             "version": "0.3.1",
             "size": 3411970,
