@@ -27,7 +27,6 @@ const modal = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("../../navigation/showModal", () => ({ showModal: modal.open }));
 const editor = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("../../components/ConfirmDialog", () => ({ ConfirmDialog: () => null }));
-vi.mock("@decky/api", () => ({ callable: () => () => Promise.resolve([]) }));
 vi.mock("./editor/openHudEditor", () => ({ openHudEditor: editor.open }));
 vi.mock("../../platform/overGameComposition", () => ({ canDrawOverGames: () => platform.canDraw }));
 const hide = vi.hoisted(() => vi.fn(async () => ({})));
