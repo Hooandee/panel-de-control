@@ -100,7 +100,7 @@ public sealed class SteamThemeEngine
     private readonly ThemeStorageStore? storage;
     private readonly Func<string?> picturesDirectory;
     private readonly Dictionary<string, PageSession> pages = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, ClassUnionResult> cssCache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> cssCache = new(StringComparer.Ordinal);
     private readonly HashSet<string> inspectedPages = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim wake = new(0, int.MaxValue);
     private readonly object statusGate = new();
@@ -555,7 +555,7 @@ public sealed class SteamThemeEngine
     private async Task<PageSync> SyncPageAsync(DevToolsTarget target, ICdpSession session, IReadOnlyList<ThemeSheet> sheets, CancellationToken cancellationToken)
     {
         var page = pages[target.Id];
-        var css = sheets.Select(sheet => new { id = sheet.Id, css = Translated(sheet).Css }).ToArray();
+        var css = sheets.Select(sheet => new { id = sheet.Id, css = Translated(sheet) }).ToArray();
         var fingerprint = Fingerprint(string.Join('\n', css.Select(sheet => sheet.id + "\0" + sheet.css)));
         var probe = await session.EvaluateAsync(
             $$"""(() => window.{{FingerprintGlobal}} === {{JsonSerializer.Serialize(fingerprint)}} ? document.head?.querySelectorAll("style[data-pdc-theme]").length ?? -1 : -1)()""",
@@ -897,7 +897,7 @@ public sealed class SteamThemeEngine
         })()
         """;
 
-    private ClassUnionResult Translated(ThemeSheet sheet)
+    private string Translated(ThemeSheet sheet)
     {
         var key = sheet.Id;
         if (cssCache.TryGetValue(key, out var cached))
@@ -908,7 +908,7 @@ public sealed class SteamThemeEngine
         var theme = inputs!.Enabled.First(selection => selection.Theme.Name == sheet.ThemeName).Theme;
         var path = Path.Combine(theme.Directory, sheet.File.Replace('/', Path.DirectorySeparatorChar));
         translator ??= ClassTranslator.Create(Array.Empty<IReadOnlyList<string>>(), null, ClassMap);
-        var result = translator.TranslateWithKeys(File.ReadAllText(path));
+        var result = translator.Translate(File.ReadAllText(path));
         cssCache[key] = result;
         return result;
     }

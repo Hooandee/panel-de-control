@@ -8,7 +8,7 @@ public sealed class ClassUnionTests
     private static SteamClassMap Map(params (string Stable, string Beta)[] pairs) =>
         new(pairs.ToDictionary(pair => pair.Stable, pair => pair.Beta, StringComparer.Ordinal), "1", "2");
 
-    private static string Apply(string css, params (string Stable, string Beta)[] pairs) => ClassUnion.Apply(css, Map(pairs)).Css;
+    private static string Apply(string css, params (string Stable, string Beta)[] pairs) => ClassUnion.Apply(css, Map(pairs));
 
     [Fact]
     public void AddsTheBetaNameBesideTheStableOne()
@@ -28,10 +28,9 @@ public sealed class ClassUnionTests
     [Fact]
     public void ReadsStableNamesWrittenWithDashesOrEscapedDigits()
     {
-        var result = ClassUnion.Apply(".-AETe .\\31 Abc>.x{x:y}", Map(("-AETe", "b1-"), ("1Abc", "b2-")));
-
-        Assert.Equal(":is(.-AETe,.b1-) :is(.\\31 Abc,.b2-)>.x{x:y}", result.Css);
-        Assert.Equal(new[] { "-AETe", "1Abc" }, result.Keys);
+        Assert.Equal(
+            ":is(.-AETe,.b1-) :is(.\\31 Abc,.b2-)>.x{x:y}",
+            ClassUnion.Apply(".-AETe .\\31 Abc>.x{x:y}", Map(("-AETe", "b1-"), ("1Abc", "b2-"))));
     }
 
     [Fact]
@@ -57,10 +56,10 @@ public sealed class ClassUnionTests
     {
         var map = Map(("longstablekey1", "b1"), ("longstablekey2", "b2"), ("uniquepartkey", "q\"x\\"));
 
-        Assert.Equal(":is([class*=\"uniquepart\"],[class*=\"q\\\"x\\\\\"]){}", ClassUnion.Apply("[class*=\"uniquepart\"]{}", map).Css);
-        Assert.Equal("[class*=\"longstablekey\"]{}", ClassUnion.Apply("[class*=\"longstablekey\"]{}", map).Css);
-        Assert.Equal("[class*=\"unique\"]{}", ClassUnion.Apply("[class*=\"unique\"]{}", map).Css);
-        Assert.Equal("[class^=\"uniquepart\"]{}", ClassUnion.Apply("[class^=\"uniquepart\"]{}", map).Css);
+        Assert.Equal(":is([class*=\"uniquepart\"],[class*=\"q\\\"x\\\\\"]){}", ClassUnion.Apply("[class*=\"uniquepart\"]{}", map));
+        Assert.Equal("[class*=\"longstablekey\"]{}", ClassUnion.Apply("[class*=\"longstablekey\"]{}", map));
+        Assert.Equal("[class*=\"unique\"]{}", ClassUnion.Apply("[class*=\"unique\"]{}", map));
+        Assert.Equal("[class^=\"uniquepart\"]{}", ClassUnion.Apply("[class^=\"uniquepart\"]{}", map));
     }
 
     [Fact]
@@ -93,14 +92,6 @@ public sealed class ClassUnionTests
     }
 
     [Fact]
-    public void ReportsEachStableClassOnceInOrderOfAppearance()
-    {
-        var result = ClassUnion.Apply(".Ccc .Aaa{x:y}.Aaa{x:y}.Zzz{x:y}", Map(("Aaa", "a-"), ("Ccc", "c-")));
-
-        Assert.Equal(new[] { "Ccc", "Aaa" }, result.Keys);
-    }
-
-    [Fact]
     public void ADeclarationWithoutATrailingSemicolonIsNotASelector()
     {
         var css = ".x{margin:.Aaa}";
@@ -111,10 +102,7 @@ public sealed class ClassUnionTests
     [Fact]
     public void AnEmptyMapReturnsTheTextUntouched()
     {
-        var result = ClassUnion.Apply(".Aaa{x:y}", SteamClassMap.Empty);
-
-        Assert.Equal(".Aaa{x:y}", result.Css);
-        Assert.Empty(result.Keys);
+        Assert.Equal(".Aaa{x:y}", ClassUnion.Apply(".Aaa{x:y}", SteamClassMap.Empty));
     }
 
     [Fact]
@@ -129,7 +117,7 @@ public sealed class ClassUnionTests
         Assert.Equal("eCdQEGAxYXk-", beta);
         Assert.Equal(
             ":is(.-AETeIlbutpdtPQANmNIa,.eCdQEGAxYXk-){x:y}",
-            ClassUnion.Apply(".-AETeIlbutpdtPQANmNIa{x:y}", map).Css);
+            ClassUnion.Apply(".-AETeIlbutpdtPQANmNIa{x:y}", map));
     }
 
     [Fact]
@@ -137,7 +125,7 @@ public sealed class ClassUnionTests
     {
         var map = SteamClassMap.Parse("""{"stable":{"clstamp":"1"},"beta":{"clstamp":"2"},"map":{"Aaa":"b-"},"aliases":{"vk_Key_2KhPX":"c-"}}""");
 
-        Assert.Equal(":is(.vk_Key_2KhPX,.c-){x:y}", ClassUnion.Apply(".vk_Key_2KhPX{x:y}", map).Css);
+        Assert.Equal(":is(.vk_Key_2KhPX,.c-){x:y}", ClassUnion.Apply(".vk_Key_2KhPX{x:y}", map));
         Assert.NotEqual(
             map.Fingerprint,
             SteamClassMap.Parse("""{"stable":{"clstamp":"1"},"beta":{"clstamp":"3"},"map":{"Aaa":"b-"},"aliases":{"vk_Key_2KhPX":"c-"}}""").Fingerprint);
@@ -189,10 +177,7 @@ public sealed class ClassUnionTests
         var table = ClassTranslator.ParseTable("""{"a": ["Old_Name", "Aaa"]}""");
         var translator = ClassTranslator.Create(table, null, Map(("Aaa", "bbb-")));
 
-        var result = translator.TranslateWithKeys(".Old_Name{x:y}");
-
-        Assert.Equal(":is(.Aaa,.bbb-){x:y}", result.Css);
-        Assert.Equal(new[] { "Aaa" }, result.Keys);
+        Assert.Equal(":is(.Aaa,.bbb-){x:y}", translator.Translate(".Old_Name{x:y}"));
     }
 
     [Fact]

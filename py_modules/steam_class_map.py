@@ -199,6 +199,7 @@ def _translate_prelude(prelude: str, loaded: dict[str, Any]) -> str:
             token = prelude[index + 1:end]
             beta = table.get(token)
             if beta is not None and beta != token:
+                # :is() keeps the stable name so one sheet matches both Steam builds, and keeps specificity of a single class.
                 out.append(f":is(.{token},.{css_escape_ident(beta)})")
             else:
                 out.append(prelude[index:end])

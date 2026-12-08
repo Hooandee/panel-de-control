@@ -224,6 +224,17 @@ _CHARGER_NOTICE_SNOOZE_S = 7 * 24 * 3600
 _CHARGER_NOTICE_TTL_S = 24 * 3600
 # Stable fields only: live readings would make every refresh look like a change.
 # tests/test_journal_sections.py requires an entry for every section.
+_STEAM_CLASS_BRIDGE_FIELDS: tuple[tuple[str, str, type], ...] = (
+    ("clstamp", "clstamp", str),
+    ("entries", "entries", int),
+    ("aliases", "aliases", int),
+    ("stable_clstamp", "stableClstamp", str),
+    ("beta_clstamp", "betaClstamp", str),
+    ("classes_seen", "classesSeen", int),
+    ("classes_known", "classesKnown", int),
+    ("covers_steam", "coversSteam", bool),
+)
+
 _SUPPORT_SECTIONS: dict[str, tuple[tuple[str, tuple[str, ...] | None], ...]] = {
     "power": (
         ("get_tdp_state", (
@@ -16295,17 +16306,11 @@ class Plugin(AmbientRpc):
         if not isinstance(report, dict):
             return False
         bundler = report.get("bundler")
-        self._steam_class_bridge_report = {
-            "bundler": bundler if bundler in ("vite", "webpack", "unknown") else "unknown",
-            "clstamp": report.get("clstamp") if isinstance(report.get("clstamp"), str) else None,
-            "entries": report.get("entries") if isinstance(report.get("entries"), int) else None,
-            "aliases": report.get("aliases") if isinstance(report.get("aliases"), int) else None,
-            "stable_clstamp": report.get("stableClstamp") if isinstance(report.get("stableClstamp"), str) else None,
-            "beta_clstamp": report.get("betaClstamp") if isinstance(report.get("betaClstamp"), str) else None,
-            "classes_seen": report.get("classesSeen") if isinstance(report.get("classesSeen"), int) else None,
-            "classes_known": report.get("classesKnown") if isinstance(report.get("classesKnown"), int) else None,
-            "covers_steam": report.get("coversSteam") if isinstance(report.get("coversSteam"), bool) else None,
-        }
+        recorded: dict[str, object] = {"bundler": bundler if bundler in ("vite", "webpack", "unknown") else "unknown"}
+        for field, key, kind in _STEAM_CLASS_BRIDGE_FIELDS:
+            value = report.get(key)
+            recorded[field] = value if isinstance(value, kind) else None
+        self._steam_class_bridge_report = recorded
         return True
 
     async def get_theme_class_map_reload(self) -> dict:

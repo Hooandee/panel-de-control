@@ -3,8 +3,6 @@ using System.Text.RegularExpressions;
 
 namespace PanelDeControl.Hardware.Themes;
 
-public sealed record ClassUnionResult(string Css, IReadOnlyList<string> Keys);
-
 /// <summary>
 /// Rewrites every class selector <c>.H</c> whose name <c>H</c> is a stable Steam class into
 /// <c>:is(.H,.B)</c> with <c>B</c> the beta name, so one sheet matches both Steam builds.
@@ -19,15 +17,13 @@ public static class ClassUnion
         """^\[\s*class\s*(\*=|\^=|\$=|~=|\|=|=)\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^\s"'\]]+))\s*(?:[iIsS]\s*)?\]$""",
         RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.Singleline);
 
-    public static ClassUnionResult Apply(string css, SteamClassMap map)
+    public static string Apply(string css, SteamClassMap map)
     {
-        var keys = new List<string>();
         if (map.Count == 0 || css.Length == 0)
         {
-            return new ClassUnionResult(css, keys);
+            return css;
         }
 
-        var seen = new HashSet<string>(StringComparer.Ordinal);
         var output = new StringBuilder(css.Length + css.Length / 8);
         var index = 0;
         while (index < css.Length)
@@ -36,7 +32,7 @@ public static class ClassUnion
             var text = css.AsSpan(index, end - index);
             if (end < css.Length && css[end] == '{' && !IsAtRule(text))
             {
-                output.Append(Selector(text.ToString(), map, seen, keys));
+                output.Append(Selector(text.ToString(), map));
             }
             else
             {
@@ -51,7 +47,7 @@ public static class ClassUnion
             index = end + 1;
         }
 
-        return new ClassUnionResult(output.ToString(), keys);
+        return output.ToString();
     }
 
     private static bool IsAtRule(ReadOnlySpan<char> text)
@@ -118,7 +114,7 @@ public static class ClassUnion
         return css.Length;
     }
 
-    private static string Selector(string text, SteamClassMap map, HashSet<string> seen, List<string> keys)
+    private static string Selector(string text, SteamClassMap map)
     {
         var output = new StringBuilder(text.Length + 64);
         var index = 0;
@@ -162,10 +158,6 @@ public static class ClassUnion
                 if (map.TryGetBeta(name, out var beta))
                 {
                     output.Append(":is(.").Append(raw).Append(",.").Append(CssIdentifiers.Escape(beta)).Append(')');
-                    if (seen.Add(name))
-                    {
-                        keys.Add(name);
-                    }
                 }
                 else
                 {

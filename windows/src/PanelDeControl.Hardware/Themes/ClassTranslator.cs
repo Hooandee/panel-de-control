@@ -25,8 +25,6 @@ public sealed class ClassTranslator
         Fingerprint = fingerprint;
     }
 
-    public static ClassTranslator Identity { get; } = new(new Dictionary<string, string>(), "identity");
-
     public string Fingerprint { get; }
 
     public int Count => translations.Count;
@@ -96,10 +94,7 @@ public sealed class ClassTranslator
         return new ClassTranslator(translations, fingerprint, map);
     }
 
-    public string Translate(string css) => TranslateWithKeys(css).Css;
-
-    /// <summary>The translated CSS and the stable Steam classes the union step found in it, in order of appearance.</summary>
-    public ClassUnionResult TranslateWithKeys(string css)
+    public string Translate(string css)
     {
         if (translations.Count > 0)
         {
@@ -113,6 +108,6 @@ public sealed class ClassTranslator
                     : match.Value);
         }
 
-        return map is null ? new ClassUnionResult(css, Array.Empty<string>()) : ClassUnion.Apply(css, map);
+        return map is null ? css : ClassUnion.Apply(css, map);
     }
 }

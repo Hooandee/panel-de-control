@@ -68,6 +68,11 @@ export function escapeIdent(value: string): string {
   return out;
 }
 
+function skipComment(text: string, index: number): number {
+  const end = text.indexOf("*/", index + 2);
+  return end < 0 ? text.length : end + 2;
+}
+
 function skipString(text: string, index: number): number {
   const quote = text[index];
   let cursor = index + 1;
@@ -79,22 +84,33 @@ function skipString(text: string, index: number): number {
   return text.length;
 }
 
-const ATTRIBUTE_CLASS = /^\[\s*class\s*([~|^$*]?=)\s*(["']?)([^"'\]\s]+)\2(\s+[iIsS])?\s*\]$/;
-
-export interface SelectorRewrite {
-  className(hash: string): string | undefined;
-  /** Replacement for an exact-value `[class*="hash"]` attribute selector, when the value is a known class. */
-  attribute?(attribute: string): string | undefined;
+function startsUrl(text: string, index: number): boolean {
+  return text.slice(index, index + 4).toLowerCase() === "url("
+    && (index === 0 || !(IDENT_CHAR.test(text[index - 1]) || text[index - 1] === "\\"));
 }
 
-function rewritePrelude(selector: string, rewrite: SelectorRewrite): string {
+// An unquoted url() body is opaque; a quoted one resumes at its string so the usual string skipping applies.
+function skipUrl(text: string, index: number): number {
+  let cursor = index + 4;
+  while (cursor < text.length && /\s/.test(text[cursor])) cursor += 1;
+  if (text[cursor] === "\"" || text[cursor] === "'") return cursor;
+  while (cursor < text.length && text[cursor] !== ")") cursor += text[cursor] === "\\" ? 2 : 1;
+  return Math.min(cursor + 1, text.length);
+}
+
+const ATTRIBUTE_CLASS = /^\[\s*class\s*([~|^$*]?=)\s*(["']?)([^"'\]\s]+)\2(\s+[iIsS])?\s*\]$/;
+
+function rewritePrelude(
+  selector: string,
+  className: (hash: string) => string | undefined,
+  attribute?: (attribute: string) => string | undefined,
+): string {
   let out = "";
   let index = 0;
   while (index < selector.length) {
     const char = selector[index];
     if (char === "/" && selector.startsWith("/*", index)) {
-      const end = selector.indexOf("*/", index + 2);
-      const stop = end < 0 ? selector.length : end + 2;
+      const stop = skipComment(selector, index);
       out += selector.slice(index, stop);
       index = stop;
     } else if (char === "\"" || char === "'") {
@@ -111,8 +127,8 @@ function rewritePrelude(selector: string, rewrite: SelectorRewrite): string {
         else stop += selector[stop] === "\\" ? 2 : 1;
       }
       stop = Math.min(stop + 1, selector.length);
-      const attribute = selector.slice(index, stop);
-      out += rewrite.attribute?.(attribute) ?? attribute;
+      const text = selector.slice(index, stop);
+      out += attribute?.(text) ?? text;
       index = stop;
     } else if (char === "." && index + 1 < selector.length) {
       let stop = index + 1;
@@ -120,7 +136,7 @@ function rewritePrelude(selector: string, rewrite: SelectorRewrite): string {
         stop < selector.length
         && (IDENT_CHAR.test(selector[stop]) || selector[stop] === "\\" || selector.charCodeAt(stop) > 0x7f)
       ) stop += selector[stop] === "\\" ? 2 : 1;
-      out += rewrite.className(selector.slice(index + 1, stop)) ?? selector.slice(index, stop);
+      out += className(selector.slice(index + 1, stop)) ?? selector.slice(index, stop);
       index = stop;
     } else {
       out += char;
@@ -137,10 +153,9 @@ const AT_RULE = /^(?:\s|\/\*[\s\S]*?\*\/)*@([A-Za-z-]+)/;
  * url() and at-rule preludes other than @scope stay as written.
  */
 export function rewriteSelector(text: string, replace: (hash: string) => string | undefined, attribute?: (attribute: string) => string | undefined): string {
-  const rewrite: SelectorRewrite = { className: replace, attribute };
   const prelude = (segment: string): string => {
     const atRule = AT_RULE.exec(segment);
-    return atRule && atRule[1].toLowerCase() !== "scope" ? segment : rewritePrelude(segment, rewrite);
+    return atRule && atRule[1].toLowerCase() !== "scope" ? segment : rewritePrelude(segment, replace, attribute);
   };
   let out = "";
   let start = 0;
@@ -149,22 +164,13 @@ export function rewriteSelector(text: string, replace: (hash: string) => string 
   while (index < text.length) {
     const char = text[index];
     if (char === "/" && text.startsWith("/*", index)) {
-      const end = text.indexOf("*/", index + 2);
-      index = end < 0 ? text.length : end + 2;
+      index = skipComment(text, index);
     } else if (char === "\"" || char === "'") {
       index = skipString(text, index);
     } else if (char === "\\") {
       index += 2;
-    } else if ((char === "u" || char === "U") && /^url\(/i.test(text.slice(index, index + 4))
-      && (index === 0 || !(IDENT_CHAR.test(text[index - 1]) || text[index - 1] === "\\"))) {
-      let cursor = index + 4;
-      while (cursor < text.length && /\s/.test(text[cursor])) cursor += 1;
-      if (text[cursor] === "\"" || text[cursor] === "'") {
-        index = cursor;
-      } else {
-        while (cursor < text.length && text[cursor] !== ")") cursor += text[cursor] === "\\" ? 2 : 1;
-        index = Math.min(cursor + 1, text.length);
-      }
+    } else if ((char === "u" || char === "U") && startsUrl(text, index)) {
+      index = skipUrl(text, index);
     } else if (char === "{" || char === ";" || char === "}") {
       sawTerminator = true;
       const segment = text.slice(start, index);
