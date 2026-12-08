@@ -106,3 +106,14 @@ def test_a_trip_to_the_steam_menu_keeps_the_session_and_series():
     now[0] += 30
     snap = sampler.snapshot({"session"})
     assert snap["values"]["session"] == 90
+
+
+def test_leaving_the_game_stops_showing_its_fps():
+    perf = FakePerf()
+    perf.frames = [(99.5, 16_666_667)]
+    perf.newest = 99.5
+    sampler, app, _now = make(perf)
+    assert sampler.snapshot({"fps"})["values"]["fps"] is not None
+    app[0] = None
+    snap = sampler.snapshot({"fps"})
+    assert snap["values"]["fps"] is None and snap["sources"]["fps"] == "missing"

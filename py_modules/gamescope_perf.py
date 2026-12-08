@@ -195,9 +195,9 @@ def pump_frames(
     while not stopped():
         wire = _connect(root, skip)
         if wire is None:
-            # A gamescope without the v6 protocol never will have it: ask less and less often.
+            # A gamescope without the v6 protocol never will have it: ask less and less often, up to a few seconds.
             time.sleep(retry_s)
-            retry_s = min(30.0, retry_s * 2)
+            retry_s = min(5.0, retry_s * 2)
             continue
         retry_s = 2.0
         asked_for: int | None = None

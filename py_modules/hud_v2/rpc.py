@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import os
 import tempfile
+import threading
 import time
 from typing import Optional
 
@@ -15,6 +16,8 @@ from .store import HudV2Store
 
 
 CAPABILITY_SECOND_READ_S = 0.3
+# Answered live on every read: a backend or gamescope that is not ready at the first probe comes up later.
+LIVE_CAPABILITIES = FRAME_METRICS | {"tdp"}
 # Matches the width the editor asks for its thumbnails.
 SHOT_THUMB_WIDTH = 320
 # Requests in flight at once, so a screen of thumbnails cannot occupy every thread the backend shares.
@@ -44,6 +47,7 @@ class HudV2Rpc:
     _hud_v2_live_appid: Optional[int] = None
     _hud_v2_lock: Optional[asyncio.Lock] = None
     _hud_v2_capabilities_cache: Optional[dict] = None
+    _hud_v2_capabilities_lock = threading.Lock()
     _hud_v2_shots: Optional[ScreenshotLibrary] = None
     _hud_v2_shots_count: Optional[int] = None
     _hud_v2_shot_slots: Optional[asyncio.Semaphore] = None
@@ -72,14 +76,20 @@ class HudV2Rpc:
 
     def _hud_v2_capabilities(self) -> dict:
         # The sensors do not change while the plugin runs, and the probe sleeps between two reads.
-        cached = self._hud_v2_capabilities_cache
-        if cached is None:
-            cached = self._hud_v2_capabilities_probe()
-            self._hud_v2_capabilities_cache = cached
-        return dict(cached)
+        with self._hud_v2_capabilities_lock:
+            cached = self._hud_v2_capabilities_cache
+            if cached is None:
+                cached = self._hud_v2_capabilities_probe()
+                self._hud_v2_capabilities_cache = cached
+        live = {metric: bool(self._hud_v2_has_gamescope()) for metric in FRAME_METRICS}
+        live["tdp"] = bool(self._hud_v2_tdp_capable())
+        return {**cached, **live}
+
+    def _hud_v2_tdp_capable(self) -> bool:
+        return False
 
     def _hud_v2_capabilities_probe(self) -> dict:
-        wanted = set(METRICS) - FRAME_METRICS - LOCAL_METRICS
+        wanted = set(METRICS) - LIVE_CAPABILITIES - LOCAL_METRICS
         read = dict(self._hud_v2_sensors(wanted) or {})
         # CPU load and fdinfo GPU load are deltas: their first read only primes.
         time.sleep(CAPABILITY_SECOND_READ_S)
@@ -87,10 +97,10 @@ class HudV2Rpc:
         if read.get("battery") is not None:
             # Time left exists whenever there is a battery; it only reads empty while charging.
             read["battery_time"] = read.get("battery_time") or 0
-        has_frames = bool(self._hud_v2_has_gamescope())
         return {
-            metric: (has_frames if metric in FRAME_METRICS else metric in LOCAL_METRICS or read.get(metric) is not None)
+            metric: metric in LOCAL_METRICS or read.get(metric) is not None
             for metric in METRICS
+            if metric not in LIVE_CAPABILITIES
         }
 
     def _hud_v2_screenshots(self) -> ScreenshotLibrary:
@@ -192,6 +202,8 @@ class HudV2Rpc:
                 await self._hud_v2_emit(snapshot)
             except StreamUnsupported:
                 self._hud_v2_stream = "unsupported"
+                self._hud_v2_watching = False
+                await self._apply_stats_reader()
                 _diary("v2_stream_unsupported")
                 return
             except asyncio.CancelledError:

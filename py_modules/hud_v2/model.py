@@ -1,5 +1,6 @@
 """Overlay design settings: the one normalizer every load and save goes through."""
 
+import math
 import re
 
 VERSION = 1
@@ -41,7 +42,7 @@ _HEX = re.compile(r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")
 
 
 def _number(value, low, high, default):
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         return default
     return min(high, max(low, value))
 

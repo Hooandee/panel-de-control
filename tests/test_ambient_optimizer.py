@@ -35,7 +35,7 @@ def test_optimize_falls_back_to_software(tmp_path, monkeypatch):
         open(cmd[-1], "wb").write(b"OUT")
         return 0
 
-    monkeypatch.setattr(opt, "_run", fake_run)
+    monkeypatch.setattr(opt, "run_command", fake_run)
     monkeypatch.setattr(opt, "find_ffmpeg", lambda: "/usr/bin/ffmpeg")
     result = opt.optimize(str(source), str(tmp_path / "cache"), 800)
     assert result.encoder == "libx264"
@@ -52,7 +52,7 @@ def test_optimize_without_ffmpeg_is_explicit(tmp_path, monkeypatch):
 def test_optimize_all_encoders_fail(tmp_path, monkeypatch):
     (tmp_path / "in.mp4").write_bytes(b"x")
     monkeypatch.setattr(opt, "find_ffmpeg", lambda: "/usr/bin/ffmpeg")
-    monkeypatch.setattr(opt, "_run", lambda cmd, cancel: 1)
+    monkeypatch.setattr(opt, "run_command", lambda cmd, cancel: 1)
     with pytest.raises(opt.OptimizeError, match="encode_failed"):
         opt.optimize(str(tmp_path / "in.mp4"), str(tmp_path / "cache"), 800)
     assert not any(p.suffix == ".mp4" for p in (tmp_path / "cache").glob("*"))
@@ -63,7 +63,7 @@ def test_cancel_stops_before_encoding(tmp_path, monkeypatch):
     (tmp_path / "in.mp4").write_bytes(b"x")
     monkeypatch.setattr(opt, "find_ffmpeg", lambda: "/usr/bin/ffmpeg")
     called = []
-    monkeypatch.setattr(opt, "_run", lambda cmd, cancel: called.append(cmd) or 0)
+    monkeypatch.setattr(opt, "run_command", lambda cmd, cancel: called.append(cmd) or 0)
     cancel = threading.Event()
     cancel.set()
     with pytest.raises(opt.OptimizeError, match="cancelled"):
@@ -76,7 +76,7 @@ def test_run_kills_a_cancelled_process(monkeypatch):
     import threading
     cancel = threading.Event()
     threading.Timer(0.3, cancel.set).start()
-    assert opt._run([sys.executable, "-c", "import time; time.sleep(30)"], cancel) == -1
+    assert opt.run_command([sys.executable, "-c", "import time; time.sleep(30)"], cancel) == -1
 
 
 def test_encoder_runs_without_deckys_bundled_libraries(monkeypatch):
@@ -99,7 +99,7 @@ def test_encoder_runs_without_deckys_bundled_libraries(monkeypatch):
     monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/_MEIbundle")
     monkeypatch.delenv("LD_LIBRARY_PATH_ORIG", raising=False)
     monkeypatch.setattr(sp, "Popen", popen)
-    assert optimizer._run(["ffmpeg"], None) == 0
+    assert optimizer.run_command(["ffmpeg"], None) == 0
     assert "LD_LIBRARY_PATH" not in seen
 
 
@@ -118,7 +118,7 @@ def test_run_stops_on_real_process_storage_error_without_blocking(message):
     code = f"import sys,time; sys.stderr.write('x' * 200000 + {message!r}); sys.stderr.flush(); time.sleep(10)"
     started = time.monotonic()
     with pytest.raises(opt.OptimizeError, match="^no_space$"):
-        opt._run([sys.executable, "-c", code], None)
+        opt.run_command([sys.executable, "-c", code], None)
     assert time.monotonic() - started < 5
 
 
@@ -140,7 +140,7 @@ def test_optimize_cleans_partial_and_preserves_source_on_storage_error(tmp_path,
             fail()
         return 0
 
-    monkeypatch.setattr(opt, "_run", encode)
+    monkeypatch.setattr(opt, "run_command", encode)
     if stage == "mkdir":
         monkeypatch.setattr(opt.os, "makedirs", fail)
     elif stage == "replace":
@@ -201,7 +201,7 @@ def test_vp9_copy_is_a_separate_software_webm_for_a_cef_without_h264(tmp_path, m
         open(cmd[-1], "wb").write(b"WEBM")
         return 0
 
-    monkeypatch.setattr(opt, "_run", fake_run)
+    monkeypatch.setattr(opt, "run_command", fake_run)
     monkeypatch.setattr(opt, "find_ffmpeg", lambda: "/usr/bin/ffmpeg")
     result = opt.optimize(str(source), str(tmp_path / "cache"), 720, codec="vp9")
     assert result.encoder == "libvpx-vp9" and result.path.endswith(".webm")
