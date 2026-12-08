@@ -14,6 +14,9 @@ import { finishSession } from "./openHudEditor";
 
 const pad = vi.hoisted(() => ({ focusables: [] as Record<string, any>[] }));
 
+vi.mock("../../steam/screenshots", () => ({ THUMB_WIDTH: 320, STAGE_WIDTH: 1280, listShots: async () => [], loadShot: async () => null }));
+vi.mock("../../../api", () => ({ getUiPrefs: async () => ({}), setUiPrefs: async () => true }));
+
 vi.mock("@decky/ui", () => ({
   Focusable: ({ children, style, onActivate, onClick, ref, ...rest }: any) => {
     pad.focusables.push({ onActivate, ...rest });
@@ -34,7 +37,7 @@ vi.mock("../../../i18n", () => ({
   useI18n: () => ({ lang: "es", t: (key: string, vars?: Record<string, string | number>) => (vars ? `${key}:${Object.values(vars).join(",")}` : key) }),
 }));
 vi.mock("../../../navigation/showModal", () => ({ showModal: () => ({ Close: () => undefined }) }));
-vi.mock("../../../ambient/steam/librarySources", () => ({ gameHero: () => ({ url: "hero.png" }) }));
+vi.mock("../../../ambient/steam/librarySources", () => ({ gameHero: () => ({ url: "hero.png" }), installedGames: () => [], gameName: () => "" }));
 
 class Observer { observe() { /* sized by the test */ } disconnect() { /* nothing to release */ } }
 (globalThis as { ResizeObserver?: unknown }).ResizeObserver = Observer;

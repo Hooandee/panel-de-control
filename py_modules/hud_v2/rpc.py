@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import tempfile
 import time
 from typing import Optional
 
@@ -9,6 +10,7 @@ import journal
 
 from .model import METRICS
 from .sampler import FRAME_METRICS, LOCAL_METRICS, HudSampler
+from .screenshots import ScreenshotLibrary
 from .store import HudV2Store
 
 
@@ -38,6 +40,8 @@ class HudV2Rpc:
     _hud_v2_live_appid: Optional[int] = None
     _hud_v2_lock: Optional[asyncio.Lock] = None
     _hud_v2_capabilities_cache: Optional[dict] = None
+    _hud_v2_shots: Optional[ScreenshotLibrary] = None
+    _hud_v2_shots_count: Optional[int] = None
 
     def _hud_v2_store_path(self) -> str:
         import decky
@@ -82,6 +86,33 @@ class HudV2Rpc:
             metric: (has_frames if metric in FRAME_METRICS else metric in LOCAL_METRICS or read.get(metric) is not None)
             for metric in METRICS
         }
+
+    def _hud_v2_screenshots(self) -> ScreenshotLibrary:
+        if self._hud_v2_shots is None:
+            import decky
+
+            home = getattr(decky, "DECKY_USER_HOME", None) or os.path.expanduser("~")
+            runtime = getattr(decky, "DECKY_PLUGIN_RUNTIME_DIR", "") or tempfile.gettempdir()
+            self._hud_v2_shots = ScreenshotLibrary(home, os.path.join(runtime, "hud-screenshots"))
+        return self._hud_v2_shots
+
+    async def list_hud_screenshots(self) -> list:
+        """The user's Steam screenshots, newest first: `id`, `appid`, `mtime`. Empty where Steam keeps none."""
+        try:
+            shots = await asyncio.to_thread(self._hud_v2_screenshots().listing)
+        except Exception as error:  # noqa: BLE001
+            _diary("v2_screenshots_failed", error=type(error).__name__)
+            shots = []
+        self._hud_v2_shots_count = len(shots)
+        return shots
+
+    async def get_hud_screenshot(self, shot_id: str, width: int = 1280) -> Optional[str]:
+        """One screenshot as a reduced JPEG data URL, None when it is gone or too heavy to send."""
+        try:
+            return await asyncio.to_thread(self._hud_v2_screenshots().image, shot_id, width)
+        except Exception as error:  # noqa: BLE001
+            _diary("v2_screenshot_failed", error=type(error).__name__)
+            return None
 
     async def get_hud_v2_state(self) -> dict:
         settings = await asyncio.to_thread(self._hud_v2_current)
@@ -174,5 +205,6 @@ class HudV2Rpc:
             "stream": self._hud_v2_stream,
             "fpsSource": "gamescope" if self._hud_v2_has_gamescope() else "missing",
             "perf": perf,
+            "screenshots": self._hud_v2_shots_count,
             "lastEmitAgeS": round(time.monotonic() - last, 1) if last is not None else None,
         }

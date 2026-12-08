@@ -1,0 +1,68 @@
+import { useEffect, useMemo, useState } from "react";
+
+import { gameHero, installedGames, type InstalledGame } from "../../../ambient/steam/librarySources";
+import { readString, writeString } from "../../../system/pdcStorage";
+import { SCENES } from "../../core/palettes";
+import { STAGE_WIDTH, listShots, loadShot, type HudShot } from "../../steam/screenshots";
+
+export type BgChoice = "auto" | "dark" | "bright" | `shot:${string}` | `art:${number}`;
+export type Resolved = { kind: "dark" } | { kind: "bright" } | { kind: "shot"; id: string; appid: number } | { kind: "art"; appid: number };
+
+const KEY = "pdc:hud2:previewBg";
+
+export function parseChoice(raw: string | null): BgChoice {
+  if (raw === "dark" || raw === "bright") return raw;
+  if (raw && /^shot:\d+\/\d+\/[\w.-]+$/.test(raw)) return raw as BgChoice;
+  if (raw && /^art:\d+$/.test(raw)) return raw as BgChoice;
+  return "auto";
+}
+
+/**
+ * What the stage shows behind the design: the user's pick when it still exists; otherwise the newest of their screenshots,
+ * then the art of the running game or the last one played, then the plain dark scene.
+ */
+export function resolveBackground(choice: BgChoice, shots: HudShot[], games: InstalledGame[], liveAppid: number | null): Resolved {
+  if (choice === "dark" || choice === "bright") return { kind: choice };
+  if (choice.startsWith("shot:")) {
+    const shot = shots.find((s) => s.id === choice.slice(5));
+    if (shot) return { kind: "shot", id: shot.id, appid: shot.appid };
+  } else if (choice.startsWith("art:")) {
+    const appid = Number(choice.slice(4));
+    if (games.some((g) => g.appid === appid)) return { kind: "art", appid };
+  }
+  if (shots[0]) return { kind: "shot", id: shots[0].id, appid: shots[0].appid };
+  const appid = liveAppid ?? games[0]?.appid;
+  return appid !== undefined ? { kind: "art", appid } : { kind: "dark" };
+}
+
+export function backdrop(url: string | null, fallback: "dark" | "bright" = "dark"): string {
+  return url ? `center / cover no-repeat url("${url}"), ${SCENES.dark}` : SCENES[fallback];
+}
+
+export function useShotUrl(id: string | null, width: number): string | null {
+  const [loaded, setLoaded] = useState<{ id: string; width: number; url: string | null } | null>(null);
+  useEffect(() => {
+    if (!id) return undefined;
+    let live = true;
+    void loadShot(id, width).then((url) => { if (live) setLoaded({ id, width, url }); });
+    return () => { live = false; };
+  }, [id, width]);
+  return loaded && loaded.id === id && loaded.width === width ? loaded.url : null;
+}
+
+export function usePreviewBackground(liveAppid: number | null) {
+  const [choice, setChoiceState] = useState<BgChoice>(() => parseChoice(readString(KEY)));
+  const [shots, setShots] = useState<HudShot[]>([]);
+  const games = useMemo(installedGames, []);
+  useEffect(() => {
+    let live = true;
+    void listShots().then((found) => { if (live) setShots(found); });
+    return () => { live = false; };
+  }, []);
+  const current = useMemo(() => resolveBackground(choice, shots, games, liveAppid), [choice, shots, games, liveAppid]);
+  const shotUrl = useShotUrl(current.kind === "shot" ? current.id : null, STAGE_WIDTH);
+  const url = current.kind === "shot" ? shotUrl : current.kind === "art" ? gameHero(current.appid)?.url ?? null : null;
+  const background = backdrop(url, current.kind === "bright" ? "bright" : "dark");
+  const setChoice = (next: BgChoice) => { setChoiceState(next); writeString(KEY, next); };
+  return { choice, setChoice, shots, games, current, background };
+}

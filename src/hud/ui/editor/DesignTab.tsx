@@ -2,31 +2,30 @@ import { TextField } from "@decky/ui";
 import { FC, useState } from "react";
 import { LuClipboardPaste, LuCopy, LuLayoutTemplate, LuMinus, LuPlus } from "react-icons/lu";
 
-import { ChoiceRows, InspectorGroup, ListRow, RowList, Segmented, Stepper, useEditorMetrics } from "../../../components/editor";
+import { InspectorGroup, ListRow, RowList, Segmented, Stepper, useEditorMetrics } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
 import { GALLERY_IDS } from "../../core/gallery";
-import { TEMPLATE_PALETTES, type SceneId } from "../../core/palettes";
+import { TEMPLATE_PALETTES } from "../../core/palettes";
 import { encodeLayout } from "../../core/share";
 import type { HudLayout } from "../../core/types";
+import { BgThumb, bgName } from "./BackgroundSheet";
+import type { Resolved } from "./previewBackground";
 import { Dots, Lead } from "./tiles";
-
-export type SceneChoice = SceneId | "game";
 
 export const DesignTab: FC<{
   layout: HudLayout;
   rateHz: number;
-  scene: SceneChoice;
-  gameArt: boolean;
+  background: Resolved;
   onMode: (mode: HudLayout["mode"]) => void;
   onTemplate: (id: (typeof GALLERY_IDS)[number]) => void;
   onScale: (factor: number) => void;
   onRate: (rateHz: number) => void;
-  onScene: (scene: SceneChoice) => void;
+  onPickBackground: () => void;
   onRestart: () => void;
   onImport: () => void;
   onCopied: () => void;
-}> = ({ layout, rateHz, scene, gameArt, onMode, onTemplate, onScale, onRate, onScene, onRestart, onImport, onCopied }) => {
+}> = ({ layout, rateHz, background, onMode, onTemplate, onScale, onRate, onPickBackground, onRestart, onImport, onCopied }) => {
   const { t } = useI18n();
   const m = useEditorMetrics();
   const [code, setCode] = useState<string | null>(null);
@@ -73,11 +72,9 @@ export const DesignTab: FC<{
       </InspectorGroup>
 
       <InspectorGroup label={t("hud2.editor.scene.label")}>
-        <ChoiceRows<SceneChoice> value={scene} onChange={onScene}
-          options={[
-            { value: "bright", label: t("hud2.editor.scene.bright") }, { value: "dark", label: t("hud2.editor.scene.dark") },
-            ...(gameArt ? [{ value: "game" as const, label: t("hud2.editor.scene.game") }] : []),
-          ]} />
+        <RowList>
+          <ListRow label={bgName(background, t)} note={t("hud2.editor.bg.pick")} leading={<BgThumb source={background} width={44} height={26} />} onPick={onPickBackground} />
+        </RowList>
       </InspectorGroup>
 
       <InspectorGroup label={t("hud2.editor.share.title")}>

@@ -5,7 +5,6 @@ import { LuCopy, LuLayers, LuPalette, LuPencil, LuPlus, LuRedo2, LuSave, LuShape
 import { ActionButton, FullscreenFrame, IconButton, TabStrip, useEditHistory, useEditorControls, useLive, useToast, type PadHint } from "../../../components/editor";
 import { TextField } from "@decky/ui";
 import { useI18n } from "../../../i18n";
-import { gameHero } from "../../../ambient/steam/librarySources";
 import { theme } from "../../../theme";
 import { MAX_PIECES, addPiece, duplicatePiece, movePiece, removePiece, setMode, type PieceSpec } from "../../core/editor";
 import { applyTemplateStyle, replaceWithTemplate } from "../../core/restyle";
@@ -13,7 +12,6 @@ import { type Draft, withDraft } from "../../core/draft";
 import { type GalleryId } from "../../core/gallery";
 import { metricsOf } from "../../core/groups";
 import { moveLayer, selectionAfterRemoval, setHidden, stepSelection } from "../../core/layers";
-import { SCENES } from "../../core/palettes";
 import { nextQuickSize, scaleSizes, setSize } from "../../core/resize";
 import { createSampleSource } from "../../core/sampleStream";
 import { resolveLayout } from "../../core/gallery";
@@ -24,10 +22,12 @@ import type { LiveSource } from "../pieces";
 import { useHudView } from "../useHudRuntime";
 import { AddTab } from "./AddTab";
 import { IDLE, controlStep, type ControlEvent, type ControlState } from "./canvasControl";
-import { DesignTab, type SceneChoice } from "./DesignTab";
+import { BackgroundSheet } from "./BackgroundSheet";
+import { DesignTab } from "./DesignTab";
 import { LayersTab, pieceName } from "./LayersTab";
 import { padCommand } from "./padMap";
 import { PieceTab } from "./PieceTab";
+import { usePreviewBackground } from "./previewBackground";
 import { screenAspect } from "./screen";
 import { ImportSheet, StartStep } from "./sheets";
 import { Stage, measuredAnchors, type Measured, type PadEvent } from "./Stage";
@@ -80,7 +80,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   const [importing, setImporting] = useState(false);
   const [zone, setZone] = useState<"stage" | "inspector" | "top">("stage");
   const toast = useToast();
-  const [scene, setScene] = useState<SceneChoice>("dark");
+  const [pickingBackground, setPickingBackground] = useState(false);
   const measured = useRef<Measured>({ boxes: {}, groups: {} });
   const lastEdit = useRef({ key: "", at: 0 });
   const root = useRef<HTMLDivElement>(null);
@@ -107,6 +107,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   const source = useMemo<LiveSource>(() => (game ? { latest: () => runtime.stream.latest() ?? sample.latest(), subscribe: (listener) => runtime.stream.subscribe(listener) } : sample), [game, runtime, sample]);
 
   const liveAppid = game?.liveAppid ?? null;
+  const preview = usePreviewBackground(liveAppid);
   const metricsKey = metricsOf(layout, capabilities).join(",");
   useEffect(() => {
     if (liveAppid === null) return undefined;
@@ -233,8 +234,6 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
     ? { ...layout, pieces: layout.pieces.map((piece) => (piece.hidden ? { ...piece, hidden: false, style: { ...piece.style, opacity: piece.style.opacity * 0.25 } } : piece)) }
     : layout), [layout]);
 
-  const art = liveAppid !== null ? gameHero(liveAppid)?.url : undefined;
-  const background = scene === "game" && art ? `center / cover no-repeat url("${art}"), ${SCENES.dark}` : SCENES[scene === "bright" ? "bright" : "dark"];
   const full = layout.pieces.length >= MAX_PIECES;
   const current = layout.pieces.find((piece) => piece.id === selected);
 
@@ -251,7 +250,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   const stage = ({ width, height }: { width: number; height: number }) => (
     <Stage
       layout={layout} shown={shown} selected={selected} mode={mode} source={source} capabilities={capabilities} locale={lang} width={width} height={height}
-      background={background} selectedName={current ? pieceName(current, t) : ""} emptyText={t("hud2.editor.stage.empty")}
+      background={preview.background} selectedName={current ? pieceName(current, t) : ""} emptyText={t("hud2.editor.stage.empty")}
       labels={{ resize: t("hud2.editor.resize"), before: t("hud2.editor.reorder.before"), after: t("hud2.editor.reorder.after"), order: t("hud2.editor.reorder.label"), ok: t(`hud2.editor.legend.${PAD_CONTEXT(mode)}`), cancel: t("hud2.editor.legend.drop") }}
       tx={tx} onSelect={select} onPad={canvasPad}
       onPadBlur={() => { releaseGrab(); setPadMode("idle"); }}
@@ -286,12 +285,12 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
       )}
       {tab === "design" && (
         <DesignTab
-          layout={layout} rateHz={draft.rateHz} scene={scene} gameArt={!!art}
+          layout={layout} rateHz={draft.rateHz} background={preview.current}
           onMode={(next) => change(setMode(layout, next, measuredAnchors(layout, measured.current)))}
           onTemplate={(id) => { change(applyTemplateStyle(layout, id)); toast.show(t("hud2.editor.toast.styled")); }}
           onScale={(factor) => change(scaleSizes(layout, factor), "scale")}
           onRate={(rateHz) => history.push((currentDraft) => ({ ...currentDraft, rateHz }))}
-          onScene={setScene}
+          onPickBackground={() => setPickingBackground(true)}
           onRestart={() => { setRestarting(true); setStep("start"); }}
           onImport={() => setImporting(true)}
           onCopied={() => toast.show(t("hud2.editor.share.copied"))}
@@ -372,6 +371,9 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
           toast={toast.text}
           onFocusZone={setZone}
         >
+          {pickingBackground && (
+            <BackgroundSheet shots={preview.shots} games={preview.games} choice={preview.choice} current={preview.current} onPick={preview.setChoice} onBack={() => setPickingBackground(false)} />
+          )}
           {importing && (
             <ImportSheet capabilities={capabilities} onBack={() => setImporting(false)}
               onApply={(imported) => {
