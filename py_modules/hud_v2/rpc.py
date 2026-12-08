@@ -10,11 +10,15 @@ import journal
 
 from .model import METRICS
 from .sampler import FRAME_METRICS, LOCAL_METRICS, HudSampler
-from .screenshots import ScreenshotLibrary
+from .screenshots import ENCODE_SLOTS, ScreenshotLibrary
 from .store import HudV2Store
 
 
 CAPABILITY_SECOND_READ_S = 0.3
+# Matches the width the editor asks for its thumbnails.
+SHOT_THUMB_WIDTH = 320
+# Requests in flight at once, so a screen of thumbnails cannot occupy every thread the backend shares.
+SHOT_REQUEST_SLOTS = ENCODE_SLOTS
 
 
 class StreamUnsupported(Exception):
@@ -42,6 +46,8 @@ class HudV2Rpc:
     _hud_v2_capabilities_cache: Optional[dict] = None
     _hud_v2_shots: Optional[ScreenshotLibrary] = None
     _hud_v2_shots_count: Optional[int] = None
+    _hud_v2_shot_slots: Optional[asyncio.Semaphore] = None
+    _hud_v2_warming: Optional[asyncio.Task] = None
 
     def _hud_v2_store_path(self) -> str:
         import decky
@@ -104,12 +110,31 @@ class HudV2Rpc:
             _diary("v2_screenshots_failed", error=type(error).__name__)
             shots = []
         self._hud_v2_shots_count = len(shots)
+        self._hud_v2_warm(shots)
         return shots
+
+    def _hud_v2_warm(self, shots: list) -> None:
+        """Reduces the listed thumbnails in the background so the pickers find them ready."""
+        if not shots or (self._hud_v2_warming is not None and not self._hud_v2_warming.done()):
+            return
+        library = self._hud_v2_screenshots()
+        ids = [shot["id"] for shot in shots]
+
+        async def run() -> None:
+            try:
+                await asyncio.to_thread(library.warm, ids, SHOT_THUMB_WIDTH)
+            except Exception as error:  # noqa: BLE001
+                _diary("v2_screenshots_warm_failed", error=type(error).__name__)
+
+        self._hud_v2_warming = asyncio.ensure_future(run())
 
     async def get_hud_screenshot(self, shot_id: str, width: int = 1280) -> Optional[str]:
         """One screenshot as a reduced JPEG data URL, None when it is gone or too heavy to send."""
+        if self._hud_v2_shot_slots is None:
+            self._hud_v2_shot_slots = asyncio.Semaphore(SHOT_REQUEST_SLOTS)
         try:
-            return await asyncio.to_thread(self._hud_v2_screenshots().image, shot_id, width)
+            async with self._hud_v2_shot_slots:
+                return await asyncio.to_thread(self._hud_v2_screenshots().image, shot_id, width)
         except Exception as error:  # noqa: BLE001
             _diary("v2_screenshot_failed", error=type(error).__name__)
             return None

@@ -3,20 +3,32 @@ import { FC } from "react";
 import { LuCheck } from "react-icons/lu";
 
 import { SheetActions, SheetButton, Sheet, useEditorMetrics } from "../../../components/editor";
-import { gameHero, gameName, type InstalledGame } from "../../../ambient/steam/librarySources";
+import { gameName, type InstalledGame } from "../../../ambient/steam/librarySources";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
 import { THUMB_WIDTH, type HudShot } from "../../steam/screenshots";
-import { backdrop, useShotUrl, type BgChoice, type Resolved } from "./previewBackground";
+import { useGameArt } from "./gameArt";
+import { backdrop, useShot, type BgChoice, type Resolved } from "./previewBackground";
 
 const COLUMNS = 3;
 const MAX_LIBRARY = 6;
 
+/** A quiet pulse for a picture still on its way, in place of a dark box. */
+const SKELETON_CSS = "@keyframes pdcHudSkeleton { 0%,100% { opacity: .55; } 50% { opacity: 1; } }";
+const SKELETON = { background: `linear-gradient(135deg, ${theme.color.surfaceRaised}, ${theme.color.outline})`, animation: "pdcHudSkeleton 1.2s ease-in-out infinite" } as const;
+
+function useBgArt(source: Resolved): { url: string | null; loading: boolean } {
+  const shot = useShot(source.kind === "shot" ? source.id : null, THUMB_WIDTH);
+  const art = useGameArt(source.kind === "art" ? source.appid : null);
+  if (source.kind === "shot") return shot;
+  if (source.kind === "art") return { url: art.url, loading: !art.settled };
+  return { url: null, loading: false };
+}
+
 /** A small picture of a background: the plain scene, a screenshot of the user's or a game's library art. */
 export const BgThumb: FC<{ source: Resolved; width: number; height: number }> = ({ source, width, height }) => {
-  const shot = useShotUrl(source.kind === "shot" ? source.id : null, THUMB_WIDTH);
-  const url = source.kind === "shot" ? shot : source.kind === "art" ? gameHero(source.appid)?.url ?? null : null;
-  return <div aria-hidden style={{ flex: "0 0 auto", width, height, borderRadius: theme.radius.sm / 2, background: backdrop(url, source.kind === "bright" ? "bright" : "dark"), boxShadow: `inset 0 0 0 1px ${theme.color.outline}` }} />;
+  const { url, loading } = useBgArt(source);
+  return <div aria-hidden style={{ flex: "0 0 auto", width, height, borderRadius: theme.radius.sm / 2, ...(loading ? SKELETON : { background: backdrop(url, source.kind === "bright" ? "bright" : "dark") }), boxShadow: `inset 0 0 0 1px ${theme.color.outline}` }}>{loading && <style>{SKELETON_CSS}</style>}</div>;
 };
 
 export const bgName = (source: Resolved, t: (key: string) => string): string => {
@@ -28,13 +40,13 @@ const Tile: FC<{ source: Resolved; active: boolean; onPick: () => void }> = ({ s
   const m = useEditorMetrics();
   const { t } = useI18n();
   const name = bgName(source, t);
-  const shot = useShotUrl(source.kind === "shot" ? source.id : null, THUMB_WIDTH);
-  const url = source.kind === "shot" ? shot : source.kind === "art" ? gameHero(source.appid)?.url ?? null : null;
+  const { url, loading } = useBgArt(source);
   return (
     <DialogButton onClick={onPick} aria-label={name} aria-pressed={active}
       style={{ flex: "1 1 0", minWidth: 0, width: "auto", height: "auto", minHeight: 0, padding: theme.space.xs, boxSizing: "border-box", display: "flex", flexDirection: "column", alignItems: "stretch", gap: theme.space.xs,
         textAlign: "left", borderRadius: theme.radius.md, background: theme.color.surfaceRaised, boxShadow: `inset 0 0 0 ${active ? 2 : 1}px ${active ? theme.color.accent : theme.color.outline}` }}>
-      <div style={{ position: "relative", width: "100%", paddingTop: "56.25%", borderRadius: theme.radius.sm, overflow: "hidden", background: backdrop(url) }}>
+      <div style={{ position: "relative", width: "100%", paddingTop: "56.25%", borderRadius: theme.radius.sm, overflow: "hidden", ...(loading ? SKELETON : { background: backdrop(url) }) }}>
+        <style>{SKELETON_CSS}</style>
         {active && <span aria-hidden style={{ position: "absolute", top: theme.space.xs, right: theme.space.xs, width: 20, height: 20, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", background: theme.color.accent, color: theme.color.onAccent, fontSize: 13 }}><LuCheck /></span>}
       </div>
       <span style={{ fontSize: m.caption, lineHeight: 1.25, padding: `0 ${theme.space.xs}px`, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: active ? 700 : 400 }}>{name}</span>

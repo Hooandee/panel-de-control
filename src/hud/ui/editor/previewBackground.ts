@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { gameHero, installedGames, type InstalledGame } from "../../../ambient/steam/librarySources";
+import { installedGames, type InstalledGame } from "../../../ambient/steam/librarySources";
 import { readString, writeString } from "../../../system/pdcStorage";
 import { SCENES } from "../../core/palettes";
+import { useGameArt, useGamesWithArt } from "./gameArt";
 import { STAGE_WIDTH, listShots, loadShot, type HudShot } from "../../steam/screenshots";
 
 export type BgChoice = "auto" | "dark" | "bright" | `shot:${string}` | `art:${number}`;
@@ -40,6 +41,11 @@ export function backdrop(url: string | null, fallback: "dark" | "bright" = "dark
 }
 
 export function useShotUrl(id: string | null, width: number): string | null {
+  return useShot(id, width).url;
+}
+
+/** A screenshot reduced to `width`; `loading` until the backend has answered, so a picker can show a placeholder rather than a blank. */
+export function useShot(id: string | null, width: number): { url: string | null; loading: boolean } {
   const [loaded, setLoaded] = useState<{ id: string; width: number; url: string | null } | null>(null);
   useEffect(() => {
     if (!id) return undefined;
@@ -47,13 +53,15 @@ export function useShotUrl(id: string | null, width: number): string | null {
     void loadShot(id, width).then((url) => { if (live) setLoaded({ id, width, url }); });
     return () => { live = false; };
   }, [id, width]);
-  return loaded && loaded.id === id && loaded.width === width ? loaded.url : null;
+  const mine = loaded && loaded.id === id && loaded.width === width ? loaded : null;
+  return { url: mine?.url ?? null, loading: id !== null && mine === null };
 }
 
 export function usePreviewBackground(liveAppid: number | null) {
   const [choice, setChoiceState] = useState<BgChoice>(() => parseChoice(readString(KEY)));
   const [shots, setShots] = useState<HudShot[]>([]);
-  const games = useMemo(installedGames, []);
+  const installed = useMemo(installedGames, []);
+  const games = useGamesWithArt(installed);
   useEffect(() => {
     let live = true;
     void listShots().then((found) => { if (live) setShots(found); });
@@ -61,7 +69,8 @@ export function usePreviewBackground(liveAppid: number | null) {
   }, []);
   const current = useMemo(() => resolveBackground(choice, shots, games, liveAppid), [choice, shots, games, liveAppid]);
   const shotUrl = useShotUrl(current.kind === "shot" ? current.id : null, STAGE_WIDTH);
-  const url = current.kind === "shot" ? shotUrl : current.kind === "art" ? gameHero(current.appid)?.url ?? null : null;
+  const art = useGameArt(current.kind === "art" ? current.appid : null);
+  const url = current.kind === "shot" ? shotUrl : current.kind === "art" ? art.url : null;
   const background = backdrop(url, current.kind === "bright" ? "bright" : "dark");
   const setChoice = (next: BgChoice) => { setChoiceState(next); writeString(KEY, next); };
   return { choice, setChoice, shots, games, current, background };
