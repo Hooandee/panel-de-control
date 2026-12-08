@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "catalogId": "hooandee-eclipse",
   "cssLoaderName": "Hooandee Eclipse",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "displayName": {
     "es": "Eclipse",
     "en": "Eclipse",
@@ -16,9 +16,9 @@
   "author": "Hooandee",
   "tags": [],
   "artifact": {
-    "url": "https://hooandee.github.io/panel-de-control/themes/v1/hooandee-eclipse/0.3.7/theme.zip",
-    "size": 412950,
-    "sha256": "305f4c8d68cfe57169885abf01fe4297c913b33257abd436164600c1ff8c9ebd"
+    "url": "https://hooandee.github.io/panel-de-control/themes/v1/hooandee-eclipse/0.3.8/theme.zip",
+    "size": 420721,
+    "sha256": "9d54b592e85cd5cce15dfe0354b43f6395601e6d7158a090ece41d17519c6312"
   },
   "minimumVersions": {
     "panel": "0.56.0",
@@ -26,8 +26,8 @@
     "cssLoaderBackend": 9
   },
   "notes": {
-    "es": "Actualización de mantenimiento: las portadas usan el mismo código que el resto de temas. No cambia nada a la vista.",
-    "en": "Maintenance update: covers now use the same code as the other themes. Nothing changes on screen.",
-    "it": "Aggiornamento di manutenzione: le copertine usano lo stesso codice degli altri temi. Non cambia nulla a schermo."
+    "es": "Funciona en la beta de Steam (Steam Preview), además de en la versión estable. Para la beta necesitas Panel de Control 0.106.0 o posterior y, en Linux, Decky 4.",
+    "en": "Works on the Steam beta (Steam Preview) as well as on the stable client. The beta needs Panel de Control 0.106.0 or later and, on Linux, Decky 4.",
+    "it": "Funziona con la beta di Steam (Steam Preview), oltre che con la versione stabile. Per la beta servono Panel de Control 0.106.0 o successivo e, su Linux, Decky 4."
   }
 }
