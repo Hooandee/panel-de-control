@@ -1582,6 +1582,27 @@ describe("Decky 4 QAM state", () => {
     expect(cleanupOwnedQuickAccessTabs(qam.host)).toBe(false);
   });
 
+  it("keeps the composition while a newly registered tab waits for Decky's render", () => {
+    const qam = createDecky4Qam([0, 3]);
+    qam.render(false);
+    const hudId = PDC_QAM_TAB_ID + 1;
+    const layout = {
+      order: ["native:0", "pdc:section:hud"],
+      hiddenNative: ["native:3"],
+      pinnedViews: ["pdc:section:hud"],
+      ownedIds: {},
+    };
+    const composition = configureQuickAccessTabComposition({ layout, tokensById: new Map() }, qam.host);
+    expect(qam.render(true)).toEqual([0, 999]);
+
+    const hud = registerOwnedQuickAccessTab(hudId, { title: "HUD", content: "hud", icon: "hud" }, qam.host);
+    expect(composition.update({ layout, tokensById: new Map([[hudId, "pdc:section:hud"]]) })).toBe(true);
+    expect(qam.steamTabs.map((tab) => tab.key)).toEqual([0, 999]);
+    expect(qam.render(true)).toEqual([0, hudId, 999]);
+    composition.dispose();
+    hud.dispose();
+  });
+
   it("keeps a single Decky tab when Panel re-registers its tab with new content", () => {
     const qam = createDecky4Qam([0]);
     qam.render(false);

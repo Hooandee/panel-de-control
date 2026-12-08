@@ -1484,7 +1484,7 @@ function Decky4QamTabs({ state, render, visible, children }: Decky4QamTabsProps)
 }
 
 function adaptDecky4Tree(state: Decky4AdapterState, out: unknown): unknown {
-  if (state.released || state.failure) return out;
+  if (state.released) return out;
   const provider = out as ElementLike & { _decky?: unknown } | null;
   const wrapper = provider?.props?.children as ElementLike | undefined;
   if (
@@ -1636,6 +1636,8 @@ function reconcileDecky4Arrays(state: Decky4AdapterState, recoverFailure = false
         const entry = arrayState.deckyTabs.find((candidate) => state.provenance.get(candidate) === tab);
         return entry ? [entry] : [];
       });
+      // A tab Decky has not rendered yet: its next render composes this array.
+      if (deckyTabs.length < registry.length) continue;
       const failure = settleDecky4Tabs(state, tabs, nativeTabs, deckyTabs, registry, arrayState.visible);
       if (failure) {
         rollback();
