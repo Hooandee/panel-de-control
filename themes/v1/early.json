@@ -3,6 +3,71 @@
   "themes": [
     {
       "schemaVersion": 1,
+      "catalogId": "hooandee-duo",
+      "cssLoaderName": "Hooandee Duo",
+      "displayName": {
+        "es": "Duo",
+        "en": "Duo",
+        "it": "Duo"
+      },
+      "description": {
+        "es": "Duo es un tema inspirado en una de las consolas más queridas, con acceso directo a tus juegos, sonidos propios y una experiencia de lo más divertida.",
+        "en": "Duo is a theme inspired by one of the most beloved consoles, with quick access to your games, its own sounds and a really fun experience.",
+        "it": "Duo è un tema ispirato a una delle console più amate, con accesso diretto ai tuoi giochi, suoni propri e un'esperienza davvero divertente."
+      },
+      "author": "Hooandee",
+      "tags": [],
+      "minimumVersions": {
+        "panel": "0.105.0"
+      },
+      "early": {
+        "version": "0.8.1",
+        "artifacts": [
+          {
+            "version": "0.8.1",
+            "size": 538195,
+            "sha256": "dcd05a0a2786ea160e79034666082281125e02d6e9fbec7075c24ac12a95eb92"
+          },
+          {
+            "version": "0.8.0",
+            "size": 539334,
+            "sha256": "5e3c71f2598939411c5c364e9bb7b9c66834ce863ee50011459d1d7cce1e0983"
+          },
+          {
+            "version": "0.7.0",
+            "size": 510479,
+            "sha256": "61f7c7f550a7fec00c8e3479eaeebc436347ce181ccaeaa431dc88f2dceacc8f"
+          },
+          {
+            "version": "0.6.0",
+            "size": 463040,
+            "sha256": "1bf6963286ceef4da0897dc63e0c06af42c02cc40eae453cf28e2d2be8334956"
+          },
+          {
+            "version": "0.5.3",
+            "size": 441693,
+            "sha256": "331679827a90a96207132d97b8a92a96eff60fe5d24e5b6c6636cf70d3174e6c"
+          },
+          {
+            "version": "0.5.2",
+            "size": 441461,
+            "sha256": "bd0037ad185c4ba3cf97dc2fec40462e06145fb2ea463b590b5a77fd08d0a66d"
+          },
+          {
+            "version": "0.5.0",
+            "size": 441771,
+            "sha256": "eaa502269352e73a63a41aacdad66f32961819cc8df9ce996c638914442a7481"
+          },
+          {
+            "version": "0.4.0",
+            "size": 386669,
+            "sha256": "6e4f032f7477f2e38d7695d88f29c0fe410e339a7de4a0e52a7ea642faddd3d4"
+          }
+        ]
+      }
+    },
+    {
+      "schemaVersion": 1,
       "catalogId": "hooandee-vida",
       "cssLoaderName": "Hooandee Vida",
       "displayName": {
@@ -87,71 +152,6 @@
             "version": "0.1.0",
             "size": 493475,
             "sha256": "68286520d822b79893e4c2e9889f240c8f1d8c4788d70e516d0eb65c49663b17"
-          }
-        ]
-      }
-    },
-    {
-      "schemaVersion": 1,
-      "catalogId": "hooandee-duo",
-      "cssLoaderName": "Hooandee Duo",
-      "displayName": {
-        "es": "Duo",
-        "en": "Duo",
-        "it": "Duo"
-      },
-      "description": {
-        "es": "Duo es un tema inspirado en una de las consolas más queridas, con acceso directo a tus juegos, sonidos propios y una experiencia de lo más divertida.",
-        "en": "Duo is a theme inspired by one of the most beloved consoles, with quick access to your games, its own sounds and a really fun experience.",
-        "it": "Duo è un tema ispirato a una delle console più amate, con accesso diretto ai tuoi giochi, suoni propri e un'esperienza davvero divertente."
-      },
-      "author": "Hooandee",
-      "tags": [],
-      "minimumVersions": {
-        "panel": "0.105.0"
-      },
-      "early": {
-        "version": "0.8.0",
-        "artifacts": [
-          {
-            "version": "0.8.0",
-            "size": 539334,
-            "sha256": "5e3c71f2598939411c5c364e9bb7b9c66834ce863ee50011459d1d7cce1e0983"
-          },
-          {
-            "version": "0.7.0",
-            "size": 510479,
-            "sha256": "61f7c7f550a7fec00c8e3479eaeebc436347ce181ccaeaa431dc88f2dceacc8f"
-          },
-          {
-            "version": "0.6.0",
-            "size": 463040,
-            "sha256": "1bf6963286ceef4da0897dc63e0c06af42c02cc40eae453cf28e2d2be8334956"
-          },
-          {
-            "version": "0.5.3",
-            "size": 441693,
-            "sha256": "331679827a90a96207132d97b8a92a96eff60fe5d24e5b6c6636cf70d3174e6c"
-          },
-          {
-            "version": "0.5.2",
-            "size": 441461,
-            "sha256": "bd0037ad185c4ba3cf97dc2fec40462e06145fb2ea463b590b5a77fd08d0a66d"
-          },
-          {
-            "version": "0.5.0",
-            "size": 441771,
-            "sha256": "eaa502269352e73a63a41aacdad66f32961819cc8df9ce996c638914442a7481"
-          },
-          {
-            "version": "0.4.0",
-            "size": 386669,
-            "sha256": "6e4f032f7477f2e38d7695d88f29c0fe410e339a7de4a0e52a7ea642faddd3d4"
-          },
-          {
-            "version": "0.3.2",
-            "size": 362634,
-            "sha256": "612ae831af0ae3fea4cb9379d60ab9ebc382ae4ac2fb0a7301cbf8cd449779a7"
           }
         ]
       }
