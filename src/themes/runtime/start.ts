@@ -1,3 +1,4 @@
+import { installSteamClassBridge } from "../classTranslation/bridge";
 import type { ThemeGroupsAccess } from "../../groups/groupsClient";
 import type { ThemeArtworkAccess, ThemeArtworkStore } from "../artwork";
 import type { CssLoaderSnapshot } from "../cssLoaderTypes";
@@ -211,6 +212,7 @@ export function startThemesRuntime({
   actions,
   retireTheme,
 }: ThemesRuntimeOptions): () => void {
+  const releaseClassBridge = installSteamClassBridge(globalThis);
   const qam = getQamDocument && subscribeQamDocument
     ? Object.freeze({
       getDocument: getQamDocument,
@@ -264,5 +266,6 @@ export function startThemesRuntime({
     stopMoments?.();
     if (momentTimer !== undefined) clearTimeout(momentTimer);
     bridge.dispose();
+    releaseClassBridge();
   };
 }

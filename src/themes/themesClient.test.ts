@@ -730,6 +730,40 @@ describe("ThemesClient", () => {
     await expect(client.install("example-theme", { version: "1.2.3" })).resolves.toBe(true);
   });
 
+  it("resets CSS Loader once for themes re-translated against a new Steam class map, then acknowledges", async () => {
+    const classMapReload = {
+      pending: vi.fn(async () => ["Example Theme"]),
+      acknowledge: vi.fn(async () => undefined),
+    };
+    const deps = dependencies({ classMapReload });
+    const client = new ThemesClient(deps);
+
+    await client.refresh();
+    await client.refresh();
+
+    expect(deps.adapter.restoreThemeSnapshot).toHaveBeenCalledTimes(1);
+    expect(deps.adapter.restoreThemeSnapshot).toHaveBeenCalledWith(READY, ["Example Theme"]);
+    expect(classMapReload.acknowledge).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the class map reload pending when CSS Loader refuses the reset", async () => {
+    const reportFailure = vi.fn();
+    const classMapReload = {
+      pending: vi.fn(async () => ["Example Theme"]),
+      acknowledge: vi.fn(async () => undefined),
+    };
+    const deps = dependencies({ classMapReload, reportFailure });
+    deps.adapter.restoreThemeSnapshot = vi.fn(async () => {
+      throw new CssLoaderOperationError("mutation_failed", "CSS Loader rejected reset");
+    });
+    const client = new ThemesClient(deps);
+
+    await client.refresh();
+
+    expect(classMapReload.acknowledge).not.toHaveBeenCalled();
+    expect(reportFailure.mock.calls[0][0]).toMatchObject({ code: "class_map_reload_failed" });
+  });
+
   it("never releases an install rollback the backend refuses to recover", async () => {
     const deps = dependencies();
     deps.installer.pendingRecoveries = vi.fn(async () => {

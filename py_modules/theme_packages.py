@@ -17,6 +17,8 @@ from urllib.parse import quote, unquote_to_bytes
 
 import fcntl
 
+import theme_class_translation
+
 
 _SEMVER = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
 _LEGACY_SEMVER = re.compile(r"^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
@@ -1638,6 +1640,7 @@ def prepare_theme_archive(
                 theme_name,
             )
             new_receipt = _validate_identity(extracted, theme_id, theme_name, version)
+            _translate_staged_classes(extracted, receipt_store, transaction_token)
             _preserve_css_loader_state(css_loader_state_source, extracted)
             _set_tree_ownership(extracted, css_loader_owner.st_uid, css_loader_owner.st_gid)
             _fsync_tree(extracted)
@@ -1667,6 +1670,16 @@ def prepare_theme_archive(
                     _durable_remove_tree(work)
                 except OSError:
                     pass
+
+
+def _translate_staged_classes(extracted: Path, receipts_path: Path, token: str) -> None:
+    staging = theme_class_translation.staging_path(receipts_path, token)
+    try:
+        theme_class_translation.discard_staged(staging)
+        staging.mkdir(parents=True, exist_ok=True)
+        theme_class_translation.translate_tree(extracted, staging)
+    except OSError:
+        theme_class_translation.discard_staged(staging)
 
 
 def _finish_rollback(
@@ -1782,6 +1795,15 @@ def commit_theme_install(
             str(journal["themeId"]),
             journal["newReceipt"] if isinstance(journal["newReceipt"], dict) else None,
         )
+        try:
+            theme_class_translation.commit_staged(
+                theme_class_translation.staging_path(receipt_store, token),
+                theme_class_translation.store_root(receipt_store),
+                str(journal["themeName"]),
+                str(journal["version"]),
+            )
+        except OSError:
+            pass
         _write_journal(work / "transaction.json", {**journal, "state": "committed"})
         _remove_terminal_transaction(work)
         return {"ok": True, "code": "committed"}
@@ -1802,6 +1824,7 @@ def rollback_theme_install(
             raise ThemePackageError("invalid_transaction", "Theme transaction is already complete")
         _authenticate_transaction(work, journal, root)
         _finish_rollback(work, journal, root, receipt_store)
+        theme_class_translation.discard_staged(theme_class_translation.staging_path(receipt_store, token))
         return {"ok": True, "code": "rolled_back"}
 
 

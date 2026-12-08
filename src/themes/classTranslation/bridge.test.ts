@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import {
+  STEAM_CLASS_BRIDGE_KEY,
+  createSteamClassBridge,
+  detectBundler,
+  escapeIdent,
+  getSteamClassBridge,
+  installSteamClassBridge,
+  rewriteSelector,
+} from "./bridge";
+import classMap from "../../../data/steam-classes/map.json";
+
+const MAP = { AAA: "bbbbbbbbbbb-", CCC: "7digit-", DDD: "-5dash" };
+
+function scope(extra: Record<string, unknown> = {}, moduleScript = false) {
+  return {
+    document: { querySelector: (selector: string) => (moduleScript && selector === "script[type=module]" ? {} : null) },
+    ...extra,
+  } as unknown as typeof globalThis;
+}
+
+describe("bundler detection", () => {
+  it("is webpack when Steam exposes its chunk array", () => {
+    expect(detectBundler(scope({ webpackChunksteamui: [] }, true))).toBe("webpack");
+  });
+  it("is vite without the chunk array and with a module script or CLSTAMP", () => {
+    expect(detectBundler(scope({}, true))).toBe("vite");
+    expect(detectBundler(scope({ CLSTAMP: "11299077" }))).toBe("vite");
+  });
+  it("is unknown otherwise", () => {
+    expect(detectBundler(scope())).toBe("unknown");
+  });
+});
+
+describe("class translation", () => {
+  it("maps hashes on vite and leaves them on webpack", () => {
+    expect(createSteamClassBridge(scope({}, true), MAP).translate("AAA")).toBe("bbbbbbbbbbb-");
+    expect(createSteamClassBridge(scope({}, true), MAP).translate("zzz")).toBe("zzz");
+    expect(createSteamClassBridge(scope({ webpackChunksteamui: [] }), MAP).translate("AAA")).toBe("AAA");
+  });
+
+  it("rewrites selectors per bundler", () => {
+    const css = ".AAA > .CCC:not(.DDD), .AAAx";
+    expect(createSteamClassBridge(scope({}, true), MAP).selector(css))
+      .toBe(".bbbbbbbbbbb- > .\\37 digit-:not(.-\\35 dash), .AAAx");
+    expect(createSteamClassBridge(scope({ webpackChunksteamui: [] }), MAP).selector(css)).toBe(css);
+    expect(createSteamClassBridge(scope(), MAP).selector(".AAA.x"))
+      .toBe(":is(.AAA,.bbbbbbbbbbb-).x");
+  });
+
+  it("leaves strings, attribute selectors, escapes and comments alone", () => {
+    const css = "[class*=\"AAA\"] /* .AAA */ .a\\.AAA, [x='.AAA']";
+    expect(rewriteSelector(css, (hash) => (hash === "AAA" ? "X" : undefined))).toBe(css);
+  });
+
+  it("converts class map modules on vite only", () => {
+    const maps = [{ Title: "AAA", Other: "zzz" }];
+    expect(createSteamClassBridge(scope({}, true), MAP).translateClassMaps(maps)).toEqual([
+      { Title: "bbbbbbbbbbb-", Other: "zzz" },
+    ]);
+    expect(createSteamClassBridge(scope({ webpackChunksteamui: [] }), MAP).translateClassMaps(maps)).toBe(maps);
+  });
+
+  it("settles on vite once detected even if the module script disappears", () => {
+    let moduleScript = true;
+    const live = {
+      document: { querySelector: () => (moduleScript ? {} : null) },
+    } as unknown as typeof globalThis;
+    const bridge = createSteamClassBridge(live, MAP);
+    expect(bridge.bundler).toBe("vite");
+    moduleScript = false;
+    expect(bridge.bundler).toBe("vite");
+  });
+
+  it("escapes identifiers like CSS.escape", () => {
+    expect(escapeIdent("9a")).toBe("\\39 a");
+    expect(escapeIdent("-9a")).toBe("-\\39 a");
+    expect(escapeIdent("-")).toBe("\\-");
+    expect(escapeIdent("a b")).toBe("a\\ b");
+  });
+});
+
+describe("installed bridge", () => {
+  it("publishes the global, reports diagnostics and releases only its own object", () => {
+    const target = scope({ CLSTAMP: 11299077 });
+    const release = installSteamClassBridge(target);
+    const bridge = getSteamClassBridge(target)!;
+    expect(bridge.version).toBe(1);
+    expect(bridge.bundler).toBe("vite");
+    expect(bridge.clstamp).toBe("11299077");
+    expect(bridge.diagnostics()).toMatchObject({
+      bundler: "vite",
+      entries: Object.keys(classMap.map).length,
+      stableClstamp: classMap.stable.clstamp,
+      betaClstamp: classMap.beta.clstamp,
+    });
+    const [stable, beta] = Object.entries(classMap.map)[0];
+    expect(bridge.translate(stable)).toBe(beta);
+
+    const replacement = installSteamClassBridge(target);
+    release();
+    expect(getSteamClassBridge(target)).toBeDefined();
+    replacement();
+    expect((target as unknown as Record<string, unknown>)[STEAM_CLASS_BRIDGE_KEY]).toBeUndefined();
+  });
+});

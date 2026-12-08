@@ -45,7 +45,9 @@ import game_force_close
 import journal_context
 import pulse
 import self_updater
+import steam_class_map
 import theme_activation
+import theme_class_translation
 import theme_health
 import theme_packages
 import theme_remote
@@ -290,6 +292,7 @@ _SUPPORT_SECTIONS: dict[str, tuple[tuple[str, tuple[str, ...] | None], ...]] = {
         ("_support_theme_groups", None),
         ("_support_theme_storage", None),
         ("_support_steam_inventory", None),
+        ("_support_steam_class_map", None),
     ),
     "settings": (("_support_settings_state", None),),
 }
@@ -16278,6 +16281,53 @@ class Plugin(AmbientRpc):
         )
         log("Lifecycle transition %s", encoded)
 
+    def _support_steam_class_map(self) -> dict:
+        return {
+            **steam_class_map.describe(),
+            "retranslated": getattr(self, "_class_map_retranslated", None),
+            "frontend": getattr(self, "_steam_class_bridge_report", None),
+        }
+
+    async def record_steam_class_bridge(self, report: dict) -> bool:
+        if not isinstance(report, dict):
+            return False
+        bundler = report.get("bundler")
+        self._steam_class_bridge_report = {
+            "bundler": bundler if bundler in ("vite", "webpack", "unknown") else "unknown",
+            "clstamp": report.get("clstamp") if isinstance(report.get("clstamp"), str) else None,
+            "entries": report.get("entries") if isinstance(report.get("entries"), int) else None,
+            "stable_clstamp": report.get("stableClstamp") if isinstance(report.get("stableClstamp"), str) else None,
+            "beta_clstamp": report.get("betaClstamp") if isinstance(report.get("betaClstamp"), str) else None,
+        }
+        return True
+
+    async def get_theme_class_map_reload(self) -> dict:
+        self._init()
+        try:
+            names = await self._offload_theme_call(
+                lambda: theme_class_translation.pending_reload(self._theme_receipts_path())
+            )
+        except Exception as error:  # noqa: BLE001
+            decky.logger.warning("Theme class map reload state unavailable: %s", error)
+            return {"ok": False, "themes": []}
+        return {"ok": True, "themes": names}
+
+    async def acknowledge_theme_class_map_reload(self) -> dict:
+        self._init()
+        try:
+            await self._offload_theme_call(
+                lambda: theme_class_translation.acknowledge_reload(self._theme_receipts_path())
+            )
+        except Exception as error:  # noqa: BLE001
+            decky.logger.warning("Theme class map reload acknowledgement failed: %s", error)
+            return {"ok": False}
+        return {"ok": True}
+
+    def _retranslate_installed_themes(self) -> list[str]:
+        root = self._themes_root()
+        with theme_packages.theme_mutation_lock(root):
+            return theme_class_translation.retranslate_installed(root, self._theme_receipts_path())
+
     def _support_steam_inventory(self) -> dict:
         service = getattr(self, "_steam_inventory_compat", None)
         return service.state() if service is not None else {"status": "stopped"}
@@ -16352,6 +16402,12 @@ class Plugin(AmbientRpc):
                 )
         except Exception as error:  # noqa: BLE001
             decky.logger.error("Interrupted theme recovery failed: %s", error)
+        try:
+            self._class_map_retranslated = await self._offload_theme_call(self._retranslate_installed_themes)
+            if self._class_map_retranslated:
+                decky.logger.info("Re-translated %s theme(s) for the Steam class map", len(self._class_map_retranslated))
+        except Exception as error:  # noqa: BLE001
+            decky.logger.warning("Theme class map translation failed: %s", error)
         device = getattr(self, "_device", None)
         decky.logger.info(
             "Panel de Control v%s loaded (euid=%s device=%s arch=%s socket_guard=%s)",

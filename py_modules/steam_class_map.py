@@ -1,0 +1,204 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+_MAP_PATH = Path(__file__).resolve().parent.parent / "data" / "steam-classes" / "map.json"
+_IDENT_CHAR = re.compile(r"[A-Za-z0-9_-]")
+_AT_RULE = re.compile(r"^(?:\s|/\*.*?\*/)*@([A-Za-z-]+)", re.DOTALL)
+_TRANSLATED_AT_RULES = frozenset({"scope"})
+
+_cache: dict[str, Any] = {}
+
+
+def load_map(path: Path | None = None) -> dict[str, Any]:
+    key = str(path or _MAP_PATH)
+    cached = _cache.get(key)
+    if cached is not None:
+        return cached
+    try:
+        raw = (path or _MAP_PATH).read_bytes()
+        data = json.loads(raw)
+        table = data["map"]
+        if data.get("schemaVersion") != 1 or not isinstance(table, dict):
+            raise ValueError("unsupported class map")
+        loaded = {
+            "table": {str(k): str(v) for k, v in table.items()},
+            "stable": dict(data.get("stable") or {}),
+            "beta": dict(data.get("beta") or {}),
+            "fingerprint": hashlib.sha256(raw).hexdigest(),
+        }
+    except (OSError, ValueError, KeyError, TypeError):
+        loaded = {"table": {}, "stable": {}, "beta": {}, "fingerprint": None}
+    _cache[key] = loaded
+    return loaded
+
+
+def fingerprint(path: Path | None = None) -> str | None:
+    return load_map(path)["fingerprint"]
+
+
+def describe(path: Path | None = None) -> dict[str, Any]:
+    loaded = load_map(path)
+    return {
+        "loaded": bool(loaded["table"]),
+        "entries": len(loaded["table"]),
+        "stable_clstamp": loaded["stable"].get("clstamp"),
+        "beta_clstamp": loaded["beta"].get("clstamp"),
+        "fingerprint": (loaded["fingerprint"] or "")[:16] or None,
+    }
+
+
+def css_escape_ident(value: str) -> str:
+    out: list[str] = []
+    for index, char in enumerate(value):
+        code = ord(char)
+        if code == 0:
+            out.append("�")
+        elif (
+            0x1 <= code <= 0x1F
+            or code == 0x7F
+            or (index == 0 and char.isdigit() and code < 0x80)
+            or (index == 1 and "0" <= char <= "9" and value[0] == "-")
+        ):
+            out.append(f"\\{code:x} ")
+        elif index == 0 and len(value) == 1 and char == "-":
+            out.append("\\-")
+        elif code >= 0x80 or char in "-_" or char.isalnum():
+            out.append(char)
+        else:
+            out.append(f"\\{char}")
+    return "".join(out)
+
+
+def _skip_string(text: str, index: int) -> int:
+    quote = text[index]
+    index += 1
+    while index < len(text):
+        char = text[index]
+        if char == "\\":
+            index += 2
+            continue
+        if char == quote or char == "\n":
+            return index + 1
+        index += 1
+    return len(text)
+
+
+def _skip_comment(text: str, index: int) -> int:
+    end = text.find("*/", index + 2)
+    return len(text) if end < 0 else end + 2
+
+
+def _starts_url(text: str, index: int) -> bool:
+    if text[index:index + 4].lower() != "url(":
+        return False
+    return index == 0 or not (_IDENT_CHAR.match(text[index - 1]) or text[index - 1] == "\\")
+
+
+def _skip_url(text: str, index: int) -> int:
+    cursor = index + 4
+    while cursor < len(text) and text[cursor] in " \t\r\n\f":
+        cursor += 1
+    if cursor < len(text) and text[cursor] in "\"'":
+        return cursor
+    while cursor < len(text):
+        if text[cursor] == "\\":
+            cursor += 2
+            continue
+        if text[cursor] == ")":
+            return cursor + 1
+        cursor += 1
+    return len(text)
+
+
+def _translate_prelude(prelude: str, table: dict[str, str]) -> str:
+    at_rule = _AT_RULE.match(prelude)
+    if at_rule and at_rule.group(1).lower() not in _TRANSLATED_AT_RULES:
+        return prelude
+    out: list[str] = []
+    index = 0
+    size = len(prelude)
+    while index < size:
+        char = prelude[index]
+        if char == "/" and prelude.startswith("/*", index):
+            end = _skip_comment(prelude, index)
+            out.append(prelude[index:end])
+            index = end
+        elif char in "\"'":
+            end = _skip_string(prelude, index)
+            out.append(prelude[index:end])
+            index = end
+        elif char == "\\":
+            out.append(prelude[index:index + 2])
+            index += 2
+        elif char == "[":
+            end = index + 1
+            while end < size and prelude[end] != "]":
+                if prelude[end] in "\"'":
+                    end = _skip_string(prelude, end)
+                elif prelude[end] == "\\":
+                    end += 2
+                else:
+                    end += 1
+            end = min(end + 1, size)
+            out.append(prelude[index:end])
+            index = end
+        elif char == "." and index + 1 < size:
+            end = index + 1
+            while end < size and (
+                _IDENT_CHAR.match(prelude[end]) or prelude[end] == "\\" or ord(prelude[end]) > 0x7F
+            ):
+                end += 2 if prelude[end] == "\\" else 1
+            token = prelude[index + 1:end]
+            beta = table.get(token)
+            if beta is not None and beta != token:
+                out.append(f":is(.{token},.{css_escape_ident(beta)})")
+            else:
+                out.append(prelude[index:end])
+            index = end
+        else:
+            out.append(char)
+            index += 1
+    return "".join(out)
+
+
+def translate_css(text: str, path: Path | None = None) -> str:
+    table = load_map(path)["table"]
+    if not table or not text:
+        return text
+    out: list[str] = []
+    size = len(text)
+    index = 0
+    start = 0
+    while index < size:
+        char = text[index]
+        if char == "/" and text.startswith("/*", index):
+            index = _skip_comment(text, index)
+        elif char in "\"'":
+            index = _skip_string(text, index)
+        elif char == "\\":
+            index += 2
+        elif char in "uU" and _starts_url(text, index):
+            index = _skip_url(text, index)
+        elif char in "{;}":
+            segment = text[start:index]
+            out.append(_translate_prelude(segment, table) if char == "{" else segment)
+            out.append(char)
+            index += 1
+            start = index
+        else:
+            index += 1
+    out.append(text[start:])
+    return "".join(out)
+
+
+def looks_translated(text: str, path: Path | None = None) -> bool:
+    table = load_map(path)["table"]
+    for match in re.finditer(r":is\(\.([A-Za-z0-9_-]+),\.", text):
+        if match.group(1) in table:
+            return True
+    return False

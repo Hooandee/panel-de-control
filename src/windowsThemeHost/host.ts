@@ -6,6 +6,7 @@ import {
   parseThemeExtensionPayload,
   type ThemeExtensionPayload,
 } from "../themes/themeExtensionClient";
+import { installSteamClassBridge } from "../themes/classTranslation/bridge";
 import { installHostClassMaps } from "./classMaps";
 import { installHostGameAudio } from "./gameAudio";
 import { installHostGamePause } from "./gamePause";
@@ -20,7 +21,7 @@ import {
   type WindowsStorageWrite,
 } from "./storage";
 
-export const WINDOWS_THEME_HOST_VERSION = 14;
+export const WINDOWS_THEME_HOST_VERSION = 15;
 
 export interface WindowsThemeHostState {
   revision: number;
@@ -166,6 +167,7 @@ export function createWindowsThemeHost(scope: typeof globalThis = globalThis): W
   const gameAudio = installHostGameAudio(scope);
   const gamePause = installHostGamePause(scope);
   const releaseClassMaps = installHostClassMaps(scope);
+  const releaseClassBridge = installSteamClassBridge(scope);
 
   let qamGeometry: QamGeometry | null = null;
   let geometryDocument: Document | null = null;
@@ -283,6 +285,7 @@ export function createWindowsThemeHost(scope: typeof globalThis = globalThis): W
       stopSteamButton();
       stopToastPosition();
       releaseClassMaps();
+      releaseClassBridge();
       clearInterval(geometryTimer);
       watchedQam?.removeEventListener("visibilitychange", syncQamGeometry);
       if (geometryDocument) applyQamGeometry(geometryDocument, null);

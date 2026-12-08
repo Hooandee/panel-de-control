@@ -18,6 +18,7 @@ import {
   checkThemeEarly,
   earlyThemeArchiveFolder,
   checkThemeReleases,
+  acknowledgeThemeClassMapReload,
   commitThemeInstall,
   discardThemeExtensionReceipt,
   getThemeInstallRecoveries,
@@ -37,10 +38,12 @@ import {
   forceCloseGame,
   pauseThemeGame,
   resumeThemeGame,
+  getThemeClassMapReload,
   getThemeHltb,
   getThemeProtonDb,
   prepareEarlyThemeInstall,
   prepareRemoteThemeInstall,
+  recordSteamClassBridge,
   recordThemeFailure,
   recordUiEvent,
   rollbackThemeInstall,
@@ -82,6 +85,8 @@ import { configureDeckyCssLoaderHost } from "./themes/deckyCssLoaderHost";
 import { configurePanelThemeInstallHost, onThemePackagesChanged } from "./themes/panelThemeInstallHost";
 import { configurePanelThemeActivationJournalHost } from "./themes/panelThemeActivationJournal";
 import { subscribeThemeRefreshMoments } from "./themes/runtime/refreshMoments";
+import { getSteamClassBridge } from "./themes/classTranslation/bridge";
+import { configureClassMapReloadHost } from "./themes/classTranslation/reload";
 import { startThemesRuntime } from "./themes/runtime/start";
 import { themesClientOptionsWriter } from "./themes/runtime/themeOptions";
 import { ambientThemeChannel, startAmbient } from "./ambient";
@@ -152,6 +157,10 @@ export default definePlugin(() => {
     rollback: rollbackThemeInstall,
     recoveries: getThemeInstallRecoveries,
     acknowledge: acknowledgeThemeInstallRollback,
+  });
+  const releaseClassMapReloadHost = configureClassMapReloadHost({
+    pending: getThemeClassMapReload,
+    acknowledge: acknowledgeThemeClassMapReload,
   });
   const releaseThemeActivationJournalHost = configurePanelThemeActivationJournalHost({
     begin: beginThemeActivation,
@@ -322,6 +331,12 @@ export default definePlugin(() => {
     groups: themeGroups,
     actions: themeActionsChannel,
   });
+  const reportClassBridge = () => {
+    const report = getSteamClassBridge()?.diagnostics();
+    if (report) void recordSteamClassBridge({ ...report }).catch(() => undefined);
+  };
+  reportClassBridge();
+  const classBridgeReportTimer = setTimeout(reportClassBridge, 15_000);
   const stopUpscalerOverlays = startUpscalerOverlays();
   const stopAmbient = startAmbient({
     gameSessions: createGameSessionPort(),
@@ -378,6 +393,8 @@ export default definePlugin(() => {
       stopQamCoverWatch();
       stopThemeInteractionJournal();
       releaseThemeInstallHost();
+      releaseClassMapReloadHost();
+      clearTimeout(classBridgeReportTimer);
       releaseThemeActivationJournalHost();
       releaseThemePublicationHost();
       releaseThemeEarlyHost();
