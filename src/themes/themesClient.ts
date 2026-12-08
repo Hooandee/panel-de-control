@@ -943,11 +943,20 @@ export class ThemesClient {
     try {
       const themes = await reload.pending();
       if (themes.length === 0) return null;
-      const reloaded = await this.dependencies.adapter.restoreThemeSnapshot(
-        before ?? await this.dependencies.adapter.requireReady(),
-        themes,
-      );
-      await reload.acknowledge();
+      let reloaded: CssLoaderReadySnapshot | null = null;
+      try {
+        reloaded = await this.dependencies.adapter.restoreThemeSnapshot(
+          before ?? await this.dependencies.adapter.requireReady(),
+          themes,
+        );
+      } catch (error) {
+        this.report("recovering", error, "class_map_reload_failed");
+      }
+      try {
+        await reload.acknowledge();
+      } catch (error) {
+        this.report("recovering", error, "class_map_reload_failed");
+      }
       return reloaded;
     } catch (error) {
       this.report("recovering", error, "class_map_reload_failed");

@@ -108,6 +108,35 @@ describe("startThemesRuntime class bridge", () => {
     expect((globalThis as Record<string, unknown>).__pdcSteamClassBridge).toBeUndefined();
   });
 
+  it("stops waiting for a class map that never arrives and ignores it when it shows up late", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolve!: (data: { map: Record<string, string> }) => void;
+      const loadClassMap = vi.fn(() => new Promise<{ map: Record<string, string> }>((done) => { resolve = done; }));
+      const createManager = vi.fn(() => ({ reconcile: vi.fn(), dispose: vi.fn() }));
+      const stop = startThemesRuntime({
+        client: { getSnapshot: () => ({ snapshot: READY }), subscribe: vi.fn(() => () => {}), refresh: vi.fn(async () => {}) },
+        getSteamDocument: () => document,
+        loadClassMap,
+        createManager,
+      });
+
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(createManager).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(createManager).toHaveBeenCalledTimes(1);
+      const bridge = (globalThis as Record<string, unknown>).__pdcSteamClassBridge;
+
+      resolve({ map: { AAA: "bbb-" } });
+      await vi.advanceTimersByTimeAsync(0);
+      expect((globalThis as Record<string, unknown>).__pdcSteamClassBridge).toBe(bridge);
+      expect(createManager).toHaveBeenCalledTimes(1);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("installs an identity bridge on webpack Steam without loading the map", async () => {
     const scope = globalThis as Record<string, unknown>;
     scope.webpackChunksteamui = [];

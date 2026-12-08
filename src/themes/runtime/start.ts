@@ -39,6 +39,7 @@ export interface SteamRuntimeBridge {
 
 // CSS Loader never announces option changes; one moment's burst of signals becomes a single read.
 const REFRESH_MOMENT_SETTLE_MS = 250;
+const CLASS_MAP_TIMEOUT_MS = 5000;
 
 function nodeTouchesCssLoaderStyle(node: Node): boolean {
   if (node.nodeType === node.ELEMENT_NODE) {
@@ -257,6 +258,7 @@ export function startThemesRuntime({
   const stopPackageWatch = subscribePackageChanges?.(() => bridge.refreshDescriptors());
   let stopped = false;
   let momentTimer: ReturnType<typeof setTimeout> | undefined;
+  let classMapTimer: ReturnType<typeof setTimeout> | undefined;
   const stopMoments = subscribeRefreshMoments?.(() => {
     if (stopped || momentTimer !== undefined || !bridge.hasRuntimes()) return;
     momentTimer = setTimeout(() => {
@@ -265,14 +267,20 @@ export function startThemesRuntime({
     }, REFRESH_MOMENT_SETTLE_MS);
   });
   if (loadClassMap) {
+    let settled = false;
     const settle = (data: ClassMapData | null) => {
-      if (stopped) return;
+      if (stopped || settled) return;
+      settled = true;
+      if (classMapTimer !== undefined) clearTimeout(classMapTimer);
       releaseClassBridge = installSteamClassBridge(globalThis, data);
       classBridgeReady = true;
       reconcile();
     };
     if (detectBundler(globalThis) === "webpack") settle(null);
-    else void loadClassMap().then(settle, () => settle(null));
+    else {
+      classMapTimer = setTimeout(() => settle(null), CLASS_MAP_TIMEOUT_MS);
+      void loadClassMap().then(settle, () => settle(null));
+    }
   }
   reconcile();
 
@@ -283,6 +291,7 @@ export function startThemesRuntime({
     stopPackageWatch?.();
     stopMoments?.();
     if (momentTimer !== undefined) clearTimeout(momentTimer);
+    if (classMapTimer !== undefined) clearTimeout(classMapTimer);
     bridge.dispose();
     releaseClassBridge();
   };

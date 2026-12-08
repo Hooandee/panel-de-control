@@ -746,7 +746,7 @@ describe("ThemesClient", () => {
     expect(classMapReload.acknowledge).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves the class map reload pending when CSS Loader refuses the reset", async () => {
+  it("acknowledges the class map reload after reporting a refused reset", async () => {
     const reportFailure = vi.fn();
     const classMapReload = {
       pending: vi.fn(async () => ["Example Theme"]),
@@ -760,7 +760,7 @@ describe("ThemesClient", () => {
 
     await client.refresh();
 
-    expect(classMapReload.acknowledge).not.toHaveBeenCalled();
+    expect(classMapReload.acknowledge).toHaveBeenCalledTimes(1);
     expect(reportFailure.mock.calls[0][0]).toMatchObject({ code: "class_map_reload_failed" });
   });
 
