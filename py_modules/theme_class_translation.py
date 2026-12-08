@@ -72,21 +72,33 @@ def _write_like(path: Path, text: str) -> None:
 
 
 def translate_tree(tree: Path, pristine: Path) -> int:
-    """Copies each stylesheet to `pristine` untouched, then rewrites it translated in place."""
-    changed = 0
+    """Copies every stylesheet to `pristine` untouched, then rewrites the translated ones in place.
+
+    Either the whole tree ends up translated with its pristine copy, or it is left original.
+    """
+    entries: list[tuple[Path, str, str]] = []
     for path in _css_files(tree):
         original = _read_css(path)
         if original is None:
             continue
-        relative = path.relative_to(tree)
-        target = pristine / relative
+        target = pristine / path.relative_to(tree)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(original, encoding="utf-8", newline="")
-        translated = steam_class_map.translate_css(original)
-        if translated != original:
-            _write_like(path, translated)
-            changed += 1
-    return changed
+        entries.append((path, original, steam_class_map.translate_css(original)))
+    rewritten: list[tuple[Path, str]] = []
+    try:
+        for path, original, translated in entries:
+            if translated != original:
+                _write_like(path, translated)
+                rewritten.append((path, original))
+    except OSError:
+        for path, original in rewritten:
+            try:
+                _write_like(path, original)
+            except OSError:
+                pass
+        raise
+    return len(rewritten)
 
 
 def commit_staged(staging: Path, store: Path, theme_name: str, version: str) -> None:
@@ -144,9 +156,12 @@ def _retranslate_theme(directory: Path, pristine_dir: Path, version: str | None)
     """Rewrites the theme's stylesheets from its pristine copy; false when no safe original exists."""
     meta = _read_marker(pristine_dir / _META)
     pristine_ready = pristine_dir.is_dir() and meta.get("version") == version
+    if not pristine_ready:
+        shutil.rmtree(pristine_dir, ignore_errors=True)
     files = _css_files(directory)
     changed = False
     seeded = False
+    incomplete = False
     for path in files:
         relative = path.relative_to(directory)
         source = pristine_dir / relative
@@ -155,6 +170,7 @@ def _retranslate_theme(directory: Path, pristine_dir: Path, version: str | None)
         else:
             current = _read_css(path)
             if current is None or steam_class_map.looks_translated(current):
+                incomplete = True
                 continue
             original = current
             source.parent.mkdir(parents=True, exist_ok=True)
@@ -166,7 +182,7 @@ def _retranslate_theme(directory: Path, pristine_dir: Path, version: str | None)
         if _read_css(path) != translated:
             _write_like(path, translated)
             changed = True
-    if seeded and not pristine_ready:
+    if seeded and not pristine_ready and not incomplete:
         pristine_dir.mkdir(parents=True, exist_ok=True)
         (pristine_dir / _META).write_text(json.dumps({"version": version}), encoding="utf-8")
     return changed
@@ -188,6 +204,7 @@ def retranslate_installed(themes_root: Path, receipts_path: Path) -> list[str]:
     if current is None or state.get("fingerprint") == current:
         return []
     rewritten: list[str] = []
+    failed = False
     try:
         entries = sorted(themes_root.iterdir())
     except OSError as error:
@@ -201,13 +218,14 @@ def retranslate_installed(themes_root: Path, receipts_path: Path) -> list[str]:
                 rewritten.append(directory.name)
         except OSError as error:
             _LOG.warning("Theme class re-translation failed for %s (%s)", directory.name, error)
+            failed = True
             continue
     if store.is_dir():
         for entry in store.iterdir():
             if entry.is_dir() and not (themes_root / entry.name).is_dir():
                 shutil.rmtree(entry, ignore_errors=True)
     _write_marker(marker, {
-        "fingerprint": current,
+        "fingerprint": state.get("fingerprint") if failed else current,
         "pendingReload": sorted(set(pending) | set(rewritten)),
     })
     return rewritten

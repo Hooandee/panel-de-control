@@ -150,3 +150,66 @@ def test_swallowed_translation_errors_are_logged_with_the_theme_name(tmp_path, m
     with caplog.at_level("WARNING"):
         translation.retranslate_installed(themes, tmp_path / "receipts" / "r.json")
     assert "Broken Theme" in caplog.text and "read-only" in caplog.text
+
+
+def test_stale_pristine_of_another_version_is_never_reused(tmp_path, maps):
+    themes = tmp_path / "themes"
+    archive, descriptor = _package(tmp_path, b".AAA { v: 1 }\n")
+    _commit_theme_install(_prepare_theme_archive(archive, descriptor, themes)["transaction"], themes)
+    receipts = _receipts(themes)
+    theme = themes / THEME_NAME
+    (translation.store_root(receipts) / THEME_NAME / "b.css").write_text(".CCC { v: 1 }\n", encoding="utf-8")
+    meta = json.loads((theme / "theme.json").read_text())
+    (theme / "theme.json").write_text(json.dumps({**meta, "version": "9.9.9"}), encoding="utf-8")
+    (theme / "tokens.css").write_text(".AAA { v: 2 }\n", encoding="utf-8")
+    (theme / "b.css").write_text(":is(.CCC,.ddddddddddd-) { v: 2 }\n", encoding="utf-8")
+
+    maps({**MAP, "EEE": "eeeeeeeeeee-"})
+    translation.retranslate_installed(themes, receipts)
+    maps({**MAP, "EEE": "fffffffffff-"})
+    translation.retranslate_installed(themes, receipts)
+
+    assert "v: 1" not in (theme / "b.css").read_text()
+    assert not (translation.store_root(receipts) / THEME_NAME / ".pristine.json").exists()
+
+
+def test_translate_tree_is_all_or_nothing(tmp_path, monkeypatch):
+    steam_class_map._cache.clear()
+    path = tmp_path / "map.json"
+    path.write_text(json.dumps({"schemaVersion": 1, "map": MAP}), encoding="utf-8")
+    monkeypatch.setattr(steam_class_map, "_MAP_PATH", path)
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "a.css").write_text(".AAA { a: b }\n", encoding="utf-8")
+    (tree / "b.css").write_text(".CCC { a: b }\n", encoding="utf-8")
+    real = translation._write_like
+    calls = []
+
+    def flaky(target, text):
+        calls.append(target.name)
+        if target.name == "b.css" and len(calls) == 2:
+            raise OSError("disk full")
+        real(target, text)
+
+    monkeypatch.setattr(translation, "_write_like", flaky)
+    with pytest.raises(OSError):
+        translation.translate_tree(tree, tmp_path / "pristine")
+    assert (tree / "a.css").read_text() == ".AAA { a: b }\n"
+    assert (tree / "b.css").read_text() == ".CCC { a: b }\n"
+    steam_class_map._cache.clear()
+
+
+def test_failed_theme_keeps_the_previous_fingerprint_for_a_retry(tmp_path, maps, monkeypatch):
+    archive, descriptor = _package(tmp_path, b".AAA { a: b }\n")
+    themes = tmp_path / "themes"
+    _commit_theme_install(_prepare_theme_archive(archive, descriptor, themes)["transaction"], themes)
+    receipts = _receipts(themes)
+    translation.retranslate_installed(themes, receipts)
+    before = translation._read_marker(translation.marker_path(receipts))["fingerprint"]
+
+    maps({"AAA": "zzzzzzzzzzz-"})
+    monkeypatch.setattr(translation, "_retranslate_theme", lambda *_a: (_ for _ in ()).throw(OSError("ro")))
+    translation.retranslate_installed(themes, receipts)
+    assert translation._read_marker(translation.marker_path(receipts))["fingerprint"] == before
+    monkeypatch.undo()
+    assert translation.retranslate_installed(themes, receipts) == [THEME_NAME]

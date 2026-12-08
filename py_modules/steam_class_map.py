@@ -10,6 +10,11 @@ _MAP_PATH = Path(__file__).resolve().parent.parent / "data" / "steam-classes" / 
 _IDENT_CHAR = re.compile(r"[A-Za-z0-9_-]")
 _AT_RULE = re.compile(r"^(?:\s|/\*.*?\*/)*@([A-Za-z-]+)", re.DOTALL)
 _TRANSLATED_AT_RULES = frozenset({"scope"})
+_CLASS_ATTR = re.compile(
+    r"""^\s*class\s*(\*=|\^=|\$=|~=|\|=|=)\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^\s"'\]]+))\s*(?:[iIsS]\s*)?$""",
+    re.DOTALL,
+)
+_MIN_SUBSTRING = 8
 
 _cache: dict[str, Any] = {}
 
@@ -33,10 +38,12 @@ def load_map(path: Path | None = None) -> dict[str, Any]:
             "table": {str(k): str(v) for k, v in {**aliases, **table}.items()},
             "stable": dict(data.get("stable") or {}),
             "beta": dict(data.get("beta") or {}),
+            "keys": {str(k): str(v) for k, v in table.items()},
+            "substring": {},
             "fingerprint": hashlib.sha256(raw).hexdigest(),
         }
     except (OSError, ValueError, KeyError, TypeError):
-        loaded = {"data": None, "table": {}, "stable": {}, "beta": {}, "fingerprint": None}
+        loaded = {"data": None, "table": {}, "stable": {}, "beta": {}, "keys": {}, "substring": {}, "fingerprint": None}
     _cache[key] = loaded
     return loaded
 
@@ -124,7 +131,34 @@ def _skip_url(text: str, index: int) -> int:
     return len(text)
 
 
-def _translate_prelude(prelude: str, table: dict[str, str]) -> str:
+def _attribute_beta(operator: str, value: str, loaded: dict[str, Any]) -> str | None:
+    table = loaded["table"]
+    if value in table:
+        return table[value]
+    if operator != "*=" or len(value) < _MIN_SUBSTRING:
+        return None
+    memo = loaded["substring"]
+    if value not in memo:
+        hits = [beta for key, beta in loaded["keys"].items() if value in key]
+        memo[value] = hits[0] if len(hits) == 1 else None
+    return memo[value]
+
+
+def _translate_attribute(text: str, loaded: dict[str, Any]) -> str:
+    match = _CLASS_ATTR.match(text[1:-1]) if text.endswith("]") else None
+    if not match:
+        return text
+    operator = match.group(1)
+    value = next(group for group in match.groups()[1:] if group is not None)
+    beta = _attribute_beta(operator, value, loaded)
+    if beta is None or beta == value:
+        return text
+    escaped = beta.replace("\\", "\\\\").replace('"', '\\"')
+    return f':is({text},[class*="{escaped}"])'
+
+
+def _translate_prelude(prelude: str, loaded: dict[str, Any]) -> str:
+    table = loaded["table"]
     at_rule = _AT_RULE.match(prelude)
     if at_rule and at_rule.group(1).lower() not in _TRANSLATED_AT_RULES:
         return prelude
@@ -154,7 +188,7 @@ def _translate_prelude(prelude: str, table: dict[str, str]) -> str:
                 else:
                     end += 1
             end = min(end + 1, size)
-            out.append(prelude[index:end])
+            out.append(_translate_attribute(prelude[index:end], loaded))
             index = end
         elif char == "." and index + 1 < size:
             end = index + 1
@@ -176,8 +210,8 @@ def _translate_prelude(prelude: str, table: dict[str, str]) -> str:
 
 
 def translate_css(text: str, path: Path | None = None) -> str:
-    table = load_map(path)["table"]
-    if not table or not text:
+    loaded = load_map(path)
+    if not loaded["table"] or not text:
         return text
     out: list[str] = []
     size = len(text)
@@ -195,7 +229,7 @@ def translate_css(text: str, path: Path | None = None) -> str:
             index = _skip_url(text, index)
         elif char in "{;}":
             segment = text[start:index]
-            out.append(_translate_prelude(segment, table) if char == "{" else segment)
+            out.append(_translate_prelude(segment, loaded) if char == "{" else segment)
             out.append(char)
             index += 1
             start = index

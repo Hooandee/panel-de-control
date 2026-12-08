@@ -77,11 +77,30 @@ def test_nested_rules_at_rules_and_functional_pseudos(map_path):
 def test_comments_strings_urls_attributes_and_declarations_are_untouched(map_path):
     css = (
         "/* .AAA { } */\n"
-        '[class*="AAA"], [data-x=".AAA"], a[href=".AAA"] { content: ".AAA"; }\n'
+        '[class*="zzz"], [data-x=".AAA"], a[href=".AAA"] { content: ".AAA"; }\n'
         "div { background: url(a.AAA.png); mask: url('.AAA'); width: 1.5px; --x: .AAA; }\n"
         "p { background: url(data:image/png;base64,AAA.AAA;x) }\n"
     )
     assert tr(css, map_path) == css
+
+
+def test_class_attribute_selectors_get_a_beta_variant(map_path):
+    assert tr('[class="AAA"] { a: b }', map_path) == ':is([class="AAA"],[class*="bbbbbbbbbbb-"]) { a: b }'
+    assert tr("[class~='AAA'] {}", map_path) == """:is([class~='AAA'],[class*="bbbbbbbbbbb-"]) {}"""
+    assert tr("[class^=AAA] {}", map_path) == ':is([class^=AAA],[class*="bbbbbbbbbbb-"]) {}'
+
+
+def test_class_attribute_substring_needs_one_long_stable_key(map_path, tmp_path):
+    path = tmp_path / "sub.json"
+    path.write_text(json.dumps({
+        "schemaVersion": 1,
+        "map": {"longstablekey1": "b1", "longstablekey2": "b2", "uniquepartkey": 'q"x\\'},
+    }), encoding="utf-8")
+    assert tr('[class*="uniquepart"] {}', path) == ':is([class*="uniquepart"],[class*="q\\"x\\\\"]) {}'
+    assert tr('[class*="longstablekey"] {}', path) == '[class*="longstablekey"] {}'
+    assert tr('[class*="unique"] {}', path) == '[class*="unique"] {}'
+    assert tr('[class^="uniquepart"] {}', path) == '[class^="uniquepart"] {}'
+    assert tr('[class*="nomatchhere"] {}', path) == '[class*="nomatchhere"] {}'
 
 
 def test_selector_after_a_declaration_without_semicolon_is_still_a_selector(map_path):
