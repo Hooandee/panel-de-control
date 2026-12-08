@@ -151,8 +151,13 @@
         "panel": "0.103.0"
       },
       "early": {
-        "version": "0.1.0",
+        "version": "0.1.1",
         "artifacts": [
+          {
+            "version": "0.1.1",
+            "size": 496334,
+            "sha256": "808dee431ee4ef7e03ddec01ca1464bd0217b6e12f5335163e36402e1c628c84"
+          },
           {
             "version": "0.1.0",
             "size": 493475,
