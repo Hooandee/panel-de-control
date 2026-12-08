@@ -13,14 +13,15 @@ namespace PanelDeControl.Hardware.Themes;
 /// </summary>
 public sealed class ClassTranslator
 {
-    private static readonly Regex ClassSelector = new(@"\.([_a-zA-Z]+[_a-zA-Z0-9-]*)", RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private static readonly Regex ClassAttribute = new(@"\[class([*^|~]?)=""([_a-zA-Z0-9-]*)""\]", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private readonly IReadOnlyDictionary<string, string> translations;
+    private readonly SteamClassMap? map;
 
-    private ClassTranslator(IReadOnlyDictionary<string, string> translations, string fingerprint)
+    private ClassTranslator(IReadOnlyDictionary<string, string> translations, string fingerprint, SteamClassMap? map = null)
     {
         this.translations = translations;
+        this.map = map;
         Fingerprint = fingerprint;
     }
 
@@ -62,7 +63,8 @@ public sealed class ClassTranslator
 
     public static ClassTranslator Create(
         IReadOnlyList<IReadOnlyList<string>> table,
-        IReadOnlySet<string>? liveClasses)
+        IReadOnlySet<string>? liveClasses,
+        SteamClassMap? map = null)
     {
         var translations = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var names in table)
@@ -85,22 +87,32 @@ public sealed class ClassTranslator
             canonical.Append(pair.Key).Append('=').Append(pair.Value).Append('\n');
         }
 
-        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString())))[..16];
-        return new ClassTranslator(translations, fingerprint);
-    }
-
-    public string Translate(string css)
-    {
-        if (translations.Count == 0)
+        if (map is not null)
         {
-            return css;
+            canonical.Append("map=").Append(map.Fingerprint).Append('\n');
         }
 
-        var selectors = ClassSelector.Replace(css, match =>
-            translations.TryGetValue(match.Groups[1].Value, out var live) ? "." + live : match.Value);
-        return ClassAttribute.Replace(selectors, match =>
-            translations.TryGetValue(match.Groups[2].Value, out var live)
-                ? $"[class{match.Groups[1].Value}=\"{live}\"]"
-                : match.Value);
+        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString())))[..16];
+        return new ClassTranslator(translations, fingerprint, map);
+    }
+
+    public string Translate(string css) => TranslateWithKeys(css).Css;
+
+    /// <summary>The translated CSS and the stable Steam classes the union step found in it, in order of appearance.</summary>
+    public ClassUnionResult TranslateWithKeys(string css)
+    {
+        if (translations.Count > 0)
+        {
+            var selectors = CssIdentifiers.ClassToken.Replace(css, match =>
+                translations.TryGetValue(CssIdentifiers.Decode(match.Groups[1].Value), out var live)
+                    ? "." + CssIdentifiers.Escape(live)
+                    : match.Value);
+            css = ClassAttribute.Replace(selectors, match =>
+                translations.TryGetValue(match.Groups[2].Value, out var live)
+                    ? $"[class{match.Groups[1].Value}=\"{live}\"]"
+                    : match.Value);
+        }
+
+        return map is null ? new ClassUnionResult(css, Array.Empty<string>()) : ClassUnion.Apply(css, map);
     }
 }

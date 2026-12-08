@@ -1,0 +1,90 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace PanelDeControl.Hardware.Themes;
+
+/// <summary>
+/// Stable Steam class name to Steam client beta class name, from <c>data/steam-classes/map.json</c>.
+/// Themes keep writing the stable names; the union step also accepts the beta name.
+/// </summary>
+public sealed class SteamClassMap
+{
+    private const string ResourceName = "PanelDeControl.Hardware.Themes.steam-class-map.json";
+    private static readonly Lazy<SteamClassMap> Shared = new(LoadEmbedded);
+
+    private readonly IReadOnlyDictionary<string, string> pairs;
+
+    public SteamClassMap(IReadOnlyDictionary<string, string> pairs, string? stableClstamp = null, string? betaClstamp = null)
+    {
+        this.pairs = pairs;
+        StableClstamp = stableClstamp;
+        BetaClstamp = betaClstamp;
+        var canonical = new StringBuilder();
+        foreach (var pair in pairs.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            canonical.Append(pair.Key).Append('=').Append(pair.Value).Append('\n');
+        }
+
+        Fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical.ToString())))[..16];
+    }
+
+    public static SteamClassMap Embedded => Shared.Value;
+
+    public static SteamClassMap Empty { get; } = new(new Dictionary<string, string>());
+
+    public string Fingerprint { get; }
+
+    public string? StableClstamp { get; }
+
+    public string? BetaClstamp { get; }
+
+    public int Count => pairs.Count;
+
+    public bool TryGetBeta(string stable, out string beta)
+    {
+        if (pairs.TryGetValue(stable, out var found))
+        {
+            beta = found;
+            return true;
+        }
+
+        beta = string.Empty;
+        return false;
+    }
+
+    public static SteamClassMap Parse(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("map", out var map) || map.ValueKind != JsonValueKind.Object)
+        {
+            throw new FormatException("Steam class map must have a map object");
+        }
+
+        var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in map.EnumerateObject())
+        {
+            if (entry.Value.ValueKind == JsonValueKind.String && entry.Name.Length > 0 && entry.Value.GetString() is { Length: > 0 } beta)
+            {
+                pairs[entry.Name] = beta;
+            }
+        }
+
+        return new SteamClassMap(pairs, Clstamp(root, "stable"), Clstamp(root, "beta"));
+    }
+
+    private static string? Clstamp(JsonElement root, string channel) =>
+        root.TryGetProperty(channel, out var node) && node.ValueKind == JsonValueKind.Object
+            && node.TryGetProperty("clstamp", out var stamp) && stamp.ValueKind == JsonValueKind.String
+                ? stamp.GetString()
+                : null;
+
+    private static SteamClassMap LoadEmbedded()
+    {
+        using var stream = typeof(SteamClassMap).Assembly.GetManifestResourceStream(ResourceName)
+            ?? throw new InvalidOperationException("The Steam class map is missing from the build");
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return Parse(reader.ReadToEnd());
+    }
+}
