@@ -207,7 +207,7 @@ const fr: typeof es = {
   "hud2.noGlobals": "Decky ne dessine pas les composants globaux, le HUD ne peut donc pas apparaître. Mettre à jour Decky Loader règle le problème.",
   "hud2.useClassic": "Utiliser le HUD classique",
   "hud2.noFps": "Ce système ne fournit pas les FPS par image : ces éléments afficheront —.",
-  "hud2.steamHudOn": "Le HUD de performances de Steam est aussi activé : tu verras les deux.",
+  "hud2.steamHudOn": "Le HUD de performances de Steam est aussi activé : vous verrez les deux.",
 };
 
 export const HUD_V2_STRINGS: Record<Lang, Record<string, string>> = { es, en, it, de, "pt-BR": ptBR, fr };

@@ -1,4 +1,3 @@
-import { MAX_PIECES } from "./editor";
 import { normalizeLayout } from "./normalize";
 import type { HudLayout } from "./types";
 
@@ -43,5 +42,5 @@ export function decodeLayout(input: string, id: string): ImportResult {
   const layout = normalizeLayout(id, raw);
   if (!layout) return { ok: false, reason: "broken" };
   if (!layout.pieces.length) return { ok: false, reason: "noPieces" };
-  return { ok: true, layout: { ...layout, pieces: layout.pieces.slice(0, MAX_PIECES) } };
+  return { ok: true, layout };
 }

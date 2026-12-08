@@ -14,11 +14,6 @@ export const Chip: FC<{ active: boolean; label: string; icon?: ReactNode; onPick
   </DialogButton>
 );
 
-/** A chip that is on or off (mirror, onion skin, snap). */
-export const ToggleChip: FC<{ checked: boolean; label: string; icon?: ReactNode; onChange: (checked: boolean) => void }> = ({ checked, label, icon, onChange }) => (
-  <Chip active={checked} pressed={checked} label={label} icon={icon} onPick={() => onChange(!checked)} />
-);
-
 // Stacked rows keep the column: Steam would otherwise enter each row at its first chip.
 export const ChipRow: FC<{ children: ReactNode }> = ({ children }) => (
   <Focusable flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X} style={{ display: "flex", gap: theme.space.xs }}>{children}</Focusable>
@@ -117,18 +112,6 @@ export const Collapsible: FC<{ label: string; defaultOpen?: boolean; variant?: "
 };
 
 export interface PadHint { glyph: string; label: string }
-
-/** The gamepad map as a compact line: each button in a small tag, then what it does. Display only, never focusable. */
-export const PadLegend: FC<{ items: PadHint[] }> = ({ items }) => (
-  <div role="note" style={{ display: "flex", flexWrap: "wrap", gap: `2px ${theme.space.md}px`, fontSize: theme.font.caption, color: theme.color.textMuted }}>
-    {items.map((item) => (
-      <span key={item.glyph + item.label} style={{ display: "inline-flex", alignItems: "center", gap: theme.space.xs, whiteSpace: "nowrap" }}>
-        <span style={{ padding: "0 5px", borderRadius: theme.radius.sm, boxShadow: `inset 0 0 0 1px ${theme.color.outline}`, color: theme.color.textPrimary, fontWeight: 700 }}>{item.glyph}</span>
-        {item.label}
-      </span>
-    ))}
-  </div>
-);
 
 /** The gamepad map of a full-screen editor: one fixed-height line that never wraps, so nothing under it moves when the hints change. */
 export const HintBar: FC<{ items: PadHint[] }> = ({ items }) => {

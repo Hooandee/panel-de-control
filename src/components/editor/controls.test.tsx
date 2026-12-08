@@ -12,7 +12,6 @@ vi.mock("@decky/ui", () => ({
   NavEntryPositionPreferences: { MAINTAIN_X: 2 },
 }));
 
-import { ToggleChip } from "./parts";
 import { Segmented } from "./Segmented";
 import { Stepper, stepValue } from "./Stepper";
 import { Swatches } from "./Swatches";
@@ -101,16 +100,5 @@ describe("Swatches", () => {
     render(<Swatches options={options} value={null} onChange={vi.fn()} custom={{ label: "Custom", onPick }} />);
     fireEvent.click(screen.getByLabelText("Custom"));
     expect(onPick).toHaveBeenCalled();
-  });
-});
-
-describe("ToggleChip", () => {
-  it("toggles and exposes its state", () => {
-    const onChange = vi.fn();
-    render(<ToggleChip checked label="Mirror" onChange={onChange} />);
-    const chip = screen.getByLabelText("Mirror");
-    expect(chip.getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(chip);
-    expect(onChange).toHaveBeenCalledWith(false);
   });
 });

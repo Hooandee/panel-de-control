@@ -273,12 +273,16 @@ const Bar: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ piec
 function seriesOf(piece: HudPiece, snapshot: HudSnapshot, history: number[]): number[] {
   if (piece.metric === "frametime") return snapshot.series.frametime;
   if (piece.metric === "fps") return snapshot.series.fps;
-  const reading = valueOf(piece, snapshot);
-  if (reading !== null) {
-    history.push(reading);
-    if (history.length > HISTORY) history.shift();
-  }
   return history;
+}
+
+/** Adds the snapshot's reading to the history a non-series metric draws; redrawing must not call this. */
+function record(piece: HudPiece, snapshot: HudSnapshot, history: number[]): void {
+  if (piece.metric === "frametime" || piece.metric === "fps") return;
+  const reading = valueOf(piece, snapshot);
+  if (reading === null) return;
+  history.push(reading);
+  if (history.length > HISTORY) history.shift();
 }
 
 const Graph: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: Joint }> = ({ piece, source, locale, joint }) => {
@@ -338,6 +342,7 @@ const Graph: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: J
   const apply = useCallback((snapshot: HudSnapshot | null) => {
     if (snapshot && last.current && snapshot.appid !== last.current.appid) history.current = [];
     last.current = snapshot;
+    if (snapshot) record(piece, snapshot, history.current);
     if (value.current) value.current.textContent = textOf(piece, valueOf(piece, snapshot), locale).text;
     draw();
   }, [piece, locale, draw]);
@@ -540,11 +545,11 @@ const Dial: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
   const zoneAt = (reading: number) => [...zones].reverse().find((zone) => reading >= zone.from)?.color ?? zones[0].color;
   const step = (high - low) / 12;
   const marks = Array.from({ length: 13 }, (_, index) => low + index * step);
-  const arcs = zones.filter((zone) => zone.to > zone.from).map((zone) => {
+  const arcs = zones.map((zone, index) => ({ zone, index })).filter(({ zone }) => zone.to > zone.from).map(({ zone, index }) => {
     const [x0, y0] = polar(angleOf(zone.from), 31);
     const [x1, y1] = polar(angleOf(zone.to), 31);
     const large = angleOf(zone.to) - angleOf(zone.from) > 180 ? 1 : 0;
-    return <path key={zone.from} d={`M${x0.toFixed(2)} ${y0.toFixed(2)} A31 31 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`} fill="none" stroke={zone.color} strokeWidth="3" />;
+    return <path key={index} d={`M${x0.toFixed(2)} ${y0.toFixed(2)} A31 31 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`} fill="none" stroke={zone.color} strokeWidth="3" />;
   });
   return (
     <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, false), display: "block", position: "relative", width: "7em", height: "7em" }}>

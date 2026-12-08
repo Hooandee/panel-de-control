@@ -18,6 +18,14 @@ function build(overrides: { watch?: () => Promise<boolean>; getState?: () => Pro
 }
 
 describe("HudRuntime", () => {
+  it("switches backend sampling off on start and exposes the first load", async () => {
+    const { runtime, watch } = build();
+    runtime.start();
+    expect(watch).toHaveBeenCalledWith(false, [], null);
+    await runtime.whenLoaded();
+    expect(runtime.snapshot().state).toEqual(state);
+  });
+
   it("waits for the backend to stop watching before the stream goes away", async () => {
     let release!: (ok: boolean) => void;
     const { runtime, unlisten, watch } = build();

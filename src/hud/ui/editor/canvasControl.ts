@@ -9,8 +9,7 @@ export type ControlEvent =
 
 export type ControlAction =
   | { type: "select" | "grab" | "drop"; id: string }
-  | { type: "move"; id: string; dx: number; dy: number }
-  | { type: "leave" };
+  | { type: "move"; id: string; dx: number; dy: number };
 
 export const IDLE: ControlState = { mode: "idle" };
 /** One d-pad press moves a piece one percent of the screen. */
@@ -34,7 +33,7 @@ export function controlStep(state: ControlState, event: ControlEvent, points: re
   if (state.mode === "pick") {
     switch (event.type) {
       case "activate": return { state: { mode: "grab", selected: id }, action: { type: "grab", id }, consumed: true };
-      case "cancel": return { state: IDLE, action: { type: "leave" }, consumed: true };
+      case "cancel": return { state: IDLE, consumed: true };
       case "direction": {
         const from = points.find((point) => point.code === id);
         const next = from ? nextPoint(from, points, event.direction) : points[0]?.code ?? null;

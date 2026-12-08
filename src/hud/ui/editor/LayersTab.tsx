@@ -51,7 +51,7 @@ export const LayersTab: FC<{
               <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.xs }}>
                 <ActionButton grow label={t("hud2.editor.layers.up")} icon={<LuArrowUp />} disabled={!canMoveLayer(layout, piece.id, -1)} onPress={() => onMove(piece.id, -1)} />
                 <ActionButton grow label={t("hud2.editor.layers.down")} icon={<LuArrowDown />} disabled={!canMoveLayer(layout, piece.id, 1)} onPress={() => onMove(piece.id, 1)} />
-                              </Focusable>
+              </Focusable>
             )}
           </div>
         );

@@ -132,3 +132,10 @@ describe("Salpicadero", () => {
     expect(shown({ battery: false, gpu_temp: false })).toEqual(["fps"]);
   });
 });
+
+describe("resolveLayout with inherited names", () => {
+  it("does not take Object.prototype names for a design id", () => {
+    const base = { version: 1 as const, enabled: true, mode: "v2" as const, rateHz: 2, layouts: {} };
+    for (const active of ["toString", "constructor", "__proto__"]) expect(resolveLayout({ ...base, active })).toBe(GALLERY[DEFAULT_GALLERY]);
+  });
+});

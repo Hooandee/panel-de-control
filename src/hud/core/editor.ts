@@ -1,9 +1,8 @@
 import { DEFAULT_GALLERY, GALLERY, type GalleryId } from "./gallery";
+import { clonePiece, cloneStyle, groupKey } from "./groups";
+import { MAX_LAYOUTS, MAX_PIECES } from "./limits";
 import type { Anchor, HudLayout, HudPiece, HudSettings, MetricId, PieceStyle, Shape } from "./types";
 
-/** Same limits py_modules/hud_v2/model.py enforces. */
-export const MAX_LAYOUTS = 30;
-export const MAX_PIECES = 40;
 const MAX_NAME = 40;
 
 export type PieceSpec = { kind: "metric"; metric: MetricId; shape?: Shape } | { kind: "text"; text: string };
@@ -21,11 +20,6 @@ const UNMEASURED_STEP = 0.06;
 const BESIDE_OFFSET = 0.07;
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
-const groupKey = (piece: HudPiece) => piece.group ?? `anchor:${piece.anchor}`;
-const cloneStyle = (style: PieceStyle): PieceStyle => ({
-  ...style, ...(style.colorRule ? { colorRule: { stops: style.colorRule.stops.map((stop) => ({ ...stop })) } } : {}),
-});
-const clonePiece = (piece: HudPiece): HudPiece => ({ ...piece, style: cloneStyle(piece.style) });
 
 export function newId(prefix: string, existing: Iterable<string>): string {
   const taken = new Set(existing);
@@ -127,11 +121,6 @@ export function duplicatePiece(layout: HudLayout, id: string): { layout: HudLayo
 
 export function movePiece(layout: HudLayout, id: string, dx: number, dy: number): HudLayout {
   return mapPieces(layout, targets(layout, id), (piece) => ({ ...piece, x: clamp(piece.x + dx), y: clamp(piece.y + dy) }));
-}
-
-export function placePiece(layout: HudLayout, id: string, x: number, y: number): HudLayout {
-  const piece = layout.pieces.find((candidate) => candidate.id === id);
-  return piece ? movePiece(layout, id, x - piece.x, y - piece.y) : layout;
 }
 
 export function setAnchor(layout: HudLayout, id: string, anchor: Anchor): HudLayout {

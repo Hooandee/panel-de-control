@@ -12,7 +12,7 @@ vi.mock("@decky/ui", () => ({
 
 import { hexToHsv, hsvToHex } from "./colorMath";
 import { ColorPicker } from "./ColorPicker";
-import { Collapsible, PadLegend } from "./parts";
+import { Collapsible } from "./parts";
 
 afterEach(cleanup);
 
@@ -57,7 +57,7 @@ describe("ColorPicker", () => {
   });
 });
 
-describe("Collapsible and PadLegend", () => {
+describe("Collapsible", () => {
   it("keeps its content out until opened", () => {
     render(<Collapsible label="Advanced"><span>inside</span></Collapsible>);
     expect(screen.queryByText("inside")).toBeNull();
@@ -71,10 +71,5 @@ describe("Collapsible and PadLegend", () => {
     expect(screen.getByText("CPU")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("What"));
     expect(screen.getByText("inside")).toBeTruthy();
-  });
-
-  it("lists each button with its action", () => {
-    render(<PadLegend items={[{ glyph: "A", label: "grab" }, { glyph: "B", label: "back" }]} />);
-    expect(screen.getByRole("note").textContent).toBe("AgrabBback");
   });
 });

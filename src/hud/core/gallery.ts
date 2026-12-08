@@ -38,7 +38,6 @@ const nitido = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ size: 2.4,
 // Punto: one figure in the corner. White while the game runs well, red only when it does not.
 const puntoAt = { x: 0.975, y: 0.03, anchor: "tr" as const, group: "dot" };
 const punto = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "space", shadow: "soft", lower: true, ...look });
-// A scrim behind the corner keeps white figures readable over a bright sky without drawing a box.
 
 // Cinta: a ticker along the top edge, hairline gaps between the cells so the game shows through.
 const TICKER = { cell: "#0a0e13c2", value: "#eef2f5", label: "#8a9aa8" };
@@ -237,5 +236,5 @@ export function galleryIdOf(active: string): GalleryId | null {
 export function resolveLayout(settings: HudSettings): HudLayout {
   const id = galleryIdOf(settings.active);
   if (id) return GALLERY[id];
-  return settings.layouts[settings.active] ?? GALLERY[DEFAULT_GALLERY];
+  return (Object.prototype.hasOwnProperty.call(settings.layouts, settings.active) ? settings.layouts[settings.active] : undefined) ?? GALLERY[DEFAULT_GALLERY];
 }

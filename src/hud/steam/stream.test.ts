@@ -46,4 +46,21 @@ describe("overlay snapshot stream", () => {
     await stream.watch(false, []);
     expect(stream.latest()).toBeNull();
   });
+
+  it("retries a watch whose RPC failed instead of deduplicating it", async () => {
+    const watch = vi.fn(async () => true).mockRejectedValueOnce(new Error("down"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const stream = new HudStream({ listen: () => () => undefined, watch });
+    await stream.watch(true, ["fps"], 7);
+    await stream.watch(true, ["fps"], 7);
+    expect(watch).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
+  });
+
+  it("reset tells the backend to stop even when nothing was watched", async () => {
+    const watch = vi.fn(async () => true);
+    const stream = new HudStream({ listen: () => () => undefined, watch });
+    await stream.reset();
+    expect(watch).toHaveBeenCalledWith(false, [], null);
+  });
 });
