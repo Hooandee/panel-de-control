@@ -7,6 +7,7 @@ import re
 from datetime import date
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
+from typing import NamedTuple
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 
@@ -75,6 +76,16 @@ class PinnedUserFileSpec(DependencySpec):
     filename: str | None = None
 
 
+class ConfigEntry(NamedTuple):
+    """A value a recipe sets in the game's XML config: an element's text, or one of its attributes when `attribute` is set.
+    With `off`, only that value is replaced; any other is a choice the user already made."""
+    file: str
+    element: str
+    value: str
+    attribute: str | None = None
+    off: str | None = None
+
+
 @dataclass(frozen=True)
 class GameRecipe:
     appid: str
@@ -116,8 +127,8 @@ class GameRecipe:
     needs: tuple[str, ...] = ()
     # What the game's own menu needs so its DLSS Frame Generation reaches ANR, as (setting, value).
     anr_settings: tuple[tuple[str, str], ...] = ()
-    # (file relative to the user's profile folder, XML element, text) set on install and put back on removal.
-    game_config: tuple[tuple[str, str, str], ...] = ()
+    # Set in the game's own config on install and put back on removal (file relative to the user's profile folder).
+    game_config: tuple[ConfigEntry, ...] = ()
     # With a user's mod in: (launcher Steam starts, exe to start instead).
     mod_launch_exe: tuple[str, str] | None = None
     # Windows only: exe Panel de Control loads OptiScaler into as it starts, instead of a proxy DLL. Linux never uses it.
@@ -338,10 +349,15 @@ def _extras(item) -> dict:
         raise CatalogError('invalid_game_config')
     rows = []
     for entry in config:
-        entry = _object(entry, ('file', 'element', 'value'))
+        entry = _object(entry, ('file', 'element', 'value'), ('attribute', 'off'))
         if not isinstance(entry['element'], str) or not _WORD.fullmatch(entry['element']):
             raise CatalogError('invalid_game_config')
-        rows.append((_path(entry['file']), entry['element'], _text(entry['value'], 80)))
+        attribute = entry.get('attribute')
+        if (attribute is not None and (not isinstance(attribute, str) or not _WORD.fullmatch(attribute))) \
+                or ('off' in entry and attribute is None):
+            raise CatalogError('invalid_game_config')
+        off = _text(entry['off'], 80) if 'off' in entry else None
+        rows.append(ConfigEntry(_path(entry['file']), entry['element'], _text(entry['value'], 80), attribute, off))
     extras['game_config'] = tuple(rows)
     if 'mod_launch_exe' in item:
         launch = _object(item['mod_launch_exe'], ('launcher', 'exe'))
