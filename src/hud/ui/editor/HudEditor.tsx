@@ -1,20 +1,20 @@
-import { Focusable } from "@decky/ui";
+import { Focusable, TextField } from "@decky/ui";
 import { FC, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LuCopy, LuLayers, LuPalette, LuPencil, LuPlus, LuRedo2, LuSave, LuShapes, LuTrash2, LuUndo2 } from "react-icons/lu";
 
 import { ActionButton, FullscreenFrame, IconButton, TabStrip, useEditHistory, useEditorControls, useLive, useToast, type PadHint } from "../../../components/editor";
-import { TextField } from "@decky/ui";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
-import { MAX_PIECES, addPiece, duplicatePiece, movePiece, removePiece, setMode, type PieceSpec } from "../../core/editor";
+import { FIRST_SHAPE } from "../../core/catalog";
+import { addPiece, duplicatePiece, movePiece, removePiece, setMode, type PieceSpec } from "../../core/editor";
 import { applyTemplateStyle, replaceWithTemplate } from "../../core/restyle";
 import { type Draft, withDraft } from "../../core/draft";
-import { type GalleryId } from "../../core/gallery";
+import { type GalleryId, resolveLayout } from "../../core/gallery";
 import { metricsOf } from "../../core/groups";
+import { MAX_PIECES } from "../../core/limits";
 import { moveLayer, selectionAfterRemoval, setHidden, stepSelection } from "../../core/layers";
 import { nextQuickSize, scaleSizes, setSize } from "../../core/resize";
 import { createSampleSource } from "../../core/sampleStream";
-import { resolveLayout } from "../../core/gallery";
 import type { HudLayout, MetricId } from "../../core/types";
 import type { HudRuntime } from "../../steam/runtime";
 import { ensureFonts } from "../fonts";
@@ -104,9 +104,9 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   }, [draft, markDirty, runtime, session.original]);
 
   const sample = useMemo(() => createSampleSource(capabilities), [capabilities]);
-  const source = useMemo<LiveSource>(() => (game ? { latest: () => runtime.stream.latest() ?? sample.latest(), subscribe: (listener) => runtime.stream.subscribe(listener) } : sample), [game, runtime, sample]);
-
   const liveAppid = game?.liveAppid ?? null;
+  const source = useMemo<LiveSource>(() => (liveAppid !== null ? { latest: () => runtime.stream.latest() ?? sample.latest(), subscribe: (listener) => runtime.stream.subscribe(listener) } : sample), [liveAppid, runtime, sample]);
+
   const preview = usePreviewBackground(liveAppid);
   const metricsKey = metricsOf(layout, capabilities).join(",");
   useEffect(() => {
@@ -263,7 +263,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
     <Focusable flow-children="row" style={{ display: "flex", alignItems: "center", gap: theme.space.sm, height: "100%" }}>
       <ActionButton label={t("hud2.editor.duplicate")} icon={<LuCopy />} onPress={duplicate} disabled={!current || full} />
       <ActionButton label={t("hud2.editor.remove")} icon={<LuTrash2 />} tone="danger" onPress={() => { if (current) remove(current.id); }} disabled={!current} />
-      <span style={{ flex: 1, minWidth: 0, textAlign: "right", fontSize: theme.font.caption, color: theme.color.textMuted }}>{t(game ? "hud2.editor.stage.live" : "hud2.editor.stage.sample")}</span>
+      <span style={{ flex: 1, minWidth: 0, textAlign: "right", fontSize: theme.font.caption, color: theme.color.textMuted }}>{t(liveAppid !== null ? "hud2.editor.stage.live" : "hud2.editor.stage.sample")}</span>
     </Focusable>
   );
 
@@ -278,7 +278,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   const inspector = (
     <>
       {tab === "piece" && <PieceTab layout={layout} selected={selected} capabilities={capabilities} locale={lang} onChange={change} />}
-      {tab === "add" && <AddTab capabilities={capabilities} full={full} onAdd={(metric) => add({ kind: "metric", metric, shape: undefined })} onText={() => add({ kind: "text", text: t("hud2.editor.add.textDefault") })} />}
+      {tab === "add" && <AddTab capabilities={capabilities} full={full} onAdd={(metric) => add({ kind: "metric", metric, shape: FIRST_SHAPE[metric] })} onText={() => add({ kind: "text", text: t("hud2.editor.add.textDefault") })} />}
       {tab === "layers" && (
         <LayersTab layout={layout} capabilities={capabilities} selected={selected} onSelect={(id) => { setSelected(id); setPadMode("idle"); }}
           onHide={(id, hidden) => change(setHidden(layout, id, hidden))} onMove={(id, delta) => change(moveLayer(layout, id, delta))} />

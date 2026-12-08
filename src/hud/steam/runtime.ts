@@ -35,6 +35,7 @@ export class HudRuntime {
   private stopFocus: (() => void) | null = null;
   private saving: Promise<void> | null = null;
   private pending: HudSettings | null = null;
+  private loading: Promise<void> = Promise.resolve();
 
   constructor(private readonly deps: HudRuntimeDeps) {
     this.stream = deps.stream;
@@ -43,9 +44,15 @@ export class HudRuntime {
 
   start(): void {
     this.stream.start();
+    void this.stream.reset();
     this.stopGames = this.deps.gameSessions.subscribe((game) => this.update({ game }));
     this.stopFocus = this.deps.focus?.subscribe((steamInFront) => this.update({ steamInFront })) ?? null;
-    void this.reload();
+    this.loading = this.reload();
+  }
+
+  /** Resolves once the first settings load has finished, successfully or not. */
+  whenLoaded(): Promise<void> {
+    return this.loading;
   }
 
   async stop(): Promise<void> {

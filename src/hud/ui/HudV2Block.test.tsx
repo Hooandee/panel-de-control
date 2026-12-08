@@ -118,6 +118,16 @@ describe("custom HUD block", () => {
     expect(editor.open.mock.calls[0][1]).toEqual({ layout: own, created: false });
   });
 
+  it("says the limit was reached instead of doing nothing when editing a template with 30 designs", async () => {
+    const layouts = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`m${i}`, { id: `m${i}`, name: `D${i}`, mode: "free" as const, pieces: [] }]));
+    const { runtime } = setup({ settings: settings({ layouts }), capabilities: {}, fpsSource: "gamescope" });
+    render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
+    const before = screen.getAllByText("hud2.editor.limit").length;
+    await act(async () => fireEvent.click(screen.getByText("hud2.editor.edit")));
+    expect(editor.open).not.toHaveBeenCalled();
+    expect(screen.getAllByText("hud2.editor.limit").length).toBe(before + 1);
+  });
+
   it("a new design opens the editor on its start sheet", async () => {
     const { runtime, save } = setup({ settings: settings(), capabilities: {}, fpsSource: "gamescope" });
     render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);

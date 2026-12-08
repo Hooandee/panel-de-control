@@ -3,7 +3,7 @@ export { confirmDestructive, DestructiveSheet, type DestructiveCopy } from "./co
 export { EditorContext, useBackGuard, useEditorControls, type EditorControls } from "./EditorContext";
 export { EditorShell } from "./EditorShell";
 export { closeFullscreenEditor, openFullscreenEditor, type EditorPresentation, type FullscreenEditorOptions } from "./fullscreenEditor";
-export { ActionButton, Chip, ChipRow, Collapsible, HintBar, IconButton, InspectorGroup, PadLegend, ToggleChip, type PadHint } from "./parts";
+export { ActionButton, Chip, ChipRow, Collapsible, HintBar, IconButton, InspectorGroup, type PadHint } from "./parts";
 export { FullscreenFrame } from "./FullscreenFrame";
 export { ChoiceRows, ListRow, RowList, ToggleRow } from "./ListRow";
 export { EditorMetricsContext, useEditorMetrics, type EditorMetrics } from "./metrics";

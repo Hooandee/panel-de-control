@@ -968,12 +968,12 @@ export const HudSection: FC = () => {
     else setClassicMaster(enabled);
   };
   const changeMode = (to: HudSettings["mode"]) => {
-    if (switching || classicEnabled === undefined) return;
+    if (switching) return;
     setSwitching(to);
     void switchHudMode(to, {
       overlay: steamOverlay,
       settings,
-      classicEnabled,
+      classicEnabled: classicEnabled ?? settings.enabled,
       setClassicEnabled: hud.setEnabled,
       save: (next) => runtime.save(next),
     }).finally(() => {
@@ -998,7 +998,7 @@ export const HudSection: FC = () => {
           label={t("hud2.switch")}
           description={t("hud2.switch.desc")}
           checked={shownMode === "v2"}
-          disabled={switching !== null || classicEnabled === undefined}
+          disabled={switching !== null}
           onChange={(on) => changeMode(on ? "v2" : "classic")}
         />
       </PanelSectionRow>

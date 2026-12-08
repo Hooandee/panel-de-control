@@ -1,4 +1,5 @@
 import { DEFAULT_GALLERY, GALLERY_IDS, successorOf } from "./gallery";
+import { DEFAULT_GAP, MAX_LAYOUTS, MAX_PIECES } from "./limits";
 import { FINISHES, METRICS, SHAPES, type Anchor, type FontId, type HudLayout, type HudPiece, type HudSettings, type PieceStyle, type Shape } from "./types";
 
 /** TypeScript twin of py_modules/hud_v2/model.py: the same limits and the same cleaning, checked against the shared fixtures. */
@@ -6,9 +7,6 @@ const TEXT_SHAPES: readonly Shape[] = ["text", "pill"];
 const ANCHORS: readonly Anchor[] = ["tl", "tr", "bl", "br", "tc", "bc"];
 const FONTS: readonly FontId[] = ["inter", "space", "orbitron", "pixel", "mono", "b612", "barlow", "michroma"];
 const SHADOWS = ["none", "soft", "glow"] as const;
-const DEFAULT_GAP = 0.8;
-const MAX_LAYOUTS = 30;
-const MAX_PIECES = 40;
 const MAX_STOPS = 6;
 const MAX_TEXT = 60;
 const HEX = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
@@ -114,7 +112,7 @@ export function normalizeSettings(raw: unknown): HudSettings {
     version: 1,
     enabled: raw.enabled === true,
     mode: choice(raw.mode, ["v2", "classic"] as const, "classic"),
-    active: typeof active === "string" && (gallery || active in layouts) ? active : defaults.active,
+    active: typeof active === "string" && (gallery || Object.prototype.hasOwnProperty.call(layouts, active)) ? active : defaults.active,
     rateHz: Math.trunc(number(raw.rateHz, 1, 4, 2)),
     layouts,
   };

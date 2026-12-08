@@ -46,10 +46,10 @@ describe("canvas control with a controller", () => {
     ]);
   });
 
-  it("B while holding lets go where the piece is, B while picking leaves the canvas, a third B is left for the editor", () => {
+  it("B while holding lets go where the piece is, B while picking goes idle, a third B is left for the editor", () => {
     const { state, actions } = run([{ type: "activate" }, { type: "activate" }, { type: "direction", direction: "left" }, { type: "cancel" }, { type: "cancel" }]);
     expect(state).toEqual(IDLE);
-    expect(actions.slice(-2)).toEqual([{ type: "drop", id: "a" }, { type: "leave" }]);
+    expect(actions[actions.length - 1]).toEqual({ type: "drop", id: "a" });
     expect(controlStep(IDLE, { type: "cancel" }, points).consumed).toBe(false);
   });
 

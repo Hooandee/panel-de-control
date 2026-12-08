@@ -18,6 +18,7 @@ import { theme } from "../../theme";
 import { deleteLayout, forkGallery, newLayout } from "../core/editor";
 import { DEFAULT_GALLERY, GALLERY, GALLERY_IDS, galleryIdOf, resolveLayout, type GalleryId } from "../core/gallery";
 import { metricsOf } from "../core/groups";
+import { MAX_LAYOUTS } from "../core/limits";
 import type { Capabilities, HudLayout } from "../core/types";
 import type { HudRuntime } from "../steam/runtime";
 import { openHudEditor } from "./editor/openHudEditor";
@@ -26,7 +27,6 @@ import { TemplateThumb } from "./TemplateThumb";
 import { useHudView } from "./useHudRuntime";
 
 const GLOBALS_GRACE_MS = 6000;
-const MAX_OWN = 30;
 /** Height over width of a preview: the game screen's own 16:10. */
 const RATIO = 0.625;
 /** Template cards are wider than tall: the pieces of a design fill a band, so a 16:10 box only adds empty sky. */
@@ -97,6 +97,7 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
   const view = useHudView(runtime);
   const [graceOver, setGraceOver] = useState(false);
   const [, refreshSteam] = useState(0);
+  const [limitHit, setLimitHit] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setGraceOver(true), GLOBALS_GRACE_MS);
     return () => window.clearTimeout(timer);
@@ -118,12 +119,13 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
       ? scope.querySelector<HTMLElement>(`[data-pdc-part="create-design"]`)
       : scope.querySelector<HTMLElement>(`[data-pdc-design="${wanted}"] .DialogButton`);
     // Steam hands the focus back to the dialog's opener as the dialog closes, so the move is retried until it sticks.
-    FOCUS_RETRY_MS.forEach((delay, index) => win.setTimeout(() => {
+    const timers = FOCUS_RETRY_MS.map((delay, index) => win.setTimeout(() => {
       if (afterDelete !== wanted) return;
       const element = target();
       if (element && !element.classList.contains("gpfocus")) focusControl(element);
       if (index === FOCUS_RETRY_MS.length - 1) afterDelete = null;
     }, delay));
+    return () => timers.forEach((timer) => win.clearTimeout(timer));
   }, [ownKey]);
 
   // Only the design in use is live, and only while a game runs; every other preview is drawn once from sample data.
@@ -158,7 +160,7 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
   const globalsMissing = drawable && graceOver && !view.overlayMounted;
   const steamHudOn = settings.enabled && steamOverlay.diagnostics().master_enabled === true;
   const own = Object.values(settings.layouts);
-  const full = own.length >= MAX_OWN;
+  const full = own.length >= MAX_LAYOUTS;
   const active = settings.layouts[settings.active];
   // Coming down from the design in use, the grid is entered at the template in use, or at the first one.
   const template = galleryIdOf(settings.active);
@@ -173,6 +175,7 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
     const id = template ?? DEFAULT_GALLERY;
     const fork = forkGallery(settings, id, t("hud2.editor.copyName", { name: t(`hud2.design.${id}`) }));
     if (fork) openHudEditor(runtime, { layout: fork.settings.layouts[fork.layoutId], created: true });
+    else setLimitHit(true);
   };
   const create = () => {
     if (full) return;
@@ -226,6 +229,7 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
           </div>
         </div>
         {capabilities.fps === false && <NoticeRow>{t("hud2.noFps")}</NoticeRow>}
+        {limitHit && full && <NoticeRow tone="warn">{t("hud2.editor.limit")}</NoticeRow>}
       </Group>
 
       <Group title={t("hud2.templates")}>

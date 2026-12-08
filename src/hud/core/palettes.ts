@@ -55,6 +55,3 @@ export const SCENES: Record<SceneId, string> = {
     "linear-gradient(180deg, #05070d 0%, #0a1020 45%, #0d1626 75%, #060a12 100%)",
   ].join(", "),
 };
-
-/** A mid grey that keeps both white and near-black readouts visible in the small shape previews. */
-export const PREVIEW_BACKDROP = "linear-gradient(135deg, #59616d, #8c95a1)";

@@ -109,6 +109,32 @@ describe("dial piece", () => {
   });
 });
 
+describe("graph history", () => {
+  it("a redraw on resize does not add the last reading again", () => {
+    const calls: string[] = [];
+    const proto = HTMLCanvasElement.prototype as unknown as { getContext: () => unknown };
+    const original = proto.getContext;
+    const recorder: object = new Proxy({}, { get: (_, name) => (typeof name === "string" ? (...args: unknown[]) => { calls.push(name); return name.startsWith("create") ? recorder : args[0]; } : undefined), set: () => true });
+    proto.getContext = () => recorder;
+    let push: (s: HudSnapshot) => void = () => undefined;
+    const source: LiveSource = { latest: () => null, subscribe: (listener) => { push = listener; return () => undefined; } };
+    const at = (cpu_temp: number): HudSnapshot => ({ at: 0, appid: null, values: { cpu_temp }, series: { frametime: [], fps: [] }, sources: { fps: "gamescope" } });
+    try {
+      render(<PieceView piece={piece("graph", "cpu_temp")} source={source} locale="en" />);
+      act(() => { push(at(50)); push(at(55)); push(at(60)); });
+      calls.length = 0;
+      act(() => observers.forEach((fire) => fire()));
+      const redraw = calls.filter((name) => name === "bezierCurveTo" || name === "lineTo").length;
+      calls.length = 0;
+      act(() => observers.forEach((fire) => fire()));
+      expect(redraw).toBeGreaterThan(0);
+      expect(calls.filter((name) => name === "bezierCurveTo" || name === "lineTo").length).toBe(redraw);
+    } finally {
+      proto.getContext = original;
+    }
+  });
+});
+
 describe("graph graticule", () => {
   it("draws the scale before the trace", () => {
     const calls: string[] = [];

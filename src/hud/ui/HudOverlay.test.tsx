@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render } from "@testing-library/react";
-import { useEffect } from "react";
+import { Profiler, useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GALLERY } from "../core/gallery";
 import type { HudSettings, HudSnapshot } from "../core/types";
 import { HudRuntime } from "../steam/runtime";
 import { HudStream } from "../steam/stream";
-import { HudOverlay, renderCount } from "./HudOverlay";
+import { HudOverlay } from "./HudOverlay";
 import { setHudRuntime } from "./useHudRuntime";
 
 const platform = vi.hoisted(() => ({ composition: null as number | null, canDraw: true }));
@@ -44,6 +44,7 @@ function setup(game: { appid: string; liveAppid: number } | null, s: HudSettings
     rpc: { getState: async () => ({ settings: s, capabilities, fpsSource: "gamescope" }), save: async (next) => next },
   });
   runtime.start();
+  watch.mockClear();
   runtime.adopt({ settings: s, capabilities, fpsSource: "gamescope" });
   setHudRuntime(runtime);
   return { runtime, watch, setSteamInFront: (front: boolean) => focusListener?.(front), push: (snapshot: HudSnapshot) => push?.(snapshot), setGame: (g: { appid: string; liveAppid: number } | null) => listener?.(g as never) };
@@ -118,15 +119,16 @@ describe("custom overlay", () => {
 
   it("updates values without re-rendering and shows a dash with no data", async () => {
     const { push } = setup({ appid: "7", liveAppid: 7 });
-    render(<HudOverlay />);
+    const commits = vi.fn();
+    render(<Profiler id="hud" onRender={commits}><HudOverlay /></Profiler>);
     await act(async () => undefined);
-    const before = renderCount();
+    const before = commits.mock.calls.length;
     act(() => push(snapshot(59.6)));
     const host = document.getElementById("pdc-hud-v2")!;
     expect(host.querySelector('[data-piece="fps"] [data-value]')?.textContent).toBe("60");
     act(() => push(snapshot(null)));
     expect(host.querySelector('[data-piece="fps"] [data-value]')?.textContent).toBe("—");
-    expect(renderCount()).toBe(before);
+    expect(commits.mock.calls.length).toBe(before);
   });
 
   it("never offers anything the controller could focus", async () => {

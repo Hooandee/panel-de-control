@@ -154,7 +154,7 @@ describe("share code", () => {
 });
 
 describe("palettes and samples", () => {
-  it("lifts the palette from the six templates", () => {
+  it("lifts the palette from the twelve templates", () => {
     expect(Object.keys(TEMPLATE_PALETTES)).toEqual([...GALLERY_IDS]);
     expect(PALETTE.length).toBeGreaterThan(8);
     expect(new Set(PALETTE).size).toBe(PALETTE.length);

@@ -1,4 +1,5 @@
-import type { Anchor, Capabilities, HudLayout, HudPiece, MetricId } from "./types";
+import { DEFAULT_GAP } from "./limits";
+import type { Anchor, Capabilities, HudLayout, HudPiece, MetricId, PieceStyle } from "./types";
 
 export interface PieceGroup {
   key: string;
@@ -11,7 +12,18 @@ export interface PieceGroup {
   pieces: HudPiece[];
 }
 
-export const DEFAULT_GAP = 0.8;
+/** Pieces stacked together share this key: their named group, else the corner they hang from. */
+export const groupKey = (piece: HudPiece): string => piece.group ?? `anchor:${piece.anchor}`;
+
+type Rule = NonNullable<PieceStyle["colorRule"]>;
+
+export const cloneColorRule = (rule: Rule): Rule => ({ stops: rule.stops.map((stop) => ({ ...stop })) });
+
+export const cloneStyle = (style: PieceStyle): PieceStyle => ({
+  ...style, ...(style.colorRule ? { colorRule: cloneColorRule(style.colorRule) } : {}),
+});
+
+export const clonePiece = (piece: HudPiece): HudPiece => ({ ...piece, style: cloneStyle(piece.style) });
 
 const LOCAL: ReadonlySet<MetricId> = new Set(["clock"]);
 
@@ -56,7 +68,7 @@ export function groupsOf(source: HudLayout, capabilities?: Capabilities): PieceG
   }
   const groups = new Map<string, PieceGroup>();
   for (const piece of layout.pieces) {
-    const key = piece.group ?? `anchor:${piece.anchor}`;
+    const key = groupKey(piece);
     const group = groups.get(key);
     if (group) group.pieces.push(piece);
     else groups.set(key, { key, x: piece.x, y: piece.y, anchor: piece.anchor, flow, gap, pieces: [piece] });

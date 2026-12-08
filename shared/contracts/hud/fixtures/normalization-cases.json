@@ -62,7 +62,7 @@
     ]}}}
   },
   {
-    "name": "removed gallery designs fall back to margen",
+    "name": "removed gallery designs fall back to nitido",
     "input": {"version": 1, "active": "gallery:vidriera"},
     "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:nitido", "rateHz": 2, "layouts": {}}
   },

@@ -141,7 +141,7 @@ describe("HUD editor flows", () => {
     expect(runtime.snapshot().state?.settings.layouts["mine-1"].pieces).toHaveLength(0);
 
     fireEvent.pointerDown(piece(container, "low"), { pointerId: 1, clientX: 70, clientY: 60 });
-    fireEvent.pointerUp(canvas() ? piece(container, "low").parentElement!.parentElement! : container, { pointerId: 1 });
+    fireEvent.pointerUp(piece(container, "low").parentElement!.parentElement!, { pointerId: 1 });
     fireEvent.click(tab("piece"));
     expect(size()).toBe("1,8");
     fireEvent.click(label("hud2.editor.piece.size: hud2.editor.piece.more"));
@@ -224,6 +224,14 @@ describe("HUD editor flows", () => {
     expect(session.latest.layout.pieces.map((p) => p.id).slice(0, 3)).toEqual(["fps", "low", "ram-1"]);
     expect(container.querySelector('[data-handle]')).toBeTruthy();
     expect(screen.getByText("hud2.metric.ram", { selector: "div" })).toBeTruthy();
+  });
+
+  it("adds a metric with the shape that suits it", () => {
+    const { session, wrap } = setup(blank());
+    render(wrap(<HudEditor session={session} />));
+    fireEvent.click(tab("add"));
+    fireEvent.click(label("hud2.metric.cpu_temp"));
+    expect(session.latest.layout.pieces[0].shape).toBe("ring");
   });
 
   it("offers metrics the machine cannot read, dimmed with the reason", () => {

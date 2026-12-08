@@ -1,9 +1,6 @@
+import { cloneColorRule, clonePiece, groupKey } from "./groups";
 import { GALLERY, type GalleryId } from "./gallery";
 import type { HudLayout, HudPiece, PieceStyle } from "./types";
-
-const copy = (piece: HudPiece): HudPiece => ({
-  ...piece, style: { ...piece.style, ...(piece.style.colorRule ? { colorRule: { stops: piece.style.colorRule.stops.map((stop) => ({ ...stop })) } } : {}) },
-});
 
 /** The template piece a piece borrows its look from: same metric and shape, then same shape, then same metric, then the template's body piece. */
 function donorFor(piece: HudPiece, template: HudPiece[]): HudPiece {
@@ -24,15 +21,15 @@ export function applyTemplateStyle(layout: HudLayout, id: GalleryId): HudLayout 
   const firstOfGroup = new Set<string>();
   const seen = new Set<string>();
   for (const piece of layout.pieces) {
-    const key = piece.group ?? `anchor:${piece.anchor}`;
+    const key = groupKey(piece);
     if (!seen.has(key)) { seen.add(key); firstOfGroup.add(piece.id); }
   }
   const pieces = layout.pieces.map((piece) => {
     const donor = donorFor(piece, source.pieces);
-    const next = copy(piece);
+    const next = clonePiece(piece);
     const { label: _label, unit: _unit, colorRule: _rule, grid: _grid, scrim: _scrim, ...look } = donor.style;
     const style: PieceStyle = { ...look, label: piece.style.label, unit: piece.style.unit };
-    if (piece.kind === "metric" && donor.style.colorRule && donor.metric === piece.metric) style.colorRule = { stops: donor.style.colorRule.stops.map((stop) => ({ ...stop })) };
+    if (piece.kind === "metric" && donor.style.colorRule && donor.metric === piece.metric) style.colorRule = cloneColorRule(donor.style.colorRule);
     if (piece.shape === "graph" && donor.style.grid) style.grid = donor.style.grid;
     if (scrim && layout.mode === "stack" && firstOfGroup.has(piece.id)) style.scrim = true;
     next.style = style;
@@ -49,7 +46,7 @@ export function applyTemplateStyle(layout: HudLayout, id: GalleryId): HudLayout 
 /** Starts the design over from a template, keeping its id and name. */
 export function replaceWithTemplate(layout: HudLayout, id: GalleryId): HudLayout {
   const source = GALLERY[id];
-  const pieces = source.pieces.map(copy);
+  const pieces = source.pieces.map(clonePiece);
   const next: HudLayout = { id: layout.id, name: layout.name, mode: source.mode, pieces };
   if (source.flow) next.flow = source.flow;
   if (source.gap !== undefined) next.gap = source.gap;

@@ -5,12 +5,17 @@ const mocks = vi.hoisted(() => ({
   visible: vi.fn(async () => ({})),
   hidden: vi.fn(async () => ({})),
   mode: "v2" as "v2" | "classic",
+  loaded: false,
+  release: null as (() => void) | null,
 }));
 
 vi.mock("../api", () => ({ getHudState: mocks.getHudState }));
 vi.mock("./steamOverlay", () => ({ steamOverlay: { ensureFullHudVisible: mocks.visible, ensureHudHidden: mocks.hidden } }));
 vi.mock("../hud/ui/useHudRuntime", () => ({
-  getHudRuntime: () => ({ snapshot: () => ({ state: { settings: { mode: mocks.mode } } }) }),
+  getHudRuntime: () => ({
+    whenLoaded: () => new Promise<void>((resolve) => { mocks.release = () => { mocks.loaded = true; resolve(); }; if (mocks.loaded) resolve(); }),
+    snapshot: () => ({ state: mocks.loaded ? { settings: { mode: mocks.mode } } : null }),
+  }),
 }));
 
 import { noteHudScope, resetHudGameSyncForTest, syncSteamOverlayForGame } from "./hudGameSync";
@@ -18,6 +23,7 @@ import { noteHudScope, resetHudGameSyncForTest, syncSteamOverlayForGame } from "
 describe("syncSteamOverlayForGame with HUD v2 selected", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.loaded = true;
     resetHudGameSyncForTest();
   });
 
@@ -35,5 +41,21 @@ describe("syncSteamOverlayForGame with HUD v2 selected", () => {
     mocks.getHudState.mockResolvedValue({ model: { enabled: true }, followsGlobal: false });
     await syncSteamOverlayForGame();
     expect(mocks.visible).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("syncSteamOverlayForGame before the HUD settings have loaded", () => {
+  it("waits for the mode instead of treating it as classic", async () => {
+    mocks.mode = "v2";
+    mocks.loaded = false;
+    resetHudGameSyncForTest();
+    noteHudScope(true);
+    mocks.getHudState.mockResolvedValue({ model: { enabled: true }, followsGlobal: false });
+    const pending = syncSteamOverlayForGame();
+    await Promise.resolve();
+    expect(mocks.getHudState).not.toHaveBeenCalled();
+    mocks.release!();
+    await pending;
+    expect(mocks.visible).not.toHaveBeenCalled();
   });
 });

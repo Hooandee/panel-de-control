@@ -44,10 +44,23 @@ export class HudStream {
     const live = visible ? appid : null;
     const key = visible ? `${live ?? ""}|${sorted.join(",")}` : null;
     if (key === this.watched) return;
+    const previous = this.watched;
     this.watched = key;
     if (!visible) this.last = null;
     try {
       await this.port.watch(visible, sorted, live);
+    } catch (error) {
+      if (this.watched === key) this.watched = previous;
+      console.warn("[hud:watch_failed]", error);
+    }
+  }
+
+  /** Switches sampling off at the backend regardless of what was last sent, e.g. after a frontend reload. */
+  async reset(): Promise<void> {
+    this.watched = null;
+    this.last = null;
+    try {
+      await this.port.watch(false, [], null);
     } catch (error) {
       console.warn("[hud:watch_failed]", error);
     }

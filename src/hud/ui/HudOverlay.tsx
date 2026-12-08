@@ -11,9 +11,6 @@ import { GroupView } from "./pieces";
 import { useHudRuntime, useHudView } from "./useHudRuntime";
 
 const HOST_ID = "pdc-hud-v2";
-let renders = 0;
-
-export const renderCount = (): number => renders;
 
 function mainWindow(): Window | null {
   try {
@@ -25,7 +22,6 @@ function mainWindow(): Window | null {
 
 /** Drawn in Steam's main window over the running game; only looked at, so nothing in it is focusable. */
 export const HudOverlay: FC = () => {
-  renders += 1;
   const runtime = useHudRuntime();
   const view = useHudView(runtime);
   const { lang } = useI18n();

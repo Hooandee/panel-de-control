@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  MAX_LAYOUTS, MAX_PIECES, addPiece, deleteLayout, duplicatePiece, forkGallery, movePiece, newLayout,
+  addPiece, deleteLayout, duplicatePiece, forkGallery, movePiece, newLayout,
   removePiece, renameLayout, reorder, setAnchor, setMode, setShape, setStyle,
 } from "./editor";
 import { GALLERY } from "./gallery";
+import { MAX_LAYOUTS, MAX_PIECES } from "./limits";
 import { groupsOf } from "./groups";
 import type { HudLayout, HudSettings } from "./types";
 

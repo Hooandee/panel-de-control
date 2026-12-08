@@ -9,6 +9,7 @@ import { theme } from "../../../theme";
 import { shapesFor } from "../../core/catalog";
 import { ruleFor, ruleKind, type RuleKind } from "../../core/colorRules";
 import { setAnchor, setLabel, setMetric, setScrim, setShape, setStyle, setText } from "../../core/editor";
+import { groupKey } from "../../core/groups";
 import { PALETTE, PLATES, TEMPLATE_PLATES, withAlpha } from "../../core/palettes";
 import { setSize } from "../../core/resize";
 import type { Anchor, Capabilities, FontId, HudLayout, MetricId, PieceStyle } from "../../core/types";
@@ -76,7 +77,7 @@ export const PieceTab: FC<{
     ...TEMPLATE_PLATES.map((plate, index) => ({ id: plate, color: plate, label: t("hud2.editor.plate.template", { n: index + 1 }) })),
   ].map((option) => ({ ...option, edge }));
   const kind = ruleKind(style.colorRule);
-  const first = layout.pieces.find((candidate) => (candidate.group ?? `anchor:${candidate.anchor}`) === (piece.group ?? `anchor:${piece.anchor}`)) ?? piece;
+  const first = layout.pieces.find((candidate) => groupKey(candidate) === groupKey(piece)) ?? piece;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: theme.space.lg }}>
