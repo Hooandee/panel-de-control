@@ -30,6 +30,15 @@ export async function hideSteamHudForV2(overlay: Pick<Overlay, "diagnostics" | "
   await overlay.ensureHudHidden();
 }
 
+/** Once the persisted mode is known, v2 takes Steam's overlay down without waiting for a game report. Nothing is decided while the state is unknown. */
+export async function hideSteamHudWhenV2Loaded(
+  runtime: { whenLoaded(): Promise<void>; snapshot(): { state: { settings: HudSettings } | null } },
+  overlay: Pick<Overlay, "diagnostics" | "ensureHudHidden">,
+): Promise<void> {
+  await runtime.whenLoaded();
+  if (runtime.snapshot().state?.settings.mode === "v2") await hideSteamHudForV2(overlay);
+}
+
 /**
  * One master state follows the switch: "Mostrar HUD" keeps its value, the other HUD stays hidden.
  * v1 is hidden through Steam's overlay level (with readback) before v2 is shown, so both never draw together.
