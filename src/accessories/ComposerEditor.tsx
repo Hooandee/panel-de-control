@@ -107,14 +107,17 @@ const StickerIcon: FC<{ book: StickerBook; id: string; size?: number; animate?: 
   return <canvas ref={canvas} width={size} height={size} style={{ width: size, height: size, imageRendering: "pixelated" }} />;
 };
 
-/** A piece in the box: its look on top, its name under it. */
+/**
+ * A piece in the box: its look on top, its name under it. A theme forces the button's padding and font size
+ * with `!important`, so the height only has a floor and the label sets its own size and line height.
+ */
 const PieceTile: FC<{ onPick: () => void; label: string; children: ReactNode }> = ({ onPick, label, children }) => (
   <DialogButton onClick={onPick} aria-label={label}
-    style={{ flex: "1 1 0", minWidth: 0, width: "auto", height: 62, padding: theme.space.xs, display: "flex", flexDirection: "column",
-      alignItems: "center", justifyContent: "center", gap: 3 }}>
-    <span style={{ display: "flex", height: 30, alignItems: "center" }}>{children}</span>
-    <span style={{ fontSize: theme.font.caption, fontWeight: 700, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis",
-      whiteSpace: "nowrap" }}>{label}</span>
+    style={{ flex: "1 1 0", minWidth: 0, width: "auto", height: "auto", minHeight: 62, padding: theme.space.xs, display: "flex", flexDirection: "column",
+      alignItems: "center", justifyContent: "center", gap: 3, overflow: "visible" }}>
+    <span style={{ display: "flex", flex: "0 0 auto", height: 30, alignItems: "center" }}>{children}</span>
+    <span style={{ maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: "0 0 auto",
+      fontSize: theme.font.caption, fontWeight: 700, lineHeight: 1.25 }}>{label}</span>
   </DialogButton>
 );
 
