@@ -5,6 +5,7 @@ import hashlib
 import os
 import re
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -17,6 +18,8 @@ MIN_WIDTH = 160
 RAW_MAX_BYTES = 1_500_000
 ENCODE_TIMEOUT_S = 20
 CACHE_MAX_FILES = 96
+# Encodes allowed at once: enough to hide the per-file latency, few enough to leave the handheld's cores to the game.
+ENCODE_SLOTS = 3
 _ID = re.compile(r"^(\d{1,10})/(\d{1,10})/([\w.\-]{1,200}\.jpe?g)$", re.I)
 _PER_APP_DIR = "760/remote"
 
@@ -31,7 +34,10 @@ class ScreenshotLibrary:
         self._cache_dir = cache_dir
         self._find = find
         self._run = run
-        self._lock = threading.Lock()
+        self._slots = threading.BoundedSemaphore(ENCODE_SLOTS)
+        self._guard = threading.Lock()
+        self._keys: dict[str, threading.Lock] = {}
+        self._prune_lock = threading.Lock()
 
     def _userdata_dirs(self) -> list[Path]:
         return [root / "userdata" for root in steam_roots(self._home)]
@@ -104,7 +110,7 @@ class ScreenshotLibrary:
         cached = _read(target)
         if cached is not None:
             return cached
-        with self._lock:
+        with self._key_lock(target):
             cached = _read(target)
             if cached is not None:
                 return cached
@@ -119,7 +125,9 @@ class ScreenshotLibrary:
             ]
             try:
                 os.makedirs(self._cache_dir, exist_ok=True)
-                if self._run(command, None, ENCODE_TIMEOUT_S) != 0 or not os.path.isfile(partial) or os.path.getsize(partial) == 0:
+                with self._slots:
+                    done = self._run(command, None, ENCODE_TIMEOUT_S) == 0
+                if not done or not os.path.isfile(partial) or os.path.getsize(partial) == 0:
                     return None
                 os.replace(partial, target)
             except OSError:
@@ -129,8 +137,23 @@ class ScreenshotLibrary:
                     os.unlink(partial)
                 except OSError:
                     pass
-            self._prune(target)
+            with self._prune_lock:
+                self._prune(target)
         return _read(target)
+
+    def _key_lock(self, target: str) -> threading.Lock:
+        """One lock per cached file: two askers of the same reduction encode it once, different ones run side by side."""
+        with self._guard:
+            if len(self._keys) > CACHE_MAX_FILES * 4:
+                self._keys = {key: lock for key, lock in self._keys.items() if lock.locked()}
+            return self._keys.setdefault(target, threading.Lock())
+
+    def warm(self, shot_ids: list[str], width: int) -> int:
+        """Reduces the given screenshots ahead of being asked for, at most `ENCODE_SLOTS` at a time. Returns how many are ready."""
+        if not shot_ids:
+            return 0
+        with ThreadPoolExecutor(max_workers=ENCODE_SLOTS) as pool:
+            return sum(1 for data in pool.map(lambda shot_id: self.image(shot_id, width), shot_ids) if data)
 
     def _prune(self, keep: str) -> None:
         try:

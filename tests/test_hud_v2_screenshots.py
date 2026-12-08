@@ -74,3 +74,54 @@ def test_reduced_copy_is_cached_by_path_and_version(tmp_path):
     os.utime(path, (999, 999))
     library.image("111/570/a.jpg")
     assert len(calls) == 3
+
+
+def test_reductions_run_side_by_side_but_never_beyond_the_slots(tmp_path):
+    import threading
+    import time
+
+    from hud_v2.screenshots import ENCODE_SLOTS
+
+    for i in range(8):
+        _shot(tmp_path, "111", "570", f"{i}.jpg", 100 + i, size=2_000_000)
+    lock = threading.Lock()
+    state = {"now": 0, "peak": 0}
+
+    def run(command, cancel, timeout):
+        with lock:
+            state["now"] += 1
+            state["peak"] = max(state["peak"], state["now"])
+        time.sleep(0.05)
+        with open(command[-1], "wb") as out:
+            out.write(b"small")
+        with lock:
+            state["now"] -= 1
+        return 0
+
+    library = _library(tmp_path, run=run, find=lambda: "/usr/bin/ffmpeg")
+    assert library.warm([f"111/570/{i}.jpg" for i in range(8)], 320) == 8
+    assert 1 < state["peak"] <= ENCODE_SLOTS
+
+
+def test_the_same_reduction_asked_by_many_is_encoded_once(tmp_path):
+    import threading
+    import time
+
+    _shot(tmp_path, "111", "570", "a.jpg", 100, size=2_000_000)
+    calls = []
+
+    def run(command, cancel, timeout):
+        calls.append(1)
+        time.sleep(0.05)
+        with open(command[-1], "wb") as out:
+            out.write(b"small")
+        return 0
+
+    library = _library(tmp_path, run=run, find=lambda: "/usr/bin/ffmpeg")
+    results = []
+    threads = [threading.Thread(target=lambda: results.append(library.image("111/570/a.jpg", 320))) for _ in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(calls) == 1 and len(results) == 6 and all(results)
