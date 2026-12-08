@@ -44,7 +44,7 @@ export function Stepper({ value, onChange, min, max, step = 1, format, decrement
     <Focusable flow-children="row" onKeyDown={onKeyDown} style={{ display: "flex", alignItems: "center", gap: theme.space.xs }}>
       <IconButton label={decrementLabel} onPress={() => move(-1)} disabled={value <= min}>−</IconButton>
       <span role="spinbutton" aria-label={label} aria-valuenow={value} aria-valuemin={min} aria-valuemax={max}
-        style={{ flex: 1, minWidth: 44, textAlign: "center", fontVariantNumeric: "tabular-nums", fontSize: theme.font.body, color: theme.color.textPrimary }}>
+        style={{ flex: 1, minWidth: 44, textAlign: "center", fontVariantNumeric: "tabular-nums", fontSize: theme.ev.fontBody, color: theme.ev.text }}>
         {format ? format(value) : value}
       </span>
       <IconButton label={incrementLabel} onPress={() => move(1)} disabled={value >= max}>+</IconButton>

@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 import { currentAccentHex, currentAccentRgb, getAccentId } from "./system/accentColor";
 import { getThemeTokensVersion, themeColorOverride, themeLabelTransform, themeRadiusOverride, themeSizeOverride } from "./system/themeTokens";
 
@@ -50,6 +52,7 @@ const themedColor = Object.create(color, {
   onAccent: { enumerable: true, get: () => themeColorOverride("onAccent") ?? color.onAccent },
   selectedFill: { enumerable: true, get: () => themeColorOverride("selectedFill") ?? color.accent },
   selectedText: { enumerable: true, get: () => themeColorOverride("selectedText") ?? themedColor.textPrimary },
+  focusFill: { enumerable: true, get: () => themeColorOverride("focusFill") ?? themedColor.selectedFill },
 }) as Omit<typeof color, "surface" | "surfaceRaised" | "hairline" | "textPrimary" | "textMuted" | "onAccent"> & {
   readonly surface: string;
   readonly surfaceRaised: string;
@@ -60,6 +63,7 @@ const themedColor = Object.create(color, {
   readonly onAccent: string;
   readonly selectedFill: string;
   readonly selectedText: string;
+  readonly focusFill: string;
 };
 
 const themedRadius = {
@@ -85,7 +89,46 @@ const font = {
   get value(): number { return themeSizeOverride("fontValue") ?? 28; },
 };
 
+// Palette of the full-screen editor, as CSS values read where it is painted (Big Picture's window):
+// the active theme's --pdc-theme-* tokens, then Steam's own Big Picture palette.
+const tok = (name: string, fallback: string) => `var(--pdc-theme-${name}, ${fallback})`;
+const steam = (name: string, hex: string) => `var(--color-${name}, ${hex})`;
+const editorVars = {
+  surface: tok("surface", steam("greyneutral-2", "#0e141b")),
+  surfaceRaised: tok("surface-raised", steam("greyneutral-6", "#23262e")),
+  hairline: tok("hairline", steam("greyneutral-7", "#2d323d")),
+  text: tok("text", steam("slate-12", "#edeef0")),
+  textMuted: tok("text-muted", steam("greyneutral-11", "#8b929a")),
+  // Steam's own focused DialogButton: a white fill with dark text; a theme that publishes its text colour is light on its focus-fill.
+  focusText: `var(--pdc-theme-text, ${steam("greyneutral-6", "#23262e")})`,
+  focusFill: tok("focus-fill", "white"),
+  onAccent: tok("on-accent", steam("greyneutral-1", "#060a0e")),
+  radiusSm: tok("radius-sm", "var(--radius-sm, 2px)"),
+  radiusMd: tok("radius-md", "var(--radius-md, 4px)"),
+  radiusLg: tok("radius-lg", "var(--radius-lg, 8px)"),
+  fontCaption: tok("font-caption", "12px"),
+  fontBody: tok("font-body", "14px"),
+  fontTitle: tok("font-value", "22px"),
+  get accent(): string {
+    return `rgb(${tok("accent", currentAccentRgb())})`;
+  },
+  accentAlpha(alpha: number): string {
+    return `rgba(${tok("accent", currentAccentRgb())}, ${alpha})`;
+  },
+  sectionLabel: {
+    fontSize: tok("font-caption", "12px"),
+    color: tok("text-muted", steam("greyneutral-11", "#8b929a")),
+    textTransform: "var(--pdc-theme-label-transform, uppercase)",
+    letterSpacing: 0.5,
+  } as CSSProperties,
+  /** A font size a few pixels off the themed one. */
+  plus(size: string, px: number): string {
+    return `calc(${size} + ${px}px)`;
+  },
+};
+
 export const theme = {
+  ev: editorVars,
   color: themedColor,
   radius: themedRadius,
   space,

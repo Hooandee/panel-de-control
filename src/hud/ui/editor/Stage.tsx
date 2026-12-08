@@ -1,8 +1,6 @@
 import { Focusable, GamepadButton } from "@decky/ui";
 import { FC, useCallback, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { LuChevronDown, LuChevronLeft, LuChevronRight, LuChevronUp } from "react-icons/lu";
 
-import { rowChipStyle } from "../../../components/chipStyle";
 import { useLive } from "../../../components/editor";
 import type { Direction } from "../../../platform/directional";
 import { theme } from "../../../theme";
@@ -16,8 +14,6 @@ import type { ControlEvent } from "./canvasControl";
 
 const DRAG_THRESHOLD_PX = 4;
 const HANDLE_PX = 18;
-const CHIP_PX = 22;
-const BAR_PX = 28;
 
 export interface Measured { boxes: Record<string, Box>; groups: Record<string, Box> }
 
@@ -74,22 +70,19 @@ export interface StageProps {
   width: number;
   height: number;
   background: string;
-  /** The selected piece's name, shown on a chip beside it. */
-  selectedName: string;
   emptyText: string;
-  labels: { resize: string; before: string; after: string; order: string; ok: string; cancel: string };
+  labels: { resize: string; ok: string; cancel: string };
   /** A whole drag or grab is one step of history. */
   tx: { begin: () => void; replace: (next: HudLayout) => void; commit: () => void };
   onSelect: (id: string | null) => void;
   onPad: (event: ControlEvent, pad?: PadEvent) => boolean;
   onPadBlur: () => void;
-  onReorder: (delta: -1 | 1) => void;
   onMeasured: (measured: Measured) => void;
 }
 
 /** The screen the HUD is built on: the same renderers as the overlay, drag and resize with a pointer, pick, grab and move with the pad. */
 export const Stage: FC<StageProps> = ({
-  layout, shown, selected, mode, source, capabilities, locale, width, height, background, selectedName, emptyText, labels, tx, onSelect, onPad, onPadBlur, onReorder, onMeasured,
+  layout, shown, selected, mode, source, capabilities, locale, width, height, background, emptyText, labels, tx, onSelect, onPad, onPadBlur, onMeasured,
 }) => {
   const frame = useRef<HTMLDivElement>(null);
   const [measured, setMeasured] = useState<Measured>({ boxes: {}, groups: {} });
@@ -184,10 +177,6 @@ export const Stage: FC<StageProps> = ({
     const group = groupOf(selected);
     return group ? measured.groups[group.key] : undefined;
   })() : undefined;
-  const crowded = layout.mode === "stack" && selected !== null && (groupOf(selected)?.pieces.length ?? 0) > 1;
-  const column = (layout.flow ?? "row") === "column";
-  // The name chip and the reorder buttons sit beside the piece, on the side with more room, so they never cover its neighbours in a stack.
-  const beside: "left" | "right" = selectedBox && selectedBox.left + selectedBox.width / 2 > 0.5 ? "left" : "right";
   const active = mode !== "idle";
 
   return (
@@ -198,8 +187,8 @@ export const Stage: FC<StageProps> = ({
       onGamepadBlur={pad.blur as never}
       onOKActionDescription={labels.ok}
       onCancelActionDescription={active ? labels.cancel : undefined}
-      style={{ position: "relative", width, height, flex: "0 0 auto", borderRadius: theme.radius.md, transition: "box-shadow 160ms ease",
-        boxShadow: active ? `0 0 0 2px ${theme.color.accent}, ${theme.editor.stageShadow}` : theme.editor.stageShadow }}
+      data-pdc-editor-canvas
+      style={{ position: "relative", width, height, flex: "0 0 auto", borderRadius: theme.ev.radiusMd, boxShadow: theme.editor.stageShadow }}
     >
       <div
         ref={mount}
@@ -209,7 +198,7 @@ export const Stage: FC<StageProps> = ({
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
         style={{
-          position: "absolute", inset: 0, overflow: "hidden", borderRadius: theme.radius.md, background,
+          position: "absolute", inset: 0, overflow: "hidden", borderRadius: theme.ev.radiusMd, background,
           touchAction: "none", userSelect: "none", ["--pdc-hud-u" as string]: `${height / 100}px`,
         }}
       >
@@ -218,11 +207,10 @@ export const Stage: FC<StageProps> = ({
         {guides.y.map((y) => <div key={`y${y}`} style={{ position: "absolute", left: 0, right: 0, top: `${y * 100}%`, height: 1, background: theme.pixel.guide, pointerEvents: "none" }} />)}
         {selectedBox && (
           <div style={{
-            position: "absolute", pointerEvents: "none", borderRadius: theme.radius.sm, boxSizing: "border-box",
+            position: "absolute", pointerEvents: "none", borderRadius: theme.ev.radiusSm, boxSizing: "border-box",
             left: `calc(${selectedBox.left * 100}% - 4px)`, top: `calc(${selectedBox.top * 100}% - 4px)`,
             width: `calc(${selectedBox.width * 100}% + 8px)`, height: `calc(${selectedBox.height * 100}% + 8px)`,
-            border: `${theme.stroke}px solid ${theme.color.accent}`, transition: "box-shadow 160ms ease",
-            boxShadow: mode === "grab" ? `0 0 14px rgba(${theme.color.accentRgb},0.6)` : "none",
+            border: `2px solid ${theme.ev.accent}`,
           }} />
         )}
         {selectedBox && (
@@ -231,36 +219,12 @@ export const Stage: FC<StageProps> = ({
               position: "absolute", width: HANDLE_PX, height: HANDLE_PX, boxSizing: "border-box", borderRadius: HANDLE_PX / 2, cursor: "nwse-resize",
               left: `calc(${(selectedBox.left + selectedBox.width) * 100}% + 4px - ${HANDLE_PX / 2}px)`,
               top: `calc(${(selectedBox.top + selectedBox.height) * 100}% + 4px - ${HANDLE_PX / 2}px)`,
-              background: theme.color.textPrimary, boxShadow: `inset 0 0 0 4px ${theme.color.accent}, 0 1px 4px ${theme.color.surface}`,
+              background: theme.ev.text, boxShadow: `inset 0 0 0 4px ${theme.ev.accent}, 0 1px 4px ${theme.ev.surface}`,
             }} />
-        )}
-        {selectedBox && (
-          <div onPointerDown={(event) => event.stopPropagation()} style={{
-            position: "absolute", display: "flex", flexDirection: "column", gap: 4, top: `calc(${selectedBox.top * 100}% - 4px)`, maxWidth: "60%",
-            alignItems: beside === "right" ? "flex-start" : "flex-end",
-            ...(beside === "right" ? { left: `calc(${(selectedBox.left + selectedBox.width) * 100}% + ${HANDLE_PX + 8}px)` } : { right: `calc(${(1 - selectedBox.left) * 100}% + 12px)` }),
-          }}>
-            <span style={{
-              pointerEvents: "none", display: "flex", alignItems: "center", height: CHIP_PX, boxSizing: "border-box", padding: "0 8px", whiteSpace: "nowrap",
-              borderRadius: theme.radius.sm, background: theme.color.surfaceRaised, color: theme.color.textPrimary, boxShadow: `inset 0 0 0 1px ${theme.color.accent}`,
-              fontSize: theme.font.caption, fontWeight: 700,
-            }}>{selectedName}</span>
-            {crowded && (
-              <div role="group" aria-label={labels.order} title={labels.order}
-                style={{ display: "flex", alignItems: "center", gap: 2, height: BAR_PX - 6, padding: "0 2px", borderRadius: theme.radius.sm, background: theme.color.surfaceRaised, boxShadow: `inset 0 0 0 1px ${theme.color.outline}` }}>
-                {([-1, 1] as const).map((delta) => (
-                  <div key={delta} role="button" aria-label={delta < 0 ? labels.before : labels.after} title={delta < 0 ? labels.before : labels.after} onClick={() => onReorder(delta)}
-                    style={{ ...rowChipStyle(false), padding: "0 6px", color: theme.color.textPrimary, background: "transparent", boxShadow: "none", height: "100%" }}>
-                    {column ? (delta < 0 ? <LuChevronUp /> : <LuChevronDown />) : (delta < 0 ? <LuChevronLeft /> : <LuChevronRight />)}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
         )}
         {layout.pieces.length === 0 && (
           <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
-            <div style={{ ...theme.card, padding: `${theme.space.md}px ${theme.space.lg}px`, maxWidth: "70%", textAlign: "center", fontSize: theme.font.body, color: theme.color.textPrimary }}>{emptyText}</div>
+            <div style={{ background: theme.ev.surfaceRaised, borderRadius: theme.ev.radiusMd, padding: `${theme.space.md}px ${theme.space.lg}px`, maxWidth: "70%", textAlign: "center", fontSize: theme.ev.fontBody, color: theme.ev.text }}>{emptyText}</div>
           </div>
         )}
       </div>

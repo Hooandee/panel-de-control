@@ -17,7 +17,7 @@ export const ShapePreview: FC<{ piece: HudPiece; shape: Shape; capabilities: Cap
   }, [capabilities]);
   const sample: HudPiece = { ...piece, id: `preview-${shape}`, shape, style: { ...piece.style, size: MINI_SIZE[shape] } };
   return (
-    <div aria-hidden style={{ position: "relative", height, width, flex: "0 0 auto", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", pointerEvents: "none", background: THUMB_SCENE, borderRadius: theme.radius.sm, ["--pdc-hud-u" as string]: `${MINI_UNIT_PX}px` }}>
+    <div aria-hidden style={{ position: "relative", height, width, flex: "0 0 auto", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", pointerEvents: "none", background: THUMB_SCENE, borderRadius: theme.ev.radiusSm, ["--pdc-hud-u" as string]: `${MINI_UNIT_PX}px` }}>
       <PieceView piece={sample} source={source} locale={locale} />
     </div>
   );

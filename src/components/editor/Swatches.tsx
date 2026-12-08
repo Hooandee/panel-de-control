@@ -29,8 +29,8 @@ export function Swatches({ options, value, onChange, columns = 4, custom, align 
   const rows: (SwatchOption | "custom")[][] = [];
   for (let i = 0; i < cells.length; i += columns) rows.push(cells.slice(i, i + columns));
   const ring = (selected: boolean, edge?: string) => selected
-    ? `0 0 0 2px ${theme.color.surface}, 0 0 0 4px ${theme.color.accent}`
-    : `inset 0 0 0 1px ${edge ?? theme.color.outline}`;
+    ? `0 0 0 2px ${theme.ev.surface}, 0 0 0 4px ${theme.ev.text}`
+    : `inset 0 0 0 1px ${edge ?? theme.ev.hairline}`;
   return (
     <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>
       {rows.map((row, r) => (
@@ -38,9 +38,9 @@ export function Swatches({ options, value, onChange, columns = 4, custom, align 
           {row.map((cell) => {
             if (cell === "custom" && custom) {
               return (
-                <Focusable key="custom" onActivate={custom.onPick} onClick={custom.onPick} aria-label={custom.label}
-                  style={{ flex: 1, height: 28, borderRadius: theme.radius.sm, background: theme.editor.customSwatch, boxShadow: ring(!!custom.selected),
-                    display: "flex", alignItems: "center", justifyContent: "center", color: theme.color.onAccent }}>
+                <Focusable key="custom" className="pdc-ed-swatch" onActivate={custom.onPick} onClick={custom.onPick} aria-label={custom.label}
+                  style={{ flex: 1, height: 28, borderRadius: theme.ev.radiusSm, background: theme.editor.customSwatch, boxShadow: ring(!!custom.selected),
+                    display: "flex", alignItems: "center", justifyContent: "center", color: theme.ev.onAccent }}>
                   {custom.icon ?? <span />}
                 </Focusable>
               );
@@ -48,8 +48,8 @@ export function Swatches({ options, value, onChange, columns = 4, custom, align 
             const option = cell as SwatchOption;
             const pick = () => onChange(option.id);
             return (
-              <Focusable key={option.id} onActivate={pick} onClick={pick} aria-label={option.label} aria-checked={option.id === value}
-                style={{ flex: 1, height: 28, borderRadius: theme.radius.sm, background: option.color, boxShadow: ring(option.id === value, option.edge) }}>
+              <Focusable key={option.id} className="pdc-ed-swatch" onActivate={pick} onClick={pick} aria-label={option.label} aria-checked={option.id === value}
+                style={{ flex: 1, height: 28, borderRadius: theme.ev.radiusSm, background: option.color, boxShadow: ring(option.id === value, option.edge) }}>
                 <span />
               </Focusable>
             );

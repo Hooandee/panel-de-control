@@ -5,7 +5,6 @@ import { LuChevronLeft } from "react-icons/lu";
 import { theme } from "../../theme";
 import { useEditorControls } from "./EditorContext";
 import { IconButton, HintBar, type PadHint } from "./parts";
-import { QuietRowsContext } from "./ListRow";
 import { EditorMetricsContext } from "./metrics";
 import { Toast } from "./Toast";
 import { useElementSize } from "./useElementSize";
@@ -49,17 +48,17 @@ export const FullscreenFrame: FC<Props> = ({ aspect, backLabel, onBack, title, a
   const zone = (name: "stage" | "inspector" | "top") => () => onFocusZone?.(name);
   return (
     <EditorMetricsContext.Provider value={m}>
-      <div ref={root} style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", background: theme.color.surface, color: theme.color.textPrimary, overflow: "hidden" }}>
+      <div ref={root} style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", background: theme.ev.surface, color: theme.ev.text, overflow: "hidden" }}>
         <div {...(sheetOpen ? { inert: true } : {})} style={{ display: "flex", flexDirection: "column", flex: "1 1 0", minHeight: 0 }}>
           <Focusable flow-children="row" onFocus={zone("top")}
             style={{ display: "flex", alignItems: "center", gap: theme.space.sm, height: m.topBar, flex: "0 0 auto", boxSizing: "border-box", padding: `0 ${theme.space.md}px`,
-              background: theme.color.surfaceRaised, boxShadow: `inset 0 -1px 0 ${theme.color.hairline}` }}>
-            <IconButton quiet label={backLabel} onPress={onBack}><LuChevronLeft /></IconButton>
+              boxShadow: `inset 0 -1px 0 ${theme.ev.hairline}` }}>
+            <IconButton label={backLabel} onPress={onBack}><LuChevronLeft /></IconButton>
             <div style={{ flex: "1 1 0", minWidth: 0, display: "flex", alignItems: "center" }}>{title}</div>
             {actions}
             <DialogButton onClick={() => { if (!primary.busy) primary.onPress(); }} aria-disabled={primary.busy}
               style={{ width: "auto", minWidth: 0, flex: "0 0 auto", height: m.iconH, padding: `0 ${theme.space.lg}px`, display: "flex", alignItems: "center", gap: theme.space.sm,
-                fontSize: m.body, fontWeight: 800, whiteSpace: "nowrap", background: theme.color.accent, color: theme.color.onAccent, opacity: primary.busy ? 0.6 : 1 }}>
+                fontSize: theme.ev.fontBody, fontWeight: 700, whiteSpace: "nowrap", opacity: primary.busy ? 0.6 : 1 }}>
               <span style={{ display: "flex" }}>{primary.icon}</span>
               {primary.label}
             </DialogButton>
@@ -78,7 +77,7 @@ export const FullscreenFrame: FC<Props> = ({ aspect, backLabel, onBack, title, a
               <Focusable flow-children="column" data-inspector-body
                 style={{ display: "flex", flexDirection: "column", gap: theme.space.md, flex: "1 1 0", minHeight: 0, overflowY: "auto", overflowX: "hidden",
                   boxSizing: "border-box", padding: `0 ${theme.space.xs}px ${theme.space.xs}px 0`, scrollPaddingBlock: theme.space.md }}>
-                <QuietRowsContext.Provider value>{inspector}</QuietRowsContext.Provider>
+                {inspector}
               </Focusable>
             </Focusable>
           </Focusable>

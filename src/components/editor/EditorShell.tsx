@@ -39,10 +39,10 @@ export const EditorShell: FC<Props> = ({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: theme.space.md, boxSizing: "border-box",
       width: "min(1180px, 90vw)", maxWidth: "100%", height: "min(760px, calc(95vh - 165px))", minHeight: 360 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: theme.space.sm, color: theme.color.textPrimary, flex: "0 0 auto" }}>
-        <span style={{ display: "flex", color: theme.color.accent }}>{icon}</span>
+      <div style={{ display: "flex", alignItems: "center", gap: theme.space.sm, color: theme.ev.text, flex: "0 0 auto" }}>
+        <span style={{ display: "flex", color: theme.ev.accent }}>{icon}</span>
         <span style={{ fontSize: 20, fontWeight: 800 }}>{title}</span>
-        {subtitle && <span style={{ fontSize: theme.font.body, color: theme.color.textMuted }}>{subtitle}</span>}
+        {subtitle && <span style={{ fontSize: theme.ev.fontBody, color: theme.ev.textMuted }}>{subtitle}</span>}
       </div>
 
       <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.lg, flex: "1 1 0", minHeight: 0 }}>
@@ -61,12 +61,12 @@ export const EditorShell: FC<Props> = ({
 
       <Focusable flow-children="row" style={{ display: "flex", alignItems: "center", gap: theme.space.sm, flex: "0 0 auto" }}>
         <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
-          {notice && <div style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{notice}</div>}
+          {notice && <div style={{ fontSize: theme.ev.fontCaption, color: theme.color.warn }}>{notice}</div>}
         </div>
         <DialogButton onClick={onClose} style={{ width: "auto", minWidth: 140 }}>{backLabel}</DialogButton>
         <DialogButton onClick={() => { if (!primaryBusy) onPrimary(); }} aria-disabled={primaryBusy}
           style={{ opacity: primaryBusy ? 0.6 : 1, width: "auto", minWidth: 220, display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space.sm,
-            background: theme.color.accent, color: theme.color.onAccent, fontWeight: 800 }}>
+            background: theme.ev.accent, color: theme.ev.onAccent, fontWeight: 800 }}>
           {primaryIcon} {primaryLabel}
         </DialogButton>
       </Focusable>

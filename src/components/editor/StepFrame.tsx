@@ -20,10 +20,10 @@ export const StepFrame: FC<{ title: string; subtitle?: string; hints: PadHint[];
   useBackGuard(!!onBack, () => onBack?.());
   return (
     <EditorMetricsContext.Provider value={m}>
-      <div ref={root} style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", background: theme.color.surface, color: theme.color.textPrimary, overflow: "hidden" }}>
+      <div ref={root} style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", background: theme.ev.surface, color: theme.ev.text, overflow: "hidden" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 2, flex: "0 0 auto", padding: `${theme.space.lg}px ${theme.space.lg + theme.space.sm}px ${theme.space.sm}px` }}>
-          <div style={{ fontSize: m.title + 5, fontWeight: 800, lineHeight: 1.15 }}>{title}</div>
-          {subtitle && <div style={{ fontSize: m.body, color: theme.color.textMuted }}>{subtitle}</div>}
+          <div style={{ fontSize: theme.ev.plus(theme.ev.fontTitle, 5), fontWeight: 800, lineHeight: 1.15 }}>{title}</div>
+          {subtitle && <div style={{ fontSize: theme.ev.fontBody, color: theme.ev.textMuted }}>{subtitle}</div>}
         </div>
         <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: theme.space.md, flex: "1 1 0", minHeight: 0, padding: `${theme.space.sm}px ${theme.space.lg + theme.space.sm}px ${theme.space.md}px` }}>
           {children}
@@ -39,6 +39,6 @@ export const StepFrame: FC<{ title: string; subtitle?: string; hints: PadHint[];
 /** A quiet action under a step's content (start blank, skip): the shared quiet action button, centered. */
 export const StepAction: FC<{ label: string; icon?: ReactNode; onPress: () => void }> = ({ label, icon, onPress }) => (
   <div style={{ alignSelf: "center", flex: "0 0 auto", maxWidth: "100%", display: "flex" }}>
-    <ActionButton label={label} icon={icon} onPress={onPress} quiet />
+    <ActionButton label={label} icon={icon} onPress={onPress} />
   </div>
 );

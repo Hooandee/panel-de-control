@@ -25,8 +25,8 @@ export const Toast: FC<{ text: string | null }> = ({ text }) => {
   return (
     <div role="status" aria-live="polite" style={{ position: "absolute", left: 0, right: 0, bottom: m.hintBar + theme.space.md, display: "flex", justifyContent: "center", pointerEvents: "none", zIndex: 30 }}>
       {text && (
-        <div style={{ ...theme.card, background: theme.color.surfaceRaised, boxShadow: `inset 0 0 0 ${theme.stroke}px ${theme.color.accent}`, display: "flex", alignItems: "center", gap: theme.space.sm,
-          padding: `${theme.space.sm}px ${theme.space.lg}px`, fontSize: m.body, fontWeight: 700, color: theme.color.textPrimary }}>
+        <div style={{ background: theme.ev.surfaceRaised, borderRadius: theme.ev.radiusMd, boxShadow: `inset 0 0 0 1px ${theme.ev.hairline}`, display: "flex", alignItems: "center", gap: theme.space.sm,
+          padding: `${theme.space.sm}px ${theme.space.lg}px`, fontSize: theme.ev.fontBody, fontWeight: 700, color: theme.ev.text }}>
           <span style={{ display: "flex", color: theme.color.ok }}><LuCheck /></span>
           {text}
         </div>

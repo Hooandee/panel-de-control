@@ -2,7 +2,7 @@ import { DialogButton, Focusable, NavEntryPositionPreferences } from "@decky/ui"
 import { FC } from "react";
 import { LuCheck } from "react-icons/lu";
 
-import { SheetActions, SheetButton, Sheet, useEditorMetrics } from "../../../components/editor";
+import { SheetActions, SheetButton, Sheet } from "../../../components/editor";
 import { gameName, type InstalledGame } from "../../../ambient/steam/librarySources";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
@@ -15,7 +15,7 @@ const MAX_LIBRARY = 6;
 
 /** A quiet pulse for a picture still on its way, in place of a dark box. */
 const SKELETON_CSS = "@keyframes pdcHudSkeleton { 0%,100% { opacity: .55; } 50% { opacity: 1; } }";
-const SKELETON = { background: `linear-gradient(135deg, ${theme.color.surfaceRaised}, ${theme.color.outline})`, animation: "pdcHudSkeleton 1.2s ease-in-out infinite" } as const;
+const SKELETON = { background: `linear-gradient(135deg, ${theme.ev.surfaceRaised}, ${theme.ev.hairline})`, animation: "pdcHudSkeleton 1.2s ease-in-out infinite" } as const;
 
 function useBgArt(source: Resolved): { url: string | null; loading: boolean } {
   const shot = useShot(source.kind === "shot" ? source.id : null, THUMB_WIDTH);
@@ -28,7 +28,7 @@ function useBgArt(source: Resolved): { url: string | null; loading: boolean } {
 /** A small picture of a background: the plain scene, a screenshot of the user's or a game's library art. */
 export const BgThumb: FC<{ source: Resolved; width: number; height: number }> = ({ source, width, height }) => {
   const { url, loading } = useBgArt(source);
-  return <div aria-hidden style={{ flex: "0 0 auto", width, height, borderRadius: theme.radius.sm / 2, ...(loading ? SKELETON : { background: backdrop(url, source.kind === "bright" ? "bright" : "dark") }), boxShadow: `inset 0 0 0 1px ${theme.color.outline}` }}>{loading && <style>{SKELETON_CSS}</style>}</div>;
+  return <div aria-hidden style={{ flex: "0 0 auto", width, height, borderRadius: `calc(${theme.ev.radiusSm} / 2)`, ...(loading ? SKELETON : { background: backdrop(url, source.kind === "bright" ? "bright" : "dark") }), boxShadow: `inset 0 0 0 1px ${theme.ev.hairline}` }}>{loading && <style>{SKELETON_CSS}</style>}</div>;
 };
 
 export const bgName = (source: Resolved, t: (key: string) => string): string => {
@@ -37,19 +37,18 @@ export const bgName = (source: Resolved, t: (key: string) => string): string => 
 };
 
 const Tile: FC<{ source: Resolved; active: boolean; onPick: () => void }> = ({ source, active, onPick }) => {
-  const m = useEditorMetrics();
   const { t } = useI18n();
   const name = bgName(source, t);
   const { url, loading } = useBgArt(source);
   return (
     <DialogButton onClick={onPick} aria-label={name} aria-pressed={active}
       style={{ flex: "1 1 0", minWidth: 0, width: "auto", height: "auto", minHeight: 0, padding: theme.space.xs, boxSizing: "border-box", display: "flex", flexDirection: "column", alignItems: "stretch", gap: theme.space.xs,
-        textAlign: "left", borderRadius: theme.radius.md, background: theme.color.surfaceRaised, boxShadow: `inset 0 0 0 ${active ? 2 : 1}px ${active ? theme.color.accent : theme.color.outline}` }}>
-      <div style={{ position: "relative", width: "100%", paddingTop: "56.25%", borderRadius: theme.radius.sm, overflow: "hidden", ...(loading ? SKELETON : { background: backdrop(url) }) }}>
+        textAlign: "left", borderRadius: theme.ev.radiusMd, background: theme.ev.surfaceRaised, boxShadow: `inset 0 0 0 ${active ? 2 : 1}px ${active ? theme.ev.accent : theme.ev.hairline}` }}>
+      <div style={{ position: "relative", width: "100%", paddingTop: "56.25%", borderRadius: theme.ev.radiusSm, overflow: "hidden", ...(loading ? SKELETON : { background: backdrop(url) }) }}>
         <style>{SKELETON_CSS}</style>
-        {active && <span aria-hidden style={{ position: "absolute", top: theme.space.xs, right: theme.space.xs, width: 20, height: 20, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", background: theme.color.accent, color: theme.color.onAccent, fontSize: 13 }}><LuCheck /></span>}
+        {active && <span aria-hidden style={{ position: "absolute", top: theme.space.xs, right: theme.space.xs, width: 20, height: 20, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", background: theme.ev.accent, color: theme.ev.onAccent, fontSize: 13 }}><LuCheck /></span>}
       </div>
-      <span style={{ fontSize: m.caption, lineHeight: 1.25, padding: `0 ${theme.space.xs}px`, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: active ? 700 : 400 }}>{name}</span>
+      <span style={{ fontSize: theme.ev.fontCaption, lineHeight: 1.25, padding: `0 ${theme.space.xs}px`, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: active ? 700 : 400 }}>{name}</span>
     </DialogButton>
   );
 };
@@ -79,7 +78,6 @@ export const BackgroundSheet: FC<{
   onBack: () => void;
 }> = ({ shots, games, choice, current, onPick, onBack }) => {
   const { t } = useI18n();
-  const m = useEditorMetrics();
   // "Auto" shows as the thing it resolves to, so the ticked tile is the one on stage.
   const active: BgChoice = choice === "auto"
     ? (current.kind === "shot" ? `shot:${current.id}` : current.kind === "art" ? `art:${current.appid}` : current.kind)
@@ -87,8 +85,8 @@ export const BackgroundSheet: FC<{
   const pick = (next: BgChoice) => { onPick(next); onBack(); };
   const shotItems = shots.map((s) => ({ key: s.id, source: { kind: "shot", id: s.id, appid: s.appid } as Resolved, choice: `shot:${s.id}` as BgChoice }));
   const gameItems = games.slice(0, MAX_LIBRARY).map((g) => ({ key: String(g.appid), source: { kind: "art", appid: g.appid } as Resolved, choice: `art:${g.appid}` as BgChoice }));
-  const label = (text: string) => <span style={theme.sectionLabel}>{text}</span>;
-  const note = (text: string) => <span style={{ fontSize: m.caption, color: theme.color.textMuted, lineHeight: 1.35 }}>{text}</span>;
+  const label = (text: string) => <span style={theme.ev.sectionLabel}>{text}</span>;
+  const note = (text: string) => <span style={{ fontSize: theme.ev.fontCaption, color: theme.ev.textMuted, lineHeight: 1.35 }}>{text}</span>;
   return (
     <Sheet title={t("hud2.editor.scene.label")} onClose={onBack} width={640}>
       {label(t("hud2.editor.bg.shots"))}
