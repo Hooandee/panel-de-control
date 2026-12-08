@@ -102,6 +102,19 @@ public sealed class ThemesContractTests
     }
 
     [Fact]
+    public void AppliedNeedsAtLeastOneSteamClassToMatch()
+    {
+        var unresolved = new ThemeEntry { Name = "X", Enabled = true, PagesExpected = 1, PagesApplied = 1, ClassesTotal = 40, ClassesResolved = 0 };
+        var resolved = new ThemeEntry { Name = "X", Enabled = true, PagesExpected = 1, PagesApplied = 1, ClassesTotal = 40, ClassesResolved = 3 };
+        var unmeasured = new ThemeEntry { Name = "X", Enabled = true, PagesExpected = 1, PagesApplied = 1 };
+
+        Assert.False(unresolved.Applied);
+        Assert.True(unresolved.ClassesUnresolved);
+        Assert.True(resolved.Applied);
+        Assert.True(unmeasured.Applied);
+    }
+
+    [Fact]
     public void AFailedResponseMustCarryItsReason()
     {
         var response = new ThemesResponse { Status = ThemesResponseStatus.Rejected };

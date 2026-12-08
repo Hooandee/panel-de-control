@@ -322,15 +322,24 @@ public sealed class ThemeEntry
     [DataMember(Name = "keyboard", Order = 15, EmitDefaultValue = false)]
     public bool Keyboard { get; set; }
 
+    /// <summary>Hashed Steam classes the theme's sheets select, and how many of them match an element on the pages it targets.</summary>
+    [DataMember(Name = "classes_total", Order = 16, EmitDefaultValue = false)]
+    public int ClassesTotal { get; set; }
+
+    [DataMember(Name = "classes_resolved", Order = 17, EmitDefaultValue = false)]
+    public int ClassesResolved { get; set; }
+
+    /// <summary>The sheets are in the pages but not one of their Steam classes matches anything: Steam renamed them.</summary>
+    public bool ClassesUnresolved => ClassesTotal > 0 && ClassesResolved == 0;
 
     public bool Installed => InstalledVersion is not null;
 
     public bool UpdateAvailable =>
         InstalledVersion is not null && PublishedVersion is not null && Broken is null && CompareVersions(PublishedVersion, InstalledVersion) > 0;
 
-    /// <summary>Applied means every targeted Steam page read back complete and the runtime mounted.</summary>
+    /// <summary>Applied means every targeted Steam page read back complete, its Steam classes resolved and the runtime mounted.</summary>
     public bool Applied =>
-        Enabled && PagesExpected > 0 && PagesApplied == PagesExpected && (!RuntimeExpected || RuntimeMounted);
+        Enabled && PagesExpected > 0 && PagesApplied == PagesExpected && !ClassesUnresolved && (!RuntimeExpected || RuntimeMounted);
 
     private static int CompareVersions(string left, string right)
     {
@@ -372,6 +381,19 @@ public sealed class ThemesResponse
     /// <summary>Steam runs a game behind its UI; the widget then offers Steam's Home.</summary>
     [DataMember(Name = "game_running", Order = 7, EmitDefaultValue = false)]
     public bool GameRunning { get; set; }
+
+    /// <summary>"webpack" (stable Steam), "vite" (Steam client beta) or "unknown".</summary>
+    [DataMember(Name = "steam_bundler", Order = 8, EmitDefaultValue = false)]
+    public string? SteamBundler { get; set; }
+
+    [DataMember(Name = "steam_clstamp", Order = 9, EmitDefaultValue = false)]
+    public string? SteamClstamp { get; set; }
+
+    [DataMember(Name = "class_map_stable_clstamp", Order = 10, EmitDefaultValue = false)]
+    public string? ClassMapStableClstamp { get; set; }
+
+    [DataMember(Name = "class_map_beta_clstamp", Order = 11, EmitDefaultValue = false)]
+    public string? ClassMapBetaClstamp { get; set; }
 
     internal void Validate()
     {
