@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace PanelDeControl.Hardware.Themes;
 
@@ -7,11 +8,17 @@ public sealed record ClassUnionResult(string Css, IReadOnlyList<string> Keys);
 /// <summary>
 /// Rewrites every class selector <c>.H</c> whose name <c>H</c> is a stable Steam class into
 /// <c>:is(.H,.B)</c> with <c>B</c> the beta name, so one sheet matches both Steam builds.
-/// Only selector preludes are touched: comments, strings, <c>url()</c>, attribute selectors,
-/// at-rule preludes and declarations are copied verbatim.
+/// Only selector preludes are touched: comments, strings, <c>url()</c>, attribute selectors
+/// other than <c>[class...]</c>, at-rule preludes and declarations are copied verbatim.
 /// </summary>
 public static class ClassUnion
 {
+    private const int MinFragment = 8;
+
+    private static readonly Regex ClassAttribute = new(
+        """^\[\s*class\s*(\*=|\^=|\$=|~=|\|=|=)\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^\s"'\]]+))\s*(?:[iIsS]\s*)?\]$""",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled | RegexOptions.Singleline);
+
     public static ClassUnionResult Apply(string css, SteamClassMap map)
     {
         var keys = new List<string>();
@@ -133,7 +140,7 @@ public static class ClassUnion
             else if (value == '[')
             {
                 var end = BracketEnd(text, index);
-                output.Append(text, index, end - index + 1);
+                output.Append(Attribute(text.Substring(index, end - index + 1), map));
                 index = end + 1;
             }
             else if (value == '\\' && index + 1 < text.Length)
@@ -175,6 +182,33 @@ public static class ClassUnion
         }
 
         return output.ToString();
+    }
+
+    private static string Attribute(string text, SteamClassMap map)
+    {
+        var match = ClassAttribute.Match(text);
+        if (!match.Success)
+        {
+            return text;
+        }
+
+        var value = match.Groups[2].Success ? match.Groups[2].Value
+            : match.Groups[3].Success ? match.Groups[3].Value
+            : match.Groups[4].Value;
+        string beta;
+        if (!map.TryGetBeta(value, out beta)
+            && !(match.Groups[1].Value == "*=" && value.Length >= MinFragment && map.TryGetBetaByFragment(value, out beta)))
+        {
+            return text;
+        }
+
+        if (beta == value)
+        {
+            return text;
+        }
+
+        var escaped = beta.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
+        return $":is({text},[class*=\"{escaped}\"])";
     }
 
     private static bool IsUrlStart(string text, int index) =>

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -15,10 +16,18 @@ public sealed class SteamClassMap
 
     private readonly IReadOnlyDictionary<string, string> pairs;
     private readonly Lazy<HashSet<string>> betaNames;
+    private readonly Lazy<KeyValuePair<string, string>[]> stableEntries;
+    private readonly ConcurrentDictionary<string, string?> fragments = new(StringComparer.Ordinal);
 
-    public SteamClassMap(IReadOnlyDictionary<string, string> pairs, string? stableClstamp = null, string? betaClstamp = null)
+    public SteamClassMap(
+        IReadOnlyDictionary<string, string> pairs,
+        string? stableClstamp = null,
+        string? betaClstamp = null,
+        IReadOnlySet<string>? stableKeys = null)
     {
         this.pairs = pairs;
+        stableEntries = new Lazy<KeyValuePair<string, string>[]>(() =>
+            pairs.Where(pair => stableKeys is null || stableKeys.Contains(pair.Key)).ToArray());
         betaNames = new Lazy<HashSet<string>>(() => new HashSet<string>(pairs.Values, StringComparer.Ordinal));
         StableClstamp = stableClstamp;
         BetaClstamp = betaClstamp;
@@ -59,6 +68,31 @@ public sealed class SteamClassMap
         return false;
     }
 
+    /// <summary>The fragment is a substring of exactly one stable key; returns that key's beta name.</summary>
+    public bool TryGetBetaByFragment(string fragment, out string beta)
+    {
+        var found = fragments.GetOrAdd(fragment, value =>
+        {
+            string? only = null;
+            foreach (var (key, candidate) in stableEntries.Value)
+            {
+                if (key.Contains(value, StringComparison.Ordinal))
+                {
+                    if (only is not null)
+                    {
+                        return null;
+                    }
+
+                    only = candidate;
+                }
+            }
+
+            return only;
+        });
+        beta = found ?? string.Empty;
+        return found is not null;
+    }
+
     public static SteamClassMap Parse(string json)
     {
         using var document = JsonDocument.Parse(json);
@@ -70,12 +104,13 @@ public sealed class SteamClassMap
 
         var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
         Collect(map, pairs);
+        var stableKeys = new HashSet<string>(pairs.Keys, StringComparer.Ordinal);
         if (root.TryGetProperty("aliases", out var aliases) && aliases.ValueKind == JsonValueKind.Object)
         {
             Collect(aliases, pairs);
         }
 
-        return new SteamClassMap(pairs, Clstamp(root, "stable"), Clstamp(root, "beta"));
+        return new SteamClassMap(pairs, Clstamp(root, "stable"), Clstamp(root, "beta"), stableKeys);
     }
 
     private static void Collect(JsonElement source, Dictionary<string, string> pairs)

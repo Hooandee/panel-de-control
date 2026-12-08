@@ -37,9 +37,30 @@ public sealed class ClassUnionTests
     [Fact]
     public void LeavesCommentsStringsUrlsAttributesAndValuesAlone()
     {
-        var css = "/* .Aaa */ [data-x=\".Aaa\"], [class*=\"Aaa\"], a{content:\".Aaa\";background:url(.Aaa.png);margin:.5em;--x:.Aaa}";
+        var css = "/* .Aaa */ [data-x=\".Aaa\"], [class*=\"zzz\"], a{content:\".Aaa\";background:url(.Aaa.png);margin:.5em;--x:.Aaa}";
 
         Assert.Equal(css, Apply(css, ("Aaa", "bbb-")));
+    }
+
+    [Theory]
+    [InlineData("[class=\"Aaa\"]{x:y}", ":is([class=\"Aaa\"],[class*=\"bbb-\"]){x:y}")]
+    [InlineData("[class~='Aaa']{x:y}", ":is([class~='Aaa'],[class*=\"bbb-\"]){x:y}")]
+    [InlineData("[class^=Aaa]{x:y}", ":is([class^=Aaa],[class*=\"bbb-\"]){x:y}")]
+    [InlineData("[class=\"zzz\"]{x:y}", "[class=\"zzz\"]{x:y}")]
+    public void AddsABetaVariantToClassAttributeSelectors(string css, string expected)
+    {
+        Assert.Equal(expected, Apply(css, ("Aaa", "bbb-")));
+    }
+
+    [Fact]
+    public void ClassAttributeSubstringsNeedExactlyOneLongStableKey()
+    {
+        var map = Map(("longstablekey1", "b1"), ("longstablekey2", "b2"), ("uniquepartkey", "q\"x\\"));
+
+        Assert.Equal(":is([class*=\"uniquepart\"],[class*=\"q\\\"x\\\\\"]){}", ClassUnion.Apply("[class*=\"uniquepart\"]{}", map).Css);
+        Assert.Equal("[class*=\"longstablekey\"]{}", ClassUnion.Apply("[class*=\"longstablekey\"]{}", map).Css);
+        Assert.Equal("[class*=\"unique\"]{}", ClassUnion.Apply("[class*=\"unique\"]{}", map).Css);
+        Assert.Equal("[class^=\"uniquepart\"]{}", ClassUnion.Apply("[class^=\"uniquepart\"]{}", map).Css);
     }
 
     [Fact]
