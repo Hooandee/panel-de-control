@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "catalogId": "hooandee-loop",
   "cssLoaderName": "Hooandee Loop",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "displayName": {
     "es": "Loop",
     "en": "Loop",
@@ -16,9 +16,9 @@
   "author": "Hooandee",
   "tags": [],
   "artifact": {
-    "url": "https://hooandee.github.io/panel-de-control/themes/v1/hooandee-loop/0.1.6/theme.zip",
-    "size": 58202,
-    "sha256": "8ba3addfb7176f0f9bfd65528d0015f6e5c51c301d0b15f6d35ba3be58f62c08"
+    "url": "https://hooandee.github.io/panel-de-control/themes/v1/hooandee-loop/0.1.7/theme.zip",
+    "size": 58567,
+    "sha256": "e7b874c7b9808e6d2b0a5f22a8fcb06aed13e0a4aca91220c2eab7bf097a73b4"
   },
   "minimumVersions": {
     "panel": "0.97.0",
@@ -26,8 +26,8 @@
     "cssLoaderBackend": 9
   },
   "notes": {
-    "es": "Las portadas muestran qué escalador tiene cada juego, igual que en los demás temas.",
-    "en": "Covers show which upscaler each game has, just like in the other themes.",
-    "it": "Le copertine mostrano quale upscaler ha ogni gioco, come negli altri temi."
+    "es": "Funciona en la beta de Steam (Steam Preview), además de en la versión estable. Para la beta necesitas Panel de Control 0.106.0 o posterior y, en Linux, Decky 4.",
+    "en": "Works on the Steam beta (Steam Preview) as well as on the stable client. The beta needs Panel de Control 0.106.0 or later and, on Linux, Decky 4.",
+    "it": "Funziona con la beta di Steam (Steam Preview), oltre che con la versione stabile. Per la beta servono Panel de Control 0.106.0 o successivo e, su Linux, Decky 4."
   }
 }
