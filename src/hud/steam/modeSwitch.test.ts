@@ -11,7 +11,9 @@ vi.mock("../../system/pdcStorage", () => ({
 
 import { SteamOverlayController } from "../../mangohud/steamOverlay";
 import type { HudSettings } from "../core/types";
-import { hideSteamHudForV2, switchHudMode } from "./modeSwitch";
+import { HudRuntime } from "./runtime";
+import { HudStream } from "./stream";
+import { hideSteamHudForV2, hideSteamHudWhenV2Loaded, switchHudMode } from "./modeSwitch";
 
 const settings = (patch: Partial<HudSettings>): HudSettings => ({
   version: 1, enabled: true, mode: "classic", active: "gallery:cristal", rateHz: 2, layouts: {}, ...patch,
@@ -122,5 +124,49 @@ describe("switching between HUD v1 and v2", () => {
     const back = ports({ overlay: steam.controller(), settings: settings({ mode: "v2", enabled: true }), classicEnabled: true });
     await switchHudMode("classic", back.ports);
     expect(steam.perf.msgSettingsGlobal.perf_overlay_level).toBe(3);
+  });
+});
+
+describe("hideSteamHudWhenV2Loaded", () => {
+  const runtimeFor = (mode: HudSettings["mode"]) => {
+    const state = { settings: settings({ mode }), capabilities: {}, fpsSource: "gamescope" } as never;
+    const runtime = new HudRuntime({
+      gameSessions: { current: () => null, subscribe: () => () => undefined },
+      stream: new HudStream({ listen: () => () => undefined, watch: async () => true }),
+      rpc: { getState: async () => state, save: async (next) => next },
+    });
+    runtime.start();
+    return runtime;
+  };
+
+  beforeEach(() => memory.store.clear());
+
+  it("lowers Steam's level as soon as the v2 state loads, before any game report, and remembers it", async () => {
+    const steam = fakeSteam(1);
+    const runtime = runtimeFor("v2");
+    const seen: number[] = [];
+    runtime.subscribe(() => seen.push(steam.perf.msgSettingsGlobal.perf_overlay_level));
+    await hideSteamHudWhenV2Loaded(runtime, steam.controller());
+    expect(steam.perf.msgSettingsGlobal.perf_overlay_level).toBe(0);
+    expect(memory.store.get("pdc:hud.steamLevelBeforeV2")).toBe("1");
+    expect(seen).toEqual([1]);
+  });
+
+  it("leaves Steam alone in classic mode", async () => {
+    const steam = fakeSteam(1);
+    await hideSteamHudWhenV2Loaded(runtimeFor("classic"), steam.controller());
+    expect(steam.perf.SetPerfOverlayLevel).not.toHaveBeenCalled();
+  });
+
+  it("decides nothing when the state never loaded", async () => {
+    const steam = fakeSteam(1);
+    const runtime = new HudRuntime({
+      gameSessions: { current: () => null, subscribe: () => () => undefined },
+      stream: new HudStream({ listen: () => () => undefined, watch: async () => true }),
+      rpc: { getState: async () => { throw new Error("down"); }, save: async (next) => next },
+    });
+    runtime.start();
+    await hideSteamHudWhenV2Loaded(runtime, steam.controller());
+    expect(steam.perf.SetPerfOverlayLevel).not.toHaveBeenCalled();
   });
 });
