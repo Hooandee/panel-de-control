@@ -1,5 +1,6 @@
 import hashlib
 import io
+import json
 import os
 import time
 import zipfile
@@ -39,6 +40,15 @@ def test_anr_is_a_route_only_for_dx12_dlss_fg_games_on_amd_handheld_gpus():
     # Where Winds Meet imports only d3d11 and loads D3D12 from its Agility SDK folder.
     d3d11 = solution_plan.resolve("rdna3", {"inputs": DLSSG, "apis": ["d3d11"], "streamline": 2}, generation=10)
     assert "anr" in d3d11["offered_fg_plan"]["routes"]
+
+
+def test_reported_god_of_war_shortcut_has_dlss_upscaling_but_no_anr():
+    fixture = json.loads((Path(__file__).parent / "fixtures/issue_1651_anr.json").read_text())
+    plan = solution_plan.resolve(fixture["gpu"], fixture["game_files"], generation=10)
+    offered = plan["offered_fg_plan"]["routes"]
+    assert "optiscaler" in offered
+    assert "anr" not in offered
+    assert solution_plan.requested_fg(plan, {"fg": "on", "fg_route": "anr"}) is None
 
 
 def test_overrides_hand_dlssg_back_whenever_anr_is_not_the_route():

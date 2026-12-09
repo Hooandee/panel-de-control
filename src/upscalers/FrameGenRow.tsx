@@ -243,9 +243,10 @@ export const FrameGenRow: FC<{
   const foreignNotice = showMakoLeftover(isMako, !!makoProfile, makoLeftover.leftover, mako?.foreign_hdr);
   const rowLabel = engineName || t(`up.fg.pick.${current}`);
   const rowInstalled = (current === "mako" ? mako?.version : current === "mako5" ? mako?.v5?.version : current === "lsfg" ? status?.version : null) ?? null;
+  const anrOffered = offer.options.includes("anr");
   useEffect(() => {
-    publishFrameGenRow({ appid: liveAppid, engine: current, label: rowLabel, installed: rowInstalled, available: pendingUpdate || null, phase: enginePhase, message: message?.key ?? null, foreign_notice: foreignNotice });
-  }, [liveAppid, current, rowLabel, rowInstalled, pendingUpdate, enginePhase, message?.key, foreignNotice]);
+    publishFrameGenRow({ appid: liveAppid, engine: current, label: rowLabel, installed: rowInstalled, available: pendingUpdate || null, phase: enginePhase, message: message?.key ?? null, foreign_notice: foreignNotice, anr_offered: anrOffered });
+  }, [liveAppid, current, rowLabel, rowInstalled, pendingUpdate, enginePhase, message?.key, foreignNotice, anrOffered]);
   useEffect(() => () => clearFrameGenRow(liveAppid), [liveAppid]);
 
   const saveLsfg = async (next: Partial<LsfgProfile> | null) => {

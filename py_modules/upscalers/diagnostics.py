@@ -109,8 +109,10 @@ def _frame_gen_row(value: dict) -> dict:
     }
     if type(value.get("observed_at")) is int and 0 <= value["observed_at"] <= 4_294_967_295:
         result["observed_at"] = value["observed_at"]
-    if type(value.get("appid")) is int and 0 < value["appid"] < 2**31:
+    if type(value.get("appid")) is int and 0 < value["appid"] < 2**32:
         result["appid"] = value["appid"]
+    if type(value.get("anr_offered")) is bool:
+        result["anr_offered"] = value["anr_offered"]
     return result
 
 
