@@ -183,6 +183,17 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
     return step.consumed;
   };
 
+  // The editor opens on the stage, where A picks a piece: Steam would otherwise enter at the header's name field.
+  useEffect(() => {
+    if (step !== "edit") return undefined;
+    const win = root.current?.ownerDocument.defaultView ?? window;
+    const timers = [0, 150, 400].map((delay) => win.setTimeout(() => {
+      const canvas = root.current?.querySelector<HTMLElement>("[data-pdc-editor-canvas]");
+      if (canvas && !canvas.classList.contains("gpfocus")) focusControl(canvas);
+    }, delay));
+    return () => timers.forEach((timer) => win.clearTimeout(timer));
+  }, [step]);
+
   // The pressed row goes with the Add tab: without a target Steam drops the focus on whatever comes nearest (a swatch).
   const focusPieceTop = useRef(false);
   const add = (spec: PieceSpec) => {
