@@ -295,6 +295,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
       layout={layout} shown={shown} selected={selected} mode={mode} source={source} capabilities={capabilities} locale={lang} width={width} height={height}
       background={preview.background} emptyText={t("hud2.editor.stage.empty")}
       labels={{ resize: t("hud2.editor.resize"), ok: t(`hud2.editor.legend.${PAD_CONTEXT(mode)}`), cancel: t("hud2.editor.legend.drop") }}
+      footer={{ secondary: t("hud2.editor.legend.duplicate"), options: t("hud2.editor.legend.size"), menu: t("hud2.editor.use") }}
       tx={tx} onSelect={select} onPad={canvasPad}
       onPadBlur={() => { releaseGrab(); setPadMode("idle"); }}
       onMeasured={(next) => { measured.current = next; }}

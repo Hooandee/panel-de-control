@@ -1,5 +1,5 @@
 import { Focusable } from "@decky/ui";
-import { FC, ReactNode, useRef } from "react";
+import { FC, ReactNode, RefObject, useLayoutEffect, useRef, useState } from "react";
 
 import { theme } from "../../theme";
 import { useEditorControls } from "./EditorContext";
@@ -30,6 +30,24 @@ interface Props {
   onFocusZone?: (zone: "stage" | "inspector" | "top") => void;
 }
 
+/** The buttons Steam's own footer names from the focused control's action descriptions. */
+const STEAM_FOOTER_GLYPHS = new Set(["A", "B", "X", "Y", "≡"]);
+
+/**
+ * Without a theme Steam keeps its header and footer around a full-screen modal, so the editor stops short of the
+ * window's bottom. Then Steam's footer is the legend, and only what it cannot name (the triggers) stays in the frame.
+ */
+function useSteamFooter(root: RefObject<HTMLDivElement | null>, height: number): boolean {
+  const [shown, setShown] = useState(false);
+  useLayoutEffect(() => {
+    const element = root.current;
+    const win = element?.ownerDocument.defaultView;
+    if (!element || !win || !height) return;
+    setShown(win.innerHeight - element.getBoundingClientRect().bottom > 8);
+  }, [root, height]);
+  return shown;
+}
+
 /**
  * The frame of a truly full-screen editor: a header with the name, the stage taking all the room left with the
  * inspector beside it, and a footer of gamepad actions. Every bar has a fixed height, so nothing moves when the
@@ -38,7 +56,8 @@ interface Props {
 export const FullscreenFrame: FC<Props> = ({ aspect, title, stage, stageFooter, inspectorHeader, inspector, hints, status, toast, children, onFocusZone }) => {
   const root = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLDivElement>(null);
-  const { width } = useElementSize(root);
+  const { width, height } = useElementSize(root);
+  const steamFooter = useSteamFooter(root, height);
   const m = width >= theme.editor.wideFrom ? theme.editor.wide : theme.editor.compact;
   const f = theme.ev.frame(m);
   const { sheetOpen } = useEditorControls();
@@ -61,7 +80,10 @@ export const FullscreenFrame: FC<Props> = ({ aspect, title, stage, stageFooter, 
               <div ref={area} style={{ flex: "1 1 0", minHeight: 0, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
                 {stage(box)}
               </div>
-              {stageFooter && <div style={{ flex: "0 0 auto", height: m.stageFooter }}>{stageFooter}</div>}
+              {steamFooter ? (
+                <HintBar items={hints.filter((hint) => !STEAM_FOOTER_GLYPHS.has(hint.glyph))} height={m.stageFooter} gutter={0}
+                  status={<>{stageFooter}{status && <span style={{ marginLeft: theme.space.lg }}>{status}</span>}</>} />
+              ) : stageFooter && <div style={{ flex: "0 0 auto", height: m.stageFooter }}>{stageFooter}</div>}
             </Focusable>
             <Focusable flow-children="column" onFocus={zone("inspector")}
               style={{ display: "flex", flexDirection: "column", gap: theme.space.md, width: f.inspector, maxWidth: "45%", flex: "0 0 auto", minHeight: 0 }}>
@@ -73,10 +95,12 @@ export const FullscreenFrame: FC<Props> = ({ aspect, title, stage, stageFooter, 
               </Focusable>
             </Focusable>
           </Focusable>
-          <div style={{ position: "relative", flex: "0 0 auto" }}>
-            {rule("top")}
-            <HintBar items={hints} status={status} height={f.hintBar} gutter={f.gutter} />
-          </div>
+          {!steamFooter && (
+            <div style={{ position: "relative", flex: "0 0 auto" }}>
+              {rule("top")}
+              <HintBar items={hints} status={status} height={f.hintBar} gutter={f.gutter} />
+            </div>
+          )}
         </div>
         <Toast text={toast ?? null} />
         {children}

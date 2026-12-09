@@ -72,6 +72,8 @@ export interface StageProps {
   background: string;
   emptyText: string;
   labels: { resize: string; ok: string; cancel: string };
+  /** The editor's X, Y and Menu actions: Steam's footer names only the focused control's descriptions once it has any. */
+  footer?: { secondary?: string; options?: string; menu?: string };
   /** A whole drag or grab is one step of history. */
   tx: { begin: () => void; replace: (next: HudLayout) => void; commit: () => void };
   onSelect: (id: string | null) => void;
@@ -82,7 +84,7 @@ export interface StageProps {
 
 /** The screen the HUD is built on: the same renderers as the overlay, drag and resize with a pointer, pick, grab and move with the pad. */
 export const Stage: FC<StageProps> = ({
-  layout, shown, selected, mode, source, capabilities, locale, width, height, background, emptyText, labels, tx, onSelect, onPad, onPadBlur, onMeasured,
+  layout, shown, selected, mode, source, capabilities, locale, width, height, background, emptyText, labels, footer, tx, onSelect, onPad, onPadBlur, onMeasured,
 }) => {
   const frame = useRef<HTMLDivElement>(null);
   const [measured, setMeasured] = useState<Measured>({ boxes: {}, groups: {} });
@@ -187,6 +189,9 @@ export const Stage: FC<StageProps> = ({
       onGamepadBlur={pad.blur as never}
       onOKActionDescription={labels.ok}
       onCancelActionDescription={active ? labels.cancel : undefined}
+      onSecondaryActionDescription={footer?.secondary}
+      onOptionsActionDescription={footer?.options}
+      onMenuActionDescription={footer?.menu}
       data-pdc-editor-canvas
       style={{ position: "relative", width, height, flex: "0 0 auto", borderRadius: theme.ev.radiusMd, boxShadow: theme.editor.stageShadow }}
     >
