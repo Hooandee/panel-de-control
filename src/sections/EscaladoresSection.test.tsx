@@ -141,6 +141,7 @@ it("keeps the filtered count to checked rows and reports unchecked shortcuts apa
   try {
     await act(async () => { render(<EscaladoresSection />); });
     expect(readSelectorContext().selector).toMatchObject({ filtered: 0, unchecked_shortcuts: 1 });
+    expect(readSelectorContext().selector?.compat_ms).toBeGreaterThanOrEqual(0);
   } finally {
     games.pop();
     vi.mocked(api.getUpscalersCompat).mockImplementation(async () => ({}));
