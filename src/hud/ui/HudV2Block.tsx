@@ -34,8 +34,8 @@ const RATIO = 0.625;
 const CARD_RATIO = 0.5;
 /** A long strip or a tall column is zoomed past the whole-design fit and cut, so its figures stay legible in a half-width card. */
 const CARD_BOOST = 2.4;
-/** Keeps a one-figure design near its true proportion instead of blowing it up to fill the card. */
-const CARD_MAX_SCALE = 1.1;
+/** The design is the picture: a small one is zoomed until it fills the card. */
+const CARD_MAX_SCALE = 3;
 const LIVE_DELAY_MS = 150;
 // The quick access menu takes a moment to slide in and puts the focus on its tab strip first.
 const FOCUS_RETRY_MS = [60, 250, 600, 1000];

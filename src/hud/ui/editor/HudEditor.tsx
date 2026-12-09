@@ -24,13 +24,13 @@ import { useHudView } from "../useHudRuntime";
 import { AddTab } from "./AddTab";
 import { IDLE, controlStep, type ControlEvent, type ControlState } from "./canvasControl";
 import { BackgroundSheet, BgThumb, bgName } from "./BackgroundSheet";
-import { DesignTab } from "./DesignTab";
+import { DesignTab, meanSize } from "./DesignTab";
 import { LayersTab, pieceName } from "./LayersTab";
 import { padCommand } from "./padMap";
 import { PieceTab } from "./PieceTab";
 import { usePreviewBackground } from "./previewBackground";
 import { screenAspect } from "./screen";
-import { ImportSheet, StartStep } from "./sheets";
+import { StartStep } from "./sheets";
 import { MAX_ZOOM, MIN_ZOOM, Stage, measuredAnchors, type Measured, type PadEvent } from "./Stage";
 
 const ZOOM_STEPS = [MIN_ZOOM, 1.5, 2, 3, MAX_ZOOM];
@@ -80,13 +80,15 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   const history = useEditHistory<Draft>(session.original, { limit: 80 });
   const draft = history.present;
   const layout = draft.layout;
+  // A blank design has no size yet: the first pieces it gets set the 100 %.
+  const [scaleBase, setScaleBase] = useState<number | null>(() => (draft.layout.pieces.length ? meanSize(draft.layout) : null));
+  useEffect(() => { if (scaleBase === null && layout.pieces.length) setScaleBase(meanSize(layout)); }, [scaleBase, layout]);
   const [selected, setSelected] = useState<string | null>(null);
   const [mode, setPadMode] = useState<ControlState["mode"]>("idle");
   const [tab, setTab] = useState<Tab>(session.original.layout.pieces.length ? "design" : "add");
   const [step, setStep] = useState<Step>(start ? "start" : "edit");
   // Starting over from the Design tab can go back to the canvas; a new design's first step leaves the editor instead.
   const [restarting, setRestarting] = useState(false);
-  const [importing, setImporting] = useState(false);
   const [zone, setZone] = useState<"stage" | "inspector" | "top">("stage");
   const toast = useToast();
   const [pickingBackground, setPickingBackground] = useState(false);
@@ -269,7 +271,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
 
   const undo = () => { lastEdit.current = { key: "", at: 0 }; history.undo(); };
   const redo = () => { lastEdit.current = { key: "", at: 0 }; history.redo(); };
-  const covered = step === "start" || importing || pickingBackground;
+  const covered = step === "start" || pickingBackground;
 
   // The view of the stage, not the design: neither is saved nor undone.
   const [zoom, setZoom] = useState(MIN_ZOOM);
@@ -381,7 +383,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
       )}
       {tab === "design" && (
         <DesignTab
-          layout={layout} capabilities={capabilities} rateHz={draft.rateHz} background={preview.current}
+          layout={layout} capabilities={capabilities} rateHz={draft.rateHz} background={preview.current} scaleBase={scaleBase ?? meanSize(layout)}
           onMode={(next) => change(setMode(layout, next, measuredAnchors(layout, measured.current)))}
           onTemplate={(id) => { change(applyTemplateStyle(layout, id)); toast.show(t("hud2.editor.toast.styled")); }}
           onScale={(factor) => change(scaleSizes(layout, factor), "scale")}
@@ -389,8 +391,6 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
           onRate={(rateHz) => history.push((currentDraft) => ({ ...currentDraft, rateHz }))}
           onPickBackground={() => setPickingBackground(true)}
           onRestart={() => { setRestarting(true); setStep("start"); }}
-          onImport={() => setImporting(true)}
-          onCopied={() => toast.show(t("hud2.editor.share.copied"))}
         />
       )}
     </>
@@ -446,6 +446,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
               const forked = { ...draft, layout: replaceWithTemplate(layout, id) };
               // The first template is where the design starts: undo never goes back to the empty draft. Starting over from Design stays an undoable step.
               if (restarting) change(forked.layout); else history.reset(forked);
+              setScaleBase(meanSize(forked.layout));
               setSelected(null);
               setPadMode("idle");
             }
@@ -470,16 +471,6 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
         >
           {pickingBackground && (
             <BackgroundSheet shots={preview.shots} games={preview.games} choice={preview.choice} current={preview.current} onPick={preview.setChoice} onBack={() => setPickingBackground(false)} />
-          )}
-          {importing && (
-            <ImportSheet capabilities={capabilities} onBack={() => setImporting(false)}
-              onApply={(imported) => {
-                const { flow: _flow, gap: _gap, ...rest } = layout;
-                change({ ...rest, mode: imported.mode, pieces: imported.pieces, ...(imported.flow ? { flow: imported.flow } : {}), ...(imported.gap !== undefined ? { gap: imported.gap } : {}) });
-                setSelected(null);
-                setPadMode("idle");
-                setImporting(false);
-              }} />
           )}
         </FullscreenFrame>
       )}

@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EditorContext } from "../../../components/editor";
 import { GALLERY } from "../../core/gallery";
-import { encodeLayout } from "../../core/share";
 import type { HudLayout, HudSettings } from "../../core/types";
 import { HudRuntime } from "../../steam/runtime";
 import { HudStream } from "../../steam/stream";
@@ -29,7 +28,10 @@ vi.mock("@decky/ui", async () => {
     return { Hide: () => queueMicrotask(() => { root.unmount(); host.remove(); }) };
   },
   Menu: ({ children }: any) => <div role="menu">{children}</div>,
-  MenuItem: ({ children, onSelected }: any) => <button aria-label={children} onClick={onSelected}>{children}</button>,
+  MenuItem: ({ children, onSelected }: any) => {
+    const text = (node: any): string => (typeof node === "string" ? node : Array.isArray(node) ? node.map(text).join("") : node?.props?.["aria-hidden"] ? "" : node?.props ? text(node.props.children) : "");
+    return <button aria-label={text(children)} onClick={onSelected}>{children}</button>;
+  },
   Focusable: ({ children, style, onActivate, onClick, ref, ...rest }: any) => {
     pad.focusables.push({ onActivate, ...rest });
     return <div ref={ref} style={style} data-flow={rest["flow-children"]} onClick={onClick ?? onActivate}>{children}</div>;
@@ -325,38 +327,6 @@ describe("HUD editor flows", () => {
     expect(changed.x).toBe(GALLERY.horizonte.pieces.find((p) => p.id === "tdp")!.x);
   });
 
-  it("copies the design as a code and imports it back, with a preview", async () => {
-    const written: string[] = [];
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { written.push(text); } } });
-    const { session, wrap } = setup(horizonte());
-    render(wrap(<HudEditor session={session} />));
-    await act(async () => { fireEvent.click(label("hud2.editor.share.copy")); });
-    expect(written[0].startsWith("PDCHUD1:")).toBe(true);
-    expect(screen.getByRole("status").textContent).toBe("hud2.editor.share.copied");
-
-    restyle("nitido");
-    expect(session.latest.layout.pieces.every((p) => p.style.font === "inter")).toBe(true);
-    fireEvent.click(label("hud2.editor.share.paste"));
-    fireEvent.change(label("hud2.editor.share.field"), { target: { value: "PDCHUD1:@@@" } });
-    expect(screen.getByRole("alert").textContent).toBe("hud2.editor.share.error.broken");
-    fireEvent.change(label("hud2.editor.share.field"), { target: { value: written[0] } });
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByText("hud2.editor.share.preview")).toBeTruthy();
-    fireEvent.click(label("hud2.editor.share.apply"));
-    expect(session.latest.layout.pieces.every((p) => p.style.font === "b612")).toBe(true);
-    expect(session.latest.layout.name).toBe("Mi horizonte");
-    expect(session.latest.layout.flow).toBe("column");
-  });
-
-  it("shows the code to select by hand when the clipboard is not there", async () => {
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
-    const { session, wrap } = setup(horizonte());
-    render(wrap(<HudEditor session={session} />));
-    await act(async () => { fireEvent.click(label("hud2.editor.share.copy")); });
-    expect((label("hud2.editor.share.field") as HTMLInputElement).value).toBe(encodeLayout(session.latest.layout));
-    expect(screen.getByRole("status").textContent).toBe("");
-  });
-
   it("saves shortly after a change without making the design the active one", async () => {
     vi.useFakeTimers();
     const { runtime, save, session, controls, wrap } = setup(horizonte());
@@ -547,27 +517,9 @@ describe("what stays saved", () => {
 });
 
 describe("sheets, feedback and focus order", () => {
-  it("the paste sheet takes the focus, B closes only the sheet and the editor stays", () => {
-    vi.useFakeTimers();
-    const { session, controls, wrap } = setup(horizonte());
-    render(wrap(<HudEditor session={session} />));
-    fireEvent.click(label("hud2.editor.share.paste"));
-    act(() => { vi.advanceTimersByTime(60); });
-    expect(document.activeElement).toBe(label("hud2.editor.share.field"));
-    expect(controls.guards).toHaveLength(1);
-    act(() => { controls.guards[0](); });
-    expect(screen.queryByLabelText("hud2.editor.share.field")).toBeNull();
-    expect(controls.guards).toHaveLength(0);
-    expect(controls.leave).not.toHaveBeenCalled();
-    expect(label("hud2.editor.use")).toBeTruthy();
-  });
-
-  it("confirms copying and restyling with a toast", async () => {
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => undefined } });
+  it("confirms restyling with a toast", () => {
     const { session, wrap } = setup(horizonte());
     render(wrap(<HudEditor session={session} />));
-    await act(async () => { fireEvent.click(label("hud2.editor.share.copy")); });
-    expect(screen.getByRole("status").textContent).toBe("hud2.editor.share.copied");
     restyle("fosforo");
     expect(screen.getByRole("status").textContent).toBe("hud2.editor.toast.styled");
   });
@@ -590,8 +542,6 @@ describe("sheets, feedback and focus order", () => {
     for (const metric of ["fps", "cpu_temp", "tdp", "ram"]) expect(columnOf(`hud2.metric.${metric}`)).toBe("column");
     fireEvent.click(tab("design"));
     expect(columnOf("hud2.editor.design.restart")).toBe("column");
-    expect(columnOf("hud2.editor.share.copy")).toBe("column");
-    expect(columnOf("hud2.editor.share.paste")).toBe("column");
     expect(container.querySelectorAll('[data-flow="row"] > button[aria-label^="hud2.metric"]')).toHaveLength(0);
   });
 });

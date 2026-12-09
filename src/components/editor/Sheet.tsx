@@ -38,12 +38,12 @@ export const Sheet: FC<{ title: string; onClose: () => void; width?: number; chi
     <div role="dialog" aria-modal aria-label={title}
       style={{ position: "absolute", inset: 0, zIndex: 20, display: "flex", alignItems: "center", justifyContent: "center", background: theme.editor.scrim, padding: theme.space.lg, boxSizing: "border-box" }}>
       <FocusRoot native style={{ display: "contents" }}>
-        <Focusable flow-children="column" onGamepadDirection={keepFocusInside}
+        <Focusable flow-children="column" onGamepadDirection={keepFocusInside} data-pdc-part="sheet"
           style={{ background: theme.ev.surfaceRaised, borderRadius: theme.ev.radiusLg, width: `min(${m.wide ? Math.round(width * 1.3) : width}px, 100%)`, maxHeight: "100%", overflowY: "auto", boxSizing: "border-box",
-            padding: theme.space.lg, display: "flex", flexDirection: "column", gap: theme.space.md, color: theme.ev.text }}>
+            display: "flex", flexDirection: "column", color: theme.ev.text }}>
           <div ref={card} style={{ display: "contents" }}>
-            <div style={{ fontSize: theme.ev.fontTitle, fontWeight: 700, lineHeight: 1.2 }}>{title}</div>
-            {children}
+            <div data-pdc-part="sheet-title" style={{ padding: `${theme.space.lg}px ${theme.space.lg}px 0`, fontSize: theme.ev.fontTitle, fontWeight: 700, lineHeight: 1.2 }}>{title}</div>
+            <div data-pdc-part="sheet-body" style={{ padding: theme.space.lg, display: "flex", flexDirection: "column", gap: theme.space.md, fontSize: theme.ev.fontBody, lineHeight: 1.4, color: theme.ev.text }}>{children}</div>
             {footer}
           </div>
         </Focusable>
@@ -52,9 +52,12 @@ export const Sheet: FC<{ title: string; onClose: () => void; width?: number; chi
   );
 };
 
-/** The buttons of a sheet in one row of equal width. */
+/**
+ * The buttons of a sheet in one row of equal width, passed as the sheet's `footer`. Themes paint the sheet's parts
+ * (`data-pdc-part` sheet, sheet-title, sheet-body, sheet-actions) as their own dialog.
+ */
 export const SheetActions: FC<{ children: ReactNode }> = ({ children }) => (
-  <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.sm }}>{children}</Focusable>
+  <Focusable flow-children="row" data-pdc-part="sheet-actions" style={{ display: "flex", gap: theme.space.sm, padding: `0 ${theme.space.lg}px ${theme.space.lg}px` }}>{children}</Focusable>
 );
 
 /** A button of a sheet's action row, left to Steam and the theme to dress. */

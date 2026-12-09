@@ -2,7 +2,19 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@decky/ui", () => ({
+vi.mock("@decky/ui", async () => {
+  const { createRoot } = await vi.importActual<typeof import("react-dom/client")>("react-dom/client");
+  const { flushSync } = await vi.importActual<typeof import("react-dom")>("react-dom");
+  const text = (node: any): string => (typeof node === "string" ? node : Array.isArray(node) ? node.map(text).join("") : node?.props ? text(node.props.children) : "");
+  return {
+  showContextMenu: (menu: any) => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    flushSync(() => root.render(menu));
+    return { Hide: () => { root.unmount(); host.remove(); } };
+  },
+  Menu: ({ children }: any) => <div role="menu">{children}</div>,
+  MenuItem: ({ children, onSelected }: any) => <button aria-label={text(children)} onClick={onSelected}>{children}</button>,
   DialogButton: ({ children, onClick, style, "aria-label": label, "aria-disabled": ad, "aria-pressed": ap }: any) => (
     <button style={style} aria-label={label} aria-disabled={ad} aria-pressed={ap} onClick={onClick}>{children}</button>
   ),
@@ -10,7 +22,8 @@ vi.mock("@decky/ui", () => ({
     <div style={style} onClick={onClick ?? onActivate} onKeyDown={onKeyDown} tabIndex={0} {...rest}>{children}</div>
   ),
   NavEntryPositionPreferences: { MAINTAIN_X: 2 },
-}));
+  };
+});
 
 import { MenuRow } from "./MenuRow";
 import { Segmented } from "./Segmented";
@@ -103,7 +116,7 @@ describe("Swatches", () => {
     expect(onPick).toHaveBeenCalled();
   });
 
-  it("opens its choices beneath the row, with their previews, and closes on a pick", () => {
+  it("opens its choices in Steam's menu, with their previews, and closes on a pick", () => {
     const onPick = vi.fn();
     render(<MenuRow label="Font" value="a" onPick={onPick} options={[{ value: "a", label: "Alpha" }, { value: "b", label: "Beta", preview: <i data-testid="beta-preview" /> }]} />);
     expect(screen.queryByLabelText("Beta")).toBeNull();

@@ -1,4 +1,4 @@
-import { DialogButton, Focusable, ModalRoot } from "@decky/ui";
+import { DialogBody, DialogBodyText, DialogButtonPrimary, DialogButtonSecondary, DialogFooter, DialogHeader, Focusable, ModalRoot } from "@decky/ui";
 import { FC } from "react";
 
 import { showModal } from "../../navigation/showModal";
@@ -18,18 +18,23 @@ interface Props extends DestructiveCopy {
   closeModal?: () => void;
 }
 
-/** Destructive confirmation that opens with the safe choice focused. */
+/**
+ * Destructive confirmation that opens with the safe choice focused. It is built from Steam's own dialog parts
+ * (header, body text, footer buttons), so a theme paints it as every other confirmation of the console.
+ */
 const SafeConfirm: FC<Props> = ({ title, desc, confirmLabel, cancelLabel, onConfirm, closeModal }) => (
-  <ModalRoot onCancel={closeModal} onEscKeypress={closeModal}>
-    <FocusRoot style={{ display: "flex", flexDirection: "column", gap: theme.space.md, boxSizing: "border-box", padding: theme.space.lg }}>
-      <div style={{ fontSize: 20, fontWeight: 700 }}>{title}</div>
-      <div style={{ fontSize: theme.ev.fontBody, color: theme.ev.text, lineHeight: 1.4 }}>{desc}</div>
-      <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.sm }}>
-        <DialogButton style={{ flex: 1, minWidth: 0 }} onClick={() => closeModal?.()}>{cancelLabel}</DialogButton>
-        <DialogButton style={{ flex: 1, minWidth: 0, color: theme.color.danger }} onClick={() => { closeModal?.(); onConfirm(); }}>
-          {confirmLabel}
-        </DialogButton>
-      </Focusable>
+  <ModalRoot onCancel={closeModal} onEscKeypress={closeModal} bDestructiveWarning>
+    <FocusRoot style={{ display: "flex", flexDirection: "column" }}>
+      <DialogHeader>{title}</DialogHeader>
+      <DialogBody>
+        <DialogBodyText>{desc}</DialogBodyText>
+      </DialogBody>
+      <DialogFooter>
+        <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.sm }}>
+          <DialogButtonSecondary style={{ flex: 1, minWidth: 0 }} onClick={() => closeModal?.()}>{cancelLabel}</DialogButtonSecondary>
+          <DialogButtonPrimary style={{ flex: 1, minWidth: 0 }} onClick={() => { closeModal?.(); onConfirm(); }}>{confirmLabel}</DialogButtonPrimary>
+        </Focusable>
+      </DialogFooter>
     </FocusRoot>
   </ModalRoot>
 );
@@ -37,12 +42,13 @@ const SafeConfirm: FC<Props> = ({ title, desc, confirmLabel, cancelLabel, onConf
 /** The same confirmation as a sheet inside a full-screen editor: centered, safe choice focused, B cancels. */
 export const DestructiveSheet: FC<DestructiveCopy & { onConfirm: () => void; onCancel: () => void }> = ({ title, desc, confirmLabel, cancelLabel, onConfirm, onCancel }) => {
   return (
-    <Sheet title={title} onClose={onCancel} width={420}>
-      <div style={{ fontSize: theme.ev.fontBody, lineHeight: 1.4, color: theme.ev.text }}>{desc}</div>
+    <Sheet title={title} onClose={onCancel} width={420} footer={(
       <SheetActions>
         <SheetButton label={cancelLabel} onPress={onCancel} />
         <SheetButton label={confirmLabel} onPress={onConfirm} tone="danger" />
       </SheetActions>
+    )}>
+      <div>{desc}</div>
     </Sheet>
   );
 };
