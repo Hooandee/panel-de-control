@@ -81,8 +81,8 @@ class HudV2Rpc:
             if cached is None:
                 cached = self._hud_v2_capabilities_probe()
                 self._hud_v2_capabilities_cache = cached
-        live = {metric: bool(self._hud_v2_has_gamescope()) for metric in FRAME_METRICS}
-        live["tdp"] = bool(self._hud_v2_tdp_capable())
+        live = dict.fromkeys(FRAME_METRICS, self._hud_v2_has_gamescope())
+        live["tdp"] = self._hud_v2_tdp_capable()
         return {**cached, **live}
 
     def _hud_v2_tdp_capable(self) -> bool:

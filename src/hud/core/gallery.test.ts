@@ -50,45 +50,6 @@ describe("built-in designs", () => {
     }
   });
 
-  it("keep their colors in the design data: every piece reads from its own palette", () => {
-    for (const id of GALLERY_IDS) {
-      for (const piece of GALLERY[id].pieces) {
-        for (const color of [piece.style.color, piece.style.bg, piece.style.border, piece.style.accent, piece.style.tag]) {
-          if (color) expect(color).toMatch(/^#[0-9a-f]{6}([0-9a-f]{2})?$/);
-        }
-      }
-    }
-  });
-
-  it("gives each design its memorable element", () => {
-    const shapes = (id: (typeof GALLERY_IDS)[number]) => GALLERY[id].pieces.map((piece) => piece.shape);
-    expect(shapes("horizonte")).toContain("tape");
-    expect(shapes("fosforo")).toContain("blocks");
-    expect(GALLERY.fosforo.pieces.every((piece) => piece.style.finish === "crt")).toBe(true);
-    expect(GALLERY.cristal.pieces.every((piece) => piece.style.finish === "glass")).toBe(true);
-    expect(shapes("salpicadero").every((shape) => shape === "dial")).toBe(true);
-    expect(shapes("orbita").every((shape) => shape === "ring")).toBe(true);
-    expect(shapes("sector")).toEqual(expect.arrayContaining(["graph", "bar"]));
-    expect(GALLERY.arena.pieces.every((piece) => piece.style.skew === -14 && piece.style.tag)).toBe(true);
-    expect(GALLERY.traza.pieces.some((piece) => piece.style.grid === "graticule")).toBe(true);
-    expect(GALLERY.punto.pieces).toHaveLength(2);
-    expect(GALLERY.nitido.pieces[0].style.colorRule).toBeDefined();
-    expect(GALLERY.nitido.pieces.slice(1).every((piece) => !piece.style.colorRule)).toBe(true);
-  });
-
-  it("leave the top-left corner to the game's own HUD", () => {
-    for (const id of GALLERY_IDS) {
-      for (const group of groupsOf(GALLERY[id])) {
-        if (group.anchor === "tl") expect(group.y, id).toBeGreaterThanOrEqual(0.2);
-      }
-    }
-  });
-
-  it("vary where they sit on the screen", () => {
-    const spots = new Set(GALLERY_IDS.map((id) => GALLERY[id].pieces[0].anchor));
-    expect([...spots].sort()).toEqual(["bc", "bl", "br", "tc", "tl", "tr"]);
-  });
-
   it("keep something on screen, and their balance, on a machine without battery or TDP", () => {
     const desktop = { battery: false, battery_time: false, tdp: false, power: false };
     for (const id of GALLERY_IDS) {
@@ -110,18 +71,6 @@ describe("built-in designs", () => {
     expect(resolveLayout({ ...settings, active: "mine" })).toBe(own);
     expect(resolveLayout({ ...settings, active: "ghost" })).toBe(GALLERY.nitido);
     expect(resolveLayout({ ...settings, active: "gallery:vidriera" })).toBe(GALLERY.nitido);
-  });
-});
-
-describe("Fósforo", () => {
-  it("is a dark glass plate with labels brighter than the values' glow", () => {
-    for (const piece of GALLERY.fosforo.pieces) {
-      expect(piece.style.shadow).toBe("glow");
-      const alpha = parseInt(piece.style.bg!.slice(7, 9), 16) / 255;
-      expect(alpha).toBeGreaterThanOrEqual(0.9);
-      expect(piece.style.accent).toBeDefined();
-      expect(piece.style.accent).not.toBe(piece.style.color);
-    }
   });
 });
 

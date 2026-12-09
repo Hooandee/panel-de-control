@@ -1,20 +1,14 @@
 import { toaster } from "@decky/api";
 import { Navigation, QuickAccessTab } from "@decky/ui";
 
-import { closeFullscreenEditor, openFullscreenEditor } from "../../../components/editor";
+import { closeFullscreenEditor, discardCopyFor, openFullscreenEditor } from "../../../components/editor";
 import { getCurrentLanguage, translateForLang } from "../../../i18n";
 import { withDraft, withoutCreated } from "../../core/draft";
 import type { HudLayout } from "../../core/types";
 import type { HudRuntime } from "../../steam/runtime";
 import { HudEditor, type EditorSession } from "./HudEditor";
 
-const discardCopy = () => {
-  const t = (key: string) => translateForLang(getCurrentLanguage(), key);
-  return {
-    title: t("hud2.editor.discardTitle"), desc: t("hud2.editor.discardDesc"),
-    confirmLabel: t("hud2.editor.discard"), cancelLabel: t("hud2.editor.keepEditing"),
-  };
-};
+const discardCopy = discardCopyFor("hud2.editor");
 
 /** What stays saved once the editor is gone, by how it went away. */
 export function finishSession(session: EditorSession, unloading: boolean): void {
@@ -50,5 +44,4 @@ export function openHudEditor(runtime: HudRuntime, { layout, created, start = fa
   });
 }
 
-/** On unload: an editor left open outlives the plugin, dead, and keeps the gamepad focus. */
 export const closeHudEditor = closeFullscreenEditor;

@@ -1,7 +1,6 @@
 import { Navigation, QuickAccessTab } from "@decky/ui";
 
-import { openFullscreenEditor, closeFullscreenEditor } from "../components/editor";
-import { getCurrentLanguage, translateForLang } from "../i18n";
+import { closeFullscreenEditor, discardCopyFor, openFullscreenEditor } from "../components/editor";
 import { Block, ComposerBody } from "./ComposerEditor";
 import { DrawBody, DrawingDraft } from "./DrawEditor";
 
@@ -9,13 +8,7 @@ type Session =
   | { kind: "draw"; draft: DrawingDraft; onSent: (id: string) => void }
   | { kind: "compose"; blocks: Block[]; onShow: (blocks: Block[]) => void };
 
-const discardCopy = () => {
-  const t = (key: string) => translateForLang(getCurrentLanguage(), key);
-  return {
-    title: t("accessories.draw.discardTitle"), desc: t("accessories.draw.discardDesc"),
-    confirmLabel: t("accessories.draw.discard"), cancelLabel: t("accessories.draw.keepEditing"),
-  };
-};
+const discardCopy = discardCopyFor("accessories.draw");
 
 /** Opens an editor over Steam and, once it closes, brings the quick access menu back where it was. */
 export function openEditor(session: Session): void {
@@ -28,5 +21,4 @@ export function openEditor(session: Session): void {
   });
 }
 
-/** On unload: an editor left open outlives the plugin, dead, and keeps the gamepad focus. */
 export const closeAccessoryEditor = closeFullscreenEditor;

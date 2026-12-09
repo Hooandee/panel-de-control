@@ -127,6 +127,8 @@ const editorVars = {
   },
 };
 
+const HUE_WHEEL = "conic-gradient(#ff5a6e,#ffd23c,#5ae66e,#3c78ff,#aa64ff,#ff5a6e)";
+
 export const theme = {
   ev: editorVars,
   color: themedColor,
@@ -185,16 +187,13 @@ export const theme = {
       mint: "linear-gradient(90deg,#5af0aa,#3caaff)",
       mono: "linear-gradient(90deg,#ebe8fa,#c8c4e1)",
       ledbar: "linear-gradient(90deg,#ff71ce,#01cdfe)",
-      original: "conic-gradient(#ff5a6e,#ffd23c,#5ae66e,#3c78ff,#aa64ff,#ff5a6e)",
+      original: HUE_WHEEL,
     } as Record<string, string>,
   },
-  // Shared by the full-screen editors (src/components/editor): the "custom colour" swatch,
-  // a hue wheel that reads as "pick your own" on any theme.
+  // Shared by the full-screen editors (src/components/editor).
   editor: {
-    customSwatch: "conic-gradient(#ff5a6e,#ffd23c,#5ae66e,#3c78ff,#aa64ff,#ff5a6e)",
-    // Dim layer behind a sheet that opens over a full-screen editor.
+    customSwatch: HUE_WHEEL,
     scrim: "rgba(0,0,0,0.66)",
-    // Lifts the stage of a full-screen editor off the frame without drawing a border around it.
     stageShadow: "0 10px 30px rgba(0,0,0,0.5)",
     // Frame width (CSS px) from which the full-screen editors use the `wide` sizes (Steam Machine,
     // 1498 px) instead of the `compact` ones (Steam Deck, 854 px).

@@ -1,6 +1,7 @@
 import { ModalRoot, Navigation } from "@decky/ui";
 import { FC, ReactNode, useCallback, useMemo, useRef, useState } from "react";
 
+import { getCurrentLanguage, translateForLang } from "../../i18n";
 import { showModal } from "../../navigation/showModal";
 import { FocusRoot } from "../FocusRoot";
 import { theme } from "../../theme";
@@ -43,6 +44,12 @@ export interface FullscreenEditorOptions {
   /** Runs once the editor is gone; `unloading` is true when the plugin closed it on unload. */
   onClosed?: (unloading: boolean) => void;
 }
+
+/** The "discard changes?" copy from `<prefix>.discardTitle|discardDesc|discard|keepEditing`, translated when asked. */
+export const discardCopyFor = (prefix: string) => (): DestructiveCopy => {
+  const t = (key: string) => translateForLang(getCurrentLanguage(), `${prefix}.${key}`);
+  return { title: t("discardTitle"), desc: t("discardDesc"), confirmLabel: t("discard"), cancelLabel: t("keepEditing") };
+};
 
 let openEditorHandle: { Close: () => void } | null = null;
 let openConfirmHandle: { Close: () => void } | null = null;

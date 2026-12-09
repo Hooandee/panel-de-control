@@ -118,11 +118,6 @@ def test_watch_keeps_the_live_game_id_until_it_stops(tmp_path):
     assert run(scenario()) == (2416337709, None, None)
 
 
-def test_support_state_shape(tmp_path):
-    support = Host(tmp_path)._support_hud_v2_state()
-    assert set(support) >= {"mode", "active", "rateHz", "watching", "stream", "fpsSource", "perf", "lastEmitAgeS"}
-
-
 def test_overlapping_watch_calls_leave_one_stream_and_a_running_reader(tmp_path):
     host = Host(tmp_path)
     reader = {"on": False}

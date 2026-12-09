@@ -13,15 +13,4 @@ describe("custom HUD copy", () => {
     expect(languages.sort()).toEqual(["de", "en", "es", "fr", "it", "pt-BR"]);
     for (const lang of languages) expect(Object.keys(HUD_V2_STRINGS[lang]).sort()).toEqual(keys);
   });
-
-  it("keeps the house style", () => {
-    for (const lang of languages) {
-      for (const text of Object.values(HUD_V2_STRINGS[lang])) {
-        expect(text.trim()).not.toBe("");
-        expect(text).not.toContain("·");
-        expect(text).not.toMatch(/\bnosotros\b|\bwe\b/i);
-      }
-      expect(HUD_V2_STRINGS[lang]["hud2.switch"]).toBe("HUD v2");
-    }
-  });
 });

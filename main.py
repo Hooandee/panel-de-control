@@ -1,9 +1,9 @@
 import asyncio
 import copy
+import glob
 import inspect
 import json
 import math
-import glob
 import os
 import re
 import secrets
@@ -35,9 +35,7 @@ import device_tree
 import game_freeze
 import theme_hltb
 import theme_protondb
-from gamescope_perf import GamescopePerf
-from gamescope_perf import sockets as gamescope_perf_sockets
-from gamescope_perf import supports_perf_stats as gamescope_supports_perf_stats
+from gamescope_perf import GamescopePerf, sockets as gamescope_perf_sockets, supports_perf_stats as gamescope_supports_perf_stats
 from user_session import UserSession, spawn_args
 from pdc_platform.user_session import find_session
 from gamescope_stats import GamescopeStats
