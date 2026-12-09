@@ -1158,7 +1158,8 @@ class UpscalerService:
         status = None
         if isinstance(install, dict):
             status = self._status(install, entry, check_dll=False)
-            if self._managed_dll_changed(appid, install, installed):
+            if (_recipe_target_mismatch(installed.root, install, analysis, recipe)
+                    or self._managed_dll_changed(appid, install, installed)):
                 status = "broken"
         attempt = _repair_view(entry, install)
         correction = _correction_view(entry, install)
@@ -4207,6 +4208,8 @@ class UpscalerService:
         if installed:
             analysis = NATIVE_ANALYSIS if installed.native else games.analyze(
                 installed.root, entry.get("exe"), recipe.exe if recipe else installed.exe)
+            if mismatch := _recipe_target_mismatch(installed.root, entry.get("install"), analysis, recipe):
+                report["target_mismatch"] = mismatch
             automatic = None
             try:
                 automatic = auto_recipes.plan(recipe, installed)
@@ -4506,6 +4509,18 @@ def _installed_target(install: dict, root: Path) -> Path | None:
         return canonical_target if target.resolve() == canonical_target else None
     except (OSError, RuntimeError):
         return None
+
+
+def _recipe_target_mismatch(root: Path, install, analysis: dict, recipe) -> dict | None:
+    if (not isinstance(install, dict) or install.get("engine", "optiscaler") != "optiscaler"
+            or not recipe or not recipe.exe or analysis["exe"] != recipe.exe or analysis["manual"]):
+        return None
+    installed = _installed_target(install, root)
+    selected = _installed_target({"target": analysis["target"]}, root)
+    if installed is None or selected is None or installed == selected:
+        return None
+    root = root.resolve()
+    return {"installed": installed.relative_to(root).as_posix(), "selected": selected.relative_to(root).as_posix()}
 
 
 def _read_managed_manifest(target: Path) -> dict | None:

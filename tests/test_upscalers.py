@@ -1,6 +1,7 @@
 import json
 import hashlib
 import os
+import platform
 import shlex
 import threading
 import time
@@ -81,6 +82,46 @@ def _service(steam, state, proc, search=lambda term: []):
     service = UpscalerService(str(home), str(state), "rdna2", proc=str(proc))
     service.search = search
     return service
+
+
+def test_darktide_repairs_install_next_to_shader_cache_builder(steam, fake_catalog, proc, monkeypatch):
+    report = json.loads((Path(__file__).parent / "fixtures/upscalers/darktide_shader_cache_1620.json").read_text())
+    appid = report["appid"]
+    home, witcher = steam
+    game = witcher.with_name("Darktide")
+    manifest = game.parents[1] / f"appmanifest_{appid}.acf"
+    _write(manifest, '"AppState" { "appid" "%s" "name" "%s" "installdir" "%s" "StateFlags" "%s" "buildid" "%s" }'
+           % (appid, report["name"], game.name, report["state_flags"], report["build_id"]))
+    helper = _write(game / report["game_files"]["exe"])
+    executable = _write(game / "binaries/Darktide.exe")
+    loader = game / report["game_files"]["loaders"][0]["path"]
+    monkeypatch.setattr(games, "_graphics_apis", lambda path: report["game_files"]["apis"] if path == helper else [])
+    monkeypatch.setattr(platform, "system", lambda: "Linux")
+    monkeypatch.setattr(platform, "machine", lambda: "x86_64")
+    service = _service((home, game), fake_catalog, proc)
+    choice = {"build": "fsr-test", "proxy": report["install"]["proxy"]}
+
+    # Recreate the placement captured in the report, and then load it as an automatic selection.
+    service.set_exe(appid, report["game_files"]["exe"])
+    service.install(appid, choice)
+    assert loader.is_file()
+    assert service.diagnose(appid)["log_verdict"] == report["log_verdict"]
+    service.set_exe(appid, None)
+
+    assert service.game(appid)["analysis"]["exe"] == executable.relative_to(game).as_posix()
+    assert service.game(appid)["install"]["status"] == "broken"
+    assert service.diagnose(appid)["target_mismatch"] == {
+        "installed": "shader_cache", "selected": "binaries",
+    }
+
+    service.install(appid, choice)
+    assert not loader.exists()
+    assert helper.is_file() and executable.is_file()
+    assert executable.with_name(report["install"]["proxy"]).is_file()
+    assert service.game(appid)["install"]["status"] == "pending"
+    outcome = service.diagnose(appid)
+    assert outcome["log_verdict"] == "not_run"
+    assert "target_mismatch" not in outcome
 
 
 @pytest.fixture
