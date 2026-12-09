@@ -3547,6 +3547,17 @@ class UpscalerService:
             result = {"kept": kept, "overrides": _owned_overrides(install), "args": install.get("added_args", [])}
         if install.get("engine") == "proton":
             result["env"] = _owned_env(install)
+        # A later install must not overwrite the observation made before the UI clears the Steam options.
+        removal = {"at": time.time(), "phase": "backend_files_removed", "kept_count": len(kept)}
+        if installed and not installed.native:
+            try:
+                analysis = games.analyze(installed.root, install.get("exe"), installed.exe)
+                files = diagnostics.game_files(installed, analysis, [])
+                removal.update(loaders=files["loaders"], inputs=files["inputs"],
+                               prefix=diagnostics.proton_prefix(self.home, appid))
+            except (OSError, ValueError) as error:
+                removal["observation_error"] = type(error).__name__
+        entry["last_removal"] = removal
         entry["install"] = None
         self._save()
         return result

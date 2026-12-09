@@ -124,6 +124,35 @@ def test_darktide_repairs_install_next_to_shader_cache_builder(steam, fake_catal
     assert "target_mismatch" not in outcome
 
 
+def test_witcher_report_keeps_removal_separate_from_reinstalled_files(steam, fake_catalog, proc):
+    report = json.loads((Path(__file__).parent / "fixtures/upscalers/witcher_removal_1586.json").read_text())
+    home, game = steam
+    appid = report["appid"]
+    prefix = game.parents[1] / "compatdata" / appid
+    (prefix / "pfx").mkdir(parents=True)
+    _write(prefix / "version", report["proton_prefix"]["last_proton"])
+    game_inputs = report["game_files"]["inputs"]
+    for entries in game_inputs.values():
+        for item in entries:
+            _write(game / item["path"])
+    service = _service((home, game), fake_catalog, proc)
+    choice = {"build": "fsr-test", "proxy": report["install"]["proxy"]}
+    service.set_exe(appid, "bin/x64_dx12/witcher3.exe")
+    service.install(appid, choice)
+    assert service.uninstall(appid)["kept"] == []
+
+    service.install(appid, choice)
+    evidence = next(game for game in service.report()["games"] if game["appid"] == appid)
+    removal = evidence["last_removal"]
+    assert removal["phase"] == "backend_files_removed"
+    assert removal["kept_count"] == 0
+    assert removal["loaders"] == []
+    assert removal["prefix"] == report["proton_prefix"]
+    assert all(removal["inputs"][key] == value for key, value in game_inputs.items())
+    assert evidence["game_files"]["loaders"][0]["owner"] == "panel"
+    assert evidence["current"]["observed"]["result"] == report["current"]["observed"]["result"]
+
+
 @pytest.fixture
 def dll_catalog(fake_catalog, monkeypatch):
     payload = b"standalone upscaler"

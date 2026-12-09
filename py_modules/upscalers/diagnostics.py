@@ -662,6 +662,7 @@ def recorded_state(appid: str, entry: dict) -> dict:
     """Panel's own record of a game, read from memory only: no folder, log or Steam file is touched."""
     return {"appid": appid, "scanned": False, "actions": report_actions(entry.get("actions")),
             "previous": copy.deepcopy(entry.get("previous")), "install": _report_install(entry.get("install")),
+            "last_removal": copy.deepcopy(entry.get("last_removal")),
             "history": _report_history(entry.get("history")), "failed_builds": failed_builds(entry.get("failed_builds"))}
 
 
@@ -703,6 +704,7 @@ def game_report(home: str, appid: str, entry: dict, installed=None) -> dict:
         "launcher": list(installed.launcher) if installed and installed.launcher else None,
         "actions": report_actions(entry.get("actions")),
         "previous": entry.get("previous"),
+        "last_removal": copy.deepcopy(entry.get("last_removal")),
         "current": snapshot(install),
         "install": _report_install(install),
         "history": _report_history(entry.get("history")),
