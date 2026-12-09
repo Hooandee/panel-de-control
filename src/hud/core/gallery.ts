@@ -227,10 +227,10 @@ const lofiAt = { x: 0.025, y: 0.965, anchor: "bl" as const, group: "lofi" };
 const lofi = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "fredoka", size: 2.5, color: LOFI.brown, accent: LOFI.clay, bg: LOFI.cream, radius: 14, finish: "paper", labelAbove: true, ...look });
 
 // Cupertino: a phone's home screen widgets in the top right, dark rounded tiles, the name above the figure in the
-// system color of what it measures, battery as a ring.
+// system color of what it measures, every tile the same size.
 const IOS = { tile: "#1c1c1ee6", white: "#ffffff", green: "#30d158", orange: "#ff9f0a", blue: "#0a84ff", red: "#ff453a" };
 const iosAt = { x: 0.975, y: 0.035, anchor: "tr" as const, group: "widgets" };
-const ios = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "inter", size: 2.6, color: IOS.white, bg: IOS.tile, radius: 13, shadow: "soft", labelAbove: true, ...look });
+const ios = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "inter", size: 2.6, color: IOS.white, bg: IOS.tile, radius: 10, shadow: "soft", labelAbove: true, ...look });
 
 // Material: tonal surfaces of a material theme along the bottom, the frame rate in the primary container, the loads as
 // rounded progress bars on the surface container.
@@ -541,16 +541,16 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
   cupertino: {
     id: "gallery:cupertino", name: "Cupertino", mode: "stack", gap: 0.7,
     pieces: [
-      metric("fps", "fps", "pill", iosAt, ios({ size: 3, unit: false, accent: IOS.green, colorRule: rule({ at: 0, color: IOS.red }, { at: 30, color: IOS.white }) }), "FPS"),
+      metric("fps", "fps", "pill", iosAt, ios({ unit: false, accent: IOS.green, colorRule: rule({ at: 0, color: IOS.red }, { at: 30, color: IOS.white }) }), "FPS"),
       metric("cpu", "cpu_temp", "pill", iosAt, ios({ accent: IOS.orange }), "CPU"),
       metric("gpu", "gpu_temp", "pill", iosAt, ios({ accent: IOS.blue }), "GPU"),
-      metric("bat", "battery", "ring", iosAt, ios({ size: 2.1, color: IOS.green, accent: IOS.white, colorRule: rule({ at: 0, color: IOS.red }, { at: 20, color: IOS.green }) }), undefined, { fallback: "cpu_load" }),
+      metric("bat", "battery", "pill", iosAt, ios({ accent: IOS.green, colorRule: rule({ at: 0, color: IOS.red }, { at: 20, color: IOS.white }) }), "BAT", { fallback: "cpu_load" }),
     ],
   },
   material: {
     id: "gallery:material", name: "Material", mode: "stack", gap: 0.6,
     pieces: [
-      metric("fps", "fps", "pill", m3At, m3({ size: 3, unit: false, color: M3.onContainer, accent: M3.onContainer, bg: M3.container, colorRule: rule({ at: 0, color: M3.error }, { at: 30, color: M3.onContainer }) }), "FPS"),
+      metric("fps", "fps", "pill", m3At, m3({ unit: false, color: M3.onContainer, accent: M3.onContainer, bg: M3.container, colorRule: rule({ at: 0, color: M3.error }, { at: 30, color: M3.onContainer }) }), "FPS"),
       metric("cpu", "cpu_load", "bar", m3At, m3({ color: M3.primary, accent: M3.onSurface, colorRule: m3Load })),
       metric("gpu", "gpu_load", "bar", m3At, m3({ color: M3.primary, accent: M3.onSurface, colorRule: m3Load })),
       metric("temp", "cpu_temp", "pill", m3At, m3({}), "CPU"),

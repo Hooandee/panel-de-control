@@ -194,7 +194,16 @@ const padOf = (piece: HudPiece, joint?: Joint): string => {
 };
 
 /** A nixie plate is the tube itself: a glass dome over a flat socket. Every other plate takes its corner radius. */
-const radiusOf = (style: PieceStyle): string => (style.finish === "nixie" ? "50% 50% 0.1em 0.1em / 0.9em 0.9em 0.1em 0.1em" : vh(style.radius / 8));
+/** Corners follow the concentric rule: a plate is either a full pill or rounded no more than twice its top padding, so
+ *  what sits inside keeps an even margin to the edge and no corner lands halfway between a tile and a pill. */
+const PILL = 50;
+const radiusOf = (style: PieceStyle): string => {
+  if (style.finish === "nixie") return "50% 50% 0.1em 0.1em / 0.9em 0.9em 0.1em 0.1em";
+  if (style.radius >= PILL) return "999px";
+  return `min(${vh(style.radius / 8)}, ${vh(style.size * 0.52)})`;
+};
+/** The radius of something drawn inside the plate: the plate's own less the side padding between them. */
+const innerRadius = (style: PieceStyle, cap: string): string => (style.bg || style.finish ? `min(${cap}, max(0px, calc(${radiusOf(style)} - ${vh(style.size * 0.55)})))` : cap);
 
 /** A skewed readout with a tag draws the label as a filled block in front of the value plate. */
 const isTagged = (piece: HudPiece): boolean => !!(piece.style.skew && piece.style.tag && labelOf(piece));
@@ -232,8 +241,9 @@ function frame(piece: HudPiece, boxed: boolean, joint?: Joint): CSSProperties {
 const small: CSSProperties = { fontSize: "0.62em", opacity: 0.72, letterSpacing: "0.06em" };
 
 function secondary(piece: HudPiece, unit = false): CSSProperties {
-  const { accent, lower } = piece.style;
-  const tinted = accent && !(unit && isTagged(piece));
+  const { accent, lower, labelAbove } = piece.style;
+  // With the name set above, the accent marks the name; the unit belongs to the figure.
+  const tinted = accent && !(unit && (isTagged(piece) || labelAbove));
   return { ...small, ...(tinted ? { color: accent, opacity: 1 } : {}), ...(lower ? { textTransform: "lowercase" } : {}) };
 }
 
@@ -333,14 +343,18 @@ const Readout: FC<{ piece: HudPiece; source: LiveSource; locale: string; boxed: 
       {unit && <span style={{ ...secondary(piece, true), ...unitFace(piece), ...upright }}>{unitText(unit, tight)}</span>}
     </span>
   );
+  const name = label && (tagged
+    ? <span style={{ background: style.tag, padding: padOf(piece), minWidth: "3.4ch", alignSelf: "stretch", display: "inline-flex", alignItems: "center" }}><span style={{ ...secondary(piece), ...labelFace(piece), fontSize: "0.8em", opacity: 1, ...upright }}>{label}</span></span>
+    : <span style={{ ...secondary(piece), ...labelFace(piece), ...(above ? caption : {}), ...upright }}>{label}</span>);
+  // Name and figure share a baseline inside a line that sits in the middle of the plate, however tall the row makes it.
+  const line = !tagged && !above;
   return (
     <div ref={root} className="pdc-hud-piece" data-piece={piece.id}
-      style={{ ...frame(piece, boxed, joint), alignItems: tagged ? "center" : above ? "flex-start" : "baseline", ...(above ? { flexDirection: "column", gap: "0.16em" } : {}) }}>
+      style={{ ...frame(piece, boxed, joint), alignItems: tagged ? "center" : above ? "flex-start" : "baseline", ...(above ? { flexDirection: "column", justifyContent: "center", gap: "0.16em" } : {}), ...(line ? { alignItems: "center" } : {}) }}>
       {skew !== 0 && style.border && <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: BAR, background: style.border }} />}
-      {label && (tagged
-        ? <span style={{ background: style.tag, padding: padOf(piece), minWidth: "3.4ch", alignSelf: "stretch", display: "inline-flex", alignItems: "center" }}><span style={{ ...secondary(piece), ...labelFace(piece), fontSize: "0.8em", opacity: 1, ...upright }}>{label}</span></span>
-        : <span style={{ ...secondary(piece), ...labelFace(piece), ...(above ? caption : {}), ...upright }}>{label}</span>)}
-      {reading}
+      {line
+        ? <span style={{ display: "flex", flex: 1, alignItems: "baseline", justifyContent: "space-between", gap: "0.34em" }}>{name}{reading}</span>
+        : <>{name}{reading}</>}
     </div>
   );
 };
@@ -379,7 +393,7 @@ const Ring: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
   const unit = piece.style.unit ? formatValue(piece.metric!, null, locale).unit : "";
   const label = piece.style.label ? labelOf(piece) || LABELS[piece.metric!] : "";
   return (
-    <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, true), color: piece.style.accent ?? "#ffffff", position: "relative", justifyContent: "center", ...(piece.style.bg || piece.style.finish ? { padding: vh(piece.style.size * 0.3) } : {}), ...(piece.style.radius >= 50 ? { alignSelf: "center" } : {}) }}>
+    <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, true), color: piece.style.accent ?? "#ffffff", position: "relative", justifyContent: "center", ...(piece.style.bg || piece.style.finish ? { padding: vh(piece.style.size * 0.3), ...(piece.style.radius > 0 ? { borderRadius: "50%", alignSelf: "center" } : {}) } : {}) }}>
       <span style={{ position: "relative", display: "block", width: "3.4em", height: "3.4em" }}>
         <svg viewBox="0 0 40 40" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", overflow: "visible" }}>
           <path d={RING_PATH} fill="none" stroke={UNDERLAY} strokeWidth="5.4" strokeLinecap="round" />
@@ -416,7 +430,7 @@ const Bar: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ piec
   const segmented = piece.style.grid === "graticule";
   const mask: CSSProperties = segmented ? { WebkitMaskImage: SEGMENTS, maskImage: SEGMENTS } : {};
   return (
-    <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, true), color: piece.style.accent ?? "#ffffff", flexDirection: "column", alignItems: "stretch", gap: "0.3em" }}>
+    <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, true), color: piece.style.accent ?? "#ffffff", flexDirection: "column", alignItems: "stretch", justifyContent: "center", gap: "0.3em" }}>
       <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "1em" }}>
         {piece.style.label && <span style={{ ...small, flexShrink: 0, letterSpacing: "0.1em" }}>{LABELS[piece.metric!]}</span>}
         <span style={{ display: "inline-flex", alignItems: "baseline", gap: "0.14em", marginLeft: "auto" }}>
@@ -424,9 +438,9 @@ const Bar: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ piec
           {unit && <span style={{ ...small, ...unitFace(piece) }}>{unit}</span>}
         </span>
       </span>
-      <span style={{ position: "relative", display: "block", width: "7em", height: "0.4em", borderRadius: "0.2em", overflow: "hidden", background: UNDERLAY, ...mask }}>
+      <span style={{ position: "relative", display: "block", width: "7em", height: "0.4em", borderRadius: innerRadius(piece.style, "0.2em"), overflow: "hidden", background: UNDERLAY, ...mask }}>
         <span style={{ position: "absolute", inset: 0, background: piece.style.accent ?? piece.style.color, opacity: TRACK_OPACITY }} />
-        <span ref={fill} data-fill style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: "0", borderRadius: "0.2em", background: piece.style.color }} />
+        <span ref={fill} data-fill style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: "0", borderRadius: innerRadius(piece.style, "0.2em"), background: piece.style.color }} />
       </span>
     </div>
   );
@@ -874,6 +888,17 @@ const Scrim: FC<{ y: number }> = ({ y }) => (
   />
 );
 
+const TILES = new Set<HudPiece["shape"]>(["pill", "bar", "blocks"]);
+const plated = (piece: HudPiece) => !!(piece.style.bg || piece.style.finish || piece.style.frame) && !piece.style.skew;
+
+/** A row of plates reads as one set: every plate as tall as the tallest, and tiles with their name above as wide as the
+ *  widest, so no edge in the row is a few pixels off its neighbours. */
+function rowOf(group: PieceGroup): CSSProperties {
+  if (group.flow !== "row" || group.pieces.length < 2 || !group.pieces.every((piece) => TILES.has(piece.shape) && plated(piece))) return {};
+  if (group.pieces.every((piece) => piece.style.labelAbove)) return { display: "grid", gridAutoFlow: "column", gridAutoColumns: "1fr", alignItems: "stretch" };
+  return { alignItems: "stretch" };
+}
+
 export const GroupView: FC<{ group: PieceGroup; source: LiveSource; locale: string }> = ({ group, source, locale }) => (
   <div
     data-group={group.key}
@@ -888,6 +913,7 @@ export const GroupView: FC<{ group: PieceGroup; source: LiveSource; locale: stri
       flexDirection: group.flow,
       alignItems: group.flow === "column" ? "stretch" : "center",
       gap: vh(group.gap),
+      ...rowOf(group),
     }}
   >
     {group.pieces[0]?.style.scrim && <Scrim y={group.y} />}
