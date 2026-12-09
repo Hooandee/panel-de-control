@@ -2710,12 +2710,13 @@ class UpscalerService:
         log = Path(game["log_path"]) if game.get("log_path") else exe_folder / "helixsr.log"
         meta = target / games.MANIFEST_DIR
         meta.mkdir(exist_ok=True)
-        atomic_json_save(str(meta / HELIX_MARKER), {"way": build.way, "release": self.helix.release.name})
+        release = self.helix.release.name
+        atomic_json_save(str(meta / HELIX_MARKER), {"way": build.way, "release": release})
         ownership.own_like(target, [meta])
 
         now = time.time()
         entry["install"] = {
-            "build": build.id, "engine": "helixsr", "way": build.way,
+            "build": build.id, "engine": "helixsr", "way": build.way, "helix_release": release,
             "proxy": None,
             "target": str(target), "exe": analysis["exe"], "exe_folder": str(exe_folder), "log": str(log),
             "helix_file": str(log.parent / HELIX_INSTALL_FILE),

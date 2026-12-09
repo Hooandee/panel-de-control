@@ -293,7 +293,7 @@ def _snapshot(install, excerpt: bool = False) -> dict:
     result = {"at": time.time(), "applied": None, "observed": {"result": "not_installed"}}
     if not isinstance(install, dict):
         return result
-    applied = fields(install, ("build", "engine", "archive", "proxy", "installed_at", "verification_since", "recipe", "recipe_revision", "game_build"))
+    applied = fields(install, ("build", "engine", "archive", "proxy", "installed_at", "verification_since", "recipe", "recipe_revision", "game_build", "helix_release"))
     applied["options"] = fields(install.get("options"), REQUEST_KEYS)
     applied["solution"] = solution(install.get("solution"))
     applied["fg_plan"] = solution({"fg_plan": install.get("fg_plan")})["fg_plan"]
@@ -634,7 +634,7 @@ def _report_install(install):
     if not isinstance(install, dict):
         return None
     result = fields(install, ('build', 'engine', 'archive', 'proxy', 'installed_at', 'verification_since',
-                             'recipe', 'recipe_revision', 'game_build'))
+                             'recipe', 'recipe_revision', 'game_build', 'helix_release'))
     result['options'] = fields(install.get('options'), tuple(key for key in REQUEST_KEYS if key not in ('key', 'value')))
     result['components'] = components(install.get('components'))
     result['solution'] = solution(install.get('solution'))
