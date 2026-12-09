@@ -14,6 +14,7 @@ export interface ManagedLaunchOptions {
   isNonSteam?: boolean;
   transform?: (launch: string) => string | null;
   requireComplete?: boolean;
+  restoreMissing?: boolean;
   beforeApply?: () => Promise<void>;
   boundedRpc?: boolean;
   gePlan?: GeLaunchPlan;
@@ -45,8 +46,8 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
   let preserved: ManagedLaunchResult["preserved"] = { env: [], wrappers: [] };
   let pending = false;
   const rpc = <T>(result: Promise<T>) => options.boundedRpc ? withUpscalerRpcDeadline(result) : result;
-  const finish = (ok: boolean, reason: string): ManagedLaunchResult => {
-    recordUiEvent("upscalers", "launch", { appid: liveAppid, owner, reason, preservedEnv: preserved.env.length, preservedWrappers: preserved.wrappers.length }, ok);
+  const finish = (ok: boolean, reason: string, restoredMissing = 0): ManagedLaunchResult => {
+    recordUiEvent("upscalers", "launch", { appid: liveAppid, owner, reason, preservedEnv: preserved.env.length, preservedWrappers: preserved.wrappers.length, ...(restoredMissing ? { restoredMissing } : {}) }, ok);
     return { ok, preserved, ...(pending ? { pending: true } : {}) };
   };
   if (writing.has(appid)) return finish(false, "busy");
@@ -59,13 +60,13 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
     const skse = launchAppid === SKYRIM_STEAM_APP_ID && (desired.wrappers?.includes(SKSE_WRAPPER)
       || receipt?.wrappers.added.includes(SKSE_WRAPPER) || desired.env?.PDC_LAUNCH_EXE
       || receipt?.env.some(({ name }) => name === "PDC_LAUNCH_EXE"));
-    const requireKnown = options.gePlan || options.rollbackGe || skse;
+    const requireKnown = options.gePlan || options.rollbackGe || skse || (options.restoreMissing && receipt);
     if (options.rollbackGe?.launchUnchanged && !options.rollbackGe.prior.length
       && !receipt?.env.length && !receipt?.wrappers.added.length && !pending) return finish(true, "unchanged");
     if (!details || (requireKnown && details.launchKnown === false)) return finish(false, "unreadable");
     const transformed = options.transform ? options.transform(details.launch) : details.launch;
     const overlay = transformed === null ? null : options.gePlan ? geLaunchOverlay(details.launch, desired, receipt, options.gePlan, launchAppid) : desired;
-    const plan = transformed === null || overlay === null ? null : planLaunchOverlay(transformed, overlay, receipt, options.rollbackGe?.prior, launchAppid);
+    const plan = transformed === null || overlay === null ? null : planLaunchOverlay(transformed, overlay, receipt, options.rollbackGe?.prior, launchAppid, options.restoreMissing);
     if (!plan) return finish(false, "ambiguous");
     preserved = plan.preserved;
     const externalEnv = options.rollbackGe
@@ -95,7 +96,7 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
     const saved = await rpc(setUpscalerLaunchReceipt(appid, owner, plan.receipt)).catch(() => false);
     if (!saved) return finish(false, "receipt_failed");
     pending = false;
-    return finish(true, "confirmed");
+    return finish(true, "confirmed", plan.restoredMissing);
   } catch {
     return finish(false, "unavailable");
   } finally {
