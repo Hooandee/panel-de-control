@@ -1,5 +1,6 @@
 import hashlib
 import io
+import json
 import os
 import time
 import zipfile
@@ -82,13 +83,14 @@ def test_anr_build_is_fsr_412_on_optiscaler_10_and_only_while_that_build_is_avai
 
 
 @pytest.fixture
-def anr_setup(tmp_path, monkeypatch):
+def anr_setup(tmp_path, monkeypatch, request):
+    appid = getattr(request, "param", APPID)
     monkeypatch.setattr(recipe_catalog, "bundled", lambda: recipe_catalog.Catalog(1, 0, {}, {}, {}))
     home = tmp_path / "home"
     root = home / ".local/share/Steam"
     _write(root / "steamapps/libraryfolders.vdf", '"libraryfolders"\n{\n "0"\n {\n  "path" "%s"\n }\n}\n' % root)
-    _write(root / f"steamapps/appmanifest_{APPID}.acf",
-           '"AppState"\n{\n "appid" "%s"\n "name" "Wizard"\n "installdir" "Wizard"\n "StateFlags" "4"\n}\n' % APPID)
+    _write(root / f"steamapps/appmanifest_{appid}.acf",
+           '"AppState"\n{\n "appid" "%s"\n "name" "Wizard"\n "installdir" "Wizard"\n "StateFlags" "4"\n}\n' % appid)
     game = root / "steamapps/common/Wizard/Phoenix/Binaries/Win64"
     _write(game / "Wizard.exe", b"MZ" + b"\0" * 4096)
     _write(game / "nvngx_dlssg.dll")
@@ -123,6 +125,37 @@ def anr_setup(tmp_path, monkeypatch):
     service = UpscalerService(str(home), str(state), "rdna3", proc=str(proc))
     service.search = lambda term: []
     return service, game
+
+
+@pytest.mark.parametrize("anr_setup", ["292030"], indirect=True)
+def test_witcher_anr_selects_fsr_and_removal_restores_the_original_settings(anr_setup):
+    service, _ = anr_setup
+    appid = "292030"
+    report = json.loads((Path(__file__).parent / "fixtures/upscalers/witcher_removal_1586.json").read_text())
+    settings = report["fremont_dx12_settings"]["stock"]
+    path = (Path(service.home) / ".local/share/Steam/steamapps/compatdata/292030/pfx/drive_c/users/steamuser"
+            / "Documents/The Witcher 3/dx12user.settings")
+    original = "[Rendering]\r\nAllowDLSS=true\r\nAllowDLSSG=true\r\n[PostProcess]\r\n"
+    original += "".join(f"{key}={value}\r\n" for key, value in settings.items())
+    _write(path, original)
+    choice = {"build": "new", "fg": "on", "fg_route": "anr", "quality": "quality"}
+    checkpoint = service.begin_scaler_transition(appid)
+    service.install(appid, choice)
+    assert b"AllowDLSS=false" in path.read_bytes()
+    service.finish_scaler_transition(appid, checkpoint["token"], rollback=True)
+    assert path.read_bytes() == original.encode()
+
+    service.install(appid, choice)
+    service.install(appid, choice)
+    applied = path.read_bytes()
+    assert applied == original.replace("AllowDLSS=true", "AllowDLSS=false").replace("FSR2Quality=0", "FSR2Quality=2").encode()
+
+    # If the game retained the unsupported selection, recover the captured quality fields too.
+    changed = applied.replace(b"AAMode=5", b"AAMode=6").replace(b"DLSSQuality=0", b"DLSSQuality=1")
+    changed += b"[Viewport]\r\nAMDAntiLag=1\r\n"
+    path.write_bytes(changed)
+    service.uninstall(appid)
+    assert path.read_bytes() == original.encode() + b"[Viewport]\r\nAMDAntiLag=1\r\n"
 
 
 def test_installing_anr_puts_its_provider_in_optiscalers_custom_folder_and_takes_it_out(anr_setup):

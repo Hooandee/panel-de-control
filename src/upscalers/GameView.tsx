@@ -731,15 +731,17 @@ export const GameView: FC<{
   const selectedEngine = selected?.engine ?? "optiscaler";
   const optiscalerRecipe = !spatial && !pendingModel && !externalHelix && selectedEngine === "optiscaler";
   const modCard = !!detail && !detail.native && ((!spatial && selectedEngine === "optiscaler" && !detail.recipe_info?.user_files?.length) || !!detail.mod);
+  const witcherFsr = optiscalerRecipe && detail?.recipe_info?.witcher_anr_fsr
+    && (choice.fg_route === "anr" || !!install?.witcher_dx12);
   const recommendedInputKey = solution ? solution.recommended_input : detail?.recipe_info?.recommended_input;
   const scalerSeenWorking = sameBuild && (status === "active" || (playing && live.active));
   // Locked quality already names the input to pick, right under the selector.
   const inputHintShown = !scalerSeenWorking && qualityMode.mode !== "locked";
   // Luma hands OptiScaler its DLSS input itself; these games have no such option in their menus.
   const lumaInput = !!detail?.recipe_info?.luma_detected || !!detail?.recipe_info?.automatic?.includes("Luma");
-  const activationInput = guidance && detail && selected && !install && !running && !spatial && !pendingModel && !externalHelix && inputHintShown
+  const activationInput = guidance && detail && selected && !install && !running && !spatial && !pendingModel && !externalHelix && inputHintShown && !witcherFsr
     ? detectedGameInput(guidance, detail, selected) : null;
-  const recommendedInput = !guidance?.menuName && optiscalerRecipe && !detail?.native && recommendedInputKey && inputHintShown && !lumaInput
+  const recommendedInput = !guidance?.menuName && optiscalerRecipe && !detail?.native && recommendedInputKey && inputHintShown && !lumaInput && !witcherFsr
     ? INPUT_NAMES[recommendedInputKey] : null;
   const notice = detail && !detail.native && needsManualGameConfig(detail) ? gameNotice(detail.identity?.steam_appid ?? appid) : null;
   const strain = detail && !detail.native && !spatial ? steamMachineStrain(overview.device, gameOutputHeight(detail?.history ?? [], overview.display), selected, choice.quality) : null;
@@ -947,6 +949,7 @@ export const GameView: FC<{
         ? <Notice icon={<LuInfo size={16} />}>{t(notice)}</Notice>
         : <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t(notice)}</Notice>)}
       {strain && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t(`up.steamMachine.${strain}`)}</Notice>}
+      {witcherFsr && <Notice icon={<LuInfo size={16} />}>{t("up.input.witcherAnr")}</Notice>}
       {recommendedInput && notice !== "up.notice.dx11Launch" && <Notice icon={<LuInfo size={16} />}>
         {t("up.input.recommended", { input: recommendedInput, name: badgeLabel(selected, choice.model, choice.build).full })}
       </Notice>}

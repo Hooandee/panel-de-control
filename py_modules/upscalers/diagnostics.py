@@ -293,6 +293,8 @@ def _snapshot(install, excerpt: bool = False) -> dict:
         return result
     applied = fields(install, ("build", "engine", "archive", "proxy", "installed_at", "verification_since", "recipe", "recipe_revision", "game_build"))
     applied["options"] = fields(install.get("options"), REQUEST_KEYS)
+    if "witcher_dx12" in install:
+        applied["witcher_dx12"] = copy.deepcopy(install["witcher_dx12"])
     applied["solution"] = solution(install.get("solution"))
     applied["fg_plan"] = solution({"fg_plan": install.get("fg_plan")})["fg_plan"]
     applied["components"] = [{**item, "sha256": "-".join(item["sha256"][index:index + 4] for index in range(0, 64, 4))}

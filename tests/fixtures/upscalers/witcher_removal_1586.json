@@ -12,6 +12,10 @@
     },
     "loaders": [{"path": "bin/x64_dx12/dxgi.dll", "owner": "panel"}]
   },
+  "fremont_dx12_settings": {
+    "stock": {"AAMode": "5", "DLSSQuality": "0", "FSR2Quality": "0"},
+    "after_dlss_and_removal": {"AAMode": "6", "DLSSQuality": "1", "FSR2Quality": "0"}
+  },
   "proton_prefix": {"present": true, "last_proton": "11.0-100"},
   "current": {"observed": {"present": false, "result": "not_run"}}
 }

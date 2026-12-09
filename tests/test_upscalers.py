@@ -153,6 +153,24 @@ def test_witcher_report_keeps_removal_separate_from_reinstalled_files(steam, fak
     assert evidence["current"]["observed"]["result"] == report["current"]["observed"]["result"]
 
 
+def test_witcher_removal_recovers_the_unsupported_dlss_selection_from_an_old_install(steam, fake_catalog, proc):
+    report = json.loads((Path(__file__).parent / "fixtures/upscalers/witcher_removal_1586.json").read_text())
+    settings = report["fremont_dx12_settings"]
+    _, game = steam
+    path = (game.parents[1] / "compatdata" / APPID / "pfx/drive_c/users/steamuser"
+            / "Documents/The Witcher 3/dx12user.settings")
+    text = "[PostProcess]\r\n" + "".join(f"{key}={value}\r\n" for key, value in settings["after_dlss_and_removal"].items())
+    _write(path, text)
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {"build": "fsr-test", "proxy": report["install"]["proxy"]})
+    # 0.101.1 had the loader receipt but did not record the game's original DX12 settings.
+    install = service.state["games"][APPID]["install"]
+    install.update(report["install"], anr=True)
+    service.uninstall(APPID)
+    assert path.read_bytes() == text.replace("AAMode=6", f"AAMode={settings['stock']['AAMode']}").encode()
+    assert service.diagnose(APPID)["last_removal"]["witcher_dx12"]["state"] == "legacy_recovered"
+
+
 @pytest.fixture
 def dll_catalog(fake_catalog, monkeypatch):
     payload = b"standalone upscaler"
