@@ -175,6 +175,7 @@ def tail_logs(
 
 
 _PLUGIN_LOAD_ERROR = re.compile(r"Error loading plugin\b", re.I)
+_CEF_CLOCK = re.compile(r"^\[(\d{2})(\d{2})/(\d{2})(\d{2})(\d{2})\.\d{3,6}:")
 _PLUGIN_LOAD_EXCEPTION = re.compile(
     r"Error loading plugin\s+(?P<name>.+?)\s+\([^)\r\n]{1,80}\)\s+"
     r"(?P<error>TypeError|ReferenceError|SyntaxError|Error)\b",
@@ -559,6 +560,8 @@ def frontend_crash_diagnostics(
             kind, is_crash = _frontend_signal(raw_line)
             if not kind:
                 continue
+            clock = _CEF_CLOCK.match(raw_line)
+            cef_time = "{}-{} {}:{}:{}".format(*clock.groups()) if clock else None
             crash_detected = crash_detected or is_crash
             if kind == "plugin_load_error":
                 plugin_load_error = True
@@ -581,13 +584,20 @@ def frontend_crash_diagnostics(
                 key = tuple(sorted(signal.items()))
                 if key in steam_ui_seen:
                     steam_ui_seen[key]["count"] += 1
+                    if cef_time:
+                        steam_ui_seen[key].setdefault("first_cef_time", cef_time)
+                        steam_ui_seen[key]["last_cef_time"] = cef_time
                 elif len(steam_ui_seen) < _MAX_STEAM_UI_SIGNALS and len(signals) < _MAX_FRONTEND_SIGNALS:
                     signal["count"] = 1
+                    if cef_time:
+                        signal.update(first_cef_time=cef_time, last_cef_time=cef_time)
                     steam_ui_seen[key] = signal
                     signals.append(signal)
                 continue
             if len(signals) < _MAX_FRONTEND_SIGNALS:
                 signal = {"source": source, "kind": kind}
+                if cef_time:
+                    signal["cef_time"] = cef_time
                 if kind == "decky_frontend_exception":
                     signal.update(_frontend_exception_detail(raw_line))
                 signals.append(signal)
