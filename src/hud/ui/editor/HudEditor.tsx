@@ -1,8 +1,8 @@
 import { Focusable, TextField } from "@decky/ui";
 import { FC, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { LuLayers, LuPalette, LuPencil, LuPlus, LuShapes } from "react-icons/lu";
+import { LuLayers, LuPalette, LuPanelRightClose, LuPanelRightOpen, LuPencil, LuPlus, LuShapes, LuZoomIn, LuZoomOut } from "react-icons/lu";
 
-import { ActionButton, FullscreenFrame, TabStrip, useEditHistory, useEditorControls, useLive, useToast, type PadHint } from "../../../components/editor";
+import { ActionButton, FullscreenFrame, IconButton, TabStrip, useEditHistory, useEditorControls, useLive, useToast, type PadHint } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
 import { focusControl } from "../../../navigation/refocusWhenRemoved";
 import { theme } from "../../../theme";
@@ -31,7 +31,9 @@ import { PieceTab } from "./PieceTab";
 import { usePreviewBackground } from "./previewBackground";
 import { screenAspect } from "./screen";
 import { ImportSheet, StartStep } from "./sheets";
-import { Stage, measuredAnchors, type Measured, type PadEvent } from "./Stage";
+import { MAX_ZOOM, MIN_ZOOM, Stage, measuredAnchors, type Measured, type PadEvent } from "./Stage";
+
+const ZOOM_STEPS = [MIN_ZOOM, 1.5, 2, 3, MAX_ZOOM];
 
 const SAVE_DELAY_MS = 600;
 const COALESCE_MS = 700;
@@ -268,6 +270,21 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   const redo = () => { lastEdit.current = { key: "", at: 0 }; history.redo(); };
   const covered = step === "start" || importing || pickingBackground;
 
+  // The view of the stage, not the design: neither is saved nor undone.
+  const [zoom, setZoom] = useState(MIN_ZOOM);
+  const [panelHidden, setPanelHidden] = useState(false);
+  const zoomBy = (step: 1 | -1) => setZoom((now) => {
+    const next = step > 0 ? ZOOM_STEPS.find((level) => level > now + 0.01) : [...ZOOM_STEPS].reverse().find((level) => level < now - 0.01);
+    return next ?? now;
+  });
+  const cycleZoom = () => setZoom((now) => ZOOM_STEPS.find((level) => level > now + 0.01) ?? MIN_ZOOM);
+  const togglePanel = () => {
+    const leaving = !panelHidden && zone === "inspector";
+    setPanelHidden(!panelHidden);
+    // Hiding the panel the focus is in hands it to the stage.
+    if (leaving) root.current?.ownerDocument.defaultView?.requestAnimationFrame(() => focusControl(root.current?.querySelector<HTMLElement>("[data-pdc-editor-canvas]") ?? undefined));
+  };
+
   const shortcuts = {
     button: useLive((event: PadEvent) => {
       if (covered) return;
@@ -279,6 +296,8 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
       if (command === "undo") undo();
       else if (command === "redo") redo();
       else if (command === "background") preview.cycle();
+      else if (command === "zoom") cycleZoom();
+      else if (command === "panel") togglePanel();
       else stepPiece(command === "next" ? 1 : -1);
     }),
     duplicate: useLive(() => { if (covered) return; releaseGrab(); duplicate(); }),
@@ -297,11 +316,11 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   const pad = (glyph: string, key: string): PadHint => ({ glyph, label: t(key) });
   // What the gamepad does here first, then the actions that are always on the footer (and pressed by touch there).
   const context: PadHint[] = zone !== "stage"
-    ? tab === "layers" && zone === "inspector" ? [pad("A", "hud2.editor.legend.pick"), pad("X", "hud2.editor.legend.toggleHidden")] : [pad("A", "hud2.editor.legend.pick")]
+    ? tab === "layers" && zone === "inspector" ? [pad("A", "hud2.editor.legend.pick"), pad("X", "hud2.editor.legend.toggleHidden"), pad("Y", "hud2.editor.remove")] : [pad("A", "hud2.editor.legend.pick")]
     : mode === "grab"
       ? [pad("A", "hud2.editor.legend.drop"), pad("✚", "hud2.editor.legend.move"), pad("Y", "hud2.editor.legend.size")]
       : idle
-        ? [pad("A", "hud2.editor.legend.pick"), pad("L1 R1", "hud2.editor.tab.piece")]
+        ? [pad("A", "hud2.editor.legend.pick"), pad("L1 R1", "hud2.editor.tab.piece"), { glyph: "L3", label: t("hud2.editor.legend.zoom"), onPress: cycleZoom }, { glyph: "R3", label: t("hud2.editor.legend.panel"), onPress: togglePanel }]
         : [pad("A", "hud2.editor.legend.grab"), pad("X", "hud2.editor.legend.duplicate")];
   const hints: PadHint[] = [
     ...context,
@@ -316,7 +335,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
 
   const stage = ({ width, height }: { width: number; height: number }) => (
     <Stage
-      layout={layout} shown={shown} selected={selected} mode={mode} source={source} capabilities={capabilities} locale={lang} width={width} height={height}
+      layout={layout} shown={shown} selected={selected} mode={mode} source={source} capabilities={capabilities} locale={lang} width={width} height={height} zoom={zoom} onZoom={setZoom}
       background={preview.background} emptyText={t("hud2.editor.stage.empty")}
       labels={{ resize: t("hud2.editor.resize"), ok: t(`hud2.editor.legend.${PAD_CONTEXT(mode)}`), cancel: t(mode === "grab" ? "hud2.editor.legend.drop" : "hud2.editor.legend.done") }}
       footer={{ secondary: t("hud2.editor.legend.duplicate"), options: t("hud2.editor.legend.size"), menu: t("hud2.editor.use") }}
@@ -357,7 +376,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
       {tab === "add" && <AddTab capabilities={capabilities} full={full} onAdd={(metric) => add({ kind: "metric", metric, shape: FIRST_SHAPE[metric] })} onText={() => add({ kind: "text", text: t("hud2.editor.add.textDefault") })} />}
       {tab === "layers" && (
         <LayersTab layout={layout} capabilities={capabilities} selected={selected} onSelect={(id) => { setSelected(id); setPadMode("idle"); }}
-          onHide={(id, hidden) => change(setHidden(layout, id, hidden))} onMove={(id, delta) => change(moveLayer(layout, id, delta))} />
+          onHide={(id, hidden) => change(setHidden(layout, id, hidden))} onMove={(id, delta) => change(moveLayer(layout, id, delta))} onRemove={remove} />
       )}
       {tab === "design" && (
         <DesignTab
@@ -397,6 +416,14 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
       <LuPencil aria-hidden style={{ position: "absolute", left: 8, top: "50%", transform: "translateY(-50%)", fontSize: `calc(${theme.ev.fontHeader} * 0.7)`, color: theme.ev.textMuted, pointerEvents: "none" }} />
     </Focusable>
   );
+  const viewControls = (
+    <>
+      <IconButton label={t("hud2.editor.zoomOut")} disabled={zoom <= MIN_ZOOM} onPress={() => zoomBy(-1)}><LuZoomOut /></IconButton>
+      <span aria-live="polite" style={{ minWidth: "3.5em", textAlign: "center", fontSize: theme.ev.fontCaption, color: theme.ev.textMuted, fontVariantNumeric: "tabular-nums" }}>{Math.round(zoom * 100)} %</span>
+      <IconButton label={t("hud2.editor.zoomIn")} disabled={zoom >= MAX_ZOOM} onPress={() => zoomBy(1)}><LuZoomIn /></IconButton>
+      <IconButton label={t(panelHidden ? "hud2.editor.panel.show" : "hud2.editor.panel.hide")} onPress={togglePanel}>{panelHidden ? <LuPanelRightOpen /> : <LuPanelRightClose />}</IconButton>
+    </>
+  );
   return (
     <Focusable
       ref={root as never}
@@ -428,10 +455,12 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
         <FullscreenFrame
           aspect={aspect}
           title={topTitle}
+          titleTrailing={viewControls}
           stage={stage}
           stageFooter={stageFooter}
           inspectorHeader={tabs}
           inspector={inspector}
+          inspectorHidden={panelHidden}
           hints={hints}
           status={status}
           toast={toast.text}

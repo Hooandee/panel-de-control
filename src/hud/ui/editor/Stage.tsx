@@ -13,6 +13,9 @@ import { GroupView, type LiveSource } from "../pieces";
 import type { ControlEvent } from "./canvasControl";
 
 const DRAG_THRESHOLD_PX = 4;
+export const MIN_ZOOM = 1;
+export const MAX_ZOOM = 4;
+const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 const HANDLE_PX = 18;
 
 export interface Measured { boxes: Record<string, Box>; groups: Record<string, Box> }
@@ -55,7 +58,8 @@ function measure(root: HTMLElement): Measured {
 
 type Drag =
   | { kind: "move"; pointer: number; startX: number; startY: number; id: string; base: HudLayout; moving: Box; others: Box[]; moved: boolean }
-  | { kind: "resize"; pointer: number; startX: number; startY: number; id: string; base: HudLayout; size: number; box: { width: number; height: number }; moved: boolean };
+  | { kind: "resize"; pointer: number; startX: number; startY: number; id: string; base: HudLayout; size: number; box: { width: number; height: number }; moved: boolean }
+  | { kind: "pan"; pointer: number; startX: number; startY: number; left: number; top: number; moved: boolean };
 
 export interface StageProps {
   layout: HudLayout;
@@ -69,6 +73,9 @@ export interface StageProps {
   locale: string;
   width: number;
   height: number;
+  /** How many times larger than the box the design is drawn; above 1 the stage scrolls, by finger or after the piece chosen. */
+  zoom: number;
+  onZoom: (zoom: number) => void;
   background: string;
   emptyText: string;
   labels: { resize: string; ok: string; cancel: string };
@@ -84,9 +91,13 @@ export interface StageProps {
 
 /** The screen the HUD is built on: the same renderers as the overlay, drag and resize with a pointer, pick, grab and move with the pad. */
 export const Stage: FC<StageProps> = ({
-  layout, shown, selected, mode, source, capabilities, locale, width, height, background, emptyText, labels, footer, tx, onSelect, onPad, onPadBlur, onMeasured,
+  layout, shown, selected, mode, source, capabilities, locale, width, height, zoom, onZoom, background, emptyText, labels, footer, tx, onSelect, onPad, onPadBlur, onMeasured,
 }) => {
   const frame = useRef<HTMLDivElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ distance: number; zoom: number } | null>(null);
+  const W = width * zoom, H = height * zoom;
   const [measured, setMeasured] = useState<Measured>({ boxes: {}, groups: {} });
   const [guides, setGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] });
   const drag = useRef<Drag | null>(null);
@@ -99,7 +110,7 @@ export const Stage: FC<StageProps> = ({
     const next = measure(frame.current);
     setMeasured(next);
     report.current(next);
-  }, [shown, width, height]);
+  }, [shown, width, height, zoom]);
 
   const groupOf = (id: string) => groups.find((group) => group.pieces.some((piece) => piece.id === id));
   const movingBox = (id: string): Box | undefined => {
@@ -113,13 +124,31 @@ export const Stage: FC<StageProps> = ({
     return groups.filter((group) => group.key !== own).map((group) => measured.groups[group.key]).filter(Boolean);
   };
 
+  const spread = () => {
+    const [a, b] = [...pointers.current.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    // A second finger turns whatever the first one began into a pinch.
+    if (pointers.current.size === 2) {
+      if (drag.current?.moved && drag.current.kind !== "pan") tx.commit();
+      drag.current = null;
+      setGuides({ x: [], y: [] });
+      pinch.current = { distance: spread() || 1, zoom };
+      return;
+    }
+    if (pointers.current.size > 2) return;
     const target = event.target as HTMLElement;
     const grip = target.closest<HTMLElement>("[data-handle]");
     const piece = target.closest<HTMLElement>("[data-piece]");
     const id = grip ? selected : piece?.dataset.piece ?? null;
     onSelect(id);
-    if (!id) return;
+    const view = viewport.current;
+    if (!id) {
+      if (zoom > MIN_ZOOM && view) drag.current = { kind: "pan", pointer: event.pointerId, startX: event.clientX, startY: event.clientY, left: view.scrollLeft, top: view.scrollTop, moved: false };
+      return;
+    }
     const common = { pointer: event.pointerId, startX: event.clientX, startY: event.clientY, id, base: layout, moved: false };
     const own = layout.pieces.find((candidate) => candidate.id === id);
     const box = measured.boxes[id];
@@ -132,12 +161,22 @@ export const Stage: FC<StageProps> = ({
   };
 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (pointers.current.has(event.pointerId)) pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pinch.current && pointers.current.size === 2) {
+      onZoom(clampZoom(pinch.current.zoom * spread() / pinch.current.distance));
+      return;
+    }
     const d = drag.current;
     const node = frame.current;
     if (!d || !node || d.pointer !== event.pointerId) return;
     const px = event.clientX - d.startX;
     const py = event.clientY - d.startY;
     if (!d.moved && Math.hypot(px, py) < DRAG_THRESHOLD_PX) return;
+    if (d.kind === "pan") {
+      d.moved = true;
+      if (viewport.current) { viewport.current.scrollLeft = d.left - px; viewport.current.scrollTop = d.top - py; }
+      return;
+    }
     if (!d.moved) {
       d.moved = true;
       tx.begin();
@@ -158,8 +197,13 @@ export const Stage: FC<StageProps> = ({
     tx.replace(movePiece(d.base, d.id, dx + snap.dx, dy + snap.dy));
   };
 
-  const endDrag = () => {
-    if (drag.current?.moved) tx.commit();
+  const endDrag = (event?: ReactPointerEvent<HTMLDivElement>) => {
+    if (event) pointers.current.delete(event.pointerId);
+    if (pinch.current) {
+      if (pointers.current.size < 2) pinch.current = null;
+      return;
+    }
+    if (drag.current?.moved && drag.current.kind !== "pan") tx.commit();
     drag.current = null;
     setGuides({ x: [], y: [] });
   };
@@ -181,6 +225,27 @@ export const Stage: FC<StageProps> = ({
   })() : undefined;
   const active = mode !== "idle";
 
+  // Zoomed in, the view keeps the chosen piece on screen as the pad picks and moves it; zooming keeps its center.
+  const center = useRef({ x: 0.5, y: 0.5 });
+  const remember = () => {
+    const view = viewport.current;
+    if (view) center.current = { x: (view.scrollLeft + view.clientWidth / 2) / (view.scrollWidth || 1), y: (view.scrollTop + view.clientHeight / 2) / (view.scrollHeight || 1) };
+  };
+  useLayoutEffect(() => {
+    const view = viewport.current;
+    if (!view) return;
+    view.scrollLeft = center.current.x * W - width / 2;
+    view.scrollTop = center.current.y * H - height / 2;
+  }, [zoom]);
+  useLayoutEffect(() => {
+    const view = viewport.current;
+    if (!view || !selectedBox || zoom <= MIN_ZOOM || drag.current) return;
+    const left = selectedBox.left * W, top = selectedBox.top * H, right = left + selectedBox.width * W, bottom = top + selectedBox.height * H;
+    const margin = theme.space.lg;
+    if (left < view.scrollLeft + margin || right > view.scrollLeft + width - margin) view.scrollLeft = (left + right) / 2 - width / 2;
+    if (top < view.scrollTop + margin || bottom > view.scrollTop + height - margin) view.scrollTop = (top + bottom) / 2 - height / 2;
+  }, [selectedBox?.left, selectedBox?.top, selectedBox?.width, selectedBox?.height, zoom]);
+
   return (
     <Focusable
       onActivate={pad.activate}
@@ -197,6 +262,7 @@ export const Stage: FC<StageProps> = ({
       data-pdc-has-selection={selectedBox ? "" : undefined}
       style={{ position: "relative", width, height, flex: "0 0 auto", borderRadius: theme.ev.radiusMd, boxShadow: theme.editor.stageShadow }}
     >
+      <div ref={viewport} onScroll={remember} style={{ position: "absolute", inset: 0, overflow: "hidden", borderRadius: theme.ev.radiusMd }}>
       <div
         ref={mount}
         data-hud-stage
@@ -206,8 +272,8 @@ export const Stage: FC<StageProps> = ({
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
         style={{
-          position: "absolute", inset: 0, overflow: "hidden", borderRadius: theme.ev.radiusMd, background,
-          touchAction: "none", userSelect: "none", ["--pdc-hud-u" as string]: `${height / 100}px`,
+          position: "relative", width: W, height: H, overflow: "hidden", borderRadius: zoom > MIN_ZOOM ? 0 : theme.ev.radiusMd, background,
+          touchAction: "none", userSelect: "none", ["--pdc-hud-u" as string]: `${H / 100}px`,
         }}
       >
         {groups.map((group) => <GroupView key={group.key} group={group} source={source} locale={locale} />)}
@@ -235,6 +301,7 @@ export const Stage: FC<StageProps> = ({
             <div style={{ background: theme.ev.surfaceRaised, borderRadius: theme.ev.radiusMd, padding: `${theme.space.md}px ${theme.space.lg}px`, maxWidth: "70%", textAlign: "center", fontSize: theme.ev.fontBody, color: theme.ev.text }}>{emptyText}</div>
           </div>
         )}
+      </div>
       </div>
     </Focusable>
   );

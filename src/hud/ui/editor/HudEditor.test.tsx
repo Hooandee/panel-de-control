@@ -237,6 +237,31 @@ describe("HUD editor flows", () => {
     expect(session.latest.layout.pieces.some((p) => p.id === "bat")).toBe(false);
   });
 
+  it("removes the chosen layer from the Layers list", () => {
+    const { session, wrap } = setup(horizonte());
+    render(wrap(<HudEditor session={session} />));
+    fireEvent.click(tab("layers"));
+    fireEvent.click(label("hud2.metric.fps"));
+    fireEvent.click(label("hud2.editor.remove"));
+    expect(session.latest.layout.pieces.some((p) => p.id === "fps")).toBe(false);
+  });
+
+  it("hides the inspector for a full-width stage and zooms the stage within its limits", () => {
+    const { session, wrap } = setup(horizonte());
+    render(wrap(<HudEditor session={session} />));
+    expect(screen.queryAllByText("hud2.editor.tab.layers")).not.toHaveLength(0);
+    fireEvent.click(label("hud2.editor.panel.hide"));
+    expect(screen.queryAllByText("hud2.editor.tab.layers")).toHaveLength(0);
+    fireEvent.click(label("hud2.editor.panel.show"));
+    expect(screen.queryAllByText("hud2.editor.tab.layers")).not.toHaveLength(0);
+    expect(label("hud2.editor.zoomOut").getAttribute("aria-disabled")).toBe("true");
+    for (let i = 0; i < 6; i++) fireEvent.click(label("hud2.editor.zoomIn"));
+    expect(screen.getByText("400 %")).toBeTruthy();
+    expect(label("hud2.editor.zoomIn").getAttribute("aria-disabled")).toBe("true");
+    // The design is the same at any zoom: the view is not an edit.
+    expect(session.latest.layout).toEqual(session.original.layout);
+  });
+
   it("opens the piece tab on the first piece when none is chosen", () => {
     const { session, wrap } = setup(horizonte());
     render(wrap(<HudEditor session={session} />));

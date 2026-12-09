@@ -122,6 +122,17 @@ export interface PadHint {
   ariaLabel?: string;
 }
 
+/**
+ * The buttons with a picture instead of a letter, drawn rather than typed: the theme's font has no View or Menu
+ * symbol and fell back to one a few pixels wide.
+ */
+const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+const GLYPH_ICONS: Record<string, ReactNode> = {
+  "⧉": <svg viewBox="0 0 16 16" width="1.1em" height="1.1em"><rect x="2.5" y="2.5" width="7" height="7" rx="1.5" {...stroke} /><rect x="6.5" y="6.5" width="7" height="7" rx="1.5" fill="currentColor" /></svg>,
+  "≡": <svg viewBox="0 0 16 16" width="1.1em" height="1.1em"><path d="M3 4.5h10M3 8h10M3 11.5h10" {...stroke} strokeWidth={1.8} /></svg>,
+  "✚": <svg viewBox="0 0 16 16" width="1.1em" height="1.1em"><path d="M6 1.5h4v4.5h4.5v4H10v4.5H6V10H1.5V6H6z" fill="currentColor" /></svg>,
+};
+
 const glyphStyle: CSSProperties = {
   display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box", minWidth: "1.5em", height: "1.5em", padding: "0 0.35em",
   borderRadius: "0.75em", background: theme.ev.text, color: theme.ev.surface, fontSize: "0.8em", fontWeight: 700, lineHeight: 1,
@@ -140,7 +151,9 @@ export const HintBar: FC<{ items: PadHint[]; status?: ReactNode; height?: string
       {items.map((item) => {
         const content = (
           <>
-            <span aria-hidden style={glyphStyle}>{item.glyph}</span>
+            {item.glyph.split(" ").map((part) => (
+              <span key={part} aria-hidden data-pdc-own-font style={GLYPH_ICONS[part] ? { ...glyphStyle, padding: 0 } : glyphStyle}>{GLYPH_ICONS[part] ?? part}</span>
+            ))}
             {item.label}
           </>
         );

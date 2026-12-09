@@ -14,12 +14,16 @@ interface Props {
   aspect: number;
   /** The header's only content: the design's name. Leaving, undo and saving live in the footer, as the gamepad has them. */
   title: ReactNode;
+  /** Controls at the header's right end: the view of the stage (zoom, the inspector beside it). */
+  titleTrailing?: ReactNode;
   stage: (box: { width: number; height: number }) => ReactNode;
   /** One fixed-height strip under the stage: what is selected, nothing to press. */
   stageFooter?: ReactNode;
   /** Pinned above the inspector's scrolling body (the tabs). */
   inspectorHeader?: ReactNode;
   inspector: ReactNode;
+  /** The stage takes the whole width, as when editing with the fingers alone. */
+  inspectorHidden?: boolean;
   /** The footer: gamepad buttons with what they do; the ones with `onPress` are also pressed by touch or mouse. */
   hints: PadHint[];
   /** Left end of the footer (sample or live data). */
@@ -53,7 +57,7 @@ function useSteamFooter(root: RefObject<HTMLDivElement | null>, height: number):
  * inspector beside it, and a footer of gamepad actions. Every bar has a fixed height, so nothing moves when the
  * content or the hints change; margins and heights come from the theme (`theme.ev.frame`).
  */
-export const FullscreenFrame: FC<Props> = ({ aspect, title, stage, stageFooter, inspectorHeader, inspector, hints, status, toast, children, onFocusZone }) => {
+export const FullscreenFrame: FC<Props> = ({ aspect, title, titleTrailing, stage, stageFooter, inspectorHeader, inspector, inspectorHidden, hints, status, toast, children, onFocusZone }) => {
   const root = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const { width, height } = useElementSize(root);
@@ -72,6 +76,7 @@ export const FullscreenFrame: FC<Props> = ({ aspect, title, stage, stageFooter, 
           <Focusable flow-children="row" onFocus={zone("top")}
             style={{ position: "relative", display: "flex", alignItems: "center", height: f.topBar, flex: "0 0 auto", boxSizing: "border-box", padding: `0 ${f.gutter}` }}>
             <div style={{ flex: "1 1 0", minWidth: 0, display: "flex", alignItems: "center" }}>{title}</div>
+            {titleTrailing && <div style={{ flex: "0 0 auto", display: "flex", alignItems: "center", gap: theme.space.sm }}>{titleTrailing}</div>}
             {rule("bottom")}
           </Focusable>
 
@@ -85,7 +90,7 @@ export const FullscreenFrame: FC<Props> = ({ aspect, title, stage, stageFooter, 
                   status={<>{stageFooter}{status && <span style={{ marginLeft: theme.space.lg }}>{status}</span>}</>} />
               ) : stageFooter && <div style={{ flex: "0 0 auto", height: m.stageFooter }}>{stageFooter}</div>}
             </Focusable>
-            <Focusable flow-children="column" onFocus={zone("inspector")}
+            {!inspectorHidden && <Focusable flow-children="column" onFocus={zone("inspector")}
               style={{ display: "flex", flexDirection: "column", gap: theme.space.md, width: f.inspector, maxWidth: "45%", flex: "0 0 auto", minHeight: 0 }}>
               {inspectorHeader}
               <Focusable flow-children="column" data-inspector-body
@@ -93,7 +98,7 @@ export const FullscreenFrame: FC<Props> = ({ aspect, title, stage, stageFooter, 
                   boxSizing: "border-box", padding: `${f.focusRoom} ${f.focusRoom} ${theme.space.md}px`, scrollPaddingBlock: theme.space.md }}>
                 {inspector}
               </Focusable>
-            </Focusable>
+            </Focusable>}
           </Focusable>
           {!steamFooter && (
             <div style={{ position: "relative", flex: "0 0 auto" }}>
