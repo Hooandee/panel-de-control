@@ -124,7 +124,7 @@ const lcd = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({
 // loads as level meters.
 const VFD = { glow: "#5ef2d6", label: "#33b9a3", glass: "#041312f2", peak: "#ff6a4a" };
 const hifiAt = { x: 0.5, y: 0.025, anchor: "tc" as const, group: "vfd" };
-const hifi = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "dots", size: 2.4, color: VFD.glow, accent: VFD.label, bg: VFD.glass, radius: 6, finish: "vfd", ...look });
+const hifi = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "dots", size: 2.9, color: VFD.glow, accent: VFD.label, bg: VFD.glass, radius: 6, finish: "vfd", ...look });
 const vfdLoad = rule({ at: 0, color: VFD.glow }, { at: 90, color: VFD.peak });
 
 // Estudio: brushed aluminium studio gear low on the right, a VU-style needle for the frame rate and a meter for
@@ -135,7 +135,7 @@ const studio = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "int
 
 // Táctico: one panel down the left edge framed by corner brackets, the way a targeting display frames what it tracks;
 // off-white figures on a dark backing, olive marks.
-const TACTICAL = { white: "#eef0e4", olive: "#b3c271", backing: "#080b07a8", alert: "#ff5b3a" };
+const TACTICAL = { white: "#eef0e4", olive: "#b3c271", backing: "#080b07d1", alert: "#ff5b3a" };
 const tacticalAt = { x: 0.025, y: 0.22, anchor: "tl" as const, group: "track" };
 const tactical = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({
   font: "mono", size: 2.1, color: TACTICAL.white, accent: TACTICAL.olive, bg: TACTICAL.backing, frame: "brackets", shadow: "soft", ...look,
@@ -176,7 +176,7 @@ const revistaAt = { x: 0.025, y: 0.03, anchor: "tl" as const, group: "cover" };
 const revista = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "poster", size: 3.2, color: "#ffffff", accent: "#ffffffbf", shadow: "soft", labelAbove: true, ...look });
 
 // Holo: a projected panel down the left, cyan rings that split their edge into two colours as projections do.
-const HOLO = { cyan: "#7fe9ff", pale: "#c9f6ff", field: "#06182c8c", warn: "#ffb347" };
+const HOLO = { cyan: "#7fe9ff", pale: "#c9f6ff", field: "#061a2fd9", warn: "#ffb347" };
 const holoAt = { x: 0.025, y: 0.3, anchor: "tl" as const, group: "holo" };
 const holo = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "chakra", size: 2.6, color: HOLO.cyan, accent: HOLO.pale, bg: HOLO.field, radius: 10, finish: "holo", ...look });
 const holoLoad = rule({ at: 0, color: HOLO.cyan }, { at: 85, color: HOLO.warn });
@@ -323,7 +323,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     id: "gallery:hifi", name: "Hi-Fi", mode: "stack", gap: 0.3,
     pieces: [
       metric("cpu", "cpu_load", "blocks", hifiAt, hifi({ colorRule: vfdLoad }), "CPU"),
-      metric("fps", "fps", "pill", hifiAt, hifi({ size: 3, unit: false }), "FPS"),
+      metric("fps", "fps", "pill", hifiAt, hifi({ size: 3.4, unit: false }), "FPS"),
       metric("frametime", "frametime", "pill", hifiAt, hifi({}), "FT"),
       metric("gpu", "gpu_load", "blocks", hifiAt, hifi({ colorRule: vfdLoad }), "GPU"),
     ],

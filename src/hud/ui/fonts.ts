@@ -78,12 +78,22 @@ export const COMPANION: Partial<Record<FontId, FontId>> = { michroma: "inter", s
 
 const STYLE_ID = "pdc-hud-v2-fonts";
 
+const FONT_CSS = FACES
+  .map((face) => `@font-face{font-family:'${face.family}';src:url(${face.src}) format('woff2');font-weight:${face.weight};font-style:${face.style ?? "normal"};${face.range ? `unicode-range:${face.range};` : ""}font-display:block;}`)
+  .join("");
+
+/**
+ * Steam's windows outlive the plugin: after an update the sheet an older build left is still there, so it is
+ * rewritten when the faces changed, or the new ones would fall back until Steam restarts.
+ */
 export function ensureFonts(doc: Document): void {
-  if (doc.getElementById(STYLE_ID)) return;
+  const current = doc.getElementById(STYLE_ID);
+  if (current) {
+    if (current.textContent !== FONT_CSS) current.textContent = FONT_CSS;
+    return;
+  }
   const style = doc.createElement("style");
   style.id = STYLE_ID;
-  style.textContent = FACES
-    .map((face) => `@font-face{font-family:'${face.family}';src:url(${face.src}) format('woff2');font-weight:${face.weight};font-style:${face.style ?? "normal"};${face.range ? `unicode-range:${face.range};` : ""}font-display:block;}`)
-    .join("");
+  style.textContent = FONT_CSS;
   doc.head.appendChild(style);
 }
