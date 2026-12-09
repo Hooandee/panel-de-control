@@ -67,8 +67,15 @@ def report_actions(actions) -> list[dict]:
 
 
 def _selector_snapshot(value: dict) -> dict:
-    result = {key: value[key] for key in ("steam_rows", "shortcut_rows", "filtered", "no_metadata", "not_game", "unreadable", "recovered")
+    result = {key: value[key] for key in ("steam_rows", "shortcut_rows", "filtered", "unchecked_shortcuts", "no_metadata", "not_game",
+                                          "unreadable", "recovered")
               if type(value.get(key)) is int and 0 <= value[key] <= 1_000_000}
+    if type(value.get("compat_ms")) is int and 0 <= value["compat_ms"] <= 86_400_000:
+        result["compat_ms"] = value["compat_ms"]
+    unavailable = value.get("unavailable")
+    if isinstance(unavailable, dict):
+        result["unavailable"] = {key: unavailable[key] for key in ("unifideck_not_installed", "unifideck_no_exe", "unifideck_missing")
+                                 if type(unavailable.get(key)) is int and 0 <= unavailable[key] <= 1_000_000}
     if type(value.get("observed_at")) is int and 0 <= value["observed_at"] <= 4_294_967_295:
         result["observed_at"] = value["observed_at"]
     if "complete" in value and (value["complete"] is None or type(value["complete"]) is bool):
