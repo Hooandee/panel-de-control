@@ -10,10 +10,10 @@ export type Shape = (typeof SHAPES)[number];
 
 /**
  * Surface treatment of a plate, each a material drawn rather than a tint: lit glass, a CRT screen, a reflective LCD,
- * a vacuum fluorescent display, nixie tube glass, brushed aluminium, printed paper, glossy enamel, a hologram and
- * a plate with a hazard stripe.
+ * a vacuum fluorescent display, nixie tube glass, brushed aluminium, printed paper, glossy enamel, a hologram,
+ * a plate with a hazard stripe, a neon tube outline and the raised bevel of a classic desktop.
  */
-export const FINISHES = ["glass", "crt", "lcd", "vfd", "nixie", "brushed", "paper", "enamel", "holo", "hazard"] as const;
+export const FINISHES = ["glass", "crt", "lcd", "vfd", "nixie", "brushed", "paper", "enamel", "holo", "hazard", "tube", "bevel"] as const;
 export type Finish = (typeof FINISHES)[number];
 
 export type Anchor = "tl" | "tr" | "bl" | "br" | "tc" | "bc";

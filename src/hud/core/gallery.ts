@@ -6,6 +6,8 @@ export const GALLERY_IDS = [
   "sector", "horizonte", "traza", "fosforo", "neon", "orbita",
   "nixie", "segmentos", "hifi", "estudio", "tactico", "mecha",
   "bolsillo", "suizo", "gala", "caramelo", "revista", "holo",
+  "letrero", "synthwave", "visor", "radar", "vintage", "retro", "vapor", "lofi",
+  "cupertino", "material",
 ] as const;
 export type GalleryId = (typeof GALLERY_IDS)[number];
 export const DEFAULT_GALLERY: GalleryId = "nitido";
@@ -180,6 +182,62 @@ const HOLO = { cyan: "#7fe9ff", pale: "#c9f6ff", field: "#061a2fd9", warn: "#ffb
 const holoAt = { x: 0.025, y: 0.3, anchor: "tl" as const, group: "holo" };
 const holo = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "chakra", size: 2.6, color: HOLO.cyan, accent: HOLO.pale, bg: HOLO.field, radius: 10, finish: "holo", ...look });
 const holoLoad = rule({ at: 0, color: HOLO.cyan }, { at: 85, color: HOLO.warn });
+
+// Letrero: a neon sign, each figure inside its own bent tube, cyan for the frame rate and pink for the heat.
+const SIGN = { pink: "#ff3fa4", cyan: "#3ff3ff", back: "#12031c59", hot: "#ff5a3c" };
+const signAt = { x: 0.975, y: 0.035, anchor: "tr" as const, group: "sign" };
+const sign = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "fredoka", size: 2.6, color: SIGN.pink, accent: SIGN.pink, border: SIGN.pink, bg: SIGN.back, radius: 100, finish: "tube", ...look });
+
+// Synthwave: chrome-and-sunset eighties, slanted violet plates edged in magenta along the bottom, figures in sun yellow.
+const SYNTH = { sun: "#ffd23f", magenta: "#ff2bd6", night: "#1a0633d9", hot: "#ff4f6d" };
+const synthAt = { x: 0.025, y: 0.965, anchor: "bl" as const, group: "synth" };
+const synth = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "orbitron", size: 2.5, color: SYNTH.sun, accent: SYNTH.magenta, bg: SYNTH.night, border: SYNTH.magenta, skew: -12, shadow: "glow", ...look });
+
+// Visor: a helmet display along the top, every reading in its own bracketed frame with the name above it.
+const VISOR = { white: "#e8fff5", mint: "#5cffc1", glass: "#02110bb3", alert: "#ff5b3a" };
+const visorAt = { x: 0.5, y: 0.03, anchor: "tc" as const, group: "visor" };
+const visor = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "mono", size: 2.4, color: VISOR.white, accent: VISOR.mint, bg: VISOR.glass, frame: "brackets", labelAbove: true, ...look });
+const visorLoad = rule({ at: 0, color: VISOR.white }, { at: 90, color: VISOR.alert });
+
+// Radar: green phosphor test equipment low on the right, a frame time trace beside round scopes for the loads.
+const RADAR = { green: "#7dff9a", dim: "#3fbf5f", screen: "#020a04e6", warn: "#ffd34d" };
+const radarAt = { x: 0.975, y: 0.965, anchor: "br" as const, group: "radar" };
+const radar = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "mono", size: 2.6, color: RADAR.green, accent: RADAR.dim, bg: RADAR.screen, radius: 100, finish: "crt", shadow: "glow", ...look });
+const radarLoad = rule({ at: 0, color: RADAR.green }, { at: 90, color: RADAR.warn });
+
+// Vintage: two instruments of an old radio set, cream faces in brass bezels, serif numerals and a dark needle.
+const VINTAGE = { face: "#efe6d2", brass: "#b08a3e", print: "#3a2a1a", needle: "#22160e", red: "#b3261e" };
+const vintageAt = { x: 0.975, y: 0.965, anchor: "br" as const, group: "radio" };
+const vintage = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "bodoni", color: VINTAGE.needle, accent: VINTAGE.print, bg: VINTAGE.face, tag: VINTAGE.brass, ...look });
+
+// Retro: the raised grey panels of a classic desktop in the top left corner, loads as navy progress blocks.
+const RETRO = { grey: "#c3c3c3", ink: "#000000", navy: "#000080", red: "#c00000" };
+const retroAt = { x: 0.025, y: 0.035, anchor: "tl" as const, group: "desktop" };
+const retro = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "pixel", size: 2.8, color: RETRO.ink, accent: RETRO.navy, bg: RETRO.grey, finish: "bevel", ...look });
+const retroLoad = rule({ at: 0, color: RETRO.navy }, { at: 90, color: RETRO.red });
+
+// Vapor: vaporwave pastels on a projected panel, pink figures, aqua names, a column down the right edge.
+const VAPOR = { pink: "#ff9ad5", aqua: "#7ef9ff", field: "#2b1055cc", hot: "#ffde59" };
+const vaporAt = { x: 0.975, y: 0.25, anchor: "tr" as const, group: "vapor" };
+const vapor = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "space", size: 2.6, color: VAPOR.pink, accent: VAPOR.aqua, bg: VAPOR.field, radius: 4, finish: "holo", ...look });
+
+// Lo-fi: cosy cream cards printed on paper at the bottom left, brown figures and terracotta names above them.
+const LOFI = { cream: "#f3e9d8", brown: "#4a3426", clay: "#c0785a", warn: "#c0392b" };
+const lofiAt = { x: 0.025, y: 0.965, anchor: "bl" as const, group: "lofi" };
+const lofi = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "fredoka", size: 2.5, color: LOFI.brown, accent: LOFI.clay, bg: LOFI.cream, radius: 14, finish: "paper", labelAbove: true, ...look });
+
+// Cupertino: a phone's home screen widgets in the top right, dark rounded tiles, the name above the figure in the
+// system color of what it measures, battery as a ring.
+const IOS = { tile: "#1c1c1ee6", white: "#ffffff", green: "#30d158", orange: "#ff9f0a", blue: "#0a84ff", red: "#ff453a" };
+const iosAt = { x: 0.975, y: 0.035, anchor: "tr" as const, group: "widgets" };
+const ios = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "inter", size: 2.6, color: IOS.white, bg: IOS.tile, radius: 13, shadow: "soft", labelAbove: true, ...look });
+
+// Material: tonal surfaces of a material theme along the bottom, the frame rate in the primary container, the loads as
+// rounded progress bars on the surface container.
+const M3 = { primary: "#d0bcff", container: "#4f378b", onContainer: "#eaddff", surface: "#2b2930f2", onSurface: "#e6e0e9", error: "#f2b8b5" };
+const m3At = { x: 0.025, y: 0.965, anchor: "bl" as const, group: "m3" };
+const m3 = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "inter", size: 2.4, color: M3.onSurface, accent: M3.primary, bg: M3.surface, radius: 28, ...look });
+const m3Load = rule({ at: 0, color: M3.primary }, { at: 90, color: M3.error });
 
 export const GALLERY: Record<GalleryId, HudLayout> = {
   nitido: {
@@ -408,6 +466,94 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
       metric("cpu", "cpu_load", "ring", holoAt, holo({ colorRule: holoLoad }), "CPU"),
       metric("gpu", "gpu_load", "ring", holoAt, holo({ colorRule: holoLoad }), "GPU"),
       metric("frametime", "frametime", "pill", holoAt, holo({ size: 2.2 }), "FT"),
+    ],
+  },
+  letrero: {
+    id: "gallery:letrero", name: "Letrero", mode: "stack", gap: 1,
+    pieces: [
+      metric("fps", "fps", "pill", signAt, sign({ size: 3, unit: false, color: SIGN.cyan, accent: SIGN.cyan, border: SIGN.cyan, colorRule: rule({ at: 0, color: SIGN.hot }, { at: 30, color: SIGN.cyan }) }), "FPS"),
+      metric("cpu", "cpu_temp", "pill", signAt, sign({}), "CPU"),
+      metric("gpu", "gpu_temp", "pill", signAt, sign({}), "GPU"),
+    ],
+  },
+  synthwave: {
+    id: "gallery:synthwave", name: "Synthwave", mode: "stack", gap: 0.5,
+    pieces: [
+      metric("fps", "fps", "pill", synthAt, synth({ size: 3.2, unit: false, colorRule: rule({ at: 0, color: SYNTH.hot }, { at: 30, color: SYNTH.sun }) }), "FPS"),
+      metric("cpu", "cpu_temp", "pill", synthAt, synth({}), "CPU"),
+      metric("gpu", "gpu_temp", "pill", synthAt, synth({}), "GPU"),
+      metric("bat", "battery", "pill", synthAt, synth({}), "BAT", { fallback: "ram" }),
+    ],
+  },
+  visor: {
+    id: "gallery:visor", name: "Visor", mode: "stack", gap: 0.6,
+    pieces: [
+      metric("cpu", "cpu_load", "pill", visorAt, visor({ colorRule: visorLoad }), "CPU"),
+      metric("gpu", "gpu_load", "pill", visorAt, visor({ colorRule: visorLoad }), "GPU"),
+      metric("fps", "fps", "pill", visorAt, visor({ size: 3, unit: false, colorRule: rule({ at: 0, color: VISOR.alert }, { at: 30, color: VISOR.white }) }), "FPS"),
+      metric("low", "low1", "pill", visorAt, visor({ unit: false }), "1%"),
+      metric("frametime", "frametime", "pill", visorAt, visor({}), "FT"),
+    ],
+  },
+  radar: {
+    id: "gallery:radar", name: "Radar", mode: "stack", gap: 0.6,
+    pieces: [
+      metric("trace", "frametime", "graph", radarAt, radar({ radius: 8, size: 2.6, label: false, unit: false, grid: "graticule" })),
+      metric("fps", "fps", "ring", radarAt, radar({ size: 3, unit: false, colorRule: rule({ at: 0, color: RADAR.warn }, { at: 30, color: RADAR.green }) }), "FPS"),
+      metric("cpu", "cpu_load", "ring", radarAt, radar({ colorRule: radarLoad }), "CPU"),
+      metric("gpu", "gpu_load", "ring", radarAt, radar({ colorRule: radarLoad }), "GPU"),
+    ],
+  },
+  vintage: {
+    id: "gallery:vintage", name: "Vintage", mode: "stack", gap: 0.8,
+    pieces: [
+      metric("temp", "cpu_temp", "dial", vintageAt, vintage({ size: 2.3, colorRule: rule({ at: 30, color: VINTAGE.print }, { at: 85, color: VINTAGE.red }) }), undefined),
+      metric("fps", "fps", "dial", vintageAt, vintage({ size: 3.1, colorRule: rule({ at: 0, color: VINTAGE.red }, { at: 30, color: VINTAGE.print }) })),
+    ],
+  },
+  retro: {
+    id: "gallery:retro", name: "Retro", mode: "stack", flow: "column", gap: 0.3,
+    pieces: [
+      metric("fps", "fps", "pill", retroAt, retro({ size: 3.2, unit: false, colorRule: rule({ at: 0, color: RETRO.red }, { at: 30, color: RETRO.ink }) }), "FPS"),
+      metric("cpu", "cpu_load", "blocks", retroAt, retro({ colorRule: retroLoad }), "CPU"),
+      metric("gpu", "gpu_load", "blocks", retroAt, retro({ colorRule: retroLoad }), "GPU"),
+      metric("bat", "battery", "pill", retroAt, retro({}), "BAT", { fallback: "cpu_temp" }),
+    ],
+  },
+  vapor: {
+    id: "gallery:vapor", name: "Vapor", mode: "stack", flow: "column", gap: 0.5,
+    pieces: [
+      metric("fps", "fps", "pill", vaporAt, vapor({ size: 3.2, unit: false, colorRule: rule({ at: 0, color: VAPOR.hot }, { at: 30, color: VAPOR.pink }) }), "FPS"),
+      metric("frametime", "frametime", "pill", vaporAt, vapor({}), "FT"),
+      metric("cpu", "cpu_temp", "pill", vaporAt, vapor({}), "CPU"),
+      metric("gpu", "gpu_temp", "pill", vaporAt, vapor({}), "GPU"),
+    ],
+  },
+  lofi: {
+    id: "gallery:lofi", name: "Lo-fi", mode: "stack", gap: 0.6,
+    pieces: [
+      metric("fps", "fps", "pill", lofiAt, lofi({ size: 3, unit: false, colorRule: rule({ at: 0, color: LOFI.warn }, { at: 30, color: LOFI.brown }) }), "FPS"),
+      metric("cpu", "cpu_temp", "pill", lofiAt, lofi({}), "CPU"),
+      metric("gpu", "gpu_temp", "pill", lofiAt, lofi({}), "GPU"),
+      metric("bat", "battery", "pill", lofiAt, lofi({}), "BAT", { fallback: "ram" }),
+    ],
+  },
+  cupertino: {
+    id: "gallery:cupertino", name: "Cupertino", mode: "stack", gap: 0.7,
+    pieces: [
+      metric("fps", "fps", "pill", iosAt, ios({ size: 3, unit: false, accent: IOS.green, colorRule: rule({ at: 0, color: IOS.red }, { at: 30, color: IOS.white }) }), "FPS"),
+      metric("cpu", "cpu_temp", "pill", iosAt, ios({ accent: IOS.orange }), "CPU"),
+      metric("gpu", "gpu_temp", "pill", iosAt, ios({ accent: IOS.blue }), "GPU"),
+      metric("bat", "battery", "ring", iosAt, ios({ size: 2.1, color: IOS.green, accent: IOS.white, colorRule: rule({ at: 0, color: IOS.red }, { at: 20, color: IOS.green }) }), undefined, { fallback: "cpu_load" }),
+    ],
+  },
+  material: {
+    id: "gallery:material", name: "Material", mode: "stack", gap: 0.6,
+    pieces: [
+      metric("fps", "fps", "pill", m3At, m3({ size: 3, unit: false, color: M3.onContainer, accent: M3.onContainer, bg: M3.container, colorRule: rule({ at: 0, color: M3.error }, { at: 30, color: M3.onContainer }) }), "FPS"),
+      metric("cpu", "cpu_load", "bar", m3At, m3({ color: M3.primary, accent: M3.onSurface, colorRule: m3Load })),
+      metric("gpu", "gpu_load", "bar", m3At, m3({ color: M3.primary, accent: M3.onSurface, colorRule: m3Load })),
+      metric("temp", "cpu_temp", "pill", m3At, m3({}), "CPU"),
     ],
   },
 };

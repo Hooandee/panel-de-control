@@ -87,26 +87,30 @@ describe("dial piece", () => {
   it("points the needle along the 270 degree sweep and colors the value by zone", () => {
     const rule = { stops: [{ at: 0, color: "#ff0000" }, { at: 30, color: "#ffffff" }] };
     const low = render(<PieceView piece={piece("dial", "fps", { colorRule: rule })} source={reading({ fps: 24 })} locale="en" />);
-    expect(low.container.querySelector("g")!.getAttribute("transform")).toBe("rotate(189 50 50)");
+    expect(low.container.querySelector("[data-needle]")!.getAttribute("transform")).toBe("rotate(189 50 50)");
     expect(low.container.querySelector<HTMLElement>("[data-value]")!.style.color).toBe("#ff0000");
     cleanup();
     const full = render(<PieceView piece={piece("dial", "fps")} source={reading({ fps: 500 })} locale="en" />);
-    expect(full.container.querySelector("g")!.getAttribute("transform")).toBe("rotate(405 50 50)");
+    expect(full.container.querySelector("[data-needle]")!.getAttribute("transform")).toBe("rotate(405 50 50)");
   });
 
-  it("names what it reads above the hub and numbers only round marks", () => {
+  it("names what it reads under the hub and numbers round marks, the warning zones in their color", () => {
     const temp = render(<PieceView piece={piece("dial", "cpu_temp")} source={reading({ cpu_temp: 64 })} locale="en" />);
     expect(temp.container.querySelector("[data-caption]")!.textContent).toBe("CPU °C");
-    expect([...temp.container.querySelectorAll("[data-tick]")].map((tick) => tick.textContent)).toEqual(["30", "100"]);
+    expect([...temp.container.querySelectorAll("[data-tick]")].map((tick) => tick.textContent)).toEqual(["40", "60", "80", "100"]);
     cleanup();
     const fps = render(<PieceView piece={piece("dial", "fps")} source={reading({ fps: 60 })} locale="en" />);
     expect(fps.container.querySelector("[data-caption]")!.textContent).toBe("FPS");
-    expect([...fps.container.querySelectorAll("[data-tick]")].map((tick) => tick.textContent)).toEqual(["0", "40", "80", "120"]);
+    expect([...fps.container.querySelectorAll("[data-tick]")].map((tick) => tick.textContent)).toEqual(["0", "20", "40", "60", "80", "100", "120"]);
+    cleanup();
+    const zoned = render(<PieceView piece={piece("dial", "fps", { size: 3, colorRule: { stops: [{ at: 0, color: "#ff0000" }, { at: 30, color: "#ffffff" }] } })} source={reading({ fps: 60 })} locale="en" />);
+    expect([...zoned.container.querySelectorAll("[data-zone]")].map((zone) => zone.getAttribute("stroke"))).toEqual(["#ff0000"]);
+    expect(zoned.container.querySelector("[data-tick]")!.getAttribute("fill")).toBe("#ff0000");
   });
 
   it("hides the needle without data", () => {
     const { container } = render(<PieceView piece={piece("dial", "fps")} source={reading({ fps: null })} locale="en" />);
-    expect(container.querySelector<SVGGElement>("g")!.style.visibility).toBe("hidden");
+    expect(container.querySelector<SVGGElement>("[data-needle]")!.style.visibility).toBe("hidden");
   });
 });
 

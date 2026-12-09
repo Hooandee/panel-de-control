@@ -9,6 +9,8 @@ GALLERY = (
     "sector", "horizonte", "traza", "fosforo", "neon", "orbita",
     "nixie", "segmentos", "hifi", "estudio", "tactico", "mecha",
     "bolsillo", "suizo", "gala", "caramelo", "revista", "holo",
+    "letrero", "synthwave", "visor", "radar", "vintage", "retro", "vapor", "lofi",
+    "cupertino", "material",
 )
 # Templates that were renamed or replaced, kept so a saved choice lands on its closest successor.
 LEGACY_GALLERY = {
@@ -27,7 +29,7 @@ FONTS = (
     "seg7", "dots", "silk", "chakra", "fredoka", "bodoni", "poster", "stencil", "nixie",
 )
 SHADOWS = ("none", "soft", "glow")
-FINISHES = ("glass", "crt", "lcd", "vfd", "nixie", "brushed", "paper", "enamel", "holo", "hazard")
+FINISHES = ("glass", "crt", "lcd", "vfd", "nixie", "brushed", "paper", "enamel", "holo", "hazard", "tube", "bevel")
 FRAMES = ("brackets", "chamfer")
 DEFAULT_GAP = 0.8
 MAX_LAYOUTS = 30

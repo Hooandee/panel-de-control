@@ -9,6 +9,7 @@ import { theme } from "../../../theme";
 import { FIRST_SHAPE } from "../../core/catalog";
 import { addPiece, duplicatePiece, movePiece, movesWith, removePiece, setMode, type PieceSpec } from "../../core/editor";
 import { applyTemplateStyle, replaceWithTemplate } from "../../core/restyle";
+import { recolorAccent } from "../../core/accent";
 import { type Draft, withDraft } from "../../core/draft";
 import { type GalleryId, resolveLayout } from "../../core/gallery";
 import { metricsOf } from "../../core/groups";
@@ -388,6 +389,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
           onTemplate={(id) => { change(applyTemplateStyle(layout, id)); toast.show(t("hud2.editor.toast.styled")); }}
           onScale={(factor) => change(scaleSizes(layout, factor), "scale")}
           onResetSizes={() => change(resetSizes(layout))}
+          onAccent={(color, from, sliding) => change(recolorAccent(layout, color, from), sliding ? "accent" : undefined)}
           onGap={(gap) => change({ ...layout, gap: Math.round(gap * 10) / 10 }, "gap")}
           onRate={(rateHz) => history.push((currentDraft) => ({ ...currentDraft, rateHz }))}
           onRestart={() => { setRestarting(true); setStep("start"); }}

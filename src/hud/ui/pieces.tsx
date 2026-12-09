@@ -67,8 +67,9 @@ const BAR = "0.22em";
 
 const rgb = (color: string) => color.slice(0, 7);
 
-/** A fine grain printed once as an image: the paper's fibre, never redrawn while the values tick. */
-const GRAIN = `url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.35  0 0 0 0 0.3  0 0 0 0 0.22  0 0 0 0.22 0'/></filter><rect width='96' height='96' filter='url(%23g)'/></svg>")}")`;
+/** The paper's fibre as two fine weaves of faint lines and a soft light falling from the top: static, so it is never
+ *  redrawn while the values tick. */
+const GRAIN = `repeating-linear-gradient(87deg, rgba(90,66,40,0.05) 0 ${vh(0.05)}, rgba(0,0,0,0) ${vh(0.05)} ${vh(0.19)}), repeating-linear-gradient(3deg, rgba(255,255,255,0.18) 0 ${vh(0.04)}, rgba(0,0,0,0) ${vh(0.04)} ${vh(0.23)}), linear-gradient(180deg, rgba(255,255,255,0.22), rgba(120,90,50,0.06))`;
 
 /**
  * The plate's surface. The overlay window cannot see the game's pixels and must stay cheap while a game runs, so
@@ -83,6 +84,8 @@ const GRAIN = `url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://
  * - enamel: a glossy candy-coloured plate with a highlight on its upper half and a lip underneath.
  * - holo: a projected panel, scanlines, its edge split into two colours and a halo of its own light.
  * - hazard: a dark plate under a band of yellow and black stripes.
+ * - tube: a bent neon tube for an outline, a hot white core inside it and its colored light spilling out.
+ * - bevel: a raised grey plate of a classic desktop, light on the top and left edges, shade on the others.
  */
 export function surfaceOf(style: PieceStyle): CSSProperties {
   const c = rgb(style.color);
@@ -107,7 +110,7 @@ export function surfaceOf(style: PieceStyle): CSSProperties {
       textShadow: `0 0 0.06em ${c}, 0 0 0.22em ${c}b3, 0 0 0.6em ${c}55`,
     };
     case "nixie": return {
-      background: `linear-gradient(90deg, rgba(255,255,255,0) 6%, rgba(255,255,255,0.09) 10%, rgba(255,255,255,0) 16%), radial-gradient(circle, rgba(255,190,140,0.1) 0 32%, rgba(0,0,0,0) 40%) 0 0 / ${vh(0.5)} ${vh(0.44)}, radial-gradient(circle, rgba(255,190,140,0.1) 0 32%, rgba(0,0,0,0) 40%) ${vh(0.25)} ${vh(0.22)} / ${vh(0.5)} ${vh(0.44)}, radial-gradient(70% 90% at 50% 55%, ${c}38, rgba(0,0,0,0) 72%), ${style.bg ?? "#140b07"}`,
+      background: `linear-gradient(180deg, rgba(0,0,0,0) calc(100% - 0.3em), rgba(255,214,170,0.28) calc(100% - 0.3em), rgba(255,214,170,0.28) calc(100% - 0.26em), #2b1e16 calc(100% - 0.26em), #0c0705), linear-gradient(90deg, rgba(255,255,255,0) 6%, rgba(255,255,255,0.09) 10%, rgba(255,255,255,0) 16%), radial-gradient(circle, rgba(255,190,140,0.1) 0 32%, rgba(0,0,0,0) 40%) 0 0 / ${vh(0.5)} ${vh(0.44)}, radial-gradient(circle, rgba(255,190,140,0.1) 0 32%, rgba(0,0,0,0) 40%) ${vh(0.25)} ${vh(0.22)} / ${vh(0.5)} ${vh(0.44)}, radial-gradient(70% 90% at 50% 55%, ${c}38, rgba(0,0,0,0) 72%), ${style.bg ?? "#140b07"}`,
       boxShadow: `inset 0 ${vh(0.2)} ${vh(0.3)} rgba(255,255,255,0.12), inset 0 0 ${vh(1.4)} rgba(0,0,0,0.8), 0 ${vh(0.4)} ${vh(1.2)} rgba(0,0,0,0.4)`,
       textShadow: `0 0 0.04em #fff6e0, 0 0 0.16em ${c}, 0 0 0.5em ${c}99, 0 0 1em ${c}44`,
     };
@@ -133,6 +136,23 @@ export function surfaceOf(style: PieceStyle): CSSProperties {
       background: `repeating-linear-gradient(-45deg, #ffd400 0 ${vh(0.55)}, #141414 ${vh(0.55)} ${vh(1.1)}) top left / 100% 0.2em no-repeat, ${style.bg ?? "#141414"}`,
       boxShadow: `0 ${vh(0.4)} ${vh(1.2)} rgba(0,0,0,0.4)`,
     };
+    case "tube": {
+      const glow = rgb(style.border ?? style.color);
+      return {
+        background: `radial-gradient(120% 160% at 50% 50%, ${glow}26, rgba(0,0,0,0) 70%), ${style.bg ?? "rgba(8,2,18,0.3)"}`,
+        border: `${vh(0.24)} solid ${glow}`,
+        boxShadow: `0 0 ${vh(0.5)} ${glow}, 0 0 ${vh(1.8)} ${glow}99, inset 0 0 ${vh(0.9)} ${glow}66, inset 0 0 0 ${vh(0.06)} rgba(255,255,255,0.55)`,
+        textShadow: `0 0 0.04em #ffffff, 0 0 0.14em ${c}, 0 0 0.42em ${c}cc, 0 0 0.9em ${c}66`,
+      };
+    }
+    case "bevel": {
+      const edge = vh(0.22);
+      return {
+        background: `linear-gradient(180deg, rgba(255,255,255,0.08), rgba(0,0,0,0.05)), ${style.bg ?? "#c3c3c3"}`,
+        boxShadow: `inset -${edge} -${edge} 0 #0a0a0a, inset ${edge} ${edge} 0 #ffffff, inset -${vh(0.44)} -${vh(0.44)} 0 #808080, inset ${vh(0.44)} ${vh(0.44)} 0 #dfdfdf`,
+        textShadow: "none",
+      };
+    }
     default: return { background: style.bg };
   }
 }
@@ -173,6 +193,9 @@ const padOf = (piece: HudPiece, joint?: Joint): string => {
   return `${joint === "first" ? edge : inner} ${side} ${joint === "last" ? edge : inner}`;
 };
 
+/** A nixie plate is the tube itself: a glass dome over a flat socket. Every other plate takes its corner radius. */
+const radiusOf = (style: PieceStyle): string => (style.finish === "nixie" ? "50% 50% 0.1em 0.1em / 0.9em 0.9em 0.1em 0.1em" : vh(style.radius / 8));
+
 /** A skewed readout with a tag draws the label as a filled block in front of the value plate. */
 const isTagged = (piece: HudPiece): boolean => !!(piece.style.skew && piece.style.tag && labelOf(piece));
 
@@ -199,8 +222,8 @@ function frame(piece: HudPiece, boxed: boolean, joint?: Joint): CSSProperties {
       padding: isTagged(piece) ? 0 : padOf(piece),
       boxShadow: style.shadow === "soft" ? `0 ${vh(0.5)} ${vh(1.6)} rgba(0,0,0,0.3)` : undefined,
       ...plateLook(style),
-      ...(skew ? { transform: `skewX(${skew}deg)`, position: "relative" } : { border: style.border && !style.frame && style.finish !== "lcd" ? `${vh(0.12)} solid ${style.border}` : undefined }),
-      borderRadius: skew ? 0 : vh(style.radius / 8),
+      ...(skew ? { transform: `skewX(${skew}deg)`, position: "relative" } : { border: style.border && !style.frame && style.finish !== "lcd" && style.finish !== "tube" ? `${vh(0.12)} solid ${style.border}` : undefined }),
+      borderRadius: skew ? 0 : radiusOf(style),
     } : {}),
   };
 }
@@ -356,7 +379,7 @@ const Ring: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
   const unit = piece.style.unit ? formatValue(piece.metric!, null, locale).unit : "";
   const label = piece.style.label ? labelOf(piece) || LABELS[piece.metric!] : "";
   return (
-    <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, true), color: piece.style.accent ?? "#ffffff", position: "relative", display: "inline-block" }}>
+    <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, true), color: piece.style.accent ?? "#ffffff", position: "relative", justifyContent: "center", ...(piece.style.bg || piece.style.finish ? { padding: vh(piece.style.size * 0.3) } : {}), ...(piece.style.radius >= 50 ? { alignSelf: "center" } : {}) }}>
       <span style={{ position: "relative", display: "block", width: "3.4em", height: "3.4em" }}>
         <svg viewBox="0 0 40 40" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block", overflow: "visible" }}>
           <path d={RING_PATH} fill="none" stroke={UNDERLAY} strokeWidth="5.4" strokeLinecap="round" />
@@ -495,24 +518,33 @@ const Graph: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: J
   );
 };
 
-/** The semicircle shares the dial's language (round-capped arc, graduated scale) in a lighter build: no needle, a single arc that fills. */
-const GAUGE_PATH = arcPath(60, 60, 50, 180, 180);
-const GAUGE_TICKS = Array.from({ length: 5 }, (_, at) => {
-  const index = at + 1;
-  const angle = ((180 + index * 30) * Math.PI) / 180;
-  const inner = index === 3 ? 34 : 38;
-  return { key: index, x0: 60 + 41 * Math.cos(angle), y0: 60 + 41 * Math.sin(angle), x1: 60 + inner * Math.cos(angle), y1: 60 + inner * Math.sin(angle) };
+/** The semicircle shares the dial's language in a lighter build: a graduated scale over a track that fills, and a
+ *  pointer riding the end of the fill. */
+const GAUGE_PATH = arcPath(60, 60, 48, 180, 180);
+const GAUGE_TICKS = Array.from({ length: 21 }, (_, index) => {
+  const major = index % 5 === 0;
+  const angle = ((180 + index * 9) * Math.PI) / 180;
+  const inner = major ? 33 : 36.5;
+  return { key: index, major, x0: 60 + 39.5 * Math.cos(angle), y0: 60 + 39.5 * Math.sin(angle), x1: 60 + inner * Math.cos(angle), y1: 60 + inner * Math.sin(angle) };
 });
 
 const Gauge: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: Joint }> = ({ piece, source, locale, joint }) => {
   const arc = useRef<SVGPathElement>(null);
+  const pointer = useRef<SVGGElement>(null);
   const value = useRef<HTMLSpanElement>(null);
   const apply = useCallback((snapshot: HudSnapshot | null) => {
     const reading = valueOf(piece, snapshot);
+    const share = fraction(piece.metric!, reading);
+    const color = colorFor(piece.style, reading);
     if (arc.current) {
-      arc.current.setAttribute("stroke-dasharray", `${(fraction(piece.metric!, reading) * 100).toFixed(1)} 100`);
-      arc.current.setAttribute("stroke", colorFor(piece.style, reading));
+      arc.current.setAttribute("stroke-dasharray", `${(share * 100).toFixed(1)} 100`);
+      arc.current.setAttribute("stroke", color);
       arc.current.style.visibility = reading === null ? "hidden" : "visible";
+    }
+    if (pointer.current) {
+      pointer.current.setAttribute("transform", `rotate(${(180 * share).toFixed(1)} 60 60)`);
+      pointer.current.setAttribute("fill", color);
+      pointer.current.style.visibility = reading === null ? "hidden" : "visible";
     }
     if (value.current) setText(value.current, textOf(piece, reading, locale).text);
   }, [piece, locale]);
@@ -522,10 +554,13 @@ const Gauge: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: J
   return (
     <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, true, joint), color: tick, position: "relative", display: "inline-block" }}>
       <svg viewBox="0 0 120 66" style={{ width: "5em", height: "2.75em", display: "block", overflow: "visible" }}>
-        <path d={GAUGE_PATH} fill="none" stroke={UNDERLAY} strokeWidth="11" strokeLinecap="round" />
-        <path d={GAUGE_PATH} fill="none" stroke={piece.style.accent ?? piece.style.color} strokeOpacity={TRACK_OPACITY} strokeWidth="7" strokeLinecap="round" />
-        <path ref={arc} d={GAUGE_PATH} pathLength={100} fill="none" stroke={piece.style.color} strokeWidth="7" strokeLinecap="round" strokeDasharray="0 100" style={{ visibility: "hidden" }} />
-        {GAUGE_TICKS.map((mark) => <line key={mark.key} x1={mark.x0} y1={mark.y0} x2={mark.x1} y2={mark.y1} stroke={tick} strokeOpacity="0.5" strokeWidth="1.4" strokeLinecap="round" />)}
+        <path d={GAUGE_PATH} fill="none" stroke={UNDERLAY} strokeWidth="9" strokeLinecap="butt" />
+        <path d={GAUGE_PATH} fill="none" stroke={piece.style.accent ?? piece.style.color} strokeOpacity={TRACK_OPACITY} strokeWidth="5.5" strokeLinecap="butt" />
+        <path ref={arc} d={GAUGE_PATH} pathLength={100} fill="none" stroke={piece.style.color} strokeWidth="5.5" strokeLinecap="butt" strokeDasharray="0 100" style={{ visibility: "hidden" }} />
+        {GAUGE_TICKS.map((mark) => <line key={mark.key} x1={mark.x0.toFixed(2)} y1={mark.y0.toFixed(2)} x2={mark.x1.toFixed(2)} y2={mark.y1.toFixed(2)} stroke={tick} strokeOpacity={mark.major ? 0.85 : 0.45} strokeWidth={mark.major ? 1.8 : 0.9} />)}
+        <g ref={pointer} data-pointer style={{ visibility: "hidden" }}>
+          <path d="M5 60 L17 56.6 L17 63.4 Z" stroke="rgba(0,0,0,0.45)" strokeWidth="0.8" strokeLinejoin="round" />
+        </g>
       </svg>
       <span style={{ position: "absolute", left: 0, right: 0, bottom: "0.04em", display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "baseline", justifyItems: "start" }}>
         <span />
@@ -649,21 +684,52 @@ const polar = (angle: number, radius: number): [number, number] => {
   const radians = (angle * Math.PI) / 180;
   return [50 + radius * Math.cos(radians), 50 + radius * Math.sin(radians)];
 };
+const fixed = (n: number) => n.toFixed(2);
 
+/** Relative luminance of a hex color, alpha ignored; unknown colors count as dark. */
+function lightness(color: string | undefined): number {
+  const hex = color?.match(/^#([0-9a-f]{6})/i)?.[1];
+  if (!hex) return 0;
+  const [r, g, b] = [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Blends two hex colors, alpha ignored. */
+function mix(color: string, other: string, amount: number): string {
+  const channel = (hex: string, at: number) => parseInt(hex.slice(at, at + 2), 16);
+  return `#${[1, 3, 5].map((at) => Math.round(channel(color, at) * (1 - amount) + channel(other, at) * amount).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** Numbered marks fall on round values: the smallest step that keeps the scale to a few intervals. */
+function scaleStep(low: number, high: number, intervals: number): number {
+  return [5, 10, 20, 25, 50, 100, 200, 500, 1000].find((step) => (high - low) / step <= intervals) ?? (high - low) / intervals;
+}
+
+/** A tapered needle along +x from the hub, with a short counterweight behind it. */
+const NEEDLE = "M-9 -2.4 L-2 -1.9 L30 -1.05 L40.5 0 L30 1.05 L-2 1.9 L-9 2.4 Z";
+
+/** The instrument is static gradients over a few paths: a turned bezel, a face that darkens to its rim, a band where
+ *  the rule changes color, a graduated scale, a tapered needle with its shadow, a flat hub cap and a sheen of glass.
+ *  Only the needle and the value move. */
 const Dial: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ piece, source, locale }) => {
   const needle = useRef<SVGGElement>(null);
+  const shadow = useRef<SVGGElement>(null);
   const value = useRef<HTMLSpanElement>(null);
-  const shade = useId();
+  const id = useId().replace(/:/g, "");
   const metric = piece.metric!;
   const [low, high] = rangeOf(metric);
   const { style } = piece;
-  const numerals = style.accent ?? style.color;
+  const face = style.bg ?? "#0b0c0e";
+  const light = lightness(face) > 0.45;
+  const numerals = style.accent ?? (light ? "#16181a" : "#f1efe9");
   const angleOf = (reading: number) => DIAL_START + DIAL_SWEEP * Math.min(1, Math.max(0, (reading - low) / (high - low)));
   const apply = useCallback((snapshot: HudSnapshot | null) => {
     const reading = valueOf(piece, snapshot);
-    if (needle.current) {
-      needle.current.setAttribute("transform", `rotate(${reading === null ? DIAL_START : angleOf(reading)} 50 50)`);
-      needle.current.style.visibility = reading === null ? "hidden" : "visible";
+    const turn = `rotate(${reading === null ? DIAL_START : angleOf(reading)} 50 50)`;
+    for (const node of [needle.current, shadow.current]) {
+      if (!node) continue;
+      node.setAttribute("transform", turn);
+      node.style.visibility = reading === null ? "hidden" : "visible";
     }
     if (value.current) {
       setText(value.current, textOf(piece, reading, locale).text);
@@ -672,53 +738,86 @@ const Dial: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [piece, locale]);
   useLive(source, apply);
-  // The dial names what it reads above the hub: its label, or the unit when the metric has no label (FPS).
+  // The dial names what it reads under the hub, where the needle never sweeps: its label, or the unit when the metric has no label (FPS).
   const unit = style.unit ? formatValue(metric, null, locale).unit : "";
   const label = labelOf(piece);
   const caption = label && unit ? `${label} ${unit}` : label || unit;
-  const zones = (style.colorRule?.stops ?? [{ at: low, color: style.accent ?? style.color }]).map((stop, index, all) => ({
+  const stops = style.colorRule?.stops ?? [];
+  const zones = stops.map((stop, index, all) => ({
     from: Math.max(low, Math.min(high, index === 0 ? low : stop.at)),
     to: Math.max(low, Math.min(high, all[index + 1]?.at ?? high)),
     color: stop.color,
-  }));
-  const zoneAt = (reading: number) => [...zones].reverse().find((zone) => reading >= zone.from)?.color ?? zones[0].color;
-  const step = (high - low) / 12;
-  const marks = Array.from({ length: 13 }, (_, index) => low + index * step);
-  const arcs = zones.map((zone, index) => ({ zone, index })).filter(({ zone }) => zone.to > zone.from).map(({ zone, index }) => {
-    const [x0, y0] = polar(angleOf(zone.from), 31);
-    const [x1, y1] = polar(angleOf(zone.to), 31);
-    const large = angleOf(zone.to) - angleOf(zone.from) > 180 ? 1 : 0;
-    return <path key={index} d={`M${x0.toFixed(2)} ${y0.toFixed(2)} A31 31 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`} fill="none" stroke={zone.color} strokeWidth="3" />;
-  });
+  })).filter((zone) => zone.to > zone.from);
+  // The widest zone is the normal range and stays in the print color; the others are warnings and get a band.
+  const normal = zones.reduce<(typeof zones)[number] | undefined>((wide, zone) => (!wide || zone.to - zone.from > wide.to - wide.from ? zone : wide), undefined);
+  const warnings = zones.filter((zone) => zone !== normal);
+  const inkAt = (reading: number) => warnings.find((zone) => reading >= zone.from && reading <= zone.to)?.color ?? numerals;
+  const step = scaleStep(low, high, style.size < 2.6 ? 4 : 6);
+  const first = Math.ceil(low / step) * step;
+  const majors = Array.from({ length: Math.floor((high - first) / step) + 1 }, (_, index) => first + index * step);
+  const minors = Array.from({ length: Math.round((high - low) / (step / 5)) + 1 }, (_, index) => low + (index * step) / 5).filter((mark) => !majors.some((major) => Math.abs(major - mark) < 1e-6));
+  const band = (zone: { from: number; to: number }, radius: number) => {
+    const [x0, y0] = polar(angleOf(zone.from), radius);
+    const [x1, y1] = polar(angleOf(zone.to), radius);
+    return `M${fixed(x0)} ${fixed(y0)} A${radius} ${radius} 0 ${angleOf(zone.to) - angleOf(zone.from) > 180 ? 1 : 0} 1 ${fixed(x1)} ${fixed(y1)}`;
+  };
+  // A tag color turns the bezel into that metal (brass, copper); without one it is chrome, bright on a light face.
+  const bezel = style.tag ? [mix(style.tag, "#ffffff", 0.55), style.tag, mix(style.tag, "#000000", 0.55)] : light ? ["#fbfcfd", "#9aa1a8", "#5f656c"] : ["#8a8f96", "#2a2d31", "#121315"];
   return (
     <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, false), display: "block", position: "relative", width: "7em", height: "7em" }}>
-      <svg viewBox="0 0 100 100" style={{ width: "100%", height: "100%", display: "block" }}>
+      <svg viewBox="0 0 100 100" style={{ width: "100%", height: "100%", display: "block", overflow: "visible" }}>
         <defs>
-          <radialGradient id={shade}>
-            <stop offset="62%" stopColor="rgba(0,0,0,0)" />
-            <stop offset="100%" stopColor="rgba(0,0,0,0.6)" />
+          <linearGradient id={`${id}b`} x1="0" y1="0" x2="0.35" y2="1">
+            <stop offset="0" stopColor={bezel[0]} />
+            <stop offset="0.55" stopColor={bezel[1]} />
+            <stop offset="1" stopColor={bezel[2]} />
+          </linearGradient>
+          <radialGradient id={`${id}f`} cx="0.5" cy="0.42" r="0.6">
+            <stop offset="0" stopColor="#ffffff" stopOpacity={light ? 0.28 : 0.07} />
+            <stop offset="0.7" stopColor="#000000" stopOpacity="0" />
+            <stop offset="1" stopColor="#000000" stopOpacity={light ? 0.28 : 0.55} />
           </radialGradient>
+          <linearGradient id={`${id}g`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#ffffff" stopOpacity={light ? 0.4 : 0.13} />
+            <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
+          </linearGradient>
         </defs>
-        <circle cx="50" cy="50" r="49" fill={style.bg ?? "none"} stroke={style.border} strokeWidth="1" />
-        <circle cx="50" cy="50" r="49" fill={`url(#${shade})`} />
-        {arcs}
-        {marks.map((mark, index) => {
-          const major = index % 2 === 0;
-          const [x0, y0] = polar(angleOf(mark), 30);
-          const [x1, y1] = polar(angleOf(mark), major ? 25 : 27.5);
-          return <line key={mark} x1={x0} y1={y0} x2={x1} y2={y1} stroke={zoneAt(mark)} strokeWidth={major ? 2 : 1.2} />;
+        <circle cx="50" cy="50" r="50" fill="rgba(0,0,0,0.35)" />
+        <circle cx="50" cy="50" r="49" fill={`url(#${id}b)`} />
+        <circle cx="50" cy="50" r="45.6" fill={face} />
+        <circle cx="50" cy="50" r="45.6" fill={`url(#${id}f)`} stroke={style.border ?? "rgba(0,0,0,0.6)"} strokeWidth="0.8" />
+        <path d={band({ from: low, to: high }, 43)} fill="none" stroke={numerals} strokeOpacity="0.3" strokeWidth="0.6" />
+        {warnings.map((zone, index) => <path key={index} data-zone d={band(zone, 41.6)} fill="none" stroke={zone.color} strokeWidth="3.4" />)}
+        {minors.map((mark) => {
+          const [x0, y0] = polar(angleOf(mark), 43);
+          const [x1, y1] = polar(angleOf(mark), 40);
+          return <line key={`m${mark}`} x1={fixed(x0)} y1={fixed(y0)} x2={fixed(x1)} y2={fixed(y1)} stroke={inkAt(mark)} strokeOpacity="0.75" strokeWidth="0.7" />;
         })}
-        {marks.filter((mark, index) => index % 4 === 0 && (index === 0 || index === 12 || Number.isInteger(mark / 10))).map((mark) => {
-          const [x, y] = polar(angleOf(mark), 40.5);
-          return <text key={mark} data-tick x={x} y={y} fill={numerals} fontSize="6.5" textAnchor="middle" dominantBaseline="central">{Math.round(mark)}</text>;
+        {majors.map((mark) => {
+          const [x0, y0] = polar(angleOf(mark), 43);
+          const [x1, y1] = polar(angleOf(mark), 36.5);
+          return <line key={`M${mark}`} x1={fixed(x0)} y1={fixed(y0)} x2={fixed(x1)} y2={fixed(y1)} stroke={inkAt(mark)} strokeWidth="1.7" />;
         })}
-        <g ref={needle} transform={`rotate(${DIAL_START} 50 50)`} style={{ visibility: "hidden" }}>
-          <line x1="44" y1="50" x2="79" y2="50" stroke={style.color} strokeWidth="2.6" strokeLinecap="round" />
+        {majors.map((mark) => {
+          const [x, y] = polar(angleOf(mark), 27.5);
+          return <text key={`t${mark}`} data-tick x={fixed(x)} y={fixed(y)} fill={inkAt(mark)} fontSize="7.5" textAnchor="middle" dominantBaseline="central">{Math.round(mark)}</text>;
+        })}
+        <g transform="translate(1.1 1.8)">
+          <g ref={shadow} transform={`rotate(${DIAL_START} 50 50)`} style={{ visibility: "hidden" }}>
+            <path d={NEEDLE} transform="translate(50 50)" fill="#000000" fillOpacity="0.4" />
+          </g>
         </g>
-        <circle cx="50" cy="50" r="4.5" fill={style.color} />
+        <g ref={needle} data-needle transform={`rotate(${DIAL_START} 50 50)`} style={{ visibility: "hidden" }}>
+          <path d={NEEDLE} transform="translate(50 50)" fill={style.color} />
+          <path d="M-2 -0.5 L30 -0.3 L40.5 0 Z" transform="translate(50 50)" fill="#ffffff" fillOpacity="0.35" />
+        </g>
+        <circle cx="50" cy="50" r="4.4" fill="#141518" stroke={light ? "rgba(0,0,0,0.4)" : "rgba(255,255,255,0.22)"} strokeWidth="0.45" />
+        <path d="M6 46 A44 44 0 0 1 94 46 Q50 30 6 46 Z" fill={`url(#${id}g)`} />
       </svg>
-      {caption && <span data-caption style={{ ...small, ...unitFace(piece), position: "absolute", left: 0, right: 0, top: "29%", textAlign: "center", fontSize: "0.46em", color: numerals, opacity: 0.8, transform: "translateY(-50%)" }}>{caption}</span>}
-      <span ref={value} data-value style={{ position: "absolute", left: 0, right: 0, top: "75%", textAlign: "center", fontSize: "0.8em", color: numerals }}>{DASH}</span>
+      {caption && <span data-caption style={{ ...small, ...unitFace(piece), position: "absolute", left: 0, right: 0, top: "61%", textAlign: "center", fontSize: "0.4em", letterSpacing: "0.14em", color: numerals, opacity: 0.85, transform: "translateY(-50%)" }}>{caption}</span>}
+      <span style={{ position: "absolute", left: "37%", right: "37%", top: "68%", height: "14%", borderRadius: "0.12em", background: light ? "rgba(0,0,0,0.08)" : "rgba(0,0,0,0.5)", boxShadow: `inset 0 0.03em 0.08em rgba(0,0,0,${light ? 0.35 : 0.8}), 0 0.02em 0 rgba(255,255,255,${light ? 0.5 : 0.08})`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <span ref={value} data-value style={{ fontSize: "0.66em", color: numerals }}>{DASH}</span>
+      </span>
     </div>
   );
 };
@@ -751,7 +850,7 @@ const jointOf = (group: PieceGroup, index: number): Joint | undefined => {
 function plateOf(group: PieceGroup): CSSProperties {
   if (!jointOf(group, 0)) return {};
   const first = group.pieces[0].style;
-  return { ...plateLook(first), border: first.border && !first.frame && first.finish !== "lcd" ? `${vh(0.12)} solid ${first.border}` : undefined, borderRadius: vh(first.radius / 8) };
+  return { ...plateLook(first), border: first.border && !first.frame && first.finish !== "lcd" && first.finish !== "tube" ? `${vh(0.12)} solid ${first.border}` : undefined, borderRadius: radiusOf(first) };
 }
 
 const SCRIM_PAD = { side: 2.4, bottom: 3.4 };

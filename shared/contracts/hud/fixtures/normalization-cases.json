@@ -52,14 +52,14 @@
     "name": "plate finishes, frames and the caption label are kept, unknown ones dropped",
     "input": {"version": 1, "active": "g", "layouts": {"g": {"id": "g", "name": "G", "mode": "stack", "pieces": [
       {"id": "a", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"finish": "glass"}},
-      {"id": "b", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"finish": "crt"}},
+      {"id": "b", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"finish": "tube"}},
       {"id": "c", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"finish": "frosted"}},
       {"id": "d", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"finish": "lcd", "font": "seg7", "frame": "brackets", "labelAbove": true}},
       {"id": "e", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"frame": "bevel", "labelAbove": "yes"}}
     ]}}},
     "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "g", "rateHz": 2, "layouts": {"g": {"id": "g", "name": "G", "mode": "stack", "pieces": [
       {"id": "a", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true, "finish": "glass"}},
-      {"id": "b", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true, "finish": "crt"}},
+      {"id": "b", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true, "finish": "tube"}},
       {"id": "c", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}},
       {"id": "d", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"font": "seg7", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true, "finish": "lcd", "frame": "brackets", "labelAbove": true}},
       {"id": "e", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}}

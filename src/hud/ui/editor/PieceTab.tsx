@@ -1,16 +1,17 @@
 import { TextField } from "@decky/ui";
-import { FC, useState } from "react";
+import { FC } from "react";
 
-import { LuChevronDown, LuChevronRight, LuCopy, LuEqual, LuRotateCcw, LuPalette, LuTrash2 } from "react-icons/lu";
+import { LuCopy, LuEqual, LuRotateCcw, LuTrash2 } from "react-icons/lu";
 
-import { Collapsible, ColorPicker, InspectorGroup, ListRow, MenuRow, RowList, Segmented, Stepper, Swatches, ToggleRow, type SwatchOption } from "../../../components/editor";
+import { Collapsible, InspectorGroup, ListRow, MenuRow, RowList, Segmented, Stepper, Swatches, ToggleRow, type SwatchOption } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
 import { METRIC_GROUPS, shapesFor } from "../../core/catalog";
 import { ruleFor, ruleKind, type RuleKind } from "../../core/colorRules";
 import { setAnchor, setLabel, setMetric, setScrim, setShape, setStyle, setText } from "../../core/editor";
 import { groupKey } from "../../core/groups";
-import { PALETTE, PLATES, TEMPLATE_PLATES, withAlpha } from "../../core/palettes";
+import { PLATES, TEMPLATE_PLATES, withAlpha } from "../../core/palettes";
+import { ColorChoice, ColorSwatches, NONE } from "./colors";
 import { defaultSize, matchSizes, resetSize, setSize } from "../../core/resize";
 import { FONT_FAMILY, FONT_STYLE, FONT_WEIGHT } from "../fonts";
 import { LEAD, ShapePreview } from "./tiles";
@@ -33,17 +34,6 @@ const FontSample: FC<{ font: FontId }> = ({ font }) => (
 
 const ANCHORS: Anchor[] = ["tl", "tc", "tr", "bl", "bc", "br"];
 const ANCHOR_GLYPH: Record<Anchor, string> = { tl: "↖", tc: "↑", tr: "↗", bl: "↙", bc: "↓", br: "↘" };
-/** The templates' swatches without the near-whites they repeat: one white, the rest are tints of it. */
-const channels = (hex: string): number[] | null => (/^#[0-9a-f]{6}/i.test(hex) ? [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) : null);
-const COLORS: string[] = PALETTE.filter((hex, index) => {
-  const rgb = channels(hex);
-  const nearWhite = !!rgb && rgb.every((v) => v > 0xe0);
-  return !nearWhite || PALETTE.findIndex((other) => channels(other)?.every((v) => v > 0xe0)) === index;
-});
-const isDark = (hex: string) => (channels(hex)?.reduce((sum, v) => sum + v, 0) ?? 255) < 3 * 0x50;
-/** A slash over the swatch's background: "none". */
-const NONE = `linear-gradient(135deg, transparent 44%, ${theme.color.danger} 44% 56%, transparent 56%), ${theme.ev.surfaceRaised}`;
-
 export const PieceTab: FC<{
   layout: HudLayout;
   selected: string | null;
@@ -56,7 +46,6 @@ export const PieceTab: FC<{
   onRemove: (id: string) => void;
 }> = ({ layout, selected, capabilities, onChange, full, onDuplicate, onRemove }) => {
   const { t, lang } = useI18n();
-  const [custom, setCustom] = useState(false);
   const piece = layout.pieces.find((candidate) => candidate.id === selected);
   if (!piece) return <div style={{ fontSize: theme.ev.fontBody, color: theme.ev.textMuted, lineHeight: 1.4 }}>{t("hud2.editor.stage.noPiece")}</div>;
   const { style } = piece;
@@ -72,22 +61,13 @@ export const PieceTab: FC<{
     </InspectorGroup>
   );
   const decimal = (value: number) => value.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const edge = theme.ev.textMuted;
-  const colorOption = (color: string): SwatchOption => ({ id: color, color, label: color, ...(isDark(color) ? { edge } : {}) });
-  const colorSwatches = (value: string | undefined, onPick: (color: string | undefined) => void, none?: string) => (
-    <Swatches
-      columns={6} align
-      value={value ?? (none ? "none" : null)}
-      options={[...(none ? [{ id: "none", color: NONE, label: none }] : []), ...COLORS.map(colorOption)]}
-      onChange={(pick) => onPick(pick === "none" ? undefined : pick)}
-    />
-  );
+  const colorSwatches = (value: string | undefined, onPick: (color: string | undefined) => void, none?: string) => <ColorSwatches value={value} onPick={onPick} none={none} />;
   const plateOptions: SwatchOption[] = [
     { id: "none", color: NONE, label: t("hud2.editor.plate.none") },
     { id: PLATES.glass, color: PLATES.glass, label: t("hud2.editor.plate.glass") },
     { id: PLATES.dark, color: PLATES.dark, label: t("hud2.editor.plate.dark") },
     ...TEMPLATE_PLATES.map((plate, index) => ({ id: plate, color: plate, label: t("hud2.editor.plate.template", { n: index + 1 }) })),
-  ].map((option) => ({ ...option, edge }));
+  ].map((option) => ({ ...option, edge: theme.ev.textMuted }));
   const kind = ruleKind(style.colorRule);
   const first = layout.pieces.find((candidate) => groupKey(candidate) === groupKey(piece)) ?? piece;
 
@@ -128,16 +108,8 @@ export const PieceTab: FC<{
         </RowList>
       )}
 
-      <InspectorGroup label={t("hud2.editor.piece.color")}>
-        {colorSwatches(kind === "off" ? style.color : undefined, (color) => color && patch({ color, colorRule: undefined }))}
-        <ListRow expanded={custom} label={t("hud2.editor.piece.colorOther")} leading={<LuPalette />} trailing={custom ? <LuChevronDown /> : <LuChevronRight />} onPick={() => setCustom(!custom)} />
-        {custom && (
-          <div style={{ marginLeft: theme.space.md, paddingLeft: theme.space.md, boxShadow: `inset 2px 0 0 ${theme.ev.hairline}` }}>
-            <ColorPicker value={style.color} onChange={(color) => patch({ color, colorRule: undefined }, "color")}
-              labels={{ hue: t("hud2.editor.color.hue"), saturation: t("hud2.editor.color.saturation"), brightness: t("hud2.editor.color.brightness"), less, more }} />
-          </div>
-        )}
-      </InspectorGroup>
+      <ColorChoice label={t("hud2.editor.piece.color")} value={style.color} picked={kind === "off" ? style.color : undefined}
+        onPick={(color) => patch({ color, colorRule: undefined })} onSlide={(color) => patch({ color, colorRule: undefined }, "color")} />
 
       {metric && (
         <InspectorGroup label={t("hud2.editor.piece.labelGroup")}>

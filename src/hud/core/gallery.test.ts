@@ -27,6 +27,7 @@ describe("built-in designs", () => {
     expect([...GALLERY_IDS]).toEqual([
       "nitido", "punto", "cinta", "cristal", "arena", "salpicadero", "sector", "horizonte", "traza", "fosforo", "neon", "orbita",
       "nixie", "segmentos", "hifi", "estudio", "tactico", "mecha", "bolsillo", "suizo", "gala", "caramelo", "revista", "holo",
+      "letrero", "synthwave", "visor", "radar", "vintage", "retro", "vapor", "lofi", "cupertino", "material",
     ]);
     expect(DEFAULT_GALLERY).toBe("nitido");
     expect(GALLERY[DEFAULT_GALLERY].pieces.every((piece) => !piece.style.bg)).toBe(true);

@@ -1,4 +1,4 @@
-import { FC } from "react";
+import { FC, useRef } from "react";
 import { LuLayoutTemplate, LuPalette, LuRotateCcw } from "react-icons/lu";
 
 import { ChoiceRows, InspectorGroup, ListRow, MenuRow, RowList, Stepper } from "../../../components/editor";
@@ -8,8 +8,10 @@ import { GALLERY_IDS } from "../../core/gallery";
 import { DEFAULT_GAP } from "../../core/limits";
 import { defaultSize } from "../../core/resize";
 import { applyTemplateStyle } from "../../core/restyle";
+import { accentOf } from "../../core/accent";
 import type { Capabilities, HudLayout } from "../../core/types";
 import { TemplateThumb } from "../TemplateThumb";
+import { ColorChoice } from "./colors";
 
 /** The mean piece size, so «Tamaño general» reads as one number for the whole design. */
 export const meanSize = (layout: HudLayout) => (layout.pieces.length ? layout.pieces.reduce((sum, piece) => sum + piece.style.size, 0) / layout.pieces.length : 1);
@@ -26,11 +28,18 @@ export const DesignTab: FC<{
   onTemplate: (id: (typeof GALLERY_IDS)[number]) => void;
   onScale: (factor: number) => void;
   onResetSizes: () => void;
+  /** Repaints the design's signature color; a slide merges into one undo step. */
+  onAccent: (color: string, from: string, sliding: boolean) => void;
   onGap: (gap: number) => void;
   onRate: (rateHz: number) => void;
   onRestart: () => void;
-}> = ({ layout, capabilities, rateHz, scaleBase, onMode, onTemplate, onScale, onResetSizes, onGap, onRate, onRestart }) => {
+}> = ({ layout, capabilities, rateHz, scaleBase, onMode, onTemplate, onScale, onResetSizes, onAccent, onGap, onRate, onRestart }) => {
   const { t, lang } = useI18n();
+  const detected = accentOf(layout) ?? undefined;
+  // What the picker last painted: while it slides, the design's own accent can read as another color.
+  const painted = useRef<string | undefined>(undefined);
+  const accent = painted.current && painted.current !== detected && layout.pieces.some((piece) => JSON.stringify(piece.style).includes(painted.current!)) ? painted.current : detected;
+  const paint = (color: string, sliding: boolean) => { if (!accent) return; onAccent(color, accent, sliding); painted.current = color.slice(0, 7).toLowerCase(); };
   const scale = Math.round((meanSize(layout) / scaleBase) * 10) * 10;
 
   return (
@@ -45,6 +54,8 @@ export const DesignTab: FC<{
             preview: <TemplateThumb layout={applyTemplateStyle(layout, id)} width={STYLE_PREVIEW.width} height={STYLE_PREVIEW.height} capabilities={capabilities} locale={lang} padding={2} maxScale={6} boost={3} /> }))} />
         <ListRow label={t("hud2.editor.design.restart")} note={t("hud2.editor.design.restartNote")} leading={<LuLayoutTemplate />} onPick={onRestart} />
       </RowList>
+
+      {accent && <ColorChoice label={t("hud2.editor.design.accent")} value={accent} picked={accent} onPick={(color) => paint(color, false)} onSlide={(color) => paint(color, true)} />}
 
       <InspectorGroup label={t("hud2.editor.design.scale")}>
         <Stepper value={scale} min={50} max={200} step={10} label={t("hud2.editor.design.scale")} format={(value) => (value / 100).toLocaleString(lang, { style: "percent" })}

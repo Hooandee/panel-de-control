@@ -1,3 +1,5 @@
+import { accentOf } from "../../core/accent";
+import { COLORS } from "./colors";
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -326,6 +328,17 @@ describe("HUD editor flows", () => {
     const changed = session.latest.layout.pieces.find((p) => p.id === "tdp")!;
     expect(changed.metric).toBe("power");
     expect(changed.x).toBe(GALLERY.horizonte.pieces.find((p) => p.id === "tdp")!.x);
+  });
+
+  it("repaints the design's accent from the design tab, in one undo step", () => {
+    const { session, wrap } = setup(horizonte());
+    render(wrap(<HudEditor session={session} />));
+    const before = accentOf(session.latest.layout)!;
+    const pick = COLORS.find((color) => color.slice(0, 7).toLowerCase() !== before && color.slice(1, 3) !== color.slice(3, 5))!;
+    act(() => pad.focusables.find((item) => item["aria-label"] === pick)!.onActivate());
+    expect(accentOf(session.latest.layout)).toBe(pick.slice(0, 7).toLowerCase());
+    fireEvent.click(label("hud2.editor.undo"));
+    expect(accentOf(session.latest.layout)).toBe(before);
   });
 
   it("saves shortly after a change without making the design the active one", async () => {
