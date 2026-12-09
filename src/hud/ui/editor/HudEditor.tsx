@@ -2,7 +2,7 @@ import { Focusable, TextField } from "@decky/ui";
 import { FC, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LuLayers, LuPalette, LuPencil, LuPlus, LuShapes } from "react-icons/lu";
 
-import { FullscreenFrame, TabStrip, useEditHistory, useEditorControls, useLive, useToast, type PadHint } from "../../../components/editor";
+import { ActionButton, FullscreenFrame, TabStrip, useEditHistory, useEditorControls, useLive, useToast, type PadHint } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
 import { focusControl } from "../../../navigation/refocusWhenRemoved";
 import { theme } from "../../../theme";
@@ -23,7 +23,7 @@ import type { LiveSource } from "../pieces";
 import { useHudView } from "../useHudRuntime";
 import { AddTab } from "./AddTab";
 import { IDLE, controlStep, type ControlEvent, type ControlState } from "./canvasControl";
-import { BackgroundSheet, bgName } from "./BackgroundSheet";
+import { BackgroundSheet, BgThumb, bgName } from "./BackgroundSheet";
 import { DesignTab } from "./DesignTab";
 import { LayersTab, pieceName } from "./LayersTab";
 import { padCommand } from "./padMap";
@@ -278,7 +278,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
       releaseGrab();
       if (command === "undo") undo();
       else if (command === "redo") redo();
-      else if (command === "background") toast.show(bgName(preview.cycle(), t));
+      else if (command === "background") preview.cycle();
       else stepPiece(command === "next" ? 1 : -1);
     }),
     duplicate: useLive(() => { if (covered) return; releaseGrab(); duplicate(); }),
@@ -307,7 +307,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
     ...context,
     { glyph: "L2", label: t("hud2.editor.undo"), onPress: () => { releaseGrab(); undo(); }, disabled: !history.canUndo },
     { glyph: "R2", label: t("hud2.editor.redo"), onPress: () => { releaseGrab(); redo(); }, disabled: !history.canRedo },
-    { glyph: "⧉", label: t("hud2.editor.legend.background"), onPress: () => toast.show(bgName(preview.cycle(), t)) },
+    { glyph: "⧉", label: t("hud2.editor.legend.background"), onPress: () => { preview.cycle(); } },
     { glyph: "≡", label: t("hud2.editor.legend.use"), ariaLabel: t("hud2.editor.use"), onPress: use },
     zone === "stage" && !idle
       ? pad("B", mode === "grab" ? "hud2.editor.legend.drop" : "hud2.editor.legend.done")
@@ -326,11 +326,14 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
     />
   );
 
-  // Under the stage only what is selected: its actions are in the Piece tab and on the gamepad.
-  const stageFooter = current && (
+  // Under the stage: what is selected (its actions are in the Piece tab and on the gamepad), and what the design is
+  // drawn on, one press away from every alternative.
+  const stageFooter = (
     <div style={{ display: "flex", alignItems: "center", gap: theme.space.sm, height: "100%", minWidth: 0, fontSize: theme.ev.fontBody, color: theme.ev.text }}>
-      <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{pieceName(current, t)}</span>
-      <span style={{ flex: "0 0 auto", color: theme.ev.textMuted, fontVariantNumeric: "tabular-nums" }}>{layout.pieces.indexOf(current) + 1}/{layout.pieces.length}</span>
+      {current && <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{pieceName(current, t)}</span>}
+      {current && <span style={{ flex: "0 0 auto", color: theme.ev.textMuted, fontVariantNumeric: "tabular-nums" }}>{layout.pieces.indexOf(current) + 1}/{layout.pieces.length}</span>}
+      <span style={{ flex: "1 1 0" }} />
+      <ActionButton label={bgName(preview.current, t)} icon={<BgThumb source={preview.current} width={32} height={18} />} onPress={() => setPickingBackground(true)} />
     </div>
   );
   const status = (

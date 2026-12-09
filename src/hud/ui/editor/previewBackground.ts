@@ -45,14 +45,19 @@ export function activeChoice(choice: BgChoice, current: Resolved): BgChoice {
   return current.kind === "shot" ? `shot:${current.id}` : current.kind === "art" ? `art:${current.appid}` : current.kind;
 }
 
-/** The background after the one on stage, in the picker's order: screenshots, library art, then the two plain scenes. */
+/**
+ * The background after the one on stage. Each press shows something clearly different: the newest screenshot of each
+ * game (dozens of one game look alike), then library art, then the two plain scenes. The picker keeps every screenshot.
+ */
 export function nextBackground(choice: BgChoice, current: Resolved, shots: HudShot[], games: InstalledGame[]): BgChoice {
+  const perGame = shots.filter((shot, index) => shots.findIndex((other) => other.appid === shot.appid) === index);
   const order: BgChoice[] = [
-    ...shots.map((s) => `shot:${s.id}` as BgChoice),
+    ...perGame.map((s) => `shot:${s.id}` as BgChoice),
     ...games.slice(0, MAX_LIBRARY).map((g) => `art:${g.appid}` as BgChoice),
     "dark", "bright",
   ];
-  const at = order.indexOf(activeChoice(choice, current));
+  let at = order.indexOf(activeChoice(choice, current));
+  if (at < 0 && current.kind === "shot") at = perGame.findIndex((shot) => shot.appid === current.appid);
   return order[(at + 1) % order.length];
 }
 

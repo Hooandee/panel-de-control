@@ -42,4 +42,11 @@ describe("nextBackground", () => {
     }
     expect(seen).toEqual(["shot:1/730/old.jpg", "art:10", "art:20", "dark", "bright", "shot:1/570/new.jpg", "shot:1/730/old.jpg"]);
   });
+
+  it("steps to another game rather than through every screenshot of one", () => {
+    const many = [{ id: "1/570/c.jpg", appid: 570, mtime: 3 }, { id: "1/570/b.jpg", appid: 570, mtime: 2 }, { id: "1/730/a.jpg", appid: 730, mtime: 1 }];
+    expect(nextBackground("auto", resolveBackground("auto", many, [], null), many, [])).toBe("shot:1/730/a.jpg");
+    // A screenshot picked in the picker that is not a game's newest still moves on to the next game.
+    expect(nextBackground("shot:1/570/b.jpg", resolveBackground("shot:1/570/b.jpg", many, [], null), many, [])).toBe("shot:1/730/a.jpg");
+  });
 });
