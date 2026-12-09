@@ -916,7 +916,7 @@
  },
  "recipes": {
   "schema_version": 2,
-  "catalog_version": 23,
+  "catalog_version": 24,
   "assets": {
    "luma-ff7-800": {
     "id": "luma-ff7-800",
@@ -3600,7 +3600,7 @@
    "1174180|dll|linux|x86_64": {
     "appid": "1174180",
     "name": "Red Dead Redemption 2",
-    "revision": 1,
+    "revision": 2,
     "conditions": {
      "engine": [
       "optiscaler",
@@ -3641,7 +3641,16 @@
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
       "API",
-      "kSettingAPI_DX12"
+      "kSettingAPI_DX12",
+      null,
+      null
+     ],
+     [
+      "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
+      "fsr2Index",
+      "1",
+      "value",
+      "0"
      ]
     ],
     "mod_launch_exe": null,
@@ -3649,7 +3658,7 @@
     "mod_settings": {},
     "mod_frame_generation": null,
     "fg_note": null,
-    "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The file is relative to the user profile folder on each OS.",
+    "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The game's own FSR 2 option is switched on so OptiScaler gets its inputs. The file is relative to the user profile folder on each OS.",
     "platform": "linux",
     "status": "tested",
     "ordered_dependencies": []
@@ -3657,7 +3666,7 @@
    "1174180|dll|linux|aarch64": {
     "appid": "1174180",
     "name": "Red Dead Redemption 2",
-    "revision": 1,
+    "revision": 2,
     "conditions": {
      "engine": [
       "optiscaler",
@@ -3698,7 +3707,16 @@
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
       "API",
-      "kSettingAPI_DX12"
+      "kSettingAPI_DX12",
+      null,
+      null
+     ],
+     [
+      "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
+      "fsr2Index",
+      "1",
+      "value",
+      "0"
      ]
     ],
     "mod_launch_exe": null,
@@ -3706,7 +3724,7 @@
     "mod_settings": {},
     "mod_frame_generation": null,
     "fg_note": null,
-    "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The file is relative to the user profile folder on each OS.",
+    "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The game's own FSR 2 option is switched on so OptiScaler gets its inputs. The file is relative to the user profile folder on each OS.",
     "platform": "linux",
     "status": "tested",
     "ordered_dependencies": []
@@ -3714,7 +3732,7 @@
    "1174180|dll|windows|x86_64": {
     "appid": "1174180",
     "name": "Red Dead Redemption 2",
-    "revision": 1,
+    "revision": 2,
     "conditions": {
      "engine": [
       "optiscaler",
@@ -3757,7 +3775,16 @@
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
       "API",
-      "kSettingAPI_DX12"
+      "kSettingAPI_DX12",
+      null,
+      null
+     ],
+     [
+      "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
+      "fsr2Index",
+      "1",
+      "value",
+      "0"
      ]
     ],
     "mod_launch_exe": null,
@@ -3765,7 +3792,7 @@
     "mod_settings": {},
     "mod_frame_generation": null,
     "fg_note": null,
-    "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The file is relative to the user profile folder on each OS.",
+    "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The game's own FSR 2 option is switched on so OptiScaler gets its inputs. The file is relative to the user profile folder on each OS.",
     "platform": "windows",
     "status": "tested",
     "ordered_dependencies": []
@@ -3773,7 +3800,7 @@
    "1174180|dll|windows|aarch64": {
     "appid": "1174180",
     "name": "Red Dead Redemption 2",
-    "revision": 1,
+    "revision": 2,
     "conditions": {
      "engine": [
       "optiscaler",
@@ -3816,7 +3843,16 @@
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
       "API",
-      "kSettingAPI_DX12"
+      "kSettingAPI_DX12",
+      null,
+      null
+     ],
+     [
+      "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
+      "fsr2Index",
+      "1",
+      "value",
+      "0"
      ]
     ],
     "mod_launch_exe": null,
@@ -3824,7 +3860,7 @@
     "mod_settings": {},
     "mod_frame_generation": null,
     "fg_note": null,
-    "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The file is relative to the user profile folder on each OS.",
+    "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The game's own FSR 2 option is switched on so OptiScaler gets its inputs. The file is relative to the user profile folder on each OS.",
     "platform": "windows",
     "status": "tested",
     "ordered_dependencies": []
@@ -3832,7 +3868,7 @@
    "1174180|optiscaler|linux|x86_64": {
     "appid": "1174180",
     "name": "Red Dead Redemption 2",
-    "revision": 1,
+    "revision": 2,
     "conditions": {
      "engine": [
       "optiscaler",
@@ -3873,7 +3909,16 @@
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
       "API",
-      "kSettingAPI_DX12"
+      "kSettingAPI_DX12",
+      null,
+      null
+     ],
+     [
+      "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
+      "fsr2Index",
+      "1",
+      "value",
+      "0"
      ]
     ],
     "mod_launch_exe": null,
@@ -3881,7 +3926,7 @@
     "mod_settings": {},
     "mod_frame_generation": null,
     "fg_note": null,
-    "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The file is relative to the user profile folder on each OS.",
+    "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The game's own FSR 2 option is switched on so OptiScaler gets its inputs. The file is relative to the user profile folder on each OS.",
     "platform": "linux",
     "status": "tested",
     "ordered_dependencies": []
@@ -3889,7 +3934,7 @@
    "1174180|optiscaler|linux|aarch64": {
     "appid": "1174180",
     "name": "Red Dead Redemption 2",
-    "revision": 1,
+    "revision": 2,
     "conditions": {
      "engine": [
       "optiscaler",
@@ -3930,7 +3975,16 @@
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
       "API",
-      "kSettingAPI_DX12"
+      "kSettingAPI_DX12",
+      null,
+      null
+     ],
+     [
+      "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
+      "fsr2Index",
+      "1",
+      "value",
+      "0"
      ]
     ],
     "mod_launch_exe": null,
@@ -3938,7 +3992,7 @@
     "mod_settings": {},
     "mod_frame_generation": null,
     "fg_note": null,
-    "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The file is relative to the user profile folder on each OS.",
+    "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The game's own FSR 2 option is switched on so OptiScaler gets its inputs. The file is relative to the user profile folder on each OS.",
     "platform": "linux",
     "status": "tested",
     "ordered_dependencies": []
@@ -3946,7 +4000,7 @@
    "1174180|optiscaler|windows|x86_64": {
     "appid": "1174180",
     "name": "Red Dead Redemption 2",
-    "revision": 1,
+    "revision": 2,
     "conditions": {
      "engine": [
       "optiscaler",
@@ -3989,7 +4043,16 @@
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
       "API",
-      "kSettingAPI_DX12"
+      "kSettingAPI_DX12",
+      null,
+      null
+     ],
+     [
+      "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
+      "fsr2Index",
+      "1",
+      "value",
+      "0"
      ]
     ],
     "mod_launch_exe": null,
@@ -3997,7 +4060,7 @@
     "mod_settings": {},
     "mod_frame_generation": null,
     "fg_note": null,
-    "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The file is relative to the user profile folder on each OS.",
+    "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The game's own FSR 2 option is switched on so OptiScaler gets its inputs. The file is relative to the user profile folder on each OS.",
     "platform": "windows",
     "status": "tested",
     "ordered_dependencies": []
@@ -4005,7 +4068,7 @@
    "1174180|optiscaler|windows|aarch64": {
     "appid": "1174180",
     "name": "Red Dead Redemption 2",
-    "revision": 1,
+    "revision": 2,
     "conditions": {
      "engine": [
       "optiscaler",
@@ -4048,7 +4111,16 @@
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
       "API",
-      "kSettingAPI_DX12"
+      "kSettingAPI_DX12",
+      null,
+      null
+     ],
+     [
+      "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
+      "fsr2Index",
+      "1",
+      "value",
+      "0"
      ]
     ],
     "mod_launch_exe": null,
@@ -4056,7 +4128,7 @@
     "mod_settings": {},
     "mod_frame_generation": null,
     "fg_note": null,
-    "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The file is relative to the user profile folder on each OS.",
+    "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The game's own FSR 2 option is switched on so OptiScaler gets its inputs. The file is relative to the user profile folder on each OS.",
     "platform": "windows",
     "status": "tested",
     "ordered_dependencies": []

@@ -18,7 +18,10 @@ def _prefix_settings(steam, text):
 
 
 def _rdr2_recipe(monkeypatch):
-    monkeypatch.setitem(recipes.RECIPES, APPID, recipes.Recipe(APPID, game_config=((SETTINGS, 'API', 'kSettingAPI_DX12'),)))
+    monkeypatch.setitem(recipes.RECIPES, APPID, recipes.Recipe(APPID, game_config=(
+        (SETTINGS, 'API', 'kSettingAPI_DX12'),
+        (SETTINGS, 'fsr2Index', '1', 'value', '0'),
+    )))
 
 
 def test_install_switches_red_dead_to_directx12_and_uninstall_puts_vulkan_back(steam, fake_catalog, proc, monkeypatch):
@@ -31,9 +34,15 @@ def test_install_switches_red_dead_to_directx12_and_uninstall_puts_vulkan_back(s
     service.install(APPID, {'build': 'fsr-test'})
     assert service.game(APPID)["recipe_info"]["game_config_matches"] is True
     text = path.read_bytes()
-    assert b'<API>kSettingAPI_DX12</API>' in text and text.replace(b'kSettingAPI_DX12', b'kSettingAPI_Vulkan') == original
-    assert [entry['state'] for entry in service.game(APPID)['install']['game_config']] == ['set']
+    expected = original.replace(b'<API>kSettingAPI_Vulkan</API>', b'<API>kSettingAPI_DX12</API>')
+    expected = expected.replace(b'<fsr2Index value="0" />', b'<fsr2Index value="1" />')
+    assert text == expected
+    assert b'<dlssIndex value="0" />' in text
+    assert [entry['state'] for entry in service.game(APPID)['install']['game_config']] == ['set', 'set']
     service.install(APPID, {'build': 'fsr-test'})
+    install = service.game(APPID)['install']
+    fsr_record = next(entry for entry in install['game_config'] if entry.get('attribute') == 'value')
+    assert (fsr_record['state'], fsr_record['before']) == ('set', '0')
     service.uninstall(APPID)
     assert path.read_bytes() == original
 
@@ -43,7 +52,7 @@ def test_a_setting_the_user_changed_since_stays_theirs(steam, fake_catalog, proc
     path = _prefix_settings(steam, SYSTEM_XML.read_bytes())
     service = _service(steam, fake_catalog, proc)
     service.install(APPID, {'build': 'fsr-test'})
-    changed = path.read_bytes().replace(b'kSettingAPI_DX12', b'kSettingAPI_Vulkan').replace(b'<fsr2Index value="0" />', b'<fsr2Index value="1" />')
+    changed = path.read_bytes().replace(b'kSettingAPI_DX12', b'kSettingAPI_Vulkan').replace(b'<fsr2Index value="1" />', b'<fsr2Index value="0" />')
     path.write_bytes(changed)
     assert service.game(APPID)["recipe_info"]["game_config_matches"] is False
     service.uninstall(APPID)
@@ -56,7 +65,79 @@ def test_without_the_games_settings_yet_nothing_is_written(steam, fake_catalog, 
     service = _service(steam, fake_catalog, proc)
     service.install(APPID, {'build': 'fsr-test'})
     assert service.game(APPID)["recipe_info"]["game_config_matches"] is False
-    assert [entry['state'] for entry in service.game(APPID)['install']['game_config']] == ['missing']
+    assert [entry['state'] for entry in service.game(APPID)['install']['game_config']] == ['missing', 'missing']
     home, game = steam
     assert not (game.parents[2] / 'steamapps/compatdata').exists()
     service.uninstall(APPID)
+
+
+def test_missing_fsr2_attribute_is_reported_without_creating_it(steam, fake_catalog, proc, monkeypatch):
+    _rdr2_recipe(monkeypatch)
+    original = SYSTEM_XML.read_bytes().replace(b'    <fsr2Index value="0" />\r\n', b'')
+    path = _prefix_settings(steam, original)
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    install = service.game(APPID)['install']
+    assert [entry['state'] for entry in install['game_config']] == ['set', 'missing']
+    assert b'<fsr2Index' not in path.read_bytes()
+    service.uninstall(APPID)
+    assert path.read_bytes() == original
+
+
+def test_existing_fsr2_mode_is_preserved_and_counts_as_matching(steam, fake_catalog, proc, monkeypatch):
+    _rdr2_recipe(monkeypatch)
+    original = SYSTEM_XML.read_bytes().replace(b'<fsr2Index value="0" />', b'<fsr2Index value="3" />')
+    path = _prefix_settings(steam, original)
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    install = service.game(APPID)['install']
+    record = next(entry for entry in install['game_config'] if entry.get('attribute') == 'value')
+    assert (record['state'], record['before']) == ('already', '3')
+    assert path.read_bytes() == original.replace(b'<API>kSettingAPI_Vulkan</API>', b'<API>kSettingAPI_DX12</API>')
+    assert service.game(APPID)['recipe_info']['game_config_matches'] is True
+    service.uninstall(APPID)
+    assert path.read_bytes() == original
+
+
+def test_user_switching_fsr2_mode_after_install_keeps_it_on_uninstall(steam, fake_catalog, proc, monkeypatch):
+    _rdr2_recipe(monkeypatch)
+    path = _prefix_settings(steam, SYSTEM_XML.read_bytes())
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    path.write_bytes(path.read_bytes().replace(b'<fsr2Index value="1" />', b'<fsr2Index value="2" />'))
+    assert service.game(APPID)['recipe_info']['game_config_matches'] is True
+    service.uninstall(APPID)
+    assert b'<fsr2Index value="2" />' in path.read_bytes()
+
+
+def test_attribute_match_requires_whitespace_before_attribute_name(tmp_path):
+    path = tmp_path / 'system.xml'
+    path.write_text('<fsr2Index data-value="9" value="0" />')
+    from upscalers.game_config import apply, matches
+    entry = (str(path.name), 'fsr2Index', '1', 'value', '0')
+    record = apply(tmp_path, [entry])[0]
+    assert record['state'] == 'set'
+    assert path.read_text() == '<fsr2Index data-value="9" value="1" />'
+    assert matches(tmp_path, [entry])
+
+
+def test_a_corrupt_saved_attribute_is_skipped_on_restore(tmp_path):
+    from upscalers.game_config import restore
+    path = tmp_path / 'system.xml'
+    path.write_text('<fsr2Index value="1" />')
+    restore([{'state': 'set', 'path': str(path), 'tag': 'fsr2Index', 'attribute': 123, 'value': '1'}])
+    assert path.read_text() == '<fsr2Index value="1" />'
+
+
+def test_an_automatic_update_adds_fsr2_to_an_install_made_with_the_older_recipe(tmp_path):
+    from upscalers.game_config import add_new, apply, restore
+    original = SYSTEM_XML.read_bytes().replace(b'<API>kSettingAPI_DX12</API>', b'<API>kSettingAPI_Vulkan</API>')
+    path = tmp_path / SETTINGS
+    path.parent.mkdir(parents=True)
+    path.write_bytes(original)
+    older = apply(tmp_path, [(SETTINGS, 'API', 'kSettingAPI_DX12')])
+    records = add_new(tmp_path, older, [(SETTINGS, 'API', 'kSettingAPI_DX12'), (SETTINGS, 'fsr2Index', '1', 'value', '0')])
+    assert [(record['tag'], record['state']) for record in records] == [('API', 'set'), ('fsr2Index', 'set')]
+    assert b'<fsr2Index value="1" />' in path.read_bytes()
+    restore(records)
+    assert path.read_bytes() == original

@@ -2222,7 +2222,8 @@ class UpscalerService:
             "added_args": [],
         }
         if automatic_operation and "game_config" in previous:
-            entry["install"]["game_config"] = previous["game_config"]
+            entry["install"]["game_config"] = game_config.add_new(
+                game_config.prefix_user(self.home, installed), previous["game_config"], recipe.game_config if recipe else ())
         elif recipe and recipe.game_config and not automatic_operation:
             entry["install"]["game_config"] = game_config.carry(
                 previous.get("game_config"), game_config.apply(game_config.prefix_user(self.home, installed), recipe.game_config))
