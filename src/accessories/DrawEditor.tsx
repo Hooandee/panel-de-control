@@ -95,6 +95,9 @@ export const DrawBody: FC<{ initial: DrawingDraft; onSent: (id: string) => void 
   };
   useEffect(repaint);
 
+  // Undoing back to the drawing it opened with leaves nothing to discard.
+  const pristine = history.pristine;
+  useEffect(() => { if (pristine) markDirty(false); }, [markDirty, pristine]);
   const dirty = () => {
     markDirty();
     setSaveFailed(false);

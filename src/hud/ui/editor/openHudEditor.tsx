@@ -28,7 +28,7 @@ export function finishSession(session: EditorSession, unloading: boolean): void 
  * Opens the HUD editor over Steam. `created` marks a design that only exists because the editor was opened
  * (a copy of a template, a new one): it is saved while editing but goes away unless it is used.
  */
-export function openHudEditor(runtime: HudRuntime, { layout, created, start = false }: { layout: HudLayout; created: boolean; start?: boolean }): boolean {
+export function openHudEditor(runtime: HudRuntime, { layout, created, start = false, onClosed }: { layout: HudLayout; created: boolean; start?: boolean; onClosed?: (used: boolean) => void }): boolean {
   const settings = runtime.snapshot().state?.settings;
   if (!settings) return false;
   const original = { layout, rateHz: settings.rateHz };
@@ -40,7 +40,9 @@ export function openHudEditor(runtime: HudRuntime, { layout, created, start = fa
     onClosed: (unloading) => {
       finishSession(session, unloading);
       if (!unloading && session.used) toaster.toast({ title: translateForLang(getCurrentLanguage(), "hud2.editor.title"), body: translateForLang(getCurrentLanguage(), "hud2.editor.toast.saved") });
-      if (!unloading) Navigation.OpenQuickAccessMenu(QuickAccessTab.Decky);
+      if (unloading) return;
+      Navigation.OpenQuickAccessMenu(QuickAccessTab.Decky);
+      onClosed?.(session.used);
     },
   });
 }

@@ -115,7 +115,7 @@ describe("custom HUD block", () => {
     const { runtime } = setup({ settings: settings({ active: "mine-1", layouts: { "mine-1": own } }), capabilities: {}, fpsSource: "gamescope" });
     render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
     await act(async () => fireEvent.click(screen.getByText("hud2.editor.edit")));
-    expect(editor.open.mock.calls[0][1]).toEqual({ layout: own, created: false });
+    expect(editor.open.mock.calls[0][1]).toEqual(expect.objectContaining({ layout: own, created: false }));
   });
 
   it("says the limit was reached instead of doing nothing when editing a template with 30 designs", async () => {
@@ -156,7 +156,7 @@ describe("custom HUD block", () => {
     const { runtime } = setup({ settings: settings({ layouts: { "mine-1": own } }), capabilities: {}, fpsSource: "gamescope" });
     render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
     await act(async () => fireEvent.click(screen.getByLabelText("hud2.editNamed:Mío")));
-    expect(editor.open.mock.calls[0][1]).toEqual({ layout: own, created: false });
+    expect(editor.open.mock.calls[0][1]).toEqual(expect.objectContaining({ layout: own, created: false }));
   });
 
   it("invites creating a design when there are none, and marks the template in use", () => {

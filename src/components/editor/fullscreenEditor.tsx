@@ -99,7 +99,7 @@ const EditorModal: FC<{ content: ReactNode; discardCopy: () => DestructiveCopy; 
   }, []);
   const cancelDiscard = useCallback(() => { asking.current = false; setConfirming(false); }, []);
 
-  const controls = useMemo<EditorControls>(() => ({ close, leave, markDirty: () => { dirty.current = true; }, pushBackGuard, sheetOpen: sheets > 0 }), [close, leave, pushBackGuard, sheets]);
+  const controls = useMemo<EditorControls>(() => ({ close, leave, markDirty: (value = true) => { dirty.current = value; }, pushBackGuard, sheetOpen: sheets > 0 }), [close, leave, pushBackGuard, sheets]);
   const attach = useCallback((element: HTMLDivElement | null) => {
     root.current = element;
     if (element) ensureModalStyle(element.ownerDocument);

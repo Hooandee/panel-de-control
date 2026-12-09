@@ -295,9 +295,9 @@ describe("HUD editor flows", () => {
     vi.useFakeTimers();
     const { runtime, save, session, controls, wrap } = setup(horizonte());
     render(wrap(<HudEditor session={session} />));
-    expect(controls.markDirty).not.toHaveBeenCalled();
+    expect(controls.markDirty).not.toHaveBeenCalledWith(true);
     fireEvent.click(label("hud2.editor.design.scaleMore"));
-    expect(controls.markDirty).toHaveBeenCalled();
+    expect(controls.markDirty).toHaveBeenLastCalledWith(true);
     expect(save).not.toHaveBeenCalled();
     await act(async () => vi.advanceTimersByTime(700));
     expect(save).toHaveBeenCalledTimes(1);
@@ -305,6 +305,12 @@ describe("HUD editor flows", () => {
     expect(saved.active).toBe("gallery:nitido");
     expect(saved.layouts["mine-1"].pieces[0].style.size).toBeGreaterThan(2);
     expect(runtime.snapshot().state?.settings.layouts["mine-1"].pieces[0].style.size).toBeGreaterThan(2);
+    // Undoing it all leaves nothing to discard, and the design is stored as it was again.
+    fireEvent.click(label("hud2.editor.undo"));
+    expect(controls.markDirty).toHaveBeenLastCalledWith(false);
+    await act(async () => vi.advanceTimersByTime(700));
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save.mock.calls[1][0].layouts["mine-1"]).toEqual(session.original.layout);
   });
 
   it("Back asks the shell to leave and Use this design closes it with the draft", () => {

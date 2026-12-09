@@ -21,6 +21,8 @@ export interface EditHistory<T> {
   reset: (value?: T) => void;
   canUndo: boolean;
   canRedo: boolean;
+  /** The present is the value the history started from (or was last reset to): every change has been undone. */
+  pristine: boolean;
 }
 
 interface Store<T> {
@@ -28,6 +30,7 @@ interface Store<T> {
   past: T[];
   future: T[];
   tx: { base: T } | null;
+  origin: T;
 }
 
 function resolve<T>(next: Next<T>, previous: T): T {
@@ -40,7 +43,10 @@ function resolve<T>(next: Next<T>, previous: T): T {
  */
 export function useEditHistory<T>(initial: T | (() => T), { limit = 30 }: { limit?: number } = {}): EditHistory<T> {
   const store = useRef<Store<T> | null>(null);
-  if (!store.current) store.current = { present: typeof initial === "function" ? (initial as () => T)() : initial, past: [], future: [], tx: null };
+  if (!store.current) {
+    const value = typeof initial === "function" ? (initial as () => T)() : initial;
+    store.current = { present: value, past: [], future: [], tx: null, origin: value };
+  }
   const first = useRef(store.current.present);
   const [, bump] = useReducer((n: number) => n + 1, 0);
 
@@ -96,6 +102,7 @@ export function useEditHistory<T>(initial: T | (() => T), { limit = 30 }: { limi
       },
       reset: (value?: T) => {
         s.present = value === undefined ? first.current : value;
+        s.origin = s.present;
         s.past = [];
         s.future = [];
         s.tx = null;
@@ -105,5 +112,5 @@ export function useEditHistory<T>(initial: T | (() => T), { limit = 30 }: { limi
   }, [record]);
 
   const s = store.current;
-  return { present: s.present, canUndo: s.past.length > 0 && !s.tx, canRedo: s.future.length > 0 && !s.tx, ...api };
+  return { present: s.present, canUndo: s.past.length > 0 && !s.tx, canRedo: s.future.length > 0 && !s.tx, pristine: Object.is(s.present, s.origin), ...api };
 }

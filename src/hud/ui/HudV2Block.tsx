@@ -1,5 +1,5 @@
 import { DialogButton, Focusable, NavEntryPositionPreferences, PanelSectionRow } from "@decky/ui";
-import { FC, memo, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { FC, memo, ReactNode, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { LuCheck, LuPencil, LuPlus, LuRadio, LuTrash2 } from "react-icons/lu";
 
 import { iconChipStyle } from "../../components/chipStyle";
@@ -36,9 +36,19 @@ const CARD_BOOST = 2.4;
 /** Keeps a one-figure design near its true proportion instead of blowing it up to fill the card. */
 const CARD_MAX_SCALE = 1.1;
 const LIVE_DELAY_MS = 150;
-const FOCUS_RETRY_MS = [60, 250, 600];
-const CREATE = "\u0000create";
-let afterDelete: string | null = null;
+// The quick access menu takes a moment to slide in and puts the focus on its tab strip first.
+const FOCUS_RETRY_MS = [60, 250, 600, 1000];
+const EDIT_PART = `[data-pdc-part="hud-edit"]`;
+const CREATE_PART = `[data-pdc-part="create-design"]`;
+const designEdit = (id: string) => `[data-pdc-design="${id}"] [data-pdc-part="design-edit"]`;
+const designPick = (id: string) => `[data-pdc-design="${id}"] .DialogButton`;
+// Module-level: the block can be rebuilt (or remounted with the menu) before the control is back.
+let focusAfter: string | null = null;
+const focusWaiters = new Set<() => void>();
+const focusSoon = (selector: string) => {
+  focusAfter = selector;
+  focusWaiters.forEach((wake) => wake());
+};
 
 /** A design drawn at the width its box has, so it stays crisp at every QAM size. Sample data unless `live` is given. */
 const FitThumb: FC<{ layout: HudLayout; capabilities: Capabilities; locale: string; ratio?: number; padding?: number; live?: LiveSource; boost?: number; maxScale?: number }> = memo(({ layout, capabilities, locale, ratio = RATIO, padding = theme.space.sm, live, boost, maxScale }) => {
@@ -73,8 +83,8 @@ const Group: FC<{ title: string; children: ReactNode }> = ({ title, children }) 
 
 /** Quiet icon action that keeps the height of its row (a name that wraps makes the row taller). Not a `DialogButton`: a theme forces
  *  `width: 100%` and a minimum height on every one in the quick access menu, which pushed the name out of its row. */
-const RowAction: FC<{ label: string; onPress: () => void; children: ReactNode }> = ({ label, onPress, children }) => (
-  <QamAction onPress={onPress} label={label}
+const RowAction: FC<{ label: string; part?: string; onPress: () => void; children: ReactNode }> = ({ label, part, onPress, children }) => (
+  <QamAction onPress={onPress} label={label} part={part}
     style={{ width: 36, minWidth: 36, maxWidth: 36, flex: "0 0 36px", boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", fontSize: theme.font.body + 2,
       color: theme.color.textMuted, borderRadius: theme.radius.sm, background: theme.color.hairline }}>
     {children}
@@ -108,26 +118,29 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
   const layout = useMemo(() => (settings ? resolveLayout(settings) : null), [settings]);
 
   // Deleting a design drops the focus with its row; it goes to the row that takes its place (or the one above, or "create").
-  // Module-level: the block can be rebuilt by the save that removes the row.
+  // Closing the editor reopens the menu: the focus goes back to the control that opened it.
   const ownKey = settings ? Object.keys(settings.layouts).join(",") : "";
   const designs = useRef<HTMLDivElement>(null);
+  const [focusWake, wakeFocus] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
-    const scope = designs.current;
-    if (!afterDelete || !scope) return;
-    const win = scope.ownerDocument.defaultView ?? window;
-    const wanted = afterDelete;
-    const target = () => wanted === CREATE
-      ? scope.querySelector<HTMLElement>(`[data-pdc-part="create-design"]`)
-      : scope.querySelector<HTMLElement>(`[data-pdc-design="${wanted}"] .DialogButton`);
+    focusWaiters.add(wakeFocus);
+    return () => { focusWaiters.delete(wakeFocus); };
+  }, []);
+  useEffect(() => {
+    const block = designs.current;
+    if (!focusAfter || !block) return;
+    const scope = block.closest(".pdc-root") ?? block.ownerDocument;
+    const win = block.ownerDocument.defaultView ?? window;
+    const wanted = focusAfter;
     // Steam hands the focus back to the dialog's opener as the dialog closes, so the move is retried until it sticks.
     const timers = FOCUS_RETRY_MS.map((delay, index) => win.setTimeout(() => {
-      if (afterDelete !== wanted) return;
-      const element = target();
+      if (focusAfter !== wanted) return;
+      const element = scope.querySelector<HTMLElement>(wanted);
       if (element && !element.classList.contains("gpfocus")) focusControl(element);
-      if (index === FOCUS_RETRY_MS.length - 1) afterDelete = null;
+      if (index === FOCUS_RETRY_MS.length - 1) focusAfter = null;
     }, delay));
     return () => timers.forEach((timer) => win.clearTimeout(timer));
-  }, [ownKey]);
+  }, [ownKey, focusWake]);
 
   // Only the design in use is live, and only while a game runs; every other preview is drawn once from sample data.
   const gameId = view.game ? (view.game.liveAppid ?? 0) : null;
@@ -169,19 +182,21 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
   const activeName = active ? active.name : t(`hud2.design.${template ?? DEFAULT_GALLERY}`);
 
   const edit = () => {
+    const back = () => focusSoon(EDIT_PART);
     if (active) {
-      openHudEditor(runtime, { layout: active, created: false });
+      openHudEditor(runtime, { layout: active, created: false, onClosed: back });
       return;
     }
     const id = template ?? DEFAULT_GALLERY;
     const fork = forkGallery(settings, id, t("hud2.editor.copyName", { name: t(`hud2.design.${id}`) }));
-    if (fork) openHudEditor(runtime, { layout: fork.settings.layouts[fork.layoutId], created: true });
+    if (fork) openHudEditor(runtime, { layout: fork.settings.layouts[fork.layoutId], created: true, onClosed: back });
     else setLimitHit(true);
   };
   const create = () => {
     if (full) return;
     const made = newLayout(settings, t("hud2.editor.newName", { n: String(own.length + 1) }));
-    if (made) openHudEditor(runtime, { layout: made.settings.layouts[made.layoutId], created: true, start: true });
+    // A design put to use is the one in use now: its card's "Edit" is where to land. Otherwise it is gone again.
+    if (made) openHudEditor(runtime, { layout: made.settings.layouts[made.layoutId], created: true, start: true, onClosed: (used) => focusSoon(used ? EDIT_PART : CREATE_PART) });
   };
   const remove = (id: string, name: string) => void showModal(
     <ConfirmDialog
@@ -192,7 +207,8 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
       cancelLabel={t("hud2.editor.cancel")}
       onConfirm={() => {
         const at = own.findIndex((design) => design.id === id);
-        afterDelete = (own[at + 1] ?? own[at - 1])?.id ?? CREATE;
+        const next = (own[at + 1] ?? own[at - 1])?.id;
+        focusAfter = next ? designPick(next) : CREATE_PART;
         void runtime.save(deleteLayout(runtime.snapshot().state?.settings ?? settings, id));
       }}
     />,
@@ -222,7 +238,7 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
                 {live && <span style={{ display: "flex", alignItems: "center", gap: theme.space.xs, color: theme.color.ok }}><LuRadio aria-hidden />{t("hud2.live")}</span>}
               </span>
             </div>
-            <QamAction onPress={edit} label={t("hud2.editor.edit")}
+            <QamAction onPress={edit} label={t("hud2.editor.edit")} part="hud-edit"
               style={{ ...segmentItemStyle(true), flex: "0 0 auto", gap: theme.space.sm, padding: `${theme.space.sm}px ${theme.space.md}px`, fontWeight: 650, color: theme.color.onAccent }}>
               <LuPencil aria-hidden />
               {t("hud2.editor.edit")}
@@ -258,7 +274,7 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
                     leading={<TemplateThumb layout={design} width={44} height={28} capabilities={capabilities} locale={lang} padding={theme.space.xs} />}
                     onPick={() => save({ active: design.id })} />
                 </div>
-                <RowAction label={t("hud2.editNamed", { name: design.name })} onPress={() => openHudEditor(runtime, { layout: design, created: false })}><LuPencil /></RowAction>
+                <RowAction label={t("hud2.editNamed", { name: design.name })} part="design-edit" onPress={() => openHudEditor(runtime, { layout: design, created: false, onClosed: () => focusSoon(designEdit(design.id)) })}><LuPencil /></RowAction>
                 <RowAction label={t("hud2.deleteNamed", { name: design.name })} onPress={() => remove(design.id, design.name)}><LuTrash2 /></RowAction>
               </Focusable>
             ))}

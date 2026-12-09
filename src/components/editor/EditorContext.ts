@@ -5,7 +5,8 @@ export interface EditorControls {
   close: () => void;
   /** Back / B: asks first when there are unsaved changes. */
   leave: () => void;
-  markDirty: () => void;
+  /** Marks the editor as changed (B asks before leaving), or clean again when `dirty` is false. */
+  markDirty: (dirty?: boolean) => void;
   /** While a guard is registered, B runs it instead of leaving (a sheet or a step closes itself). Returns the release. */
   pushBackGuard?: (guard: () => void) => () => void;
   /** A sheet is open over the editor: what is behind must not take the focus. */

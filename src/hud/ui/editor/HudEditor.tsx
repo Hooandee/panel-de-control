@@ -4,6 +4,7 @@ import { LuChevronLeft, LuChevronRight, LuCopy, LuLayers, LuPalette, LuPencil, L
 
 import { ActionButton, FullscreenFrame, IconButton, TabStrip, useEditHistory, useEditorControls, useLive, useToast, type PadHint } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
+import { focusControl } from "../../../navigation/refocusWhenRemoved";
 import { theme } from "../../../theme";
 import { FIRST_SHAPE } from "../../core/catalog";
 import { addPiece, duplicatePiece, movePiece, removePiece, setMode, type PieceSpec } from "../../core/editor";
@@ -50,11 +51,14 @@ export interface EditorSession {
 type Tab = "piece" | "add" | "layers" | "design";
 type Step = "start" | "edit";
 
-/** The name reads as a title: no box of its own, the focus is the host's. */
+/** The name reads as a title: no box of its own until it has the focus, then the editor's focus pair. */
 const titleCss = () => `
 .pdc-hud-title > div { margin: 0 !important; padding: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
 .pdc-hud-title input { background: transparent !important; border: 0 !important; box-shadow: none !important; outline: none !important; height: 34px !important;
-  padding: 0 10px 0 32px !important; font-size: ${theme.ev.fontTitle} !important; font-weight: 700 !important; color: ${theme.ev.text} !important; text-overflow: ellipsis; }
+  padding: 0 10px 0 32px !important; font-size: ${theme.ev.fontTitle} !important; font-weight: 700 !important; color: ${theme.ev.text} !important; text-overflow: ellipsis;
+  border-radius: ${theme.ev.radiusSm} !important; }
+.pdc-hud-title input:is(.gpfocus, :focus) { background: ${theme.ev.focusFill} !important; color: ${theme.ev.focusText} !important; }
+.pdc-hud-title:is(.gpfocuswithin, :focus-within) > svg { color: ${theme.ev.focusText} !important; }
 `;
 
 const PAD_CONTEXT: (mode: ControlState["mode"]) => string = (mode) => (mode === "grab" ? "drop" : mode === "pick" ? "grab" : "pick");
@@ -90,15 +94,20 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
     if (root.current) ensureFonts(root.current.ownerDocument);
   }, []);
 
+  // Undoing every change makes the editor clean again: B leaves without asking.
+  const pristine = history.pristine;
+  useEffect(() => { markDirty(!pristine); }, [markDirty, pristine]);
+  const saved = useRef(draft);
   useEffect(() => {
-    if (draft === session.original) return undefined;
-    markDirty();
+    if (draft === saved.current) return undefined;
     const timer = window.setTimeout(() => {
       const current = runtime.snapshot().state?.settings;
-      if (current && (session.created || current.layouts[draft.layout.id])) void runtime.save(withDraft(current, draft, false));
+      if (!current || !(session.created || current.layouts[draft.layout.id])) return;
+      saved.current = draft;
+      void runtime.save(withDraft(current, draft, false));
     }, SAVE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [draft, markDirty, runtime, session.original]);
+  }, [draft, runtime, session.created]);
 
   const sample = useMemo(() => createSampleSource(capabilities), [capabilities]);
   const liveAppid = game?.liveAppid ?? null;
@@ -174,13 +183,25 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
     return step.consumed;
   };
 
+  // The pressed row goes with the Add tab: without a target Steam drops the focus on whatever comes nearest (a swatch).
+  const focusPieceTop = useRef(false);
   const add = (spec: PieceSpec) => {
     const result = addPiece(layout, spec, selected ?? undefined);
     if (!result.id) return;
     change(result.layout);
     setSelected(result.id);
     setTab("piece");
+    focusPieceTop.current = true;
   };
+  useLayoutEffect(() => {
+    if (!focusPieceTop.current || tab !== "piece") return;
+    focusPieceTop.current = false;
+    const body = root.current?.querySelector<HTMLElement>("[data-inspector-body]");
+    if (!body) return;
+    body.scrollTop = 0;
+    const first = Array.from(body.querySelectorAll<HTMLElement>(".Focusable, .DialogButton")).find((element) => !element.querySelector(".Focusable, .DialogButton"));
+    focusControl(first);
+  }, [tab, selected]);
   const duplicate = () => {
     if (!selected) return;
     const result = duplicatePiece(layout, selected);
