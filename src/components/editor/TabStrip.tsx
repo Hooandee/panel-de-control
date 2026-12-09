@@ -15,7 +15,7 @@ export function TabStrip<T extends string>({ options, value, onChange }: { optio
         const active = option.value === value;
         const pick = () => onChange(option.value);
         return (
-          <Focusable key={option.value} className={`pdc-ed-focusable pdc-ed-tab${active ? " pdc-ed-on" : ""}`} onActivate={pick} onClick={pick} role="tab" aria-selected={active} aria-label={option.label}
+          <Focusable key={option.value} noFocusRing className={`pdc-ed-focusable pdc-ed-tab${active ? " pdc-ed-on" : ""}`} onActivate={pick} onClick={pick} role="tab" aria-selected={active} aria-label={option.label}
             style={{ display: "flex", alignItems: "center", justifyContent: "center", minWidth: 0, minHeight: f.tab, borderRadius: 0, boxSizing: "border-box", padding: `0 ${theme.space.xs}px`,
               cursor: "pointer", fontSize: theme.ev.fontBody, lineHeight: 1.15, whiteSpace: "normal", textAlign: "center", color: active ? theme.ev.accent : theme.ev.text,
               boxShadow: active ? `inset 0 calc(-2 * ${f.stroke}) 0 ${theme.ev.accent}` : undefined }}>

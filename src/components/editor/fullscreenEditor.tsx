@@ -24,12 +24,25 @@ function ensureModalStyle(doc: Document) {
   const full = `.${FULL_CLASS}`.repeat(5);
   const content = (root: string) => `${root} > .DialogContent, ${root} > * > .DialogContent`;
   // The full-screen variant also strips the dialog's own frame: width, height, padding and surface.
+  // Steam places dialogs between its header and footer, and the content's identity transform would
+  // trap the editor's fixed root inside that box: the full-screen variant takes the whole window.
   // The windowed one stays inside the viewport and scrolls inside itself, so no button is cut off.
   style.textContent = `.${MODAL_CLASS} > .DialogContent { width: auto !important; max-width: 96vw; }
 ${content(modal)} { max-height: calc(100vh - 32px) !important; translate: none !important; overflow: auto !important; }
-${full} { width: 100vw !important; max-width: none !important; left: 0 !important; height: auto !important; max-height: none !important; margin: 0 !important; padding: 0 !important; background: transparent !important; }
-${content(full)} { width: 100% !important; max-width: none !important; height: 100% !important; max-height: none !important; translate: none !important;
+${full} { width: 100vw !important; max-width: none !important; left: 0 !important; top: 0 !important; bottom: 0 !important; height: auto !important; max-height: none !important; margin: 0 !important; padding: 0 !important; background: transparent !important; }
+${content(full)} { transform: none !important; width: 100% !important; max-width: none !important; height: 100% !important; max-height: none !important; translate: none !important;
   margin: 0 !important; padding: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important; }`;
+}
+
+// Themes raise Steam's header and footer (z-index in the thousands) over the modal layer, which
+// would paint them over a full-screen editor. The editor's own layer goes above them while it is open.
+const LIFTED_Z = "2147482000";
+function liftOverTheme(element: HTMLElement): () => void {
+  const layer = element.closest<HTMLElement>(".FullModalOverlay");
+  if (!layer) return () => {};
+  const previous = layer.style.zIndex;
+  layer.style.zIndex = LIFTED_Z;
+  return () => { if (layer.style.zIndex === LIFTED_Z) layer.style.zIndex = previous; };
 }
 
 /** `modal` is a large dialog with Steam still around it; `fullscreen` covers Steam's whole main window with an opaque surface. */
@@ -100,10 +113,15 @@ const EditorModal: FC<{ content: ReactNode; discardCopy: () => DestructiveCopy; 
   const cancelDiscard = useCallback(() => { asking.current = false; setConfirming(false); }, []);
 
   const controls = useMemo<EditorControls>(() => ({ close, leave, markDirty: (value = true) => { dirty.current = value; }, pushBackGuard, sheetOpen: sheets > 0 }), [close, leave, pushBackGuard, sheets]);
+  const lifted = useRef<(() => void) | null>(null);
   const attach = useCallback((element: HTMLDivElement | null) => {
     root.current = element;
-    if (element) ensureModalStyle(element.ownerDocument);
-  }, []);
+    lifted.current?.();
+    lifted.current = null;
+    if (!element) return;
+    ensureModalStyle(element.ownerDocument);
+    if (full) lifted.current = liftOverTheme(element);
+  }, [full]);
 
   return (
     <ModalRoot closeModal={leave} bAllowFullSize modalClassName={full ? `${MODAL_CLASS} ${FULL_CLASS}` : MODAL_CLASS}>
