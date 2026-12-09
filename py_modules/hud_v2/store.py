@@ -1,6 +1,7 @@
 import json
 import shutil
 
+import journal
 from json_store import atomic_json_save
 
 from .model import VERSION, normalize_settings
@@ -19,14 +20,33 @@ class HudV2Store:
         except (OSError, ValueError):
             self._keep_bad_copy()
             return normalize_settings({})
+        if self._is_newer(raw):
+            self._keep_bad_copy()
+            return normalize_settings({})
         if not isinstance(raw, dict) or raw.get("version", VERSION) != VERSION:
             self._keep_bad_copy()
         return normalize_settings(raw)
 
     def save(self, settings: dict) -> dict:
         clean = normalize_settings(settings)
+        if self._newer_on_disk():
+            return clean
         atomic_json_save(self._path, clean)
         return clean
+
+    def _is_newer(self, raw) -> bool:
+        version = raw.get("version") if isinstance(raw, dict) else None
+        newer = isinstance(version, int) and not isinstance(version, bool) and version > VERSION
+        if newer and journal.active is not None:
+            journal.active.write("WARNING", "hud", "v2_settings_newer", version=version)
+        return newer
+
+    def _newer_on_disk(self) -> bool:
+        try:
+            with open(self._path) as handle:
+                return self._is_newer(json.load(handle))
+        except (OSError, ValueError):
+            return False
 
     def _keep_bad_copy(self) -> None:
         try:

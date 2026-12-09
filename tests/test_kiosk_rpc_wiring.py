@@ -179,8 +179,19 @@ def test_custom_hud_also_follows_gamescope_focus(plugin, monkeypatch):  # noqa: 
     monkeypatch.setattr(plugin._gamescope_stats, "start", lambda: started.append("stats"))
     monkeypatch.setattr(plugin._gamescope_perf, "start", lambda: started.append("perf"))
     plugin._hud_v2_watching = True
+    plugin._hud_v2_metrics = frozenset({"fps"})
     asyncio.run(plugin._apply_stats_reader())
     assert started == ["perf", "stats"]
+
+
+def test_custom_hud_without_frame_metrics_does_not_start_the_frame_reader(plugin, monkeypatch):  # noqa: F811
+    started = []
+    monkeypatch.setattr(plugin._gamescope_stats, "start", lambda: started.append("stats"))
+    monkeypatch.setattr(plugin._gamescope_perf, "start", lambda: started.append("perf"))
+    plugin._hud_v2_watching = True
+    plugin._hud_v2_metrics = frozenset({"cpu_temp", "clock"})
+    asyncio.run(plugin._apply_stats_reader())
+    assert started == []
 
 
 def test_unloading_the_custom_hud_stops_the_gamescope_readers(plugin, monkeypatch):  # noqa: F811
@@ -190,6 +201,7 @@ def test_unloading_the_custom_hud_stops_the_gamescope_readers(plugin, monkeypatc
     monkeypatch.setattr(plugin._gamescope_stats, "stop", lambda: stopped.append("stats"))
     monkeypatch.setattr(plugin._gamescope_perf, "stop", lambda: stopped.append("perf"))
     plugin._hud_v2_watching = True
+    plugin._hud_v2_metrics = frozenset({"fps"})
     asyncio.run(plugin._apply_stats_reader())
     plugin._hud_v2_stop()
     assert stopped == ["perf", "stats"]

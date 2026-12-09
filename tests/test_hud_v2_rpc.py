@@ -21,6 +21,9 @@ class Host(HudV2Rpc):
         self._sockets = sockets
         self._emit = emit
 
+    def _init(self):
+        self.inits = getattr(self, "inits", 0) + 1
+
     def _hud_v2_store_path(self):
         return self._path
 
@@ -259,3 +262,72 @@ def test_concurrent_state_reads_probe_the_sensors_once(tmp_path, monkeypatch):
 
     run(scenario())
     assert len(reads) == 2
+
+
+def test_a_capability_that_read_empty_is_probed_again_after_the_retry_window(tmp_path, monkeypatch):
+    import hud_v2.rpc as rpc_module
+
+    monkeypatch.setattr(rpc_module, "CAPABILITY_SECOND_READ_S", 0)
+    host = Host(tmp_path)
+    now = [1000.0]
+    monkeypatch.setattr(rpc_module.time, "monotonic", lambda: now[0])
+    fan = [None]
+    host._hud_v2_sensors = lambda wanted: {"cpu_temp": 55.0, "fan": fan[0]}
+
+    assert run(host.get_hud_v2_state())["capabilities"]["fan"] is False
+    fan[0] = 3000
+    now[0] += 10
+    assert run(host.get_hud_v2_state())["capabilities"]["fan"] is False
+    now[0] += rpc_module.CAPABILITY_RETRY_S
+    assert run(host.get_hud_v2_state())["capabilities"]["fan"] is True
+    fan[0] = None
+    now[0] += 3 * rpc_module.CAPABILITY_RETRY_S
+    assert run(host.get_hud_v2_state())["capabilities"]["fan"] is True
+
+
+def test_the_rpcs_make_sure_the_plugin_is_initialised(tmp_path):
+    host = Host(tmp_path)
+
+    async def scenario():
+        await host.get_hud_v2_state()
+        await host.set_hud_v2({"version": 1})
+        await host.hud_v2_watch(False, [])
+
+    run(scenario())
+    assert host.inits == 3
+
+
+def test_changing_the_watched_metrics_reapplies_the_readers(tmp_path):
+    host = Host(tmp_path)
+
+    async def scenario():
+        await host.hud_v2_watch(True, ["cpu_temp"])
+        before = host.reader_calls
+        assert host._hud_v2_needs_frames() is False
+        await host.hud_v2_watch(True, ["cpu_temp"])
+        assert host.reader_calls == before
+        await host.hud_v2_watch(True, ["cpu_temp", "fps"])
+        assert host._hud_v2_needs_frames() is True and host.reader_calls == before + 1
+        await host.hud_v2_watch(False, [])
+
+    run(scenario())
+
+
+def test_unload_cancels_the_thumbnail_warming(tmp_path):
+    host = Host(tmp_path)
+    seen = {}
+
+    class Library:
+        def warm(self, ids, width, cancel):
+            seen["cancel"] = cancel
+
+    host._hud_v2_shots = Library()
+
+    async def scenario():
+        host._hud_v2_warm([{"id": "a"}])
+        await host._hud_v2_warming
+        assert seen["cancel"].is_set() is False
+        host._hud_v2_stop()
+        assert seen["cancel"].is_set() is True
+
+    run(scenario())

@@ -117,3 +117,15 @@ def test_leaving_the_game_stops_showing_its_fps():
     app[0] = None
     snap = sampler.snapshot({"fps"})
     assert snap["values"]["fps"] is None and snap["sources"]["fps"] == "missing"
+
+
+def test_relaunching_the_same_game_restarts_the_session_timer():
+    sampler, app, now = make(FakePerf())
+    now[0] = 0.0
+    sampler.snapshot({"session"})
+    now[0], app[0] = 3600.0, None
+    sampler.snapshot({"session"})
+    now[0], app[0] = 3700.0, 7
+    assert sampler.snapshot({"session"})["values"]["session"] == 0
+    now[0] = 3710.0
+    assert sampler.snapshot({"session"})["values"]["session"] == 10

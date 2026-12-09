@@ -16,6 +16,8 @@ from .store import HudV2Store
 
 
 CAPABILITY_SECOND_READ_S = 0.3
+# A sensor that read empty (fan at 0 rpm, no GPU client yet) is probed again after this long; a positive is kept.
+CAPABILITY_RETRY_S = 60.0
 # Answered live on every read: a backend or gamescope that is not ready at the first probe comes up later.
 LIVE_CAPABILITIES = FRAME_METRICS | {"tdp"}
 # Matches the width the editor asks for its thumbnails.
@@ -47,11 +49,13 @@ class HudV2Rpc:
     _hud_v2_live_appid: Optional[int] = None
     _hud_v2_lock: Optional[asyncio.Lock] = None
     _hud_v2_capabilities_cache: Optional[dict] = None
+    _hud_v2_capabilities_at: float = 0.0
     _hud_v2_capabilities_lock = threading.Lock()
     _hud_v2_shots: Optional[ScreenshotLibrary] = None
     _hud_v2_shots_count: Optional[int] = None
     _hud_v2_shot_slots: Optional[asyncio.Semaphore] = None
     _hud_v2_warming: Optional[asyncio.Task] = None
+    _hud_v2_warm_cancel: Optional[threading.Event] = None
 
     def _hud_v2_store_path(self) -> str:
         import decky
@@ -75,12 +79,15 @@ class HudV2Rpc:
         await emit("hud_v2_snapshot", payload)
 
     def _hud_v2_capabilities(self) -> dict:
-        # The sensors do not change while the plugin runs, and the probe sleeps between two reads.
+        # The probe sleeps between two reads, so it is shared; only negatives are ever probed again.
         with self._hud_v2_capabilities_lock:
             cached = self._hud_v2_capabilities_cache
-            if cached is None:
-                cached = self._hud_v2_capabilities_probe()
+            now = time.monotonic()
+            if cached is None or (not all(cached.values()) and now - self._hud_v2_capabilities_at >= CAPABILITY_RETRY_S):
+                probed = self._hud_v2_capabilities_probe()
+                cached = {metric: bool((cached or {}).get(metric)) or found for metric, found in probed.items()}
                 self._hud_v2_capabilities_cache = cached
+                self._hud_v2_capabilities_at = now
         live = dict.fromkeys(FRAME_METRICS, self._hud_v2_has_gamescope())
         live["tdp"] = self._hud_v2_tdp_capable()
         return {**cached, **live}
@@ -129,10 +136,11 @@ class HudV2Rpc:
             return
         library = self._hud_v2_screenshots()
         ids = [shot["id"] for shot in shots]
+        cancel = self._hud_v2_warm_cancel = threading.Event()
 
         async def run() -> None:
             try:
-                await asyncio.to_thread(library.warm, ids, SHOT_THUMB_WIDTH)
+                await asyncio.to_thread(library.warm, ids, SHOT_THUMB_WIDTH, cancel)
             except Exception as error:  # noqa: BLE001
                 _diary("v2_screenshots_warm_failed", error=type(error).__name__)
 
@@ -150,6 +158,7 @@ class HudV2Rpc:
             return None
 
     async def get_hud_v2_state(self) -> dict:
+        self._init()
         settings = await asyncio.to_thread(self._hud_v2_current)
         capabilities = await asyncio.to_thread(self._hud_v2_capabilities)
         return {
@@ -159,6 +168,7 @@ class HudV2Rpc:
         }
 
     async def set_hud_v2(self, settings: dict) -> dict:
+        self._init()
         saved = await asyncio.to_thread(self._hud_v2_store().save, settings)
         self._hud_v2_settings = saved
         _diary("v2_saved", mode=saved["mode"], enabled=saved["enabled"], active=saved["active"])
@@ -166,9 +176,11 @@ class HudV2Rpc:
 
     async def hud_v2_watch(self, visible: bool, metrics: list, appid=None) -> bool:
         """`appid` is Steam's live id of the running game, the one gamescope knows a non-Steam shortcut by."""
+        self._init()
         if self._hud_v2_lock is None:
             self._hud_v2_lock = asyncio.Lock()
         async with self._hud_v2_lock:
+            frames_before = self._hud_v2_needs_frames()
             self._hud_v2_metrics = frozenset(m for m in metrics or [] if m in METRICS)
             visible = bool(visible)
             live = appid if isinstance(appid, int) and not isinstance(appid, bool) and 0 < appid <= 0xFFFFFFFF else None
@@ -177,6 +189,8 @@ class HudV2Rpc:
                 self._hud_v2_watching = visible
                 _diary("v2_visible", visible=visible, metrics=sorted(self._hud_v2_metrics))
                 await self._apply_stats_reader()
+            elif self._hud_v2_needs_frames() != frames_before:
+                await self._apply_stats_reader()
             running = self._hud_v2_task is not None and not self._hud_v2_task.done()
             if self._hud_v2_watching and not running:
                 self._hud_v2_stream = "running"
@@ -184,6 +198,10 @@ class HudV2Rpc:
             elif not self._hud_v2_watching:
                 self._hud_v2_cancel()
         return True
+
+    def _hud_v2_needs_frames(self) -> bool:
+        """The gamescope frame reader is only worth running while the shown design has frame metrics."""
+        return self._hud_v2_watching and bool(self._hud_v2_metrics & FRAME_METRICS)
 
     def _hud_v2_cancel(self) -> None:
         task, self._hud_v2_task = self._hud_v2_task, None
@@ -223,6 +241,8 @@ class HudV2Rpc:
     def _hud_v2_stop(self) -> None:
         self._hud_v2_watching = False
         self._hud_v2_cancel()
+        if self._hud_v2_warm_cancel is not None:
+            self._hud_v2_warm_cancel.set()
         # Unload is synchronous: release the gamescope readers that only the overlay was keeping alive.
         self._release_stats_readers_sync()
 

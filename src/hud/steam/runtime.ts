@@ -16,6 +16,8 @@ export interface HudRuntimeDeps {
   rpc: HudRpcPort;
 }
 
+const LOAD_RETRY_MS = [3000, 10000, 30000];
+
 export interface HudView {
   state: HudState | null;
   game: RunningGame | null;
@@ -36,6 +38,9 @@ export class HudRuntime {
   private saving: Promise<void> | null = null;
   private pending: HudSettings | null = null;
   private loading: Promise<void> = Promise.resolve();
+  private stopped = false;
+  private loadRetries = 0;
+  private loadRetryTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly deps: HudRuntimeDeps) {
     this.stream = deps.stream;
@@ -45,7 +50,11 @@ export class HudRuntime {
   start(): void {
     this.stream.start();
     void this.stream.reset();
-    this.stopGames = this.deps.gameSessions.subscribe((game) => this.update({ game }));
+    this.stopGames = this.deps.gameSessions.subscribe((game) => {
+      const started = game !== null && game.liveAppid !== this.view.game?.liveAppid;
+      this.update({ game });
+      if (started) void this.refreshCapabilities();
+    });
     this.stopFocus = this.deps.focus?.subscribe((steamInFront) => this.update({ steamInFront })) ?? null;
     this.loading = this.reload();
   }
@@ -56,6 +65,9 @@ export class HudRuntime {
   }
 
   async stop(): Promise<void> {
+    this.stopped = true;
+    if (this.loadRetryTimer !== null) clearTimeout(this.loadRetryTimer);
+    this.loadRetryTimer = null;
     this.stopGames?.();
     this.stopGames = null;
     this.stopFocus?.();
@@ -68,10 +80,35 @@ export class HudRuntime {
   async reload(): Promise<void> {
     try {
       this.adopt(await this.deps.rpc.getState());
+      this.loadRetries = 0;
     } catch (error) {
       console.warn("[hud:state_failed]", error);
-      if (!this.view.state) this.update({ loadFailed: true });
+      if (!this.view.state) {
+        this.update({ loadFailed: true });
+        this.retryLoad();
+      }
     }
+  }
+
+  /** What the backend can show changes with the game (frame stats, TDP): only capabilities are taken, so a save in flight is never overwritten. */
+  async refreshCapabilities(): Promise<void> {
+    try {
+      const { capabilities, fpsSource } = await this.deps.rpc.getState();
+      const current = this.view.state;
+      if (current && !this.stopped) this.update({ state: { ...current, capabilities, fpsSource } });
+    } catch (error) {
+      console.warn("[hud:capabilities_failed]", error);
+    }
+  }
+
+  private retryLoad(): void {
+    if (this.stopped || this.loadRetryTimer !== null) return;
+    const delay = LOAD_RETRY_MS[Math.min(this.loadRetries, LOAD_RETRY_MS.length - 1)];
+    this.loadRetries++;
+    this.loadRetryTimer = setTimeout(() => {
+      this.loadRetryTimer = null;
+      void this.reload();
+    }, delay);
   }
 
   adopt(state: HudState): void {

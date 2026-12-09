@@ -24,19 +24,40 @@ const storedLevel = (): number | null => {
 };
 
 /** Hides Steam's own overlay for v2, remembering the user's level so switching back restores it. */
-export async function hideSteamHudForV2(overlay: Pick<Overlay, "diagnostics" | "ensureHudHidden">): Promise<void> {
+export async function hideSteamHudForV2(overlay: Pick<Overlay, "diagnostics" | "ensureHudHidden">): Promise<boolean> {
   const level = overlay.diagnostics().raw_level;
   if (level !== null && level !== 0) writeString(LEVEL_KEY, String(level));
-  await overlay.ensureHudHidden();
+  const outcome = (await overlay.ensureHudHidden()).last_deactivation.outcome;
+  return outcome === "confirmed" || outcome === "already_hidden";
 }
 
-/** Once the persisted mode is known, v2 takes Steam's overlay down without waiting for a game report. Nothing is decided while the state is unknown. */
+// Steam's store may not be hydrated yet at plugin load, and the hide then reports unavailable.
+const HIDE_RETRY_MS = [1000, 2000, 5000, 10000, 20000, 30000];
+
+export interface HideRetry {
+  delays?: readonly number[];
+  cancelled?: () => boolean;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/**
+ * Once the persisted mode is known, v2 takes Steam's overlay down without waiting for a game report,
+ * retrying until the hide is confirmed. Nothing is decided (and v2 is never hidden) while the state is unknown.
+ */
 export async function hideSteamHudWhenV2Loaded(
   runtime: { whenLoaded(): Promise<void>; snapshot(): { state: { settings: HudSettings } | null } },
   overlay: Pick<Overlay, "diagnostics" | "ensureHudHidden">,
+  { delays = HIDE_RETRY_MS, cancelled = () => false, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }: HideRetry = {},
 ): Promise<void> {
   await runtime.whenLoaded();
-  if (runtime.snapshot().state?.settings.mode === "v2") await hideSteamHudForV2(overlay);
+  for (let attempt = 0; ; attempt++) {
+    if (cancelled()) return;
+    const mode = runtime.snapshot().state?.settings.mode;
+    if (mode === "classic") return;
+    if (mode === "v2" && (await hideSteamHudForV2(overlay))) return;
+    if (attempt >= delays.length) return;
+    await sleep(delays[attempt]);
+  }
 }
 
 /**

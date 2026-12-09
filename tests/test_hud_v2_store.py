@@ -68,3 +68,13 @@ def test_non_finite_numbers_are_dropped_from_color_rules_and_geometry():
     out = saved["layouts"]["x"]["pieces"][0]
     assert out["x"] == 0 and out["y"] == 0 and out["style"]["size"] == 3
     assert out["style"]["colorRule"]["stops"] == [{"at": 30, "color": "#0000ff"}]
+
+
+def test_a_newer_file_is_not_overwritten_by_defaults(tmp_path):
+    path = tmp_path / "hud_v2.json"
+    original = json.dumps({"version": 99, "enabled": True, "future": {"x": 1}})
+    path.write_text(original)
+    store = HudV2Store(str(path))
+    assert store.load() == DEFAULTS
+    store.save({"version": 1, "enabled": True})
+    assert path.read_text() == original

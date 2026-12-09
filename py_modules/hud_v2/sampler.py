@@ -1,3 +1,4 @@
+import threading
 import time
 from collections import deque
 from typing import Callable
@@ -9,6 +10,8 @@ LOCAL_METRICS = {"clock", "session"}
 HISTORY_S = 10.0
 FPS_WINDOW_S = 1.0
 STALE_S = 2.0
+# A game absent for longer than this and then seen again is a new launch; shorter is a trip to Steam's menu.
+RELAUNCH_GAP_S = 60.0
 SERIES_POINTS = 90
 FPS_BUCKET_S = 0.5
 
@@ -30,15 +33,27 @@ class HudSampler:
         self._frames: deque[tuple[float, float]] = deque()
         self._after = float("-inf")
         self._app: int | None = None
+        self._gone_at: float | None = None
         self._started = clock()
+        self._lock = threading.Lock()
 
     def snapshot(self, metrics: set[str]) -> dict:
+        with self._lock:
+            return self._snapshot(metrics)
+
+    def _snapshot(self, metrics: set[str]) -> dict:
         now = self._clock()
         app = self._app_id()
-        if app is not None and app != self._app:
+        if app is None:
+            if self._gone_at is None:
+                self._gone_at = now
+        elif app != self._app or (self._gone_at is not None and now - self._gone_at > RELAUNCH_GAP_S):
+            self._gone_at = None
             self._app, self._started = app, now
             self._frames.clear()
             self._after = float("-inf")
+        else:
+            self._gone_at = None
         newest, frames = self._perf.frames_since(self._after)
         for at, ns in frames:
             self._frames.append((at, ns / 1e6))

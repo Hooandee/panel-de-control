@@ -6600,7 +6600,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     async def _apply_stats_reader(self):
         kiosk = self._kiosk_wants_fps()
-        perf_wanted = kiosk or self._hud_v2_watching
+        perf_wanted = kiosk or self._hud_v2_needs_frames()
         if perf_wanted:
             self._gamescope_perf.start()
         elif getattr(self, "_perf_reader_running", False):
@@ -11652,7 +11652,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if "gpu_load" in wanted:
             attempt(lambda: out.__setitem__("gpu_load", self._power_reader.read_gpu_busy()))
         if "power" in wanted:
-            attempt(lambda: out.__setitem__("power", self._power_reader.read_watts()))
+            attempt(lambda: out.__setitem__("power", self._hud_package_power().get("watts")))
         if wanted & {"battery", "battery_time"}:
             def battery():
                 state = self._battery.read()

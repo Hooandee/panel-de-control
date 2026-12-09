@@ -25,9 +25,11 @@ export function startHud(host: HudHost): () => Promise<void> {
   const runtime = new HudRuntime({ gameSessions: host.gameSessions, focus: createSteamFocusPort(), stream: new HudStream(hudStreamPort), rpc: hudRpc });
   setHudRuntime(runtime);
   runtime.start();
-  void hideSteamHudWhenV2Loaded(runtime, steamOverlay).catch((error) => console.warn("[hud:steam_hide_failed]", error));
+  let unloaded = false;
+  void hideSteamHudWhenV2Loaded(runtime, steamOverlay, { cancelled: () => unloaded }).catch((error) => console.warn("[hud:steam_hide_failed]", error));
   const overlay = registerGlobal("PanelDeControlHudOverlay", HudOverlay);
   return () => {
+    unloaded = true;
     closeHudEditor();
     overlay();
     setHudRuntime(null);

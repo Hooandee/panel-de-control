@@ -148,12 +148,16 @@ class ScreenshotLibrary:
                 self._keys = {key: lock for key, lock in self._keys.items() if lock.locked()}
             return self._keys.setdefault(target, threading.Lock())
 
-    def warm(self, shot_ids: list[str], width: int) -> int:
-        """Reduces the given screenshots ahead of being asked for, at most `ENCODE_SLOTS` at a time. Returns how many are ready."""
+    def warm(self, shot_ids: list[str], width: int, cancel: Optional[threading.Event] = None) -> int:
+        """Reduces the given screenshots ahead of being asked for, at most `ENCODE_SLOTS` at a time. Returns how many are ready; `cancel` stops it between items."""
         if not shot_ids:
             return 0
+
+        def one(shot_id: str) -> Optional[bytes]:
+            return None if cancel is not None and cancel.is_set() else self.image(shot_id, width)
+
         with ThreadPoolExecutor(max_workers=ENCODE_SLOTS) as pool:
-            return sum(1 for data in pool.map(lambda shot_id: self.image(shot_id, width), shot_ids) if data)
+            return sum(1 for data in pool.map(one, shot_ids) if data)
 
     def _prune(self, keep: str) -> None:
         try:

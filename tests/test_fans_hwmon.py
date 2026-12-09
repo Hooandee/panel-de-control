@@ -355,3 +355,10 @@ def test_shared_temps_never_invent_a_gpu_value():
     assert extract_apu_shared_temps(both) == (60.0, 50.0)
     cpu_only = {"temps": [{"label": "CPU", "celsius": 60.0}]}
     assert extract_apu_shared_temps(cpu_only) == (60.0, None)
+
+
+def test_shared_temps_ignore_unrecognised_sensors_by_position():
+    other = {"temps": [{"label": "acpitz", "celsius": 40.0}, {"label": "Composite", "celsius": 35.0}]}
+    assert extract_apu_shared_temps(other) == (None, None)
+    apu_beside_other = {"temps": [{"label": "APU", "celsius": 50.0}, {"label": "acpitz", "celsius": 40.0}]}
+    assert extract_apu_shared_temps(apu_beside_other) == (50.0, 50.0)

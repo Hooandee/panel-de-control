@@ -166,7 +166,29 @@ describe("hideSteamHudWhenV2Loaded", () => {
       rpc: { getState: async () => { throw new Error("down"); }, save: async (next) => next },
     });
     runtime.start();
-    await hideSteamHudWhenV2Loaded(runtime, steam.controller());
+    await hideSteamHudWhenV2Loaded(runtime, steam.controller(), { delays: [0], sleep: async () => undefined });
     expect(steam.perf.SetPerfOverlayLevel).not.toHaveBeenCalled();
+  });
+
+  it("retries the hide until Steam's store answers, then stops", async () => {
+    const steam = fakeSteam(1);
+    const overlay = steam.controller();
+    const ensure = vi.spyOn(overlay, "ensureHudHidden");
+    const unavailable = { ...overlay.diagnostics(), last_deactivation: { outcome: "unavailable", before_level: null, observed_level: null } };
+    ensure.mockResolvedValueOnce(unavailable as never).mockResolvedValueOnce(unavailable as never);
+    const sleep = vi.fn(async () => undefined);
+    await hideSteamHudWhenV2Loaded(runtimeFor("v2"), overlay, { sleep });
+    expect(ensure).toHaveBeenCalledTimes(3);
+    expect(sleep).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops retrying once unloaded", async () => {
+    const steam = fakeSteam(1);
+    const overlay = steam.controller();
+    const ensure = vi.spyOn(overlay, "ensureHudHidden");
+    ensure.mockResolvedValue({ ...overlay.diagnostics(), last_deactivation: { outcome: "unavailable", before_level: null, observed_level: null } } as never);
+    let unloaded = false;
+    await hideSteamHudWhenV2Loaded(runtimeFor("v2"), overlay, { sleep: async () => void (unloaded = true), cancelled: () => unloaded });
+    expect(ensure).toHaveBeenCalledOnce();
   });
 });
