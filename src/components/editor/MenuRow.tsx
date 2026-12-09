@@ -11,6 +11,8 @@ export interface MenuOption<T extends string> {
   label: string;
   /** What the choice looks like (a shape, a font, a style), drawn before its name. */
   preview?: ReactNode;
+  /** Shown but not pickable (a sensor this machine lacks). */
+  disabled?: boolean;
 }
 
 /**
@@ -41,7 +43,7 @@ export function MenuRow<T extends string>({ label, value, options, onPick, leadi
     menu = showContextMenu(
       <Menu label={label} onCancel={done}>
         {options.map((option) => (
-          <MenuItem key={option.value} selected={option.value === value} onSelected={() => { done(); if (option.value !== value) onPick(option.value); }}>
+          <MenuItem key={option.value} selected={option.value === value} disabled={option.disabled} onSelected={() => { if (option.disabled) return; done(); if (option.value !== value) onPick(option.value); }}>
             {option.preview
               ? <span style={{ display: "flex", alignItems: "center", gap: theme.space.md }}>{option.preview}<span>{option.label}</span></span>
               : option.label}

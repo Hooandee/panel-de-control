@@ -1,7 +1,8 @@
 import { DialogButton, Focusable, NavEntryPositionPreferences } from "@decky/ui";
-import { CSSProperties, FC, ReactNode, useState } from "react";
+import { CSSProperties, FC, ReactNode, useRef, useState } from "react";
 import { LuChevronDown, LuChevronRight } from "react-icons/lu";
 
+import { focusControl } from "../../navigation/refocusWhenRemoved";
 import { theme } from "../../theme";
 import { rowClass } from "./ListRow";
 import { useEditorMetrics } from "./metrics";
@@ -88,8 +89,16 @@ export const Collapsible: FC<{ label: string; defaultOpen?: boolean; variant?: "
   const m = useEditorMetrics();
   const row = variant === "row";
   const chevron = open ? <LuChevronDown /> : <LuChevronRight />;
+  const box = useRef<HTMLDivElement>(null);
+  // B inside an open section folds it, back on its header; only from the header does B leave the editor.
+  const fold = (event: { preventDefault: () => void; stopPropagation: () => void }) => {
+    event.preventDefault();
+    event.stopPropagation();
+    focusControl(box.current?.querySelector<HTMLElement>(".DialogButton"));
+    setOpen(false);
+  };
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: row ? 0 : theme.space.sm }}>
+    <div ref={box} style={{ display: "flex", flexDirection: "column", gap: row ? 0 : theme.space.sm }}>
       {row ? (
         <DialogButton className={rowClass(false)} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={label}
           style={{ display: "flex", alignItems: "center", width: "100%", minWidth: 0, height: "auto", minHeight: theme.ev.frame(m).row, boxSizing: "border-box", padding: `${theme.space.xs + 2}px ${theme.ev.frame(m).rowPad}`,
@@ -107,7 +116,9 @@ export const Collapsible: FC<{ label: string; defaultOpen?: boolean; variant?: "
           <span style={{ flex: 1, textAlign: "left" }}>{label}</span>
         </DialogButton>
       )}
-      {open && children}
+      {open && (
+        <Focusable flow-children="column" onCancelButton={fold as never} style={{ display: "flex", flexDirection: "column", gap: row ? 0 : theme.space.sm }}>{children}</Focusable>
+      )}
     </div>
   );
 };

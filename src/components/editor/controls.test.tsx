@@ -14,18 +14,21 @@ vi.mock("@decky/ui", async () => {
     return { Hide: () => { root.unmount(); host.remove(); } };
   },
   Menu: ({ children }: any) => <div role="menu">{children}</div>,
-  MenuItem: ({ children, onSelected }: any) => <button aria-label={text(children)} onClick={onSelected}>{children}</button>,
+  MenuItem: ({ children, onSelected, disabled }: any) => <button aria-label={text(children)} aria-disabled={disabled} onClick={onSelected}>{children}</button>,
   DialogButton: ({ children, onClick, style, "aria-label": label, "aria-disabled": ad, "aria-pressed": ap }: any) => (
     <button style={style} aria-label={label} aria-disabled={ad} aria-pressed={ap} onClick={onClick}>{children}</button>
   ),
-  Focusable: ({ children, onClick, onActivate, onKeyDown, style, ...rest }: any) => (
-    <div style={style} onClick={onClick ?? onActivate} onKeyDown={onKeyDown} tabIndex={0} {...rest}>{children}</div>
+  // Escape stands for the B button.
+  Focusable: ({ children, onClick, onActivate, onKeyDown, onCancelButton, style, ...rest }: any) => (
+    <div style={style} onClick={onClick ?? onActivate} tabIndex={0} {...rest}
+      onKeyDown={(event: any) => { if (event.key === "Escape" && onCancelButton) onCancelButton(event); onKeyDown?.(event); }}>{children}</div>
   ),
   NavEntryPositionPreferences: { MAINTAIN_X: 2 },
   };
 });
 
 import { MenuRow } from "./MenuRow";
+import { Collapsible } from "./parts";
 import { Segmented } from "./Segmented";
 import { Stepper, stepValue } from "./Stepper";
 import { Swatches } from "./Swatches";
@@ -125,5 +128,25 @@ describe("Swatches", () => {
     fireEvent.click(screen.getByLabelText("Beta"));
     expect(onPick).toHaveBeenCalledWith("b");
     expect(screen.queryByLabelText("Beta")).toBeNull();
+  });
+
+  it("shows a disabled choice that cannot be picked", () => {
+    const onPick = vi.fn();
+    render(<MenuRow label="Metric" value="a" onPick={onPick} options={[{ value: "a", label: "Alpha" }, { value: "b", label: "Beta", disabled: true }]} />);
+    fireEvent.click(screen.getByLabelText("Metric: Alpha"));
+    fireEvent.click(screen.getByLabelText("Beta"));
+    expect(onPick).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Beta").getAttribute("aria-disabled")).toBe("true");
+  });
+});
+
+describe("Collapsible", () => {
+  it("folds on B from inside without passing B on to the editor", () => {
+    const leave = vi.fn();
+    render(<div onKeyDown={leave}><Collapsible label="Advanced"><button aria-label="inner" /></Collapsible></div>);
+    fireEvent.click(screen.getByLabelText("Advanced"));
+    fireEvent.keyDown(screen.getByLabelText("inner"), { key: "Escape" });
+    expect(screen.queryByLabelText("inner")).toBeNull();
+    expect(leave).not.toHaveBeenCalled();
   });
 });

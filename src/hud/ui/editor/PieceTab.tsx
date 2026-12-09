@@ -6,7 +6,7 @@ import { LuChevronDown, LuChevronRight, LuCopy, LuEqual, LuRotateCcw, LuPalette,
 import { Collapsible, ColorPicker, InspectorGroup, ListRow, MenuRow, RowList, Segmented, Stepper, Swatches, ToggleRow, type SwatchOption } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
-import { shapesFor } from "../../core/catalog";
+import { METRIC_GROUPS, shapesFor } from "../../core/catalog";
 import { ruleFor, ruleKind, type RuleKind } from "../../core/colorRules";
 import { setAnchor, setLabel, setMetric, setScrim, setShape, setStyle, setText } from "../../core/editor";
 import { groupKey } from "../../core/groups";
@@ -15,7 +15,7 @@ import { defaultSize, matchSizes, resetSize, setSize } from "../../core/resize";
 import { FONT_FAMILY, FONT_STYLE, FONT_WEIGHT } from "../fonts";
 import { LEAD, ShapePreview } from "./tiles";
 import type { Anchor, Capabilities, FontId, HudLayout, MetricId, PieceStyle } from "../../core/types";
-import { MetricPicker } from "./AddTab";
+import { METRIC_ICON } from "./metricIcons";
 import { pieceName } from "./LayersTab";
 
 const FONTS: { id: FontId; name: string }[] = [
@@ -94,9 +94,11 @@ export const PieceTab: FC<{
       <div style={{ fontSize: theme.ev.fontTitle, fontWeight: 600, color: theme.ev.text, lineHeight: 1.2, overflowWrap: "anywhere" }}>{pieceName(piece, t)}</div>
 
       {metric ? (
-        <Collapsible variant="row" label={t("hud2.editor.piece.what")}>
-          <MetricPicker capabilities={capabilities} current={piece.metric as MetricId} onPick={(next) => onChange(setMetric(layout, id, next))} />
-        </Collapsible>
+        <RowList>
+          <MenuRow<MetricId> label={t("hud2.editor.piece.what")} value={piece.metric as MetricId} onPick={(next) => onChange(setMetric(layout, id, next))}
+            options={METRIC_GROUPS.flatMap((group) => group.metrics).map((option) => ({ value: option, label: t(`hud2.metric.${option}`),
+              preview: <span aria-hidden style={{ display: "flex", fontSize: theme.ev.plus(theme.ev.fontBody, 2) }}>{METRIC_ICON[option]}</span>, disabled: capabilities[option] === false }))} />
+        </RowList>
       ) : (
         <InspectorGroup label={t("hud2.editor.piece.text")}>
           <TextField aria-label={t("hud2.editor.piece.text")} value={piece.text ?? ""} onChange={(event) => onChange(setText(layout, id, event.target.value), `text:${id}`)} />

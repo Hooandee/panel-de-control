@@ -321,7 +321,7 @@ describe("HUD editor flows", () => {
     const { container } = render(wrap(<HudEditor session={session} />));
     fireEvent.pointerDown(piece(container, "tdp"), { pointerId: 1, clientX: 70, clientY: 60 });
     fireEvent.click(tab("piece"));
-    fireEvent.click(label("hud2.editor.piece.what"));
+    fireEvent.click(label("hud2.editor.piece.what: hud2.metric.tdp"));
     fireEvent.click(label("hud2.metric.power"));
     const changed = session.latest.layout.pieces.find((p) => p.id === "tdp")!;
     expect(changed.metric).toBe("power");

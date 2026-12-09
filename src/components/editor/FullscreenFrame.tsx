@@ -103,6 +103,17 @@ export const FullscreenFrame: FC<Props> = ({ aspect, title, titleTrailing, stage
       { transformOrigin: "0 0", transform: "none" },
     ], { duration: theme.editor.fold.ms, easing: theme.editor.fold.ease });
   });
+  // Steam scrolls only as far as the focused control, so a title or label above the first one stays hidden: when
+  // everything from the top to the focus fits, the body shows it all from the top.
+  const revealTop = (event: { currentTarget: EventTarget; target: EventTarget }) => {
+    const body = event.currentTarget as HTMLElement;
+    const target = event.target as HTMLElement;
+    if (target === body) return;
+    const reach = target.getBoundingClientRect().bottom - body.getBoundingClientRect().top + body.scrollTop;
+    if (reach > body.clientHeight) return;
+    const view = body.ownerDocument.defaultView ?? window;
+    view.requestAnimationFrame(() => { body.scrollTop = 0; });
+  };
   // Header and footer lines stop at the margins, as the theme's own pages draw them.
   const rule = (edge: "top" | "bottom") => <div aria-hidden style={{ position: "absolute", left: f.gutter, right: f.gutter, [edge]: 0, height: 1, background: theme.ev.hairline }} />;
   return (
@@ -130,7 +141,7 @@ export const FullscreenFrame: FC<Props> = ({ aspect, title, titleTrailing, stage
               style={{ display: "flex", flexDirection: "column", gap: theme.space.md, width: f.inspector, maxWidth: "45%", flex: "0 0 auto", minHeight: 0,
                 ...(inspectorHidden ? { position: "absolute", right: f.gutter, top: theme.space.md, bottom: theme.space.md, pointerEvents: "none" } : {}) }}>
               {inspectorHeader}
-              <Focusable flow-children="column" data-inspector-body
+              <Focusable flow-children="column" data-inspector-body onFocus={revealTop}
                 style={{ display: "flex", flexDirection: "column", gap: theme.space.md, flex: "1 1 0", minHeight: 0, overflowY: "auto", overflowX: "hidden",
                   boxSizing: "border-box", padding: `${f.focusRoom} ${f.focusRoom} ${theme.space.md}px`, scrollPaddingBlock: theme.space.md }}>
                 {inspector}
