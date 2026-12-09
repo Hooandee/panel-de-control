@@ -1,7 +1,7 @@
 import { TextField } from "@decky/ui";
 import { FC, useState } from "react";
 
-import { LuChevronDown, LuChevronRight, LuPalette } from "react-icons/lu";
+import { LuChevronDown, LuChevronRight, LuCopy, LuPalette, LuTrash2 } from "react-icons/lu";
 
 import { ChoiceRows, Collapsible, ColorPicker, InspectorGroup, ListRow, RowList, Segmented, Stepper, Swatches, ToggleRow, type SwatchOption } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
@@ -41,7 +41,11 @@ export const PieceTab: FC<{
   capabilities: Capabilities;
   locale: string;
   onChange: (next: HudLayout, key?: string) => void;
-}> = ({ layout, selected, capabilities, locale, onChange }) => {
+  /** The design holds as many pieces as it can: no copy. */
+  full: boolean;
+  onDuplicate: () => void;
+  onRemove: (id: string) => void;
+}> = ({ layout, selected, capabilities, locale, onChange, full, onDuplicate, onRemove }) => {
   const { t, lang } = useI18n();
   const [custom, setCustom] = useState(false);
   const piece = layout.pieces.find((candidate) => candidate.id === selected);
@@ -180,6 +184,11 @@ export const PieceTab: FC<{
           </InspectorGroup>
         </div>
       </Collapsible>
+
+      <RowList>
+        <ListRow label={t("hud2.editor.duplicate")} leading={<LuCopy />} reason={full ? t("hud2.editor.add.full") : undefined} onPick={onDuplicate} />
+        <ListRow label={t("hud2.editor.remove")} leading={<LuTrash2 />} onPick={() => onRemove(id)} />
+      </RowList>
     </div>
   );
 };

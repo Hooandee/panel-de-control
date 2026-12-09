@@ -214,6 +214,7 @@ describe("HUD editor flows", () => {
     fireEvent.click(label("hud2.editor.layers.down"));
     expect(session.latest.layout.pieces[0].id).toBe("low");
     fireEvent.click(label("hud2.metric.battery"));
+    fireEvent.click(tab("piece"));
     fireEvent.click(label("hud2.editor.remove"));
     expect(session.latest.layout.pieces.some((p) => p.id === "bat")).toBe(false);
   });
@@ -319,11 +320,11 @@ describe("HUD editor flows", () => {
     fireEvent.click(label("hud2.editor.back"));
     expect(controls.leave).toHaveBeenCalledTimes(1);
     fireEvent.click(label("hud2.editor.design.scaleLess"));
-    fireEvent.click(screen.getByText("hud2.editor.use"));
+    fireEvent.click(label("hud2.editor.use"));
     expect(session.used).toBe(true);
     expect(controls.close).toHaveBeenCalledTimes(1);
     expect(session.latest.layout.pieces[0].style.size).toBeLessThan(2);
-    fireEvent.click(screen.getByText("hud2.editor.use"));
+    fireEvent.click(label("hud2.editor.use"));
     expect(controls.close).toHaveBeenCalledTimes(1);
   });
 });
@@ -400,12 +401,12 @@ describe("gamepad map", () => {
   it("shows the map for the state of the canvas in the footer", () => {
     const { session, wrap } = setup(horizonte());
     render(wrap(<HudEditor session={session} />));
-    const legend = () => screen.getByRole("note").textContent ?? "";
+    const legend = () => screen.getByRole("toolbar").textContent ?? "";
     expect(legend()).toContain("hud2.editor.legend.pick");
     expect(legend()).toContain("hud2.editor.tab.piece");
     press(canvas(), "onActivate");
     expect(legend()).toContain("hud2.editor.legend.grab");
-    expect(legend()).toContain("hud2.editor.legend.navigate");
+    expect(legend()).toContain("hud2.editor.legend.duplicate");
     press(canvas(), "onActivate");
     expect(legend()).toContain("hud2.editor.legend.drop");
     expect(legend()).toContain("hud2.editor.legend.move");
@@ -445,14 +446,6 @@ describe("pointer", () => {
     expect(grown).toBeGreaterThan(1.8);
     fireEvent.click(label("hud2.editor.undo"));
     expect(session.latest.layout.pieces.find((p) => p.id === "low")!.style.size).toBe(1.8);
-  });
-
-  it("stacked pieces reorder inside their group with the arrows over the selection", () => {
-    const { session, wrap } = setup(horizonte());
-    const { container } = render(wrap(<HudEditor session={session} />));
-    fireEvent.pointerDown(piece(container, "low"), { pointerId: 1, clientX: 70, clientY: 60 });
-    fireEvent.click(label("hud2.editor.reorder.before"));
-    expect(session.latest.layout.pieces.slice(0, 2).map((p) => p.id)).toEqual(["low", "fps"]);
   });
 });
 
@@ -501,7 +494,7 @@ describe("sheets, feedback and focus order", () => {
     expect(screen.queryByLabelText("hud2.editor.share.field")).toBeNull();
     expect(controls.guards).toHaveLength(0);
     expect(controls.leave).not.toHaveBeenCalled();
-    expect(screen.getByText("hud2.editor.use")).toBeTruthy();
+    expect(label("hud2.editor.use")).toBeTruthy();
   });
 
   it("confirms copying and restyling with a toast", async () => {

@@ -35,7 +35,7 @@ export const ListRow: FC<{
   const second = reason ?? note;
   return (
     <DialogButton className={rowClass(active)} onClick={() => { if (!reason) onPick(); }} aria-label={ariaLabel ?? label} aria-pressed={expanded === undefined ? active : undefined} aria-expanded={expanded} aria-disabled={!!reason}
-      style={{ display: "flex", alignItems: "center", width: "100%", minWidth: 0, height: "auto", minHeight: m.row, boxSizing: "border-box", padding: dense ? `${theme.space.xs}px ${theme.space.sm}px` : `${theme.space.xs + 2}px ${theme.space.md}px`,
+      style={{ display: "flex", alignItems: "center", width: "100%", minWidth: 0, height: "auto", minHeight: dense ? m.row : theme.ev.frame(m).row, boxSizing: "border-box", padding: dense ? `${theme.space.xs}px ${theme.space.sm}px` : `${theme.space.xs + 2}px ${theme.space.md}px`,
         gap: dense ? theme.space.sm : theme.space.md, textAlign: "left", justifyContent: "flex-start", fontSize: theme.ev.fontBody, lineHeight: 1.2, opacity: reason ? 0.6 : 1 }}>
       {leading && <span style={{ display: "flex", flex: "0 0 auto", alignItems: "center", justifyContent: "center" }}>{leading}</span>}
       <span style={{ display: "flex", flexDirection: "column", gap: 1, flex: "1 1 0", minWidth: 0 }}>

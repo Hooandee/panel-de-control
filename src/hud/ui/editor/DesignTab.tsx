@@ -2,7 +2,7 @@ import { TextField } from "@decky/ui";
 import { FC, useState } from "react";
 import { LuClipboardPaste, LuCopy, LuLayoutTemplate, LuMinus, LuPlus } from "react-icons/lu";
 
-import { InspectorGroup, ListRow, RowList, Segmented, Stepper } from "../../../components/editor";
+import { ChoiceRows, InspectorGroup, ListRow, RowList, Stepper } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
 import { GALLERY, GALLERY_IDS } from "../../core/gallery";
@@ -47,12 +47,10 @@ export const DesignTab: FC<{
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: theme.space.lg }}>
       <InspectorGroup label={t("hud2.editor.design.mode")}>
-        <Segmented value={layout.mode} onChange={onMode} options={[{ value: "stack", label: t("hud2.editor.mode.stack") }, { value: "free", label: t("hud2.editor.mode.free") }]} />
-        {hint(t(`hud2.editor.mode.${layout.mode}Hint`))}
+        <ChoiceRows<HudLayout["mode"]> value={layout.mode} onChange={onMode} options={[{ value: "stack", label: t("hud2.editor.mode.stack") }, { value: "free", label: t("hud2.editor.mode.free") }]} />
       </InspectorGroup>
 
       <InspectorGroup label={t("hud2.editor.design.restyle")}>
-        {hint(t("hud2.editor.design.restyleDesc"))}
         <RowList>
           {GALLERY_IDS.map((id) => <ListRow key={id} label={t(`hud2.design.${id}`)} leading={<TemplateThumb layout={GALLERY[id]} width={LEAD.width} height={LEAD.height} capabilities={capabilities} locale={lang} padding={2} />} onPick={() => onTemplate(id)} />)}
           <ListRow label={t("hud2.editor.design.restart")} leading={<Lead><LuLayoutTemplate /></Lead>} onPick={onRestart} />

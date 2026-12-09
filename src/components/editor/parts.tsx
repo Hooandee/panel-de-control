@@ -92,7 +92,7 @@ export const Collapsible: FC<{ label: string; defaultOpen?: boolean; variant?: "
     <div style={{ display: "flex", flexDirection: "column", gap: row ? 0 : theme.space.sm }}>
       {row ? (
         <DialogButton className={rowClass(false)} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={label}
-          style={{ display: "flex", alignItems: "center", width: "100%", minWidth: 0, height: "auto", minHeight: m.row, boxSizing: "border-box", padding: `${theme.space.xs + 2}px ${theme.space.md}px`,
+          style={{ display: "flex", alignItems: "center", width: "100%", minWidth: 0, height: "auto", minHeight: theme.ev.frame(m).row, boxSizing: "border-box", padding: `${theme.space.xs + 2}px ${theme.space.md}px`,
             gap: theme.space.md, textAlign: "left", justifyContent: "flex-start", fontSize: theme.ev.fontBody, lineHeight: 1.2 }}>
           <span style={{ display: "flex", flexDirection: "column", gap: 1, flex: "1 1 0", minWidth: 0 }}>
             <span style={{ fontWeight: 500, overflowWrap: "anywhere" }}>{label}</span>
@@ -112,21 +112,46 @@ export const Collapsible: FC<{ label: string; defaultOpen?: boolean; variant?: "
   );
 };
 
-export interface PadHint { glyph: string; label: string }
+export interface PadHint {
+  glyph: string;
+  label: string;
+  /** Pressed by touch or mouse too: the footer is where leaving, undo and saving live. */
+  onPress?: () => void;
+  disabled?: boolean;
+  /** Accessible name when it differs from the label (two actions on one hint). */
+  ariaLabel?: string;
+}
 
-/** The gamepad map of a full-screen editor: one fixed-height line that never wraps, so nothing under it moves when the hints change. */
-export const HintBar: FC<{ items: PadHint[] }> = ({ items }) => {
+const glyphStyle: CSSProperties = {
+  display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box", minWidth: "1.5em", height: "1.5em", padding: "0 0.35em",
+  borderRadius: "0.75em", background: theme.ev.text, color: theme.ev.surface, fontSize: "0.8em", fontWeight: 700, lineHeight: 1,
+};
+
+/**
+ * The gamepad map of a full-screen editor, as the footer of a console page: one fixed-height line that never wraps, so nothing
+ * moves when the hints change. Hints with an action are buttons for touch and mouse; the gamepad presses them through the frame.
+ */
+export const HintBar: FC<{ items: PadHint[]; status?: ReactNode; height?: string | number; gutter?: string | number }> = ({ items, status, height, gutter }) => {
   const m = useEditorMetrics();
   return (
-    <div role="note" style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: theme.space.lg, height: m.hintBar, flex: "0 0 auto", boxSizing: "border-box", padding: `0 ${theme.space.md}px`,
-      overflow: "hidden", whiteSpace: "nowrap", fontSize: theme.ev.fontCaption, color: theme.ev.textMuted, boxShadow: `inset 0 1px 0 ${theme.ev.hairline}` }}>
-      {items.map((item) => (
-        <span key={item.glyph + item.label} style={{ display: "inline-flex", alignItems: "center", gap: theme.space.xs, flex: "0 0 auto" }}>
-          <span aria-hidden style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box", minWidth: "1.7em", height: "1.7em", padding: "0 0.4em", borderRadius: "0.85em",
-            background: theme.ev.textMuted, color: theme.ev.surface, fontWeight: 700, lineHeight: 1 }}>{item.glyph}</span>
-          {item.label}
-        </span>
-      ))}
+    <div role="toolbar" style={{ display: "flex", alignItems: "center", gap: theme.space.lg, height: height ?? m.hintBar, boxSizing: "border-box", padding: `0 ${typeof gutter === "number" || gutter === undefined ? `${gutter ?? theme.space.md}px` : gutter}`,
+      overflow: "hidden", whiteSpace: "nowrap", fontSize: theme.ev.fontBody, color: theme.ev.text }}>
+      <span style={{ flex: "1 1 0", minWidth: 0, display: "flex", alignItems: "center", fontSize: theme.ev.fontCaption, color: theme.ev.textMuted }}>{status}</span>
+      {items.map((item) => {
+        const content = (
+          <>
+            <span aria-hidden style={glyphStyle}>{item.glyph}</span>
+            {item.label}
+          </>
+        );
+        const look: CSSProperties = { display: "inline-flex", alignItems: "center", gap: theme.space.sm, flex: "0 0 auto", opacity: item.disabled ? 0.4 : 1 };
+        return item.onPress ? (
+          <span key={item.glyph + item.label} role="button" tabIndex={-1} aria-label={item.ariaLabel ?? item.label} aria-disabled={item.disabled}
+            onClick={() => { if (!item.disabled) item.onPress?.(); }} style={{ ...look, cursor: item.disabled ? "default" : "pointer" }}>{content}</span>
+        ) : (
+          <span key={item.glyph + item.label} style={look}>{content}</span>
+        );
+      })}
     </div>
   );
 };

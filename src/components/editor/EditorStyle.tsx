@@ -18,7 +18,6 @@ ${S} .pdc-ed-row.DialogButton.pdc-ed-on${REST} { color: ${e.accent} !important; 
 ${S} .DialogButton.pdc-ed-on${REST} { color: ${e.accent}; }
 ${S} .pdc-ed-focusable { border-radius: ${e.radiusSm}; }
 ${S} .pdc-ed-focusable.gpfocus:not([data-pdc-editor-canvas]) { background: ${e.focusFill}; color: ${e.focusText}; }
-${S} .pdc-ed-tab.pdc-ed-on { box-shadow: inset 0 -2px 0 ${e.accent}; }
 ${S} .pdc-ed-swatch.gpfocus { transform: scale(1.12); position: relative; z-index: 1; }
 `;
 };

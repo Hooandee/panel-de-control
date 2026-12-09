@@ -109,6 +109,28 @@ const editorVars = {
   fontCaption: tok("font-caption", "12px"),
   fontBody: tok("font-body", "14px"),
   fontTitle: `min(${tok("font-value", "22px")}, 22px)`,
+  /** The editor's own name in its header: a theme with a display size sets it, Steam keeps the title size. */
+  fontHeader: tok("editor-font-header", `min(${tok("font-value", "22px")}, 22px)`),
+  labelColor: tok("label-color", tok("text-muted", steam("greyneutral-11", "#8b929a"))),
+  /**
+   * Frame geometry of the full-screen editor. The fallback is the size measured for Steam (compact or wide frame);
+   * a theme with its own scale (margins, header, footer, tab and row heights) publishes these on `[data-pdc-editor]`.
+   */
+  frame(m: { topBar: number; hintBar: number; inspector: number; row: number }) {
+    return {
+      gutter: tok("editor-gutter", "12px"),
+      topBar: tok("editor-top-bar", `${m.topBar}px`),
+      hintBar: tok("editor-hint-bar", `${m.hintBar}px`),
+      inspector: tok("editor-inspector", `${m.inspector}px`),
+      tab: tok("editor-tab", `${m.row}px`),
+      row: tok("editor-row", `${m.row}px`),
+      stroke: tok("stroke", "2px"),
+    };
+  },
+  get selectedFill(): string {
+    return tok("selected-fill", `rgba(${tok("accent", currentAccentRgb())}, 0.16)`);
+  },
+  selectedText: tok("selected-text", tok("text", steam("slate-12", "#edeef0"))),
   get accent(): string {
     return `rgb(${tok("accent", currentAccentRgb())})`;
   },
@@ -117,7 +139,7 @@ const editorVars = {
   },
   sectionLabel: {
     fontSize: tok("font-caption", "12px"),
-    color: tok("text-muted", steam("greyneutral-11", "#8b929a")),
+    color: tok("label-color", tok("text-muted", steam("greyneutral-11", "#8b929a"))),
     textTransform: "var(--pdc-theme-label-transform, uppercase)",
     letterSpacing: 0.5,
   } as CSSProperties,
