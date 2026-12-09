@@ -12385,9 +12385,9 @@ class Plugin(AmbientRpc):
         self._game_session_executor = executor
 
         def service_call(name, default):
-            def call(appid):
+            def call(*args):
                 service = getattr(self, "_upscaler_service", None)
-                return getattr(service, name)(appid) if service is not None else default
+                return getattr(service, name)(*args) if service is not None else default
             return call
 
         def probe(appid):
@@ -12419,7 +12419,9 @@ class Plugin(AmbientRpc):
         tracker = upscaler_game_session.GameSessions(
             injections=service_call("session_injections", None), runtime=service_call("session_mako_runtime", {}),
             probe=probe, emit=emit, submit=submit, submit_later=submit_later,
-            on_start=service_call("session_started", None))
+            on_start=service_call("session_started", None),
+            log_cursor=service_call("session_lsfg_cursor", None),
+            log_window=service_call("session_lsfg_window", {"status": "service_unavailable"}))
         self._game_sessions = tracker
         return tracker
 

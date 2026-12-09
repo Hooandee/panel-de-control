@@ -33,7 +33,7 @@ def process_summary(table, appid, game_tree):
 
 class GameSessions:
     def __init__(self, *, injections, runtime, probe, emit, submit, submit_later,
-                 on_start=None, clock=time.monotonic, wall=time.time):
+                 on_start=None, log_cursor=None, log_window=None, clock=time.monotonic, wall=time.time):
         self._injections = injections
         self._runtime = runtime
         self._probe = probe
@@ -41,6 +41,8 @@ class GameSessions:
         self._submit = submit
         self._submit_later = submit_later
         self._on_start = on_start
+        self._log_cursor = log_cursor
+        self._log_window = log_window
         self._clock = clock
         self._wall = wall
         self._lock = threading.Lock()
@@ -50,14 +52,17 @@ class GameSessions:
         if previous == current:
             return
         now = self._clock()
+        cursor = self._cursor(current if current is not None else previous)
         with self._lock:
             ended, self._session = self._session, None
             started = None
             if current is not None:
                 started = self._session = {
                     "appid": str(current), "started": now, "start": "launch" if launch else "attached",
-                    "injections": None, "reason": "not_captured", "probes": [], "timers": []}
+                    "injections": None, "reason": "not_captured", "probes": [], "timers": [],
+                    "log_start": cursor}
         if ended is not None:
+            ended["log_end"] = cursor
             self._cancel(ended)
             ended["ended"], ended["ended_by"] = now, "game_stopped" if current is None else "context_change"
             self._submit(lambda: self._finish(ended))
@@ -88,6 +93,12 @@ class GameSessions:
             cancel = getattr(timer, "cancel", None)
             if cancel is not None:
                 cancel()
+
+    def _cursor(self, appid):
+        try:
+            return self._log_cursor(appid) if self._log_cursor is not None else None
+        except Exception:  # noqa: BLE001 — logging cannot interrupt a session
+            return None
 
     def _capture(self, session):
         try:
@@ -132,6 +143,14 @@ class GameSessions:
         }
         if session["injections"] is None:
             record["injections_reason"] = session["reason"]
+        if self._log_window is not None:
+            try:
+                record["lsfg_log"] = (
+                    {"status": "not_collected_on_unload"} if session["ended_by"] == "plugin_unload"
+                    else self._log_window(session["appid"], session["log_start"], session["log_end"])
+                )
+            except Exception as error:  # noqa: BLE001
+                record["lsfg_log"] = {"status": "error:" + type(error).__name__}
         if session["start"] == "launch":
             record["outcome"] = "short" if seconds < SHORT_SESSION_S else "normal"
         return record

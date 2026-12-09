@@ -4351,6 +4351,12 @@ class UpscalerService:
                 found["optiscaler"].update(started_at=started, installed_at=install["installed_at"], appid=appid)
         return found
 
+    def session_lsfg_cursor(self, _appid):
+        return self.lsfg.runtime_log.cursor()
+
+    def session_lsfg_window(self, appid, start, end):
+        return self.lsfg.runtime_log.window(start, end, appid)
+
     def session_mako_runtime(self, appid) -> dict:
         starts = self._session_wall.get(str(appid))
         since = starts.popleft() if starts else None
