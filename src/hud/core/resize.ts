@@ -28,3 +28,10 @@ export function scaleSizes(layout: HudLayout, factor: number): HudLayout {
 export function setSize(layout: HudLayout, id: string, size: number): HudLayout {
   return setStyle(layout, id, { size: clampSize(size) });
 }
+
+/** Every piece drawn in the same shape as this one takes its size: a column of pills all alike. */
+export function matchSizes(layout: HudLayout, id: string): HudLayout {
+  const source = layout.pieces.find((piece) => piece.id === id);
+  if (!source) return layout;
+  return { ...layout, pieces: layout.pieces.map((piece) => (piece.shape === source.shape && piece.kind === source.kind ? { ...piece, style: { ...piece.style, size: source.style.size } } : piece)) };
+}

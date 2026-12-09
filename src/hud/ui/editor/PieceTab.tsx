@@ -1,7 +1,7 @@
 import { TextField } from "@decky/ui";
 import { FC, useState } from "react";
 
-import { LuChevronDown, LuChevronRight, LuCopy, LuPalette, LuTrash2 } from "react-icons/lu";
+import { LuChevronDown, LuChevronRight, LuCopy, LuEqual, LuPalette, LuTrash2 } from "react-icons/lu";
 
 import { Collapsible, ColorPicker, InspectorGroup, ListRow, MenuRow, RowList, Segmented, Stepper, Swatches, ToggleRow, type SwatchOption } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
@@ -11,7 +11,7 @@ import { ruleFor, ruleKind, type RuleKind } from "../../core/colorRules";
 import { setAnchor, setLabel, setMetric, setScrim, setShape, setStyle, setText } from "../../core/editor";
 import { groupKey } from "../../core/groups";
 import { PALETTE, PLATES, TEMPLATE_PLATES, withAlpha } from "../../core/palettes";
-import { setSize } from "../../core/resize";
+import { matchSizes, setSize } from "../../core/resize";
 import { FONT_FAMILY, FONT_STYLE, FONT_WEIGHT } from "../fonts";
 import { LEAD, ShapePreview } from "./tiles";
 import type { Anchor, Capabilities, FontId, HudLayout, MetricId, PieceStyle } from "../../core/types";
@@ -115,6 +115,9 @@ export const PieceTab: FC<{
       </RowList>
 
       {stepper(t("hud2.editor.piece.size"), { value: style.size, min: 1, max: 20, step: 0.2, format: decimal, set: (value) => onChange(setSize(layout, id, value), `size:${id}`) })}
+      {layout.pieces.some((other) => other.id !== id && other.kind === piece.kind && other.shape === piece.shape && other.style.size !== style.size) && (
+        <RowList><ListRow label={t("hud2.editor.piece.sizeAll")} leading={<LuEqual />} onPick={() => onChange(matchSizes(layout, id))} /></RowList>
+      )}
 
       <InspectorGroup label={t("hud2.editor.piece.color")}>
         {colorSwatches(kind === "off" ? style.color : undefined, (color) => color && patch({ color, colorRule: undefined }))}

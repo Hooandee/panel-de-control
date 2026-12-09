@@ -6,6 +6,7 @@ import { ChoiceRows, InspectorGroup, ListRow, MenuRow, RowList, Stepper } from "
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
 import { GALLERY_IDS } from "../../core/gallery";
+import { DEFAULT_GAP } from "../../core/limits";
 import { encodeLayout } from "../../core/share";
 import type { Capabilities, HudLayout } from "../../core/types";
 import { BgThumb, bgName } from "./BackgroundSheet";
@@ -20,13 +21,14 @@ export const DesignTab: FC<{
   onMode: (mode: HudLayout["mode"]) => void;
   onTemplate: (id: (typeof GALLERY_IDS)[number]) => void;
   onScale: (factor: number) => void;
+  onGap: (gap: number) => void;
   onRate: (rateHz: number) => void;
   onPickBackground: () => void;
   onRestart: () => void;
   onImport: () => void;
   onCopied: () => void;
-}> = ({ layout, rateHz, background, onMode, onTemplate, onScale, onRate, onPickBackground, onRestart, onImport, onCopied }) => {
-  const { t } = useI18n();
+}> = ({ layout, rateHz, background, onMode, onTemplate, onScale, onGap, onRate, onPickBackground, onRestart, onImport, onCopied }) => {
+  const { t, lang } = useI18n();
   const [code, setCode] = useState<string | null>(null);
 
   const copy = async () => {
@@ -60,6 +62,14 @@ export const DesignTab: FC<{
           <ListRow label={t("hud2.editor.design.scaleMore")} leading={<LuPlus />} onPick={() => onScale(1.1)} />
         </RowList>
       </InspectorGroup>
+
+      {layout.mode === "stack" && (
+        <InspectorGroup label={t("hud2.editor.design.gap")}>
+          <Stepper value={layout.gap ?? DEFAULT_GAP} min={0} max={4} step={0.2} label={t("hud2.editor.design.gap")}
+            format={(value) => (value === 0 ? t("hud2.editor.design.gapNone") : value.toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }))}
+            decrementLabel={`${t("hud2.editor.design.gap")}: ${t("hud2.editor.piece.less")}`} incrementLabel={`${t("hud2.editor.design.gap")}: ${t("hud2.editor.piece.more")}`} onChange={onGap} />
+        </InspectorGroup>
+      )}
 
       <InspectorGroup label={t("hud2.editor.design.rate")}>
         <Stepper value={rateHz} min={1} max={4} step={1} label={t("hud2.editor.design.rate")} format={(value) => t("hud2.editor.design.rateValue", { n: value })}

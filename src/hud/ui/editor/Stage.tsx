@@ -13,6 +13,7 @@ import { GroupView, type LiveSource } from "../pieces";
 import type { ControlEvent } from "./canvasControl";
 
 const DRAG_THRESHOLD_PX = 4;
+const SNAP_PX = 3;
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 4;
 const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
@@ -192,7 +193,8 @@ export const Stage: FC<StageProps> = ({
     }
     const dx = px / node.clientWidth;
     const dy = py / node.clientHeight;
-    const snap = snapBox({ ...d.moving, left: d.moving.left + dx, top: d.moving.top + dy }, d.others);
+    // A few pixels of pull on the stage as drawn: closer zoom, finer placement.
+    const snap = snapBox({ ...d.moving, left: d.moving.left + dx, top: d.moving.top + dy }, d.others, { x: SNAP_PX / node.clientWidth, y: SNAP_PX / node.clientHeight });
     setGuides(snap.guides);
     tx.replace(movePiece(d.base, d.id, dx + snap.dx, dy + snap.dy));
   };

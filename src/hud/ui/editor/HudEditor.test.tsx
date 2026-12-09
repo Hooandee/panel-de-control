@@ -262,6 +262,21 @@ describe("HUD editor flows", () => {
     expect(session.latest.layout).toEqual(session.original.layout);
   });
 
+  it("gives a column of pills one size, and spaces an aligned design", () => {
+    const { session, wrap } = setup(horizonte());
+    render(wrap(<HudEditor session={session} />));
+    fireEvent.click(tab("layers"));
+    fireEvent.click(label("hud2.metric.cpu_temp"));
+    fireEvent.click(tab("piece"));
+    fireEvent.click(label("hud2.editor.piece.size: hud2.editor.piece.more"));
+    fireEvent.click(label("hud2.editor.piece.sizeAll"));
+    const pills = session.latest.layout.pieces.filter((p) => p.shape === "pill");
+    expect(new Set(pills.map((p) => p.style.size)).size).toBe(1);
+    fireEvent.click(tab("design"));
+    fireEvent.click(label("hud2.editor.design.gap: hud2.editor.piece.less"));
+    expect(session.latest.layout.gap).toBeLessThan(0.8);
+  });
+
   it("opens the piece tab on the first piece when none is chosen", () => {
     const { session, wrap } = setup(horizonte());
     render(wrap(<HudEditor session={session} />));

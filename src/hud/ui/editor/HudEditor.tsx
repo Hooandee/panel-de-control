@@ -185,7 +185,8 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
       history.begin();
       if (movesWith(layout, action.id) > 1) toast.show(t("hud2.editor.toast.groupMoves", { design: t("hud2.editor.tab.design") }));
     }
-    if (action?.type === "move") history.replace((current) => ({ ...current, layout: movePiece(current.layout, action.id, action.dx, action.dy) }));
+    // Zoomed in, each press moves less: the same distance on screen, finer in the design.
+    if (action?.type === "move") history.replace((current) => ({ ...current, layout: movePiece(current.layout, action.id, action.dx / zoom, action.dy / zoom) }));
     if (action?.type === "drop") history.commit();
     if (step.consumed && pad) {
       pad.preventDefault();
@@ -384,6 +385,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
           onMode={(next) => change(setMode(layout, next, measuredAnchors(layout, measured.current)))}
           onTemplate={(id) => { change(applyTemplateStyle(layout, id)); toast.show(t("hud2.editor.toast.styled")); }}
           onScale={(factor) => change(scaleSizes(layout, factor), "scale")}
+          onGap={(gap) => change({ ...layout, gap: Math.round(gap * 10) / 10 }, "gap")}
           onRate={(rateHz) => history.push((currentDraft) => ({ ...currentDraft, rateHz }))}
           onPickBackground={() => setPickingBackground(true)}
           onRestart={() => { setRestarting(true); setStep("start"); }}
