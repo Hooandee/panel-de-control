@@ -23,6 +23,24 @@ def _write(path: Path, data: bytes | str = b"x") -> Path:
     return path
 
 
+def test_witcher_anr_report_distinguishes_provider_from_request(tmp_path):
+    log = Path(__file__).parent / "fixtures/upscalers/witcher_anr_1575.txt"
+    _write(tmp_path / PROVIDER / "nvngx_dlssg.dll")
+    target = _write(tmp_path / PROVIDER / "nr_fg-1.log", log.read_bytes())
+
+    report = diagnostics._anr_log(tmp_path)
+    assert report["provider"] is True
+    assert report["request_seen"] is False
+    assert report["generated_frames_seen"] is False
+
+    with target.open("a") as handle:
+        handle.write("\n[23:24:01.100] [info] frame generation feature: 1920x1200\n"
+                     "[23:24:11.100] [info] pacing: 40 real frames in 10.0 s; evaluates ours 40 NVIDIA's 0\n")
+    report = diagnostics._anr_log(tmp_path)
+    assert report["request_seen"] is True
+    assert report["generated_frames_seen"] is True
+
+
 def test_anr_is_a_route_only_for_dx12_dlss_fg_games_on_amd_handheld_gpus():
     routes = catalog.fg_routes("rdna3", DLSSG, ["d3d12"], streamline=2, generation=9)
     assert routes["anr"]["input"] == "nvngxfg" and routes["anr"]["provider"] == catalog.ANR_PROVIDER

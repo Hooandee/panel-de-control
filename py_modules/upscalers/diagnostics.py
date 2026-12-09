@@ -750,9 +750,10 @@ def _anr_log(target: Path) -> dict:
     except OSError:
         logs = []
     provider = folder / "nvngx_dlssg.dll"
+    latest = logs[-1][1] if logs else None
     return {"provider": provider.is_file() and not provider.is_symlink(), "logs": len(logs),
-            "newest_at": logs[-1][0] if logs else None, "head": _anr_head(logs[-1][1]) if logs else [],
-            "tail": _tail(logs[-1][1]) if logs else []}
+            "newest_at": logs[-1][0] if logs else None, "head": _anr_head(latest) if latest else [],
+            "tail": _tail(latest) if latest else [], **logread.anr_activity(latest)}
 
 
 # ANR's start-up says what it generates for (output size, format, GPU path); its pacing lines soon fill the tail.
