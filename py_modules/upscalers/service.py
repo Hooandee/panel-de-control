@@ -4187,12 +4187,16 @@ class UpscalerService:
             self._save()
         return {"result": result, "facts": facts}
 
-    def diagnose(self, appid: str) -> dict:
+    def diagnose(self, appid: str, deadline: float | None = None, progress: dict | None = None) -> dict:
+        """`progress["reading_step"]` names the read in course, so a report that stops waiting says where."""
+        progress = progress if progress is not None else {}
         appid = str(appid)
         entry = self.state["games"].get(appid, {})
         lookup = Counter()
+        progress["reading_step"] = "steam_lookup"
         installed = self._find(appid, lookup)
-        report = diagnostics.game_report(self.home, appid, entry, installed)
+        progress["reading_step"] = "game_report"
+        report = diagnostics.game_report(self.home, appid, entry, installed, deadline)
         report["steam_lookup"] = dict(lookup)
         report["image_settings"] = self.image_settings(appid)
         report["solution"] = diagnostics.solution((entry.get("install") or {}).get("solution"))
@@ -4202,6 +4206,7 @@ class UpscalerService:
                 report["mako_profile"] = profile_key
         except UpscalerError as error:
             report["mako_reason"] = error.code
+        progress["reading_step"] = "analysis"
         recipe = self._recipe(appid, entry.get("identity"), installed)
         report["current_solution"] = None
         if installed:
@@ -4227,9 +4232,13 @@ class UpscalerService:
                 except (OSError, ValueError, TypeError, AttributeError):
                     continue
             if not installed.native:
+                progress["reading_step"] = "game_files"
                 report["game_files"] = diagnostics.game_files(installed, analysis, owned)
+                progress["reading_step"] = "proton_prefix"
                 report["proton_prefix"] = diagnostics.proton_prefix(self.home, appid)
+                progress["reading_step"] = "game_crash"
                 report["game_crash"] = diagnostics.game_crash(self.home, appid)
+        progress["reading_step"] = "recipe"
         info = _recipe_info(recipe)
         report["recipe"] = diagnostics.fields(info, ("status", "broken", "linux", "optipatcher", "proxy", "declined_proxy", "dll_blocked"))
         mod = self.user_mods.status(appid)
@@ -4297,7 +4306,7 @@ class UpscalerService:
                 recorded = {"appid": appid, "scanned": False}
             result["games"].append(recorded)
             try:
-                report = self.diagnose(appid)
+                report = self.diagnose(appid, deadline=started + budget_s, progress=result)
             except Exception as error:
                 report = {**recorded, "error": type(error).__name__}
             report["elapsed_ms"] = round((time.monotonic() - game_started) * 1000)
@@ -4327,6 +4336,7 @@ class UpscalerService:
             except Exception as error:
                 result["mako_launchers"] = {"error": type(error).__name__}
         result.pop("reading", None)
+        result.pop("reading_step", None)
         result["elapsed_ms"] = round((time.monotonic() - started) * 1000)
         return result
 

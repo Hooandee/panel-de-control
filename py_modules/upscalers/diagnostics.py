@@ -375,21 +375,27 @@ def ini_drift(install: dict, path: Path) -> dict:
             "modified_at": modified, "keys": dict(list(changed.items())[:24])}
 
 
-def _manifest_check(target: Path) -> dict:
+def _manifest_check(target: Path, deadline: float | None = None) -> dict:
+    """Past `deadline` (monotonic) files are only checked to exist: hashing ~400 MB on a cold microSD takes ~4 s."""
     try:
         import json
         manifest = json.loads((target / games.MANIFEST_DIR / "manifest.json").read_text())
     except (OSError, ValueError):
         return {"present": False}
-    missing, changed = [], []
+    missing, changed, unverified = [], [], []
     for relative, digest in manifest.get("files", {}).items():
         path = target / relative
         if not path.is_file():
             missing.append(relative)
+        elif digest and deadline is not None and time.monotonic() > deadline:
+            unverified.append(relative)
         elif digest and sha256(path) != digest:
             changed.append(relative)
-    return {"present": True, "files": len(manifest.get("files", {})), "missing": missing, "changed": changed,
-            "backups": manifest.get("backups", [])}
+    result = {"present": True, "files": len(manifest.get("files", {})), "missing": missing, "changed": changed,
+              "backups": manifest.get("backups", [])}
+    if unverified:
+        result["unverified"] = unverified
+    return result
 
 
 def _chunk(path: Path, size: int, head: bool = False) -> list[str]:
@@ -685,7 +691,7 @@ def failed_builds(value) -> list[dict]:
     return result
 
 
-def game_report(home: str, appid: str, entry: dict, installed=None) -> dict:
+def game_report(home: str, appid: str, entry: dict, installed=None, deadline: float | None = None) -> dict:
     install = entry.get("install") if isinstance(entry.get("install"), dict) else None
     installed = installed or games.find_installed(home, appid)
     report: dict = {
@@ -718,7 +724,7 @@ def game_report(home: str, appid: str, entry: dict, installed=None) -> dict:
             "log_excerpt": _tail(Path(facts["path"])) if facts.get("path") else [],
         })
     elif install and install.get("engine") == "dll":
-        report.update({"manifest": _manifest_check(Path(install.get("target", ""))),
+        report.update({"manifest": _manifest_check(Path(install.get("target", "")), deadline),
                        "dll_targets": install.get("dll_targets", []), "log_verdict": "unverifiable"})
     elif install and install.get("engine") == "proton":
         report["log_verdict"] = "unverifiable"
@@ -728,7 +734,7 @@ def game_report(home: str, appid: str, entry: dict, installed=None) -> dict:
         if fallen := logread.fallback(install, facts):
             facts["fallback"] = fallen
         report.update({
-            "manifest": _manifest_check(target),
+            "manifest": _manifest_check(target, deadline),
             "ini": ini_values(target / "OptiScaler.ini"),
             "log_verdict": logread.verdict(facts),
             "log_facts": facts,

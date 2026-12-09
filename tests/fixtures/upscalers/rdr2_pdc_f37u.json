@@ -1,0 +1,39 @@
+{
+  "source": "PDC-F37U (#1665), Steam Deck OLED (Galileo), SteamOS, Panel 0.106.0; RDR2 in the second Steam library (D:\\ in the OptiScaler log). Anonymized.",
+  "report": {"reading": "1174180", "error": "diagnostics_unavailable", "reason": "TimeoutError", "scanned": false},
+  "appid": "1174180",
+  "install": {
+    "build": "fsr-4.1.2-beta",
+    "archive": "optiscaler-10-nightly",
+    "proxy": "winmm.dll",
+    "installed_at": 1795565143.5895555,
+    "game_build": "13773296",
+    "options": {"model": "lite", "quality": "balanced", "fg": "off"},
+    "game_config": [{"tag": "API", "value": "kSettingAPI_DX12", "before": "kSettingAPI_Vulkan", "state": "set"}],
+    "native_dlls": []
+  },
+  "history": [
+    {"build": "fsr-4.1.2-beta", "proxy": "winmm.dll", "at": 1795565143.5895555, "result": "active", "game_build": "13773296",
+     "facts": {"upscaler": "FSR 3.X", "input": "FSR2", "version": "10.0.0-dev"}}
+  ],
+  "files_note": "Panel's manifest of an optiscaler-10-nightly fsr-4.1.2-beta install read on the OLED (The Witcher 3), with the proxy renamed to RDR2's winmm.dll.",
+  "files": {
+    "OptiScaler/amd_fidelityfx_loader_vk.dll": 39184,
+    "OptiScaler/libxess_dx11.dll": 156016,
+    "OptiScaler/amd_fidelityfx_upscaler_vk.dll": 36135696,
+    "OptiScaler/amd_fidelityfx_loader_dx12.dll": 39184,
+    "OptiScaler/dlssg_to_fsr3_amd_is_better.dll": 3041792,
+    "OptiScaler/amd_fidelityfx_framegeneration_vk.dll": 36806928,
+    "OptiScaler/libxess.dll": 77795704,
+    "OptiScaler/amd_fidelityfx_upscaler_dx12.dll": 57664272,
+    "OptiScaler/libxell.dll": 415368,
+    "OptiScaler/amd_fidelityfx_framegeneration_dx12.dll": 29679376,
+    "OptiScaler/libxess_fg.dll": 22957432,
+    "OptiScaler/D3D12_OptiScaler/D3D12Core.dll": 3351064,
+    "winmm.dll": 26737152,
+    "OptiScaler/amdxcffx64.dll": 66830768,
+    "OptiScaler.ini": 58807
+  },
+  "storage_note": "Cold SHA-256 of the 386 MB Monster Hunter Rise install measured on the OLED: 4.26 s on its microSD (SN256), 0.40 s on the internal NVMe.",
+  "cold_sd_bytes_per_s": 90600000
+}
