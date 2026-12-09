@@ -147,16 +147,36 @@ function labelOf(piece: HudPiece): string {
 const TIGHT = new Set(["b612"]);
 const narrow = { display: "inline-block", width: "0.32em", textAlign: "center" } as const;
 
+/**
+ * Steam's stylesheet re-checks its `:root:has()` rules whenever a node is added or removed, about 10 ms a frame on a
+ * Deck; a value that ticks is written into the text node it already has.
+ */
+export function setText(node: Node, text: string): void {
+  const only = node.firstChild;
+  if (only && only === node.lastChild && only.nodeType === Node.TEXT_NODE) {
+    if ((only as Text).data !== text) (only as Text).data = text;
+  } else if (node.textContent !== text) {
+    node.textContent = text;
+  }
+}
+
 function writeValue(node: HTMLElement, text: string, tight: boolean): void {
   const at = tight ? text.search(/[.,]/) : -1;
   if (at < 0) {
-    node.textContent = text;
+    setText(node, text);
     return;
   }
-  const mark = node.ownerDocument.createElement("span");
-  mark.textContent = text[at];
-  Object.assign(mark.style, narrow);
-  node.replaceChildren(text.slice(0, at), mark, text.slice(at + 1));
+  const [before, mark, after] = node.childNodes;
+  if (node.childNodes.length === 3 && before.nodeType === Node.TEXT_NODE && mark.nodeName === "SPAN" && after.nodeType === Node.TEXT_NODE) {
+    setText(before, text.slice(0, at));
+    setText(mark, text[at]);
+    setText(after, text.slice(at + 1));
+    return;
+  }
+  const narrowMark = node.ownerDocument.createElement("span");
+  narrowMark.textContent = text[at];
+  Object.assign(narrowMark.style, narrow);
+  node.replaceChildren(text.slice(0, at), narrowMark, text.slice(at + 1));
 }
 
 /** Michroma draws the degree sign as a ring and the percent sign crushed, so units of that face are set in Inter. */
@@ -222,7 +242,7 @@ const Ring: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
       arc.current.setAttribute("stroke", colorFor(piece.style, reading));
       arc.current.style.visibility = reading === null ? "hidden" : "visible";
     }
-    if (value.current) value.current.textContent = textOf(piece, reading, locale).text;
+    if (value.current) setText(value.current, textOf(piece, reading, locale).text);
   }, [piece, locale]);
   useLive(source, apply);
   const unit = piece.style.unit ? formatValue(piece.metric!, null, locale).unit : "";
@@ -258,7 +278,7 @@ const Bar: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ piec
       fill.current.style.width = percent > 0 ? `max(${percent.toFixed(1)}%, 0.42em)` : "0";
       fill.current.style.background = colorFor(piece.style, reading);
     }
-    if (value.current) value.current.textContent = textOf(piece, reading, locale).text;
+    if (value.current) setText(value.current, textOf(piece, reading, locale).text);
   }, [piece, locale]);
   useLive(source, apply);
   const unit = piece.style.unit ? formatValue(piece.metric!, null, locale).unit : "";
@@ -354,7 +374,7 @@ const Graph: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: J
     if (snapshot && last.current && snapshot.appid !== last.current.appid) history.current = [];
     last.current = snapshot;
     if (snapshot) record(piece, snapshot, history.current);
-    if (value.current) value.current.textContent = textOf(piece, valueOf(piece, snapshot), locale).text;
+    if (value.current) setText(value.current, textOf(piece, valueOf(piece, snapshot), locale).text);
     draw();
   }, [piece, locale, draw]);
   useLive(source, apply);
@@ -386,7 +406,7 @@ const Gauge: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: J
       arc.current.setAttribute("stroke", colorFor(piece.style, reading));
       arc.current.style.visibility = reading === null ? "hidden" : "visible";
     }
-    if (value.current) value.current.textContent = textOf(piece, reading, locale).text;
+    if (value.current) setText(value.current, textOf(piece, reading, locale).text);
   }, [piece, locale]);
   useLive(source, apply);
   const unit = piece.style.unit ? formatValue(piece.metric!, null, locale).unit : "";
@@ -424,7 +444,7 @@ const Blocks: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: 
         if (cell) cell.style.background = index < count ? "currentColor" : "transparent";
       });
     }
-    if (value.current) value.current.textContent = textOf(piece, reading, locale).text;
+    if (value.current) setText(value.current, textOf(piece, reading, locale).text);
     if (root.current) root.current.style.color = colorFor(piece.style, reading);
   }, [piece, locale]);
   useLive(source, apply);
@@ -475,7 +495,7 @@ const Tape: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
     numerals.current.forEach((node, index) => {
       if (node) node.style.visibility = Math.abs(index * 2 * TAPE_STEP - at) * TAPE_EM <= TAPE_HEIGHT / 2 - NUMERAL_MARGIN ? "visible" : "hidden";
     });
-    if (value.current) value.current.textContent = textOf(piece, reading, locale).text;
+    if (value.current) setText(value.current, textOf(piece, reading, locale).text);
     if (pointer.current) pointer.current.style.color = colorFor(piece.style, reading);
   }, [piece, locale]);
   useLive(source, apply);
@@ -538,7 +558,7 @@ const Dial: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
       needle.current.style.visibility = reading === null ? "hidden" : "visible";
     }
     if (value.current) {
-      value.current.textContent = textOf(piece, reading, locale).text;
+      setText(value.current, textOf(piece, reading, locale).text);
       value.current.style.color = reading === null ? numerals : colorFor(style, reading);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

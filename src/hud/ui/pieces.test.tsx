@@ -3,7 +3,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { HudPiece, HudSnapshot } from "../core/types";
-import { GroupView, PieceView, surfaceOf, type LiveSource } from "./pieces";
+import { GroupView, PieceView, setText, surfaceOf, type LiveSource } from "./pieces";
 
 const observers: Array<() => void> = [];
 class Observer {
@@ -232,5 +232,16 @@ describe("plate finishes", () => {
   it("leaves a plain plate as its color", () => {
     const { container } = render(<PieceView piece={piece("pill", "fps", { bg: "#101010" })} source={reading({ fps: 60 })} locale="en" />);
     expect(container.querySelector<HTMLElement>(".pdc-hud-piece")!.style.background).toBe("#101010");
+  });
+});
+
+describe("setText", () => {
+  it("rewrites the text node it already has instead of replacing it", () => {
+    const node = document.createElement("span");
+    setText(node, "60");
+    const text = node.firstChild;
+    setText(node, "61");
+    expect(node.firstChild).toBe(text);
+    expect(node.textContent).toBe("61");
   });
 });
