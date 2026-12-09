@@ -1806,3 +1806,22 @@ def test_kernel_logs_capture_session_crashes_behind_a_cef_disconnect():
 
     out = kernel_logs(run)
     assert "gamescope-wl" in out["session_crashes"]
+
+
+def test_game_session_process_names_survive_redaction_and_nothing_else_does():
+    # PDC-F37U (#1665): the RDR2 session's processes reached the bundle as "[serial].exe".
+    session = {"t": 1796792620.0, "l": "I", "s": "upscalers", "m": "game_session", "appid": "1174180",
+               "process": [{"at": 20, "reaper": True, "processes": 28,
+                            "names": ["srt-bwrap", "PlayRDR2.exe", "launcher.exe", "rockstarerrorha"]}],
+               "process_last": {"at": 80, "names": ["PlayRDR2.exe", "rockstarservice"]},
+               "note": "unit 8C2AB9F01D"}
+    bundle = {"journal": {"recent": [session], "older": [session]},
+              "state": {"names": ["PlayRDR2.exe"]}}
+    out = redact_obj(bundle)
+    for entries in (out["journal"]["recent"], out["journal"]["older"]):
+        assert entries[0]["process"][0]["names"] == ["srt-bwrap", "PlayRDR2.exe", "launcher.exe", "rockstarerrorha"]
+        assert entries[0]["process_last"]["names"] == ["PlayRDR2.exe", "rockstarservice"]
+        assert entries[0]["note"] == "unit [serial]"
+    assert out["state"]["names"] == ["[serial].exe"]
+    leaked = {"journal": {"recent": [{"process": [{"names": ["C:\\users\\8C2AB9F01D\\a.exe", "SN 8C2AB9F01D"]}]}]}}
+    assert "8C2AB9F01D" not in json.dumps(redact_obj(leaked))

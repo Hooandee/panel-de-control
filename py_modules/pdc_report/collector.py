@@ -59,6 +59,12 @@ _CONTROLLER_ENUM_PATHS = frozenset({
     ("controller_diagnostics", "dbus", "capabilities"),
     ("controller_diagnostics", "mapped_buttons", "source"),
 })
+# Game session process names (Linux comm, at most 32 characters) decide whether a game or only its launcher was up;
+# "PlayRDR2.exe" looks like a serial. Kept only there and only when shaped like a bare process name.
+_PROCESS_NAME_PATHS = frozenset(
+    ("journal", entries, key, "names") for entries in ("recent", "older") for key in ("process", "process_last")
+)
+_PROCESS_NAME = re.compile(r"[A-Za-z0-9_.\-]{1,32}")
 # Identifiers that can appear inside free text (log lines, dmesg/journal output).
 _MAC = re.compile(r"\b(?:[0-9a-fA-F]{2}[:_-]){5}[0-9a-fA-F]{2}\b")
 _UUID = re.compile(
@@ -119,7 +125,8 @@ def redact_obj(obj, *, home: str | None = None, hostname: str | None = None, _pa
         return [redact_obj(x, home=home, hostname=hostname, _path=_path) for x in obj]
     path = _path[1:] if _path[:1] == ("state",) else _path
     keep_enum = isinstance(obj, str) and obj in _CONTROLLER_ENUMS and path in _CONTROLLER_ENUM_PATHS
-    return redact_text(obj, home=home, hostname=hostname, keep_serial_runs=keep_enum)
+    keep_process = isinstance(obj, str) and _path in _PROCESS_NAME_PATHS and _PROCESS_NAME.fullmatch(obj) is not None
+    return redact_text(obj, home=home, hostname=hostname, keep_serial_runs=keep_enum or keep_process)
 
 
 def _tail_file(path: str, n: int) -> str:

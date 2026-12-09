@@ -316,3 +316,38 @@ def test_a_new_session_tells_the_service_before_anything_else():
                             submit=lambda job: None, submit_later=lambda d, job: None, on_start=seen.append)
     sessions.transition(None, "7", True)
     assert seen == ["7"]
+
+
+def test_the_last_process_sample_before_the_game_ends_is_kept():
+    # PDC-F37U (#1665): RDR2 ran 76-198 s and only the 5 s and 20 s samples arrived; whether RDR2.exe or only the
+    # Rockstar launcher and its error handler were still up at the end was not in the bundle.
+    clock, records = Clock(), []
+    trees = iter([
+        {"reaper": True, "processes": 3, "names": ["x86_64-linux-gn"]},
+        {"reaper": True, "processes": 28, "names": ["PlayRDR2.exe", "launcher.exe", "rockstarerrorha", "rockstarservice"]},
+        {"reaper": True, "processes": 30, "names": ["PlayRDR2.exe", "RDR2.exe", "launcher.exe"]},
+        {"reaper": True, "processes": 19, "names": ["PlayRDR2.exe", "launcher.exe", "rockstarerrorha", "rockstarservice"]},
+    ])
+    sessions = tracker(clock, records, probe=lambda appid: next(trees))
+    sessions.transition(None, "1174180", launch=True)
+    for now in (5, 20, 50, 80):
+        clock.now = now
+        pending.pop(0)()
+    clock.now = 96
+    sessions.transition("1174180", None)
+    record = records[0]
+    assert [probe["at"] for probe in record["process"]] == [5, 20]
+    assert record["process_last"] == {"at": 80, "reaper": True, "processes": 19,
+                                      "names": ["PlayRDR2.exe", "launcher.exe", "rockstarerrorha", "rockstarservice"]}
+    assert len(pending) == 1
+    pending.pop(0)()
+    assert len(records) == 1 and pending == []
+
+
+def test_a_session_shorter_than_the_fixed_samples_has_no_last_sample():
+    clock, records = Clock(), []
+    sessions = tracker(clock, records)
+    sessions.transition(None, "12210", launch=True)
+    clock.now = 18
+    sessions.transition("12210", None)
+    assert "process_last" not in records[0]

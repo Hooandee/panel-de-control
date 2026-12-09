@@ -9,6 +9,9 @@ import time
 
 SHORT_SESSION_S = 90
 PROBE_DELAYS_S = (5, 20)
+# After the fixed samples, the newest one replaces the last: what was still up when the game ended (launcher, error
+# handler or the game itself) tells a stuck launcher apart from a crash.
+LAST_PROBE_EVERY_S = 30
 MAX_PROCESS_NAMES = 10
 _QUIET = frozenset({"reaper", "bwrap", "pv-adverb", "pressure-vessel", "wineserver", "services.exe", "winedevice.exe",
                     "plugplay.exe", "svchost.exe", "rpcss.exe", "conhost.exe", "explorer.exe", "tabtip.exe", "steam.exe",
@@ -112,6 +115,24 @@ class GameSessions:
             if self._session is not session:
                 return
         self._probe_once(session, delay)
+        if delay == PROBE_DELAYS_S[-1]:
+            self._schedule_last(session)
+
+    def _schedule_last(self, session):
+        with self._lock:
+            if self._session is session:
+                session["timers"].append(self._submit_later(LAST_PROBE_EVERY_S, lambda: self._sample_last(session)))
+
+    def _sample_last(self, session):
+        with self._lock:
+            if self._session is not session:
+                return
+        try:
+            sample = self._probe(session["appid"])
+        except Exception as error:  # noqa: BLE001
+            sample = {"error": type(error).__name__}
+        session["last"] = {"at": round(self._clock() - session["started"])} | sample
+        self._schedule_last(session)
 
     def _finish(self, session):
         if not session["probes"]:
@@ -130,6 +151,8 @@ class GameSessions:
             "injections": session["injections"], "process": session["probes"] or "not_sampled",
             "mako_runtime": runtime,
         }
+        if session.get("last"):
+            record["process_last"] = session["last"]
         if session["injections"] is None:
             record["injections_reason"] = session["reason"]
         if session["start"] == "launch":
