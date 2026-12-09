@@ -33,7 +33,7 @@ ${content(modal)} { max-height: calc(100vh - 32px) !important; translate: none !
 ${full} { width: 100vw !important; max-width: none !important; left: 0 !important; top: 0 !important; bottom: 0 !important; height: auto !important; max-height: none !important; margin: 0 !important; padding: 0 !important; background: transparent !important; }
 ${content(full)} { position: relative !important; inset: auto !important; transform: none !important; width: 100% !important; max-width: none !important; height: 100% !important; max-height: none !important; translate: none !important;
   margin: 0 !important; padding: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important; }
-[${BEHIND}] { display: none !important; }`;
+[${BEHIND}]:not([data-pdc-editor] *) { display: none !important; }`;
 }
 
 // Themes raise Steam's header and footer (z-index in the thousands) over the modal layer, which
@@ -50,15 +50,22 @@ function liftOverTheme(element: HTMLElement): () => void {
 /**
  * The full-screen editor is opaque, yet Steam kept the whole page under it in its style and layer trees: with Steam's
  * `:has()` rules every d-pad press restyled it two or three times (~10 ms each on the Deck) and re-layered it (~20 ms).
- * What it covers leaves the layout while it is open. Menus and toasts opened later are new nodes and stay visible.
+ * What it covers leaves the layout while it is open. Menus and toasts opened later are new nodes and stay visible; a
+ * theme's node that moves into the editor shows again.
  */
 const BEHIND = "data-pdc-behind-editor";
 function hideBehind(element: HTMLElement): () => void {
   const hidden: Element[] = [];
+  const win = element.ownerDocument.defaultView;
+  const screen = win ? (win.innerWidth * win.innerHeight) / 4 : 0;
   for (let node: HTMLElement | null = element; node?.parentElement && node !== node.ownerDocument.body; node = node.parentElement) {
     for (const sibling of node.parentElement.children) {
       // Steam's window is another realm: `instanceof HTMLElement` is false there.
       if (sibling === node || sibling.hasAttribute(BEHIND) || sibling.tagName === "STYLE" || sibling.tagName === "SCRIPT") continue;
+      // Only the page's large layers: small floating nodes cost nothing and a theme may move them (Duo's focus ring
+      // goes into whatever is focused, a menu included), carrying the mark with them.
+      const box = sibling.getBoundingClientRect();
+      if (box.width * box.height < screen) continue;
       sibling.setAttribute(BEHIND, "");
       hidden.push(sibling);
     }

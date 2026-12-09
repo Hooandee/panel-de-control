@@ -19,7 +19,11 @@ export const Sheet: FC<{ title: string; onClose: () => void; width?: number; chi
   useBackGuard(true, onClose);
   useEffect(() => {
     const before = card.current?.ownerDocument.activeElement as HTMLElement | null;
-    const timer = window.setTimeout(() => card.current?.querySelector<HTMLElement>(FIRST_STOP)?.focus(), 30);
+    // Through Steam's navigation, not a bare DOM focus: themes draw their focus ring only on a control Steam focused.
+    const timer = window.setTimeout(() => {
+      const first = card.current?.querySelector<HTMLElement>(FIRST_STOP);
+      if (first && !focusControl(first)) first.focus();
+    }, 30);
     return () => {
       window.clearTimeout(timer);
       if (before?.isConnected) focusControl(before);
