@@ -1,0 +1,11 @@
+{
+  "appid": "2358720",
+  "launchOptions": "",
+  "signals": [
+    {"origin": "decky", "error_type": "TypeError"},
+    {"origin": "decky", "error_type": "TypeError"},
+    {"origin": "decky", "error_type": "TypeError"},
+    {"origin": "decky", "error_type": "TypeError"},
+    {"origin": "panel", "error_type": "TypeError"}
+  ]
+}

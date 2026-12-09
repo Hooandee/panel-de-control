@@ -53,7 +53,7 @@ export async function saveMakoProfile(appid: string, liveAppid: number, config: 
       if (details && !previous && hasMakoLeftover(details.launch, receipt, steamAppid)) throw new Error("mako_foreign");
       // Panel's Mako options left the launch options outside Panel (by hand, or Steam reset them): the old receipt
       // would read that as the user's wish and refuse to put them back, even though they are saving Mako again.
-      if (details && receipt && (reclaim || !previous) && staleReceipt(details.launch, receipt, steamAppid)) {
+      if (details && details.launchKnown !== false && receipt && (reclaim || !previous) && staleReceipt(details.launch, receipt, steamAppid)) {
         await setUpscalerLaunchReceipt(appid, "mako", EMPTY_RECEIPT);
         dropped = receipt;
       }
@@ -67,7 +67,9 @@ export async function saveMakoProfile(appid: string, liveAppid: number, config: 
         const expected = result.previous_launch ? launchOverlay(result.previous_launch) : undefined;
         await adoptOwnMako(appid, liveAppid, desired, expected, steamAppid);
       }
-      const applied = await applyManagedLaunch(appid, liveAppid, "mako", desired, { isNonSteam, requireComplete: result.profile !== null });
+      const applied = await applyManagedLaunch(appid, liveAppid, "mako", desired, {
+        isNonSteam, requireComplete: result.profile !== null, restoreMissing: config !== null && result.profile !== null,
+      });
       pending = !!applied.pending;
       if (!applied.ok) throw new Error("launch_failed");
     } catch (error) {

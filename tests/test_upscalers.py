@@ -1360,10 +1360,11 @@ def test_lsfg_never_writes_over_another_tools_setup(steam, tmp_path):
 class FakeHelix:
     """HelixSR's bridge as the service sees it: install/remove write what the real one writes."""
 
-    def __init__(self, ready=True):
+    def __init__(self, ready=True, exe_folder="bin/x64_dx12"):
         self._ready = ready
         self.calls = []
         self.release = Path("HelixSR-3.2.0")
+        self.exe_folder = exe_folder
 
     def ready(self):
         return self._ready
@@ -1373,14 +1374,14 @@ class FakeHelix:
 
     def install(self, game):
         self.calls.append(("install",))
-        exe = game / "bin/x64_dx12"
+        exe = game / self.exe_folder
         _write(exe / "amd_fidelityfx_upscaler_dx12.original.dll", b"game fsr")
         _write(exe / "helixsr-install.json", "{}")
         return {"installed": "fsr", "exe_folder": str(exe), "log_path": str(exe / "helixsr.log")}
 
     def remove(self, game):
         self.calls.append(("remove",))
-        exe = game / "bin/x64_dx12"
+        exe = game / self.exe_folder
         for name in ("helixsr-install.json", "amd_fidelityfx_upscaler_dx12.original.dll"):
             (exe / name).unlink(missing_ok=True)
         return {"installed": None}
@@ -1468,6 +1469,37 @@ def test_report_explains_a_helixsr_install(steam, helix_catalog, proc):
     assert entry["helixsr_files"] is True
     assert entry["log_verdict"] == "active"
     assert "own runtime active" in entry["log_excerpt"][-1]
+
+
+def test_stellar_blade_demo_removal_keeps_helix_install_release_without_claiming_runtime(steam, helix_catalog, proc):
+    report = json.loads((Path(__file__).parent / "fixtures/issue_1177_helix.json").read_text())
+    home, other_game = steam
+    appid = report["appid"]
+    game = other_game.with_name(report["name"])
+    _write(game.parents[1] / f"appmanifest_{appid}.acf",
+           f'"AppState" {{ "appid" "{appid}" "name" "{game.name}" "installdir" "{game.name}"'
+           f' "buildid" "{report["build_id"]}" "StateFlags" "4" }}')
+    exe = _write(game / report["game_files"]["exe"], b"MZ" + b"\0" * 4096)
+    original = _write(game / report["game_files"]["inputs"]["fsr31"][0]["path"], b"game fsr")
+    service = _service((home, game), helix_catalog, proc)
+    service.helix = FakeHelix(exe_folder=exe.parent.relative_to(game))
+    release = report["helixsr"]["release"]
+    service.helix.release = Path(release)
+    service.install(appid, report["previous"]["applied"])
+
+    original.write_bytes(b"MZ HLX-FSR-4")
+    (exe.parent / "helixsr-install.json").write_text(json.dumps({"files": [original.name]}))
+    service.helix = FakeHelix(ready=False)
+    service.uninstall(appid)
+
+    assert original.read_bytes() == b"game fsr"
+    assert not (exe.parent / "helixsr-install.json").exists()
+    bundle_state = service.report()
+    entry = next(game for game in bundle_state["games"] if game["appid"] == appid)
+    assert entry["install"] is None
+    assert entry["previous"]["observed"]["result"] == "not_run"
+    assert entry["previous"]["applied"]["helix_release"] == release
+    assert bundle_state["helixsr"]["release"] != release
 
 
 def test_helixsr_fsr_drop_in_never_claims_frame_generation(steam, helix_catalog, proc):

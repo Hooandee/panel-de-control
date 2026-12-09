@@ -209,7 +209,7 @@ it("stages Mako then configures it and its owned launcher on explicit activation
   fireEvent.change(screen.getByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako" } });
   expect(api.setMakoGame).not.toHaveBeenCalled();
   fireEvent.click((await screen.findByRole("button", { name: "up.activate" })));
-  await waitFor(() => expect(api.managedLaunch).toHaveBeenCalledWith("1", 1, "mako", { env: { MAKO_CONFIG: "/config/mako/1.toml" }, wrappers: ["/private/mako-launch"] }, { isNonSteam: false, requireComplete: true }));
+  await waitFor(() => expect(api.managedLaunch).toHaveBeenCalledWith("1", 1, "mako", { env: { MAKO_CONFIG: "/config/mako/1.toml" }, wrappers: ["/private/mako-launch"] }, { isNonSteam: false, requireComplete: true, restoreMissing: true }));
 });
 it("activates Mako 5 with its own model and no Lossless.dll", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
@@ -432,7 +432,7 @@ it("publishes the row to the report as keys and versions, never as text", async 
   await screen.findByText("up.engine.updateFailed");
   await waitFor(() => expect(readFrameGenContext().frame_gen_row).toEqual({
     observed_at: expect.any(Number), appid: 1, engine: "mako5", label: "Mako 5.0", installed: "5.0.0", available: "5.5.0",
-    phase: null, message: "up.engine.updateFailed", foreign_notice: false,
+    phase: null, message: "up.engine.updateFailed", foreign_notice: false, anr_offered: false,
   }));
   cleanup();
   expect(readFrameGenContext()).toEqual({});
@@ -623,6 +623,7 @@ it("offers HelixSR-FG alongside ANR and selects only on explicit activation", as
 
   const picker = await screen.findByRole("combobox", { name: "up.fg.title" });
   expect(screen.getByRole("option", { name: "up.fg.pick.anr" })).toBeTruthy();
+  expect(readFrameGenContext().frame_gen_row?.anr_offered).toBe(true);
   expect(screen.getByRole("option", { name: "up.fg.pick.helixsr-fg" })).toBeTruthy();
   expect((picker as HTMLSelectElement).value).toBe("off");
   fireEvent.change(picker, { target: { value: "helixsr-fg" } });

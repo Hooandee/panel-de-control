@@ -282,6 +282,31 @@ def test_the_tracker_hands_each_finished_session_to_the_upscaler_service(plugin,
     assert service.records[0]['start'] == 'launch'
 
 
+def test_plugin_emits_lsfg_window_in_the_game_session_record(plugin, monkeypatch):
+    class Service:
+        def __init__(self):
+            self.offsets = iter([4, 20])
+
+        def session_lsfg_cursor(self, appid):
+            return next(self.offsets)
+
+        def session_lsfg_window(self, appid, start, end):
+            return {'scope': 'session_window_not_process', 'status': 'observed',
+                    'profile_selected': appid == '1551360' and (start, end) == (4, 20)}
+
+        def session_outcome(self, record):
+            pass
+
+    plugin._upscaler_service = Service()
+
+    def act():
+        plugin._set_current_appid('1551360', True)
+        plugin._set_current_appid(None)
+    (record,) = _plugin_records(plugin, monkeypatch, act)
+    assert record['lsfg_log'] == {'scope': 'session_window_not_process', 'status': 'observed',
+                                  'profile_selected': True}
+
+
 def test_a_context_change_after_an_idle_report_does_not_open_a_launch(plugin, monkeypatch):
     import asyncio
 
@@ -316,3 +341,19 @@ def test_a_new_session_tells_the_service_before_anything_else():
                             submit=lambda job: None, submit_later=lambda d, job: None, on_start=seen.append)
     sessions.transition(None, "7", True)
     assert seen == ["7"]
+
+
+def test_lsfg_log_window_is_captured_at_transitions_even_when_record_is_queued():
+    cursors, queued, records = iter([1, 2, 3, 4]), [], []
+    sessions = GameSessions(injections=lambda a: {}, runtime=lambda a: {}, probe=lambda a: {}, emit=records.append,
+                            submit=queued.append, submit_later=lambda d, j: None,
+                            log_cursor=lambda a: next(cursors),
+                            log_window=lambda a, start, end: {'appid': a, 'start': start, 'end': end})
+    sessions.transition(None, '1551360', launch=True)
+    sessions.transition('1551360', None)
+    sessions.transition(None, '1551360', launch=True)
+    sessions.transition('1551360', None)
+    for job in queued:
+        job()
+    assert [record['lsfg_log'] for record in records] == [
+        {'appid': '1551360', 'start': 1, 'end': 2}, {'appid': '1551360', 'start': 3, 'end': 4}]

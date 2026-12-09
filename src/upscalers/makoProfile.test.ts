@@ -16,7 +16,7 @@ beforeEach(() => {
 it("keeps launch ownership when only frame generation is disabled", async () => {
   await saveMakoProfile("1", 1, { enabled: false });
   expect(api.setMakoGame).toHaveBeenCalledWith("1", { enabled: false });
-  expect(api.applyManagedLaunch).toHaveBeenCalledWith("1", 1, "mako", { env: { MAKO_CONFIG: "'/home/deck/test config'" }, wrappers: ["/home/deck/mako-launch"] }, { isNonSteam: false, requireComplete: true });
+  expect(api.applyManagedLaunch).toHaveBeenCalledWith("1", 1, "mako", { env: { MAKO_CONFIG: "'/home/deck/test config'" }, wrappers: ["/home/deck/mako-launch"] }, { isNonSteam: false, requireComplete: true, restoreMissing: true });
 });
 it("restores both parts of the profile when the launch change fails", async () => {
   api.applyManagedLaunch.mockResolvedValue({ ok: false, pending: false });
@@ -149,6 +149,12 @@ it("puts its options back when they vanished from the launch options while the p
   expect(api.applyManagedLaunch).toHaveBeenCalled();
 });
 
+it("does not mistake unreadable launch options for a cleared Mako receipt", async () => {
+  api.getUpscalerLaunchReceipt.mockResolvedValue(receipt);
+  api.readAppDetails.mockResolvedValue({ launch: "", launchKnown: false });
+  await saveMakoProfile("1", 1, { enabled: true }, false, true);
+  expect(api.setUpscalerLaunchReceipt).not.toHaveBeenCalled();
+});
 
 it.each(["ns:game", "321"])("removes a shortcut's prior Mako overlay using its stored launch identity (%s)", async appid => {
   const identity = "765";

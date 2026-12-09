@@ -309,9 +309,37 @@ def test_report_stops_reading_games_past_its_budget(steam, fake_catalog, proc, m
         return original(appid)
     monkeypatch.setattr(service, 'diagnose', slow)
     report = service.report(budget_s=3)
-    assert [g['appid'] for g in report['games']] == ['4', '3']
+    assert [g['appid'] for g in report['games'] if g.get('scanned', True)] == ['4', '3']
     assert report['games_skipped'] == ['2', '1', '0']
     assert 'reading' not in report and 'mako' in report and 'builds' in report
+
+
+def test_slow_doom_scan_keeps_the_recorded_state_for_abzu(steam, fake_catalog, proc, monkeypatch):
+    fixture = json.loads((Path(__file__).parent / "fixtures/issue_1661_upscalers.json").read_text())
+    doom = fixture["games"][0]
+    abzu = fixture["games_skipped"][-1]
+    service = _service(steam, fake_catalog, proc)
+    service.state["games"] = {doom["appid"]: {"install": doom["install"]}}
+    # The report only identified the skipped games. A history-only record proves that a skipped
+    # game's recorded install can be distinguished from its still unobserved files.
+    service.state["games"].update({appid: {"history": [{"at": 0}]} for appid in fixture["games_skipped"]})
+    service.state["games"][doom["appid"]]["history"] = [{"at": 1}]
+    now = [0.0]
+    monkeypatch.setattr("upscalers.service.time.monotonic", lambda: now[0])
+
+    def diagnose(appid):
+        assert appid == doom["appid"]
+        now[0] += doom["elapsed_ms"] / 1000
+        return doom.copy()
+
+    monkeypatch.setattr(service, "diagnose", diagnose)
+    report = service.report(budget_s=2.5)
+    assert report["games_skipped"] == fixture["games_skipped"]
+    assert report["games"][0]["install"] == doom["install"]
+    skipped = next(game for game in report["games"] if game["appid"] == abzu)
+    assert skipped["install"] is None
+    assert skipped["scanned"] is False
+    assert "game_files" not in skipped
 
 
 def test_partial_report_keeps_what_was_read_before_a_stuck_game(steam, fake_catalog, proc, monkeypatch):

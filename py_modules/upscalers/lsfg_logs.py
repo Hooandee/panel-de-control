@@ -100,6 +100,52 @@ class RuntimeLog:
         if self._thread:
             self._thread.join(timeout=1)
 
+    def cursor(self):
+        if not self._lock.acquire(blocking=False):
+            return None
+        try:
+            with os.fdopen(self._open(), 'rb') as handle:
+                info = os.fstat(handle.fileno())
+                return (info.st_dev, info.st_ino, info.st_size, self._trims)
+        except OSError:
+            return None
+        finally:
+            self._lock.release()
+
+    def window(self, start, end, appid):
+        result = {'scope': 'session_window_not_process', 'status': 'unavailable',
+                  'profile_selected': False, 'vulkan_instance_hooked': False,
+                  'generation_confirmed': None}
+        if start is None or end is None:
+            return result
+        if start[:2] != end[:2] or start[3] != end[3] or end[2] < start[2]:
+            return {**result, 'status': 'rotated_or_trimmed'}
+        if end[2] == start[2]:
+            return {**result, 'status': 'no_new_lines'}
+        if end[2] - start[2] > REPORT_BYTES:
+            return {**result, 'status': 'window_truncated'}
+        try:
+            with self._lock, os.fdopen(self._open(), 'rb') as handle:
+                info = os.fstat(handle.fileno())
+                if (info.st_dev, info.st_ino) != start[:2] or info.st_size < end[2] or self._trims != start[3]:
+                    return {**result, 'status': 'rotated_or_trimmed'}
+                starts_mid_line = False
+                if start[2]:
+                    handle.seek(start[2] - 1)
+                    starts_mid_line = handle.read(1) != b"\n"
+                data = handle.read(end[2] - start[2])
+        except OSError:
+            return result
+        if starts_mid_line:
+            data = data.partition(b"\n")[2]
+        if not data.endswith(b"\n"):
+            data = data.rpartition(b"\n")[0]
+        lines = data.decode('utf-8', 'replace').splitlines()
+        profile = f"Using profile with name 'pdc-{appid}'"
+        return {**result, 'status': 'observed',
+                'profile_selected': any(profile in line for line in lines),
+                'vulkan_instance_hooked': any('Hooked new Vulkan instance creation' in line for line in lines)}
+
     def report(self) -> dict:
         from pdc_report.collector import redact_text
 
