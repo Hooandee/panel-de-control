@@ -4,18 +4,18 @@ export const DASH = "—";
 
 const UNITS: Record<MetricId, string> = {
   fps: "FPS", low1: "FPS", frametime: "ms", cpu_load: "%", gpu_load: "%", cpu_temp: "°C", gpu_temp: "°C",
-  tdp: "W", power: "W", battery: "%", battery_time: "h", ram: "GB", vram: "GB", fan: "RPM", clock: "", session: "",
+  tdp: "W", power: "W", battery: "%", battery_time: "h", ram: "GB", vram: "GB", fan: "RPM", clock: "", date: "", session: "",
 };
 
 export const LABELS: Record<MetricId, string> = {
   fps: "", low1: "1%", frametime: "", cpu_load: "CPU", gpu_load: "GPU", cpu_temp: "CPU", gpu_temp: "GPU",
-  tdp: "TDP", power: "PWR", battery: "BAT", battery_time: "BAT", ram: "RAM", vram: "VRAM", fan: "FAN", clock: "", session: "",
+  tdp: "TDP", power: "PWR", battery: "BAT", battery_time: "BAT", ram: "RAM", vram: "VRAM", fan: "FAN", clock: "", date: "", session: "",
 };
 
 const RANGES: Record<MetricId, [number, number]> = {
   fps: [0, 120], low1: [0, 120], frametime: [0, 50], cpu_load: [0, 100], gpu_load: [0, 100],
   cpu_temp: [30, 100], gpu_temp: [30, 100], tdp: [0, 30], power: [0, 40], battery: [0, 100],
-  battery_time: [0, 6 * 3600], ram: [0, 16], vram: [0, 8], fan: [0, 6000], clock: [0, 1], session: [0, 1],
+  battery_time: [0, 6 * 3600], ram: [0, 16], vram: [0, 8], fan: [0, 6000], clock: [0, 1], date: [0, 1], session: [0, 1],
 };
 
 const DECIMALS: Partial<Record<MetricId, number>> = { frametime: 1, ram: 1, vram: 1 };

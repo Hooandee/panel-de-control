@@ -6,7 +6,7 @@ from typing import Callable
 from .frames import downsample, frame_stats
 
 FRAME_METRICS = {"fps", "low1", "frametime"}
-LOCAL_METRICS = {"clock", "session"}
+LOCAL_METRICS = {"clock", "date", "session"}
 HISTORY_S = 10.0
 FPS_WINDOW_S = 1.0
 STALE_S = 2.0

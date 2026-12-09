@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  addPiece, deleteLayout, duplicatePiece, forkGallery, movePiece, newLayout,
+  addPiece, deleteLayout, duplicatePiece, forkGallery, movePiece, movesWith, newLayout,
   removePiece, renameLayout, reorder, setAnchor, setMode, setShape, setStyle,
 } from "./editor";
 import { GALLERY } from "./gallery";
@@ -75,6 +75,8 @@ describe("HUD editor operations", () => {
     const arcade = movePiece(GALLERY.nitido, "cpu", 0, 0.1);
     expect(new Set(arcade.pieces.map((p) => p.y)).size).toBe(1);
     expect(arcade.pieces[0].y).toBeCloseTo(0.125);
+    expect(movesWith(GALLERY.nitido, "cpu")).toBe(GALLERY.nitido.pieces.length);
+    expect(movesWith(layout, layout.pieces[0].id)).toBe(1);
   });
 
   it("duplicates next to the original and removes cleanly", () => {

@@ -19,7 +19,9 @@ ${S} .DialogButton.pdc-ed-on${REST} { color: ${e.accent}; }
 ${S} .pdc-ed-focusable { border-radius: ${e.radiusSm}; }
 ${S} .pdc-ed-focusable.gpfocus:not([data-pdc-editor-canvas]) { background: ${e.focusFill}; color: ${e.focusText}; }
 ${S} .pdc-ed-tab.gpfocus { color: ${e.focusText} !important; }
-${S} [data-pdc-editor-canvas].gpfocus { outline: 2px solid ${e.stageFocus}; outline-offset: 2px; }
+${S} [data-pdc-editor-canvas].gpfocus:not([data-pdc-has-selection]) { outline: 2px solid ${e.stageFocus}; outline-offset: 2px; }
+/* With a piece chosen, its frame is the canvas's focus: solid while the pad is on the canvas, dashed and quiet once it leaves. */
+${S} [data-pdc-editor-canvas]:not(.gpfocus) .pdc-ed-selection { border-style: dashed !important; opacity: 0.55; }
 ${S} .pdc-ed-swatch.gpfocus { transform: scale(1.12); position: relative; z-index: 1; }
 `;
 };

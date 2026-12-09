@@ -100,6 +100,11 @@ function targets(layout: HudLayout, id: string): (piece: HudPiece) => boolean {
   return (candidate) => groupKey(candidate) === key;
 }
 
+/** How many pieces move together with this one (its whole group while the design stacks them). */
+export function movesWith(layout: HudLayout, id: string): number {
+  return layout.pieces.filter(targets(layout, id)).length;
+}
+
 export function removePiece(layout: HudLayout, id: string): HudLayout {
   return { ...layout, pieces: layout.pieces.filter((piece) => piece.id !== id) };
 }

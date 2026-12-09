@@ -30,11 +30,18 @@ export const ListRow: FC<{
   dense?: boolean;
   /** Longest the name gets, in lines, before it ends in an ellipsis (the full name stays in the accessible name). */
   clamp?: number;
-}> = ({ label, onPick, active = false, note, reason, leading, trailing, ariaLabel, expanded, dense = false, clamp }) => {
+  /** Gamepad actions of the row besides A, with their footer labels (X and Y). */
+  pad?: { ok?: string; secondary?: { label: string; onPress: () => void }; options?: { label: string; onPress: () => void } };
+  /** A touch on the trailing visual does this instead of picking the row (the gamepad reaches it through `pad`). */
+  onTrailing?: () => void;
+}> = ({ label, onPick, active = false, note, reason, leading, trailing, ariaLabel, expanded, dense = false, clamp, pad, onTrailing }) => {
   const m = useEditorMetrics();
   const second = reason ?? note;
   return (
-    <DialogButton className={rowClass(active)} onClick={() => { if (!reason) onPick(); }} aria-label={ariaLabel ?? label} aria-pressed={expanded === undefined ? active : undefined} aria-expanded={expanded} aria-disabled={!!reason}
+    <DialogButton className={rowClass(active)} onClick={(event) => { if (onTrailing && (event.target as Element | null)?.closest?.("[data-row-trailing]")) { onTrailing(); return; } if (!reason) onPick(); }} aria-label={ariaLabel ?? label} aria-pressed={expanded === undefined ? active : undefined} aria-expanded={expanded} aria-disabled={!!reason}
+      onOKActionDescription={pad?.ok}
+      onSecondaryButton={pad?.secondary?.onPress} onSecondaryActionDescription={pad?.secondary?.label}
+      onOptionsButton={pad?.options?.onPress} onOptionsActionDescription={pad?.options?.label}
       style={{ display: "flex", alignItems: "center", width: "100%", minWidth: 0, height: "auto", minHeight: dense ? m.row : theme.ev.frame(m).row, boxSizing: "border-box", padding: dense ? `${theme.space.xs}px ${theme.space.sm}px` : `${theme.space.xs + 2}px ${theme.ev.frame(m).rowPad}`,
         gap: dense ? theme.space.sm : theme.space.md, textAlign: "left", justifyContent: "flex-start", fontSize: theme.ev.fontBody, lineHeight: 1.2, opacity: reason ? 0.6 : 1 }}>
       {leading && <span style={{ display: "flex", flex: "0 0 auto", alignItems: "center", justifyContent: "center" }}>{leading}</span>}
@@ -43,7 +50,7 @@ export const ListRow: FC<{
           ...(clamp ? { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: clamp, overflow: "hidden" } : {}) }}>{label}</span>
         {second && <span style={{ fontSize: theme.ev.fontCaption, color: theme.ev.textMuted, fontWeight: 400, lineHeight: 1.25 }}>{second}</span>}
       </span>
-      {(trailing ?? (active && expanded === undefined ? <Check on /> : null)) && <span style={{ display: "flex", flex: "0 0 auto", alignItems: "center" }}>{trailing ?? <Check on />}</span>}
+      {(trailing ?? (active && expanded === undefined ? <Check on /> : null)) && <span data-row-trailing={onTrailing ? "" : undefined} style={{ display: "flex", flex: "0 0 auto", alignItems: "center", ...(onTrailing ? { padding: theme.space.xs, margin: -theme.space.xs } : {}) }}>{trailing ?? <Check on />}</span>}
     </DialogButton>
   );
 };

@@ -194,6 +194,7 @@ export const Stage: FC<StageProps> = ({
       onMenuActionDescription={footer?.menu}
       noFocusRing
       data-pdc-editor-canvas
+      data-pdc-has-selection={selectedBox ? "" : undefined}
       style={{ position: "relative", width, height, flex: "0 0 auto", borderRadius: theme.ev.radiusMd, boxShadow: theme.editor.stageShadow }}
     >
       <div
@@ -212,7 +213,7 @@ export const Stage: FC<StageProps> = ({
         {guides.x.map((x) => <div key={`x${x}`} style={{ position: "absolute", top: 0, bottom: 0, left: `${x * 100}%`, width: 1, background: theme.pixel.guide, pointerEvents: "none" }} />)}
         {guides.y.map((y) => <div key={`y${y}`} style={{ position: "absolute", left: 0, right: 0, top: `${y * 100}%`, height: 1, background: theme.pixel.guide, pointerEvents: "none" }} />)}
         {selectedBox && (
-          <div style={{
+          <div className="pdc-ed-selection" style={{
             position: "absolute", pointerEvents: "none", borderRadius: theme.ev.radiusSm, boxSizing: "border-box",
             left: `calc(${selectedBox.left * 100}% - 4px)`, top: `calc(${selectedBox.top * 100}% - 4px)`,
             width: `calc(${selectedBox.width * 100}% + 8px)`, height: `calc(${selectedBox.height * 100}% + 8px)`,

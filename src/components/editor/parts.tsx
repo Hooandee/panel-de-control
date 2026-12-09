@@ -134,9 +134,9 @@ const glyphStyle: CSSProperties = {
 export const HintBar: FC<{ items: PadHint[]; status?: ReactNode; height?: string | number; gutter?: string | number }> = ({ items, status, height, gutter }) => {
   const m = useEditorMetrics();
   return (
-    <div role="toolbar" style={{ display: "flex", alignItems: "center", gap: theme.space.lg, height: height ?? m.hintBar, boxSizing: "border-box", padding: `0 ${typeof gutter === "number" || gutter === undefined ? `${gutter ?? theme.space.md}px` : gutter}`,
+    <div role="toolbar" style={{ display: "flex", alignItems: "center", gap: theme.space.md, height: height ?? m.hintBar, boxSizing: "border-box", padding: `0 ${typeof gutter === "number" || gutter === undefined ? `${gutter ?? theme.space.md}px` : gutter}`,
       overflow: "hidden", whiteSpace: "nowrap", fontSize: theme.ev.fontBody, color: theme.ev.text }}>
-      <span style={{ flex: "1 1 0", minWidth: 0, display: "flex", alignItems: "center", fontSize: theme.ev.fontCaption, color: theme.ev.textMuted }}>{status}</span>
+      <span style={{ flex: "1 1 0", minWidth: 0, overflow: "hidden", display: "flex", alignItems: "center", fontSize: theme.ev.fontCaption, color: theme.ev.textMuted }}>{status}</span>
       {items.map((item) => {
         const content = (
           <>

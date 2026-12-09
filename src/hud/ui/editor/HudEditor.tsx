@@ -7,7 +7,7 @@ import { useI18n } from "../../../i18n";
 import { focusControl } from "../../../navigation/refocusWhenRemoved";
 import { theme } from "../../../theme";
 import { FIRST_SHAPE } from "../../core/catalog";
-import { addPiece, duplicatePiece, movePiece, removePiece, setMode, type PieceSpec } from "../../core/editor";
+import { addPiece, duplicatePiece, movePiece, movesWith, removePiece, setMode, type PieceSpec } from "../../core/editor";
 import { applyTemplateStyle, replaceWithTemplate } from "../../core/restyle";
 import { type Draft, withDraft } from "../../core/draft";
 import { type GalleryId, resolveLayout } from "../../core/gallery";
@@ -51,14 +51,16 @@ export interface EditorSession {
 type Tab = "piece" | "add" | "layers" | "design";
 type Step = "start" | "edit";
 
+// Themes style every dialog field with !important (Duo: [data-pdc-hyb-entry] .DialogInput, 0,2,0); the repeated class outranks them.
+const T = "[data-pdc-editor] .pdc-hud-title.pdc-hud-title";
 /** The name reads as a title: no box of its own until it has the focus, then the editor's focus pair. */
 const titleCss = () => `
-.pdc-hud-title > div { margin: 0 !important; padding: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
-.pdc-hud-title input { background: transparent !important; border: 0 !important; box-shadow: none !important; outline: none !important; height: 1.6em !important;
+${T} > div { margin: 0 !important; padding: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+${T} input { background: transparent !important; text-align: start !important; width: 100% !important; border: 0 !important; box-shadow: none !important; outline: none !important; height: 1.6em !important;
   padding: 0 10px 0 calc(${theme.ev.fontHeader} * 0.7 + 16px) !important; font-size: ${theme.ev.fontHeader} !important; font-weight: 500 !important; color: ${theme.ev.text} !important; text-overflow: ellipsis;
   border-radius: ${theme.ev.radiusSm} !important; }
-.pdc-hud-title input:is(.gpfocus, :focus) { background: ${theme.ev.focusFill} !important; color: ${theme.ev.focusText} !important; }
-.pdc-hud-title:is(.gpfocuswithin, :focus-within) > svg { color: ${theme.ev.focusText} !important; }
+${T} input:is(.gpfocus, :focus) { background: ${theme.ev.focusFill} !important; color: ${theme.ev.focusText} !important; }
+${T}:is(.gpfocuswithin, :focus-within) > svg { color: ${theme.ev.focusText} !important; }
 `;
 
 /** The first control of a column that holds no control of its own (a row, not the group around it). */
@@ -177,7 +179,10 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
     const action = step.action;
     setPadMode(step.state.mode);
     if (action?.type === "select") select(action.id);
-    if (action?.type === "grab") history.begin();
+    if (action?.type === "grab") {
+      history.begin();
+      if (movesWith(layout, action.id) > 1) toast.show(t("hud2.editor.toast.groupMoves", { free: t("hud2.editor.mode.free"), design: t("hud2.editor.tab.design") }));
+    }
     if (action?.type === "move") history.replace((current) => ({ ...current, layout: movePiece(current.layout, action.id, action.dx, action.dy) }));
     if (action?.type === "drop") history.commit();
     if (step.consumed && pad) {
@@ -253,6 +258,12 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
     close();
   };
 
+  // The piece tab edits the chosen piece: opened with none chosen, it takes the first one instead of showing an empty page.
+  const openTab = (next: Tab) => {
+    if (next === "piece" && !selected && layout.pieces.length) setSelected(layout.pieces[0].id);
+    setTab(next);
+  };
+
   const undo = () => { lastEdit.current = { key: "", at: 0 }; history.undo(); };
   const redo = () => { lastEdit.current = { key: "", at: 0 }; history.redo(); };
   const covered = step === "start" || importing || pickingBackground;
@@ -286,7 +297,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   const pad = (glyph: string, key: string): PadHint => ({ glyph, label: t(key) });
   // What the gamepad does here first, then the actions that are always on the footer (and pressed by touch there).
   const context: PadHint[] = zone !== "stage"
-    ? [pad("A", "hud2.editor.legend.pick")]
+    ? tab === "layers" && zone === "inspector" ? [pad("A", "hud2.editor.legend.pick"), pad("X", "hud2.editor.legend.toggleHidden")] : [pad("A", "hud2.editor.legend.pick")]
     : mode === "grab"
       ? [pad("A", "hud2.editor.legend.drop"), pad("✚", "hud2.editor.legend.move"), pad("Y", "hud2.editor.legend.size")]
       : idle
@@ -330,7 +341,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   );
 
   const tabs = (
-    <TabStrip<Tab> value={tab} onChange={setTab}
+    <TabStrip<Tab> value={tab} onChange={openTab}
       options={[
         { value: "piece", label: t("hud2.editor.tab.piece"), icon: <LuShapes /> }, { value: "add", label: t("hud2.editor.tab.add"), icon: <LuPlus /> },
         { value: "layers", label: t("hud2.editor.tab.layers"), icon: <LuLayers /> }, { value: "design", label: t("hud2.editor.tab.design"), icon: <LuPalette /> },

@@ -13,7 +13,8 @@ export function useToast(): { text: string | null; show: (text: string) => void 
   const show = useCallback((next: string) => {
     window.clearTimeout(timer.current);
     setText(next);
-    timer.current = window.setTimeout(() => setText(null), TOAST_MS);
+    // A longer message stays long enough to be read (about 15 characters a second past the first line).
+    timer.current = window.setTimeout(() => setText(null), TOAST_MS + Math.max(0, next.length - 40) * 65);
   }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   return { text, show };

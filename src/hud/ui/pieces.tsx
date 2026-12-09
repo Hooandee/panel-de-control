@@ -36,8 +36,19 @@ function clockText(locale: string): string {
   return format.format(new Date());
 }
 
+const dates = new Map<string, Intl.DateTimeFormat>();
+function dateText(locale: string): string {
+  let format = dates.get(locale);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" });
+    dates.set(locale, format);
+  }
+  return format.format(new Date());
+}
+
 function textOf(piece: HudPiece, value: number | null, locale: string): { text: string; unit: string } {
   if (piece.metric === "clock") return { text: clockText(locale), unit: "" };
+  if (piece.metric === "date") return { text: dateText(locale), unit: "" };
   return piece.metric ? formatValue(piece.metric, value, locale) : { text: piece.text ?? "", unit: "" };
 }
 

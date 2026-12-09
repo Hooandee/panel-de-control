@@ -25,7 +25,7 @@ export const cloneStyle = (style: PieceStyle): PieceStyle => ({
 
 export const clonePiece = (piece: HudPiece): HudPiece => ({ ...piece, style: cloneStyle(piece.style) });
 
-const LOCAL: ReadonlySet<MetricId> = new Set(["clock"]);
+const LOCAL: ReadonlySet<MetricId> = new Set(["clock", "date"]);
 
 /**
  * The machine has no sensor for the piece's metric (`false`, not merely no value yet): the piece is not drawn.

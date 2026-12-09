@@ -37,7 +37,7 @@ describe("TemplateThumb", () => {
       return rect(0, 0, 768, 480);
     };
     const { container } = render(<TemplateThumb layout={GALLERY.nitido} width={200} height={100} capabilities={{}} locale="es" padding={10} maxScale={10} />);
-    const screen = container.firstElementChild!.firstElementChild as HTMLElement;
+    const screen = container.firstElementChild!.firstElementChild!.firstElementChild as HTMLElement;
     // (200-20)/40 = 4.5 wide, (100-20)/20 = 4 high: the smaller wins, so the piece fills the height.
     expect(screen.style.transform).toContain("scale(4)");
     // Centered: x = (200 - 40*4)/2 - 100*4 = -380, y = (100 - 20*4)/2 - 50*4 = -190.

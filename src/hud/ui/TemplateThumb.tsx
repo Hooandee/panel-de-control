@@ -126,12 +126,15 @@ export const TemplateThumb: FC<{
   }, [groups, width, height, padding, maxScale, boost, boostWide, screenWidth, capabilities, layout]);
 
   return (
-    <div aria-hidden style={{ position: "relative", width, height, overflow: "hidden", background: scene ?? THUMB_SCENE, borderRadius: theme.radius.sm, pointerEvents: "none", flex: "0 0 auto",
-      ...(crop?.cut ? { maskImage: fadeOf(crop.cut, padding), WebkitMaskImage: fadeOf(crop.cut, padding), maskComposite: "intersect", WebkitMaskComposite: "source-in" } : {}) }}>
+    <div aria-hidden style={{ position: "relative", width, height, overflow: "hidden", background: scene ?? THUMB_SCENE, borderRadius: theme.radius.sm, pointerEvents: "none", flex: "0 0 auto" }}>
+      {/* Only the design fades where it is cut: the scene and the corners stay the same on every thumbnail. */}
+      <div style={{ position: "absolute", inset: 0,
+        ...(crop?.cut ? { maskImage: fadeOf(crop.cut, padding), WebkitMaskImage: fadeOf(crop.cut, padding), maskComposite: "intersect", WebkitMaskComposite: "source-in" } : {}) }}>
       <div ref={screen}
         style={{ position: "absolute", left: 0, top: 0, width: screenWidth, height: REFERENCE_HEIGHT, transformOrigin: "0 0", visibility: crop ? "visible" : "hidden",
           transform: crop ? `translate(${crop.x}px, ${crop.y}px) scale(${crop.scale})` : undefined, ["--pdc-hud-u" as string]: `${REFERENCE_HEIGHT / 100}px` }}>
         {groups.map((group) => <GroupView key={group.key} group={group} source={source ?? sample} locale={locale} />)}
+      </div>
       </div>
     </div>
   );

@@ -223,10 +223,11 @@ describe("HUD editor flows", () => {
     const { session, wrap } = setup(horizonte());
     const { container } = render(wrap(<HudEditor session={session} />));
     fireEvent.click(tab("layers"));
-    fireEvent.click(label("hud2.editor.layers.hide: hud2.metric.cpu_temp"));
+    // A touch on the row's eye hides the piece; the rest of the row picks it.
+    fireEvent.click(label("hud2.metric.cpu_temp").querySelector("[data-row-trailing]")!);
     expect(session.latest.layout.pieces.find((p) => p.id === "cpu")?.hidden).toBe(true);
     expect(Number(piece(container, "cpu").style.opacity)).toBeLessThan(0.5);
-    expect(label("hud2.editor.layers.show: hud2.metric.cpu_temp")).toBeTruthy();
+    expect(label("hud2.metric.cpu_temp, hud2.editor.layers.hidden")).toBeTruthy();
     fireEvent.click(label("hud2.metric.fps"));
     fireEvent.click(label("hud2.editor.layers.down"));
     expect(session.latest.layout.pieces[0].id).toBe("low");
@@ -234,6 +235,13 @@ describe("HUD editor flows", () => {
     fireEvent.click(tab("piece"));
     fireEvent.click(label("hud2.editor.remove"));
     expect(session.latest.layout.pieces.some((p) => p.id === "bat")).toBe(false);
+  });
+
+  it("opens the piece tab on the first piece when none is chosen", () => {
+    const { session, wrap } = setup(horizonte());
+    render(wrap(<HudEditor session={session} />));
+    fireEvent.click(tab("piece"));
+    expect(label("hud2.editor.remove")).toBeTruthy();
   });
 
   it("adds a piece next to the selection and selects it", () => {

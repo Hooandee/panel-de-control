@@ -1,6 +1,6 @@
-import { DialogButton, Focusable, NavEntryPositionPreferences, PanelSectionRow } from "@decky/ui";
+import { Focusable, NavEntryPositionPreferences, PanelSectionRow } from "@decky/ui";
 import { FC, memo, ReactNode, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { LuCheck, LuPencil, LuPlus, LuRadio, LuTrash2 } from "react-icons/lu";
+import { LuCheck, LuChevronDown, LuChevronRight, LuPencil, LuPlus, LuRadio, LuTrash2 } from "react-icons/lu";
 
 import { iconChipStyle } from "../../components/chipStyle";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -14,6 +14,7 @@ import { steamOverlay } from "../../mangohud/steamOverlay";
 import { focusControl } from "../../navigation/refocusWhenRemoved";
 import { showModal } from "../../navigation/showModal";
 import { canDrawOverGames } from "../../platform/overGameComposition";
+import { isCollapsed, setCollapsed } from "../../system/collapseState";
 import { theme } from "../../theme";
 import { deleteLayout, forkGallery, newLayout } from "../core/editor";
 import { DEFAULT_GALLERY, GALLERY, GALLERY_IDS, galleryIdOf, resolveLayout, type GalleryId } from "../core/gallery";
@@ -72,14 +73,31 @@ const Chosen: FC = () => (
 
 const Heading: FC<{ children: ReactNode }> = ({ children }) => <span style={{ ...theme.sectionLabel, padding: 0 }}>{children}</span>;
 
-const Group: FC<{ title: string; children: ReactNode }> = ({ title, children }) => (
-  <PanelSectionRow>
-    <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, minWidth: 0 }}>
-      <Heading>{title}</Heading>
-      {children}
-    </div>
-  </PanelSectionRow>
-);
+/** A section of the HUD page. With `id` its title folds it away, and the choice is kept across reopens of the menu. */
+const Group: FC<{ title: string; id?: string; summary?: string; children: ReactNode }> = ({ title, id, summary, children }) => {
+  const [open, setOpen] = useState(() => !id || !isCollapsed(id));
+  const toggle = () => {
+    if (!id) return;
+    setOpen(!open);
+    setCollapsed(id, open);
+  };
+  const Chevron = open ? LuChevronDown : LuChevronRight;
+  return (
+    <PanelSectionRow>
+      <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, minWidth: 0, paddingTop: theme.space.md }}>
+        {id ? (
+          <QamAction onPress={toggle} label={title} expanded={open}
+            style={{ display: "flex", alignItems: "center", gap: theme.space.sm, minHeight: 28, padding: `0 ${theme.space.xs}px`, margin: `0 -${theme.space.xs}px`, borderRadius: theme.radius.sm }}>
+            <span style={{ flex: "1 1 0", minWidth: 0 }}><Heading>{title}</Heading></span>
+            {!open && summary && <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, whiteSpace: "nowrap" }}>{summary}</span>}
+            <Chevron aria-hidden size={16} color={theme.color.textMuted} style={{ flexShrink: 0 }} />
+          </QamAction>
+        ) : <Heading>{title}</Heading>}
+        {open && children}
+      </div>
+    </PanelSectionRow>
+  );
+};
 
 /** Quiet icon action that keeps the height of its row (a name that wraps makes the row taller). Not a `DialogButton`: a theme forces
  *  `width: 100%` and a minimum height on every one in the quick access menu, which pushed the name out of its row. */
@@ -91,16 +109,17 @@ const RowAction: FC<{ label: string; part?: string; onPress: () => void; childre
   </QamAction>
 );
 
+// Not a `DialogButton`: themes pad every one in the quick access menu (Duo: 1vh 1.8vh, !important), which spread the grid apart.
 const TemplateCard: FC<{ id: GalleryId; name: string; active: boolean; entry: boolean; capabilities: Capabilities; locale: string; onPick: () => void }> = memo(({ id, name, active, entry, capabilities, locale, onPick }) => (
-  <DialogButton onClick={onPick} aria-label={name} aria-pressed={active} {...(entry ? { preferredFocus: true } : {})}
-    style={{ ...iconChipStyle(active), ...(active ? {} : { background: "transparent", boxShadow: "none" }), flex: "1 1 0", minWidth: 0, width: "auto", height: "auto", gap: theme.space.xs, padding: theme.space.xs, fontSize: 13,
-      color: active ? theme.color.textPrimary : theme.color.textMuted, transition: "background 140ms ease, box-shadow 140ms ease, color 140ms ease" }}>
+  <QamAction onPress={onPick} label={name} pressed={active} preferredFocus={entry}
+    style={{ ...iconChipStyle(active), ...(active ? {} : { background: "transparent", boxShadow: "none" }), flex: "1 1 0", minWidth: 0, boxSizing: "border-box", gap: theme.space.xs, padding: theme.space.xs, fontSize: 13,
+      color: active ? theme.color.textPrimary : theme.color.textMuted, borderRadius: theme.radius.sm, transition: "background 140ms ease, box-shadow 140ms ease, color 140ms ease" }}>
     <span style={{ position: "relative", display: "block", width: "100%" }}>
       <FitThumb layout={GALLERY[id]} capabilities={capabilities} locale={locale} ratio={CARD_RATIO} padding={theme.space.xs} boost={CARD_BOOST} maxScale={CARD_MAX_SCALE} />
       {active && <Chosen />}
     </span>
     <span style={{ fontWeight: active ? 700 : 500, lineHeight: 1.1, textAlign: "center", overflowWrap: "anywhere", paddingBottom: 2 }}>{name}</span>
-  </DialogButton>
+  </QamAction>
 ));
 
 export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> = ({ runtime, onUseClassic }) => {
@@ -249,7 +268,7 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
         {limitHit && full && <NoticeRow tone="warn">{t("hud2.editor.limit")}</NoticeRow>}
       </Group>
 
-      <Group title={t("hud2.templates")}>
+      <Group title={t("hud2.templates")} id="hud2.templates" summary={template ? t(`hud2.design.${template}`) : undefined}>
         <Focusable flow-children="column" navEntryPreferPosition={NavEntryPositionPreferences.PREFERRED_CHILD} style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
           {GALLERY_IDS.filter((_, index) => index % 2 === 0).map((_, row) => row * 2).map((from) => (
             <Focusable key={from} flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X} style={{ display: "flex", gap: theme.space.sm }}>
@@ -262,7 +281,7 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
         </Focusable>
       </Group>
 
-      <Group title={t("hud2.editor.mine")}>
+      <Group title={t("hud2.editor.mine")} id="hud2.mine" summary={String(own.length)}>
         <div ref={designs} style={{ display: "contents" }}>
         {own.length === 0 && <NoticeRow>{t("hud2.empty")}</NoticeRow>}
         {own.length > 0 && (
