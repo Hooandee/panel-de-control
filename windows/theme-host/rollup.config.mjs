@@ -10,12 +10,14 @@ const load = (name) => {
 };
 const typescript = load("@rollup/plugin-typescript");
 const { nodeResolve } = fromDecky("@rollup/plugin-node-resolve");
+const json = load("@rollup/plugin-json");
 
 export default {
   input: resolve(here, "../../src/windowsThemeHost/entry.ts"),
   plugins: [
     typescript({ tsconfig: resolve(here, "../../tsconfig.json"), noEmitOnError: true }),
     nodeResolve(),
+    json(),
   ],
   output: {
     file: resolve(here, "../../dist/windows/steam-theme-host.js"),

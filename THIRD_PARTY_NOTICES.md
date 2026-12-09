@@ -111,3 +111,7 @@ the linked upstream projects. Exact resolved versions are recorded in
 Development-only tooling (TypeScript, Rollup, Vitest, Ruff, pytest, `@decky/ui`,
 `@decky/rollup`, type stubs) is not redistributed and is listed in `package.json`
 and `requirements-dev.txt`.
+
+## Millennium class map
+
+`data/steam-classes/map.json` is partly derived from the Millennium class map (MIT). See `data/steam-classes/NOTICE.md` and `data/steam-classes/LICENSE.millennium`.

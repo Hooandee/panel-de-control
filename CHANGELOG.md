@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.106.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.105.0...panel-de-control-v0.106.0) (2026-12-08)
+
+
+### Español
+
+* Los temas ya funcionan en la beta de Steam igual que en la versión estable, en Linux y en Windows. Steam ha cambiado por dentro los nombres de casi todos los elementos de su interfaz, y Panel de Control los traduce para que cada tema se vea como siempre en las dos versiones. Para verlos completos en la beta hay que actualizar también los temas. En Linux, la beta de Steam necesita Decky 4, que aún está en pruebas (se instala eligiendo la opción Prerelease en el instalador de Decky del modo escritorio).
+* Los temas de teclado se ven igual en la beta de Steam sin tener que actualizarlos.
+* Con Decky 4, la pestaña de Panel de Control vuelve a salir en el menú rápido, y las pestañas de Steam que ocultas o reordenas se quedan como las dejaste.
+* En Windows, si una versión nueva de Steam aún no es compatible del todo con los temas, la página de Temas te avisa de que pueden verse incompletos hasta la próxima actualización de Panel de Control.
+
+### English
+
+* Themes now work on the Steam beta just like on the stable version, on Linux and Windows. Steam renamed almost every element of its interface under the hood, and Panel de Control translates those names so each theme looks the same as always on both versions. To see them complete on the beta, update your themes too. On Linux, the Steam beta needs Decky 4, which is still in testing (install it by choosing the Prerelease option in the Decky installer in desktop mode).
+* Keyboard themes look the same on the Steam beta without needing an update.
+* With Decky 4, the Panel de Control tab shows up again in the quick access menu, and the Steam tabs you hide or reorder stay the way you left them.
+* On Windows, if a new Steam version is not fully compatible with themes yet, the Themes page tells you they may look incomplete until the next Panel de Control update.
+
+### Italiano
+
+* Ora i temi funzionano nella beta di Steam proprio come nella versione stabile, su Linux e su Windows. Steam ha cambiato dietro le quinte i nomi di quasi tutti gli elementi della sua interfaccia, e Panel de Control li traduce perché ogni tema si veda come sempre in entrambe le versioni. Per vederli completi nella beta bisogna aggiornare anche i temi. Su Linux, la beta di Steam richiede Decky 4, che è ancora in prova (si installa scegliendo l'opzione Prerelease nell'installer di Decky in modalità desktop).
+* I temi della tastiera si vedono uguali nella beta di Steam senza doverli aggiornare.
+* Con Decky 4, la scheda di Panel de Control torna a comparire nel menu di accesso rapido, e le schede di Steam che nascondi o riordini restano come le hai lasciate.
+* Su Windows, se una nuova versione di Steam non è ancora del tutto compatibile con i temi, la pagina Temi ti avvisa che potrebbero vedersi incompleti fino al prossimo aggiornamento di Panel de Control.
+
+### Deutsch
+
+* Themes funktionieren jetzt in der Steam-Beta genauso wie in der stabilen Version, unter Linux und Windows. Steam hat intern die Namen fast aller Elemente seiner Oberfläche geändert, und Panel de Control übersetzt sie, damit jedes Theme in beiden Versionen aussieht wie immer. Damit sie in der Beta vollständig erscheinen, müssen auch die Themes aktualisiert werden. Unter Linux braucht die Steam-Beta Decky 4, das noch in der Testphase ist (du installierst es, indem du im Decky-Installer im Desktopmodus die Option Prerelease wählst).
+* Tastatur-Themes sehen in der Steam-Beta gleich aus, ohne dass du sie aktualisieren musst.
+* Mit Decky 4 erscheint der Tab von Panel de Control wieder im Schnellzugriffsmenü, und die Steam-Tabs, die du ausblendest oder umsortierst, bleiben so, wie du sie eingestellt hast.
+* Unter Windows weist dich die Seite Themes darauf hin, wenn eine neue Steam-Version noch nicht vollständig mit Themes kompatibel ist. Sie können dann bis zum nächsten Update von Panel de Control unvollständig aussehen.
+
+### Português (Brasil)
+
+* Os temas agora funcionam na beta da Steam do mesmo jeito que na versão estável, no Linux e no Windows. A Steam mudou por dentro os nomes de quase todos os elementos da interface, e o Panel de Control traduz esses nomes para que cada tema apareça como sempre nas duas versões. Para vê-los completos na beta, atualize também os temas. No Linux, a beta da Steam precisa do Decky 4, que ainda está em testes (ele é instalado escolhendo a opção Prerelease no instalador do Decky no modo desktop).
+* Os temas de teclado aparecem iguais na beta da Steam sem precisar atualizá-los.
+* Com o Decky 4, a aba do Panel de Control volta a aparecer no menu de acesso rápido, e as abas da Steam que você esconde ou reordena ficam do jeito que você deixou.
+* No Windows, se uma versão nova da Steam ainda não for totalmente compatível com os temas, a página Temas avisa que eles podem aparecer incompletos até a próxima atualização do Panel de Control.
+
+### Français
+
+* Les thèmes fonctionnent maintenant dans la bêta de Steam comme dans la version stable, sous Linux et sous Windows. Steam a changé en interne les noms de presque tous les éléments de son interface, et Panel de Control les traduit pour que chaque thème s'affiche comme toujours dans les deux versions. Pour les voir complets dans la bêta, mettez aussi vos thèmes à jour. Sous Linux, la bêta de Steam a besoin de Decky 4, qui est encore en test (il s'installe en choisissant l'option Prerelease dans l'installateur de Decky en mode bureau).
+* Les thèmes de clavier s'affichent pareil dans la bêta de Steam sans avoir à les mettre à jour.
+* Avec Decky 4, l'onglet de Panel de Control réapparaît dans le menu d'accès rapide, et les onglets de Steam que vous masquez ou réorganisez restent comme vous les avez laissés.
+* Sous Windows, si une nouvelle version de Steam n'est pas encore entièrement compatible avec les thèmes, la page Thèmes vous prévient qu'ils peuvent paraître incomplets jusqu'à la prochaine mise à jour de Panel de Control.
+
 ## [0.105.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.104.0...panel-de-control-v0.105.0) (2026-12-07)
 
 
