@@ -32,7 +32,8 @@ function ensureModalStyle(doc: Document) {
 ${content(modal)} { max-height: calc(100vh - 32px) !important; translate: none !important; overflow: auto !important; }
 ${full} { width: 100vw !important; max-width: none !important; left: 0 !important; top: 0 !important; bottom: 0 !important; height: auto !important; max-height: none !important; margin: 0 !important; padding: 0 !important; background: transparent !important; }
 ${content(full)} { position: relative !important; inset: auto !important; transform: none !important; width: 100% !important; max-width: none !important; height: 100% !important; max-height: none !important; translate: none !important;
-  margin: 0 !important; padding: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important; }`;
+  margin: 0 !important; padding: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important; }
+[${BEHIND}] { display: none !important; }`;
 }
 
 // Themes raise Steam's header and footer (z-index in the thousands) over the modal layer, which
@@ -44,6 +45,25 @@ function liftOverTheme(element: HTMLElement): () => void {
   const previous = layer.style.zIndex;
   layer.style.zIndex = LIFTED_Z;
   return () => { if (layer.style.zIndex === LIFTED_Z) layer.style.zIndex = previous; };
+}
+
+/**
+ * The full-screen editor is opaque, yet Steam kept the whole page under it in its style and layer trees: with Steam's
+ * `:has()` rules every d-pad press restyled it two or three times (~10 ms each on the Deck) and re-layered it (~20 ms).
+ * What it covers leaves the layout while it is open. Menus and toasts opened later are new nodes and stay visible.
+ */
+const BEHIND = "data-pdc-behind-editor";
+function hideBehind(element: HTMLElement): () => void {
+  const hidden: Element[] = [];
+  for (let node: HTMLElement | null = element; node?.parentElement && node !== node.ownerDocument.body; node = node.parentElement) {
+    for (const sibling of node.parentElement.children) {
+      // Steam's window is another realm: `instanceof HTMLElement` is false there.
+      if (sibling === node || sibling.hasAttribute(BEHIND) || sibling.tagName === "STYLE" || sibling.tagName === "SCRIPT") continue;
+      sibling.setAttribute(BEHIND, "");
+      hidden.push(sibling);
+    }
+  }
+  return () => hidden.forEach((sibling) => sibling.removeAttribute(BEHIND));
 }
 
 /** `modal` is a large dialog with Steam still around it; `fullscreen` covers Steam's whole main window with an opaque surface. */
@@ -121,7 +141,11 @@ const EditorModal: FC<{ content: ReactNode; discardCopy: () => DestructiveCopy; 
     lifted.current = null;
     if (!element) return;
     ensureModalStyle(element.ownerDocument);
-    if (full) lifted.current = liftOverTheme(element);
+    if (full) {
+      const lower = liftOverTheme(element);
+      const show = hideBehind(element);
+      lifted.current = () => { lower(); show(); };
+    }
   }, [full]);
 
   return (

@@ -37,20 +37,22 @@ export const ListRow: FC<{
 }> = ({ label, onPick, active = false, note, reason, leading, trailing, ariaLabel, expanded, dense = false, clamp, pad, onTrailing }) => {
   const m = useEditorMetrics();
   const second = reason ?? note;
+  const hasTrailing = !!(trailing ?? (active && expanded === undefined));
   return (
-    <DialogButton className={rowClass(active)} onClick={(event) => { if (onTrailing && (event.target as Element | null)?.closest?.("[data-row-trailing]")) { onTrailing(); return; } if (!reason) onPick(); }} aria-label={ariaLabel ?? label} aria-pressed={expanded === undefined ? active : undefined} aria-expanded={expanded} aria-disabled={!!reason}
+    <DialogButton className={`${rowClass(active)}${second ? " pdc-ed-two" : ""}`} onClick={(event) => { if (onTrailing && (event.target as Element | null)?.closest?.("[data-row-trailing]")) { onTrailing(); return; } if (!reason) onPick(); }} aria-label={ariaLabel ?? label} aria-pressed={expanded === undefined ? active : undefined} aria-expanded={expanded} aria-disabled={!!reason}
       onOKActionDescription={pad?.ok}
       onSecondaryButton={pad?.secondary?.onPress} onSecondaryActionDescription={pad?.secondary?.label}
       onOptionsButton={pad?.options?.onPress} onOptionsActionDescription={pad?.options?.label}
-      style={{ display: "flex", alignItems: "center", width: "100%", minWidth: 0, height: "auto", minHeight: dense ? m.row : theme.ev.frame(m).row, boxSizing: "border-box", padding: dense ? `${theme.space.xs}px ${theme.space.sm}px` : `${theme.space.xs + 2}px ${theme.ev.frame(m).rowPad}`,
+      style={{ display: "flex", alignItems: "center", width: "100%", minWidth: 0, height: "auto", minHeight: dense ? m.row : theme.ev.frame(m).row, boxSizing: "border-box", padding: dense ? `${theme.space.xs}px ${theme.space.sm}px` : `${second ? theme.space.sm : theme.space.xs + 2}px ${theme.ev.frame(m).rowPad}`,
         gap: dense ? theme.space.sm : theme.space.md, textAlign: "left", justifyContent: "flex-start", fontSize: theme.ev.fontBody, lineHeight: 1.2, opacity: reason ? 0.6 : 1 }}>
-      {leading && <span style={{ display: "flex", flex: "0 0 auto", alignItems: "center", justifyContent: "center" }}>{leading}</span>}
-      <span style={{ display: "flex", flexDirection: "column", gap: 1, flex: "1 1 0", minWidth: 0 }}>
-        <span style={{ fontSize: theme.ev.fontBody, lineHeight: 1.2, textAlign: "left", fontWeight: 500, overflowWrap: "anywhere",
+      {/* A grid so a note sits under the name and the leading visual and the trailing value stay level with the name. */}
+      <span style={{ display: "grid", gridTemplateColumns: `${leading ? "auto " : ""}minmax(0, 1fr)${hasTrailing ? " auto" : ""}`, columnGap: dense ? theme.space.sm : theme.space.md, rowGap: 2, alignItems: "center", width: "100%", minWidth: 0 }}>
+        {leading && <span style={{ gridRow: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>{leading}</span>}
+        <span style={{ gridRow: 1, fontSize: theme.ev.fontBody, lineHeight: 1.2, textAlign: "left", fontWeight: 500, overflowWrap: "anywhere",
           ...(clamp ? { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: clamp, overflow: "hidden" } : {}) }}>{label}</span>
-        {second && <span style={{ fontSize: theme.ev.fontCaption, color: theme.ev.textMuted, fontWeight: 400, lineHeight: 1.25 }}>{second}</span>}
+        {hasTrailing && <span data-row-trailing={onTrailing ? "" : undefined} style={{ gridRow: 1, display: "flex", alignItems: "center", ...(onTrailing ? { padding: theme.space.xs, margin: -theme.space.xs } : {}) }}>{trailing ?? <Check on />}</span>}
+        {second && <span data-row-note style={{ gridRow: 2, gridColumn: leading ? 2 : 1, fontSize: theme.ev.fontCaption, color: theme.ev.textMuted, fontWeight: 400, lineHeight: 1.25 }}>{second}</span>}
       </span>
-      {(trailing ?? (active && expanded === undefined ? <Check on /> : null)) && <span data-row-trailing={onTrailing ? "" : undefined} style={{ display: "flex", flex: "0 0 auto", alignItems: "center", ...(onTrailing ? { padding: theme.space.xs, margin: -theme.space.xs } : {}) }}>{trailing ?? <Check on />}</span>}
     </DialogButton>
   );
 };
