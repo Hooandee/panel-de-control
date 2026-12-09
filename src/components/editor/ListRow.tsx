@@ -49,8 +49,8 @@ export const ListRow: FC<{
 };
 
 /** Rows in one column: the d-pad walks them top to bottom, in the order they are drawn. */
-export const RowList: FC<{ children: ReactNode }> = ({ children }) => (
-  <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column" }}>{children}</Focusable>
+export const RowList: FC<{ children: ReactNode; gap?: number }> = ({ children, gap = 0 }) => (
+  <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap }}>{children}</Focusable>
 );
 
 /** The check of a chosen row, in the row's own colour. */

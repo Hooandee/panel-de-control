@@ -266,7 +266,7 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
         <div ref={designs} style={{ display: "contents" }}>
         {own.length === 0 && <NoticeRow>{t("hud2.empty")}</NoticeRow>}
         {own.length > 0 && (
-          <RowList>
+          <RowList gap={theme.space.sm}>
             {own.map((design) => (
               <Focusable key={design.id} flow-children="row" data-pdc-design={design.id} navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X} style={{ display: "flex", alignItems: "stretch", gap: theme.space.xs }}>
                 <div style={{ flex: "1 1 0", minWidth: 0 }}>
