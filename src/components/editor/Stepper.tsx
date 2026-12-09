@@ -1,4 +1,4 @@
-import { Focusable } from "@decky/ui";
+import { Focusable, NavEntryPositionPreferences } from "@decky/ui";
 import { KeyboardEvent, ReactNode } from "react";
 import { LuMinus, LuPlus } from "react-icons/lu";
 
@@ -16,7 +16,7 @@ export function stepValue(value: number, delta: number, { min, max, step }: { mi
 
 /**
  * − value + with limits (vector glyphs: the text minus and plus sit on different baselines). Both buttons are gamepad stops (A presses, d-pad left/right moves between
- * them); left/right arrow keys step it too. At a limit the button stays focusable and only dims.
+ * them, entering always at −); left/right arrow keys step it too. At a limit the button stays focusable and only dims.
  */
 export function Stepper({ value, onChange, min, max, step = 1, format, decrementLabel, incrementLabel, label }: {
   value: number;
@@ -42,7 +42,7 @@ export function Stepper({ value, onChange, min, max, step = 1, format, decrement
     move(delta);
   };
   return (
-    <Focusable flow-children="row" onKeyDown={onKeyDown} style={{ display: "flex", alignItems: "center", gap: theme.space.xs }}>
+    <Focusable flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.FIRST} onKeyDown={onKeyDown} style={{ display: "flex", alignItems: "center", gap: theme.space.xs }}>
       <IconButton label={decrementLabel} onPress={() => move(-1)} disabled={value <= min}><LuMinus /></IconButton>
       <span role="spinbutton" aria-label={label} aria-valuenow={value} aria-valuemin={min} aria-valuemax={max}
         style={{ flex: 1, minWidth: 44, textAlign: "center", fontVariantNumeric: "tabular-nums", fontSize: theme.ev.fontBody, color: theme.ev.text }}>

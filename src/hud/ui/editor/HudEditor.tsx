@@ -23,7 +23,7 @@ import type { LiveSource } from "../pieces";
 import { useHudView } from "../useHudRuntime";
 import { AddTab } from "./AddTab";
 import { IDLE, controlStep, type ControlEvent, type ControlState } from "./canvasControl";
-import { BackgroundSheet } from "./BackgroundSheet";
+import { BackgroundSheet, bgName } from "./BackgroundSheet";
 import { DesignTab } from "./DesignTab";
 import { LayersTab, pieceName } from "./LayersTab";
 import { padCommand } from "./padMap";
@@ -60,6 +60,10 @@ const titleCss = () => `
 .pdc-hud-title input:is(.gpfocus, :focus) { background: ${theme.ev.focusFill} !important; color: ${theme.ev.focusText} !important; }
 .pdc-hud-title:is(.gpfocuswithin, :focus-within) > svg { color: ${theme.ev.focusText} !important; }
 `;
+
+/** The first control of a column that holds no control of its own (a row, not the group around it). */
+const firstControl = (body: HTMLElement | null | undefined): HTMLElement | undefined =>
+  body ? Array.from(body.querySelectorAll<HTMLElement>(".Focusable, .DialogButton")).find((element) => !element.querySelector(".Focusable, .DialogButton")) : undefined;
 
 const PAD_CONTEXT: (mode: ControlState["mode"]) => string = (mode) => (mode === "grab" ? "drop" : mode === "pick" ? "grab" : "pick");
 
@@ -184,14 +188,20 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   };
 
   // The editor opens on the stage, where A picks a piece: Steam would otherwise enter at the header's name field.
+  // An empty design has nothing to pick, so it opens on the first piece to add instead.
+  const empty = layout.pieces.length === 0;
   useEffect(() => {
     if (step !== "edit") return undefined;
     const win = root.current?.ownerDocument.defaultView ?? window;
     const timers = [0, 150, 400].map((delay) => win.setTimeout(() => {
-      const canvas = root.current?.querySelector<HTMLElement>("[data-pdc-editor-canvas]");
-      if (canvas && !canvas.classList.contains("gpfocus")) focusControl(canvas);
+      const target = empty
+        ? firstControl(root.current?.querySelector<HTMLElement>("[data-inspector-body]"))
+        : root.current?.querySelector<HTMLElement>("[data-pdc-editor-canvas]");
+      if (target && !target.classList.contains("gpfocus")) focusControl(target);
     }, delay));
     return () => timers.forEach((timer) => win.clearTimeout(timer));
+    // Only on entering the editor: adding the first piece moves the focus on its own.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
   // The pressed row goes with the Add tab: without a target Steam drops the focus on whatever comes nearest (a swatch).
@@ -210,8 +220,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
     const body = root.current?.querySelector<HTMLElement>("[data-inspector-body]");
     if (!body) return;
     body.scrollTop = 0;
-    const first = Array.from(body.querySelectorAll<HTMLElement>(".Focusable, .DialogButton")).find((element) => !element.querySelector(".Focusable, .DialogButton"));
-    focusControl(first);
+    focusControl(firstControl(body));
   }, [tab, selected]);
   const duplicate = () => {
     if (!selected) return;
@@ -258,6 +267,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
       releaseGrab();
       if (command === "undo") undo();
       else if (command === "redo") redo();
+      else if (command === "background") toast.show(bgName(preview.cycle(), t));
       else stepPiece(command === "next" ? 1 : -1);
     }),
     duplicate: useLive(() => { if (covered) return; releaseGrab(); duplicate(); }),
@@ -286,15 +296,18 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
     ...context,
     { glyph: "L2", label: t("hud2.editor.undo"), onPress: () => { releaseGrab(); undo(); }, disabled: !history.canUndo },
     { glyph: "R2", label: t("hud2.editor.redo"), onPress: () => { releaseGrab(); redo(); }, disabled: !history.canRedo },
+    { glyph: "⧉", label: t("hud2.editor.legend.background"), onPress: () => toast.show(bgName(preview.cycle(), t)) },
     { glyph: "≡", label: t("hud2.editor.legend.use"), ariaLabel: t("hud2.editor.use"), onPress: use },
-    { glyph: "B", label: t("hud2.editor.legend.back"), ariaLabel: t("hud2.editor.back"), onPress: leave },
+    zone === "stage" && !idle
+      ? pad("B", mode === "grab" ? "hud2.editor.legend.drop" : "hud2.editor.legend.done")
+      : { glyph: "B", label: t("hud2.editor.legend.back"), ariaLabel: t("hud2.editor.back"), onPress: leave },
   ];
 
   const stage = ({ width, height }: { width: number; height: number }) => (
     <Stage
       layout={layout} shown={shown} selected={selected} mode={mode} source={source} capabilities={capabilities} locale={lang} width={width} height={height}
       background={preview.background} emptyText={t("hud2.editor.stage.empty")}
-      labels={{ resize: t("hud2.editor.resize"), ok: t(`hud2.editor.legend.${PAD_CONTEXT(mode)}`), cancel: t("hud2.editor.legend.drop") }}
+      labels={{ resize: t("hud2.editor.resize"), ok: t(`hud2.editor.legend.${PAD_CONTEXT(mode)}`), cancel: t(mode === "grab" ? "hud2.editor.legend.drop" : "hud2.editor.legend.done") }}
       footer={{ secondary: t("hud2.editor.legend.duplicate"), options: t("hud2.editor.legend.size"), menu: t("hud2.editor.use") }}
       tx={tx} onSelect={select} onPad={canvasPad}
       onPadBlur={() => { releaseGrab(); setPadMode("idle"); }}

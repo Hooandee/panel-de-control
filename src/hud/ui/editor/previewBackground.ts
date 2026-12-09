@@ -36,6 +36,26 @@ export function resolveBackground(choice: BgChoice, shots: HudShot[], games: Ins
   return appid !== undefined ? { kind: "art", appid } : { kind: "dark" };
 }
 
+/** How many library games the picker offers, and the View button steps through. */
+export const MAX_LIBRARY = 6;
+
+/** The choice that names what is on stage ("auto" shows as what it resolves to). */
+export function activeChoice(choice: BgChoice, current: Resolved): BgChoice {
+  if (choice !== "auto") return choice;
+  return current.kind === "shot" ? `shot:${current.id}` : current.kind === "art" ? `art:${current.appid}` : current.kind;
+}
+
+/** The background after the one on stage, in the picker's order: screenshots, library art, then the two plain scenes. */
+export function nextBackground(choice: BgChoice, current: Resolved, shots: HudShot[], games: InstalledGame[]): BgChoice {
+  const order: BgChoice[] = [
+    ...shots.map((s) => `shot:${s.id}` as BgChoice),
+    ...games.slice(0, MAX_LIBRARY).map((g) => `art:${g.appid}` as BgChoice),
+    "dark", "bright",
+  ];
+  const at = order.indexOf(activeChoice(choice, current));
+  return order[(at + 1) % order.length];
+}
+
 export function backdrop(url: string | null, fallback: "dark" | "bright" = "dark"): string {
   return url ? `center / cover no-repeat url("${url}"), ${SCENES.dark}` : SCENES[fallback];
 }
@@ -75,5 +95,10 @@ export function usePreviewBackground(liveAppid: number | null) {
   const url = current.kind === "shot" ? shotUrl : current.kind === "art" ? art.url : null;
   const background = backdrop(url, current.kind === "bright" ? "bright" : "dark");
   const setChoice = (next: BgChoice) => { setChoiceState(next); writeString(KEY, next); };
-  return { choice, setChoice, shots, games, current, background };
+  const cycle = (): Resolved => {
+    const next = nextBackground(choice, current, shots, games);
+    setChoice(next);
+    return resolveBackground(next, shots, games, liveAppid);
+  };
+  return { choice, setChoice, cycle, shots, games, current, background };
 }

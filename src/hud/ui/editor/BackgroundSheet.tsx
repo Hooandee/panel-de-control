@@ -8,10 +8,9 @@ import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
 import { THUMB_WIDTH, type HudShot } from "../../steam/screenshots";
 import { useGameArt } from "./gameArt";
-import { backdrop, useShot, type BgChoice, type Resolved } from "./previewBackground";
+import { MAX_LIBRARY, activeChoice, backdrop, useShot, type BgChoice, type Resolved } from "./previewBackground";
 
 const COLUMNS = 3;
-const MAX_LIBRARY = 6;
 
 /** A quiet pulse for a picture still on its way, in place of a dark box. */
 const SKELETON_CSS = "@keyframes pdcHudSkeleton { 0%,100% { opacity: .55; } 50% { opacity: 1; } }";
@@ -79,9 +78,7 @@ export const BackgroundSheet: FC<{
 }> = ({ shots, games, choice, current, onPick, onBack }) => {
   const { t } = useI18n();
   // "Auto" shows as the thing it resolves to, so the ticked tile is the one on stage.
-  const active: BgChoice = choice === "auto"
-    ? (current.kind === "shot" ? `shot:${current.id}` : current.kind === "art" ? `art:${current.appid}` : current.kind)
-    : choice;
+  const active = activeChoice(choice, current);
   const pick = (next: BgChoice) => { onPick(next); onBack(); };
   const shotItems = shots.map((s) => ({ key: s.id, source: { kind: "shot", id: s.id, appid: s.appid } as Resolved, choice: `shot:${s.id}` as BgChoice }));
   const gameItems = games.slice(0, MAX_LIBRARY).map((g) => ({ key: String(g.appid), source: { kind: "art", appid: g.appid } as Resolved, choice: `art:${g.appid}` as BgChoice }));

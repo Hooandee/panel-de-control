@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../../steam/screenshots", () => ({ STAGE_WIDTH: 1280, listShots: async () => [], loadShot: async () => null }));
 vi.mock("../../../api", () => ({ getUiPrefs: async () => ({}), setUiPrefs: async () => true }));
 
-import { parseChoice, resolveBackground } from "./previewBackground";
+import { nextBackground, parseChoice, resolveBackground, type BgChoice } from "./previewBackground";
 
 const shots = [{ id: "1/570/new.jpg", appid: 570, mtime: 2 }, { id: "1/730/old.jpg", appid: 730, mtime: 1 }];
 const games = [{ appid: 10, name: "A", lastPlayed: 5 }, { appid: 20, name: "B", lastPlayed: 1 }];
@@ -29,5 +29,17 @@ describe("preview background", () => {
     expect(parseChoice("dark")).toBe("dark");
     expect(parseChoice("shot:../x")).toBe("auto");
     expect(parseChoice(null)).toBe("auto");
+  });
+});
+
+describe("nextBackground", () => {
+  it("steps through screenshots, library art and the two scenes, then wraps", () => {
+    const seen: string[] = [];
+    let choice: BgChoice = "auto";
+    for (let i = 0; i < 7; i++) {
+      choice = nextBackground(choice, resolveBackground(choice, shots, games, null), shots, games);
+      seen.push(choice);
+    }
+    expect(seen).toEqual(["shot:1/730/old.jpg", "art:10", "art:20", "dark", "bright", "shot:1/570/new.jpg", "shot:1/730/old.jpg"]);
   });
 });

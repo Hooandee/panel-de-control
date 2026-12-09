@@ -119,13 +119,13 @@ export const PieceTab: FC<{
       </InspectorGroup>
 
       {metric && (
-        <InspectorGroup label={t("hud2.editor.piece.label")}>
+        <InspectorGroup label={t("hud2.editor.piece.labelGroup")}>
           <RowList>
             <ToggleRow checked={style.label} label={t("hud2.editor.piece.label")} onChange={(label) => patch({ label })} />
             <ToggleRow checked={style.unit} label={t("hud2.editor.piece.unit")} onChange={(unit) => patch({ unit })} />
           </RowList>
           {style.label && (
-            <TextField aria-label={t("hud2.editor.piece.label")} value={piece.text ?? ""} onChange={(event) => onChange(setLabel(layout, id, event.target.value), `label:${id}`)} />
+            <TextField aria-label={t("hud2.editor.piece.labelText")} value={piece.text ?? ""} onChange={(event) => onChange(setLabel(layout, id, event.target.value), `label:${id}`)} />
           )}
         </InspectorGroup>
       )}
@@ -146,8 +146,8 @@ export const PieceTab: FC<{
       <Collapsible label={t("hud2.editor.piece.advanced")}>
         <div style={{ display: "flex", flexDirection: "column", gap: theme.space.lg }}>
           {stepper(t("hud2.editor.adv.skew"), { value: style.skew ?? 0, min: -30, max: 30, step: 2, format: (value) => `${value}°`, set: (skew) => patch({ skew: skew || undefined }, "skew") })}
-          <InspectorGroup label={t("hud2.editor.adv.tag")}>{colorSwatches(style.tag, (tag) => patch({ tag }), t("hud2.editor.plate.none"))}</InspectorGroup>
-          <InspectorGroup label={t("hud2.editor.adv.accent")}>{colorSwatches(style.accent, (accent) => patch({ accent }), t("hud2.editor.plate.none"))}</InspectorGroup>
+          <InspectorGroup label={t("hud2.editor.adv.tag")}>{colorSwatches(style.tag, (tag) => patch({ tag }), t("hud2.editor.adv.tagNone"))}</InspectorGroup>
+          <InspectorGroup label={t("hud2.editor.adv.accent")}>{colorSwatches(style.accent, (accent) => patch({ accent }), t("hud2.editor.adv.accentAuto"))}</InspectorGroup>
           <RowList>
             <ToggleRow checked={!!style.lower} label={t("hud2.editor.adv.lower")} onChange={(lower) => patch({ lower: lower || undefined })} />
             {piece.shape === "graph" && <ToggleRow checked={style.grid === "graticule"} label={t("hud2.editor.adv.grid")} onChange={(on) => patch({ grid: on ? "graticule" : undefined })} />}
@@ -164,7 +164,7 @@ export const PieceTab: FC<{
           )}
           <InspectorGroup label={t("hud2.editor.adv.anchor")}>
             <Segmented value={piece.anchor} onChange={(anchor) => onChange(setAnchor(layout, id, anchor))}
-              options={ANCHORS.map((anchor) => ({ value: anchor, label: ANCHOR_GLYPH[anchor], ariaLabel: anchor }))} />
+              options={ANCHORS.map((anchor) => ({ value: anchor, label: ANCHOR_GLYPH[anchor], ariaLabel: t(`hud2.editor.anchor.${anchor}`) }))} />
           </InspectorGroup>
         </div>
       </Collapsible>
