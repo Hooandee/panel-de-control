@@ -339,6 +339,32 @@ def shortcut_appid(home: str, key: str, *, require_unique: bool = False) -> str 
     return matched
 
 
+_shortcut_index_lock = threading.Lock()
+_shortcut_indexes: dict[str, tuple[tuple[int, int, int], dict[str, dict]]] = {}
+
+
+def _shortcut_index(path: Path) -> dict[str, dict]:
+    """The shortcuts of one shortcuts.vdf by appid, parsed once per version of the file.
+
+    The selector asks about hundreds of shortcuts at once (Unifideck adds one per store game) and a library of
+    1500 took over a minute when every question parsed the whole file again."""
+    seen = path.stat()
+    version = (seen.st_mtime_ns, seen.st_size, seen.st_ino)
+    with _shortcut_index_lock:
+        cached = _shortcut_indexes.get(str(path))
+        if cached is not None and cached[0] == version:
+            return cached[1]
+        shortcuts = vdf.read_shortcuts(path, lenient=True)
+        index: dict[str, dict] = {}
+        for entry in shortcuts.values() if isinstance(shortcuts, dict) else ():
+            if isinstance(entry, dict):
+                index.setdefault(str(entry.get("appid")), entry)
+        if len(_shortcut_indexes) >= 8:
+            _shortcut_indexes.clear()
+        _shortcut_indexes[str(path)] = (version, index)
+        return index
+
+
 def find_shortcut(home: str, appid: str) -> Installed | None:
     """A non-Steam shortcut: any executable added to Steam, wherever it came from."""
     for root in steam_roots(home):
@@ -348,13 +374,11 @@ def find_shortcut(home: str, appid: str) -> Installed | None:
             continue
         for profile in profiles:
             try:
-                shortcuts = vdf.read_shortcuts(profile / "config/shortcuts.vdf", lenient=True)
+                entry = _shortcut_index(profile / "config/shortcuts.vdf").get(appid)
             except (OSError, ValueError, UnicodeError) as error:
                 _log.info("shortcuts.vdf unreadable: %s", type(error).__name__ if not isinstance(error, ValueError) else error)
                 continue
-            for entry in shortcuts.values() if isinstance(shortcuts, dict) else ():
-                if not isinstance(entry, dict) or str(entry.get("appid")) != appid:
-                    continue
+            if entry is not None:
                 launched = from_launcher(home, appid, _unquote(entry.get("exe")), str(entry.get("launchoptions") or ""))
                 if launched:
                     return launched
