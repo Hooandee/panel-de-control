@@ -61,7 +61,7 @@ export const SheetActions: FC<{ children: ReactNode }> = ({ children }) => (
 export const SheetButton: FC<{ label: string; onPress: () => void; tone?: "primary" | "danger"; disabled?: boolean }> = ({ label, onPress, tone, disabled }) => {
   const m = useEditorMetrics();
   return (
-    <DialogButton onClick={() => { if (!disabled) onPress(); }} aria-label={label} aria-disabled={disabled}
+    <DialogButton className="pdc-ed-action" onClick={() => { if (!disabled) onPress(); }} aria-label={label} aria-disabled={disabled}
       style={{ flex: "1 1 0", minWidth: 0, width: "auto", height: "auto", minHeight: m.iconH, padding: `${theme.space.sm}px ${theme.space.md}px`, fontSize: theme.ev.fontBody, lineHeight: 1.2,
         opacity: disabled ? 0.45 : 1, ...(tone === "danger" ? { color: theme.color.danger } : tone === "primary" ? { fontWeight: 700 } : {}) }}>
       {label}

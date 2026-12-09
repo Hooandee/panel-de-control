@@ -82,7 +82,7 @@ export const BackgroundSheet: FC<{
   const pick = (next: BgChoice) => { onPick(next); onBack(); };
   const shotItems = shots.map((s) => ({ key: s.id, source: { kind: "shot", id: s.id, appid: s.appid } as Resolved, choice: `shot:${s.id}` as BgChoice }));
   const gameItems = games.slice(0, MAX_LIBRARY).map((g) => ({ key: String(g.appid), source: { kind: "art", appid: g.appid } as Resolved, choice: `art:${g.appid}` as BgChoice }));
-  const label = (text: string) => <span style={theme.ev.sectionLabel}>{text}</span>;
+  const label = (text: string) => <span className="pdc-ed-label" style={theme.ev.sectionLabel}>{text}</span>;
   const note = (text: string) => <span style={{ fontSize: theme.ev.fontCaption, color: theme.ev.textMuted, lineHeight: 1.35 }}>{text}</span>;
   return (
     <Sheet title={t("hud2.editor.scene.label")} onClose={onBack} width={640}>

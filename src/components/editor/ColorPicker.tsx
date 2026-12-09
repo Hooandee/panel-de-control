@@ -10,7 +10,7 @@ const LEVEL_STEP = 10;
 
 const Row = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <div style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>
-    <span style={theme.ev.sectionLabel}>{label}</span>
+    <span className="pdc-ed-label" style={theme.ev.sectionLabel}>{label}</span>
     {children}
   </div>
 );

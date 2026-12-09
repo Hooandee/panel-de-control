@@ -64,7 +64,7 @@ export const ImportSheet: FC<{ capabilities: Capabilities; onApply: (layout: Hud
       {result && !result.ok && <span role="alert" style={{ fontSize: theme.ev.fontBody, color: theme.color.warn, lineHeight: 1.35 }}>{t(`hud2.editor.share.error.${result.reason}`)}</span>}
       {result?.ok && (
         <div style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>
-          <span style={theme.ev.sectionLabel}>{t("hud2.editor.share.preview")}</span>
+          <span className="pdc-ed-label" style={theme.ev.sectionLabel}>{t("hud2.editor.share.preview")}</span>
           <TemplateThumb layout={result.layout} width={Math.min(420, 460 - theme.space.lg * 2)} height={120} capabilities={capabilities} locale={lang} />
           <span style={{ fontSize: theme.ev.fontCaption, color: theme.ev.textMuted }}>{t("hud2.editor.share.applyDesc")}</span>
         </div>

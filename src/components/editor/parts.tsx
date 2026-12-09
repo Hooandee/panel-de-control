@@ -61,7 +61,7 @@ export const ActionButton: FC<{ label: string; icon: ReactNode; onPress: () => v
   const skip = useSkippedWhenDimmed(disabled);
   return (
     <Slot style={{ flex: grow ? "1 1 0" : "0 0 auto" }}>
-      <DialogButton onClick={() => { if (!disabled) onPress(); }} aria-label={label} aria-disabled={disabled} {...skip}
+      <DialogButton className="pdc-ed-action" onClick={() => { if (!disabled) onPress(); }} aria-label={label} aria-disabled={disabled} {...skip}
         style={{ minWidth: 0, width: "100%", height: "auto", minHeight: m.iconH, padding: stacked ? theme.space.xs : `${theme.space.xs}px ${theme.space.sm}px`, display: "flex", flexDirection: stacked ? "column" : "row", alignItems: "center", justifyContent: "center",
           gap: stacked ? 2 : theme.space.sm, fontSize: stacked ? theme.ev.fontCaption : theme.ev.fontBody, lineHeight: 1.15, textAlign: "center", opacity: disabled ? 0.4 : 1, ...(tone === "danger" && !disabled ? { color: theme.color.danger } : {}) }}>
         <span style={{ display: "flex", flex: "0 0 auto", fontSize: theme.ev.plus(theme.ev.fontBody, 3) }}>{icon}</span>
@@ -74,7 +74,7 @@ export const ActionButton: FC<{ label: string; icon: ReactNode; onPress: () => v
 /** A titled group inside the inspector column. */
 export const InspectorGroup: FC<{ label: string; children: ReactNode }> = ({ label, children }) => (
   <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
-    <span style={theme.ev.sectionLabel}>{label}</span>
+    <span className="pdc-ed-label" style={theme.ev.sectionLabel}>{label}</span>
     {children}
   </div>
 );
