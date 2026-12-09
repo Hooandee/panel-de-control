@@ -104,7 +104,7 @@ describe("custom HUD block", () => {
   it("editing a built-in design hands the editor a copy of one's own, saved only if it is used, even under a retired id", async () => {
     const { runtime, save } = setup({ settings: settings({ active: "gallery:boxes" }), capabilities: {}, fpsSource: "gamescope" });
     render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
-    await act(async () => fireEvent.click(screen.getByText("hud2.editor.edit")));
+    await act(async () => fireEvent.click(document.querySelector("[data-pdc-part=hud-edit]")!));
     expect(save).not.toHaveBeenCalled();
     const [, opened] = editor.open.mock.calls[0];
     expect(opened).toMatchObject({ created: true, layout: { id: "mine-1", name: "hud2.editor.copyName:hud2.design.sector" } });
@@ -115,7 +115,7 @@ describe("custom HUD block", () => {
     const own = { id: "mine-1", name: "Mío", mode: "free" as const, pieces: [] };
     const { runtime } = setup({ settings: settings({ active: "mine-1", layouts: { "mine-1": own } }), capabilities: {}, fpsSource: "gamescope" });
     render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
-    await act(async () => fireEvent.click(screen.getByText("hud2.editor.edit")));
+    await act(async () => fireEvent.click(document.querySelector("[data-pdc-part=hud-edit]")!));
     expect(editor.open.mock.calls[0][1]).toEqual(expect.objectContaining({ layout: own, created: false }));
   });
 
@@ -124,7 +124,7 @@ describe("custom HUD block", () => {
     const { runtime } = setup({ settings: settings({ layouts }), capabilities: {}, fpsSource: "gamescope" });
     render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
     const before = screen.getAllByText("hud2.editor.limit").length;
-    await act(async () => fireEvent.click(screen.getByText("hud2.editor.edit")));
+    await act(async () => fireEvent.click(document.querySelector("[data-pdc-part=hud-edit]")!));
     expect(editor.open).not.toHaveBeenCalled();
     expect(screen.getAllByText("hud2.editor.limit").length).toBe(before + 1);
   });

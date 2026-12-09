@@ -103,8 +103,8 @@ const Group: FC<{ title: string; id?: string; summary?: string; children: ReactN
  *  `width: 100%` and a minimum height on every one in the quick access menu, which pushed the name out of its row. */
 const RowAction: FC<{ label: string; part?: string; onPress: () => void; children: ReactNode }> = ({ label, part, onPress, children }) => (
   <QamAction onPress={onPress} label={label} part={part}
-    style={{ width: 36, minWidth: 36, maxWidth: 36, flex: "0 0 36px", boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", fontSize: theme.font.body + 2,
-      color: theme.color.textMuted, borderRadius: theme.radius.sm, background: theme.color.hairline }}>
+    style={{ flex: "1 1 0", minWidth: 0, minHeight: 32, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space.sm, fontSize: theme.font.caption,
+      padding: `${theme.space.xs}px ${theme.space.sm}px`, color: theme.color.textMuted, borderRadius: theme.radius.sm, background: theme.color.hairline }}>
     {children}
   </QamAction>
 );
@@ -287,14 +287,19 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
         {own.length > 0 && (
           <RowList gap={theme.space.sm}>
             {own.map((design) => (
-              <Focusable key={design.id} flow-children="row" data-pdc-design={design.id} navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X} style={{ display: "flex", alignItems: "stretch", gap: theme.space.xs }}>
-                <div style={{ flex: "1 1 0", minWidth: 0 }}>
-                  <ListRow dense clamp={2} label={design.name} ariaLabel={t("hud2.useNamed", { name: design.name })} active={settings.active === design.id}
-                    leading={<TemplateThumb layout={design} width={44} height={28} capabilities={capabilities} locale={lang} padding={theme.space.xs} />}
-                    onPick={() => save({ active: design.id })} />
-                </div>
-                <RowAction label={t("hud2.editNamed", { name: design.name })} part="design-edit" onPress={() => openHudEditor(runtime, { layout: design, created: false, onClosed: () => focusSoon(designEdit(design.id)) })}><LuPencil /></RowAction>
-                <RowAction label={t("hud2.deleteNamed", { name: design.name })} onPress={() => remove(design.id, design.name)}><LuTrash2 /></RowAction>
+              // The name gets the whole width; its actions sit on their own line under it, where they always fit.
+              <Focusable key={design.id} flow-children="column" data-pdc-design={design.id} style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>
+                <ListRow dense clamp={2} label={design.name} ariaLabel={t("hud2.useNamed", { name: design.name })} active={settings.active === design.id}
+                  leading={<TemplateThumb layout={design} width={44} height={28} capabilities={capabilities} locale={lang} padding={theme.space.xs} />}
+                  onPick={() => save({ active: design.id })} />
+                <Focusable flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X} style={{ display: "flex", gap: theme.space.xs }}>
+                  <RowAction label={t("hud2.editNamed", { name: design.name })} part="design-edit" onPress={() => openHudEditor(runtime, { layout: design, created: false, onClosed: () => focusSoon(designEdit(design.id)) })}>
+                    <LuPencil aria-hidden />{t("hud2.editor.edit")}
+                  </RowAction>
+                  <RowAction label={t("hud2.deleteNamed", { name: design.name })} onPress={() => remove(design.id, design.name)}>
+                    <LuTrash2 aria-hidden />{t("hud2.delete")}
+                  </RowAction>
+                </Focusable>
               </Focusable>
             ))}
           </RowList>

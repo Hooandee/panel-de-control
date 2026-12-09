@@ -44,6 +44,8 @@ export const HudOverlay: FC = () => {
     doc.getElementById(HOST_ID)?.remove();
     const node = doc.createElement("div");
     node.id = HOST_ID;
+    // Themes that set one font on every element (Duo) leave this subtree alone: the design picks its own.
+    node.setAttribute("data-pdc-own-font", "");
     Object.assign(node.style, { position: "fixed", inset: "0", pointerEvents: "none", zIndex: "2147482990", contain: "strict" });
     doc.body.appendChild(node);
     setHost(node);

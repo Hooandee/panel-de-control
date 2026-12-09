@@ -12,6 +12,7 @@ vi.mock("@decky/ui", () => ({
   NavEntryPositionPreferences: { MAINTAIN_X: 2 },
 }));
 
+import { MenuRow } from "./MenuRow";
 import { Segmented } from "./Segmented";
 import { Stepper, stepValue } from "./Stepper";
 import { Swatches } from "./Swatches";
@@ -100,5 +101,16 @@ describe("Swatches", () => {
     render(<Swatches options={options} value={null} onChange={vi.fn()} custom={{ label: "Custom", onPick }} />);
     fireEvent.click(screen.getByLabelText("Custom"));
     expect(onPick).toHaveBeenCalled();
+  });
+
+  it("opens its choices beneath the row, with their previews, and closes on a pick", () => {
+    const onPick = vi.fn();
+    render(<MenuRow label="Font" value="a" onPick={onPick} options={[{ value: "a", label: "Alpha" }, { value: "b", label: "Beta", preview: <i data-testid="beta-preview" /> }]} />);
+    expect(screen.queryByLabelText("Beta")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Font: Alpha"));
+    expect(screen.getByTestId("beta-preview")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Beta"));
+    expect(onPick).toHaveBeenCalledWith("b");
+    expect(screen.queryByLabelText("Beta")).toBeNull();
   });
 });

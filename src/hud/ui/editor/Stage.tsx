@@ -200,6 +200,7 @@ export const Stage: FC<StageProps> = ({
       <div
         ref={mount}
         data-hud-stage
+        data-pdc-own-font
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}

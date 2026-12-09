@@ -181,7 +181,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
     if (action?.type === "select") select(action.id);
     if (action?.type === "grab") {
       history.begin();
-      if (movesWith(layout, action.id) > 1) toast.show(t("hud2.editor.toast.groupMoves", { free: t("hud2.editor.mode.free"), design: t("hud2.editor.tab.design") }));
+      if (movesWith(layout, action.id) > 1) toast.show(t("hud2.editor.toast.groupMoves", { design: t("hud2.editor.tab.design") }));
     }
     if (action?.type === "move") history.replace((current) => ({ ...current, layout: movePiece(current.layout, action.id, action.dx, action.dy) }));
     if (action?.type === "drop") history.commit();

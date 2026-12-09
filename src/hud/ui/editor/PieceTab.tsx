@@ -12,6 +12,8 @@ import { setAnchor, setLabel, setMetric, setScrim, setShape, setStyle, setText }
 import { groupKey } from "../../core/groups";
 import { PALETTE, PLATES, TEMPLATE_PLATES, withAlpha } from "../../core/palettes";
 import { setSize } from "../../core/resize";
+import { FONT_FAMILY, FONT_STYLE, FONT_WEIGHT } from "../fonts";
+import { LEAD, ShapePreview } from "./tiles";
 import type { Anchor, Capabilities, FontId, HudLayout, MetricId, PieceStyle } from "../../core/types";
 import { MetricPicker } from "./AddTab";
 import { pieceName } from "./LayersTab";
@@ -20,6 +22,12 @@ const FONTS: { id: FontId; name: string }[] = [
   { id: "inter", name: "Inter" }, { id: "space", name: "Space Grotesk" }, { id: "orbitron", name: "Orbitron" }, { id: "pixel", name: "VT323" },
   { id: "mono", name: "JetBrains Mono" }, { id: "b612", name: "B612 Mono" }, { id: "barlow", name: "Barlow" }, { id: "michroma", name: "Michroma" },
 ];
+/** A font's own digits and letters, the way the HUD would draw a value in it. */
+const FontSample: FC<{ font: FontId }> = ({ font }) => (
+  <span aria-hidden data-pdc-own-font style={{ display: "flex", alignItems: "center", justifyContent: "center", width: LEAD.width, height: LEAD.height, fontFamily: FONT_FAMILY[font],
+    fontWeight: FONT_WEIGHT[font], fontStyle: FONT_STYLE[font] ?? "normal", fontSize: theme.ev.plus(theme.ev.fontBody, 2), lineHeight: 1, whiteSpace: "nowrap" }}>60 Aa</span>
+);
+
 const ANCHORS: Anchor[] = ["tl", "tc", "tr", "bl", "bc", "br"];
 const ANCHOR_GLYPH: Record<Anchor, string> = { tl: "↖", tc: "↑", tr: "↗", bl: "↙", bc: "↓", br: "↘" };
 /** The templates' swatches without the near-whites they repeat: one white, the rest are tints of it. */
@@ -96,9 +104,10 @@ export const PieceTab: FC<{
 
       <RowList>
         <MenuRow label={t("hud2.editor.piece.shape")} value={piece.shape} onPick={(shape) => onChange(setShape(layout, id, shape))}
-          options={shapesFor(piece).map((shape) => ({ value: shape, label: t(`hud2.editor.shape.${shape}`) }))} />
+          options={shapesFor(piece).map((shape) => ({ value: shape, label: t(`hud2.editor.shape.${shape}`),
+            preview: <ShapePreview piece={piece} shape={shape} capabilities={capabilities} locale={lang} width={LEAD.width} height={LEAD.height} /> }))} />
         <MenuRow<FontId> label={t("hud2.editor.piece.font")} value={style.font} onPick={(font) => patch({ font })}
-          options={FONTS.map((font) => ({ value: font.id, label: font.name }))} />
+          options={FONTS.map((font) => ({ value: font.id, label: font.name, preview: <FontSample font={font.id} /> }))} />
         {metric && (
           <MenuRow<RuleKind> label={t("hud2.editor.piece.colorRule")} value={kind} onPick={(next) => patch({ colorRule: ruleFor(next, piece.metric as MetricId) })}
             options={(["off", "performance", "heat"] as const).map((rule) => ({ value: rule, label: t(`hud2.editor.rule.${rule}`) }))} />

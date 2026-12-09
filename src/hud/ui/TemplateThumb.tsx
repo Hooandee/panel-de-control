@@ -126,7 +126,7 @@ export const TemplateThumb: FC<{
   }, [groups, width, height, padding, maxScale, boost, boostWide, screenWidth, capabilities, layout]);
 
   return (
-    <div aria-hidden style={{ position: "relative", width, height, overflow: "hidden", background: scene ?? THUMB_SCENE, borderRadius: theme.radius.sm, pointerEvents: "none", flex: "0 0 auto" }}>
+    <div aria-hidden data-pdc-own-font style={{ position: "relative", width, height, overflow: "hidden", background: scene ?? THUMB_SCENE, borderRadius: theme.radius.sm, pointerEvents: "none", flex: "0 0 auto" }}>
       {/* Only the design fades where it is cut: the scene and the corners stay the same on every thumbnail. */}
       <div style={{ position: "absolute", inset: 0,
         ...(crop?.cut ? { maskImage: fadeOf(crop.cut, padding), WebkitMaskImage: fadeOf(crop.cut, padding), maskComposite: "intersect", WebkitMaskComposite: "source-in" } : {}) }}>
