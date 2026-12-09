@@ -942,19 +942,23 @@ export const HudSection: FC = () => {
       steam.hide();
     }
   };
-  if (!runtime) {
-    return (
-      <>
-        <PanelSectionRow>
-          <ToggleField label={t("hud.show")} checked={classicEnabled === true} disabled={classicEnabled === undefined} onChange={setClassicMaster} bottomSeparator="none" />
-        </PanelSectionRow>
-        <ClassicHudSection hud={hud} steam={steam} />
-      </>
-    );
-  }
+  const classic = (
+    <>
+      <PanelSectionRow>
+        <ToggleField label={t("hud.show")} checked={classicEnabled === true} disabled={classicEnabled === undefined} onChange={setClassicMaster} bottomSeparator="none" />
+      </PanelSectionRow>
+      <ClassicHudSection hud={hud} steam={steam} />
+    </>
+  );
+  if (!runtime) return classic;
   if (!settings) {
     return view.loadFailed
-      ? <HudLoadFailed onRetry={() => void runtime.reload()} />
+      ? (
+        <>
+          <HudLoadFailed onRetry={() => void runtime.reload()} />
+          {classic}
+        </>
+      )
       : (
         <PanelSectionRow>
           <Note>{t("hud.loading")}</Note>
@@ -988,7 +992,7 @@ export const HudSection: FC = () => {
         <ToggleField
           label={t("hud.show")}
           checked={v2 ? settings.enabled : classicEnabled === true}
-          disabled={v2 ? !canDrawOverGames() : classicEnabled === undefined}
+          disabled={v2 ? !settings.enabled && !canDrawOverGames() : classicEnabled === undefined}
           onChange={setMaster}
           bottomSeparator="none"
         />

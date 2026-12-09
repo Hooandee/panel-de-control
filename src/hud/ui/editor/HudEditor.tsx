@@ -95,7 +95,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
     markDirty();
     const timer = window.setTimeout(() => {
       const current = runtime.snapshot().state?.settings;
-      if (current) void runtime.save(withDraft(current, draft, false));
+      if (current && (session.created || current.layouts[draft.layout.id])) void runtime.save(withDraft(current, draft, false));
     }, SAVE_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [draft, markDirty, runtime, session.original]);
@@ -127,13 +127,14 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
     const apply = (current: Draft): Draft => ({ ...current, layout: next });
     if (sameRun) history.replace(apply); else history.push(apply);
   });
+  const beginDrag = useLive(() => { releaseGrab(); history.begin(); });
   const tx = useMemo(() => ({
-    begin: () => history.begin(),
+    begin: beginDrag,
     replace: (next: HudLayout) => history.replace((current) => ({ ...current, layout: next })),
     commit: () => history.commit(),
   // history's functions are stable; the object is not.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [history.begin, history.replace, history.commit]);
+  }), [beginDrag, history.replace, history.commit]);
 
   useEffect(() => {
     if (selected && !layout.pieces.some((piece) => piece.id === selected)) {
@@ -211,20 +212,25 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
     close();
   };
 
+  const undo = () => { lastEdit.current = { key: "", at: 0 }; history.undo(); };
+  const redo = () => { lastEdit.current = { key: "", at: 0 }; history.redo(); };
+  const covered = step === "start" || importing || pickingBackground;
+
   const shortcuts = {
     button: useLive((event: PadEvent) => {
+      if (covered) return;
       const command = padCommand(event.detail.button);
       if (!command) return;
       event.preventDefault();
       event.stopPropagation();
       releaseGrab();
-      if (command === "undo") history.undo();
-      else if (command === "redo") history.redo();
+      if (command === "undo") undo();
+      else if (command === "redo") redo();
       else stepPiece(command === "next" ? 1 : -1);
     }),
-    duplicate: useLive(() => { releaseGrab(); duplicate(); }),
-    size: useLive(() => { releaseGrab(); quickSize(); }),
-    use: useLive(use),
+    duplicate: useLive(() => { if (covered) return; releaseGrab(); duplicate(); }),
+    size: useLive(() => { if (covered) return; releaseGrab(); quickSize(); }),
+    use: useLive(() => { if (!covered) use(); }),
   };
 
   const shown = useMemo<HudLayout>(() => (layout.pieces.some((piece) => piece.hidden)
@@ -330,8 +336,8 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   );
   const undoRedo = (
     <Focusable flow-children="row" style={{ display: "flex", alignItems: "center", gap: theme.space.xs }}>
-      <IconButton label={t("hud2.editor.undo")} onPress={() => { releaseGrab(); history.undo(); }} disabled={!history.canUndo}><LuUndo2 /></IconButton>
-      <IconButton label={t("hud2.editor.redo")} onPress={() => { releaseGrab(); history.redo(); }} disabled={!history.canRedo}><LuRedo2 /></IconButton>
+      <IconButton label={t("hud2.editor.undo")} onPress={() => { releaseGrab(); undo(); }} disabled={!history.canUndo}><LuUndo2 /></IconButton>
+      <IconButton label={t("hud2.editor.redo")} onPress={() => { releaseGrab(); redo(); }} disabled={!history.canRedo}><LuRedo2 /></IconButton>
     </Focusable>
   );
 
@@ -341,11 +347,11 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
       flow-children="column"
       onButtonDown={shortcuts.button as never}
       onSecondaryButton={shortcuts.duplicate as never}
-      onSecondaryActionDescription={t("hud2.editor.legend.duplicate")}
+      onSecondaryActionDescription={covered ? undefined : t("hud2.editor.legend.duplicate")}
       onOptionsButton={shortcuts.size as never}
-      onOptionsActionDescription={t("hud2.editor.legend.size")}
+      onOptionsActionDescription={covered ? undefined : t("hud2.editor.legend.size")}
       onMenuButton={shortcuts.use as never}
-      onMenuActionDescription={t("hud2.editor.use")}
+      onMenuActionDescription={covered ? undefined : t("hud2.editor.use")}
       style={{ position: "absolute", inset: 0 }}
     >
       {step === "start" ? (

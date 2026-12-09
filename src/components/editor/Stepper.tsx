@@ -15,7 +15,7 @@ export function stepValue(value: number, delta: number, { min, max, step }: { mi
 
 /**
  * − value + with limits. Both buttons are gamepad stops (A presses, d-pad left/right moves between
- * them); arrow keys step it too. At a limit the button stays focusable and only dims.
+ * them); left/right arrow keys step it too. At a limit the button stays focusable and only dims.
  */
 export function Stepper({ value, onChange, min, max, step = 1, format, decrementLabel, incrementLabel, label }: {
   value: number;
@@ -35,7 +35,7 @@ export function Stepper({ value, onChange, min, max, step = 1, format, decrement
     if (next !== value) onChange(next);
   };
   const onKeyDown = (event: KeyboardEvent) => {
-    const delta = event.key === "ArrowLeft" || event.key === "ArrowDown" ? -1 : event.key === "ArrowRight" || event.key === "ArrowUp" ? 1 : 0;
+    const delta = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
     if (!delta) return;
     event.preventDefault();
     move(delta);

@@ -88,7 +88,7 @@ export const PieceTab: FC<{
         </Collapsible>
       ) : (
         <InspectorGroup label={t("hud2.editor.piece.text")}>
-          <TextField value={piece.text ?? ""} onChange={(event) => onChange(setText(layout, id, event.target.value), `text:${id}`)} />
+          <TextField aria-label={t("hud2.editor.piece.text")} value={piece.text ?? ""} onChange={(event) => onChange(setText(layout, id, event.target.value), `text:${id}`)} />
         </InspectorGroup>
       )}
 
@@ -128,7 +128,7 @@ export const PieceTab: FC<{
             <ToggleRow checked={style.unit} label={t("hud2.editor.piece.unit")} onChange={(unit) => patch({ unit })} />
           </RowList>
           {style.label && (
-            <TextField value={piece.text ?? ""} onChange={(event) => onChange(setLabel(layout, id, event.target.value), `label:${id}`)} />
+            <TextField aria-label={t("hud2.editor.piece.label")} value={piece.text ?? ""} onChange={(event) => onChange(setLabel(layout, id, event.target.value), `label:${id}`)} />
           )}
         </InspectorGroup>
       )}

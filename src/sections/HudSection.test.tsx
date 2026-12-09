@@ -234,7 +234,7 @@ describe("HudSection mode", () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-  it("shows an error with a retry instead of falling back silently when the state cannot load", async () => {
+  it("shows an error with a retry above the classic controls when the state cannot load", async () => {
     const getState = vi.fn()
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce({ settings: { version: 1, enabled: false, mode: "v2", active: "gallery:cristal", rateHz: 2, layouts: {} }, capabilities: {}, fpsSource: "gamescope" });
@@ -248,7 +248,7 @@ describe("HudSection mode", () => {
     await runtime.reload();
     render(<HudSection />);
     expect(screen.getByText("copy:hud2.loadError")).toBeTruthy();
-    expect(screen.queryByText("copy:hud.metric.fps")).toBeNull();
+    expect(screen.getByText("copy:hud.metric.fps")).toBeTruthy();
     await act(async () => fireEvent.click(screen.getByText("copy:hud2.retry")));
     expect(getState).toHaveBeenCalledTimes(2);
     expect(screen.queryByText("copy:hud2.loadError")).toBeNull();

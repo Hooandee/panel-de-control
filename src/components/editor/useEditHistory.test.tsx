@@ -39,6 +39,23 @@ describe("useEditHistory", () => {
     expect(result.current.canUndo).toBe(false);
   });
 
+  it("a replace after an undo drops the redo branch", () => {
+    const { result } = setup();
+    act(() => { result.current.push(1); result.current.undo(); });
+    act(() => result.current.replace(7));
+    expect(result.current.canRedo).toBe(false);
+  });
+
+  it("keeps exactly `limit` undo steps", () => {
+    for (const limit of [1, 3]) {
+      const { result } = setup(limit);
+      act(() => { for (let n = 1; n <= 6; n += 1) result.current.push(n); });
+      let steps = 0;
+      while (result.current.canUndo) { act(() => result.current.undo()); steps += 1; }
+      expect(steps).toBe(limit);
+    }
+  });
+
   it("a transaction coalesces a whole drag into one step", () => {
     const { result } = setup();
     act(() => {

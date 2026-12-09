@@ -99,8 +99,8 @@ const editorVars = {
   hairline: tok("hairline", steam("greyneutral-7", "#2d323d")),
   text: tok("text", steam("slate-12", "#edeef0")),
   textMuted: tok("text-muted", steam("greyneutral-11", "#8b929a")),
-  // Steam's own focused DialogButton: a white fill with dark text; a theme that publishes its text colour is light on its focus-fill.
-  focusText: `var(--pdc-theme-text, ${steam("greyneutral-6", "#23262e")})`,
+  // Steam's own focused DialogButton: a white fill with dark text; the text pairs with the fill, not with the theme's text colour.
+  focusText: `var(--pdc-theme-focus-text, ${steam("greyneutral-6", "#23262e")})`,
   focusFill: tok("focus-fill", "white"),
   onAccent: tok("on-accent", steam("greyneutral-1", "#060a0e")),
   radiusSm: tok("radius-sm", "var(--radius-sm, 2px)"),
@@ -108,7 +108,7 @@ const editorVars = {
   radiusLg: tok("radius-lg", "var(--radius-lg, 8px)"),
   fontCaption: tok("font-caption", "12px"),
   fontBody: tok("font-body", "14px"),
-  fontTitle: tok("font-value", "22px"),
+  fontTitle: `min(${tok("font-value", "22px")}, 22px)`,
   get accent(): string {
     return `rgb(${tok("accent", currentAccentRgb())})`;
   },

@@ -3,6 +3,7 @@ import { FC, ReactNode, useEffect, useRef } from "react";
 
 import { theme } from "../../theme";
 import { FocusRoot } from "../FocusRoot";
+import { focusControl } from "../../navigation/refocusWhenRemoved";
 import { useBackGuard } from "./EditorContext";
 import { useEditorMetrics } from "./metrics";
 
@@ -17,8 +18,12 @@ export const Sheet: FC<{ title: string; onClose: () => void; width?: number; chi
   const card = useRef<HTMLDivElement>(null);
   useBackGuard(true, onClose);
   useEffect(() => {
+    const before = card.current?.ownerDocument.activeElement as HTMLElement | null;
     const timer = window.setTimeout(() => card.current?.querySelector<HTMLElement>(FIRST_STOP)?.focus(), 30);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      if (before?.isConnected) focusControl(before);
+    };
   }, []);
   return (
     <div role="dialog" aria-modal aria-label={title}

@@ -45,7 +45,7 @@ export function useEditHistory<T>(initial: T | (() => T), { limit = 30 }: { limi
   const [, bump] = useReducer((n: number) => n + 1, 0);
 
   const record = useCallback((s: Store<T>, value: T) => {
-    s.past = [...s.past.slice(1 - Math.max(1, limit)), value];
+    s.past = [...s.past, value].slice(-Math.max(1, limit));
     s.future = [];
   }, [limit]);
 
@@ -60,6 +60,7 @@ export function useEditHistory<T>(initial: T | (() => T), { limit = 30 }: { limi
       },
       replace: (next: Next<T>) => {
         s.present = resolve(next, s.present);
+        if (!s.tx) s.future = [];
         bump();
       },
       begin: () => { if (!s.tx) s.tx = { base: s.present }; },

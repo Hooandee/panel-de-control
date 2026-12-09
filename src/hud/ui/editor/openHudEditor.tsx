@@ -16,6 +16,7 @@ export function finishSession(session: EditorSession, unloading: boolean): void 
   const settings = runtime.snapshot().state?.settings;
   if (!settings) return;
   const id = session.original.layout.id;
+  if (!session.created && !settings.layouts[id]) return;
   if (session.used) void runtime.save(withDraft(settings, session.latest, true));
   // A plugin reload must not lose what was built.
   else if (unloading) void runtime.save(withDraft(settings, session.latest, false));
