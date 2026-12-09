@@ -124,6 +124,10 @@ const editorVars = {
       inspector: tok("editor-inspector", `${m.inspector}px`),
       tab: tok("editor-tab", `${m.row}px`),
       row: tok("editor-row", `${m.row}px`),
+      /** Side padding of a row's content: a theme with a larger scale gives its text room inside the focus. */
+      rowPad: tok("editor-row-pad", `${space.md}px`),
+      /** Room a scrolling column keeps around its controls, so a theme's focus ring drawn outside them is never clipped. */
+      focusRoom: tok("editor-focus-room", `${space.xs}px`),
       stroke: tok("stroke", "2px"),
     };
   },

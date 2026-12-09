@@ -92,7 +92,7 @@ export const Collapsible: FC<{ label: string; defaultOpen?: boolean; variant?: "
     <div style={{ display: "flex", flexDirection: "column", gap: row ? 0 : theme.space.sm }}>
       {row ? (
         <DialogButton className={rowClass(false)} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={label}
-          style={{ display: "flex", alignItems: "center", width: "100%", minWidth: 0, height: "auto", minHeight: theme.ev.frame(m).row, boxSizing: "border-box", padding: `${theme.space.xs + 2}px ${theme.space.md}px`,
+          style={{ display: "flex", alignItems: "center", width: "100%", minWidth: 0, height: "auto", minHeight: theme.ev.frame(m).row, boxSizing: "border-box", padding: `${theme.space.xs + 2}px ${theme.ev.frame(m).rowPad}`,
             gap: theme.space.md, textAlign: "left", justifyContent: "flex-start", fontSize: theme.ev.fontBody, lineHeight: 1.2 }}>
           <span style={{ display: "flex", flexDirection: "column", gap: 1, flex: "1 1 0", minWidth: 0 }}>
             <span style={{ fontWeight: 500, overflowWrap: "anywhere" }}>{label}</span>

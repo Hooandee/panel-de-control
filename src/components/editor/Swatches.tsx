@@ -2,6 +2,7 @@ import { Focusable, NavEntryPositionPreferences } from "@decky/ui";
 import { ReactNode } from "react";
 
 import { theme } from "../../theme";
+import { useEditorMetrics } from "./metrics";
 
 export interface SwatchOption {
   id: string;
@@ -25,6 +26,8 @@ export function Swatches({ options, value, onChange, columns = 4, custom, align 
   /** Keep every swatch the width of a full row: a short last row leaves its cells empty instead of stretching them. */
   align?: boolean;
 }) {
+  // Rows and columns keep the focus ring's room: a focused swatch grows and the theme's ring goes around it.
+  const gap = `max(${theme.space.xs}px, ${theme.ev.frame(useEditorMetrics()).focusRoom})`;
   const cells: (SwatchOption | "custom")[] = custom ? [...options, "custom"] : options;
   const rows: (SwatchOption | "custom")[][] = [];
   for (let i = 0; i < cells.length; i += columns) rows.push(cells.slice(i, i + columns));
@@ -32,9 +35,9 @@ export function Swatches({ options, value, onChange, columns = 4, custom, align 
     ? `0 0 0 2px ${theme.ev.surface}, 0 0 0 4px ${theme.ev.text}`
     : `inset 0 0 0 1px ${edge ?? theme.ev.hairline}`;
   return (
-    <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>
+    <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap }}>
       {rows.map((row, r) => (
-        <Focusable key={r} flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X} style={{ display: "flex", gap: theme.space.xs }}>
+        <Focusable key={r} flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X} style={{ display: "flex", gap }}>
           {row.map((cell) => {
             if (cell === "custom" && custom) {
               return (

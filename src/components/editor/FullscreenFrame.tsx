@@ -68,7 +68,7 @@ export const FullscreenFrame: FC<Props> = ({ aspect, title, stage, stageFooter, 
               {inspectorHeader}
               <Focusable flow-children="column" data-inspector-body
                 style={{ display: "flex", flexDirection: "column", gap: theme.space.md, flex: "1 1 0", minHeight: 0, overflowY: "auto", overflowX: "hidden",
-                  boxSizing: "border-box", padding: `0 ${theme.space.xs}px ${theme.space.md}px 0`, scrollPaddingBlock: theme.space.md }}>
+                  boxSizing: "border-box", padding: `${f.focusRoom} ${f.focusRoom} ${theme.space.md}px`, scrollPaddingBlock: theme.space.md }}>
                 {inspector}
               </Focusable>
             </Focusable>
