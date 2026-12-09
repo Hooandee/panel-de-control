@@ -20,6 +20,9 @@ describe("overlay value formatting", () => {
     expect(formatValue("ram", 9.13, "en")).toEqual({ text: "9.1", unit: "GB" });
     expect(formatValue("battery_time", 6120, "es")).toEqual({ text: "1:42", unit: "h" });
     expect(formatValue("session", 754, "es")).toEqual({ text: "12:34", unit: "" });
+    expect(formatValue("playtime", 45 * 60 + 30, "es")).toEqual({ text: "45", unit: "min" });
+    expect(formatValue("playtime", 735 * 60 + 90, "es")).toEqual({ text: "12,2", unit: "h" });
+    expect(formatValue("playtime", 150 * 3600 + 3599, "es")).toEqual({ text: "150", unit: "h" });
   });
 
   it("picks the color of the last stop reached", () => {

@@ -6,7 +6,8 @@ from typing import Callable
 from .frames import downsample, frame_stats
 
 FRAME_METRICS = {"fps", "low1", "frametime"}
-LOCAL_METRICS = {"clock", "date", "session"}
+# playtime is Steam's own count: the frontend adds it to the session the sampler reports.
+LOCAL_METRICS = {"clock", "date", "session", "playtime"}
 HISTORY_S = 10.0
 FPS_WINDOW_S = 1.0
 STALE_S = 2.0

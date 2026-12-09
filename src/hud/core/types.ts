@@ -1,7 +1,7 @@
 /** Mirrors shared/contracts/hud: py_modules/hud_v2/model.py normalizes every saved design. */
 export const METRICS = [
   "fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "tdp", "power",
-  "battery", "battery_time", "ram", "vram", "fan", "clock", "date", "session",
+  "battery", "battery_time", "ram", "vram", "fan", "clock", "date", "session", "playtime",
 ] as const;
 export type MetricId = (typeof METRICS)[number];
 

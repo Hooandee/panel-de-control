@@ -5,6 +5,7 @@ import { registerGlobal } from "../platform/globalComponent";
 import { steamOverlay } from "../mangohud/steamOverlay";
 import { hideSteamHudWhenV2Loaded } from "./steam/modeSwitch";
 import { hudRpc, hudStreamPort } from "./steam/rpc";
+import { steamPlaytime } from "./steam/playtime";
 import { HudRuntime } from "./steam/runtime";
 import { HudStream } from "./steam/stream";
 import { HudOverlay } from "./ui/HudOverlay";
@@ -22,7 +23,7 @@ export interface HudHost {
 
 /** Starts the custom overlay at plugin load; the returned function tears it down completely. */
 export function startHud(host: HudHost): () => Promise<void> {
-  const runtime = new HudRuntime({ gameSessions: host.gameSessions, focus: createSteamFocusPort(), stream: new HudStream(hudStreamPort), rpc: hudRpc });
+  const runtime = new HudRuntime({ gameSessions: host.gameSessions, focus: createSteamFocusPort(), stream: new HudStream(hudStreamPort, steamPlaytime), rpc: hudRpc });
   setHudRuntime(runtime);
   runtime.start();
   let unloaded = false;

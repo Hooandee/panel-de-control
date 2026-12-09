@@ -15,7 +15,7 @@ LEGACY_GALLERY = {
 }
 METRICS = (
     "fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "tdp", "power",
-    "battery", "battery_time", "ram", "vram", "fan", "clock", "date", "session",
+    "battery", "battery_time", "ram", "vram", "fan", "clock", "date", "session", "playtime",
 )
 METRIC_SHAPES = ("text", "pill", "ring", "bar", "graph", "gauge", "tape", "blocks", "dial")
 TEXT_SHAPES = ("text", "pill")

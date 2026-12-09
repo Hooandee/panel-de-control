@@ -63,4 +63,21 @@ describe("overlay snapshot stream", () => {
     await stream.reset();
     expect(watch).toHaveBeenCalledWith(false, [], null);
   });
+
+  it("adds Steam's total before this session to the session the backend measures", async () => {
+    let push: ((s: HudSnapshot) => void) | null = null;
+    const watch = vi.fn(async () => true);
+    const read = vi.fn(() => 735);
+    const stream = new HudStream({ listen: (fn) => { push = fn; return () => undefined; }, watch }, read);
+    stream.start();
+    await stream.watch(true, ["fps", "playtime"], 42);
+    expect(watch).toHaveBeenLastCalledWith(true, ["fps", "playtime", "session"], 42);
+    push!({ ...snap(60), values: { fps: 60, session: 90 } });
+    expect(stream.latest()?.values.playtime).toBe(735 * 60 + 90);
+    await stream.watch(true, ["fps", "playtime"], 42);
+    expect(read).toHaveBeenCalledTimes(1);
+    await stream.watch(true, ["fps"], 42);
+    push!({ ...snap(60), values: { fps: 60 } });
+    expect(stream.latest()?.values.playtime).toBeUndefined();
+  });
 });

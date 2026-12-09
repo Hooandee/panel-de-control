@@ -6,7 +6,7 @@ export const METRIC_GROUPS: { id: MetricGroupId; metrics: MetricId[] }[] = [
   { id: "performance", metrics: ["fps", "low1", "frametime", "cpu_load", "gpu_load"] },
   { id: "temperature", metrics: ["cpu_temp", "gpu_temp", "fan"] },
   { id: "power", metrics: ["tdp", "power", "battery", "battery_time"] },
-  { id: "system", metrics: ["ram", "vram", "clock", "date", "session"] },
+  { id: "system", metrics: ["ram", "vram", "clock", "date", "session", "playtime"] },
 ];
 
 /** The shape a metric is first added with: the one that reads best for it. */
