@@ -13,9 +13,9 @@ describe("historical profiles", () => {
   it("matches the tested DLL target and prefers it on a fresh install", () => {
     const profile = testedDefault(detail, "3764200", hardware);
     expect(profile).toEqual({ mode: "dll", build: dll.id, model: "lite" });
-    expect(initialBuild(lite.id, profile)).toBe(dll.id);
+    expect(initialBuild("fsr-3.1", profile)).toEqual({ build: dll.id, model: "lite" });
     expect(testedDefault({ ...detail, analysis: { ...detail.analysis, dll_targets: [] } }, "3764200", hardware)).toBeUndefined();
-    expect(initialBuild("fsr-4.1.1", profile, true)).toBe("fsr-4.1.1");
+    expect(initialBuild("fsr-4.1.1", profile, true)).toEqual({ build: "fsr-4.1.1", model: null });
   });
 
   it("marks a resolved Luma route without instructing the player to turn on DLSS", () => {
@@ -29,18 +29,22 @@ describe("historical profiles", () => {
     expect(testedDefault(luma, "2679460", device, null, true)).toBeUndefined();
   });
 
-  it("keeps the Lite default when a different model was verified with the user's mod", () => {
+  it("selects the verified build and its full model when the user's mod is ready", () => {
     const device = { ...hardware, device: "legion_go_s", gpu: "rdna3" };
     const re4 = { ...detail, solutions: { [lite.id]: { effective_api: "d3d12", dependencies: ["puredark-upscaler-base"] } },
       recipe_info: { user_files: [{ id: "puredark-upscaler-base", state: "ready", version: "1.1.2", installed_version: "1.1.2" }] } } as unknown as GameDetail;
     expect(testedDefault(detail, "2050650", device)).toBeUndefined();
-    expect(testedDefault(re4, "2050650", device)).toEqual({ mode: "optiscaler", build: lite.id, model: "full" });
-    expect(initialBuild(lite.id, testedDefault(re4, "2050650", device))).toBe(lite.id);
+    const profile = testedDefault(re4, "2050650", device);
+    expect(profile).toEqual({ mode: "optiscaler", build: lite.id, model: "full" });
+    expect(initialBuild("fsr-4.1.1", profile)).toEqual({ build: lite.id, model: "full" });
+    expect(initialBuild(lite.id, profile, true)).toEqual({ build: lite.id, model: null });
   });
 
   it("marks spatial Mako only at the tested output on the matching device", () => {
     const device = { ...hardware, device: "rog_ally", gpu: "rdna3" };
-    expect(testedDefault(detail, "292030", device, [1920, 1080])).toEqual({ mode: "mako", render: [1280, 720] });
+    const profile = testedDefault(detail, "292030", device, [1920, 1080]);
+    expect(profile).toEqual({ mode: "mako", render: [1280, 720] });
+    expect(initialBuild(lite.id, profile)).toEqual({ build: lite.id, model: null });
     expect(testedDefault(detail, "292030", device, null)).toBeUndefined();
     expect(testedDefault(detail, "292030", device, [1280, 720])).toBeUndefined();
     expect(testedDefault(detail, "292030", hardware, [1920, 1080])).toBeUndefined();
@@ -56,5 +60,4 @@ it("ties the historical Fremont fallback to the OptiScaler release that shipped 
   expect(testedDefault(withRelease("0.9.4-final"), "2420110", device)).toBeUndefined();
   const previous = testedDefault(withRelease("v0.9.5-final"), "2420110", device);
   expect(previous).toEqual({ mode: "optiscaler", build: older.id, model: null });
-  expect(initialBuild(lite.id, previous)).toBe(lite.id);
 });

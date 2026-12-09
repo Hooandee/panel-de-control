@@ -11,7 +11,7 @@ const MENU_SPACING = `
 
 const navigation = createThemeNavigationAccess({ allowInactiveContext: true });
 
-export function DuoDropdown<T extends string>({ controlId, label, value, options, onChange, disabled, ready = true, badge }: {
+export function DuoDropdown<T extends string>({ controlId, label, value, options, onChange, disabled, ready = true, badge, leading }: {
   controlId: string;
   label: string;
   value: T;
@@ -20,6 +20,7 @@ export function DuoDropdown<T extends string>({ controlId, label, value, options
   disabled?: boolean;
   ready?: boolean;
   badge?: ReactNode;
+  leading?: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -79,7 +80,9 @@ export function DuoDropdown<T extends string>({ controlId, label, value, options
   const selected = options.find((option) => option.value === value)?.label;
   return <div ref={root} data-pdc-duo-dropdown={controlId} aria-label={label} style={{ width: "100%", maxWidth: "100%", minWidth: 0 }}>
     <Dropdown menuLabel={label} selectedOption={value} disabled={disabled || !ready}
-      renderButtonValue={(element) => <span style={{ display: "flex", alignItems: "center", justifyContent: badge ? "space-between" : "center", gap: 6, width: "100%", textAlign: "center" }}>{selected ?? element}{badge && <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", flexShrink: 0 }}>{badge}</span>}</span>}
+      renderButtonValue={(element) => <span style={{ display: "flex", alignItems: "center", justifyContent: badge || leading ? "space-between" : "center", gap: 6, width: "100%", minWidth: 0, overflow: "hidden", textAlign: leading ? "left" : "center" }}>
+        {leading && <span style={{ flex: 1, minWidth: 0 }}>{leading}</span>}
+        <span data-pdc-duo-value style={{ minWidth: "8ch", whiteSpace: "normal", overflowWrap: "anywhere" }}>{selected ?? element}</span>{badge && <span style={{ marginLeft: leading ? 0 : "auto", display: "inline-flex", alignItems: "center", flexShrink: 0 }}>{badge}</span>}</span>}
       rgOptions={options.map((option, index) => ({ data: option.value, label: <>{index === 0 && <style>{MENU_SPACING}</style>}<span data-pdc-up-option>{option.label}</span></> }))}
       onMenuWillOpen={(show) => { holdPage(); openDuoDropdown(controlId); show(); }}
       onChange={(option) => selectDuoDropdown(controlId, option.data)} />

@@ -18,6 +18,7 @@ import {
   checkThemeEarly,
   earlyThemeArchiveFolder,
   checkThemeReleases,
+  acknowledgeThemeClassMapReload,
   commitThemeInstall,
   discardThemeExtensionReceipt,
   getThemeInstallRecoveries,
@@ -37,10 +38,13 @@ import {
   forceCloseGame,
   pauseThemeGame,
   resumeThemeGame,
+  getSteamClassMap,
+  getThemeClassMapReload,
   getThemeHltb,
   getThemeProtonDb,
   prepareEarlyThemeInstall,
   prepareRemoteThemeInstall,
+  recordSteamClassBridge,
   recordThemeFailure,
   recordUiEvent,
   rollbackThemeInstall,
@@ -61,7 +65,9 @@ import { startAccessoryArtWatcher } from "./accessories/gameArt";
 import { startAccessorySteamEvents } from "./accessories/steamEvents";
 import { closeAccessoryEditor } from "./accessories/editorRoute";
 import { startCollectionsHeal } from "./steam/healCollections";
+import { resumeGeInstall } from "./upscalers/jobRunner";
 import { resumePendingInstalls } from "./upscalers/pendingInstall";
+import { startAutoRepair } from "./upscalers/autoRepair";
 import { startEcoAmbient } from "./system/ecoAmbient";
 import { startValueToast, refreshValueToast } from "./system/valueToast";
 import { hydratePrefs, onPrefsHealed, prefsHydrated, readString, writeString } from "./system/pdcStorage";
@@ -80,6 +86,8 @@ import { configureDeckyCssLoaderHost } from "./themes/deckyCssLoaderHost";
 import { configurePanelThemeInstallHost, onThemePackagesChanged } from "./themes/panelThemeInstallHost";
 import { configurePanelThemeActivationJournalHost } from "./themes/panelThemeActivationJournal";
 import { subscribeThemeRefreshMoments } from "./themes/runtime/refreshMoments";
+import { getSteamClassBridge, isClassMapData } from "./themes/classTranslation/bridge";
+import { configureClassMapReloadHost } from "./themes/classTranslation/reload";
 import { startThemesRuntime } from "./themes/runtime/start";
 import { themesClientOptionsWriter } from "./themes/runtime/themeOptions";
 import { ambientThemeChannel, startAmbient } from "./ambient";
@@ -150,6 +158,10 @@ export default definePlugin(() => {
     rollback: rollbackThemeInstall,
     recoveries: getThemeInstallRecoveries,
     acknowledge: acknowledgeThemeInstallRollback,
+  });
+  const releaseClassMapReloadHost = configureClassMapReloadHost({
+    pending: getThemeClassMapReload,
+    acknowledge: acknowledgeThemeClassMapReload,
   });
   const releaseThemeActivationJournalHost = configurePanelThemeActivationJournalHost({
     begin: beginThemeActivation,
@@ -254,6 +266,7 @@ export default definePlugin(() => {
     () => (globalThis as { collectionStore?: object }).collectionStore,
     (healed) => recordUntilJournalOpen("steam", "collections_heal", JSON.stringify({ healed })),
   );
+  void resumeGeInstall();
   resumePendingInstalls();
   const stopSteamPerformanceOwnership = startSteamPerformanceOwnership();
   const stopSteamOverlayActivity = startSteamOverlayActivity();
@@ -269,6 +282,7 @@ export default definePlugin(() => {
     onClick: () => openThemeHealthModal(),
   }));
   const standardLifecycle = new AbortController();
+  startAutoRepair(standardLifecycle.signal);
   const releaseArtworkHost = configureArtworkHost({ read: getDuoArtwork, write: setDuoArtwork });
   const releaseVidaArtworkHost = vidaArtwork.configureHost({
     read: () => getThemeArtwork("vida"),
@@ -278,6 +292,10 @@ export default definePlugin(() => {
   const stopArtworkHydration = startArtworkHydration();
   const themeGroups = createGroupsClient({ read: getThemeGroups, write: setThemeGroups, tabMaster: getTabMasterTabs }, globalThis as SteamGlobals, { doc: document });
   const stopThemesRuntime = startThemesRuntime({
+    loadClassMap: async () => {
+      const data = await getSteamClassMap();
+      return isClassMapData(data) ? data : null;
+    },
     device: { getProfileKey: getThemeDeviceProfileKey },
     artwork: {
       duo: {
@@ -318,6 +336,15 @@ export default definePlugin(() => {
     groups: themeGroups,
     actions: themeActionsChannel,
   });
+  const reportClassBridge = () => {
+    const bridge = getSteamClassBridge();
+    const report = bridge?.diagnostics();
+    if (!bridge || !report) return;
+    const coverage = bridge.coverage(findSP()?.document);
+    void recordSteamClassBridge({ ...report, ...(coverage ? { classesSeen: coverage.seen, classesKnown: coverage.known, coversSteam: coverage.covers } : {}) }).catch(() => undefined);
+  };
+  reportClassBridge();
+  const classBridgeReportTimer = setTimeout(reportClassBridge, 15_000);
   const stopUpscalerOverlays = startUpscalerOverlays();
   const stopAmbient = startAmbient({
     gameSessions: createGameSessionPort(),
@@ -374,6 +401,8 @@ export default definePlugin(() => {
       stopQamCoverWatch();
       stopThemeInteractionJournal();
       releaseThemeInstallHost();
+      releaseClassMapReloadHost();
+      clearTimeout(classBridgeReportTimer);
       releaseThemeActivationJournalHost();
       releaseThemePublicationHost();
       releaseThemeEarlyHost();

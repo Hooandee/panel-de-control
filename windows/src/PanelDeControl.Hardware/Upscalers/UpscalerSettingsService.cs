@@ -52,7 +52,10 @@ public sealed partial class UpscalerService
                 Sharpness = request.Sharpness,
                 FrameGen = request.FrameGen == true,
                 FrameGenRoute = request.FrameGenRoute,
+                FrameGenMultiplier = request.FrameGen == true && request.FrameGenRoute == install.Options.FrameGenRoute
+                    ? install.Options.FrameGenMultiplier : null,
                 Model = request.Model,
+                OptiScalerRelease = install.Options.OptiScalerRelease,
             };
             var current = install.Options;
             var running = GameGuards.IsRunningUnder(app.Root, runningImages());
@@ -67,7 +70,10 @@ public sealed partial class UpscalerService
                 }
 
                 var text = ReadIni(install.Target, app.Root, strict: false);
-                WriteIni(install.Target, app.Root, text, IniText.Apply(text, UpscalerSettings.FrameGenOff(install)));
+                var off = UpscalerSettings.HelixColorOverrides(UpscalerSettings.FrameGenOff(install), false,
+                    IniText.Read(text, UpscalerSettings.DisableHudless), install.HelixHudlessBefore, out _);
+                WriteIni(install.Target, app.Root, text, IniText.Apply(text, off));
+                install.HelixHudlessBefore = null;
                 install.Options = Copy(current, frameGen: false);
                 WroteIni(install, app.Root);
                 SaveInstall(appId, install, stored.InstalledAt);
@@ -87,15 +93,18 @@ public sealed partial class UpscalerService
                 var automatic = AutomaticRecipe.Plan(data.Recipes, Recipe(app));
                 var analysis = Analyze(app, recipe?.Exe);
                 var inputs = analysis.Inputs.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-                var effective = UpscalerPlanner.ForGame(catalog, build, inputs, Gpu.Generation, recipe?.Dependencies ?? Array.Empty<string>());
-                frameGen = new OptiScalerInstaller(catalog, cache, Gpu.Generation)
-                    .RequestedFrameGen(analysis, recipe, effective, choice, automatic is not null);
+                var effective = UpscalerPlanner.ForGame(catalog, build, inputs, Gpu.Generation, recipe?.Dependencies ?? Array.Empty<string>(),
+                    UpscalerPlanner.RequiresSigned(analysis, recipe));
+                frameGen = new OptiScalerInstaller(catalog, cache, Gpu.Generation, arcMfg: Gpu.ArcMfg)
+                    .RequestedFrameGen(analysis, recipe, effective, choice, automatic is not null, catalog.Asset(install.Archive)?.Generation);
             }
 
-            if (choice.FrameGen && choice.FrameGenRoute == "anr" && !install.Anr)
+            if (choice.FrameGen && UpscalerPlanner.IsFrameGenAddon(choice.FrameGenRoute)
+                && (choice.FrameGenRoute != install.InstalledFgProvider
+                    || (choice.FrameGenRoute == UpscalerPlanner.HelixFgRoute && !HelixFrameGenReady(install.Target))))
             {
                 // Its files only go in with an install on OptiScaler 10.
-                throw new UpscalerException("anr_reinstall");
+                throw new UpscalerException(choice.FrameGenRoute == "anr" ? "anr_reinstall" : "helixsr_fg_reinstall");
             }
 
             if (running)
@@ -111,7 +120,12 @@ public sealed partial class UpscalerService
             }
 
             var before = ReadIni(install.Target, app.Root, strict: false);
-            WriteIni(install.Target, app.Root, before, IniText.Apply(before, UpscalerSettings.ConfigureOverrides(catalog, install, choice, frameGen, before)));
+            var overrides = UpscalerSettings.ConfigureOverrides(catalog, install, choice, frameGen, before);
+            var helixColor = UpscalerSettings.HelixUsesFinalImage(recipe, frameGen, choice.FrameGen);
+            overrides = UpscalerSettings.HelixColorOverrides(overrides, helixColor, IniText.Read(before, UpscalerSettings.DisableHudless),
+                install.HelixHudlessBefore, out var helixColorBefore);
+            WriteIni(install.Target, app.Root, before, IniText.Apply(before, overrides));
+            install.HelixHudlessBefore = helixColorBefore;
             WroteIni(install, app.Root);
             if (recipe?.ReframeworkUpscaler == true)
             {
@@ -587,6 +601,23 @@ public sealed partial class UpscalerService
         }
     }
 
+    private static bool HelixFrameGenReady(string target)
+    {
+        try
+        {
+            var folder = Path.Combine(target, "OptiScaler", "custom", UpscalerPlanner.HelixFgProvider, "dlssg");
+            var provider = Path.Combine(folder, "nvngx_dlssg.dll");
+            var config = Path.Combine(folder, "helixsr.ini");
+            return PlainFile(provider) && PlainFile(config) && InsideWithoutLinks(provider, target) && InsideWithoutLinks(config, target)
+                && new FileInfo(config).Length <= 4096
+                && IniText.Read(File.ReadAllText(config, StrictUtf8), "DlssFrameGeneration.MaxGeneratedFrames") == "1";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
     private static bool PlainFile(string path)
     {
         try
@@ -619,7 +650,9 @@ public sealed partial class UpscalerService
         Sharpness = choice.Sharpness,
         FrameGen = frameGen,
         FrameGenRoute = choice.FrameGenRoute,
+        FrameGenMultiplier = frameGen ? choice.FrameGenMultiplier : null,
         Model = choice.Model,
+        OptiScalerRelease = choice.OptiScalerRelease,
     };
 
     private static bool SameMapping(IReadOnlyDictionary<string, string> left, IReadOnlyDictionary<string, string> right) =>

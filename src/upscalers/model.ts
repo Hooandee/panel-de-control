@@ -1,6 +1,6 @@
 import { addArg, getEnv, hasArg, parse, removeArg, serialize, setEnv } from "../launch/compose";
 import notices from "../../shared/upscalers/notices.json";
-import type { BuildInfo, FgRoute, HistoryEntry, Quality, ScalerFallback, UpscalerChoice } from "./types";
+import type { BuildInfo, FgAddonRoute, FgRoute, HistoryEntry, Quality, ScalerFallback, UpscalerChoice } from "./types";
 
 const OVERRIDES = "WINEDLLOVERRIDES";
 
@@ -14,7 +14,9 @@ export function defaultChoice(preferred: string, fg: "on" | "off" = "off"): Upsc
 /** An install's choice as the page starts from: its own build while it still exists, else the recommended one. */
 export function restoredChoice(build: string, options: Omit<UpscalerChoice, "build">, builds: BuildInfo[], preferred: string): UpscalerChoice {
   const known = builds.find((b) => b.id === build);
-  return { ...options, build: known?.available ? build : preferred };
+  if (known?.available || build === preferred) return { ...options, build };
+  const { optiscaler_release, ...rest } = options;
+  return { ...rest, build: preferred };
 }
 
 /** Whether a version shows in the picker and whether it carries the "may not run" line. On an AMD GPU nothing is
@@ -40,27 +42,31 @@ export function lastOutputHeight(history: readonly Pick<HistoryEntry, "facts">[]
   return undefined;
 }
 
+function stableInt8Suffix(build: { id?: string }, version: string): string {
+  return build.id === "fsr-4.1.1" && version === "4.1.2" ? " INT8" : "";
+}
+
 /** What runs, as short as a cover allows: the family and version, with Lite when FSR 4 runs its Lite model. */
-export function badgeLabel(build: Pick<BuildInfo, "family" | "version" | "models"> | undefined, model: string | null | undefined, fallback: string): { full: string; short: string } {
-  if (!build) return { full: fallback, short: fallback };
+export function badgeLabel(build: Pick<BuildInfo, "family" | "version" | "models"> & { id?: string } | undefined, model: string | null | undefined, fallback: string, configuredVersion = build?.version): { full: string; short: string } {
+  if (!build || !configuredVersion) return { full: fallback, short: fallback };
   if (build.family === "proton") return { full: build.version, short: build.version };
   const family = build.family === "xess" ? "XeSS" : build.family === "helixsr" ? "HLX" : "FSR";
   const lite = build.models?.includes("lossy") ? " Lossy" : build.models?.includes("lite") && model !== "full" ? " Lite" : "";
-  const major = build.version.split(".")[0];
-  return { full: `${family} ${build.version}${lite}`.trim(), short: `${family} ${major}${lite}`.trim() };
+  const major = configuredVersion.split(".")[0];
+  return { full: `${family} ${configuredVersion}${lite}${stableInt8Suffix(build, configuredVersion)}`.trim(), short: `${family} ${major}${lite}`.trim() };
 }
 
 /** What a card or the in-game pill says when the log shows the installed scaler is not the one running. */
 export function fallbackLine(fallback: ScalerFallback, t: (key: string, params?: Record<string, string | number>) => string): string {
   return fallback.observed
-    ? t("up.fallback.line", { from: fallback.requested, to: fallback.observed })
+    ? t(fallback.reason === "fsr3_active" ? "up.fallback.fsr3Active" : "up.fallback.line", { from: fallback.requested, to: fallback.observed })
     : t("up.fallback.lineNone", { from: fallback.requested });
 }
 
-export function buildLabel(build: Pick<BuildInfo, "family" | "version"> & { channel?: BuildInfo["channel"] }): string {
+export function buildLabel(build: Pick<BuildInfo, "family" | "version"> & { id?: string; channel?: BuildInfo["channel"] }): string {
   const name = build.family === "xess" ? `XeSS ${build.version}`
     : build.family === "helixsr" ? `HLX ${build.version}`
-    : build.family === "proton" ? `${build.version} (Proton)` : `FSR ${build.version}`;
+    : build.family === "proton" ? `${build.version} (Proton)` : `FSR ${build.version}${stableInt8Suffix(build, build.version)}`;
   return build.channel === "beta" ? `${name} Beta` : name;
 }
 
@@ -151,8 +157,8 @@ function saveOverrides(parsed: ReturnType<typeof parse>, groups: OverrideGroup[]
 }
 
 /** Conflicting existing modes require an explicit ownership receipt before replacement. */
-export function withOverride(launch: string, override: string): string | null {
-  const parsed = parse(launch);
+export function withOverride(launch: string, override: string, appid?: string): string | null {
+  const parsed = parse(launch, appid);
   if (parsed.malformed || parsed.envs.filter((e) => e.name === OVERRIDES).length > 1) return null;
   const wanted = split(override);
   const groups = split(getEnv(parsed, OVERRIDES));
@@ -166,8 +172,8 @@ export function withOverride(launch: string, override: string): string | null {
   return saveOverrides(parsed, groups);
 }
 
-export function withoutOverride(launch: string, override: string): string | null {
-  const parsed = parse(launch);
+export function withoutOverride(launch: string, override: string, appid?: string): string | null {
+  const parsed = parse(launch, appid);
   if (parsed.malformed || parsed.envs.filter((e) => e.name === OVERRIDES).length > 1) return null;
   const wanted = split(override);
   const groups = split(getEnv(parsed, OVERRIDES));
@@ -184,34 +190,34 @@ export function megabytes(bytes: number): string {
 }
 
 /** Launch options after adding Panel's overrides and recipe args; `added` lists args that were not there. */
-export function applyLaunch(launch: string, overrides: string[], args: string[]): { value: string; added: string[] } | null {
+export function applyLaunch(launch: string, overrides: string[], args: string[], appid?: string): { value: string; added: string[] } | null {
   let value: string | null = launch;
   for (const override of overrides) {
-    value = withOverride(value, override);
+    value = withOverride(value, override, appid);
     if (value === null) return null;
   }
-  let parsed = parse(value);
+  let parsed = parse(value, appid);
   if (parsed.malformed) return null;
   const added = args.filter((arg) => !hasArg(parsed, arg));
   for (const arg of added) parsed = addArg(parsed, arg);
   return { value: serialize(parsed), added };
 }
 
-export function revertLaunch(launch: string, overrides: string[], added: string[]): string | null {
+export function revertLaunch(launch: string, overrides: string[], added: string[], appid?: string): string | null {
   let value: string | null = launch;
   for (const override of overrides) {
-    value = withoutOverride(value, override);
+    value = withoutOverride(value, override, appid);
     if (value === null) return null;
   }
-  let parsed = parse(value);
+  let parsed = parse(value, appid);
   if (parsed.malformed) return null;
   for (const arg of added) parsed = removeArg(parsed, arg);
   return serialize(parsed);
 }
 
 /** Launch options with each `env` key set (a string) or removed (null); null when unsafe to edit. */
-export function withEnv(launch: string, env: Record<string, string | null>): string | null {
-  let parsed = parse(launch);
+export function withEnv(launch: string, env: Record<string, string | null>, appid?: string): string | null {
+  let parsed = parse(launch, appid);
   if (parsed.malformed) return null;
   for (const [name, value] of Object.entries(env)) parsed = setEnv(parsed, name, value);
   return serialize(parsed);
@@ -226,8 +232,8 @@ export interface LaunchChange {
 }
 
 /** Which of these overrides and variables the launch options already carry, so removal leaves them alone. */
-export function alreadyThere(launch: string, overrides: string[], env: Record<string, string | null>): { overrides: string[]; env: string[] } {
-  const parsed = parse(launch);
+export function alreadyThere(launch: string, overrides: string[], env: Record<string, string | null>, appid?: string): { overrides: string[]; env: string[] } {
+  const parsed = parse(launch, appid);
   const current = parsed.malformed ? null : split(getEnv(parsed, OVERRIDES));
   return {
     overrides: overrides.filter((o) => {
@@ -239,19 +245,19 @@ export function alreadyThere(launch: string, overrides: string[], env: Record<st
 }
 
 /** Launch options after an install (what it adds, minus what the install it replaced left) or a removal. */
-export function launchAfterJob(launch: string, change: LaunchChange, kind: "install" | "uninstall"): {
+export function launchAfterJob(launch: string, change: LaunchChange, kind: "install" | "uninstall", appid?: string): {
   value: string; added: string[]; addedOverrides: string[]; addedEnv: string[];
 } | null {
   const reverted = kind === "install"
-    ? revertLaunch(launch, change.removed_overrides ?? [], change.removed_args ?? [])
-    : revertLaunch(launch, change.overrides ?? [], change.args ?? []);
+    ? revertLaunch(launch, change.removed_overrides ?? [], change.removed_args ?? [], appid)
+    : revertLaunch(launch, change.overrides ?? [], change.args ?? [], appid);
   if (reverted === null) return null;
-  const applied = kind === "install" ? applyLaunch(reverted, change.overrides ?? [], change.args ?? []) : { value: reverted, added: [] };
+  const applied = kind === "install" ? applyLaunch(reverted, change.overrides ?? [], change.args ?? [], appid) : { value: reverted, added: [] };
   if (applied === null) return null;
-  const value = change.env && Object.keys(change.env).length ? withEnv(applied.value, change.env) : applied.value;
+  const value = change.env && Object.keys(change.env).length ? withEnv(applied.value, change.env, appid) : applied.value;
   if (value === null) return null;
   const wanted = Object.fromEntries(Object.entries(change.env ?? {}).filter(([, v]) => v !== null));
-  const before = alreadyThere(reverted, change.overrides ?? [], wanted);
+  const before = alreadyThere(reverted, change.overrides ?? [], wanted, appid);
   return {
     value, added: applied.added,
     addedOverrides: kind === "install" ? (change.overrides ?? []).filter((o) => !before.overrides.includes(o)) : [],
@@ -269,25 +275,32 @@ export function downloadPace(previous: PaceSample, current: PaceSample, total: n
   return { rate, eta: rate > 0 ? Math.ceil((total - current.done) / rate) : null };
 }
 
+export function fgAddonRoute(route: string | null | undefined): route is FgAddonRoute {
+  return route === "anr" || route === "helixsr-fg";
+}
+
 export type FgOption = FgRoute | "lsfg";
 export type OwnFg = "fsr" | "xess" | "dlss";
 
 /**
  * What Panel de Control can add to a game's frame generation. A generator the game already runs on this GPU
  * needs no option, only where to turn it on; DLSS FG off NVIDIA goes through OptiScaler, and OptiScaler's own
- * only when the game brings none.
+ * when the game brings none or an Arc game's XeFG input cannot be used by OptiScaler.
  */
 export function fgOffer(
-  routes: Partial<Record<FgRoute, unknown>>, inputs: Record<string, unknown>, gpu: string, lossless: boolean, installedRoute: FgRoute | null = null,
+  routes: Partial<Record<FgRoute, unknown>>, inputs: Record<string, unknown>, gpu: string, lossless: boolean, installedRoute: FgRoute | null = null, xemfgAvailable = false,
 ): { own: OwnFg | null; options: FgOption[] } {
   const own: OwnFg | null = gpu === "intel" && "xefg" in inputs ? "xess"
     : "fsrfg" in inputs ? "fsr"
     : gpu === "nvidia" && "dlssg" in inputs ? "dlss" : null;
   const gameInput = (routes.game as { input?: string } | undefined)?.input;
+  const gameOutput = (routes.game as { output?: string } | undefined)?.output;
   const options: FgOption[] = [];
-  if (!own && (gameInput === "dlssg" || gameInput === "nukems")) options.push("game");
-  else if (!own && !routes.game && "optiscaler" in routes) options.push("optiscaler");
+  if ((xemfgAvailable && gpu === "intel" && gameOutput === "xefg") || (!own && (gameInput === "dlssg" || gameInput === "nukems"))) options.push("game");
+  else if (!routes.game && "optiscaler" in routes && (!own || (xemfgAvailable && own === "xess"))) options.push("optiscaler");
+  if ("skyrim" in routes) options.push("skyrim");
   if ("anr" in routes) options.push("anr");
+  if ("helixsr-fg" in routes) options.push("helixsr-fg");
   if (installedRoute && !options.includes(installedRoute)) options.push(installedRoute);
   if (lossless) options.push("lsfg");
   return { own, options };

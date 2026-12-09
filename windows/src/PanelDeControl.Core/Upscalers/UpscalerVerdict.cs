@@ -11,6 +11,8 @@ public sealed class UpscalerVerdict
 
     public string? Fallback { get; private set; }
 
+    public string? FallbackReason { get; private set; }
+
     /// <summary>Null for engines without an OptiScaler log (DLL mode).</summary>
     public static UpscalerVerdict? Read(InstalledUpscaler install, double installedAt)
     {
@@ -35,6 +37,7 @@ public sealed class UpscalerVerdict
                 ? string.Join(" ", new[] { name, provider.Version, provider.Model }.Where(part => !string.IsNullOrEmpty(part)))
                 : null,
             Fallback = fallback?.Observed,
+            FallbackReason = fallback?.Reason,
         };
     }
 

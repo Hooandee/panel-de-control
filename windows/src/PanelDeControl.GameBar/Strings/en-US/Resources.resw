@@ -456,6 +456,7 @@
   <data name="ThemesStateApplied" xml:space="preserve"><value>applied on {0} screens</value></data>
   <data name="ThemesStatePending" xml:space="preserve"><value>will be applied when Big Picture opens</value></data>
   <data name="ThemesStatePartial" xml:space="preserve"><value>applied on {0} of {1} screens</value></data>
+  <data name="ThemesClassMapStale" xml:space="preserve"><value>This Steam version isn't fully supported by themes yet. They may look incomplete until the next Panel de Control update.</value></data>
   <data name="ThemesStateRuntimeMissing" xml:space="preserve"><value>the style is on, its animations are missing</value></data>
   <data name="ThemesErrorPackage" xml:space="preserve"><value>the downloaded package failed verification</value></data>
   <data name="ThemesErrorCatalog" xml:space="preserve"><value>the catalog is unavailable or has changed</value></data>
@@ -608,6 +609,10 @@
   <data name="UpscalersRoute_game" xml:space="preserve"><value>Game's own</value></data>
   <data name="UpscalersRoute_optiscaler" xml:space="preserve"><value>OptiFG</value></data>
   <data name="UpscalersRoute_anr" xml:space="preserve"><value>Apex ANR</value></data>
+  <data name="UpscalersRoute_helixsr-fg" xml:space="preserve"><value>HelixSR-FG</value></data>
+  <data name="UpscalersErrHelixFgReinstall" xml:space="preserve"><value>Reinstall to add HelixSR-FG.</value></data>
+  <data name="UpscalersErrHelixFgLayout" xml:space="preserve"><value>The HelixSR-FG package does not contain its provider files.</value></data>
+  <data name="UpscalersErrHelixFgConflict" xml:space="preserve"><value>The game already has HelixSR-FG files that Panel de Control does not own.</value></data>
   <data name="UpscalersApply" xml:space="preserve"><value>Apply changes</value></data>
   <data name="UpscalersApplied" xml:space="preserve"><value>Saved</value></data>
   <data name="UpscalersAppliedNextLaunch" xml:space="preserve"><value>Saved. Restart the game to apply it</value></data>

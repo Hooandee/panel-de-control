@@ -157,21 +157,43 @@ public sealed class UpscalerStateStore
         }
     }
 
-    public void SetExe(string appId, string? exe)
+    public void SetExe(string appId, string? exe, StoredUpscaler? install = null)
+    {
+        lock (_lock)
+        {
+            Mutate(() => StoreSelection(appId, exe, install));
+        }
+    }
+
+    public void SaveInstallation(string appId, StoredUpscaler install, string? exe)
     {
         lock (_lock)
         {
             Mutate(() =>
             {
-                if (string.IsNullOrEmpty(exe))
+                StoreSelection(appId, exe, install);
+                if (install.Install.Engine == "optiscaler")
                 {
-                    _exes.Remove(appId);
-                }
-                else
-                {
-                    _exes[appId] = exe!;
+                    StoreImageReceipt(appId, install.Install.ImageReceipt);
                 }
             });
+        }
+    }
+
+    private void StoreSelection(string appId, string? exe, StoredUpscaler? install)
+    {
+        if (string.IsNullOrEmpty(exe))
+        {
+            _exes.Remove(appId);
+        }
+        else
+        {
+            _exes[appId] = exe!;
+        }
+
+        if (install is not null)
+        {
+            _installs[appId] = Copy(install);
         }
     }
 
@@ -256,20 +278,24 @@ public sealed class UpscalerStateStore
         {
             Mutate(() =>
             {
-                if (receipt is null)
-                {
-                    _imageReceipts.Remove(appId);
-                }
-                else
-                {
-                    _imageReceipts[appId] = receipt.Copy();
-                }
-
+                StoreImageReceipt(appId, receipt);
                 if (install is not null)
                 {
                     _installs[appId] = Copy(install);
                 }
             });
+        }
+    }
+
+    private void StoreImageReceipt(string appId, ImageSettingsReceipt? receipt)
+    {
+        if (receipt is null)
+        {
+            _imageReceipts.Remove(appId);
+        }
+        else
+        {
+            _imageReceipts[appId] = receipt.Copy();
         }
     }
 
@@ -679,6 +705,7 @@ public sealed class UpscalerStateStore
             Engine = Text(install.Get("engine")) ?? "optiscaler",
             Proxy = Text(install.Get("proxy")) ?? "",
             Target = target!,
+            PreviousTarget = Text(install.Get("previous_target")),
             Exe = Text(install.Get("exe")),
             Options = new UpscalerChoice
             {
@@ -686,13 +713,18 @@ public sealed class UpscalerStateStore
                 Sharpness = Text(options?.Get("sharpness")),
                 FrameGen = Text(options?.Get("fg")) == "on",
                 FrameGenRoute = Text(options?.Get("fg_route")),
+                FrameGenMultiplier = options?.Get("fg_multiplier") is DataNumber { Integer: { } multiplier }
+                    && multiplier >= 2 && multiplier <= 4 ? (int)multiplier : null,
                 Model = Text(options?.Get("model")),
+                OptiScalerRelease = UpscalerPlanner.CleanOptiScalerRelease(Text(options?.Get("optiscaler_release"))),
             },
             FrameGenRoute = Text(install.Get("fg_route")),
             DllTargets = install.Get("dll_targets") is DataArray targets
                 ? targets.Items.OfType<DataString>().Select(item => item.Value).ToList()
                 : new List<string>(),
             Anr = install.Get("anr") is DataBool { Value: true },
+            FgProvider = Text(install.Get("fg_provider")) is { } provider && UpscalerPlanner.IsFrameGenAddon(provider) ? provider : null,
+            HelixHudlessBefore = Text(install.Get("helix_hudless_before")),
             AntiCheatAccepted = install.Get("anti_cheat_accepted") is DataBool { Value: true },
             Args = DataValue.StringItems(install.Get("args")),
             AddedArgs = DataValue.StringItems(install.Get("added_args")),
@@ -736,6 +768,23 @@ public sealed class UpscalerStateStore
     {
         var install = stored.Install;
         var options = install.Options;
+        var optionMembers = new List<KeyValuePair<string, DataValue>>
+        {
+            Member("quality", Optional(options.Quality)),
+            Member("sharpness", Optional(options.Sharpness)),
+            Member("fg", new DataString(options.FrameGen ? "on" : "off")),
+            Member("fg_route", Optional(options.FrameGenRoute)),
+            Member("model", Optional(options.Model)),
+        };
+        if (options.FrameGenMultiplier is 2 or 3 or 4)
+        {
+            var multiplier = options.FrameGenMultiplier.Value;
+            optionMembers.Add(Member("fg_multiplier", new DataNumber(multiplier, multiplier)));
+        }
+        if (options.OptiScalerRelease is { } release)
+        {
+            optionMembers.Add(Member("optiscaler_release", new DataString(release)));
+        }
         var members = new List<KeyValuePair<string, DataValue>>
         {
             Member("build", new DataString(install.Build)),
@@ -745,14 +794,7 @@ public sealed class UpscalerStateStore
             Member("target", new DataString(install.Target)),
             Member("exe", Optional(install.Exe)),
             Member("installed_at", new DataNumber(null, stored.InstalledAt)),
-            Member("options", new DataObject(new[]
-            {
-                Member("quality", Optional(options.Quality)),
-                Member("sharpness", Optional(options.Sharpness)),
-                Member("fg", new DataString(options.FrameGen ? "on" : "off")),
-                Member("fg_route", Optional(options.FrameGenRoute)),
-                Member("model", Optional(options.Model)),
-            })),
+            Member("options", new DataObject(optionMembers)),
             Member("components", new DataArray(install.Components.Select(pair => (DataValue)new DataObject(ComponentMembers(pair, install.Origins))).ToList())),
             Member("managed", new DataArray(install.Managed.Select(key => (DataValue)new DataString(key)).ToList())),
             Member("dll_targets", new DataArray(install.DllTargets.Select(path => (DataValue)new DataString(path)).ToList())),
@@ -761,6 +803,18 @@ public sealed class UpscalerStateStore
             Member("args", new DataArray(install.Args.Select(arg => (DataValue)new DataString(arg)).ToList())),
             Member("added_args", new DataArray(install.AddedArgs.Select(arg => (DataValue)new DataString(arg)).ToList())),
         };
+        if (install.PreviousTarget is { } previousTarget)
+        {
+            members.Add(Member("previous_target", new DataString(previousTarget)));
+        }
+        if (install.FgProvider is { } provider)
+        {
+            members.Add(Member("fg_provider", new DataString(provider)));
+        }
+        if (install.HelixHudlessBefore is { } hudlessBefore)
+        {
+            members.Add(Member("helix_hudless_before", new DataString(hudlessBefore)));
+        }
         if (install.VerificationSince is { } verificationSince)
         {
             members.Add(Member("verification_since", new DataNumber(null, verificationSince)));

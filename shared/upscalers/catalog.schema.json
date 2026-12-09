@@ -15,6 +15,10 @@
           "description": "OptiScaler release archive used by builds unless they name another.",
           "$ref": "#/$defs/id"
         },
+        "optiscaler_signed": {
+          "description": "OptiScaler archive pinned for games that require signed builds.",
+          "$ref": "#/$defs/id"
+        },
         "optiscaler_beta": {
           "$ref": "#/$defs/id"
         },
@@ -30,6 +34,7 @@
       },
       "required": [
         "optiscaler",
+        "optiscaler_signed",
         "optiscaler_beta",
         "lsfg",
         "helixsr",
@@ -149,6 +154,10 @@
             "description": "Regular expression the whole asset file name must match.",
             "type": "string",
             "minLength": 1
+          },
+          "cache_key": {
+            "description": "Existing asset id used to keep the track's verified release cache when its pin changes.",
+            "$ref": "#/$defs/id"
           },
           "prerelease": {
             "description": "Accept prereleases (nightlies).",

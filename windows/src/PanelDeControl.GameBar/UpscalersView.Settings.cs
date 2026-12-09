@@ -16,7 +16,7 @@ namespace PanelDeControl.GameBar;
 /// </summary>
 public sealed partial class UpscalersView
 {
-    private static readonly string[] Routes = { "game", "optiscaler", "anr" };
+    private static readonly string[] Routes = { "game", "optiscaler", "anr", UpscalerPlanner.HelixFgRoute };
     private readonly VisibleStackPanel settingsPanel = new() { Spacing = 8 };
     private Border settingsCard = null!;
     private readonly ToggleSwitch frameGenToggle = new();
@@ -57,7 +57,20 @@ public sealed partial class UpscalersView
             var chip = new Button { Tag = Routes[index], Content = Localized("UpscalersRoute_" + Routes[index]), Style = Resource<Style>("PdcRouteButtonStyle") };
             chip.Click += (sender, _) =>
             {
-                selectedRoute = (string)((Button)sender).Tag;
+                var route = (string)((Button)sender).Tag;
+                if (ChoosingAddonBeforeInstall())
+                {
+                    selectedRoute = selectedRoute == route ? null : route;
+                    var entry = detail?.Builds.FirstOrDefault(build => build.Id == selectedBuild);
+                    if (selectedRoute is not null && entry?.FgAddonCapable != true)
+                    {
+                        selectedBuild = detail?.FgAddonBuild;
+                        selectedModel = detail?.Builds.FirstOrDefault(build => build.Id == selectedBuild)?.Models.FirstOrDefault();
+                    }
+                    UpdateActionState();
+                    return;
+                }
+                selectedRoute = route;
                 RenderSettings();
             };
             Grid.SetColumn(chip, index);
@@ -183,14 +196,18 @@ public sealed partial class UpscalersView
         RenderSettings();
     }
 
+    private bool ChoosingAddonBeforeInstall() => detail is { Install: null, FgAddonBuild: not null, FgAddonRoutes: { Length: > 0 } }
+        && detail.Builds.FirstOrDefault(build => build.Id == selectedBuild) is { Engine: null or "optiscaler" };
+
     private void RenderSettings()
     {
         var install = detail?.Install;
         var configurable = install is { Status: UpscalerGameStates.Installed, Engine: "optiscaler" or "helixsr" } && !loadingGame;
-        settingsCard.Visibility = configurable || image?.Supported == true ? Visibility.Visible : Visibility.Collapsed;
+        var choosingAddon = !loadingGame && ChoosingAddonBeforeInstall();
+        settingsCard.Visibility = configurable || choosingAddon || image?.Supported == true ? Visibility.Visible : Visibility.Collapsed;
         var optiScaler = install?.Engine == "optiscaler" && configurable;
         frameGenToggle.Visibility = optiScaler ? Visibility.Visible : Visibility.Collapsed;
-        routeRow.Visibility = optiScaler && frameGenOn ? Visibility.Visible : Visibility.Collapsed;
+        routeRow.Visibility = choosingAddon || optiScaler && frameGenOn ? Visibility.Visible : Visibility.Collapsed;
         applyButton.Visibility = configurable ? Visibility.Visible : Visibility.Collapsed;
         if (frameGenToggle.IsOn != frameGenOn)
         {
@@ -199,8 +216,13 @@ public sealed partial class UpscalersView
 
         foreach (var chip in routeRow.Children.OfType<Button>())
         {
-            // ANR's files only go in with an install, so its route is offered only where they are.
-            chip.Visibility = Equals(chip.Tag, "anr") && install?.Anr != true ? Visibility.Collapsed : Visibility.Visible;
+            var route = (string)chip.Tag;
+            var addon = UpscalerPlanner.IsFrameGenAddon(route);
+            var installedProvider = install?.FgProvider ?? (install?.Anr == true ? "anr" : null);
+            var visible = choosingAddon ? detail?.FgAddonRoutes?.Contains(route) == true : !addon || installedProvider == route;
+            chip.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            chip.IsEnabled = !jobRunning && !settingsBusy;
+            routeRow.ColumnDefinitions[Grid.GetColumn(chip)].Width = new GridLength(visible ? 1 : 0, GridUnitType.Star);
             var active = Equals(chip.Tag, selectedRoute);
             Components.MarkOption(chip, active);
         }
@@ -388,6 +410,9 @@ public sealed partial class UpscalersView
         "ini_key" => "UpscalersErrIniKey",
         "ini_value" or "image_settings_value" => "UpscalersErrIniValue",
         "anr_reinstall" => "UpscalersErrAnrReinstall",
+        "helixsr_fg_reinstall" => "UpscalersErrHelixFgReinstall",
+        "helixsr_fg_layout" => "UpscalersErrHelixFgLayout",
+        "helixsr_fg_conflict" => "UpscalersErrHelixFgConflict",
         "fg_route_unavailable" => "UpscalersErrFgRoute",
         "ini_changed" or "image_settings_changed" => "UpscalersErrIniChanged",
         "invalid_exe" => "UpscalersErrInvalidExe",

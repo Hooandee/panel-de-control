@@ -416,6 +416,7 @@
   <data name="ThemesStateApplied" xml:space="preserve"><value>auf {0} Ansichten angewendet</value></data>
   <data name="ThemesStatePending" xml:space="preserve"><value>wird beim Öffnen von Big Picture angewendet</value></data>
   <data name="ThemesStatePartial" xml:space="preserve"><value>auf {0} von {1} Ansichten angewendet</value></data>
+  <data name="ThemesClassMapStale" xml:space="preserve"><value>Diese Steam-Version wird von den Themes noch nicht vollständig unterstützt. Sie können bis zum nächsten Update von Panel de Control unvollständig aussehen.</value></data>
   <data name="ThemesStateRuntimeMissing" xml:space="preserve"><value>der Stil ist aktiv, die Animationen fehlen</value></data>
   <data name="ThemesErrorPackage" xml:space="preserve"><value>das heruntergeladene Paket hat die Prüfung nicht bestanden</value></data>
   <data name="ThemesErrorCatalog" xml:space="preserve"><value>der Katalog ist nicht verfügbar oder hat sich geändert</value></data>
@@ -568,6 +569,10 @@
   <data name="UpscalersRoute_game" xml:space="preserve"><value>Vom Spiel</value></data>
   <data name="UpscalersRoute_optiscaler" xml:space="preserve"><value>OptiFG</value></data>
   <data name="UpscalersRoute_anr" xml:space="preserve"><value>Apex ANR</value></data>
+  <data name="UpscalersRoute_helixsr-fg" xml:space="preserve"><value>HelixSR-FG</value></data>
+  <data name="UpscalersErrHelixFgReinstall" xml:space="preserve"><value>Installiere den Upscaler neu, um HelixSR-FG hinzuzufügen.</value></data>
+  <data name="UpscalersErrHelixFgLayout" xml:space="preserve"><value>Im HelixSR-FG-Paket fehlen die Dateien des Anbieters.</value></data>
+  <data name="UpscalersErrHelixFgConflict" xml:space="preserve"><value>Das Spiel enthält bereits HelixSR-FG-Dateien, die Panel de Control nicht verwaltet.</value></data>
   <data name="UpscalersApply" xml:space="preserve"><value>Änderungen anwenden</value></data>
   <data name="UpscalersApplied" xml:space="preserve"><value>Gespeichert</value></data>
   <data name="UpscalersAppliedNextLaunch" xml:space="preserve"><value>Gespeichert. Starte das Spiel neu, um es anzuwenden</value></data>

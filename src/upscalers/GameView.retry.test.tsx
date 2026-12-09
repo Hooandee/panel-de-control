@@ -6,12 +6,24 @@ import type { GameEntry } from "../launch/steamApi";
 
 const state = vi.hoisted(() => ({ detail: null as unknown, job: null as unknown, nextId: 0, running: null as any, advancedRows: false, frameProps: null as any, verifyPending: undefined as (() => Promise<void>) | undefined, t: (key: string, _params?: Record<string, unknown>) => key }));
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: vi.fn() }));
+vi.mock("./scalerTransition", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./scalerTransition")>(),
+  prepareScalerTransition: vi.fn(async () => null),
+}));
 vi.mock("../api", () => ({
   getUpscalerModCandidates: vi.fn(async () => ({ folder: "/home/deck/Downloads", candidates: [] })),
   addUpscalerMod: vi.fn(),
+  adoptForeignUpscaler: vi.fn(),
+  restoreForeignUpscaler: vi.fn(),
+  getUpscalerLaunchReceipt: vi.fn(async () => null),
   removeUpscalerMod: vi.fn(),
   getMakoStatus: vi.fn(async () => ({ profiles: {} })),
-  getUpscalersGame: vi.fn(async () => state.detail),
+  setUpscalerLaunchReceipt: vi.fn(async () => true),
+  getUpscalersGame: vi.fn(async () => {
+    if (state.detail instanceof Error) throw state.detail;
+    return state.detail;
+  }),
+  setUpscalersExe: vi.fn(),
   getUpscalersJob: vi.fn(async () => state.job),
   installUpscaler: vi.fn(async () => {
     state.job = { id: `ui-retry-${++state.nextId}`, appid: "777", kind: "install", state: "running", phase: "download", done: 0, total: 100 };
@@ -66,10 +78,12 @@ vi.mock("./ModelPicker", () => ({ ModelPicker: ({ choice, onChange, onPendingCho
   <button onClick={() => onChange({ ...choice, build: "fsr-lite", model: null })}>choose Lite</button>
 </> }));
 
+import { openFilePicker } from "@decky/api";
 import { GameView } from "./GameView";
 import { pressUpscalerKeyInGame } from "./gameHotkey";
 import { recordUiEvent } from "../system/uiEvents";
-import { installUpscaler, configureUpscaler, getMakoStatus, refreshUpscalerWiki, verifyUpscaler } from "../api";
+import { showModal } from "../navigation/showModal";
+import { adoptForeignUpscaler, installUpscaler, configureUpscaler, getMakoStatus, refreshUpscalerWiki, restoreForeignUpscaler, setUpscalersExe, verifyUpscaler } from "../api";
 import { readInstallRequest, startInstallJob, trackJob } from "./jobRunner";
 import { readAppDetails } from "../launch/steamApi";
 import { releasePage, showGame } from "./pageMemory";
@@ -588,4 +602,149 @@ it.each([
     recipe_info: { needs: ["luma"], automatic: ["Luma"], windows_components: "missing", windows_components_error: error } };
   await act(async () => { render(<GameView {...props} />); });
   expect(screen.queryByText(key)).toBeTruthy();
+});
+
+
+it("offers the executable picker after Steam lookup fails and preserves the page on cancel", async () => {
+  const reported = { ...game, liveAppid: 2124490, name: "SILENT HILL 2" };
+  state.detail = new Error("not_installed");
+  vi.mocked(openFilePicker).mockRejectedValueOnce(new Error("cancelled"));
+
+  const page = render(<GameView {...props} game={reported} />);
+  await screen.findByText("up.error.missingFolder");
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "up.exe.choose" })); });
+
+  expect(openFilePicker).toHaveBeenCalledOnce();
+  expect(setUpscalersExe).not.toHaveBeenCalled();
+  expect(screen.getByText("up.error.missingFolder")).toBeTruthy();
+  page.unmount();
+  render(<GameView {...props} game={reported} />);
+  expect(await screen.findByRole("button", { name: "up.exe.choose" })).toBeTruthy();
+});
+
+it("returns to the recovered game when the picker remounts the panel during the save", async () => {
+  const reported = { ...game, liveAppid: 2124490, name: "SILENT HILL 2" };
+  const path = "/home/deck/Steam/steamapps/common/SILENT HILL 2/shproto.exe";
+  state.detail = new Error("not_installed");
+  vi.mocked(openFilePicker).mockResolvedValueOnce({ path, realpath: path });
+  let finish!: () => void;
+  vi.mocked(setUpscalersExe).mockImplementationOnce(async () => {
+    await new Promise<void>((resolve) => { finish = resolve; });
+    const detail = { appid: "2124490", analysis: { target: path.replace(/\/[^/]+$/, ""), exe: "shproto.exe", manual: true, inputs: {}, candidates: [] },
+      history: [], install: null } as unknown as GameDetail;
+    state.detail = detail;
+    return detail;
+  });
+
+  const page = render(<GameView {...props} game={reported} />);
+  const button = await screen.findByRole("button", { name: "up.exe.choose" });
+  await act(async () => { fireEvent.click(button); });
+  expect(setUpscalersExe).toHaveBeenCalledWith("2124490", path);
+
+  page.unmount();
+  render(<GameView {...props} game={reported} />);
+  await act(async () => { finish(); });
+
+  expect(await screen.findByTestId("selected-build")).toBeTruthy();
+  expect(screen.queryByText("up.error.missingFolder")).toBeNull();
+});
+
+
+it("does not offer Steam executable recovery for a non-Steam shortcut", async () => {
+  state.detail = new Error("not_installed");
+  render(<GameView {...props} game={{ ...game, liveAppid: 2147483650, isNonSteam: true }} />);
+  await screen.findByText("up.error.missingFolder");
+  expect(screen.queryByRole("button", { name: "up.exe.choose" })).toBeNull();
+});
+
+it("keeps Witcher 3 with OptiScaler and Mako FG free of a combined configuration warning", async () => {
+  vi.useFakeTimers();
+  state.job = null;
+  state.detail = { analysis: { target: "/game", inputs: {}, candidates: [] }, history: [],
+    install: { build: "fsr-4.1.1", status: "active", options: { quality: "native", fg: "off", fg_route: null } } };
+  const witcher = { ...game, liveAppid: 292030, name: "The Witcher 3: Wild Hunt" };
+  const launch = "MAKO_PROFILE=pdc-292030 /home/deck/.local/share/panel-de-control/mako/bin/mako-launch %command%";
+  const details = vi.mocked(readAppDetails);
+  details.mockResolvedValue({ launch, compatName: "", compatDisplay: "" });
+
+  try {
+    await act(async () => { render(<GameView {...props} game={witcher} />); });
+    expect(screen.getByText("up.state.working")).toBeTruthy();
+    expect(recordUiEvent).toHaveBeenCalledWith("upscalers", "launch_mix", { appid: "292030", tools: expect.stringContaining("Mako") });
+    expect(screen.queryByText("up.launch.mixed")).toBeNull();
+
+    const reads = details.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(7500); });
+    expect(details).toHaveBeenCalledTimes(reads);
+  } finally {
+    details.mockResolvedValue({ launch: "", compatName: "", compatDisplay: "" });
+  }
+});
+
+it("refreshes the launch mix after Lossless is enabled or disabled with the game page open", async () => {
+  state.job = null;
+  state.detail = { analysis: { target: "/game", inputs: {}, candidates: [] }, history: [],
+    install: { build: "fsr-4.1.1", status: "active", options: { quality: "native", fg: "off", fg_route: null } } };
+  const details = vi.mocked(readAppDetails);
+  const mako = "MAKO_PROFILE=pdc-777 /home/deck/.local/share/panel-de-control/mako/bin/mako-launch %command%";
+  const setLaunch = (launch: string) => details.mockResolvedValue({ launch, compatName: "", compatDisplay: "" });
+  setLaunch(mako);
+
+  try {
+    await act(async () => { render(<GameView {...props} />); });
+    const withMako = { appid: "777", tools: expect.stringMatching(/Mako$/) };
+    expect(recordUiEvent).toHaveBeenCalledWith("upscalers", "launch_mix", withMako);
+
+    setLaunch(`LSFGVK_PROFILE=pdc-777 ${mako}`);
+    await act(async () => { window.dispatchEvent(new Event("pdc-lsfg-changed")); });
+    expect(recordUiEvent).toHaveBeenLastCalledWith("upscalers", "launch_mix", { appid: "777", tools: expect.stringMatching(/Mako, Lossless Scaling$/) });
+
+    setLaunch(mako);
+    await act(async () => { window.dispatchEvent(new Event("pdc-lsfg-changed")); });
+    expect(recordUiEvent).toHaveBeenLastCalledWith("upscalers", "launch_mix", withMako);
+    expect(screen.queryByText("up.launch.mixed")).toBeNull();
+  } finally {
+    setLaunch("");
+  }
+});
+
+it("asks about GE ownership before moving another installation and leaves it in place on cancel", async () => {
+  state.job = null;
+  state.detail = { analysis: { target: "/game", inputs: { dlss: true }, candidates: [], foreign: true }, history: [], install: null };
+  await act(async () => { render(<GameView {...props} />); });
+  vi.mocked(readAppDetails).mockResolvedValueOnce({ launch: "PROTON_FSR4_UPGRADE=1 %command%", compatName: "", compatDisplay: "" });
+  await act(async () => { fireEvent.click(screen.getByText("up.foreign.adopt")); });
+  const calls = vi.mocked(showModal).mock.calls;
+  const modal = calls[calls.length - 1]?.[0] as React.ReactElement<{ onCancel: () => void }>;
+  expect(modal).toBeTruthy();
+  await act(async () => modal.props.onCancel());
+  expect(adoptForeignUpscaler).not.toHaveBeenCalled();
+  expect(installUpscaler).not.toHaveBeenCalled();
+});
+
+it.each([
+  [false, "", "skyrim_dependencies"],
+  [true, "%command% && custom", "mod_launch_conflict"],
+])("restores Skyrim's external scaler when starting the replacement fails with %s, %s, %s", async (ready, launch, error) => {
+  state.job = null;
+  state.detail = { analysis: { target: "/game", inputs: { dlss: true }, candidates: [], foreign: true }, history: [], install: null,
+    skyrim_upscaling: { install_ready: ready }, recipe_info: { needs: [], mod_launch_exe: "skse64_loader.exe" } };
+  state.t = (key) => key === `up.error.${error}` ? error : key;
+  const skyrim = { ...game, liveAppid: 489830, name: "Skyrim Special Edition" };
+  const details = vi.mocked(readAppDetails);
+  vi.mocked(adoptForeignUpscaler).mockImplementationOnce(async () => {
+    details.mockResolvedValue({ launch, compatName: "", compatDisplay: "" });
+    return { moved: ["dxgi.dll"] };
+  });
+
+  try {
+    await act(async () => { render(<GameView {...props} game={skyrim} />); });
+    await act(async () => { fireEvent.click(screen.getByText("up.foreign.adopt")); });
+    expect(screen.getByText(error)).toBeTruthy();
+    expect(adoptForeignUpscaler).toHaveBeenCalledWith("489830");
+    expect(restoreForeignUpscaler).toHaveBeenCalledWith("489830");
+    expect(installUpscaler).not.toHaveBeenCalled();
+  } finally {
+    details.mockResolvedValue({ launch: "", compatName: "", compatDisplay: "" });
+  }
 });

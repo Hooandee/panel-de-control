@@ -9,6 +9,7 @@
  * `protonDb` asks protondb.com the same way: its tier for the game, null when nobody rated it or it is out of reach.
  * `upscalerBadge` is the text of the pill on a game's cover (null when the game has no scaler or the user hid the pills);
  * `onUpscalerBadges` calls back when any of them changes. Both are absent on a Panel that does not offer them.
+ * A theme drawing its own pill marks that surface with `data-pdc-own-badge` so Panel's cover scan skips it.
  */
 export type ThemeForceCloseResult = "not_found" | "terminated" | "killed" | "failed" | "unavailable";
 

@@ -14,6 +14,7 @@ from pathlib import Path, PurePosixPath
 from pdc_platform.host_env import clean_env, resolve_bin
 
 from . import pe
+from .assets import sha256
 
 ARCHIVES = (".zip", ".7z", ".rar")
 MAX_ARCHIVE = 512 * 1024 * 1024
@@ -90,7 +91,7 @@ def _unsafe(member: str) -> bool:
 
 
 def _locate(dependency, path: Path) -> dict[str, str]:
-    """Wanted file name -> its member inside the archive (or the file itself for a loose DLL)."""
+    """Wanted name or pinned path -> its member inside the archive."""
     wanted = {member.casefold(): member for member in dependency.files.values()}
     if path.suffix.lower() == ".dll":
         if set(wanted) != {path.name.casefold()}:
@@ -101,7 +102,8 @@ def _locate(dependency, path: Path) -> dict[str, str]:
         raise UserFileError("unsafe_archive")
     found: dict[str, str] = {}
     for member in members:
-        name = PurePosixPath(member.replace("\\", "/")).name.casefold()
+        path_name = member.replace("\\", "/")
+        name = (path_name if dependency.sha256 else PurePosixPath(path_name).name).casefold()
         if name in wanted:
             if wanted[name] in found:
                 raise UserFileError("ambiguous_files")
@@ -111,11 +113,13 @@ def _locate(dependency, path: Path) -> dict[str, str]:
     return found
 
 
-def _extract(path: Path, members: dict[str, str], destination: Path) -> None:
+def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: bool = False) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     if path.suffix.lower() == ".dll":
         shutil.copyfile(path, destination / next(iter(members)))
         return
+    for wanted in members:
+        (destination / wanted).parent.mkdir(parents=True, exist_ok=True)
     if path.suffix.lower() == ".zip":
         with zipfile.ZipFile(path) as archive:
             for wanted, member in members.items():
@@ -127,7 +131,11 @@ def _extract(path: Path, members: dict[str, str], destination: Path) -> None:
     staging = Path(tempfile.mkdtemp(dir=destination, prefix=".unpack-"))
     try:
         if _archiver() == "7z":
-            command = ["7z", "x", "-y", f"-o{staging}", str(path.resolve())]
+            command = ["7z", "x", "-y", f"-o{staging}"]
+            if pinned:
+                command += ["-spd", "--", str(path.resolve()), *members.values()]
+            else:
+                command.append(str(path.resolve()))
         else:
             # bsdtar reads member names as patterns: escape so "Plugin [1.1.2]/x.dll" means itself.
             patterns = [re.sub(r"([][*?\\])", r"\\\1", member) for member in members.values()]
@@ -147,6 +155,8 @@ def _extract(path: Path, members: dict[str, str], destination: Path) -> None:
 
 
 def _version(dependency, path: Path, extracted: Path | None) -> str | None:
+    if dependency.sha256:
+        return dependency.version
     if extracted is not None:
         for member in dependency.files.values():
             if (extracted / member).suffix.lower() == ".dll":
@@ -156,11 +166,19 @@ def _version(dependency, path: Path, extracted: Path | None) -> str | None:
     return _filename_version(path.name)
 
 
-def _readable(dependency, path: Path) -> dict[str, str]:
+def _check_file(path: Path) -> int:
     if path.is_symlink() or not path.is_file() or path.suffix.lower() not in (*ARCHIVES, ".dll"):
         raise UserFileError("unreadable")
-    if path.stat().st_size > MAX_ARCHIVE:
+    size = path.stat().st_size
+    if size > MAX_ARCHIVE:
         raise UserFileError("too_large")
+    return size
+
+
+def _readable(dependency, path: Path) -> dict[str, str]:
+    size = _check_file(path)
+    if dependency.sha256 and (size != dependency.size or sha256(path) != dependency.sha256):
+        raise UserFileError("missing_files")
     return _locate(dependency, path)
 
 
@@ -170,13 +188,16 @@ def inspect(dependency, path: Path) -> dict:
     result = {"ok": False, "reason": None, "version": None, "filename": path.name}
     try:
         members = _readable(dependency, path)
-        with tempfile.TemporaryDirectory(prefix="pdc-user-file-") as scratch:
-            dll_members = {k: v for k, v in members.items() if k.lower().endswith(".dll")}
-            extracted = None
-            if dll_members:
-                _extract(path, dll_members, Path(scratch))
-                extracted = Path(scratch)
-            result["version"] = _version(dependency, path, extracted)
+        if dependency.sha256:
+            result["version"] = dependency.version
+        else:
+            with tempfile.TemporaryDirectory(prefix="pdc-user-file-") as scratch:
+                dll_members = {k: v for k, v in members.items() if k.lower().endswith(".dll")}
+                extracted = None
+                if dll_members:
+                    _extract(path, dll_members, Path(scratch))
+                    extracted = Path(scratch)
+                result["version"] = _version(dependency, path, extracted)
     except UserFileError as error:
         result["reason"] = error.code
         return result
@@ -196,7 +217,8 @@ def _inspect_cached(dependency, path: Path) -> dict:
         stat = path.stat()
     except OSError:
         return inspect(dependency, path)
-    key = (dependency.id, tuple(sorted(dependency.files.values())), str(path), stat.st_mtime_ns, stat.st_size)
+    key = (dependency.id, dependency.sha256, tuple(sorted(dependency.files.values())), str(path),
+           stat.st_ino, stat.st_ctime_ns, stat.st_mtime_ns, stat.st_size)
     if key not in _INSPECTED:
         if len(_INSPECTED) > 512:
             _INSPECTED.clear()
@@ -211,11 +233,13 @@ def candidates(dependency, folders) -> list[dict]:
         try:
             for entry in os.scandir(folder):
                 if entry.is_file(follow_symlinks=False) and entry.name.lower().endswith((*ARCHIVES, ".dll")):
-                    files.append((entry.stat().st_mtime, Path(entry.path)))
+                    stat = entry.stat()
+                    if dependency.size is None or stat.st_size == dependency.size:
+                        files.append((stat.st_mtime, Path(entry.path)))
         except OSError:
             continue
     found = []
-    for _, path in sorted(files, key=lambda item: -item[0])[:MAX_SCANNED]:
+    for _, path in sorted(files, key=lambda item: (item[1].name != dependency.filename, -item[0]))[:MAX_SCANNED]:
         checked = _inspect_cached(dependency, path)
         if checked["ok"]:
             found.append({"path": str(path), "filename": path.name, "version": checked["version"]})
@@ -250,7 +274,8 @@ class Store:
 
     def status(self, dependency) -> dict:
         meta = self._meta(dependency)
-        ready = bool(meta) and all((self._folder(dependency) / "files" / m).is_file() for m in dependency.files.values())
+        ready = (bool(meta) and meta.get("sha256") == dependency.sha256
+                 and all((self._folder(dependency) / "files" / m).is_file() for m in dependency.files.values()))
         return {
             "id": dependency.id, "name": dependency.name, "page_url": dependency.page_url,
             "download_url": dependency.download_url or dependency.page_url,
@@ -270,9 +295,24 @@ class Store:
         self.root.mkdir(parents=True, exist_ok=True)
         staging = Path(tempfile.mkdtemp(dir=self.root, prefix=f".{dependency.id}-"))
         try:
-            _extract(path, _readable(dependency, path), staging / "files")
+            source = path
+            if dependency.sha256:
+                if _check_file(path) != dependency.size:
+                    raise UserFileError("missing_files")
+                source = staging / ("download" + path.suffix)
+                with path.open("rb") as downloaded, source.open("wb") as copy:
+                    remaining = dependency.size + 1
+                    while remaining and (block := downloaded.read(min(remaining, 1024 * 1024))):
+                        copy.write(block)
+                        remaining -= len(block)
+            _extract(source, _readable(dependency, source), staging / "files", pinned=bool(dependency.sha256))
+            if source != path:
+                source.unlink()
             version = _version(dependency, path, staging / "files")
-            (staging / "meta.json").write_text(json.dumps({"filename": path.name, "version": version, "at": time.time()}))
+            metadata = {"filename": path.name, "version": version, "at": time.time()}
+            if dependency.sha256:
+                metadata["sha256"] = dependency.sha256
+            (staging / "meta.json").write_text(json.dumps(metadata))
             old = self._folder(dependency)
             trash = None
             if old.exists():

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FC } from "reac
 
 import { getUpscalerLive, type UpscalerKey } from "../api";
 import { useI18n } from "../i18n";
+import { useDeferredFocus } from "../hooks/useDeferredFocus";
 import { pressUpscalerKeyInGame } from "./gameHotkey";
 import { fpsCounterSnapshot, subscribeFpsCounter, toggleFpsCounter } from "./fpsCounter";
 import type { ScalerFallback } from "./types";
@@ -17,6 +18,9 @@ export interface UpscalerLive {
   canPause: boolean;
   active: boolean;
   fallback?: ScalerFallback | null;
+  requestedMultiplier?: number | null;
+  maxMultiplier?: number | null;
+  selectedMultiplier?: number | null;
 }
 
 /** What the running game reports through OptiScaler's log, polled while the page is open. */
@@ -51,6 +55,9 @@ export function useUpscalerLive(appid: string, enabled: boolean, onActive?: () =
         canPause: next.fg_toggle !== false,
         active: next.result === "active",
         fallback: next.fallback ?? null,
+        requestedMultiplier: next.xefg_requested_multiplier ?? null,
+        maxMultiplier: next.xefg_max_multiplier ?? null,
+        selectedMultiplier: next.xefg_selected_multiplier ?? null,
       });
     };
     void read();
@@ -74,8 +81,13 @@ export const DuringPlay: FC<{
   live: UpscalerLive;
   onGenerating: (generating: boolean | null) => void;
   onCompare: () => void;
-}> = ({ appid, optiscaler, fpsCounter = true, fg, live, onGenerating, onCompare }) => {
+  focusCompare?: boolean;
+  /** Called once the compare row took the focus, so a later remount does not take it again. */
+  onCompareFocused?: () => void;
+}> = ({ appid, optiscaler, fpsCounter = true, fg, live, onGenerating, onCompare, focusCompare, onCompareFocused }) => {
   const { t } = useI18n();
+  const compareRow = useRef<HTMLDivElement>(null);
+  useDeferredFocus(compareRow, !!focusCompare, () => onCompareFocused?.());
   const counter = useSyncExternalStore(subscribeFpsCounter, () => fpsCounterSnapshot(appid));
   const [pressing, setPressing] = useState<UpscalerKey | null>(null);
   const [failed, setFailed] = useState(false);
@@ -105,7 +117,7 @@ export const DuringPlay: FC<{
           <ListRow first label={t("up.play.fps")} on={counter.on} busy={counter.busy} disabled={pressing !== null}
             onPress={() => void press("fps")} />
         )}
-        <ListRow first={!(optiscaler && fpsCounter)} label={t("up.play.compare")} chevron onPress={onCompare} />
+        <ListRow rowRef={compareRow} first={!(optiscaler && fpsCounter)} label={t("up.play.compare")} chevron onPress={onCompare} />
         {optiscaler && (
           <ListRow label={t("up.play.menu")} detail={t("up.play.menu.detail")} busy={pressing === "menu"}
             disabled={counter.busy || (pressing !== null && pressing !== "menu")} onPress={() => void press("menu")} />
@@ -115,6 +127,11 @@ export const DuringPlay: FC<{
             disabled={counter.busy || (pressing !== null && pressing !== "fg")} onPress={() => void press("fg")} />
         )}
       </ListCard>
+      {fg && live.requestedMultiplier != null && live.maxMultiplier != null && (
+        <Note tone={live.requestedMultiplier > live.maxMultiplier ? "warn" : undefined}>
+          {t("up.fg.xemfg.maxObserved", { maximum: live.maxMultiplier, requested: live.requestedMultiplier })}
+        </Note>
+      )}
       {(failed || counter.failed) && <Note tone="warn">{t("up.live.failed")}</Note>}
     </>
   );

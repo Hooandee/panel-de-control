@@ -35,6 +35,7 @@ const isActive = (v: string | boolean | undefined): boolean => v !== undefined &
 /** Drives the launch-options editor for one game: read the Steam string once
  *  (baseline), derive active pills, recompose + autosave on every toggle. */
 export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): LaunchEditor {
+  const launchAppid = game.isNonSteam ? undefined : String(game.liveAppid);
   const [baseline, setBaseline] = useState<Parsed | null>(null);
   const [error, setError] = useState(false);
   const [compat, setCompat] = useState<{ name: string; display: string }>({ name: "", display: "" });
@@ -60,7 +61,7 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
         setError(true);
         return;
       }
-      const p = parse(d.launch);
+      const p = parse(d.launch, launchAppid);
       // Seed baseline + selections together (no all-off frame that would strip + autosave).
       setBaseline(p);
       setSelections(detectSelections(p, catalog));
@@ -69,7 +70,7 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
     return () => {
       cancelled = true;
     };
-  }, [game.liveAppid]);
+  }, [game.liveAppid, launchAppid]);
 
   // Custom pills load async → re-derive from the in-memory baseline (no re-read).
   useEffect(() => {
@@ -112,7 +113,7 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
         return;
       }
       pending.current = null;
-      setBaseline(parse(target)); // the composed string is now the saved baseline
+      setBaseline(parse(target, launchAppid));
       const fresh = Object.keys(selections).filter((k) => isActive(selections[k]) && !bumped.current.has(k));
       if (fresh.length) {
         fresh.forEach((k) => bumped.current.add(k));
@@ -128,7 +129,7 @@ export function useLaunchEditor(game: GameEntry, catalog: Pill[] = CATALOG): Lau
       savedFlash.current = setTimeout(() => setStatus(null), 1500);
     }, 500);
     return () => clearTimeout(id);
-  }, [preview, dirty, baseline, selections, game.stableKey, game.liveAppid, game.isNonSteam]);
+  }, [preview, dirty, baseline, selections, game.stableKey, game.liveAppid, game.isNonSteam, launchAppid]);
 
   // Flush a pending change on unmount (closed before the debounce fired).
   useEffect(

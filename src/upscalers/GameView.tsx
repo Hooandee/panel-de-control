@@ -28,27 +28,28 @@ import { theme } from "../theme";
 import {
   QUALITIES, badgeLabel, buildLabel, defaultChoice, lastOutputHeight, megabytes, renderHeight,
   buildBlocker, gameNotice, gameOutputHeight, protonFsr4Env, restoredChoice, steamMachineStrain,
-  fallbackLine,
+  fallbackLine, fgAddonRoute,
 } from "./model";
 import { scalerSwitching } from "./scalerTransition";
 import { MakoScaling } from "./MakoScaling";
 import { getMakoStatus } from "../api";
 import { ImageControls, type ImageControlsHandle } from "./ImageControls";
 import { AdvancedIni } from "./AdvancedIni";
-import { clearInstallRequest, onJobUpdate, readInstallJobId, readInstallRequest, startInstallJob, takeJobNotice, trackJob, waitForJobCompletion } from "./jobRunner";
+import { clearInstallRequest, needsGeFrameGenInstall, onJobUpdate, preflightGe, readInstallJobId, readInstallRequest, startInstallJob, takeJobNotice, trackJob, waitForJobCompletion } from "./jobRunner";
 import { DuringPlay, useUpscalerLive } from "./LivePanel";
 import { pressUpscalerKeyInGame } from "./gameHotkey";
 import { WikiFacts } from "./WikiFacts";
 import { restartGame } from "./restartGame";
 import { cancelPendingInstall, holdForRestart, onPendingInstalls, pendingInstall, queueForGameExit, runPendingInstall, takePendingFailure } from "./pendingInstall";
 import { showModal } from "../navigation/showModal";
+import type { GeUpgrade } from "./launchOwnership";
 import { holdPage, onDraft, showGame, writeDraft, type PageDraft } from "./pageMemory";
-import { LaunchMixNotice } from "./LaunchMixNotice";
+import { configuredLaunchTools } from "./launchTools";
 import { JobProgress } from "./JobProgress";
 import { FrameGenRow } from "./FrameGenRow";
 import { useThemes } from "../themes/useThemes";
 import { ModelPicker } from "./ModelPicker";
-import { detectedGameInput, gameUpscalerGuidance, initialBuild, needsManualGameConfig, testedDefault } from "./testedDefaults";
+import { detectedGameInput, gameUpscalerGuidance, initialBuild, needsManualGameConfig, skyrimInitialBuild, testedDefault } from "./testedDefaults";
 import { ModFile, modDownload, wikiModName } from "./ModFile";
 import { UserFiles } from "./UserFiles";
 import { markPendingReinstall, takePendingReinstall } from "./userFileWatch";
@@ -56,13 +57,15 @@ import { replaceForeignInstallation } from "./foreignReplacement";
 import {
   ActionButton, Fold, Label, ListCard, ListRow, Note, Notice, Row, SegmentRow, Skeleton, Spinner, statusColor,
 } from "./parts";
-import type { BuildInfo, GameDetail, Quality, UpscalerChoice, UpscalerJob, UpscalerStatus, UpscalersOverview, VerifyResult } from "./types";
+import type { BuildInfo, FgAddonRoute, GameDetail, Quality, UpscalerChoice, UpscalerJob, UpscalerStatus, UpscalersOverview, VerifyResult } from "./types";
 import { upscalerErrorCode } from "./errorCode";
+import { onAutoRepairFinished } from "./autoRepair";
 
 const INPUT_NAMES: Record<string, string> = { dlss: "DLSS", fsr31: "FSR 3.1", fsr2: "FSR 2", xess: "XeSS" };
 
 // Games whose saved changes wait for the next launch; kept across leaving the page until the game closes.
 const savedForNextLaunch = new Set<string>();
+const pendingExePicks = new Map<string, Promise<GameDetail | null>>();
 const RETRYABLE = new Set(["download_failed", "hash_mismatch", "size_mismatch", "no_space", "helixsr_failed"]);
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
@@ -89,6 +92,7 @@ export const GameView: FC<{
 }> = ({ game, overview, onBack, onChanged, draft }) => {
   const { t } = useI18n();
   const appid = String(game.liveAppid);
+  const steamAppid = game.isNonSteam ? undefined : appid;
   const themes = useThemes();
   const duo = themes.cards.some((card) => card.id === "hooandee-duo" && card.active)
     || themes.snapshot.themes.some((theme) => theme.name === "Hooandee Duo" && theme.enabled);
@@ -151,22 +155,23 @@ export const GameView: FC<{
       const current = ++generation;
       void Promise.all([activeDisplayResolution(), readAppDetails(game.liveAppid), getUpscalerLaunchReceipt(appid, "mako")])
         .then(([output, app, receipt]) => {
-          if (current === generation) setSpatialOutput(app && !hasMakoLeftover(app.launch, receipt) ? output : null);
+          if (current === generation) setSpatialOutput(app && !hasMakoLeftover(app.launch, receipt, steamAppid) ? output : null);
         }).catch(() => { if (current === generation) setSpatialOutput(null); });
     };
     refresh();
     window.addEventListener("resize", refresh);
     window.addEventListener("pdc-mako-changed", refresh);
     return () => { generation++; window.removeEventListener("resize", refresh); window.removeEventListener("pdc-mako-changed", refresh); };
-  }, [checkSpatial, appid, game.liveAppid]);
+  }, [checkSpatial, appid, game.liveAppid, steamAppid]);
   const tested = testedDefault(detail, appid, overview, checkSpatial ? spatialOutput : null, reshadeRedirected);
-  const preferred = initialBuild(detail?.preferred ?? overview.preferred, tested, detail?.analysis.anti_cheat_kind === "signed_only");
+  const keepPreferred = !!detail?.install || detail?.analysis.anti_cheat_kind === "signed_only";
+  const { build: preferred, model: testedModel } = (!keepPreferred && skyrimInitialBuild(detail, appid, overview))
+    || initialBuild(detail?.preferred ?? overview.preferred, tested, keepPreferred);
   const testedSpatial = tested?.mode === "mako";
   useEffect(() => {
     if (!detail || detail.install || spatialSelected.current !== undefined || hasLocalChoice.current || pendingInstall(appid) || readInstallRequest(appid)) return;
     setSpatial(spatialInstalled || testedSpatial);
   }, [appid, detail, spatialInstalled, testedSpatial]);
-  const testedModel = tested && tested.mode !== "mako" && tested.build === preferred && tested.model === "lite" ? "lite" : null;
   useEffect(() => {
     if (!detail || detail.install || hasLocalChoice.current || pendingInstall(appid) || readInstallRequest(appid)) return;
     setChoice({ ...defaultChoice(preferred), model: testedModel });
@@ -175,7 +180,7 @@ export const GameView: FC<{
     recordUiEvent("upscalers", action, {
       appid, stage: action === "restart_result" ? "result" : "intent",
       build: next.build, model: next.model, quality: next.quality,
-      sharpness: next.sharpness, fg: next.fg, fg_route: next.fg_route,
+      sharpness: next.sharpness, fg: next.fg, fg_route: next.fg_route, fg_multiplier: next.fg_multiplier,
     }, ok);
   };
   const changeChoice = (next: UpscalerChoice) => {
@@ -203,7 +208,7 @@ export const GameView: FC<{
   const job = trackedJob?.appid === appid ? trackedJob : null;
   const [message, setMessage] = useState<string | null>(() => {
     const notice = takeJobNotice(appid);
-    if (job?.state === "error") return jobErrorText(t, job);
+    if (job?.state === "error" && !job.automatic) return jobErrorText(t, job);
     return notice ? t(notice.key, notice.params) : null;
   });
   const [verify, setVerify] = useState<VerifyResult | null>(null);
@@ -221,19 +226,34 @@ export const GameView: FC<{
   const [foreignBusy, setForeignBusy] = useState(false);
   const foreignPending = useRef(false);
   const [compat, setCompat] = useState<string | null>(null);
+  const [launchTools, setLaunchTools] = useState<{ appid: number; names: string[] } | null>(null);
   useEffect(() => {
-    let cancelled = false;
-    readAppDetails(game.liveAppid).then((d) => { if (!cancelled) {
-      setCompat(d?.compatName ?? "");
-      setReshadeRedirected(!!getEnv(parse(d?.launch ?? ""), "RESHADE_BASE_PATH_OVERRIDE"));
-    } }).catch(() => undefined);
-    return () => { cancelled = true; };
-  }, [game.liveAppid]);
+    let generation = 0;
+    const refresh = () => {
+      const current = ++generation;
+      void readAppDetails(game.liveAppid).then((details) => {
+        if (current !== generation) return;
+        const launch = details?.launch ?? "";
+        setCompat(details?.compatName ?? "");
+        setReshadeRedirected(!!getEnv(parse(launch, steamAppid), "RESHADE_BASE_PATH_OVERRIDE"));
+        setLaunchTools({ appid: game.liveAppid, names: configuredLaunchTools(launch, steamAppid) });
+      }).catch(() => undefined);
+    };
+    refresh();
+    window.addEventListener("pdc-mako-changed", refresh);
+    window.addEventListener("pdc-lsfg-changed", refresh);
+    return () => {
+      generation++;
+      window.removeEventListener("pdc-mako-changed", refresh);
+      window.removeEventListener("pdc-lsfg-changed", refresh);
+    };
+  }, [game.liveAppid, steamAppid]);
   const capabilities = useProtonCapabilities(compat ?? "", compat === null);
   const protonEnv = capabilities.status === "ready"
     ? protonFsr4Env(CATALOG, (pill) => pillVisible(pill, capabilities.envs, overview.gpu as GpuGen))
     : null;
   const [comparing, setComparing] = useState(() => isComparing(appid));
+  const [compareClosed, setCompareClosed] = useState(false);
   const runningGame = useRunningGame();
   const gameRunning = runningGame?.liveAppid === game.liveAppid;
   useEffect(() => {
@@ -249,8 +269,14 @@ export const GameView: FC<{
 
   const load = useCallback(async (background = false) => {
     try {
-      const hint = game.isNonSteam ? await readShortcutHint(game.liveAppid, game.name) : null;
-      const next = await getUpscalersGame(appid, hint);
+      let picked: GameDetail | null = null;
+      try {
+        picked = await pendingExePicks.get(appid) ?? null;
+      } catch (error) {
+        if (mounted.current) setMessage(errorText(t, upscalerErrorCode(error)));
+      }
+      const hint = !picked && game.isNonSteam ? await readShortcutHint(game.liveAppid, game.name) : null;
+      const next = picked ?? await getUpscalersGame(appid, hint);
       if (!mounted.current) return;
       setDetail(next);
       setLoadError(null);
@@ -264,13 +290,17 @@ export const GameView: FC<{
     } catch (error) {
       if (mounted.current) setLoadError(upscalerErrorCode(error));
     }
-  }, [appid, overview.preferred, overview.builds, game.isNonSteam, game.liveAppid, game.name]);
+  }, [appid, overview.preferred, overview.builds, game.isNonSteam, game.liveAppid, game.name, t]);
 
   useEffect(() => {
     mounted.current = true;
     void load(true);
     return () => { mounted.current = false; };
   }, [load]);
+
+  useEffect(() => onAutoRepairFinished((repairedAppid) => {
+    if (repairedAppid === appid && mounted.current) void load(true);
+  }), [appid, load]);
 
   const [wikiUpdating, setWikiUpdating] = useState(false);
   useEffect(() => {
@@ -287,6 +317,11 @@ export const GameView: FC<{
     if (next.appid !== appid || !mounted.current) return;
     setJob(next);
     if (!finished) return;
+    if (next.automatic) {
+      void load(true);
+      onChanged();
+      return;
+    }
     takeJobNotice(appid);
     if (next.state === "error") {
       setMessage(jobErrorText(t, next));
@@ -298,7 +333,9 @@ export const GameView: FC<{
   }), [appid, load, onChanged, t]);
 
   useEffect(() => {
-    if (job?.state === "running") trackJob(job, { appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam });
+    if (job && !job.automatic && (job.state === "running" || job.ge_transition)) {
+      trackJob(job, { appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam });
+    }
   }, [job?.id]);
 
   const start = async (run: () => Promise<UpscalerJob>) => {
@@ -309,6 +346,7 @@ export const GameView: FC<{
       setJob(started);
       trackJob(started, { appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam });
     } catch (error) {
+      if (upscalerErrorCode(error) === "ge_upgrade_cancelled") return;
       recordUiEvent("upscalers", "action_error", { appid, code: upscalerErrorCode(error) }, false);
       setMessage(errorText(t, upscalerErrorCode(error)));
       if (["transition_failed_clean", "transition_restore_failed"].includes(upscalerErrorCode(error))) { void load(); onChanged(); }
@@ -321,6 +359,9 @@ export const GameView: FC<{
   const status = install?.status ?? null;
   const sameBuild = install?.build === choice.build;
   const solution = detail?.solutions?.[choice.build] ?? (detail?.install?.build === choice.build ? detail.solution : null);
+  const nativeVulkanAvailable = !!solution?.vulkan_native_available;
+  const nativeVulkan = !!choice.vulkan_native && nativeVulkanAvailable;
+  const nativeVulkanChanged = !!install?.options.vulkan_native !== nativeVulkan;
   const qualityMode = qualityControl(detail, solution, sameBuild);
   const qualityChanged = qualityMode.mode === "panel" && install?.options.quality !== choice.quality;
   const modelChanged = (install?.options.model ?? builds.find((build) => build.id === install?.build)?.models?.[0] ?? null)
@@ -329,8 +370,10 @@ export const GameView: FC<{
     && Object.values(detail.analysis.inputs).every((files) => !files?.length);
   const avoidedFile = detail?.recipe_info?.user_files?.find((file) => file.state === "avoid");
   const awaitingExit = !!queued && queued.build === choice.build && (queued.model ?? null) === (choice.model ?? null)
+    && !!queued.vulkan_native === nativeVulkan
     && (!detail?.recipe_info?.quality_on_exit || (queued.quality ?? null) === (choice.quality ?? null));
-  const dirty = !awaitingExit && (spatialInstalled || !install || !sameBuild || qualityChanged || install.options.sharpness !== choice.sharpness || modelChanged);
+  const dirty = !awaitingExit && (spatialInstalled || !install || !sameBuild || qualityChanged || install.options.sharpness !== choice.sharpness || modelChanged || nativeVulkanChanged);
+  const modelNeedsInstall = modelChanged && !!detail?.skyrim_upscaling && choice.build === "fsr-4.1.2-beta";
   const selectedFgPlan = solution ? solution.offered_fg_plan ?? solution.fg_plan : detail?.fg_plan;
   const routes = selectedFgPlan?.routes ?? {};
   const route = choice.fg_route ?? (selectedFgPlan?.route ?? selectedFgPlan?.source ?? "game");
@@ -342,19 +385,41 @@ export const GameView: FC<{
   const externalHelix = !install && detail?.analysis.foreign_identity?.engine === "helixsr";
   const installedOptiscaler = !!install && installedBuild?.way !== "fsr" && installedBuild?.engine !== "proton" && installedBuild?.engine !== "dll";
   const installedRoute = install?.options.fg_route ?? detail?.fg_plan?.route ?? detail?.fg_plan?.source ?? null;
-  const scalerChoice = { ...choice, fg: install?.options.fg ?? "off" as const, fg_route: install?.options.fg_route ?? null };
-  // ANR FG only runs on OptiScaler 10: another version goes in without it.
-  const dropsAnr = scalerChoice.fg_route === "anr" && !selected?.anr;
+  const { optiscaler_release, ...scalerOptions } = choice;
+  const scalerChoice = {
+    ...scalerOptions,
+    vulkan_native: nativeVulkan || undefined,
+    fg: install?.options.fg ?? "off" as const,
+    fg_route: install?.options.fg_route ?? null,
+    fg_multiplier: install?.options.fg_multiplier,
+  };
+  const dropsFgAddon = fgAddonRoute(scalerChoice.fg_route) && !selected?.anr;
   // Accepting the anti-cheat warning sticks to the install it was given for, so reinstalling that game (a new mod or user
   // file, another version) doesn't ask again; installs from before the flag existed only went in after the warning.
   const acceptedBefore = !!install && (install.anti_cheat_accepted
     ?? (installedBuild?.engine !== "proton" && !!detail?.analysis.anti_cheat && detail?.analysis.anti_cheat_kind !== "signed_only"));
   const antiCheatAccepted = confirmAntiCheat || acceptedBefore;
   const antiCheatApplies = !!detail?.analysis.anti_cheat && !(selected?.engine && detail.analysis.anti_cheat_exempt?.includes(selected.engine));
-  const installSelected = () => startInstallJob({ appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam }, {
-    ...scalerChoice, ...(replacesFsr || dropsAnr ? { fg: "off" as const } : {}), confirm_anti_cheat: antiCheatAccepted,
+  const jobGame = { appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam };
+  const confirmGeTakeover = (upgrades: GeUpgrade[]) => new Promise<boolean>((resolve) => {
+    holdPage();
+    const names = upgrades.map((key) => t(key === "PROTON_FSR4_UPGRADE" ? "up.ge.fsr" : "up.ge.mlfg"));
+    showModal(<ConfirmModal
+      strTitle={t("up.ge.title")}
+      strDescription={t("up.ge.body", { features: names.join(", ") })}
+      strOKButtonText={t("up.ge.replace")}
+      strCancelButtonText={t("up.bulk.cancel")}
+      onOK={() => resolve(true)}
+      onCancel={() => resolve(false)}
+      onEscKeypress={() => resolve(false)}
+    />, window, { strTitle: t("up.ge.title"), fnOnClose: () => queueMicrotask(() => resolve(false)) });
+  });
+  const interactiveInstall = (next: UpscalerChoice) => startInstallJob(jobGame, next, confirmGeTakeover);
+  const selectedInstallChoice = (): UpscalerChoice => ({
+    ...scalerChoice, ...(replacesFsr || dropsFgAddon ? { fg: "off" as const } : {}), confirm_anti_cheat: antiCheatAccepted,
     ...(selected?.engine === "proton" && protonEnv ? { env: protonEnv } : {}),
   });
+  const installSelected = () => interactiveInstall(selectedInstallChoice());
   const reinstall = () => start(installSelected);
   // A user file changed (here or while this page was closed): it goes into the installed game once nothing blocks it.
   useEffect(() => {
@@ -365,7 +430,7 @@ export const GameView: FC<{
     const request = job ? readInstallRequest(appid, job.id) : null;
     trace("retry", request ?? choice);
     return start(request
-      ? () => startInstallJob({ appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam }, request)
+      ? () => interactiveInstall(request)
       : installSelected);
   };
   const adoptAndInstall = async () => {
@@ -375,7 +440,22 @@ export const GameView: FC<{
     foreignPending.current = true;
     setForeignBusy(true);
     try {
-      await replaceForeignInstallation(() => adoptForeignUpscaler(appid), installSelected, start, async () => {
+      const next = selectedInstallChoice();
+      let approved: Awaited<ReturnType<typeof preflightGe>>;
+      await replaceForeignInstallation(async () => {
+        if (!detail.launcher) approved = await preflightGe(jobGame, next, confirmGeTakeover);
+        await adoptForeignUpscaler(appid);
+      }, async () => {
+        try {
+          return await startInstallJob(jobGame, next, undefined, approved);
+        } catch (error) {
+          const code = upscalerErrorCode(error);
+          if (["ge_upgrade_conflict", "ge_upgrade_unreadable", "skyrim_dependencies", "mod_launch_conflict"].includes(code)) {
+            await restoreForeignUpscaler(appid);
+          }
+          throw error;
+        }
+      }, start, async () => {
         await load();
         onChanged();
       });
@@ -387,20 +467,29 @@ export const GameView: FC<{
 
   const apply = async () => {
     trace("apply");
-    if (gameRunning && !spatialInstalled && (!install || !sameBuild || modelChanged || (qualityChanged && !!detail?.recipe_info?.quality_on_exit))) {
-      // The running game holds OptiScaler's files (and REFramework rewrites its quality on exit): it goes in as soon as it closes.
-      queueForGameExit({ appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam }, {
-        ...scalerChoice, ...(replacesFsr || dropsAnr ? { fg: "off" as const } : {}), confirm_anti_cheat: antiCheatAccepted,
-        ...(selected?.engine === "proton" && protonEnv ? { env: protonEnv } : {}),
-      });
+    if (gameRunning && !spatialInstalled && (!install || !sameBuild || modelChanged || nativeVulkanChanged || (qualityChanged && !!detail?.recipe_info?.quality_on_exit))) {
+      const next = selectedInstallChoice();
+      try {
+        if (!detail?.launcher) await preflightGe(jobGame, next);
+      } catch (error) {
+        setMessage(errorText(t, upscalerErrorCode(error)));
+        return;
+      }
+      queueForGameExit(jobGame, next);
       setMessage(null);
       setApplied(null);
       return;
     }
-    if (install && sameBuild && !spatialInstalled) {
+    if (install && sameBuild && !spatialInstalled && !nativeVulkanChanged && !modelNeedsInstall) {
       setMessage(null);
       setApplied(null);
       try {
+        if (!detail?.launcher && (scalerChoice.build.startsWith("fsr-4") || scalerChoice.fg === "on")
+          && await needsGeFrameGenInstall(jobGame, scalerChoice.fg === "on", scalerChoice.build)) {
+          if (gameRunning) throw new Error("ge_upgrade_conflict");
+          await reinstall();
+          return;
+        }
         const requestId = readInstallJobId(appid);
         const result = await configureUpscaler(appid, scalerChoice);
         if (modelChanged) setVerify(null);
@@ -416,14 +505,34 @@ export const GameView: FC<{
     await reinstall();
   };
 
-  const applyFrameGeneration = async (fg: "on" | "off", fg_route: UpscalerChoice["fg_route"]) => {
-    trace("frame_generation", { ...choice, fg, fg_route });
+  const applyFrameGeneration = async (fg: "on" | "off", fg_route: UpscalerChoice["fg_route"], multiplier?: 2 | 3 | 4) => {
+    const xeOutput = (routes[fg_route ?? "game"] as { output?: string } | undefined)?.output === "xefg";
+    const fg_multiplier = fg === "on" && overview.xemfg_available === true && overview.gpu === "intel" && xeOutput
+      ? multiplier ?? choice.fg_multiplier ?? install?.options.fg_multiplier ?? 2 : null;
+    const xemfgChoice = overview.xemfg_available === true ? { fg_multiplier } : {};
+    trace("frame_generation", { ...choice, fg, fg_route, fg_multiplier });
     if (blocked || running) throw new Error("blocked");
-    if (fg === "on" && fg_route === "anr") return applyAnr();
+    if (fg === "on" && fgAddonRoute(fg_route)) return applyFgAddon(fg_route);
+    if (fg_route === "skyrim" || (fg === "off" && install?.options.fg === "on" && installedRoute === "skyrim")) {
+      if (!install) throw new Error("not_installed");
+      const { optiscaler_release, ...options } = restoredChoice(install.build, install.options, builds, preferred);
+      const requestId = readInstallJobId(appid);
+      const settings = { fg, fg_route: fg === "on" ? "skyrim" as const : null };
+      await configureUpscaler(appid, { ...options, ...settings });
+      if (requestId) clearInstallRequest(appid, requestId);
+      keepDraft.current = true;
+      changeChoice({ ...choice, ...settings });
+      await load();
+      onChanged();
+      return;
+    }
     const configureInstalled = !!install && (sameBuild || fg === "off");
     const fgSolution = detail?.solutions?.[configureInstalled ? install!.build : choice.build];
-    const next = { ...(configureInstalled ? restoredChoice(install!.build, install!.options, builds, preferred) : choice), fg, fg_route };
-    if (configureInstalled) {
+    const base = configureInstalled ? restoredChoice(install!.build, install!.options, builds, preferred) : choice;
+    const { optiscaler_release, ...options } = base;
+    const next = { ...options, fg, fg_route, ...xemfgChoice };
+    const geReinstall = configureInstalled && !detail?.launcher && await needsGeFrameGenInstall(jobGame, fg === "on", next.build);
+    if (configureInstalled && !geReinstall) {
       const requestId = readInstallJobId(appid);
       const recoveryOnly = fg === "off" && install?.options.fg === "on" && !!fgSolution
         && (!!fgSolution.blocked_reason || !installedRoute || !fgSolution.fg_plan?.routes?.[installedRoute]);
@@ -431,26 +540,33 @@ export const GameView: FC<{
       if (requestId) clearInstallRequest(appid, requestId);
       if (gameRunning) setApplied(result.live ? "now" : "restart");
       keepDraft.current = true;
-      changeChoice({ ...choice, fg, fg_route });
+      changeChoice({ ...choice, fg, fg_route, ...xemfgChoice });
       await load();
       onChanged();
-    } else if (fg === "on") {
-      const started = await startInstallJob({ appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam }, { ...next, confirm_anti_cheat: antiCheatAccepted });
+    } else if (fg === "on" || geReinstall) {
+      if (gameRunning) {
+        if (geReinstall) throw new Error("ge_upgrade_conflict");
+        if (!detail?.launcher) await preflightGe(jobGame, next);
+        queueForGameExit(jobGame, { ...next, confirm_anti_cheat: antiCheatAccepted });
+        return;
+      }
+      const started = await interactiveInstall({ ...next, confirm_anti_cheat: antiCheatAccepted });
       setJob(started);
       await waitForJobCompletion(started.id);
     }
   };
 
-  /** ANR FG: Panel picks the OptiScaler 10 build it runs with (FSR 4.1.2) and installs its provider beside it. */
-  const applyAnr = async () => {
+  const applyFgAddon = async (route: FgAddonRoute) => {
     const target = installedBuild?.anr ? installedBuild.id : overview.anr_build;
-    if (!target) throw new Error("anr_build");
+    if (!target) throw new Error(route === "anr" ? "anr_build" : "helixsr_fg_build");
     const keep = install?.build === target;
     const base = keep ? restoredChoice(install!.build, install!.options, builds, preferred) : { ...choice, build: target, model: null };
-    const next = { ...base, fg: "on" as const, fg_route: "anr" as const };
+    const { optiscaler_release, ...options } = base;
+    const next = { ...options, fg: "on" as const, fg_route: route, ...(overview.xemfg_available === true ? { fg_multiplier: null } : {}) };
     keepDraft.current = true;
     changeChoice(next);
-    if (keep && install?.options.fg_route === "anr") {
+    const provider = install?.fg_provider ?? (install?.anr || install?.options.fg_route === "anr" ? "anr" : null);
+    if (keep && provider === route && (detail?.launcher || !(await needsGeFrameGenInstall(jobGame, true, next.build)))) {
       try {
         const result = await configureUpscaler(appid, next);
         if (gameRunning) setApplied(result.live ? "now" : "restart");
@@ -458,11 +574,10 @@ export const GameView: FC<{
         onChanged();
         return;
       } catch (error) {
-        // A reinstall with frame generation off took ANR's files out: they go back in with a new install.
-        if (upscalerErrorCode(error) !== "anr_reinstall") throw error;
+        if (upscalerErrorCode(error) !== (route === "anr" ? "anr_reinstall" : "helixsr_fg_reinstall")) throw error;
       }
     }
-    const started = await startInstallJob({ appid, liveAppid: game.liveAppid, isNonSteam: game.isNonSteam }, { ...next, confirm_anti_cheat: antiCheatAccepted });
+    const started = await interactiveInstall({ ...next, confirm_anti_cheat: antiCheatAccepted });
     setJob(started);
     await waitForJobCompletion(started.id);
   };
@@ -537,13 +652,42 @@ export const GameView: FC<{
   };
 
   const pickExe = async () => {
+    if (pendingExePicks.has(appid)) return;
     holdPage();
-    const picked = await openFilePicker(0 as never, detail?.analysis.target ?? "/home", true, true, undefined, ["exe"]).catch(() => null);
-    if (!picked?.realpath) return;
+    const selection = openFilePicker(0 as never, detail?.analysis.target ?? "/home", true, true, undefined, ["exe"])
+      .catch(() => null)
+      .then((picked) => {
+        if (!picked?.realpath) return null;
+        return setUpscalersExe(appid, picked.path?.startsWith("/") ? picked.path : picked.realpath);
+      });
+    pendingExePicks.set(appid, selection);
     try {
-      setDetail(await setUpscalersExe(appid, picked.realpath));
-    } catch {
-      setMessage(t("up.error.invalid_exe"));
+      const next = await selection;
+      if (next && mounted.current) {
+        setDetail(next);
+        setLoadError(null);
+        setMessage(null);
+      }
+    } catch (error) {
+      if (mounted.current) setMessage(errorText(t, upscalerErrorCode(error)));
+    } finally {
+      pendingExePicks.delete(appid);
+    }
+  };
+
+  const clearExe = async () => {
+    try {
+      const next = await setUpscalersExe(appid, null);
+      if (mounted.current) setDetail(next);
+    } catch (error) {
+      if (!mounted.current) return;
+      const code = upscalerErrorCode(error);
+      if (code === "not_installed") {
+        setDetail(null);
+        setLoadError(code);
+      } else {
+        setMessage(errorText(t, code));
+      }
     }
   };
 
@@ -570,7 +714,15 @@ export const GameView: FC<{
   const blockedBuilds = builds.filter((b) => b.available && b.supported && buildBlocker(b, inputs, protonEnv));
   const coming = builds.filter((b) => !b.available && b.supported);
   const preferredBuild = builds.find((b) => b.id === preferred && b.available && b.supported);
-  const runs = badgeLabel(installedBuild, install?.options.model, install?.build ?? "").full;
+  const runs = badgeLabel(installedBuild, install?.options.model, install?.build ?? "", install?.configured_version ?? undefined).full;
+  const scaler = install ? runs : detail?.analysis.foreign_identity?.engine === "helixsr" ? "HelixSR" : null;
+  const launchNames = detail && launchTools?.appid === game.liveAppid ? launchTools.names : [];
+  const combination = [...new Set(scaler ? [scaler, ...launchNames] : launchNames)];
+  const launchMix = launchNames.length && combination.length > 1 ? combination.join(", ") : null;
+  useEffect(() => {
+    if (launchMix) recordUiEvent("upscalers", "launch_mix", { appid: String(game.liveAppid), tools: launchMix });
+  }, [game.liveAppid, launchMix]);
+  const optiProfile = installedBuild?.engine === "optiscaler" ? t("up.overlay.profile", { profile: runs }) : undefined;
   const uses = [...new Set(Object.keys(inputs).map((k) => INPUT_NAMES[k]).filter(Boolean))];
   // Turning the game's quality off goes back to Panel's last quality, not to Native.
   if (choice.quality && QUALITIES.includes(choice.quality)) panelQuality.current = choice.quality;
@@ -636,7 +788,7 @@ export const GameView: FC<{
           ) : playing ? (
             <div style={{ display: "flex", alignItems: "center", gap: theme.space.md }}>
               <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-                <StatusLine icon={<StatusIcon status={fallback ? "loaded" : status} />} title={fallback ? fallbackLine(fallback, t) : runs} sub={fallback ? t(`up.fallback.reason.${fallback.reason}`) : undefined} tone={fallback ? "warn" : undefined} />
+                <StatusLine icon={<StatusIcon status={fallback ? "loaded" : status} />} title={fallback ? fallbackLine(fallback, t) : optiProfile ?? runs} sub={fallback ? t(`up.fallback.reason.${fallback.reason}`) : undefined} tone={fallback ? "warn" : undefined} />
                 {live.render !== null && live.output !== null && (
                   <span style={{ fontSize: theme.font.caption + 2, color: theme.color.textMuted, fontVariantNumeric: "tabular-nums" }}>
                     {t("up.res.arrow", { from: live.render, to: live.output })}
@@ -656,10 +808,10 @@ export const GameView: FC<{
           ) : install ? (
             <StatusLine
               icon={<StatusIcon status={fallback ? "loaded" : status} />}
-              title={fallback ? fallbackLine(fallback, t) : status === "active" ? t("up.state.working", { name: runs }) : status === "broken" ? t("up.status.broken") : t("up.state.installed", { name: runs })}
+              title={fallback ? fallbackLine(fallback, t) : status === "active" ? t("up.state.working", { name: optiProfile ? "OptiScaler" : runs }) : status === "broken" ? t("up.status.broken") : t("up.state.installed", { name: runs })}
               sub={fallback ? t(`up.fallback.reason.${fallback.reason}`) : status === "active" && render && output
                 ? t(render < output ? "up.state.checked" : "up.state.checkedNative", { from: render, to: output })
-                : status === "active" ? undefined : installedBuild?.engine === "dll" && status === "not_run"
+                : status === "active" ? optiProfile : installedBuild?.engine === "dll" && status === "not_run"
                   ? t("up.status.dll_not_run") : status === "loaded" && avoidedFile
                     ? t("up.userFile.avoid", { version: avoidedFile.installed_version ?? "", recommended: avoidedFile.version })
                     : status === "loaded" && missingMod
@@ -673,7 +825,13 @@ export const GameView: FC<{
               title={t("up.state.none")}
             />
           )}
-          <LaunchMixNotice liveAppid={game.liveAppid} scaler={install ? runs : detail.analysis.foreign_identity?.engine === "helixsr" ? "HelixSR" : null} />
+          {detail.auto_correction?.state === "exhausted" && <Note tone="warn">
+            {t(detail.auto_correction.reason === "vulkan_textures" ? "up.autoCorrection.vulkanExhausted" : "up.autoCorrection.exhausted")}
+          </Note>}
+          {(detail.auto_correction?.state === "testing" || detail.auto_correction?.state === "applied") && (
+            <Note>{t(detail.auto_correction.reason === "vulkan_textures" ? "up.autoCorrection.vulkan" : "up.autoCorrection.release")}</Note>
+          )}
+          {install && status !== "broken" && detail.auto_repair_attempt?.result === "success" && <Note>{t("up.autoRepair.success")}</Note>}
           {!detail.native && !externalHelix && <ModelPicker onPendingChoice={setPendingModel} gpu={overview.gpu} duo={duo} appid={appid} spatial={spatial} onSpatial={selectSpatial} builds={builds} choice={choice} inputs={inputs} protonEnv={protonEnv} dllTargets={detail.analysis.dll_targets}
             disabled={running || foreignBusy} onChange={changeChoice} testedDefault={tested} />}
           {!detail.native && !spatial && selectedEngine === "optiscaler" && !!detail.recipe_info?.user_files?.length && (
@@ -713,7 +871,14 @@ export const GameView: FC<{
           <Spinner size={12} /> {t("up.detect.analyzing")}
         </div>
       )}
-      {loadError === "not_installed" && <Note tone="warn">{t("up.error.missingFolder")}</Note>}
+      {loadError === "not_installed" && (
+        <>
+          <Note tone="warn">{t("up.error.missingFolder")}</Note>
+          {!game.isNonSteam && Number.isInteger(game.liveAppid) && game.liveAppid > 0 && game.liveAppid < 2 ** 31 && (
+            <Row><ActionButton label={t("up.exe.choose")} disabled={running} onPress={() => void pickExe()} /></Row>
+          )}
+        </>
+      )}
       {loadError && loadError !== "not_installed" && <Row><ActionButton label={t("load.retry")} onPress={() => void load(true)} /></Row>}
 
       {detail && !detail.native && (
@@ -841,11 +1006,13 @@ export const GameView: FC<{
           fg={installedOptiscaler && install?.options.fg === "on"}
           live={live}
           onGenerating={setGenerating}
-          onCompare={() => setComparing(true)}
+          focusCompare={compareClosed}
+          onCompareFocused={() => setCompareClosed(false)}
+          onCompare={() => { setCompareClosed(false); setComparing(true); }}
         />
       )}
       {detail && install && comparing && (
-        <CompareView appid={appid} gameRunning={gameRunning} onClose={() => setComparing(false)} />
+        <CompareView appid={appid} gameRunning={gameRunning} onClose={() => { setCompareClosed(true); setComparing(false); }} />
       )}
 
       {detail && (
@@ -857,12 +1024,17 @@ export const GameView: FC<{
           gameRunning={gameRunning}
           recommendedRoutes={solution ? solution.fg_plan?.routes ?? {} : undefined}
           routes={detail.native || !selectedFgPlan || replacesFsr ? {} : routes}
+          canConfigureModFg={installedOptiscaler}
           inputs={detail.native ? {} : inputs}
           optiscaler={{ fg: choice.fg ?? "off", route }}
+          fgMultiplier={choice.fg_multiplier ?? install?.options.fg_multiplier ?? 2}
           installedRoute={install?.options.fg === "on" ? install.options.fg_route ?? detail.fg_plan?.route ?? detail.fg_plan?.source ?? "game" : null}
           gpu={overview.gpu}
+          xemfgAvailable={overview.xemfg_available === true}
           anrSettings={detail.recipe_info?.anr_settings}
           onOptiscaler={(fg, fg_route) => changeChoice({ ...choice, fg, fg_route: fg_route ?? choice.fg_route ?? null })}
+          onMultiplier={(fg_multiplier) => changeChoice({ ...choice, fg_multiplier })}
+          onApplyMultiplier={(fg_multiplier) => applyFrameGeneration("on", route, fg_multiplier)}
           renderAdvanced={(restore) => detail.native ? restore && (
             <>
               <div role="separator" style={{ borderTop: `1px solid ${theme.color.hairline}`, marginTop: theme.space.md, paddingTop: theme.space.sm }} />
@@ -883,6 +1055,8 @@ export const GameView: FC<{
                     {playing && installedOptiscaler && detail.recipe_info?.fps_counter !== false && (
                       <ListRow label={t("up.play.fpsStyle")} chevron onPress={() => void nextCounterStyle()} />
                     )}
+                    {nativeVulkanAvailable && <ListRow label={t("up.vulkan.native")} caption={t("up.vulkan.native.caption")}
+                      on={nativeVulkan} disabled={running || foreignBusy} onPress={() => changeChoice({ ...choice, vulkan_native: !nativeVulkan })} />}
                     {installedOptiscaler && !running && <AdvancedIni appid={appid} />}
                     <ListRow
                       label={t("up.exe")}
@@ -892,7 +1066,7 @@ export const GameView: FC<{
                       onPress={() => void pickExe()}
                     />
                     {detail.analysis.manual && (
-                      <ListRow label={t("up.detect.auto")} disabled={running} onPress={async () => setDetail(await setUpscalersExe(appid, null))} />
+                      <ListRow label={t("up.detect.auto")} disabled={running} onPress={() => void clearExe()} />
                     )}
                     {install && !running && <ListRow label={t("up.verify")} chevron busy={verifying} onPress={() => void check()} />}
                     {install && !running && (
@@ -929,7 +1103,7 @@ export const GameView: FC<{
       {running && job && <JobProgress job={job} />}
       {running && <Row><ActionButton label={t("up.cancel")} onPress={async () => { await cancelUpscalersJob(); }} /></Row>}
       {message && <InView><Note tone="warn">{message}</Note></InView>}
-      {!running && job?.state === "error" && job.kind === "install" && RETRYABLE.has(job.error ?? "") && (
+      {!running && job?.state === "error" && !job.automatic && job.kind === "install" && RETRYABLE.has(job.error ?? "") && (
         <Row><ActionButton label={t("up.retry")} onPress={retry} /></Row>
       )}
 

@@ -1336,6 +1336,32 @@ describe("theme storage", () => {
     expect(games.howLongToBeat).toHaveBeenCalledWith(730, "Counter-Strike 2");
     host.dispose();
   });
+
+  it("drops cover badge subscriptions when an ABI-1 mount is overtaken by another reconcile", async () => {
+    const stop = vi.fn();
+    const themeStop = vi.fn(() => { throw new Error("dispose failed"); });
+    const games = { pause: vi.fn(), resume: vi.fn(), howLongToBeat: vi.fn(), protonDb: vi.fn(), onUpscalerBadges: vi.fn(() => stop) };
+    const host = new ThemeExtensionRuntimeHost({
+      client: client(), doc: document, games, log: vi.fn(),
+      evaluate: () => Object.freeze({
+        abiVersion: 1,
+        mount: (context: ThemeExtensionMountContext) => {
+          context.games?.onUpscalerBadges?.(() => {});
+          host.reconcile(snapshot([]));
+          return themeStop;
+        },
+      }),
+    });
+
+    host.reconcile(snapshot());
+    await settle();
+    await settle();
+
+    expect(themeStop).toHaveBeenCalledOnce();
+    expect(stop).toHaveBeenCalledOnce();
+    host.dispose();
+    expect(stop).toHaveBeenCalledOnce();
+  });
 });
 
 describe("shared groups", () => {

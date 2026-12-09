@@ -416,6 +416,7 @@
   <data name="ThemesStateApplied" xml:space="preserve"><value>applicato su {0} schermate</value></data>
   <data name="ThemesStatePending" xml:space="preserve"><value>verrà applicato all'apertura di Big Picture</value></data>
   <data name="ThemesStatePartial" xml:space="preserve"><value>applicato su {0} di {1} schermate</value></data>
+  <data name="ThemesClassMapStale" xml:space="preserve"><value>Questa versione di Steam non è ancora del tutto compatibile con i temi. Potrebbero apparire incompleti fino al prossimo aggiornamento di Panel de Control.</value></data>
   <data name="ThemesStateRuntimeMissing" xml:space="preserve"><value>lo stile c'è, mancano le animazioni</value></data>
   <data name="ThemesErrorPackage" xml:space="preserve"><value>il pacchetto scaricato non ha superato la verifica</value></data>
   <data name="ThemesErrorCatalog" xml:space="preserve"><value>il catalogo non è disponibile o è cambiato</value></data>
@@ -568,6 +569,10 @@
   <data name="UpscalersRoute_game" xml:space="preserve"><value>Del gioco</value></data>
   <data name="UpscalersRoute_optiscaler" xml:space="preserve"><value>OptiFG</value></data>
   <data name="UpscalersRoute_anr" xml:space="preserve"><value>Apex ANR</value></data>
+  <data name="UpscalersRoute_helixsr-fg" xml:space="preserve"><value>HelixSR-FG</value></data>
+  <data name="UpscalersErrHelixFgReinstall" xml:space="preserve"><value>Reinstalla l’upscaler per aggiungere HelixSR-FG.</value></data>
+  <data name="UpscalersErrHelixFgLayout" xml:space="preserve"><value>Nel pacchetto di HelixSR-FG mancano i file del provider.</value></data>
+  <data name="UpscalersErrHelixFgConflict" xml:space="preserve"><value>Il gioco contiene già file HelixSR-FG che Panel de Control non gestisce.</value></data>
   <data name="UpscalersApply" xml:space="preserve"><value>Applica modifiche</value></data>
   <data name="UpscalersApplied" xml:space="preserve"><value>Salvato</value></data>
   <data name="UpscalersAppliedNextLaunch" xml:space="preserve"><value>Salvato. Riavvia il gioco per applicarlo</value></data>

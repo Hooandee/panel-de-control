@@ -1,4 +1,6 @@
 import ownedTabFixture from "./qam/fixtures/owned-tab-diagnostics.json";
+import { afterPatch } from "@decky/ui/dist/utils/patcher";
+import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -6,6 +8,7 @@ import {
   callLegacyPluginBackend,
   cleanupOwnedQuickAccessTabs,
   configureQuickAccessTabComposition,
+  occupiedQuickAccessTabIds,
   PDC_QAM_TAB_ID,
   pluginInventory,
   quickAccessTabDiagnostics,
@@ -1446,6 +1449,170 @@ describe("registerQuickAccessTab", () => {
       expect(result.registered).toBe(false);
       expect(() => result.dispose()).not.toThrow();
     }
+  });
+});
+
+type TreeNode = { type?: unknown; props?: Record<string, unknown> };
+
+function findNode(node: unknown, filter: (candidate: TreeNode) => boolean): TreeNode | null {
+  if (!node || typeof node !== "object") return null;
+  if (filter(node as TreeNode)) return node as TreeNode;
+  const children = Array.isArray(node)
+    ? node
+    : ["props", "children"].map((key) => (node as Record<string, unknown>)[key]);
+  for (const child of children) {
+    const found = findNode(child, filter);
+    if (found) return found;
+  }
+  return null;
+}
+
+// Mirrors Decky 4.0.0-pre2's TabsHook: registry in `qamState._tabs`, no `tabs`, and a wrapper
+// component bound once that pushes every registry tab whenever its count check fails.
+function createDecky4Qam(nativeKeys: (number | string)[]) {
+  const steamTabs: RenderedTab[] = nativeKeys.map((key) => ({ key }));
+  const qamState = {
+    _tabs: [{ id: 999, title: "Decky", icon: "decky-icon", content: "decky-panel" }] as FakeTab[],
+    add(tab: FakeTab) {
+      qamState._tabs.push(tab);
+    },
+    removeById(id: number) {
+      qamState._tabs = qamState._tabs.filter((tab) => tab.id !== id);
+    },
+  };
+  let context = { tabs: qamState._tabs, visible: false };
+  const Provider = (props: { children?: unknown }) => props.children;
+  const deckyWrapper = ({ children }: { children: unknown }) => {
+    const existingTabs = findNode(children, (node) => Array.isArray(node.props?.tabs))!
+      .props!.tabs as RenderedTab[];
+    const deckyCount = existingTabs.filter((tab) => tab.decky).length;
+    if (deckyCount === context.tabs.length) {
+      existingTabs.filter((tab) => tab.decky).forEach((tab) => { tab.initialVisibility = context.visible; });
+      return children;
+    }
+    for (const { id, title, icon, content } of context.tabs) {
+      existingTabs.push({ key: id, title, tab: icon, decky: true, initialVisibility: context.visible, panel: { content } });
+    }
+    return children;
+  };
+  const SteamQam = () => ({ type: "div", props: { children: { type: "tabs", props: { tabs: steamTabs } } } });
+  const renderer = {
+    type(props: { visible: boolean }) {
+      return { type: "div", props: { children: { type: SteamQam, props: { onFocusNavDeactivated() {}, visible: props.visible } } } };
+    },
+  };
+  let patchedQam: ((props: { visible: boolean }) => unknown) | null = null;
+  const deckyPatch = afterPatch(renderer, "type", (_args, ret) => {
+    const node = findNode(ret, (candidate) => !!candidate.props?.onFocusNavDeactivated)!;
+    const original = node.type as (props: unknown) => unknown;
+    patchedQam ??= (props: { visible: boolean }) => ({
+      ...createElement(Provider as never, { deckyQAMState: qamState, visible: props.visible } as never,
+        createElement(deckyWrapper as never, null, original(props) as never)),
+      _decky: true,
+    });
+    node.type = patchedQam;
+    return ret;
+  });
+  const hook = Object.assign(Object.create({
+    add(this: { qamState: typeof qamState }, tab: FakeTab) { this.qamState.add(tab); },
+    removeById(this: { qamState: typeof qamState }, id: number) { this.qamState.removeById(id); },
+  }), { name: "TabsHook", qamState, toReplace: new Map(), qamBrowserViewPatch: deckyPatch });
+
+  const render = (visible: boolean) => {
+    const ret = renderer.type({ visible });
+    const qam = findNode(ret, (node) => !!node.props?.onFocusNavDeactivated)!;
+    const provider = (qam.type as (props: unknown) => TreeNode)(qam.props);
+    context = { tabs: qamState._tabs, visible };
+    const wrapper = provider.props!.children as TreeNode;
+    (wrapper.type as (props: unknown) => unknown)(wrapper.props);
+    return steamTabs.map((tab) => tab.key);
+  };
+  return { hook, qamState, steamTabs, render, host: { __TABS_HOOK_INSTANCE: hook } };
+}
+
+describe("Decky 4 QAM state", () => {
+  it("registers and composes Panel's tabs when Decky exposes qamState instead of tabs", () => {
+    const qam = createDecky4Qam([0, 3, 4]);
+    expect(qam.render(false)).toEqual([0, 3, 4, 999]);
+    const deckyEntry = qam.steamTabs[3];
+    const hudId = PDC_QAM_TAB_ID + 1;
+
+    const hud = registerOwnedQuickAccessTab(
+      hudId,
+      { title: "HUD", content: "hud-panel", icon: "hud-icon" },
+      qam.host,
+    );
+    const composition = configureQuickAccessTabComposition({
+      layout: {
+        order: ["pdc:section:hud", "native:4", "native:0"],
+        hiddenNative: ["native:3"],
+        pinnedViews: ["pdc:section:hud"],
+        ownedIds: {},
+      },
+      tokensById: new Map([[hudId, "pdc:section:hud"]]),
+    }, qam.host);
+
+    expect(hud).toMatchObject({ registered: true, reason: "registered" });
+    expect(composition.configured).toBe(true);
+    expect(occupiedQuickAccessTabIds(qam.host)).toEqual(new Set([999]));
+    expect(qam.render(true)).toEqual([hudId, 4, 0, 999]);
+    expect(qam.steamTabs[3]).toBe(deckyEntry);
+    expect(deckyEntry.initialVisibility).toBe(true);
+    const hudEntry = qam.steamTabs[0];
+    expect(qam.render(false)).toEqual([hudId, 4, 0, 999]);
+    expect(qam.steamTabs[0]).toBe(hudEntry);
+
+    expect(composition.update({
+      layout: {
+        order: ["native:3", "pdc:section:hud", "native:0"],
+        hiddenNative: [],
+        pinnedViews: ["pdc:section:hud"],
+        ownedIds: {},
+      },
+      tokensById: new Map([[hudId, "pdc:section:hud"]]),
+    })).toBe(true);
+    expect(qam.steamTabs.map((tab) => tab.key)).toEqual([3, hudId, 0, 4, 999]);
+
+    composition.dispose();
+    hud.dispose();
+    expect(qam.qamState._tabs.map((tab) => tab.id)).toEqual([999]);
+    expect(qam.render(true)).toEqual([0, 3, 4, 999]);
+    expect(qam.steamTabs[3]).toBe(deckyEntry);
+    expect(qam.hook[Symbol.for("panel-de-control.qam-decky4-adapter")]).toBeUndefined();
+    expect(cleanupOwnedQuickAccessTabs(qam.host)).toBe(false);
+  });
+
+  it("keeps the composition while a newly registered tab waits for Decky's render", () => {
+    const qam = createDecky4Qam([0, 3]);
+    qam.render(false);
+    const hudId = PDC_QAM_TAB_ID + 1;
+    const layout = {
+      order: ["native:0", "pdc:section:hud"],
+      hiddenNative: ["native:3"],
+      pinnedViews: ["pdc:section:hud"],
+      ownedIds: {},
+    };
+    const composition = configureQuickAccessTabComposition({ layout, tokensById: new Map() }, qam.host);
+    expect(qam.render(true)).toEqual([0, 999]);
+
+    const hud = registerOwnedQuickAccessTab(hudId, { title: "HUD", content: "hud", icon: "hud" }, qam.host);
+    expect(composition.update({ layout, tokensById: new Map([[hudId, "pdc:section:hud"]]) })).toBe(true);
+    expect(qam.steamTabs.map((tab) => tab.key)).toEqual([0, 999]);
+    expect(qam.render(true)).toEqual([0, hudId, 999]);
+    composition.dispose();
+    hud.dispose();
+  });
+
+  it("keeps a single Decky tab when Panel re-registers its tab with new content", () => {
+    const qam = createDecky4Qam([0]);
+    qam.render(false);
+    const first = registerOwnedQuickAccessTab(PDC_QAM_TAB_ID, { title: "A", content: "a", icon: "a" }, qam.host);
+    expect(qam.render(true)).toEqual([0, 999, PDC_QAM_TAB_ID]);
+    first.dispose();
+    const second = registerOwnedQuickAccessTab(PDC_QAM_TAB_ID, { title: "B", content: "b", icon: "b" }, qam.host);
+    expect(qam.render(true)).toEqual([0, 999, PDC_QAM_TAB_ID]);
+    expect(qam.steamTabs[2]).toMatchObject({ title: "B", panel: { content: "b" } });
+    second.dispose();
   });
 });
 

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from upscalers import games
 from upscalers.service import UpscalerError, UpscalerService
 
 
@@ -369,3 +370,129 @@ def test_selector_reports_matches_before_checking_the_next_drive(tmp_path, steam
 
     monkeypatch.setattr(games, "_has_steamapps", check)
     assert games.selector_installs(service.home, on_confirmed=confirmed.append)["appids"] == [int(APPID)]
+
+
+@pytest.mark.parametrize("manifest_present", [True, False])
+def test_silent_hill_2_recovers_the_selected_executable(steam_install, manifest_present):
+    service, steamapps = steam_install
+    appid = "2124490"
+    _write_index(steamapps, f'"0" {{ "path" "{steamapps.parent}" "apps" {{}} }}')
+    if manifest_present:
+        (steamapps / f"appmanifest_{appid}.acf").write_text(
+            f'"AppState" {{ "appid" "{appid}" "name" "SILENT HILL 2" "installdir" "Missing Folder" "StateFlags" "4" }}'
+        )
+    folder = steamapps / "common" / "SILENT HILL 2"
+    folder.mkdir(parents=True)
+    exe = folder / "shproto.exe"
+    exe.write_bytes(b"MZ" + bytes(64))
+
+    with pytest.raises(UpscalerError) as refused:
+        service.game(appid)
+    assert refused.value.code == "not_installed"
+    assert refused.value.lookup["folder_missing" if manifest_present else "manifest_missing"] == 1
+
+    detail = service.set_exe(appid, str(exe))
+    assert detail["appid"] == appid
+    assert detail["analysis"]["manual"] is True
+    assert detail["analysis"]["exe"] == exe.name
+    assert detail["analysis"]["target"] == str(folder)
+    assert service.game(appid)["analysis"]["target"] == str(folder)
+    report = service.diagnose(appid)
+    assert report["steam_lookup"]["found_manual"] == 1
+    assert report["provenance"]["source"] == "manual"
+    assert str(steamapps) not in json.dumps(report["steam_lookup"])
+
+    restarted = UpscalerService(service.home, str(service.state_path.parent), "rdna2", proc=service.proc)
+    assert restarted.game(appid)["analysis"]["exe"] == exe.name
+    assert json.loads(service.state_path.read_text())["games"][appid]["exe"] == exe.name
+    with pytest.raises(UpscalerError) as cleared:
+        restarted.set_exe(appid, None)
+    assert cleared.value.code == "not_installed"
+    with pytest.raises(UpscalerError):
+        restarted.game(appid)
+
+
+def test_manual_recovery_refuses_other_games_and_unsafe_paths(steam_install, tmp_path):
+    service, steamapps = steam_install
+    _install(steamapps)
+    appid = "2124490"
+    common = steamapps / "common"
+    outside = tmp_path / "outside.exe"
+    outside.write_bytes(b"MZ" + bytes(64))
+    fake_library = tmp_path / "unknown-library" / "steamapps" / "common" / "Game"
+    fake_library.mkdir(parents=True)
+    (fake_library / "game.exe").write_bytes(b"MZ" + bytes(64))
+    selected = common / "SILENT HILL 2"
+    selected.mkdir()
+    exe = selected / "shproto.exe"
+    exe.write_bytes(b"MZ" + bytes(64))
+    link = selected / "linked.exe"
+    link.symlink_to(outside)
+    alias = common / "Linked Game"
+    alias.symlink_to(selected, target_is_directory=True)
+
+    for path in (common / GAME_NAME / "Control.exe", outside, fake_library / "game.exe", alias / exe.name, link):
+        with pytest.raises(UpscalerError) as refused:
+            service.set_exe(appid, str(path))
+        assert refused.value.code == "invalid_exe"
+        assert appid not in service.state["games"]
+
+    service.set_exe(appid, str(exe))
+    with pytest.raises(UpscalerError) as refused:
+        service.set_exe("111111", str(exe))
+    assert refused.value.code == "invalid_exe"
+    with pytest.raises(UpscalerError) as refused:
+        service.set_exe(appid, str(link))
+    assert refused.value.code == "invalid_exe"
+    assert service.game(appid)["analysis"]["exe"] == exe.name
+
+    exe.unlink()
+    exe.symlink_to(outside)
+    with pytest.raises(UpscalerError) as refused:
+        service.game(appid)
+    assert refused.value.code == "not_installed"
+
+
+def test_manual_recovery_rechecks_a_changed_linked_manifest(steam_install, tmp_path, monkeypatch):
+    service, steamapps = steam_install
+    folder = steamapps / "common" / "SILENT HILL 2"
+    folder.mkdir(parents=True)
+    exe = folder / "shproto.exe"
+    exe.write_bytes(b"MZ" + bytes(64))
+
+    manifest = steamapps / "metadata" / "manifest.acf"
+    manifest.parent.mkdir()
+    link = steamapps / f"appmanifest_{APPID}.acf"
+    link.symlink_to(manifest)
+    read = games._regular_bytes
+    reads = []
+
+    def tracked(path, *args, **kwargs):
+        if Path(path).name == manifest.name:
+            reads.append(Path(path))
+        return read(path, *args, **kwargs)
+
+    monkeypatch.setattr(games, "_regular_bytes", tracked)
+    pad = "a" * (128 * 1024)
+    state = f'"AppState" {{ "appid" "{APPID}" "UserConfig" {{ "padding" "{pad}" }} "installdir" "{{}}" }}'
+    manifest.write_text(state.replace("{}", "Different Game"))
+    service.set_exe("2124490", str(exe))
+    assert service.game("2124490")["analysis"]["target"] == str(folder)
+    assert reads == [manifest]
+
+    manifest.write_text(state.replace("{}", folder.name))
+    with pytest.raises(UpscalerError) as refused:
+        service.game("2124490")
+    assert refused.value.code == "not_installed"
+    assert refused.value.lookup["manual_claimed"] == 1
+
+    assert reads == [manifest, manifest]
+
+    outside = tmp_path / manifest.name
+    outside.write_bytes(manifest.read_bytes())
+    link.unlink()
+    link.symlink_to(outside)
+    with pytest.raises(UpscalerError) as refused:
+        service.game("2124490")
+    assert refused.value.lookup["manual_unreadable"] == 1
+    assert reads == [manifest, manifest]

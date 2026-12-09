@@ -45,7 +45,9 @@ import game_force_close
 import journal_context
 import pulse
 import self_updater
+import steam_class_map
 import theme_activation
+import theme_class_translation
 import theme_health
 import theme_packages
 import theme_remote
@@ -220,6 +222,17 @@ _ENGINE_UPDATE_MAX_RETRIES = 18
 _ENGINE_RETRY_CODES = frozenset({"engine_network", "engine_metadata"})
 _CHARGER_NOTICE_SNOOZE_S = 7 * 24 * 3600
 _CHARGER_NOTICE_TTL_S = 24 * 3600
+_STEAM_CLASS_BRIDGE_FIELDS: tuple[tuple[str, str, type], ...] = (
+    ("clstamp", "clstamp", str),
+    ("entries", "entries", int),
+    ("aliases", "aliases", int),
+    ("stable_clstamp", "stableClstamp", str),
+    ("beta_clstamp", "betaClstamp", str),
+    ("classes_seen", "classesSeen", int),
+    ("classes_known", "classesKnown", int),
+    ("covers_steam", "coversSteam", bool),
+)
+
 # Stable fields only: live readings would make every refresh look like a change.
 # tests/test_journal_sections.py requires an entry for every section.
 _SUPPORT_SECTIONS: dict[str, tuple[tuple[str, tuple[str, ...] | None], ...]] = {
@@ -290,6 +303,7 @@ _SUPPORT_SECTIONS: dict[str, tuple[tuple[str, tuple[str, ...] | None], ...]] = {
         ("_support_theme_groups", None),
         ("_support_theme_storage", None),
         ("_support_steam_inventory", None),
+        ("_support_steam_class_map", None),
     ),
     "settings": (("_support_settings_state", None),),
 }
@@ -1429,11 +1443,13 @@ class Plugin(AmbientRpc):
 
     def _create_upscalers(self) -> UpscalerService:
         chip = self._chip or self._device.chip
+        gpu = device_registry.gpu_facts(self._device.vendor, chip, "/")
         service = UpscalerService(
             _user_home(),
             os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "upscalers"),
-            device_registry.gpu_facts(self._device.vendor, chip, "/")["generation"],
+            gpu["generation"],
             logger=decky.logger, device=self._device.key,
+            arc_mfg=device_registry.intel_arc_mfg(gpu["pci"]),
         )
         service.engine_game_running = lambda: bool(getattr(self, "_current_appid", None))
         self._upscaler_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="upscalers")
@@ -1507,7 +1523,11 @@ class Plugin(AmbientRpc):
         loop = asyncio.get_running_loop()
         service = await loop.run_in_executor(None, self._upscalers)
         try:
-            service.begin(kind, appid)
+            choice = args[0] if kind == "install" and args and isinstance(args[0], dict) else None
+            if choice and (choice.get("auto_repair_buildid") or choice.get("auto_correction_ticket")):
+                await loop.run_in_executor(None, service.begin, kind, appid, choice)
+            else:
+                await loop.run_in_executor(None, service.begin, kind, appid)
         except UpscalerError as error:
             code = error.code
             await loop.run_in_executor(None, lambda: service.record_action(appid, kind, "refused", args[0] if args else None, code))
@@ -1527,6 +1547,9 @@ class Plugin(AmbientRpc):
 
     async def get_upscalers_overview(self) -> dict:
         return await self._upscalers_call("overview")
+
+    async def record_auto_repair(self, appid: str, result: str, buildid: str | None = None) -> bool:
+        return await self._upscalers_call("record_auto_repair", str(appid), result, buildid)
 
     async def get_upscalers_selector_installs(self, libraries: list | None = None) -> dict:
         folders = tuple(path for path in (libraries[:32] if isinstance(libraries, list) else ()) if isinstance(path, str))
@@ -1600,8 +1623,18 @@ class Plugin(AmbientRpc):
                                           None if overrides is None else [str(o) for o in overrides],
                                           None if env is None else [str(k) for k in env])
 
-    async def begin_scaler_transition(self, appid: str) -> dict:
-        return await self._upscalers_call("begin_scaler_transition", str(appid))
+    async def begin_scaler_transition(self, appid: str, ge_live_appid: int | None = None, ge_non_steam: bool = False,
+                                     auto_repair_buildid: str | None = None, recovery_token: str | None = None,
+                                     auto_correction_ticket: str | None = None) -> dict:
+        ge_transition = None
+        if ge_live_appid is not None:
+            if type(ge_live_appid) is not int or not 0 < ge_live_appid <= 0xFFFFFFFF:
+                raise RuntimeError("transition_conflict")
+            ge_transition = {"live_appid": ge_live_appid, "non_steam": bool(ge_non_steam)}
+        if any(value is not None for value in (auto_repair_buildid, recovery_token, auto_correction_ticket)):
+            return await self._upscalers_call("begin_scaler_transition", str(appid), ge_transition,
+                                             auto_repair_buildid, recovery_token, auto_correction_ticket)
+        return await self._upscalers_call("begin_scaler_transition", str(appid), ge_transition)
 
     async def finish_scaler_transition(self, appid: str, token: str, rollback: bool = False) -> dict | None:
         return await self._upscalers_call("finish_scaler_transition", str(appid), str(token), bool(rollback))
@@ -1761,6 +1794,8 @@ class Plugin(AmbientRpc):
         if service is not None:
             service.cancel()
             service.lsfg.close()
+            if close_helix_fg_logs := getattr(service, "close_helix_fg_logs", None):
+                close_helix_fg_logs()
         executor = getattr(self, "_upscaler_executor", None)
         if executor is not None:
             executor.shutdown(wait=False, cancel_futures=True)
@@ -16257,6 +16292,54 @@ class Plugin(AmbientRpc):
         )
         log("Lifecycle transition %s", encoded)
 
+    def _support_steam_class_map(self) -> dict:
+        return {
+            **steam_class_map.describe(),
+            "retranslated": getattr(self, "_class_map_retranslated", None),
+            "frontend": getattr(self, "_steam_class_bridge_report", None),
+        }
+
+    async def get_steam_class_map(self) -> dict | None:
+        return await self._offload_call(steam_class_map.raw)
+
+    async def record_steam_class_bridge(self, report: dict) -> bool:
+        if not isinstance(report, dict):
+            return False
+        bundler = report.get("bundler")
+        recorded: dict[str, object] = {"bundler": bundler if bundler in ("vite", "webpack", "unknown") else "unknown"}
+        for field, key, kind in _STEAM_CLASS_BRIDGE_FIELDS:
+            value = report.get(key)
+            recorded[field] = value if isinstance(value, kind) else None
+        self._steam_class_bridge_report = recorded
+        return True
+
+    async def get_theme_class_map_reload(self) -> dict:
+        self._init()
+        try:
+            names = await self._offload_theme_call(
+                lambda: theme_class_translation.pending_reload(self._theme_receipts_path())
+            )
+        except Exception as error:  # noqa: BLE001
+            decky.logger.warning("Theme class map reload state unavailable: %s", error)
+            return {"ok": False, "themes": []}
+        return {"ok": True, "themes": names}
+
+    async def acknowledge_theme_class_map_reload(self) -> dict:
+        self._init()
+        try:
+            await self._offload_theme_call(
+                lambda: theme_class_translation.acknowledge_reload(self._theme_receipts_path())
+            )
+        except Exception as error:  # noqa: BLE001
+            decky.logger.warning("Theme class map reload acknowledgement failed: %s", error)
+            return {"ok": False}
+        return {"ok": True}
+
+    def _retranslate_installed_themes(self) -> list[str]:
+        root = self._themes_root()
+        with theme_packages.theme_mutation_lock(root):
+            return theme_class_translation.retranslate_installed(root, self._theme_receipts_path())
+
     def _support_steam_inventory(self) -> dict:
         service = getattr(self, "_steam_inventory_compat", None)
         return service.state() if service is not None else {"status": "stopped"}
@@ -16331,6 +16414,12 @@ class Plugin(AmbientRpc):
                 )
         except Exception as error:  # noqa: BLE001
             decky.logger.error("Interrupted theme recovery failed: %s", error)
+        try:
+            self._class_map_retranslated = await self._offload_theme_call(self._retranslate_installed_themes)
+            if self._class_map_retranslated:
+                decky.logger.info("Re-translated %s theme(s) for the Steam class map", len(self._class_map_retranslated))
+        except Exception as error:  # noqa: BLE001
+            decky.logger.warning("Theme class map translation failed: %s", error)
         device = getattr(self, "_device", None)
         decky.logger.info(
             "Panel de Control v%s loaded (euid=%s device=%s arch=%s socket_guard=%s)",

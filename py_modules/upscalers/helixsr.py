@@ -148,7 +148,7 @@ class HelixSR:
 _RECORD = "helixsr-install.json"
 
 
-def _recorded_swaps(folder: Path) -> list[tuple[Path, Path]]:
+def recorded_swaps(folder: Path) -> list[tuple[Path, Path]]:
     try:
         record = json.loads((folder / _RECORD).read_text())
     except (OSError, ValueError):
@@ -191,7 +191,7 @@ def _same_file(a: Path, b: Path) -> bool:
 def restore_by_hand(folder: Path) -> bool:
     """Undo HelixSR without its bridge, never putting an old backup over a game update; False if a HelixSR DLL has no backup."""
     stuck = False
-    for current, original in _recorded_swaps(folder):
+    for current, original in recorded_swaps(folder):
         backup = original.is_file() and not original.is_symlink()
         if not current.exists() and not current.is_symlink():
             if backup:

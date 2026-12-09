@@ -2,6 +2,7 @@
 
 import hashlib
 import http.client
+import logging
 import os
 import shutil
 import subprocess
@@ -15,7 +16,9 @@ from pathlib import Path
 from typing import Callable
 
 from http_util import ssl_context
+from pdc_platform.host_env import clean_env, resolve_bin
 
+from . import cab
 from .catalog import Asset
 
 CHUNK = 256 * 1024
@@ -75,8 +78,9 @@ class AssetCache:
     _locks: dict[str, threading.Lock] = {}
     _locks_guard = threading.Lock()
 
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, logger=None):
         self.root = root
+        self.logger = logger
 
     def _lock(self, asset: Asset) -> threading.Lock:
         with AssetCache._locks_guard:
@@ -132,6 +136,9 @@ class AssetCache:
             if not (self.unpacked(asset) / ".complete").is_file():
                 self._unpack(asset)
             if not target.is_file() or target.is_symlink():
+                if self.logger:
+                    self.logger.warning("Upscaler asset extraction asset=%s result=failed reason=member_missing",
+                                        asset.id)
                 raise AssetError("unpack_failed")
             return
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -143,6 +150,9 @@ class AssetCache:
                     shutil.copyfileobj(source, out)
                 os.replace(partial, target)
         except (KeyError, zipfile.BadZipFile, OSError) as error:
+            if self.logger:
+                reason = "member_missing" if isinstance(error, KeyError) else "format_unreadable" if isinstance(error, zipfile.BadZipFile) else "read_failed"
+                self.logger.warning("Upscaler asset extraction asset=%s result=failed reason=%s", asset.id, reason)
             raise AssetError("unpack_failed", type(error).__name__) from None
 
     def partial(self, asset: Asset) -> Path:
@@ -225,24 +235,64 @@ class AssetCache:
         destination = self.unpacked(asset)
         shutil.rmtree(destination, ignore_errors=True)
         staging = Path(tempfile.mkdtemp(dir=destination.parent, prefix=".unpack-"))
+        extractor = "none"
+        failure = "no_tool"
+        fallback = False
         try:
-            if tarfile.is_tarfile(self.file(asset)):
+            if self.file(asset).suffix.lower() == ".cab":
+                extractor = "cab"
+                try:
+                    cab.extract(self.file(asset), staging)
+                except cab.CabError as error:
+                    raise AssetError("unpack_failed", str(error)) from None
+            elif tarfile.is_tarfile(self.file(asset)):
                 # 7z only peels the compression off a tarball and bsdtar is not on every distribution.
+                extractor = "tarfile"
                 _untar(self.file(asset), staging)
             else:
                 for tool in (["bsdtar", "-xf"], ["7z", "x", "-y", f"-o{staging}"]):
-                    if shutil.which(tool[0]) is None:
+                    binary = resolve_bin(tool[0])
+                    if binary == tool[0]:
+                        binary = shutil.which(tool[0])
+                    if not binary:
+                        fallback = True
+                        if self.logger:
+                            self.logger.info("Upscaler asset extraction asset=%s tool=%s result=unavailable",
+                                             asset.id, tool[0])
                         continue
-                    command = [*tool, str(self.file(asset))]
+                    extractor = tool[0]
+                    command = [binary, *tool[1:], str(self.file(asset))]
                     if tool[0] == "bsdtar":
                         command += ["-C", str(staging)]
-                    result = subprocess.run(command, capture_output=True, timeout=300, check=False)
-                    if result.returncode == 0:
-                        break
+                    try:
+                        result = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                                stdin=subprocess.DEVNULL, timeout=300, check=False, env=clean_env())
+                    except (OSError, subprocess.TimeoutExpired) as error:
+                        failure = "timeout" if isinstance(error, subprocess.TimeoutExpired) else "spawn_failed"
+                        if self.logger:
+                            self.logger.warning("Upscaler asset extraction asset=%s tool=%s result=%s",
+                                                asset.id, tool[0], failure)
+                    else:
+                        if result.returncode:
+                            failure = "exit_nonzero"
+                        elif any(path.is_file() for path in staging.rglob("*")):
+                            failure = ""
+                        else:
+                            failure = "empty_archive"
+                        if self.logger:
+                            self.logger.log(logging.WARNING if failure else logging.INFO,
+                                            "Upscaler asset extraction asset=%s tool=%s result=%s rc=%s",
+                                            asset.id, tool[0], failure or "success", result.returncode)
+                        if not failure:
+                            break
+                    fallback = True
+                    shutil.rmtree(staging)
+                    staging.mkdir()
                 else:
                     # Without bsdtar or 7z a ZIP still unpacks.
                     if not zipfile.is_zipfile(self.file(asset)):
-                        raise AssetError("unpack_failed")
+                        raise AssetError("unpack_failed", failure)
+                    extractor = "zipfile"
                     with zipfile.ZipFile(self.file(asset)) as archive:
                         if any(name.startswith("/") or ".." in Path(name).parts for name in archive.namelist()):
                             raise AssetError("unsafe_archive")
@@ -252,5 +302,13 @@ class AssetCache:
                     raise AssetError("unsafe_archive")
             (staging / ".complete").write_text(asset.sha256)
             os.replace(staging, destination)
+            if self.logger:
+                self.logger.info("Upscaler asset extraction asset=%s result=%s tool=%s",
+                                 asset.id, "recovered" if fallback else "success", extractor)
+        except AssetError as error:
+            if self.logger:
+                self.logger.warning("Upscaler asset extraction asset=%s result=failed tool=%s reason=%s",
+                                    asset.id, extractor, failure if error.code == "unpack_failed" else error.code)
+            raise
         finally:
             shutil.rmtree(staging, ignore_errors=True)

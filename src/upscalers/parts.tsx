@@ -1,5 +1,5 @@
 import { Focusable } from "@decky/ui";
-import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FC, type ReactNode, type Ref } from "react";
 import { LuCheck, LuChevronDown, LuChevronRight } from "react-icons/lu";
 
 import { segmentGroupStyle, segmentItemStyle } from "../components/segmented";
@@ -71,10 +71,11 @@ export const Chip: FC<{ children: ReactNode }> = ({ children }) => (
   </span>
 );
 
-export const BAR_COLUMN = 64;
+/** Width of one rating column: the header label above it wraps inside the same width, so labels never overlap. */
+export const BAR_COLUMN = 48;
 
 export const Bars: FC<{ value: number }> = ({ value }) => (
-  <span style={{ display: "inline-flex", justifyContent: "center", gap: 2, width: BAR_COLUMN }}>
+  <span style={{ display: "inline-flex", justifyContent: "center", gap: 2, width: BAR_COLUMN, flexShrink: 0 }}>
     {[1, 2, 3].map((n) => (
       <span key={n} style={{ width: 10, height: 4, borderRadius: 2, background: "currentColor", opacity: n <= value ? 0.9 : 0.25 }} />
     ))}
@@ -160,8 +161,10 @@ export const ActionButton: FC<{
   danger?: boolean;
   busy?: boolean;
   disabled?: boolean;
-}> = ({ label, onPress, primary, danger, busy, disabled }) => (
+  buttonRef?: Ref<HTMLDivElement>;
+}> = ({ label, onPress, primary, danger, busy, disabled, buttonRef }) => (
   <Focusable
+    ref={buttonRef}
     onActivate={() => { if (!disabled && !busy) onPress(); }}
     onClick={() => { if (!disabled && !busy) onPress(); }}
     style={{
@@ -213,15 +216,11 @@ export function PickerButton<T extends string>({ label, value, options, onChange
   const current = options[selectedIndex]?.value === value ? options[selectedIndex] : undefined;
   const description = [current?.valueLabel, current?.description].filter(Boolean).join(". ");
   const toggle = () => { if (!disabled) { if (open) close(); else setOpen(true); } };
-  if (duo) return <div style={{ ...theme.card, minWidth: 0, maxWidth: "100%", display: "flex", alignItems: "center", gap: theme.space.xs, padding: theme.space.sm }}>
-    {showLabel && <span style={{ flex: 1, minWidth: 0, fontSize: theme.font.body }}>{label}</span>}
-    <div style={{ flex: showLabel ? "0 1 112px" : 1, minWidth: 0, maxWidth: "100%" }}>
-    <DuoDropdown controlId={controlId ?? label} label={label} value={value} disabled={disabled} ready={ready} badge={badge}
-      options={options.map((option) => ({ value: option.value, label: option.caption
-        ? <span style={{ display: "flex", flexDirection: "column" }}>{option.label}<span style={{ fontSize: theme.font.caption }}>{option.caption}</span></span>
-        : option.label }))} onChange={onChange} />
-    </div>
-  </div>;
+  if (duo) return <DuoDropdown controlId={controlId ?? label} label={label} value={value} disabled={disabled} ready={ready} badge={badge}
+    leading={showLabel ? <span data-pdc-duo-label style={{ color: theme.color.textPrimary, fontSize: theme.font.body, fontWeight: 400, lineHeight: "normal", whiteSpace: "normal", overflowWrap: "anywhere", textAlign: "left", textTransform: "none" }}>{label}</span> : undefined}
+    options={options.map((option) => ({ value: option.value, label: option.caption
+      ? <span style={{ display: "flex", flexDirection: "column" }}>{option.label}<span style={{ fontSize: theme.font.caption }}>{option.caption}</span></span>
+      : option.label }))} onChange={onChange} />;
   return (
     <Focusable flow-children="column" style={{ width: "100%", minWidth: 0, display: "flex", flexDirection: "column", opacity: disabled ? 0.45 : 1 }}>
       <Focusable data-pdc-part="surface-action" ref={trigger} role="button" aria-label={label} aria-description={description || undefined} aria-expanded={open} aria-disabled={disabled}
@@ -294,6 +293,7 @@ export const ListRow: FC<{
   onPress?: () => void;
   detail?: ReactNode;
   caption?: string;
+  wrapTitle?: boolean;
   on?: boolean;
   chevron?: boolean;
   danger?: boolean;
@@ -302,25 +302,31 @@ export const ListRow: FC<{
   spinner?: boolean;
   disabled?: boolean;
   first?: boolean;
-}> = ({ label, onPress, detail, caption, on, chevron, danger, busy, spinner, disabled, first }) => {
+  rowRef?: Ref<HTMLDivElement>;
+}> = ({ label, onPress, detail, caption, wrapTitle, on, chevron, danger, busy, spinner, disabled, first, rowRef }) => {
   const press = onPress ? () => { if (!disabled && !busy) onPress(); } : undefined;
   return (
     <Focusable
+      ref={rowRef}
       role={on === undefined ? undefined : "switch"}
       aria-checked={on}
       onActivate={press}
       onClick={press}
       style={{
-        display: "flex", alignItems: "center", gap: theme.space.sm, padding: `${theme.space.sm + 3}px ${theme.space.md}px`,
+        display: "flex", alignItems: "center", gap: theme.space.sm,
+        ...(wrapTitle && { flexWrap: "wrap", rowGap: 2 }), padding: `${theme.space.sm + 3}px ${theme.space.md}px`,
         borderTop: first ? "none" : `1px solid ${theme.color.hairline}`, opacity: disabled ? 0.45 : 1, cursor: "pointer",
       }}
     >
-      <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
-        <span style={{ fontSize: theme.font.body, color: danger ? theme.color.danger : theme.color.textPrimary, fontWeight: danger ? 600 : 400 }}>{label}</span>
-        {caption && <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{caption}</span>}
+      <span style={wrapTitle ? { display: "contents" } : { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+        <span style={{ ...(wrapTitle && { maxWidth: "100%", overflowWrap: "anywhere" }), fontSize: theme.font.body, color: danger ? theme.color.danger : theme.color.textPrimary, fontWeight: danger ? 600 : 400 }}>{label}</span>
+        {caption && <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted,
+          ...(wrapTitle && { order: 1, flexBasis: "100%", minWidth: 0, display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2,
+            overflow: "hidden", overflowWrap: "anywhere", whiteSpace: "normal" }),
+        }}>{caption}</span>}
       </span>
       {(busy || spinner) && <Spinner size={12} />}
-      {detail !== undefined && <span style={{ fontSize: theme.font.caption + 1, color: theme.color.textMuted, textAlign: "right" }}>{detail}</span>}
+      {detail !== undefined && <span style={{ ...(wrapTitle && { marginLeft: "auto" }), fontSize: theme.font.caption + 1, color: theme.color.textMuted, textAlign: "right" }}>{detail}</span>}
       {on !== undefined && <Switch on={on} />}
       {chevron && <LuChevronRight size={16} color={theme.color.textMuted} />}
     </Focusable>

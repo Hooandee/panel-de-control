@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PARITY = json.loads((ROOT / "shared/upscalers/parity.json").read_text(encoding="utf-8"))
-NAMES = ("upscaler", "lsfg", "mako")
+NAMES = ("upscaler", "lsfg", "mako", "auto_repair")
 
 
 def _rpcs() -> set[str]:

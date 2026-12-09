@@ -248,19 +248,25 @@ public sealed partial class UpscalerService : IUpscalersController
                 }
             }
 
+            if (clockWatch.Elapsed <= OverviewScanBudget && CanSuggestCorrection(row) && store.Install(app.AppId) is { } stored
+                && stored.Install.Engine == "optiscaler" && stored.Install.Build.StartsWith("fsr-4", StringComparison.Ordinal))
+            {
+                row.AutoCorrection = Correction(app, stored.Install, UpscalerVerdict.Read(stored.Install, stored.InstalledAt)?.FallbackReason);
+            }
             rows.Add(row);
         }
 
         foreach (var appId in store.InstalledAppIds.Where(id => !seen.Contains(id)))
         {
+            var install = store.Install(appId)!.Install;
             rows.Add(new UpscalerGameSummary
             {
                 AppId = appId,
                 Name = appId,
                 State = UpscalerGameStates.Missing,
-                Build = store.Install(appId)!.Install.Build,
-                Version = data.Catalog.Build(store.Install(appId)!.Install.Build)?.Version,
-                Label = UpscalerLabel.Badge(data.Catalog.Build(store.Install(appId)!.Install.Build), store.Install(appId)!.Install.Options.Model),
+                Build = install.Build,
+                Version = UpscalerLabel.ConfiguredVersion(data.Catalog, install),
+                Label = UpscalerLabel.Badge(data.Catalog, install),
             });
         }
 
@@ -323,7 +329,13 @@ public sealed partial class UpscalerService : IUpscalersController
         }
 
         var generation = Gpu.Generation;
-        var builds = UpscalerPlanner.Describe(data.Catalog, generation, Device ?? "")
+        var wiki = Resolved(app, "optiscaler");
+        var requireSigned = UpscalerPlanner.RequiresSigned(analysis, wiki);
+        var addonBuild = data.Catalog.Build(UpscalerPlanner.AnrBuild(data.Catalog, generation) ?? "");
+        var addonRoutes = addonBuild is null ? null : new OptiScalerInstaller(data.Catalog, cache, generation)
+            .FrameGenSolution(analysis, wiki, addonBuild).OfferedFrameGenPlan?.Routes
+            .Select(pair => pair.Key).Where(UpscalerPlanner.IsFrameGenAddon).ToArray();
+        var builds = UpscalerPlanner.Describe(data.Catalog, generation, Device ?? "", requireSigned, wiki?.Dependencies)
             .Where(build => build.Available && (build.Engine == "optiscaler"
                 || (build.Engine == "helixsr" && OffersHelix(analysis))
                 || (build.Engine == "dll" && data.Catalog.Build(build.Id) is { } dll
@@ -337,17 +349,18 @@ public sealed partial class UpscalerService : IUpscalersController
                 DownloadBytes = build.DownloadBytes + PlatformBytes(build.Id),
                 Models = build.Models.ToArray(),
                 Supported = build.Supported,
+                FgAddonCapable = build.Anr,
                 Engine = build.Engine is "dll" or "helixsr" ? build.Engine : null,
             })
             .ToArray();
-        var wiki = Resolved(app, "optiscaler");
         var stored = store.Install(appId);
-        var install = stored is not null ? InstallEntry(stored) : null;
-        if (stored is not null && install?.Verdict is { } verdict && verdict != OptiScalerLog.NotRun)
+        var verdict = stored is null ? null : UpscalerVerdict.Read(stored.Install, stored.InstalledAt);
+        var install = stored is not null ? InstallEntry(stored, verdict) : null;
+        if (stored is not null && install?.Verdict is { } verdictState && verdictState != OptiScalerLog.NotRun)
         {
             try
             {
-                store.SettleHistory(appId, stored.Install.Build, verdict, install.Observed);
+                store.SettleHistory(appId, stored.Install.Build, verdictState, install.Observed);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -369,6 +382,8 @@ public sealed partial class UpscalerService : IUpscalersController
         {
             History = history.Length > 0 ? history : null,
             Game = summary,
+            AutoCorrection = stored is not null && CanSuggestCorrection(summary)
+                ? Correction(app, stored.Install, verdict?.FallbackReason, analysis, wiki) : null,
             Exe = analysis.Exe,
             Apis = analysis.Apis.ToArray(),
             Inputs = analysis.Inputs.Select(input => new UpscalerInput { Kind = input.Key, Files = input.Value.ToArray() }).ToArray(),
@@ -393,8 +408,10 @@ public sealed partial class UpscalerService : IUpscalersController
                     Page = string.IsNullOrEmpty(wiki?.Page) ? null : wiki.Page,
                     Inject = recipe.Inject,
                 },
-            Preferred = UpscalerPlanner.PreferredBuild(data.Catalog, generation, recipe?.RecommendedBuild, requireSigned: wiki?.SignedOnly == true),
+            Preferred = NoAutomaticRecommendation(appId) ? "" : UpscalerPlanner.PreferredBuild(data.Catalog, generation, recipe?.RecommendedBuild, requireSigned: requireSigned),
             Builds = builds,
+            FgAddonBuild = addonRoutes is { Length: > 0 } ? addonBuild?.Id : null,
+            FgAddonRoutes = addonRoutes is { Length: > 0 } ? addonRoutes : null,
             Install = install is not null
                 ? install
                 : summary.State == UpscalerGameStates.PanelUnknown
@@ -412,7 +429,7 @@ public sealed partial class UpscalerService : IUpscalersController
         return needs is { Length: > 0 } ? needs : null;
     }
 
-    private UpscalersResponse BeginInstall(UpscalersRequest request)
+    private UpscalersResponse BeginInstall(UpscalersRequest request, bool changeExe = false, string? selectedExe = null)
     {
         var appId = request.AppId!;
         var build = data.Catalog.Build(request.Build!);
@@ -441,7 +458,10 @@ public sealed partial class UpscalerService : IUpscalersController
             throw new UpscalerException("invalid_sharpness");
         }
 
-        if (request.FrameGen == true && request.FrameGenRoute == "anr" && !UpscalerPlanner.AnrCapable(data.Catalog, build, Gpu.Generation))
+        var release = build.Engine == "optiscaler" ? request.OptiScalerRelease : null;
+        if (request.FrameGen == true && UpscalerPlanner.IsFrameGenAddon(request.FrameGenRoute)
+            && release != "stable" && (release != "nightly" || !data.Catalog.AnrBuilds.ContainsKey(Gpu.Generation))
+            && !UpscalerPlanner.AnrCapable(data.Catalog, build, Gpu.Generation))
         {
             throw new UpscalerException("anr_build");
         }
@@ -450,7 +470,7 @@ public sealed partial class UpscalerService : IUpscalersController
         var recipe = Recipe(app);
         var automatic = build.Engine == "optiscaler" ? AutomaticRecipe.Plan(data.Recipes, recipe) : null;
         var resolved = Resolved(app, build.Engine);
-        if (build.Engine == "helixsr" && !OffersHelix(Scan(app, recipe)))
+        if (build.Engine == "helixsr" && !OffersHelix(changeExe ? Analyze(app, recipe?.Exe, selectedExe) : Scan(app, recipe)))
         {
             throw new UpscalerException("helixsr_no_fsr");
         }
@@ -461,10 +481,14 @@ public sealed partial class UpscalerService : IUpscalersController
         CancellationTokenSource cancel;
         lock (settingsLock)
         {
+            if (!changeExe)
+            {
+                selectedExe = store.Exe(appId);
+            }
+
             job = jobs.Begin("install", appId);
             cancel = NewJobCancel();
         }
-
 
         var choice = new UpscalerChoice
         {
@@ -473,12 +497,14 @@ public sealed partial class UpscalerService : IUpscalersController
             Sharpness = request.Sharpness,
             FrameGen = request.FrameGen == true,
             FrameGenRoute = request.FrameGenRoute,
+            OptiScalerRelease = build.Engine == "optiscaler" ? request.OptiScalerRelease : null,
         };
         _ = start(async () =>
         {
             try
             {
-                await RunInstallAsync(app, build.Id, choice, resolved, automatic, request.AntiCheatConfirmed, cancel.Token).ConfigureAwait(false);
+                await RunInstallAsync(app, build.Id, choice, resolved, automatic, request.AntiCheatConfirmed, cancel.Token,
+                    selectedExe, changeExe).ConfigureAwait(false);
             }
             finally
             {
@@ -519,7 +545,8 @@ public sealed partial class UpscalerService : IUpscalersController
         return Ok(job: job);
     }
 
-    private async Task RunInstallAsync(SteamApp app, string buildId, UpscalerChoice choice, ResolvedRecipe? recipe, AutomaticRecipe? automatic, bool confirmAntiCheat, CancellationToken cancel)
+    private async Task RunInstallAsync(SteamApp app, string buildId, UpscalerChoice choice, ResolvedRecipe? recipe, AutomaticRecipe? automatic, bool confirmAntiCheat, CancellationToken cancel,
+        string? selectedExe, bool changeExe)
     {
         var appId = app.AppId;
         Record(appId, "install", "started", buildId, null);
@@ -529,6 +556,18 @@ public sealed partial class UpscalerService : IUpscalersController
             var catalog = data.Catalog;
             var plan = catalog.Build(buildId)!;
             var previous = store.Install(appId);
+            GameAnalysis AnalyzeSelection() => Analyze(app, recipe?.Exe, selectedExe);
+            var effective = plan;
+            var requireSigned = false;
+            if (plan.Engine == "optiscaler" && previous is not null)
+            {
+                var analysis = AnalyzeSelection();
+                requireSigned = UpscalerPlanner.RequiresSigned(analysis, recipe);
+                var installer = new OptiScalerInstaller(catalog, cache, Gpu.Generation, arcMfg: Gpu.ArcMfg);
+                var release = installer.ReleaseForInstall(analysis, recipe, plan, choice, previous.Install, automatic is not null);
+                effective = installer.SelectRelease(analysis, recipe, plan, choice, release, automatic is not null);
+            }
+
             if (previous is not null)
             {
                 var before = previous.Install.Target;
@@ -539,24 +578,26 @@ public sealed partial class UpscalerService : IUpscalersController
                     await RelocateWrappersAsync(appId, previous.Install, wrappers, previous.InstalledAt).ConfigureAwait(false);
                     store.SetInstall(appId, previous.Install, previous.InstalledAt);
                 }
+                FinishExecutableMove(app.Root, appId, previous);
             }
 
             var helixRemoved = false;
             if (previous?.Install.Engine == "helixsr" && plan.Engine != "helixsr")
             {
                 // Everything is downloaded first, so a cancel or a failed download never leaves the game without HelixSR and without the new build.
-                var assets = UpscalerPlanner.BuildAssets(catalog, plan).Concat(automatic?.Assets() ?? Array.Empty<UpscalerAsset>()).ToList();
+                var assets = UpscalerPlanner.BuildAssets(catalog, effective).Concat(automatic?.Assets() ?? Array.Empty<UpscalerAsset>()).ToList();
+                bool Pinned(UpscalerAsset asset) => requireSigned && asset.Id == catalog.Archives["optiscaler_signed"];
                 jobs.Stage("resolve");
                 var resolvedFirst = new List<UpscalerAsset>();
                 foreach (var asset in assets)
                 {
-                    resolvedFirst.Add(await LatestAssets.ResolveAsync(latest, asset, false, cancel).ConfigureAwait(false));
+                    resolvedFirst.Add(await LatestAssets.ResolveAsync(latest, asset, Pinned(asset), cancel).ConfigureAwait(false));
                 }
 
                 jobs.Stage("download", resolvedFirst.GroupBy(asset => asset.Sha256, StringComparer.Ordinal).Sum(group => group.Last().Size));
                 foreach (var asset in assets)
                 {
-                    await LatestAssets.EnsureAsync(cache, latest, asset, false, null, cancel).ConfigureAwait(false);
+                    await LatestAssets.EnsureAsync(cache, latest, asset, Pinned(asset), null, cancel).ConfigureAwait(false);
                 }
 
                 cancel.ThrowIfCancellationRequested();
@@ -575,62 +616,43 @@ public sealed partial class UpscalerService : IUpscalersController
             // Once HelixSR is out nothing may stop halfway: the game would be left with no upscaler at all.
             var installCancel = helixRemoved ? CancellationToken.None : cancel;
             var install = plan.Engine == "helixsr"
-                ? await InstallHelixAsync(app, plan, choice, recipe, previous?.Install, confirmAntiCheat, installCancel).ConfigureAwait(false)
-                : await InstallOptiScalerAsync(app, plan, choice, recipe, automatic, previous?.Install, confirmAntiCheat, installCancel).ConfigureAwait(false);
+                ? await InstallHelixAsync(app, plan, choice, AnalyzeSelection, previous?.Install, confirmAntiCheat, installCancel).ConfigureAwait(false)
+                : await InstallOptiScalerAsync(app, plan, choice, recipe, automatic, AnalyzeSelection, previous?.Install, changeExe, confirmAntiCheat, installCancel).ConfigureAwait(false);
             install.AddedArgs = previous?.Install.AddedArgs ?? Array.Empty<string>();
             KeepCarry(install.Target, null);
             install.Wrappers = LaunchWrappers(app, install, recipe);
+            var saved = new StoredUpscaler(install, clock());
             try
             {
-                var installedAt = clock();
-                WroteIni(install, app.Root);
-                if (install.Engine == "optiscaler")
+                if (!IsInstalled(install))
                 {
-                    store.SetImageReceipt(appId, install.ImageReceipt, new StoredUpscaler(install, installedAt));
+                    throw new UpscalerException("install_unverified");
+                }
+                WroteIni(install, app.Root);
+                store.SaveInstallation(appId, saved, selectedExe);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or UpscalerException)
+            {
+                if (install.PreviousTarget is not null)
+                {
+                    GameFiles.Remove(install.Target, final: true);
                 }
                 else
                 {
-                    store.SetInstall(appId, install, installedAt);
+                    await RemoveInstallAsync(app.Root, install).ConfigureAwait(false);
                 }
-
-                WriteRecord(install, installedAt);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                await RemoveInstallAsync(app.Root, install).ConfigureAwait(false);
+                if (exception is UpscalerException)
+                {
+                    throw;
+                }
                 throw new UpscalerException("state_save_failed", exception.GetType().Name);
             }
 
-            if (!IsInstalled(install))
-            {
-                if (install.Engine == "helixsr")
-                {
-                    try
-                    {
-                        await RemoveInstallAsync(app.Root, install).ConfigureAwait(false);
-                    }
-                    catch (Exception removal) when (removal is UpscalerException or IOException or UnauthorizedAccessException)
-                    {
-                        log("upscalers.helix", "removal after an unverified install: " + removal.GetType().Name);
-                    }
-                }
-
-                store.ClearInstall(appId);
-                throw new UpscalerException("install_unverified");
-            }
-
+            WriteRecord(install, saved.InstalledAt);
+            FinishExecutableMove(app.Root, appId, saved);
             jobs.Stage("launch");
             await ApplyLaunchArgsAsync(appId, install).ConfigureAwait(false);
-            try
-            {
-                store.AddHistory(appId, new UpscalerHistoryItem(clock(), install.Build, install.Proxy.Length > 0 ? install.Proxy : null,
-                    install.Engine == "dll" ? "not_run" : "pending", install.Exe, install.Options.Model));
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                log("upscalers.history", exception.GetType().Name);
-            }
-
+            StartInstallHistory(appId, install);
             Record(appId, "install", "done", install.Build, null);
             jobs.Finish();
         }
@@ -640,21 +662,54 @@ public sealed partial class UpscalerService : IUpscalersController
         }
     }
 
-    private async Task<InstalledUpscaler> InstallOptiScalerAsync(SteamApp app, UpscalerBuild plan, UpscalerChoice choice, ResolvedRecipe? recipe, AutomaticRecipe? automatic, InstalledUpscaler? previous, bool confirmAntiCheat, CancellationToken cancel)
+    private void FinishExecutableMove(string root, string appId, StoredUpscaler stored)
+    {
+        if (stored.Install.PreviousTarget is not { } oldTarget)
+        {
+            return;
+        }
+
+        var relative = Path.GetRelativePath(root, oldTarget);
+        if (Path.IsPathRooted(relative) || relative.Split(Path.DirectorySeparatorChar).Contains("..")
+            || HasLink(root, relative.Replace(Path.DirectorySeparatorChar, '/')) || SamePath(oldTarget, stored.Install.Target)
+            || store.InstalledAppIds.Any(other => other != appId && SamePath(store.Install(other)?.Install.Target, oldTarget)))
+        {
+            throw new UpscalerException("unsafe_folder");
+        }
+
+        // Game-wide settings belong to the new install. Only retire the old folder's files.
+        GameFiles.RecoverOrphan(oldTarget, _ => false, final: true);
+        stored.Install.PreviousTarget = null;
+        store.SetInstall(appId, stored.Install, stored.InstalledAt);
+        WriteRecord(stored.Install, stored.InstalledAt);
+    }
+
+    private void StartInstallHistory(string appId, InstalledUpscaler install)
+    {
+        try
+        {
+            store.AddHistory(appId, new UpscalerHistoryItem(clock(), install.Build, install.Proxy.Length > 0 ? install.Proxy : null,
+                install.Engine == "dll" ? "not_run" : "pending", install.Exe, install.Options.Model));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            log("upscalers.history", exception.GetType().Name);
+        }
+    }
+
+    private async Task<InstalledUpscaler> InstallOptiScalerAsync(SteamApp app, UpscalerBuild plan, UpscalerChoice choice, ResolvedRecipe? recipe, AutomaticRecipe? automatic, Func<GameAnalysis> analyze, InstalledUpscaler? previous, bool changeExe, bool confirmAntiCheat, CancellationToken cancel)
     {
         var catalog = data.Catalog;
         var buildId = plan.Id;
-        var assets = UpscalerPlanner.BuildAssets(catalog, plan).Concat(automatic?.Assets() ?? Array.Empty<UpscalerAsset>()).ToList();
-        var resolved = new List<UpscalerAsset>();
         jobs.Stage("resolve");
-        foreach (var asset in assets)
+        long total = 0;
+        if (plan.Engine == "dll")
         {
-            resolved.Add(await LatestAssets.ResolveAsync(latest, asset, false, cancel).ConfigureAwait(false));
+            var assets = UpscalerPlanner.BuildAssets(catalog, plan);
+            total = assets.GroupBy(asset => asset.Sha256, StringComparer.Ordinal).Sum(group => group.Last().Size);
+            jobs.Stage(assets.Any(asset => !cache.Ready(asset)) ? "download" : "install", total);
         }
 
-        var total = resolved.GroupBy(asset => asset.Sha256, StringComparer.Ordinal).Sum(group => group.Last().Size);
-        var pending = resolved.Any(asset => !cache.Ready(asset));
-        jobs.Stage(pending ? "download" : "install", total);
         var progress = new Progress<long>(done =>
         {
             jobs.Progress(done);
@@ -667,7 +722,7 @@ public sealed partial class UpscalerService : IUpscalersController
             ? await new DllInstaller(catalog, cache).InstallAsync(
                 buildId,
                 app.Root,
-                () => Analyze(app, recipe?.Exe),
+                analyze,
                 recipe?.LegacyFfxSwap ?? true,
                 previous,
                 confirmAntiCheat,
@@ -676,10 +731,10 @@ public sealed partial class UpscalerService : IUpscalersController
                 folder => store.InstalledAppIds.Any(other => SamePath(store.Install(other)?.Install.Target, folder)),
                 CarriedIn,
                 carry => PreviousRemoved(app.AppId, previous!, carry)).ConfigureAwait(false)
-            : await new OptiScalerInstaller(catalog, cache, Gpu.Generation, latest: latest).InstallAsync(
-                () => Analyze(app, recipe?.Exe),
+            : await new OptiScalerInstaller(catalog, cache, Gpu.Generation, latest: latest, arcMfg: Gpu.ArcMfg).InstallAsync(
+                analyze,
                 recipe,
-                new OptiScalerInstallRequest { Build = buildId, Choice = choice, ConfirmAntiCheat = confirmAntiCheat },
+                new OptiScalerInstallRequest { Build = buildId, Choice = choice, ConfirmAntiCheat = confirmAntiCheat, MoveExecutable = changeExe },
                 previous,
                 folder => store.InstalledAppIds.Any(other => SamePath(store.Install(other)?.Install.Target, folder)),
                 progress,
@@ -730,6 +785,7 @@ public sealed partial class UpscalerService : IUpscalersController
             {
                 var wrappers = stored.Install.Wrappers;
                 InstallRelocation.Apply(stored.Install, moved.Root);
+                FinishExecutableMove(moved.Root, appId, stored);
                 await RelocateWrappersAsync(appId, stored.Install, wrappers, stored.InstalledAt).ConfigureAwait(false);
             }
 
@@ -1053,12 +1109,14 @@ public sealed partial class UpscalerService : IUpscalersController
     internal static bool IsInstalled(InstalledUpscaler install) =>
         install.Engine == "helixsr"
             ? HelixSr.HasMarker(install.Target) && install.HelixFile.Length > 0 && File.Exists(install.HelixFile)
-            : ManifestCheck.Presence(install.Target).Installed;
+            : ManifestCheck.Presence(install.Target).Installed
+                && (!install.Options.FrameGen || install.Options.FrameGenRoute != UpscalerPlanner.HelixFgRoute
+                    || HelixFrameGenReady(install.Target));
 
-    private async Task<InstalledUpscaler> InstallHelixAsync(SteamApp app, UpscalerBuild build, UpscalerChoice choice, ResolvedRecipe? recipe, InstalledUpscaler? previous, bool confirmAntiCheat, CancellationToken cancel)
+    private async Task<InstalledUpscaler> InstallHelixAsync(SteamApp app, UpscalerBuild build, UpscalerChoice choice, Func<GameAnalysis> analyze, InstalledUpscaler? previous, bool confirmAntiCheat, CancellationToken cancel)
     {
         var runner = helix ?? throw new UpscalerException("engine_unsupported");
-        var analysis = Analyze(app, recipe?.Exe);
+        var analysis = analyze();
         var target = analysis.Target ?? throw new UpscalerException("no_exe");
         if (analysis.AntiCheat && !confirmAntiCheat)
         {
@@ -1083,7 +1141,7 @@ public sealed partial class UpscalerService : IUpscalersController
             }
 
             GameFiles.RecoverOrphan(target, _ => false);
-            analysis = Analyze(app, recipe?.Exe);
+            analysis = analyze();
             target = analysis.Target ?? throw new UpscalerException("no_exe");
         }
 
@@ -1426,17 +1484,52 @@ public sealed partial class UpscalerService : IUpscalersController
         {
             row.State = IsInstalled(stored.Install) ? UpscalerGameStates.Installed : UpscalerGameStates.Missing;
             row.Build = stored.Install.Build;
-            row.Version = data.Catalog.Build(stored.Install.Build)?.Version;
-            row.Label = UpscalerLabel.Badge(data.Catalog.Build(stored.Install.Build), stored.Install.Options.Model);
+            row.Version = UpscalerLabel.ConfiguredVersion(data.Catalog, stored.Install);
+            row.Label = UpscalerLabel.Badge(data.Catalog, stored.Install);
         }
 
         return row;
     }
 
-    private UpscalerInstallEntry InstallEntry(StoredUpscaler stored)
+    private static bool CanSuggestCorrection(UpscalerGameSummary game) =>
+        game.State == UpscalerGameStates.Installed && game.Running == false && !game.Updating;
+
+    private UpscalerAutoCorrection? Correction(SteamApp app, InstalledUpscaler install, string? fallback,
+        GameAnalysis? analysis = null, ResolvedRecipe? recipe = null)
+    {
+        if (fallback is not ("fsr3_active" or "backend_changed") || data.Catalog.Build(install.Build) is not { Available: true } build)
+        {
+            return null;
+        }
+
+        analysis ??= Scan(app, Recipe(app));
+        recipe ??= Resolved(app, "optiscaler");
+        var generation = data.Catalog.Asset(string.IsNullOrEmpty(install.Archive) ? build.Archive : install.Archive)?.Generation ?? 9;
+        var protectedGame = analysis.Target is null || install.AntiCheatAccepted || analysis.AntiCheat || UpscalerPlanner.RequiresSigned(analysis, recipe);
+        var addon = UpscalerPlanner.IsFrameGenAddon(install.Options.FrameGenRoute) ? install.Options.FrameGenRoute : install.InstalledFgProvider;
+        return UpscalerAutoCorrection.Decide(install.Engine, protectedGame, addon, generation,
+            new UpscalerCorrectionOptions(install.Options.OptiScalerRelease), failed: false, fallback,
+            vulkanNativeAvailable: false, Array.Empty<string>(), AllowsRelease);
+
+        bool AllowsRelease(string release)
+        {
+            try
+            {
+                new OptiScalerInstaller(data.Catalog, cache, Gpu.Generation, arcMfg: Gpu.ArcMfg)
+                    .SelectRelease(analysis, recipe, build, install.Options, release, dependenciesReady: false);
+                return true;
+            }
+            catch (UpscalerException error) when (error.Code is "optiscaler_release_unsupported" or "fg_route_unavailable" or "xemfg_unavailable"
+                or "anr_build" or "helixsr_fg_build")
+            {
+                return false;
+            }
+        }
+    }
+
+    private UpscalerInstallEntry InstallEntry(StoredUpscaler stored, UpscalerVerdict? verdict)
     {
         var install = stored.Install;
-        var verdict = UpscalerVerdict.Read(install, stored.InstalledAt);
         return new UpscalerInstallEntry
         {
             Verdict = verdict?.Verdict,
@@ -1444,12 +1537,14 @@ public sealed partial class UpscalerService : IUpscalersController
             Provider = verdict?.Provider,
             Fallback = verdict?.Fallback,
             Build = install.Build,
-            Version = data.Catalog.Build(install.Build)?.Version,
+            Version = UpscalerLabel.ConfiguredVersion(data.Catalog, install),
             Sharpness = install.Options.Sharpness,
             FrameGen = install.Options.FrameGen ? true : null,
             FrameGenRoute = install.Options.FrameGenRoute,
+            OptiScalerRelease = install.Options.OptiScalerRelease,
             Engine = install.Engine,
             Anr = install.Anr ? true : null,
+            FgProvider = install.InstalledFgProvider,
             AntiCheatAccepted = install.AntiCheatAccepted ? true : null,
             GameConfig = install.GameConfig.Count > 0
                 ? install.GameConfig.Select(item => new UpscalerGameConfigState { Tag = item.Tag, State = item.State }).ToArray()
@@ -1460,7 +1555,7 @@ public sealed partial class UpscalerService : IUpscalersController
             Model = install.Options.Model,
             InstalledAt = (long)stored.InstalledAt,
             Status = IsInstalled(install) ? UpscalerGameStates.Installed : UpscalerGameStates.Missing,
-            Label = UpscalerLabel.Badge(data.Catalog.Build(install.Build), install.Options.Model),
+            Label = UpscalerLabel.Badge(data.Catalog, install),
             AddedArgs = install.AddedArgs.Count > 0 ? install.AddedArgs.ToArray() : null,
             MissingArgs = install.Args.Concat(install.Wrappers).Except(install.AddedArgs, StringComparer.Ordinal).ToArray() is { Length: > 0 } missing ? missing : null,
         };
@@ -1530,12 +1625,19 @@ public sealed partial class UpscalerService : IUpscalersController
 
     private GameRecipe? Recipe(SteamApp app) => data.Recipes?.Match(app.AppId, "optiscaler", Platform, Arch, app.BuildId);
 
+    private bool NoAutomaticRecommendation(string appId) => data.Recipes is { } catalog
+        && catalog.Games.TryGetValue(appId, out var game)
+        && game.Statuses.TryGetValue(Platform, out var status)
+        && status == "not_applicable";
+
     private ResolvedRecipe? Resolved(SteamApp app, string engine) =>
         data.Resolver.Resolve(app.AppId, engine, Platform, Arch, app.BuildId, fileSystem, app.Root);
 
-    private GameAnalysis Analyze(SteamApp app, string? exe)
+    private GameAnalysis Analyze(SteamApp app, string? exe) => Analyze(app, exe, store.Exe(app.AppId));
+
+    private GameAnalysis Analyze(SteamApp app, string? exe, string? selectedExe)
     {
-        var analysis = GameFolder.Analyze(fileSystem, app.Root, store.Exe(app.AppId), exe);
+        var analysis = GameFolder.Analyze(fileSystem, app.Root, selectedExe, exe);
         return Resolved(app, "optiscaler")?.AntiCheat == true ? analysis.WithRecipeAntiCheat() : analysis;
     }
 

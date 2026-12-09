@@ -1,5 +1,218 @@
 # Changelog
 
+## [0.106.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.105.0...panel-de-control-v0.106.0) (2026-12-08)
+
+
+### Español
+
+* Los temas ya funcionan en la beta de Steam igual que en la versión estable, en Linux y en Windows. Steam ha cambiado por dentro los nombres de casi todos los elementos de su interfaz, y Panel de Control los traduce para que cada tema se vea como siempre en las dos versiones. Para verlos completos en la beta hay que actualizar también los temas. En Linux, la beta de Steam necesita Decky 4, que aún está en pruebas (se instala eligiendo la opción Prerelease en el instalador de Decky del modo escritorio).
+* Los temas de teclado se ven igual en la beta de Steam sin tener que actualizarlos.
+* Con Decky 4, la pestaña de Panel de Control vuelve a salir en el menú rápido, y las pestañas de Steam que ocultas o reordenas se quedan como las dejaste.
+* En Windows, si una versión nueva de Steam aún no es compatible del todo con los temas, la página de Temas te avisa de que pueden verse incompletos hasta la próxima actualización de Panel de Control.
+
+### English
+
+* Themes now work on the Steam beta just like on the stable version, on Linux and Windows. Steam renamed almost every element of its interface under the hood, and Panel de Control translates those names so each theme looks the same as always on both versions. To see them complete on the beta, update your themes too. On Linux, the Steam beta needs Decky 4, which is still in testing (install it by choosing the Prerelease option in the Decky installer in desktop mode).
+* Keyboard themes look the same on the Steam beta without needing an update.
+* With Decky 4, the Panel de Control tab shows up again in the quick access menu, and the Steam tabs you hide or reorder stay the way you left them.
+* On Windows, if a new Steam version is not fully compatible with themes yet, the Themes page tells you they may look incomplete until the next Panel de Control update.
+
+### Italiano
+
+* Ora i temi funzionano nella beta di Steam proprio come nella versione stabile, su Linux e su Windows. Steam ha cambiato dietro le quinte i nomi di quasi tutti gli elementi della sua interfaccia, e Panel de Control li traduce perché ogni tema si veda come sempre in entrambe le versioni. Per vederli completi nella beta bisogna aggiornare anche i temi. Su Linux, la beta di Steam richiede Decky 4, che è ancora in prova (si installa scegliendo l'opzione Prerelease nell'installer di Decky in modalità desktop).
+* I temi della tastiera si vedono uguali nella beta di Steam senza doverli aggiornare.
+* Con Decky 4, la scheda di Panel de Control torna a comparire nel menu di accesso rapido, e le schede di Steam che nascondi o riordini restano come le hai lasciate.
+* Su Windows, se una nuova versione di Steam non è ancora del tutto compatibile con i temi, la pagina Temi ti avvisa che potrebbero vedersi incompleti fino al prossimo aggiornamento di Panel de Control.
+
+### Deutsch
+
+* Themes funktionieren jetzt in der Steam-Beta genauso wie in der stabilen Version, unter Linux und Windows. Steam hat intern die Namen fast aller Elemente seiner Oberfläche geändert, und Panel de Control übersetzt sie, damit jedes Theme in beiden Versionen aussieht wie immer. Damit sie in der Beta vollständig erscheinen, müssen auch die Themes aktualisiert werden. Unter Linux braucht die Steam-Beta Decky 4, das noch in der Testphase ist (du installierst es, indem du im Decky-Installer im Desktopmodus die Option Prerelease wählst).
+* Tastatur-Themes sehen in der Steam-Beta gleich aus, ohne dass du sie aktualisieren musst.
+* Mit Decky 4 erscheint der Tab von Panel de Control wieder im Schnellzugriffsmenü, und die Steam-Tabs, die du ausblendest oder umsortierst, bleiben so, wie du sie eingestellt hast.
+* Unter Windows weist dich die Seite Themes darauf hin, wenn eine neue Steam-Version noch nicht vollständig mit Themes kompatibel ist. Sie können dann bis zum nächsten Update von Panel de Control unvollständig aussehen.
+
+### Português (Brasil)
+
+* Os temas agora funcionam na beta da Steam do mesmo jeito que na versão estável, no Linux e no Windows. A Steam mudou por dentro os nomes de quase todos os elementos da interface, e o Panel de Control traduz esses nomes para que cada tema apareça como sempre nas duas versões. Para vê-los completos na beta, atualize também os temas. No Linux, a beta da Steam precisa do Decky 4, que ainda está em testes (ele é instalado escolhendo a opção Prerelease no instalador do Decky no modo desktop).
+* Os temas de teclado aparecem iguais na beta da Steam sem precisar atualizá-los.
+* Com o Decky 4, a aba do Panel de Control volta a aparecer no menu de acesso rápido, e as abas da Steam que você esconde ou reordena ficam do jeito que você deixou.
+* No Windows, se uma versão nova da Steam ainda não for totalmente compatível com os temas, a página Temas avisa que eles podem aparecer incompletos até a próxima atualização do Panel de Control.
+
+### Français
+
+* Les thèmes fonctionnent maintenant dans la bêta de Steam comme dans la version stable, sous Linux et sous Windows. Steam a changé en interne les noms de presque tous les éléments de son interface, et Panel de Control les traduit pour que chaque thème s'affiche comme toujours dans les deux versions. Pour les voir complets dans la bêta, mettez aussi vos thèmes à jour. Sous Linux, la bêta de Steam a besoin de Decky 4, qui est encore en test (il s'installe en choisissant l'option Prerelease dans l'installateur de Decky en mode bureau).
+* Les thèmes de clavier s'affichent pareil dans la bêta de Steam sans avoir à les mettre à jour.
+* Avec Decky 4, l'onglet de Panel de Control réapparaît dans le menu d'accès rapide, et les onglets de Steam que vous masquez ou réorganisez restent comme vous les avez laissés.
+* Sous Windows, si une nouvelle version de Steam n'est pas encore entièrement compatible avec les thèmes, la page Thèmes vous prévient qu'ils peuvent paraître incomplets jusqu'à la prochaine mise à jour de Panel de Control.
+
+## [0.105.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.104.0...panel-de-control-v0.105.0) (2026-12-07)
+
+
+### Español
+
+* Skyrim Special Edition ya se puede escalar en Linux desde su ficha en Escaladores. Panel de Control te pide los mods que necesita (SKSE, Address Library y Engine Fixes) y, al pulsar Activar, deja el juego listo para arrancar con SKSE y Community Shaders.
+* Si cambias o quitas la generación de frames, se conservan los ajustes que hubieras puesto a mano. Si una instalación falla a medias, puedes reintentarla y lo que tenías antes vuelve a su sitio.
+* La banda sonora del juego ya no sigue sonando por debajo de los temas que dibujan su propio Inicio.
+* Al apagar o cambiar de tema, Panel de Control libera todo lo que el tema estaba usando.
+
+### English
+
+* Skyrim Special Edition can now be upscaled on Linux from its page in Upscalers. Panel de Control asks for the mods it needs (SKSE, Address Library and Engine Fixes) and, when you press Turn on, sets the game up to start with SKSE and Community Shaders.
+* If you change or remove frame generation, the settings you made by hand are kept. If an install fails halfway, you can retry it and what you had before is put back.
+* The game soundtrack no longer keeps playing under themes that draw their own Home.
+* When you turn off or switch themes, Panel de Control frees everything the theme was using.
+
+### Italiano
+
+* Ora Skyrim Special Edition si può scalare su Linux dalla sua scheda in Upscaler. Panel de Control ti chiede le mod di cui ha bisogno (SKSE, Address Library ed Engine Fixes) e, quando premi Attiva, prepara il gioco per avviarsi con SKSE e Community Shaders.
+* Se cambi o togli la generazione di frame, le impostazioni che avevi messo a mano restano. Se un'installazione si interrompe a metà, puoi riprovare e ciò che avevi prima torna al suo posto.
+* La colonna sonora del gioco non continua più a suonare sotto i temi che disegnano la propria Home.
+* Quando spegni o cambi tema, Panel de Control libera tutto ciò che il tema stava usando.
+
+### Deutsch
+
+* Skyrim Special Edition lässt sich unter Linux jetzt über seine Seite in Upscaler hochskalieren. Panel de Control fragt nach den nötigen Mods (SKSE, Address Library und Engine Fixes) und richtet das Spiel beim Tippen auf Aktivieren so ein, dass es mit SKSE und Community Shaders startet.
+* Wenn du die Frame-Generierung änderst oder entfernst, bleiben deine von Hand gesetzten Einstellungen erhalten. Bricht eine Installation mittendrin ab, kannst du es erneut versuchen, und dein vorheriger Stand wird wiederhergestellt.
+* Der Soundtrack des Spiels läuft nicht mehr unter Themes weiter, die ihren eigenen Startbildschirm zeichnen.
+* Wenn du ein Theme ausschaltest oder wechselst, gibt Panel de Control alles frei, was das Theme benutzt hat.
+
+### Português (Brasil)
+
+* Agora dá para usar upscaling no Skyrim Special Edition no Linux pela página dele em Upscalers. O Panel de Control pede os mods de que ele precisa (SKSE, Address Library e Engine Fixes) e, ao tocar em Ativar, deixa o jogo pronto para iniciar com SKSE e Community Shaders.
+* Se você mudar ou remover a geração de quadros, as configurações que você fez à mão são mantidas. Se uma instalação falhar no meio, dá para tentar de novo e o que você tinha antes volta ao lugar.
+* A trilha sonora do jogo não continua mais tocando por baixo dos temas que desenham a própria tela inicial.
+* Ao desligar ou trocar de tema, o Panel de Control libera tudo o que o tema estava usando.
+
+### Français
+
+* Skyrim Special Edition peut maintenant profiter de l'upscaling sous Linux depuis sa fiche dans Upscalers. Panel de Control vous demande les mods nécessaires (SKSE, Address Library et Engine Fixes) et, quand vous appuyez sur Activer, prépare le jeu pour qu'il démarre avec SKSE et Community Shaders.
+* Si vous changez ou retirez la génération d'images, les réglages faits à la main sont conservés. Si une installation échoue en cours de route, vous pouvez la relancer et ce que vous aviez avant est remis en place.
+* La bande-son du jeu ne continue plus de jouer sous les thèmes qui dessinent leur propre accueil.
+* Quand vous désactivez ou changez de thème, Panel de Control libère tout ce que le thème utilisait.
+
+## [0.104.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.103.0...panel-de-control-v0.104.0) (2026-12-05)
+
+
+### Español
+
+* Pulsar Activar en Escaladores ahora es más automático. Si para tu juego y tu equipo hay una combinación ya probada, la ficha empieza con ella.
+* Si una actualización del juego pisa los archivos del escalador, Panel de Control lo vuelve a instalar solo, una vez, con el juego cerrado y con tus mismos ajustes.
+* Si una versión de OptiScaler hace que el juego se cierre o que FSR 4 acabe funcionando como FSR 3, Panel de Control prueba sola otra versión en la siguiente partida y te lo dice. Si ninguna funciona, deja todo como estaba.
+* Nueva generación de frames HelixSR-FG ×2 en los juegos que traen la de DLSS. El banner sobre el juego dice si está preparada o cargada, nunca que genera sin pruebas.
+* Nueva opción Vulkan nativo, en pruebas, para juegos Vulkan donde FSR 4 no recibía la imagen. En DOOM: The Dark Ages pasa de cerrarse a funcionar con FSR 4.
+* OptiScaler, HelixSR y la generación de frames de Apex están al día. FSR 4.1.2 llega de forma oficial a más gráficas AMD y la de Apex ya funciona en juegos HDR.
+* La versión de FSR que ves es la que corre de verdad. Donde antes ponía FSR 4.1.1 ahora pone FSR 4.1.2 INT8, y si el juego cae a FSR 3, la ficha y el banner sobre el juego lo dicen.
+* Si Steam apunta a una carpeta del juego que ya no existe, ahora puedes elegir el .exe a mano en vez de quedarte sin opciones.
+* Si ya usas el FSR 4 o la generación de frames de GE-Proton, Panel de Control te pregunta antes de sustituirlos y los deja como estaban al quitar el escalador.
+* Final Fantasy XV ya se puede escalar con FSR 4 con un solo botón. Al quitarlo, ReShade vuelve a tus ajustes de antes.
+* Si usas Mako también desde otra herramienta, Panel de Control ya no pisa su configuración: cada juego tiene su propio perfil.
+* Algunas versiones de FSR no llegaban a instalarse en ciertos sistemas porque no se podía descomprimir el paquete. Ya se instalan bien.
+* En las gráficas Intel Arc compatibles ya se puede usar la generación de frames XeFG, también en juegos que traen una versión antigua.
+* En Windows, elegir a mano el ejecutable de un juego en Escaladores vuelve a funcionar.
+* En Escaladores, los valores de los selectores ya no salen cortados cuando el menú rápido es más grande, como durante una partida.
+* Al moverte con el mando por Escaladores, las filas ya no cambian de tamaño, y en Comparar el botón B te devuelve donde estabas.
+* El aviso de reiniciar el juego tras cambiar Mako solo aparece cuando de verdad hace falta.
+
+### English
+
+* Turning on an upscaler in Upscalers is now more automatic. If there is an already tested setup for your game and your device, the game page starts with it.
+* If a game update overwrites the upscaler files, Panel de Control installs it again on its own, once, with the game closed and with your same settings.
+* If an OptiScaler version makes the game close or makes FSR 4 end up running as FSR 3, Panel de Control tries another version by itself on the next play session and tells you. If none works, it puts everything back as it was.
+* New HelixSR-FG ×2 frame generation in games that ship DLSS frame generation. The in-game banner says whether it is ready or loaded, never that it is generating without proof.
+* New Native Vulkan option, in testing, for Vulkan games where FSR 4 was not getting the image. DOOM: The Dark Ages goes from closing to working with FSR 4.
+* OptiScaler, HelixSR and Apex frame generation are up to date. FSR 4.1.2 officially reaches more AMD graphics, and Apex frame generation now works in HDR games.
+* The FSR version you see is the one that really runs. Where it used to say FSR 4.1.1 it now says FSR 4.1.2 INT8, and if the game falls back to FSR 3, the game page and the in-game banner say so.
+* If Steam points to a game folder that no longer exists, you can now pick the .exe by hand instead of being left with no options.
+* If you already use GE-Proton's FSR 4 or frame generation, Panel de Control asks before replacing them and puts them back when you remove the upscaler.
+* Final Fantasy XV can now be upscaled with FSR 4 with a single button. Removing it brings ReShade back to your previous settings.
+* If you also use Mako from another tool, Panel de Control no longer overwrites its settings: each game has its own profile.
+* Some FSR versions failed to install on certain systems because the package could not be unpacked. They install fine now.
+* Supported Intel Arc graphics can now use XeFG frame generation, also in games that ship an older version.
+* On Windows, picking a game's executable by hand in Upscalers works again.
+* In Upscalers, picker values are no longer cut off when the quick access menu is bigger, like during a game.
+* When you move through Upscalers with the controller, rows no longer change size, and in Compare the B button takes you back where you were.
+* The notice to restart the game after changing Mako only shows up when it is really needed.
+
+### Italiano
+
+* Premere Attiva in Upscaler ora è più automatico. Se per il tuo gioco e il tuo dispositivo c'è una combinazione già provata, la scheda parte da quella.
+* Se un aggiornamento del gioco sovrascrive i file dell'upscaler, Panel de Control lo reinstalla da solo, una volta, a gioco chiuso e con le stesse impostazioni.
+* Se una versione di OptiScaler fa chiudere il gioco o fa finire FSR 4 a funzionare come FSR 3, Panel de Control prova da solo un'altra versione alla partita successiva e te lo dice. Se nessuna funziona, rimette tutto com'era.
+* Nuova generazione di frame HelixSR-FG ×2 nei giochi che hanno quella di DLSS. Il banner sul gioco dice se è pronta o caricata, mai che sta generando senza prove.
+* Nuova opzione Vulkan nativo, in prova, per i giochi Vulkan in cui FSR 4 non riceveva l'immagine. DOOM: The Dark Ages passa dal chiudersi al funzionare con FSR 4.
+* OptiScaler, HelixSR e la generazione di frame di Apex sono aggiornati. FSR 4.1.2 arriva ufficialmente su più schede AMD e quella di Apex ora funziona nei giochi HDR.
+* La versione di FSR che vedi è quella che gira davvero. Dove prima c'era FSR 4.1.1 ora c'è FSR 4.1.2 INT8, e se il gioco ripiega su FSR 3, la scheda e il banner sul gioco lo dicono.
+* Se Steam punta a una cartella del gioco che non esiste più, ora puoi scegliere l'.exe a mano invece di restare senza opzioni.
+* Se usi già FSR 4 o la generazione di frame di GE-Proton, Panel de Control ti chiede prima di sostituirli e li rimette com'erano quando togli l'upscaler.
+* Final Fantasy XV ora si può scalare con FSR 4 con un solo pulsante. Togliendolo, ReShade torna alle tue impostazioni di prima.
+* Se usi Mako anche da un altro strumento, Panel de Control non sovrascrive più la sua configurazione: ogni gioco ha il suo profilo.
+* Alcune versioni di FSR non si installavano su certi sistemi perché il pacchetto non si poteva estrarre. Ora si installano bene.
+* Sulle schede Intel Arc compatibili ora si può usare la generazione di frame XeFG, anche nei giochi che ne hanno una versione vecchia.
+* Su Windows, scegliere a mano l'eseguibile di un gioco in Upscaler funziona di nuovo.
+* In Upscaler, i valori dei selettori non vengono più tagliati quando il menu rapido è più grande, come durante una partita.
+* Muovendoti con il controller in Upscaler, le righe non cambiano più dimensione, e in Confronta il tasto B ti riporta dov'eri.
+* L'avviso di riavviare il gioco dopo aver cambiato Mako compare solo quando serve davvero.
+
+### Deutsch
+
+* Aktivieren in Upscaler ist jetzt automatischer. Gibt es für dein Spiel und dein Gerät eine bereits getestete Kombination, startet die Spielseite damit.
+* Überschreibt ein Spielupdate die Upscaler-Dateien, installiert Panel de Control ihn von selbst neu, einmal, bei geschlossenem Spiel und mit deinen Einstellungen.
+* Wenn eine OptiScaler-Version das Spiel schließt oder FSR 4 am Ende wie FSR 3 läuft, probiert Panel de Control beim nächsten Spielen von selbst eine andere Version und sagt es dir. Funktioniert keine, bleibt alles wie vorher.
+* Neue Frame-Generierung HelixSR-FG ×2 in Spielen, die DLSS-Frame-Generierung mitbringen. Das Banner im Spiel zeigt, ob sie bereit oder geladen ist, und behauptet nie ohne Beleg, dass sie generiert.
+* Neue Option Natives Vulkan, im Test, für Vulkan-Spiele, in denen FSR 4 das Bild nicht bekam. DOOM: The Dark Ages stürzt nicht mehr ab und läuft mit FSR 4.
+* OptiScaler, HelixSR und die Frame-Generierung von Apex sind aktuell. FSR 4.1.2 kommt offiziell auf mehr AMD-Grafikchips, und die von Apex funktioniert jetzt in HDR-Spielen.
+* Die angezeigte FSR-Version ist die, die wirklich läuft. Wo vorher FSR 4.1.1 stand, steht jetzt FSR 4.1.2 INT8, und fällt das Spiel auf FSR 3 zurück, sagen es Spielseite und Banner im Spiel.
+* Zeigt Steam auf einen Spielordner, den es nicht mehr gibt, kannst du die .exe jetzt von Hand wählen, statt ohne Optionen dazustehen.
+* Nutzt du schon FSR 4 oder die Frame-Generierung von GE-Proton, fragt Panel de Control, bevor es sie ersetzt, und stellt sie beim Entfernen des Upscalers wieder her.
+* Final Fantasy XV lässt sich jetzt mit einem Knopf per FSR 4 hochskalieren. Beim Entfernen kehrt ReShade zu deinen vorherigen Einstellungen zurück.
+* Wenn du Mako auch über ein anderes Werkzeug nutzt, überschreibt Panel de Control dessen Einstellungen nicht mehr: Jedes Spiel hat sein eigenes Profil.
+* Manche FSR-Versionen ließen sich auf einigen Systemen nicht installieren, weil das Paket nicht entpackt werden konnte. Jetzt klappt es.
+* Auf unterstützten Intel-Arc-Grafikchips gibt es jetzt XeFG-Frame-Generierung, auch in Spielen mit einer älteren Version.
+* Unter Windows funktioniert es wieder, in Upscaler die ausführbare Datei eines Spiels von Hand zu wählen.
+* In Upscaler werden die Werte der Auswahlfelder nicht mehr abgeschnitten, wenn das Schnellzugriffsmenü größer ist, etwa während eines Spiels.
+* Wenn du dich mit dem Controller durch Upscaler bewegst, ändern die Zeilen nicht mehr ihre Größe, und in Vergleichen bringt dich B dorthin zurück, wo du warst.
+* Der Hinweis, das Spiel nach einer Mako-Änderung neu zu starten, erscheint nur noch, wenn es wirklich nötig ist.
+
+### Português (Brasil)
+
+* Apertar Ativar em Upscalers agora é mais automático. Se existe uma combinação já testada para o seu jogo e o seu aparelho, a ficha começa com ela.
+* Se uma atualização do jogo sobrescreve os arquivos do escalador, o Panel de Control instala de novo sozinho, uma vez, com o jogo fechado e com os mesmos ajustes.
+* Se uma versão do OptiScaler faz o jogo fechar ou faz o FSR 4 acabar rodando como FSR 3, o Panel de Control tenta sozinho outra versão na próxima partida e avisa você. Se nenhuma funcionar, deixa tudo como estava.
+* Nova geração de quadros HelixSR-FG ×2 nos jogos que trazem a do DLSS. O banner no jogo diz se ela está pronta ou carregada, nunca que está gerando sem provas.
+* Nova opção Vulkan nativo, em teste, para jogos Vulkan em que o FSR 4 não recebia a imagem. DOOM: The Dark Ages deixa de fechar e funciona com FSR 4.
+* OptiScaler, HelixSR e a geração de quadros da Apex estão atualizados. O FSR 4.1.2 chega oficialmente a mais placas AMD e a da Apex agora funciona em jogos HDR.
+* A versão do FSR que você vê é a que roda de verdade. Onde antes aparecia FSR 4.1.1 agora aparece FSR 4.1.2 INT8, e se o jogo cair para FSR 3, a ficha e o banner no jogo avisam.
+* Se a Steam aponta para uma pasta do jogo que não existe mais, agora você pode escolher o .exe na mão em vez de ficar sem opções.
+* Se você já usa o FSR 4 ou a geração de quadros do GE-Proton, o Panel de Control pergunta antes de substituí-los e os devolve ao remover o escalador.
+* Final Fantasy XV agora pode ser escalado com FSR 4 com um único botão. Ao remover, o ReShade volta aos seus ajustes anteriores.
+* Se você também usa o Mako por outra ferramenta, o Panel de Control não sobrescreve mais a configuração dela: cada jogo tem seu próprio perfil.
+* Algumas versões do FSR não chegavam a instalar em certos sistemas porque o pacote não podia ser descompactado. Agora instalam normalmente.
+* Nas placas Intel Arc compatíveis já dá para usar a geração de quadros XeFG, também em jogos que trazem uma versão antiga.
+* No Windows, escolher na mão o executável de um jogo em Upscalers voltou a funcionar.
+* Em Upscalers, os valores dos seletores não aparecem mais cortados quando o menu de acesso rápido fica maior, como durante uma partida.
+* Ao navegar com o controle por Upscalers, as linhas não mudam mais de tamanho, e em Comparar o botão B leva você de volta para onde estava.
+* O aviso para reiniciar o jogo depois de mudar o Mako só aparece quando é realmente necessário.
+
+### Français
+
+* Appuyer sur Activer dans Upscalers est maintenant plus automatique. S'il existe une combinaison déjà testée pour votre jeu et votre appareil, la fiche commence avec elle.
+* Si une mise à jour du jeu écrase les fichiers de l'upscaler, Panel de Control le réinstalle tout seul, une fois, jeu fermé et avec vos mêmes réglages.
+* Si une version d'OptiScaler fait fermer le jeu ou fait tourner FSR 4 comme FSR 3, Panel de Control essaie tout seul une autre version à la partie suivante et vous le dit. Si aucune ne marche, tout revient comme avant.
+* Nouvelle génération d'images HelixSR-FG ×2 dans les jeux qui proposent celle de DLSS. La bannière en jeu indique si elle est prête ou chargée, jamais qu'elle génère sans preuve.
+* Nouvelle option Vulkan natif, en test, pour les jeux Vulkan où FSR 4 ne recevait pas l'image. DOOM : The Dark Ages ne se ferme plus et fonctionne avec FSR 4.
+* OptiScaler, HelixSR et la génération d'images d'Apex sont à jour. FSR 4.1.2 arrive officiellement sur plus de cartes AMD, et celle d'Apex fonctionne maintenant dans les jeux HDR.
+* La version de FSR affichée est celle qui tourne vraiment. Là où il y avait FSR 4.1.1, il y a maintenant FSR 4.1.2 INT8, et si le jeu revient à FSR 3, la fiche et la bannière en jeu le disent.
+* Si Steam pointe vers un dossier de jeu qui n'existe plus, vous pouvez maintenant choisir l'.exe à la main au lieu de rester sans solution.
+* Si vous utilisez déjà le FSR 4 ou la génération d'images de GE-Proton, Panel de Control vous demande avant de les remplacer et les remet en place quand vous retirez l'upscaler.
+* Final Fantasy XV peut maintenant être mis à l'échelle avec FSR 4 en un seul bouton. En le retirant, ReShade retrouve vos réglages d'avant.
+* Si vous utilisez aussi Mako depuis un autre outil, Panel de Control n'écrase plus sa configuration : chaque jeu a son propre profil.
+* Certaines versions de FSR ne s'installaient pas sur certains systèmes parce que le paquet ne pouvait pas être décompressé. Elles s'installent bien maintenant.
+* Sur les cartes Intel Arc compatibles, la génération d'images XeFG est maintenant disponible, y compris dans les jeux qui en ont une ancienne version.
+* Sous Windows, choisir à la main l'exécutable d'un jeu dans Upscalers fonctionne de nouveau.
+* Dans Upscalers, les valeurs des sélecteurs ne sont plus coupées quand le menu d'accès rapide est plus grand, comme pendant une partie.
+* Quand vous naviguez dans Upscalers à la manette, les lignes ne changent plus de taille, et dans Comparer le bouton B vous ramène là où vous étiez.
+* L'avis de redémarrer le jeu après un changement de Mako n'apparaît que lorsque c'est vraiment nécessaire.
+
 ## [0.103.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.102.0...panel-de-control-v0.103.0) (2026-12-03)
 
 

@@ -203,6 +203,8 @@ public sealed partial class UpscalerService
                     : null,
                 Fallback = fallback?.Observed,
                 TextureFailure = log.TextureFailure ? true : null,
+                Dx11TextureFailed = log.Dx11TextureFailed ? true : null,
+                Dx11MotionVectorsMissing = log.Dx11MotionVectorsMissing ? true : null,
                 Errors = log.Present ? log.Errors : null,
             };
             report.LogExcerpt = LogExcerpt(install.Target);
@@ -267,7 +269,8 @@ public sealed partial class UpscalerService
         var resolved = Resolved(app, "optiscaler");
         var (automatic, blocked) = Automatic(Recipe(app));
         var inputs = analysis.Inputs.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        var effective = UpscalerPlanner.ForGame(data.Catalog, build, inputs, Gpu.Generation, resolved?.Dependencies ?? Array.Empty<string>());
+        var effective = UpscalerPlanner.ForGame(data.Catalog, build, inputs, Gpu.Generation, resolved?.Dependencies ?? Array.Empty<string>(),
+            UpscalerPlanner.RequiresSigned(analysis, resolved));
         var generation = data.Catalog.Asset(effective.Archive)?.Generation ?? 9;
         var plan = SolutionPlan.Resolve(
             data.Catalog,
@@ -423,7 +426,7 @@ public sealed partial class UpscalerService
             {
                 AppId = appId,
                 Inputs = analysis.Inputs.Select(input => input.Key).ToArray(),
-                Preferred = UpscalerPlanner.PreferredBuild(data.Catalog, Gpu.Generation, Automatic(recipe).Plan?.Recipe.RecommendedBuild),
+                Preferred = NoAutomaticRecommendation(appId) ? "" : UpscalerPlanner.PreferredBuild(data.Catalog, Gpu.Generation, Automatic(recipe).Plan?.Recipe.RecommendedBuild),
             });
         }
 

@@ -8,7 +8,14 @@ namespace PanelDeControl.Hardware.Tests;
 public sealed class LocalHelixFactAttribute : FactAttribute
 {
     public const string Variable = "PDC_HELIX_LOCAL";
-    public const string Release = "HelixSR-3.2.0.zip";
+    public static string Release
+    {
+        get
+        {
+            var catalog = UpscalerData.LoadEmbedded().Catalog;
+            return catalog.Asset(catalog.Archives["helixsr"])!.FileName;
+        }
+    }
     public const string Python = "python.zip";
 
     public LocalHelixFactAttribute()

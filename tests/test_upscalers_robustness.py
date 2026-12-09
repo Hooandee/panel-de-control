@@ -69,7 +69,6 @@ def test_a_helix_install_that_fails_after_swapping_puts_the_games_dll_back(tmp_p
     installed = SimpleNamespace(root=tmp_path, launcher=None)
     service._guard = lambda appid, confirm, engine=None: (installed, {"inputs": ["fsr31"], "foreign": False, "exe": "g.exe"}, folder)
     service._game_state = lambda appid: {"install": None}
-    service._replace = lambda entry, installed: None
     service._update_job = lambda **fields: None
     build = SimpleNamespace(way="fsr", archive="helix", id="hlx-fsr4", engine="helixsr")
 
@@ -117,6 +116,7 @@ def test_the_overview_says_when_the_catalog_is_unavailable(monkeypatch):
     service = UpscalerService.__new__(UpscalerService)
     service.state = {"games": {}}
     service.gpu, service.device, service.drm = "rdna3", "", None
+    service.arc_mfg = False
     service.cache = SimpleNamespace(ready=lambda asset: False)
     service.helix = SimpleNamespace(ready=lambda: False)
     service.job = lambda: None

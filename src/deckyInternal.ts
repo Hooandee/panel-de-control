@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { afterPatch, type Patch } from "@decky/ui/dist/utils/patcher";
+import { cloneElement, createElement, type ReactElement, type ReactNode } from "react";
 
 import {
   QAM_DECKY_TOKEN,
@@ -32,6 +33,8 @@ interface DeckyQuickAccessTab extends QuickAccessTabView {
 interface RenderedQuickAccessTab {
   decky?: boolean;
   key: unknown;
+  title?: unknown;
+  tab?: unknown;
   panel?: unknown;
   initialVisibility?: boolean;
   qAMVisibilitySetter?: (visible: boolean) => void;
@@ -173,10 +176,16 @@ function tabsHookOf(host: unknown): DeckyTabsHook | null {
   return hook as DeckyTabsHook;
 }
 
+// Decky 3 keeps the registry in `hook.tabs`; Decky 4 moved it to `hook.qamState._tabs`.
+function registryTabsOf(hook: unknown): DeckyQuickAccessTab[] | null {
+  const candidate = hook as { tabs?: unknown; qamState?: { _tabs?: unknown } } | null | undefined;
+  if (Array.isArray(candidate?.tabs)) return candidate.tabs as DeckyQuickAccessTab[];
+  const decky4Tabs = candidate?.qamState?._tabs;
+  return Array.isArray(decky4Tabs) ? decky4Tabs as DeckyQuickAccessTab[] : null;
+}
+
 function tabRegistryOf(host: unknown): DeckyQuickAccessTab[] | null {
-  const hook = (host as { __TABS_HOOK_INSTANCE?: unknown } | null)
-    ?.__TABS_HOOK_INSTANCE as Partial<DeckyTabsHook> | undefined;
-  return Array.isArray(hook?.tabs) ? hook.tabs as DeckyQuickAccessTab[] : null;
+  return registryTabsOf((host as { __TABS_HOOK_INSTANCE?: unknown } | null)?.__TABS_HOOK_INSTANCE);
 }
 
 function matchingQamTabs(hook: DeckyTabsHook, id = PDC_QAM_TAB_ID): DeckyQuickAccessTab[] {
@@ -416,7 +425,7 @@ function previousRegistryForArray(
 }
 
 function mergeObservedNativeTabs(
-  previous: RenderedArrayState | undefined,
+  previous: Pick<RenderedArrayState, "nativeTabs" | "renderedNativeKeys"> | undefined,
   current: RenderedQuickAccessTab[],
 ): RenderedQuickAccessTab[] {
   if (!previous) return current;
@@ -462,6 +471,49 @@ function failRenderAdapter(state: QamRenderAdapterState, reason: string): undefi
     } catch {}
   }
   return undefined;
+}
+
+/** Composes `canonicalTabs` into `existingTabs`; returns a failure reason or null. */
+function applyComposition(
+  activeComposition: ActiveQamComposition,
+  existingTabs: RenderedQuickAccessTab[],
+  canonicalTabs: RenderedQuickAccessTab[],
+  nativeTabs: RenderedQuickAccessTab[],
+  ownedIds: number[],
+  deckyTabs: RenderedQuickAccessTab[],
+  visible: boolean,
+  verify: () => boolean,
+): string | null {
+  const { config: composition } = activeComposition;
+  const ownedEntries = new Map<QamEntryToken, RenderedQuickAccessTab>();
+  for (const id of ownedIds) {
+    const token = composition.tokensById.get(id);
+    const rendered = deckyTabs.find((candidate) => String(candidate.key) === String(id));
+    if (!token || !rendered || ownedEntries.has(token)) return "composition_mapping_invalid";
+    ownedEntries.set(token, rendered);
+  }
+  const defaults = [
+    ...nativeTabs.map((entry) => `native:${String(entry.key)}`),
+    ...ownedEntries.keys(),
+    QAM_DECKY_TOKEN,
+  ];
+  const desiredTokens = resolveQamTokens(
+    defaults,
+    composition.layout,
+    QAM_DECKY_TOKEN,
+    visible ? requestedNativeQamToken(activeComposition.host) : null,
+  );
+  const composed = composeQamEntries(canonicalTabs, desiredTokens, ownedEntries);
+  if (!composed.ok) return `composition_${composed.reason}`;
+  const transaction = applyQamEntryTransaction(existingTabs, composed.entries, verify);
+  if (!transaction.applied) return `composition_${transaction.reason}`;
+  if (visible || activeComposition.expectedKeys === null) {
+    activeComposition.expectedKeys = composed.entries.map((entry) => String(entry.key));
+    try {
+      composition.onInventory?.(composed.inventory);
+    } catch {}
+  }
+  return null;
 }
 
 function reconcileAdaptedRender(
@@ -546,49 +598,19 @@ function reconcileAdaptedRender(
 
   const activeComposition = state.composition;
   if (activeComposition) {
-    const { config: composition } = activeComposition;
-    const ownedEntries = new Map<QamEntryToken, RenderedQuickAccessTab>();
-    for (const entry of ownedRegistry) {
-      const token = composition.tokensById.get(entry.id);
-      const rendered = desiredDeckyTabs.find(
-        (candidate) => String(candidate.key) === String(entry.id),
-      );
-      if (!token || !rendered || ownedEntries.has(token)) {
-        existingTabs.splice(0, existingTabs.length, ...before);
-        return failRenderAdapter(state, "composition_mapping_invalid");
-      }
-      ownedEntries.set(token, rendered);
-    }
-    const defaults = [
-      ...nativeTabs.map((entry) => `native:${String(entry.key)}`),
-      ...ownedEntries.keys(),
-      QAM_DECKY_TOKEN,
-    ];
-    const desiredTokens = resolveQamTokens(
-      defaults,
-      composition.layout,
-      QAM_DECKY_TOKEN,
-      visible ? requestedNativeQamToken(activeComposition.host) : null,
-    );
-    const composed = composeQamEntries(canonicalTabs, desiredTokens, ownedEntries);
-    if (!composed.ok) {
-      existingTabs.splice(0, existingTabs.length, ...before);
-      return failRenderAdapter(state, `composition_${composed.reason}`);
-    }
-    const transaction = applyQamEntryTransaction(
+    const failure = applyComposition(
+      activeComposition,
       existingTabs,
-      composed.entries,
+      canonicalTabs,
+      nativeTabs,
+      ownedRegistry.map((entry) => entry.id),
+      desiredDeckyTabs,
+      visible,
       () => matchesHookRegistry(state.hook, registry),
     );
-    if (!transaction.applied) {
+    if (failure) {
       existingTabs.splice(0, existingTabs.length, ...before);
-      return failRenderAdapter(state, `composition_${transaction.reason}`);
-    }
-    if (visible || activeComposition.expectedKeys === null) {
-      activeComposition.expectedKeys = composed.entries.map((entry) => String(entry.key));
-      try {
-        composition.onInventory?.(composed.inventory);
-      } catch {}
+      return failRenderAdapter(state, failure);
     }
   }
 
@@ -748,22 +770,48 @@ function unavailableQamComposition(): QuickAccessTabCompositionRegistration {
   };
 }
 
+interface CompositionTarget {
+  composition: ActiveQamComposition | null;
+  failure: string | null;
+  failureListeners: Set<() => void>;
+}
+
+interface CompositionAdapter {
+  reconcile(recoverFailure?: boolean): boolean;
+  release(): boolean;
+  markFailure(): void;
+}
+
 export function configureQuickAccessTabComposition(
   config: QuickAccessTabCompositionConfig,
   host: unknown = window,
 ): QuickAccessTabCompositionRegistration {
+  const decky4 = decky4HookOf(host);
+  if (decky4) return configureDecky4Composition(config, decky4, host);
   const hook = tabsHookOf(host);
   if (!hook) return unavailableQamComposition();
   const state = installRenderAdapter(hook);
   if (!state || state.failure || state.composition) {
     return unavailableQamComposition();
   }
+  state.releaseRequested = false;
+  return composeOn(state, config, host, {
+    reconcile: (recoverFailure) => reconcileObservedArrays(state, recoverFailure),
+    release: () => ownedQamTabs(hook).length > 0 || releaseRenderAdapter(hook),
+    markFailure: () => markCleanupFailure(hook),
+  });
+}
 
+function composeOn(
+  state: CompositionTarget,
+  config: QuickAccessTabCompositionConfig,
+  host: unknown,
+  adapter: CompositionAdapter,
+): QuickAccessTabCompositionRegistration {
   const owner = {};
   state.composition = { owner, config, expectedKeys: null, host };
-  state.releaseRequested = false;
   if (config.onRuntimeFailure) state.failureListeners.add(config.onRuntimeFailure);
-  if (!reconcileObservedArrays(state)) {
+  if (!adapter.reconcile()) {
     state.composition = null;
     if (config.onRuntimeFailure) state.failureListeners.delete(config.onRuntimeFailure);
     return unavailableQamComposition();
@@ -784,7 +832,7 @@ export function configureQuickAccessTabComposition(
       if (nextConfig.onRuntimeFailure) {
         state.failureListeners.add(nextConfig.onRuntimeFailure);
       }
-      if (reconcileObservedArrays(state, true)) return true;
+      if (adapter.reconcile(true)) return true;
       state.composition.config = previousConfig;
       state.composition.expectedKeys = previousExpectedKeys;
       if (nextConfig.onRuntimeFailure) {
@@ -809,13 +857,8 @@ export function configureQuickAccessTabComposition(
       if (activeConfig.onRuntimeFailure) {
         state.failureListeners.delete(activeConfig.onRuntimeFailure);
       }
-      if (!reconcileObservedArrays(state)) {
-        markCleanupFailure(hook);
-        activeConfig.onRuntimeFailure?.();
-        return;
-      }
-      if (ownedQamTabs(hook).length === 0 && !releaseRenderAdapter(hook)) {
-        markCleanupFailure(hook);
+      if (!adapter.reconcile() || !adapter.release()) {
+        adapter.markFailure();
         activeConfig.onRuntimeFailure?.();
       }
     },
@@ -864,7 +907,7 @@ export function quickAccessTabDiagnostics(
     if (candidate && typeof candidate === "object") hook = candidate;
   } catch {}
 
-  const tabs = Array.isArray(hook?.tabs) ? hook.tabs : null;
+  const tabs = registryTabsOf(hook);
   const registryIds = tabs?.map((tab) => (
     tab && typeof tab === "object" ? (tab as { id?: unknown }).id : undefined
   )) ?? null;
@@ -872,9 +915,11 @@ export function quickAccessTabDiagnostics(
     && (tab as { __pdcOwner?: unknown }).__pdcOwner === PDC_QAM_TAB_OWNER)
     .map((tab) => String((tab as { id?: unknown }).id)) ?? null;
   const ownedKeys = ownedIds ? new Set(ownedIds.map((id) => `quickaccess_tab_${id}`)) : null;
-  let adapter: QamRenderAdapterState | null = null;
+  let adapter: Pick<QamRenderAdapterState, "failure" | "observedArrays"> | null = null;
   try {
-    adapter = hook ? renderAdapterState(hook as DeckyTabsHook) : null;
+    adapter = hook
+      ? renderAdapterState(hook as DeckyTabsHook) ?? decky4AdapterOf(hook)
+      : null;
   } catch {}
 
   let renderedIds: string[] | null = null;
@@ -1039,6 +1084,8 @@ export function cleanupOwnedQuickAccessTabs(host: unknown = window): boolean {
       else lastQamTabReason = "cleanup_failed";
       return true;
     }
+    const decky4 = decky4HookOf(host);
+    if (decky4) return cleanupDecky4OwnedTabs(decky4);
     hook = tabsHookOf(host);
     if (!hook) return false;
     if (!ownedQamTabs(hook).length) {
@@ -1075,6 +1122,8 @@ export function registerOwnedQuickAccessTab(
   let registryMutationAttempted = false;
   let hook: DeckyTabsHook | null = null;
   try {
+    const decky4 = decky4HookOf(host);
+    if (decky4) return registerDecky4QuickAccessTab(decky4, id, view, host, onRuntimeFailure);
     hook = tabsHookOf(host);
     if (!hook) return unavailableQamTab("hook_unavailable");
     registryMutationAttempted = matchingQamTabs(hook, id).some(ownsQamTab);
@@ -1181,6 +1230,533 @@ export function registerOwnedQuickAccessTab(
     if (hook && registryMutationAttempted) markCleanupFailure(hook);
     return unavailableQamTab("unexpected_error", registryMutationAttempted);
   }
+}
+
+// Decky 4 keeps its tabs in `qamState` and pushes them from a component it binds once in
+// `init()`, so `hook.render` cannot be wrapped. Instead, its QAM patch is chained: the
+// component Decky inserts is swapped for one that canonicalizes Steam's persistent tab array
+// before Decky's render (so Decky's count check neither duplicates nor remounts tabs) and
+// composes it afterwards, before Steam's tab list reads it.
+const QAM_DECKY4_ADAPTER = Symbol.for("panel-de-control.qam-decky4-adapter");
+const QAM_DECKY4_ADAPTER_PROTOCOL = 1;
+
+interface Decky4QamState {
+  _tabs: DeckyQuickAccessTab[];
+}
+
+interface Decky4TabsHook {
+  qamState: Decky4QamState;
+  add(tab: DeckyQuickAccessTab): void;
+  removeById(id: number): void;
+  qamBrowserViewPatch?: { object?: unknown };
+  qamEmbeddedPatch?: { object?: unknown };
+  [QAM_DECKY4_ADAPTER]?: Decky4AdapterState;
+}
+
+interface Decky4ArrayState {
+  nativeTabs: RenderedQuickAccessTab[];
+  renderedNativeKeys: Set<string>;
+  deckyTabs: RenderedQuickAccessTab[];
+  visible: boolean;
+}
+
+interface Decky4AdapterState extends CompositionTarget {
+  protocol: number;
+  hook: Decky4TabsHook;
+  host: unknown;
+  patches: Patch[];
+  wrappedTypes: WeakMap<object, (...args: unknown[]) => unknown>;
+  wrappers: WeakSet<object>;
+  arrayStates: WeakMap<object, Decky4ArrayState>;
+  observedArrays: WeakArrayReference[];
+  provenance: WeakMap<object, DeckyQuickAccessTab>;
+  registrations: number;
+  released: boolean;
+}
+
+interface ElementLike {
+  type?: unknown;
+  props?: Record<string, unknown>;
+}
+
+type DeckyQamWrapper = (props: { children: ReactNode }) => ReactNode;
+
+function decky4HookOf(host: unknown): Decky4TabsHook | null {
+  const hook = (host as { __TABS_HOOK_INSTANCE?: unknown } | null)
+    ?.__TABS_HOOK_INSTANCE as Partial<Decky4TabsHook> & { tabs?: unknown } | undefined;
+  const tabs = hook?.qamState?._tabs;
+  if (
+    !hook
+    || Array.isArray(hook.tabs)
+    || !Array.isArray(tabs)
+    || typeof hook.add !== "function"
+    || typeof hook.removeById !== "function"
+    || !tabs.some((tab) => tab?.id === DECKY_PLUGIN_TAB_ID)
+  ) {
+    return null;
+  }
+  return hook as Decky4TabsHook;
+}
+
+function decky4AdapterOf(hook: unknown): Decky4AdapterState | null {
+  const state = (hook as Partial<Decky4TabsHook> | null)?.[QAM_DECKY4_ADAPTER];
+  return state?.protocol === QAM_DECKY4_ADAPTER_PROTOCOL && state.hook === hook && !state.released
+    ? state
+    : null;
+}
+
+// Same walk as Decky's findInReactTree, so both find the same element.
+function findInElementTree(
+  node: unknown,
+  filter: (candidate: ElementLike) => boolean,
+  depth = 0,
+): ElementLike | null {
+  if (!node || typeof node !== "object" || depth > 64) return null;
+  if (filter(node as ElementLike)) return node as ElementLike;
+  const children = Array.isArray(node)
+    ? node
+    : ["props", "children", "child", "sibling"].map((key) => (node as Record<string, unknown>)[key]);
+  for (const child of children) {
+    const found = findInElementTree(child, filter, depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+function failDecky4(state: Decky4AdapterState, reason: string): void {
+  if (state.failure) return;
+  state.failure = reason;
+  markCleanupFailure(state.hook);
+  for (const listener of state.failureListeners) {
+    try {
+      listener();
+    } catch {}
+  }
+}
+
+/** True when `entry` is Decky's rendering of this exact registry tab. */
+function renders(state: Decky4AdapterState, entry: RenderedQuickAccessTab, tab: DeckyQuickAccessTab): boolean {
+  const owner = state.provenance.get(entry);
+  if (owner) return owner === tab;
+  if (
+    entry.decky !== true
+    || String(entry.key) !== String(tab.id)
+    || entry.title !== tab.title
+    || entry.tab !== tab.icon
+  ) {
+    return false;
+  }
+  state.provenance.set(entry, tab);
+  return true;
+}
+
+function decky4Registry(state: Decky4AdapterState): DeckyQuickAccessTab[] {
+  const registry = state.hook.qamState._tabs;
+  if (!Array.isArray(registry) || !uniqueRegistryIds(snapshotTabRegistry(registry))) {
+    throw new Error("Decky QAM registry invalid");
+  }
+  return registry;
+}
+
+function observeDecky4Array(state: Decky4AdapterState, tabs: RenderedQuickAccessTab[]): void {
+  state.observedArrays = state.observedArrays.filter((reference) => reference.deref());
+  if (!state.observedArrays.some((reference) => reference.deref() === tabs)) {
+    const WeakReference = (globalThis as unknown as {
+      WeakRef: new (value: RenderedQuickAccessTab[]) => WeakArrayReference;
+    }).WeakRef;
+    state.observedArrays.push(new WeakReference(tabs));
+  }
+}
+
+// Before Decky renders: natives (hidden ones included) plus the still-valid Decky entries, so
+// Decky's count check only pushes when a registry tab has no entry yet.
+function prepareDecky4Tabs(state: Decky4AdapterState, tabs: RenderedQuickAccessTab[]): void {
+  const registry = decky4Registry(state);
+  observeDecky4Array(state, tabs);
+  const stored = state.arrayStates.get(tabs);
+  const nativeTabs = mergeObservedNativeTabs(stored, tabs.filter((tab) => tab.decky !== true));
+  const candidates = [...(stored?.deckyTabs ?? []), ...tabs.filter((tab) => tab.decky === true)];
+  const kept = registry.flatMap((tab) => {
+    const entry = candidates.find((candidate) => renders(state, candidate, tab));
+    return entry ? [entry] : [];
+  });
+  tabs.splice(0, tabs.length, ...nativeTabs, ...kept);
+}
+
+function settleDecky4Tabs(
+  state: Decky4AdapterState,
+  tabs: RenderedQuickAccessTab[],
+  nativeTabs: RenderedQuickAccessTab[],
+  deckyTabs: RenderedQuickAccessTab[],
+  registry: DeckyQuickAccessTab[],
+  visible: boolean,
+): string | null {
+  const canonical = [...nativeTabs, ...deckyTabs];
+  tabs.splice(0, tabs.length, ...canonical);
+  let failure: string | null = null;
+  if (state.composition && deckyTabs.length === registry.length) {
+    const snapshot = snapshotTabRegistry(registry);
+    failure = applyComposition(
+      state.composition,
+      tabs,
+      canonical,
+      nativeTabs,
+      registry.filter(ownsQamTab).map((tab) => tab.id),
+      deckyTabs,
+      visible,
+      () => matchesTabRegistry(state.hook.qamState._tabs, snapshot),
+    );
+    if (failure) tabs.splice(0, tabs.length, ...canonical);
+  }
+  state.arrayStates.set(tabs, {
+    nativeTabs,
+    renderedNativeKeys: new Set(
+      tabs.filter((tab) => tab.decky !== true).map((tab) => String(tab.key)),
+    ),
+    deckyTabs,
+    visible,
+  });
+  return failure;
+}
+
+// After Decky renders: one entry per registry tab, keeping the entry that was already mounted.
+function finishDecky4Tabs(
+  state: Decky4AdapterState,
+  tabs: RenderedQuickAccessTab[],
+  visible: boolean,
+): void {
+  const registry = decky4Registry(state);
+  const nativeTabs = tabs.filter((tab) => tab.decky !== true);
+  const rendered = tabs.filter((tab) => tab.decky === true);
+  let pushed = false;
+  const deckyTabs = registry.flatMap((tab) => {
+    const own = rendered.filter((entry) => String(entry.key) === String(tab.id));
+    const mounted = own.find((entry) => state.provenance.get(entry) === tab);
+    if (mounted) return [mounted];
+    const fresh = [...own].reverse().find((entry) => renders(state, entry, tab));
+    if (fresh) pushed = true;
+    return fresh ? [fresh] : [];
+  });
+  // Decky only refreshes visibility when it does not push; do it for the entries it skipped.
+  if (pushed) {
+    for (const entry of deckyTabs) {
+      if (entry.qAMVisibilitySetter) entry.qAMVisibilitySetter(visible);
+      else entry.initialVisibility = visible;
+    }
+  }
+  const failure = settleDecky4Tabs(state, tabs, nativeTabs, deckyTabs, registry, visible);
+  if (failure) failDecky4(state, failure);
+}
+
+interface Decky4QamTabsProps {
+  state: Decky4AdapterState;
+  render: DeckyQamWrapper;
+  visible: boolean;
+  children?: ReactNode;
+}
+
+function Decky4QamTabs({ state, render, visible, children }: Decky4QamTabsProps): ReactNode {
+  let tabs: RenderedQuickAccessTab[] | null = null;
+  if (!state.released && !state.failure) {
+    const holder = findInElementTree(children, (node) => Array.isArray(node?.props?.tabs));
+    tabs = (holder?.props?.tabs as RenderedQuickAccessTab[] | undefined) ?? null;
+    if (tabs) {
+      const before = [...tabs];
+      try {
+        prepareDecky4Tabs(state, tabs);
+      } catch {
+        tabs.splice(0, tabs.length, ...before);
+        failDecky4(state, "prepare_failed");
+        tabs = null;
+      }
+    }
+  }
+  // Always called once per render: Decky's component reads its context with a hook.
+  const out = render({ children });
+  if (tabs && !state.failure) {
+    try {
+      finishDecky4Tabs(state, tabs, visible);
+    } catch {
+      failDecky4(state, "finish_failed");
+    }
+  }
+  return out;
+}
+
+function adaptDecky4Tree(state: Decky4AdapterState, out: unknown): unknown {
+  if (state.released) return out;
+  const provider = out as ElementLike & { _decky?: unknown } | null;
+  const wrapper = provider?.props?.children as ElementLike | undefined;
+  if (
+    !provider?._decky
+    || provider.props?.deckyQAMState !== state.hook.qamState
+    || typeof wrapper?.type !== "function"
+  ) {
+    return out;
+  }
+  return cloneElement(
+    out as ReactElement,
+    undefined,
+    createElement(
+      Decky4QamTabs,
+      {
+        state,
+        render: wrapper.type as DeckyQamWrapper,
+        visible: provider.props?.visible === true,
+      },
+      wrapper.props?.children as ReactNode,
+    ),
+  );
+}
+
+function onDecky4QamRendered(state: Decky4AdapterState, ret: unknown): unknown {
+  if (state.released) return ret;
+  try {
+    const node = findInElementTree(ret, (candidate) => !!candidate?.props?.onFocusNavDeactivated);
+    const original = node?.type;
+    if (typeof original !== "function" || state.wrappers.has(original)) return ret;
+    let wrapped = state.wrappedTypes.get(original);
+    if (!wrapped) {
+      wrapped = function (this: unknown, ...args: unknown[]) {
+        return adaptDecky4Tree(state, (original as (...a: unknown[]) => unknown).apply(this, args));
+      };
+      state.wrappedTypes.set(original, wrapped);
+      state.wrappers.add(wrapped);
+    }
+    node!.type = wrapped;
+  } catch {}
+  return ret;
+}
+
+// A rendered QAM keeps the component type it resolved at mount; point it at the current one,
+// as Decky does after patching.
+function refreshRenderedQam(host: unknown, renderers: object[]): void {
+  try {
+    const root = (host as { document?: Document } | null)?.document?.getElementById("root");
+    if (!root) return;
+    const key = Object.keys(root).find((name) => name.startsWith("__reactContainer"));
+    type Fiber = { elementType?: unknown; type?: unknown; alternate?: Fiber; child?: Fiber; sibling?: Fiber };
+    const stack: (Fiber | undefined)[] = [key ? (root as unknown as Record<string, Fiber>)[key] : undefined];
+    for (let visited = 0; stack.length && visited < 200000; visited += 1) {
+      const fiber = stack.pop();
+      if (!fiber) continue;
+      if (renderers.includes(fiber.elementType as object)) {
+        fiber.type = (fiber.elementType as { type: unknown }).type;
+        if (fiber.alternate) fiber.alternate.type = fiber.type;
+      }
+      stack.push(fiber.child, fiber.sibling);
+    }
+  } catch {}
+}
+
+function decky4Renderers(hook: Decky4TabsHook): object[] {
+  return [hook.qamBrowserViewPatch?.object, hook.qamEmbeddedPatch?.object].filter(
+    (renderer): renderer is object => !!renderer
+      && typeof renderer === "object"
+      && typeof (renderer as { type?: unknown }).type === "function",
+  );
+}
+
+function installDecky4Adapter(hook: Decky4TabsHook, host: unknown): Decky4AdapterState | null {
+  const existing = decky4AdapterOf(hook);
+  if (existing) return existing;
+  if (Object.prototype.hasOwnProperty.call(hook, QAM_DECKY4_ADAPTER)) return null;
+  if (typeof (globalThis as { WeakRef?: unknown }).WeakRef !== "function") return null;
+  const renderers = decky4Renderers(hook);
+  if (renderers.length === 0) return null;
+  const state: Decky4AdapterState = {
+    protocol: QAM_DECKY4_ADAPTER_PROTOCOL,
+    hook,
+    host,
+    patches: [],
+    wrappedTypes: new WeakMap(),
+    wrappers: new WeakSet(),
+    arrayStates: new WeakMap(),
+    observedArrays: [],
+    provenance: new WeakMap(),
+    registrations: 0,
+    released: false,
+    composition: null,
+    failure: null,
+    failureListeners: new Set(),
+  };
+  try {
+    Object.defineProperty(hook, QAM_DECKY4_ADAPTER, { configurable: true, value: state });
+    for (const renderer of renderers) {
+      state.patches.push(afterPatch(renderer, "type", (_args, ret) => onDecky4QamRendered(state, ret)));
+    }
+  } catch {
+    releaseDecky4Patches(state);
+    return null;
+  }
+  refreshRenderedQam(host, renderers);
+  return state;
+}
+
+function releaseDecky4Patches(state: Decky4AdapterState): boolean {
+  state.released = true;
+  let released = true;
+  for (const patch of state.patches.splice(0)) {
+    try {
+      patch.unpatch();
+    } catch {
+      released = false;
+    }
+  }
+  try {
+    delete state.hook[QAM_DECKY4_ADAPTER];
+  } catch {
+    released = false;
+  }
+  refreshRenderedQam(state.host, decky4Renderers(state.hook));
+  return released;
+}
+
+/** Rewrites every observed array from its last render, outside React's render. */
+function reconcileDecky4Arrays(state: Decky4AdapterState, recoverFailure = false): boolean {
+  if (state.failure) return false;
+  state.observedArrays = state.observedArrays.filter((reference) => reference.deref());
+  const snapshots = state.observedArrays.flatMap((reference) => {
+    const tabs = reference.deref();
+    return tabs ? [{ tabs, entries: [...tabs], arrayState: state.arrayStates.get(tabs) }] : [];
+  });
+  const rollback = () => snapshots.forEach(({ tabs, entries, arrayState }) => {
+    tabs.splice(0, tabs.length, ...entries);
+    if (arrayState) state.arrayStates.set(tabs, arrayState);
+  });
+  try {
+    const registry = decky4Registry(state);
+    for (const { tabs, arrayState } of snapshots) {
+      if (!arrayState) continue;
+      const nativeTabs = mergeObservedNativeTabs(
+        arrayState,
+        tabs.filter((tab) => tab.decky !== true),
+      );
+      const deckyTabs = registry.flatMap((tab) => {
+        const entry = arrayState.deckyTabs.find((candidate) => state.provenance.get(candidate) === tab);
+        return entry ? [entry] : [];
+      });
+      // A tab Decky has not rendered yet: its next render composes this array.
+      if (deckyTabs.length < registry.length) continue;
+      const failure = settleDecky4Tabs(state, tabs, nativeTabs, deckyTabs, registry, arrayState.visible);
+      if (failure) {
+        rollback();
+        if (!recoverFailure) failDecky4(state, failure);
+        return false;
+      }
+    }
+    return true;
+  } catch {
+    rollback();
+    if (!recoverFailure) failDecky4(state, "reconcile_failed");
+    return false;
+  }
+}
+
+/** Leaves Decky's own behavior in place once nothing of Panel remains; false if it could not. */
+function releaseDecky4Adapter(state: Decky4AdapterState): boolean {
+  if (state.released || state.registrations > 0 || state.composition) return true;
+  if (state.failure || !reconcileDecky4Arrays(state)) return false;
+  return releaseDecky4Patches(state);
+}
+
+function removeOwnedDecky4Tab(hook: Decky4TabsHook, id: number): boolean {
+  const matching = hook.qamState._tabs.filter((tab) => tab.id === id);
+  if (matching.some((tab) => !ownsQamTab(tab))) return false;
+  if (matching.length > 0) hook.removeById(id);
+  const remaining = hook.qamState._tabs;
+  return !remaining.some((tab) => tab.id === id)
+    && remaining.some((tab) => tab.id === DECKY_PLUGIN_TAB_ID);
+}
+
+function cleanupDecky4OwnedTabs(hook: Decky4TabsHook): boolean {
+  const ids = [...new Set(hook.qamState._tabs.filter(ownsQamTab).map((tab) => tab.id))];
+  const removed = ids.every((id) => removeOwnedDecky4Tab(hook, id));
+  const state = decky4AdapterOf(hook);
+  const released = !state || releaseDecky4Adapter(state);
+  const restartRequired = !removed || !released;
+  if (restartRequired) markCleanupFailure(hook);
+  return restartRequired;
+}
+
+function registerDecky4QuickAccessTab(
+  hook: Decky4TabsHook,
+  id: number,
+  view: QuickAccessTabView,
+  host: unknown,
+  onRuntimeFailure?: () => void,
+): QuickAccessTabRegistration {
+  let mutated = false;
+  let state: Decky4AdapterState | null = null;
+  const fail = (reason: QuickAccessTabReason, restartRequired: boolean) => {
+    if (state && !releaseDecky4Adapter(state)) restartRequired = true;
+    return unavailableAfterMutation(reason, hook as unknown as DeckyTabsHook, restartRequired);
+  };
+  try {
+    if (hook.qamState._tabs.some((tab) => tab.id === id && !ownsQamTab(tab))) {
+      return unavailableQamTab("cleanup_failed");
+    }
+    state = installDecky4Adapter(hook, host);
+    if (!state || state.failure) return unavailableQamTab("unsafe_renderer");
+    mutated = hook.qamState._tabs.some((tab) => tab.id === id);
+    if (!removeOwnedDecky4Tab(hook, id)) return fail("cleanup_failed", mutated);
+    const previous = snapshotTabRegistry(hook.qamState._tabs);
+    const tab: DeckyQuickAccessTab = { ...view, id, __pdcOwner: PDC_QAM_TAB_OWNER };
+    mutated = true;
+    try {
+      hook.add(tab);
+    } catch {
+      return fail("add_failed", !removeOwnedDecky4Tab(hook, id));
+    }
+    if (state.failure) return fail("add_failed", true);
+    if (!matchesTabRegistry(hook.qamState._tabs, [...previous, ...snapshotTabRegistry([tab])])) {
+      return fail("registry_mismatch", !removeOwnedDecky4Tab(hook, id));
+    }
+    lastQamTabReason = "registered";
+    state.registrations += 1;
+    if (onRuntimeFailure) state.failureListeners.add(onRuntimeFailure);
+    const registered = state;
+    let disposed = false;
+    return {
+      registered: true,
+      restartRequired: false,
+      reason: "registered",
+      dispose() {
+        if (disposed) return;
+        disposed = true;
+        if (onRuntimeFailure) registered.failureListeners.delete(onRuntimeFailure);
+        registered.registrations -= 1;
+        try {
+          const cleaned = !hook.qamState._tabs.includes(tab) || removeOwnedDecky4Tab(hook, id);
+          if (!cleaned || !releaseDecky4Adapter(registered)) {
+            markCleanupFailure(hook);
+            onRuntimeFailure?.();
+          }
+        } catch {
+          markCleanupFailure(hook);
+        }
+      },
+    };
+  } catch {
+    if (mutated) markCleanupFailure(hook);
+    return unavailableQamTab("unexpected_error", mutated);
+  }
+}
+
+function configureDecky4Composition(
+  config: QuickAccessTabCompositionConfig,
+  hook: Decky4TabsHook,
+  host: unknown,
+): QuickAccessTabCompositionRegistration {
+  const state = installDecky4Adapter(hook, host);
+  if (!state || state.failure || state.composition) return unavailableQamComposition();
+  const registration = composeOn(state, config, host, {
+    reconcile: (recoverFailure) => reconcileDecky4Arrays(state, recoverFailure),
+    release: () => releaseDecky4Adapter(state),
+    markFailure: () => markCleanupFailure(hook),
+  });
+  if (!registration.configured) releaseDecky4Adapter(state);
+  return registration;
 }
 
 export function registerQuickAccessTab(

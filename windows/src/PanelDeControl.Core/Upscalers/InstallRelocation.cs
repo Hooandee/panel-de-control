@@ -16,6 +16,10 @@ public static class InstallRelocation
         }
 
         install.Target = Relocated(oldTarget, oldTarget, root);
+        if (install.PreviousTarget is { } previousTarget)
+        {
+            install.PreviousTarget = Relocated(previousTarget, oldTarget, root);
+        }
         install.ExeFolder = Relocated(install.ExeFolder, oldTarget, root);
         install.Log = Relocated(install.Log, oldTarget, root);
         install.HelixFile = Relocated(install.HelixFile, oldTarget, root);
@@ -103,7 +107,7 @@ public static class ExeOverride
         try
         {
             rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            full = Path.GetFullPath(Path.Combine(rootFull, exe.Replace('/', Path.DirectorySeparatorChar)));
+            full = Path.GetFullPath(Path.Combine(rootFull, exe.Replace('\\', '/').Replace('/', Path.DirectorySeparatorChar)));
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
         {

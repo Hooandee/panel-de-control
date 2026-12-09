@@ -156,6 +156,7 @@ public sealed class DataParityTests
         ["recommended_input"] = recipe.RecommendedInput, ["effective_api"] = recipe.EffectiveApi, ["quality_owner"] = recipe.QualityOwner,
         ["recommended_build"] = recipe.RecommendedBuild, ["optiscaler_root_files"] = List(recipe.OptiScalerRootFiles),
         ["reframework_upscaler"] = recipe.ReframeworkUpscaler, ["optiscaler_fg"] = recipe.OptiScalerFrameGeneration,
+        ["helixsr_fg_use_final_image"] = recipe.HelixSrFgUseFinalImage,
         ["game_settings"] = new JsonArray(recipe.GameSettings.Select(pair => (JsonNode)new JsonArray(pair.Key, pair.Value)).ToArray()),
         ["proxy"] = recipe.Proxy, ["protect_dlls"] = recipe.ProtectDlls, ["legacy_ffx_swap"] = recipe.LegacyFfxSwap,
         ["files"] = Map(recipe.Files), ["native_dlls"] = List(recipe.NativeDlls), ["needs"] = List(recipe.Needs),

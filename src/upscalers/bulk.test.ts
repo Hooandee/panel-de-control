@@ -58,3 +58,14 @@ it("uses each recipe recommendation for installs and avoids downgrading it on up
   expect(bulkSteps("install", games, overview, recommendations)[0].choice?.build).toBe("fsr-old");
   expect(bulkSteps("update", games, overview, recommendations)).toEqual([]);
 });
+
+
+it("keeps native Vulkan in repair and update requests so the backend can refuse incompatible targets", () => {
+  const withVulkan = { ...overview, installs: {
+    ...overview.installs,
+    "1": { ...overview.installs["1"], options: { ...overview.installs["1"].options, vulkan_native: true } },
+    "2": { ...overview.installs["2"], options: { ...overview.installs["2"].options, vulkan_native: true } },
+  } } as UpscalersOverview;
+  expect(bulkSteps("repair", games, withVulkan, compat)[0].choice).toMatchObject({ build: "fsr-new", vulkan_native: true });
+  expect(bulkSteps("update", games, withVulkan, compat)[0].choice).toMatchObject({ build: "fsr-new", vulkan_native: true });
+});

@@ -17,7 +17,7 @@ class RecipeError(Exception):
 def plan(recipe, installed):
     if recipe is None or not recipe.dependencies:
         return None
-    selected = recipe_catalog.bundled().match(recipe.appid, "optiscaler", game_build=installed.build_id)
+    selected = recipe_catalog.for_game(recipe.appid).match(recipe.appid, "optiscaler", game_build=installed.build_id)
     if selected is None or installed.native or installed.launcher or installed.shortcut:
         raise RecipeError("recipe_unsupported")
     return selected
@@ -36,11 +36,17 @@ def unresolved(recipe, analysis: dict, selected) -> bool:
 
 
 def dependencies(selected):
-    return recipe_catalog.bundled().dependency_order(selected.dependencies, getattr(selected, "platform", None)) if selected else ()
+    if not selected:
+        return ()
+    platform = getattr(selected, "platform", None)
+    catalog = recipe_catalog.for_game(getattr(selected, "appid", None), platform)
+    return catalog.dependency_order(selected.dependencies, platform)
 
 
 def assets(selected) -> list[Asset]:
-    catalog = recipe_catalog.bundled()
+    if not selected:
+        return []
+    catalog = recipe_catalog.for_game(getattr(selected, "appid", None), getattr(selected, "platform", None))
     result = {}
     for dependency in dependencies(selected):
         if dependency.kind == "game_files":

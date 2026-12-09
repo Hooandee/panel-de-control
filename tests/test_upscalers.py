@@ -14,6 +14,9 @@ from upscalers.catalog import Asset, Build
 from upscalers.service import UpscalerError, UpscalerService
 
 APPID = "292030"
+_AUTO_CORRECTION_FG_CASES = json.loads(
+    (Path(__file__).parents[1] / "shared/fixtures/upscalers/auto_correction.json").read_text()
+)["fg_release_cases"]
 
 
 def _write(path: Path, data: bytes | str = b"x") -> Path:
@@ -39,17 +42,20 @@ def steam(tmp_path):
 
 @pytest.fixture
 def fake_catalog(monkeypatch, tmp_path):
-    def asset(asset_id, filename, content, archive=False):
-        return Asset(asset_id, filename, hashlib.sha256(content).hexdigest(), len(content), ("http://invalid",), archive)
+    def asset(asset_id, filename, content, archive=False, generation=9):
+        return Asset(asset_id, filename, hashlib.sha256(content).hexdigest(), len(content), ("http://invalid",), archive,
+                     generation=generation)
 
     archive = asset(catalog.OPTISCALER_ARCHIVE, "opti.7z", b"archive", archive=True)
+    nightly = asset(catalog.OPTISCALER_BETA, "opti-nightly.7z", b"nightly archive", archive=True, generation=10)
     extra = asset("extra", "amdxcffx64.dll", b"provider")
-    assets = {a.id: a for a in (archive, extra)}
+    assets = {a.id: a for a in (archive, nightly, extra)}
     builds = {
         "fsr-test": Build("fsr-test", "fsr", "4.1.1", ("rdna2",), 3, 3, assets=("extra",),
                           ini={"FSR.Fsr4Update": "true"}),
         "fsr-later": Build("fsr-later", "fsr", "4.1.2", ("rdna2",), 3, 3, available=False),
     }
+    monkeypatch.setattr(catalog, "OPTISCALER_SIGNED", archive.id)
     monkeypatch.setattr(catalog, "ASSETS", assets)
     monkeypatch.setattr(catalog, "BUILDS", builds)
 
@@ -61,6 +67,11 @@ def fake_catalog(monkeypatch, tmp_path):
     _write(unpacked / "D3D12_Optiscaler/D3D12Core.dll", b"core")
     _write(unpacked / "setup_linux.sh", b"junk")
     _write(unpacked / ".complete", archive.sha256)
+    nightly_unpacked = state / "cache" / nightly.sha256 / "unpacked"
+    _write(nightly_unpacked / "OptiScaler.dll", b"nightly injector")
+    _write(nightly_unpacked / "OptiScaler.ini", "[Upscalers]\nDx12Upscaler=auto\n")
+    _write(nightly_unpacked / "OptiScaler/helper.dll", b"nightly layout")
+    _write(nightly_unpacked / ".complete", nightly.sha256)
     _write(state / "cache" / extra.sha256 / extra.filename, b"provider")
     return state
 
@@ -417,6 +428,172 @@ def test_broken_when_a_game_update_removes_the_proxy(steam, fake_catalog, proc):
     assert service.overview()["installs"][APPID]["status"] == "broken"
 
 
+def _steam_build(steam, buildid, flags=4):
+    manifest = steam[0] / f".local/share/Steam/steamapps/appmanifest_{APPID}.acf"
+    _write(manifest, f'''"AppState" {{ "appid" "{APPID}" "name" "Witcher" "installdir" "Witcher"
+            "StateFlags" "{flags}" "buildid" "{buildid}" }}''')
+
+
+def test_auto_repair_is_claimed_once_and_survives_reinstallation_and_restart(steam, fake_catalog, proc):
+    _, game = steam
+    proxy = game / "bin/x64_dx12/dxgi.dll"
+    service = _service(steam, fake_catalog, proc)
+    _steam_build(steam, "100")
+    service.install(APPID, {"build": "fsr-test"})
+    _steam_build(steam, "200")
+    proxy.unlink()
+    summary = service.overview()["installs"][APPID]
+    assert summary["auto_repair"] is True
+    assert summary["auto_repair_buildid"] == "200"
+
+    start = threading.Barrier(2)
+    results = []
+
+    def claim():
+        start.wait()
+        results.append(service.record_auto_repair(APPID, "pending"))
+
+    workers = [threading.Thread(target=claim) for _ in range(2)]
+    for worker in workers:
+        worker.start()
+    for worker in workers:
+        worker.join(timeout=3)
+    assert sorted(results) == [False, True]
+    pending = service.game(APPID)["auto_repair_attempt"]
+    assert pending == {"buildid": "200", "at": pending["at"], "result": "pending"}
+    assert pending["at"] > 0
+
+    service.install(APPID, {"build": "fsr-test", "auto_repair_buildid": "200"})
+    assert proxy.is_file()
+    assert "auto_repair_buildid" not in service.game(APPID)["install"]["options"]
+    assert service.record_auto_repair(APPID, "success") is True
+    service = _service(steam, fake_catalog, proc)
+    proxy.unlink()
+    summary = service.overview()["installs"][APPID]
+    assert summary["auto_repair"] is False
+    assert summary["auto_repair_attempt"] == service.game(APPID)["auto_repair_attempt"] == {**pending, "result": "success"}
+    assert service.record_auto_repair(APPID, "pending") is False
+
+
+@pytest.mark.parametrize(("buildid", "flags", "running"), [("", 4, False), ("0", 4, False), ("200", 6, False),
+                                                           ("200", 260, False), ("200", 4, True)])
+def test_auto_repair_requires_a_closed_game_with_a_complete_steam_build(steam, fake_catalog, proc, buildid, flags, running):
+    _, game = steam
+    service = _service(steam, fake_catalog, proc)
+    _steam_build(steam, "99")
+    service.install(APPID, {"build": "fsr-test"})
+    (game / "bin/x64_dx12/dxgi.dll").unlink()
+    _steam_build(steam, "100")
+    assert service.overview()["installs"][APPID]["auto_repair"] is True
+
+    _steam_build(steam, buildid, flags)
+    if running:
+        _write(proc / "4242/cmdline", f"{game}/bin/x64_dx12/witcher3.exe")
+    assert service.overview()["installs"][APPID]["auto_repair"] is False
+    assert service.record_auto_repair(APPID, "pending") is False
+    assert "auto_repair_attempt" not in service.game(APPID)
+
+
+def test_auto_repair_does_not_finish_a_newer_reservation_with_an_old_buildid(steam, fake_catalog, proc):
+    _, game = steam
+    service = _service(steam, fake_catalog, proc)
+    _steam_build(steam, "99")
+    service.install(APPID, {"build": "fsr-test"})
+    (game / "bin/x64_dx12/dxgi.dll").unlink()
+    _steam_build(steam, "100")
+    assert service.record_auto_repair(APPID, "success") is False
+    assert service.record_auto_repair(APPID, "pending", "100") is True
+
+    _steam_build(steam, "200")
+    assert service.record_auto_repair(APPID, "pending", "100") is False
+    assert service.record_auto_repair(APPID, "pending", "200") is True
+    assert service.record_auto_repair(APPID, "skipped", "100") is False
+    assert service.game(APPID)["auto_repair_attempt"]["buildid"] == "200"
+
+    service = _service(steam, fake_catalog, proc)
+    assert service.record_auto_repair(APPID, "pending") is False
+    _steam_build(steam, "100")
+    assert service.record_auto_repair(APPID, "pending") is False
+    _steam_build(steam, "300")
+    assert service.record_auto_repair(APPID, "pending") is True
+
+
+def test_old_auto_repair_reservation_does_not_block_manual_install(steam, fake_catalog, proc):
+    _, game = steam
+    proxy = game / "bin/x64_dx12/dxgi.dll"
+    service = _service(steam, fake_catalog, proc)
+    _steam_build(steam, "99")
+    service.install(APPID, {"build": "fsr-test"})
+    _steam_build(steam, "100")
+    proxy.unlink()
+    assert service.record_auto_repair(APPID, "pending", "100") is True
+
+    _steam_build(steam, "200")
+    with pytest.raises(UpscalerError, match="update_pending"):
+        service.install(APPID, {"build": "fsr-test", "auto_repair_buildid": "100"})
+    service.install(APPID, {"build": "fsr-test"})
+    assert proxy.is_file()
+    assert service.record_auto_repair(APPID, "skipped", "100") is True
+    assert service.game(APPID)["auto_repair_attempt"]["buildid"] == "100"
+
+
+def test_auto_repair_preserves_a_manual_reinstall_completed_after_the_claim(steam, fake_catalog, proc):
+    _, game = steam
+    proxy = game / "bin/x64_dx12/dxgi.dll"
+    service = _service(steam, fake_catalog, proc)
+    _steam_build(steam, "99")
+    service.install(APPID, {"build": "fsr-test", "quality": "balanced"})
+    _steam_build(steam, "100")
+    proxy.unlink()
+    assert service.record_auto_repair(APPID, "pending", "100") is True
+
+    service.install(APPID, {"build": "fsr-test", "quality": "performance"})
+    with pytest.raises(UpscalerError, match="transition_conflict"):
+        service.install(APPID, {"build": "fsr-test", "quality": "balanced", "auto_repair_buildid": "100"})
+    assert service.game(APPID)["install"]["options"]["quality"] == "performance"
+
+
+def test_auto_repair_keeps_the_installed_xemfg_multiplier(steam, fake_catalog, proc, monkeypatch):
+    _, game = steam
+    target = game / "bin/x64_dx12"
+    _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
+    _steam_build(steam, "99")
+    monkeypatch.setitem(catalog.BUILDS, "fsr-test", replace(catalog.BUILDS["fsr-test"], gpus=("rdna2", "intel")))
+    service = UpscalerService(str(steam[0]), str(fake_catalog), "intel", proc=str(proc), arc_mfg=True)
+    choice = {"build": "fsr-test", "fg": "on", "fg_route": "game"}
+    service.install(APPID, {**choice, "fg_multiplier": 4})
+
+    _steam_build(steam, "100")
+    (target / "dxgi.dll").unlink()
+    assert service.record_auto_repair(APPID, "pending", "100") is True
+    service.install(APPID, {**choice, "auto_repair_buildid": "100"})
+    assert ini.read((target / "OptiScaler.ini").read_text(), "XeFG.InterpolationCount") == "3"
+    assert service.game(APPID)["install"]["options"]["fg_multiplier"] == 4
+
+
+def test_auto_repair_rechecks_that_the_game_stays_closed_after_download(steam, fake_catalog, proc, monkeypatch):
+    _, game = steam
+    proxy = game / "bin/x64_dx12/dxgi.dll"
+    service = _service(steam, fake_catalog, proc)
+    _steam_build(steam, "99")
+    service.install(APPID, {"build": "fsr-test"})
+    _steam_build(steam, "100")
+    proxy.unlink()
+    assert service.record_auto_repair(APPID, "pending") is True
+
+    fetch = service._fetch_assets
+
+    def open_game(*args):
+        assets = fetch(*args)
+        _write(proc / "4242/cmdline", f"{game}/bin/x64_dx12/witcher3.exe")
+        return assets
+
+    monkeypatch.setattr(service, "_fetch_assets", open_game)
+    with pytest.raises(UpscalerError, match="running"):
+        service.install(APPID, {"build": "fsr-test", "auto_repair_buildid": "100"})
+    assert not proxy.exists()
+
+
 def test_catalog_hashes_are_well_formed_and_every_build_resolves():
     for asset in catalog.ASSETS.values():
         assert len(asset.sha256) == 64 and asset.urls
@@ -440,7 +617,7 @@ def test_rdna2_411_uses_nightly_with_valve_provider_and_ffx_codes(api, expected)
     build = catalog.BUILDS["fsr-4.1.1-rdna2"]
     assert not build.injector
     assert build.archive == catalog.OPTISCALER_BETA
-    assert "nightly-20261102/" in catalog.ASSETS[build.archive].urls[0]
+    assert "nightly-20261204/" in catalog.ASSETS[build.archive].urls[0]
     assert build.extra_dir == "OptiScaler"
     assert build.assets == ("amdxcffx64-4.1.1-valve", "amdxc64-rdna2")
     assert build.ini["FSR.Fsr4GpuSupport"] == "2"
@@ -453,11 +630,10 @@ def test_rdna2_411_uses_nightly_with_valve_provider_and_ffx_codes(api, expected)
         assert catalog.BUILDS[legacy_id].ini[key] == ("fsr31" if api == "Dx12" else "fsr31_12")
 
 
-def test_fsr315_selects_first_provider_of_094_without_driver_update():
+def test_fsr315_selects_first_provider_without_driver_update():
     build = catalog.BUILDS["fsr-3.1"]
     assert build.version == "3.1.5"
     assert build.archive == catalog.OPTISCALER_ARCHIVE
-    assert "v0.9.4/" in catalog.ASSETS[build.archive].urls[0]
     configured = ini.apply("[FSR]\nUpscalerIndex=1\nFsr4Update=true\n", build.ini)
     assert ini.read(configured, "FSR.UpscalerIndex") == "0"
     assert ini.read(configured, "FSR.Fsr4Update") == "false"
@@ -707,6 +883,91 @@ def test_fg_routes_follow_the_wiki_ranking_and_each_generation():
     assert catalog.fg_plan("rdna3", {"xefg": ["b"]}, generation=10)["input"] == "xefg"
     assert catalog.fg_plan("intel", {"xefg": ["b"], "fsrfg": ["c"]}, generation=10)["input"] == "xefg"
     assert catalog.fg_plan("rdna3", {"xefg": ["b"], "fsrfg": ["c"]}, generation=10)["input"] == "fsrfg"
+
+
+def test_xemfg_multiplier_uses_the_published_xefg_keys_only_on_xefg():
+    intel = catalog.fg_plan("intel", {"fsrfg": ["game.dll"]}, generation=9, apis=["d3d12"])
+    assert intel["output"] == "xefg"
+    assert catalog.fg_overrides(intel, True, multiplier=3)["XeFG.InterpolationCount"] == "2"
+    native = catalog.fg_plan("intel", {"xefg": ["libxess_fg.dll"]}, generation=10, apis=["d3d12"])
+    assert catalog.fg_overrides(native, True, multiplier=4)["XeFG.OverrideInterpolationCount"] == "3"
+    amd = catalog.fg_plan("rdna3", {"fsrfg": ["game.dll"]}, generation=9, apis=["d3d12"])
+    assert "XeFG.InterpolationCount" not in catalog.fg_overrides(amd, True)
+
+
+def test_xemfg_runtime_reports_requested_value_separately_from_device_limit(steam, fake_catalog, proc, monkeypatch):
+    _, game = steam
+    target = game / "bin/x64_dx12"
+    _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
+    _steam_build(steam, "99")
+    monkeypatch.setitem(catalog.BUILDS, "fsr-test", replace(catalog.BUILDS["fsr-test"], gpus=("rdna2", "intel")))
+    service = UpscalerService(str(steam[0]), str(fake_catalog), "intel", proc=str(proc), arc_mfg=True)
+    service.install(APPID, {"build": "fsr-test", "fg": "on", "fg_route": "game", "fg_multiplier": 4})
+    _write(target / "OptiScaler.log", (
+        "[15:49:22.612234] [I] XeFG_Dx12::CreateSwapchainContext XeFG context created\n"
+        "[15:49:22.613035] [I] XeFG_Dx12::CreateSwapchain1Internal Max supported interpolations: 1\n"
+        "[15:49:23.396386] [I] XeFG_Dx12::CreateSwapchain1Internal XeFG swapchain created\n"
+        "[15:51:10.058021] [I] XeFG_Dx12::Activate SetEnabled: true, result: XEFG_SWAPCHAIN_RESULT_SUCCESS (0)\n"
+        "[15:51:10.062280] [I] XeFG_Dx12::Dispatch Interpolation count changed -1 -> 1\n"
+    ))
+
+    live = service.live(APPID)
+    assert live["xefg_requested_multiplier"] == 4
+    assert live["xefg_max_multiplier"] == 2
+    assert live["xefg_selected_multiplier"] == 2
+    observed = service.diagnose(APPID)["current"]["observed"]
+    assert observed["xefg_max_interpolations"] == 1
+    assert observed["xefg_selected_interpolations"] == 1
+    assert service.report()["games"][0]["current"]["applied"]["options"]["fg_multiplier"] == 4
+
+
+def test_xemfg_install_configure_and_report_only_for_intel(steam, fake_catalog, proc, monkeypatch):
+    _, game = steam
+    target = game / "bin/x64_dx12"
+    _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
+    _steam_build(steam, "99")
+    monkeypatch.setitem(catalog.BUILDS, "fsr-test", replace(catalog.BUILDS["fsr-test"], gpus=("rdna2", "intel")))
+    old_intel = UpscalerService(str(steam[0]), str(fake_catalog), "intel", proc=str(proc))
+    assert old_intel.overview()["xemfg_available"] is False
+    with pytest.raises(UpscalerError, match="xemfg_unavailable"):
+        old_intel.install(APPID, {"build": "fsr-test", "fg": "on", "fg_route": "game", "fg_multiplier": 3})
+    intel = UpscalerService(str(steam[0]), str(fake_catalog), "intel", proc=str(proc), arc_mfg=True)
+    assert intel.overview()["xemfg_available"] is True
+    intel.install(APPID, {"build": "fsr-test", "fg": "on", "fg_route": "game", "fg_multiplier": 3})
+    path = target / "OptiScaler.ini"
+    assert ini.read(path.read_text(), "XeFG.InterpolationCount") == "2"
+    path.write_text(ini.apply(path.read_text(), {"XeFG.OverrideInterpolationCount": "7"}))
+    assert intel.game(APPID)["install"]["options"]["fg_multiplier"] == 3
+    assert intel.diagnose(APPID)["current"]["applied"]["ini"]["XeFG.InterpolationCount"] == "2"
+    report = intel.report()
+    assert report["games"][0]["current"]["applied"]["options"]["fg_multiplier"] == 3
+    assert report["games"][0]["current"]["applied"]["ini"]["XeFG.InterpolationCount"] == "2"
+    intel.configure(APPID, {"fg": "on", "fg_route": "game", "fg_multiplier": 4})
+    assert ini.read(path.read_text(), "XeFG.InterpolationCount") == "3"
+    intel.configure(APPID, {"fg": "off"})
+    assert ini.read(path.read_text(), "XeFG.InterpolationCount") == "auto"
+    assert ini.read(path.read_text(), "XeFG.OverrideInterpolationCount") == "7"
+    intel.uninstall(APPID)
+    report_fixture = json.loads((Path(__file__).parent / "fixtures/upscalers/xemfg_1453.json").read_text())
+    assert (report_fixture["product_name"], report_fixture["device"], report_fixture["appid"]) == ("83E1", "legion_go", "1091500")
+    amd = UpscalerService(str(steam[0]), str(fake_catalog), report_fixture["gpu"], proc=str(proc))
+    with pytest.raises(UpscalerError, match="xemfg_unavailable"):
+        amd.install(APPID, {"build": "fsr-test", "fg": "on", "fg_route": "game", "fg_multiplier": 3})
+    assert not path.exists()
+
+
+def test_xemfg_does_not_replace_a_later_manual_ini_value(steam, fake_catalog, proc, monkeypatch):
+    _, game = steam
+    target = game / "bin/x64_dx12"
+    _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
+    _steam_build(steam, "99")
+    monkeypatch.setitem(catalog.BUILDS, "fsr-test", replace(catalog.BUILDS["fsr-test"], gpus=("rdna2", "intel")))
+    intel = UpscalerService(str(steam[0]), str(fake_catalog), "intel", proc=str(proc), arc_mfg=True)
+    intel.install(APPID, {"build": "fsr-test", "fg": "on", "fg_route": "game", "fg_multiplier": 3})
+    path = target / "OptiScaler.ini"
+    path.write_text(ini.apply(path.read_text(), {"XeFG.InterpolationCount": "1"}))
+    intel.configure(APPID, {"fg": "off"})
+    assert ini.read(path.read_text(), "XeFG.InterpolationCount") == "1"
 
 
 def test_optifg_is_a_choice_and_never_offered_without_dx12():
@@ -1328,6 +1589,19 @@ def test_proton_fsr4_only_asks_proton_through_launch_options(steam, proton_catal
         service.install(APPID, {"build": "proton-fsr4", "env": "LD_PRELOAD"})
 
 
+
+def test_guarded_install_can_switch_from_proton_fsr4_to_optiscaler(steam, proton_catalog, proc):
+    service = _service(steam, proton_catalog, proc)
+    service.install(APPID, {"build": "proton-fsr4", "env": "PROTON_FSR4_UPGRADE"})
+    checkpoint = service.begin_scaler_transition(APPID, {"live_appid": int(APPID), "non_steam": False})
+    service.begin("install", APPID)
+    service.run(service.install, APPID, {"build": "fsr-test"})
+    assert service.job()["state"] == "done"
+    assert service.job()["result"]["env"] == {"PROTON_FSR4_UPGRADE": None}
+    service.finish_scaler_transition(APPID, checkpoint["token"])
+    assert service.game(APPID)["install"]["build"] == "fsr-test"
+
+
 def test_proton_fsr4_needs_the_games_fsr_31(steam, proton_catalog, proc):
     _, game = steam
     (game / "bin/x64_dx12/amd_fidelityfx_upscaler_dx12.dll").unlink()
@@ -1609,6 +1883,49 @@ def test_a_failed_switch_still_reports_what_the_old_install_left(steam, helix_ca
     assert service.game(APPID)["install"] is None
 
 
+
+def test_guarded_install_preserves_helixsr_when_download_fails(steam, helix_catalog, proc, monkeypatch):
+    service = _service(steam, helix_catalog, proc)
+    service.helix = FakeHelix()
+    service.install(APPID, {"build": "hlx-fsr4"})
+    record = steam[1] / "bin/x64_dx12/helixsr-install.json"
+    before = record.read_bytes()
+    checkpoint = service.begin_scaler_transition(APPID, {"live_appid": int(APPID), "non_steam": False})
+
+    def failed(*args, **kwargs):
+        raise UpscalerError("download_failed")
+
+    monkeypatch.setattr(service, "_fetch_assets", failed)
+    service.begin("install", APPID)
+    service.run(service.install, APPID, {"build": "fsr-test"})
+    assert service.job()["error"] == "download_failed"
+    service.finish_scaler_transition(APPID, checkpoint["token"], True)
+    service.finish_scaler_transition(APPID, checkpoint["token"])
+    assert service.helix.calls == [("install",)]
+    assert record.read_bytes() == before
+    assert service.game(APPID)["install"]["build"] == "hlx-fsr4"
+
+
+def test_guarded_install_can_roll_back_after_helixsr_has_been_replaced(steam, helix_catalog, proc):
+    service = _service(steam, helix_catalog, proc)
+    service.helix = FakeHelix()
+    service.install(APPID, {"build": "hlx-fsr4"})
+    target = steam[1] / "bin/x64_dx12"
+    name = "amd_fidelityfx_upscaler_dx12.dll"
+    _write(target / name, b"MZ HLX-FSR-4")
+    _write(target / "helixsr-install.json", json.dumps({"files": [name]}))
+    service.helix = GoneHelix()
+    before = {path.relative_to(target): path.read_bytes() for path in target.rglob("*") if path.is_file()}
+    checkpoint = service.begin_scaler_transition(APPID, {"live_appid": int(APPID), "non_steam": False})
+    service.begin("install", APPID)
+    service.run(service.install, APPID, {"build": "fsr-test"})
+    assert service.job()["state"] == "done"
+    service.finish_scaler_transition(APPID, checkpoint["token"], True)
+    service.finish_scaler_transition(APPID, checkpoint["token"])
+    assert {path.relative_to(target): path.read_bytes() for path in target.rglob("*") if path.is_file()} == before
+    assert service.game(APPID)["install"]["build"] == "hlx-fsr4"
+
+
 def test_helixsr_comes_out_even_when_its_release_is_gone(steam, helix_catalog, proc):
     _, game = steam
     target = game / "bin/x64_dx12"
@@ -1876,6 +2193,21 @@ def test_reframework_quality_waits_for_the_game_to_close(steam, fake_catalog, pr
     with pytest.raises(UpscalerError, match="running"):
         service.configure(APPID, {"build": "fsr-test", "quality": "performance"})
     assert service.configure(APPID, {"build": "fsr-test", "quality": "quality", "sharpness": "high"})["live"] is False
+
+
+def test_reframework_quality_keeps_the_optiscaler_release(steam, fake_catalog, proc):
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {"build": "fsr-test", "quality": "quality", "optiscaler_release": "stable"})
+    install = service.game(APPID)["install"]
+    service._game_state(APPID)["install"]["reframework_upscaler"] = True
+    config = _write(Path(install["target"]) / "re2_fw_config.txt", "TemporalUpscaler_UpscaleQuality=2\n")
+
+    result = service.configure(APPID, {"build": "fsr-test", "quality": "performance"})
+
+    assert "TemporalUpscaler_UpscaleQuality=0" in config.read_text()
+    assert result["options"]["quality"] == "performance"
+    assert result["options"]["optiscaler_release"] == "stable"
+    assert service.game(APPID)["install"]["options"] == result["options"]
 
 
 def test_quality_change_while_running_keeps_the_other_options(steam, fake_catalog, proc):
@@ -2342,8 +2674,8 @@ def test_signed_only_install_writes_only_signed_pieces(steam, fake_catalog, proc
     monkeypatch.setitem(catalog.ASSETS, "extra", replace(catalog.ASSETS["extra"], signed=True))
     monkeypatch.setitem(catalog.ASSETS, "loose", replace(catalog.ASSETS["extra"], id="loose", signed=False))
     monkeypatch.setitem(catalog.BUILDS, "unsigned", replace(catalog.BUILDS["fsr-test"], id="unsigned", assets=("loose",)))
-    real = REAL_BUILDS["fsr-4.1.1"]
-    monkeypatch.setitem(catalog.BUILDS, "fsr-4.1.1", replace(real, assets=("extra",)))
+    monkeypatch.setitem(catalog.ASSETS, "amdxcffx64-4.1.1", replace(catalog.ASSETS["extra"], id="amdxcffx64-4.1.1"))
+    monkeypatch.setitem(catalog.BUILDS, "fsr-4.1.1", REAL_BUILDS["fsr-4.1.1"])
     base = recipes.RECIPES.get(APPID) or recipes.Recipe(APPID)
     monkeypatch.setattr(recipes, "RECIPES", {**recipes.RECIPES, APPID: replace(base, anti_cheat=True, signed_only=True)})
     service = _service(steam, fake_catalog, proc)
@@ -2381,7 +2713,8 @@ def _fsr411_install(steam, fake_catalog, proc, monkeypatch, latest, signed):
     _, game = steam
     monkeypatch.setitem(catalog.ASSETS, catalog.OPTISCALER_ARCHIVE, replace(catalog.ASSETS[catalog.OPTISCALER_ARCHIVE], signed=True))
     monkeypatch.setitem(catalog.ASSETS, "extra", replace(catalog.ASSETS["extra"], signed=True))
-    monkeypatch.setitem(catalog.BUILDS, "fsr-4.1.1", replace(REAL_BUILDS["fsr-4.1.1"], assets=("extra",)))
+    monkeypatch.setitem(catalog.ASSETS, "amdxcffx64-4.1.1", replace(catalog.ASSETS["extra"], id="amdxcffx64-4.1.1"))
+    monkeypatch.setitem(catalog.BUILDS, "fsr-4.1.1", REAL_BUILDS["fsr-4.1.1"])
     base = recipes.RECIPES.get(APPID) or recipes.Recipe(APPID)
     monkeypatch.setattr(recipes, "RECIPES", {**recipes.RECIPES, APPID: replace(base, anti_cheat=True, signed_only=signed)})
     service = _service(steam, fake_catalog, proc)
@@ -2399,3 +2732,100 @@ def test_signed_only_recipe_never_resolves_a_newer_optiscaler(steam, fake_catalo
 def test_int8_flag_becomes_a_mode_from_optiscaler_095(steam, fake_catalog, proc, monkeypatch, tag, expected):
     text = _fsr411_install(steam, fake_catalog, proc, monkeypatch, _NewerOptiScaler(tag), False)
     assert expected in text
+
+
+def test_xemfg_reinstall_restores_advanced_editor_value(steam, fake_catalog, proc, monkeypatch):
+    home, game = steam
+    target = game / "bin/x64_dx12"
+    _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
+    _steam_build(steam, "99")
+    monkeypatch.setitem(catalog.BUILDS, "fsr-test", replace(catalog.BUILDS["fsr-test"], gpus=("intel",)))
+    intel = UpscalerService(str(home), str(fake_catalog), "intel", proc=str(proc), arc_mfg=True)
+    choice = {"build": "fsr-test", "fg": "on", "fg_route": "game"}
+    intel.install(APPID, {**choice, "fg_multiplier": 3})
+    intel.configure(APPID, {"fg": "off"})
+    key = "XeFG.InterpolationCount"
+    intel.set_ini(APPID, key, "1")
+
+    intel.install(APPID, {**choice, "fg_multiplier": 4})
+    assert ini.read((target / "OptiScaler.ini").read_text(), key) == "3"
+    intel.configure(APPID, {"fg": "off"})
+
+    assert ini.read((target / "OptiScaler.ini").read_text(), key) == "1"
+    assert intel.set_ini(APPID, key, "2")["value"] == "2"
+
+
+@pytest.mark.parametrize(
+    "case", [item for item in _AUTO_CORRECTION_FG_CASES if item["name"].startswith("arc-xefg-")],
+    ids=lambda item: item["name"],
+)
+def test_auto_correction_uses_fg_release_eligibility(steam, fake_catalog, proc, monkeypatch, case):
+    from upscalers import logread
+
+    home, game = steam
+    for paths in case["input"]["analysis"]["inputs"].values():
+        for path in paths:
+            _write(game / path, b"game frame generation")
+    monkeypatch.setitem(catalog.BUILDS, "fsr-test", replace(catalog.BUILDS["fsr-test"], gpus=("intel",)))
+    service = UpscalerService(str(home), str(fake_catalog), "intel", proc=str(proc),
+                              arc_mfg=case["input"]["arc_mfg"])
+    service.search = lambda term: []
+    options = case["input"]["options"]
+    choice = {"build": "fsr-test", "optiscaler_release": "nightly", "fg": "on" if options["fg"] else "off",
+              "fg_route": options["fg_route"], "fg_multiplier": options["fg_multiplier"]}
+    service.install(APPID, choice)
+    if options["fg"]:
+        assert service.game(APPID)["install"]["fg_plan"]["output"] == "xefg"
+    else:
+        assert service.game(APPID)["install"]["fg_plan"] is None
+
+    monkeypatch.setattr(logread, "fallback", lambda *_: {"reason": case["input"]["fallback"]})
+    service.session_started(APPID)
+    record = {"appid": APPID, "start": "launch", "ended_by": "game_stopped", "seconds": 120,
+              "outcome": "normal", "process": [{"names": ["witcher3.exe"]}],
+              "injections": service.session_injections(APPID)}
+    service.session_outcome(record)
+    correction = service.game(APPID).get("auto_correction")
+    if case["expected"] is None:
+        assert correction is None
+    else:
+        assert {key: correction[key] for key in ("from", "to", "reason", "state")} == case["expected"]
+
+
+def test_helixsr_fg_eligibility_uses_effective_release_build(steam, fake_catalog, proc, monkeypatch):
+    case = next(item for item in _AUTO_CORRECTION_FG_CASES if item["name"] == "helixsr-fg-effective-build")
+    home, game = steam
+    _write(game / "bin/x64_dx12/nvngx_dlssg.dll", b"game frame generation")
+    _write(game / "bin/x64_dx12/sl.interposer.dll", b"streamline")
+    monkeypatch.setitem(catalog.BUILDS, "fsr-test", replace(catalog.BUILDS["fsr-test"], gpus=("rdna3",)))
+    monkeypatch.setitem(catalog.BUILDS, "fsr-test-v10", replace(catalog.BUILDS["fsr-test"], id="fsr-test-v10",
+                                                                  archive=catalog.OPTISCALER_BETA))
+    monkeypatch.setattr(catalog, "ANR_BUILDS", {"rdna3": "fsr-test-v10"})
+    helix_payload = b"HelixSR fixture"
+    monkeypatch.setitem(catalog.ASSETS, catalog.HELIXSR_ARCHIVE,
+                        Asset(catalog.HELIXSR_ARCHIVE, "helix.zip", hashlib.sha256(helix_payload).hexdigest(),
+                              len(helix_payload), ("http://invalid",)))
+    build = catalog.BUILDS["fsr-test"]
+    assert catalog.ASSETS[build.archive].generation == case["input"]["base_generation"]
+    service = UpscalerService(str(home), str(fake_catalog), "rdna3", proc=str(proc))
+    service.search = lambda term: []
+
+    channel_builds = {
+        release: catalog.for_install(build, case["input"]["analysis"]["inputs"], "rdna3",
+                                     optiscaler_release=release)
+        for release in catalog.OPTISCALER_RELEASES
+    }
+    assert {release: catalog.anr_capable(effective, "rdna3") for release, effective in channel_builds.items()} == case["release_eligibility"]
+    assert {release: catalog.ASSETS[effective.archive].generation for release, effective in channel_builds.items()} == case["input"]["effective_generation_by_release"]
+
+    with pytest.raises(UpscalerError, match="helixsr_fg_build"):
+        service.install(APPID, {"build": "fsr-test", "fg": "on", "fg_route": "helixsr-fg",
+                                "optiscaler_release": "recommended"})
+
+    class ReachedPayload(Exception):
+        pass
+
+    monkeypatch.setattr(service, "_fetch_assets", lambda *args, **kwargs: (_ for _ in ()).throw(ReachedPayload()))
+    with pytest.raises(ReachedPayload):
+        service.install(APPID, {"build": "fsr-test", "fg": "on", "fg_route": "helixsr-fg",
+                                "optiscaler_release": "nightly"})

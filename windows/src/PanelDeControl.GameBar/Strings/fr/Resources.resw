@@ -416,6 +416,7 @@
   <data name="ThemesStateApplied" xml:space="preserve"><value>appliqué sur {0} écrans</value></data>
   <data name="ThemesStatePending" xml:space="preserve"><value>sera appliqué à l'ouverture de Big Picture</value></data>
   <data name="ThemesStatePartial" xml:space="preserve"><value>appliqué sur {0} écrans sur {1}</value></data>
+  <data name="ThemesClassMapStale" xml:space="preserve"><value>Cette version de Steam n'est pas encore entièrement prise en charge par les thèmes. Ils peuvent sembler incomplets jusqu'à la prochaine mise à jour de Panel de Control.</value></data>
   <data name="ThemesStateRuntimeMissing" xml:space="preserve"><value>le style est actif, il manque ses animations</value></data>
   <data name="ThemesErrorPackage" xml:space="preserve"><value>le paquet téléchargé n'a pas passé la vérification</value></data>
   <data name="ThemesErrorCatalog" xml:space="preserve"><value>le catalogue est indisponible ou a changé</value></data>
@@ -568,6 +569,10 @@
   <data name="UpscalersRoute_game" xml:space="preserve"><value>Celle du jeu</value></data>
   <data name="UpscalersRoute_optiscaler" xml:space="preserve"><value>OptiFG</value></data>
   <data name="UpscalersRoute_anr" xml:space="preserve"><value>Apex ANR</value></data>
+  <data name="UpscalersRoute_helixsr-fg" xml:space="preserve"><value>HelixSR-FG</value></data>
+  <data name="UpscalersErrHelixFgReinstall" xml:space="preserve"><value>Réinstalle l’upscaler pour ajouter HelixSR-FG.</value></data>
+  <data name="UpscalersErrHelixFgLayout" xml:space="preserve"><value>Les fichiers du fournisseur manquent dans le paquet HelixSR-FG.</value></data>
+  <data name="UpscalersErrHelixFgConflict" xml:space="preserve"><value>Le jeu contient déjà des fichiers HelixSR-FG que Panel de Control ne gère pas.</value></data>
   <data name="UpscalersApply" xml:space="preserve"><value>Appliquer les changements</value></data>
   <data name="UpscalersApplied" xml:space="preserve"><value>Enregistré</value></data>
   <data name="UpscalersAppliedNextLaunch" xml:space="preserve"><value>Enregistré. Redémarrez le jeu pour l'appliquer</value></data>

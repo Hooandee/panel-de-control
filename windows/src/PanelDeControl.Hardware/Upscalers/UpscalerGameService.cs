@@ -68,10 +68,48 @@ public sealed partial class UpscalerService
         lock (settingsLock)
         {
             EnsureNoJob(appId);
-            store.SetExe(appId, relative);
-            if (store.Install(appId) is { } stored)
+            var stored = store.Install(appId);
+            if (stored is null)
             {
-                WriteRecord(stored.Install, stored.InstalledAt);
+                store.SetExe(appId, relative);
+            }
+            else
+            {
+                var install = stored.Install;
+                if (install.PreviousTarget is not null)
+                {
+                    GameGuards.EnsureClosed(app, runningImages());
+                    FinishExecutableMove(app.Root, appId, stored);
+                }
+                var analysis = Analyze(app, Recipe(app)?.Exe, relative);
+                var target = analysis.Target ?? throw new UpscalerException("no_exe");
+                if (install.Engine == "optiscaler" && !SamePath(target, install.Target))
+                {
+                    if (analysis.Foreign)
+                    {
+                        throw new UpscalerException("foreign");
+                    }
+
+                    var choice = install.Options;
+                    var request = UpscalersRequest.Install(appId, install.Build, choice.Quality, choice.Model, true,
+                        choice.Sharpness, choice.FrameGen, choice.FrameGenRoute, install.AntiCheatAccepted, choice.OptiScalerRelease);
+                    return BeginInstall(request, changeExe: true, selectedExe: relative);
+                }
+
+                var changed = !string.Equals(install.Exe, analysis.Exe, StringComparison.OrdinalIgnoreCase);
+                if (changed)
+                {
+                    install.Exe = analysis.Exe;
+                    install.VerificationSince = clock();
+                }
+
+                store.SetExe(appId, relative, stored);
+                if (changed)
+                {
+                    StartInstallHistory(appId, install);
+                }
+
+                WriteRecord(install, stored.InstalledAt);
             }
         }
 

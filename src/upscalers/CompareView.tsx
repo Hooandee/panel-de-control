@@ -1,7 +1,8 @@
-import { ModalRoot, SliderField } from "@decky/ui";
-import { useEffect, useState, type FC } from "react";
+import { Focusable, ModalRoot, SliderField } from "@decky/ui";
+import { useEffect, useRef, useState, type FC } from "react";
 
 import { captureUpscalerFrame } from "../api";
+import { useDeferredFocus } from "../hooks/useDeferredFocus";
 import { useI18n } from "../i18n";
 import { showModal } from "../navigation/showModal";
 import { theme } from "../theme";
@@ -83,6 +84,9 @@ export const CompareView: FC<{
   const [error, setError] = useState<string | null>(null);
   const [ghost, setGhost] = useState<Ghost>(resumed?.ghost ?? "soft");
 
+  const firstAction = useRef<HTMLDivElement>(null);
+  useDeferredFocus(firstAction, true);
+
   useEffect(() => {
     kept = { appid, first, second, ghost };
   }, [appid, first, second, ghost]);
@@ -115,7 +119,8 @@ export const CompareView: FC<{
   };
 
   return (
-    <div style={{ ...theme.card, padding: theme.space.sm, display: "flex", flexDirection: "column", gap: theme.space.sm }}>
+    <Focusable onCancel={(event) => { event.stopPropagation(); close(); }} flow-children="column"
+      style={{ ...theme.card, padding: theme.space.sm, display: "flex", flexDirection: "column", gap: theme.space.sm }}>
       <Label>{t("up.compare.title")}</Label>
       {!gameRunning && !second && <Note tone="warn">{t("up.compare.needGame")}</Note>}
       {error && <Note tone="warn">{error}</Note>}
@@ -124,7 +129,7 @@ export const CompareView: FC<{
         <>
           <Note>{t("up.compare.stepFirst")}</Note>
           <Row>
-            <ActionButton primary label={t("up.compare.shootFirst")} onPress={() => shoot(setFirst)} busy={busy} disabled={!gameRunning} />
+            <ActionButton buttonRef={firstAction} primary label={t("up.compare.shootFirst")} onPress={() => shoot(setFirst)} busy={busy} disabled={!gameRunning} />
           </Row>
         </>
       )}
@@ -147,7 +152,7 @@ export const CompareView: FC<{
             ]}
           />
           <Row>
-            <ActionButton primary label={t("up.compare.shootSecond")} onPress={() => shoot(setSecond)} busy={busy} disabled={!gameRunning} />
+            <ActionButton buttonRef={firstAction} primary label={t("up.compare.shootSecond")} onPress={() => shoot(setSecond)} busy={busy} disabled={!gameRunning} />
           </Row>
         </>
       )}
@@ -155,7 +160,7 @@ export const CompareView: FC<{
       {first && second && (
         <>
           <Row>
-            <ActionButton primary label={t("up.compare.show")} onPress={() => open(first, second)} />
+            <ActionButton buttonRef={firstAction} primary label={t("up.compare.show")} onPress={() => open(first, second)} />
           </Row>
           <Row>
             <ActionButton label={t("up.compare.again")} onPress={() => { setFirst(null); setSecond(null); }} />
@@ -169,6 +174,6 @@ export const CompareView: FC<{
         </div>
       )}
       <Row><ActionButton label={t("up.compare.close")} onPress={close} /></Row>
-    </div>
+    </Focusable>
   );
 };

@@ -166,6 +166,11 @@ public static class TestedDefaults
             return picked;
         }
 
+        if (detail.RequiresManualBuild)
+        {
+            return null;
+        }
+
         var initial = detail.Preferred is { } preferred ? InitialBuild(preferred, tested) : null;
         return Offered(initial) ? initial : detail.Builds.FirstOrDefault()?.Id;
     }

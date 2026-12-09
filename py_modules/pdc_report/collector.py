@@ -620,7 +620,11 @@ def frontend_crash_diagnostics(
 # Panel's unload ends in SIGKILL, a reload burst and possibly a frozen, force-rebooted device.
 _LOADER_LIFECYCLE_GREP = (
     "(?i)still alive|SIGKILL|has been stopped in|already loaded|Shutting down|"
-    "Loaded Panel|Failed to (start|unload)|Loop exited|socket_guard"
+    "Loaded Panel|Failed to (start|unload)|Loop exited|socket_guard|"
+    "Setting the executable flag with chcon returned [0-9]+|"
+    "Updated loader installation|Restarting loader for update|"
+    r"plugin_loader\.service: (Main process exited|Failed with result)|"
+    r"Started (plugin_loader\.service|SteamDeck Plugin Loader)"
 )
 
 _SLEEP_USERSPACE_MESSAGES = {

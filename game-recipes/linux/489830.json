@@ -1,0 +1,59 @@
+{
+  "name": "The Elder Scrolls V: Skyrim Special Edition",
+  "linux": {
+    "status": "untested",
+    "revision": 4,
+    "conditions": {
+      "engine": [
+        "optiscaler"
+      ],
+      "arch": [
+        "x86_64"
+      ]
+    },
+    "exe": "SkyrimSE.exe",
+    "args": [],
+    "ini": {
+      "Upscalers.Dx11Upscaler": "ffx_12",
+      "Spoofing.Dxgi": "true",
+      "Spoofing.StreamlineSpoofing": "true"
+    },
+    "dependencies": [
+      "vcrun2022",
+      "d3dcompiler47",
+      "skyrim-community-shaders",
+      "skyrim-upscaling",
+      "skyrim-skse",
+      "skyrim-address-library",
+      "skyrim-engine-fixes",
+      "skyrim-engine-fixes-preloader"
+    ],
+    "source_urls": [
+      "https://github.com/community-shaders/skyrim-community-shaders/releases/tag/v2.0.3"
+    ],
+    "effective_api": "d3d11",
+    "quality_owner": "game",
+    "protect_dlls": true,
+    "optiscaler_fg": false,
+    "mod_frame_generation": "FSR FG",
+    "recommended_input": "dlss",
+    "mod_launch_exe": {
+      "launcher": "SkyrimSELauncher.exe",
+      "exe": "skse64_loader.exe"
+    },
+    "native_dlls": [
+      "d3dx9_42",
+      "d3dcompiler_47"
+    ],
+    "mod_settings": {
+      "Data/SKSE/Plugins/CommunityShaders/SettingsUser.json": {
+        "Upscaling.upscaleMethod": "3",
+        "Upscaling.qualityMode": "1",
+        "Replace Original Shaders.Lighting": "false"
+      }
+    }
+  },
+  "windows": {
+    "status": "unknown"
+  }
+}

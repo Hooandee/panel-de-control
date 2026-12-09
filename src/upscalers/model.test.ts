@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alreadyThere, applyLaunch, buildBlocker, gameNotice, gameOutputHeight, steamMachineStrain, downloadPace, launchAfterJob, buildLabel, defaultChoice, fgOffer, lastOutputHeight, renderHeight, restoredChoice, revertLaunch, withEnv, withOverride, withoutOverride } from "./model";
+import { alreadyThere, applyLaunch, badgeLabel, buildBlocker, gameNotice, gameOutputHeight, steamMachineStrain, downloadPace, launchAfterJob, buildLabel, defaultChoice, fgOffer, lastOutputHeight, renderHeight, restoredChoice, revertLaunch, withEnv, withOverride, withoutOverride } from "./model";
 
 describe("upscaler model", () => {
   it("keeps the last measured output height after an unverifiable DLL result", () => {
@@ -129,6 +129,9 @@ describe("frame generation offer", () => {
   it("only points to the game's own generator when it already runs on this GPU", () => {
     expect(fgOffer({ game: { input: "fsrfg" }, optiscaler: {} }, { fsrfg: [] }, "rdna2", false)).toEqual({ own: "fsr", options: [] });
     expect(fgOffer({ game: { input: "xefg" } }, { xefg: [] }, "intel", true)).toEqual({ own: "xess", options: ["lsfg"] });
+    expect(fgOffer({ optiscaler: { input: "upscaler", output: "xefg" } }, { xefg: [] }, "intel", false, null, true))
+      .toEqual({ own: "xess", options: ["optiscaler"] });
+    expect(fgOffer({ game: { input: "fsrfg", output: "xefg" } }, { fsrfg: [] }, "intel", false, null, true)).toEqual({ own: "fsr", options: ["game"] });
     expect(fgOffer({ game: { input: "dlssg" } }, { dlssg: [] }, "nvidia", false)).toEqual({ own: "dlss", options: [] });
   });
 
@@ -161,6 +164,14 @@ describe("launch options the user already had", () => {
     expect(restoredChoice("xess", options, builds, "xess")).toEqual({ build: "xess", ...options });
     expect(restoredChoice("fsr-4.1.2-beta", options, builds, "xess").build).toBe("fsr-4.1.2-beta");
     expect(restoredChoice("old", options, builds, "xess").build).toBe("xess");
+  });
+
+  it("drops the OptiScaler release when the installed build is no longer available", () => {
+    const builds = [{ id: "fsr-4.1.1", available: false }] as unknown as Parameters<typeof restoredChoice>[2];
+    const options = { quality: "balanced" as const, sharpness: null, optiscaler_release: "stable" as const };
+    expect(restoredChoice("fsr-4.1.1", options, builds, "xess")).toEqual({
+      build: "xess", quality: "balanced", sharpness: null, optiscaler_release: undefined,
+    });
   });
 });
 
@@ -198,4 +209,15 @@ describe("per-game notices", () => {
     expect(gameNotice("526870")).toBeNull();
     expect(gameNotice(null)).toBeNull();
   });
+});
+
+
+it("adds INT8 only to the 4.1.2 label of the stable OptiScaler build", () => {
+  const stable = { id: "fsr-4.1.1", family: "fsr", version: "4.1.2" } as const;
+  expect(buildLabel(stable)).toBe("FSR 4.1.2 INT8");
+  expect(badgeLabel(stable, null, stable.id, "4.1.2").full).toBe("FSR 4.1.2 INT8");
+  expect(badgeLabel(stable, null, stable.id, "4.1.1").full).toBe("FSR 4.1.1");
+  const dll = { ...stable, id: "fsr-4.1.2-dll" };
+  expect(buildLabel(dll)).toBe("FSR 4.1.2");
+  expect(badgeLabel(dll, null, dll.id).full).toBe("FSR 4.1.2");
 });
