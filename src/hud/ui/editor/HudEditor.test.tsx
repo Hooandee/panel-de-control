@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -248,12 +248,13 @@ describe("HUD editor flows", () => {
     expect(session.latest.layout.pieces.some((p) => p.id === "fps")).toBe(false);
   });
 
-  it("hides the inspector for a full-width stage and zooms the stage within its limits", () => {
+  it("hides the inspector for a full-width stage and zooms the stage within its limits", async () => {
     const { session, wrap } = setup(horizonte());
     render(wrap(<HudEditor session={session} />));
     expect(screen.queryAllByText("hud2.editor.tab.layers")).not.toHaveLength(0);
     fireEvent.click(label("hud2.editor.panel.hide"));
-    expect(screen.queryAllByText("hud2.editor.tab.layers")).toHaveLength(0);
+    // It slides out first, out of reach of the pad, then leaves.
+    await waitFor(() => expect(screen.queryAllByText("hud2.editor.tab.layers")).toHaveLength(0));
     fireEvent.click(label("hud2.editor.panel.show"));
     expect(screen.queryAllByText("hud2.editor.tab.layers")).not.toHaveLength(0);
     expect(label("hud2.editor.zoomOut").getAttribute("aria-disabled")).toBe("true");

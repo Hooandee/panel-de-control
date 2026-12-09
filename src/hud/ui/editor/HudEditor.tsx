@@ -14,7 +14,7 @@ import { type GalleryId, resolveLayout } from "../../core/gallery";
 import { metricsOf } from "../../core/groups";
 import { MAX_PIECES } from "../../core/limits";
 import { moveLayer, selectionAfterRemoval, setHidden, stepSelection } from "../../core/layers";
-import { nextQuickSize, scaleSizes, setSize } from "../../core/resize";
+import { nextQuickSize, resetSizes, scaleSizes, setSize } from "../../core/resize";
 import { createSampleSource } from "../../core/sampleStream";
 import type { HudLayout, MetricId } from "../../core/types";
 import type { HudRuntime } from "../../steam/runtime";
@@ -383,13 +383,13 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
       )}
       {tab === "design" && (
         <DesignTab
-          layout={layout} capabilities={capabilities} rateHz={draft.rateHz} background={preview.current} scaleBase={scaleBase ?? meanSize(layout)}
+          layout={layout} capabilities={capabilities} rateHz={draft.rateHz} scaleBase={scaleBase ?? meanSize(layout)}
           onMode={(next) => change(setMode(layout, next, measuredAnchors(layout, measured.current)))}
           onTemplate={(id) => { change(applyTemplateStyle(layout, id)); toast.show(t("hud2.editor.toast.styled")); }}
           onScale={(factor) => change(scaleSizes(layout, factor), "scale")}
+          onResetSizes={() => change(resetSizes(layout))}
           onGap={(gap) => change({ ...layout, gap: Math.round(gap * 10) / 10 }, "gap")}
           onRate={(rateHz) => history.push((currentDraft) => ({ ...currentDraft, rateHz }))}
-          onPickBackground={() => setPickingBackground(true)}
           onRestart={() => { setRestarting(true); setStep("start"); }}
         />
       )}

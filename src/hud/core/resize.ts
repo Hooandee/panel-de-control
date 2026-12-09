@@ -1,5 +1,6 @@
-import { setStyle } from "./editor";
-import type { HudLayout } from "./types";
+import { DEFAULT_STYLE, setStyle } from "./editor";
+import { GALLERY } from "./gallery";
+import type { HudLayout, Shape } from "./types";
 
 export const MIN_SIZE = 1;
 export const MAX_SIZE = 20;
@@ -34,4 +35,22 @@ export function matchSizes(layout: HudLayout, id: string): HudLayout {
   const source = layout.pieces.find((piece) => piece.id === id);
   if (!source) return layout;
   return { ...layout, pieces: layout.pieces.map((piece) => (piece.shape === source.shape && piece.kind === source.kind ? { ...piece, style: { ...piece.style, size: source.style.size } } : piece)) };
+}
+
+/** The size the templates give a shape (their median), so «por defecto» reads the same in every design. */
+const SHAPE_SIZE: Partial<Record<Shape, number>> = (() => {
+  const sizes = new Map<Shape, number[]>();
+  for (const layout of Object.values(GALLERY)) for (const piece of layout.pieces) sizes.set(piece.shape, [...(sizes.get(piece.shape) ?? []), piece.style.size]);
+  return Object.fromEntries([...sizes].map(([shape, list]) => [shape, [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)]]));
+})();
+
+export const defaultSize = (shape: Shape): number => SHAPE_SIZE[shape] ?? DEFAULT_STYLE.size;
+
+export function resetSize(layout: HudLayout, id: string): HudLayout {
+  const piece = layout.pieces.find((candidate) => candidate.id === id);
+  return piece ? setSize(layout, id, defaultSize(piece.shape)) : layout;
+}
+
+export function resetSizes(layout: HudLayout): HudLayout {
+  return { ...layout, pieces: layout.pieces.map((piece) => ({ ...piece, style: { ...piece.style, size: clampSize(defaultSize(piece.shape)) } })) };
 }

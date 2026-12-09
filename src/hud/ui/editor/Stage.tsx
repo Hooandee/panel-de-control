@@ -6,6 +6,7 @@ import type { Direction } from "../../../platform/directional";
 import { theme } from "../../../theme";
 import { movePiece } from "../../core/editor";
 import { groupsOf } from "../../core/groups";
+import { pieceAt } from "../../core/hit";
 import { resizeSize, setSize } from "../../core/resize";
 import { snapBox, type Box } from "../../core/snap";
 import type { Anchor, Capabilities, HudLayout } from "../../core/types";
@@ -18,6 +19,9 @@ export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 4;
 const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 const HANDLE_PX = 18;
+/** A finger covers about this much of the Deck's screen: touches that near a piece or the corner handle still reach it. */
+const TOUCH_PX = 14;
+const GRIP_PX = 22;
 
 export interface Measured { boxes: Record<string, Box>; groups: Record<string, Box> }
 
@@ -141,9 +145,14 @@ export const Stage: FC<StageProps> = ({
     }
     if (pointers.current.size > 2) return;
     const target = event.target as HTMLElement;
-    const grip = target.closest<HTMLElement>("[data-handle]");
-    const piece = target.closest<HTMLElement>("[data-piece]");
-    const id = grip ? selected : piece?.dataset.piece ?? null;
+    const stage = frame.current?.getBoundingClientRect();
+    const x = stage ? (event.clientX - stage.left) / stage.width : 0;
+    const y = stage ? (event.clientY - stage.top) / stage.height : 0;
+    // The handle sits at the selection's corner; a finger anywhere near it resizes.
+    const corner = selectedBox && stage ? Math.hypot((selectedBox.left + selectedBox.width) * stage.width + 4 - (event.clientX - stage.left), (selectedBox.top + selectedBox.height) * stage.height + 4 - (event.clientY - stage.top)) : Infinity;
+    const grip = !!target.closest("[data-handle]") || corner <= GRIP_PX;
+    const id = grip ? selected : (target.closest<HTMLElement>("[data-piece]")?.dataset.piece
+      ?? (stage ? pieceAt(measured.boxes, x, y, { x: TOUCH_PX / stage.width, y: TOUCH_PX / stage.height }) : null));
     onSelect(id);
     const view = viewport.current;
     if (!id) {

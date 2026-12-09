@@ -1,16 +1,15 @@
 import { FC } from "react";
-import { LuLayoutTemplate, LuPalette } from "react-icons/lu";
+import { LuLayoutTemplate, LuPalette, LuRotateCcw } from "react-icons/lu";
 
 import { ChoiceRows, InspectorGroup, ListRow, MenuRow, RowList, Stepper } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
 import { GALLERY_IDS } from "../../core/gallery";
 import { DEFAULT_GAP } from "../../core/limits";
+import { defaultSize } from "../../core/resize";
 import { applyTemplateStyle } from "../../core/restyle";
 import type { Capabilities, HudLayout } from "../../core/types";
 import { TemplateThumb } from "../TemplateThumb";
-import { BgThumb, bgName } from "./BackgroundSheet";
-import type { Resolved } from "./previewBackground";
 
 /** The mean piece size, so «Tamaño general» reads as one number for the whole design. */
 export const meanSize = (layout: HudLayout) => (layout.pieces.length ? layout.pieces.reduce((sum, piece) => sum + piece.style.size, 0) / layout.pieces.length : 1);
@@ -21,17 +20,16 @@ export const DesignTab: FC<{
   layout: HudLayout;
   capabilities: Capabilities;
   rateHz: number;
-  background: Resolved;
   /** The mean size when the editor opened: «Tamaño general» shows the design against it, 100 % at the start. */
   scaleBase: number;
   onMode: (mode: HudLayout["mode"]) => void;
   onTemplate: (id: (typeof GALLERY_IDS)[number]) => void;
   onScale: (factor: number) => void;
+  onResetSizes: () => void;
   onGap: (gap: number) => void;
   onRate: (rateHz: number) => void;
-  onPickBackground: () => void;
   onRestart: () => void;
-}> = ({ layout, capabilities, rateHz, background, scaleBase, onMode, onTemplate, onScale, onGap, onRate, onPickBackground, onRestart }) => {
+}> = ({ layout, capabilities, rateHz, scaleBase, onMode, onTemplate, onScale, onResetSizes, onGap, onRate, onRestart }) => {
   const { t, lang } = useI18n();
   const scale = Math.round((meanSize(layout) / scaleBase) * 10) * 10;
 
@@ -51,6 +49,9 @@ export const DesignTab: FC<{
       <InspectorGroup label={t("hud2.editor.design.scale")}>
         <Stepper value={scale} min={50} max={200} step={10} label={t("hud2.editor.design.scale")} format={(value) => (value / 100).toLocaleString(lang, { style: "percent" })}
           decrementLabel={t("hud2.editor.design.scaleLess")} incrementLabel={t("hud2.editor.design.scaleMore")} onChange={(value) => onScale(value / scale)} />
+        {layout.pieces.some((piece) => piece.style.size !== defaultSize(piece.shape)) && (
+          <RowList><ListRow label={t("hud2.editor.design.sizeReset")} leading={<LuRotateCcw />} onPick={onResetSizes} /></RowList>
+        )}
       </InspectorGroup>
 
       {layout.mode === "stack" && (
@@ -64,12 +65,6 @@ export const DesignTab: FC<{
       <InspectorGroup label={t("hud2.editor.design.rate")}>
         <Stepper value={rateHz} min={1} max={4} step={1} label={t("hud2.editor.design.rate")} format={(value) => t("hud2.editor.design.rateValue", { n: value })}
           decrementLabel={`${t("hud2.editor.design.rate")}: ${t("hud2.editor.piece.less")}`} incrementLabel={`${t("hud2.editor.design.rate")}: ${t("hud2.editor.piece.more")}`} onChange={onRate} />
-      </InspectorGroup>
-
-      <InspectorGroup label={t("hud2.editor.scene.label")}>
-        <RowList>
-          <ListRow label={bgName(background, t)} note={t("hud2.editor.bg.pick")} leading={<BgThumb source={background} width={44} height={26} />} onPick={onPickBackground} />
-        </RowList>
       </InspectorGroup>
 
     </div>

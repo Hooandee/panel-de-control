@@ -1,26 +1,15 @@
 import { FC, ReactNode, useMemo } from "react";
 
-import { theme } from "../../../theme";
-import { THUMB_SCENE } from "../../core/palettes";
-import { sampleSnapshot } from "../../core/sample";
-import type { Capabilities, HudPiece, Shape } from "../../core/types";
-import { PieceView, type LiveSource } from "../pieces";
+import type { Capabilities, HudLayout, HudPiece, Shape } from "../../core/types";
+import { TemplateThumb } from "../TemplateThumb";
 
-/** What each shape looks like, drawn by the overlay's own renderer at a small fixed scale. */
-const MINI_SIZE: Record<Shape, number> = { text: 3.4, pill: 3.2, ring: 3, bar: 3.2, graph: 3, gauge: 2.6, tape: 1.4, blocks: 2.2, dial: 1.7 };
-const MINI_UNIT_PX = 3;
-
+/** What each shape looks like, drawn by the overlay's own renderer and fitted whole into the box, never cut. */
 export const ShapePreview: FC<{ piece: HudPiece; shape: Shape; capabilities: Capabilities; locale: string; width: number; height: number }> = ({ piece, shape, capabilities, locale, width, height }) => {
-  const source = useMemo<LiveSource>(() => {
-    const snapshot = sampleSnapshot(capabilities);
-    return { latest: () => snapshot, subscribe: () => () => undefined };
-  }, [capabilities]);
-  const sample: HudPiece = { ...piece, id: `preview-${shape}`, shape, style: { ...piece.style, size: MINI_SIZE[shape] } };
-  return (
-    <div aria-hidden data-pdc-own-font style={{ position: "relative", height, width, flex: "0 0 auto", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", pointerEvents: "none", background: THUMB_SCENE, borderRadius: theme.ev.radiusSm, ["--pdc-hud-u" as string]: `${MINI_UNIT_PX}px` }}>
-      <PieceView piece={sample} source={source} locale={locale} />
-    </div>
-  );
+  const layout = useMemo<HudLayout>(() => ({
+    id: `preview-${shape}`, name: "", mode: "free",
+    pieces: [{ ...piece, id: `preview-${shape}`, shape, anchor: "tl", x: 0.4, y: 0.4, style: { ...piece.style, size: 2 } }],
+  }), [piece, shape]);
+  return <TemplateThumb layout={layout} width={width} height={height} capabilities={capabilities} locale={locale} padding={3} maxScale={8} />;
 };
 
 /** The leading zone of a design-tab row, one box for template previews and icons so every name starts at the same x. */

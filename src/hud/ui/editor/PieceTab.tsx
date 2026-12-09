@@ -1,7 +1,7 @@
 import { TextField } from "@decky/ui";
 import { FC, useState } from "react";
 
-import { LuChevronDown, LuChevronRight, LuCopy, LuEqual, LuPalette, LuTrash2 } from "react-icons/lu";
+import { LuChevronDown, LuChevronRight, LuCopy, LuEqual, LuRotateCcw, LuPalette, LuTrash2 } from "react-icons/lu";
 
 import { Collapsible, ColorPicker, InspectorGroup, ListRow, MenuRow, RowList, Segmented, Stepper, Swatches, ToggleRow, type SwatchOption } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
@@ -11,7 +11,7 @@ import { ruleFor, ruleKind, type RuleKind } from "../../core/colorRules";
 import { setAnchor, setLabel, setMetric, setScrim, setShape, setStyle, setText } from "../../core/editor";
 import { groupKey } from "../../core/groups";
 import { PALETTE, PLATES, TEMPLATE_PLATES, withAlpha } from "../../core/palettes";
-import { matchSizes, setSize } from "../../core/resize";
+import { defaultSize, matchSizes, resetSize, setSize } from "../../core/resize";
 import { FONT_FAMILY, FONT_STYLE, FONT_WEIGHT } from "../fonts";
 import { LEAD, ShapePreview } from "./tiles";
 import type { Anchor, Capabilities, FontId, HudLayout, MetricId, PieceStyle } from "../../core/types";
@@ -88,6 +88,7 @@ export const PieceTab: FC<{
   const kind = ruleKind(style.colorRule);
   const first = layout.pieces.find((candidate) => groupKey(candidate) === groupKey(piece)) ?? piece;
 
+  const sizeShared = layout.pieces.some((other) => other.id !== id && other.kind === piece.kind && other.shape === piece.shape && other.style.size !== style.size);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: theme.space.lg }}>
       <div style={{ fontSize: theme.ev.fontTitle, fontWeight: 600, color: theme.ev.text, lineHeight: 1.2, overflowWrap: "anywhere" }}>{pieceName(piece, t)}</div>
@@ -105,7 +106,7 @@ export const PieceTab: FC<{
       <RowList>
         <MenuRow label={t("hud2.editor.piece.shape")} value={piece.shape} onPick={(shape) => onChange(setShape(layout, id, shape))}
           options={shapesFor(piece).map((shape) => ({ value: shape, label: t(`hud2.editor.shape.${shape}`),
-            preview: <ShapePreview piece={piece} shape={shape} capabilities={capabilities} locale={lang} width={LEAD.width} height={LEAD.height} /> }))} />
+            preview: <ShapePreview piece={piece} shape={shape} capabilities={capabilities} locale={lang} width={88} height={44} /> }))} />
         <MenuRow<FontId> label={t("hud2.editor.piece.font")} value={style.font} onPick={(font) => patch({ font })}
           options={FONTS.map((font) => ({ value: font.id, label: font.name, preview: <FontSample font={font.id} /> }))} />
         {metric && (
@@ -115,8 +116,11 @@ export const PieceTab: FC<{
       </RowList>
 
       {stepper(t("hud2.editor.piece.size"), { value: style.size, min: 1, max: 20, step: 0.2, format: decimal, set: (value) => onChange(setSize(layout, id, value), `size:${id}`) })}
-      {layout.pieces.some((other) => other.id !== id && other.kind === piece.kind && other.shape === piece.shape && other.style.size !== style.size) && (
-        <RowList><ListRow label={t("hud2.editor.piece.sizeAll")} leading={<LuEqual />} onPick={() => onChange(matchSizes(layout, id))} /></RowList>
+      {(sizeShared || style.size !== defaultSize(piece.shape)) && (
+        <RowList>
+          {sizeShared && <ListRow label={t("hud2.editor.piece.sizeAll")} leading={<LuEqual />} onPick={() => onChange(matchSizes(layout, id))} />}
+          {style.size !== defaultSize(piece.shape) && <ListRow label={t("hud2.editor.piece.sizeReset")} leading={<LuRotateCcw />} onPick={() => onChange(resetSize(layout, id))} />}
+        </RowList>
       )}
 
       <InspectorGroup label={t("hud2.editor.piece.color")}>

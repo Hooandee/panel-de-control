@@ -67,6 +67,42 @@ export const FullscreenFrame: FC<Props> = ({ aspect, title, titleTrailing, stage
   const { sheetOpen } = useEditorControls();
   const box = useFitBox(area, aspect);
   const zone = (name: "stage" | "inspector" | "top") => () => onFocusZone?.(name);
+  // Folding the side panel: it slides out over the stage while the stage grows from its old box to its new one. Only
+  // transforms move, so the HUD is laid out once, not on every frame of the slide.
+  const panel = useRef<HTMLDivElement>(null);
+  const stageWrap = useRef<HTMLDivElement>(null);
+  const lastStage = useRef<DOMRect | null>(null);
+  const foldedAt = useRef(0);
+  const [leaving, setLeaving] = useState(false);
+  const firstFold = useRef(true);
+  useLayoutEffect(() => {
+    if (firstFold.current) { firstFold.current = false; return undefined; }
+    foldedAt.current = performance.now();
+    const node = panel.current;
+    if (!inspectorHidden) {
+      node?.animate?.([{ transform: "translateX(24px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: theme.editor.fold.ms, easing: theme.editor.fold.ease });
+      return undefined;
+    }
+    setLeaving(true);
+    const win = root.current?.ownerDocument.defaultView ?? window;
+    const timer = win.setTimeout(() => setLeaving(false), theme.editor.fold.ms);
+    return () => win.clearTimeout(timer);
+  }, [inspectorHidden]);
+  useLayoutEffect(() => {
+    if (leaving) panel.current?.animate?.([{ transform: "none", opacity: 1 }, { transform: "translateX(24px)", opacity: 0 }], { duration: theme.editor.fold.ms, easing: theme.editor.fold.ease, fill: "forwards" });
+  }, [leaving]);
+  useLayoutEffect(() => {
+    const node = stageWrap.current;
+    if (!node) return;
+    const now = node.getBoundingClientRect();
+    const was = lastStage.current;
+    lastStage.current = now;
+    if (!was || !now.width || performance.now() - foldedAt.current > 600 || (Math.abs(was.width - now.width) < 1 && Math.abs(was.left - now.left) < 1)) return;
+    node.animate?.([
+      { transformOrigin: "0 0", transform: `translate(${was.left - now.left}px, ${was.top - now.top}px) scale(${was.width / now.width})` },
+      { transformOrigin: "0 0", transform: "none" },
+    ], { duration: theme.editor.fold.ms, easing: theme.editor.fold.ease });
+  });
   // Header and footer lines stop at the margins, as the theme's own pages draw them.
   const rule = (edge: "top" | "bottom") => <div aria-hidden style={{ position: "absolute", left: f.gutter, right: f.gutter, [edge]: 0, height: 1, background: theme.ev.hairline }} />;
   return (
@@ -80,18 +116,19 @@ export const FullscreenFrame: FC<Props> = ({ aspect, title, titleTrailing, stage
             {rule("bottom")}
           </Focusable>
 
-          <Focusable flow-children="row" style={{ display: "flex", flex: "1 1 0", minHeight: 0, padding: `${theme.space.md}px ${f.gutter}`, gap: f.gutter, boxSizing: "border-box" }}>
+          <Focusable flow-children="row" style={{ position: "relative", display: "flex", flex: "1 1 0", minHeight: 0, padding: `${theme.space.md}px ${f.gutter}`, gap: f.gutter, boxSizing: "border-box" }}>
             <Focusable flow-children="column" onFocus={zone("stage")} style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, flex: "1 1 0", minWidth: 0, minHeight: 0 }}>
               <div ref={area} style={{ flex: "1 1 0", minHeight: 0, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                {stage(box)}
+                <div ref={stageWrap} style={{ display: "flex" }}>{stage(box)}</div>
               </div>
               {steamFooter ? (
                 <HintBar items={hints.filter((hint) => !STEAM_FOOTER_GLYPHS.has(hint.glyph))} height={m.stageFooter} gutter={0}
                   status={<>{stageFooter}{status && <span style={{ marginLeft: theme.space.lg }}>{status}</span>}</>} />
               ) : stageFooter && <div style={{ flex: "0 0 auto", height: m.stageFooter }}>{stageFooter}</div>}
             </Focusable>
-            {!inspectorHidden && <Focusable flow-children="column" onFocus={zone("inspector")}
-              style={{ display: "flex", flexDirection: "column", gap: theme.space.md, width: f.inspector, maxWidth: "45%", flex: "0 0 auto", minHeight: 0 }}>
+            {(!inspectorHidden || leaving) && <Focusable ref={panel} flow-children="column" onFocus={zone("inspector")} {...(inspectorHidden ? { inert: true, "aria-hidden": true } : {})}
+              style={{ display: "flex", flexDirection: "column", gap: theme.space.md, width: f.inspector, maxWidth: "45%", flex: "0 0 auto", minHeight: 0,
+                ...(inspectorHidden ? { position: "absolute", right: f.gutter, top: theme.space.md, bottom: theme.space.md, pointerEvents: "none" } : {}) }}>
               {inspectorHeader}
               <Focusable flow-children="column" data-inspector-body
                 style={{ display: "flex", flexDirection: "column", gap: theme.space.md, flex: "1 1 0", minHeight: 0, overflowY: "auto", overflowX: "hidden",

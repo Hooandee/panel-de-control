@@ -222,6 +222,8 @@ export const theme = {
   editor: {
     customSwatch: HUE_WHEEL,
     scrim: "rgba(0,0,0,0.66)",
+    /** The side panel folding away and back: it slides while the stage grows or shrinks to its new box. */
+    fold: { ms: 240, ease: "cubic-bezier(.2,.8,.2,1)" },
     stageShadow: "0 10px 30px rgba(0,0,0,0.5)",
     // Frame width (CSS px) from which the full-screen editors use the `wide` sizes (Steam Machine,
     // 1498 px) instead of the `compact` ones (Steam Deck, 854 px).
