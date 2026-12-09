@@ -279,6 +279,11 @@
         "gpu": "rdna3",
         "build": "fsr-4.1.2-beta",
         "model": "full"
+      },
+      "steam_machine": {
+        "gpu": "rdna3",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite"
       }
     }
   },
