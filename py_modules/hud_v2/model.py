@@ -7,6 +7,8 @@ VERSION = 1
 GALLERY = (
     "nitido", "punto", "cinta", "cristal", "arena", "salpicadero",
     "sector", "horizonte", "traza", "fosforo", "neon", "orbita",
+    "nixie", "segmentos", "hifi", "estudio", "tactico", "mecha",
+    "bolsillo", "suizo", "gala", "caramelo", "revista", "holo",
 )
 # Templates that were renamed or replaced, kept so a saved choice lands on its closest successor.
 LEGACY_GALLERY = {
@@ -20,9 +22,13 @@ METRICS = (
 METRIC_SHAPES = ("text", "pill", "ring", "bar", "graph", "gauge", "tape", "blocks", "dial")
 TEXT_SHAPES = ("text", "pill")
 ANCHORS = ("tl", "tr", "bl", "br", "tc", "bc")
-FONTS = ("inter", "space", "orbitron", "pixel", "mono", "b612", "barlow", "michroma")
+FONTS = (
+    "inter", "space", "orbitron", "pixel", "mono", "b612", "barlow", "michroma",
+    "seg7", "dots", "silk", "chakra", "fredoka", "bodoni", "poster", "stencil", "nixie",
+)
 SHADOWS = ("none", "soft", "glow")
-FINISHES = ("glass", "crt")
+FINISHES = ("glass", "crt", "lcd", "vfd", "nixie", "brushed", "paper", "enamel", "holo", "hazard")
+FRAMES = ("brackets", "chamfer")
 DEFAULT_GAP = 0.8
 MAX_LAYOUTS = 30
 MAX_PIECES = 40
@@ -86,6 +92,10 @@ def _style(raw) -> dict:
         style["lower"] = True
     if raw.get("finish") in FINISHES:
         style["finish"] = raw["finish"]
+    if raw.get("frame") in FRAMES:
+        style["frame"] = raw["frame"]
+    if raw.get("labelAbove") is True:
+        style["labelAbove"] = True
     rule = raw.get("colorRule")
     stops = rule.get("stops") if isinstance(rule, dict) else None
     if isinstance(stops, list):

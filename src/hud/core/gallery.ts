@@ -4,6 +4,8 @@ import type { ColorStop, HudLayout, HudPiece, HudSettings, PieceStyle } from "./
 export const GALLERY_IDS = [
   "nitido", "punto", "cinta", "cristal", "arena", "salpicadero",
   "sector", "horizonte", "traza", "fosforo", "neon", "orbita",
+  "nixie", "segmentos", "hifi", "estudio", "tactico", "mecha",
+  "bolsillo", "suizo", "gala", "caramelo", "revista", "holo",
 ] as const;
 export type GalleryId = (typeof GALLERY_IDS)[number];
 export const DEFAULT_GALLERY: GalleryId = "nitido";
@@ -101,6 +103,83 @@ const ORBIT = { white: "#f4f6f8", warm: "#ffb547", hot: "#ff5a4f", disc: "#0b0f1
 const orbitAt = { x: 0.975, y: 0.3, anchor: "tr" as const, group: "rings" };
 const orbit = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "space", size: 3, color: ORBIT.white, accent: ORBIT.white, bg: ORBIT.disc, radius: 100, ...look });
 const orbitLoad = rule({ at: 0, color: ORBIT.white }, { at: 75, color: ORBIT.warm }, { at: 92, color: ORBIT.hot });
+
+// Nixie: a row of cold-cathode tubes in the top left corner, each figure glowing orange over its mesh, the name
+// printed on the chassis above it.
+const NIXIE = { glow: "#ff7a1f", print: "#c89a72", glass: "#140b07e6", dim: "#ff3d12" };
+const nixieAt = { x: 0.025, y: 0.03, anchor: "tl" as const, group: "tubes" };
+const nixie = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({
+  font: "nixie", size: 3, color: NIXIE.glow, accent: NIXIE.print, bg: NIXIE.glass, radius: 22, finish: "nixie", labelAbove: true, ...look,
+});
+
+// Segmentos: one reflective LCD panel in a dark bezel, low on the left, like a calculator or a sports watch. The
+// unlit segments show through; the names are printed in plain type beside the figures.
+const LCD = { ink: "#1b2216", print: "#3d4934", panel: "#a9b49b", bezel: "#1d201c", low: "#6b1d12" };
+const lcdAt = { x: 0.025, y: 0.965, anchor: "bl" as const, group: "lcd" };
+const lcd = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({
+  font: "seg7", size: 2.6, color: LCD.ink, accent: LCD.print, bg: LCD.panel, border: LCD.bezel, radius: 10, finish: "lcd", ...look,
+});
+
+// Hi-Fi: the vacuum fluorescent window of a stereo across the top, teal figures glowing behind their mesh, the
+// loads as level meters.
+const VFD = { glow: "#5ef2d6", label: "#33b9a3", glass: "#041312f2", peak: "#ff6a4a" };
+const hifiAt = { x: 0.5, y: 0.025, anchor: "tc" as const, group: "vfd" };
+const hifi = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "dots", size: 2.4, color: VFD.glow, accent: VFD.label, bg: VFD.glass, radius: 6, finish: "vfd", ...look });
+const vfdLoad = rule({ at: 0, color: VFD.glow }, { at: 90, color: VFD.peak });
+
+// Estudio: brushed aluminium studio gear low on the right, a VU-style needle for the frame rate and a meter for
+// the load, black print, the needle red.
+const STUDIO = { ink: "#17191b", needle: "#d4261c", metal: "#aeb4bb" };
+const studioAt = { x: 0.975, y: 0.965, anchor: "br" as const, group: "rack" };
+const studio = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "inter", color: STUDIO.needle, accent: STUDIO.ink, bg: STUDIO.metal, radius: 6, finish: "brushed", ...look });
+
+// Táctico: one panel down the left edge framed by corner brackets, the way a targeting display frames what it tracks;
+// off-white figures on a dark backing, olive marks.
+const TACTICAL = { white: "#eef0e4", olive: "#b3c271", backing: "#080b07a8", alert: "#ff5b3a" };
+const tacticalAt = { x: 0.025, y: 0.22, anchor: "tl" as const, group: "track" };
+const tactical = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({
+  font: "mono", size: 2.1, color: TACTICAL.white, accent: TACTICAL.olive, bg: TACTICAL.backing, frame: "brackets", shadow: "soft", ...look,
+});
+
+// Mecha: armour plates with cut corners and a hazard stripe along the top, stencilled yellow figures, low on the left.
+const MECHA = { yellow: "#ffd400", bone: "#f4f1e6", plate: "#151515f0", red: "#ff3b2f" };
+const mechaAt = { x: 0.025, y: 0.965, anchor: "bl" as const, group: "armor" };
+const mecha = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({
+  font: "stencil", size: 2.6, color: MECHA.yellow, accent: MECHA.bone, bg: MECHA.plate, frame: "chamfer", finish: "hazard", ...look,
+});
+
+// Bolsillo: the green pixel screen of a pocket console in the top right, dark green ink, chunky bars for the battery.
+const POCKET = { ink: "#22341c", print: "#4f6a2a", screen: "#a3b83c", shell: "#3b4a33" };
+const pocketAt = { x: 0.975, y: 0.03, anchor: "tr" as const, group: "screen" };
+const pocket = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({
+  font: "silk", size: 2.2, color: POCKET.ink, accent: POCKET.print, bg: POCKET.screen, border: POCKET.shell, radius: 8, finish: "lcd", ...look,
+});
+
+// Suizo: white cells side by side in the top left, black grotesque figures and a red caption over each, nothing else.
+const SWISS = { ink: "#111111", red: "#e30613", white: "#ffffff" };
+const swissAt = { x: 0.025, y: 0.03, anchor: "tl" as const, group: "grid" };
+const swiss = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "inter", size: 2.4, color: SWISS.ink, accent: SWISS.red, bg: SWISS.white, labelAbove: true, ...look });
+
+// Gala: black and gold along the bottom, a fine gold rule around each cell and the figures set in a high-contrast serif.
+const GALA = { gold: "#e9cf8f", print: "#b0904f", black: "#0b0a08e6", rule: "#c9a85a80" };
+const galaAt = { x: 0.5, y: 0.965, anchor: "bc" as const, group: "gala" };
+const gala = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "bodoni", size: 2.6, color: GALA.gold, accent: GALA.print, bg: GALA.black, border: GALA.rule, labelAbove: true, ...look });
+
+// Caramelo: glossy pastel sweets low on the left, one colour per reading, round friendly figures in plum.
+const CANDY = { plum: "#3b2a4a", print: "#6d5a7e", pink: "#ffc4d8", mint: "#bff0da", lilac: "#d9ccff", butter: "#ffe9a8", cherry: "#d6245a" };
+const candyAt = { x: 0.025, y: 0.965, anchor: "bl" as const, group: "candy" };
+const candy = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "fredoka", size: 2.4, color: CANDY.plum, accent: CANDY.print, radius: 100, finish: "enamel", ...look });
+
+// Revista: a magazine's figures across the top, tall condensed numbers with small tracked captions over them, on the
+// soft shade of the top edge.
+const revistaAt = { x: 0.025, y: 0.03, anchor: "tl" as const, group: "cover" };
+const revista = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "poster", size: 3.2, color: "#ffffff", accent: "#ffffffbf", shadow: "soft", labelAbove: true, ...look });
+
+// Holo: a projected panel down the left, cyan rings that split their edge into two colours as projections do.
+const HOLO = { cyan: "#7fe9ff", pale: "#c9f6ff", field: "#06182c8c", warn: "#ffb347" };
+const holoAt = { x: 0.025, y: 0.3, anchor: "tl" as const, group: "holo" };
+const holo = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "chakra", size: 2.6, color: HOLO.cyan, accent: HOLO.pale, bg: HOLO.field, radius: 10, finish: "holo", ...look });
+const holoLoad = rule({ at: 0, color: HOLO.cyan }, { at: 85, color: HOLO.warn });
 
 export const GALLERY: Record<GalleryId, HudLayout> = {
   nitido: {
@@ -221,6 +300,114 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
       metric("cpu", "cpu_load", "ring", orbitAt, orbit({ colorRule: orbitLoad })),
       metric("gpu", "gpu_load", "ring", orbitAt, orbit({ colorRule: orbitLoad })),
       metric("bat", "battery", "ring", orbitAt, orbit({ colorRule: rule({ at: 0, color: ORBIT.hot }, { at: 20, color: ORBIT.white }) }), undefined, { fallback: "cpu_temp" }),
+    ],
+  },
+  nixie: {
+    id: "gallery:nixie", name: "Nixie", mode: "stack", gap: 0.5,
+    pieces: [
+      metric("fps", "fps", "pill", nixieAt, nixie({ size: 3.6, unit: false, colorRule: rule({ at: 0, color: NIXIE.dim }, { at: 30, color: NIXIE.glow }) }), "FPS"),
+      metric("frametime", "frametime", "pill", nixieAt, nixie({}), "FT"),
+      metric("cpu", "cpu_temp", "pill", nixieAt, nixie({}), "CPU"),
+    ],
+  },
+  segmentos: {
+    id: "gallery:segmentos", name: "Segmentos", mode: "stack", flow: "column", gap: 0,
+    pieces: [
+      metric("fps", "fps", "pill", lcdAt, lcd({ size: 3.4, unit: false, colorRule: rule({ at: 0, color: LCD.low }, { at: 30, color: LCD.ink }) }), "FPS"),
+      metric("frametime", "frametime", "pill", lcdAt, lcd({}), "FT"),
+      metric("cpu", "cpu_temp", "pill", lcdAt, lcd({}), "CPU"),
+      metric("bat", "battery", "pill", lcdAt, lcd({}), "BAT", { fallback: "gpu_temp" }),
+    ],
+  },
+  hifi: {
+    id: "gallery:hifi", name: "Hi-Fi", mode: "stack", gap: 0.3,
+    pieces: [
+      metric("cpu", "cpu_load", "blocks", hifiAt, hifi({ colorRule: vfdLoad }), "CPU"),
+      metric("fps", "fps", "pill", hifiAt, hifi({ size: 3, unit: false }), "FPS"),
+      metric("frametime", "frametime", "pill", hifiAt, hifi({}), "FT"),
+      metric("gpu", "gpu_load", "blocks", hifiAt, hifi({ colorRule: vfdLoad }), "GPU"),
+    ],
+  },
+  estudio: {
+    id: "gallery:estudio", name: "Estudio", mode: "stack", gap: 0.6,
+    pieces: [
+      metric("gpu", "gpu_load", "gauge", studioAt, studio({ size: 2.4 })),
+      metric("fps", "fps", "dial", studioAt, studio({ size: 3 })),
+      metric("cpu", "cpu_temp", "pill", studioAt, studio({ size: 2.2, color: STUDIO.ink })),
+    ],
+  },
+  tactico: {
+    id: "gallery:tactico", name: "Táctico", mode: "stack", flow: "column", gap: 0,
+    pieces: [
+      metric("fps", "fps", "pill", tacticalAt, tactical({ size: 2.8, unit: false, colorRule: rule({ at: 0, color: TACTICAL.alert }, { at: 30, color: TACTICAL.white }) }), "FPS"),
+      metric("low", "low1", "pill", tacticalAt, tactical({ unit: false }), "LOW"),
+      metric("frametime", "frametime", "pill", tacticalAt, tactical({}), "FT"),
+      metric("cpu", "cpu_temp", "pill", tacticalAt, tactical({}), "CPU"),
+      metric("gpu", "gpu_temp", "pill", tacticalAt, tactical({}), "GPU"),
+      metric("bat", "battery", "pill", tacticalAt, tactical({}), "BAT", { fallback: "ram" }),
+    ],
+  },
+  mecha: {
+    id: "gallery:mecha", name: "Mecha", mode: "stack", gap: 0.5,
+    pieces: [
+      metric("fps", "fps", "pill", mechaAt, mecha({ size: 3.2, unit: false, colorRule: rule({ at: 0, color: MECHA.red }, { at: 30, color: MECHA.yellow }) }), "FPS"),
+      metric("cpu", "cpu_temp", "pill", mechaAt, mecha({}), "CPU"),
+      metric("gpu", "gpu_temp", "pill", mechaAt, mecha({}), "GPU"),
+      metric("tdp", "tdp", "pill", mechaAt, mecha({}), "TDP", { fallback: "ram" }),
+    ],
+  },
+  bolsillo: {
+    id: "gallery:bolsillo", name: "Bolsillo", mode: "stack", flow: "column", gap: 0,
+    pieces: [
+      metric("fps", "fps", "pill", pocketAt, pocket({ size: 2.8, unit: false }), "FPS"),
+      metric("frametime", "frametime", "pill", pocketAt, pocket({}), "FT"),
+      metric("bat", "battery", "blocks", pocketAt, pocket({}), "BAT", { fallback: "cpu_load" }),
+    ],
+  },
+  suizo: {
+    id: "gallery:suizo", name: "Suizo", mode: "stack", gap: 0,
+    pieces: [
+      metric("fps", "fps", "pill", swissAt, swiss({ unit: false, colorRule: rule({ at: 0, color: SWISS.red }, { at: 30, color: SWISS.ink }) }), "FPS"),
+      metric("low", "low1", "pill", swissAt, swiss({ unit: false })),
+      metric("cpu", "cpu_temp", "pill", swissAt, swiss({}), "CPU"),
+      metric("gpu", "gpu_temp", "pill", swissAt, swiss({}), "GPU"),
+      metric("bat", "battery", "pill", swissAt, swiss({}), "BAT", { fallback: "ram" }),
+    ],
+  },
+  gala: {
+    id: "gallery:gala", name: "Gala", mode: "stack", gap: 0,
+    pieces: [
+      metric("cpu", "cpu_temp", "pill", galaAt, gala({}), "CPU"),
+      metric("fps", "fps", "pill", galaAt, gala({ size: 3.4, unit: false }), "FPS"),
+      metric("gpu", "gpu_temp", "pill", galaAt, gala({}), "GPU"),
+    ],
+  },
+  caramelo: {
+    id: "gallery:caramelo", name: "Caramelo", mode: "stack", gap: 0.7,
+    pieces: [
+      metric("fps", "fps", "pill", candyAt, candy({ size: 3, bg: CANDY.pink, unit: false, colorRule: rule({ at: 0, color: CANDY.cherry }, { at: 30, color: CANDY.plum }) }), "FPS"),
+      metric("cpu", "cpu_temp", "pill", candyAt, candy({ bg: CANDY.mint }), "CPU"),
+      metric("gpu", "gpu_temp", "pill", candyAt, candy({ bg: CANDY.lilac }), "GPU"),
+      metric("bat", "battery", "pill", candyAt, candy({ bg: CANDY.butter }), "BAT", { fallback: "ram" }),
+    ],
+  },
+  revista: {
+    id: "gallery:revista", name: "Revista", mode: "stack", gap: 2.6,
+    pieces: [
+      metric("fps", "fps", "text", revistaAt, revista({ size: 4.6, unit: false, scrim: true, colorRule: PERFORMANCE }), "FPS"),
+      metric("frametime", "frametime", "text", revistaAt, revista({}), "FT"),
+      metric("cpu", "cpu_temp", "text", revistaAt, revista({}), "CPU"),
+      metric("gpu", "gpu_temp", "text", revistaAt, revista({}), "GPU"),
+      metric("bat", "battery", "text", revistaAt, revista({}), "BAT", { fallback: "ram" }),
+    ],
+  },
+  holo: {
+    id: "gallery:holo", name: "Holo", mode: "stack", flow: "column", gap: 0.7,
+    pieces: [
+      metric("fps", "fps", "ring", holoAt, holo({ size: 3.4, unit: false, colorRule: rule({ at: 0, color: HOLO.warn }, { at: 30, color: HOLO.cyan }) }), "FPS"),
+      metric("cpu", "cpu_load", "ring", holoAt, holo({ colorRule: holoLoad }), "CPU"),
+      metric("gpu", "gpu_load", "ring", holoAt, holo({ colorRule: holoLoad }), "GPU"),
+      metric("frametime", "frametime", "pill", holoAt, holo({ size: 2.2 }), "FT"),
     ],
   },
 };

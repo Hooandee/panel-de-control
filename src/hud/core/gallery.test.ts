@@ -23,8 +23,11 @@ describe("built-in designs", () => {
     }
   });
 
-  it("are the twelve approved ones, and the discreet one is the default", () => {
-    expect([...GALLERY_IDS]).toEqual(["nitido", "punto", "cinta", "cristal", "arena", "salpicadero", "sector", "horizonte", "traza", "fosforo", "neon", "orbita"]);
+  it("are the approved ones, and the discreet one is the default", () => {
+    expect([...GALLERY_IDS]).toEqual([
+      "nitido", "punto", "cinta", "cristal", "arena", "salpicadero", "sector", "horizonte", "traza", "fosforo", "neon", "orbita",
+      "nixie", "segmentos", "hifi", "estudio", "tactico", "mecha", "bolsillo", "suizo", "gala", "caramelo", "revista", "holo",
+    ]);
     expect(DEFAULT_GALLERY).toBe("nitido");
     expect(GALLERY[DEFAULT_GALLERY].pieces.every((piece) => !piece.style.bg)).toBe(true);
   });

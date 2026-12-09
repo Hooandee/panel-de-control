@@ -2,8 +2,8 @@ import { FC, useCallback, useEffect, useId, useLayoutEffect, useRef, type CSSPro
 
 import { DASH, LABELS, colorFor, formatValue, fraction, graphTop, rangeOf } from "../core/format";
 import type { PieceGroup } from "../core/groups";
-import type { HudPiece, HudSnapshot, PieceStyle } from "../core/types";
-import { FONT_FAMILY, FONT_STYLE, FONT_WEIGHT } from "./fonts";
+import type { FontId, HudPiece, HudSnapshot, PieceStyle } from "../core/types";
+import { COMPANION, FONT_FAMILY, FONT_STYLE, FONT_WEIGHT } from "./fonts";
 import { drawGraph, refsOf } from "./graphDraw";
 
 export interface LiveSource {
@@ -65,26 +65,102 @@ const SHADOWS: Record<string, (color: string) => string | undefined> = {
 
 const BAR = "0.22em";
 
+const rgb = (color: string) => color.slice(0, 7);
+
+/** A fine grain printed once as an image: the paper's fibre, never redrawn while the values tick. */
+const GRAIN = `url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.35  0 0 0 0 0.3  0 0 0 0 0.22  0 0 0 0.22 0'/></filter><rect width='96' height='96' filter='url(%23g)'/></svg>")}")`;
+
 /**
- * The plate's surface. The overlay window cannot see the game's pixels, so glass is drawn, not blurred:
- * a tinted body, a bright rim along the top edge, a softer one at the bottom and a lift shadow.
- * CRT is the dark screen of a terminal: scanlines, a faint phosphor bloom and dark corners.
+ * The plate's surface. The overlay window cannot see the game's pixels and must stay cheap while a game runs, so
+ * every material is drawn with static gradients and shadows: no blur, no filters, nothing animated.
+ * - glass: a tinted body, a bright rim along the top edge, a softer one at the bottom and a lift shadow.
+ * - crt: the dark screen of a terminal, scanlines, a faint phosphor bloom and dark corners.
+ * - lcd: a reflective panel sunk in a dark bezel; the figures cast a faint shadow on the reflector behind them.
+ * - vfd: a vacuum fluorescent display, its control mesh in front of a dark teal glass, the figures glowing.
+ * - nixie: tube glass over a honeycomb anode, a warm halo behind the glowing figures and a reflection down one side.
+ * - brushed: brushed aluminium, a sheen across the grain and figures stamped into it.
+ * - paper: printed card with its grain, resting on the screen with a short shadow.
+ * - enamel: a glossy candy-coloured plate with a highlight on its upper half and a lip underneath.
+ * - holo: a projected panel, scanlines, its edge split into two colours and a halo of its own light.
+ * - hazard: a dark plate under a band of yellow and black stripes.
  */
 export function surfaceOf(style: PieceStyle): CSSProperties {
-  if (style.finish === "glass") {
-    return {
+  const c = rgb(style.color);
+  switch (style.finish) {
+    case "glass": return {
       background: `linear-gradient(180deg, rgba(255,255,255,0.32) 0%, rgba(255,255,255,0.1) 44%, rgba(255,255,255,0.03) 56%, rgba(255,255,255,0.14) 100%), ${style.bg ?? "rgba(24,30,42,0.4)"}`,
       boxShadow: `inset 0 ${vh(0.16)} ${vh(0.08)} rgba(255,255,255,0.6), inset 0 ${vh(-0.12)} ${vh(0.35)} rgba(255,255,255,0.22), inset 0 0 0 ${vh(0.1)} rgba(255,255,255,0.2), 0 ${vh(0.5)} ${vh(1.8)} rgba(0,0,0,0.3)`,
       textShadow: "0 0.04em 0.18em rgba(0,0,0,0.35)",
     };
-  }
-  if (style.finish === "crt") {
-    return {
-      background: `repeating-linear-gradient(180deg, rgba(0,0,0,0) 0 ${vh(0.18)}, rgba(0,0,0,0.42) ${vh(0.18)} ${vh(0.36)}), radial-gradient(120% 140% at 50% 35%, ${style.color.slice(0, 7)}1f, rgba(0,0,0,0) 62%), ${style.bg ?? "#000000"}`,
+    case "crt": return {
+      background: `repeating-linear-gradient(180deg, rgba(0,0,0,0) 0 ${vh(0.18)}, rgba(0,0,0,0.42) ${vh(0.18)} ${vh(0.36)}), radial-gradient(120% 140% at 50% 35%, ${c}1f, rgba(0,0,0,0) 62%), ${style.bg ?? "#000000"}`,
       boxShadow: `inset 0 0 ${vh(1.6)} rgba(0,0,0,0.85)`,
     };
+    case "lcd": return {
+      background: `linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.04) 38%, rgba(0,0,0,0.05) 100%), ${style.bg ?? "#a9b49b"}`,
+      boxShadow: `inset 0 ${vh(0.3)} ${vh(0.45)} rgba(0,0,0,0.38), inset 0 ${vh(-0.1)} 0 rgba(255,255,255,0.25), 0 0 0 ${vh(0.38)} ${style.border ?? "#1d201c"}, 0 ${vh(0.5)} ${vh(1.4)} rgba(0,0,0,0.35)`,
+      textShadow: "0.05em 0.07em 0 rgba(0,0,0,0.16)",
+    };
+    case "vfd": return {
+      background: `radial-gradient(circle at 50% 50%, rgba(255,255,255,0.07) 0 28%, rgba(0,0,0,0) 34%) 0 0 / ${vh(0.42)} ${vh(0.42)}, linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0) 40%), radial-gradient(100% 120% at 50% 50%, ${c}24, rgba(0,0,0,0) 70%), ${style.bg ?? "#041312"}`,
+      boxShadow: `inset 0 0 ${vh(1.2)} rgba(0,0,0,0.9), 0 0 0 ${vh(0.14)} rgba(255,255,255,0.06)`,
+      textShadow: `0 0 0.06em ${c}, 0 0 0.22em ${c}b3, 0 0 0.6em ${c}55`,
+    };
+    case "nixie": return {
+      background: `linear-gradient(90deg, rgba(255,255,255,0) 6%, rgba(255,255,255,0.09) 10%, rgba(255,255,255,0) 16%), radial-gradient(circle, rgba(255,190,140,0.1) 0 32%, rgba(0,0,0,0) 40%) 0 0 / ${vh(0.5)} ${vh(0.44)}, radial-gradient(circle, rgba(255,190,140,0.1) 0 32%, rgba(0,0,0,0) 40%) ${vh(0.25)} ${vh(0.22)} / ${vh(0.5)} ${vh(0.44)}, radial-gradient(70% 90% at 50% 55%, ${c}38, rgba(0,0,0,0) 72%), ${style.bg ?? "#140b07"}`,
+      boxShadow: `inset 0 ${vh(0.2)} ${vh(0.3)} rgba(255,255,255,0.12), inset 0 0 ${vh(1.4)} rgba(0,0,0,0.8), 0 ${vh(0.4)} ${vh(1.2)} rgba(0,0,0,0.4)`,
+      textShadow: `0 0 0.04em #fff6e0, 0 0 0.16em ${c}, 0 0 0.5em ${c}99, 0 0 1em ${c}44`,
+    };
+    case "brushed": return {
+      background: `linear-gradient(100deg, rgba(255,255,255,0) 22%, rgba(255,255,255,0.42) 42%, rgba(255,255,255,0) 58%), repeating-linear-gradient(180deg, rgba(255,255,255,0.12) 0 ${vh(0.06)}, rgba(0,0,0,0.05) ${vh(0.06)} ${vh(0.13)}, rgba(255,255,255,0.04) ${vh(0.13)} ${vh(0.2)}), linear-gradient(180deg, #eef0f2, ${style.bg ?? "#b4bac1"})`,
+      boxShadow: `inset 0 ${vh(0.12)} 0 rgba(255,255,255,0.85), inset 0 ${vh(-0.14)} 0 rgba(0,0,0,0.22), 0 ${vh(0.45)} ${vh(1.2)} rgba(0,0,0,0.45)`,
+      textShadow: "0 0.035em 0 rgba(255,255,255,0.7), 0 -0.02em 0 rgba(0,0,0,0.25)",
+    };
+    case "paper": return {
+      background: `${GRAIN}, ${style.bg ?? "#f2ede2"}`,
+      boxShadow: `0 ${vh(0.12)} ${vh(0.1)} rgba(0,0,0,0.25), 0 ${vh(0.6)} ${vh(1.4)} rgba(0,0,0,0.28)`,
+    };
+    case "enamel": return {
+      background: `linear-gradient(180deg, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0.16) 46%, rgba(255,255,255,0) 54%), ${style.bg ?? "#ffc4d8"}`,
+      boxShadow: `inset 0 ${vh(-0.32)} 0 rgba(0,0,0,0.1), inset 0 ${vh(0.1)} 0 rgba(255,255,255,0.7), 0 ${vh(0.4)} 0 rgba(0,0,0,0.18), 0 ${vh(0.9)} ${vh(1.4)} rgba(0,0,0,0.22)`,
+    };
+    case "holo": return {
+      background: `repeating-linear-gradient(180deg, ${c}1a 0 ${vh(0.1)}, rgba(0,0,0,0) ${vh(0.1)} ${vh(0.32)}), linear-gradient(180deg, ${c}30, ${c}08 60%, ${c}22), ${style.bg ?? "#06182c8c"}`,
+      boxShadow: `inset 0 0 0 ${vh(0.1)} ${c}b3, ${vh(-0.14)} 0 0 #ff3ec870, ${vh(0.14)} 0 0 #3ef0ff70, 0 0 ${vh(1.4)} ${c}40`,
+      textShadow: `0 0 0.12em ${c}cc, 0.04em 0 0 #ff3ec855, -0.04em 0 0 #3ef0ff55`,
+    };
+    case "hazard": return {
+      background: `repeating-linear-gradient(-45deg, #ffd400 0 ${vh(0.55)}, #141414 ${vh(0.55)} ${vh(1.1)}) top left / 100% 0.2em no-repeat, ${style.bg ?? "#141414"}`,
+      boxShadow: `0 ${vh(0.4)} ${vh(1.2)} rgba(0,0,0,0.4)`,
+    };
+    default: return { background: style.bg };
   }
-  return { background: style.bg };
+}
+
+const CORNER = "0.48em";
+
+/** Corner brackets as four pairs of strokes drawn over the plate, in the border colour (the accent without one). */
+function bracketsOf(style: PieceStyle): string {
+  const ink = style.border ?? style.accent ?? style.color;
+  const line = `linear-gradient(${ink}, ${ink})`;
+  const thick = vh(Math.max(0.16, style.size * 0.05));
+  return (["top left", "top right", "bottom left", "bottom right"] as const)
+    .flatMap((corner) => [`${line} ${corner} / ${CORNER} ${thick} no-repeat`, `${line} ${corner} / ${thick} ${CORNER} no-repeat`])
+    .join(", ");
+}
+
+const CHAMFER = "0.42em";
+const CHAMFER_PATH = `polygon(${CHAMFER} 0, 100% 0, 100% calc(100% - ${CHAMFER}), calc(100% - ${CHAMFER}) 100%, 0 100%, 0 ${CHAMFER})`;
+
+/** The plate as drawn: its material, then the frame over it. A chamfered plate loses its drop shadow to the cut, so it has none. */
+export function plateLook(style: PieceStyle): CSSProperties {
+  const surface = surfaceOf(style);
+  if (style.frame === "brackets") {
+    const under = surface.background ? `, ${surface.background as string}` : "";
+    return { ...surface, background: `${bracketsOf(style)}${under}` };
+  }
+  if (style.frame === "chamfer") return { ...surface, boxShadow: undefined, clipPath: CHAMFER_PATH };
+  return surface;
 }
 
 /** Plate padding in screen units, so it follows the piece's size and lands on the same pixels at any resolution. Sides take about twice the top and bottom, which the line box already pads. */
@@ -119,11 +195,11 @@ function frame(piece: HudPiece, boxed: boolean, joint?: Joint): CSSProperties {
     whiteSpace: "nowrap",
     fontVariantNumeric: "tabular-nums",
     ...(joint ? { padding: padOf(piece, joint) } : {}),
-    ...(boxed && !joint && (style.bg || style.border || skew || style.finish) ? {
+    ...(boxed && !joint && (style.bg || style.border || skew || style.finish || style.frame) ? {
       padding: isTagged(piece) ? 0 : padOf(piece),
       boxShadow: style.shadow === "soft" ? `0 ${vh(0.5)} ${vh(1.6)} rgba(0,0,0,0.3)` : undefined,
-      ...surfaceOf(style),
-      ...(skew ? { transform: `skewX(${skew}deg)`, position: "relative" } : { border: style.border ? `${vh(0.12)} solid ${style.border}` : undefined }),
+      ...plateLook(style),
+      ...(skew ? { transform: `skewX(${skew}deg)`, position: "relative" } : { border: style.border && !style.frame && style.finish !== "lcd" ? `${vh(0.12)} solid ${style.border}` : undefined }),
       borderRadius: skew ? 0 : vh(style.radius / 8),
     } : {}),
   };
@@ -179,19 +255,37 @@ function writeValue(node: HTMLElement, text: string, tight: boolean): void {
   node.replaceChildren(text.slice(0, at), narrowMark, text.slice(at + 1));
 }
 
-/** Michroma draws the degree sign as a ring and the percent sign crushed, so units of that face are set in Inter. */
-const unitFace = (piece: HudPiece): CSSProperties => (piece.style.font === "michroma" ? { fontFamily: FONT_FAMILY.inter, fontWeight: FONT_WEIGHT.inter } : {});
+/** Units, and with segments the labels too, set in the face's companion (see COMPANION). */
+const faceOf = (font: FontId | undefined): CSSProperties => (font ? { fontFamily: FONT_FAMILY[font], fontWeight: FONT_WEIGHT[font], fontStyle: "normal" } : {});
+const unitFace = (piece: HudPiece): CSSProperties => faceOf(COMPANION[piece.style.font]);
+const labelFace = (piece: HudPiece): CSSProperties => (piece.style.font === "seg7" ? faceOf(COMPANION.seg7) : {});
 
 const unitText = (unit: string, tight: boolean) => (tight && unit.startsWith("°") ? <><span style={narrow}>°</span>{unit.slice(1)}</> : unit);
+
+/**
+ * Seven segments draw the decimal comma as a point and the dash as the middle bar. The unlit segments show through
+ * as on a real panel: every lit figure sits over an "8" in the same place.
+ */
+const SEGMENT_TEXT = (text: string) => text.replace(",", ".").replace(DASH, "--");
+const unlit = (text: string) => text.replace(/[0-9A-Za-z-]/g, "8");
+const UNLIT_OPACITY = 0.1;
+
+/** A caption over the value: small, tracked capitals, as printed on a panel. */
+const caption: CSSProperties = { fontSize: "0.4em", letterSpacing: "0.16em", textTransform: "uppercase", lineHeight: 1 };
 
 const Readout: FC<{ piece: HudPiece; source: LiveSource; locale: string; boxed: boolean; joint?: Joint }> = ({ piece, source, locale, boxed, joint }) => {
   const root = useRef<HTMLDivElement>(null);
   const value = useRef<HTMLSpanElement>(null);
+  const ghost = useRef<HTMLSpanElement>(null);
+  const segments = piece.style.font === "seg7";
   const apply = useCallback((snapshot: HudSnapshot | null) => {
     const reading = valueOf(piece, snapshot);
-    if (value.current) writeValue(value.current, textOf(piece, reading, locale).text, TIGHT.has(piece.style.font));
+    const raw = textOf(piece, reading, locale).text;
+    const text = segments ? SEGMENT_TEXT(raw) : raw;
+    if (value.current) writeValue(value.current, text, TIGHT.has(piece.style.font));
+    if (ghost.current) setText(ghost.current, unlit(text));
     if (root.current) root.current.style.color = colorFor(piece.style, reading);
-  }, [piece, locale]);
+  }, [piece, locale, segments]);
   useLive(source, apply);
   const { style } = piece;
   const tight = TIGHT.has(style.font);
@@ -200,16 +294,30 @@ const Readout: FC<{ piece: HudPiece; source: LiveSource; locale: string; boxed: 
   const skew = style.skew ?? 0;
   const upright: CSSProperties = skew ? { display: "inline-block", transform: `skewX(${-skew}deg)` } : {};
   const tagged = isTagged(piece);
+  const above = !!style.labelAbove && !!label && !tagged;
+  const initial = piece.kind === "text" ? piece.text : segments ? SEGMENT_TEXT(DASH) : DASH;
+  const figure = segments
+    ? (
+      <span style={{ ...upright, position: "relative", display: "inline-block" }}>
+        <span ref={ghost} aria-hidden data-unlit style={{ position: "absolute", left: 0, top: 0, opacity: UNLIT_OPACITY, textShadow: "none" }}>{unlit(initial ?? "")}</span>
+        <span ref={value} data-value style={{ position: "relative" }}>{initial}</span>
+      </span>
+    )
+    : <span style={upright}><span ref={value} data-value>{initial}</span></span>;
+  const reading = (
+    <span style={{ display: "inline-flex", alignItems: "baseline", gap: "0.2em", ...(tagged ? { flex: 1, justifyContent: "flex-end", padding: padOf(piece) } : {}) }}>
+      {figure}
+      {unit && <span style={{ ...secondary(piece, true), ...unitFace(piece), ...upright }}>{unitText(unit, tight)}</span>}
+    </span>
+  );
   return (
-    <div ref={root} className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, boxed, joint), alignItems: isTagged(piece) ? "center" : "baseline" }}>
+    <div ref={root} className="pdc-hud-piece" data-piece={piece.id}
+      style={{ ...frame(piece, boxed, joint), alignItems: tagged ? "center" : above ? "flex-start" : "baseline", ...(above ? { flexDirection: "column", gap: "0.16em" } : {}) }}>
       {skew !== 0 && style.border && <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: BAR, background: style.border }} />}
       {label && (tagged
-        ? <span style={{ background: style.tag, padding: padOf(piece), minWidth: "3.4ch", alignSelf: "stretch", display: "inline-flex", alignItems: "center" }}><span style={{ ...secondary(piece), fontSize: "0.8em", opacity: 1, ...upright }}>{label}</span></span>
-        : <span style={{ ...secondary(piece), ...upright }}>{label}</span>)}
-      <span style={{ display: "inline-flex", alignItems: "baseline", gap: "0.2em", ...(tagged ? { flex: 1, justifyContent: "flex-end", padding: padOf(piece) } : {}) }}>
-        <span style={upright}><span ref={value} data-value>{piece.kind === "text" ? piece.text : DASH}</span></span>
-        {unit && <span style={{ ...secondary(piece, true), ...unitFace(piece), ...upright }}>{unitText(unit, tight)}</span>}
-      </span>
+        ? <span style={{ background: style.tag, padding: padOf(piece), minWidth: "3.4ch", alignSelf: "stretch", display: "inline-flex", alignItems: "center" }}><span style={{ ...secondary(piece), ...labelFace(piece), fontSize: "0.8em", opacity: 1, ...upright }}>{label}</span></span>
+        : <span style={{ ...secondary(piece), ...labelFace(piece), ...(above ? caption : {}), ...upright }}>{label}</span>)}
+      {reading}
     </div>
   );
 };
@@ -643,7 +751,7 @@ const jointOf = (group: PieceGroup, index: number): Joint | undefined => {
 function plateOf(group: PieceGroup): CSSProperties {
   if (!jointOf(group, 0)) return {};
   const first = group.pieces[0].style;
-  return { ...surfaceOf(first), border: first.border ? `${vh(0.12)} solid ${first.border}` : undefined, borderRadius: vh(first.radius / 8) };
+  return { ...plateLook(first), border: first.border && !first.frame && first.finish !== "lcd" ? `${vh(0.12)} solid ${first.border}` : undefined, borderRadius: vh(first.radius / 8) };
 }
 
 const SCRIM_PAD = { side: 2.4, bottom: 3.4 };

@@ -7,7 +7,7 @@
     "version": {"const": 1},
     "enabled": {"type": "boolean"},
     "mode": {"enum": ["v2", "classic"]},
-    "active": {"type": "string", "description": "gallery:<nitido|punto|cinta|cristal|arena|salpicadero|sector|horizonte|traza|fosforo|neon|orbita> or a key of layouts; the retired margen, cabina, boxes, tacometro and osciloscopio are read as nitido, horizonte, sector, salpicadero and traza"},
+    "active": {"type": "string", "description": "gallery:<nitido|punto|cinta|cristal|arena|salpicadero|sector|horizonte|traza|fosforo|neon|orbita|nixie|segmentos|hifi|estudio|tactico|mecha|bolsillo|suizo|gala|caramelo|revista|holo> or a key of layouts; the retired margen, cabina, boxes, tacometro and osciloscopio are read as nitido, horizonte, sector, salpicadero and traza"},
     "rateHz": {"type": "integer", "minimum": 1, "maximum": 4},
     "layouts": {"type": "object", "maxProperties": 30, "additionalProperties": {"$ref": "#/$defs/layout"}}
   },
@@ -42,7 +42,7 @@
         "style": {
           "type": "object",
           "properties": {
-            "font": {"enum": ["inter", "space", "orbitron", "pixel", "mono", "b612", "barlow", "michroma"]},
+            "font": {"enum": ["inter", "space", "orbitron", "pixel", "mono", "b612", "barlow", "michroma", "seg7", "dots", "silk", "chakra", "fredoka", "bodoni", "poster", "stencil", "nixie"]},
             "size": {"type": "number", "minimum": 1, "maximum": 20, "description": "percent of screen height"},
             "color": {"type": "string", "pattern": "^#[0-9a-f]{6}([0-9a-f]{2})?$"},
             "bg": {"type": "string"},
@@ -56,7 +56,9 @@
             "grid": {"enum": ["graticule"], "description": "scale behind a graph; omitted when none"},
             "scrim": {"type": "boolean", "description": "soft gradient behind the whole group; omitted when false"},
             "lower": {"type": "boolean", "description": "lowercase labels; omitted when false"},
-            "finish": {"enum": ["glass", "crt"], "description": "plate surface drawn over bg; omitted when plain"},
+            "finish": {"enum": ["glass", "crt", "lcd", "vfd", "nixie", "brushed", "paper", "enamel", "holo", "hazard"], "description": "plate surface drawn over bg; omitted when plain"},
+            "frame": {"enum": ["brackets", "chamfer"], "description": "corner brackets or cut corners; omitted when none"},
+            "labelAbove": {"type": "boolean", "description": "label set over the value; omitted when false"},
             "label": {"type": "boolean"},
             "unit": {"type": "boolean"},
             "colorRule": {"type": "object", "properties": {"stops": {"type": "array", "maxItems": 6}}}

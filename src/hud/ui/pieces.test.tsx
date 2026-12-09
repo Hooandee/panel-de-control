@@ -3,7 +3,8 @@ import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { HudPiece, HudSnapshot } from "../core/types";
-import { GroupView, PieceView, setText, surfaceOf, type LiveSource } from "./pieces";
+import { FINISHES } from "../core/types";
+import { GroupView, PieceView, plateLook, setText, surfaceOf, type LiveSource } from "./pieces";
 
 const observers: Array<() => void> = [];
 class Observer {
@@ -227,6 +228,37 @@ describe("plate finishes", () => {
     const group = { key: "g", x: 0, y: 0, anchor: "tl" as const, flow: "column" as const, gap: 0, pieces: rows };
     const { container } = render(<GroupView group={group} source={reading({ fps: 60, low1: 50 })} locale="en" />);
     for (const node of container.querySelectorAll<HTMLElement>(".pdc-hud-piece")) expect(node.style.background).toBe("");
+  });
+
+  it("draws every material with gradients and shadows only, never a blur or a filter", () => {
+    for (const finish of FINISHES) {
+      const look = surfaceOf({ ...base, bg: "#123456", finish });
+      expect(String(look.background), finish).toMatch(/gradient|url\(/);
+      expect(look.filter ?? "", finish).toBe("");
+      expect(look.backdropFilter ?? "", finish).toBe("");
+    }
+  });
+
+  it("frames a plate with corner brackets over its material, or cuts two corners", () => {
+    const brackets = String(plateLook({ ...base, bg: "#101010", frame: "brackets", border: "#a9b86a" }).background);
+    expect(brackets.match(/linear-gradient\(#a9b86a, #a9b86a\)/g)).toHaveLength(8);
+    expect(brackets.endsWith("#101010")).toBe(true);
+    const chamfer = plateLook({ ...base, bg: "#101010", frame: "chamfer" });
+    expect(chamfer.clipPath).toMatch(/^polygon/);
+  });
+
+  it("shows the unlit segments under a seven-segment figure and prints its label in plain type", () => {
+    const { container } = render(<PieceView piece={piece("pill", "frametime", { font: "seg7" })} source={reading({ frametime: 16.7 })} locale="es" />);
+    expect(container.querySelector("[data-value]")!.textContent).toBe("16.7");
+    expect(container.querySelector("[data-unlit]")!.textContent).toBe("88.8");
+    const temp = render(<PieceView piece={piece("pill", "cpu_temp", { font: "seg7" })} source={reading({ cpu_temp: 64 })} locale="es" />).container;
+    const label = [...temp.querySelectorAll<HTMLElement>("span")].find((node) => node.textContent === "CPU")!;
+    expect(label.style.fontFamily).toContain("PdcHud Inter");
+  });
+
+  it("sets the caption over the value", () => {
+    const { container } = render(<PieceView piece={piece("pill", "cpu_temp", { labelAbove: true })} source={reading({ cpu_temp: 64 })} locale="en" />);
+    expect(container.querySelector<HTMLElement>(".pdc-hud-piece")!.style.flexDirection).toBe("column");
   });
 
   it("leaves a plain plate as its color", () => {

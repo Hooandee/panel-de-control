@@ -8,12 +8,21 @@ export type MetricId = (typeof METRICS)[number];
 export const SHAPES = ["text", "pill", "ring", "bar", "graph", "gauge", "tape", "blocks", "dial"] as const;
 export type Shape = (typeof SHAPES)[number];
 
-/** Surface treatment of a plate: lit glass, or a CRT screen with scanlines. */
-export const FINISHES = ["glass", "crt"] as const;
+/**
+ * Surface treatment of a plate, each a material drawn rather than a tint: lit glass, a CRT screen, a reflective LCD,
+ * a vacuum fluorescent display, nixie tube glass, brushed aluminium, printed paper, glossy enamel, a hologram and
+ * a plate with a hazard stripe.
+ */
+export const FINISHES = ["glass", "crt", "lcd", "vfd", "nixie", "brushed", "paper", "enamel", "holo", "hazard"] as const;
 export type Finish = (typeof FINISHES)[number];
 
 export type Anchor = "tl" | "tr" | "bl" | "br" | "tc" | "bc";
-export type FontId = "inter" | "space" | "orbitron" | "pixel" | "mono" | "b612" | "barlow" | "michroma";
+export const FONTS = ["inter", "space", "orbitron", "pixel", "mono", "b612", "barlow", "michroma", "seg7", "dots", "silk", "chakra", "fredoka", "bodoni", "poster", "stencil", "nixie"] as const;
+export type FontId = (typeof FONTS)[number];
+
+/** Outline drawn around a piece instead of (or over) its plate: corner brackets, or a plate with two corners cut. */
+export const FRAMES = ["brackets", "chamfer"] as const;
+export type Frame = (typeof FRAMES)[number];
 
 export interface ColorStop { at: number; color: string }
 
@@ -44,6 +53,9 @@ export interface PieceStyle {
   lower?: boolean;
   /** Surface of the plate, drawn over `bg`. Read from the group's first piece when the group shares one plate. */
   finish?: Finish;
+  frame?: Frame;
+  /** The label sits over the value, small and tracked, as a printed caption. */
+  labelAbove?: boolean;
   colorRule?: { stops: ColorStop[] };
 }
 

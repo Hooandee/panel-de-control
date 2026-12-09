@@ -1,11 +1,10 @@
 import { DEFAULT_GALLERY, GALLERY_IDS, successorOf } from "./gallery";
 import { DEFAULT_GAP, MAX_LAYOUTS, MAX_PIECES } from "./limits";
-import { FINISHES, METRICS, SHAPES, type Anchor, type FontId, type HudLayout, type HudPiece, type HudSettings, type PieceStyle, type Shape } from "./types";
+import { FINISHES, FONTS, FRAMES, METRICS, SHAPES, type Anchor, type HudLayout, type HudPiece, type HudSettings, type PieceStyle, type Shape } from "./types";
 
 /** TypeScript twin of py_modules/hud_v2/model.py: the same limits and the same cleaning, checked against the shared fixtures. */
 const TEXT_SHAPES: readonly Shape[] = ["text", "pill"];
 const ANCHORS: readonly Anchor[] = ["tl", "tr", "bl", "br", "tc", "bc"];
-const FONTS: readonly FontId[] = ["inter", "space", "orbitron", "pixel", "mono", "b612", "barlow", "michroma"];
 const SHADOWS = ["none", "soft", "glow"] as const;
 const MAX_STOPS = 6;
 const MAX_TEXT = 60;
@@ -41,6 +40,8 @@ function normalizeStyle(input: unknown): PieceStyle {
   if (raw.scrim === true) style.scrim = true;
   if (raw.lower === true) style.lower = true;
   if (FINISHES.includes(raw.finish as never)) style.finish = raw.finish as PieceStyle["finish"];
+  if (FRAMES.includes(raw.frame as never)) style.frame = raw.frame as PieceStyle["frame"];
+  if (raw.labelAbove === true) style.labelAbove = true;
   const stops = isObject(raw.colorRule) && Array.isArray(raw.colorRule.stops) ? raw.colorRule.stops : null;
   if (stops) {
     const clean = stops

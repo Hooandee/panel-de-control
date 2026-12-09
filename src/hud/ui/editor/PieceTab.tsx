@@ -21,6 +21,9 @@ import { pieceName } from "./LayersTab";
 const FONTS: { id: FontId; name: string }[] = [
   { id: "inter", name: "Inter" }, { id: "space", name: "Space Grotesk" }, { id: "orbitron", name: "Orbitron" }, { id: "pixel", name: "VT323" },
   { id: "mono", name: "JetBrains Mono" }, { id: "b612", name: "B612 Mono" }, { id: "barlow", name: "Barlow" }, { id: "michroma", name: "Michroma" },
+  { id: "seg7", name: "DSEG7" }, { id: "dots", name: "Doto" }, { id: "silk", name: "Silkscreen" }, { id: "chakra", name: "Chakra Petch" },
+  { id: "fredoka", name: "Fredoka" }, { id: "bodoni", name: "Bodoni Moda" }, { id: "poster", name: "Big Shoulders" }, { id: "stencil", name: "Saira Stencil" },
+  { id: "nixie", name: "Nixie One" },
 ];
 /** A font's own digits and letters, the way the HUD would draw a value in it. */
 const FontSample: FC<{ font: FontId }> = ({ font }) => (
