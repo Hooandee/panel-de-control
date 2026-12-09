@@ -6,6 +6,7 @@ export { closeFullscreenEditor, discardCopyFor, openFullscreenEditor, type Edito
 export { ActionButton, Chip, ChipRow, Collapsible, HintBar, IconButton, InspectorGroup, type PadHint } from "./parts";
 export { FullscreenFrame } from "./FullscreenFrame";
 export { ChoiceRows, ListRow, RowList, rowClass, ToggleRow } from "./ListRow";
+export { MenuRow, type MenuOption } from "./MenuRow";
 export { EditorMetricsContext, useEditorMetrics, type EditorMetrics } from "./metrics";
 export { Sheet, SheetActions, SheetButton } from "./Sheet";
 export { TabStrip, type TabOption } from "./TabStrip";

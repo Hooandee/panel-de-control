@@ -17,7 +17,19 @@ const pad = vi.hoisted(() => ({ focusables: [] as Record<string, any>[] }));
 vi.mock("../../steam/screenshots", () => ({ THUMB_WIDTH: 320, STAGE_WIDTH: 1280, listShots: async () => [], loadShot: async () => null }));
 vi.mock("../../../api", () => ({ getUiPrefs: async () => ({}), setUiPrefs: async () => true }));
 
-vi.mock("@decky/ui", () => ({
+vi.mock("@decky/ui", async () => {
+  const { createRoot } = await vi.importActual<typeof import("react-dom/client")>("react-dom/client");
+  const { flushSync } = await vi.importActual<typeof import("react-dom")>("react-dom");
+  return {
+  // Steam's context menu, drawn in the page so a test presses its items by name.
+  showContextMenu: (menu: any) => {
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    flushSync(() => root.render(menu));
+    return { Hide: () => queueMicrotask(() => { root.unmount(); host.remove(); }) };
+  },
+  Menu: ({ children }: any) => <div role="menu">{children}</div>,
+  MenuItem: ({ children, onSelected }: any) => <button aria-label={children} onClick={onSelected}>{children}</button>,
   Focusable: ({ children, style, onActivate, onClick, ref, ...rest }: any) => {
     pad.focusables.push({ onActivate, ...rest });
     return <div ref={ref} style={style} data-flow={rest["flow-children"]} onClick={onClick ?? onActivate}>{children}</div>;
@@ -31,7 +43,8 @@ vi.mock("@decky/ui", () => ({
   Navigation: { CloseSideMenus: () => undefined },
   ModalRoot: ({ children }: any) => <div>{children}</div>,
   findSP: () => ({ innerWidth: 1280, innerHeight: 800 }),
-}));
+  };
+});
 vi.mock("@decky/api", () => ({ callable: () => () => Promise.resolve() }));
 vi.mock("../../../i18n", () => ({
   useI18n: () => ({ lang: "es", t: (key: string, vars?: Record<string, string | number>) => (vars ? `${key}:${Object.values(vars).join(",")}` : key) }),
@@ -93,6 +106,10 @@ const press = (props: Record<string, any>, name: string, button?: number) => {
 };
 const label = (key: string) => screen.getByLabelText(key);
 // The tab strip comes before the hint bar, which also names the piece tab.
+const restyle = (id: string) => {
+  fireEvent.click(label("hud2.editor.design.restyle"));
+  fireEvent.click(label(`hud2.design.${id}`));
+};
 const tab = (id: string) => screen.getAllByText(`hud2.editor.tab.${id}`)[0];
 const size = () => screen.getByRole("spinbutton", { name: "hud2.editor.piece.size" }).textContent;
 
@@ -193,7 +210,7 @@ describe("HUD editor flows", () => {
   it("applies a template's style to every piece in one press, keeping what they show", () => {
     const { session, wrap } = setup(horizonte());
     const { container } = render(wrap(<HudEditor session={session} />));
-    fireEvent.click(label("hud2.design.fosforo"));
+    restyle("fosforo");
     expect(piece(container, "fps").style.fontFamily).toContain("Pixel");
     expect(piece(container, "bat").style.fontFamily).toContain("Pixel");
     expect(session.latest.layout.pieces.map((p) => p.metric)).toEqual(GALLERY.horizonte.pieces.map((p) => p.metric));
@@ -269,7 +286,7 @@ describe("HUD editor flows", () => {
     expect(written[0].startsWith("PDCHUD1:")).toBe(true);
     expect(screen.getByRole("status").textContent).toBe("hud2.editor.share.copied");
 
-    fireEvent.click(label("hud2.design.nitido"));
+    restyle("nitido");
     expect(session.latest.layout.pieces.every((p) => p.style.font === "inter")).toBe(true);
     fireEvent.click(label("hud2.editor.share.paste"));
     fireEvent.change(label("hud2.editor.share.field"), { target: { value: "PDCHUD1:@@@" } });
@@ -503,7 +520,7 @@ describe("sheets, feedback and focus order", () => {
     render(wrap(<HudEditor session={session} />));
     await act(async () => { fireEvent.click(label("hud2.editor.share.copy")); });
     expect(screen.getByRole("status").textContent).toBe("hud2.editor.share.copied");
-    fireEvent.click(label("hud2.design.fosforo"));
+    restyle("fosforo");
     expect(screen.getByRole("status").textContent).toBe("hud2.editor.toast.styled");
   });
 
@@ -524,7 +541,7 @@ describe("sheets, feedback and focus order", () => {
     fireEvent.click(tab("add"));
     for (const metric of ["fps", "cpu_temp", "tdp", "ram"]) expect(columnOf(`hud2.metric.${metric}`)).toBe("column");
     fireEvent.click(tab("design"));
-    for (const id of ["nitido", "fosforo", "traza"]) expect(columnOf(`hud2.design.${id}`)).toBe("column");
+    expect(columnOf("hud2.editor.design.restart")).toBe("column");
     expect(columnOf("hud2.editor.share.copy")).toBe("column");
     expect(columnOf("hud2.editor.share.paste")).toBe("column");
     expect(container.querySelectorAll('[data-flow="row"] > button[aria-label^="hud2.metric"]')).toHaveLength(0);

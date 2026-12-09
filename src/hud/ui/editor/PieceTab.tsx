@@ -3,7 +3,7 @@ import { FC, useState } from "react";
 
 import { LuChevronDown, LuChevronRight, LuCopy, LuPalette, LuTrash2 } from "react-icons/lu";
 
-import { ChoiceRows, Collapsible, ColorPicker, InspectorGroup, ListRow, RowList, Segmented, Stepper, Swatches, ToggleRow, type SwatchOption } from "../../../components/editor";
+import { Collapsible, ColorPicker, InspectorGroup, ListRow, MenuRow, RowList, Segmented, Stepper, Swatches, ToggleRow, type SwatchOption } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
 import { shapesFor } from "../../core/catalog";
@@ -13,10 +13,8 @@ import { groupKey } from "../../core/groups";
 import { PALETTE, PLATES, TEMPLATE_PLATES, withAlpha } from "../../core/palettes";
 import { setSize } from "../../core/resize";
 import type { Anchor, Capabilities, FontId, HudLayout, MetricId, PieceStyle } from "../../core/types";
-import { FONT_FAMILY } from "../fonts";
 import { MetricPicker } from "./AddTab";
 import { pieceName } from "./LayersTab";
-import { ShapePreview } from "./tiles";
 
 const FONTS: { id: FontId; name: string }[] = [
   { id: "inter", name: "Inter" }, { id: "space", name: "Space Grotesk" }, { id: "orbitron", name: "Orbitron" }, { id: "pixel", name: "VT323" },
@@ -45,7 +43,7 @@ export const PieceTab: FC<{
   full: boolean;
   onDuplicate: () => void;
   onRemove: (id: string) => void;
-}> = ({ layout, selected, capabilities, locale, onChange, full, onDuplicate, onRemove }) => {
+}> = ({ layout, selected, capabilities, onChange, full, onDuplicate, onRemove }) => {
   const { t, lang } = useI18n();
   const [custom, setCustom] = useState(false);
   const piece = layout.pieces.find((candidate) => candidate.id === selected);
@@ -84,7 +82,7 @@ export const PieceTab: FC<{
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: theme.space.lg }}>
-      <div style={{ fontSize: theme.ev.fontTitle, fontWeight: 800, color: theme.ev.text, lineHeight: 1.2, overflowWrap: "anywhere" }}>{pieceName(piece, t)}</div>
+      <div style={{ fontSize: theme.ev.fontTitle, fontWeight: 600, color: theme.ev.text, lineHeight: 1.2, overflowWrap: "anywhere" }}>{pieceName(piece, t)}</div>
 
       {metric ? (
         <Collapsible variant="row" label={t("hud2.editor.piece.what")}>
@@ -96,14 +94,16 @@ export const PieceTab: FC<{
         </InspectorGroup>
       )}
 
-      <InspectorGroup label={t("hud2.editor.piece.shape")}>
-        <RowList>
-          {shapesFor(piece).map((shape) => (
-            <ListRow key={shape} label={t(`hud2.editor.shape.${shape}`)} active={piece.shape === shape} onPick={() => onChange(setShape(layout, id, shape))}
-              leading={<ShapePreview piece={piece} shape={shape} capabilities={capabilities} locale={locale} width={72} height={36} />} />
-          ))}
-        </RowList>
-      </InspectorGroup>
+      <RowList>
+        <MenuRow label={t("hud2.editor.piece.shape")} value={piece.shape} onPick={(shape) => onChange(setShape(layout, id, shape))}
+          options={shapesFor(piece).map((shape) => ({ value: shape, label: t(`hud2.editor.shape.${shape}`) }))} />
+        <MenuRow<FontId> label={t("hud2.editor.piece.font")} value={style.font} onPick={(font) => patch({ font })}
+          options={FONTS.map((font) => ({ value: font.id, label: font.name }))} />
+        {metric && (
+          <MenuRow<RuleKind> label={t("hud2.editor.piece.colorRule")} value={kind} onPick={(next) => patch({ colorRule: ruleFor(next, piece.metric as MetricId) })}
+            options={(["off", "performance", "heat"] as const).map((rule) => ({ value: rule, label: t(`hud2.editor.rule.${rule}`) }))} />
+        )}
+      </RowList>
 
       {stepper(t("hud2.editor.piece.size"), { value: style.size, min: 1, max: 20, step: 0.2, format: decimal, set: (value) => onChange(setSize(layout, id, value), `size:${id}`) })}
 
@@ -119,13 +119,6 @@ export const PieceTab: FC<{
       </InspectorGroup>
 
       {metric && (
-        <InspectorGroup label={t("hud2.editor.piece.colorRule")}>
-          <ChoiceRows<RuleKind> value={kind} onChange={(next) => patch({ colorRule: ruleFor(next, piece.metric as MetricId) })}
-            options={(["off", "performance", "heat"] as const).map((rule) => ({ value: rule, label: t(`hud2.editor.rule.${rule}`) }))} />
-        </InspectorGroup>
-      )}
-
-      {metric && (
         <InspectorGroup label={t("hud2.editor.piece.label")}>
           <RowList>
             <ToggleRow checked={style.label} label={t("hud2.editor.piece.label")} onChange={(label) => patch({ label })} />
@@ -136,15 +129,6 @@ export const PieceTab: FC<{
           )}
         </InspectorGroup>
       )}
-
-      <InspectorGroup label={t("hud2.editor.piece.font")}>
-        <RowList>
-          {FONTS.map((font) => (
-            <ListRow key={font.id} label={font.name} active={style.font === font.id} onPick={() => patch({ font: font.id })}
-              leading={<span style={{ fontFamily: FONT_FAMILY[font.id], fontSize: theme.ev.plus(theme.ev.fontBody, 4), lineHeight: 1, width: 28, textAlign: "center" }}>Aa</span>} />
-          ))}
-        </RowList>
-      </InspectorGroup>
 
       <InspectorGroup label={t("hud2.editor.piece.plate")}>
         <Swatches columns={6} align value={style.bg ?? "none"} options={plateOptions} onChange={(plate) => patch({ bg: plate === "none" ? undefined : plate })} />

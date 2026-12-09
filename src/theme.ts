@@ -108,7 +108,7 @@ const editorVars = {
   radiusLg: tok("radius-lg", "var(--radius-lg, 8px)"),
   fontCaption: tok("font-caption", "12px"),
   fontBody: tok("font-body", "14px"),
-  fontTitle: `min(${tok("font-value", "22px")}, 22px)`,
+  fontTitle: `min(${tok("font-value", "22px")}, 26px)`,
   /** The editor's own name in its header: a theme with a display size sets it, Steam keeps the title size. */
   fontHeader: tok("editor-font-header", `min(${tok("font-value", "22px")}, 22px)`),
   labelColor: tok("label-color", tok("text-muted", steam("greyneutral-11", "#8b929a"))),

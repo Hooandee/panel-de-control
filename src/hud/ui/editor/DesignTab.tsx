@@ -2,16 +2,15 @@ import { TextField } from "@decky/ui";
 import { FC, useState } from "react";
 import { LuClipboardPaste, LuCopy, LuLayoutTemplate, LuMinus, LuPlus } from "react-icons/lu";
 
-import { ChoiceRows, InspectorGroup, ListRow, RowList, Stepper } from "../../../components/editor";
+import { ChoiceRows, InspectorGroup, ListRow, MenuRow, RowList, Stepper } from "../../../components/editor";
 import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
-import { GALLERY, GALLERY_IDS } from "../../core/gallery";
+import { GALLERY_IDS } from "../../core/gallery";
 import { encodeLayout } from "../../core/share";
 import type { Capabilities, HudLayout } from "../../core/types";
-import { TemplateThumb } from "../TemplateThumb";
 import { BgThumb, bgName } from "./BackgroundSheet";
 import type { Resolved } from "./previewBackground";
-import { LEAD, Lead } from "./tiles";
+import { Lead } from "./tiles";
 
 export const DesignTab: FC<{
   layout: HudLayout;
@@ -26,8 +25,8 @@ export const DesignTab: FC<{
   onRestart: () => void;
   onImport: () => void;
   onCopied: () => void;
-}> = ({ layout, capabilities, rateHz, background, onMode, onTemplate, onScale, onRate, onPickBackground, onRestart, onImport, onCopied }) => {
-  const { t, lang } = useI18n();
+}> = ({ layout, rateHz, background, onMode, onTemplate, onScale, onRate, onPickBackground, onRestart, onImport, onCopied }) => {
+  const { t } = useI18n();
   const [code, setCode] = useState<string | null>(null);
 
   const copy = async () => {
@@ -50,12 +49,10 @@ export const DesignTab: FC<{
         <ChoiceRows<HudLayout["mode"]> value={layout.mode} onChange={onMode} options={[{ value: "stack", label: t("hud2.editor.mode.stack") }, { value: "free", label: t("hud2.editor.mode.free") }]} />
       </InspectorGroup>
 
-      <InspectorGroup label={t("hud2.editor.design.restyle")}>
-        <RowList>
-          {GALLERY_IDS.map((id) => <ListRow key={id} label={t(`hud2.design.${id}`)} leading={<TemplateThumb layout={GALLERY[id]} width={LEAD.width} height={LEAD.height} capabilities={capabilities} locale={lang} padding={2} />} onPick={() => onTemplate(id)} />)}
-          <ListRow label={t("hud2.editor.design.restart")} leading={<Lead><LuLayoutTemplate /></Lead>} onPick={onRestart} />
-        </RowList>
-      </InspectorGroup>
+      <RowList>
+        <MenuRow label={t("hud2.editor.design.restyle")} onPick={onTemplate} options={GALLERY_IDS.map((id) => ({ value: id, label: t(`hud2.design.${id}`) }))} />
+        <ListRow label={t("hud2.editor.design.restart")} leading={<Lead><LuLayoutTemplate /></Lead>} onPick={onRestart} />
+      </RowList>
 
       <InspectorGroup label={t("hud2.editor.design.scale")}>
         <RowList>
