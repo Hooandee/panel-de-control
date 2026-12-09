@@ -27,7 +27,7 @@ const storedLevel = (): number | null => {
 export async function hideSteamHudForV2(overlay: Pick<Overlay, "diagnostics" | "ensureHudHidden">): Promise<boolean> {
   const level = overlay.diagnostics().raw_level;
   if (level !== null && level !== 0) writeString(LEVEL_KEY, String(level));
-  const outcome = (await overlay.ensureHudHidden()).last_deactivation.outcome;
+  const outcome = (await overlay.ensureHudHidden())?.last_deactivation?.outcome;
   return outcome === "confirmed" || outcome === "already_hidden";
 }
 
