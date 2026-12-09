@@ -456,6 +456,7 @@
   <data name="ThemesStateApplied" xml:space="preserve"><value>применена на {0} экранах</value></data>
   <data name="ThemesStatePending" xml:space="preserve"><value>применится при открытии Big Picture</value></data>
   <data name="ThemesStatePartial" xml:space="preserve"><value>применена на {0} из {1} экранов</value></data>
+  <data name="ThemesClassMapStale" xml:space="preserve"><value>Эта версия Steam ещё не полностью поддерживается темами. Они могут выглядеть неполными до следующего обновления Panel de Control.</value></data>
   <data name="ThemesStateRuntimeMissing" xml:space="preserve"><value>стиль включён, но анимации отсутствуют</value></data>
   <data name="ThemesErrorPackage" xml:space="preserve"><value>скачанный пакет не прошёл проверку</value></data>
   <data name="ThemesErrorCatalog" xml:space="preserve"><value>каталог недоступен или изменился</value></data>
@@ -608,6 +609,10 @@
   <data name="UpscalersRoute_game" xml:space="preserve"><value>Своя у игры</value></data>
   <data name="UpscalersRoute_optiscaler" xml:space="preserve"><value>OptiFG</value></data>
   <data name="UpscalersRoute_anr" xml:space="preserve"><value>Apex ANR</value></data>
+  <data name="UpscalersRoute_helixsr-fg" xml:space="preserve"><value>HelixSR-FG</value></data>
+  <data name="UpscalersErrHelixFgReinstall" xml:space="preserve"><value>Переустанови, чтобы добавить HelixSR-FG.</value></data>
+  <data name="UpscalersErrHelixFgLayout" xml:space="preserve"><value>В пакете HelixSR-FG нет файлов провайдера.</value></data>
+  <data name="UpscalersErrHelixFgConflict" xml:space="preserve"><value>В игре уже есть файлы HelixSR-FG, которые не принадлежат Panel de Control.</value></data>
   <data name="UpscalersApply" xml:space="preserve"><value>Применить изменения</value></data>
   <data name="UpscalersApplied" xml:space="preserve"><value>Сохранено</value></data>
   <data name="UpscalersAppliedNextLaunch" xml:space="preserve"><value>Сохранено. Перезапусти игру, чтобы применить</value></data>

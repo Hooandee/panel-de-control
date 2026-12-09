@@ -45,6 +45,13 @@
 * Avec Decky 4, l'onglet de Panel de Control réapparaît dans le menu d'accès rapide, et les onglets de Steam que vous masquez ou réorganisez restent comme vous les avez laissés.
 * Sous Windows, si une nouvelle version de Steam n'est pas encore entièrement compatible avec les thèmes, la page Thèmes vous prévient qu'ils peuvent paraître incomplets jusqu'à la prochaine mise à jour de Panel de Control.
 
+### Русский
+
+* Темы теперь работают в бете Steam так же, как в стабильной версии, на Linux и Windows. Steam внутри переименовал почти все элементы своего интерфейса, и Panel de Control переводит эти имена, чтобы каждая тема выглядела как обычно в обеих версиях. Чтобы увидеть их полностью в бете, обнови и сами темы. На Linux для беты Steam нужен Decky 4, который ещё тестируется (ставится через опцию Prerelease в установщике Decky в режиме рабочего стола).
+* Темы клавиатуры выглядят в бете Steam так же, без обновления.
+* С Decky 4 вкладка Panel de Control снова появляется в меню быстрого доступа, а скрытые или переставленные вкладки Steam остаются такими, как ты их оставил.
+* В Windows, если новая версия Steam ещё не полностью совместима с темами, страница Тем предупредит, что они могут выглядеть неполными до следующего обновления Panel de Control.
+
 ## [0.105.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.104.0...panel-de-control-v0.105.0) (2026-12-07)
 
 
@@ -89,6 +96,13 @@
 * Si vous changez ou retirez la génération d'images, les réglages faits à la main sont conservés. Si une installation échoue en cours de route, vous pouvez la relancer et ce que vous aviez avant est remis en place.
 * La bande-son du jeu ne continue plus de jouer sous les thèmes qui dessinent leur propre accueil.
 * Quand vous désactivez ou changez de thème, Panel de Control libère tout ce que le thème utilisait.
+
+### Русский
+
+* Skyrim Special Edition теперь можно апскейлить на Linux с его страницы в Апскейлерах. Panel de Control попросит нужные моды (SKSE, Address Library и Engine Fixes) и по нажатию «Включить» подготовит игру к запуску с SKSE и Community Shaders.
+* Если меняешь или убираешь генерацию кадров, заданные вручную настройки сохраняются. Если установка оборвалась на полпути, её можно повторить, и прежнее возвращается на место.
+* Саундтрек игры больше не продолжает звучать под темами, которые рисуют свою Главную.
+* При выключении или смене темы Panel de Control освобождает всё, что тема использовала.
 
 ## [0.104.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.103.0...panel-de-control-v0.104.0) (2026-12-05)
 
@@ -212,6 +226,26 @@
 * Dans Upscalers, les valeurs des sélecteurs ne sont plus coupées quand le menu d'accès rapide est plus grand, comme pendant une partie.
 * Quand vous naviguez dans Upscalers à la manette, les lignes ne changent plus de taille, et dans Comparer le bouton B vous ramène là où vous étiez.
 * L'avis de redémarrer le jeu après un changement de Mako n'apparaît que lorsque c'est vraiment nécessaire.
+
+### Русский
+
+* Включение апскейлера в Апскейлерах стало более автоматическим. Если для твоей игры и устройства есть уже проверенная связка, страница игры начинается с неё.
+* Если обновление игры перезаписывает файлы апскейлера, Panel de Control сам переустанавливает его один раз, с закрытой игрой и с твоими же настройками.
+* Если из-за версии OptiScaler игра закрывается или FSR 4 в итоге работает как FSR 3, Panel de Control сам пробует другую версию в следующей сессии и сообщает тебе. Если не заработает ни одна, всё возвращается как было.
+* Новая генерация кадров HelixSR-FG ×2 в играх, у которых есть своя DLSS-генерация. Баннер в игре говорит, готова она или загружена, и никогда не заявляет о генерации без доказательств.
+* Новая опция «Нативный Vulkan», в тесте, для Vulkan-игр, где FSR 4 не получал картинку. DOOM: The Dark Ages вместо вылетов начинает работать с FSR 4.
+* OptiScaler, HelixSR и генерация кадров Apex обновлены. FSR 4.1.2 официально приходит на большее число график AMD, а генерация Apex теперь работает в HDR-играх.
+* Версия FSR, которую ты видишь, та, что реально работает. Где раньше было FSR 4.1.1, теперь FSR 4.1.2 INT8, а если игра откатывается на FSR 3, страница игры и баннер в игре говорят об этом.
+* Если Steam указывает на папку игры, которой больше нет, теперь можно выбрать .exe вручную, а не оставаться без вариантов.
+* Если ты уже используешь FSR 4 или генерацию кадров от GE-Proton, Panel de Control спросит перед заменой и вернёт их при удалении апскейлера.
+* Final Fantasy XV теперь апскейлится с FSR 4 одной кнопкой. При удалении ReShade возвращается к твоим прежним настройкам.
+* Если ты пользуешься Mako и из другого инструмента, Panel de Control больше не перезаписывает его настройки: у каждой игры свой профиль.
+* Некоторые версии FSR не устанавливались на отдельных системах, потому что пакет не распаковывался. Теперь ставятся нормально.
+* На совместимых графиках Intel Arc теперь доступна генерация кадров XeFG, в том числе в играх со старой версией.
+* В Windows ручной выбор исполняемого файла игры в Апскейлерах снова работает.
+* В Апскейлерах значения селекторов больше не обрезаются, когда меню быстрого доступа крупнее, например во время игры.
+* При навигации по Апскейлерам геймпадом строки больше не меняют размер, а в Сравнении кнопка B возвращает тебя туда, где ты был.
+* Уведомление о перезапуске игры после изменения Mako появляется, только когда оно действительно нужно.
 
 ## [0.103.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.102.0...panel-de-control-v0.103.0) (2026-12-03)
 
