@@ -102,6 +102,8 @@ const editorVars = {
   // Steam's own focused DialogButton: a white fill with dark text; the text pairs with the fill, not with the theme's text colour.
   focusText: `var(--pdc-theme-focus-text, ${steam("greyneutral-6", "#23262e")})`,
   focusFill: tok("focus-fill", "white"),
+  /** The stage's own focus line, drawn on it instead of Steam's ring, which some themes shift off the stage. */
+  stageFocus: tok("editor-stage-focus", "white"),
   onAccent: tok("on-accent", steam("greyneutral-1", "#060a0e")),
   radiusSm: tok("radius-sm", "var(--radius-sm, 2px)"),
   radiusMd: tok("radius-md", "var(--radius-md, 4px)"),

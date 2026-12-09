@@ -192,6 +192,7 @@ export const Stage: FC<StageProps> = ({
       onSecondaryActionDescription={footer?.secondary}
       onOptionsActionDescription={footer?.options}
       onMenuActionDescription={footer?.menu}
+      noFocusRing
       data-pdc-editor-canvas
       style={{ position: "relative", width, height, flex: "0 0 auto", borderRadius: theme.ev.radiusMd, boxShadow: theme.editor.stageShadow }}
     >

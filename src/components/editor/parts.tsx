@@ -46,7 +46,7 @@ export const IconButton: FC<{ label: string; onPress: () => void; disabled?: boo
   const skip = useSkippedWhenDimmed(disabled);
   return (
     <Slot style={{ width: m.iconW, flex: "0 0 auto" }}>
-      <DialogButton onClick={() => { if (!disabled) onPress(); }} aria-label={label} aria-disabled={disabled} {...skip}
+      <DialogButton className="pdc-ed-key" onClick={() => { if (!disabled) onPress(); }} aria-label={label} aria-disabled={disabled} {...skip}
         style={{ minWidth: 0, width: "100%", height: m.iconH, padding: 0, display: "flex", alignItems: "center", justifyContent: "center",
           fontSize: theme.ev.plus(theme.ev.fontBody, 3), opacity: disabled ? 0.4 : 1, }}>
         <span style={{ display: "flex", flex: "0 0 auto", width: "1em", height: "1em", fontSize: theme.ev.plus(theme.ev.fontBody, 3) }}>{children}</span>

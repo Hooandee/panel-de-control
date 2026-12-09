@@ -18,6 +18,7 @@ ${S} .pdc-ed-row.DialogButton.pdc-ed-on${REST} { color: ${e.accent} !important; 
 ${S} .DialogButton.pdc-ed-on${REST} { color: ${e.accent}; }
 ${S} .pdc-ed-focusable { border-radius: ${e.radiusSm}; }
 ${S} .pdc-ed-focusable.gpfocus:not([data-pdc-editor-canvas]) { background: ${e.focusFill}; color: ${e.focusText}; }
+${S} [data-pdc-editor-canvas].gpfocus { outline: 2px solid ${e.stageFocus}; outline-offset: 2px; }
 ${S} .pdc-ed-swatch.gpfocus { transform: scale(1.12); position: relative; z-index: 1; }
 `;
 };
