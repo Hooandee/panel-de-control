@@ -25,11 +25,20 @@ export const Sheet: FC<{ title: string; onClose: () => void; width?: number; chi
       if (before?.isConnected) focusControl(before);
     };
   }, []);
+  // Steam's gamepad navigation ignores `inert`: a move that lands behind the sheet is taken back.
+  const keepFocusInside = () => {
+    const doc = card.current?.ownerDocument;
+    const from = doc?.activeElement as HTMLElement | null;
+    doc?.defaultView?.requestAnimationFrame(() => {
+      const panel = card.current?.closest("[role=dialog]");
+      if (panel && from?.isConnected && !panel.contains(doc.activeElement)) focusControl(from);
+    });
+  };
   return (
     <div role="dialog" aria-modal aria-label={title}
       style={{ position: "absolute", inset: 0, zIndex: 20, display: "flex", alignItems: "center", justifyContent: "center", background: theme.editor.scrim, padding: theme.space.lg, boxSizing: "border-box" }}>
       <FocusRoot native style={{ display: "contents" }}>
-        <Focusable flow-children="column"
+        <Focusable flow-children="column" onGamepadDirection={keepFocusInside}
           style={{ background: theme.ev.surfaceRaised, borderRadius: theme.ev.radiusLg, width: `min(${m.wide ? Math.round(width * 1.3) : width}px, 100%)`, maxHeight: "100%", overflowY: "auto", boxSizing: "border-box",
             padding: theme.space.lg, display: "flex", flexDirection: "column", gap: theme.space.md, color: theme.ev.text }}>
           <div ref={card} style={{ display: "contents" }}>
