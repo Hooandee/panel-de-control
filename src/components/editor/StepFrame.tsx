@@ -3,7 +3,7 @@ import { FC, ReactNode, useRef } from "react";
 
 import { theme } from "../../theme";
 import { useBackGuard } from "./EditorContext";
-import { EditorMetricsContext } from "./metrics";
+import { EditorMetricsContext, editorMetrics, scaleStyle } from "./metrics";
 import { ActionButton, HintBar, type PadHint } from "./parts";
 import { Toast } from "./Toast";
 import { useElementSize } from "./useElementSize";
@@ -16,11 +16,11 @@ import { useElementSize } from "./useElementSize";
 export const StepFrame: FC<{ title: string; subtitle?: string; hints: PadHint[]; onBack?: () => void; footer?: ReactNode; toast?: string | null; children: ReactNode }> = ({ title, subtitle, hints, onBack, footer, toast, children }) => {
   const root = useRef<HTMLDivElement>(null);
   const { width } = useElementSize(root);
-  const m = width >= theme.editor.wideFrom ? theme.editor.wide : theme.editor.compact;
+  const m = editorMetrics(width);
   useBackGuard(!!onBack, () => onBack?.());
   return (
     <EditorMetricsContext.Provider value={m}>
-      <div ref={root} style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", background: theme.ev.surface, color: theme.ev.text, overflow: "hidden" }}>
+      <div ref={root} style={{ ...scaleStyle(m), position: "absolute", inset: 0, display: "flex", flexDirection: "column", background: theme.ev.surface, color: theme.ev.text, overflow: "hidden" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 2, flex: "0 0 auto", padding: `${theme.space.lg}px ${theme.space.lg + theme.space.sm}px ${theme.space.sm}px` }}>
           <div style={{ fontSize: theme.ev.plus(theme.ev.fontTitle, 5), fontWeight: 800, lineHeight: 1.15 }}>{title}</div>
           {subtitle && <div style={{ fontSize: theme.ev.fontBody, color: theme.ev.textMuted }}>{subtitle}</div>}

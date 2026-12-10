@@ -11,7 +11,7 @@ import { useEditorMetrics } from "./metrics";
 export const Chip: FC<{ active: boolean; label: string; icon?: ReactNode; onPick: () => void; pressed?: boolean }> = ({ active, label, icon, onPick, pressed }) => (
   <DialogButton className={active ? "pdc-ed-on" : undefined} onClick={onPick} aria-label={label} aria-pressed={pressed}
     style={{ minWidth: 0, width: "auto", flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 2, padding: "6px 4px" }}>
-    {icon && <span style={{ display: "flex", flex: "0 0 auto", fontSize: 16 }}>{icon}</span>}
+    {icon && <span style={{ display: "flex", flex: "0 0 auto", fontSize: theme.ev.px(16) }}>{icon}</span>}
     <span style={{ maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: theme.ev.fontCaption, lineHeight: 1.25 }}>{label}</span>
   </DialogButton>
 );

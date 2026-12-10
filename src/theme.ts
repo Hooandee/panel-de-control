@@ -92,6 +92,8 @@ const font = {
 // Palette of the full-screen editor, as CSS values read where it is painted (Big Picture's window):
 // the active theme's --pdc-theme-* tokens, then Steam's own Big Picture palette.
 const tok = (name: string, fallback: string) => `var(--pdc-theme-${name}, ${fallback})`;
+/** A font size grown with the full-screen editor's frame (`--pdc-editor-scale`, 1 elsewhere). */
+const scaled = (size: string) => `calc(${size} * var(--pdc-editor-scale, 1))`;
 const steam = (name: string, hex: string) => `var(--color-${name}, ${hex})`;
 const editorVars = {
   surface: tok("surface", steam("greyneutral-2", "#0e141b")),
@@ -108,11 +110,11 @@ const editorVars = {
   radiusSm: tok("radius-sm", "var(--radius-sm, 2px)"),
   radiusMd: tok("radius-md", "var(--radius-md, 4px)"),
   radiusLg: tok("radius-lg", "var(--radius-lg, 8px)"),
-  fontCaption: tok("font-caption", "12px"),
-  fontBody: tok("font-body", "14px"),
-  fontTitle: `min(${tok("font-value", "22px")}, 26px)`,
+  fontCaption: scaled(tok("font-caption", "12px")),
+  fontBody: scaled(tok("font-body", "14px")),
+  fontTitle: scaled(`min(${tok("font-value", "22px")}, 26px)`),
   /** The editor's own name in its header: a theme with a display size sets it, Steam keeps the title size. */
-  fontHeader: tok("editor-font-header", `min(${tok("font-value", "22px")}, 22px)`),
+  fontHeader: scaled(tok("editor-font-header", `min(${tok("font-value", "22px")}, 22px)`)),
   labelColor: tok("label-color", tok("text-muted", steam("greyneutral-11", "#8b929a"))),
   /**
    * Frame geometry of the full-screen editor. The fallback is the size measured for Steam (compact or wide frame);
@@ -144,11 +146,15 @@ const editorVars = {
     return `rgba(${tok("accent", currentAccentRgb())}, ${alpha})`;
   },
   sectionLabel: {
-    fontSize: tok("font-caption", "12px"),
+    fontSize: scaled(tok("font-caption", "12px")),
     color: tok("label-color", tok("text-muted", steam("greyneutral-11", "#8b929a"))),
     textTransform: "var(--pdc-theme-label-transform, uppercase)",
     letterSpacing: 0.5,
   } as CSSProperties,
+  /** A fixed size (an icon's) that grows with the full-screen editor's text. */
+  px(size: number): string {
+    return scaled(`${size}px`);
+  },
   /** A font size a few pixels off the themed one. */
   plus(size: string, px: number): string {
     return `calc(${size} + ${px}px)`;
@@ -225,8 +231,10 @@ export const theme = {
     /** The side panel folding away and back: it slides while the stage grows or shrinks to its new box. */
     fold: { ms: 240, ease: "cubic-bezier(.2,.8,.2,1)" },
     stageShadow: "0 10px 30px rgba(0,0,0,0.5)",
-    // Frame width (CSS px) from which the full-screen editors use the `wide` sizes (Steam Machine,
-    // 1498 px) instead of the `compact` ones (Steam Deck, 854 px).
+    // Frame widths (CSS px) the `compact` (Steam Deck) and `wide` (Steam Machine) sizes are drawn for; the
+    // full-screen editors size their controls between them (`editorMetrics`). From `wideFrom` the sheets widen.
+    compactWidth: 854,
+    wideWidth: 1498,
     wideFrom: 1200,
     compact: { wide: false, topBar: 40, hintBar: 24, stageFooter: 40, inspector: 248, iconW: 40, iconH: 34, row: 36, body: 13, caption: 11, title: 17 },
     wide: { wide: true, topBar: 52, hintBar: 30, stageFooter: 48, inspector: 300, iconW: 48, iconH: 42, row: 44, body: 15, caption: 13, title: 21 },

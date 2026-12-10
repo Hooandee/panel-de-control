@@ -56,7 +56,7 @@ export const LayersTab: FC<{
           <div key={piece.id} ref={active ? chosen : undefined} style={{ display: "flex", flexDirection: "column", gap: theme.space.xs, opacity: piece.hidden || !shown ? 0.6 : 1 }}>
             <ListRow
               label={name} note={note} active={active} leading={pieceIcon(shown ?? piece)}
-              trailing={<span aria-hidden style={{ display: "flex", fontSize: 18, color: theme.ev.textMuted }}>{piece.hidden ? <LuEyeOff /> : <LuEye />}</span>}
+              trailing={<span aria-hidden style={{ display: "flex", fontSize: theme.ev.px(18), color: theme.ev.textMuted }}>{piece.hidden ? <LuEyeOff /> : <LuEye />}</span>}
               ariaLabel={`${name}${note ? `, ${note}` : ""}`}
               onPick={() => onSelect(piece.id)} onTrailing={toggle}
               pad={{ ok: t("hud2.editor.legend.pick"), secondary: { label: toggleLabel, onPress: toggle }, options: { label: removeLabel, onPress: remove } }}

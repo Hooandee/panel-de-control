@@ -64,7 +64,7 @@ export const RowList: FC<{ children: ReactNode; gap?: number }> = ({ children, g
 
 /** The check of a chosen row, in the row's own colour. */
 const Check: FC<{ on: boolean }> = ({ on }) => (
-  <span aria-hidden style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 18, height: 18, fontSize: 16 }}>{on && <LuCheck />}</span>
+  <span aria-hidden style={{ display: "flex", alignItems: "center", justifyContent: "center", width: theme.ev.px(18), height: theme.ev.px(18), fontSize: theme.ev.px(16) }}>{on && <LuCheck />}</span>
 );
 
 /** A switch as a row: the name, an optional note and a tick that fills when on. */

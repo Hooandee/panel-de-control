@@ -4,7 +4,7 @@ import { FC, ReactNode, RefObject, useLayoutEffect, useRef, useState } from "rea
 import { theme } from "../../theme";
 import { useEditorControls } from "./EditorContext";
 import { HintBar, type PadHint } from "./parts";
-import { EditorMetricsContext } from "./metrics";
+import { EditorMetricsContext, editorMetrics, scaleStyle } from "./metrics";
 import { Toast } from "./Toast";
 import { useElementSize } from "./useElementSize";
 import { useFitBox } from "./useFitBox";
@@ -62,7 +62,7 @@ export const FullscreenFrame: FC<Props> = ({ aspect, title, titleTrailing, stage
   const area = useRef<HTMLDivElement>(null);
   const { width, height } = useElementSize(root);
   const steamFooter = useSteamFooter(root, height);
-  const m = width >= theme.editor.wideFrom ? theme.editor.wide : theme.editor.compact;
+  const m = editorMetrics(width);
   const f = theme.ev.frame(m);
   const { sheetOpen } = useEditorControls();
   const box = useFitBox(area, aspect);
@@ -118,7 +118,7 @@ export const FullscreenFrame: FC<Props> = ({ aspect, title, titleTrailing, stage
   const rule = (edge: "top" | "bottom") => <div aria-hidden style={{ position: "absolute", left: f.gutter, right: f.gutter, [edge]: 0, height: 1, background: theme.ev.hairline }} />;
   return (
     <EditorMetricsContext.Provider value={m}>
-      <div ref={root} style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", background: theme.ev.surface, color: theme.ev.text, overflow: "hidden" }}>
+      <div ref={root} style={{ ...scaleStyle(m), position: "absolute", inset: 0, display: "flex", flexDirection: "column", background: theme.ev.surface, color: theme.ev.text, overflow: "hidden" }}>
         <div {...(sheetOpen ? { inert: true } : {})} style={{ display: "flex", flexDirection: "column", flex: "1 1 0", minHeight: 0 }}>
           <Focusable flow-children="row" onFocus={zone("top")}
             style={{ position: "relative", display: "flex", alignItems: "center", height: f.topBar, flex: "0 0 auto", boxSizing: "border-box", padding: `0 ${f.gutter}` }}>
