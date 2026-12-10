@@ -70,7 +70,7 @@ export const BackgroundView: FC<{ snapshot: AmbientSnapshot; runtime: AmbientRun
   useEffect(() => runtime.loadPreviews(), [runtime, state.collections, snapshot.scan]);
 
   return (
-    <div style={cardStyle}>
+    <div style={{ ...cardStyle }}>
       <ToggleRow label={t("ambient.bg.enabled")} checked={bg.enabled} onChange={(enabled) => update((b) => ({ ...b, enabled }))} />
       {bg.enabled && (
         <>

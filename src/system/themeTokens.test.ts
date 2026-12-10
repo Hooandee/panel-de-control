@@ -10,6 +10,19 @@ afterEach(() => {
 });
 
 describe("theme tokens", () => {
+  it("gives every pressed one-line control the theme's control shape, its rail concentric, and keeps Panel's own without one", () => {
+    expect(theme.shape.control).toBe(theme.radius.sm);
+    document.documentElement.style.setProperty("--pdc-theme-radius-control", "999px");
+    applyThemeTokens(readThemeTokens(document));
+    expect(theme.shape.control).toBe(999);
+    expect(theme.shape.track(4)).toBe(1003);
+    document.documentElement.style.setProperty("--pdc-theme-radius-control", "99999px");
+    applyThemeTokens(readThemeTokens(document));
+    expect(theme.shape.control).toBe(999);
+    expect(theme.shape.container).toBe(theme.radius.md);
+    expect(theme.shape.inset).toBe(theme.radius.sm);
+  });
+
   it("accepts only plain colours and small pixel radii", () => {
     expect(parseThemeColor(" #2b2b2d ")).toBe("#2b2b2d");
     expect(parseThemeColor("rgba(255, 255, 255, .5)")).toBe("rgba(255, 255, 255, .5)");
@@ -83,13 +96,3 @@ describe("theme tokens", () => {
   expect(readThemeTokens(document).size).toEqual({ fontCaption: 18, fontBody: 18 });
   expect(document.documentElement.children.length).toBe(before);
  });
-
-it("gives every pressed one-line control the theme's control shape, its rail concentric, and keeps Panel's own without one", () => {
-  expect(theme.shape.control).toBe(theme.radius.sm);
-  document.documentElement.style.setProperty("--pdc-theme-radius-control", "99px");
-  applyThemeTokens(readThemeTokens(document));
-  expect(theme.shape.control).toBe(99);
-  expect(theme.shape.track(4)).toBe(103);
-  expect(theme.shape.container).toBe(theme.radius.md);
-  expect(theme.shape.inset).toBe(theme.radius.sm);
-});

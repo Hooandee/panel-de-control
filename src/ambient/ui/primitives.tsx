@@ -8,7 +8,7 @@ import { isCollapsed, setCollapsed } from "../../platform/preferences";
 
 import { theme, themed } from "../../theme";
 
-// Live, so the active theme's surface and shape reach it (a spread at load time kept Panel's own).
+// Live: spread it where it is used, so a theme change reaches the DOM (a spread at load time kept Panel's own).
 export const cardStyle: CSSProperties = themed((): CSSProperties => ({
   ...theme.card,
   padding: theme.space.md,

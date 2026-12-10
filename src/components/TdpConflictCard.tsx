@@ -42,7 +42,7 @@ const RivalRow: FC<RivalRowProps> = ({ name, desc, action, onAction }) => (
         width: "100%",
         boxSizing: "border-box",
         padding: `${theme.space.sm}px ${theme.space.md}px`,
-        borderRadius: theme.shape.control,
+        borderRadius: theme.shape.container,
         background: theme.color.accent,
         color: theme.color.onAccent,
         fontSize: theme.font.body,

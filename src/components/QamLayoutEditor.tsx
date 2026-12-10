@@ -64,7 +64,7 @@ const rowIconStyle: React.CSSProperties = themed(() => ({
   width: 30,
   height: 30,
   flexShrink: 0,
-  borderRadius: theme.shape.control,
+  borderRadius: theme.shape.inset,
   display: "flex",
   alignItems: "center",
   justifyContent: "center",

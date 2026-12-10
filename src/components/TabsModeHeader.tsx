@@ -33,7 +33,7 @@ function ShoulderKey({ children }: { children: ReactNode }) {
         height: caption === undefined ? 14 : caption * 1.4 + 4,
         padding: caption === undefined ? "0 2px" : "2px",
         lineHeight: caption === undefined ? undefined : 1.4,
-        borderRadius: theme.shape.chip,
+        borderRadius: 4,
         boxSizing: "border-box",
         display: "inline-flex",
         alignItems: "center",

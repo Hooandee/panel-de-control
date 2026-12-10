@@ -56,6 +56,12 @@ export function parseThemeRadius(value: string | null | undefined): number | nul
   return m ? Number(m[1]) : null;
 }
 
+/** A control's radius may be a pill, which themes usually write as 999px: any larger value reads as one. */
+export function parseControlRadius(value: string | null | undefined): number | null {
+  const m = /^(\d{1,6}(?:\.\d+)?)(?:px)?$/.exec((value ?? "").trim());
+  return m ? Math.min(Number(m[1]), 999) : null;
+}
+
 /** Resolve only typography lengths; other size tokens retain their plain-pixel contract. */
 function readFontSize(doc: Document, value: string): number | null {
   const input = value.trim();
@@ -94,7 +100,7 @@ export function readThemeTokens(doc: Document): ThemeTokens {
     if (color) tokens.color[name] = color;
   }
   for (const [name, property] of Object.entries(THEME_RADIUS_TOKENS) as [ThemeRadiusToken, string][]) {
-    const radius = parseThemeRadius(style.getPropertyValue(property));
+    const radius = (name === "control" ? parseControlRadius : parseThemeRadius)(style.getPropertyValue(property));
     if (radius !== null) tokens.radius[name] = radius;
   }
   const transform = style.getPropertyValue(THEME_LABEL_TRANSFORM).trim() as ThemeLabelTransform;

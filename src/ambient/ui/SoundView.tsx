@@ -48,7 +48,7 @@ export const SoundView: FC<{ snapshot: AmbientSnapshot; runtime: AmbientRuntime 
   const addMusicFolder = () => openMediaLibrary("music");
 
   return (
-    <div style={cardStyle}>
+    <div style={{ ...cardStyle }}>
       {snapshot.floatingMissing && (
         <span role="status" style={{ display: "block", marginBottom: theme.space.sm, fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.35 }}>
           {t("ambient.floating.missing")}

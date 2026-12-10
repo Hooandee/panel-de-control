@@ -11,6 +11,7 @@ export const segmentGroupStyle: CSSProperties = themed(() => ({
   gap: 4,
   padding: 4,
   ...theme.card,
+  borderRadius: theme.shape.track(4),
 }));
 
 export function segmentItemStyle(active: boolean): CSSProperties {
