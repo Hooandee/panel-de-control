@@ -327,7 +327,7 @@ def test_slow_doom_scan_keeps_the_recorded_state_for_abzu(steam, fake_catalog, p
     now = [0.0]
     monkeypatch.setattr("upscalers.service.time.monotonic", lambda: now[0])
 
-    def diagnose(appid):
+    def diagnose(appid, **_):
         assert appid == doom["appid"]
         now[0] += doom["elapsed_ms"] / 1000
         return doom.copy()
