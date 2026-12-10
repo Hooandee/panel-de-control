@@ -615,7 +615,7 @@
           }
         },
         "game_config": {
-          "description": "XML settings applied on install and put back on removal. The file is relative to the user's profile folder on each OS (the prefix user folder under Proton).",
+          "description": "Settings applied on install and put back on removal, relative to the user's profile (the prefix user folder under Proton). Linux also accepts Section.Key for .ini and .settings files.",
           "type": "array",
           "maxItems": 8,
           "items": {
@@ -629,7 +629,7 @@
               },
               "element": {
                 "type": "string",
-                "pattern": "^[A-Za-z0-9_]+$"
+                "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)?$"
               },
               "value": {
                 "type": "string",

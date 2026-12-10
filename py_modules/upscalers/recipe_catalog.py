@@ -127,7 +127,8 @@ class GameRecipe:
     needs: tuple[str, ...] = ()
     # What the game's own menu needs so its DLSS Frame Generation reaches ANR, as (setting, value).
     anr_settings: tuple[tuple[str, str], ...] = ()
-    # Set in the game's own config on install and put back on removal (file relative to the user's profile folder).
+    # Set in the game's own config on install and put back on removal (file relative to the user's profile folder):
+    # an XML element's text or attribute, or a Proton INI Section.Key.
     game_config: tuple[ConfigEntry, ...] = ()
     # With a user's mod in: (launcher Steam starts, exe to start instead).
     mod_launch_exe: tuple[str, str] | None = None
@@ -326,7 +327,7 @@ def _pairs(value, limit=16):
     return tuple(pairs)
 
 
-def _extras(item) -> dict:
+def _extras(item, platform) -> dict:
     """Fields a recipe adds to what the OptiScaler install does for the game."""
     extras = {}
     if 'proxy' in item:
@@ -350,14 +351,18 @@ def _extras(item) -> dict:
     rows = []
     for entry in config:
         entry = _object(entry, ('file', 'element', 'value'), ('attribute', 'off'))
-        if not isinstance(entry['element'], str) or not _WORD.fullmatch(entry['element']):
+        file, key = _path(entry['file']), entry['element']
+        ini_key = (isinstance(key, str) and platform == 'linux' and file.lower().endswith(('.ini', '.settings'))
+                   and re.fullmatch(r'[A-Za-z0-9_]+\.[A-Za-z0-9_]+', key) is not None)
+        if not isinstance(key, str) or not (_WORD.fullmatch(key) or ini_key):
             raise CatalogError('invalid_game_config')
         attribute = entry.get('attribute')
-        if (attribute is not None and (not isinstance(attribute, str) or not _WORD.fullmatch(attribute))) \
+        # Attributes and an `off` value only exist for XML elements.
+        if (attribute is not None and (ini_key or not isinstance(attribute, str) or not _WORD.fullmatch(attribute))) \
                 or ('off' in entry and attribute is None):
             raise CatalogError('invalid_game_config')
         off = _text(entry['off'], 80) if 'off' in entry else None
-        rows.append(ConfigEntry(_path(entry['file']), entry['element'], _text(entry['value'], 80), attribute, off))
+        rows.append(ConfigEntry(file, key, _text(entry['value'], 80), attribute, off))
     extras['game_config'] = tuple(rows)
     if 'mod_launch_exe' in item:
         launch = _object(item['mod_launch_exe'], ('launcher', 'exe'))
@@ -457,7 +462,7 @@ def _recipe(appid: str, name: str, platform: str, item, dependencies) -> GameRec
     for entry in raw_settings:
         entry = _object(entry, ('setting', 'value'))
         game_settings.append((_text(entry['setting'], 80), _text(entry['value'], 40)))
-    extras = _extras(item)
+    extras = _extras(item, platform)
     if 'inject' in extras and platform != 'windows':
         raise CatalogError('invalid_inject')
     tested_builds = _strings(item.get('tested_game_builds', []), _game_build)

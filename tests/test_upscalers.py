@@ -1,6 +1,7 @@
 import json
 import hashlib
 import os
+import platform
 import shlex
 import threading
 import time
@@ -81,6 +82,102 @@ def _service(steam, state, proc, search=lambda term: []):
     service = UpscalerService(str(home), str(state), "rdna2", proc=str(proc))
     service.search = search
     return service
+
+
+@pytest.fixture
+def generic_dx12_recipe(monkeypatch):
+    """Exercise generic FG on the fixture's DX12 binary, without Witcher-specific restrictions."""
+    recipe = recipes.Recipe(APPID, exe="bin/x64_dx12/witcher3.exe", args=("--launcher-skip", "-dx12"))
+    monkeypatch.setattr(UpscalerService, "_recipe", lambda *_: recipe)
+
+
+def test_darktide_repairs_install_next_to_shader_cache_builder(steam, fake_catalog, proc, monkeypatch):
+    report = json.loads((Path(__file__).parent / "fixtures/upscalers/darktide_shader_cache_1620.json").read_text())
+    appid = report["appid"]
+    home, witcher = steam
+    game = witcher.with_name("Darktide")
+    manifest = game.parents[1] / f"appmanifest_{appid}.acf"
+    _write(manifest, '"AppState" { "appid" "%s" "name" "%s" "installdir" "%s" "StateFlags" "%s" "buildid" "%s" }'
+           % (appid, report["name"], game.name, report["state_flags"], report["build_id"]))
+    helper = _write(game / report["game_files"]["exe"])
+    executable = _write(game / "binaries/Darktide.exe")
+    loader = game / report["game_files"]["loaders"][0]["path"]
+    monkeypatch.setattr(games, "_graphics_apis", lambda path: report["game_files"]["apis"] if path == helper else [])
+    monkeypatch.setattr(platform, "system", lambda: "Linux")
+    monkeypatch.setattr(platform, "machine", lambda: "x86_64")
+    service = _service((home, game), fake_catalog, proc)
+    choice = {"build": "fsr-test", "proxy": report["install"]["proxy"]}
+
+    # Recreate the placement captured in the report, and then load it as an automatic selection.
+    service.set_exe(appid, report["game_files"]["exe"])
+    service.install(appid, choice)
+    assert loader.is_file()
+    assert service.diagnose(appid)["log_verdict"] == report["log_verdict"]
+    service.set_exe(appid, None)
+
+    assert service.game(appid)["analysis"]["exe"] == executable.relative_to(game).as_posix()
+    assert service.game(appid)["install"]["status"] == "broken"
+    assert service.diagnose(appid)["target_mismatch"] == {
+        "installed": "shader_cache", "selected": "binaries",
+    }
+
+    service.install(appid, choice)
+    assert not loader.exists()
+    assert helper.is_file() and executable.is_file()
+    assert executable.with_name(report["install"]["proxy"]).is_file()
+    assert service.game(appid)["install"]["status"] == "pending"
+    outcome = service.diagnose(appid)
+    assert outcome["log_verdict"] == "not_run"
+    assert "target_mismatch" not in outcome
+
+
+def test_witcher_report_keeps_removal_separate_from_reinstalled_files(steam, fake_catalog, proc):
+    report = json.loads((Path(__file__).parent / "fixtures/upscalers/witcher_removal_1586.json").read_text())
+    home, game = steam
+    appid = report["appid"]
+    prefix = game.parents[1] / "compatdata" / appid
+    (prefix / "pfx").mkdir(parents=True)
+    _write(prefix / "version", report["proton_prefix"]["last_proton"])
+    game_inputs = report["game_files"]["inputs"]
+    for entries in game_inputs.values():
+        for item in entries:
+            _write(game / item["path"])
+    service = _service((home, game), fake_catalog, proc)
+    choice = {"build": "fsr-test", "proxy": report["install"]["proxy"]}
+    service.set_exe(appid, "bin/x64_dx12/witcher3.exe")
+    service.install(appid, choice)
+    assert service.uninstall(appid)["kept"] == []
+
+    service.install(appid, choice)
+    evidence = next(game for game in service.report()["games"] if game["appid"] == appid)
+    removal = evidence["last_removal"]
+    assert removal["phase"] == "backend_files_removed"
+    assert removal["kept_count"] == 0
+    assert removal["loaders"] == []
+    assert removal["prefix"] == report["proton_prefix"]
+    assert all(removal["inputs"][key] == value for key, value in game_inputs.items())
+    assert evidence["game_files"]["loaders"][0]["owner"] == "panel"
+    assert evidence["current"]["observed"]["result"] == report["current"]["observed"]["result"]
+
+
+def test_witcher_removal_recovers_the_unsupported_dlss_selection_from_an_old_install(steam, fake_catalog, proc):
+    report = json.loads((Path(__file__).parent / "fixtures/upscalers/witcher_removal_1586.json").read_text())
+    settings = report["fremont_dx12_settings"]
+    _, game = steam
+    path = (game.parents[1] / "compatdata" / APPID / "pfx/drive_c/users/steamuser"
+            / "Documents/The Witcher 3/dx12user.settings")
+    text = "[PostProcess]\r\n" + "".join(f"{key}={value}\r\n" for key, value in settings["after_dlss_and_removal"].items())
+    _write(path, text)
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {"build": "fsr-test", "proxy": report["install"]["proxy"]})
+    # 0.101.1 had the loader receipt but did not record the game's original DX12 settings.
+    install = service.state["games"][APPID]["install"]
+    install.update(report["install"], anr=True)
+    install.pop("witcher_dx12", None)
+    _write(path, text)
+    service.uninstall(APPID)
+    assert path.read_bytes() == text.replace("AAMode=6", f"AAMode={settings['stock']['AAMode']}").encode()
+    assert service.diagnose(APPID)["last_removal"]["witcher_dx12"]["state"] == "legacy_recovered"
 
 
 @pytest.fixture
@@ -921,7 +1018,7 @@ def test_xemfg_runtime_reports_requested_value_separately_from_device_limit(stea
     assert service.report()["games"][0]["current"]["applied"]["options"]["fg_multiplier"] == 4
 
 
-def test_xemfg_install_configure_and_report_only_for_intel(steam, fake_catalog, proc, monkeypatch):
+def test_xemfg_install_configure_and_report_only_for_intel(steam, fake_catalog, proc, monkeypatch, generic_dx12_recipe):
     _, game = steam
     target = game / "bin/x64_dx12"
     _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
@@ -995,7 +1092,7 @@ def test_optiscaler_files_never_count_as_the_games_generator(tmp_path):
     assert inputs["fsr31"] == ["amd_fidelityfx_upscaler_dx12.dll"]
 
 
-def test_frame_generation_is_written_on_install_and_toggled_after(steam, fake_catalog, proc):
+def test_frame_generation_is_written_on_install_and_toggled_after(steam, fake_catalog, proc, generic_dx12_recipe):
     _, game = steam
     target = game / "bin/x64_dx12"
     service = _service(steam, fake_catalog, proc)
@@ -2202,7 +2299,7 @@ def _running(proc, game):
     _write(proc / "4242/cmdline", f"Z:{game}/bin/x64_dx12/witcher3.exe".replace("/", "\\"))
 
 
-def test_quality_changes_while_running_are_saved_for_the_next_launch(steam, fake_catalog, proc):
+def test_quality_changes_while_running_are_saved_for_the_next_launch(steam, fake_catalog, proc, generic_dx12_recipe):
     home, game = steam
     service = _service(steam, fake_catalog, proc)
     service.install(APPID, {"build": "fsr-test"})
@@ -2824,7 +2921,7 @@ def test_auto_correction_uses_fg_release_eligibility(steam, fake_catalog, proc, 
         assert {key: correction[key] for key in ("from", "to", "reason", "state")} == case["expected"]
 
 
-def test_helixsr_fg_eligibility_uses_effective_release_build(steam, fake_catalog, proc, monkeypatch):
+def test_helixsr_fg_eligibility_uses_effective_release_build(steam, fake_catalog, proc, monkeypatch, generic_dx12_recipe):
     case = next(item for item in _AUTO_CORRECTION_FG_CASES if item["name"] == "helixsr-fg-effective-build")
     home, game = steam
     _write(game / "bin/x64_dx12/nvngx_dlssg.dll", b"game frame generation")

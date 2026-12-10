@@ -558,6 +558,7 @@ export const fr: Record<string, string> = {
   "up.mode.tested": "Mode testé",
   "up.input.activate": "Dans le jeu, choisissez {input}.",
   "up.input.recommended": "Dans le jeu, choisissez {input}. Panel de Control appliquera {name}",
+  "up.input.witcherFsr": "Utilisez AMD FSR dans le jeu. DLSS peut provoquer un écran noir. Pour générer des images, choisissez Mako dans Panel de Control et laissez la génération d’images du jeu désactivée.",
   "up.status.not_run": "Jouez un peu pour vérifier",
   "up.status.dll_not_run": "Vérifiez la version dans les paramètres du jeu",
   "up.status.broken": "À réparer",

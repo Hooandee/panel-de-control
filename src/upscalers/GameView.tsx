@@ -388,6 +388,7 @@ export const GameView: FC<{
   const { optiscaler_release, ...scalerOptions } = choice;
   const scalerChoice = {
     ...scalerOptions,
+    ...(detail?.recipe_info?.witcher_fsr ? { quality: null } : {}),
     vulkan_native: nativeVulkan || undefined,
     fg: install?.options.fg ?? "off" as const,
     fg_route: install?.options.fg_route ?? null,
@@ -417,6 +418,7 @@ export const GameView: FC<{
   const interactiveInstall = (next: UpscalerChoice) => startInstallJob(jobGame, next, confirmGeTakeover);
   const selectedInstallChoice = (): UpscalerChoice => ({
     ...scalerChoice, ...(replacesFsr || dropsFgAddon ? { fg: "off" as const } : {}), confirm_anti_cheat: antiCheatAccepted,
+    ...(detail?.recipe_info?.witcher_fsr ? { fg: "off" as const, fg_route: null, fg_multiplier: null } : {}),
     ...(selected?.engine === "proton" && protonEnv ? { env: protonEnv } : {}),
   });
   const installSelected = () => interactiveInstall(selectedInstallChoice());
@@ -731,15 +733,16 @@ export const GameView: FC<{
   const selectedEngine = selected?.engine ?? "optiscaler";
   const optiscalerRecipe = !spatial && !pendingModel && !externalHelix && selectedEngine === "optiscaler";
   const modCard = !!detail && !detail.native && ((!spatial && selectedEngine === "optiscaler" && !detail.recipe_info?.user_files?.length) || !!detail.mod);
+  const witcherFsr = optiscalerRecipe && detail?.recipe_info?.witcher_fsr;
   const recommendedInputKey = solution ? solution.recommended_input : detail?.recipe_info?.recommended_input;
   const scalerSeenWorking = sameBuild && (status === "active" || (playing && live.active));
   // Locked quality already names the input to pick, right under the selector.
   const inputHintShown = !scalerSeenWorking && qualityMode.mode !== "locked";
   // Luma hands OptiScaler its DLSS input itself; these games have no such option in their menus.
   const lumaInput = !!detail?.recipe_info?.luma_detected || !!detail?.recipe_info?.automatic?.includes("Luma");
-  const activationInput = guidance && detail && selected && !install && !running && !spatial && !pendingModel && !externalHelix && inputHintShown
+  const activationInput = guidance && detail && selected && !install && !running && !spatial && !pendingModel && !externalHelix && inputHintShown && !witcherFsr
     ? detectedGameInput(guidance, detail, selected) : null;
-  const recommendedInput = !guidance?.menuName && optiscalerRecipe && !detail?.native && recommendedInputKey && inputHintShown && !lumaInput
+  const recommendedInput = !guidance?.menuName && optiscalerRecipe && !detail?.native && recommendedInputKey && inputHintShown && !lumaInput && !witcherFsr
     ? INPUT_NAMES[recommendedInputKey] : null;
   const notice = detail && !detail.native && needsManualGameConfig(detail) ? gameNotice(detail.identity?.steam_appid ?? appid) : null;
   const strain = detail && !detail.native && !spatial ? steamMachineStrain(overview.device, gameOutputHeight(detail?.history ?? [], overview.display), selected, choice.quality) : null;
@@ -947,6 +950,7 @@ export const GameView: FC<{
         ? <Notice icon={<LuInfo size={16} />}>{t(notice)}</Notice>
         : <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t(notice)}</Notice>)}
       {strain && <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t(`up.steamMachine.${strain}`)}</Notice>}
+      {witcherFsr && <Notice icon={<LuInfo size={16} />}>{t("up.input.witcherFsr")}</Notice>}
       {recommendedInput && notice !== "up.notice.dx11Launch" && <Notice icon={<LuInfo size={16} />}>
         {t("up.input.recommended", { input: recommendedInput, name: badgeLabel(selected, choice.model, choice.build).full })}
       </Notice>}
@@ -1025,7 +1029,7 @@ export const GameView: FC<{
           recommendedRoutes={solution ? solution.fg_plan?.routes ?? {} : undefined}
           routes={detail.native || !selectedFgPlan || replacesFsr ? {} : routes}
           canConfigureModFg={installedOptiscaler}
-          inputs={detail.native ? {} : inputs}
+          inputs={detail.native || witcherFsr ? {} : inputs}
           optiscaler={{ fg: choice.fg ?? "off", route }}
           fgMultiplier={choice.fg_multiplier ?? install?.options.fg_multiplier ?? 2}
           installedRoute={install?.options.fg === "on" ? install.options.fg_route ?? detail.fg_plan?.route ?? detail.fg_plan?.source ?? "game" : null}

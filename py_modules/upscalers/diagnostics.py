@@ -302,6 +302,8 @@ def _snapshot(install, excerpt: bool = False) -> dict:
         return result
     applied = fields(install, ("build", "engine", "archive", "proxy", "installed_at", "verification_since", "recipe", "recipe_revision", "game_build", "helix_release"))
     applied["options"] = fields(install.get("options"), REQUEST_KEYS)
+    if "witcher_dx12" in install:
+        applied["witcher_dx12"] = copy.deepcopy(install["witcher_dx12"])
     applied["solution"] = solution(install.get("solution"))
     applied["fg_plan"] = solution({"fg_plan": install.get("fg_plan")})["fg_plan"]
     applied["components"] = [{**item, "sha256": "-".join(item["sha256"][index:index + 4] for index in range(0, 64, 4))}
@@ -677,6 +679,7 @@ def recorded_state(appid: str, entry: dict) -> dict:
     """Panel's own record of a game, read from memory only: no folder, log or Steam file is touched."""
     return {"appid": appid, "scanned": False, "actions": report_actions(entry.get("actions")),
             "previous": copy.deepcopy(entry.get("previous")), "install": _report_install(entry.get("install")),
+            "last_removal": copy.deepcopy(entry.get("last_removal")),
             "history": _report_history(entry.get("history")), "failed_builds": failed_builds(entry.get("failed_builds"))}
 
 
@@ -718,6 +721,7 @@ def game_report(home: str, appid: str, entry: dict, installed=None, deadline: fl
         "launcher": list(installed.launcher) if installed and installed.launcher else None,
         "actions": report_actions(entry.get("actions")),
         "previous": entry.get("previous"),
+        "last_removal": copy.deepcopy(entry.get("last_removal")),
         "current": snapshot(install),
         "install": _report_install(install),
         "history": _report_history(entry.get("history")),
@@ -765,9 +769,10 @@ def _anr_log(target: Path) -> dict:
     except OSError:
         logs = []
     provider = folder / "nvngx_dlssg.dll"
+    latest = logs[-1][1] if logs else None
     return {"provider": provider.is_file() and not provider.is_symlink(), "logs": len(logs),
-            "newest_at": logs[-1][0] if logs else None, "head": _anr_head(logs[-1][1]) if logs else [],
-            "tail": _tail(logs[-1][1]) if logs else []}
+            "newest_at": logs[-1][0] if logs else None, "head": _anr_head(latest) if latest else [],
+            "tail": _tail(latest) if latest else [], **logread.anr_activity(latest)}
 
 
 # ANR's start-up says what it generates for (output size, format, GPU path); its pacing lines soon fill the tail.

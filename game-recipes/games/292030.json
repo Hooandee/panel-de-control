@@ -2,7 +2,7 @@
   "name": "The Witcher 3: Wild Hunt",
   "linux": {
     "status": "tested",
-    "revision": 2,
+    "revision": 3,
     "conditions": {
       "engine": [
         "optiscaler",
@@ -21,11 +21,19 @@
     "ini": {},
     "dependencies": [],
     "source_urls": [
-      "https://github.com/optiscaler/OptiScaler/wiki/The-Witcher-3-Wild-Hunt"
+      "https://github.com/optiscaler/OptiScaler/wiki/The-Witcher-3-Wild-Hunt-%E2%80%90-Remastered"
     ],
-    "recommended_input": "xess",
+    "recommended_input": "fsr31",
+    "quality_owner": "game",
+    "optiscaler_fg": false,
+    "game_config": [
+      {"file": "Documents/The Witcher 3/dx12user.settings", "element": "PostProcess.AAMode", "value": "5"},
+      {"file": "Documents/The Witcher 3/dx12user.settings", "element": "PostProcess.FSR2Quality", "value": "2"},
+      {"file": "Documents/The Witcher 3/dx12user.settings", "element": "PostProcess.DLSSQuality", "value": "0"},
+      {"file": "Documents/The Witcher 3/dx12user.settings", "element": "Rendering.AllowDLSS", "value": "false"}
+    ],
     "fg_note": "reflexOff",
-    "notes": "REDlauncher waits for a click under Proton; DX12 is the build that ships the upscalers. FSR Frame Generation is disabled while Reflex is on."
+    "notes": "On supported AMD Proton installs, use AMD FSR as the OptiScaler input and Mako for frame generation. With DLSS selected, the remaster can render a black scene and leave DLSS Frame Generation unavailable."
   },
   "windows": {
     "status": "tested",
