@@ -671,11 +671,14 @@
   <data name="UpdateInstalled" xml:space="preserve"><value>Mis à jour depuis la version {0}.</value></data>
   <data name="UpdateNotes" xml:space="preserve"><value>Voir les nouveautés</value></data>
   <data name="UpdateAuto" xml:space="preserve"><value>Rechercher des mises à jour chaque jour</value></data>
-  <data name="UpdateNote" xml:space="preserve"><value>Windows vous demandera l’autorisation d’installer.</value></data>
   <data name="UpdateErrorCheck" xml:space="preserve"><value>Vérification impossible. Vérifiez votre connexion.</value></data>
   <data name="UpdateErrorUnverified" xml:space="preserve"><value>La nouvelle version ne peut pas encore être vérifiée. Réessayez plus tard.</value></data>
   <data name="UpdateErrorDownload" xml:space="preserve"><value>Échec du téléchargement. Réessayez.</value></data>
   <data name="UpdateErrorMismatch" xml:space="preserve"><value>Le téléchargement ne correspondait pas à la version publiée et a été supprimé.</value></data>
   <data name="UpdateErrorCancelled" xml:space="preserve"><value>Installation annulée.</value></data>
   <data name="UpdateErrorInstall" xml:space="preserve"><value>Échec de l’installation. Réessayez.</value></data>
+  <data name="UpdateNotesTitle" xml:space="preserve"><value>Nouveautés de la version {0}</value></data>
+  <data name="UpdateNotesGitHub" xml:space="preserve"><value>Voir sur GitHub</value></data>
+  <data name="UpdateNotesClose" xml:space="preserve"><value>Fermer</value></data>
+  <data name="UpdateNotesEmpty" xml:space="preserve"><value>Aucune note pour cette version.</value></data>
 </root>

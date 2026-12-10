@@ -711,11 +711,14 @@
   <data name="UpdateInstalled" xml:space="preserve"><value>Actualizado desde la versión {0}.</value></data>
   <data name="UpdateNotes" xml:space="preserve"><value>Ver novedades</value></data>
   <data name="UpdateAuto" xml:space="preserve"><value>Buscar actualizaciones cada día</value></data>
-  <data name="UpdateNote" xml:space="preserve"><value>Windows pedirá permiso para instalar.</value></data>
   <data name="UpdateErrorCheck" xml:space="preserve"><value>No se pudo comprobar. Revisa la conexión.</value></data>
   <data name="UpdateErrorUnverified" xml:space="preserve"><value>La nueva versión aún no se puede verificar. Inténtalo más tarde.</value></data>
   <data name="UpdateErrorDownload" xml:space="preserve"><value>No se pudo descargar. Inténtalo de nuevo.</value></data>
   <data name="UpdateErrorMismatch" xml:space="preserve"><value>La descarga no coincidía con la versión publicada y se descartó.</value></data>
   <data name="UpdateErrorCancelled" xml:space="preserve"><value>Instalación cancelada.</value></data>
   <data name="UpdateErrorInstall" xml:space="preserve"><value>No se pudo instalar. Inténtalo de nuevo.</value></data>
+  <data name="UpdateNotesTitle" xml:space="preserve"><value>Novedades de la versión {0}</value></data>
+  <data name="UpdateNotesGitHub" xml:space="preserve"><value>Ver en GitHub</value></data>
+  <data name="UpdateNotesClose" xml:space="preserve"><value>Cerrar</value></data>
+  <data name="UpdateNotesEmpty" xml:space="preserve"><value>Sin notas para esta versión.</value></data>
 </root>

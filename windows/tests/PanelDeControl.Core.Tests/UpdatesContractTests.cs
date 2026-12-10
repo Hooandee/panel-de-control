@@ -41,6 +41,7 @@ public sealed class UpdatesContractTests
         Assert.Equal(Digest.Substring(7).ToLowerInvariant(), release.Sha256);
         Assert.Equal(1234, release.AssetSize);
         Assert.Equal("https://github.com/Hooandee/panel-de-control/releases/tag/panel-de-control-v0.108.0", release.PageUrl);
+        Assert.StartsWith("### Novedades", release.Notes);
     }
 
     [Fact]

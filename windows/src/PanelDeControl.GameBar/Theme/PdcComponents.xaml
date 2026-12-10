@@ -550,6 +550,27 @@
     </Style>
 
     <!-- Toggle: a track that fills with the accent and a knob that glides across with a soft overshoot. -->
+    <Style x:Key="PdcDialogStyle" TargetType="ContentDialog">
+        <Setter Property="Background" Value="{ThemeResource PdcShellBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource PdcTextPrimaryBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource PdcCardRimBrush}" />
+        <Setter Property="BorderThickness" Value="{ThemeResource PdcCardBorderThickness}" />
+        <Setter Property="CornerRadius" Value="{ThemeResource PdcRadiusSurface}" />
+        <Setter Property="PrimaryButtonStyle" Value="{StaticResource PdcPrimaryButtonStyle}" />
+        <Setter Property="SecondaryButtonStyle" Value="{StaticResource PdcActionButtonStyle}" />
+        <Setter Property="CloseButtonStyle" Value="{StaticResource PdcActionButtonStyle}" />
+    </Style>
+    <!-- Focusable so a controller scrolls a long changelog before reaching the buttons. -->
+    <Style x:Key="PdcNotesScrollStyle" TargetType="ScrollViewer">
+        <Setter Property="MaxHeight" Value="420" />
+        <Setter Property="IsTabStop" Value="True" />
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PdcAccentBrush}" />
+        <Setter Property="FocusVisualSecondaryBrush" Value="{ThemeResource PdcShellBrush}" />
+        <Setter Property="FocusVisualPrimaryThickness" Value="{StaticResource PdcFocusThickness}" />
+        <Setter Property="FocusVisualMargin" Value="{StaticResource PdcFocusMargin}" />
+    </Style>
     <Style x:Key="PdcToggleStyle" TargetType="ToggleSwitch">
         <Setter Property="UseSystemFocusVisuals" Value="True" />
         <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource PdcAccentBrush}" />

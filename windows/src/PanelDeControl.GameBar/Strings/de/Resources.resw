@@ -671,11 +671,14 @@
   <data name="UpdateInstalled" xml:space="preserve"><value>Von Version {0} aktualisiert.</value></data>
   <data name="UpdateNotes" xml:space="preserve"><value>Neuigkeiten ansehen</value></data>
   <data name="UpdateAuto" xml:space="preserve"><value>Täglich nach Updates suchen</value></data>
-  <data name="UpdateNote" xml:space="preserve"><value>Windows fragt vor der Installation nach einer Bestätigung.</value></data>
   <data name="UpdateErrorCheck" xml:space="preserve"><value>Die Suche ist fehlgeschlagen. Prüfe deine Verbindung.</value></data>
   <data name="UpdateErrorUnverified" xml:space="preserve"><value>Die neue Version kann noch nicht überprüft werden. Versuche es später erneut.</value></data>
   <data name="UpdateErrorDownload" xml:space="preserve"><value>Der Download ist fehlgeschlagen. Versuche es erneut.</value></data>
   <data name="UpdateErrorMismatch" xml:space="preserve"><value>Der Download stimmte nicht mit der veröffentlichten Version überein und wurde verworfen.</value></data>
   <data name="UpdateErrorCancelled" xml:space="preserve"><value>Installation abgebrochen.</value></data>
   <data name="UpdateErrorInstall" xml:space="preserve"><value>Die Installation ist fehlgeschlagen. Versuche es erneut.</value></data>
+  <data name="UpdateNotesTitle" xml:space="preserve"><value>Neuigkeiten in Version {0}</value></data>
+  <data name="UpdateNotesGitHub" xml:space="preserve"><value>Auf GitHub ansehen</value></data>
+  <data name="UpdateNotesClose" xml:space="preserve"><value>Schließen</value></data>
+  <data name="UpdateNotesEmpty" xml:space="preserve"><value>Für diese Version gibt es keine Hinweise.</value></data>
 </root>

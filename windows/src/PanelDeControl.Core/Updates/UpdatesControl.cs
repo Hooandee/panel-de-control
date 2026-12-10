@@ -54,8 +54,9 @@ public readonly struct ReleaseVersion : IComparable<ReleaseVersion>
 /// <summary>The Windows installer of one published release, with the SHA-256 GitHub computed when it was uploaded.</summary>
 public sealed class UpdateRelease
 {
-    public UpdateRelease(ReleaseVersion version, string pageUrl, string assetName, string assetUrl, long assetSize, string sha256)
+    public UpdateRelease(ReleaseVersion version, string pageUrl, string assetName, string assetUrl, long assetSize, string sha256, string? notes = null)
     {
+        Notes = notes;
         Version = version;
         PageUrl = pageUrl;
         AssetName = assetName;
@@ -76,6 +77,9 @@ public sealed class UpdateRelease
 
     /// <summary>Lower-case hex.</summary>
     public string Sha256 { get; }
+
+    /// <summary>The release body (Markdown, every language), cut to <see cref="ReleaseNotes.MaximumLength"/>.</summary>
+    public string? Notes { get; }
 }
 
 /// <summary>Reads <c>GET /repos/{owner}/{repo}/releases/latest</c>.</summary>
@@ -129,7 +133,8 @@ public static class GitHubReleaseParser
         var page = release.HtmlUrl is not null && release.HtmlUrl.StartsWith(ReleaseHost, StringComparison.Ordinal)
             ? release.HtmlUrl
             : ReleaseHost + "latest";
-        return new UpdateRelease(version, page, expected, asset.DownloadUrl, asset.Size, digest.Groups[1].Value.ToLowerInvariant());
+        var notes = release.Body is { Length: > ReleaseNotes.MaximumLength } body ? body.Substring(0, ReleaseNotes.MaximumLength) : release.Body;
+        return new UpdateRelease(version, page, expected, asset.DownloadUrl, asset.Size, digest.Groups[1].Value.ToLowerInvariant(), notes);
     }
 
     [DataContract]
@@ -140,6 +145,9 @@ public static class GitHubReleaseParser
 
         [DataMember(Name = "html_url")]
         public string? HtmlUrl { get; set; }
+
+        [DataMember(Name = "body")]
+        public string? Body { get; set; }
 
         [DataMember(Name = "draft")]
         public bool Draft { get; set; }
@@ -261,8 +269,10 @@ public sealed class UpdateResponse
         string? lastCheck,
         int progress,
         string? errorCode,
-        string? installedFrom)
+        string? installedFrom,
+        string? notes = null)
     {
+        Notes = notes;
         Phase = phase;
         Current = current;
         Latest = latest;
@@ -305,6 +315,10 @@ public sealed class UpdateResponse
     /// <summary>Set once after an in-app update finished: the version that was replaced.</summary>
     [DataMember(Name = "installed_from", Order = 9, EmitDefaultValue = false)]
     public string? InstalledFrom { get; private set; }
+
+    /// <summary>Release notes of <see cref="Latest"/>, Markdown with every language; the widget picks one.</summary>
+    [DataMember(Name = "notes", Order = 10, EmitDefaultValue = false)]
+    public string? Notes { get; private set; }
 
     public static UpdateResponse Rejected(string errorCode) =>
         new(UpdatePhase.Idle, null, null, null, false, null, 0, errorCode, null);

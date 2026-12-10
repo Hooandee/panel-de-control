@@ -701,7 +701,6 @@
                             Style="{StaticResource PdcToggleStyle}"
                             Toggled="UpdateAutoToggle_Toggled" />
                     </Grid>
-                    <TextBlock x:Name="UpdateNote" Margin="0,8,0,0" TextWrapping="WrapWholeWords" Style="{StaticResource PdcCaptionStyle}" />
                 </StackPanel>
             </Border>
 

@@ -671,11 +671,14 @@
   <data name="UpdateInstalled" xml:space="preserve"><value>Atualizado da versão {0}.</value></data>
   <data name="UpdateNotes" xml:space="preserve"><value>Ver novidades</value></data>
   <data name="UpdateAuto" xml:space="preserve"><value>Verificar atualizações todos os dias</value></data>
-  <data name="UpdateNote" xml:space="preserve"><value>O Windows vai pedir permissão para instalar.</value></data>
   <data name="UpdateErrorCheck" xml:space="preserve"><value>Não foi possível verificar. Confira sua conexão.</value></data>
   <data name="UpdateErrorUnverified" xml:space="preserve"><value>A nova versão ainda não pode ser verificada. Tente mais tarde.</value></data>
   <data name="UpdateErrorDownload" xml:space="preserve"><value>Não foi possível baixar. Tente novamente.</value></data>
   <data name="UpdateErrorMismatch" xml:space="preserve"><value>O download não correspondia à versão publicada e foi descartado.</value></data>
   <data name="UpdateErrorCancelled" xml:space="preserve"><value>Instalação cancelada.</value></data>
   <data name="UpdateErrorInstall" xml:space="preserve"><value>Não foi possível instalar. Tente novamente.</value></data>
+  <data name="UpdateNotesTitle" xml:space="preserve"><value>Novidades da versão {0}</value></data>
+  <data name="UpdateNotesGitHub" xml:space="preserve"><value>Ver no GitHub</value></data>
+  <data name="UpdateNotesClose" xml:space="preserve"><value>Fechar</value></data>
+  <data name="UpdateNotesEmpty" xml:space="preserve"><value>Não há notas para esta versão.</value></data>
 </root>

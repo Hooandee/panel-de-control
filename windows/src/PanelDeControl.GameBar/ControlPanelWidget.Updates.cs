@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using PanelDeControl.Core.Updates;
+using Windows.System.UserProfile;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
@@ -19,6 +21,7 @@ public sealed partial class ControlPanelWidget
     private bool updatePolling;
     private bool updateAutoApplying;
     private Ellipse? updateBadge;
+    private bool updateNotesOpen;
 
     private void LocalizeUpdates()
     {
@@ -28,7 +31,6 @@ public sealed partial class ControlPanelWidget
         UpdateNotesButton.Content = Localized("UpdateNotes");
         UpdateAutoLabel.Text = Localized("UpdateAuto");
         AutomationProperties.SetName(UpdateAutoToggle, Localized("UpdateAuto"));
-        UpdateNote.Text = Localized("UpdateNote");
         ShowUpdateStatus();
     }
 
@@ -67,22 +69,96 @@ public sealed partial class ControlPanelWidget
         await SendUpdateAsync(new UpdateRequest(UpdateCommand.SetAuto, UpdateAutoToggle.IsOn));
     }
 
+    // The notes in the system language; one Panel de Control does not speak gets Spanish and English.
     private async void UpdateNotes_Click(object sender, RoutedEventArgs args)
     {
-        if (updateStatus?.PageUrl is not { } url || !Uri.TryCreate(url, UriKind.Absolute, out var page))
+        if (updateNotesOpen || updateStatus is not { Latest: { } latest } status)
         {
             return;
         }
 
+        var language = GlobalizationPreferences.Languages.Count > 0 ? ReleaseNotes.LanguageFor(GlobalizationPreferences.Languages[0]) : null;
+        var dialog = new ContentDialog
+        {
+            Title = string.Format(Localized("UpdateNotesTitle"), latest),
+            Content = ReleaseNotesView(ReleaseNotes.ForLanguage(status.Notes, language)),
+            PrimaryButtonText = Localized("UpdateInstall"),
+            SecondaryButtonText = status.PageUrl is null ? string.Empty : Localized("UpdateNotesGitHub"),
+            CloseButtonText = Localized("UpdateNotesClose"),
+            // No DefaultButton: Windows would swap the primary button for its own accent style.
+            DefaultButton = ContentDialogButton.None,
+            Style = Components.Style("PdcDialogStyle"),
+        };
+
+        updateNotesOpen = true;
+        ContentDialogResult result;
         try
         {
-            await MinimizeOverlayAsync();
-            await Windows.System.Launcher.LaunchUriAsync(page);
+            result = await dialog.ShowAsync();
         }
         catch (Exception exception)
         {
             CrashLog.Write("updates.notes", exception);
+            return;
         }
+        finally
+        {
+            updateNotesOpen = false;
+        }
+
+        if (result == ContentDialogResult.Primary)
+        {
+            await SendUpdateAsync(new UpdateRequest(UpdateCommand.Install), UpdatePhase.Downloading);
+        }
+        else if (result == ContentDialogResult.Secondary && Uri.TryCreate(status.PageUrl, UriKind.Absolute, out var page))
+        {
+            try
+            {
+                await MinimizeOverlayAsync();
+                await Windows.System.Launcher.LaunchUriAsync(page);
+            }
+            catch (Exception exception)
+            {
+                CrashLog.Write("updates.notes", exception);
+            }
+        }
+    }
+
+    private static FrameworkElement ReleaseNotesView(IReadOnlyList<ReleaseNotesSection> sections)
+    {
+        var body = new StackPanel { Spacing = 8, Margin = new Thickness(4, 4, 16, 4) };
+        if (sections.Count == 0)
+        {
+            body.Children.Add(new TextBlock { Text = Localized("UpdateNotesEmpty"), Style = Components.Style("PdcMutedStyle") });
+        }
+
+        foreach (var section in sections)
+        {
+            if (section.Heading is { } heading)
+            {
+                body.Children.Add(new TextBlock { Text = heading, Margin = new Thickness(0, body.Children.Count == 0 ? 0 : 10, 0, 0), Style = Components.Style("PdcTitleStyle") });
+            }
+
+            foreach (var line in section.Lines)
+            {
+                var text = new TextBlock { Text = line.Text, TextWrapping = TextWrapping.WrapWholeWords, Style = Components.Style("PdcBodyStyle") };
+                if (!line.Bullet)
+                {
+                    body.Children.Add(text);
+                    continue;
+                }
+
+                var row = new Grid { ColumnSpacing = 8 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.Children.Add(new TextBlock { Text = "•", Style = Components.Style("PdcBodyStyle") });
+                Grid.SetColumn(text, 1);
+                row.Children.Add(text);
+                body.Children.Add(row);
+            }
+        }
+
+        return new ScrollViewer { Content = body, Style = Components.Style("PdcNotesScrollStyle") };
     }
 
     private async Task SendUpdateAsync(UpdateRequest request, UpdatePhase? showWhileWaiting = null)
@@ -175,8 +251,7 @@ public sealed partial class ControlPanelWidget
         UpdateInstallButton.Visibility = available && phase is UpdatePhase.Idle or UpdatePhase.Available ? Visibility.Visible : Visibility.Collapsed;
         UpdateInstallButton.IsEnabled = !busy;
         UpdateCheckButton.IsEnabled = !busy && status is not null;
-        UpdateNotesButton.Visibility = available && status?.PageUrl is not null ? Visibility.Visible : Visibility.Collapsed;
-        UpdateNote.Visibility = available || phase is UpdatePhase.Downloading or UpdatePhase.Installing ? Visibility.Visible : Visibility.Collapsed;
+        UpdateNotesButton.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
 
         updateAutoApplying = true;
         UpdateAutoToggle.IsOn = status?.Auto ?? true;

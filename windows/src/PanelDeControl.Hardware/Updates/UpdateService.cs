@@ -127,7 +127,8 @@ public sealed class UpdateService
                 state.LastCheck?.ToString("O", CultureInfo.InvariantCulture),
                 progress,
                 errorCode,
-                installedFrom);
+                installedFrom,
+                newer ? latest!.Notes : null);
             return response;
         }
     }
