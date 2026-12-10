@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 
 import { addPiece, setLabel, setMetric, setScrim } from "./editor";
-import { GALLERY, GALLERY_IDS } from "./gallery";
+import { EXPERIENCE_IDS, GALLERY, GALLERY_IDS, STYLE_IDS } from "./gallery";
 import { groupsOf, metricsOf } from "./groups";
 import { canMoveLayer, moveLayer, selectionAfterRemoval, setHidden, stepSelection } from "./layers";
 import { PALETTE, TEMPLATE_PALETTES, withAlpha } from "./palettes";
@@ -124,6 +124,19 @@ describe("template style", () => {
     expect(skin.pieces.every((piece) => piece.shape === "pill")).toBe(true);
     expect(skin.pieces.map((piece) => [piece.metric, piece.x, piece.y])).toEqual(GALLERY.linea.pieces.map((piece) => [piece.metric, piece.x, piece.y]));
     expect(applyTemplateStyle(GALLERY.linea, "nitido", { keepFlow: true }).pieces.every((piece) => piece.shape === "text")).toBe(true);
+  });
+
+  it("as a skin keeps every warning colour of the experience", () => {
+    for (const experience of EXPERIENCE_IDS) {
+      for (const style of STYLE_IDS) {
+        const dressed = applyTemplateStyle(GALLERY[experience], style, { keepFlow: true });
+        GALLERY[experience].pieces.forEach((piece, index) => {
+          if (piece.style.colorRule) expect(dressed.pieces[index].style.colorRule?.stops.length, `${experience}+${style} ${piece.id}`).toBeGreaterThan(0);
+        });
+      }
+    }
+    const neon = applyTemplateStyle(GALLERY.esencial, "neon", { keepFlow: true }).pieces[0].style.colorRule!.stops;
+    expect(neon.map((stop) => stop.at)).toEqual(GALLERY.esencial.pieces[0].style.colorRule!.stops.map((stop) => stop.at));
   });
 
 

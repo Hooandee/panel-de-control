@@ -1,6 +1,8 @@
 import { cloneColorRule, clonePiece, groupKey } from "./groups";
-import { DEFAULT_GALLERY, GALLERY, galleryIdOf, type GalleryId } from "./gallery";
+import { DEFAULT_GALLERY, GALLERY, galleryIdOf, isExperience, type GalleryId } from "./gallery";
 import type { HudLayout, HudPiece, HudSettings, PieceStyle } from "./types";
+
+const sameColor = (a: string, b: string) => a.slice(0, 7).toLowerCase() === b.slice(0, 7).toLowerCase();
 
 /** Relative luminance of a #rrggbb colour, 0 (black) to 1 (white). */
 function luminance(hex: string): number {
@@ -43,6 +45,8 @@ export function applyTemplateStyle(layout: HudLayout, id: GalleryId, { keepFlow 
     const { label: _label, unit: _unit, colorRule: _rule, grid: _grid, scrim: _scrim, ...look } = donor.style;
     const style: PieceStyle = { ...look, label: piece.style.label, unit: piece.style.unit };
     if (piece.kind === "metric" && donor.style.colorRule && donor.metric === piece.metric) style.colorRule = cloneColorRule(donor.style.colorRule);
+    // A skin keeps the piece's warnings; its resting colour becomes the style's ink.
+    else if (keepFlow && piece.style.colorRule) style.colorRule = { stops: piece.style.colorRule.stops.map((stop) => ({ ...stop, color: sameColor(stop.color, piece.style.color) ? look.color ?? stop.color : stop.color })) };
     if (piece.shape === "graph" && donor.style.grid) style.grid = donor.style.grid;
     // Slant and name tag only work on a plate.
     if (next.shape === "text" && donor.shape !== "text") {
@@ -88,7 +92,7 @@ export function replaceWithTemplate(layout: HudLayout, id: GalleryId): HudLayout
 export function resolveLayout(settings: HudSettings): HudLayout {
   const id = galleryIdOf(settings.active);
   if (id) {
-    const skin = settings.skin ? galleryIdOf(`gallery:${settings.skin}`) : null;
+    const skin = settings.skin && isExperience(id) ? galleryIdOf(`gallery:${settings.skin}`) : null;
     return skin && skin !== id ? applyTemplateStyle(GALLERY[id], skin, { keepFlow: true }) : GALLERY[id];
   }
   return (Object.prototype.hasOwnProperty.call(settings.layouts, settings.active) ? settings.layouts[settings.active] : undefined) ?? GALLERY[DEFAULT_GALLERY];

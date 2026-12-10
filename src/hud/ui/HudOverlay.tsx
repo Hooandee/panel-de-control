@@ -78,7 +78,8 @@ export const HudOverlay: FC = () => {
     const view = host.ownerDocument.defaultView;
     const timer = view?.setInterval(measure, 2000);
     return () => { if (timer) view?.clearInterval(timer); setTopCentreReach(0); };
-  }, [host, topKeys]);
+    // A new look changes the group's height under the same keys.
+  }, [host, topKeys, layout]);
 
   if (!visible || !host || !runtime) return null;
   return (

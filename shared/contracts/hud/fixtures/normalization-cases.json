@@ -144,6 +144,11 @@
     "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:fluidez", "rateHz": 2, "layouts": {}, "skin": "neon"}
   },
   {
+    "name": "a skin on a style, not an experience, is dropped",
+    "input": {"version": 1, "active": "gallery:nitido", "skin": "neon"},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:nitido", "rateHz": 2, "layouts": {}}
+  },
+  {
     "name": "a skin naming the template in use is dropped",
     "input": {"version": 1, "active": "gallery:neon", "skin": "neon"},
     "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:neon", "rateHz": 2, "layouts": {}}

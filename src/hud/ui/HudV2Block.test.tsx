@@ -76,15 +76,22 @@ describe("custom HUD block", () => {
     expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ active: "gallery:estado", skin: undefined }));
   });
 
-  it("a style restyles one's own design in place", async () => {
+  it("picking the experience already in use keeps the style it wears", async () => {
+    const { runtime, save } = setup({ settings: settings({ active: "gallery:estado", skin: "letrero" }), capabilities: { fps: true }, fpsSource: "gamescope" });
+    render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
+    const card = screen.getAllByText("hud2.design.estado").at(-1)!;
+    await act(async () => fireEvent.click(card));
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ active: "gallery:estado", skin: "letrero" }));
+  });
+
+  it("a style picked over one's own design is put to use and leaves the design as it was", async () => {
     const own = { id: "mine-1", name: "Mía", mode: "free" as const, pieces: [{ id: "a", kind: "metric" as const, metric: "fps" as const, shape: "text" as const, x: 0.1, y: 0.1, anchor: "tl" as const, style: { font: "inter" as const, size: 3, color: "#ffffff", opacity: 1, radius: 0, shadow: "none" as const, label: true, unit: true } }] };
     const { runtime, save } = setup({ settings: settings({ active: "mine-1", layouts: { "mine-1": own } }), capabilities: {}, fpsSource: "gamescope" });
     render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
     await act(async () => fireEvent.click(screen.getByText("hud2.design.letrero")));
     const saved = save.mock.lastCall![0];
-    expect(saved.active).toBe("mine-1");
-    expect(saved.layouts["mine-1"].pieces[0]).toMatchObject({ x: 0.1, y: 0.1, metric: "fps" });
-    expect(saved.layouts["mine-1"].pieces[0].style.finish).toBe("tube");
+    expect(saved.active).toBe("gallery:letrero");
+    expect(saved.layouts["mine-1"]).toEqual(own);
   });
 
   it("warns and offers the classic HUD when Steam cannot draw over games", async () => {

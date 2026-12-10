@@ -13,6 +13,7 @@ GALLERY = (
     "letrero", "synthwave", "visor", "radar", "vintage", "retro", "vapor", "lofi",
     "cupertino", "material",
 )
+EXPERIENCES = GALLERY[:9]
 # Templates that were renamed or replaced, kept so a saved choice lands on its closest successor.
 LEGACY_GALLERY = {
     "margen": "nitido", "cabina": "horizonte", "boxes": "sector",
@@ -183,7 +184,7 @@ def normalize_settings(raw) -> dict:
         active = "gallery:" + LEGACY_GALLERY[active[8:]]
     gallery = isinstance(active, str) and active.startswith("gallery:") and active[8:] in GALLERY
     skin = raw.get("skin")
-    keep_skin = gallery and isinstance(skin, str) and skin in GALLERY and "gallery:" + skin != active
+    keep_skin = gallery and active[8:] in EXPERIENCES and isinstance(skin, str) and skin in GALLERY and "gallery:" + skin != active
     return {
         "version": VERSION,
         "enabled": raw.get("enabled") is True,

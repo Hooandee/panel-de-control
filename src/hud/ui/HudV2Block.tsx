@@ -18,7 +18,7 @@ import { isCollapsed, setCollapsed } from "../../system/collapseState";
 import { theme } from "../../theme";
 import { deleteLayout, forkGallery, newLayout } from "../core/editor";
 import { DEFAULT_GALLERY, EXPERIENCE_IDS, GALLERY, STYLE_IDS, galleryIdOf, isExperience, type GalleryId } from "../core/gallery";
-import { applyTemplateStyle, resolveLayout } from "../core/restyle";
+import { resolveLayout } from "../core/restyle";
 import { metricsOf } from "../core/groups";
 import { MAX_LAYOUTS } from "../core/limits";
 import type { Capabilities, HudLayout } from "../core/types";
@@ -238,11 +238,10 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
     // A design put to use is the one in use now: its card's "Edit" is where to land. Otherwise it is gone again.
     if (made) openHudEditor(runtime, { layout: made.settings.layouts[made.layoutId], created: true, start: true, onClosed: (used) => focusSoon(used ? EDIT_PART : CREATE_PART) });
   };
-  const pickExperience = (id: GalleryId) => save({ active: `gallery:${id}`, skin: undefined });
-  // On an experience a style is worn as a skin, on an own design it restyles it, on a style it replaces it.
+  const pickExperience = (id: GalleryId) => save({ active: `gallery:${id}`, skin: id === experience ? settings.skin : undefined });
+  // On an experience a style is worn as a skin (picked again, it comes off); otherwise it is the design in use.
   const pickStyle = (id: GalleryId) => {
     if (experience) save({ skin: id === settings.skin ? undefined : id });
-    else if (active) void runtime.save({ ...settings, layouts: { ...settings.layouts, [active.id]: applyTemplateStyle(active, id, { keepFlow: true }) } });
     else save({ active: `gallery:${id}` });
   };
   const remove = (id: string, name: string) => void showModal(
