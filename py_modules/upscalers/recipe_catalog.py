@@ -5,7 +5,7 @@ import logging
 import platform as host_platform
 import re
 from datetime import date
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
@@ -21,7 +21,7 @@ _EMPTY_STATUSES = {'unknown', 'not_applicable'}
 # Dependency kinds that only exist on one OS.
 _PLATFORM_DEPENDENCIES = {'proton_dependency': 'linux', 'windows_redist': 'windows'}
 _ARCHES = {'x86_64', 'aarch64'}
-_VERBS = {'vcrun2022', 'msvcrt40'}
+_VERBS = {'vcrun2022', 'msvcrt40', 'd3dcompiler_47'}
 _REDISTRIBUTABLES = {'vc14_x64'}
 _REDIST_PAGE_HOSTS = {'learn.microsoft.com'}
 # Pages a user_files dependency may point the user to; Panel never downloads from them.
@@ -65,6 +65,14 @@ class DependencySpec:
     version: str | None = None
     avoid_versions: tuple[str, ...] = ()
     download_url: str | None = None
+    sha256 = size = filename = None
+
+
+@dataclass(frozen=True)
+class PinnedUserFileSpec(DependencySpec):
+    sha256: str | None = None
+    size: int | None = None
+    filename: str | None = None
 
 
 @dataclass(frozen=True)
@@ -225,10 +233,13 @@ def _url(value, asset=False):
         port = parsed.port
     except ValueError:
         raise CatalogError('untrusted_origin') from None
-    if (parsed.scheme != 'https' or parsed.hostname != 'github.com' or parsed.username or parsed.password
-            or port is not None or parsed.query or parsed.fragment):
+    if (parsed.scheme != 'https' or parsed.hostname not in ('github.com', 'download.microsoft.com')
+            or parsed.username or parsed.password or port is not None or parsed.query or parsed.fragment):
         raise CatalogError('untrusted_origin')
-    if asset and not re.fullmatch(r'/[^/]+/[^/]+/releases/download/[^/]+/[^/]+', parsed.path):
+    if parsed.hostname == 'download.microsoft.com':
+        if not re.fullmatch(r'/download/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/[^/]+/Installers/[0-9a-f]{32}\.cab', parsed.path):
+            raise CatalogError('untrusted_asset_path')
+    elif asset and not re.fullmatch(r'/[^/]+/[^/]+/releases/download/[^/]+/[^/]+', parsed.path):
         raise CatalogError('untrusted_asset_path')
     return value
 
@@ -470,6 +481,87 @@ def _entry(appid, item, dependencies) -> GameEntry:
     return GameEntry(appid, name, statuses, recipes, flags['anti_cheat'], flags['signed_only'])
 
 
+def _user_files(identifier, item) -> DependencySpec:
+    item = _object(item, ('kind', 'name', 'page_url', 'version', 'files'),
+                   ('avoid_versions', 'requires', 'download_url', 'sha256', 'size', 'filename'))
+    pinned = bool({'sha256', 'size', 'filename'} & item.keys())
+    archive = {}
+    if pinned:
+        digest = item.get('sha256')
+        if not isinstance(digest, str) or not _HASH.fullmatch(digest):
+            raise CatalogError('invalid_user_archive')
+        size = _integer(item.get('size'), 512 * 1024**2)
+        filename = _path(item.get('filename'))
+        if '/' in filename or not filename.endswith(('.zip', '.7z', '.rar')):
+            raise CatalogError('invalid_filename')
+        archive = {'sha256': digest, 'size': size, 'filename': filename}
+    if not isinstance(item['files'], dict) or not 0 < len(item['files']) <= (128 if pinned else 32):
+        raise CatalogError('invalid_file_dependency')
+    files = {_path(destination): _path(member) for destination, member in item['files'].items()}
+    if not pinned and any('/' in member for member in files.values()):
+        raise CatalogError('invalid_file_dependency')
+    if (len({name.casefold() for name in files}) != len(files)
+            or (pinned and len({name.casefold() for name in files.values()}) != len(files))):
+        raise CatalogError('invalid_file_dependency')
+    spec = PinnedUserFileSpec if pinned else DependencySpec
+    return spec(identifier, 'user_files', None, files, None, None,
+                requires=_strings(item.get('requires', []), _identifier),
+                name=_text(item['name'], 80), page_url=_page_url(item['page_url']), version=_version(item['version']),
+                avoid_versions=_strings(item.get('avoid_versions', []), _version, 16),
+                download_url=_page_url(item['download_url']) if 'download_url' in item else None, **archive)
+
+
+def _assets(items) -> dict[str, AssetSpec]:
+    assets = {}
+    for identifier, item in items.items():
+        _identifier(identifier)
+        item = _object(item, ('url', 'source_url', 'sha256', 'size', 'filename', 'format'))
+        if not isinstance(item['sha256'], str) or not _HASH.fullmatch(item['sha256']) or item['format'] not in ('zip', 'cab'):
+            raise CatalogError('invalid_asset')
+        filename = _path(item['filename'])
+        if '/' in filename or not filename.endswith('.' + item['format']):
+            raise CatalogError('invalid_filename')
+        assets[identifier] = AssetSpec(identifier, _url(item['url'], asset=True), _url(item['source_url']),
+                                       item['sha256'], _integer(item['size'], 2 * 1024**3), filename, item['format'])
+    return assets
+
+
+def _dependencies(items, assets) -> dict[str, DependencySpec]:
+    dependencies = {}
+    for identifier, item in items.items():
+        _identifier(identifier)
+        kind = item.get('kind') if isinstance(item, dict) else None
+        if kind == 'game_files':
+            item = _object(item, ('kind', 'asset', 'files'), ('requires',))
+            if not isinstance(item['asset'], str) or item['asset'] not in assets or not isinstance(item['files'], dict) or not 0 < len(item['files']) <= 2048:
+                raise CatalogError('invalid_file_dependency')
+            files = {_path(destination): _path(source) for destination, source in item['files'].items()}
+            if len({name.casefold() for name in files}) != len(files):
+                raise CatalogError('duplicate_destination')
+            dependency = DependencySpec(identifier, kind, item['asset'], files, None, None,
+                                        _strings(item.get('requires', []), _identifier))
+        elif kind == 'proton_dependency':
+            item = _object(item, ('kind', 'provider', 'verb'), ('requires',))
+            if item['provider'] != 'winetricks' or not isinstance(item['verb'], str) or item['verb'] not in _VERBS:
+                raise CatalogError('unsupported_dependency')
+            dependency = DependencySpec(identifier, kind, None, {}, 'winetricks', item['verb'],
+                                        _strings(item.get('requires', []), _identifier))
+        elif kind == 'windows_redist':
+            item = _object(item, ('kind', 'provider', 'component', 'min_version', 'page_url'), ('requires',))
+            if item['provider'] != 'microsoft' or not isinstance(item['component'], str) or item['component'] not in _REDISTRIBUTABLES:
+                raise CatalogError('unsupported_dependency')
+            dependency = DependencySpec(identifier, kind, None, {}, 'microsoft', item['component'],
+                                        _strings(item.get('requires', []), _identifier),
+                                        version=_version(item['min_version']),
+                                        page_url=_page_url(item['page_url'], _REDIST_PAGE_HOSTS))
+        elif kind == 'user_files':
+            dependency = _user_files(identifier, item)
+        else:
+            raise CatalogError('unsupported_dependency')
+        dependencies[identifier] = dependency
+    return dependencies
+
+
 def load(path: Path = CATALOG_PATH, skip_broken_games: bool = False) -> Catalog:
     """`skip_broken_games` drops a game file that cannot be read or parsed, and says so, instead of failing the whole catalog."""
     path = Path(path)
@@ -504,60 +596,8 @@ def load(path: Path = CATALOG_PATH, skip_broken_games: bool = False) -> Catalog:
     for key in ('assets', 'dependencies', 'games'):
         if not isinstance(raw[key], dict) or len(raw[key]) > 512:
             raise CatalogError('invalid_collection')
-    assets = {}
-    for identifier, item in raw['assets'].items():
-        _identifier(identifier)
-        item = _object(item, ('url', 'source_url', 'sha256', 'size', 'filename', 'format'))
-        if not isinstance(item['sha256'], str) or not _HASH.fullmatch(item['sha256']) or item['format'] != 'zip':
-            raise CatalogError('invalid_asset')
-        filename = _path(item['filename'])
-        if '/' in filename or not filename.endswith('.zip'):
-            raise CatalogError('invalid_filename')
-        assets[identifier] = AssetSpec(identifier, _url(item['url'], asset=True), _url(item['source_url']),
-                                       item['sha256'], _integer(item['size'], 2 * 1024**3), filename, item['format'])
-    dependencies = {}
-    for identifier, item in raw['dependencies'].items():
-        _identifier(identifier)
-        kind = item.get('kind') if isinstance(item, dict) else None
-        if kind == 'game_files':
-            item = _object(item, ('kind', 'asset', 'files'), ('requires',))
-            if not isinstance(item['asset'], str) or item['asset'] not in assets or not isinstance(item['files'], dict) or not 0 < len(item['files']) <= 2048:
-                raise CatalogError('invalid_file_dependency')
-            files = {_path(destination): _path(source) for destination, source in item['files'].items()}
-            if len({name.casefold() for name in files}) != len(files):
-                raise CatalogError('duplicate_destination')
-            dependency = DependencySpec(identifier, kind, item['asset'], files, None, None,
-                                        _strings(item.get('requires', []), _identifier))
-        elif kind == 'proton_dependency':
-            item = _object(item, ('kind', 'provider', 'verb'), ('requires',))
-            if item['provider'] != 'winetricks' or not isinstance(item['verb'], str) or item['verb'] not in _VERBS:
-                raise CatalogError('unsupported_dependency')
-            dependency = DependencySpec(identifier, kind, None, {}, 'winetricks', item['verb'],
-                                        _strings(item.get('requires', []), _identifier))
-        elif kind == 'windows_redist':
-            item = _object(item, ('kind', 'provider', 'component', 'min_version', 'page_url'), ('requires',))
-            if item['provider'] != 'microsoft' or not isinstance(item['component'], str) or item['component'] not in _REDISTRIBUTABLES:
-                raise CatalogError('unsupported_dependency')
-            dependency = DependencySpec(identifier, kind, None, {}, 'microsoft', item['component'],
-                                        _strings(item.get('requires', []), _identifier),
-                                        version=_version(item['min_version']),
-                                        page_url=_page_url(item['page_url'], _REDIST_PAGE_HOSTS))
-        elif kind == 'user_files':
-            item = _object(item, ('kind', 'name', 'page_url', 'version', 'files'), ('avoid_versions', 'requires', 'download_url'))
-            if not isinstance(item['files'], dict) or not 0 < len(item['files']) <= 32:
-                raise CatalogError('invalid_file_dependency')
-            # The archive's layout is the author's: each file is found by its name anywhere inside it.
-            files = {_path(destination): _path(member) for destination, member in item['files'].items()}
-            if any('/' in member for member in files.values()) or len({n.casefold() for n in files}) != len(files):
-                raise CatalogError('invalid_file_dependency')
-            dependency = DependencySpec(identifier, kind, None, files, None, None,
-                                        _strings(item.get('requires', []), _identifier),
-                                        _text(item['name'], 80), _page_url(item['page_url']), _version(item['version']),
-                                        _strings(item.get('avoid_versions', []), _version, 16),
-                                        _page_url(item['download_url']) if 'download_url' in item else None)
-        else:
-            raise CatalogError('unsupported_dependency')
-        dependencies[identifier] = dependency
+    assets = _assets(raw['assets'])
+    dependencies = _dependencies(raw['dependencies'], assets)
     entries = {}
     for appid, item in raw['games'].items():
         try:
@@ -578,3 +618,32 @@ def bundled() -> Catalog:
     except (OSError, CatalogError) as error:
         logging.getLogger(__name__).error('Game recipe catalog could not be loaded (%s): no recipes apply', type(error).__name__ if isinstance(error, OSError) else error)
         return Catalog(2, 0, {}, {}, {})
+
+
+@lru_cache(maxsize=1)
+def skyrim_linux() -> Catalog:
+    """Load Skyrim's Decky-only recipe on demand, outside the cross-platform catalog."""
+    catalog = bundled()
+    try:
+        path = CATALOG_PATH / "linux"
+        local_assets = _read(path / "assets.json")
+        local_dependencies = _read(path / "dependencies.json")
+        if any(not isinstance(items, dict) or len(items) > 32 for items in (local_assets, local_dependencies)):
+            raise CatalogError('invalid_collection')
+        if local_assets.keys() & catalog.assets.keys() or local_dependencies.keys() & catalog.dependencies.keys():
+            raise CatalogError('duplicate_key')
+        assets = {**catalog.assets, **_assets(local_assets)}
+        dependencies = {**catalog.dependencies, **_dependencies(local_dependencies, assets)}
+        entry = _entry("489830", _read(path / "489830.json"), dependencies)
+        result = replace(catalog, assets=assets, dependencies=dependencies, games={entry.appid: entry})
+        result.dependency_order(dependencies)
+    except (OSError, CatalogError) as error:
+        logging.getLogger(__name__).warning("Game recipe skipped: 489830 (%s)", error)
+        return catalog
+    return result
+
+
+def for_game(appid: str | None, platform: str | None = None) -> Catalog:
+    if str(appid) == "489830" and (platform or host_platform.system()).lower() == "linux":
+        return skyrim_linux()
+    return bundled()

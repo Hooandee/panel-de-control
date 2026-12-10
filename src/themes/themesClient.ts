@@ -1,4 +1,4 @@
-import { beginThemeObservation } from "./themeInteractionJournal";
+import { beginThemeObservation, type ThemeInstallCheckpoint } from "./themeInteractionJournal";
 import { ThemeActivationError, ThemeActivator } from "./activation";
 import {
   CssLoaderAdapter,
@@ -7,6 +7,7 @@ import {
   type CssLoaderSlowMutation,
 } from "./cssLoaderAdapter";
 import type { CssLoaderSnapshot } from "./cssLoaderTypes";
+import { createClassMapReload, type ClassMapReload } from "./classTranslation/reload";
 import { createDeckyCssLoaderHost } from "./deckyCssLoaderHost";
 import { createPanelThemeInstaller } from "./panelThemeInstallHost";
 import { createPanelThemeActivationJournal } from "./panelThemeActivationJournal";
@@ -110,6 +111,7 @@ export interface ThemesDependencies {
   reportFailure?: (failure: ThemeFailureReport) => void;
   sectionHandoffs?: SectionHandoffStore;
   cleanup?: ThemeCleanupHost;
+  classMapReload?: ClassMapReload;
   refreshIntervalMs?: number;
   publicationRefreshIntervalMs?: number;
   publicationFailureRetryIntervalMs?: number;
@@ -215,6 +217,7 @@ export function createProductionThemesDependencies(): ThemesDependencies {
       write: (handoffs) => sectionHandoffStore?.write(handoffs),
     },
     cleanup: createThemeCleanupHost(),
+    classMapReload: createClassMapReload(),
   };
   return productionDependencies;
 }
@@ -280,6 +283,7 @@ export class ThemesClient {
   private refreshTimer: ReturnType<typeof setInterval> | undefined;
   private refreshTimerIntervalMs: number | undefined;
   private recoveryChecked = false;
+  private classMapReloadChecked = false;
   private recoveryPromise: Promise<CssLoaderReadySnapshot | null> | null = null;
   private refreshPromise: Promise<void> | null = null;
   private publicationRequestSequence = 0;
@@ -471,12 +475,13 @@ export class ThemesClient {
   ): Promise<boolean> {
     return this.mutate(
       { kind: "installing", themeId },
-      async () => {
+      async (checkpoint) => {
         const before = await this.dependencies.adapter.requireReady();
         this.update({ runtimeInstallHold: card.release.cssLoaderName });
         this.recoveryChecked = false;
         let installed: ThemeInstallResult;
         try {
+          checkpoint?.("preparing");
           installed = await this.dependencies.installer.prepare(source);
         } catch (prepareError) {
           const recovered = await this.reconcilePendingRecovery();
@@ -494,17 +499,20 @@ export class ThemesClient {
               "Installed theme package does not match the catalog",
             );
           }
+          checkpoint?.("reloading_css");
           const verified = await this.dependencies.adapter.reloadTheme(
             card.release.cssLoaderName,
             installed.version,
             before,
           );
+          checkpoint?.("committing");
           await this.dependencies.installer.commit(installed.transaction);
           this.recoveryChecked = true;
           return verified;
         } catch (installError) {
           this.recoveryChecked = false;
           try {
+            checkpoint?.("rolling_back");
             await this.dependencies.installer.rollback(installed.transaction);
           } catch (rollbackError) {
             throw new ThemeInstallError(
@@ -523,6 +531,7 @@ export class ThemesClient {
           }
           await this.dependencies.installer.acknowledgeRollback(installed.transaction);
           this.recoveryChecked = true;
+          checkpoint?.("rollback_verified");
           throw new VerifiedThemeInstallFailure(installError, restored);
         }
       },
@@ -895,8 +904,9 @@ export class ThemesClient {
   }
 
   private async runPendingRecovery(): Promise<CssLoaderReadySnapshot | null> {
-    const activationRecovery = await this.dependencies.activator.reconcilePendingRecovery?.() ?? null;
+    let activationRecovery = await this.dependencies.activator.reconcilePendingRecovery?.() ?? null;
     if (this.dependencies.activator.takeAbandonedRecovery?.()) this.update({ recoveryKeptCurrent: true });
+    activationRecovery = await this.reloadForClassMap(activationRecovery) ?? activationRecovery;
     if (this.recoveryChecked) return activationRecovery;
     const recoveries = await this.dependencies.installer.pendingRecoveries();
     if (recoveries.length === 0) {
@@ -923,9 +933,40 @@ export class ThemesClient {
     return reconciled;
   }
 
+  // A new Steam class map rewrites installed Panel themes on disk; CSS Loader serves them only after a reset.
+  private async reloadForClassMap(
+    before: CssLoaderReadySnapshot | null,
+  ): Promise<CssLoaderReadySnapshot | null> {
+    const reload = this.dependencies.classMapReload;
+    if (!reload || this.classMapReloadChecked) return null;
+    this.classMapReloadChecked = true;
+    try {
+      const themes = await reload.pending();
+      if (themes.length === 0) return null;
+      let reloaded: CssLoaderReadySnapshot | null = null;
+      try {
+        reloaded = await this.dependencies.adapter.restoreThemeSnapshot(
+          before ?? await this.dependencies.adapter.requireReady(),
+          themes,
+        );
+      } catch (error) {
+        this.report("recovering", error, "class_map_reload_failed");
+      }
+      try {
+        await reload.acknowledge();
+      } catch (error) {
+        this.report("recovering", error, "class_map_reload_failed");
+      }
+      return reloaded;
+    } catch (error) {
+      this.report("recovering", error, "class_map_reload_failed");
+      return null;
+    }
+  }
+
   private async mutate(
     operation: ThemesOperation,
-    run: () => Promise<CssLoaderSnapshot>,
+    run: (checkpoint?: (phase: ThemeInstallCheckpoint) => void) => Promise<CssLoaderSnapshot>,
   ): Promise<boolean> {
     if (this.quietWrite) await this.quietWritesSettled();
     if (this.operationLocked || this.current.recoveryBlocked) return false;
@@ -947,11 +988,10 @@ export class ThemesClient {
       if (recovered && this.current.runtimeInstallHold !== null) {
         this.update({ snapshot: recovered, runtimeInstallHold: null });
       }
-      this.publishSnapshot(request, await run(), operation.kind === "installing");
+      this.publishSnapshot(request, await run(observe?.checkpoint), operation.kind === "installing");
       observe?.(true);
       return true;
     } catch (failure) {
-      observe?.(false);
       const verified = failure instanceof VerifiedThemeInstallFailure ? failure : undefined;
       const operationError = verified ? verified.error : failure;
       let reconciled: CssLoaderSnapshot;
@@ -973,6 +1013,7 @@ export class ThemesClient {
           ...this.failurePatch(operation.kind, operationError),
         });
       }
+      observe?.(false);
       return false;
     } finally {
       this.operationLocked = false;

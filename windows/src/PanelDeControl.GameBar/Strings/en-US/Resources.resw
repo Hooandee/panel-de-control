@@ -456,6 +456,7 @@
   <data name="ThemesStateApplied" xml:space="preserve"><value>applied on {0} screens</value></data>
   <data name="ThemesStatePending" xml:space="preserve"><value>will be applied when Big Picture opens</value></data>
   <data name="ThemesStatePartial" xml:space="preserve"><value>applied on {0} of {1} screens</value></data>
+  <data name="ThemesClassMapStale" xml:space="preserve"><value>This Steam version isn't fully supported by themes yet. They may look incomplete until the next Panel de Control update.</value></data>
   <data name="ThemesStateRuntimeMissing" xml:space="preserve"><value>the style is on, its animations are missing</value></data>
   <data name="ThemesErrorPackage" xml:space="preserve"><value>the downloaded package failed verification</value></data>
   <data name="ThemesErrorCatalog" xml:space="preserve"><value>the catalog is unavailable or has changed</value></data>

@@ -13,17 +13,17 @@ export function isMakoWrapper(token: string): boolean {
   return WRAPPERS.includes(token.replace(/^(["'])(.*)\1$/, "$2").split("/").pop() ?? "");
 }
 
-function makoLaunchOwnership(launch: string, receipt: LaunchReceipt | null | undefined) {
-  const wrappers = parse(launch).wrappers.filter(isMakoWrapper);
+function makoLaunchOwnership(launch: string, receipt: LaunchReceipt | null | undefined, steamAppid?: string) {
+  const wrappers = parse(launch, steamAppid).wrappers.filter(isMakoWrapper);
   const added = receipt?.wrappers.added ?? [];
   const owns = (token: string) => added.some((entry) => unquote(entry) === unquote(token));
   const managed = wrappers.some(owns);
-  const leftover = configuredLaunchTools(launch).includes("Mako") && (!managed || wrappers.some((token) => !owns(token)));
+  const leftover = configuredLaunchTools(launch, steamAppid).includes("Mako") && (!managed || wrappers.some((token) => !owns(token)));
   return { leftover, clearable: leftover && !managed };
 }
 
-export function hasMakoLeftover(launch: string, receipt: LaunchReceipt | null | undefined): boolean {
-  return makoLaunchOwnership(launch, receipt).leftover;
+export function hasMakoLeftover(launch: string, receipt: LaunchReceipt | null | undefined, steamAppid?: string): boolean {
+  return makoLaunchOwnership(launch, receipt, steamAppid).leftover;
 }
 
 export function showMakoLeftover(isMako: boolean, hasProfile: boolean, leftover: boolean, foreignHdr: boolean | undefined): boolean {
@@ -33,8 +33,8 @@ export function showMakoLeftover(isMako: boolean, hasProfile: boolean, leftover:
 const unquote = (value: string) => value.replace(/^(["'])(.*)\1$/, "$2");
 
 /** For Steam shortcuts, the Mako profile carries the numeric launch identity. */
-export function adoptedMakoReceipt(launch: string, appid: string, desired: LaunchOverlay): LaunchReceipt | null {
-  const parsed = parse(launch);
+export function adoptedMakoReceipt(launch: string, appid: string, desired: LaunchOverlay, steamAppid?: string): LaunchReceipt | null {
+  const parsed = parse(launch, steamAppid);
   if (parsed.malformed) return null;
   const env = parsed.envs.filter((entry) => entry.name.startsWith("MAKO_"));
   if (new Set(env.map((entry) => entry.name)).size !== env.length) return null;
@@ -68,8 +68,8 @@ export function adoptedMakoReceipt(launch: string, appid: string, desired: Launc
 }
 
 /** The launch options without Mako's wrapper, its own flags and its variables; null when there is nothing safe to take out. */
-export function withoutMako(launch: string): string | null {
-  let parsed = parse(launch);
+export function withoutMako(launch: string, steamAppid?: string): string | null {
+  let parsed = parse(launch, steamAppid);
   if (parsed.malformed) return null;
   const wrappers: string[] = [];
   let dropping = false;
@@ -82,12 +82,13 @@ export function withoutMako(launch: string): string | null {
   parsed = { ...parsed, wrappers };
   for (const name of ENVS) parsed = setEnv(parsed, name, null);
   const value = serialize(parsed);
-  return value === serialize(parse(launch)) ? null : value;
+  return value === serialize(parse(launch, steamAppid)) ? null : value;
 }
 
 async function clearMakoLeftover(appid: string, liveAppid: number, isNonSteam: boolean): Promise<boolean> {
   const [details, receipt] = await Promise.all([readAppDetails(liveAppid), getUpscalerLaunchReceipt(appid, "mako")]);
-  const value = details && makoLaunchOwnership(details.launch, receipt).clearable ? withoutMako(details.launch) : null;
+  const steamAppid = isNonSteam ? undefined : String(liveAppid);
+  const value = details && makoLaunchOwnership(details.launch, receipt, steamAppid).clearable ? withoutMako(details.launch, steamAppid) : null;
   let ok = false;
   if (value !== null && writeLaunchOptions(liveAppid, value, isNonSteam, true)) {
     // Steam takes a moment to hand the new options back.
@@ -107,9 +108,9 @@ export function useMakoLeftover(appid: string, liveAppid: number, isNonSteam: bo
   const check = useCallback(async () => {
     try {
       const [details, receipt] = await Promise.all([readAppDetails(liveAppid), getUpscalerLaunchReceipt(appid, "mako")]);
-      return details ? makoLaunchOwnership(details.launch, receipt) : NO_LEFTOVER;
+      return details ? makoLaunchOwnership(details.launch, receipt, isNonSteam ? undefined : String(liveAppid)) : NO_LEFTOVER;
     } catch { return NO_LEFTOVER; }
-  }, [appid, liveAppid]);
+  }, [appid, liveAppid, isNonSteam]);
   useEffect(() => {
     let alive = true;
     const refresh = () => { void check().then((next) => { if (alive) setOwnership(next); }); };

@@ -1,7 +1,13 @@
+import { STEAM_HOME_ITEMS } from "./themeSurfaceReport";
+
 type Surface = { doc: Document; surface: "main" | "qam" };
 type Operation = "installing" | "activating" | "deactivating";
 type RecordEvent = (area: string, action: string, detail: string, ok: boolean) => Promise<unknown>;
-type Begin = (operation: Operation, theme?: string) => (ok: boolean) => void;
+export type ThemeInstallCheckpoint =
+  | "preparing" | "reloading_css" | "committing" | "rolling_back" | "rollback_verified";
+type Checkpoint = (phase: ThemeInstallCheckpoint) => void;
+type Observation = ((ok: boolean) => void) & { checkpoint: Checkpoint };
+type Begin = (operation: Operation, theme?: string) => Observation;
 type Mark = (phase: string, fields?: Record<string, unknown>, ok?: boolean) => void;
 
 let begin: Begin | undefined;
@@ -24,7 +30,50 @@ function cssLoaderStyles(doc: Document): number | null {
 
 type SubscribeQam = (handler: (doc: Document) => void) => () => void;
 
-function watchDocuments(docs: Surface[], mark: Mark, subscribeQam?: SubscribeQam): () => void {
+function visibility(view: Window, element: Element | null): "absent" | "hidden" | "visible" {
+  if (!element) return "absent";
+  const box = element.getBoundingClientRect();
+  if (box.width <= 0 || box.height <= 0 || box.right <= 0 || box.bottom <= 0
+      || box.left >= view.innerWidth || box.top >= view.innerHeight) return "hidden";
+  if (view.getComputedStyle(element).visibility === "hidden") return "hidden";
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    const style = view.getComputedStyle(node);
+    if (style.display === "none" || parseFloat(style.opacity) < 0.05) return "hidden";
+  }
+  return "visible";
+}
+
+function steamHomeVisibility(view: Window, doc: Document): "absent" | "hidden" | "visible" {
+  const items = doc.querySelectorAll(STEAM_HOME_ITEMS);
+  if (!items.length) return "absent";
+  for (const item of items) {
+    if (visibility(view, item) === "visible") return "visible";
+  }
+  return "hidden";
+}
+
+function duoMainState({ doc, surface }: Surface): Record<string, unknown> {
+  const view = doc.defaultView;
+  if (surface !== "main" || !view) return {};
+  try {
+    return {
+      documentHidden: doc.hidden,
+      duoHome: visibility(view, doc.querySelector("[data-pdc-hyb-home]")),
+      steamHome: steamHomeVisibility(view, doc),
+      nativeHomeMasked: Boolean(doc.querySelector("[data-pdc-hyb-host], [data-pdc-hyb-native-home]")),
+      focus: visibility(view, doc.activeElement === doc.body ? null : doc.activeElement),
+      launchCover: visibility(view, doc.querySelector("[data-pdc-hyb-launch]")),
+      accountCover: visibility(view, doc.querySelector("[data-pdc-hyb-account-transition]")),
+    };
+  } catch {
+    return { visibilityUnavailable: true };
+  }
+}
+
+function watchDocuments(
+  docs: Surface[], mark: Mark, inspect: (surface: Surface) => Record<string, unknown>,
+  subscribeQam?: SubscribeQam,
+): () => void {
   const watched = new Map<Surface["surface"], { doc: Document; release: () => void }>();
   let unsubscribe: (() => void) | undefined;
   let inputSeen = false;
@@ -58,7 +107,7 @@ function watchDocuments(docs: Surface[], mark: Mark, subscribeQam?: SubscribeQam
       const frame = view.requestAnimationFrame(() => {
         if (rendered.has(surface)) return;
         rendered.add(surface);
-        mark("frame", { surface, styles: cssLoaderStyles(doc) });
+        mark("frame", { surface, styles: cssLoaderStyles(doc), ...inspect({ doc, surface }) });
       });
       releases.push(() => view.cancelAnimationFrame(frame));
       const input = (event: Event) => {
@@ -69,7 +118,7 @@ function watchDocuments(docs: Surface[], mark: Mark, subscribeQam?: SubscribeQam
           const focus = doc.activeElement;
           const next = view.requestAnimationFrame(() => {
             try {
-              mark("input_frame", { surface, focusChanged: doc.activeElement !== focus });
+              mark("input_frame", { surface, focusChanged: doc.activeElement !== focus, ...inspect({ doc, surface }) });
             } catch { mark("observation_unavailable", { surface }); }
             finally { stop(); }
           });
@@ -106,24 +155,36 @@ export function configureThemeInteractionJournal(
         void record("themes", "theme_interaction", detail, ok).catch(() => undefined);
       } catch {}
     };
-    let startStyles: number | null = null;
-    try {
-      const main = getDocuments().find((entry) => entry.surface === "main");
-      if (main) startStyles = cssLoaderStyles(main.doc);
-    } catch {}
-    mark("started", startStyles === null ? {} : { styles: startStyles });
-    return (ok) => {
+    const inspect = theme === "hooandee-duo" ? duoMainState : () => ({});
+    const mainState = () => {
+      try {
+        const main = getDocuments().find((entry) => entry.surface === "main");
+        return main ? { styles: cssLoaderStyles(main.doc), ...inspect(main) } : {};
+      } catch { return {}; }
+    };
+    mark("started", mainState());
+    const finish = (ok: boolean) => {
       if (attempt !== sequence) return;
       if (!ok) {
-        mark("failed", {}, false);
-        return;
+        mark("failed", theme === "hooandee-duo" ? mainState() : {}, false);
+      } else {
+        mark("completed");
       }
-      mark("completed");
+      if (!ok && theme !== "hooandee-duo") return;
+      const settled = theme === "hooandee-duo"
+        ? setTimeout(() => mark("settled", mainState()), 4_000)
+        : undefined;
+      let stopWatching: (() => void) | undefined;
+      cancel = () => { clearTimeout(settled); stopWatching?.(); };
       try {
         const docs = getDocuments();
-        cancel = watchDocuments(docs, mark, subscribeQam);
+        stopWatching = watchDocuments(docs, mark, inspect, subscribeQam);
       } catch { mark("observation_unavailable"); }
     };
+    const checkpoint: Checkpoint = (phase) => {
+      if (attempt === sequence && theme === "hooandee-duo") mark(phase, mainState());
+    };
+    return Object.assign(finish, { checkpoint });
   };
   begin = start;
   return () => {

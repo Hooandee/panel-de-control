@@ -1,0 +1,26 @@
+{
+  "skyrim-community-shaders-203": {
+    "url": "https://github.com/community-shaders/skyrim-community-shaders/releases/download/v2.0.3/CommunityShaders-2026-12-04T10-32Z.zip",
+    "source_url": "https://github.com/community-shaders/skyrim-community-shaders/releases/tag/v2.0.3",
+    "sha256": "9bfd90dcca30052d4300ad4bbf8d0775fae0a62f011a8746d9b4f3fae79f9767",
+    "size": 74254736,
+    "filename": "CommunityShaders-2026-12-04T10-32Z.zip",
+    "format": "zip"
+  },
+  "skyrim-upscaling-140": {
+    "url": "https://github.com/community-shaders/skyrim-community-shaders/releases/download/v2.0.3/Upscaling-2026-12-04T10-32Z.zip",
+    "source_url": "https://github.com/community-shaders/skyrim-community-shaders/releases/tag/v2.0.3",
+    "sha256": "192ffaa9e112b190b6a7c73e7869db830f9c94583d21d0b2ad1b68d55f9291b7",
+    "size": 57985545,
+    "filename": "Upscaling-2026-12-04T10-32Z.zip",
+    "format": "zip"
+  },
+  "d3dcompiler-47-10-0-28000-2705": {
+    "url": "https://download.microsoft.com/download/38ab8f6d-3676-4860-ae84-3361308b9d7f/KIT_BUNDLE_WINDOWSSDK_MEDIACREATION/Installers/61d57a7a82309cd161a854a6f4619e52.cab",
+    "source_url": "https://download.microsoft.com/download/38ab8f6d-3676-4860-ae84-3361308b9d7f/KIT_BUNDLE_WINDOWSSDK_MEDIACREATION/Installers/61d57a7a82309cd161a854a6f4619e52.cab",
+    "sha256": "d951f1eefc051643ed28a0ba8bee804097bb9d6e7ee309d5c1be04f8272c0486",
+    "size": 9495635,
+    "filename": "61d57a7a82309cd161a854a6f4619e52.cab",
+    "format": "cab"
+  }
+}

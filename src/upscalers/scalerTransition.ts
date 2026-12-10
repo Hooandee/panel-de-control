@@ -1,4 +1,5 @@
 import { beginScalerTransition, finishScalerTransition, getMakoStatus, type MakoProfile } from "../api";
+import { SKYRIM_STEAM_APP_ID, SKSE_WRAPPER } from "../launch/compose";
 import { GE_OVERLAP_KEYS, type LaunchReceipt } from "./launchOwnership";
 import { applyManagedLaunch } from "./managedLaunch";
 import { saveMakoProfile } from "./makoProfile";
@@ -37,10 +38,14 @@ export async function prepareScalerTransition(game: JobGame, direction: "mako" |
     if (restore || guarded || priorGe.length) {
       const env = Object.fromEntries(Object.entries(restore?.env ?? {}).filter((pair): pair is [string, string] => pair[1] !== null
         && !GE_OVERLAP_KEYS.some((key) => key === pair[0])));
-      const launch = await applyManagedLaunch(game.appid, game.liveAppid, "upscaler", { env }, {
+      const appid = game.isNonSteam ? undefined : game.appid;
+      const modLaunch = appid === SKYRIM_STEAM_APP_ID && (env.PDC_LAUNCH_EXE || restore?.wrappers?.includes(SKSE_WRAPPER));
+      const launch = await applyManagedLaunch(game.appid, game.liveAppid, "upscaler", {
+        env, ...(modLaunch ? { wrappers: restore?.wrappers } : {}),
+      }, {
         isNonSteam: game.isNonSteam, requireComplete: true, boundedRpc: !!automatic,
         ...(guarded || priorGe.length ? { rollbackGe: { prior: priorGe, launchUnchanged: !restore } } : {}),
-        ...(restore ? { transform: (value: string) => launchAfterJob(value, { ...restore, env: undefined }, "install")?.value ?? null } : {}),
+        ...(restore ? { transform: (value: string) => launchAfterJob(value, { ...restore, env: undefined }, "install", appid)?.value ?? null } : {}),
       }).catch(() => failed("launch"));
       if (!launch.ok) failed("launch");
     }

@@ -64,6 +64,9 @@
     "dependency": {
       "oneOf": [
         {
+          "$ref": "#/$defs/user_files"
+        },
+        {
           "type": "object",
           "properties": {
             "kind": {
@@ -120,7 +123,8 @@
             "verb": {
               "enum": [
                 "vcrun2022",
-                "msvcrt40"
+                "msvcrt40",
+                "d3dcompiler_47"
               ]
             },
             "requires": {
@@ -183,6 +187,121 @@
           "additionalProperties": false
         }
       ]
+    },
+    "archive_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*[\\\\:])(?!.*//)[^/](?:.*[^/])?$"
+    },
+    "user_files": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "user_files"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "page_url": {
+          "type": "string",
+          "pattern": "^https://",
+          "maxLength": 2048
+        },
+        "download_url": {
+          "type": "string",
+          "pattern": "^https://",
+          "maxLength": 2048
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+(?:\\.[0-9]+){0,3}$"
+        },
+        "files": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 128,
+          "propertyNames": {
+            "$ref": "#/$defs/archive_path"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/archive_path"
+          }
+        },
+        "avoid_versions": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9]+(?:\\.[0-9]+){0,3}$"
+          }
+        },
+        "requires": {
+          "type": "array",
+          "maxItems": 128,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,79}$"
+          }
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 536870912
+        },
+        "filename": {
+          "type": "string",
+          "pattern": "^[^/\\\\:]+\\.(?:zip|7z|rar)$",
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "page_url",
+        "version",
+        "files"
+      ],
+      "dependentRequired": {
+        "sha256": [
+          "filename",
+          "size"
+        ],
+        "size": [
+          "filename",
+          "sha256"
+        ],
+        "filename": [
+          "size",
+          "sha256"
+        ]
+      },
+      "if": {
+        "not": {
+          "required": [
+            "sha256"
+          ]
+        }
+      },
+      "then": {
+        "properties": {
+          "files": {
+            "maxProperties": 32,
+            "additionalProperties": {
+              "pattern": "^[^/]+$"
+            }
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "recipe": {
       "description": "Recipe for one operating system.",

@@ -35,7 +35,8 @@ function withoutOwnedWrappers(current: string[], added: string[]): { wrappers: s
   return { wrappers, customized, missing };
 }
 
-function wrapperFamily(token: string): string {
+function wrapperFamily(token: string, appid?: string): string {
+  if (appid === SKYRIM_STEAM_APP_ID && token === SKSE_WRAPPER) return token;
   const parts = token.replace(/^(["'])(.*)\1$/, "$2").split("/");
   const name = parts[parts.length - 1];
   return ["mako-run", "mako-launch", "mako-framegen"].includes(name) ? "mako" : name;
@@ -52,8 +53,8 @@ function validEnv(name: string, value: string): boolean {
   return !parsed.malformed && parsed.envs.length === 1 && parsed.envs[0].value === value && !parsed.wrappers.length && !parsed.suffix.length;
 }
 
-function validWrapper(token: string): boolean {
-  const parsed = parse(`${token} %command%`);
+function validWrapper(token: string, appid?: string): boolean {
+  const parsed = parse(`${token} %command%`, appid);
   return !parsed.malformed && !parsed.envs.length && equal(parsed.wrappers, [token]) && !parsed.suffix.length;
 }
 
@@ -61,8 +62,8 @@ export type GeUpgrade = "PROTON_FSR4_UPGRADE" | "PROTON_MLFG_UPGRADE";
 
 export const GE_OVERLAP_KEYS: GeUpgrade[] = ["PROTON_FSR4_UPGRADE", "PROTON_MLFG_UPGRADE"];
 
-export function readableGeLaunch(launch: string, requested: GeUpgrade[]): boolean {
-  const parsed = parse(launch);
+export function readableGeLaunch(launch: string, requested: GeUpgrade[], appid?: string): boolean {
+  const parsed = parse(launch, appid);
   return !parsed.malformed && requested.every((key) => parsed.envs.filter((entry) => entry.name === key).length <= 1
     && !parsed.wrappers.some((token) => token.includes(`${key}=`)));
 }
@@ -86,8 +87,8 @@ function geActive(value: string | null): value is string {
   return value !== null && !/^(?:0|(["'])0?\1)?$/.test(value);
 }
 
-export function geOverlaps(launch: string, requested: GeUpgrade[], previous: LaunchReceipt | null) {
-  const parsed = parse(launch);
+export function geOverlaps(launch: string, requested: GeUpgrade[], previous: LaunchReceipt | null, appid?: string) {
+  const parsed = parse(launch, appid);
   return requested.flatMap((name) => {
     const current = getEnv(parsed, name);
     const prior = previous?.env.find((entry) => entry.name === name && entry.applied === current);
@@ -96,9 +97,9 @@ export function geOverlaps(launch: string, requested: GeUpgrade[], previous: Lau
   });
 }
 
-export function geLaunchOverlay(launch: string, desired: LaunchOverlay, previous: LaunchReceipt | null, plan: GeLaunchPlan): LaunchOverlay | null {
-  if (!readableGeLaunch(launch, plan.requested)) return null;
-  const overlaps = geOverlaps(launch, plan.requested, previous);
+export function geLaunchOverlay(launch: string, desired: LaunchOverlay, previous: LaunchReceipt | null, plan: GeLaunchPlan, appid?: string): LaunchOverlay | null {
+  if (!readableGeLaunch(launch, plan.requested, appid)) return null;
+  const overlaps = geOverlaps(launch, plan.requested, previous, appid);
   if (overlaps.some(({ name, value, owned }) => plan.expected[name] !== value || (!owned && plan.owned?.includes(name)))) return null;
   const names = overlaps.map(({ name }) => name);
   return {
@@ -109,10 +110,12 @@ export function geLaunchOverlay(launch: string, desired: LaunchOverlay, previous
 }
 
 /** Receipts persist private ownership intent; they do not prove Steam applied a write. Never include them in diagnostics. */
-export function planLaunchOverlay(launch: string, desired: LaunchOverlay, previous?: LaunchReceipt | null, restoreEnv: LaunchReceipt["env"] = []): LaunchOverlayPlan | null {
-  let parsed = parse(launch);
+export function planLaunchOverlay(launch: string, desired: LaunchOverlay, previous?: LaunchReceipt | null, restoreEnv: LaunchReceipt["env"] = [], appid?: string): LaunchOverlayPlan | null {
+  let parsed = parse(launch, appid);
   if (parsed.malformed || new Set(parsed.envs.map((e) => e.name)).size !== parsed.envs.length) return null;
-  if (Object.entries(desired.env ?? {}).some(([name, value]) => !validEnv(name, value)) || (desired.wrappers ?? []).some((token) => !validWrapper(token))) return null;
+  // Executable replacement needs its environment before %command%. Unifideck places it after the game ID.
+  if (appid === SKYRIM_STEAM_APP_ID && parsed.envAfter && (desired.env?.PDC_LAUNCH_EXE || desired.wrappers?.includes(SKSE_WRAPPER))) return null;
+  if (Object.entries(desired.env ?? {}).some(([name, value]) => !validEnv(name, value)) || (desired.wrappers ?? []).some((token) => !validWrapper(token, appid))) return null;
   const preserved: LaunchOverlayPlan["preserved"] = { env: [], wrappers: [] };
   if (previous) {
     if (previous.version !== 1 || previous.env.some((e) => !validEnv(e.name, e.applied) || (e.before !== null && !validEnv(e.name, e.before)))) return null;
@@ -155,18 +158,18 @@ export function planLaunchOverlay(launch: string, desired: LaunchOverlay, previo
     receipt.env.push({ name, before, applied });
   }
   for (const token of desired.wrappers ?? []) {
-    const existing = parsed.wrappers.find((candidate) => wrapperFamily(candidate) === wrapperFamily(token));
+    const existing = parsed.wrappers.find((candidate) => wrapperFamily(candidate, appid) === wrapperFamily(token, appid));
     if (existing) {
-      if (!preserved.wrappers.includes(existing)) preserved.wrappers.push(existing);
+      if ((appid !== SKYRIM_STEAM_APP_ID || existing !== SKSE_WRAPPER) && !preserved.wrappers.includes(existing)) preserved.wrappers.push(existing);
       continue;
     }
-    if (preserved.wrappers.some((existing) => wrapperFamily(existing) === wrapperFamily(token))) continue;
+    if (preserved.wrappers.some((existing) => wrapperFamily(existing, appid) === wrapperFamily(token, appid))) continue;
     parsed = addWrapper(parsed, token);
     receipt.wrappers.added.push(token);
   }
   receipt.wrappers.applied = [...parsed.wrappers];
   const value = serialize(parsed);
-  return { value: value === serialize(parse(launch)) ? launch : value, receipt, preserved };
+  return { value: value === serialize(parse(launch, appid)) ? launch : value, receipt, preserved };
 }
-import { addWrapper, getEnv, parse, serialize, setEnv, type Parsed } from "../launch/compose";
+import { addWrapper, getEnv, parse, serialize, setEnv, SKYRIM_STEAM_APP_ID, SKSE_WRAPPER, type Parsed } from "../launch/compose";
 

@@ -157,8 +157,8 @@ function saveOverrides(parsed: ReturnType<typeof parse>, groups: OverrideGroup[]
 }
 
 /** Conflicting existing modes require an explicit ownership receipt before replacement. */
-export function withOverride(launch: string, override: string): string | null {
-  const parsed = parse(launch);
+export function withOverride(launch: string, override: string, appid?: string): string | null {
+  const parsed = parse(launch, appid);
   if (parsed.malformed || parsed.envs.filter((e) => e.name === OVERRIDES).length > 1) return null;
   const wanted = split(override);
   const groups = split(getEnv(parsed, OVERRIDES));
@@ -172,8 +172,8 @@ export function withOverride(launch: string, override: string): string | null {
   return saveOverrides(parsed, groups);
 }
 
-export function withoutOverride(launch: string, override: string): string | null {
-  const parsed = parse(launch);
+export function withoutOverride(launch: string, override: string, appid?: string): string | null {
+  const parsed = parse(launch, appid);
   if (parsed.malformed || parsed.envs.filter((e) => e.name === OVERRIDES).length > 1) return null;
   const wanted = split(override);
   const groups = split(getEnv(parsed, OVERRIDES));
@@ -190,34 +190,34 @@ export function megabytes(bytes: number): string {
 }
 
 /** Launch options after adding Panel's overrides and recipe args; `added` lists args that were not there. */
-export function applyLaunch(launch: string, overrides: string[], args: string[]): { value: string; added: string[] } | null {
+export function applyLaunch(launch: string, overrides: string[], args: string[], appid?: string): { value: string; added: string[] } | null {
   let value: string | null = launch;
   for (const override of overrides) {
-    value = withOverride(value, override);
+    value = withOverride(value, override, appid);
     if (value === null) return null;
   }
-  let parsed = parse(value);
+  let parsed = parse(value, appid);
   if (parsed.malformed) return null;
   const added = args.filter((arg) => !hasArg(parsed, arg));
   for (const arg of added) parsed = addArg(parsed, arg);
   return { value: serialize(parsed), added };
 }
 
-export function revertLaunch(launch: string, overrides: string[], added: string[]): string | null {
+export function revertLaunch(launch: string, overrides: string[], added: string[], appid?: string): string | null {
   let value: string | null = launch;
   for (const override of overrides) {
-    value = withoutOverride(value, override);
+    value = withoutOverride(value, override, appid);
     if (value === null) return null;
   }
-  let parsed = parse(value);
+  let parsed = parse(value, appid);
   if (parsed.malformed) return null;
   for (const arg of added) parsed = removeArg(parsed, arg);
   return serialize(parsed);
 }
 
 /** Launch options with each `env` key set (a string) or removed (null); null when unsafe to edit. */
-export function withEnv(launch: string, env: Record<string, string | null>): string | null {
-  let parsed = parse(launch);
+export function withEnv(launch: string, env: Record<string, string | null>, appid?: string): string | null {
+  let parsed = parse(launch, appid);
   if (parsed.malformed) return null;
   for (const [name, value] of Object.entries(env)) parsed = setEnv(parsed, name, value);
   return serialize(parsed);
@@ -232,8 +232,8 @@ export interface LaunchChange {
 }
 
 /** Which of these overrides and variables the launch options already carry, so removal leaves them alone. */
-export function alreadyThere(launch: string, overrides: string[], env: Record<string, string | null>): { overrides: string[]; env: string[] } {
-  const parsed = parse(launch);
+export function alreadyThere(launch: string, overrides: string[], env: Record<string, string | null>, appid?: string): { overrides: string[]; env: string[] } {
+  const parsed = parse(launch, appid);
   const current = parsed.malformed ? null : split(getEnv(parsed, OVERRIDES));
   return {
     overrides: overrides.filter((o) => {
@@ -245,19 +245,19 @@ export function alreadyThere(launch: string, overrides: string[], env: Record<st
 }
 
 /** Launch options after an install (what it adds, minus what the install it replaced left) or a removal. */
-export function launchAfterJob(launch: string, change: LaunchChange, kind: "install" | "uninstall"): {
+export function launchAfterJob(launch: string, change: LaunchChange, kind: "install" | "uninstall", appid?: string): {
   value: string; added: string[]; addedOverrides: string[]; addedEnv: string[];
 } | null {
   const reverted = kind === "install"
-    ? revertLaunch(launch, change.removed_overrides ?? [], change.removed_args ?? [])
-    : revertLaunch(launch, change.overrides ?? [], change.args ?? []);
+    ? revertLaunch(launch, change.removed_overrides ?? [], change.removed_args ?? [], appid)
+    : revertLaunch(launch, change.overrides ?? [], change.args ?? [], appid);
   if (reverted === null) return null;
-  const applied = kind === "install" ? applyLaunch(reverted, change.overrides ?? [], change.args ?? []) : { value: reverted, added: [] };
+  const applied = kind === "install" ? applyLaunch(reverted, change.overrides ?? [], change.args ?? [], appid) : { value: reverted, added: [] };
   if (applied === null) return null;
-  const value = change.env && Object.keys(change.env).length ? withEnv(applied.value, change.env) : applied.value;
+  const value = change.env && Object.keys(change.env).length ? withEnv(applied.value, change.env, appid) : applied.value;
   if (value === null) return null;
   const wanted = Object.fromEntries(Object.entries(change.env ?? {}).filter(([, v]) => v !== null));
-  const before = alreadyThere(reverted, change.overrides ?? [], wanted);
+  const before = alreadyThere(reverted, change.overrides ?? [], wanted, appid);
   return {
     value, added: applied.added,
     addedOverrides: kind === "install" ? (change.overrides ?? []).filter((o) => !before.overrides.includes(o)) : [],
@@ -298,6 +298,7 @@ export function fgOffer(
   const options: FgOption[] = [];
   if ((xemfgAvailable && gpu === "intel" && gameOutput === "xefg") || (!own && (gameInput === "dlssg" || gameInput === "nukems"))) options.push("game");
   else if (!routes.game && "optiscaler" in routes && (!own || (xemfgAvailable && own === "xess"))) options.push("optiscaler");
+  if ("skyrim" in routes) options.push("skyrim");
   if ("anr" in routes) options.push("anr");
   if ("helixsr-fg" in routes) options.push("helixsr-fg");
   if (installedRoute && !options.includes(installedRoute)) options.push(installedRoute);

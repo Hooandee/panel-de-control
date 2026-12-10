@@ -3,6 +3,7 @@ import { useEffect, useState, type FC } from "react";
 
 import { addUpscalerUserFile, getUpscalerUserFileCandidates, removeUpscalerUserFile } from "../api";
 import { useI18n } from "../i18n";
+import { SKYRIM_STEAM_APP_ID } from "../launch/compose";
 import { upscalerErrorCode } from "./errorCode";
 import { holdPage } from "./pageMemory";
 import { ListCard, ListRow, Note } from "./parts";
@@ -77,17 +78,24 @@ const UserFileCard: FC<{ appid: string; file: UserFile; disabled: boolean; onDet
     if (picked?.realpath) await adopt(picked.realpath);
   };
 
+  const nameKey = `up.userFile.name.${file.id}`;
+  const skyrim = appid === SKYRIM_STEAM_APP_ID;
+  const localizedName = skyrim ? t(nameKey) : nameKey;
+  const name = localizedName === nameKey ? file.name : localizedName;
   const status = missing ? t("up.userFile.missing") : file.installed_version ?? file.filename ?? "";
-  const caption = missing ? t("up.userFile.where", { page: shortPage(file.page_url), version: file.version })
+  const infoKey = `up.userFile.info.${file.id}`;
+  const info = skyrim ? t(infoKey) : infoKey;
+  const versionHint = missing ? t("up.userFile.where", { page: shortPage(file.page_url), version: file.version })
     : file.state === "avoid" ? t("up.userFile.avoid", { version: file.installed_version ?? "", recommended: file.version })
     : file.state === "other_version" ? t("up.userFile.recommended", { version: file.version })
     : undefined;
+  const caption = [info !== infoKey && info, versionHint].filter(Boolean).join(" · ");
   const offered = missing ? found : found.filter((candidate) => candidate.filename !== file.filename).slice(0, 1);
 
   return (
     <>
       <ListCard>
-        <ListRow first label={file.name} detail={status} caption={caption} busy={busy} />
+        <ListRow first label={name} detail={status} caption={caption} wrapTitle={skyrim} busy={busy} />
         {offered.map((candidate) => (
           <ListRow key={candidate.path} label={t("up.userFile.use", { name: candidate.filename })}
             caption={candidate.version ?? undefined} disabled={disabled || busy} onPress={() => void adopt(candidate.path)} />

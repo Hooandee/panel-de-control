@@ -49,7 +49,7 @@ import { JobProgress } from "./JobProgress";
 import { FrameGenRow } from "./FrameGenRow";
 import { useThemes } from "../themes/useThemes";
 import { ModelPicker } from "./ModelPicker";
-import { detectedGameInput, gameUpscalerGuidance, initialBuild, needsManualGameConfig, testedDefault } from "./testedDefaults";
+import { detectedGameInput, gameUpscalerGuidance, initialBuild, needsManualGameConfig, skyrimInitialBuild, testedDefault } from "./testedDefaults";
 import { ModFile, modDownload, wikiModName } from "./ModFile";
 import { UserFiles } from "./UserFiles";
 import { markPendingReinstall, takePendingReinstall } from "./userFileWatch";
@@ -92,6 +92,7 @@ export const GameView: FC<{
 }> = ({ game, overview, onBack, onChanged, draft }) => {
   const { t } = useI18n();
   const appid = String(game.liveAppid);
+  const steamAppid = game.isNonSteam ? undefined : appid;
   const themes = useThemes();
   const duo = themes.cards.some((card) => card.id === "hooandee-duo" && card.active)
     || themes.snapshot.themes.some((theme) => theme.name === "Hooandee Duo" && theme.enabled);
@@ -154,17 +155,18 @@ export const GameView: FC<{
       const current = ++generation;
       void Promise.all([activeDisplayResolution(), readAppDetails(game.liveAppid), getUpscalerLaunchReceipt(appid, "mako")])
         .then(([output, app, receipt]) => {
-          if (current === generation) setSpatialOutput(app && !hasMakoLeftover(app.launch, receipt) ? output : null);
+          if (current === generation) setSpatialOutput(app && !hasMakoLeftover(app.launch, receipt, steamAppid) ? output : null);
         }).catch(() => { if (current === generation) setSpatialOutput(null); });
     };
     refresh();
     window.addEventListener("resize", refresh);
     window.addEventListener("pdc-mako-changed", refresh);
     return () => { generation++; window.removeEventListener("resize", refresh); window.removeEventListener("pdc-mako-changed", refresh); };
-  }, [checkSpatial, appid, game.liveAppid]);
+  }, [checkSpatial, appid, game.liveAppid, steamAppid]);
   const tested = testedDefault(detail, appid, overview, checkSpatial ? spatialOutput : null, reshadeRedirected);
-  const { build: preferred, model: testedModel } = initialBuild(detail?.preferred ?? overview.preferred, tested,
-    !!detail?.install || detail?.analysis.anti_cheat_kind === "signed_only");
+  const keepPreferred = !!detail?.install || detail?.analysis.anti_cheat_kind === "signed_only";
+  const { build: preferred, model: testedModel } = (!keepPreferred && skyrimInitialBuild(detail, appid, overview))
+    || initialBuild(detail?.preferred ?? overview.preferred, tested, keepPreferred);
   const testedSpatial = tested?.mode === "mako";
   useEffect(() => {
     if (!detail || detail.install || spatialSelected.current !== undefined || hasLocalChoice.current || pendingInstall(appid) || readInstallRequest(appid)) return;
@@ -233,8 +235,8 @@ export const GameView: FC<{
         if (current !== generation) return;
         const launch = details?.launch ?? "";
         setCompat(details?.compatName ?? "");
-        setReshadeRedirected(!!getEnv(parse(launch), "RESHADE_BASE_PATH_OVERRIDE"));
-        setLaunchTools({ appid: game.liveAppid, names: configuredLaunchTools(launch) });
+        setReshadeRedirected(!!getEnv(parse(launch, steamAppid), "RESHADE_BASE_PATH_OVERRIDE"));
+        setLaunchTools({ appid: game.liveAppid, names: configuredLaunchTools(launch, steamAppid) });
       }).catch(() => undefined);
     };
     refresh();
@@ -245,7 +247,7 @@ export const GameView: FC<{
       window.removeEventListener("pdc-mako-changed", refresh);
       window.removeEventListener("pdc-lsfg-changed", refresh);
     };
-  }, [game.liveAppid]);
+  }, [game.liveAppid, steamAppid]);
   const capabilities = useProtonCapabilities(compat ?? "", compat === null);
   const protonEnv = capabilities.status === "ready"
     ? protonFsr4Env(CATALOG, (pill) => pillVisible(pill, capabilities.envs, overview.gpu as GpuGen))
@@ -371,6 +373,7 @@ export const GameView: FC<{
     && !!queued.vulkan_native === nativeVulkan
     && (!detail?.recipe_info?.quality_on_exit || (queued.quality ?? null) === (choice.quality ?? null));
   const dirty = !awaitingExit && (spatialInstalled || !install || !sameBuild || qualityChanged || install.options.sharpness !== choice.sharpness || modelChanged || nativeVulkanChanged);
+  const modelNeedsInstall = modelChanged && !!detail?.skyrim_upscaling && choice.build === "fsr-4.1.2-beta";
   const selectedFgPlan = solution ? solution.offered_fg_plan ?? solution.fg_plan : detail?.fg_plan;
   const routes = selectedFgPlan?.routes ?? {};
   const route = choice.fg_route ?? (selectedFgPlan?.route ?? selectedFgPlan?.source ?? "game");
@@ -446,7 +449,10 @@ export const GameView: FC<{
         try {
           return await startInstallJob(jobGame, next, undefined, approved);
         } catch (error) {
-          if (["ge_upgrade_conflict", "ge_upgrade_unreadable"].includes(upscalerErrorCode(error))) await restoreForeignUpscaler(appid);
+          const code = upscalerErrorCode(error);
+          if (["ge_upgrade_conflict", "ge_upgrade_unreadable", "skyrim_dependencies", "mod_launch_conflict"].includes(code)) {
+            await restoreForeignUpscaler(appid);
+          }
           throw error;
         }
       }, start, async () => {
@@ -474,7 +480,7 @@ export const GameView: FC<{
       setApplied(null);
       return;
     }
-    if (install && sameBuild && !spatialInstalled && !nativeVulkanChanged) {
+    if (install && sameBuild && !spatialInstalled && !nativeVulkanChanged && !modelNeedsInstall) {
       setMessage(null);
       setApplied(null);
       try {
@@ -507,6 +513,19 @@ export const GameView: FC<{
     trace("frame_generation", { ...choice, fg, fg_route, fg_multiplier });
     if (blocked || running) throw new Error("blocked");
     if (fg === "on" && fgAddonRoute(fg_route)) return applyFgAddon(fg_route);
+    if (fg_route === "skyrim" || (fg === "off" && install?.options.fg === "on" && installedRoute === "skyrim")) {
+      if (!install) throw new Error("not_installed");
+      const { optiscaler_release, ...options } = restoredChoice(install.build, install.options, builds, preferred);
+      const requestId = readInstallJobId(appid);
+      const settings = { fg, fg_route: fg === "on" ? "skyrim" as const : null };
+      await configureUpscaler(appid, { ...options, ...settings });
+      if (requestId) clearInstallRequest(appid, requestId);
+      keepDraft.current = true;
+      changeChoice({ ...choice, ...settings });
+      await load();
+      onChanged();
+      return;
+    }
     const configureInstalled = !!install && (sameBuild || fg === "off");
     const fgSolution = detail?.solutions?.[configureInstalled ? install!.build : choice.build];
     const base = configureInstalled ? restoredChoice(install!.build, install!.options, builds, preferred) : choice;
@@ -1005,6 +1024,7 @@ export const GameView: FC<{
           gameRunning={gameRunning}
           recommendedRoutes={solution ? solution.fg_plan?.routes ?? {} : undefined}
           routes={detail.native || !selectedFgPlan || replacesFsr ? {} : routes}
+          canConfigureModFg={installedOptiscaler}
           inputs={detail.native ? {} : inputs}
           optiscaler={{ fg: choice.fg ?? "off", route }}
           fgMultiplier={choice.fg_multiplier ?? install?.options.fg_multiplier ?? 2}
