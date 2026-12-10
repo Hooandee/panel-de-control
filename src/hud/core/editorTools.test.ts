@@ -102,6 +102,28 @@ describe("template style", () => {
     expect(before.pieces[0].style.font).toBe("inter");
   });
 
+  it("as a skin keeps the direction, and the spacing of a template that runs the other way", () => {
+    const column = GALLERY.analisis;
+    const dressed = applyTemplateStyle(column, "neon", { keepFlow: true });
+    expect(GALLERY.neon.flow ?? "row").toBe("row");
+    expect(dressed.flow).toBe("column");
+    expect(dressed.gap).toBe(column.gap);
+    expect(applyTemplateStyle(column, "tactico", { keepFlow: true }).gap).toBe(GALLERY.tactico.gap);
+  });
+
+  it("leaves the slant and name tag of plates off bare text, and as a skin turns the figures into the style's plates", () => {
+    const edited = applyTemplateStyle(GALLERY.linea, "synthwave");
+    expect(GALLERY.synthwave.pieces.some((piece) => piece.style.skew)).toBe(true);
+    expect(edited.pieces.every((piece) => piece.shape === "text" && !piece.style.skew && !piece.style.tag)).toBe(true);
+    const arena = applyTemplateStyle(GALLERY.esencial, "arena");
+    expect(arena.pieces[0].style.color).toBe("#ffffff");
+    const skin = applyTemplateStyle(GALLERY.linea, "nixie", { keepFlow: true });
+    expect(skin.pieces.every((piece) => piece.shape === "pill")).toBe(true);
+    expect(skin.pieces.map((piece) => [piece.metric, piece.x, piece.y])).toEqual(GALLERY.linea.pieces.map((piece) => [piece.metric, piece.x, piece.y]));
+    expect(applyTemplateStyle(GALLERY.linea, "nitido", { keepFlow: true }).pieces.every((piece) => piece.shape === "text")).toBe(true);
+  });
+
+
   it("brings back the scrim only on the first piece of each group", () => {
     const after = applyTemplateStyle(applyTemplateStyle(stack(), "horizonte"), "nitido");
     expect(after.pieces.map((p) => !!p.style.scrim)).toEqual([true, false, false, false, false, false]);

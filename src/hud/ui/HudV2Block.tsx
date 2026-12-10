@@ -242,7 +242,7 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
   // A style dresses what is in use: an experience keeps its content and place, an own design is restyled, a style is swapped.
   const pickStyle = (id: GalleryId) => {
     if (experience) save({ skin: id === settings.skin ? undefined : id });
-    else if (active) void runtime.save({ ...settings, layouts: { ...settings.layouts, [active.id]: applyTemplateStyle(active, id) } });
+    else if (active) void runtime.save({ ...settings, layouts: { ...settings.layouts, [active.id]: applyTemplateStyle(active, id, { keepFlow: true }) } });
     else save({ active: `gallery:${id}` });
   };
   const remove = (id: string, name: string) => void showModal(
