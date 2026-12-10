@@ -86,7 +86,7 @@ export const ColorPreviewConfirm: FC<Props> = ({ seconds, saving, onSave, onDisc
           role="button"
           aria-label={saving ? t("display.confirm.saving") : t("display.confirm.save")}
           aria-disabled={saving}
-          style={{ ...actionStyle, flexGrow: 2, background: theme.color.accent, color: "#ffffff" }}
+          style={{ ...actionStyle, flexGrow: 2, background: theme.color.accent, color: theme.color.onAccent }}
           onClick={() => run(onSave)}
         >
           <ButtonGlyph letter="X" color={GLYPH_X} />

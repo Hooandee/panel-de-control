@@ -48,7 +48,7 @@ export const OledLookCard: FC<Props> = ({ active, onApply, onReset }) => {
             style={{
               flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
               padding: "9px 10px", borderRadius: theme.shape.control,
-              background: theme.color.accent, color: "#ffffff", fontWeight: 700,
+              background: theme.color.accent, color: theme.color.onAccent, fontWeight: 700,
               fontSize: "var(--pdc-display-label, 13px)", cursor: "pointer",
             }}
             onActivate={onApply}

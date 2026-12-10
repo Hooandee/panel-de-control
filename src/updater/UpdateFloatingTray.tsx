@@ -88,7 +88,7 @@ const VisibleUpdateTray: FC<{ lang: Lang; info: UpdateInfo }> = ({ lang, info })
         <Focusable
           role="button"
           aria-label={t.update}
-          style={{ ...actionStyle, flex: 1, minWidth: 0, background: theme.color.accent, color: "#ffffff" }}
+          style={{ ...actionStyle, flex: 1, minWidth: 0, background: theme.color.accent, color: theme.color.onAccent }}
           onActivate={() => run(update)}
           onClick={() => run(update)}
         >
