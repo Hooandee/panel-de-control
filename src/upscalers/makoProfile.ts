@@ -39,7 +39,7 @@ function launchOverlay({ env, wrappers }: { env: Record<string, string>; wrapper
 }
 
 /** `reclaim`: the user asked for Mako here, so options that vanished from the launch options go back in. */
-export async function saveMakoProfile(appid: string, liveAppid: number, config: Partial<MakoProfile> | null, isNonSteam = false, reclaim = false) {
+export async function saveMakoProfile(appid: string, liveAppid: number, config: Partial<MakoProfile> | null, isNonSteam = false, reclaim = false, restoreMissing = false) {
   if (writing.has(appid)) throw new Error("mako_busy");
   writing.add(appid);
   const steamAppid = isNonSteam ? undefined : String(liveAppid);
@@ -68,7 +68,7 @@ export async function saveMakoProfile(appid: string, liveAppid: number, config: 
         await adoptOwnMako(appid, liveAppid, desired, expected, steamAppid);
       }
       const applied = await applyManagedLaunch(appid, liveAppid, "mako", desired, {
-        isNonSteam, requireComplete: result.profile !== null, restoreMissing: config !== null && result.profile !== null,
+        isNonSteam, requireComplete: result.profile !== null, restoreMissing: restoreMissing && config !== null && result.profile !== null,
       });
       pending = !!applied.pending;
       if (!applied.ok) throw new Error("launch_failed");

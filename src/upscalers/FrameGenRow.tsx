@@ -274,7 +274,7 @@ export const FrameGenRow: FC<{
       ...(next.hdr !== undefined ? { hdr: next.hdr } : {}),
     } : { enabled: false };
     const before = storedMako;
-    const saved = await saveMakoProfile(appid, liveAppid, patch, isNonSteam, reclaim);
+    const saved = await saveMakoProfile(appid, liveAppid, patch, isNonSteam, reclaim, reclaim);
     restartCheck.current = next && gameRunning ? { before, saved } : null;
   };
 
