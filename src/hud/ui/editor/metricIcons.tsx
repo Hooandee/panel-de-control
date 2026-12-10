@@ -1,0 +1,12 @@
+import { ReactNode } from "react";
+import { LuActivity, LuBattery, LuBatteryCharging, LuClock, LuCpu, LuFan, LuGamepad2, LuGauge, LuMemoryStick, LuMicrochip, LuThermometer, LuTimer, LuZap, LuCalendar, LuHourglass } from "react-icons/lu";
+
+import type { MetricId } from "../../core/types";
+
+/** What each readout looks like in a list: one glyph per metric. */
+export const METRIC_ICON: Record<MetricId, ReactNode> = {
+  fps: <LuGauge />, low1: <LuActivity />, frametime: <LuTimer />, cpu_load: <LuCpu />, gpu_load: <LuMicrochip />,
+  cpu_temp: <LuThermometer />, gpu_temp: <LuThermometer />, fan: <LuFan />,
+  tdp: <LuZap />, power: <LuZap />, battery: <LuBattery />, battery_time: <LuBatteryCharging />,
+  ram: <LuMemoryStick />, vram: <LuMemoryStick />, clock: <LuClock />, date: <LuCalendar />, session: <LuGamepad2 />, playtime: <LuHourglass />,
+};

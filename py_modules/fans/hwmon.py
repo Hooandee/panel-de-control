@@ -171,6 +171,17 @@ def extract_cpu_gpu_temps(fan_state: dict) -> tuple:
     return cpu, gpu
 
 
+def extract_apu_shared_temps(fan_state: dict) -> tuple:
+    """(cpu, gpu) for overlays, from sensors labelled CPU/GPU/APU only: unlabelled ones
+    (acpitz, NVMe) are never taken by position. A lone APU die sensor (Steam Deck:
+    amdgpu "edge", no k10temp) is shared by CPU and GPU."""
+    by_label = {t.get("label"): t.get("celsius") for t in fan_state.get("temps") or []}
+    cpu, gpu, apu = by_label.get("CPU"), by_label.get("GPU"), by_label.get("APU")
+    if cpu is None and gpu is None:
+        return apu, apu
+    return cpu, gpu
+
+
 class FanReader:
     """Reads fan speeds + temperatures from sysfs hwmon. Read-only. Never raises."""
 

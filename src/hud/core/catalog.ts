@@ -1,0 +1,18 @@
+import { SHAPES, type HudPiece, type MetricId, type Shape } from "./types";
+
+export type MetricGroupId = "performance" | "temperature" | "power" | "system";
+
+export const METRIC_GROUPS: { id: MetricGroupId; metrics: MetricId[] }[] = [
+  { id: "performance", metrics: ["fps", "low1", "frametime", "cpu_load", "gpu_load"] },
+  { id: "temperature", metrics: ["cpu_temp", "gpu_temp", "fan"] },
+  { id: "power", metrics: ["tdp", "power", "battery", "battery_time"] },
+  { id: "system", metrics: ["ram", "vram", "clock", "date", "session", "playtime"] },
+];
+
+/** The shape a metric is first added with: the one that reads best for it. */
+export const FIRST_SHAPE: Partial<Record<MetricId, Shape>> = {
+  fps: "pill", frametime: "graph", cpu_temp: "ring", gpu_temp: "ring", cpu_load: "bar", gpu_load: "bar", battery: "ring",
+};
+
+/** A text piece has no value to draw, so it only offers the two shapes made of plain text. */
+export const shapesFor = (piece: Pick<HudPiece, "kind">): readonly Shape[] => (piece.kind === "metric" ? SHAPES : ["text", "pill"]);

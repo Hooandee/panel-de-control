@@ -11,6 +11,11 @@ const WATCH_WINDOW_MS = 2000;
 // Cancel in a destructive confirmation.
 export const PREFERRED_FOCUS = "data-preferred-focus";
 
+/** Moves the gamepad focus to a control that is on screen. */
+export function focusControl(element: HTMLElement | null | undefined): boolean {
+  return !!element && visible(element) && gamepadNavigation.focus(element);
+}
+
 function neighbours(root: Element, block: HTMLElement): HTMLElement[] {
   const group = block.parentElement?.closest(".Focusable") ?? root;
   const candidates = Array.from(root.querySelectorAll<HTMLElement>(".Focusable"))

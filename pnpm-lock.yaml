@@ -15,6 +15,57 @@ importers:
       '@decky/api':
         specifier: ^1.1.3
         version: 1.1.3
+      '@fontsource/b612-mono':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/barlow-condensed':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/big-shoulders-display':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/bodoni-moda':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/chakra-petch':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/doto':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/dseg7-classic':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/fredoka':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/inter':
+        specifier: ^5.3.0
+        version: 5.3.0
+      '@fontsource/jetbrains-mono':
+        specifier: ^5.3.0
+        version: 5.3.0
+      '@fontsource/michroma':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/nixie-one':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/orbitron':
+        specifier: ^5.3.0
+        version: 5.3.0
+      '@fontsource/saira-stencil-one':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/silkscreen':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/space-grotesk':
+        specifier: ^5.3.0
+        version: 5.3.0
+      '@fontsource/vt323':
+        specifier: ^5.3.1
+        version: 5.3.1
       qrcode-generator:
         specifier: 2.0.4
         version: 2.0.4
@@ -99,6 +150,57 @@ packages:
 
   '@emnapi/wasi-threads@2.2.0':
     resolution: {integrity: sha512-JP7OYH38Q7+pyTAe14raZHLQIK7BDKbdwji+Xi3pcd/6QkJYQH3SX4wu6EplGrGJWRepoNzedfm0G3B9Z4e9Rw==}
+
+  '@fontsource/b612-mono@5.3.1':
+    resolution: {integrity: sha512-p2HeU6635VTmoCntMHDGeGHLiP5b0Mv7NSNDYy5aN1sKWmwhmOiou8EPI4qRyjpGCuVvJFUZLf5/EmuHNxa2Ag==}
+
+  '@fontsource/barlow-condensed@5.3.1':
+    resolution: {integrity: sha512-SEowCWoitdlMlYn4zSME7DcmpLwU5KFOnoyetqwJ7FowreqvUlBVIF1vD4csKU8zEcRMOlcE8yBmf0nuJKXBrg==}
+
+  '@fontsource/big-shoulders-display@5.3.1':
+    resolution: {integrity: sha512-ZHUcNr1424r9Rmwm48gEBizQn9iP30ZpTUUYwg2QJ/mluEBDU66XcN93MQACR9ONCIORa2P+XzVJO8XAHPhcKw==}
+
+  '@fontsource/bodoni-moda@5.3.1':
+    resolution: {integrity: sha512-SeCxAaiOJ9/tiuM1RikmadXwyIoVyGP4oy8g9gWVCnbKn7ZPySLa9m1V7WPClFedTllxQcKPo4ZXG/8XOZnj3A==}
+
+  '@fontsource/chakra-petch@5.3.1':
+    resolution: {integrity: sha512-iaiiswPq+z+jp4eNJBheTqhEnU3ykOHTqHBVYqk/g1qOJBfWAFdzTR7d1iFGmL38ZEFdNIPw7PbYkADYdwb7UA==}
+
+  '@fontsource/doto@5.3.1':
+    resolution: {integrity: sha512-BeNpIVeQrOGxua+n+3lzsZv7z+sgrJdLfjMy78kzuqD7dBe0gy0DBgAEbsGst3s3vozlKwVNfFN9EsUJtR6zlg==}
+
+  '@fontsource/dseg7-classic@5.3.1':
+    resolution: {integrity: sha512-+MKOmxpG1dhwSSMYlel+FlWqlcRb26a6QTwToNWk6tm1/u8F1IFp6mTfx7SWZhdD6j+77rzPbKYfSSHWEn/7cA==}
+
+  '@fontsource/fredoka@5.3.1':
+    resolution: {integrity: sha512-SlxQ/5ycMIup/ydXYrXJylo2b1Mw9h4efFKtbJQc2HsKtJDz0229qr5wY7McOiwIxpY5xJKBk6y+sLyOAf1E+g==}
+
+  '@fontsource/inter@5.3.0':
+    resolution: {integrity: sha512-RofMylZmjlJEfELXeNHFWBRcSs75rGU/6bV2S2jfnvv/3rPXPGe0LgUJTklcHZ9lM4OZmAVFhcJPnACfb91A3g==}
+
+  '@fontsource/jetbrains-mono@5.3.0':
+    resolution: {integrity: sha512-fqDfB5I9f1p1TV486aUgB9t8zP84P0O1FtQR5Ol9vjwPy+S+EIGlVYm1cvj2W5shcZMTg2nZFdVMoH5wFu8a1A==}
+
+  '@fontsource/michroma@5.3.1':
+    resolution: {integrity: sha512-02TsooD/EBlsHUoYR2XUrr3oyAivHKzzOtf9oF1p6qAtjY6PbwlMzNZ1FysB6GO8Ze7DKu7UK4zrm+DUuLt3KQ==}
+
+  '@fontsource/nixie-one@5.3.1':
+    resolution: {integrity: sha512-NR2zft2DhGNc7GS/CI74Cdf1kCwET8LK0w9kd5Xqrrr9LA1HpcFmKSSzRV8nSDSzvQJX+jje8Z4IYKw3R8TKyA==}
+
+  '@fontsource/orbitron@5.3.0':
+    resolution: {integrity: sha512-+BhPsbUAo/AF7sRcf+TEexm+EWWkgTiR9Zwb7AhYIPkc5oplfvw0C45Oc2xlKPhwVEmxG8hHuA6/Ansbl+Bc6w==}
+
+  '@fontsource/saira-stencil-one@5.3.1':
+    resolution: {integrity: sha512-c+a5Adhm7nF53xCwBpSFqM29vZstgoWdQC8cK4m9g2ISXsZ0j4IWpyjRPa8e7QcwgNCktkCaHomijqbQ+J9+Cg==}
+
+  '@fontsource/silkscreen@5.3.1':
+    resolution: {integrity: sha512-NsQhXTDd00V2kmK4QdQs5SQBg6zM2aUM67yp5V2fBAiE95yYO5yR7WMJj7rC/N5tyCesZdzJBzWvcQcgvxFGXw==}
+
+  '@fontsource/space-grotesk@5.3.0':
+    resolution: {integrity: sha512-ksnGizDPXIDuvqcTYTSrmZ+evx9sDlS8rp7+42BQ7wU+spt3twEoXfbJz672C+5CLg6VeUQwRy5RXshWb67LcQ==}
+
+  '@fontsource/vt323@5.3.1':
+    resolution: {integrity: sha512-UM/neITYKqD6cuuc12as+f0EMMWmBSGkMJJKkqvdknrV/GMccu7fgb/2oxKJbK5N/HV9Euln7FM1X65dPeAH0Q==}
 
   '@isaacs/cliui@8.0.2':
     resolution: {integrity: sha512-O8jcjabXaleOG9DQ0+ARXWZBTfnP4WNAqzuiJK7ll44AmxGKv/J2M4TPjxjY3znBCfvBXFzucm1twdyFybFqEA==}
@@ -1682,6 +1784,40 @@ snapshots:
     dependencies:
       tslib: 2.9.1
     optional: true
+
+  '@fontsource/b612-mono@5.3.1': {}
+
+  '@fontsource/barlow-condensed@5.3.1': {}
+
+  '@fontsource/big-shoulders-display@5.3.1': {}
+
+  '@fontsource/bodoni-moda@5.3.1': {}
+
+  '@fontsource/chakra-petch@5.3.1': {}
+
+  '@fontsource/doto@5.3.1': {}
+
+  '@fontsource/dseg7-classic@5.3.1': {}
+
+  '@fontsource/fredoka@5.3.1': {}
+
+  '@fontsource/inter@5.3.0': {}
+
+  '@fontsource/jetbrains-mono@5.3.0': {}
+
+  '@fontsource/michroma@5.3.1': {}
+
+  '@fontsource/nixie-one@5.3.1': {}
+
+  '@fontsource/orbitron@5.3.0': {}
+
+  '@fontsource/saira-stencil-one@5.3.1': {}
+
+  '@fontsource/silkscreen@5.3.1': {}
+
+  '@fontsource/space-grotesk@5.3.0': {}
+
+  '@fontsource/vt323@5.3.1': {}
 
   '@isaacs/cliui@8.0.2':
     dependencies:

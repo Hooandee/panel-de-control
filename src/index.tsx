@@ -8,7 +8,7 @@ import { openGameArtworkEditor } from "./components/GameArtworkEditor";
 import { getDuoArtwork, getThemeArtwork, setDuoArtwork, setThemeArtwork } from "./api";
 import { ErrorBoundary, findSP, staticClasses } from "@decky/ui";
 import { definePlugin, openFilePicker, toaster } from "@decky/api";
-import { FC } from "react";
+import { FC, useLayoutEffect, useRef } from "react";
 import { LuSlidersVertical } from "react-icons/lu";
 
 import {
@@ -54,6 +54,8 @@ import { I18nProvider, translate } from "./i18n";
 import { openThemeHealthModal } from "./components/ThemeHealth";
 import { watchQamCover } from "./themes/qamCoverWatch";
 import { ControlCenter } from "./components/ControlCenter";
+import { solidTitleBar } from "./components/solidTitleBar";
+import { subscribeThemeTokens } from "./system/themeTokens";
 import { ReportingBoundary } from "./components/ReportingBoundary";
 import { recordUiDiagnostic, startFrontendErrorReporting } from "./system/uiDiagnostics";
 import { setStaleBackendSink } from "./system/staleBackend";
@@ -94,6 +96,7 @@ import { ambientThemeChannel, startAmbient } from "./ambient";
 import { coverBadgeFor, startUpscalerOverlays, subscribeCoverBadges } from "./upscalers/overlays";
 import { adoptStaleActivePlugin } from "./deckyInternal";
 import { createGameSessionPort } from "./platform/gameSessions";
+import { startHud } from "./hud";
 import { createPowerPort } from "./platform/power";
 import { parseSectionHandoffs } from "./themes/sectionOwnership";
 import {
@@ -116,9 +119,17 @@ import { startPluginQamRuntime } from "./qam/pluginRuntime";
 import { getQamDocument, onQamDocument } from "./qamDocument";
 
 // Steam's public beta stopped exposing the module @decky/ui reads these classes from.
-const PluginTitle: FC = () => (
-  <div className={staticClasses?.Title}>{translate("app.title")}</div>
-);
+const PluginTitle: FC = () => {
+  const title = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const paint = () => solidTitleBar(title.current, staticClasses?.Title);
+    let undo = paint();
+    // A theme switched later repaints the menu: the bar follows it.
+    const stop = subscribeThemeTokens(() => { undo(); undo = paint(); });
+    return () => { stop(); undo(); };
+  }, []);
+  return <div ref={title} className={staticClasses?.Title}>{translate("app.title")}</div>;
+};
 
 const ControlCenterContent: FC = () => (
   <ErrorBoundary>
@@ -353,6 +364,7 @@ export default definePlugin(() => {
     translate,
     recordEvent: (action, detail) => queueUiEvent("ambient", action, detail),
   });
+  const stopHud = startHud({ gameSessions: createGameSessionPort() });
 
   const content = (
     <StandardPluginContent
@@ -394,6 +406,7 @@ export default definePlugin(() => {
       stopCollectionsHeal();
       stopAmbient();
       stopUpscalerOverlays();
+      void stopHud();
       stopArtworkHydration();
       releaseArtworkEditor();
       releaseArtworkHost();

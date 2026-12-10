@@ -8,7 +8,7 @@ import time
 from typing import Callable, Optional
 
 from ..core.image_header import ImageInfo
-from .optimizer import OptimizeError, _run, find_ffmpeg
+from .optimizer import OptimizeError, find_ffmpeg, run_command
 
 BUCKETS = (1280, 1920, 2560)
 MAX_PIXELS = 100_000_000
@@ -77,7 +77,7 @@ def scale_command(ffmpeg: str, source: str, target: str, info: ImageInfo, bucket
 class ImageScaler:
     """Screen-sized copies of theme pictures, made once per source version and size, one at a time."""
 
-    def __init__(self, cache_dir: str, find: Callable[[], Optional[str]] = find_ffmpeg, run: Runner = _run):
+    def __init__(self, cache_dir: str, find: Callable[[], Optional[str]] = find_ffmpeg, run: Runner = run_command):
         self._cache_dir = cache_dir
         self._find = find
         self._run = run

@@ -1,0 +1,161 @@
+[
+  {"name": "empty input yields defaults", "input": {}, "expect": "defaults"},
+  {"name": "not an object yields defaults", "input": "nope", "expect": "defaults"},
+  {"name": "future version yields defaults", "input": {"version": 99, "enabled": true}, "expect": "defaults"},
+  {
+    "name": "rate and position are clamped",
+    "input": {"version": 1, "enabled": true, "mode": "v2", "rateHz": 9, "layouts": {"mine": {"id": "mine", "name": "Mío", "mode": "free", "pieces": [
+      {"id": "a", "kind": "metric", "metric": "fps", "shape": "pill", "x": 1.4, "y": -0.2, "anchor": "tl", "style": {"size": 99, "opacity": 3}}
+    ]}}, "active": "mine"},
+    "expect": {"version": 1, "enabled": true, "mode": "v2", "active": "mine", "rateHz": 4, "layouts": {"mine": {"id": "mine", "name": "Mío", "mode": "free", "pieces": [
+      {"id": "a", "kind": "metric", "metric": "fps", "shape": "pill", "x": 1.0, "y": 0.0, "anchor": "tl", "style": {"font": "inter", "size": 20, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}}
+    ]}}}
+  },
+  {
+    "name": "unknown metric, shape and kind drop the piece",
+    "input": {"version": 1, "layouts": {"m": {"id": "m", "name": "M", "mode": "stack", "pieces": [
+      {"id": "a", "kind": "metric", "metric": "warp_drive", "shape": "pill", "x": 0, "y": 0},
+      {"id": "b", "kind": "metric", "metric": "fps", "shape": "hologram", "x": 0, "y": 0},
+      {"id": "c", "kind": "sticker", "x": 0, "y": 0},
+      {"id": "d", "kind": "text", "text": "GG", "shape": "text", "x": 0.5, "y": 0.5, "anchor": "tc", "group": "top"}
+    ]}}},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:nitido", "rateHz": 2, "layouts": {"m": {"id": "m", "name": "M", "mode": "stack", "pieces": [
+      {"id": "d", "kind": "text", "text": "GG", "shape": "text", "x": 0.5, "y": 0.5, "anchor": "tc", "group": "top", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}}
+    ]}}}
+  },
+  {
+    "name": "active pointing to a missing design falls back to nitido",
+    "input": {"version": 1, "active": "ghost"},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:nitido", "rateHz": 2, "layouts": {}}
+  },
+  {
+    "name": "gallery design names are kept",
+    "input": {"version": 1, "active": "gallery:orbita"},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:orbita", "rateHz": 2, "layouts": {}}
+  },
+  {
+    "name": "retired gallery designs land on their successor",
+    "input": {"version": 1, "active": "gallery:osciloscopio"},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:traza", "rateHz": 2, "layouts": {}}
+  },
+  {
+    "name": "the retired default lands on the new default",
+    "input": {"version": 1, "active": "gallery:margen"},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:nitido", "rateHz": 2, "layouts": {}}
+  },
+  {
+    "name": "an inherited object key is not a retired design",
+    "input": {"version": 1, "active": "gallery:constructor"},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:nitido", "rateHz": 2, "layouts": {}}
+  },
+  {
+    "name": "plate finishes, frames and the caption label are kept, unknown ones dropped",
+    "input": {"version": 1, "active": "g", "layouts": {"g": {"id": "g", "name": "G", "mode": "stack", "pieces": [
+      {"id": "a", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"finish": "glass"}},
+      {"id": "b", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"finish": "tube"}},
+      {"id": "c", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"finish": "frosted"}},
+      {"id": "d", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"finish": "lcd", "font": "seg7", "frame": "brackets", "labelAbove": true}},
+      {"id": "e", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"frame": "bevel", "labelAbove": "yes"}}
+    ]}}},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "g", "rateHz": 2, "layouts": {"g": {"id": "g", "name": "G", "mode": "stack", "pieces": [
+      {"id": "a", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true, "finish": "glass"}},
+      {"id": "b", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true, "finish": "tube"}},
+      {"id": "c", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}},
+      {"id": "d", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"font": "seg7", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true, "finish": "lcd", "frame": "brackets", "labelAbove": true}},
+      {"id": "e", "kind": "metric", "metric": "fps", "shape": "pill", "x": 0.1, "y": 0.1, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}}
+    ]}}}
+  },
+  {
+    "name": "removed gallery designs fall back to nitido",
+    "input": {"version": 1, "active": "gallery:vidriera"},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:nitido", "rateHz": 2, "layouts": {}}
+  },
+  {
+    "name": "new shapes, fonts, shadow, label override, flow and gap are kept; skew, grid, tag and accent are sanitized",
+    "input": {"version": 1, "active": "mine", "layouts": {"mine": {"id": "mine", "name": "N", "mode": "stack", "flow": "column", "gap": 0, "pieces": [
+      {"id": "a", "kind": "metric", "metric": "fps", "shape": "tape", "text": "FPS", "x": 0.1, "y": 0.2, "anchor": "tl",
+       "style": {"font": "b612", "shadow": "glow", "scrim": true, "skew": -99, "tag": "#15171A", "accent": "nope", "lower": true}},
+      {"id": "b", "kind": "metric", "metric": "frametime", "shape": "graph", "x": 0.1, "y": 0.2, "anchor": "br", "style": {"font": "barlow", "grid": "graticule", "skew": 0}},
+      {"id": "c", "kind": "metric", "metric": "cpu_load", "shape": "blocks", "x": 0, "y": 0, "anchor": "tr", "style": {"font": "michroma", "grid": "dots", "lower": false}},
+      {"id": "d", "kind": "metric", "metric": "fps", "shape": "dial", "text": "", "x": 0, "y": 0, "anchor": "tl", "style": {"skew": 12.5}}
+    ]}}},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "mine", "rateHz": 2, "layouts": {"mine": {"id": "mine", "name": "N", "mode": "stack", "flow": "column", "gap": 0, "pieces": [
+      {"id": "a", "kind": "metric", "metric": "fps", "shape": "tape", "text": "FPS", "x": 0.1, "y": 0.2, "anchor": "tl",
+       "style": {"font": "b612", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "glow", "label": true, "unit": true, "scrim": true, "tag": "#15171a", "skew": -45, "lower": true}},
+      {"id": "b", "kind": "metric", "metric": "frametime", "shape": "graph", "x": 0.1, "y": 0.2, "anchor": "br",
+       "style": {"font": "barlow", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true, "grid": "graticule"}},
+      {"id": "c", "kind": "metric", "metric": "cpu_load", "shape": "blocks", "x": 0.0, "y": 0.0, "anchor": "tr",
+       "style": {"font": "michroma", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}},
+      {"id": "d", "kind": "metric", "metric": "fps", "shape": "dial", "x": 0.0, "y": 0.0, "anchor": "tl",
+       "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true, "skew": 12.5}}
+    ]}}}
+  },
+  {
+    "name": "default flow and gap are not written, out of range gap is clamped",
+    "input": {"version": 1, "active": "mine", "layouts": {
+      "mine": {"id": "mine", "name": "N", "mode": "stack", "flow": "row", "gap": 0.8, "pieces": []},
+      "wide": {"id": "wide", "name": "W", "mode": "stack", "flow": "diagonal", "gap": 99, "pieces": []}}},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "mine", "rateHz": 2, "layouts": {
+      "mine": {"id": "mine", "name": "N", "mode": "stack", "pieces": []},
+      "wide": {"id": "wide", "name": "W", "mode": "stack", "gap": 10, "pieces": []}}}
+  },
+  {
+    "name": "style colors, rule and long text are sanitized",
+    "input": {"version": 1, "layouts": {"m": {"id": "m", "name": "M", "mode": "free", "pieces": [
+      {"id": "a", "kind": "metric", "metric": "fps", "shape": "text", "x": 0, "y": 0, "anchor": "zz",
+       "style": {"font": "comic", "color": "red", "bg": "#00000080", "border": "#fff", "shadow": "glow", "label": false, "radius": 400,
+                 "colorRule": {"stops": [{"at": 55, "color": "#4ade80"}, {"at": 0, "color": "#ef4444"}, {"at": 30, "color": "nope"}]}}},
+      {"id": "b", "kind": "text", "text": "0123456789012345678901234567890123456789012345678901234567890123456789", "shape": "pill", "x": 0, "y": 0}
+    ]}}},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:nitido", "rateHz": 2, "layouts": {"m": {"id": "m", "name": "M", "mode": "free", "pieces": [
+      {"id": "a", "kind": "metric", "metric": "fps", "shape": "text", "x": 0.0, "y": 0.0, "anchor": "tl",
+       "style": {"font": "inter", "size": 3, "color": "#ffffff", "bg": "#00000080", "opacity": 1, "radius": 100, "shadow": "glow", "label": false, "unit": true,
+                 "colorRule": {"stops": [{"at": 0, "color": "#ef4444"}, {"at": 55, "color": "#4ade80"}]}}},
+      {"id": "b", "kind": "text", "text": "012345678901234567890123456789012345678901234567890123456789", "shape": "pill", "x": 0.0, "y": 0.0, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}}
+    ]}}}
+  },
+  {
+    "name": "hidden is kept only when true",
+    "input": {"version": 1, "layouts": {"h": {"id": "h", "name": "H", "mode": "free", "pieces": [
+      {"id": "a", "kind": "text", "text": "x", "shape": "text", "x": 0.5, "y": 0.5, "hidden": true},
+      {"id": "b", "kind": "text", "text": "x", "shape": "text", "x": 0.5, "y": 0.5, "hidden": "yes"}
+    ]}}},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:nitido", "rateHz": 2, "layouts": {"h": {"id": "h", "name": "H", "mode": "free", "pieces": [
+      {"id": "a", "kind": "text", "text": "x", "shape": "text", "x": 0.5, "y": 0.5, "anchor": "tl", "hidden": true, "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}},
+      {"id": "b", "kind": "text", "text": "x", "shape": "text", "x": 0.5, "y": 0.5, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}}
+    ]}}}
+  },
+  {
+    "name": "fallback and pairWith are kept when valid",
+    "input": {"version": 1, "layouts": {"f": {"id": "f", "name": "F", "mode": "free", "pieces": [
+      {"id": "a", "kind": "metric", "metric": "battery", "shape": "gauge", "x": 0.5, "y": 0.5, "fallback": "gpu_temp", "pairWith": "b"},
+      {"id": "b", "kind": "metric", "metric": "fps", "shape": "text", "x": 0.5, "y": 0.5, "fallback": "nope", "pairWith": 7},
+      {"id": "c", "kind": "text", "text": "x", "shape": "text", "x": 0.5, "y": 0.5, "fallback": "fps"}
+    ]}}},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:nitido", "rateHz": 2, "layouts": {"f": {"id": "f", "name": "F", "mode": "free", "pieces": [
+      {"id": "a", "kind": "metric", "metric": "battery", "shape": "gauge", "x": 0.5, "y": 0.5, "anchor": "tl", "fallback": "gpu_temp", "pairWith": "b", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}},
+      {"id": "b", "kind": "metric", "metric": "fps", "shape": "text", "x": 0.5, "y": 0.5, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}},
+      {"id": "c", "kind": "text", "text": "x", "shape": "text", "x": 0.5, "y": 0.5, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}}
+    ]}}}
+  },
+  {
+    "name": "a skin is kept on a template",
+    "input": {"version": 1, "active": "gallery:fluidez", "skin": "neon"},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:fluidez", "rateHz": 2, "layouts": {}, "skin": "neon"}
+  },
+  {
+    "name": "a skin on a style, not an experience, is dropped",
+    "input": {"version": 1, "active": "gallery:nitido", "skin": "neon"},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:nitido", "rateHz": 2, "layouts": {}}
+  },
+  {
+    "name": "a skin naming the template in use is dropped",
+    "input": {"version": 1, "active": "gallery:neon", "skin": "neon"},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:neon", "rateHz": 2, "layouts": {}}
+  },
+  {
+    "name": "an unknown skin, or one on an own design, is dropped",
+    "input": {"version": 1, "active": "mine-1", "skin": "neon", "layouts": {"mine-1": {"id": "mine-1", "name": "A", "mode": "free", "pieces": []}}},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "mine-1", "rateHz": 2, "layouts": {"mine-1": {"id": "mine-1", "name": "A", "mode": "free", "pieces": []}}}
+  }
+]

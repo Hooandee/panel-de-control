@@ -1,5 +1,6 @@
 import { theme } from "./theme";
 import { FALLBACK_ACCENT_RGB } from "./system/accentColor";
+import { ensureDocumentStyle } from "./system/documentStyle";
 
 // Steam stamps `gpfocus` on the element holding gamepad focus; scoping the ring to
 // our root covers every control. Colour comes from the --pdc-accent-rgb variable.
@@ -100,16 +101,7 @@ html:root #QuickAccess-Menu .${PDC_ROOT} .pdc-dashboard-card.gpfocus {
 
 export function ensureFocusStyles(doc: Document = document): void {
   try {
-    const css = buildFocusCss();
-    const existing = doc.getElementById(FOCUS_STYLE_ID);
-    if (existing) {
-      if (existing.textContent !== css) existing.textContent = css;
-      return;
-    }
-    const el = doc.createElement("style");
-    el.id = FOCUS_STYLE_ID;
-    el.textContent = css;
-    doc.head.appendChild(el);
+    ensureDocumentStyle(doc, FOCUS_STYLE_ID, buildFocusCss());
   } catch {
     /* best-effort */
   }

@@ -5,6 +5,7 @@ interface Props {
   onPress: () => void | Promise<void>;
   disabled?: boolean;
   noFocusRing?: boolean;
+  preferredFocus?: boolean;
   pressed?: boolean;
   checked?: boolean;
   expanded?: boolean;
@@ -18,6 +19,7 @@ export const QamAction: FC<Props> = ({
   onPress,
   disabled = false,
   noFocusRing,
+  preferredFocus,
   pressed,
   checked,
   expanded,
@@ -54,6 +56,7 @@ export const QamAction: FC<Props> = ({
   return (
     <Focusable
       noFocusRing={noFocusRing}
+      {...(preferredFocus ? { preferredFocus: true } : {})}
       aria-label={label}
       data-pdc-part={part}
       aria-pressed={isCheckbox ? undefined : pressed}

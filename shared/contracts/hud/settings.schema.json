@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HUD v2 settings",
+  "type": "object",
+  "required": ["version", "enabled", "mode", "active", "rateHz", "layouts"],
+  "properties": {
+    "version": {"const": 1},
+    "enabled": {"type": "boolean"},
+    "mode": {"enum": ["v2", "classic"]},
+    "active": {"type": "string", "description": "gallery:<esencial|fluidez|estado|marcador|discreto|termico|analisis|cuadro|linea|nitido|punto|cinta|cristal|arena|salpicadero|sector|horizonte|traza|fosforo|neon|orbita|nixie|segmentos|hifi|estudio|tactico|mecha|bolsillo|suizo|gala|caramelo|revista|holo|letrero|synthwave|visor|radar|vintage|retro|vapor|lofi|cupertino|material> or a key of layouts; the retired margen, cabina, boxes, tacometro and osciloscopio are read as nitido, horizonte, sector, salpicadero and traza"},
+    "rateHz": {"type": "integer", "minimum": 1, "maximum": 4},
+    "skin": {"type": "string", "description": "id of the template whose look a template in use wears; kept only while active is a gallery design other than it"},
+    "layouts": {"type": "object", "maxProperties": 30, "additionalProperties": {"$ref": "#/$defs/layout"}}
+  },
+  "$defs": {
+    "layout": {
+      "type": "object",
+      "required": ["id", "name", "mode", "pieces"],
+      "properties": {
+        "id": {"type": "string", "maxLength": 40},
+        "name": {"type": "string", "maxLength": 40},
+        "mode": {"enum": ["stack", "free"]},
+        "flow": {"enum": ["row", "column"], "description": "stack groups line up in rows (default) or columns"},
+        "gap": {"type": "number", "minimum": 0, "maximum": 10, "description": "percent of screen height between pieces of a stack group; default 0.8"},
+        "pieces": {"type": "array", "maxItems": 40, "items": {"$ref": "#/$defs/piece"}}
+      }
+    },
+    "piece": {
+      "type": "object",
+      "required": ["id", "kind", "shape", "x", "y", "anchor", "style"],
+      "properties": {
+        "id": {"type": "string", "maxLength": 40},
+        "kind": {"enum": ["metric", "text"]},
+        "metric": {"enum": ["fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "tdp", "power", "battery", "battery_time", "ram", "vram", "fan", "clock", "session"]},
+        "text": {"type": "string", "maxLength": 60, "description": "text of a text piece; label override on a metric piece"},
+        "shape": {"enum": ["text", "pill", "ring", "bar", "graph", "gauge", "tape", "blocks", "dial"]},
+        "x": {"type": "number", "minimum": 0, "maximum": 1},
+        "y": {"type": "number", "minimum": 0, "maximum": 1},
+        "anchor": {"enum": ["tl", "tr", "bl", "br", "tc", "bc"]},
+        "group": {"type": "string", "maxLength": 20},
+        "fallback": {"enum": ["fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "tdp", "power", "battery", "battery_time", "ram", "vram", "fan", "clock", "session"], "description": "metric drawn instead when the machine lacks the piece's metric"},
+        "pairWith": {"type": "string", "maxLength": 40, "description": "id of a piece this one is drawn with; hidden when that piece is not drawn"},
+        "style": {
+          "type": "object",
+          "properties": {
+            "font": {"enum": ["inter", "space", "orbitron", "pixel", "mono", "b612", "barlow", "michroma", "seg7", "dots", "silk", "chakra", "fredoka", "bodoni", "poster", "stencil", "nixie"]},
+            "size": {"type": "number", "minimum": 1, "maximum": 20, "description": "percent of screen height"},
+            "color": {"type": "string", "pattern": "^#[0-9a-f]{6}([0-9a-f]{2})?$"},
+            "bg": {"type": "string"},
+            "border": {"type": "string"},
+            "opacity": {"type": "number", "minimum": 0, "maximum": 1},
+            "radius": {"type": "number", "minimum": 0, "maximum": 100},
+            "shadow": {"enum": ["none", "soft", "glow"]},
+            "accent": {"type": "string", "description": "label and unit color"},
+            "tag": {"type": "string", "description": "fill of the label block"},
+            "skew": {"type": "number", "minimum": -45, "maximum": 45, "description": "plate slant in degrees; omitted when 0"},
+            "grid": {"enum": ["graticule"], "description": "scale behind a graph; omitted when none"},
+            "scrim": {"type": "boolean", "description": "soft gradient behind the whole group; omitted when false"},
+            "lower": {"type": "boolean", "description": "lowercase labels; omitted when false"},
+            "finish": {"enum": ["glass", "crt", "lcd", "vfd", "nixie", "brushed", "paper", "enamel", "holo", "hazard", "tube", "bevel"], "description": "plate surface drawn over bg; omitted when plain"},
+            "frame": {"enum": ["brackets", "chamfer"], "description": "corner brackets or cut corners; omitted when none"},
+            "labelAbove": {"type": "boolean", "description": "label set over the value; omitted when false"},
+            "label": {"type": "boolean"},
+            "unit": {"type": "boolean"},
+            "colorRule": {"type": "object", "properties": {"stops": {"type": "array", "maxItems": 6}}}
+          }
+        }
+      }
+    }
+  }
+}

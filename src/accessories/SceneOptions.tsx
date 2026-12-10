@@ -5,7 +5,7 @@ import { FC, useState } from "react";
 import { accessoryEvent } from "../api";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
-import { useLive } from "./EditorShell";
+import { useLive } from "../components/editor";
 import { openCityModal } from "./CityModal";
 import { PetCare } from "./PetCare";
 
