@@ -46,11 +46,11 @@ export const ListRow: FC<{
       style={{ display: "flex", alignItems: "center", width: "100%", minWidth: 0, height: "auto", minHeight: dense ? m.row : theme.ev.frame(m).row, boxSizing: "border-box", padding: dense ? `${theme.space.xs}px ${theme.space.sm}px` : `${second ? theme.space.sm : theme.space.xs + 2}px ${theme.ev.frame(m).rowPad}`,
         gap: dense ? theme.space.sm : theme.space.md, textAlign: "left", justifyContent: "flex-start", fontSize: theme.ev.fontBody, lineHeight: 1.2, opacity: reason ? 0.6 : 1 }}>
       {/* A grid so a note sits under the name and the leading visual and the trailing value stay level with the name. */}
-      <span style={{ display: "grid", gridTemplateColumns: `${leading ? "auto " : ""}minmax(0, 1fr)${hasTrailing ? " auto" : ""}`, columnGap: dense ? theme.space.sm : theme.space.md, rowGap: 2, alignItems: "center", width: "100%", minWidth: 0 }}>
+      <span style={{ display: "grid", gridTemplateColumns: `${leading ? "auto " : ""}minmax(min-content, 1fr)${hasTrailing ? " auto" : ""}`, columnGap: dense ? theme.space.sm : theme.space.md, rowGap: 2, alignItems: "center", width: "100%", minWidth: 0 }}>
         {leading && <span style={{ gridRow: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>{leading}</span>}
-        <span style={{ gridRow: 1, fontSize: theme.ev.fontBody, lineHeight: 1.2, textAlign: "left", fontWeight: 500, overflowWrap: "anywhere",
+        <span style={{ gridRow: 1, fontSize: theme.ev.fontBody, lineHeight: 1.2, textAlign: "left", fontWeight: 500, overflowWrap: "break-word",
           ...(clamp ? { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: clamp, overflow: "hidden" } : {}) }}>{label}</span>
-        {hasTrailing && <span data-row-trailing={onTrailing ? "" : undefined} style={{ gridRow: 1, display: "flex", alignItems: "center", ...(onTrailing ? { padding: theme.space.xs, margin: -theme.space.xs } : {}) }}>{trailing ?? <Check on />}</span>}
+        {hasTrailing && <span data-row-trailing={onTrailing ? "" : undefined} style={{ gridRow: 1, display: "flex", alignItems: "center", minWidth: 0, overflow: "hidden", ...(onTrailing ? { padding: theme.space.xs, margin: -theme.space.xs } : {}) }}>{trailing ?? <Check on />}</span>}
         {second && <span data-row-note style={{ gridRow: 2, gridColumn: leading ? 2 : 1, fontSize: theme.ev.fontCaption, color: theme.ev.textMuted, fontWeight: 400, lineHeight: 1.25 }}>{second}</span>}
       </span>
     </DialogButton>

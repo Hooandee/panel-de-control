@@ -57,8 +57,8 @@ export function MenuRow<T extends string>({ label, value, options, onPick, leadi
     <div ref={box}>
       <ListRow label={label} note={note} ariaLabel={current ? `${label}: ${current.label}` : label} leading={leading} onPick={open}
         trailing={(
-          <span style={{ display: "flex", alignItems: "center", gap: theme.space.sm, color: theme.ev.textMuted, fontSize: theme.ev.fontBody }}>
-            {current && <span style={{ maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{current.label}</span>}
+          <span style={{ display: "flex", alignItems: "center", gap: theme.space.sm, minWidth: 0, color: theme.ev.textMuted, fontSize: theme.ev.fontBody }}>
+            {current && <span style={{ minWidth: 0, maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{current.label}</span>}
             <LuChevronDown aria-hidden />
           </span>
         )} />
