@@ -138,7 +138,7 @@
                 <StackPanel x:Name="DesktopNavPinned" Grid.Row="2" Margin="0,12,0,0" Spacing="2" />
             </Grid>
             <ScrollViewer x:Name="DesktopScroller" Grid.Column="1" VerticalScrollBarVisibility="Auto">
-                <StackPanel x:Name="DesktopContent" MaxWidth="1180" Padding="40,30,40,24" />
+                <StackPanel x:Name="DesktopContent" HorizontalAlignment="Left" Padding="40,30,40,24" />
             </ScrollViewer>
             <Grid x:Name="DesktopTitleBar" Grid.Column="1" Style="{StaticResource PdcTitleBarStyle}">
                 <TextBlock x:Name="DesktopTitleText" Margin="16,0,0,0" VerticalAlignment="Center" Style="{StaticResource PdcCaptionStyle}" />

@@ -1500,6 +1500,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     }
 
     private const double DesktopTwoColumnWidth = 980;
+    private const double DesktopContentMaxWidth = 1180;
     private const string PinnedSectionId = "settings";
     private readonly List<SectionView> sections = new();
     private int selectedSection;
@@ -1550,7 +1551,11 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         SectionHeaderBlock.Visibility = Visibility.Visible;
         SectionTitle.Style = Components.Style("PdcDisplayTitleStyle");
         SectionDescription.Style = Components.Style("PdcLeadStyle");
-        DesktopScroller.SizeChanged += (_, _) => ReflowDesktopColumns();
+        DesktopScroller.SizeChanged += (_, _) =>
+        {
+            CenterDesktopContent();
+            ReflowDesktopColumns();
+        };
         ExtendIntoTitleBar();
     }
 
@@ -1591,6 +1596,16 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         {
             CrashLog.Write("desktop-titlebar", exception);
         }
+    }
+
+    // Centred by hand: with MaxWidth the ScrollViewer centred the page in a slot wider than the viewport, so a wide
+    // window pushed the right column off screen.
+    private void CenterDesktopContent()
+    {
+        var available = DesktopScroller.ViewportWidth > 0 ? DesktopScroller.ViewportWidth : DesktopScroller.ActualWidth;
+        var width = Math.Min(DesktopContentMaxWidth, available);
+        DesktopContent.Width = width;
+        DesktopContent.Margin = new Thickness(Math.Max(0, (available - width) / 2), 0, 0, 0);
     }
 
     private void ReflowDesktopColumns()
