@@ -45,7 +45,7 @@ const Tile: FC<{ source: Resolved; active: boolean; onPick: () => void }> = ({ s
         textAlign: "left", borderRadius: theme.ev.radiusMd, background: theme.ev.surfaceRaised, boxShadow: `inset 0 0 0 ${active ? 2 : 1}px ${active ? theme.ev.accent : theme.ev.hairline}` }}>
       <div style={{ position: "relative", width: "100%", paddingTop: "56.25%", borderRadius: theme.ev.radiusSm, overflow: "hidden", ...(loading ? SKELETON : { background: backdrop(url) }) }}>
         <style>{SKELETON_CSS}</style>
-        {active && <span aria-hidden style={{ position: "absolute", top: theme.space.xs, right: theme.space.xs, width: 20, height: 20, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", background: theme.ev.accent, color: theme.ev.onAccent, fontSize: 13 }}><LuCheck /></span>}
+        {active && <span aria-hidden style={{ position: "absolute", top: theme.space.xs, right: theme.space.xs, width: theme.ev.px(20), height: theme.ev.px(20), borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: theme.ev.accent, color: theme.ev.onAccent, fontSize: theme.ev.px(13) }}><LuCheck /></span>}
       </div>
       <span style={{ fontSize: theme.ev.fontCaption, lineHeight: 1.25, padding: `0 ${theme.space.xs}px`, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: active ? 700 : 400 }}>{name}</span>
     </DialogButton>

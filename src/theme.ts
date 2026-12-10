@@ -158,9 +158,9 @@ const editorVars = {
   px(size: number): string {
     return scaled(`${size}px`);
   },
-  /** A font size a few pixels off the themed one. */
+  /** A font size a few pixels off the themed one; the pixels grow with the full-screen editor's text. */
   plus(size: string, px: number): string {
-    return `calc(${size} + ${px}px)`;
+    return `calc(${size} + ${scaled(`${px}px`)})`;
   },
 };
 
