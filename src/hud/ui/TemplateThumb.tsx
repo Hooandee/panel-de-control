@@ -44,6 +44,11 @@ export function cropFor(box: { left: number; top: number; right: number; bottom:
   return { scale, x, y, ...(cut ? { cut } : {}) };
 }
 
+// The zoom found for a design at a size, kept so the menu opened again draws it at once, without a hidden first pass.
+// Keyed by content: the design in use arrives as a fresh object on every render of the menu.
+const crops = new Map<string, Crop>();
+const CROPS_KEPT = 200;
+
 const ALIGN: Record<HudLayout["pieces"][number]["anchor"], CropOptions["align"]> = { tl: "start", bl: "start", tr: "end", br: "end", tc: "center", bc: "center" };
 
 function fadeOf(cut: Crop["cut"], padding: number): string | undefined {
@@ -82,7 +87,9 @@ export const TemplateThumb: FC<{
   boostWide?: boolean;
 }> = ({ layout, width, height, capabilities, locale, scene, source, padding = theme.space.md, maxScale = 2.2, boost = 1, boostWide = true }) => {
   const screen = useRef<HTMLDivElement>(null);
-  const [crop, setCrop] = useState<Crop | null>(null);
+  const cropKey = useMemo(() => `${width}x${height}:${padding}:${maxScale}:${boost}:${boostWide}:${Object.keys(capabilities).filter((metric) => capabilities[metric as keyof Capabilities] === false).join()}:${JSON.stringify(layout)}`,
+    [width, height, padding, maxScale, boost, boostWide, capabilities, layout]);
+  const [crop, setCrop] = useState<Crop | null>(() => crops.get(cropKey) ?? null);
   const sample = useMemo<LiveSource>(() => {
     const snapshot = sampleSnapshot(capabilities);
     return { latest: () => snapshot, subscribe: () => () => undefined };
@@ -94,6 +101,8 @@ export const TemplateThumb: FC<{
     const node = screen.current;
     if (!node) return undefined;
     ensureFonts(node.ownerDocument);
+    // Already measured with its fonts in: measuring again would force a layout for the same answer.
+    if (crops.has(cropKey) && node.ownerDocument.fonts?.status !== "loading") return undefined;
     let alive = true;
     const measure = () => {
       if (!alive) return;
@@ -117,13 +126,16 @@ export const TemplateThumb: FC<{
         return;
       }
       const next = cropFor({ left, top, right, bottom }, { width, height, padding, maxScale, boost, boostWide, align: ALIGN[layout.pieces[0]?.anchor ?? "tl"] });
+      crops.delete(cropKey);
+      crops.set(cropKey, next);
+      if (crops.size > CROPS_KEPT) crops.delete(crops.keys().next().value!);
       setCrop((previous) => (previous && Math.abs(previous.scale - next.scale) < 0.001 && Math.abs(previous.x - next.x) < 0.5 && Math.abs(previous.y - next.y) < 0.5 ? previous : next));
     };
     measure();
     // Text changes width once its font arrives.
     void node.ownerDocument.fonts?.ready.then(measure);
     return () => { alive = false; };
-  }, [groups, width, height, padding, maxScale, boost, boostWide, screenWidth, capabilities, layout]);
+  }, [groups, width, height, padding, maxScale, boost, boostWide, screenWidth, capabilities, layout, cropKey]);
 
   return (
     <div aria-hidden data-pdc-own-font style={{ position: "relative", width, height, overflow: "hidden", background: scene ?? THUMB_SCENE, borderRadius: theme.radius.sm, pointerEvents: "none", flex: "0 0 auto" }}>

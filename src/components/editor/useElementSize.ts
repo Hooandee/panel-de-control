@@ -7,9 +7,9 @@ export function useElementSize(ref: RefObject<HTMLElement | null>): { width: num
     const element = ref.current;
     if (!element) return undefined;
     const measure = () => setSize((previous) => (previous.width === element.clientWidth && previous.height === element.clientHeight ? previous : { width: element.clientWidth, height: element.clientHeight }));
-    measure();
     const Observer = (element.ownerDocument.defaultView as (Window & { ResizeObserver?: typeof ResizeObserver }) | null)?.ResizeObserver;
-    if (!Observer) return undefined;
+    // The observer's first report comes after layout, where reading the size is free; measuring here forces a layout per element.
+    if (!Observer) { measure(); return undefined; }
     const observer = new Observer(measure);
     observer.observe(element);
     return () => observer.disconnect();

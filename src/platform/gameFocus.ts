@@ -19,13 +19,18 @@ function steamUi(): SteamUiFocus | undefined {
   }
 }
 
-/** Which side menu (main menu, quick access) is open over the screen: 0 when none. */
-function openSideMenu(): number {
+/** Steam's side menus (main menu, quick access) open over whatever is in front: over a running game Steam's
+ *  own page stays on its running-app route, so the game is still what shows beside the menu. */
+const GAME_ROUTE = "/apprunning";
+
+export interface SideMenuState { open: boolean; overGame: boolean }
+
+function sideMenuState(): SideMenuState {
   try {
-    const store = (globalThis as unknown as { SteamUIStore?: { WindowStore?: { GamepadUIMainWindowInstance?: { MenuStore?: { GetOpenSideMenu?(): number } } } } }).SteamUIStore;
-    return store?.WindowStore?.GamepadUIMainWindowInstance?.MenuStore?.GetOpenSideMenu?.() ?? 0;
+    const main = (globalThis as unknown as { SteamUIStore?: { WindowStore?: { GamepadUIMainWindowInstance?: { MenuStore?: { GetOpenSideMenu?(): number }; m_locationPathname?: string } } } }).SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance;
+    return { open: !!main?.MenuStore?.GetOpenSideMenu?.(), overGame: main?.m_locationPathname === GAME_ROUTE };
   } catch {
-    return 0;
+    return { open: false, overGame: false };
   }
 }
 
@@ -38,7 +43,7 @@ function focusedAppid(event: unknown): number | null {
  * Steam in front of the game. A side menu (quick access, main menu) also takes the focus, but the game stays on screen
  * beside it: that does not count, so the HUD stays up while it is tuned from the quick access menu.
  */
-export function createSteamFocusPort(read: () => SteamUiFocus | undefined = steamUi, sideMenu: () => number = openSideMenu): FocusPort {
+export function createSteamFocusPort(read: () => SteamUiFocus | undefined = steamUi, sideMenu: () => SideMenuState = sideMenuState): FocusPort {
   return {
     subscribe(listener) {
       let last: boolean | null = null;
@@ -50,13 +55,14 @@ export function createSteamFocusPort(read: () => SteamUiFocus | undefined = stea
         listener(front);
       };
       const cancel = () => { if (timer !== null) clearTimeout(timer); timer = null; };
-      // Steam took the focus: in front unless a side menu is what took it; once that menu closes with Steam still in
-      // focus (it went on to the library), Steam is in front after all.
+      // Steam took the focus: in front unless it is a side menu over the game. While the menu is open it is checked
+      // again, since from it the user can go on to the library.
       const settle = () => {
         timer = setTimeout(() => {
           timer = null;
-          if (sideMenu()) settle();
-          else report(true);
+          const menu = sideMenu();
+          report(!(menu.open && menu.overGame));
+          if (menu.open) settle();
         }, MENU_SETTLE_MS);
       };
       try {
