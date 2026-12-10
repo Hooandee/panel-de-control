@@ -295,7 +295,7 @@ export interface RecipeInfo {
   game_config?: boolean;
   game_config_matches?: boolean;
   anr_settings?: { setting: string; value: string }[];
-  witcher_anr_fsr?: boolean;
+  witcher_fsr?: boolean;
   fps_counter?: boolean;
   quality_on_exit?: boolean;
   recommended_input?: "dlss" | "fsr31" | "fsr2" | "xess" | null;

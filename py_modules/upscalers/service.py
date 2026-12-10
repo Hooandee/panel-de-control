@@ -1124,8 +1124,8 @@ class UpscalerService:
         install = entry.get("install")
         automatic = None
         recipe_info = _recipe_info(recipe)
-        if recipe_info and self._witcher_fsr_guard(installed):
-            recipe_info["witcher_anr_fsr"] = True
+        if recipe_info and self._witcher_config(installed, recipe):
+            recipe_info["witcher_fsr"] = True
         if recipe_info and recipe.game_config:
             recipe_info["game_config_matches"] = game_config.matches(game_config.prefix_user(self.home, installed), recipe.game_config)
         if recipe_info and (installed.native or not analysis.get("inputs", {}).get(recipe_info["recommended_input"])):
@@ -1556,7 +1556,8 @@ class UpscalerService:
                     if skyrim.applies_to(installed):
                         self._rollback_skyrim(installed, checkpoint)
                     if record := checkpoint.get("witcher_dx12"):
-                        game_config.rollback_witcher(game_config.prefix_user(self.home, installed), record)
+                        game_config.rollback_profile(game_config.prefix_user(self.home, installed),
+                                                     self._witcher_config(installed), record)
                     if receipt:
                         checkpoint["recipe_prefix"] = receipt
                         self.scaler_transitions._save(checkpoint)
@@ -2226,19 +2227,20 @@ class UpscalerService:
             "args": list(recipe.args) if recipe else [],
             "added_args": [],
         }
+        witcher_config = self._witcher_config(installed, recipe)
         if automatic_operation and "game_config" in previous:
             entry["install"]["game_config"] = previous["game_config"]
-        elif recipe and recipe.game_config and not automatic_operation:
+        elif recipe and recipe.game_config and recipe.appid != "292030" and not automatic_operation:
             entry["install"]["game_config"] = game_config.carry(
                 previous.get("game_config"), game_config.apply(game_config.prefix_user(self.home, installed), recipe.game_config))
-        if self._witcher_fsr_guard(installed):
+        if witcher_config:
             if automatic_operation and "witcher_dx12" in previous:
                 entry["install"]["witcher_dx12"] = previous["witcher_dx12"]
-            elif not automatic_operation and (wants_anr or previous.get("witcher_dx12")):
+            elif not automatic_operation:
                 user = game_config.prefix_user(self.home, installed)
                 try:
-                    entry["install"]["witcher_dx12"] = game_config.apply_witcher_fsr(
-                        user, choice.get("quality"), self._record_witcher)
+                    entry["install"]["witcher_dx12"] = game_config.apply_profile(
+                        user, witcher_config, ("PostProcess.AAMode", "6"), self._record_witcher)
                 except OSError:
                     entry["install"]["witcher_dx12"] = {"state": "write_failed"}
         fresh = entry["install"]
@@ -2875,18 +2877,22 @@ class UpscalerService:
             pass
         raise UpscalerError("recipe_files_invalid", "SettingsUser.json")
 
-    def _witcher_fsr_guard(self, installed: games.Installed) -> bool:
-        return (installed.appid == game_config.WITCHER_APPID and self.gpu in catalog.ANR_BUILDS
-                and not (installed.native or installed.shortcut or installed.launcher))
+    def _witcher_config(self, installed: games.Installed, recipe=None):
+        if (installed.appid != "292030" or self.gpu not in catalog.ANR_BUILDS
+                or installed.native or installed.shortcut or installed.launcher):
+            return ()
+        recipe = recipe or recipes.recipe_for(installed.appid, game_build=installed.build_id)
+        return recipe.game_config if recipe else ()
 
     def _record_witcher(self, before: dict, after: dict):
-        return self._record_game_settings(game_config.WITCHER_APPID, "witcher_dx12", before, after)
+        return self._record_game_settings("292030", "witcher_dx12", before, after)
 
     def _restore_witcher(self, installed: games.Installed, install: dict) -> dict | None:
-        if install.get("engine", "optiscaler") != "optiscaler" or not self._witcher_fsr_guard(installed):
+        if install.get("engine", "optiscaler") != "optiscaler" or not (settings := self._witcher_config(installed)):
             return None
         try:
-            return game_config.restore_witcher(game_config.prefix_user(self.home, installed), install.get("witcher_dx12"),
+            return game_config.restore_profile(game_config.prefix_user(self.home, installed), settings,
+                                               ("PostProcess.AAMode", "6"), install.get("witcher_dx12"),
                                                self._record_witcher)
         except OSError:
             return {"state": "write_failed"}

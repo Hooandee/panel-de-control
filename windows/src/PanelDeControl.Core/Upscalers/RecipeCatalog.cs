@@ -674,7 +674,7 @@ public sealed class RecipeCatalog
             .Select(entry => Object(entry, new[] { "setting", "value" }))
             .Select(entry => new KeyValuePair<string, string>(Text(entry.Get("setting")!, 80), Text(entry.Get("value")!, 40)))
             .ToList();
-        var extras = ReadExtras(item);
+        var extras = ReadExtras(item, platform);
         if (extras.Inject is not null && platform != "windows")
         {
             throw Error("invalid_inject");
@@ -732,7 +732,7 @@ public sealed class RecipeCatalog
         };
     }
 
-    private static GameRecipe ReadExtras(DataObject item)
+    private static GameRecipe ReadExtras(DataObject item, string platform)
     {
         var extras = new GameRecipe();
         if (item.Get("proxy") is { } proxy)
@@ -775,10 +775,18 @@ public sealed class RecipeCatalog
         }
         extras.GameConfig = ((item.Get("game_config") as DataArray)?.Items ?? Array.Empty<DataValue>())
             .Select(entry => Object(entry, new[] { "file", "element", "value" }))
-            .Select(entry => new GameConfigChange(
-                SafePath(entry.Get("file")!),
-                entry.Get("element") is DataString { Value: var element } && WordPattern.IsMatch(element) ? element : throw Error("invalid_game_config"),
-                Text(entry.Get("value")!, 80)))
+            .Select(entry =>
+            {
+                var file = SafePath(entry.Get("file")!);
+                var key = entry.Get("element") is DataString { Value: var element } ? element : throw Error("invalid_game_config");
+                var protonIni = platform == "linux"
+                    && (file.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".settings", StringComparison.OrdinalIgnoreCase));
+                if (!WordPattern.IsMatch(key) && !(protonIni && IniKeyPattern.IsMatch(key)))
+                {
+                    throw Error("invalid_game_config");
+                }
+                return new GameConfigChange(file, key, Text(entry.Get("value")!, 80));
+            })
             .ToList();
         if (item.Get("mod_launch_exe") is { } launch)
         {

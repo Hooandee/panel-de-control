@@ -66,7 +66,7 @@ class Recipe:
     mod_frame_generation: str | None = None
     # The game's launcher deletes unknown libraries beside the exe at every start; read-only ones survive.
     protect_dlls: bool = False
-    # (file under the prefix's user folder, XML element, text) set on install and put back on removal.
+    # (file under the prefix's user folder, XML element or INI Section.Key, value).
     game_config: tuple[tuple[str, str, str], ...] = ()
     # False when the game fails to start with FSR 4's loader in place of its FSR 3.1 amd_fidelityfx_dx12.dll.
     legacy_ffx_swap: bool = True

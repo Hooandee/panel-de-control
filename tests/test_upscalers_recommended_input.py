@@ -2,19 +2,19 @@ from dataclasses import replace
 
 import pytest
 
-from test_upscalers import _service, _write, fake_catalog, proc, steam
+from test_upscalers import _service, fake_catalog, proc, steam
 from upscalers import recipe_catalog
 
 
 @pytest.mark.parametrize('native, detected, expected', [
-    (False, True, 'xess'), (False, False, None), (True, True, None),
+    (False, True, 'fsr31'), (False, False, None), (True, True, None),
 ])
 def test_game_input_recommendation_requires_detected_input(steam, fake_catalog, proc, monkeypatch, native, detected, expected):
     monkeypatch.setattr(recipe_catalog.host_platform, 'system', lambda: 'Linux')
     monkeypatch.setattr(recipe_catalog.host_platform, 'machine', lambda: 'x86_64')
     service = _service(steam, fake_catalog, proc)
-    if detected:
-        _write(steam[1] / 'bin/x64_dx12/libxess.dll')
+    if not detected:
+        (steam[1] / 'bin/x64_dx12/amd_fidelityfx_upscaler_dx12.dll').unlink()
     if native:
         installed = replace(service._find('292030'), native=True)
         monkeypatch.setattr(service, '_find', lambda appid, lookup=None: installed)

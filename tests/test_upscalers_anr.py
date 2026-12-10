@@ -85,7 +85,8 @@ def test_anr_build_is_fsr_412_on_optiscaler_10_and_only_while_that_build_is_avai
 @pytest.fixture
 def anr_setup(tmp_path, monkeypatch, request):
     appid = getattr(request, "param", APPID)
-    monkeypatch.setattr(recipe_catalog, "bundled", lambda: recipe_catalog.Catalog(1, 0, {}, {}, {}))
+    if appid != "292030":
+        monkeypatch.setattr(recipe_catalog, "bundled", lambda: recipe_catalog.Catalog(1, 0, {}, {}, {}))
     home = tmp_path / "home"
     root = home / ".local/share/Steam"
     _write(root / "steamapps/libraryfolders.vdf", '"libraryfolders"\n{\n "0"\n {\n  "path" "%s"\n }\n}\n' % root)
@@ -128,8 +129,10 @@ def anr_setup(tmp_path, monkeypatch, request):
 
 
 @pytest.mark.parametrize("anr_setup", ["292030"], indirect=True)
-def test_witcher_anr_selects_fsr_and_removal_restores_the_original_settings(anr_setup):
+def test_witcher_uses_fsr_instead_of_anr_and_removal_restores_the_original_settings(anr_setup, monkeypatch):
     service, _ = anr_setup
+    monkeypatch.setattr(recipe_catalog.host_platform, "system", lambda: "Linux")
+    monkeypatch.setattr(recipe_catalog.host_platform, "machine", lambda: "x86_64")
     appid = "292030"
     report = json.loads((Path(__file__).parent / "fixtures/upscalers/witcher_removal_1586.json").read_text())
     settings = report["fremont_dx12_settings"]["stock"]
@@ -138,7 +141,11 @@ def test_witcher_anr_selects_fsr_and_removal_restores_the_original_settings(anr_
     original = "[Rendering]\r\nAllowDLSS=true\r\nAllowDLSSG=true\r\n[PostProcess]\r\n"
     original += "".join(f"{key}={value}\r\n" for key, value in settings.items())
     _write(path, original)
-    choice = {"build": "new", "fg": "on", "fg_route": "anr", "quality": "quality"}
+    assert service.game(appid)["fg_plan"] is None
+    with pytest.raises(UpscalerError, match="fg_route_unavailable"):
+        service.install(appid, {"build": "new", "fg": "on", "fg_route": "anr"})
+    assert path.read_bytes() == original.encode()
+    choice = {"build": "new", "fg": "off"}
     checkpoint = service.begin_scaler_transition(appid)
     service.install(appid, choice)
     assert b"AllowDLSS=false" in path.read_bytes()

@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 
 from test_upscalers import APPID, _service, steam, fake_catalog, proc  # noqa: F401
-from upscalers import recipes
+from upscalers import game_config, recipes
 
 SYSTEM_XML = Path(__file__).parent / 'fixtures/upscalers/rdr2_system.xml'
 SETTINGS = 'Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml'
@@ -60,3 +60,17 @@ def test_without_the_games_settings_yet_nothing_is_written(steam, fake_catalog, 
     home, game = steam
     assert not (game.parents[2] / 'steamapps/compatdata').exists()
     service.uninstall(APPID)
+
+
+def test_ini_recipe_settings_preserve_line_endings_and_restore_the_owned_key(tmp_path):
+    path = tmp_path / "Documents/The Witcher 3/dx12user.settings"
+    path.parent.mkdir(parents=True)
+    original = b"[PostProcess]\r\nAAMode=6\r\n[Rendering]\r\nAllowDLSS=true\r\n"
+    path.write_bytes(original)
+    entries = (("Documents/The Witcher 3/dx12user.settings", "Rendering.AllowDLSS", "false"),)
+
+    receipt = game_config.apply(tmp_path, entries)
+    assert game_config.matches(tmp_path, entries)
+    assert path.read_bytes() == original.replace(b"AllowDLSS=true", b"AllowDLSS=false")
+    game_config.restore(receipt)
+    assert path.read_bytes() == original

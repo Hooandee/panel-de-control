@@ -2,6 +2,15 @@
   "292030": {
     "name": "The Witcher 3: Wild Hunt",
     "profiles": {
+      "steam_machine": {
+        "gpu": "rdna3",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite",
+        "input": "fsr31",
+        "menuName": "AMD FSR",
+        "api": "d3d12",
+        "exe": "witcher3.exe"
+      },
       "steam_deck_lcd": {
         "gpu": "rdna2",
         "build": "fsr-4.1.2-beta",

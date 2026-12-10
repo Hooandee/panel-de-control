@@ -84,6 +84,13 @@ def _service(steam, state, proc, search=lambda term: []):
     return service
 
 
+@pytest.fixture
+def generic_dx12_recipe(monkeypatch):
+    """Exercise generic FG on the fixture's DX12 binary, without Witcher-specific restrictions."""
+    recipe = recipes.Recipe(APPID, exe="bin/x64_dx12/witcher3.exe", args=("--launcher-skip", "-dx12"))
+    monkeypatch.setattr(UpscalerService, "_recipe", lambda *_: recipe)
+
+
 def test_darktide_repairs_install_next_to_shader_cache_builder(steam, fake_catalog, proc, monkeypatch):
     report = json.loads((Path(__file__).parent / "fixtures/upscalers/darktide_shader_cache_1620.json").read_text())
     appid = report["appid"]
@@ -166,6 +173,8 @@ def test_witcher_removal_recovers_the_unsupported_dlss_selection_from_an_old_ins
     # 0.101.1 had the loader receipt but did not record the game's original DX12 settings.
     install = service.state["games"][APPID]["install"]
     install.update(report["install"], anr=True)
+    install.pop("witcher_dx12", None)
+    _write(path, text)
     service.uninstall(APPID)
     assert path.read_bytes() == text.replace("AAMode=6", f"AAMode={settings['stock']['AAMode']}").encode()
     assert service.diagnose(APPID)["last_removal"]["witcher_dx12"]["state"] == "legacy_recovered"
@@ -641,7 +650,7 @@ def test_auto_repair_preserves_a_manual_reinstall_completed_after_the_claim(stea
     assert service.game(APPID)["install"]["options"]["quality"] == "performance"
 
 
-def test_auto_repair_keeps_the_installed_xemfg_multiplier(steam, fake_catalog, proc, monkeypatch):
+def test_auto_repair_keeps_the_installed_xemfg_multiplier(steam, fake_catalog, proc, monkeypatch, generic_dx12_recipe):
     _, game = steam
     target = game / "bin/x64_dx12"
     _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
@@ -983,7 +992,7 @@ def test_xemfg_multiplier_uses_the_published_xefg_keys_only_on_xefg():
     assert "XeFG.InterpolationCount" not in catalog.fg_overrides(amd, True)
 
 
-def test_xemfg_runtime_reports_requested_value_separately_from_device_limit(steam, fake_catalog, proc, monkeypatch):
+def test_xemfg_runtime_reports_requested_value_separately_from_device_limit(steam, fake_catalog, proc, monkeypatch, generic_dx12_recipe):
     _, game = steam
     target = game / "bin/x64_dx12"
     _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
@@ -1009,7 +1018,7 @@ def test_xemfg_runtime_reports_requested_value_separately_from_device_limit(stea
     assert service.report()["games"][0]["current"]["applied"]["options"]["fg_multiplier"] == 4
 
 
-def test_xemfg_install_configure_and_report_only_for_intel(steam, fake_catalog, proc, monkeypatch):
+def test_xemfg_install_configure_and_report_only_for_intel(steam, fake_catalog, proc, monkeypatch, generic_dx12_recipe):
     _, game = steam
     target = game / "bin/x64_dx12"
     _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
@@ -1044,7 +1053,7 @@ def test_xemfg_install_configure_and_report_only_for_intel(steam, fake_catalog, 
     assert not path.exists()
 
 
-def test_xemfg_does_not_replace_a_later_manual_ini_value(steam, fake_catalog, proc, monkeypatch):
+def test_xemfg_does_not_replace_a_later_manual_ini_value(steam, fake_catalog, proc, monkeypatch, generic_dx12_recipe):
     _, game = steam
     target = game / "bin/x64_dx12"
     _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
@@ -1083,7 +1092,7 @@ def test_optiscaler_files_never_count_as_the_games_generator(tmp_path):
     assert inputs["fsr31"] == ["amd_fidelityfx_upscaler_dx12.dll"]
 
 
-def test_frame_generation_is_written_on_install_and_toggled_after(steam, fake_catalog, proc):
+def test_frame_generation_is_written_on_install_and_toggled_after(steam, fake_catalog, proc, generic_dx12_recipe):
     _, game = steam
     target = game / "bin/x64_dx12"
     service = _service(steam, fake_catalog, proc)
@@ -2258,7 +2267,7 @@ def _running(proc, game):
     _write(proc / "4242/cmdline", f"Z:{game}/bin/x64_dx12/witcher3.exe".replace("/", "\\"))
 
 
-def test_quality_changes_while_running_are_saved_for_the_next_launch(steam, fake_catalog, proc):
+def test_quality_changes_while_running_are_saved_for_the_next_launch(steam, fake_catalog, proc, generic_dx12_recipe):
     home, game = steam
     service = _service(steam, fake_catalog, proc)
     service.install(APPID, {"build": "fsr-test"})
@@ -2822,7 +2831,7 @@ def test_int8_flag_becomes_a_mode_from_optiscaler_095(steam, fake_catalog, proc,
     assert expected in text
 
 
-def test_xemfg_reinstall_restores_advanced_editor_value(steam, fake_catalog, proc, monkeypatch):
+def test_xemfg_reinstall_restores_advanced_editor_value(steam, fake_catalog, proc, monkeypatch, generic_dx12_recipe):
     home, game = steam
     target = game / "bin/x64_dx12"
     _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
@@ -2847,7 +2856,7 @@ def test_xemfg_reinstall_restores_advanced_editor_value(steam, fake_catalog, pro
     "case", [item for item in _AUTO_CORRECTION_FG_CASES if item["name"].startswith("arc-xefg-")],
     ids=lambda item: item["name"],
 )
-def test_auto_correction_uses_fg_release_eligibility(steam, fake_catalog, proc, monkeypatch, case):
+def test_auto_correction_uses_fg_release_eligibility(steam, fake_catalog, proc, monkeypatch, case, generic_dx12_recipe):
     from upscalers import logread
 
     home, game = steam
@@ -2880,7 +2889,7 @@ def test_auto_correction_uses_fg_release_eligibility(steam, fake_catalog, proc, 
         assert {key: correction[key] for key in ("from", "to", "reason", "state")} == case["expected"]
 
 
-def test_helixsr_fg_eligibility_uses_effective_release_build(steam, fake_catalog, proc, monkeypatch):
+def test_helixsr_fg_eligibility_uses_effective_release_build(steam, fake_catalog, proc, monkeypatch, generic_dx12_recipe):
     case = next(item for item in _AUTO_CORRECTION_FG_CASES if item["name"] == "helixsr-fg-effective-build")
     home, game = steam
     _write(game / "bin/x64_dx12/nvngx_dlssg.dll", b"game frame generation")

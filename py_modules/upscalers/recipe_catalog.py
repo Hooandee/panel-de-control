@@ -116,7 +116,7 @@ class GameRecipe:
     needs: tuple[str, ...] = ()
     # What the game's own menu needs so its DLSS Frame Generation reaches ANR, as (setting, value).
     anr_settings: tuple[tuple[str, str], ...] = ()
-    # (file relative to the user's profile folder, XML element, text) set on install and put back on removal.
+    # (file relative to the user's profile, XML element or Proton INI Section.Key, value).
     game_config: tuple[tuple[str, str, str], ...] = ()
     # With a user's mod in: (launcher Steam starts, exe to start instead).
     mod_launch_exe: tuple[str, str] | None = None
@@ -315,7 +315,7 @@ def _pairs(value, limit=16):
     return tuple(pairs)
 
 
-def _extras(item) -> dict:
+def _extras(item, platform) -> dict:
     """Fields a recipe adds to what the OptiScaler install does for the game."""
     extras = {}
     if 'proxy' in item:
@@ -339,9 +339,12 @@ def _extras(item) -> dict:
     rows = []
     for entry in config:
         entry = _object(entry, ('file', 'element', 'value'))
-        if not isinstance(entry['element'], str) or not _WORD.fullmatch(entry['element']):
+        file, key = _path(entry['file']), entry['element']
+        if not isinstance(key, str) or not (_WORD.fullmatch(key) or
+                platform == 'linux' and file.lower().endswith(('.ini', '.settings'))
+                and re.fullmatch(r'[A-Za-z0-9_]+\.[A-Za-z0-9_]+', key)):
             raise CatalogError('invalid_game_config')
-        rows.append((_path(entry['file']), entry['element'], _text(entry['value'], 80)))
+        rows.append((file, key, _text(entry['value'], 80)))
     extras['game_config'] = tuple(rows)
     if 'mod_launch_exe' in item:
         launch = _object(item['mod_launch_exe'], ('launcher', 'exe'))
@@ -441,7 +444,7 @@ def _recipe(appid: str, name: str, platform: str, item, dependencies) -> GameRec
     for entry in raw_settings:
         entry = _object(entry, ('setting', 'value'))
         game_settings.append((_text(entry['setting'], 80), _text(entry['value'], 40)))
-    extras = _extras(item)
+    extras = _extras(item, platform)
     if 'inject' in extras and platform != 'windows':
         raise CatalogError('invalid_inject')
     tested_builds = _strings(item.get('tested_game_builds', []), _game_build)

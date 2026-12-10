@@ -1,8 +1,4 @@
-"""Settings a recipe sets in the game's own config file inside its Proton prefix, undone on removal.
-
-One XML element's text per entry (`<API>kSettingAPI_Vulkan</API>`): written in place so the rest of the file stays
-byte for byte, and only put back while it still holds what Panel wrote.
-"""
+"""Recipe settings inside the Proton prefix, put back while they still hold what Panel wrote."""
 
 import os
 import re
@@ -13,14 +9,6 @@ from . import games, ini, ownership
 
 MAX_BYTES = 512 * 1024
 USER = "pfx/drive_c/users/steamuser"
-WITCHER_APPID = "292030"
-_WITCHER_AA = "PostProcess.AAMode"
-_WITCHER_DLSS = "Rendering.AllowDLSS"
-_WITCHER_FSR_QUALITY = "PostProcess.FSR2Quality"
-_WITCHER_SETTINGS = (_WITCHER_AA, _WITCHER_DLSS, _WITCHER_FSR_QUALITY, "PostProcess.DLSSQuality")
-_WITCHER_FSR = "5"
-_WITCHER_DLSS_MODE = "6"
-_WITCHER_QUALITIES = {"native": "1", "quality": "2", "balanced": "3", "performance": "4"}
 
 
 def prefix_user(home: str, installed: games.Installed) -> Path | None:
@@ -36,6 +24,40 @@ def prefix_user(home: str, installed: games.Installed) -> Path | None:
 
 def _element(tag: str) -> re.Pattern:
     return re.compile(rf"(<{re.escape(tag)}>)([^<]{{0,200}})(</{re.escape(tag)}>)")
+
+
+def _value(text: str | None, key: str) -> str | None:
+    if text is None:
+        return None
+    if "." in key:
+        return ini.read(text, key)
+    if match := _element(key).search(text):
+        return match[2]
+    return None
+
+
+def _change(text: str, key: str, value: str) -> str:
+    if "." in key:
+        return ini.apply(text, {key: value})
+    match = _element(key).search(text)
+    return text[:match.start(2)] + value + text[match.end(2):]
+
+
+def _setting_path(user: Path | None, relative: str, key: str) -> Path | None:
+    if user is None:
+        return None
+    path = user / relative
+    if "." not in key:
+        return path
+    try:
+        if not path.exists() and relative.startswith("Documents/"):
+            path = user / ("My " + relative)
+        resolved = path.resolve()
+        if not path.is_symlink() and resolved.is_relative_to(user.resolve()):
+            return resolved
+    except (OSError, RuntimeError):
+        pass
+    return None
 
 
 def _read(path: Path) -> str | None:
@@ -65,9 +87,8 @@ def matches(user: Path | None, entries) -> bool:
     if user is None or not entries:
         return False
     for relative, tag, value in entries:
-        text = _read(user / relative)
-        match = _element(tag).search(text) if text is not None else None
-        if not match or match[2] != value:
+        path = _setting_path(user, relative, tag)
+        if not path or _value(_read(path), tag) != value:
             return False
     return True
 
@@ -77,17 +98,17 @@ def apply(user: Path | None, entries) -> list[dict]:
     for relative, tag, value in entries:
         record = {"file": relative, "tag": tag, "value": value, "state": "missing"}
         records.append(record)
-        path = user / relative if user else None
+        path = _setting_path(user, relative, tag)
         text = _read(path) if path else None
-        match = _element(tag).search(text) if text is not None else None
-        if not match:
+        before = _value(text, tag)
+        if before is None:
             continue
-        record.update(before=match[2], path=str(path))
-        if match[2] == value:
+        record.update(before=before, path=str(path))
+        if before == value:
             record["state"] = "already"
             continue
         try:
-            _write(path, text[:match.start(2)] + value + text[match.end(2):])
+            _write(path, _change(text, tag, value))
             record["state"] = "set"
         except OSError:
             record["state"] = "failed"
@@ -112,43 +133,34 @@ def restore(records) -> None:
         if not isinstance(record, dict) or record.get("state") != "set" or not record.get("path"):
             continue
         path = Path(record["path"])
+        key = str(record.get("tag"))
+        if "." in key and _setting_path(path.parent, path.name, key) != path:
+            continue
         text = _read(path)
-        match = _element(str(record.get("tag"))).search(text) if text is not None else None
+        current = _value(text, key)
         # The user (or the game) changed it since: theirs now.
-        if not match or match[2] != record.get("value"):
+        if current is None or current != record.get("value"):
             continue
         try:
-            _write(path, text[:match.start(2)] + str(record.get("before", "")) + text[match.end(2):])
+            _write(path, _change(text, key, str(record.get("before", ""))))
         except OSError:
             pass
 
 
-def _witcher_path(user: Path | None) -> Path | None:
-    if user is None:
+def _read_profile(user, entries):
+    if not entries:
         return None
-    try:
-        root = user.resolve()
-        if root != user.parents[2].resolve() / USER.removeprefix("pfx/"):
-            return None
-    except (OSError, RuntimeError):
-        return None
-    for folder in ("Documents", "My Documents"):
-        candidate = user / folder / "The Witcher 3/dx12user.settings"
-        try:
-            path = candidate.resolve()
-        except (OSError, RuntimeError):
-            continue
-        if path.is_relative_to(root) and not candidate.is_symlink() and path.is_file():
-            return path
+    file, first_key, _ = entries[0]
+    path = _setting_path(user, file, first_key)
+    if path and (text := _read(path)) is not None:
+        managed = {key: value for relative, key, value in entries if relative == file}
+        current = {key: value for key in managed
+                   if (value := _value(text, key)) is not None and re.fullmatch(r"[A-Za-z0-9_+-]{1,32}", value)}
+        return path, text, managed, current
     return None
 
 
-def _witcher_values(text: str) -> dict[str, str]:
-    return {key: value for key in _WITCHER_SETTINGS
-            if (value := ini.read(text, key)) in ("0", "1", "2", "3", "4", "5", "6", "7", "true", "false")}
-
-
-def _write_witcher(path: Path, text: str, current: dict, changes: dict, journal=None) -> None:
+def _write_profile(path: Path, text: str, current: dict, changes: dict, journal=None) -> None:
     changes = {key: value for key, value in changes.items() if key in current and current[key] != value}
     if not changes:
         return
@@ -161,48 +173,44 @@ def _write_witcher(path: Path, text: str, current: dict, changes: dict, journal=
         raise
 
 
-def apply_witcher_fsr(user: Path | None, quality: str | None, journal=None) -> dict:
-    """Keep ANR's DLSS-G feature separate from the unsupported spatial DLSS selection."""
-    path = _witcher_path(user)
-    text = _read(path) if path else None
-    if text is None:
+def apply_profile(user, entries, unsafe_selection, journal=None) -> dict:
+    """Set a profile's related INI values in one write and retain their original selection."""
+    data = _read_profile(user, entries)
+    if data is None:
         return {"state": "missing"}
-    before = _witcher_values(text)
-    if _WITCHER_AA not in before or _WITCHER_DLSS not in before:
+    path, text, managed, before = data
+    key, unsafe_value = unsafe_selection
+    if key not in before or key not in managed:
         return {"state": "missing"}
-    managed = {_WITCHER_AA: _WITCHER_FSR, _WITCHER_DLSS: "false"}
-    if _WITCHER_FSR_QUALITY in before and quality in _WITCHER_QUALITIES:
-        managed[_WITCHER_FSR_QUALITY] = _WITCHER_QUALITIES[quality]
-    _write_witcher(path, text, before, managed, journal)
-    # A legacy install can already have made the menu select DLSS. Never bring that broken mode back.
-    if before[_WITCHER_AA] == _WITCHER_DLSS_MODE:
-        before[_WITCHER_AA] = _WITCHER_FSR
+    _write_profile(path, text, before, managed, journal)
+    # Never bring back an unsupported selection left over from an older install.
+    if before.get(key) == unsafe_value:
+        before[key] = managed[key]
     return {"state": "set", "before": before, "managed": managed}
 
 
-def restore_witcher(user: Path | None, receipt: dict | None, journal=None) -> dict:
-    path = _witcher_path(user)
-    text = _read(path) if path else None
-    if text is None:
+def restore_profile(user, entries, unsafe_selection, receipt, journal=None) -> dict:
+    data = _read_profile(user, entries)
+    if data is None:
         return {"state": "missing"}
-    current = _witcher_values(text)
+    path, text, recipe_values, current = data
     before = (receipt or {}).get("before") or {}
     managed = (receipt or {}).get("managed") or {}
-    changes = {key: value for key, value in before.items() if key in managed and current.get(key) == managed[key]}
-    if current.get(_WITCHER_AA) == _WITCHER_DLSS_MODE:
-        # If DLSS is still selected, restore the captured scaler values too. Old receipts only give
-        # us enough evidence to recover the selection, so leave their quality settings alone.
-        changes.update({key: value for key, value in before.items() if key != _WITCHER_DLSS})
-        changes.setdefault(_WITCHER_AA, _WITCHER_FSR)
-    _write_witcher(path, text, current, changes, journal)
+    changes = {key: value for key, value in before.items() if key in current and current[key] == managed.get(key)}
+    key, unsafe_value = unsafe_selection
+    if key in recipe_values and current.get(key) == unsafe_value:
+        # A stale selection can have changed its other scaler values. Use the actual snapshot
+        # when available; an old receipt without it can only recover the input.
+        changes.update({key: value for key, value in before.items() if key in current})
+        if changes.get(key) in (None, unsafe_value):
+            changes[key] = recipe_values[key]
+    _write_profile(path, text, current, changes, journal)
     state = "restored" if before else "legacy_recovered" if changes else "unchanged"
     return {"state": state, "before": current, "after": {**current, **changes}}
 
 
-def rollback_witcher(user: Path | None, checkpoint: dict) -> None:
-    path = _witcher_path(user)
-    text = _read(path) if path else None
-    if text is not None:
-        current = _witcher_values(text)
-        _write_witcher(path, text, current, {key: value for key, value in checkpoint["before"]["values"].items()
-                                           if current.get(key) == checkpoint["after"].get(key)})
+def rollback_profile(user, entries, checkpoint: dict) -> None:
+    if data := _read_profile(user, entries):
+        path, text, _, current = data
+        _write_profile(path, text, current, {key: value for key, value in checkpoint["before"]["values"].items()
+                                            if current.get(key) == checkpoint["after"].get(key)})
