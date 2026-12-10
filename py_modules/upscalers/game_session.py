@@ -9,14 +9,12 @@ import time
 
 SHORT_SESSION_S = 90
 PROBE_DELAYS_S = (5, 20)
-# After the fixed samples, the newest one replaces the last: what was still up when the game ended (launcher, error
-# handler or the game itself) tells a stuck launcher apart from a crash.
 LAST_PROBE_EVERY_S = 30
 MAX_PROCESS_NAMES = 10
 _QUIET = frozenset({"reaper", "bwrap", "pv-adverb", "pressure-vessel", "wineserver", "services.exe", "winedevice.exe",
                     "plugplay.exe", "svchost.exe", "rpcss.exe", "conhost.exe", "explorer.exe", "tabtip.exe", "steam.exe",
                     "steamwebhelper.exe", "start.exe", "wine", "wine64", "wine-preloader", "wine64-preloader",
-                    # Chromium processes of launchers such as Rockstar's: they took the slots before the game's exe.
+                    # Launcher browser processes can otherwise crowd out the game's executable.
                     "crbrowsermain", "crgpumain", "crrenderermain", "crutilitymain", "network.crutili"})
 
 
@@ -57,7 +55,7 @@ class GameSessions:
         if previous == current:
             return
         now = self._clock()
-        cursor = self._cursor(current if current is not None else previous)
+        cursor = self._cursor()
         with self._lock:
             ended, self._session = self._session, None
             started = None
@@ -94,14 +92,14 @@ class GameSessions:
 
     @staticmethod
     def _cancel(session):
-        for timer in session["timers"]:
+        for timer in (*session["timers"], session.get("last_timer")):
             cancel = getattr(timer, "cancel", None)
             if cancel is not None:
                 cancel()
 
-    def _cursor(self, appid):
+    def _cursor(self):
         try:
-            return self._log_cursor(appid) if self._log_cursor is not None else None
+            return self._log_cursor() if self._log_cursor is not None else None
         except Exception:  # noqa: BLE001 — logging cannot interrupt a session
             return None
 
@@ -116,40 +114,36 @@ class GameSessions:
         else:
             session["injections"], session["reason"] = found, None
 
-    def _probe_once(self, session, label):
+    def _probe_at(self, session, label):
         try:
             sample = self._probe(session["appid"])
         except Exception as error:  # noqa: BLE001
             sample = {"error": type(error).__name__}
-        session["probes"].append({"at": label} | sample)
+        return {"at": label} | sample
 
     def _sample(self, session, delay):
         with self._lock:
             if self._session is not session:
                 return
-        self._probe_once(session, delay)
+        session["probes"].append(self._probe_at(session, delay))
         if delay == PROBE_DELAYS_S[-1]:
             self._schedule_last(session)
 
     def _schedule_last(self, session):
         with self._lock:
             if self._session is session:
-                session["timers"].append(self._submit_later(LAST_PROBE_EVERY_S, lambda: self._sample_last(session)))
+                session["last_timer"] = self._submit_later(LAST_PROBE_EVERY_S, lambda: self._sample_last(session))
 
     def _sample_last(self, session):
         with self._lock:
             if self._session is not session:
                 return
-        try:
-            sample = self._probe(session["appid"])
-        except Exception as error:  # noqa: BLE001
-            sample = {"error": type(error).__name__}
-        session["last"] = {"at": round(self._clock() - session["started"])} | sample
+        session["last"] = self._probe_at(session, round(self._clock() - session["started"]))
         self._schedule_last(session)
 
     def _finish(self, session):
         if not session["probes"]:
-            self._probe_once(session, "finish")
+            session["probes"].append(self._probe_at(session, "finish"))
         try:
             runtime = self._runtime(session["appid"])
         except Exception as error:  # noqa: BLE001

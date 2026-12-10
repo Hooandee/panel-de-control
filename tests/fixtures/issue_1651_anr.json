@@ -1,7 +1,6 @@
 {
   "gpu": "rdna2",
   "appid": "3810718261",
-  "identity": {"steam_appid": 1593500, "name": "GoW", "source": "flt.ini"},
   "game_files": {
     "exe": "GoW.exe",
     "apis": ["d3d11", "dxgi"],

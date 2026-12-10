@@ -66,8 +66,8 @@ class Recipe:
     mod_frame_generation: str | None = None
     # The game's launcher deletes unknown libraries beside the exe at every start; read-only ones survive.
     protect_dlls: bool = False
-    # Set in the game's own config on install and put back on removal: XML element text or attribute, or INI Section.Key.
     game_config: tuple[recipe_catalog.ConfigEntry, ...] = ()
+    game_config_profile: recipe_catalog.ConfigProfile | None = None
     # False when the game fails to start with FSR 4's loader in place of its FSR 3.1 amd_fidelityfx_dx12.dll.
     legacy_ffx_swap: bool = True
     anti_cheat: bool = False
@@ -175,6 +175,7 @@ def recipe_for(appid: str, live: Recipe | None = None, *, local_appid: str | Non
                        files=dict(entry.files) or base.files, native_dlls=entry.native_dlls or base.native_dlls,
                        needs=tuple(dict.fromkeys((*base.needs, *entry.needs))),
                        anr_settings=entry.anr_settings or base.anr_settings, game_config=entry.game_config or base.game_config,
+                       game_config_profile=entry.game_config_profile,
                        mod_launch_exe=entry.mod_launch_exe or base.mod_launch_exe,
                        mod_settings={k: dict(v) for k, v in entry.mod_settings.items()} or base.mod_settings,
                        mod_frame_generation=entry.mod_frame_generation or base.mod_frame_generation,
@@ -194,6 +195,13 @@ def recipe_for(appid: str, live: Recipe | None = None, *, local_appid: str | Non
         hand = replace(hand or Recipe(str(appid)), anti_cheat=protection.anti_cheat or bool(hand and hand.anti_cheat),
                        signed_only=protection.signed_only or bool(hand and hand.signed_only))
     return combine(hand, with_wiki(WIKI.get(str(appid)), live))
+
+
+def for_config_target(recipe: Recipe | None, gpu: str, *, steam_proton: bool) -> Recipe | None:
+    if recipe and (profile := recipe.game_config_profile) and not (steam_proton and gpu in profile.gpus):
+        return replace(recipe, game_config=(), game_config_profile=None, recommended_input=profile.fallback_input,
+                       quality_owner="panel", optiscaler_fg=True)
+    return recipe
 
 
 # Every RE Engine game ships its packs as re_chunk_000.pak in the game root.

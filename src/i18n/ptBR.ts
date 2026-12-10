@@ -558,7 +558,7 @@ export const ptBR: Record<string, string> = {
   "up.mode.tested": "Modo testado",
   "up.input.activate": "No jogo, escolha {input}.",
   "up.input.recommended": "No jogo, selecione {input}. Panel de Control aplicará {name}",
-  "up.input.witcherFsr": "Use AMD FSR no jogo. O DLSS pode deixar a tela preta. Para gerar quadros, escolha Mako no Panel de Control e deixe a geração de quadros do jogo desativada.",
+  "up.input.gameFsrMako": "Use AMD FSR no jogo. O DLSS pode deixar a tela preta. Para gerar quadros, escolha Mako no Panel de Control e deixe a geração de quadros do jogo desativada.",
   "up.status.not_run": "Jogue um pouco para verificar",
   "up.status.dll_not_run": "Confira a versão nas configurações do jogo",
   "up.status.broken": "Precisa de reparo",

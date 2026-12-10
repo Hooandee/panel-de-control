@@ -146,7 +146,27 @@ public sealed class DataParityTests
         ["avoid_versions"] = List(dependency.AvoidVersions), ["download_url"] = dependency.DownloadUrl,
     };
 
-    private static JsonNode Describe(RecipeCatalog catalog, GameRecipe recipe) => new JsonObject
+    private static JsonNode Describe(RecipeCatalog catalog, GameRecipe recipe)
+    {
+        var result = DescribeRecipe(catalog, recipe);
+        IncludeConfigProfile(result, recipe.GameConfigProfile);
+        return result;
+    }
+
+    internal static void IncludeConfigProfile(JsonObject result, GameConfigProfile? profile)
+    {
+        if (profile is not null)
+        {
+            result["game_config_profile"] = new JsonObject
+            {
+                ["gpus"] = List(profile.Gpus), ["fallback_input"] = profile.FallbackInput,
+                ["invalid_key"] = profile.InvalidKey, ["invalid_value"] = profile.InvalidValue,
+                ["legacy_receipt"] = profile.LegacyReceipt,
+            };
+        }
+    }
+
+    private static JsonObject DescribeRecipe(RecipeCatalog catalog, GameRecipe recipe) => new()
     {
         ["appid"] = recipe.AppId, ["name"] = recipe.Name, ["revision"] = recipe.Revision,
         ["conditions"] = new JsonObject(recipe.Conditions.Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, List(pair.Value)))),

@@ -558,7 +558,7 @@ export const de: Record<string, string> = {
   "up.mode.tested": "Getesteter Modus",
   "up.input.activate": "Wähle im Spiel {input}.",
   "up.input.recommended": "Wähle im Spiel {input}. Panel de Control wendet {name} an",
-  "up.input.witcherFsr": "Verwende AMD FSR im Spiel. DLSS kann einen schwarzen Bildschirm verursachen. Wähle für die Framegenerierung Mako in Panel de Control und lass die Framegenerierung im Spiel ausgeschaltet.",
+  "up.input.gameFsrMako": "Verwende AMD FSR im Spiel. DLSS kann einen schwarzen Bildschirm verursachen. Wähle für die Framegenerierung Mako in Panel de Control und lass die Framegenerierung im Spiel ausgeschaltet.",
   "up.status.not_run": "Spiel kurz, um es zu prüfen",
   "up.status.dll_not_run": "Prüfe die Version in den Spieleinstellungen",
   "up.status.broken": "Muss repariert werden",

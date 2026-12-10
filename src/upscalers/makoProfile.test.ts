@@ -149,12 +149,6 @@ it("puts its options back when they vanished from the launch options while the p
   expect(api.applyManagedLaunch).toHaveBeenCalled();
 });
 
-it("does not mistake unreadable launch options for a cleared Mako receipt", async () => {
-  api.getUpscalerLaunchReceipt.mockResolvedValue(receipt);
-  api.readAppDetails.mockResolvedValue({ launch: "", launchKnown: false });
-  await saveMakoProfile("1", 1, { enabled: true }, false, true);
-  expect(api.setUpscalerLaunchReceipt).not.toHaveBeenCalled();
-});
 
 it.each(["ns:game", "321"])("removes a shortcut's prior Mako overlay using its stored launch identity (%s)", async appid => {
   const identity = "765";

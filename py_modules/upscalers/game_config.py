@@ -1,51 +1,25 @@
-"""Recipe settings inside the Proton prefix, put back while they still hold what Panel wrote.
-
-Each entry is an XML element's text or attribute, written in place so the rest of the file stays byte for byte, or a
-Section.Key in an INI-style file.
-"""
+"""Apply and undo recipe edits to XML or INI settings without reformatting the file."""
 
 import os
 import re
 import tempfile
 from pathlib import Path
 
-from . import games, ini, ownership
-from .recipe_catalog import ConfigEntry
+from . import ini, ownership
+from .recipe_catalog import CONFIG_TOKEN, ConfigEntry, ConfigProfile
 
 MAX_BYTES = 512 * 1024
-USER = "pfx/drive_c/users/steamuser"
-
-
-def prefix_user(home: str, installed: games.Installed) -> Path | None:
-    """The prefix's user folder Steam uses for this game: beside the game when an old library left another."""
-    if installed.shortcut or installed.native or not installed.appid.isdecimal():
-        return None
-    found = [library / "steamapps/compatdata" / installed.appid for library in games.library_paths(home)]
-    found = [compat for compat in found if (compat / "pfx").is_dir() and not (compat / "pfx").is_symlink()]
-    beside = [compat for compat in found if Path(installed.root).is_relative_to(compat.parent.parent.parent)]
-    chosen = beside if len(beside) == 1 else found
-    return chosen[0] / USER if len(chosen) == 1 else None
+PROFILE_RECEIPT = "game_config_profile"
 
 
 def _element(tag: str, attribute: str | None = None) -> re.Pattern:
     if attribute:
-        return re.compile(rf"(<{re.escape(tag)}\b[^>]*?\s){re.escape(attribute)}\s*=\s*([\"'])([^\"']{{0,200}})\2")
-    return re.compile(rf"(<{re.escape(tag)}>)([^<]{{0,200}})(</{re.escape(tag)}>)")
-
-
-def _attribute_ok(record: dict) -> bool:
-    """A saved record's `attribute` is a string or absent; anything else is skipped, never raised on."""
-    return record.get("attribute") is None or isinstance(record.get("attribute"), str)
+        return re.compile(rf"<{re.escape(tag)}\b[^>]*?\s{re.escape(attribute)}\s*=\s*([\"'])(?P<value>[^\"']{{0,200}})\1")
+    return re.compile(rf"<{re.escape(tag)}>(?P<value>[^<]{{0,200}})</{re.escape(tag)}>")
 
 
 def _in_place(current: str, value: str, off: str | None) -> bool:
-    """With `off`, any value but `off` is a mode the user already picked and counts as in place."""
     return current == value or (off is not None and current != off)
-
-
-def _group(attribute: str | None) -> int:
-    """Regex group holding the value: the attribute pattern has an extra group for its quote."""
-    return 3 if attribute else 2
 
 
 def _value(text: str | None, key: str, attribute: str | None = None) -> str | None:
@@ -54,16 +28,16 @@ def _value(text: str | None, key: str, attribute: str | None = None) -> str | No
     if "." in key:
         return ini.read(text, key)
     if match := _element(key, attribute).search(text):
-        return match[_group(attribute)]
+        return match["value"]
     return None
 
 
 def _change(text: str, key: str, value: str, attribute: str | None = None) -> str:
     if "." in key:
-        return ini.apply(text, {key: value})
+        return ini.replace_existing(text, {key: value})
     match = _element(key, attribute).search(text)
-    group = _group(attribute)
-    return text[:match.start(group)] + value + text[match.end(group):]
+    start, end = match.span("value")
+    return text[:start] + value + text[end:]
 
 
 def _setting_path(user: Path | None, relative: str, key: str) -> Path | None:
@@ -142,30 +116,32 @@ def apply(user: Path | None, entries) -> list[dict]:
 
 
 def carry(previous, records: list[dict]) -> list[dict]:
-    """A reinstall that left Panel's earlier edit in place finds it as `already`: the user's original value stays the one to put back."""
-    earlier = {(record.get("file"), record.get("tag"), record.get("attribute")): record for record in previous or ()
-               if isinstance(record, dict) and record.get("state") == "set" and _attribute_ok(record)}
+    """Keep the original value when a reinstall finds Panel's own edit."""
+    earlier = {_record_key(record): record for record in previous or ()
+               if isinstance(record, dict) and record.get("state") == "set"}
     carried = []
     for record in records:
-        before = earlier.get((record["file"], record["tag"], record.get("attribute")))
+        before = earlier.get(_record_key(record))
         if record["state"] == "already" and before and before.get("path") == record.get("path"):
             record = {**record, "state": "set", "before": before.get("before", "")}
         carried.append(record)
     return carried
 
 
-def add_new(user: Path | None, records, entries) -> list:
-    """Keeps what an earlier install recorded and applies only the entries a newer recipe added since."""
-    records = records if isinstance(records, list) else []
-    known = {(record.get("file"), record.get("tag"), record.get("attribute")) for record in records if isinstance(record, dict)}
-    added = [entry for entry in (ConfigEntry(*raw) for raw in entries)
-             if (entry.file, entry.element, entry.attribute) not in known]
-    return list(records) + (apply(user, added) if added else [])
+def _record_key(record: dict) -> tuple | None:
+    key = tuple(record.get(field) for field in ("file", "tag", "attribute"))
+    return key if all(value is None or isinstance(value, str) for value in key) else None
+
+
+def new_entries(records: list, entries) -> list[ConfigEntry]:
+    known = {_record_key(record) for record in records if isinstance(record, dict)}
+    return [entry for entry in (ConfigEntry(*raw) for raw in entries)
+            if (entry.file, entry.element, entry.attribute) not in known]
 
 
 def restore(records) -> None:
     for record in records or ():
-        if not isinstance(record, dict) or record.get("state") != "set" or not record.get("path") or not _attribute_ok(record):
+        if not isinstance(record, dict) or record.get("state") != "set" or not record.get("path") or _record_key(record) is None:
             continue
         path = Path(record["path"])
         key = str(record.get("tag"))
@@ -174,7 +150,6 @@ def restore(records) -> None:
         text = _read(path)
         attribute = record.get("attribute")
         current = _value(text, key, attribute)
-        # The user (or the game) changed it since: theirs now.
         if current is None or current != record.get("value"):
             continue
         try:
@@ -183,16 +158,40 @@ def restore(records) -> None:
             pass
 
 
+def profile_receipt(data: dict, profile: ConfigProfile):
+    return data.get(PROFILE_RECEIPT) or data.get(profile.legacy_receipt)
+
+
+def install(user, entries, profile, previous, automatic, journal) -> dict:
+    result = {}
+    if automatic and "game_config" in previous:
+        records = previous["game_config"]
+        records = records if isinstance(records, list) else []
+        added = new_entries(records, entries) if not profile else ()
+        result["game_config"] = records + apply(user, added)
+    if profile:
+        if automatic:
+            receipt = profile_receipt(previous, profile)
+        else:
+            try:
+                receipt = apply_profile(user, entries, profile, journal)
+            except OSError:
+                receipt = {"state": "write_failed"}
+        if receipt:
+            result[PROFILE_RECEIPT] = receipt
+    elif entries and not automatic:
+        result["game_config"] = carry(previous.get("game_config"), apply(user, entries))
+    return result
+
+
 def _read_profile(user, entries):
     if not entries:
         return None
-    entries = [ConfigEntry(*entry) for entry in entries]
-    file, first_key = entries[0].file, entries[0].element
-    path = _setting_path(user, file, first_key)
+    path = _setting_path(user, entries[0].file, entries[0].element)
     if path and (text := _read(path)) is not None:
-        managed = {entry.element: entry.value for entry in entries if entry.file == file}
+        managed = {entry.element: entry.value for entry in entries}
         current = {key: value for key in managed
-                   if (value := _value(text, key)) is not None and re.fullmatch(r"[A-Za-z0-9_+-]{1,32}", value)}
+                   if (value := ini.read(text, key)) is not None and CONFIG_TOKEN.fullmatch(value)}
         return path, text, managed, current
     return None
 
@@ -203,30 +202,29 @@ def _write_profile(path: Path, text: str, current: dict, changes: dict, journal=
         return
     undo = journal({"values": {key: current[key] for key in changes}}, changes) if journal else None
     try:
-        _write(path, ini.apply(text, changes))
+        _write(path, ini.replace_existing(text, changes))
     except OSError:
         if undo:
             undo()
         raise
 
 
-def apply_profile(user, entries, unsafe_selection, journal=None) -> dict:
-    """Set a profile's related INI values in one write and retain their original selection."""
+def apply_profile(user, entries, profile: ConfigProfile, journal=None) -> dict:
     data = _read_profile(user, entries)
     if data is None:
         return {"state": "missing"}
     path, text, managed, before = data
-    key, unsafe_value = unsafe_selection
-    if key not in before or key not in managed:
+    key = profile.invalid_key
+    if key not in before:
         return {"state": "missing"}
     _write_profile(path, text, before, managed, journal)
     # Never bring back an unsupported selection left over from an older install.
-    if before.get(key) == unsafe_value:
+    if before[key] == profile.invalid_value:
         before[key] = managed[key]
     return {"state": "set", "before": before, "managed": managed}
 
 
-def restore_profile(user, entries, unsafe_selection, receipt, journal=None) -> dict:
+def restore_profile(user, entries, profile: ConfigProfile, receipt, journal=None) -> dict:
     data = _read_profile(user, entries)
     if data is None:
         return {"state": "missing"}
@@ -234,10 +232,9 @@ def restore_profile(user, entries, unsafe_selection, receipt, journal=None) -> d
     before = (receipt or {}).get("before") or {}
     managed = (receipt or {}).get("managed") or {}
     changes = {key: value for key, value in before.items() if key in current and current[key] == managed.get(key)}
-    key, unsafe_value = unsafe_selection
-    if key in recipe_values and current.get(key) == unsafe_value:
-        # A stale selection can have changed its other scaler values. Use the actual snapshot
-        # when available; an old receipt without it can only recover the input.
+    key, unsafe_value = profile.invalid_key, profile.invalid_value
+    if current.get(key) == unsafe_value:
+        # An invalid input can change dependent settings as well.
         changes.update({key: value for key, value in before.items() if key in current})
         if changes.get(key) in (None, unsafe_value):
             changes[key] = recipe_values[key]

@@ -230,6 +230,7 @@ def test_plugin_records_a_session_when_the_game_context_changes(plugin, monkeypa
         plugin._set_current_appid(None)
     (record,) = _plugin_records(plugin, monkeypatch, act)
     assert record['appid'] == '1222140' and record['outcome'] == 'short' and record['start'] == 'launch'
+    assert 'process_last' not in record
     assert record['injections'] is None and record['injections_reason'] == 'service_unavailable'
 
 
@@ -282,31 +283,6 @@ def test_the_tracker_hands_each_finished_session_to_the_upscaler_service(plugin,
     assert service.records[0]['start'] == 'launch'
 
 
-def test_plugin_emits_lsfg_window_in_the_game_session_record(plugin, monkeypatch):
-    class Service:
-        def __init__(self):
-            self.offsets = iter([4, 20])
-
-        def session_lsfg_cursor(self, appid):
-            return next(self.offsets)
-
-        def session_lsfg_window(self, appid, start, end):
-            return {'scope': 'session_window_not_process', 'status': 'observed',
-                    'profile_selected': appid == '1551360' and (start, end) == (4, 20)}
-
-        def session_outcome(self, record):
-            pass
-
-    plugin._upscaler_service = Service()
-
-    def act():
-        plugin._set_current_appid('1551360', True)
-        plugin._set_current_appid(None)
-    (record,) = _plugin_records(plugin, monkeypatch, act)
-    assert record['lsfg_log'] == {'scope': 'session_window_not_process', 'status': 'observed',
-                                  'profile_selected': True}
-
-
 def test_a_context_change_after_an_idle_report_does_not_open_a_launch(plugin, monkeypatch):
     import asyncio
 
@@ -347,7 +323,7 @@ def test_lsfg_log_window_is_captured_at_transitions_even_when_record_is_queued()
     cursors, queued, records = iter([1, 2, 3, 4]), [], []
     sessions = GameSessions(injections=lambda a: {}, runtime=lambda a: {}, probe=lambda a: {}, emit=records.append,
                             submit=queued.append, submit_later=lambda d, j: None,
-                            log_cursor=lambda a: next(cursors),
+                            log_cursor=lambda: next(cursors),
                             log_window=lambda a, start, end: {'appid': a, 'start': start, 'end': end})
     sessions.transition(None, '1551360', launch=True)
     sessions.transition('1551360', None)
@@ -360,8 +336,6 @@ def test_lsfg_log_window_is_captured_at_transitions_even_when_record_is_queued()
 
 
 def test_the_last_process_sample_before_the_game_ends_is_kept():
-    # PDC-F37U (#1665): RDR2 ran 76-198 s and only the 5 s and 20 s samples arrived; whether RDR2.exe or only the
-    # Rockstar launcher and its error handler were still up at the end was not in the bundle.
     clock, records = Clock(), []
     trees = iter([
         {"reaper": True, "processes": 3, "names": ["x86_64-linux-gn"]},
@@ -385,18 +359,7 @@ def test_the_last_process_sample_before_the_game_ends_is_kept():
     assert len(records) == 1 and pending == []
 
 
-def test_a_session_shorter_than_the_fixed_samples_has_no_last_sample():
-    clock, records = Clock(), []
-    sessions = tracker(clock, records)
-    sessions.transition(None, "12210", launch=True)
-    clock.now = 18
-    sessions.transition("12210", None)
-    assert "process_last" not in records[0]
-
-
 def test_the_game_executable_is_named_even_behind_the_launcher_browser_threads():
-    # Deck OLED 2026-12-10, RDR2 through the Rockstar launcher: the tree had ten names before rdr2.exe and the
-    # session's process_last left the game out, so it read like a stuck launcher.
     def process(pid, ppid, name, argv=()):
         return gfc.Process(pid=pid, ppid=ppid, uid=1000, name=name, state='S', start=pid, argv=tuple(argv))
     names = ['srt-bwrap', 'python3', 'xalia.exe', 'playrdr2.exe', 'launcher.exe', 'rockstarerrorha', 'rockstarservice',

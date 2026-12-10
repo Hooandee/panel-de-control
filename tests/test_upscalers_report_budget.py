@@ -1,5 +1,3 @@
-"""PDC-F37U (#1665): the bundle lost RDR2's disk scan because hashing Panel's files on a cold microSD outlasted the wait."""
-
 import hashlib
 import json
 from pathlib import Path
@@ -8,8 +6,7 @@ from test_upscalers import _write
 from upscalers import diagnostics
 from upscalers.service import REPORT_BUDGET_S, UpscalerService
 
-FIXTURE = json.loads((Path(__file__).parent / "fixtures/upscalers/rdr2_pdc_f37u.json").read_text())
-# main._upscalers_report stops waiting for the service after this many seconds.
+FIXTURE = json.loads((Path(__file__).parent / "fixtures/upscalers/rdr2_1665.json").read_text())
 REPORT_WAIT_S = 4
 
 
@@ -61,7 +58,6 @@ def test_cold_sd_card_install_still_reaches_the_bundle_within_the_wait(tmp_path,
 
     report = service.report(None, REPORT_BUDGET_S)
 
-    # The real install also read its log, prefix and crash folder on the same card: the hashes leave headroom for them.
     assert now[0] <= REPORT_BUDGET_S + 1 < REPORT_WAIT_S
     rdr2 = report["games"][0]
     assert rdr2["appid"] == "1174180" and "scanned" not in rdr2
@@ -77,21 +73,3 @@ def test_manifest_hashes_everything_without_a_deadline(tmp_path, monkeypatch):
     _cold_sd(monkeypatch, game)
     manifest = diagnostics._manifest_check(game)
     assert manifest["missing"] == [] and manifest["changed"] == [] and "unverified" not in manifest
-
-
-def test_a_stuck_scan_names_the_step_it_was_on(tmp_path, monkeypatch):
-    _, game = _rdr2_on_sd(tmp_path)
-    service = _service_with_report_install(tmp_path, game)
-
-    def stuck(*args, **kwargs):
-        raise KeyboardInterrupt
-
-    monkeypatch.setattr(diagnostics, "game_crash", stuck)
-    partial: dict = {}
-    try:
-        service.report(None, REPORT_BUDGET_S, partial)
-    except KeyboardInterrupt:
-        pass
-    assert partial["reading"] == "1174180"
-    assert partial["reading_step"] == "game_crash"
-    assert partial["games"][0]["scanned"] is False

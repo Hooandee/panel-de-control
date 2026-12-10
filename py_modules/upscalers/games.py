@@ -251,6 +251,17 @@ def library_paths(home: str, counts: Counter | None = None) -> list[Path]:
     return [path for path, _ in _available_libraries(home, Counter() if counts is None else counts)]
 
 
+def prefix_user(home: str, installed: Installed) -> Path | None:
+    """Prefer the prefix beside the game when another library has one left over."""
+    if installed.shortcut or installed.native or not installed.appid.isdecimal():
+        return None
+    found = [library / "steamapps/compatdata" / installed.appid for library in library_paths(home)]
+    found = [compat for compat in found if (compat / "pfx").is_dir() and not (compat / "pfx").is_symlink()]
+    beside = [compat for compat in found if installed.root.is_relative_to(compat.parent.parent.parent)]
+    chosen = beside if len(beside) == 1 else found
+    return chosen[0] / "pfx/drive_c/users/steamuser" if len(chosen) == 1 else None
+
+
 def library_summary(home: str) -> dict:
     counts = Counter()
     sources = dict(_available_libraries(home, counts))
@@ -340,28 +351,25 @@ def shortcut_appid(home: str, key: str, *, require_unique: bool = False) -> str 
 
 
 _shortcut_index_lock = threading.Lock()
-_shortcut_indexes: dict[str, tuple[tuple[int, int, int], dict[str, dict]]] = {}
+_shortcut_indexes: dict[Path, tuple[tuple[int, int, int], dict[str, list[dict]]]] = {}
 
 
-def _shortcut_index(path: Path) -> dict[str, dict]:
-    """The shortcuts of one shortcuts.vdf by appid, parsed once per version of the file.
-
-    The selector asks about hundreds of shortcuts at once (Unifideck adds one per store game) and a library of
-    1500 took over a minute when every question parsed the whole file again."""
+def _shortcut_index(path: Path) -> dict[str, list[dict]]:
+    """Share one parse across selector requests until Steam rewrites the file."""
     seen = path.stat()
     version = (seen.st_mtime_ns, seen.st_size, seen.st_ino)
     with _shortcut_index_lock:
-        cached = _shortcut_indexes.get(str(path))
+        cached = _shortcut_indexes.get(path)
         if cached is not None and cached[0] == version:
             return cached[1]
         shortcuts = vdf.read_shortcuts(path, lenient=True)
-        index: dict[str, dict] = {}
+        index: dict[str, list[dict]] = {}
         for entry in shortcuts.values() if isinstance(shortcuts, dict) else ():
             if isinstance(entry, dict):
-                index.setdefault(str(entry.get("appid")), entry)
+                index.setdefault(str(entry.get("appid")), []).append(entry)
         if len(_shortcut_indexes) >= 8:
             _shortcut_indexes.clear()
-        _shortcut_indexes[str(path)] = (version, index)
+        _shortcut_indexes[path] = (version, index)
         return index
 
 
@@ -374,11 +382,11 @@ def find_shortcut(home: str, appid: str) -> Installed | None:
             continue
         for profile in profiles:
             try:
-                entry = _shortcut_index(profile / "config/shortcuts.vdf").get(appid)
+                entries = _shortcut_index(profile / "config/shortcuts.vdf").get(appid, [])
             except (OSError, ValueError, UnicodeError) as error:
                 _log.info("shortcuts.vdf unreadable: %s", type(error).__name__ if not isinstance(error, ValueError) else error)
                 continue
-            if entry is not None:
+            for entry in entries:
                 launched = from_launcher(home, appid, _unquote(entry.get("exe")), str(entry.get("launchoptions") or ""))
                 if launched:
                     return launched

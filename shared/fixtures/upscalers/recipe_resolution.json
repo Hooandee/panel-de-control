@@ -179,6 +179,17 @@
      null
     ]
    ],
+   "game_config_profile": {
+    "gpus": [
+     "rdna2",
+     "rdna3",
+     "rdna35"
+    ],
+    "fallback_input": "xess",
+    "invalid_key": "PostProcess.AAMode",
+    "invalid_value": "6",
+    "legacy_receipt": "witcher_dx12"
+   },
    "legacy_ffx_swap": true,
    "anti_cheat": false,
    "signed_only": false
@@ -3100,6 +3111,17 @@
      null
     ]
    ],
+   "game_config_profile": {
+    "gpus": [
+     "rdna2",
+     "rdna3",
+     "rdna35"
+    ],
+    "fallback_input": "xess",
+    "invalid_key": "PostProcess.AAMode",
+    "invalid_value": "6",
+    "legacy_receipt": "witcher_dx12"
+   },
    "legacy_ffx_swap": true,
    "anti_cheat": false,
    "signed_only": false

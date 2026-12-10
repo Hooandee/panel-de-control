@@ -1,10 +1,4 @@
 {
   "appid": "3612695561",
-  "launchEvent": {
-    "owner": "mako",
-    "reason": "external_parameters",
-    "preservedEnv": 3,
-    "preservedWrappers": 1
-  },
   "receiptEnv": ["MAKO_CONFIG", "MAKO_PROFILE", "MAKO_LAUNCH_CONFIG"]
 }

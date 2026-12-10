@@ -8833,6 +8833,17 @@
       null
      ]
     ],
+    "game_config_profile": {
+     "gpus": [
+      "rdna2",
+      "rdna3",
+      "rdna35"
+     ],
+     "fallback_input": "xess",
+     "invalid_key": "PostProcess.AAMode",
+     "invalid_value": "6",
+     "legacy_receipt": "witcher_dx12"
+    },
     "mod_launch_exe": null,
     "inject": null,
     "mod_settings": {},
@@ -8916,6 +8927,17 @@
       null
      ]
     ],
+    "game_config_profile": {
+     "gpus": [
+      "rdna2",
+      "rdna3",
+      "rdna35"
+     ],
+     "fallback_input": "xess",
+     "invalid_key": "PostProcess.AAMode",
+     "invalid_value": "6",
+     "legacy_receipt": "witcher_dx12"
+    },
     "mod_launch_exe": null,
     "inject": null,
     "mod_settings": {},
@@ -9119,6 +9141,17 @@
       null
      ]
     ],
+    "game_config_profile": {
+     "gpus": [
+      "rdna2",
+      "rdna3",
+      "rdna35"
+     ],
+     "fallback_input": "xess",
+     "invalid_key": "PostProcess.AAMode",
+     "invalid_value": "6",
+     "legacy_receipt": "witcher_dx12"
+    },
     "mod_launch_exe": null,
     "inject": null,
     "mod_settings": {},
@@ -9202,6 +9235,17 @@
       null
      ]
     ],
+    "game_config_profile": {
+     "gpus": [
+      "rdna2",
+      "rdna3",
+      "rdna35"
+     ],
+     "fallback_input": "xess",
+     "invalid_key": "PostProcess.AAMode",
+     "invalid_value": "6",
+     "legacy_receipt": "witcher_dx12"
+    },
     "mod_launch_exe": null,
     "inject": null,
     "mod_settings": {},

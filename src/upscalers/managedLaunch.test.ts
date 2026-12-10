@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LaunchReceipt } from "./launchOwnership";
 import report from "../../tests/fixtures/issue_1641_mako.json";
 
-const state = vi.hoisted(() => ({ launch: "", receipt: null as LaunchReceipt | null, failWrite: false, failSave: false, ignoreWrite: false, keys: [] as string[] }));
+const state = vi.hoisted(() => ({ launch: "", launchKnown: true, receipt: null as LaunchReceipt | null, failWrite: false, failSave: false, ignoreWrite: false, keys: [] as string[] }));
 const mako = vi.hoisted(() => ({ getMakoStatus: vi.fn(), setMakoGame: vi.fn(), recordUiEvent: vi.fn() }));
 vi.mock("../system/uiEvents", () => ({ recordUiEvent: mako.recordUiEvent }));
 vi.mock("../api", () => ({
@@ -18,7 +18,7 @@ vi.mock("../api", () => ({
   }),
 }));
 vi.mock("../launch/steamApi", () => ({
-  readAppDetails: vi.fn(async () => ({ launch: state.launch })),
+  readAppDetails: vi.fn(async () => ({ launch: state.launchKnown ? state.launch : "", launchKnown: state.launchKnown })),
   writeLaunchOptions: vi.fn((_id: number, value: string) => {
     if (state.failWrite) return false;
     if (!state.ignoreWrite) state.launch = value;
@@ -34,6 +34,7 @@ describe("managed launch receipt", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     state.launch = "%command% -dx12";
+    state.launchKnown = true;
     state.receipt = null;
     state.failWrite = state.failSave = state.ignoreWrite = false;
     state.keys = [];
@@ -146,11 +147,10 @@ describe("managed launch receipt", () => {
     expect(setUpscalerLaunchReceipt).not.toHaveBeenCalled();
   });
 
-  it.each(["removed", "partially removed", "replaced"])("saves Mako on the reported shortcut when its launch options were %s", async (edit) => {
+  it.each(["removed", "partially removed", "replaced", "unreadable"])("saves Mako only when its missing launch options can be restored (%s)", async (edit) => {
     const appid = report.appid;
     const liveAppid = Number(appid);
     const profile = { enabled: true, engine: 5, multiplier: 2, scaling_enabled: true };
-    // The report preserves option names and counts, not private values or the original command.
     const values = ["/profile/conf.toml", "pdc-1", "/profile/launcher.conf"];
     const env = Object.fromEntries(report.receiptEnv.map((name, index) => [name, values[index]]));
     const wrapper = "/panel/5/bin/mako-launch";
@@ -159,16 +159,19 @@ describe("managed launch receipt", () => {
     mako.setMakoGame.mockResolvedValue({ env, wrappers: [wrapper], profile, previous_launch: { env, wrappers: [wrapper] } });
     await applyManagedLaunch(appid, liveAppid, "mako", { env, wrappers: [wrapper] }, { isNonSteam: true });
 
-    state.launch = edit === "removed" ? userLaunch
+    state.launch = edit === "removed" || edit === "unreadable" ? userLaunch
       : edit === "partially removed" ? `MAKO_PROFILE=${env.MAKO_PROFILE} ${userLaunch}`
         : `MAKO_PROFILE=external /opt/mako-launch --custom ${userLaunch}`;
     const editedLaunch = state.launch;
     vi.clearAllMocks();
-    const save = saveMakoProfile(appid, liveAppid, { multiplier: 2 }, true);
-    if (edit === "replaced") {
+    const receipt = state.receipt;
+    state.launchKnown = edit !== "unreadable";
+    const save = saveMakoProfile(appid, liveAppid, { multiplier: 2 }, true, edit === "unreadable");
+    if (edit === "replaced" || edit === "unreadable") {
       await expect(save).rejects.toThrow("launch_failed");
       expect(writeLaunchOptions).not.toHaveBeenCalled();
       expect(state.launch).toBe(editedLaunch);
+      expect(state.receipt).toEqual(receipt);
       expect(mako.setMakoGame).toHaveBeenLastCalledWith(appid, profile);
       return;
     }

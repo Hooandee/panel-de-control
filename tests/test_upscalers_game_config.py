@@ -1,3 +1,4 @@
+import json
 import os
 from dataclasses import replace
 from pathlib import Path
@@ -33,7 +34,6 @@ def rdr2_steam(steam, monkeypatch):
 
 
 def test_install_switches_red_dead_to_directx12_and_uninstall_puts_vulkan_back(rdr2_steam, fake_catalog, proc):
-    # PDC-Z63N (#1470): RDR2 starts in Vulkan, where FSR 2 with OptiScaler quits the game; DirectX 12 runs.
     original = SYSTEM_XML.read_bytes()
     path = _prefix_settings(rdr2_steam, original)
     service = _service(rdr2_steam, fake_catalog, proc)
@@ -66,7 +66,6 @@ def test_a_setting_the_user_changed_since_stays_theirs(rdr2_steam, fake_catalog,
 
 
 def test_without_the_games_settings_yet_nothing_is_written(rdr2_steam, fake_catalog, proc):
-    # The game writes system.xml on its first launch: before that the page still says how to switch.
     service = _service(rdr2_steam, fake_catalog, proc)
     service.install(APPID, {'build': 'fsr-test'})
     assert service.game(APPID)["recipe_info"]["game_config_matches"] is False
@@ -115,40 +114,37 @@ def test_user_switching_fsr2_mode_after_install_keeps_it_on_uninstall(rdr2_steam
 def test_attribute_match_requires_whitespace_before_attribute_name(tmp_path):
     path = tmp_path / 'system.xml'
     path.write_text('<fsr2Index data-value="9" value="0" />')
-    from upscalers.game_config import apply, matches
     entry = (str(path.name), 'fsr2Index', '1', 'value', '0')
-    record = apply(tmp_path, [entry])[0]
+    record = game_config.apply(tmp_path, [entry])[0]
     assert record['state'] == 'set'
     assert path.read_text() == '<fsr2Index data-value="9" value="1" />'
-    assert matches(tmp_path, [entry])
+    assert game_config.matches(tmp_path, [entry])
 
 
 def test_a_corrupt_saved_attribute_is_skipped_on_restore(tmp_path):
-    from upscalers.game_config import restore
     path = tmp_path / 'system.xml'
     path.write_text('<fsr2Index value="1" />')
-    restore([{'state': 'set', 'path': str(path), 'tag': 'fsr2Index', 'attribute': 123, 'value': '1'}])
+    game_config.restore([{'state': 'set', 'path': str(path), 'tag': 'fsr2Index', 'attribute': 123, 'value': '1'}])
     assert path.read_text() == '<fsr2Index value="1" />'
 
 
 def test_an_automatic_update_adds_fsr2_to_an_install_made_with_the_older_recipe(tmp_path):
-    from upscalers.game_config import add_new, apply, restore
     original = SYSTEM_XML.read_bytes().replace(b'<API>kSettingAPI_DX12</API>', b'<API>kSettingAPI_Vulkan</API>')
     path = tmp_path / SETTINGS
     path.parent.mkdir(parents=True)
     path.write_bytes(original)
-    older = apply(tmp_path, [(SETTINGS, 'API', 'kSettingAPI_DX12')])
-    records = add_new(tmp_path, older, [(SETTINGS, 'API', 'kSettingAPI_DX12'), (SETTINGS, 'fsr2Index', '1', 'value', '0')])
+    recipe = recipes.recipe_for(APPID, platform="linux", arch="x86_64")
+    older = game_config.apply(tmp_path, recipe.game_config[:1])
+    records = game_config.install(tmp_path, recipe.game_config, None, {"game_config": older}, True, None)["game_config"]
     assert [(record['tag'], record['state']) for record in records] == [('API', 'set'), ('fsr2Index', 'set')]
     assert b'<fsr2Index value="1" />' in path.read_bytes()
-    restore(records)
+    game_config.restore(records)
     assert path.read_bytes() == original
 
 
-def _f37u_install(rdr2_steam, fake_catalog, proc, monkeypatch, fsr2='0'):
-    """RDR2 as PDC-F37U (#1665) left it: installed with the recipe that only switched the API, `fsr2Index` still off."""
-    import json
-    report = json.loads((Path(__file__).parent / 'fixtures/upscalers/rdr2_pdc_f37u.json').read_text())
+@pytest.mark.parametrize("fsr2, expected, state", [('0', '1', 'set'), ('2', '2', 'already')])
+def test_launching_an_older_install_only_enables_inactive_fsr2(rdr2_steam, fake_catalog, proc, monkeypatch, fsr2, expected, state):
+    report = json.loads((Path(__file__).parent / 'fixtures/upscalers/rdr2_1665.json').read_text())
     original = SYSTEM_XML.read_bytes().replace(b'<fsr2Index value="0" />', f'<fsr2Index value="{fsr2}" />'.encode())
     path = _prefix_settings(rdr2_steam, original)
     service = _service(rdr2_steam, fake_catalog, proc)
@@ -163,35 +159,23 @@ def _f37u_install(rdr2_steam, fake_catalog, proc, monkeypatch, fsr2='0'):
     recorded = [{key: entry[key] for key in ('tag', 'value', 'before', 'state')} for entry in service.game(APPID)['install']['game_config']]
     assert recorded == report['install']['game_config']
     monkeypatch.setattr(service, '_recipe', current)
-    return service, path, original
-
-
-def test_launching_an_install_from_the_older_recipe_turns_fsr2_on_without_reinstalling(rdr2_steam, fake_catalog, proc, monkeypatch):
-    service, path, original = _f37u_install(rdr2_steam, fake_catalog, proc, monkeypatch)
     service.session_started(APPID)
-    assert b'<fsr2Index value="1" />' in path.read_bytes()
+    assert f'<fsr2Index value="{expected}" />'.encode() in path.read_bytes()
     records = service.game(APPID)['install']['game_config']
     assert [(record['tag'], record['state'], record['before']) for record in records] == [
-        ('API', 'set', 'kSettingAPI_Vulkan'), ('fsr2Index', 'set', '0')]
+        ('API', 'set', 'kSettingAPI_Vulkan'), ('fsr2Index', state, fsr2)]
     service.session_started(APPID)
     assert len(service.game(APPID)['install']['game_config']) == 2
     service.uninstall(APPID)
     assert path.read_bytes() == original.replace(b'<API>kSettingAPI_DX12</API>', b'<API>kSettingAPI_Vulkan</API>')
 
 
-def test_launching_keeps_an_fsr2_mode_the_user_already_picked(rdr2_steam, fake_catalog, proc, monkeypatch):
-    service, path, _ = _f37u_install(rdr2_steam, fake_catalog, proc, monkeypatch, fsr2='2')
-    service.session_started(APPID)
-    assert b'<fsr2Index value="2" />' in path.read_bytes()
-    assert service.game(APPID)['install']['game_config'][-1]['state'] == 'already'
-
-
 def test_ini_recipe_settings_preserve_line_endings_and_restore_the_owned_key(tmp_path):
-    path = tmp_path / "Documents/The Witcher 3/dx12user.settings"
+    path = tmp_path / "Documents/game.settings"
     path.parent.mkdir(parents=True)
     original = b"[PostProcess]\r\nAAMode=6\r\n[Rendering]\r\nAllowDLSS=true\r\n"
     path.write_bytes(original)
-    entries = (("Documents/The Witcher 3/dx12user.settings", "Rendering.AllowDLSS", "false"),)
+    entries = (("Documents/game.settings", "Rendering.AllowDLSS", "false"),)
 
     receipt = game_config.apply(tmp_path, entries)
     assert game_config.matches(tmp_path, entries)

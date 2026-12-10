@@ -144,34 +144,36 @@ def test_witcher_uses_fsr_instead_of_anr_and_removal_restores_the_original_setti
     monkeypatch.setattr(recipe_catalog.host_platform, "machine", lambda: "x86_64")
     appid = "292030"
     report = json.loads((Path(__file__).parent / "fixtures/upscalers/witcher_removal_1586.json").read_text())
-    settings = report["fremont_dx12_settings"]["stock"]
+    settings = report["dx12_settings"]["stock"]
     path = (Path(service.home) / ".local/share/Steam/steamapps/compatdata/292030/pfx/drive_c/users/steamuser"
             / "Documents/The Witcher 3/dx12user.settings")
-    original = "[Rendering]\r\nAllowDLSS=true\r\nAllowDLSSG=true\r\n[PostProcess]\r\n"
-    original += "".join(f"{key}={value}\r\n" for key, value in settings.items())
+    original = "[Rendering]\r\nAllowDLSS = true \r\nAllowDLSSG=true\r\n[PostProcess]\r\n"
+    original += "\r\n".join(f"{key}={value}" for key, value in settings.items())
     _write(path, original)
     assert service.game(appid)["fg_plan"] is None
+    assert service.game(appid)["recipe_info"]["game_fsr_mako"]
     with pytest.raises(UpscalerError, match="fg_route_unavailable"):
         service.install(appid, {"build": "new", "fg": "on", "fg_route": "anr"})
     assert path.read_bytes() == original.encode()
     choice = {"build": "new", "fg": "off"}
     checkpoint = service.begin_scaler_transition(appid)
     service.install(appid, choice)
-    assert b"AllowDLSS=false" in path.read_bytes()
+    assert b"AllowDLSS = false \r\n" in path.read_bytes()
     service.finish_scaler_transition(appid, checkpoint["token"], rollback=True)
     assert path.read_bytes() == original.encode()
 
     service.install(appid, choice)
+    install = service.state["games"][appid]["install"]
+    install["witcher_dx12"] = install.pop("game_config_profile")
     service.install(appid, choice)
     applied = path.read_bytes()
-    assert applied == original.replace("AllowDLSS=true", "AllowDLSS=false").replace("FSR2Quality=0", "FSR2Quality=2").encode()
+    assert applied == original.replace("AllowDLSS = true", "AllowDLSS = false").replace("FSR2Quality=0", "FSR2Quality=2").encode()
 
-    # If the game retained the unsupported selection, recover the captured quality fields too.
     changed = applied.replace(b"AAMode=5", b"AAMode=6").replace(b"DLSSQuality=0", b"DLSSQuality=1")
-    changed += b"[Viewport]\r\nAMDAntiLag=1\r\n"
+    changed += b"\r\n[Viewport]\r\nAMDAntiLag=1\r\n"
     path.write_bytes(changed)
     service.uninstall(appid)
-    assert path.read_bytes() == original.encode() + b"[Viewport]\r\nAMDAntiLag=1\r\n"
+    assert path.read_bytes() == original.encode() + b"\r\n[Viewport]\r\nAMDAntiLag=1\r\n"
 
 
 def test_installing_anr_puts_its_provider_in_optiscalers_custom_folder_and_takes_it_out(anr_setup):

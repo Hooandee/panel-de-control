@@ -23,9 +23,7 @@ public sealed class GameConfigRecord
 }
 
 /// <summary>
-/// Settings a recipe sets in the game's own XML config under the user's profile folder, undone on removal
-/// (<c>py_modules/upscalers/game_config.py</c>). One element's text or attribute per entry, written in place so the rest
-/// of the file stays byte for byte, and put back only while it still holds what Panel wrote.
+/// Edits XML values in place and restores them only while Panel's value is still present.
 /// </summary>
 public static class GameConfigFiles
 {
@@ -44,13 +42,12 @@ public static class GameConfigFiles
             records.Add(record);
             var path = Resolve(profile, documents, entry.File);
             var text = path is null ? null : Read(path);
-            var match = text is null ? null : Element(entry.Element, entry.Attribute).Match(text);
-            if (path is null || text is null || match is null || !match.Success)
+            var value = FindValue(text, entry.Element, entry.Attribute);
+            if (path is null || text is null || value is null)
             {
                 continue;
             }
-            var valueGroup = ValueGroup(entry.Attribute);
-            record.Before = match.Groups[valueGroup].Value;
+            record.Before = value.Value;
             record.Path = path;
             if (InPlace(record.Before, entry.Value, entry.Off))
             {
@@ -59,7 +56,7 @@ public static class GameConfigFiles
             }
             try
             {
-                Write(path, text.Substring(0, match.Groups[valueGroup].Index) + entry.Value + text.Substring(match.Groups[valueGroup].Index + match.Groups[valueGroup].Length));
+                Write(path, ReplaceValue(text, value, entry.Value));
                 record.State = "set";
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -109,16 +106,14 @@ public static class GameConfigFiles
                 continue;
             }
             var text = Read(path);
-            var match = text is null ? null : Element(record.Tag, record.Attribute).Match(text);
-            // The user (or the game) changed it since: theirs now.
-            var valueGroup = ValueGroup(record.Attribute);
-            if (text is null || match is null || !match.Success || match.Groups[valueGroup].Value != record.Value)
+            var value = FindValue(text, record.Tag, record.Attribute);
+            if (text is null || value is null || value.Value != record.Value)
             {
                 continue;
             }
             try
             {
-                Write(path, text.Substring(0, match.Groups[valueGroup].Index) + (record.Before ?? "") + text.Substring(match.Groups[valueGroup].Index + match.Groups[valueGroup].Length));
+                Write(path, ReplaceValue(text, value, record.Before ?? ""));
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
@@ -126,15 +121,24 @@ public static class GameConfigFiles
         }
     }
 
-    private static int ValueGroup(string? attribute) => attribute is null ? 2 : 3;
-
-    /// <summary>With <paramref name="off"/>, any value but it is a mode the user already picked and counts as in place.</summary>
     private static bool InPlace(string current, string value, string? off) => current == value || (off is not null && current != off);
 
-    private static Regex Element(string tag, string? attribute = null) =>
-        attribute is null
-            ? new("(<" + Regex.Escape(tag) + ">)([^<]{0,200})(</" + Regex.Escape(tag) + ">)", RegexOptions.CultureInvariant)
-            : new("(<" + Regex.Escape(tag) + @"\b[^>]*?\s" + Regex.Escape(attribute) + @"\s*=\s*)([""'])([^""']{0,200})\2", RegexOptions.CultureInvariant);
+    private static Group? FindValue(string? text, string tag, string? attribute)
+    {
+        if (text is null)
+        {
+            return null;
+        }
+        var escaped = Regex.Escape(tag);
+        var pattern = attribute is null
+            ? $@"<{escaped}>(?<value>[^<]{{0,200}})</{escaped}>"
+            : $@"<{escaped}\b[^>]*?\s{Regex.Escape(attribute)}\s*=\s*([""'])(?<value>[^""']{{0,200}})\1";
+        var match = Regex.Match(text, pattern, RegexOptions.CultureInvariant);
+        return match.Success ? match.Groups["value"] : null;
+    }
+
+    private static string ReplaceValue(string text, Group current, string value) =>
+        text.Substring(0, current.Index) + value + text.Substring(current.Index + current.Length);
 
     private static string? Read(string path)
     {

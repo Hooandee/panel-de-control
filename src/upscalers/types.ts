@@ -216,7 +216,6 @@ export interface GameDetail {
     anti_cheat_accepted?: boolean;
     fg_provider?: FgAddonRoute;
     anr?: boolean;
-    witcher_dx12?: { state: "set" | "missing" | "write_failed" };
     options: { quality: Quality | null; sharpness: Sharpness | null; fg?: "on" | "off"; fg_route?: FgRoute | null; fg_multiplier?: 2 | 3 | 4 | null; model?: string | null; vulkan_native?: boolean };
     status: UpscalerStatus;
     /** From the first launch after the quality last changed: whether the game asked OptiScaler for its size. */
@@ -295,7 +294,7 @@ export interface RecipeInfo {
   game_config?: boolean;
   game_config_matches?: boolean;
   anr_settings?: { setting: string; value: string }[];
-  witcher_fsr?: boolean;
+  game_fsr_mako?: boolean;
   fps_counter?: boolean;
   quality_on_exit?: boolean;
   recommended_input?: "dlss" | "fsr31" | "fsr2" | "xess" | null;

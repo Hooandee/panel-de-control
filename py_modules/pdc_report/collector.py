@@ -59,8 +59,7 @@ _CONTROLLER_ENUM_PATHS = frozenset({
     ("controller_diagnostics", "dbus", "capabilities"),
     ("controller_diagnostics", "mapped_buttons", "source"),
 })
-# Game session process names (Linux comm, at most 32 characters) decide whether a game or only its launcher was up;
-# "PlayRDR2.exe" looks like a serial. Kept only there and only when shaped like a bare process name.
+# A bare process name such as PlayRDR2.exe can look like a serial.
 _PROCESS_NAME_PATHS = frozenset(
     ("journal", entries, key, "names") for entries in ("recent", "older") for key in ("process", "process_last")
 )

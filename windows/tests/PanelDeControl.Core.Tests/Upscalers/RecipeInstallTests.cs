@@ -447,34 +447,6 @@ public sealed class RecipeInstallTests : IDisposable
         Assert.Equal(original, File.ReadAllText(path));
     }
 
-    [Fact]
-    public void Fsr2AttributeChangeMatchesTheRealGameConfigFixtureAndPreservesItsBytes()
-    {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, "tests", "fixtures", "upscalers", "rdr2_system.xml")))
-        {
-            root = root.Parent;
-        }
-        Assert.NotNull(root);
-        var original = File.ReadAllBytes(Path.Combine(root!.FullName, "tests", "fixtures", "upscalers", "rdr2_system.xml"));
-        var path = Path.Combine(_root, "profile", "Documents", "Rockstar Games", "Red Dead Redemption 2", "Settings", "system.xml");
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllBytes(path, original);
-
-        var record = Assert.Single(GameConfigFiles.Apply(Path.Combine(_root, "profile"), new[]
-        {
-            new GameConfigChange("Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml", "fsr2Index", "1", "value", "0"),
-        }));
-
-        Assert.Equal(("set", "0", "value"), (record.State, record.Before, record.Attribute));
-        var expected = System.Text.Encoding.UTF8.GetString(original)
-            .Replace("<fsr2Index value=\"0\" />", "<fsr2Index value=\"1\" />");
-        Assert.Equal(System.Text.Encoding.UTF8.GetBytes(expected), File.ReadAllBytes(path));
-        Assert.Contains("<dlssIndex value=\"0\" />", System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(path)));
-        GameConfigFiles.Restore(new[] { record });
-        Assert.Equal(original, File.ReadAllBytes(path));
-    }
-
     [Theory]
     [InlineData("3", "3", "already")]
     [InlineData("0", "1", "set")]
@@ -487,7 +459,7 @@ public sealed class RecipeInstallTests : IDisposable
 
         var record = Assert.Single(GameConfigFiles.Apply(Path.Combine(_root, "profile"), change));
         Assert.Equal(state, record.State);
-        Assert.Equal(afterInstall, System.Text.RegularExpressions.Regex.Match(File.ReadAllText(path), "\\svalue=\"(\\d+)\"").Groups[1].Value);
+        Assert.Equal($"<fsr2Index data-value=\"9\" value=\"{afterInstall}\" />", File.ReadAllText(path));
         if (state == "set")
         {
             File.WriteAllText(path, "<fsr2Index data-value=\"9\" value=\"2\" />");

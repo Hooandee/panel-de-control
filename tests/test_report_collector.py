@@ -476,7 +476,6 @@ def test_frontend_exception_names_only_the_error_type_and_a_fixed_origin(tmp_pat
 def test_frontend_crash_clocks_distinguish_the_reported_panel_typeerror_from_decky(tmp_path):
     fixture = json.loads((Path(__file__).parent / "fixtures/issue_1118_frontend.json").read_text())
     paths = {"panel": "plugins/Panel%20de%20Control/dist/index.js", "decky": "frontend/index.js"}
-    # The bundle kept these signatures in order, but didn't carry the raw console lines or their clocks.
     lines = [
         f'[1104/17220{index}.123456:INFO:CONSOLE(9)] "Uncaught {signal["error_type"]}: private", '
         f'source: http://localhost:1337/{paths[signal["origin"]]} (9)\n'
@@ -1832,7 +1831,6 @@ def test_kernel_logs_capture_session_crashes_behind_a_cef_disconnect():
 
 
 def test_game_session_process_names_survive_redaction_and_nothing_else_does():
-    # PDC-F37U (#1665): the RDR2 session's processes reached the bundle as "[serial].exe".
     session = {"t": 1796792620.0, "l": "I", "s": "upscalers", "m": "game_session", "appid": "1174180",
                "process": [{"at": 20, "reaper": True, "processes": 28,
                             "names": ["srt-bwrap", "PlayRDR2.exe", "launcher.exe", "rockstarerrorha"]}],

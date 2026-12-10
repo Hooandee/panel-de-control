@@ -15,7 +15,7 @@ import zipfile
 from collections import Counter
 from collections.abc import Iterable
 from contextlib import contextmanager
-from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
 from json_store import atomic_json_save
@@ -33,8 +33,6 @@ _SKYRIM_PROTECTED_PROXIES = _GRAPHICS_PROXIES.union(_ALTERNATE_PROXIES)
 _ARCHIVE_DIRS = ("D3D12_Optiscaler",)
 _UNSIGNED_HELPERS = frozenset({"dlssg_to_fsr3_amd_is_better.dll"})
 _GENERATED = ("OptiScaler.log",)
-_WITCHER_APPID = "292030"
-_WITCHER_UNSUPPORTED_INPUT = ("PostProcess.AAMode", "6")
 _RESHADE_RUNTIME = ("ReShade.log",)
 
 
@@ -1063,10 +1061,13 @@ class UpscalerService:
             if found:
                 live = recipes.from_facts(steam_appid, found, "optiscaler-wiki@live", self.wiki.page_facts(found.get("page")))
         recipe = recipes.recipe_for(steam_appid, live, game_build=installed.build_id if installed else None, local_appid=appid)
-        if recipe and recipe.appid == _WITCHER_APPID and recipe.game_config and not self._witcher_fsr_guard(installed):
-            # The AMD workaround must not remove the verified XeFG route on Intel.
-            recipe = replace(recipe, game_config=(), recommended_input="xess", quality_owner="panel", optiscaler_fg=True)
+        recipe = self._config_target(recipe, installed)
         return recipes.with_engine(recipe, appid, installed.root) if installed else recipe
+
+    def _config_target(self, recipe, installed):
+        steam_proton = bool(installed and recipe and recipe.appid == installed.appid
+                            and not (installed.native or installed.shortcut or installed.launcher))
+        return recipes.for_config_target(recipe, self.gpu, steam_proton=steam_proton)
 
     def refresh_wiki(self, appid: str | None = None) -> dict:
         result = self.wiki.refresh()
@@ -1130,10 +1131,8 @@ class UpscalerService:
         install = entry.get("install")
         automatic = None
         recipe_info = _recipe_info(recipe)
-        if recipe_info and self._witcher_config(installed, recipe):
-            recipe_info["witcher_fsr"] = True
         if recipe_info and recipe.game_config:
-            recipe_info["game_config_matches"] = game_config.matches(game_config.prefix_user(self.home, installed), recipe.game_config)
+            recipe_info["game_config_matches"] = game_config.matches(games.prefix_user(self.home, installed), recipe.game_config)
         if recipe_info and (installed.native or not analysis.get("inputs", {}).get(recipe_info["recommended_input"])):
             recipe_info["recommended_input"] = None
         if recipe_info and "luma" in recipe_info["needs"]:
@@ -1561,9 +1560,9 @@ class UpscalerService:
                 if rollback:
                     if skyrim.applies_to(installed):
                         self._rollback_skyrim(installed, checkpoint)
-                    if record := checkpoint.get("witcher_dx12"):
-                        game_config.rollback_profile(game_config.prefix_user(self.home, installed),
-                                                     self._witcher_config(installed), record)
+                    config = self._config_profile(installed)
+                    if config and (record := game_config.profile_receipt(checkpoint, config.game_config_profile)):
+                        game_config.rollback_profile(games.prefix_user(self.home, installed), config.game_config, record)
                     if receipt:
                         checkpoint["recipe_prefix"] = receipt
                         self.scaler_transitions._save(checkpoint)
@@ -2233,25 +2232,12 @@ class UpscalerService:
             "args": list(recipe.args) if recipe else [],
             "added_args": [],
         }
-        witcher_config = self._witcher_config(installed, recipe)
-        if automatic_operation and "game_config" in previous:
-            entry["install"]["game_config"] = game_config.add_new(
-                game_config.prefix_user(self.home, installed), previous["game_config"],
-                recipe.game_config if recipe and not witcher_config else ())
-        elif recipe and recipe.game_config and not witcher_config and not automatic_operation:
-            entry["install"]["game_config"] = game_config.carry(
-                previous.get("game_config"), game_config.apply(game_config.prefix_user(self.home, installed), recipe.game_config))
-        if witcher_config:
-            if automatic_operation and "witcher_dx12" in previous:
-                entry["install"]["witcher_dx12"] = previous["witcher_dx12"]
-            elif not automatic_operation:
-                user = game_config.prefix_user(self.home, installed)
-                try:
-                    entry["install"]["witcher_dx12"] = game_config.apply_profile(
-                        user, witcher_config, _WITCHER_UNSUPPORTED_INPUT, self._record_witcher)
-                except OSError:
-                    entry["install"]["witcher_dx12"] = {"state": "write_failed"}
         fresh = entry["install"]
+        if (recipe and recipe.game_config) or (automatic_operation and "game_config" in previous):
+            profile = recipe.game_config_profile if recipe else None
+            fresh.update(game_config.install(
+                games.prefix_user(self.home, installed), recipe.game_config if recipe else (), profile,
+                previous, automatic_operation, self._config_journal(appid, profile) if profile else None))
         if settings:
             fresh["skyrim_settings"] = settings
         if lighting_settings:
@@ -2419,28 +2405,27 @@ class UpscalerService:
                     self.logger.warning("Game config update failed: %s", type(error).__name__)
 
     def _add_new_game_config(self, appid: str) -> None:
-        """Entries a newer recipe added reach an existing install when its game starts, without a reinstall.
-
-        RDR2 reads system.xml once RDR2.exe is up, ~40 s after the launch through Rockstar's launcher."""
-        install = (self.state["games"].get(appid) or {}).get("install")
+        # A launcher can start Steam's session before the game reads its settings.
+        entry = self.state["games"].get(appid) or {}
+        install = entry.get("install")
         if not isinstance(install, dict) or not isinstance(install.get("game_config"), list):
             return
         job = self.job()
         if job and job.get("state") == "running":
             return
         installed = self._find(appid)
-        recipe = self._recipe(appid, (self.state["games"].get(appid) or {}).get("identity"), installed) if installed else None
-        if recipe is None or not recipe.game_config:
-            return
-        if self._witcher_config(installed, recipe):
-            return
-        known = {(r.get("file"), r.get("tag"), r.get("attribute")) for r in install["game_config"] if isinstance(r, dict)}
-        if all((e.file, e.element, e.attribute) in known for e in (recipe_catalog.ConfigEntry(*raw) for raw in recipe.game_config)):
+        recipe = self._recipe(appid, entry.get("identity"), installed) if installed else None
+        if recipe is None or recipe.game_config_profile or not recipe.game_config:
             return
         with self._image_lock:
-            records = game_config.add_new(game_config.prefix_user(self.home, installed), install["game_config"], recipe.game_config)
+            if entry.get("install") is not install:
+                return
+            added = game_config.new_entries(install["game_config"], recipe.game_config)
+            if not added:
+                return
+            records = game_config.apply(games.prefix_user(self.home, installed), added)
             with self._state_lock:
-                install["game_config"] = records
+                install["game_config"] = install["game_config"] + records
                 self._save()
 
     def close_helix_fg_logs(self) -> None:
@@ -2852,7 +2837,7 @@ class UpscalerService:
             self._drop(old, installed.root, preserve_game_config=bool(pending and pending.get("automatic")),
                        preserve_skyrim=skyrim.applies_to(installed))
             if not (pending and pending.get("automatic")):
-                self._restore_witcher(installed, old)
+                self._restore_config_profile(installed, old)
         if old.get("launcher"):
             try:
                 self._launcher_overrides(installed, old, remove=True)
@@ -2917,36 +2902,33 @@ class UpscalerService:
             pass
         raise UpscalerError("recipe_files_invalid", "SettingsUser.json")
 
-    def _witcher_fsr_guard(self, installed: games.Installed | None) -> bool:
-        return bool(installed and installed.appid == _WITCHER_APPID and self.gpu in catalog.ANR_BUILDS
-                    and not (installed.native or installed.shortcut or installed.launcher))
+    def _config_profile(self, installed: games.Installed):
+        recipe = self._config_target(recipes.recipe_for(installed.appid, game_build=installed.build_id), installed)
+        return recipe if recipe and recipe.game_config_profile else None
 
-    def _witcher_config(self, installed: games.Installed, recipe=None):
-        if not self._witcher_fsr_guard(installed):
-            return ()
-        recipe = recipe or recipes.recipe_for(installed.appid, game_build=installed.build_id)
-        return recipe.game_config if recipe else ()
-
-    def _record_witcher(self, before: dict, after: dict):
-        return self._record_game_settings(_WITCHER_APPID, "witcher_dx12", before, after)
-
-    def _restore_witcher(self, installed: games.Installed, install: dict) -> dict | None:
-        if install.get("engine", "optiscaler") != "optiscaler" or not (settings := self._witcher_config(installed)):
+    def _restore_config_profile(self, installed: games.Installed, install: dict) -> dict | None:
+        if install.get("engine", "optiscaler") != "optiscaler" or not (recipe := self._config_profile(installed)):
             return None
+        profile = recipe.game_config_profile
         try:
-            return game_config.restore_profile(game_config.prefix_user(self.home, installed), settings,
-                                               _WITCHER_UNSUPPORTED_INPUT, install.get("witcher_dx12"),
-                                               self._record_witcher)
+            return game_config.restore_profile(
+                games.prefix_user(self.home, installed), recipe.game_config, profile,
+                game_config.profile_receipt(install, profile), self._config_journal(installed.appid, profile))
         except OSError:
             return {"state": "write_failed"}
+
+    def _config_journal(self, appid, profile):
+        return partial(self._record_game_settings, appid, game_config.PROFILE_RECEIPT, legacy_field=profile.legacy_receipt)
 
     def _record_skyrim(self, before: dict, after: dict, field="skyrim_settings"):
         return self._record_game_settings(skyrim.APPID, field, before, after)
 
-    def _record_game_settings(self, appid: str, field: str, before: dict, after: dict):
+    def _record_game_settings(self, appid: str, field: str, before: dict, after: dict, *, legacy_field=None):
         checkpoint = self.scaler_transitions.pending(appid)
         if not checkpoint:
             return None
+        if field not in checkpoint and legacy_field is not None and legacy_field in checkpoint:
+            field = legacy_field
         previous = copy.deepcopy(checkpoint.get(field))
         record = checkpoint.setdefault(field, {"before": {**before, "values": {}}, "after": {}})
         for key, value in before["values"].items():
@@ -2964,7 +2946,7 @@ class UpscalerService:
 
     def _set_skyrim_fg(self, installed: games.Installed, enabled: bool, previous=None) -> dict:
         try:
-            return skyrim.set_fg(installed.root, game_config.prefix_user(self.home, installed), enabled, previous,
+            return skyrim.set_fg(installed.root, games.prefix_user(self.home, installed), enabled, previous,
                                  self._record_skyrim, self._record_skyrim_display)
         except (OSError, UnicodeError, RuntimeError):
             raise UpscalerError("recipe_files_invalid", "SkyrimPrefs.ini") from None
@@ -2976,7 +2958,7 @@ class UpscalerService:
         return self._record_skyrim(before, after, "skyrim_display")
 
     def _restore_skyrim_fg(self, installed: games.Installed, receipt: dict) -> None:
-        skyrim.restore_fg(installed.root, game_config.prefix_user(self.home, installed), receipt,
+        skyrim.restore_fg(installed.root, games.prefix_user(self.home, installed), receipt,
                           self._record_skyrim, self._record_skyrim_display)
 
     def _rollback_skyrim(self, installed: games.Installed, checkpoint: dict) -> None:
@@ -2985,7 +2967,7 @@ class UpscalerService:
                                     section_name=skyrim.LIGHTING_SECTION)
         if record := checkpoint.get("skyrim_settings"):
             skyrim.restore_settings(installed.root, record["before"], expected=record["after"])
-        if (record := checkpoint.get("skyrim_display")) and (user := game_config.prefix_user(self.home, installed)):
+        if (record := checkpoint.get("skyrim_display")) and (user := games.prefix_user(self.home, installed)):
             skyrim.rollback_display(user, record)
 
     def _drop(self, install: dict, root: Path, final: bool = False, *, preserve_game_config: bool = False,
@@ -2998,7 +2980,7 @@ class UpscalerService:
                 lighting = install.get("skyrim_lighting")
                 settings = install.get("skyrim_settings")
                 skyrim_install = self._find(skyrim.APPID) if fg else None
-                user = game_config.prefix_user(self.home, skyrim_install) if skyrim_install else None
+                user = games.prefix_user(self.home, skyrim_install) if skyrim_install else None
                 try:
                     with skyrim.restoration_journals(root, user, self._record_skyrim,
                                                       self._record_skyrim_lighting, self._record_skyrim_display) as journals:
@@ -3634,8 +3616,8 @@ class UpscalerService:
         # A later install must not overwrite the observation made before the UI clears the Steam options.
         removal = {"at": time.time(), "phase": "backend_files_removed", "kept_count": len(kept)}
         if installed and not installed.native:
-            if settings := self._restore_witcher(installed, install):
-                removal["witcher_dx12"] = settings
+            if settings := self._restore_config_profile(installed, install):
+                removal[game_config.PROFILE_RECEIPT] = settings
             try:
                 analysis = games.analyze(installed.root, install.get("exe"), installed.exe)
                 files = diagnostics.game_files(installed, analysis, [])
@@ -4286,7 +4268,6 @@ class UpscalerService:
         return {"result": result, "facts": facts}
 
     def diagnose(self, appid: str, deadline: float | None = None, progress: dict | None = None) -> dict:
-        """`progress["reading_step"]` names the read in course, so a report that stops waiting says where."""
         progress = progress if progress is not None else {}
         appid = str(appid)
         entry = self.state["games"].get(appid, {})
@@ -4461,7 +4442,7 @@ class UpscalerService:
                 found["optiscaler"].update(started_at=started, installed_at=install["installed_at"], appid=appid)
         return found
 
-    def session_lsfg_cursor(self, _appid):
+    def session_lsfg_cursor(self):
         return self.lsfg.runtime_log.cursor()
 
     def session_lsfg_window(self, appid, start, end):
@@ -4841,6 +4822,8 @@ def _recipe_info(recipe) -> dict | None:
             "recommended_input": recipe.recommended_input,
             "game_settings": [{"setting": setting, "value": value} for setting, value in getattr(recipe, "game_settings", ())],
             "game_config": bool(getattr(recipe, "game_config", ())),
+            "game_fsr_mako": bool(recipe.game_config_profile and recipe.recommended_input in ("fsr31", "fsr2")
+                                  and recipe.quality_owner == "game" and not recipe.optiscaler_fg),
             "anr_settings": [{"setting": setting, "value": value} for setting, value in getattr(recipe, "anr_settings", ())],
             # REFramework rewrites its own config when the game closes: its quality only changes with the game closed.
             "quality_on_exit": bool(getattr(recipe, "reframework_upscaler", False)),
@@ -4870,7 +4853,7 @@ def _quality_check(install: dict, facts: dict) -> dict | None:
     """Whether the game asked OptiScaler for its render size, the only way the chosen quality reaches it.
 
     Judged from the first launch after the quality last changed: the context's render size against the ratio
-    Panel wrote. Games that size themselves (Witcher 3 through its FSR) keep their own ratio."""
+    Panel wrote. Games that size themselves keep their own ratio."""
     ratio = catalog.QUALITY_RATIOS.get((install.get("options") or {}).get("quality") or "")
     seen = facts.get("initial_resolution")
     if ratio is None or not seen or facts.get("stale") or install.get("engine", "optiscaler") != "optiscaler" or _is_helix(install):

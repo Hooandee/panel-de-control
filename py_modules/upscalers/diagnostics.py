@@ -302,8 +302,8 @@ def _snapshot(install, excerpt: bool = False) -> dict:
         return result
     applied = fields(install, ("build", "engine", "archive", "proxy", "installed_at", "verification_since", "recipe", "recipe_revision", "game_build", "helix_release"))
     applied["options"] = fields(install.get("options"), REQUEST_KEYS)
-    if "witcher_dx12" in install:
-        applied["witcher_dx12"] = copy.deepcopy(install["witcher_dx12"])
+    if "game_config_profile" in install:
+        applied["game_config_profile"] = copy.deepcopy(install["game_config_profile"])
     applied["solution"] = solution(install.get("solution"))
     applied["fg_plan"] = solution({"fg_plan": install.get("fg_plan")})["fg_plan"]
     applied["components"] = [{**item, "sha256": "-".join(item["sha256"][index:index + 4] for index in range(0, 64, 4))}
@@ -387,7 +387,7 @@ def ini_drift(install: dict, path: Path) -> dict:
 
 
 def _manifest_check(target: Path, deadline: float | None = None) -> dict:
-    """Past `deadline` (monotonic) files are only checked to exist: hashing ~400 MB on a cold microSD takes ~4 s."""
+    """Skip hashes past the deadline so slow storage can still report file presence."""
     try:
         import json
         manifest = json.loads((target / games.MANIFEST_DIR / "manifest.json").read_text())
@@ -706,8 +706,9 @@ def failed_builds(value) -> list[dict]:
 def game_report(home: str, appid: str, entry: dict, installed=None, deadline: float | None = None) -> dict:
     install = entry.get("install") if isinstance(entry.get("install"), dict) else None
     installed = installed or games.find_installed(home, appid)
-    report: dict = {
-        "appid": appid,
+    report = recorded_state(appid, entry)
+    del report["scanned"]
+    report.update({
         "name": installed.name if installed else None,
         "state_flags": installed.state_flags if installed else None,
         "build_id": installed.build_id if installed else None,
@@ -719,15 +720,9 @@ def game_report(home: str, appid: str, entry: dict, installed=None, deadline: fl
         "manual_game_location": bool(entry.get("manual_root")),
         "identity": fields(entry.get("identity"), ("steam_appid", "name", "source")),
         "launcher": list(installed.launcher) if installed and installed.launcher else None,
-        "actions": report_actions(entry.get("actions")),
-        "previous": entry.get("previous"),
-        "last_removal": copy.deepcopy(entry.get("last_removal")),
         "current": snapshot(install),
-        "install": _report_install(install),
-        "history": _report_history(entry.get("history")),
-        "failed_builds": failed_builds(entry.get("failed_builds")),
         "steam": _steam_config(home, appid),
-    }
+    })
     if install and install.get("engine") == "helixsr":
         facts = helixsr.read_install_log(install)
         report.update({

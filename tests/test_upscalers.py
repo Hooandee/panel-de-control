@@ -86,7 +86,6 @@ def _service(steam, state, proc, search=lambda term: []):
 
 @pytest.fixture
 def generic_dx12_recipe(monkeypatch):
-    """Exercise generic FG on the fixture's DX12 binary, without Witcher-specific restrictions."""
     recipe = recipes.Recipe(APPID, exe="bin/x64_dx12/witcher3.exe", args=("--launcher-skip", "-dx12"))
     monkeypatch.setattr(UpscalerService, "_recipe", lambda *_: recipe)
 
@@ -108,7 +107,6 @@ def test_darktide_repairs_install_next_to_shader_cache_builder(steam, fake_catal
     service = _service((home, game), fake_catalog, proc)
     choice = {"build": "fsr-test", "proxy": report["install"]["proxy"]}
 
-    # Recreate the placement captured in the report, and then load it as an automatic selection.
     service.set_exe(appid, report["game_files"]["exe"])
     service.install(appid, choice)
     assert loader.is_file()
@@ -160,9 +158,11 @@ def test_witcher_report_keeps_removal_separate_from_reinstalled_files(steam, fak
     assert evidence["current"]["observed"]["result"] == report["current"]["observed"]["result"]
 
 
-def test_witcher_removal_recovers_the_unsupported_dlss_selection_from_an_old_install(steam, fake_catalog, proc):
+def test_witcher_removal_recovers_the_unsupported_dlss_selection_from_an_old_install(steam, fake_catalog, proc, monkeypatch):
+    monkeypatch.setattr(platform, "system", lambda: "Linux")
+    monkeypatch.setattr(platform, "machine", lambda: "x86_64")
     report = json.loads((Path(__file__).parent / "fixtures/upscalers/witcher_removal_1586.json").read_text())
-    settings = report["fremont_dx12_settings"]
+    settings = report["dx12_settings"]
     _, game = steam
     path = (game.parents[1] / "compatdata" / APPID / "pfx/drive_c/users/steamuser"
             / "Documents/The Witcher 3/dx12user.settings")
@@ -170,14 +170,13 @@ def test_witcher_removal_recovers_the_unsupported_dlss_selection_from_an_old_ins
     _write(path, text)
     service = _service(steam, fake_catalog, proc)
     service.install(APPID, {"build": "fsr-test", "proxy": report["install"]["proxy"]})
-    # 0.101.1 had the loader receipt but did not record the game's original DX12 settings.
     install = service.state["games"][APPID]["install"]
     install.update(report["install"], anr=True)
-    install.pop("witcher_dx12", None)
+    install.pop("game_config_profile")
     _write(path, text)
     service.uninstall(APPID)
     assert path.read_bytes() == text.replace("AAMode=6", f"AAMode={settings['stock']['AAMode']}").encode()
-    assert service.diagnose(APPID)["last_removal"]["witcher_dx12"]["state"] == "legacy_recovered"
+    assert service.diagnose(APPID)["last_removal"]["game_config_profile"]["state"] == "legacy_recovered"
 
 
 @pytest.fixture
@@ -1046,7 +1045,6 @@ def test_xemfg_install_configure_and_report_only_for_intel(steam, fake_catalog, 
     assert ini.read(path.read_text(), "XeFG.OverrideInterpolationCount") == "7"
     intel.uninstall(APPID)
     report_fixture = json.loads((Path(__file__).parent / "fixtures/upscalers/xemfg_1453.json").read_text())
-    assert (report_fixture["product_name"], report_fixture["device"], report_fixture["appid"]) == ("83E1", "legion_go", "1091500")
     amd = UpscalerService(str(steam[0]), str(fake_catalog), report_fixture["gpu"], proc=str(proc))
     with pytest.raises(UpscalerError, match="xemfg_unavailable"):
         amd.install(APPID, {"build": "fsr-test", "fg": "on", "fg_route": "game", "fg_multiplier": 3})

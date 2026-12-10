@@ -69,7 +69,6 @@ def test_one_shortcut_listing_its_exe_in_two_cases_does_not_hide_the_whole_libra
 
 @pytest.fixture
 def large_library(steam):
-    """The shape of report PDC-88DJ: 1538 Unifideck shortcuts, 71 of them installed, asked in batches of 400."""
     home, _ = steam
     launcher = _write(home / LAUNCHER, "#!/usr/bin/env bash\nexec true\n")
     text, entries = "# Unifideck non-Steam shortcut manifest (games.map)\n", []
@@ -85,7 +84,7 @@ def large_library(steam):
 
 
 def test_a_library_of_1500_shortcuts_is_parsed_once_not_once_per_shortcut(large_library, steam, fake_catalog, proc, monkeypatch):
-    path, appids = large_library
+    _, appids = large_library
     parsed = []
     original = games.vdf.read_shortcuts
     monkeypatch.setattr(games.vdf, "read_shortcuts", lambda *args, **kwargs: parsed.append(args[0]) or original(*args, **kwargs))

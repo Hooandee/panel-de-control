@@ -30,6 +30,8 @@ _PAGE_HOSTS = {'www.nexusmods.com', 'nexusmods.com', 'github.com', 'www.patreon.
 _PROXY = re.compile(r'[A-Za-z0-9_]+\.dll\Z')
 _INJECT = re.compile(r'[^/\\]+\.exe\Z')
 _WORD = re.compile(r'[A-Za-z0-9_]+\Z')
+CONFIG_TOKEN = re.compile(r'[A-Za-z0-9_+-]{1,32}\Z')
+_INPUTS = ('dlss', 'fsr31', 'fsr2', 'xess')
 _NEEDS = ('reframework', 'nvngx_dlss', 'anti_cheat_off', 'luma', 'mod')
 _VERSION = re.compile(r'[0-9]+(?:\.[0-9]+){0,3}\Z')
 # TutorialProgress=4 marks ReShade's tutorial done: otherwise its splash stays over the game until Home is pressed.
@@ -77,13 +79,21 @@ class PinnedUserFileSpec(DependencySpec):
 
 
 class ConfigEntry(NamedTuple):
-    """A value a recipe sets in the game's XML config: an element's text, or one of its attributes when `attribute` is set.
-    With `off`, only that value is replaced; any other is a choice the user already made."""
+    """XML text or attribute, or an INI Section.Key; `off` limits replacement to that value."""
     file: str
     element: str
     value: str
     attribute: str | None = None
     off: str | None = None
+
+
+@dataclass(frozen=True)
+class ConfigProfile:
+    gpus: tuple[str, ...]
+    fallback_input: str
+    invalid_key: str
+    invalid_value: str
+    legacy_receipt: str | None
 
 
 @dataclass(frozen=True)
@@ -127,9 +137,8 @@ class GameRecipe:
     needs: tuple[str, ...] = ()
     # What the game's own menu needs so its DLSS Frame Generation reaches ANR, as (setting, value).
     anr_settings: tuple[tuple[str, str], ...] = ()
-    # Set in the game's own config on install and put back on removal (file relative to the user's profile folder):
-    # an XML element's text or attribute, or a Proton INI Section.Key.
     game_config: tuple[ConfigEntry, ...] = ()
+    game_config_profile: ConfigProfile | None = None
     # With a user's mod in: (launcher Steam starts, exe to start instead).
     mod_launch_exe: tuple[str, str] | None = None
     # Windows only: exe Panel de Control loads OptiScaler into as it starts, instead of a proxy DLL. Linux never uses it.
@@ -357,13 +366,28 @@ def _extras(item, platform) -> dict:
         if not isinstance(key, str) or not (_WORD.fullmatch(key) or ini_key):
             raise CatalogError('invalid_game_config')
         attribute = entry.get('attribute')
-        # Attributes and an `off` value only exist for XML elements.
-        if (attribute is not None and (ini_key or not isinstance(attribute, str) or not _WORD.fullmatch(attribute))) \
+        if ('attribute' in entry and (ini_key or not isinstance(attribute, str) or not _WORD.fullmatch(attribute))) \
                 or ('off' in entry and attribute is None):
             raise CatalogError('invalid_game_config')
         off = _text(entry['off'], 80) if 'off' in entry else None
         rows.append(ConfigEntry(file, key, _text(entry['value'], 80), attribute, off))
     extras['game_config'] = tuple(rows)
+    if 'game_config_profile' in item:
+        profile = _object(item['game_config_profile'], ('gpus', 'fallback_input', 'invalid_key', 'invalid_value'), ('legacy_receipt',))
+        invalid_key = _text(profile['invalid_key'], 80)
+        invalid_value = _text(profile['invalid_value'], 32)
+        gpus = _strings(profile['gpus'], _identifier, 8)
+        fallback = profile['fallback_input']
+        if (platform != 'linux' or not gpus or not isinstance(fallback, str) or fallback not in _INPUTS
+                or len({row.file for row in rows}) != 1
+                or any('.' not in row.element or not CONFIG_TOKEN.fullmatch(row.value) for row in rows)
+                or not any(row.element == invalid_key and row.value != invalid_value for row in rows)
+                or not CONFIG_TOKEN.fullmatch(invalid_value)):
+            raise CatalogError('invalid_game_config_profile')
+        legacy = _text(profile['legacy_receipt'], 80) if 'legacy_receipt' in profile else None
+        if legacy and not _WORD.fullmatch(legacy):
+            raise CatalogError('invalid_game_config_profile')
+        extras['game_config_profile'] = ConfigProfile(gpus, fallback, invalid_key, invalid_value, legacy)
     if 'mod_launch_exe' in item:
         launch = _object(item['mod_launch_exe'], ('launcher', 'exe'))
         names = (_text(launch['launcher'], 128), _text(launch['exe'], 128))
@@ -395,7 +419,7 @@ def _bad(code):
 
 
 def _recipe(appid: str, name: str, platform: str, item, dependencies) -> GameRecipe:
-    item = _object(item, ('status', 'revision', 'conditions', 'args', 'ini', 'dependencies', 'source_urls'), ('exe', 'tested_game_builds', 'tested_at', 'configuration', 'recommended_input', 'effective_api', 'quality_owner', 'recommended_build', 'optiscaler_root_files', 'reframework_upscaler', 'optiscaler_fg', 'helixsr_fg_use_final_image', 'game_settings', 'proxy', 'protect_dlls', 'legacy_ffx_swap', 'files', 'native_dlls', 'needs', 'anr_settings', 'game_config', 'mod_launch_exe', 'inject', 'mod_settings', 'mod_frame_generation', 'fg_note', 'notes'))
+    item = _object(item, ('status', 'revision', 'conditions', 'args', 'ini', 'dependencies', 'source_urls'), ('exe', 'tested_game_builds', 'tested_at', 'configuration', 'recommended_input', 'effective_api', 'quality_owner', 'recommended_build', 'optiscaler_root_files', 'reframework_upscaler', 'optiscaler_fg', 'helixsr_fg_use_final_image', 'game_settings', 'proxy', 'protect_dlls', 'legacy_ffx_swap', 'files', 'native_dlls', 'needs', 'anr_settings', 'game_config', 'game_config_profile', 'mod_launch_exe', 'inject', 'mod_settings', 'mod_frame_generation', 'fg_note', 'notes'))
     conditions = _object(item['conditions'], ('engine', 'arch'), ('game_builds',))
     allowed = {'engine': _ENGINES, 'arch': _ARCHES}
     parsed_conditions = {}
@@ -442,7 +466,7 @@ def _recipe(appid: str, name: str, platform: str, item, dependencies) -> GameRec
         if key in item and item[key] not in allowed:
             raise CatalogError("invalid_" + key)
     recommended_input = item.get('recommended_input')
-    if 'recommended_input' in item and (not isinstance(recommended_input, str) or recommended_input not in ('dlss', 'fsr31', 'fsr2', 'xess')):
+    if 'recommended_input' in item and recommended_input not in _INPUTS:
         raise CatalogError('invalid_recommended_input')
     recommended_build = item.get('recommended_build')
     if 'recommended_build' in item and (not isinstance(recommended_build, str) or not re.fullmatch(r'[a-z0-9][a-z0-9.-]{0,79}', recommended_build)):

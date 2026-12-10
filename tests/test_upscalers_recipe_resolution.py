@@ -51,6 +51,8 @@ def _resolve(platform: str, appid: str, engine: str, marker: bool, folder: Path)
     data = asdict(recipe)
     for key in DROPPED:
         data.pop(key)
+    if recipe.game_config_profile is None:
+        del data["game_config_profile"]
     return json.loads(json.dumps(data))
 
 
