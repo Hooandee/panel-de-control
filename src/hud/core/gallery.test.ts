@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_GALLERY, GALLERY, GALLERY_IDS, galleryIdOf, resolveLayout, successorOf } from "./gallery";
+import { DEFAULT_GALLERY, EXPERIENCE_IDS, GALLERY, GALLERY_IDS, STYLE_IDS, galleryIdOf, successorOf } from "./gallery";
+import { resolveLayout } from "./restyle";
 import { groupsOf } from "./groups";
 import { METRICS, SHAPES } from "./types";
 
@@ -24,7 +25,10 @@ describe("built-in designs", () => {
   });
 
   it("are the approved ones, and the discreet one is the default", () => {
-    expect([...GALLERY_IDS]).toEqual([
+    expect([...EXPERIENCE_IDS]).toEqual(["esencial", "fluidez", "estado", "marcador", "discreto", "termico", "analisis", "cuadro", "linea"]);
+    expect(GALLERY_IDS.slice(0, EXPERIENCE_IDS.length)).toEqual([...EXPERIENCE_IDS]);
+    expect(STYLE_IDS).toHaveLength(GALLERY_IDS.length - EXPERIENCE_IDS.length);
+    expect([...GALLERY_IDS]).toEqual([...EXPERIENCE_IDS,
       "nitido", "punto", "cinta", "cristal", "arena", "salpicadero", "sector", "horizonte", "traza", "fosforo", "neon", "orbita",
       "nixie", "segmentos", "hifi", "estudio", "tactico", "mecha", "bolsillo", "suizo", "gala", "caramelo", "revista", "holo",
       "letrero", "synthwave", "visor", "radar", "vintage", "retro", "vapor", "lofi", "cupertino", "material",
@@ -75,6 +79,10 @@ describe("built-in designs", () => {
     expect(resolveLayout({ ...settings, active: "mine" })).toBe(own);
     expect(resolveLayout({ ...settings, active: "ghost" })).toBe(GALLERY.nitido);
     expect(resolveLayout({ ...settings, active: "gallery:vidriera" })).toBe(GALLERY.nitido);
+    const dressed = resolveLayout({ ...settings, active: "gallery:fluidez", skin: "neon" });
+    expect(dressed.pieces.map((piece) => [piece.metric, piece.shape, piece.x, piece.y])).toEqual(GALLERY.fluidez.pieces.map((piece) => [piece.metric, piece.shape, piece.x, piece.y]));
+    expect(dressed.pieces[0].style.font).toBe(GALLERY.neon.pieces[0].style.font);
+    expect(resolveLayout({ ...settings, active: "mine", skin: "neon" })).toBe(own);
   });
 });
 

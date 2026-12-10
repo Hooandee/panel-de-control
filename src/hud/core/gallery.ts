@@ -1,7 +1,13 @@
 import { PERFORMANCE as PERFORMANCE_STOPS } from "./colorRules";
-import type { ColorStop, HudLayout, HudPiece, HudSettings, PieceStyle } from "./types";
+import type { ColorStop, HudLayout, HudPiece, PieceStyle } from "./types";
+
+/** Curated experiences: what to show and where, chosen for a purpose, each in a look picked for it. They come first
+ *  in the quick access menu; any style below can dress one. */
+export const EXPERIENCE_IDS = ["esencial", "fluidez", "estado", "marcador", "discreto", "termico", "analisis", "cuadro", "linea"] as const;
+export type ExperienceId = (typeof EXPERIENCE_IDS)[number];
 
 export const GALLERY_IDS = [
+  "esencial", "fluidez", "estado", "marcador", "discreto", "termico", "analisis", "cuadro", "linea",
   "nitido", "punto", "cinta", "cristal", "arena", "salpicadero",
   "sector", "horizonte", "traza", "fosforo", "neon", "orbita",
   "nixie", "segmentos", "hifi", "estudio", "tactico", "mecha",
@@ -10,6 +16,9 @@ export const GALLERY_IDS = [
   "cupertino", "material",
 ] as const;
 export type GalleryId = (typeof GALLERY_IDS)[number];
+/** The looks: every template that is not an experience. */
+export const STYLE_IDS = GALLERY_IDS.filter((id) => !(EXPERIENCE_IDS as readonly string[]).includes(id));
+export const isExperience = (id: string): id is ExperienceId => (EXPERIENCE_IDS as readonly string[]).includes(id);
 export const DEFAULT_GALLERY: GalleryId = "nitido";
 
 /** Templates that were renamed or replaced, so a saved choice lands on its closest successor. Mirrored in py_modules/hud_v2/model.py. */
@@ -239,7 +248,107 @@ const m3At = { x: 0.025, y: 0.965, anchor: "bl" as const, group: "m3" };
 const m3 = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "inter", size: 2.4, color: M3.onSurface, accent: M3.primary, bg: M3.surface, radius: 28, ...look });
 const m3Load = rule({ at: 0, color: M3.primary }, { at: 90, color: M3.error });
 
+// Experiences. Placement follows where games keep their own HUD: the minimap and objectives top right, weapons and
+// Steam's toasts bottom right, abilities and subtitles bottom centre, health bottom or top left, a compass top centre.
+// The overlays players already know sit top left, so the small ones go there; the strips hug the very top or bottom
+// edge, clear of compass and subtitles; panels run down the left edge.
+const EDGE = 0.025;
+const OK_FPS = rule({ at: 0, color: "#ff5d5d" }, { at: 30, color: "#ffc93d" }, { at: 45, color: "#ffffff" });
+const essentialAt = { x: EDGE, y: 0.03, anchor: "tl" as const, group: "essential" };
+const fluidAt = { x: EDGE, y: 0.03, anchor: "tl" as const, group: "fluid" };
+const statusAt = { x: 0.5, y: 0.025, anchor: "tc" as const, group: "status" };
+const scoreAt = { x: 0.5, y: 0.025, anchor: "tc" as const, group: "score" };
+const quietAt = { x: 1 - EDGE, y: 0.03, anchor: "tr" as const, group: "quiet" };
+const thermalAt = { x: EDGE, y: 0.3, anchor: "tl" as const, group: "thermal" };
+const analysisAt = { x: EDGE, y: 0.16, anchor: "tl" as const, group: "analysis" };
+const clusterAt = { x: 0.5, y: 0.975, anchor: "bc" as const, group: "cluster" };
+const lineAt = { x: 0.5, y: 0.975, anchor: "bc" as const, group: "line" };
+const quiet = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "space", size: 1.9, shadow: "soft", opacity: 0.9, accent: "#c9d1d9", ...look });
+
 export const GALLERY: Record<GalleryId, HudLayout> = {
+  esencial: {
+    id: "gallery:esencial", name: "Esencial", mode: "stack", gap: 1.2,
+    pieces: [
+      metric("fps", "fps", "text", essentialAt, punto({ size: 3.6, scrim: true, colorRule: OK_FPS })),
+    ],
+  },
+  fluidez: {
+    id: "gallery:fluidez", name: "Fluidez", mode: "stack", flow: "column", gap: 0,
+    pieces: [
+      metric("fps", "fps", "pill", fluidAt, sector({ size: 3, unit: false, colorRule: rule({ at: 0, color: "#ff4d4d" }, { at: 30, color: TELEMETRY.white }) }), "FPS"),
+      metric("low", "low1", "pill", fluidAt, sector({ size: 2.3, unit: false }), "1%"),
+      metric("trace", "frametime", "graph", fluidAt, sector({ size: 2.6, label: false, colorRule: sectorTimes })),
+    ],
+  },
+  estado: {
+    id: "gallery:estado", name: "Barra de estado", mode: "stack", gap: 0.15,
+    pieces: [
+      metric("clock", "clock", "pill", statusAt, cinta({ label: false })),
+      metric("fps", "fps", "pill", statusAt, cinta({ colorRule: PERFORMANCE, unit: false }), "FPS"),
+      metric("power", "power", "pill", statusAt, cinta({}), undefined, { fallback: "cpu_load" }),
+      metric("bat", "battery", "pill", statusAt, cinta({ colorRule: rule({ at: 0, color: "#ff5d5d" }, { at: 20, color: TICKER.value }) })),
+      metric("left", "battery_time", "pill", statusAt, cinta({ label: false }), undefined, { fallback: "cpu_temp" }),
+    ],
+  },
+  marcador: {
+    id: "gallery:marcador", name: "Marcador", mode: "stack", gap: 0,
+    pieces: [
+      metric("cpu", "cpu_temp", "pill", scoreAt, arena({ size: 2.3 }), "CPU"),
+      metric("fps", "fps", "pill", scoreAt, arena({ size: 2.9, bg: ARENA.white, color: ARENA.ink, unit: false, border: ARENA.red, colorRule: rule({ at: 0, color: ARENA.red }, { at: 30, color: ARENA.ink }) }), "FPS"),
+      metric("gpu", "gpu_temp", "pill", scoreAt, arena({ size: 2.3 }), "GPU"),
+    ],
+  },
+  discreto: {
+    id: "gallery:discreto", name: "Discreto", mode: "stack", gap: 1.3,
+    pieces: [
+      metric("clock", "clock", "text", quietAt, quiet({ size: 2.2, label: false, scrim: true })),
+      metric("bat", "battery", "text", quietAt, quiet({ colorRule: rule({ at: 0, color: "#ff5d5d" }, { at: 20, color: "#ffffff" }) }), undefined, { fallback: "fps" }),
+    ],
+  },
+  termico: {
+    id: "gallery:termico", name: "Térmico", mode: "stack", flow: "column", gap: 0,
+    pieces: [
+      metric("cputemp", "cpu_temp", "pill", thermalAt, tactical({ size: 2.6, colorRule: rule({ at: 0, color: TACTICAL.white }, { at: 85, color: TACTICAL.alert }) }), "CPU"),
+      metric("cpu", "cpu_load", "bar", thermalAt, tactical({ size: 2.2, color: TACTICAL.olive })),
+      metric("gputemp", "gpu_temp", "pill", thermalAt, tactical({ size: 2.6, colorRule: rule({ at: 0, color: TACTICAL.white }, { at: 85, color: TACTICAL.alert }) }), "GPU"),
+      metric("gpu", "gpu_load", "bar", thermalAt, tactical({ size: 2.2, color: TACTICAL.olive })),
+      metric("fan", "fan", "pill", thermalAt, tactical({ size: 2.2 }), "FAN", { fallback: "power" }),
+      metric("tdp", "tdp", "pill", thermalAt, tactical({ size: 2.2 }), "TDP"),
+    ],
+  },
+  analisis: {
+    id: "gallery:analisis", name: "Análisis", mode: "stack", flow: "column", gap: 0.4,
+    pieces: [
+      metric("fps", "fps", "pill", analysisAt, cockpit({ size: 3, unit: false, colorRule: rule({ at: 0, color: COCKPIT.amber }, { at: 30, color: COCKPIT.green }) }), "FPS"),
+      metric("trace", "frametime", "graph", analysisAt, cockpit({ size: 2.2, label: false, color: COCKPIT.cyan, grid: "graticule" })),
+      metric("low", "low1", "pill", analysisAt, cockpit({ unit: false }), "1%"),
+      metric("cpu", "cpu_load", "bar", analysisAt, cockpit({ colorRule: cockpitHeat })),
+      metric("gpu", "gpu_load", "bar", analysisAt, cockpit({ colorRule: cockpitHeat })),
+      metric("cputemp", "cpu_temp", "pill", analysisAt, cockpit({ colorRule: cockpitHeat }), "CPU"),
+      metric("gputemp", "gpu_temp", "pill", analysisAt, cockpit({ colorRule: cockpitHeat }), "GPU"),
+      metric("power", "power", "pill", analysisAt, cockpit({ color: COCKPIT.magenta }), undefined, { fallback: "vram" }),
+      metric("ram", "ram", "pill", analysisAt, cockpit({})),
+    ],
+  },
+  cuadro: {
+    id: "gallery:cuadro", name: "Cuadro de mandos", mode: "stack", gap: 0.5,
+    pieces: [
+      metric("temp", "cpu_temp", "dial", clusterAt, dash({ size: 1.8, colorRule: rule({ at: 30, color: DASH.cream }, { at: 85, color: DASH.red }) }), undefined, { pairWith: "bat" }),
+      metric("fps", "fps", "dial", clusterAt, dash({ size: 2.6, colorRule: rule({ at: 0, color: DASH.red }, { at: 30, color: DASH.cream }) })),
+      metric("bat", "battery", "dial", clusterAt, dash({ size: 1.8, colorRule: rule({ at: 0, color: DASH.red }, { at: 15, color: DASH.needle }, { at: 25, color: DASH.cream }) }), undefined, { fallback: "gpu_temp" }),
+    ],
+  },
+  linea: {
+    id: "gallery:linea", name: "Línea inferior", mode: "stack", gap: 2.2,
+    pieces: [
+      metric("fps", "fps", "text", lineAt, nitido({ size: 2.4, scrim: true, colorRule: PERFORMANCE })),
+      metric("frametime", "frametime", "text", lineAt, nitido({ size: 2, label: false })),
+      metric("cpu", "cpu_load", "text", lineAt, nitido({ size: 2 })),
+      metric("gpu", "gpu_load", "text", lineAt, nitido({ size: 2 })),
+      metric("temp", "cpu_temp", "text", lineAt, nitido({ size: 2 }), "CPU"),
+      metric("bat", "battery", "text", lineAt, nitido({ size: 2 }), undefined, { fallback: "gpu_temp" }),
+    ],
+  },
   nitido: {
     id: "gallery:nitido", name: "Nítido", mode: "stack", gap: 2.4,
     pieces: [
@@ -564,10 +673,4 @@ export function galleryIdOf(active: string): GalleryId | null {
   const raw = active.slice("gallery:".length);
   const id = successorOf(raw) ?? raw;
   return (GALLERY_IDS as readonly string[]).includes(id) ? (id as GalleryId) : null;
-}
-
-export function resolveLayout(settings: HudSettings): HudLayout {
-  const id = galleryIdOf(settings.active);
-  if (id) return GALLERY[id];
-  return (Object.prototype.hasOwnProperty.call(settings.layouts, settings.active) ? settings.layouts[settings.active] : undefined) ?? GALLERY[DEFAULT_GALLERY];
 }

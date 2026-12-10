@@ -65,6 +65,28 @@ describe("custom HUD block", () => {
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ active: "gallery:traza" }));
   });
 
+  it("an experience is picked in its own look, and a style dresses it without moving it", async () => {
+    const { runtime, save } = setup({ settings: settings({ active: "gallery:fluidez", skin: "neon" }), capabilities: { fps: true }, fpsSource: "gamescope" });
+    render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
+    await act(async () => fireEvent.click(screen.getByText("hud2.design.estado")));
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ active: "gallery:estado", skin: undefined }));
+    await act(async () => fireEvent.click(screen.getByText("hud2.design.letrero")));
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ active: "gallery:estado", skin: "letrero" }));
+    await act(async () => fireEvent.click(screen.getByText("hud2.design.letrero")));
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ active: "gallery:estado", skin: undefined }));
+  });
+
+  it("a style restyles one's own design in place", async () => {
+    const own = { id: "mine-1", name: "Mía", mode: "free" as const, pieces: [{ id: "a", kind: "metric" as const, metric: "fps" as const, shape: "text" as const, x: 0.1, y: 0.1, anchor: "tl" as const, style: { font: "inter" as const, size: 3, color: "#ffffff", opacity: 1, radius: 0, shadow: "none" as const, label: true, unit: true } }] };
+    const { runtime, save } = setup({ settings: settings({ active: "mine-1", layouts: { "mine-1": own } }), capabilities: {}, fpsSource: "gamescope" });
+    render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
+    await act(async () => fireEvent.click(screen.getByText("hud2.design.letrero")));
+    const saved = save.mock.lastCall![0];
+    expect(saved.active).toBe("mine-1");
+    expect(saved.layouts["mine-1"].pieces[0]).toMatchObject({ x: 0.1, y: 0.1, metric: "fps" });
+    expect(saved.layouts["mine-1"].pieces[0].style.finish).toBe("tube");
+  });
+
   it("warns and offers the classic HUD when Steam cannot draw over games", async () => {
     platform.canDraw = false;
     const { runtime, save } = setup({ settings: settings(), capabilities: {}, fpsSource: "gamescope" });

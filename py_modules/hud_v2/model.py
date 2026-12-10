@@ -5,6 +5,7 @@ import re
 
 VERSION = 1
 GALLERY = (
+    "esencial", "fluidez", "estado", "marcador", "discreto", "termico", "analisis", "cuadro", "linea",
     "nitido", "punto", "cinta", "cristal", "arena", "salpicadero",
     "sector", "horizonte", "traza", "fosforo", "neon", "orbita",
     "nixie", "segmentos", "hifi", "estudio", "tactico", "mecha",
@@ -181,6 +182,8 @@ def normalize_settings(raw) -> dict:
     if isinstance(active, str) and active.startswith("gallery:") and active[8:] in LEGACY_GALLERY:
         active = "gallery:" + LEGACY_GALLERY[active[8:]]
     gallery = isinstance(active, str) and active.startswith("gallery:") and active[8:] in GALLERY
+    skin = raw.get("skin")
+    keep_skin = gallery and isinstance(skin, str) and skin in GALLERY and "gallery:" + skin != active
     return {
         "version": VERSION,
         "enabled": raw.get("enabled") is True,
@@ -188,4 +191,5 @@ def normalize_settings(raw) -> dict:
         "active": active if gallery or active in layouts else DEFAULTS["active"],
         "rateHz": int(_number(raw.get("rateHz"), 1, 4, 2)),
         "layouts": layouts,
+        **({"skin": skin} if keep_skin else {}),
     }

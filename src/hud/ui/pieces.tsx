@@ -413,7 +413,7 @@ const Ring: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
 
 const SEGMENTS = "repeating-linear-gradient(90deg, #000 0, #000 calc(10% - 0.14em), transparent calc(10% - 0.14em), transparent 10%)";
 
-const Bar: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ piece, source, locale }) => {
+const Bar: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: Joint }> = ({ piece, source, locale, joint }) => {
   const fill = useRef<HTMLSpanElement>(null);
   const value = useRef<HTMLSpanElement>(null);
   const apply = useCallback((snapshot: HudSnapshot | null) => {
@@ -430,7 +430,7 @@ const Bar: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ piec
   const segmented = piece.style.grid === "graticule";
   const mask: CSSProperties = segmented ? { WebkitMaskImage: SEGMENTS, maskImage: SEGMENTS } : {};
   return (
-    <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, true), color: piece.style.accent ?? "#ffffff", flexDirection: "column", alignItems: "stretch", justifyContent: "center", gap: "0.3em" }}>
+    <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, true, joint), color: piece.style.accent ?? "#ffffff", flexDirection: "column", alignItems: "stretch", justifyContent: "center", gap: "0.3em" }}>
       <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "1em" }}>
         {piece.style.label && <span style={{ ...small, flexShrink: 0, letterSpacing: "0.1em" }}>{LABELS[piece.metric!]}</span>}
         <span style={{ display: "inline-flex", alignItems: "baseline", gap: "0.14em", marginLeft: "auto" }}>
@@ -438,7 +438,7 @@ const Bar: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ piec
           {unit && <span style={{ ...small, ...unitFace(piece) }}>{unit}</span>}
         </span>
       </span>
-      <span style={{ position: "relative", display: "block", width: "7em", height: "0.4em", borderRadius: innerRadius(piece.style, "0.2em"), overflow: "hidden", background: UNDERLAY, ...mask }}>
+      <span style={{ position: "relative", display: "block", width: "100%", minWidth: "7em", height: "0.4em", borderRadius: innerRadius(piece.style, "0.2em"), overflow: "hidden", background: UNDERLAY, ...mask }}>
         <span style={{ position: "absolute", inset: 0, background: piece.style.accent ?? piece.style.color, opacity: TRACK_OPACITY }} />
         <span ref={fill} data-fill style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: "0", borderRadius: innerRadius(piece.style, "0.2em"), background: piece.style.color }} />
       </span>
@@ -840,7 +840,7 @@ export const PieceView: FC<{ piece: HudPiece; source: LiveSource; locale: string
   const metric = piece.kind === "metric";
   switch (piece.shape) {
     case "ring": return <Ring piece={piece} source={source} locale={locale} />;
-    case "bar": return <Bar piece={piece} source={source} locale={locale} />;
+    case "bar": return <Bar piece={piece} source={source} locale={locale} joint={joint} />;
     case "graph": return <Graph piece={piece} source={source} locale={locale} joint={joint} />;
     case "gauge": return <Gauge piece={piece} source={source} locale={locale} joint={joint} />;
     case "blocks": return metric ? <Blocks piece={piece} source={source} locale={locale} joint={joint} /> : null;

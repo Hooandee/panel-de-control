@@ -116,5 +116,6 @@ export function normalizeSettings(raw: unknown): HudSettings {
     active: typeof active === "string" && (gallery || Object.prototype.hasOwnProperty.call(layouts, active)) ? active : defaults.active,
     rateHz: Math.trunc(number(raw.rateHz, 1, 4, 2)),
     layouts,
+    ...(gallery && typeof raw.skin === "string" && (GALLERY_IDS as readonly string[]).includes(raw.skin) && `gallery:${raw.skin}` !== active ? { skin: raw.skin } : {}),
   };
 }

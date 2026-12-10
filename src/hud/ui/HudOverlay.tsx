@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 
 import { useI18n } from "../../i18n";
 import { OverGameComposition, UIComposition, canDrawOverGames } from "../../platform/overGameComposition";
-import { resolveLayout } from "../core/gallery";
+import { resolveLayout } from "../core/restyle";
 import { groupsOf, metricsOf } from "../core/groups";
 import { ensureFonts } from "./fonts";
 import { GroupView } from "./pieces";

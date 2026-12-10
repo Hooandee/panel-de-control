@@ -137,5 +137,20 @@
       {"id": "b", "kind": "metric", "metric": "fps", "shape": "text", "x": 0.5, "y": 0.5, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}},
       {"id": "c", "kind": "text", "text": "x", "shape": "text", "x": 0.5, "y": 0.5, "anchor": "tl", "style": {"font": "inter", "size": 3, "color": "#ffffff", "opacity": 1, "radius": 0, "shadow": "none", "label": true, "unit": true}}
     ]}}}
+  },
+  {
+    "name": "a skin is kept on a template",
+    "input": {"version": 1, "active": "gallery:fluidez", "skin": "neon"},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:fluidez", "rateHz": 2, "layouts": {}, "skin": "neon"}
+  },
+  {
+    "name": "a skin naming the template in use is dropped",
+    "input": {"version": 1, "active": "gallery:neon", "skin": "neon"},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:neon", "rateHz": 2, "layouts": {}}
+  },
+  {
+    "name": "an unknown skin, or one on an own design, is dropped",
+    "input": {"version": 1, "active": "mine-1", "skin": "neon", "layouts": {"mine-1": {"id": "mine-1", "name": "A", "mode": "free", "pieces": []}}},
+    "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "mine-1", "rateHz": 2, "layouts": {"mine-1": {"id": "mine-1", "name": "A", "mode": "free", "pieces": []}}}
   }
 ]

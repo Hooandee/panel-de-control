@@ -1,6 +1,6 @@
 import { cloneColorRule, clonePiece, groupKey } from "./groups";
-import { GALLERY, type GalleryId } from "./gallery";
-import type { HudLayout, HudPiece, PieceStyle } from "./types";
+import { DEFAULT_GALLERY, GALLERY, galleryIdOf, type GalleryId } from "./gallery";
+import type { HudLayout, HudPiece, HudSettings, PieceStyle } from "./types";
 
 /** The template piece a piece borrows its look from: same metric and shape, then same shape, then same metric, then the template's body piece. */
 function donorFor(piece: HudPiece, template: HudPiece[]): HudPiece {
@@ -51,4 +51,14 @@ export function replaceWithTemplate(layout: HudLayout, id: GalleryId): HudLayout
   if (source.flow) next.flow = source.flow;
   if (source.gap !== undefined) next.gap = source.gap;
   return next;
+}
+
+/** The design the settings point at. A template wears the style chosen for it (`skin`), keeping what it shows and where. */
+export function resolveLayout(settings: HudSettings): HudLayout {
+  const id = galleryIdOf(settings.active);
+  if (id) {
+    const skin = settings.skin ? galleryIdOf(`gallery:${settings.skin}`) : null;
+    return skin && skin !== id ? applyTemplateStyle(GALLERY[id], skin) : GALLERY[id];
+  }
+  return (Object.prototype.hasOwnProperty.call(settings.layouts, settings.active) ? settings.layouts[settings.active] : undefined) ?? GALLERY[DEFAULT_GALLERY];
 }

@@ -7,8 +7,9 @@
     "version": {"const": 1},
     "enabled": {"type": "boolean"},
     "mode": {"enum": ["v2", "classic"]},
-    "active": {"type": "string", "description": "gallery:<nitido|punto|cinta|cristal|arena|salpicadero|sector|horizonte|traza|fosforo|neon|orbita|nixie|segmentos|hifi|estudio|tactico|mecha|bolsillo|suizo|gala|caramelo|revista|holo|letrero|synthwave|visor|radar|vintage|retro|vapor|lofi|cupertino|material> or a key of layouts; the retired margen, cabina, boxes, tacometro and osciloscopio are read as nitido, horizonte, sector, salpicadero and traza"},
+    "active": {"type": "string", "description": "gallery:<esencial|fluidez|estado|marcador|discreto|termico|analisis|cuadro|linea|nitido|punto|cinta|cristal|arena|salpicadero|sector|horizonte|traza|fosforo|neon|orbita|nixie|segmentos|hifi|estudio|tactico|mecha|bolsillo|suizo|gala|caramelo|revista|holo|letrero|synthwave|visor|radar|vintage|retro|vapor|lofi|cupertino|material> or a key of layouts; the retired margen, cabina, boxes, tacometro and osciloscopio are read as nitido, horizonte, sector, salpicadero and traza"},
     "rateHz": {"type": "integer", "minimum": 1, "maximum": 4},
+    "skin": {"type": "string", "description": "id of the template whose look a template in use wears; kept only while active is a gallery design other than it"},
     "layouts": {"type": "object", "maxProperties": 30, "additionalProperties": {"$ref": "#/$defs/layout"}}
   },
   "$defs": {

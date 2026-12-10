@@ -17,7 +17,8 @@ import { canDrawOverGames } from "../../platform/overGameComposition";
 import { isCollapsed, setCollapsed } from "../../system/collapseState";
 import { theme } from "../../theme";
 import { deleteLayout, forkGallery, newLayout } from "../core/editor";
-import { DEFAULT_GALLERY, GALLERY, GALLERY_IDS, galleryIdOf, resolveLayout, type GalleryId } from "../core/gallery";
+import { DEFAULT_GALLERY, EXPERIENCE_IDS, GALLERY, STYLE_IDS, galleryIdOf, isExperience, type GalleryId } from "../core/gallery";
+import { applyTemplateStyle, resolveLayout } from "../core/restyle";
 import { metricsOf } from "../core/groups";
 import { MAX_LAYOUTS } from "../core/limits";
 import type { Capabilities, HudLayout } from "../core/types";
@@ -122,6 +123,22 @@ const TemplateCard: FC<{ id: GalleryId; name: string; active: boolean; entry: bo
   </QamAction>
 ));
 
+/** An experience: the design over the whole width, with what it is for under its name. */
+const ExperienceCard: FC<{ id: GalleryId; name: string; desc: string; active: boolean; entry: boolean; layout: HudLayout; capabilities: Capabilities; locale: string; onPick: () => void }> = memo(({ id, name, desc, active, entry, layout, capabilities, locale, onPick }) => (
+  <QamAction onPress={onPick} label={name} pressed={active} preferredFocus={entry} part={`experience-${id}`}
+    style={{ ...iconChipStyle(active), ...(active ? {} : { background: "transparent", boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }), width: "100%", minWidth: 0, boxSizing: "border-box", flexDirection: "column", alignItems: "stretch", gap: theme.space.xs, padding: theme.space.xs,
+      color: active ? theme.color.textPrimary : theme.color.textMuted, borderRadius: theme.radius.sm, transition: "background 140ms ease, box-shadow 140ms ease, color 140ms ease" }}>
+    <span style={{ position: "relative", display: "block", width: "100%" }}>
+      <FitThumb layout={layout} capabilities={capabilities} locale={locale} ratio={CARD_RATIO} padding={theme.space.xs} boost={CARD_BOOST} maxScale={CARD_MAX_SCALE} />
+      {active && <Chosen />}
+    </span>
+    <span style={{ display: "flex", flexDirection: "column", gap: 2, padding: `0 ${theme.space.xs}px ${theme.space.xs}px`, textAlign: "left" }}>
+      <span style={{ fontSize: theme.font.body, fontWeight: 700, lineHeight: 1.2, color: theme.color.textPrimary }}>{name}</span>
+      <span style={{ fontSize: theme.font.caption, lineHeight: 1.3 }}>{desc}</span>
+    </span>
+  </QamAction>
+));
+
 export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> = ({ runtime, onUseClassic }) => {
   const { t, lang } = useI18n();
   const view = useHudView(runtime);
@@ -197,7 +214,11 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
   const active = settings.layouts[settings.active];
   // Coming down from the design in use, the grid is entered at the template in use, or at the first one.
   const template = galleryIdOf(settings.active);
-  const entryTemplate = template ?? GALLERY_IDS[0];
+  const experience = template && isExperience(template) ? template : null;
+  // The look in use: the style an experience wears, or the template itself when it is a style.
+  const look = experience ? (settings.skin ? galleryIdOf(`gallery:${settings.skin}`) : null) : template;
+  const entryExperience = experience ?? EXPERIENCE_IDS[0];
+  const entryStyle = look ?? STYLE_IDS[0];
   const activeName = active ? active.name : t(`hud2.design.${template ?? DEFAULT_GALLERY}`);
 
   const edit = () => {
@@ -216,6 +237,13 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
     const made = newLayout(settings, t("hud2.editor.newName", { n: String(own.length + 1) }));
     // A design put to use is the one in use now: its card's "Edit" is where to land. Otherwise it is gone again.
     if (made) openHudEditor(runtime, { layout: made.settings.layouts[made.layoutId], created: true, start: true, onClosed: (used) => focusSoon(used ? EDIT_PART : CREATE_PART) });
+  };
+  const pickExperience = (id: GalleryId) => save({ active: `gallery:${id}`, skin: undefined });
+  // A style dresses what is in use: an experience keeps its content and place, an own design is restyled, a style is swapped.
+  const pickStyle = (id: GalleryId) => {
+    if (experience) save({ skin: id === settings.skin ? undefined : id });
+    else if (active) void runtime.save({ ...settings, layouts: { ...settings.layouts, [active.id]: applyTemplateStyle(active, id) } });
+    else save({ active: `gallery:${id}` });
   };
   const remove = (id: string, name: string) => void showModal(
     <ConfirmDialog
@@ -268,13 +296,23 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
         {limitHit && full && <NoticeRow tone="warn">{t("hud2.editor.limit")}</NoticeRow>}
       </Group>
 
-      <Group title={t("hud2.templates")} id="hud2.templates" summary={template ? t(`hud2.design.${template}`) : undefined}>
+      <Group title={t("hud2.experiences")} id="hud2.experiences" summary={experience ? t(`hud2.design.${experience}`) : undefined}>
         <Focusable flow-children="column" navEntryPreferPosition={NavEntryPositionPreferences.PREFERRED_CHILD} style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
-          {GALLERY_IDS.filter((_, index) => index % 2 === 0).map((_, row) => row * 2).map((from) => (
+          {EXPERIENCE_IDS.map((id) => (
+            <ExperienceCard key={id} id={id} name={t(`hud2.design.${id}`)} desc={t(`hud2.editor.start.desc.${id}`)} active={experience === id} entry={id === entryExperience}
+              layout={experience === id ? layout : GALLERY[id]} capabilities={capabilities} locale={lang} onPick={() => pickExperience(id)} />
+          ))}
+        </Focusable>
+      </Group>
+
+      <Group title={t("hud2.style")} id="hud2.templates" summary={look ? t(`hud2.design.${look}`) : t("hud2.styleOwn")}>
+        {experience && <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t("hud2.styleHint")}</span>}
+        <Focusable flow-children="column" navEntryPreferPosition={NavEntryPositionPreferences.PREFERRED_CHILD} style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
+          {STYLE_IDS.filter((_, index) => index % 2 === 0).map((_, row) => row * 2).map((from) => (
             <Focusable key={from} flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X} style={{ display: "flex", gap: theme.space.sm }}>
-              {GALLERY_IDS.slice(from, from + 2).map((id) => (
-                <TemplateCard key={id} id={id} name={t(`hud2.design.${id}`)} active={template === id} entry={id === entryTemplate} capabilities={capabilities} locale={lang}
-                  onPick={() => save({ active: `gallery:${id}` })} />
+              {STYLE_IDS.slice(from, from + 2).map((id) => (
+                <TemplateCard key={id} id={id} name={t(`hud2.design.${id}`)} active={look === id} entry={id === entryStyle} capabilities={capabilities} locale={lang}
+                  onPick={() => pickStyle(id)} />
               ))}
             </Focusable>
           ))}
