@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.107.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.106.0...panel-de-control-v0.107.0) (2026-12-10)
+
+
+### Features
+
+* **hud:** panel-drawn HUD v2 with themed templates and full editor ([#1648](https://github.com/Hooandee/panel-de-control/issues/1648)) ([3e32f45](https://github.com/Hooandee/panel-de-control/commit/3e32f4506fc1b82db3f43e41c635cf3f1ce19527))
+
+
+### Bug Fixes
+
+* **editor:** keep row labels whole and shorten the value instead ([#1675](https://github.com/Hooandee/panel-de-control/issues/1675)) ([11227b4](https://github.com/Hooandee/panel-de-control/commit/11227b48106952bd9050344749575986ffaa5f70))
+
 ## [0.106.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.105.0...panel-de-control-v0.106.0) (2026-12-08)
 
 
