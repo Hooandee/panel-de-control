@@ -1223,7 +1223,7 @@
    "wiki_suggestions": {},
    "source": "game-recipes",
    "dependencies": [],
-   "catalog_revision": 1,
+   "catalog_revision": 2,
    "recommended_input": null,
    "effective_api": null,
    "quality_owner": "panel",
@@ -1242,7 +1242,16 @@
     [
      "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
      "API",
-     "kSettingAPI_DX12"
+     "kSettingAPI_DX12",
+     null,
+     null
+    ],
+    [
+     "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
+     "fsr2Index",
+     "1",
+     "value",
+     "0"
     ]
    ],
    "legacy_ffx_swap": true,
@@ -1273,7 +1282,7 @@
    "wiki_suggestions": {},
    "source": "game-recipes",
    "dependencies": [],
-   "catalog_revision": 1,
+   "catalog_revision": 2,
    "recommended_input": null,
    "effective_api": null,
    "quality_owner": "panel",
@@ -1292,7 +1301,16 @@
     [
      "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
      "API",
-     "kSettingAPI_DX12"
+     "kSettingAPI_DX12",
+     null,
+     null
+    ],
+    [
+     "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
+     "fsr2Index",
+     "1",
+     "value",
+     "0"
     ]
    ],
    "legacy_ffx_swap": true,

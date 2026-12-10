@@ -2222,7 +2222,8 @@ class UpscalerService:
             "added_args": [],
         }
         if automatic_operation and "game_config" in previous:
-            entry["install"]["game_config"] = previous["game_config"]
+            entry["install"]["game_config"] = game_config.add_new(
+                game_config.prefix_user(self.home, installed), previous["game_config"], recipe.game_config if recipe else ())
         elif recipe and recipe.game_config and not automatic_operation:
             entry["install"]["game_config"] = game_config.carry(
                 previous.get("game_config"), game_config.apply(game_config.prefix_user(self.home, installed), recipe.game_config))
@@ -2386,6 +2387,35 @@ class UpscalerService:
             timer = self._pending_marks.pop(live_appid, None)
         if timer is not None:
             timer.cancel()
+        if runtime and live_appid.isdecimal():
+            try:
+                self._add_new_game_config(live_appid)
+            except Exception as error:  # noqa: BLE001 — a config the game reads later never breaks session tracking
+                if self.logger:
+                    self.logger.warning("Game config update failed: %s", type(error).__name__)
+
+    def _add_new_game_config(self, appid: str) -> None:
+        """Entries a newer recipe added reach an existing install when its game starts, without a reinstall.
+
+        RDR2 reads system.xml once RDR2.exe is up, ~40 s after the launch through Rockstar's launcher."""
+        install = (self.state["games"].get(appid) or {}).get("install")
+        if not isinstance(install, dict) or not isinstance(install.get("game_config"), list):
+            return
+        job = self.job()
+        if job and job.get("state") == "running":
+            return
+        installed = self._find(appid)
+        recipe = self._recipe(appid, (self.state["games"].get(appid) or {}).get("identity"), installed) if installed else None
+        if recipe is None or not recipe.game_config:
+            return
+        known = {(r.get("file"), r.get("tag"), r.get("attribute")) for r in install["game_config"] if isinstance(r, dict)}
+        if all((e.file, e.element, e.attribute) in known for e in (recipe_catalog.ConfigEntry(*raw) for raw in recipe.game_config)):
+            return
+        with self._image_lock:
+            records = game_config.add_new(game_config.prefix_user(self.home, installed), install["game_config"], recipe.game_config)
+            with self._state_lock:
+                install["game_config"] = records
+                self._save()
 
     def close_helix_fg_logs(self) -> None:
         self._helix_fg_logs.close()
@@ -4188,12 +4218,16 @@ class UpscalerService:
             self._save()
         return {"result": result, "facts": facts}
 
-    def diagnose(self, appid: str) -> dict:
+    def diagnose(self, appid: str, deadline: float | None = None, progress: dict | None = None) -> dict:
+        """`progress["reading_step"]` names the read in course, so a report that stops waiting says where."""
+        progress = progress if progress is not None else {}
         appid = str(appid)
         entry = self.state["games"].get(appid, {})
         lookup = Counter()
+        progress["reading_step"] = "steam_lookup"
         installed = self._find(appid, lookup)
-        report = diagnostics.game_report(self.home, appid, entry, installed)
+        progress["reading_step"] = "game_report"
+        report = diagnostics.game_report(self.home, appid, entry, installed, deadline)
         report["steam_lookup"] = dict(lookup)
         report["image_settings"] = self.image_settings(appid)
         report["solution"] = diagnostics.solution((entry.get("install") or {}).get("solution"))
@@ -4203,6 +4237,7 @@ class UpscalerService:
                 report["mako_profile"] = profile_key
         except UpscalerError as error:
             report["mako_reason"] = error.code
+        progress["reading_step"] = "analysis"
         recipe = self._recipe(appid, entry.get("identity"), installed)
         report["current_solution"] = None
         if installed:
@@ -4228,9 +4263,13 @@ class UpscalerService:
                 except (OSError, ValueError, TypeError, AttributeError):
                     continue
             if not installed.native:
+                progress["reading_step"] = "game_files"
                 report["game_files"] = diagnostics.game_files(installed, analysis, owned)
+                progress["reading_step"] = "proton_prefix"
                 report["proton_prefix"] = diagnostics.proton_prefix(self.home, appid)
+                progress["reading_step"] = "game_crash"
                 report["game_crash"] = diagnostics.game_crash(self.home, appid)
+        progress["reading_step"] = "recipe"
         info = _recipe_info(recipe)
         report["recipe"] = diagnostics.fields(info, ("status", "broken", "linux", "optipatcher", "proxy", "declined_proxy", "dll_blocked"))
         mod = self.user_mods.status(appid)
@@ -4298,7 +4337,7 @@ class UpscalerService:
             game_started = time.monotonic()
             result["reading"] = appid
             try:
-                report = self.diagnose(appid)
+                report = self.diagnose(appid, deadline=started + budget_s, progress=result)
             except Exception as error:
                 report = {**records[index], "error": type(error).__name__}
             report["elapsed_ms"] = round((time.monotonic() - game_started) * 1000)
@@ -4328,6 +4367,7 @@ class UpscalerService:
             except Exception as error:
                 result["mako_launchers"] = {"error": type(error).__name__}
         result.pop("reading", None)
+        result.pop("reading_step", None)
         result["elapsed_ms"] = round((time.monotonic() - started) * 1000)
         return result
 

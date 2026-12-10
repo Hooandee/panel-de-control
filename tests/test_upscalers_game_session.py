@@ -357,3 +357,54 @@ def test_lsfg_log_window_is_captured_at_transitions_even_when_record_is_queued()
         job()
     assert [record['lsfg_log'] for record in records] == [
         {'appid': '1551360', 'start': 1, 'end': 2}, {'appid': '1551360', 'start': 3, 'end': 4}]
+
+
+def test_the_last_process_sample_before_the_game_ends_is_kept():
+    # PDC-F37U (#1665): RDR2 ran 76-198 s and only the 5 s and 20 s samples arrived; whether RDR2.exe or only the
+    # Rockstar launcher and its error handler were still up at the end was not in the bundle.
+    clock, records = Clock(), []
+    trees = iter([
+        {"reaper": True, "processes": 3, "names": ["x86_64-linux-gn"]},
+        {"reaper": True, "processes": 28, "names": ["PlayRDR2.exe", "launcher.exe", "rockstarerrorha", "rockstarservice"]},
+        {"reaper": True, "processes": 30, "names": ["PlayRDR2.exe", "RDR2.exe", "launcher.exe"]},
+        {"reaper": True, "processes": 19, "names": ["PlayRDR2.exe", "launcher.exe", "rockstarerrorha", "rockstarservice"]},
+    ])
+    sessions = tracker(clock, records, probe=lambda appid: next(trees))
+    sessions.transition(None, "1174180", launch=True)
+    for now in (5, 20, 50, 80):
+        clock.now = now
+        pending.pop(0)()
+    clock.now = 96
+    sessions.transition("1174180", None)
+    record = records[0]
+    assert [probe["at"] for probe in record["process"]] == [5, 20]
+    assert record["process_last"] == {"at": 80, "reaper": True, "processes": 19,
+                                      "names": ["PlayRDR2.exe", "launcher.exe", "rockstarerrorha", "rockstarservice"]}
+    assert len(pending) == 1
+    pending.pop(0)()
+    assert len(records) == 1 and pending == []
+
+
+def test_a_session_shorter_than_the_fixed_samples_has_no_last_sample():
+    clock, records = Clock(), []
+    sessions = tracker(clock, records)
+    sessions.transition(None, "12210", launch=True)
+    clock.now = 18
+    sessions.transition("12210", None)
+    assert "process_last" not in records[0]
+
+
+def test_the_game_executable_is_named_even_behind_the_launcher_browser_threads():
+    # Deck OLED 2026-12-10, RDR2 through the Rockstar launcher: the tree had ten names before rdr2.exe and the
+    # session's process_last left the game out, so it read like a stuck launcher.
+    def process(pid, ppid, name, argv=()):
+        return gfc.Process(pid=pid, ppid=ppid, uid=1000, name=name, state='S', start=pid, argv=tuple(argv))
+    names = ['srt-bwrap', 'python3', 'xalia.exe', 'playrdr2.exe', 'launcher.exe', 'rockstarerrorha', 'rockstarservice',
+             'crbrowsermain', 'crgpumain', 'network.crutili', 'crrenderermain', 'crutilitymain', 'rdr2.exe']
+    table = {10: process(10, 1, 'reaper', ['reaper', 'SteamLaunch', 'AppId=1174180', '--', 'proton'])}
+    for offset, name in enumerate(names, start=11):
+        table[offset] = process(offset, 10, name)
+    summary = game_session.process_summary(table, '1174180', gfc.game_tree)
+    assert 'rdr2.exe' in summary['names']
+    assert not any(name.startswith(('cr', 'network.cr')) for name in summary['names'])
+    assert summary['processes'] == len(names) + 1

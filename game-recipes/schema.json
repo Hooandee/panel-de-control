@@ -596,6 +596,15 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 80
+              },
+              "attribute": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_]+$"
+              },
+              "off": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
               }
             },
             "required": [
@@ -633,6 +642,9 @@
               "element",
               "value"
             ],
+            "dependentRequired": {
+              "off": ["attribute"]
+            },
             "additionalProperties": false
           }
         },

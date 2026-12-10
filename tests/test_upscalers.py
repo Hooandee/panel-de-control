@@ -2562,10 +2562,10 @@ def test_report_publishes_the_recorded_game_before_the_slow_disk_reads(steam, fa
     started, release = threading.Event(), threading.Event()
     real = service.diagnose
 
-    def slow(appid):
+    def slow(appid, **kwargs):
         started.set()
         release.wait(5)
-        return real(appid)
+        return real(appid, **kwargs)
 
     monkeypatch.setattr(service, "diagnose", slow)
     partial: dict = {}

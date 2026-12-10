@@ -164,11 +164,13 @@ public sealed class GameRecipe
 
 public sealed class GameConfigChange
 {
-    public GameConfigChange(string file, string element, string value)
+    public GameConfigChange(string file, string element, string value, string? attribute = null, string? off = null)
     {
         File = file;
         Element = element;
         Value = value;
+        Attribute = attribute;
+        Off = off;
     }
 
     /// <summary>Relative to the user's profile folder.</summary>
@@ -177,6 +179,12 @@ public sealed class GameConfigChange
     public string Element { get; }
 
     public string Value { get; }
+
+    /// <summary>Set to change this attribute of the element instead of its text.</summary>
+    public string? Attribute { get; }
+
+    /// <summary>Only this current value is replaced; any other is a choice the user already made.</summary>
+    public string? Off { get; }
 }
 
 public sealed class RecipeGame
@@ -774,12 +782,19 @@ public sealed class RecipeCatalog
             throw Error("invalid_game_config");
         }
         extras.GameConfig = ((item.Get("game_config") as DataArray)?.Items ?? Array.Empty<DataValue>())
-            .Select(entry => Object(entry, new[] { "file", "element", "value" }))
+            .Select(entry => Object(entry, new[] { "file", "element", "value" }, new[] { "attribute", "off" }))
             .Select(entry => new GameConfigChange(
                 SafePath(entry.Get("file")!),
                 entry.Get("element") is DataString { Value: var element } && WordPattern.IsMatch(element) ? element : throw Error("invalid_game_config"),
-                Text(entry.Get("value")!, 80)))
+                Text(entry.Get("value")!, 80),
+                entry.Get("attribute") is null ? null
+                    : entry.Get("attribute") is DataString { Value: var attribute } && WordPattern.IsMatch(attribute) ? attribute : throw Error("invalid_game_config"),
+                entry.Get("off") is null ? null : Text(entry.Get("off")!, 80)))
             .ToList();
+        if (extras.GameConfig.Any(change => change.Off is not null && change.Attribute is null))
+        {
+            throw Error("invalid_game_config");
+        }
         if (item.Get("mod_launch_exe") is { } launch)
         {
             var names = Object(launch, new[] { "launcher", "exe" });
