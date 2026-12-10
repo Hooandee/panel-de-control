@@ -361,10 +361,22 @@ it("tells the user when the catalog is unavailable", async () => {
 it("says why Steam games are missing when their libraries are not mounted", async () => {
   // PDC-AQAE: three of four Steam libraries offline after a SteamOS update; only shortcuts were listed.
   const api = await import("../api");
-  vi.mocked(api.getUpscalersSelectorInstalls).mockResolvedValueOnce({ complete: false, appids: [], unavailable_libraries: 3 });
-  await act(async () => { render(<EscaladoresSection />); });
-  expect(screen.getByText("up.librariesOffline")).toBeTruthy();
-  expect(readSelectorContext().selector).toMatchObject({ unavailable_libraries: 3 });
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    vi.mocked(api.getUpscalersSelectorInstalls).mockClear();
+    vi.mocked(api.getUpscalersSelectorInstalls)
+      .mockResolvedValueOnce({ complete: false, appids: [], unavailable_libraries: 3 })
+      // The retry can time out on the backend and answer without the count.
+      .mockResolvedValueOnce({ complete: false, appids: [] });
+    await act(async () => { render(<EscaladoresSection />); });
+    expect(screen.getByText("up.librariesOffline")).toBeTruthy();
+    await act(async () => { vi.advanceTimersByTime(3000); });
+    expect(api.getUpscalersSelectorInstalls).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("up.librariesOffline")).toBeTruthy();
+    expect(readSelectorContext().selector).toMatchObject({ unavailable_libraries: 3 });
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("shows no library notice when every Steam library is reachable", async () => {

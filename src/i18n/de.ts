@@ -549,7 +549,7 @@ export const de: Record<string, string> = {
   "up.bulk.done": "Bei {done} Spielen erledigt",
   "up.bulk.doneSkipped": "Bei {done} Spielen erledigt. Übersprungen: {skipped}",
   "up.empty": "Keine Spiele installiert",
-  "up.librariesOffline": "{count} Steam-Bibliotheken sind nicht verfügbar (SD-Karte oder Laufwerk nicht eingehängt). Ihre Spiele erscheinen hier, sobald Steam sie wieder sieht.",
+  "up.librariesOffline": "Nicht verfügbare Steam-Bibliotheken: {count} (SD-Karte oder Laufwerk nicht eingehängt). Ihre Spiele erscheinen hier, sobald Steam sie wieder sieht.",
   "up.catalogError": "Der Escaladores-Katalog ist nicht verfügbar. Die Funktion ist deaktiviert.",
   "up.status.active": "Das Spiel hat es aktiviert",
   "up.status.pending": "Spiel kurz, um es zu prüfen",

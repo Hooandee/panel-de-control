@@ -233,9 +233,10 @@ def _library_candidates(home: str, counts: Counter, live_folders: tuple[str, ...
 
 def _available_libraries(home: str, counts: Counter, live_folders: tuple[str, ...] | None = None) -> Iterator[tuple[Path, str]]:
     seen = set()
+    missing = set()
     for path, source in _library_candidates(home, counts, live_folders):
         real = _real(path)
-        if real in seen:
+        if real in seen or real in missing:
             continue
         if source == "steam":
             counts["steam_unindexed"] += 1
@@ -243,6 +244,7 @@ def _available_libraries(home: str, counts: Counter, live_folders: tuple[str, ..
             seen.add(real)
             yield real, source
         else:
+            missing.add(real)
             counts["unavailable_library"] += 1
     counts["available"] = len(seen)
 

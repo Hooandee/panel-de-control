@@ -65,7 +65,12 @@ export const EscaladoresSection: FC = () => {
       .catch((): SelectorInventory => ({ appids: [], complete: false }))
       .then((result) => {
         if (!alive) return;
-        setInventory((previous) => previous && previous.appids.length > result.appids.length ? previous : result);
+        setInventory((previous) => {
+          if (previous && previous.appids.length > result.appids.length) return previous;
+          // A retry that timed out answers without the library count: keep the one already known.
+          return !result.complete && result.unavailable_libraries === undefined && previous?.unavailable_libraries
+            ? { ...result, unavailable_libraries: previous.unavailable_libraries } : result;
+        });
         // A slow drive can still be scanning: ask once more for what it confirms later.
         if (again && !result.complete) retry = setTimeout(() => void read(false), 2500);
       });

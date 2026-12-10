@@ -508,6 +508,6 @@ def test_selector_counts_unmounted_libraries_holding_the_games(tmp_path, steam_i
     _write_index(apps, f'"0" {{ "path" "{apps.parent}" }}' + "".join(
         f' "{index}" {{ "path" "{path}" }}' for index, path in enumerate(offline, 1)))
 
-    inventory = games.selector_installs(service.home)
+    inventory = games.selector_installs(service.home, (str(offline[0]),))
     assert inventory["unavailable_libraries"] == 3
     assert inventory["complete"] is False
