@@ -18,6 +18,8 @@ vi.mock("@decky/ui", () => ({
   findModuleByExport: () => undefined, findModuleExport: () => undefined,
   Focusable: ({children}: any) => <div>{children}</div>, PanelSectionRow: ({children}: any) => <div>{children}</div>, ModalRoot: ({children}: any) => <div role="dialog">{children}</div>,
   DialogButton: ({children, onClick, disabled}: any) => <button onClick={onClick} disabled={disabled}>{children}</button>,
+  DialogHeader: ({children}: any) => <div>{children}</div>, DialogBody: ({children}: any) => <div>{children}</div>,
+  DialogBodyText: ({children}: any) => <div>{children}</div>, DialogFooter: ({children}: any) => <div>{children}</div>,
   DropdownItem: ({label, rgOptions, selectedOption, disabled, onChange}: any) => <select aria-label={label} value={selectedOption} disabled={disabled} onChange={(event) => onChange({data: Number(event.target.value)})}>{rgOptions.map((option: any) => <option key={option.data} value={option.data}>{option.label}</option>)}</select>,
 }));
 vi.mock("../steam/performanceSettingsRuntime", () => ({ createPerformanceSettingsDeps: () => ({

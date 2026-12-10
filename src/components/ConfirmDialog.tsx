@@ -1,5 +1,5 @@
 import { FC, ReactNode } from "react";
-import { DialogButton, ModalRoot, Focusable } from "@decky/ui";
+import { DialogBody, DialogBodyText, DialogButton, DialogFooter, DialogHeader, Focusable, ModalRoot } from "@decky/ui";
 
 import { theme } from "../theme";
 import { FocusRoot } from "./FocusRoot";
@@ -16,37 +16,28 @@ interface Props {
   closeModal?: () => void;
 }
 
-const SLOT = { flex: "1 1 0", minWidth: 0, display: "flex" } as const;
-
-/** Compact confirm/cancel alert. Shown via showModal; confirm runs onConfirm then closes. */
+/** Compact confirm/cancel alert. Shown via showModal; confirm runs onConfirm then closes. Built from Steam's own dialog
+ *  parts, so each theme dresses it as it dresses Steam's confirmations. */
 export const ConfirmDialog: FC<Props> = ({ title, desc, confirmLabel, cancelLabel, onConfirm, icon, destructive = false, closeModal }) => {
-  // A theme may force width and padding on every DialogButton: each button fills a slot that owns the share of the row.
   const confirm = (
-    <div key="confirm" style={SLOT}>
-      <DialogButton style={{ minWidth: 0, width: "100%", ...(destructive ? { color: theme.color.danger } : {}) }} onClick={() => { closeModal?.(); onConfirm(); }}>
-        {confirmLabel}
-      </DialogButton>
-    </div>
+    <DialogButton key="confirm" className="Primary" style={destructive ? { color: theme.color.danger } : undefined} onClick={() => { closeModal?.(); onConfirm(); }}>
+      {confirmLabel}
+    </DialogButton>
   );
-  const cancel = (
-    <div key="cancel" style={SLOT}>
-      <DialogButton style={{ minWidth: 0, width: "100%" }} onClick={() => closeModal?.()}>
-        {cancelLabel}
-      </DialogButton>
-    </div>
-  );
+  const cancel = <DialogButton key="cancel" className="Secondary" onClick={() => closeModal?.()}>{cancelLabel}</DialogButton>;
   return (
-  <ModalRoot onCancel={closeModal} onEscKeypress={closeModal}>
-    <FocusRoot style={{ display: "flex", flexDirection: "column", gap: theme.space.md, boxSizing: "border-box", padding: theme.space.lg }}>
-      <div style={{ display: "flex", alignItems: "center", gap: theme.space.xs, fontSize: 20, fontWeight: 700 }}>
-        {icon}
-        {title}
-      </div>
-      <div style={{ fontSize: theme.font.body, color: theme.color.textPrimary, lineHeight: 1.4 }}>{desc}</div>
-      <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.sm }}>
-        {destructive ? [cancel, confirm] : [confirm, cancel]}
-      </Focusable>
-    </FocusRoot>
-  </ModalRoot>
-);
+    <ModalRoot onCancel={closeModal} onEscKeypress={closeModal}>
+      <FocusRoot native>
+        <DialogHeader>{icon ? <span style={{ display: "inline-flex", alignItems: "center", gap: theme.space.xs }}>{icon}{title}</span> : title}</DialogHeader>
+        <DialogBody>
+          <DialogBodyText>{desc}</DialogBodyText>
+          <DialogFooter>
+            <Focusable className="DialogTwoColLayout _DialogColLayout" flow-children="row">
+              {destructive ? [cancel, confirm] : [confirm, cancel]}
+            </Focusable>
+          </DialogFooter>
+        </DialogBody>
+      </FocusRoot>
+    </ModalRoot>
+  );
 };
