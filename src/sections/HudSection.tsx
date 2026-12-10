@@ -1,12 +1,12 @@
 import { FC, ReactNode, useEffect, useRef, useState } from "react";
-import { ButtonItem, PanelSectionRow, ToggleField, TextField, Spinner, Focusable } from "@decky/ui";
+import { PanelSectionRow, ToggleField, TextField, Spinner, Focusable } from "@decky/ui";
 import { RemovableRow } from "../navigation/RemovableRow";
 import { showModal } from "../navigation/showModal";
 import {
   LuArrowUpLeft, LuArrowUpRight, LuArrowDownLeft, LuArrowDownRight,
   LuChevronUp, LuChevronDown, LuChevronRight, LuX, LuRotateCcw, LuRefreshCw,
   LuMinus, LuPlus, LuMoveVertical, LuCheck, LuPalette, LuSlidersHorizontal,
-  LuSettings2, LuTriangleAlert, LuType,
+  LuSettings2, LuTriangleAlert, LuType, LuFlag,
 } from "react-icons/lu";
 
 import { useI18n } from "../i18n";
@@ -22,6 +22,7 @@ import { QamAction } from "../components/QamAction";
 import { ColorPicker } from "../components/ColorPicker";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { openReportModal } from "../components/ReportModal";
+import { OutlineAction } from "../components/OutlineAction";
 import { ProfileSelector } from "../components/ProfileSelector";
 import { ExperimentalBadge } from "../components/ExperimentalBadge";
 import { segmentGroupStyle, segmentItemStyle } from "../components/segmented";
@@ -1011,7 +1012,7 @@ export const HudSection: FC = () => {
         ? <HudV2Block runtime={runtime} onUseClassic={() => changeMode("classic")} />
         : <ClassicHudSection hud={hud} steam={steam} />}
       <PanelSectionRow>
-        <ButtonItem layout="below" onClick={() => openReportModal(["hud"])}>{t("hud2.report")}</ButtonItem>
+        <OutlineAction onPress={() => openReportModal(["hud"])} label={t("hud2.report")} icon={<LuFlag aria-hidden />} />
       </PanelSectionRow>
     </>
   );

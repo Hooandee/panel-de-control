@@ -18,6 +18,7 @@ import stencil from "@fontsource/saira-stencil-one/files/saira-stencil-one-latin
 import silk from "@fontsource/silkscreen/files/silkscreen-latin-400-normal.woff2";
 
 import type { FontId } from "../core/types";
+import { ensureDocumentStyle } from "../../system/documentStyle";
 
 interface Face { family: string; src: string; weight: number; style?: "italic"; range?: string }
 
@@ -87,13 +88,5 @@ const FONT_CSS = FACES
  * rewritten when the faces changed, or the new ones would fall back until Steam restarts.
  */
 export function ensureFonts(doc: Document): void {
-  const current = doc.getElementById(STYLE_ID);
-  if (current) {
-    if (current.textContent !== FONT_CSS) current.textContent = FONT_CSS;
-    return;
-  }
-  const style = doc.createElement("style");
-  style.id = STYLE_ID;
-  style.textContent = FONT_CSS;
-  doc.head.appendChild(style);
+  ensureDocumentStyle(doc, STYLE_ID, FONT_CSS);
 }

@@ -39,8 +39,9 @@ export const HudOverlay: FC = () => {
   const metricsKey = metrics.join(",");
 
   useEffect(() => runtime?.markOverlayMounted(), [runtime]);
-  // Why the HUD is or is not on screen, each time that changes: the first thing to know when someone says it is missing.
-  useEffect(() => { if (runtime) hudEvent("shown", { why: shown, appid: view.game?.liveAppid ?? null }); }, [runtime, shown, view.game?.liveAppid]);
+  // Why the HUD is or is not on screen, each time that changes. One event name per reason: events of one name are
+  // coalesced over a second, which would hide a flicker.
+  useEffect(() => { if (runtime) hudEvent(`shown_${shown}`, { appid: view.game?.liveAppid ?? null }); }, [runtime, shown, view.game?.liveAppid]);
 
   useEffect(() => {
     const doc = win?.document;

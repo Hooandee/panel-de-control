@@ -67,7 +67,7 @@ const es = {
   "hud2.noOverlay": "Esta versión de Steam no permite dibujar encima del juego. El HUD clásico sí funciona.",
   "hud2.noGlobals": "Decky no está dibujando componentes globales, así que el HUD no puede aparecer. Se arregla actualizando Decky Loader.",
   "hud2.useClassic": "Usar el HUD clásico",
-  "hud2.report": "Reportar un problema del HUD",
+  "hud2.report": "Reportar un problema",
   "hud2.noFps": "Este sistema no da los FPS por fotograma: esas piezas mostrarán —.",
   "hud2.steamHudOn": "El HUD de rendimiento de Steam también está encendido: se verán los dos.",
 };
@@ -139,7 +139,7 @@ const en: typeof es = {
   "hud2.noOverlay": "This Steam version can't draw over games. The classic HUD still works.",
   "hud2.noGlobals": "Decky isn't drawing global components, so the HUD can't appear. Updating Decky Loader fixes it.",
   "hud2.useClassic": "Use the classic HUD",
-  "hud2.report": "Report a HUD problem",
+  "hud2.report": "Report a problem",
   "hud2.noFps": "This system doesn't report per-frame FPS: those pieces will show —.",
   "hud2.steamHudOn": "Steam's performance HUD is on too, so you'll see both.",
 };
@@ -211,7 +211,7 @@ const it: typeof es = {
   "hud2.noOverlay": "Questa versione di Steam non consente di disegnare sopra il gioco. L'HUD classico funziona comunque.",
   "hud2.noGlobals": "Decky non sta disegnando i componenti globali, quindi l'HUD non può apparire. Si risolve aggiornando Decky Loader.",
   "hud2.useClassic": "Usa l'HUD classico",
-  "hud2.report": "Segnala un problema dell'HUD",
+  "hud2.report": "Segnala un problema",
   "hud2.noFps": "Questo sistema non fornisce gli FPS per fotogramma: quei pezzi mostreranno —.",
   "hud2.steamHudOn": "Anche l'HUD prestazioni di Steam è attivo: vedrai entrambi.",
 };
@@ -283,7 +283,7 @@ const de: typeof es = {
   "hud2.noOverlay": "Diese Steam-Version kann nicht über Spiele zeichnen. Das klassische HUD funktioniert weiterhin.",
   "hud2.noGlobals": "Decky zeichnet keine globalen Komponenten, daher kann das HUD nicht erscheinen. Ein Update von Decky Loader behebt das.",
   "hud2.useClassic": "Klassisches HUD verwenden",
-  "hud2.report": "HUD-Problem melden",
+  "hud2.report": "Problem melden",
   "hud2.noFps": "Dieses System liefert keine FPS pro Frame: Diese Elemente zeigen —.",
   "hud2.steamHudOn": "Das Leistungs-HUD von Steam ist ebenfalls an, du siehst also beide.",
 };
@@ -355,7 +355,7 @@ const ptBR: typeof es = {
   "hud2.noOverlay": "Esta versão do Steam não permite desenhar sobre o jogo. O HUD clássico continua funcionando.",
   "hud2.noGlobals": "O Decky não está desenhando componentes globais, então o HUD não pode aparecer. Atualizar o Decky Loader resolve.",
   "hud2.useClassic": "Usar o HUD clássico",
-  "hud2.report": "Relatar um problema do HUD",
+  "hud2.report": "Relatar um problema",
   "hud2.noFps": "Este sistema não informa FPS por quadro: essas peças vão mostrar —.",
   "hud2.steamHudOn": "O HUD de desempenho do Steam também está ligado, então você verá os dois.",
 };
@@ -427,7 +427,7 @@ const fr: typeof es = {
   "hud2.noOverlay": "Cette version de Steam ne permet pas de dessiner par-dessus le jeu. Le HUD classique fonctionne toujours.",
   "hud2.noGlobals": "Decky ne dessine pas les composants globaux, le HUD ne peut donc pas apparaître. Mettre à jour Decky Loader règle le problème.",
   "hud2.useClassic": "Utiliser le HUD classique",
-  "hud2.report": "Signaler un problème de HUD",
+  "hud2.report": "Signaler un problème",
   "hud2.noFps": "Ce système ne fournit pas les FPS par image : ces éléments afficheront —.",
   "hud2.steamHudOn": "Le HUD de performances de Steam est aussi activé : vous verrez les deux.",
 };

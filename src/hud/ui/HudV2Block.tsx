@@ -4,6 +4,7 @@ import { LuCheck, LuChevronDown, LuChevronRight, LuPencil, LuPlus, LuRadio, LuTr
 
 import { iconChipStyle } from "../../components/chipStyle";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { OutlineAction } from "../../components/OutlineAction";
 import { ListRow, RowList } from "../../components/editor/ListRow";
 import { useElementSize } from "../../components/editor/useElementSize";
 import { useNearView } from "../../components/editor/useNearView";
@@ -57,7 +58,7 @@ const focusSoon = (selector: string) => {
 /** A design drawn at the width its box has, so it stays crisp at every QAM size. Sample data unless `live` is given. */
 const FitThumb: FC<{ layout: HudLayout; capabilities: Capabilities; locale: string; ratio?: number; padding?: number; live?: LiveSource; boost?: number; maxScale?: number }> = memo(({ layout, capabilities, locale, ratio = RATIO, padding = theme.space.sm, live, boost, maxScale }) => {
   const box = useRef<HTMLDivElement>(null);
-  const { width } = useElementSize(box);
+  const { width } = useElementSize(box, true);
   // Some fifty previews: each is drawn once it nears the screen, so the menu opens without drawing them all.
   const near = useNearView(box) || !!live;
   const height = Math.round(width * ratio);
@@ -346,11 +347,7 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
             ))}
           </RowList>
         )}
-        <QamAction onPress={create} label={t("hud2.create")} part="create-design"
-          style={{ ...segmentItemStyle(false), gap: theme.space.sm, padding: `${theme.space.sm}px ${theme.space.md}px`, boxShadow: `inset 0 0 0 1px ${theme.color.outline}`, color: theme.color.textPrimary, opacity: full ? 0.4 : 1 }}>
-          <LuPlus aria-hidden />
-          {t("hud2.create")}
-        </QamAction>
+        <OutlineAction onPress={create} label={t("hud2.create")} part="create-design" icon={<LuPlus aria-hidden />} dimmed={full} />
         {full && <NoticeRow>{t("hud2.editor.limit")}</NoticeRow>}
         </div>
       </Group>

@@ -197,7 +197,7 @@ describe("HudSection mode", () => {
       mocks.openReportModal.mockClear();
       customHud(mode);
       const { unmount } = render(<HudSection />);
-      fireEvent.click(screen.getByText("copy:hud2.report"));
+      fireEvent.click(screen.getByRole("button", { name: "copy:hud2.report" }));
       expect(mocks.openReportModal).toHaveBeenCalledWith(["hud"]);
       unmount();
     }

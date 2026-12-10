@@ -14,15 +14,17 @@ function scrollerOf(element: HTMLElement): HTMLElement | null {
 
 // Heavy previews coming into view take turns, one per frame, so a list scrolled into many at once keeps moving.
 const waiting: Array<() => void> = [];
-let pumping = false;
+// The window whose frames move the queue; a caller in another window (Steam rebuilt the menu's) takes it over.
+let pumping: Window | null = null;
 function takeTurn(view: Window, start: () => void): () => void {
   waiting.push(start);
-  if (!pumping) {
-    pumping = true;
+  if (pumping !== view) {
+    pumping = view;
     const pump = () => {
+      if (pumping !== view) return;
       waiting.shift()?.();
       if (waiting.length) view.requestAnimationFrame(pump);
-      else pumping = false;
+      else pumping = null;
     };
     view.requestAnimationFrame(pump);
   }

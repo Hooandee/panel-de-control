@@ -20,7 +20,7 @@ interface Props {
  *  parts, so each theme dresses it as it dresses Steam's confirmations. */
 export const ConfirmDialog: FC<Props> = ({ title, desc, confirmLabel, cancelLabel, onConfirm, icon, destructive = false, closeModal }) => {
   const confirm = (
-    <DialogButton key="confirm" className="Primary" style={destructive ? { color: theme.color.danger } : undefined} onClick={() => { closeModal?.(); onConfirm(); }}>
+    <DialogButton key="confirm" className={destructive ? "Secondary" : "Primary"} style={destructive ? { color: theme.color.danger } : undefined} onClick={() => { closeModal?.(); onConfirm(); }}>
       {confirmLabel}
     </DialogButton>
   );

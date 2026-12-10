@@ -51,6 +51,7 @@ import { openThemeHealthModal } from "./components/ThemeHealth";
 import { watchQamCover } from "./themes/qamCoverWatch";
 import { ControlCenter } from "./components/ControlCenter";
 import { solidTitleBar } from "./components/solidTitleBar";
+import { subscribeThemeTokens } from "./system/themeTokens";
 import { ReportingBoundary } from "./components/ReportingBoundary";
 import { recordUiDiagnostic, startFrontendErrorReporting } from "./system/uiDiagnostics";
 import { setStaleBackendSink } from "./system/staleBackend";
@@ -114,7 +115,13 @@ import { getQamDocument, onQamDocument } from "./qamDocument";
 // Steam's public beta stopped exposing the module @decky/ui reads these classes from.
 const PluginTitle: FC = () => {
   const title = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => solidTitleBar(title.current, staticClasses?.Title), []);
+  useLayoutEffect(() => {
+    const paint = () => solidTitleBar(title.current, staticClasses?.Title);
+    let undo = paint();
+    // A theme switched later repaints the menu: the bar follows it.
+    const stop = subscribeThemeTokens(() => { undo(); undo = paint(); });
+    return () => { stop(); undo(); };
+  }, []);
   return <div ref={title} className={staticClasses?.Title}>{translate("app.title")}</div>;
 };
 

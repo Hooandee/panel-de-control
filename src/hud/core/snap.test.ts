@@ -28,7 +28,7 @@ describe("piece magnet", () => {
   });
 
   it("lets a piece stand a small gap away from another instead of pulling it flush", () => {
-    // 0.01 below a piece that ends at 0.25: closer than the old 1.5 % pull, far from any line at a few pixels.
+    // 0.01 below a piece that ends at 0.25: far from any line at a few pixels.
     expect(snapBox(box(0.3, 0.26), [box(0.3, 0.2)]).dy).toBe(0);
   });
 

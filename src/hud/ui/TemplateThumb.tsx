@@ -87,9 +87,11 @@ export const TemplateThumb: FC<{
   boostWide?: boolean;
 }> = ({ layout, width, height, capabilities, locale, scene, source, padding = theme.space.md, maxScale = 2.2, boost = 1, boostWide = true }) => {
   const screen = useRef<HTMLDivElement>(null);
-  const cropKey = useMemo(() => `${width}x${height}:${padding}:${maxScale}:${boost}:${boostWide}:${Object.keys(capabilities).filter((metric) => capabilities[metric as keyof Capabilities] === false).join()}:${JSON.stringify(layout)}`,
-    [width, height, padding, maxScale, boost, boostWide, capabilities, layout]);
-  const [crop, setCrop] = useState<Crop | null>(() => crops.get(cropKey) ?? null);
+  const cropKey = useMemo(() => `${width}x${height}:${padding}:${maxScale}:${boost}:${boostWide}:${locale}:${Object.keys(capabilities).filter((metric) => capabilities[metric as keyof Capabilities] === false).join()}:${JSON.stringify(layout)}`,
+    [width, height, padding, maxScale, boost, boostWide, locale, capabilities, layout]);
+  // A measure stands only for the key it was taken for: another design or size shows its own, cached or not yet taken.
+  const [measured, setMeasured] = useState<{ key: string; crop: Crop } | null>(null);
+  const crop = measured?.key === cropKey ? measured.crop : crops.get(cropKey) ?? null;
   const sample = useMemo<LiveSource>(() => {
     const snapshot = sampleSnapshot(capabilities);
     return { latest: () => snapshot, subscribe: () => () => undefined };
@@ -102,7 +104,7 @@ export const TemplateThumb: FC<{
     if (!node) return undefined;
     ensureFonts(node.ownerDocument);
     // Already measured with its fonts in: measuring again would force a layout for the same answer.
-    if (crops.has(cropKey) && node.ownerDocument.fonts?.status !== "loading") return undefined;
+    if (crops.has(cropKey)) return undefined;
     let alive = true;
     const measure = () => {
       if (!alive) return;
@@ -122,14 +124,17 @@ export const TemplateThumb: FC<{
       });
       if (!Number.isFinite(left) || right <= left || bottom <= top) {
         const whole = Math.min(width / screenWidth, height / REFERENCE_HEIGHT);
-        setCrop({ scale: whole, x: (width - screenWidth * whole) / 2, y: (height - REFERENCE_HEIGHT * whole) / 2 });
+        setMeasured({ key: cropKey, crop: { scale: whole, x: (width - screenWidth * whole) / 2, y: (height - REFERENCE_HEIGHT * whole) / 2 } });
         return;
       }
       const next = cropFor({ left, top, right, bottom }, { width, height, padding, maxScale, boost, boostWide, align: ALIGN[layout.pieces[0]?.anchor ?? "tl"] });
-      crops.delete(cropKey);
-      crops.set(cropKey, next);
-      if (crops.size > CROPS_KEPT) crops.delete(crops.keys().next().value!);
-      setCrop((previous) => (previous && Math.abs(previous.scale - next.scale) < 0.001 && Math.abs(previous.x - next.x) < 0.5 && Math.abs(previous.y - next.y) < 0.5 ? previous : next));
+      // Kept only once its fonts are in: a measure taken with fallback fonts would be reused at the wrong size.
+      if (node.ownerDocument.fonts?.status === "loaded") {
+        crops.delete(cropKey);
+        crops.set(cropKey, next);
+        if (crops.size > CROPS_KEPT) crops.delete(crops.keys().next().value!);
+      }
+      setMeasured((previous) => (previous?.key === cropKey && Math.abs(previous.crop.scale - next.scale) < 0.001 && Math.abs(previous.crop.x - next.x) < 0.5 && Math.abs(previous.crop.y - next.y) < 0.5 ? previous : { key: cropKey, crop: next }));
     };
     measure();
     // Text changes width once its font arrives.

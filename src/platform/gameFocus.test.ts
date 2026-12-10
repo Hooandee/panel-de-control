@@ -4,52 +4,67 @@ import { createSteamFocusPort } from "./gameFocus";
 
 afterEach(() => vi.useRealTimers());
 
-function setup(menu: { open: boolean; overGame: boolean }) {
+function setup(route: { game: boolean }) {
   let emit: ((event: unknown) => void) | null = null;
   let unregistered = false;
   const port = createSteamFocusPort(() => ({
     RegisterForFocusChangeEvents: (cb) => { emit = cb; return { unregister: () => { unregistered = true; } }; },
-  }), () => ({ ...menu }));
+  }), () => route.game);
   const seen: boolean[] = [];
   const stop = port.subscribe((front) => seen.push(front));
   return { emit: (event: unknown) => emit!(event), seen, stop, unregistered: () => unregistered };
 }
 
+const GAME = { focusedApp: { appid: 2493334645 } };
+const STEAM = { focusedApp: { appid: 769 } };
+
 describe("Steam focus port", () => {
-  it("reports Steam in front only when Steam's window holds focus", () => {
+  it("reports Steam in front only when Steam's window holds focus away from the game", () => {
     vi.useFakeTimers();
-    const focus = setup({ open: false, overGame: false });
-    focus.emit({ focusedApp: { appid: 769 } });
-    vi.advanceTimersByTime(250);
-    focus.emit({ focusedApp: { appid: 2493334645 } });
-    focus.emit({ focusedApp: { appid: 2493334645 } });
+    const focus = setup({ game: false });
+    focus.emit(STEAM);
+    focus.emit(GAME);
+    focus.emit(GAME);
     focus.emit({ nonsense: true });
     expect(focus.seen).toEqual([true, false]);
     focus.stop();
     expect(focus.unregistered()).toBe(true);
   });
 
-  it("keeps the game in front while a side menu is open over it, and not over the library or once it leaves for it", () => {
+  it("keeps the game in front while a menu is open over it, and not once the user goes on to the library", () => {
     vi.useFakeTimers();
-    const menu = { open: false, overGame: true };
-    const focus = setup(menu);
-    focus.emit({ focusedApp: { appid: 2493334645 } });
-    menu.open = true;
-    focus.emit({ focusedApp: { appid: 769 } });
+    const route = { game: true };
+    const focus = setup(route);
+    focus.emit(GAME);
+    focus.emit(STEAM);
     vi.advanceTimersByTime(2000);
     expect(focus.seen).toEqual([false]);
-    menu.overGame = false;
+    route.game = false;
     vi.advanceTimersByTime(250);
     expect(focus.seen).toEqual([false, true]);
-    menu.open = false;
-    menu.overGame = true;
-    focus.emit({ focusedApp: { appid: 2493334645 } });
-    expect(focus.seen).toEqual([false, true, false]);
-    // Freshly loaded with the quick access menu open over the library: Steam is in front.
-    const fresh = setup({ open: true, overGame: false });
-    fresh.emit({ focusedApp: { appid: 769 } });
-    vi.advanceTimersByTime(250);
-    expect(fresh.seen).toEqual([true]);
+  });
+
+  it("closing the menu over the game never flickers Steam to the front", () => {
+    vi.useFakeTimers();
+    const focus = setup({ game: true });
+    focus.emit(GAME);
+    focus.emit(STEAM);
+    vi.advanceTimersByTime(450);
+    focus.emit(GAME);
+    vi.advanceTimersByTime(1000);
+    expect(focus.seen).toEqual([false]);
+  });
+
+  it("stops reading the route once it unsubscribes", () => {
+    vi.useFakeTimers();
+    const read = vi.fn(() => true);
+    let emit: ((event: unknown) => void) | null = null;
+    const stop = createSteamFocusPort(() => ({ RegisterForFocusChangeEvents: (cb) => { emit = cb; return {}; } }), read).subscribe(() => undefined);
+    emit!(STEAM);
+    stop();
+    const calls = read.mock.calls.length;
+    vi.advanceTimersByTime(1000);
+    expect(read.mock.calls.length).toBe(calls);
   });
 
   it("is a no-op where Steam has no focus events", () => {

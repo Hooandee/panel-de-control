@@ -1,7 +1,7 @@
 /** Steam's own window (Big Picture) reports this app id when it is in front of a running game. */
 const STEAM_APPID = 769;
-/** The side menus take focus a moment after Steam reports it, and give it back the same way. */
-const MENU_SETTLE_MS = 200;
+/** How often Steam's route is read while Steam holds the focus. */
+const ROUTE_POLL_MS = 200;
 
 interface SteamUiFocus {
   RegisterForFocusChangeEvents?: (callback: (event: unknown) => void) => { unregister?: () => void } | undefined;
@@ -19,18 +19,17 @@ function steamUi(): SteamUiFocus | undefined {
   }
 }
 
-/** Steam's side menus (main menu, quick access) open over whatever is in front: over a running game Steam's
- *  own page stays on its running-app route, so the game is still what shows beside the menu. */
+/** Over a running game Steam's own page stays on this route, also while a side menu (quick access, main menu) is open
+ *  beside the game; the library and the game's page have routes of their own. */
 const GAME_ROUTE = "/apprunning";
 
-export interface SideMenuState { open: boolean; overGame: boolean }
-
-function sideMenuState(): SideMenuState {
+function onGameRoute(): boolean {
   try {
-    const main = (globalThis as unknown as { SteamUIStore?: { WindowStore?: { GamepadUIMainWindowInstance?: { MenuStore?: { GetOpenSideMenu?(): number }; m_locationPathname?: string } } } }).SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance;
-    return { open: !!main?.MenuStore?.GetOpenSideMenu?.(), overGame: main?.m_locationPathname === GAME_ROUTE };
+    const path = (globalThis as unknown as { SteamUIStore?: { WindowStore?: { GamepadUIMainWindowInstance?: { m_locationPathname?: string } } } })
+      .SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance?.m_locationPathname;
+    return typeof path === "string" && path.startsWith(GAME_ROUTE);
   } catch {
-    return { open: false, overGame: false };
+    return false;
   }
 }
 
@@ -40,10 +39,11 @@ function focusedAppid(event: unknown): number | null {
 }
 
 /**
- * Steam in front of the game. A side menu (quick access, main menu) also takes the focus, but the game stays on screen
- * beside it: that does not count, so the HUD stays up while it is tuned from the quick access menu.
+ * Steam in front of the game. Steam's window also takes the focus for a side menu opened over the game, which stays on
+ * screen beside it: that does not count, so the HUD stays up while it is tuned from the quick access menu. The route is
+ * read again while Steam holds the focus, since from the menu the user can go on to the library.
  */
-export function createSteamFocusPort(read: () => SteamUiFocus | undefined = steamUi, sideMenu: () => SideMenuState = sideMenuState): FocusPort {
+export function createSteamFocusPort(read: () => SteamUiFocus | undefined = steamUi, gameRoute: () => boolean = onGameRoute): FocusPort {
   return {
     subscribe(listener) {
       let last: boolean | null = null;
@@ -55,22 +55,16 @@ export function createSteamFocusPort(read: () => SteamUiFocus | undefined = stea
         listener(front);
       };
       const cancel = () => { if (timer !== null) clearTimeout(timer); timer = null; };
-      // Steam took the focus: in front unless it is a side menu over the game. While the menu is open it is checked
-      // again, since from it the user can go on to the library.
-      const settle = () => {
-        timer = setTimeout(() => {
-          timer = null;
-          const menu = sideMenu();
-          report(!(menu.open && menu.overGame));
-          if (menu.open) settle();
-        }, MENU_SETTLE_MS);
+      const follow = () => {
+        report(!gameRoute());
+        timer = setTimeout(follow, ROUTE_POLL_MS);
       };
       try {
         registration = read()?.RegisterForFocusChangeEvents?.((event) => {
           const appid = focusedAppid(event);
           if (appid === null) return;
           cancel();
-          if (appid === STEAM_APPID) settle();
+          if (appid === STEAM_APPID) follow();
           else report(false);
         });
       } catch {
