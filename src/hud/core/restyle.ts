@@ -33,7 +33,7 @@ export function applyTemplateStyle(layout: HudLayout, id: GalleryId, { keepFlow 
     const key = groupKey(piece);
     if (!seen.has(key)) { seen.add(key); firstOfGroup.add(piece.id); }
   }
-  // As a skin, bare figures dressed by a style made of plates become its plates, all of them alike: same reading, same place.
+  // As a skin, bare figures under a plate style become its plates.
   const plated = keepFlow && source.pieces.some((piece) => piece.shape === "pill") && source.pieces.filter((piece) => piece.shape === "text").length * 2 < source.pieces.length;
   const pieces = layout.pieces.map((piece) => {
     const shape = plated && piece.kind === "metric" && piece.shape === "text" ? "pill" : piece.shape;
@@ -44,18 +44,18 @@ export function applyTemplateStyle(layout: HudLayout, id: GalleryId, { keepFlow 
     const style: PieceStyle = { ...look, label: piece.style.label, unit: piece.style.unit };
     if (piece.kind === "metric" && donor.style.colorRule && donor.metric === piece.metric) style.colorRule = cloneColorRule(donor.style.colorRule);
     if (piece.shape === "graph" && donor.style.grid) style.grid = donor.style.grid;
-    // Bare text wearing a plate's look: the slant and the coloured name tag only work on a plate and overlapped the figures.
+    // Slant and name tag only work on a plate.
     if (next.shape === "text" && donor.shape !== "text") {
       delete style.skew;
       delete style.tag;
-      // Ink chosen for a light plate disappears over the game once the plate is gone.
+      // Ink chosen for a light plate vanishes over the game without it.
       if (donor.style.bg) {
         if (luminance(style.color) < 0.35) style.color = "#ffffff";
         if (style.shadow === "none") style.shadow = "soft";
         if (style.colorRule) style.colorRule = { stops: style.colorRule.stops.map((stop) => (luminance(stop.color) < 0.35 ? { ...stop, color: "#ffffff" } : stop)) };
       }
     }
-    // A caption over the figure is sized for the template's big row of plates; down a skinned column it shrank past reading.
+    // A caption above the figure is too small to read at column size.
     if (keepFlow && (layout.flow ?? "row") === "column" && !piece.style.labelAbove) delete style.labelAbove;
     if (scrim && layout.mode === "stack" && firstOfGroup.has(piece.id)) style.scrim = true;
     next.style = style;
@@ -63,7 +63,6 @@ export function applyTemplateStyle(layout: HudLayout, id: GalleryId, { keepFlow 
   });
   const next: HudLayout = { ...layout, pieces };
   if (layout.mode === "stack" && keepFlow) {
-    // Bare text needs its own air; only plates join up at the template's spacing.
     const plates = pieces.some((piece) => piece.shape !== "text");
     if (plates && (source.flow ?? "row") === (layout.flow ?? "row")) {
       if (source.gap !== undefined) next.gap = source.gap; else delete next.gap;

@@ -248,10 +248,8 @@ const m3At = { x: 0.025, y: 0.965, anchor: "bl" as const, group: "m3" };
 const m3 = (look: Partial<PieceStyle>): Partial<PieceStyle> => ({ font: "inter", size: 2.4, color: M3.onSurface, accent: M3.primary, bg: M3.surface, radius: 28, ...look });
 const m3Load = rule({ at: 0, color: M3.primary }, { at: 90, color: M3.error });
 
-// Experiences. Placement follows where games keep their own HUD: the minimap and objectives top right, weapons and
-// Steam's toasts bottom right, abilities and subtitles bottom centre, health bottom or top left, a compass top centre.
-// The overlays players already know sit top left, so the small ones go there; the strips hug the very top or bottom
-// edge, clear of compass and subtitles; panels run down the left edge.
+// Experiences sit where games leave room: minimap and objectives take the top right, weapons and Steam's toasts the
+// bottom right, subtitles the bottom centre. Small ones go top left, strips hug the top or bottom edge, panels the left.
 const EDGE = 0.025;
 const OK_FPS = rule({ at: 0, color: "#ff5d5d" }, { at: 30, color: "#ffc93d" }, { at: 45, color: "#ffffff" });
 const essentialAt = { x: EDGE, y: 0.03, anchor: "tl" as const, group: "essential" };
@@ -350,7 +348,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   nitido: {
-    id: "gallery:nitido", name: "Nítido", mode: "stack", gap: 2.4,
+    id: "gallery:nitido", name: "Minimalista", mode: "stack", gap: 2.4,
     pieces: [
       metric("fps", "fps", "text", nitidoAt, nitido({ size: 3.4, scrim: true, colorRule: PERFORMANCE })),
       metric("low", "low1", "text", nitidoAt, nitido({ unit: false })),
@@ -361,14 +359,14 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   punto: {
-    id: "gallery:punto", name: "Punto", mode: "stack", gap: 1.4,
+    id: "gallery:punto", name: "Esquina", mode: "stack", gap: 1.4,
     pieces: [
       metric("low", "low1", "text", puntoAt, punto({ size: 2, opacity: 0.9, unit: false, scrim: true })),
       metric("fps", "fps", "text", puntoAt, punto({ size: 3.2, colorRule: rule({ at: 0, color: "#ff5d5d" }, { at: 30, color: "#ffffff" }) })),
     ],
   },
   cinta: {
-    id: "gallery:cinta", name: "Cinta", mode: "stack", gap: 0.15,
+    id: "gallery:cinta", name: "Franja", mode: "stack", gap: 0.15,
     pieces: [
       metric("fps", "fps", "pill", cintaAt, cinta({ colorRule: PERFORMANCE, unit: false }), "FPS"),
       metric("low", "low1", "pill", cintaAt, cinta({ unit: false })),
@@ -393,7 +391,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   arena: {
-    id: "gallery:arena", name: "Arena", mode: "stack", gap: 0,
+    id: "gallery:arena", name: "Esports", mode: "stack", gap: 0,
     pieces: [
       metric("cpu", "cpu_temp", "pill", arenaAt, arena({})),
       metric("gpu", "gpu_temp", "pill", arenaAt, arena({})),
@@ -403,7 +401,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   salpicadero: {
-    id: "gallery:salpicadero", name: "Salpicadero", mode: "stack", gap: 0.6,
+    id: "gallery:salpicadero", name: "Velocímetro", mode: "stack", gap: 0.6,
     pieces: [
       metric("temp", "cpu_temp", "dial", dashAt, dash({ size: 2.2, colorRule: rule({ at: 30, color: DASH.cream }, { at: 85, color: DASH.red }) }), undefined, { pairWith: "bat" }),
       metric("fps", "fps", "dial", dashAt, dash({ size: 3.2, colorRule: rule({ at: 0, color: DASH.red }, { at: 30, color: DASH.cream }) })),
@@ -411,7 +409,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   sector: {
-    id: "gallery:sector", name: "Sector", mode: "stack", flow: "column", gap: 0,
+    id: "gallery:sector", name: "Telemetría", mode: "stack", flow: "column", gap: 0,
     pieces: [
       metric("fps", "fps", "pill", sectorAt, sector({ size: 3.2, unit: false }), "FPS"),
       metric("trace", "frametime", "graph", sectorAt, sector({ size: 3.2, label: false, colorRule: sectorTimes })),
@@ -422,7 +420,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   horizonte: {
-    id: "gallery:horizonte", name: "Horizonte", mode: "stack", flow: "column", gap: 0.4,
+    id: "gallery:horizonte", name: "Cabina de vuelo", mode: "stack", flow: "column", gap: 0.4,
     pieces: [
       metric("fps", "fps", "tape", pfd, cockpit({ size: 2, colorRule: rule({ at: 0, color: COCKPIT.amber }, { at: 30, color: COCKPIT.green }) })),
       metric("low", "low1", "pill", pfd, cockpit({ unit: false }), "LOW"),
@@ -434,7 +432,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   traza: {
-    id: "gallery:traza", name: "Traza", mode: "stack", flow: "column", gap: 0,
+    id: "gallery:traza", name: "Osciloscopio", mode: "stack", flow: "column", gap: 0,
     pieces: [
       metric("trace", "frametime", "graph", scopeAt, scope({ size: 2.6, label: false, unit: false, grid: "graticule" })),
       metric("dt", "frametime", "pill", scopeAt, scope({ size: 2.2 }), "Δt"),
@@ -443,7 +441,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   fosforo: {
-    id: "gallery:fosforo", name: "Fósforo", mode: "stack", flow: "column", gap: 0,
+    id: "gallery:fosforo", name: "Terminal", mode: "stack", flow: "column", gap: 0,
     pieces: [
       metric("fps", "fps", "pill", terminal, phosphor({ unit: false }), "fps"),
       metric("low", "low1", "pill", terminal, phosphor({ unit: false }), "low"),
@@ -461,7 +459,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   orbita: {
-    id: "gallery:orbita", name: "Órbita", mode: "stack", flow: "column", gap: 0.8,
+    id: "gallery:orbita", name: "Anillos", mode: "stack", flow: "column", gap: 0.8,
     pieces: [
       metric("fps", "fps", "ring", orbitAt, orbit({ size: 3.6, unit: false, colorRule: rule({ at: 0, color: ORBIT.hot }, { at: 30, color: ORBIT.white }) }), "FPS"),
       metric("cpu", "cpu_load", "ring", orbitAt, orbit({ colorRule: orbitLoad })),
@@ -470,7 +468,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   nixie: {
-    id: "gallery:nixie", name: "Nixie", mode: "stack", gap: 0.5,
+    id: "gallery:nixie", name: "Tubos Nixie", mode: "stack", gap: 0.5,
     pieces: [
       metric("fps", "fps", "pill", nixieAt, nixie({ size: 3.6, unit: false, colorRule: rule({ at: 0, color: NIXIE.dim }, { at: 30, color: NIXIE.glow }) }), "FPS"),
       metric("frametime", "frametime", "pill", nixieAt, nixie({}), "FT"),
@@ -478,7 +476,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   segmentos: {
-    id: "gallery:segmentos", name: "Segmentos", mode: "stack", flow: "column", gap: 0,
+    id: "gallery:segmentos", name: "Pantalla LCD", mode: "stack", flow: "column", gap: 0,
     pieces: [
       metric("fps", "fps", "pill", lcdAt, lcd({ size: 3.4, unit: false, colorRule: rule({ at: 0, color: LCD.low }, { at: 30, color: LCD.ink }) }), "FPS"),
       metric("frametime", "frametime", "pill", lcdAt, lcd({}), "FT"),
@@ -487,7 +485,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   hifi: {
-    id: "gallery:hifi", name: "Hi-Fi", mode: "stack", gap: 0.3,
+    id: "gallery:hifi", name: "Alta fidelidad", mode: "stack", gap: 0.3,
     pieces: [
       metric("cpu", "cpu_load", "blocks", hifiAt, hifi({ colorRule: vfdLoad }), "CPU"),
       metric("fps", "fps", "pill", hifiAt, hifi({ size: 3.4, unit: false }), "FPS"),
@@ -496,7 +494,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   estudio: {
-    id: "gallery:estudio", name: "Estudio", mode: "stack", gap: 0.6,
+    id: "gallery:estudio", name: "Aluminio", mode: "stack", gap: 0.6,
     pieces: [
       metric("gpu", "gpu_load", "gauge", studioAt, studio({ size: 2.4 })),
       metric("fps", "fps", "dial", studioAt, studio({ size: 3 })),
@@ -504,7 +502,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   tactico: {
-    id: "gallery:tactico", name: "Táctico", mode: "stack", flow: "column", gap: 0,
+    id: "gallery:tactico", name: "Mira", mode: "stack", flow: "column", gap: 0,
     pieces: [
       metric("fps", "fps", "pill", tacticalAt, tactical({ size: 2.8, unit: false, colorRule: rule({ at: 0, color: TACTICAL.alert }, { at: 30, color: TACTICAL.white }) }), "FPS"),
       metric("low", "low1", "pill", tacticalAt, tactical({ unit: false }), "LOW"),
@@ -515,7 +513,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   mecha: {
-    id: "gallery:mecha", name: "Mecha", mode: "stack", gap: 0.5,
+    id: "gallery:mecha", name: "Blindado", mode: "stack", gap: 0.5,
     pieces: [
       metric("fps", "fps", "pill", mechaAt, mecha({ size: 3.2, unit: false, colorRule: rule({ at: 0, color: MECHA.red }, { at: 30, color: MECHA.yellow }) }), "FPS"),
       metric("cpu", "cpu_temp", "pill", mechaAt, mecha({}), "CPU"),
@@ -524,7 +522,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   bolsillo: {
-    id: "gallery:bolsillo", name: "Bolsillo", mode: "stack", flow: "column", gap: 0,
+    id: "gallery:bolsillo", name: "Consola de bolsillo", mode: "stack", flow: "column", gap: 0,
     pieces: [
       metric("fps", "fps", "pill", pocketAt, pocket({ size: 2.8, unit: false }), "FPS"),
       metric("frametime", "frametime", "pill", pocketAt, pocket({}), "FT"),
@@ -532,7 +530,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   suizo: {
-    id: "gallery:suizo", name: "Suizo", mode: "stack", gap: 0,
+    id: "gallery:suizo", name: "Tipográfico", mode: "stack", gap: 0,
     pieces: [
       metric("fps", "fps", "pill", swissAt, swiss({ unit: false, colorRule: rule({ at: 0, color: SWISS.red }, { at: 30, color: SWISS.ink }) }), "FPS"),
       metric("low", "low1", "pill", swissAt, swiss({ unit: false })),
@@ -542,7 +540,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   gala: {
-    id: "gallery:gala", name: "Gala", mode: "stack", gap: 0,
+    id: "gallery:gala", name: "Negro y oro", mode: "stack", gap: 0,
     pieces: [
       metric("cpu", "cpu_temp", "pill", galaAt, gala({}), "CPU"),
       metric("fps", "fps", "pill", galaAt, gala({ size: 3.4, unit: false }), "FPS"),
@@ -550,7 +548,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   caramelo: {
-    id: "gallery:caramelo", name: "Caramelo", mode: "stack", gap: 0.7,
+    id: "gallery:caramelo", name: "Caramelos", mode: "stack", gap: 0.7,
     pieces: [
       metric("fps", "fps", "pill", candyAt, candy({ size: 3, bg: CANDY.pink, unit: false, colorRule: rule({ at: 0, color: CANDY.cherry }, { at: 30, color: CANDY.plum }) }), "FPS"),
       metric("cpu", "cpu_temp", "pill", candyAt, candy({ bg: CANDY.mint }), "CPU"),
@@ -569,7 +567,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   holo: {
-    id: "gallery:holo", name: "Holo", mode: "stack", flow: "column", gap: 0.7,
+    id: "gallery:holo", name: "Holograma", mode: "stack", flow: "column", gap: 0.7,
     pieces: [
       metric("fps", "fps", "ring", holoAt, holo({ size: 3.4, unit: false, colorRule: rule({ at: 0, color: HOLO.warn }, { at: 30, color: HOLO.cyan }) }), "FPS"),
       metric("cpu", "cpu_load", "ring", holoAt, holo({ colorRule: holoLoad }), "CPU"),
@@ -578,7 +576,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   letrero: {
-    id: "gallery:letrero", name: "Letrero", mode: "stack", gap: 1,
+    id: "gallery:letrero", name: "Rótulo", mode: "stack", gap: 1,
     pieces: [
       metric("fps", "fps", "pill", signAt, sign({ size: 3, unit: false, color: SIGN.cyan, accent: SIGN.cyan, border: SIGN.cyan, colorRule: rule({ at: 0, color: SIGN.hot }, { at: 30, color: SIGN.cyan }) }), "FPS"),
       metric("cpu", "cpu_temp", "pill", signAt, sign({}), "CPU"),
@@ -586,7 +584,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   synthwave: {
-    id: "gallery:synthwave", name: "Synthwave", mode: "stack", gap: 0.5,
+    id: "gallery:synthwave", name: "Años 80", mode: "stack", gap: 0.5,
     pieces: [
       metric("fps", "fps", "pill", synthAt, synth({ size: 3.2, unit: false, colorRule: rule({ at: 0, color: SYNTH.hot }, { at: 30, color: SYNTH.sun }) }), "FPS"),
       metric("cpu", "cpu_temp", "pill", synthAt, synth({}), "CPU"),
@@ -595,7 +593,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   visor: {
-    id: "gallery:visor", name: "Visor", mode: "stack", gap: 0.6,
+    id: "gallery:visor", name: "Casco", mode: "stack", gap: 0.6,
     pieces: [
       metric("cpu", "cpu_load", "pill", visorAt, visor({ colorRule: visorLoad }), "CPU"),
       metric("gpu", "gpu_load", "pill", visorAt, visor({ colorRule: visorLoad }), "GPU"),
@@ -614,14 +612,14 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   vintage: {
-    id: "gallery:vintage", name: "Vintage", mode: "stack", gap: 0.8,
+    id: "gallery:vintage", name: "Radio antigua", mode: "stack", gap: 0.8,
     pieces: [
       metric("temp", "cpu_temp", "dial", vintageAt, vintage({ size: 2.3, colorRule: rule({ at: 30, color: VINTAGE.print }, { at: 85, color: VINTAGE.red }) }), undefined),
       metric("fps", "fps", "dial", vintageAt, vintage({ size: 3.1, colorRule: rule({ at: 0, color: VINTAGE.red }, { at: 30, color: VINTAGE.print }) })),
     ],
   },
   retro: {
-    id: "gallery:retro", name: "Retro", mode: "stack", flow: "column", gap: 0.3,
+    id: "gallery:retro", name: "Escritorio clásico", mode: "stack", flow: "column", gap: 0.3,
     pieces: [
       metric("fps", "fps", "pill", retroAt, retro({ size: 3.2, unit: false, colorRule: rule({ at: 0, color: RETRO.red }, { at: 30, color: RETRO.ink }) }), "FPS"),
       metric("cpu", "cpu_load", "blocks", retroAt, retro({ colorRule: retroLoad }), "CPU"),
@@ -630,7 +628,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   vapor: {
-    id: "gallery:vapor", name: "Vapor", mode: "stack", flow: "column", gap: 0.5,
+    id: "gallery:vapor", name: "Vaporwave", mode: "stack", flow: "column", gap: 0.5,
     pieces: [
       metric("fps", "fps", "pill", vaporAt, vapor({ size: 3.2, unit: false, colorRule: rule({ at: 0, color: VAPOR.hot }, { at: 30, color: VAPOR.pink }) }), "FPS"),
       metric("frametime", "frametime", "pill", vaporAt, vapor({}), "FT"),
@@ -639,7 +637,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   lofi: {
-    id: "gallery:lofi", name: "Lo-fi", mode: "stack", gap: 0.6,
+    id: "gallery:lofi", name: "Papel", mode: "stack", gap: 0.6,
     pieces: [
       metric("fps", "fps", "pill", lofiAt, lofi({ size: 3, unit: false, colorRule: rule({ at: 0, color: LOFI.warn }, { at: 30, color: LOFI.brown }) }), "FPS"),
       metric("cpu", "cpu_temp", "pill", lofiAt, lofi({}), "CPU"),
@@ -648,7 +646,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   cupertino: {
-    id: "gallery:cupertino", name: "Cupertino", mode: "stack", gap: 0.7,
+    id: "gallery:cupertino", name: "Widgets", mode: "stack", gap: 0.7,
     pieces: [
       metric("fps", "fps", "pill", iosAt, ios({ unit: false, accent: IOS.green, colorRule: rule({ at: 0, color: IOS.red }, { at: 30, color: IOS.white }) }), "FPS"),
       metric("cpu", "cpu_temp", "pill", iosAt, ios({ accent: IOS.orange }), "CPU"),
@@ -657,7 +655,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   material: {
-    id: "gallery:material", name: "Material", mode: "stack", gap: 0.6,
+    id: "gallery:material", name: "Tonal", mode: "stack", gap: 0.6,
     pieces: [
       metric("fps", "fps", "pill", m3At, m3({ unit: false, color: M3.onContainer, accent: M3.onContainer, bg: M3.container, colorRule: rule({ at: 0, color: M3.error }, { at: 30, color: M3.onContainer }) }), "FPS"),
       metric("cpu", "cpu_load", "bar", m3At, m3({ color: M3.primary, accent: M3.onSurface, colorRule: m3Load })),

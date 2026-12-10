@@ -239,7 +239,7 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
     if (made) openHudEditor(runtime, { layout: made.settings.layouts[made.layoutId], created: true, start: true, onClosed: (used) => focusSoon(used ? EDIT_PART : CREATE_PART) });
   };
   const pickExperience = (id: GalleryId) => save({ active: `gallery:${id}`, skin: undefined });
-  // A style dresses what is in use: an experience keeps its content and place, an own design is restyled, a style is swapped.
+  // On an experience a style is worn as a skin, on an own design it restyles it, on a style it replaces it.
   const pickStyle = (id: GalleryId) => {
     if (experience) save({ skin: id === settings.skin ? undefined : id });
     else if (active) void runtime.save({ ...settings, layouts: { ...settings.layouts, [active.id]: applyTemplateStyle(active, id, { keepFlow: true }) } });
