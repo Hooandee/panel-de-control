@@ -15,6 +15,7 @@ import zipfile
 from collections import Counter
 from collections.abc import Iterable
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 
 from json_store import atomic_json_save
@@ -32,6 +33,8 @@ _SKYRIM_PROTECTED_PROXIES = _GRAPHICS_PROXIES.union(_ALTERNATE_PROXIES)
 _ARCHIVE_DIRS = ("D3D12_Optiscaler",)
 _UNSIGNED_HELPERS = frozenset({"dlssg_to_fsr3_amd_is_better.dll"})
 _GENERATED = ("OptiScaler.log",)
+_WITCHER_APPID = "292030"
+_WITCHER_UNSUPPORTED_INPUT = ("PostProcess.AAMode", "6")
 _RESHADE_RUNTIME = ("ReShade.log",)
 
 
@@ -1060,6 +1063,9 @@ class UpscalerService:
             if found:
                 live = recipes.from_facts(steam_appid, found, "optiscaler-wiki@live", self.wiki.page_facts(found.get("page")))
         recipe = recipes.recipe_for(steam_appid, live, game_build=installed.build_id if installed else None, local_appid=appid)
+        if recipe and recipe.appid == _WITCHER_APPID and recipe.game_config and not self._witcher_fsr_guard(installed):
+            # The AMD workaround must not remove the verified XeFG route on Intel.
+            recipe = replace(recipe, game_config=(), recommended_input="xess", quality_owner="panel", optiscaler_fg=True)
         return recipes.with_engine(recipe, appid, installed.root) if installed else recipe
 
     def refresh_wiki(self, appid: str | None = None) -> dict:
@@ -2230,7 +2236,7 @@ class UpscalerService:
         witcher_config = self._witcher_config(installed, recipe)
         if automatic_operation and "game_config" in previous:
             entry["install"]["game_config"] = previous["game_config"]
-        elif recipe and recipe.game_config and recipe.appid != "292030" and not automatic_operation:
+        elif recipe and recipe.game_config and not witcher_config and not automatic_operation:
             entry["install"]["game_config"] = game_config.carry(
                 previous.get("game_config"), game_config.apply(game_config.prefix_user(self.home, installed), recipe.game_config))
         if witcher_config:
@@ -2240,7 +2246,7 @@ class UpscalerService:
                 user = game_config.prefix_user(self.home, installed)
                 try:
                     entry["install"]["witcher_dx12"] = game_config.apply_profile(
-                        user, witcher_config, ("PostProcess.AAMode", "6"), self._record_witcher)
+                        user, witcher_config, _WITCHER_UNSUPPORTED_INPUT, self._record_witcher)
                 except OSError:
                     entry["install"]["witcher_dx12"] = {"state": "write_failed"}
         fresh = entry["install"]
@@ -2877,22 +2883,25 @@ class UpscalerService:
             pass
         raise UpscalerError("recipe_files_invalid", "SettingsUser.json")
 
+    def _witcher_fsr_guard(self, installed: games.Installed | None) -> bool:
+        return bool(installed and installed.appid == _WITCHER_APPID and self.gpu in catalog.ANR_BUILDS
+                    and not (installed.native or installed.shortcut or installed.launcher))
+
     def _witcher_config(self, installed: games.Installed, recipe=None):
-        if (installed.appid != "292030" or self.gpu not in catalog.ANR_BUILDS
-                or installed.native or installed.shortcut or installed.launcher):
+        if not self._witcher_fsr_guard(installed):
             return ()
         recipe = recipe or recipes.recipe_for(installed.appid, game_build=installed.build_id)
         return recipe.game_config if recipe else ()
 
     def _record_witcher(self, before: dict, after: dict):
-        return self._record_game_settings("292030", "witcher_dx12", before, after)
+        return self._record_game_settings(_WITCHER_APPID, "witcher_dx12", before, after)
 
     def _restore_witcher(self, installed: games.Installed, install: dict) -> dict | None:
         if install.get("engine", "optiscaler") != "optiscaler" or not (settings := self._witcher_config(installed)):
             return None
         try:
             return game_config.restore_profile(game_config.prefix_user(self.home, installed), settings,
-                                               ("PostProcess.AAMode", "6"), install.get("witcher_dx12"),
+                                               _WITCHER_UNSUPPORTED_INPUT, install.get("witcher_dx12"),
                                                self._record_witcher)
         except OSError:
             return {"state": "write_failed"}

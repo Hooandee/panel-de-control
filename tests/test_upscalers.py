@@ -650,7 +650,7 @@ def test_auto_repair_preserves_a_manual_reinstall_completed_after_the_claim(stea
     assert service.game(APPID)["install"]["options"]["quality"] == "performance"
 
 
-def test_auto_repair_keeps_the_installed_xemfg_multiplier(steam, fake_catalog, proc, monkeypatch, generic_dx12_recipe):
+def test_auto_repair_keeps_the_installed_xemfg_multiplier(steam, fake_catalog, proc, monkeypatch):
     _, game = steam
     target = game / "bin/x64_dx12"
     _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
@@ -992,7 +992,7 @@ def test_xemfg_multiplier_uses_the_published_xefg_keys_only_on_xefg():
     assert "XeFG.InterpolationCount" not in catalog.fg_overrides(amd, True)
 
 
-def test_xemfg_runtime_reports_requested_value_separately_from_device_limit(steam, fake_catalog, proc, monkeypatch, generic_dx12_recipe):
+def test_xemfg_runtime_reports_requested_value_separately_from_device_limit(steam, fake_catalog, proc, monkeypatch):
     _, game = steam
     target = game / "bin/x64_dx12"
     _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
@@ -1053,7 +1053,7 @@ def test_xemfg_install_configure_and_report_only_for_intel(steam, fake_catalog, 
     assert not path.exists()
 
 
-def test_xemfg_does_not_replace_a_later_manual_ini_value(steam, fake_catalog, proc, monkeypatch, generic_dx12_recipe):
+def test_xemfg_does_not_replace_a_later_manual_ini_value(steam, fake_catalog, proc, monkeypatch):
     _, game = steam
     target = game / "bin/x64_dx12"
     _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
@@ -2831,7 +2831,7 @@ def test_int8_flag_becomes_a_mode_from_optiscaler_095(steam, fake_catalog, proc,
     assert expected in text
 
 
-def test_xemfg_reinstall_restores_advanced_editor_value(steam, fake_catalog, proc, monkeypatch, generic_dx12_recipe):
+def test_xemfg_reinstall_restores_advanced_editor_value(steam, fake_catalog, proc, monkeypatch):
     home, game = steam
     target = game / "bin/x64_dx12"
     _write(target / "amd_fidelityfx_framegeneration_dx12.dll", b"game fg")
@@ -2856,7 +2856,7 @@ def test_xemfg_reinstall_restores_advanced_editor_value(steam, fake_catalog, pro
     "case", [item for item in _AUTO_CORRECTION_FG_CASES if item["name"].startswith("arc-xefg-")],
     ids=lambda item: item["name"],
 )
-def test_auto_correction_uses_fg_release_eligibility(steam, fake_catalog, proc, monkeypatch, case, generic_dx12_recipe):
+def test_auto_correction_uses_fg_release_eligibility(steam, fake_catalog, proc, monkeypatch, case):
     from upscalers import logread
 
     home, game = steam
