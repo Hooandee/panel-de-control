@@ -57,7 +57,7 @@ and headphones, bass boost and volume leveling.
 Download Mode that keeps your device grabbing games while using as little power as possible, with
 the screen off until you touch it.
 
-📊 **HUD.** Pick MangoHud or the panel's own HUD, with 12 themed templates and a full gamepad
+📊 **HUD.** Pick MangoHud or the panel's own HUD, with 9 templates, 34 styles and a full gamepad
 editor: which metrics show up, where, in what shape and colors, previewed over your own Steam
 screenshots.
 

@@ -56,7 +56,7 @@ separadas para altavoz y auriculares, realce de graves y nivelado de volumen.
 exactos, y un Modo Descarga para dejar el equipo bajando juegos gastando lo mínimo, con la
 pantalla apagada hasta que lo tocas.
 
-📊 **HUD.** Elige entre MangoHud o el HUD propio del panel, con 12 plantillas temáticas y un editor
+📊 **HUD.** Elige entre MangoHud o el HUD propio del panel, con 9 plantillas, 34 estilos y un editor
 completo con mando: qué métricas salen, dónde, con qué forma y colores, probado sobre tus propias
 capturas de Steam.
 
