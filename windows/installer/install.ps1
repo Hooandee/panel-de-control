@@ -48,7 +48,13 @@ try {
         }
     }
 
+    # Removing the package deletes its data; the in-app updater's choices and pending update ride along.
+    $updateState = $null
     Get-AppxPackage -Name $packageName | ForEach-Object {
+        $statePath = Join-Path $env:LOCALAPPDATA "Packages\$($_.PackageFamilyName)\LocalCache\Local\PanelDeControl\updates\state.json"
+        if (-not $updateState -and (Test-Path -LiteralPath $statePath)) {
+            $updateState = [IO.File]::ReadAllBytes($statePath)
+        }
         Write-Step "removing $($_.PackageFullName)"
         Remove-AppxPackage -Package $_.PackageFullName
     }
@@ -64,6 +70,14 @@ try {
     $installed = Get-AppxPackage -Name $packageName
     if (-not $installed) { throw 'Windows did not register the widget package.' }
     Write-Step "package $($installed.PackageFullName) installed"
+    # Only into the data folder Windows made at registration: one created here would lack the package's ACL.
+    $packageData = Join-Path $env:LOCALAPPDATA "Packages\$($installed.PackageFamilyName)"
+    if ($updateState -and (Test-Path -LiteralPath $packageData)) {
+        $updatesDir = Join-Path $packageData 'LocalCache\Local\PanelDeControl\updates'
+        New-Item -ItemType Directory -Path $updatesDir -Force | Out-Null
+        [IO.File]::WriteAllBytes((Join-Path $updatesDir 'state.json'), $updateState)
+        Write-Step 'update state kept'
+    }
 
     Remove-PanelService
     if (Test-Path $serviceDir) { Remove-Item -LiteralPath $serviceDir -Recurse -Force }

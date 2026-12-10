@@ -217,7 +217,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         {
             refreshTimer.Start();
             reloadGameOnRefresh = true;
-            await Task.WhenAll(RefreshAsync(), ApplySteamHomeAsync());
+            await Task.WhenAll(RefreshAsync(), ApplySteamHomeAsync(), RefreshUpdatesAsync());
         }
     }
 
@@ -1706,6 +1706,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         ReportPrivacyPrivate.Text = Localized("ReportPrivacyPrivate");
         ReportSendButton.Content = Localized("ReportSend");
         UpdateReportForm();
+        LocalizeUpdates();
         var library = BlockLibrary.Children
             .OfType<FrameworkElement>()
             .Where(element => element.Tag is string)
@@ -1748,6 +1749,10 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
             var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = desktopLayout ? 12 : 7 };
             content.Children.Add(new FontIcon { Glyph = section.Glyph, Style = Components.Style("PdcIconNavStyle") });
             content.Children.Add(label);
+            if (section.Id == "settings")
+            {
+                AttachUpdateBadge(content);
+            }
             var tab = new Button
             {
                 Style = Components.Style(desktopLayout ? "PdcNavButtonStyle" : "PdcTabButtonStyle"),
@@ -1943,6 +1948,10 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         else if (previous != next && next == "upscalers")
         {
             _ = upscalersView.RefreshAsync();
+        }
+        else if (previous != next && next == "settings")
+        {
+            _ = RefreshUpdatesAsync();
         }
 
         var current = sections[index].Definition;

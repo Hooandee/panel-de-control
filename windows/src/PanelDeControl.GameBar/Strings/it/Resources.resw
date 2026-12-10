@@ -658,4 +658,24 @@
   <data name="UpscalersOpenProtectionHistory" xml:space="preserve"><value>Apri Cronologia protezione</value></data>
   <data name="UpscalersModStateActive" xml:space="preserve"><value>Attiva</value></data>
   <data name="UpscalersModStateRemoving" xml:space="preserve"><value>In rimozione</value></data>
+  <data name="UpdateTitle" xml:space="preserve"><value>Aggiornamenti</value></data>
+  <data name="UpdateVersion" xml:space="preserve"><value>Versione {0}</value></data>
+  <data name="UpdateVersionUnknown" xml:space="preserve"><value>Versione sconosciuta</value></data>
+  <data name="UpdateLatest" xml:space="preserve"><value>È la versione più recente.</value></data>
+  <data name="UpdateAvailable" xml:space="preserve"><value>Nuova versione disponibile: {0}</value></data>
+  <data name="UpdateChecking" xml:space="preserve"><value>Ricerca in corso…</value></data>
+  <data name="UpdateCheck" xml:space="preserve"><value>Cerca aggiornamenti</value></data>
+  <data name="UpdateInstall" xml:space="preserve"><value>Scarica e installa</value></data>
+  <data name="UpdateDownloading" xml:space="preserve"><value>Download in corso… {0}%</value></data>
+  <data name="UpdateInstalling" xml:space="preserve"><value>Installazione in corso. Panel de Control si chiuderà e si riaprirà al termine.</value></data>
+  <data name="UpdateInstalled" xml:space="preserve"><value>Aggiornato dalla versione {0}.</value></data>
+  <data name="UpdateNotes" xml:space="preserve"><value>Scopri le novità</value></data>
+  <data name="UpdateAuto" xml:space="preserve"><value>Cerca aggiornamenti ogni giorno</value></data>
+  <data name="UpdateNote" xml:space="preserve"><value>Windows chiederà l’autorizzazione per installare.</value></data>
+  <data name="UpdateErrorCheck" xml:space="preserve"><value>Verifica non riuscita. Controlla la connessione.</value></data>
+  <data name="UpdateErrorUnverified" xml:space="preserve"><value>La nuova versione non può ancora essere verificata. Riprova più tardi.</value></data>
+  <data name="UpdateErrorDownload" xml:space="preserve"><value>Download non riuscito. Riprova.</value></data>
+  <data name="UpdateErrorMismatch" xml:space="preserve"><value>Il download non corrispondeva alla versione pubblicata ed è stato scartato.</value></data>
+  <data name="UpdateErrorCancelled" xml:space="preserve"><value>Installazione annullata.</value></data>
+  <data name="UpdateErrorInstall" xml:space="preserve"><value>Installazione non riuscita. Riprova.</value></data>
 </root>

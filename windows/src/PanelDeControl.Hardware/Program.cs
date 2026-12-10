@@ -2,6 +2,7 @@ using PanelDeControl.Core.FileSystem;
 using PanelDeControl.Core.Upscalers;
 using PanelDeControl.Hardware.Reports;
 using PanelDeControl.Hardware.Themes;
+using PanelDeControl.Hardware.Updates;
 using PanelDeControl.Hardware.Upscalers;
 
 namespace PanelDeControl.Hardware;
@@ -167,6 +168,13 @@ public static class Program
                             upscalerService.HandleAsync(UpscalersRequest.Diagnose(game), CancellationToken.None).GetAwaiter().GetResult()))?["diagnosis"])),
                 PackageNamedPipeServerFactory.CreateControl);
 
+            using var updateHttp = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+            var updateService = new UpdateService(updateHttp, UpdatePaths.Root, PackageVersion.Read(), new ElevatedSetupLauncher());
+            var updatesServer = new UpdatesPipeServer(
+                UpdatesPipeServer.PackagedPipeName,
+                updateService,
+                PackageNamedPipeServerFactory.CreateControl);
+
             using var brokerLifetime = new CancellationTokenSource();
             var token = brokerLifetime.Token;
             await Task.WhenAll(
@@ -177,6 +185,8 @@ public static class Program
                 SuperviseAsync("refresh", () => refreshServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("cpu", () => cpuServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("reports", () => reportServer.RunUntilCancelledAsync(token), token),
+                SuperviseAsync("updates", () => updatesServer.RunUntilCancelledAsync(token), token),
+                SuperviseAsync("updates.schedule", () => updateService.RunAsync(token), token),
                 SuperviseAsync("upscalers", () => upscalersServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("upscalers.ingame", () => inGameBadge.RunAsync(token), token),
                 SuperviseAsync("upscalers.inject", () => upscalerInjector.RunAsync(token), token),

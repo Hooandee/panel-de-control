@@ -658,4 +658,24 @@
   <data name="UpscalersOpenProtectionHistory" xml:space="preserve"><value>Schutzverlauf öffnen</value></data>
   <data name="UpscalersModStateActive" xml:space="preserve"><value>Aktiv</value></data>
   <data name="UpscalersModStateRemoving" xml:space="preserve"><value>Wird entfernt</value></data>
+  <data name="UpdateTitle" xml:space="preserve"><value>Updates</value></data>
+  <data name="UpdateVersion" xml:space="preserve"><value>Version {0}</value></data>
+  <data name="UpdateVersionUnknown" xml:space="preserve"><value>Unbekannte Version</value></data>
+  <data name="UpdateLatest" xml:space="preserve"><value>Das ist die neueste Version.</value></data>
+  <data name="UpdateAvailable" xml:space="preserve"><value>Neue Version verfügbar: {0}</value></data>
+  <data name="UpdateChecking" xml:space="preserve"><value>Suche läuft…</value></data>
+  <data name="UpdateCheck" xml:space="preserve"><value>Nach Updates suchen</value></data>
+  <data name="UpdateInstall" xml:space="preserve"><value>Herunterladen und installieren</value></data>
+  <data name="UpdateDownloading" xml:space="preserve"><value>Wird heruntergeladen… {0} %</value></data>
+  <data name="UpdateInstalling" xml:space="preserve"><value>Wird installiert. Panel de Control wird geschlossen und danach wieder geöffnet.</value></data>
+  <data name="UpdateInstalled" xml:space="preserve"><value>Von Version {0} aktualisiert.</value></data>
+  <data name="UpdateNotes" xml:space="preserve"><value>Neuigkeiten ansehen</value></data>
+  <data name="UpdateAuto" xml:space="preserve"><value>Täglich nach Updates suchen</value></data>
+  <data name="UpdateNote" xml:space="preserve"><value>Windows fragt vor der Installation nach einer Bestätigung.</value></data>
+  <data name="UpdateErrorCheck" xml:space="preserve"><value>Die Suche ist fehlgeschlagen. Prüfe deine Verbindung.</value></data>
+  <data name="UpdateErrorUnverified" xml:space="preserve"><value>Die neue Version kann noch nicht überprüft werden. Versuche es später erneut.</value></data>
+  <data name="UpdateErrorDownload" xml:space="preserve"><value>Der Download ist fehlgeschlagen. Versuche es erneut.</value></data>
+  <data name="UpdateErrorMismatch" xml:space="preserve"><value>Der Download stimmte nicht mit der veröffentlichten Version überein und wurde verworfen.</value></data>
+  <data name="UpdateErrorCancelled" xml:space="preserve"><value>Installation abgebrochen.</value></data>
+  <data name="UpdateErrorInstall" xml:space="preserve"><value>Die Installation ist fehlgeschlagen. Versuche es erneut.</value></data>
 </root>

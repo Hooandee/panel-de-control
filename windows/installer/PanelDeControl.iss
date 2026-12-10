@@ -50,6 +50,10 @@ Source: "PanelDeControl.cer"; DestDir: "{app}"
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\uninstall.ps1"" -Log ""{commonappdata}\PanelDeControl\uninstall.log"" -Certificate ""{app}\PanelDeControl.cer"""; Flags: runhidden waituntilterminated; RunOnceId: "RemovePanelDeControl"
 
+[Run]
+; The in-app updater runs Setup silently with /RELAUNCH=1: reopen Panel de Control as the person, not elevated.
+Filename: "{win}\explorer.exe"; Parameters: "shell:AppsFolder\PanelDeControl.Windows_12cj5f9qay68w!App"; Flags: nowait runasoriginaluser; Check: RelaunchRequested
+
 [Messages]
 es.FinishedLabel=Panel de Control ya está instalado. Ábrelo con Xbox Game Bar (Win+G), en Widgets, o desde el menú Inicio.
 en.FinishedLabel=Panel de Control is installed. Open it from Xbox Game Bar (Win+G), under Widgets, or from the Start menu.
@@ -61,6 +65,11 @@ es.InstallFailed=No se pudo terminar la instalación. El registro está en:%n%n%
 en.InstallFailed=Setup could not finish. The log is at:%n%n%1
 
 [Code]
+function RelaunchRequested: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ResultCode: Integer;

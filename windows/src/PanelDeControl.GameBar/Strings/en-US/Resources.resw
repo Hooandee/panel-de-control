@@ -698,4 +698,24 @@
   <data name="UpscalersOpenProtectionHistory" xml:space="preserve"><value>Open Protection history</value></data>
   <data name="UpscalersModStateActive" xml:space="preserve"><value>Active</value></data>
   <data name="UpscalersModStateRemoving" xml:space="preserve"><value>Removing</value></data>
+  <data name="UpdateTitle" xml:space="preserve"><value>Updates</value></data>
+  <data name="UpdateVersion" xml:space="preserve"><value>Version {0}</value></data>
+  <data name="UpdateVersionUnknown" xml:space="preserve"><value>Unknown version</value></data>
+  <data name="UpdateLatest" xml:space="preserve"><value>This is the latest version.</value></data>
+  <data name="UpdateAvailable" xml:space="preserve"><value>New version available: {0}</value></data>
+  <data name="UpdateChecking" xml:space="preserve"><value>Checking…</value></data>
+  <data name="UpdateCheck" xml:space="preserve"><value>Check for updates</value></data>
+  <data name="UpdateInstall" xml:space="preserve"><value>Download and install</value></data>
+  <data name="UpdateDownloading" xml:space="preserve"><value>Downloading… {0}%</value></data>
+  <data name="UpdateInstalling" xml:space="preserve"><value>Installing. Panel de Control will close and reopen when it finishes.</value></data>
+  <data name="UpdateInstalled" xml:space="preserve"><value>Updated from version {0}.</value></data>
+  <data name="UpdateNotes" xml:space="preserve"><value>See what’s new</value></data>
+  <data name="UpdateAuto" xml:space="preserve"><value>Check for updates every day</value></data>
+  <data name="UpdateNote" xml:space="preserve"><value>Windows will ask for permission to install.</value></data>
+  <data name="UpdateErrorCheck" xml:space="preserve"><value>Couldn’t check. Check your connection.</value></data>
+  <data name="UpdateErrorUnverified" xml:space="preserve"><value>The new version can’t be verified yet. Try again later.</value></data>
+  <data name="UpdateErrorDownload" xml:space="preserve"><value>Download failed. Please try again.</value></data>
+  <data name="UpdateErrorMismatch" xml:space="preserve"><value>The download didn’t match the published release and was discarded.</value></data>
+  <data name="UpdateErrorCancelled" xml:space="preserve"><value>Installation cancelled.</value></data>
+  <data name="UpdateErrorInstall" xml:space="preserve"><value>Install failed. Please try again.</value></data>
 </root>
