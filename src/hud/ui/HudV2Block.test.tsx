@@ -79,7 +79,8 @@ describe("custom HUD block", () => {
   it("picking the experience already in use keeps the style it wears", async () => {
     const { runtime, save } = setup({ settings: settings({ active: "gallery:estado", skin: "letrero" }), capabilities: { fps: true }, fpsSource: "gamescope" });
     render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
-    const card = screen.getAllByText("hud2.design.estado").at(-1)!;
+    const cards = screen.getAllByText("hud2.design.estado");
+    const card = cards[cards.length - 1];
     await act(async () => fireEvent.click(card));
     expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ active: "gallery:estado", skin: "letrero" }));
   });
