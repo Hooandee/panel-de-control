@@ -48,7 +48,7 @@ export const LearningBanner: FC<Props> = ({ gameName, status, onOpenSettings, sc
         justifyContent: "space-between",
         gap: theme.space.sm,
         padding: `${theme.space.sm}px ${theme.space.md}px`,
-        borderRadius: theme.radius.sm,
+        borderRadius: theme.shape.container,
         background: learning ? "rgba(126,224,160,0.10)" : theme.color.surfaceRaised,
         boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,
       }}
@@ -92,7 +92,7 @@ export const LearningBanner: FC<Props> = ({ gameName, status, onOpenSettings, sc
               style={{
                 fontSize: theme.font.caption,
                 padding: "1px 7px",
-                borderRadius: theme.radius.sm,
+                borderRadius: theme.shape.chip,
                 color: theme.color.ok,
                 background: "rgba(126,224,160,0.14)",
                 whiteSpace: "nowrap",

@@ -21,7 +21,7 @@ export const NightModeCard: FC<Props> = ({ state, onChange }) => {
     <Focusable
       style={{
         minWidth: 22, padding: "2px 6px", textAlign: "center",
-        borderRadius: theme.radius.sm, background: theme.color.surfaceRaised,
+        borderRadius: theme.shape.control, background: theme.color.surfaceRaised,
         boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,
         color: theme.color.textPrimary, fontSize: "var(--pdc-display-label, 13px)", cursor: "pointer",
       }}

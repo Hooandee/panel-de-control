@@ -32,7 +32,7 @@ export const GameCover: FC<{ urls: string[]; name: string; width?: number }> = (
         width,
         height,
         flexShrink: 0,
-        borderRadius: theme.radius.sm,
+        borderRadius: theme.shape.inset,
         overflow: "hidden",
         background: gradient(),
         boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,

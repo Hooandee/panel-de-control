@@ -72,7 +72,7 @@ const FitThumb: FC<{ layout: HudLayout; capabilities: Capabilities; locale: stri
 
 /** The tick that marks the chosen design with a shape, not only a colour. */
 const Chosen: FC = () => (
-  <span aria-hidden style={{ position: "absolute", top: theme.space.xs, right: theme.space.xs, width: 18, height: 18, borderRadius: 9, display: "flex", alignItems: "center", justifyContent: "center",
+  <span aria-hidden style={{ position: "absolute", top: theme.space.xs, right: theme.space.xs, width: 18, height: 18, borderRadius: theme.shape.round, display: "flex", alignItems: "center", justifyContent: "center",
     background: theme.color.selectedFill, color: theme.color.onAccent, fontSize: 12 }}>
     <LuCheck />
   </span>
@@ -94,7 +94,7 @@ const Group: FC<{ title: string; id?: string; summary?: string; children: ReactN
       <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, minWidth: 0, paddingTop: theme.space.md }}>
         {id ? (
           <QamAction onPress={toggle} label={title} expanded={open}
-            style={{ display: "flex", alignItems: "center", gap: theme.space.sm, minHeight: 28, padding: `0 ${theme.space.xs}px`, margin: `0 -${theme.space.xs}px`, borderRadius: theme.radius.sm, lineHeight: 1 }}>
+            style={{ display: "flex", alignItems: "center", gap: theme.space.sm, minHeight: 28, padding: `0 ${theme.space.xs}px`, margin: `0 -${theme.space.xs}px`, borderRadius: theme.shape.control, lineHeight: 1 }}>
             <span style={{ flex: "1 1 0", minWidth: 0, display: "flex", alignItems: "center" }}><Heading>{title}</Heading></span>
             {!open && summary && <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, whiteSpace: "nowrap" }}>{summary}</span>}
             <Chevron aria-hidden size={16} color={theme.color.textMuted} style={{ flexShrink: 0 }} />
@@ -111,7 +111,7 @@ const Group: FC<{ title: string; id?: string; summary?: string; children: ReactN
 const RowAction: FC<{ label: string; part?: string; onPress: () => void; children: ReactNode }> = ({ label, part, onPress, children }) => (
   <QamAction onPress={onPress} label={label} part={part}
     style={{ flex: "1 1 0", minWidth: 0, minHeight: 32, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space.sm, fontSize: theme.font.caption,
-      padding: `${theme.space.xs}px ${theme.space.sm}px`, color: theme.color.textMuted, borderRadius: theme.radius.sm, background: theme.color.hairline }}>
+      padding: `${theme.space.xs}px ${theme.space.sm}px`, color: theme.color.textMuted, borderRadius: theme.shape.control, background: theme.color.hairline }}>
     {children}
   </QamAction>
 );
@@ -120,7 +120,7 @@ const RowAction: FC<{ label: string; part?: string; onPress: () => void; childre
 const TemplateCard: FC<{ id: GalleryId; name: string; active: boolean; entry: boolean; capabilities: Capabilities; locale: string; onPick: () => void }> = memo(({ id, name, active, entry, capabilities, locale, onPick }) => (
   <QamAction onPress={onPick} label={name} pressed={active} preferredFocus={entry}
     style={{ ...iconChipStyle(active), ...(active ? {} : { background: "transparent", boxShadow: "none" }), flex: "1 1 0", minWidth: 0, boxSizing: "border-box", gap: theme.space.xs, padding: theme.space.xs, fontSize: 13,
-      color: active ? theme.color.textPrimary : theme.color.textMuted, borderRadius: theme.radius.sm, transition: "background 140ms ease, box-shadow 140ms ease, color 140ms ease" }}>
+      color: active ? theme.color.textPrimary : theme.color.textMuted, borderRadius: theme.shape.container, transition: "background 140ms ease, box-shadow 140ms ease, color 140ms ease" }}>
     <span style={{ position: "relative", display: "block", width: "100%" }}>
       <FitThumb layout={GALLERY[id]} capabilities={capabilities} locale={locale} ratio={CARD_RATIO} padding={theme.space.xs} boost={CARD_BOOST} maxScale={CARD_MAX_SCALE} />
       {active && <Chosen />}
@@ -133,7 +133,7 @@ const TemplateCard: FC<{ id: GalleryId; name: string; active: boolean; entry: bo
 const ExperienceCard: FC<{ id: GalleryId; name: string; desc: string; active: boolean; entry: boolean; layout: HudLayout; capabilities: Capabilities; locale: string; onPick: () => void }> = memo(({ id, name, desc, active, entry, layout, capabilities, locale, onPick }) => (
   <QamAction onPress={onPick} label={name} pressed={active} preferredFocus={entry} part={`experience-${id}`}
     style={{ ...iconChipStyle(active), ...(active ? {} : { background: "transparent", boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }), width: "100%", minWidth: 0, boxSizing: "border-box", flexDirection: "column", alignItems: "stretch", gap: theme.space.xs, padding: theme.space.xs,
-      color: active ? theme.color.textPrimary : theme.color.textMuted, borderRadius: theme.radius.sm, transition: "background 140ms ease, box-shadow 140ms ease, color 140ms ease" }}>
+      color: active ? theme.color.textPrimary : theme.color.textMuted, borderRadius: theme.shape.container, transition: "background 140ms ease, box-shadow 140ms ease, color 140ms ease" }}>
     <span style={{ position: "relative", display: "block", width: "100%" }}>
       <FitThumb layout={layout} capabilities={capabilities} locale={locale} ratio={CARD_RATIO} padding={theme.space.xs} boost={CARD_BOOST} maxScale={CARD_MAX_SCALE} />
       {active && <Chosen />}

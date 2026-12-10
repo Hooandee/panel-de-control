@@ -41,7 +41,7 @@ export const Spinner: FC<{ size?: number }> = ({ size = 14 }) => (
   <span
     data-pdc-up-motion
     style={{
-      width: size, height: size, flexShrink: 0, borderRadius: "50%",
+      width: size, height: size, flexShrink: 0, borderRadius: theme.shape.round,
       border: `2px solid ${theme.color.hairline}`, borderTopColor: theme.color.accent,
       animation: "pdc-up-spin 800ms linear infinite", display: "inline-block",
     }}
@@ -51,12 +51,12 @@ export const Spinner: FC<{ size?: number }> = ({ size = 14 }) => (
 export { Skeleton } from "../components/Skeleton";
 
 export const Dot: FC<{ color: string }> = ({ color }) => (
-  <span style={{ width: 8, height: 8, borderRadius: 4, background: color, flexShrink: 0, display: "inline-block" }} />
+  <span style={{ width: 8, height: 8, borderRadius: theme.shape.round, background: color, flexShrink: 0, display: "inline-block" }} />
 );
 
 export const Chip: FC<{ children: ReactNode }> = ({ children }) => (
   <span style={{
-    fontSize: theme.font.caption, fontWeight: 700, padding: "1px 7px", borderRadius: 999, flexShrink: 0,
+    fontSize: theme.font.caption, fontWeight: 700, padding: "1px 7px", borderRadius: theme.shape.chip, flexShrink: 0,
     color: theme.color.textPrimary, boxShadow: `inset 0 0 0 1px ${theme.color.outline}`, background: theme.color.hairline,
   }}>
     {children}
@@ -269,11 +269,11 @@ export const ListCard: FC<{ children: ReactNode }> = ({ children }) => (
 
 const Switch: FC<{ on: boolean }> = ({ on }) => (
   <span style={{
-    width: 38, height: 22, borderRadius: 20, position: "relative", flexShrink: 0,
+    width: 38, height: 22, borderRadius: theme.shape.chip, position: "relative", flexShrink: 0,
     background: on ? theme.color.accent : "rgba(255,255,255,0.14)",
   }}>
     <span style={{
-      position: "absolute", top: 2, [on ? "right" : "left"]: 2, width: 18, height: 18, borderRadius: "50%",
+      position: "absolute", top: 2, [on ? "right" : "left"]: 2, width: 18, height: 18, borderRadius: theme.shape.round,
       background: on ? theme.color.onAccent : "rgba(255,255,255,0.55)",
     }} />
   </span>

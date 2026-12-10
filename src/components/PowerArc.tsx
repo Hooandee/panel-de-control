@@ -354,7 +354,7 @@ export const PowerArc: FC<PowerArcProps> = ({
             textTransform: "uppercase",
             color: theme.color.warn,
             border: `1px solid ${theme.color.warn}`,
-            borderRadius: 999,
+            borderRadius: theme.shape.chip,
             padding: "1px 6px",
             marginTop: 2,
           }}>
@@ -368,7 +368,7 @@ export const PowerArc: FC<PowerArcProps> = ({
             letterSpacing: "0.14em",
             color: theme.color.accent,
             background: `rgba(${theme.color.accentRgb},0.15)`,
-            borderRadius: 4,
+            borderRadius: theme.shape.chip,
             padding: "1px 5px",
             marginTop: 2,
           }}>

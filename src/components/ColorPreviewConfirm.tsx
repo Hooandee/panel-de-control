@@ -17,7 +17,7 @@ const GLYPH_Y = "#f5c400";
 
 const ButtonGlyph: FC<{ letter: string; color: string }> = ({ letter, color }) => (
   <span aria-hidden style={{
-    flexShrink: 0, width: 16, height: 16, borderRadius: "50%", background: color,
+    flexShrink: 0, width: 16, height: 16, borderRadius: theme.shape.round, background: color,
     color: "#101010", fontSize: 10, fontWeight: 800, lineHeight: "16px", textAlign: "center",
   }}>
     {letter}
@@ -44,7 +44,7 @@ export const ColorPreviewConfirm: FC<Props> = ({ seconds, saving, onSave, onDisc
     minHeight: 38,
     padding: "8px 4px",
     boxSizing: "border-box",
-    borderRadius: theme.radius.sm,
+    borderRadius: theme.shape.control,
     fontSize: theme.font.caption,
     fontWeight: 700,
     textAlign: "center",
@@ -70,7 +70,7 @@ export const ColorPreviewConfirm: FC<Props> = ({ seconds, saving, onSave, onDisc
       style={{
         ...stickyTrayStyle,
         padding: theme.space.md,
-        borderRadius: theme.radius.md,
+        borderRadius: theme.shape.container,
         background: theme.color.surfaceRaised,
         boxShadow: `0 10px 32px rgba(0,0,0,0.42), inset 0 0 0 1px ${theme.color.warn}`,
       }}

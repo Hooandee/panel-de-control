@@ -40,7 +40,7 @@ function tileFor(entry: CollectionEntry, t: (k: string) => string): { label: str
 }
 
 const Preview: FC<{ url: string | null; kind: string | undefined; label: string; frozen: boolean; onStep?: (direction: 1 | -1) => void; previousLabel: string; nextLabel: string }> = ({ url, kind, label, frozen, onStep, previousLabel, nextLabel }) => (
-  <div style={{ position: "relative", borderRadius: 14, overflow: "hidden", aspectRatio: "16 / 9", background: "#0a0b0e", boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }}>
+  <div style={{ position: "relative", borderRadius: theme.shape.inset, overflow: "hidden", aspectRatio: "16 / 9", background: "#0a0b0e", boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }}>
     {url && kind === "video"
       ? <video src={url} muted preload="metadata" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
       : url && <div style={{ position: "absolute", inset: 0, background: `center / cover no-repeat url("${url}")` }} />}
@@ -204,7 +204,7 @@ export const BackgroundView: FC<{ snapshot: AmbientSnapshot; runtime: AmbientRun
               ? <Button label={t("ambient.perGame.clear", { game: game.name })} onActivate={() => void runtime.clearSelectedGame()} />
               : snapshot.current && <Button label={t("ambient.perGame.assign", { game: game.name })} onActivate={() => void runtime.assignCurrentToSelectedGame()} />)}
             <div style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.4 }}>
-              <span style={{ width: 6, height: 6, borderRadius: "50%", marginTop: 4, flexShrink: 0, background: snapshot.motion === "freeze" ? theme.color.warn : theme.color.ok }} />
+              <span style={{ width: 6, height: 6, borderRadius: theme.shape.round, marginTop: 4, flexShrink: 0, background: snapshot.motion === "freeze" ? theme.color.warn : theme.color.ok }} />
               {snapshot.motion === "freeze" ? t("ambient.power.frozen") : t("ambient.power.note", { percent: bg.lowBatteryPercent })}
             </div>
           </MoreSettings>

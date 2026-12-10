@@ -27,7 +27,7 @@ const HEALTH_RESET = () => `
 const BUTTON_STYLE: CSSProperties = {
   flex: "1 1 0",
   minWidth: 0,
-  borderRadius: theme.radius.sm,
+  borderRadius: theme.shape.control,
   background: "rgba(255,255,255,0.028)",
   color: theme.color.textPrimary,
   boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,

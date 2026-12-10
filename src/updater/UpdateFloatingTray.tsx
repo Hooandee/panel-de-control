@@ -59,7 +59,7 @@ const VisibleUpdateTray: FC<{ lang: Lang; info: UpdateInfo }> = ({ lang, info })
     gap: 6,
     minHeight: 38,
     padding: "8px",
-    borderRadius: theme.radius.sm,
+    borderRadius: theme.shape.control,
     fontSize: theme.font.caption,
     fontWeight: 700,
     whiteSpace: "nowrap",
@@ -75,7 +75,7 @@ const VisibleUpdateTray: FC<{ lang: Lang; info: UpdateInfo }> = ({ lang, info })
       style={{
         ...stickyTrayStyle,
         padding: theme.space.md,
-        borderRadius: theme.radius.md,
+        borderRadius: theme.shape.container,
         background: theme.color.surfaceRaised,
         boxShadow: `0 10px 32px rgba(0,0,0,0.42), inset 0 0 0 1px ${theme.color.accent}`,
       }}

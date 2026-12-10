@@ -135,7 +135,7 @@ export const DesktopPowerCard: FC = () => {
           })}
         </Focusable>
 
-        <div data-testid="desktop-power-hero" style={{ display: "grid", gridTemplateColumns: "124px minmax(0, 1fr)", alignItems: "center", gap: theme.space.md, padding: theme.space.sm, borderRadius: theme.radius.md, background: `radial-gradient(100% 100% at 0% 50%, rgba(${theme.color.accentRgb},0.08), transparent 62%), rgba(255,255,255,0.025)`, boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }}>
+        <div data-testid="desktop-power-hero" style={{ display: "grid", gridTemplateColumns: "124px minmax(0, 1fr)", alignItems: "center", gap: theme.space.md, padding: theme.space.sm, borderRadius: theme.shape.container, background: `radial-gradient(100% 100% at 0% 50%, rgba(${theme.color.accentRgb},0.08), transparent 62%), rgba(255,255,255,0.025)`, boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }}>
           <DesktopPowerDial value={power?.gpu_supported ? gpu : (power?.gpu_w ?? null)} min={power?.gpu_min_w ?? null} max={power?.gpu_max_w ?? null}
             label={t("desktop.gpu.limit")} unavailable={unavailable} />
           <div style={{ minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: theme.space.xs }}>

@@ -71,12 +71,12 @@ const StationRow: FC<{ station: Station; playing: boolean; favorite: boolean; fa
       alignItems: "center",
       gap: 10,
       padding: 8,
-      borderRadius: theme.radius.md,
+      borderRadius: theme.shape.container,
       background: playing ? `rgba(${theme.color.accentRgb},0.12)` : "transparent",
       boxShadow: playing ? `inset 0 0 0 1px rgba(${theme.color.accentRgb},0.45)` : "none",
     }}
   >
-    <Focusable {...menuHandlers(menu)} onActivate={onPlay} onClick={onPlay} style={{ display: "flex", alignItems: "center", gap: 10, flex: 1, minWidth: 0, cursor: "pointer", borderRadius: theme.radius.sm }}>
+    <Focusable {...menuHandlers(menu)} onActivate={onPlay} onClick={onPlay} style={{ display: "flex", alignItems: "center", gap: 10, flex: 1, minWidth: 0, cursor: "pointer", borderRadius: theme.shape.inset }}>
       <Artwork src={station.favicon} label={station.name} size={40} />
       <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flex: 1 }}>
         <span style={{ ...oneLine, fontSize: 13, fontWeight: 600, color: theme.color.textPrimary }}>{station.name}</span>
@@ -327,7 +327,7 @@ export const StationsBody: FC<{ initialTab: LibraryTab; purpose: LibraryPurpose;
             }}
           />
         </div>
-        <Focusable ref={searchRef} onActivate={() => update({ name: query.trim() || undefined })} onClick={() => update({ name: query.trim() || undefined })} style={{ padding: "10px 14px", borderRadius: theme.radius.sm, background: theme.color.accent, color: theme.color.onAccent }}><LuSearch size={14} /> {t("ambient.radio.searchAction")}</Focusable>
+        <Focusable ref={searchRef} onActivate={() => update({ name: query.trim() || undefined })} onClick={() => update({ name: query.trim() || undefined })} style={{ padding: "10px 14px", borderRadius: theme.shape.control, background: theme.color.accent, color: theme.color.onAccent }}><LuSearch size={14} /> {t("ambient.radio.searchAction")}</Focusable>
       </div>
 
 

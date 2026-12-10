@@ -276,7 +276,7 @@ export const WorldMap: FC<Props> = ({ active, onActiveChange, onExit, navigation
           </svg>
         </Focusable>
         {regionLevel && loadingStations && (
-          <div style={{ position: "absolute", left: 8, bottom: 8, padding: "4px 10px", borderRadius: 99, fontSize: 11, color: "rgba(255,255,255,0.8)", background: "rgba(0,0,0,0.5)", pointerEvents: "none" }}>
+          <div style={{ position: "absolute", left: 8, bottom: 8, padding: "4px 10px", borderRadius: theme.shape.chip, fontSize: 11, color: "rgba(255,255,255,0.8)", background: "rgba(0,0,0,0.5)", pointerEvents: "none" }}>
             {loadingLabel}
           </div>
         )}
@@ -287,7 +287,7 @@ export const WorldMap: FC<Props> = ({ active, onActiveChange, onExit, navigation
             top: 8,
             maxWidth: "70%",
             padding: "5px 10px",
-            borderRadius: 99,
+            borderRadius: theme.shape.chip,
             fontSize: 12,
             fontWeight: 600,
             color: "#fff",

@@ -19,6 +19,7 @@ export const THEME_RADIUS_TOKENS = {
   sm: "--pdc-theme-radius-sm",
   md: "--pdc-theme-radius-md",
   lg: "--pdc-theme-radius-lg",
+  control: "--pdc-theme-radius-control",
 } as const;
 
 export const THEME_SIZE_TOKENS = {

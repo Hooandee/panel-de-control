@@ -33,7 +33,7 @@ function ShoulderKey({ children }: { children: ReactNode }) {
         height: caption === undefined ? 14 : caption * 1.4 + 4,
         padding: caption === undefined ? "0 2px" : "2px",
         lineHeight: caption === undefined ? undefined : 1.4,
-        borderRadius: 4,
+        borderRadius: theme.shape.chip,
         boxSizing: "border-box",
         display: "inline-flex",
         alignItems: "center",
@@ -58,7 +58,7 @@ function SectionIcon({ item }: { item: TabsModeItem }) {
       style={{
         width: 28,
         height: 28,
-        borderRadius: 8,
+        borderRadius: theme.shape.inset,
         background: item.accent,
         color: "white",
         display: "inline-flex",

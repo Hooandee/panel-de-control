@@ -471,7 +471,7 @@ export const FloatingPlayer: FC<FloatingPlayerProps> = ({ recordEvent }) => {
             {playerCard}
           </div>
           {controlling && !libraryOpen && (!fullscreen || revealed) && (
-            <div style={{ ...(fullscreen ? { position: "absolute", top: 8, left: "50%", transform: "translateX(-50%)" } as const : { marginTop: 8 }), pointerEvents: "none", padding: "6px 10px", borderRadius: 12, background: "rgba(10,12,18,0.82)", color: "rgba(255,255,255,0.86)", fontSize: 11, fontWeight: 600, textAlign: "center" }}>
+            <div style={{ ...(fullscreen ? { position: "absolute", top: 8, left: "50%", transform: "translateX(-50%)" } as const : { marginTop: 8 }), pointerEvents: "none", padding: "6px 10px", borderRadius: theme.shape.chip, background: "rgba(10,12,18,0.82)", color: "rgba(255,255,255,0.86)", fontSize: 11, fontWeight: 600, textAlign: "center" }}>
               {t(fullscreen ? "ambient.overlay.fullscreenHint" : "ambient.overlay.hint")}
             </div>
           )}

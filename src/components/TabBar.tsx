@@ -118,8 +118,8 @@ export const TabBar: FC<TabBarProps> = ({ tabs, activeId, onSelect }) => {
         style={{
           ...fadeBase,
           left: 0,
-          borderTopLeftRadius: theme.radius.md,
-          borderBottomLeftRadius: theme.radius.md,
+          borderTopLeftRadius: theme.shape.container,
+          borderBottomLeftRadius: theme.shape.container,
           background: `linear-gradient(to right, ${theme.color.surfaceRaised}, transparent)`,
         }}
       />
@@ -128,8 +128,8 @@ export const TabBar: FC<TabBarProps> = ({ tabs, activeId, onSelect }) => {
         style={{
           ...fadeBase,
           right: 0,
-          borderTopRightRadius: theme.radius.md,
-          borderBottomRightRadius: theme.radius.md,
+          borderTopRightRadius: theme.shape.container,
+          borderBottomRightRadius: theme.shape.container,
           background: `linear-gradient(to left, ${theme.color.surfaceRaised}, transparent)`,
         }}
       />

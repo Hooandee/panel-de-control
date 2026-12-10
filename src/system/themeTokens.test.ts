@@ -83,3 +83,13 @@ describe("theme tokens", () => {
   expect(readThemeTokens(document).size).toEqual({ fontCaption: 18, fontBody: 18 });
   expect(document.documentElement.children.length).toBe(before);
  });
+
+it("gives every pressed one-line control the theme's control shape, its rail concentric, and keeps Panel's own without one", () => {
+  expect(theme.shape.control).toBe(theme.radius.sm);
+  document.documentElement.style.setProperty("--pdc-theme-radius-control", "99px");
+  applyThemeTokens(readThemeTokens(document));
+  expect(theme.shape.control).toBe(99);
+  expect(theme.shape.track(4)).toBe(103);
+  expect(theme.shape.container).toBe(theme.radius.md);
+  expect(theme.shape.inset).toBe(theme.radius.sm);
+});

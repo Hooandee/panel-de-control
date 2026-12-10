@@ -13,7 +13,7 @@ interface Props {
 }
 
 const Option: FC<{ label: string; image?: string | null; selected?: boolean }> = ({ label, image, selected }) => (
-  <div style={{ borderRadius: theme.radius.sm, overflow: "hidden", background: "rgba(255,255,255,0.04)", boxShadow: selected ? `0 0 0 2px ${theme.color.accent}` : `inset 0 0 0 1px ${theme.color.hairline}` }}>
+  <div style={{ borderRadius: theme.shape.container, overflow: "hidden", background: "rgba(255,255,255,0.04)", boxShadow: selected ? `0 0 0 2px ${theme.color.accent}` : `inset 0 0 0 1px ${theme.color.hairline}` }}>
     <div style={{ aspectRatio: "16 / 10", background: image ? `center / cover no-repeat url("${image}")` : "linear-gradient(135deg,#231b3a,#3a2350 60%,#15111f)" }} />
     <div style={{ fontSize: theme.font.caption, padding: "6px 8px", color: selected ? theme.color.textPrimary : theme.color.textMuted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</div>
   </div>

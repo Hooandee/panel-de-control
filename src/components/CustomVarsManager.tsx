@@ -133,7 +133,7 @@ const ManagerBody: FC = () => {
             marginTop: 2,
             textAlign: "center",
             padding: "9px 12px",
-            borderRadius: theme.radius.sm,
+            borderRadius: theme.shape.control,
             cursor: err ? "default" : "pointer",
             fontSize: theme.font.body,
             fontWeight: 600,
