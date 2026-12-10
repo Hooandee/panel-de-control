@@ -129,7 +129,7 @@ export const EscaladoresSection: FC = () => {
       }
       const hidden = games.filter((game) => !rows.includes(game));
       const filtered = hidden.filter((game) => checked?.has(String(game.liveAppid))).length;
-      publishSelectorContext(selection, rows, inventory?.complete ?? null, status, filtered, hidden.length - filtered, inventory?.rejected, reasons);
+      publishSelectorContext(selection, rows, inventory?.complete ?? null, status, filtered, hidden.length - filtered, inventory?.rejected, reasons, inventory?.unavailable_libraries);
     }
   }, [overview, failed, selected, games, rows, status, compat, checked, selection, inventory]);
 
@@ -177,6 +177,9 @@ export const EscaladoresSection: FC = () => {
             </>
           )}
           {overview?.catalog_error && <Note tone="warn">{t("up.catalogError")}</Note>}
+          {overview && !!inventory?.unavailable_libraries && (
+            <Note tone="warn">{t("up.librariesOffline", { count: inventory.unavailable_libraries })}</Note>
+          )}
           {overview && rows.length === 0 && (
             <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t("up.empty")}</span>
           )}
