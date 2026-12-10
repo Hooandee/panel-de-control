@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { HudSettings, HudState } from "../core/types";
 import { HudRuntime } from "../steam/runtime";
@@ -49,7 +49,11 @@ function setup(state: HudState) {
   return { runtime, save };
 }
 
+// happy-dom's IntersectionObserver never reports: without one, previews mount at once.
+beforeEach(() => vi.stubGlobal("IntersectionObserver", undefined));
+
 afterEach(() => {
+  vi.unstubAllGlobals();
   cleanup();
   vi.useRealTimers();
   platform.canDraw = true;

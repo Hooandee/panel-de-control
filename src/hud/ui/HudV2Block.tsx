@@ -6,6 +6,7 @@ import { iconChipStyle } from "../../components/chipStyle";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ListRow, RowList } from "../../components/editor/ListRow";
 import { useElementSize } from "../../components/editor/useElementSize";
+import { useNearView } from "../../components/editor/useNearView";
 import { NoticeRow } from "../../components/NoticeRow";
 import { QamAction } from "../../components/QamAction";
 import { segmentItemStyle } from "../../components/segmented";
@@ -56,10 +57,12 @@ const focusSoon = (selector: string) => {
 const FitThumb: FC<{ layout: HudLayout; capabilities: Capabilities; locale: string; ratio?: number; padding?: number; live?: LiveSource; boost?: number; maxScale?: number }> = memo(({ layout, capabilities, locale, ratio = RATIO, padding = theme.space.sm, live, boost, maxScale }) => {
   const box = useRef<HTMLDivElement>(null);
   const { width } = useElementSize(box);
+  // Some fifty previews: each is drawn once it nears the screen, so the menu opens without drawing them all.
+  const near = useNearView(box) || !!live;
   const height = Math.round(width * ratio);
   return (
     <div ref={box} style={{ width: "100%", aspectRatio: `1 / ${ratio}`, minWidth: 0 }}>
-      {width > 0 && <TemplateThumb layout={layout} width={width} height={height} capabilities={capabilities} locale={locale} source={live} padding={padding} boost={boost} maxScale={maxScale} />}
+      {width > 0 && near && <TemplateThumb layout={layout} width={width} height={height} capabilities={capabilities} locale={locale} source={live} padding={padding} boost={boost} maxScale={maxScale} />}
     </div>
   );
 });

@@ -22,3 +22,4 @@ export { useFitPitch, type FitSpec } from "./useFitPitch";
 export { useLive } from "./useLive";
 export { StepAction, StepFrame } from "./StepFrame";
 export { useElementSize } from "./useElementSize";
+export { useNearView } from "./useNearView";

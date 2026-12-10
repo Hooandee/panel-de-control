@@ -8,7 +8,7 @@ import { openGameArtworkEditor } from "./components/GameArtworkEditor";
 import { getDuoArtwork, getThemeArtwork, setDuoArtwork, setThemeArtwork } from "./api";
 import { ErrorBoundary, findSP, staticClasses } from "@decky/ui";
 import { definePlugin, openFilePicker, toaster } from "@decky/api";
-import { FC } from "react";
+import { FC, useLayoutEffect, useRef } from "react";
 import { LuSlidersVertical } from "react-icons/lu";
 
 import {
@@ -50,6 +50,7 @@ import { I18nProvider, translate } from "./i18n";
 import { openThemeHealthModal } from "./components/ThemeHealth";
 import { watchQamCover } from "./themes/qamCoverWatch";
 import { ControlCenter } from "./components/ControlCenter";
+import { solidTitleBar } from "./components/solidTitleBar";
 import { ReportingBoundary } from "./components/ReportingBoundary";
 import { recordUiDiagnostic, startFrontendErrorReporting } from "./system/uiDiagnostics";
 import { setStaleBackendSink } from "./system/staleBackend";
@@ -111,9 +112,11 @@ import { startPluginQamRuntime } from "./qam/pluginRuntime";
 import { getQamDocument, onQamDocument } from "./qamDocument";
 
 // Steam's public beta stopped exposing the module @decky/ui reads these classes from.
-const PluginTitle: FC = () => (
-  <div className={staticClasses?.Title}>{translate("app.title")}</div>
-);
+const PluginTitle: FC = () => {
+  const title = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => solidTitleBar(title.current, staticClasses?.Title), []);
+  return <div ref={title} className={staticClasses?.Title}>{translate("app.title")}</div>;
+};
 
 const ControlCenterContent: FC = () => (
   <ErrorBoundary>

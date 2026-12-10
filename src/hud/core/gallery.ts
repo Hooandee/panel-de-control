@@ -451,7 +451,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   neon: {
-    id: "gallery:neon", name: "Neón", mode: "stack", gap: 0.8,
+    id: "gallery:neon", name: "Neón cian", mode: "stack", gap: 0.8,
     pieces: [
       metric("cpu", "cpu_temp", "pill", neonAt, neon({})),
       metric("gpu", "gpu_temp", "pill", neonAt, neon({})),
@@ -522,7 +522,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   bolsillo: {
-    id: "gallery:bolsillo", name: "Consola de bolsillo", mode: "stack", flow: "column", gap: 0,
+    id: "gallery:bolsillo", name: "Panel digital", mode: "stack", flow: "column", gap: 0,
     pieces: [
       metric("fps", "fps", "pill", pocketAt, pocket({ size: 2.8, unit: false }), "FPS"),
       metric("frametime", "frametime", "pill", pocketAt, pocket({}), "FT"),
@@ -576,7 +576,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   letrero: {
-    id: "gallery:letrero", name: "Rótulo", mode: "stack", gap: 1,
+    id: "gallery:letrero", name: "Neón rosa", mode: "stack", gap: 1,
     pieces: [
       metric("fps", "fps", "pill", signAt, sign({ size: 3, unit: false, color: SIGN.cyan, accent: SIGN.cyan, border: SIGN.cyan, colorRule: rule({ at: 0, color: SIGN.hot }, { at: 30, color: SIGN.cyan }) }), "FPS"),
       metric("cpu", "cpu_temp", "pill", signAt, sign({}), "CPU"),
@@ -584,7 +584,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   synthwave: {
-    id: "gallery:synthwave", name: "Años 80", mode: "stack", gap: 0.5,
+    id: "gallery:synthwave", name: "Neón", mode: "stack", gap: 0.5,
     pieces: [
       metric("fps", "fps", "pill", synthAt, synth({ size: 3.2, unit: false, colorRule: rule({ at: 0, color: SYNTH.hot }, { at: 30, color: SYNTH.sun }) }), "FPS"),
       metric("cpu", "cpu_temp", "pill", synthAt, synth({}), "CPU"),
@@ -593,7 +593,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   visor: {
-    id: "gallery:visor", name: "Casco", mode: "stack", gap: 0.6,
+    id: "gallery:visor", name: "Militar", mode: "stack", gap: 0.6,
     pieces: [
       metric("cpu", "cpu_load", "pill", visorAt, visor({ colorRule: visorLoad }), "CPU"),
       metric("gpu", "gpu_load", "pill", visorAt, visor({ colorRule: visorLoad }), "GPU"),
@@ -619,7 +619,7 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     ],
   },
   retro: {
-    id: "gallery:retro", name: "Escritorio clásico", mode: "stack", flow: "column", gap: 0.3,
+    id: "gallery:retro", name: "Años 90", mode: "stack", flow: "column", gap: 0.3,
     pieces: [
       metric("fps", "fps", "pill", retroAt, retro({ size: 3.2, unit: false, colorRule: rule({ at: 0, color: RETRO.red }, { at: 30, color: RETRO.ink }) }), "FPS"),
       metric("cpu", "cpu_load", "blocks", retroAt, retro({ colorRule: retroLoad }), "CPU"),
