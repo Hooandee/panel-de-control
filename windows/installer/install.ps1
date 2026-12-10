@@ -31,6 +31,41 @@ function Remove-PanelService {
     }
 }
 
+# The updater state is small JSON in a folder the person can write to, while this script runs elevated:
+# read and write it only through plain folders, never through a junction or link someone planted there.
+function Test-PlainPath([string]$path) {
+    $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+    return -not $item -or -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)
+}
+
+function Read-UpdateState([string]$path) {
+    $folder = Split-Path -Parent $path
+    while ($folder -and $folder.Length -gt $env:LOCALAPPDATA.Length) {
+        if (-not (Test-PlainPath $folder)) { return $null }
+        $folder = Split-Path -Parent $folder
+    }
+    $file = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+    if (-not $file -or $file.PSIsContainer -or -not (Test-PlainPath $path) -or $file.Length -gt 4096) { return $null }
+    $bytes = [IO.File]::ReadAllBytes($path)
+    try { [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json | Out-Null } catch { return $null }
+    return $bytes
+}
+
+function Write-UpdateState([string]$packageData, [byte[]]$bytes) {
+    $folder = $packageData
+    if (-not (Test-PlainPath $folder)) { throw 'package data is a link' }
+    foreach ($part in 'LocalCache', 'Local', 'PanelDeControl', 'updates') {
+        $folder = Join-Path $folder $part
+        if (-not (Test-Path -LiteralPath $folder)) { New-Item -ItemType Directory -Path $folder | Out-Null }
+        if (-not (Test-PlainPath $folder)) { throw "$part is a link" }
+    }
+    $target = Join-Path $folder 'state.json'
+    # CreateNew below never follows a link left in its place.
+    if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force }
+    $stream = [IO.File]::Open($target, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+    try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
+}
+
 try {
     Write-Step "Windows $([Environment]::OSVersion.Version)"
 
@@ -52,9 +87,7 @@ try {
     $updateState = $null
     Get-AppxPackage -Name $packageName | ForEach-Object {
         $statePath = Join-Path $env:LOCALAPPDATA "Packages\$($_.PackageFamilyName)\LocalCache\Local\PanelDeControl\updates\state.json"
-        if (-not $updateState -and (Test-Path -LiteralPath $statePath)) {
-            $updateState = [IO.File]::ReadAllBytes($statePath)
-        }
+        if (-not $updateState) { $updateState = Read-UpdateState $statePath }
         Write-Step "removing $($_.PackageFullName)"
         Remove-AppxPackage -Package $_.PackageFullName
     }
@@ -73,10 +106,12 @@ try {
     # Only into the data folder Windows made at registration: one created here would lack the package's ACL.
     $packageData = Join-Path $env:LOCALAPPDATA "Packages\$($installed.PackageFamilyName)"
     if ($updateState -and (Test-Path -LiteralPath $packageData)) {
-        $updatesDir = Join-Path $packageData 'LocalCache\Local\PanelDeControl\updates'
-        New-Item -ItemType Directory -Path $updatesDir -Force | Out-Null
-        [IO.File]::WriteAllBytes((Join-Path $updatesDir 'state.json'), $updateState)
-        Write-Step 'update state kept'
+        try {
+            Write-UpdateState $packageData $updateState
+            Write-Step 'update state kept'
+        } catch {
+            Write-Step "update state skipped: $($_.Exception.Message)"
+        }
     }
 
     Remove-PanelService
