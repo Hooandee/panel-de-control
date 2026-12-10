@@ -1,9 +1,10 @@
 import { findSP } from "@decky/ui";
-import { FC, useEffect, useMemo, useState } from "react";
+import { FC, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { useI18n } from "../../i18n";
 import { OverGameComposition, UIComposition, canDrawOverGames } from "../../platform/overGameComposition";
+import { setTopCentreReach } from "../../platform/topCentre";
 import { resolveLayout } from "../core/restyle";
 import { groupsOf, metricsOf } from "../core/groups";
 import { ensureFonts } from "./fonts";
@@ -67,6 +68,17 @@ export const HudOverlay: FC = () => {
     if (!runtime || !visible) return;
     return () => void runtime.stream.watch(false, []);
   }, [runtime, visible]);
+
+  // A group across the top centre pushes Panel's in-game notices down under it.
+  const topKeys = groups.filter((group) => group.anchor === "tc" && group.y < 0.2).map((group) => group.key).join(",");
+  useLayoutEffect(() => {
+    if (!host || !topKeys) { setTopCentreReach(0); return; }
+    const measure = () => setTopCentreReach(Math.max(0, ...topKeys.split(",").map((key) => host.querySelector<HTMLElement>(`[data-group="${CSS.escape(key)}"]`)?.getBoundingClientRect().bottom ?? 0)));
+    measure();
+    const view = host.ownerDocument.defaultView;
+    const timer = view?.setInterval(measure, 2000);
+    return () => { if (timer) view?.clearInterval(timer); setTopCentreReach(0); };
+  }, [host, topKeys]);
 
   if (!visible || !host || !runtime) return null;
   return (

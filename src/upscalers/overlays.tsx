@@ -1,5 +1,5 @@
 import { findSP } from "@decky/ui";
-import { useEffect, useMemo, useRef, useState, type FC } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FC } from "react";
 import { createPortal } from "react-dom";
 
 import { getUpscalersOverview } from "../api";
@@ -7,6 +7,7 @@ import { translate, useI18n } from "../i18n";
 import { registerGlobal } from "../platform/globalComponent";
 import { OverGameComposition } from "../platform/overGameComposition";
 import { subscribeQamSurface, type QamSurface } from "../platform/qamSurface";
+import { onTopCentreReach, topCentreReach } from "../platform/topCentre";
 import { readString, writeString } from "../system/pdcStorage";
 import { useRunningGame } from "../tdp/useRunningGame";
 import { theme } from "../theme";
@@ -700,6 +701,7 @@ export const InGameBadge: FC = () => {
     return () => { clearInterval(timer); node?.remove(); };
   }, []);
 
+  const topReach = useSyncExternalStore(onTopCentreReach, topCentreReach);
   const [startWindow, setStartWindow] = useState(false);
   const startedFor = useRef<number | null>(null);
   const startTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -748,7 +750,7 @@ export const InGameBadge: FC = () => {
           style={{
             // Top centre: Steam's performance overlay owns the top-left corner and the Quick Access Menu the right.
             // Opaque on purpose: over a running game the translucent fill showed as bare text on a Steam Deck.
-            position: "fixed", top: 10, left: "50%", zIndex: 2147483001, pointerEvents: "none",
+            position: "fixed", top: topReach ? topReach + 6 : 10, left: "50%", zIndex: 2147483001, pointerEvents: "none",
             display: "flex", flexDirection: "column", alignItems: "center", gap: 4,
             color: theme.inGameBadge.text, whiteSpace: "nowrap",
             font: "600 11px/15px 'Motiva Sans', 'Noto Sans', Arial, sans-serif",

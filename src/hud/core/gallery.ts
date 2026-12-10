@@ -258,7 +258,7 @@ const essentialAt = { x: EDGE, y: 0.03, anchor: "tl" as const, group: "essential
 const fluidAt = { x: EDGE, y: 0.03, anchor: "tl" as const, group: "fluid" };
 const statusAt = { x: 0.5, y: 0.025, anchor: "tc" as const, group: "status" };
 const scoreAt = { x: 0.5, y: 0.025, anchor: "tc" as const, group: "score" };
-const quietAt = { x: 1 - EDGE, y: 0.03, anchor: "tr" as const, group: "quiet" };
+const quietAt = { x: EDGE, y: 0.03, anchor: "tl" as const, group: "quiet" };
 const thermalAt = { x: EDGE, y: 0.3, anchor: "tl" as const, group: "thermal" };
 const analysisAt = { x: EDGE, y: 0.16, anchor: "tl" as const, group: "analysis" };
 const clusterAt = { x: 0.5, y: 0.975, anchor: "bc" as const, group: "cluster" };
@@ -326,27 +326,27 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
       metric("gpu", "gpu_load", "bar", analysisAt, cockpit({ colorRule: cockpitHeat })),
       metric("cputemp", "cpu_temp", "pill", analysisAt, cockpit({ colorRule: cockpitHeat }), "CPU"),
       metric("gputemp", "gpu_temp", "pill", analysisAt, cockpit({ colorRule: cockpitHeat }), "GPU"),
-      metric("power", "power", "pill", analysisAt, cockpit({ color: COCKPIT.magenta }), undefined, { fallback: "vram" }),
+      metric("power", "power", "pill", analysisAt, cockpit({}), undefined, { fallback: "vram" }),
       metric("ram", "ram", "pill", analysisAt, cockpit({})),
     ],
   },
   cuadro: {
     id: "gallery:cuadro", name: "Cuadro de mandos", mode: "stack", gap: 0.5,
     pieces: [
-      metric("temp", "cpu_temp", "dial", clusterAt, dash({ size: 1.8, colorRule: rule({ at: 30, color: DASH.cream }, { at: 85, color: DASH.red }) }), undefined, { pairWith: "bat" }),
-      metric("fps", "fps", "dial", clusterAt, dash({ size: 2.6, colorRule: rule({ at: 0, color: DASH.red }, { at: 30, color: DASH.cream }) })),
-      metric("bat", "battery", "dial", clusterAt, dash({ size: 1.8, colorRule: rule({ at: 0, color: DASH.red }, { at: 15, color: DASH.needle }, { at: 25, color: DASH.cream }) }), undefined, { fallback: "gpu_temp" }),
+      metric("temp", "cpu_temp", "dial", clusterAt, dash({ size: 2.6, colorRule: rule({ at: 30, color: DASH.cream }, { at: 85, color: DASH.red }) }), undefined, { pairWith: "bat" }),
+      metric("fps", "fps", "dial", clusterAt, dash({ size: 3.2, colorRule: rule({ at: 0, color: DASH.red }, { at: 30, color: DASH.cream }) })),
+      metric("bat", "battery", "dial", clusterAt, dash({ size: 2.6, colorRule: rule({ at: 0, color: DASH.red }, { at: 15, color: DASH.needle }, { at: 25, color: DASH.cream }) }), undefined, { fallback: "gpu_temp" }),
     ],
   },
   linea: {
     id: "gallery:linea", name: "Línea inferior", mode: "stack", gap: 2.2,
     pieces: [
-      metric("fps", "fps", "text", lineAt, nitido({ size: 2.4, scrim: true, colorRule: PERFORMANCE })),
-      metric("frametime", "frametime", "text", lineAt, nitido({ size: 2, label: false })),
-      metric("cpu", "cpu_load", "text", lineAt, nitido({ size: 2 })),
-      metric("gpu", "gpu_load", "text", lineAt, nitido({ size: 2 })),
-      metric("temp", "cpu_temp", "text", lineAt, nitido({ size: 2 }), "CPU"),
-      metric("bat", "battery", "text", lineAt, nitido({ size: 2 }), undefined, { fallback: "gpu_temp" }),
+      metric("fps", "fps", "text", lineAt, nitido({ size: 3, scrim: true, colorRule: PERFORMANCE })),
+      metric("frametime", "frametime", "text", lineAt, nitido({ size: 2.5, label: false })),
+      metric("cpu", "cpu_load", "text", lineAt, nitido({ size: 2.5 })),
+      metric("gpu", "gpu_load", "text", lineAt, nitido({ size: 2.5 })),
+      metric("temp", "cpu_temp", "text", lineAt, nitido({ size: 2.5 }), "CPU"),
+      metric("bat", "battery", "text", lineAt, nitido({ size: 2.5 }), undefined, { fallback: "gpu_temp" }),
     ],
   },
   nitido: {
