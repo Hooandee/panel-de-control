@@ -124,7 +124,7 @@ public sealed class UpdateService
                 newer ? latest!.Version.ToString() : null,
                 newer ? latest!.PageUrl : null,
                 state.Auto,
-                state.LastCheck?.ToString("O", CultureInfo.InvariantCulture),
+                latest is null ? null : state.LastCheck?.ToString("O", CultureInfo.InvariantCulture),
                 progress,
                 errorCode,
                 installedFrom,
@@ -205,7 +205,8 @@ public sealed class UpdateService
             bool due;
             lock (gate)
             {
-                due = state.Auto && UpdateSchedule.IsDue(state.LastCheck, now());
+                // After a restart the release found earlier is gone, so the first tick checks again whatever the date.
+                due = state.Auto && (latest is null || UpdateSchedule.IsDue(state.LastCheck, now()));
             }
 
             if (due)

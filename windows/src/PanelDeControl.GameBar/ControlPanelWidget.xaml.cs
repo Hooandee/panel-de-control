@@ -12,11 +12,13 @@ using PanelDeControl.Core.Telemetry;
 using PanelDeControl.Core.Themes;
 using Windows.Foundation;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.ApplicationModel.Core;
 using Windows.ApplicationModel.Resources;
 using Windows.Storage;
 using Windows.System;
 using Windows.UI;
 using Windows.UI.Core;
+using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Automation;
 using Windows.UI.Xaml.Controls;
@@ -1549,6 +1551,46 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         SectionTitle.Style = Components.Style("PdcDisplayTitleStyle");
         SectionDescription.Style = Components.Style("PdcLeadStyle");
         DesktopScroller.SizeChanged += (_, _) => ReflowDesktopColumns();
+        ExtendIntoTitleBar();
+    }
+
+    private const byte CaptionHoverAlpha = 0x1F;
+    private const byte CaptionPressedAlpha = 0x33;
+
+    // The app draws its own title bar: the sidebar reaches the top edge and the caption buttons take the skin's ink.
+    // A skin switch rebuilds the page, so this runs again with the new colours.
+    private void ExtendIntoTitleBar()
+    {
+        try
+        {
+            var core = CoreApplication.GetCurrentView().TitleBar;
+            core.ExtendViewIntoTitleBar = true;
+            var bar = ApplicationView.GetForCurrentView().TitleBar;
+            var ink = ResourceBrush("PdcTextPrimaryBrush").Color;
+            var muted = ResourceBrush("PdcTextMutedBrush").Color;
+            bar.ButtonBackgroundColor = Colors.Transparent;
+            bar.ButtonInactiveBackgroundColor = Colors.Transparent;
+            bar.ButtonForegroundColor = ink;
+            bar.ButtonInactiveForegroundColor = muted;
+            bar.ButtonHoverForegroundColor = ink;
+            bar.ButtonHoverBackgroundColor = Color.FromArgb(CaptionHoverAlpha, ink.R, ink.G, ink.B);
+            bar.ButtonPressedForegroundColor = ink;
+            bar.ButtonPressedBackgroundColor = Color.FromArgb(CaptionPressedAlpha, ink.R, ink.G, ink.B);
+            DesktopTitleText.Text = Windows.ApplicationModel.Package.Current.DisplayName;
+            void Fit()
+            {
+                DesktopTitleBar.Height = core.Height;
+                DesktopScroller.Margin = new Thickness(0, core.Height, 0, 0);
+            }
+
+            core.LayoutMetricsChanged += (_, _) => Fit();
+            Fit();
+            Window.Current.SetTitleBar(DesktopTitleBar);
+        }
+        catch (Exception exception)
+        {
+            CrashLog.Write("desktop-titlebar", exception);
+        }
     }
 
     private void ReflowDesktopColumns()

@@ -140,6 +140,9 @@
             <ScrollViewer x:Name="DesktopScroller" Grid.Column="1" VerticalScrollBarVisibility="Auto">
                 <StackPanel x:Name="DesktopContent" MaxWidth="1180" Padding="40,30,40,24" />
             </ScrollViewer>
+            <Grid x:Name="DesktopTitleBar" Grid.Column="1" Style="{StaticResource PdcTitleBarStyle}">
+                <TextBlock x:Name="DesktopTitleText" Margin="16,0,0,0" VerticalAlignment="Center" Style="{StaticResource PdcCaptionStyle}" />
+            </Grid>
         </Grid>
 
         <Grid x:Name="BlockLibrary" Visibility="Collapsed">

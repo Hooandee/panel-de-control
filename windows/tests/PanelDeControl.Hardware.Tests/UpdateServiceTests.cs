@@ -138,6 +138,18 @@ public sealed class UpdateServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task AfterARestartItDoesNotClaimToBeUpToDateUntilItChecksAgain()
+    {
+        github.Release = ReleaseJson(Sha(Setup));
+        await Create("0.107.0.0").CheckAsync(CancellationToken.None);
+
+        var restarted = Create("0.107.0.0");
+
+        Assert.Null(restarted.Status().LastCheck);
+        Assert.Equal("0.108.0", (await restarted.CheckAsync(CancellationToken.None)).Latest);
+    }
+
+    [Fact]
     public void TurningOffTheDailyCheckPersists()
     {
         Create("0.107.0.0").SetAuto(false);
