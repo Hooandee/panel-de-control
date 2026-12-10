@@ -30,7 +30,8 @@
         "element": "fsr2Index",
         "value": "1",
         "attribute": "value",
-        "off": "0"
+        "off": "0",
+        "unless": ["dlssIndex", "xessIndex"]
       }
     ],
     "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The game's own FSR 2 option is switched on so OptiScaler gets its inputs. The file is relative to the user profile folder on each OS."
@@ -69,7 +70,8 @@
         "element": "fsr2Index",
         "value": "1",
         "attribute": "value",
-        "off": "0"
+        "off": "0",
+        "unless": ["dlssIndex", "xessIndex"]
       }
     ],
     "notes": "RDR2 starts in Vulkan, where FSR 2 through OptiScaler quits the game; DirectX 12 runs it. The game's own FSR 2 option is switched on so OptiScaler gets its inputs. The file is relative to the user profile folder on each OS."

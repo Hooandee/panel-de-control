@@ -28,12 +28,11 @@
     "optiscaler_fg": false,
     "game_config": [
       {"file": "Documents/The Witcher 3/dx12user.settings", "element": "PostProcess.AAMode", "value": "5"},
-      {"file": "Documents/The Witcher 3/dx12user.settings", "element": "PostProcess.FSR2Quality", "value": "2"},
-      {"file": "Documents/The Witcher 3/dx12user.settings", "element": "PostProcess.DLSSQuality", "value": "0"},
       {"file": "Documents/The Witcher 3/dx12user.settings", "element": "Rendering.AllowDLSS", "value": "false"}
     ],
     "game_config_profile": {
-      "gpus": ["rdna2", "rdna3", "rdna35"],
+      "gpus": ["rdna3"],
+      "device": "steam_machine",
       "fallback_input": "xess",
       "invalid_key": "PostProcess.AAMode",
       "invalid_value": "6",

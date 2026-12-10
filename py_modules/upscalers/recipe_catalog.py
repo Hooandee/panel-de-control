@@ -85,6 +85,7 @@ class ConfigEntry(NamedTuple):
     value: str
     attribute: str | None = None
     off: str | None = None
+    unless: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -94,6 +95,7 @@ class ConfigProfile:
     invalid_key: str
     invalid_value: str
     legacy_receipt: str | None
+    device: str | None = None
 
 
 @dataclass(frozen=True)
@@ -359,7 +361,7 @@ def _extras(item, platform) -> dict:
         raise CatalogError('invalid_game_config')
     rows = []
     for entry in config:
-        entry = _object(entry, ('file', 'element', 'value'), ('attribute', 'off'))
+        entry = _object(entry, ('file', 'element', 'value'), ('attribute', 'off', 'unless'))
         file, key = _path(entry['file']), entry['element']
         ini_key = (isinstance(key, str) and platform == 'linux' and file.lower().endswith(('.ini', '.settings'))
                    and re.fullmatch(r'[A-Za-z0-9_]+\.[A-Za-z0-9_]+', key) is not None)
@@ -370,10 +372,13 @@ def _extras(item, platform) -> dict:
                 or ('off' in entry and attribute is None):
             raise CatalogError('invalid_game_config')
         off = _text(entry['off'], 80) if 'off' in entry else None
-        rows.append(ConfigEntry(file, key, _text(entry['value'], 80), attribute, off))
+        unless = _strings(entry.get('unless', []), lambda value: _text(value, 80), 8)
+        if ('unless' in entry and off is None) or any(not _WORD.fullmatch(tag) or tag == key for tag in unless):
+            raise CatalogError('invalid_game_config')
+        rows.append(ConfigEntry(file, key, _text(entry['value'], 80), attribute, off, unless))
     extras['game_config'] = tuple(rows)
     if 'game_config_profile' in item:
-        profile = _object(item['game_config_profile'], ('gpus', 'fallback_input', 'invalid_key', 'invalid_value'), ('legacy_receipt',))
+        profile = _object(item['game_config_profile'], ('gpus', 'fallback_input', 'invalid_key', 'invalid_value'), ('legacy_receipt', 'device'))
         invalid_key = _text(profile['invalid_key'], 80)
         invalid_value = _text(profile['invalid_value'], 32)
         gpus = _strings(profile['gpus'], _identifier, 8)
@@ -385,9 +390,10 @@ def _extras(item, platform) -> dict:
                 or not CONFIG_TOKEN.fullmatch(invalid_value)):
             raise CatalogError('invalid_game_config_profile')
         legacy = _text(profile['legacy_receipt'], 80) if 'legacy_receipt' in profile else None
-        if legacy and not _WORD.fullmatch(legacy):
+        device = _text(profile['device'], 80) if 'device' in profile else None
+        if any(value and not _WORD.fullmatch(value) for value in (legacy, device)):
             raise CatalogError('invalid_game_config_profile')
-        extras['game_config_profile'] = ConfigProfile(gpus, fallback, invalid_key, invalid_value, legacy)
+        extras['game_config_profile'] = ConfigProfile(gpus, fallback, invalid_key, invalid_value, legacy, device)
     if 'mod_launch_exe' in item:
         launch = _object(item['mod_launch_exe'], ('launcher', 'exe'))
         names = (_text(launch['launcher'], 128), _text(launch['exe'], 128))

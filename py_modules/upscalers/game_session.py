@@ -36,7 +36,7 @@ def process_summary(table, appid, game_tree):
 
 class GameSessions:
     def __init__(self, *, injections, runtime, probe, emit, submit, submit_later,
-                 on_start=None, log_cursor=None, log_window=None, clock=time.monotonic, wall=time.time):
+                 on_start=None, on_launch=None, log_cursor=None, log_window=None, clock=time.monotonic, wall=time.time):
         self._injections = injections
         self._runtime = runtime
         self._probe = probe
@@ -44,6 +44,7 @@ class GameSessions:
         self._submit = submit
         self._submit_later = submit_later
         self._on_start = on_start
+        self._on_launch = on_launch
         self._log_cursor = log_cursor
         self._log_window = log_window
         self._clock = clock
@@ -75,10 +76,18 @@ class GameSessions:
                     self._on_start(started["appid"])
                 except Exception:  # noqa: BLE001 — a restart hint never breaks tracking
                     pass
+            if launch and self._on_launch is not None:
+                self._submit(lambda: self._launch(started))
             self._submit(lambda: self._capture(started))
             for delay in PROBE_DELAYS_S:
                 timer = self._submit_later(delay, lambda delay=delay: self._sample(started, delay))
                 started["timers"].append(timer)
+
+    def _launch(self, session):
+        with self._lock:
+            if self._session is not session:
+                return
+        self._on_launch(session["appid"])
 
     def close(self):
         """Emit the open session without blocking: plugin unload must not lose it nor wait for probes."""

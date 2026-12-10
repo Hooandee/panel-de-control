@@ -3652,14 +3652,19 @@
       "API",
       "kSettingAPI_DX12",
       null,
-      null
+      null,
+      []
      ],
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
       "fsr2Index",
       "1",
       "value",
-      "0"
+      "0",
+      [
+       "dlssIndex",
+       "xessIndex"
+      ]
      ]
     ],
     "mod_launch_exe": null,
@@ -3718,14 +3723,19 @@
       "API",
       "kSettingAPI_DX12",
       null,
-      null
+      null,
+      []
      ],
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
       "fsr2Index",
       "1",
       "value",
-      "0"
+      "0",
+      [
+       "dlssIndex",
+       "xessIndex"
+      ]
      ]
     ],
     "mod_launch_exe": null,
@@ -3786,14 +3796,19 @@
       "API",
       "kSettingAPI_DX12",
       null,
-      null
+      null,
+      []
      ],
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
       "fsr2Index",
       "1",
       "value",
-      "0"
+      "0",
+      [
+       "dlssIndex",
+       "xessIndex"
+      ]
      ]
     ],
     "mod_launch_exe": null,
@@ -3854,14 +3869,19 @@
       "API",
       "kSettingAPI_DX12",
       null,
-      null
+      null,
+      []
      ],
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
       "fsr2Index",
       "1",
       "value",
-      "0"
+      "0",
+      [
+       "dlssIndex",
+       "xessIndex"
+      ]
      ]
     ],
     "mod_launch_exe": null,
@@ -3920,14 +3940,19 @@
       "API",
       "kSettingAPI_DX12",
       null,
-      null
+      null,
+      []
      ],
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
       "fsr2Index",
       "1",
       "value",
-      "0"
+      "0",
+      [
+       "dlssIndex",
+       "xessIndex"
+      ]
      ]
     ],
     "mod_launch_exe": null,
@@ -3986,14 +4011,19 @@
       "API",
       "kSettingAPI_DX12",
       null,
-      null
+      null,
+      []
      ],
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
       "fsr2Index",
       "1",
       "value",
-      "0"
+      "0",
+      [
+       "dlssIndex",
+       "xessIndex"
+      ]
      ]
     ],
     "mod_launch_exe": null,
@@ -4054,14 +4084,19 @@
       "API",
       "kSettingAPI_DX12",
       null,
-      null
+      null,
+      []
      ],
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
       "fsr2Index",
       "1",
       "value",
-      "0"
+      "0",
+      [
+       "dlssIndex",
+       "xessIndex"
+      ]
      ]
     ],
     "mod_launch_exe": null,
@@ -4122,14 +4157,19 @@
       "API",
       "kSettingAPI_DX12",
       null,
-      null
+      null,
+      []
      ],
      [
       "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
       "fsr2Index",
       "1",
       "value",
-      "0"
+      "0",
+      [
+       "dlssIndex",
+       "xessIndex"
+      ]
      ]
     ],
     "mod_launch_exe": null,
@@ -8809,40 +8849,27 @@
       "PostProcess.AAMode",
       "5",
       null,
-      null
-     ],
-     [
-      "Documents/The Witcher 3/dx12user.settings",
-      "PostProcess.FSR2Quality",
-      "2",
       null,
-      null
-     ],
-     [
-      "Documents/The Witcher 3/dx12user.settings",
-      "PostProcess.DLSSQuality",
-      "0",
-      null,
-      null
+      []
      ],
      [
       "Documents/The Witcher 3/dx12user.settings",
       "Rendering.AllowDLSS",
       "false",
       null,
-      null
+      null,
+      []
      ]
     ],
     "game_config_profile": {
      "gpus": [
-      "rdna2",
-      "rdna3",
-      "rdna35"
+      "rdna3"
      ],
      "fallback_input": "xess",
      "invalid_key": "PostProcess.AAMode",
      "invalid_value": "6",
-     "legacy_receipt": "witcher_dx12"
+     "legacy_receipt": "witcher_dx12",
+     "device": "steam_machine"
     },
     "mod_launch_exe": null,
     "inject": null,
@@ -8903,40 +8930,27 @@
       "PostProcess.AAMode",
       "5",
       null,
-      null
-     ],
-     [
-      "Documents/The Witcher 3/dx12user.settings",
-      "PostProcess.FSR2Quality",
-      "2",
       null,
-      null
-     ],
-     [
-      "Documents/The Witcher 3/dx12user.settings",
-      "PostProcess.DLSSQuality",
-      "0",
-      null,
-      null
+      []
      ],
      [
       "Documents/The Witcher 3/dx12user.settings",
       "Rendering.AllowDLSS",
       "false",
       null,
-      null
+      null,
+      []
      ]
     ],
     "game_config_profile": {
      "gpus": [
-      "rdna2",
-      "rdna3",
-      "rdna35"
+      "rdna3"
      ],
      "fallback_input": "xess",
      "invalid_key": "PostProcess.AAMode",
      "invalid_value": "6",
-     "legacy_receipt": "witcher_dx12"
+     "legacy_receipt": "witcher_dx12",
+     "device": "steam_machine"
     },
     "mod_launch_exe": null,
     "inject": null,
@@ -9117,40 +9131,27 @@
       "PostProcess.AAMode",
       "5",
       null,
-      null
-     ],
-     [
-      "Documents/The Witcher 3/dx12user.settings",
-      "PostProcess.FSR2Quality",
-      "2",
       null,
-      null
-     ],
-     [
-      "Documents/The Witcher 3/dx12user.settings",
-      "PostProcess.DLSSQuality",
-      "0",
-      null,
-      null
+      []
      ],
      [
       "Documents/The Witcher 3/dx12user.settings",
       "Rendering.AllowDLSS",
       "false",
       null,
-      null
+      null,
+      []
      ]
     ],
     "game_config_profile": {
      "gpus": [
-      "rdna2",
-      "rdna3",
-      "rdna35"
+      "rdna3"
      ],
      "fallback_input": "xess",
      "invalid_key": "PostProcess.AAMode",
      "invalid_value": "6",
-     "legacy_receipt": "witcher_dx12"
+     "legacy_receipt": "witcher_dx12",
+     "device": "steam_machine"
     },
     "mod_launch_exe": null,
     "inject": null,
@@ -9211,40 +9212,27 @@
       "PostProcess.AAMode",
       "5",
       null,
-      null
-     ],
-     [
-      "Documents/The Witcher 3/dx12user.settings",
-      "PostProcess.FSR2Quality",
-      "2",
       null,
-      null
-     ],
-     [
-      "Documents/The Witcher 3/dx12user.settings",
-      "PostProcess.DLSSQuality",
-      "0",
-      null,
-      null
+      []
      ],
      [
       "Documents/The Witcher 3/dx12user.settings",
       "Rendering.AllowDLSS",
       "false",
       null,
-      null
+      null,
+      []
      ]
     ],
     "game_config_profile": {
      "gpus": [
-      "rdna2",
-      "rdna3",
-      "rdna35"
+      "rdna3"
      ],
      "fallback_input": "xess",
      "invalid_key": "PostProcess.AAMode",
      "invalid_value": "6",
-     "legacy_receipt": "witcher_dx12"
+     "legacy_receipt": "witcher_dx12",
+     "device": "steam_machine"
     },
     "mod_launch_exe": null,
     "inject": null,

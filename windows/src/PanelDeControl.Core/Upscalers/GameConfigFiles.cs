@@ -49,7 +49,7 @@ public static class GameConfigFiles
             }
             record.Before = value.Value;
             record.Path = path;
-            if (InPlace(record.Before, entry.Value, entry.Off))
+            if (InPlace(text, record.Before, entry))
             {
                 record.State = "already";
                 continue;
@@ -121,7 +121,9 @@ public static class GameConfigFiles
         }
     }
 
-    private static bool InPlace(string current, string value, string? off) => current == value || (off is not null && current != off);
+    private static bool InPlace(string text, string current, GameConfigChange entry) =>
+        current == entry.Value || (entry.Off is not null && (current != entry.Off
+            || entry.Unless.Any(tag => FindValue(text, tag, entry.Attribute) is { } other && other.Value != entry.Off)));
 
     private static Group? FindValue(string? text, string tag, string? attribute)
     {

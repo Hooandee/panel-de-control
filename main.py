@@ -12420,6 +12420,7 @@ class Plugin(AmbientRpc):
             injections=service_call("session_injections", None), runtime=service_call("session_mako_runtime", {}),
             probe=probe, emit=emit, submit=submit, submit_later=submit_later,
             on_start=service_call("session_started", None),
+            on_launch=service_call("session_launch_config", None),
             log_cursor=service_call("session_lsfg_cursor", None),
             log_window=service_call("session_lsfg_window", {"status": "service_unavailable"}))
         self._game_sessions = tracker

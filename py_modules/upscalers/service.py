@@ -1067,7 +1067,7 @@ class UpscalerService:
     def _config_target(self, recipe, installed):
         steam_proton = bool(installed and recipe and recipe.appid == installed.appid
                             and not (installed.native or installed.shortcut or installed.launcher))
-        return recipes.for_config_target(recipe, self.gpu, steam_proton=steam_proton)
+        return recipes.for_config_target(recipe, self.gpu, steam_proton=steam_proton, device=self.device)
 
     def refresh_wiki(self, appid: str | None = None) -> dict:
         result = self.wiki.refresh()
@@ -1560,8 +1560,12 @@ class UpscalerService:
                 if rollback:
                     if skyrim.applies_to(installed):
                         self._rollback_skyrim(installed, checkpoint)
-                    config = self._config_profile(installed)
-                    if config and (record := game_config.profile_receipt(checkpoint, config.game_config_profile)):
+                    record = checkpoint.get(game_config.PROFILE_RECEIPT)
+                    if record and record["before"].get("path"):
+                        game_config.rollback_profile(None, (), record)
+                    elif (config := self._config_recipe(appid, installed)) and (
+                        record := game_config.profile_receipt(checkpoint, config.game_config_profile)
+                    ):
                         game_config.rollback_profile(games.prefix_user(self.home, installed), config.game_config, record)
                     if receipt:
                         checkpoint["recipe_prefix"] = receipt
@@ -2397,36 +2401,49 @@ class UpscalerService:
             timer = self._pending_marks.pop(live_appid, None)
         if timer is not None:
             timer.cancel()
-        if runtime and live_appid.isdecimal():
-            try:
-                self._add_new_game_config(live_appid)
-            except Exception as error:  # noqa: BLE001 — a config the game reads later never breaks session tracking
-                if self.logger:
-                    self.logger.warning("Game config update failed: %s", type(error).__name__)
 
-    def _add_new_game_config(self, appid: str) -> None:
-        # A launcher can start Steam's session before the game reads its settings.
-        entry = self.state["games"].get(appid) or {}
-        install = entry.get("install")
-        if not isinstance(install, dict) or not isinstance(install.get("game_config"), list):
+    def session_launch_config(self, appid: str) -> None:
+        if not appid.isdecimal() or appid not in self.state["games"]:
             return
-        job = self.job()
-        if job and job.get("state") == "running":
+        try:
+            with self._image_lock:
+                if (self.job() or {}).get("state") != "running":
+                    self._refresh_game_config(appid)
+        except Exception as error:  # noqa: BLE001
+            if self.logger:
+                self.logger.warning("Game config update failed: %s", type(error).__name__)
+
+    def _refresh_game_config(self, appid: str) -> None:
+        entry = self.state["games"][appid]
+        install = entry.get("install") or {}
+        removal = (entry.get("last_removal") or {}).get(game_config.PROFILE_RECEIPT) or {}
+        pending = removal.get("pending_receipt")
+        records = install.get("game_config")
+        receipt = install.get(game_config.PROFILE_RECEIPT) or {}
+        needs_profile = receipt.get("state") in ("missing", "write_failed")
+        if not (pending or isinstance(records, list) or needs_profile):
             return
-        installed = self._find(appid)
-        recipe = self._recipe(appid, entry.get("identity"), installed) if installed else None
-        if recipe is None or recipe.game_config_profile or not recipe.game_config:
-            return
-        with self._image_lock:
-            if entry.get("install") is not install:
+        installed = self._find(appid) if not pending or not pending.get("path") else None
+        if pending:
+            restored = self._restore_config_profile(appid, installed, {game_config.PROFILE_RECEIPT: pending})
+            if not restored or restored.get("pending_receipt"):
                 return
-            added = game_config.new_entries(install["game_config"], recipe.game_config)
-            if not added:
+            entry["last_removal"][game_config.PROFILE_RECEIPT] = restored
+            self._save()
+            installed = installed or (self._find(appid) if install else None)
+        if not installed or not (recipe := self._recipe(appid, entry.get("identity"), installed)) or not recipe.game_config:
+            return
+        user = games.prefix_user(self.home, installed)
+        if needs_profile and (profile := recipe.game_config_profile):
+            install[game_config.PROFILE_RECEIPT] = game_config.apply_profile(user, recipe.game_config, profile)
+        elif isinstance(records, list) and not recipe.game_config_profile:
+            updated = game_config.refresh(user, records, recipe.game_config)
+            if updated is records:
                 return
-            records = game_config.apply(games.prefix_user(self.home, installed), added)
-            with self._state_lock:
-                install["game_config"] = install["game_config"] + records
-                self._save()
+            install["game_config"] = updated
+        else:
+            return
+        self._save()
 
     def close_helix_fg_logs(self) -> None:
         self._helix_fg_logs.close()
@@ -2837,7 +2854,9 @@ class UpscalerService:
             self._drop(old, installed.root, preserve_game_config=bool(pending and pending.get("automatic")),
                        preserve_skyrim=skyrim.applies_to(installed))
             if not (pending and pending.get("automatic")):
-                self._restore_config_profile(installed, old)
+                restored = self._restore_config_profile(appid, installed, old)
+                if restored and restored.get("pending_receipt"):
+                    entry["last_removal"] = {**(entry.get("last_removal") or {}), game_config.PROFILE_RECEIPT: restored}
         if old.get("launcher"):
             try:
                 self._launcher_overrides(installed, old, remove=True)
@@ -2902,23 +2921,34 @@ class UpscalerService:
             pass
         raise UpscalerError("recipe_files_invalid", "SettingsUser.json")
 
-    def _config_profile(self, installed: games.Installed):
-        recipe = self._config_target(recipes.recipe_for(installed.appid, game_build=installed.build_id), installed)
+    def _config_recipe(self, appid: str, installed: games.Installed | None):
+        recipe = recipes.recipe_for(appid, game_build=installed.build_id if installed else None)
         return recipe if recipe and recipe.game_config_profile else None
 
-    def _restore_config_profile(self, installed: games.Installed, install: dict) -> dict | None:
-        if install.get("engine", "optiscaler") != "optiscaler" or not (recipe := self._config_profile(installed)):
+    def _restore_config_profile(self, appid: str, installed: games.Installed | None, install: dict) -> dict | None:
+        if install.get("engine", "optiscaler") != "optiscaler":
             return None
-        profile = recipe.game_config_profile
+        receipt = install.get(game_config.PROFILE_RECEIPT)
         try:
-            return game_config.restore_profile(
-                games.prefix_user(self.home, installed), recipe.game_config, profile,
-                game_config.profile_receipt(install, profile), self._config_journal(installed.appid, profile))
-        except OSError:
-            return {"state": "write_failed"}
+            has_path = isinstance(receipt, dict) and receipt.get("path")
+            recipe = None if has_path else self._config_recipe(appid, installed)
+            profile = recipe.game_config_profile if recipe else None
+            if profile and not receipt:
+                receipt = game_config.profile_receipt(install, profile)
+            if not receipt and not (recipe and self._config_target(recipe, installed).game_config_profile):
+                return None
+            user = games.prefix_user(self.home, installed) if installed and recipe else None
+            result = game_config.restore_profile(user, recipe.game_config if recipe else (), profile,
+                                                 receipt, self._config_journal(appid, profile))
+        except Exception:  # noqa: BLE001 — retain the receipt if the file could not be restored
+            result = {"state": "write_failed"}
+        if result["state"] in ("missing", "write_failed") and isinstance(receipt, dict) and receipt.get("state") == "set":
+            result["pending_receipt"] = receipt
+        return result
 
     def _config_journal(self, appid, profile):
-        return partial(self._record_game_settings, appid, game_config.PROFILE_RECEIPT, legacy_field=profile.legacy_receipt)
+        return partial(self._record_game_settings, appid, game_config.PROFILE_RECEIPT,
+                       legacy_field=profile.legacy_receipt if profile else None)
 
     def _record_skyrim(self, before: dict, after: dict, field="skyrim_settings"):
         return self._record_game_settings(skyrim.APPID, field, before, after)
@@ -3615,15 +3645,19 @@ class UpscalerService:
             result["env"] = _owned_env(install)
         # A later install must not overwrite the observation made before the UI clears the Steam options.
         removal = {"at": time.time(), "phase": "backend_files_removed", "kept_count": len(kept)}
+        previous = (entry.get("last_removal") or {}).get(game_config.PROFILE_RECEIPT) or {}
+        settings = self._restore_config_profile(appid, installed, install)
+        if previous.get("pending_receipt") and not (settings or {}).get("pending_receipt"):
+            settings = previous
+        if settings:
+            removal[game_config.PROFILE_RECEIPT] = settings
         if installed and not installed.native:
-            if settings := self._restore_config_profile(installed, install):
-                removal[game_config.PROFILE_RECEIPT] = settings
             try:
                 analysis = games.analyze(installed.root, install.get("exe"), installed.exe)
                 files = diagnostics.game_files(installed, analysis, [])
                 removal.update(loaders=files["loaders"], inputs=files["inputs"],
                                prefix=diagnostics.proton_prefix(self.home, appid))
-            except (OSError, ValueError) as error:
+            except Exception as error:  # noqa: BLE001 — observation must not interrupt removal
                 removal["observation_error"] = type(error).__name__
         entry["last_removal"] = removal
         entry["install"] = None

@@ -197,8 +197,10 @@ def recipe_for(appid: str, live: Recipe | None = None, *, local_appid: str | Non
     return combine(hand, with_wiki(WIKI.get(str(appid)), live))
 
 
-def for_config_target(recipe: Recipe | None, gpu: str, *, steam_proton: bool) -> Recipe | None:
-    if recipe and (profile := recipe.game_config_profile) and not (steam_proton and gpu in profile.gpus):
+def for_config_target(recipe: Recipe | None, gpu: str, *, steam_proton: bool, device: str = "") -> Recipe | None:
+    if recipe and (profile := recipe.game_config_profile) and not (
+        steam_proton and gpu in profile.gpus and profile.device in (None, device)
+    ):
         return replace(recipe, game_config=(), game_config_profile=None, recommended_input=profile.fallback_input,
                        quality_owner="panel", optiscaler_fg=True)
     return recipe

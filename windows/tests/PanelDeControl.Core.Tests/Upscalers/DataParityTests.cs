@@ -161,7 +161,7 @@ public sealed class DataParityTests
             {
                 ["gpus"] = List(profile.Gpus), ["fallback_input"] = profile.FallbackInput,
                 ["invalid_key"] = profile.InvalidKey, ["invalid_value"] = profile.InvalidValue,
-                ["legacy_receipt"] = profile.LegacyReceipt,
+                ["legacy_receipt"] = profile.LegacyReceipt, ["device"] = profile.Device,
             };
         }
     }
@@ -182,7 +182,7 @@ public sealed class DataParityTests
         ["files"] = Map(recipe.Files), ["native_dlls"] = List(recipe.NativeDlls), ["needs"] = List(recipe.Needs),
         ["anr_settings"] = new JsonArray(recipe.AnrSettings.Select(pair => (JsonNode)new JsonArray(pair.Key, pair.Value)).ToArray()),
         ["game_config"] = new JsonArray(recipe.GameConfig.Select(change =>
-            (JsonNode)new JsonArray(change.File, change.Element, change.Value, change.Attribute, change.Off)).ToArray()),
+            (JsonNode)new JsonArray(change.File, change.Element, change.Value, change.Attribute, change.Off, List(change.Unless))).ToArray()),
         ["mod_launch_exe"] = recipe.ModLaunchExe is { } launch ? new JsonArray(launch.Key, launch.Value) : null,
         ["inject"] = recipe.Inject,
         ["mod_settings"] = new JsonObject(recipe.ModSettings.Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, Map(pair.Value)))),

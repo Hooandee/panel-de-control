@@ -41,15 +41,6 @@
           720
         ]
       },
-      "msi_claw_8_ai_plus": {
-        "gpu": "intel",
-        "build": "xess",
-        "model": null,
-        "input": "fsr31",
-        "menuName": "AMD FSR",
-        "api": "d3d12",
-        "exe": "witcher3.exe"
-      },
       "windows": {
         "gpu": "nvidia",
         "build": "fsr-4.1.2-beta",

@@ -89,7 +89,7 @@ public sealed class RecipeResolverTests
         ["mod_settings"] = new JsonObject(recipe.ModSettings.Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, Map(pair.Value)))),
         ["mod_frame_generation"] = recipe.ModFrameGeneration, ["protect_dlls"] = recipe.ProtectDlls,
         ["game_config"] = new JsonArray(recipe.GameConfig.Select(change =>
-            (JsonNode)new JsonArray(change.File, change.Element, change.Value, change.Attribute, change.Off)).ToArray()),
+            (JsonNode)new JsonArray(change.File, change.Element, change.Value, change.Attribute, change.Off, List(change.Unless))).ToArray()),
         ["legacy_ffx_swap"] = recipe.LegacyFfxSwap, ["anti_cheat"] = recipe.AntiCheat, ["signed_only"] = recipe.SignedOnly,
     };
 

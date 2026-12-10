@@ -448,6 +448,23 @@ public sealed class RecipeInstallTests : IDisposable
     }
 
     [Theory]
+    [InlineData("dlssIndex")]
+    [InlineData("xessIndex")]
+    public async Task RedDeadKeepsAnotherActiveScaler(string other)
+    {
+        var path = Path.Combine(_root, "profile", "Documents", "Rockstar Games", "Red Dead Redemption 2", "Settings", "system.xml");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var original = $"<API>kSettingAPI_Vulkan</API><fsr2Index value=\"0\" /><{other} value=\"2\"/>";
+        File.WriteAllText(path, original);
+
+        var install = await Install(Resolve("1174180"));
+
+        Assert.Equal(original.Replace("kSettingAPI_Vulkan", "kSettingAPI_DX12"), File.ReadAllText(path));
+        OptiScalerInstaller.Uninstall(install);
+        Assert.Equal(original, File.ReadAllText(path));
+    }
+
+    [Theory]
     [InlineData("3", "3", "already")]
     [InlineData("0", "1", "set")]
     public void Fsr2OffModePreservesUserChoiceAndOnlyRestoresAnUnchangedPanelValue(string initial, string afterInstall, string state)

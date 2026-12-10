@@ -2,14 +2,16 @@
 
 import os
 import re
-import tempfile
+import stat
+import threading
 from pathlib import Path
 
-from . import ini, ownership
+from . import ini
 from .recipe_catalog import CONFIG_TOKEN, ConfigEntry, ConfigProfile
 
 MAX_BYTES = 512 * 1024
 PROFILE_RECEIPT = "game_config_profile"
+_write_lock = threading.Lock()
 
 
 def _element(tag: str, attribute: str | None = None) -> re.Pattern:
@@ -18,8 +20,11 @@ def _element(tag: str, attribute: str | None = None) -> re.Pattern:
     return re.compile(rf"<{re.escape(tag)}>(?P<value>[^<]{{0,200}})</{re.escape(tag)}>")
 
 
-def _in_place(current: str, value: str, off: str | None) -> bool:
-    return current == value or (off is not None and current != off)
+def _in_place(text: str, current: str, entry: ConfigEntry) -> bool:
+    return current == entry.value or (entry.off is not None and (
+        current != entry.off
+        or any(_value(text, other, entry.attribute) not in (None, entry.off) for other in entry.unless)
+    ))
 
 
 def _value(text: str | None, key: str, attribute: str | None = None) -> str | None:
@@ -68,14 +73,22 @@ def _read(path: Path) -> str | None:
 
 
 def _write(path: Path, text: str) -> None:
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as pending:
-        temporary = Path(pending.name)
+    temporary = path.with_name(f".{path.name}.pdc")
+    with _write_lock:
+        original = path.stat(follow_symlinks=False)
+        if not stat.S_ISREG(original.st_mode):
+            raise OSError("not_a_regular_file")
+        # Unlink leftovers before an exclusive open so a stale link can never be followed.
+        temporary.unlink(missing_ok=True)
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         try:
-            pending.write(text.encode("utf-8"))
-            pending.close()
-            temporary.chmod(path.stat().st_mode & 0o777)
+            with os.fdopen(fd, "wb") as pending:
+                pending.write(text.encode("utf-8"))
+                created = os.fstat(fd)
+                if (created.st_uid, created.st_gid) != (original.st_uid, original.st_gid):
+                    os.fchown(fd, original.st_uid, original.st_gid)
+                os.fchmod(fd, stat.S_IMODE(original.st_mode))
             os.replace(temporary, path)
-            ownership.own_like(path.parent, [path])
         finally:
             temporary.unlink(missing_ok=True)
 
@@ -83,17 +96,19 @@ def _write(path: Path, text: str) -> None:
 def matches(user: Path | None, entries) -> bool:
     if user is None or not entries:
         return False
-    for relative, tag, value, attribute, off in (ConfigEntry(*entry) for entry in entries):
-        path = _setting_path(user, relative, tag)
-        current = _value(_read(path), tag, attribute) if path else None
-        if current is None or not _in_place(current, value, off):
+    for entry in (ConfigEntry(*raw) for raw in entries):
+        path = _setting_path(user, entry.file, entry.element)
+        text = _read(path) if path else None
+        current = _value(text, entry.element, entry.attribute)
+        if current is None or not _in_place(text, current, entry):
             return False
     return True
 
 
 def apply(user: Path | None, entries) -> list[dict]:
     records = []
-    for relative, tag, value, attribute, off in (ConfigEntry(*entry) for entry in entries):
+    for entry in (ConfigEntry(*raw) for raw in entries):
+        relative, tag, value, attribute = entry.file, entry.element, entry.value, entry.attribute
         record = {"file": relative, "tag": tag, "value": value, "state": "missing"}
         if attribute:
             record["attribute"] = attribute
@@ -104,7 +119,7 @@ def apply(user: Path | None, entries) -> list[dict]:
         if before is None:
             continue
         record.update(before=before, path=str(path))
-        if _in_place(before, value, off):
+        if _in_place(text, before, entry):
             record["state"] = "already"
             continue
         try:
@@ -133,10 +148,18 @@ def _record_key(record: dict) -> tuple | None:
     return key if all(value is None or isinstance(value, str) for value in key) else None
 
 
-def new_entries(records: list, entries) -> list[ConfigEntry]:
-    known = {_record_key(record) for record in records if isinstance(record, dict)}
-    return [entry for entry in (ConfigEntry(*raw) for raw in entries)
-            if (entry.file, entry.element, entry.attribute) not in known]
+def refresh(user: Path | None, records: list, entries) -> list:
+    known = {_record_key(record): index for index, record in enumerate(records) if isinstance(record, dict)}
+    updated = list(records)
+    for entry in (ConfigEntry(*raw) for raw in entries):
+        index = known.get((entry.file, entry.element, entry.attribute))
+        if index is None:
+            updated.extend(apply(user, [entry]))
+        elif entry.off is not None and records[index].get("state") in ("set", "missing", "failed"):
+            record, = apply(user, [entry])
+            if record["state"] == "set":
+                updated[index] = record
+    return updated if updated != records else records
 
 
 def restore(records) -> None:
@@ -167,8 +190,7 @@ def install(user, entries, profile, previous, automatic, journal) -> dict:
     if automatic and "game_config" in previous:
         records = previous["game_config"]
         records = records if isinstance(records, list) else []
-        added = new_entries(records, entries) if not profile else ()
-        result["game_config"] = records + apply(user, added)
+        result["game_config"] = records if profile else refresh(user, records, entries)
     if profile:
         if automatic:
             receipt = profile_receipt(previous, profile)
@@ -184,23 +206,27 @@ def install(user, entries, profile, previous, automatic, journal) -> dict:
     return result
 
 
-def _read_profile(user, entries):
-    if not entries:
+def _profile_path(user, entries, saved=None):
+    if isinstance(saved, str):
+        path = Path(saved)
+        if path.is_absolute() and _setting_path(path.parent, path.name, "Section.Key") == path:
+            return path
         return None
-    path = _setting_path(user, entries[0].file, entries[0].element)
-    if path and (text := _read(path)) is not None:
-        managed = {entry.element: entry.value for entry in entries}
-        current = {key: value for key in managed
-                   if (value := ini.read(text, key)) is not None and CONFIG_TOKEN.fullmatch(value)}
-        return path, text, managed, current
+    if entries:
+        return _setting_path(user, entries[0].file, entries[0].element)
     return None
+
+
+def _profile_values(text, keys):
+    return {key: value for key in keys if "." in key
+            and (value := ini.read(text, key)) is not None and CONFIG_TOKEN.fullmatch(value)}
 
 
 def _write_profile(path: Path, text: str, current: dict, changes: dict, journal=None) -> None:
     changes = {key: value for key, value in changes.items() if key in current and current[key] != value}
     if not changes:
         return
-    undo = journal({"values": {key: current[key] for key in changes}}, changes) if journal else None
+    undo = journal({"path": str(path), "values": {key: current[key] for key in changes}}, changes) if journal else None
     try:
         _write(path, ini.replace_existing(text, changes))
     except OSError:
@@ -210,10 +236,11 @@ def _write_profile(path: Path, text: str, current: dict, changes: dict, journal=
 
 
 def apply_profile(user, entries, profile: ConfigProfile, journal=None) -> dict:
-    data = _read_profile(user, entries)
-    if data is None:
+    path = _profile_path(user, entries)
+    if path is None or (text := _read(path)) is None:
         return {"state": "missing"}
-    path, text, managed, before = data
+    managed = {entry.element: entry.value for entry in entries}
+    before = _profile_values(text, managed)
     key = profile.invalid_key
     if key not in before:
         return {"state": "missing"}
@@ -221,30 +248,38 @@ def apply_profile(user, entries, profile: ConfigProfile, journal=None) -> dict:
     # Never bring back an unsupported selection left over from an older install.
     if before[key] == profile.invalid_value:
         before[key] = managed[key]
-    return {"state": "set", "before": before, "managed": managed}
+    return {"state": "set", "path": str(path), "before": before, "managed": managed,
+            "invalid_key": key, "invalid_value": profile.invalid_value}
 
 
-def restore_profile(user, entries, profile: ConfigProfile, receipt, journal=None) -> dict:
-    data = _read_profile(user, entries)
-    if data is None:
+def restore_profile(user, entries, profile: ConfigProfile | None, receipt, journal=None) -> dict:
+    receipt = receipt or {}
+    path = _profile_path(user, entries, receipt.get("path"))
+    if path is None or (text := _read(path)) is None:
         return {"state": "missing"}
-    path, text, recipe_values, current = data
-    before = (receipt or {}).get("before") or {}
-    managed = (receipt or {}).get("managed") or {}
+    before = receipt.get("before") or {}
+    managed = receipt.get("managed") or {}
+    recipe_values = {entry.element: entry.value for entry in entries} | managed
+    current = _profile_values(text, recipe_values)
     changes = {key: value for key, value in before.items() if key in current and current[key] == managed.get(key)}
-    key, unsafe_value = profile.invalid_key, profile.invalid_value
-    if current.get(key) == unsafe_value:
+    key = receipt.get("invalid_key") or (profile.invalid_key if profile else None)
+    unsafe_value = receipt.get("invalid_value") or (profile.invalid_value if profile else None)
+    if key in recipe_values and unsafe_value is not None and current.get(key) == unsafe_value:
         # An invalid input can change dependent settings as well.
         changes.update({key: value for key, value in before.items() if key in current})
         if changes.get(key) in (None, unsafe_value):
             changes[key] = recipe_values[key]
     _write_profile(path, text, current, changes, journal)
+    if before.keys() - current.keys():
+        return {"state": "missing"}
     state = "restored" if before else "legacy_recovered" if changes else "unchanged"
     return {"state": state, "before": current, "after": {**current, **changes}}
 
 
 def rollback_profile(user, entries, checkpoint: dict) -> None:
-    if data := _read_profile(user, entries):
-        path, text, _, current = data
-        _write_profile(path, text, current, {key: value for key, value in checkpoint["before"]["values"].items()
+    before = checkpoint["before"]
+    path = _profile_path(user, entries, before.get("path"))
+    if path is not None and (text := _read(path)) is not None:
+        current = _profile_values(text, before["values"])
+        _write_profile(path, text, current, {key: value for key, value in before["values"].items()
                                             if current.get(key) == checkpoint["after"].get(key)})

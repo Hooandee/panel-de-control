@@ -166,13 +166,14 @@ public sealed class GameRecipe
 
 public sealed class GameConfigChange
 {
-    public GameConfigChange(string file, string element, string value, string? attribute = null, string? off = null)
+    public GameConfigChange(string file, string element, string value, string? attribute = null, string? off = null, IReadOnlyList<string>? unless = null)
     {
         File = file;
         Element = element;
         Value = value;
         Attribute = attribute;
         Off = off;
+        Unless = unless ?? Array.Empty<string>();
     }
 
     /// <summary>Relative to the user's profile folder.</summary>
@@ -187,17 +188,19 @@ public sealed class GameConfigChange
 
     /// <summary>Only this current value is replaced; any other is a choice the user already made.</summary>
     public string? Off { get; }
+    public IReadOnlyList<string> Unless { get; }
 }
 
 public sealed class GameConfigProfile
 {
-    internal GameConfigProfile(IReadOnlyList<string> gpus, string fallbackInput, string invalidKey, string invalidValue, string? legacyReceipt)
+    internal GameConfigProfile(IReadOnlyList<string> gpus, string fallbackInput, string invalidKey, string invalidValue, string? legacyReceipt, string? device)
     {
         Gpus = gpus;
         FallbackInput = fallbackInput;
         InvalidKey = invalidKey;
         InvalidValue = invalidValue;
         LegacyReceipt = legacyReceipt;
+        Device = device;
     }
 
     public IReadOnlyList<string> Gpus { get; }
@@ -205,6 +208,7 @@ public sealed class GameConfigProfile
     public string InvalidKey { get; }
     public string InvalidValue { get; }
     public string? LegacyReceipt { get; }
+    public string? Device { get; }
 }
 
 public sealed class RecipeGame
@@ -939,7 +943,7 @@ public sealed class RecipeCatalog
 
     private static GameConfigChange ReadConfigChange(DataValue value, string platform)
     {
-        var entry = Object(value, new[] { "file", "element", "value" }, new[] { "attribute", "off" });
+        var entry = Object(value, new[] { "file", "element", "value" }, new[] { "attribute", "off", "unless" });
         var file = SafePath(entry.Get("file")!);
         var key = entry.Get("element") is DataString { Value: var element } ? element : throw Error("invalid_game_config");
         var ini = platform == "linux" && IniKeyPattern.IsMatch(key)
@@ -947,32 +951,38 @@ public sealed class RecipeCatalog
         var rawAttribute = entry.Get("attribute");
         var attribute = (rawAttribute as DataString)?.Value;
         var off = entry.Get("off");
+        var unless = entry.Get("unless");
+        var alternatives = Strings(unless ?? EmptyArray, tag => Text(tag, 80), 8);
         if ((!WordPattern.IsMatch(key) && !ini)
             || (rawAttribute is not null && (ini || attribute is null || !WordPattern.IsMatch(attribute)))
-            || (off is not null && attribute is null))
+            || (off is not null && attribute is null)
+            || (unless is not null && off is null)
+            || alternatives.Any(tag => !WordPattern.IsMatch(tag) || tag == key))
         {
             throw Error("invalid_game_config");
         }
-        return new GameConfigChange(file, key, Text(entry.Get("value")!, 80), attribute, off is null ? null : Text(off, 80));
+        return new GameConfigChange(file, key, Text(entry.Get("value")!, 80), attribute, off is null ? null : Text(off, 80), alternatives);
     }
 
     private static GameConfigProfile ReadConfigProfile(DataValue value, IReadOnlyList<GameConfigChange> changes, string platform)
     {
-        var entry = Object(value, new[] { "gpus", "fallback_input", "invalid_key", "invalid_value" }, new[] { "legacy_receipt" });
+        var entry = Object(value, new[] { "gpus", "fallback_input", "invalid_key", "invalid_value" }, new[] { "legacy_receipt", "device" });
         var gpus = Strings(entry.Get("gpus")!, Identifier, 8);
         var fallback = entry.Get("fallback_input");
         var key = Text(entry.Get("invalid_key")!, 80);
         var invalid = Text(entry.Get("invalid_value")!, 32);
         var legacy = entry.Get("legacy_receipt") is { } receipt ? Text(receipt, 80) : null;
+        var device = entry.Get("device") is { } hardware ? Text(hardware, 80) : null;
         if (platform != "linux" || gpus.Count == 0 || !IsInput(fallback) || !ConfigToken.IsMatch(invalid)
             || changes.Select(change => change.File).Distinct(StringComparer.Ordinal).Count() != 1
             || changes.Any(change => !IniKeyPattern.IsMatch(change.Element) || !ConfigToken.IsMatch(change.Value))
             || !changes.Any(change => change.Element == key && change.Value != invalid)
-            || (legacy is not null && !WordPattern.IsMatch(legacy)))
+            || (legacy is not null && !WordPattern.IsMatch(legacy))
+            || (device is not null && !WordPattern.IsMatch(device)))
         {
             throw Error("invalid_game_config_profile");
         }
-        return new GameConfigProfile(gpus, ((DataString)fallback!).Value, key, invalid, legacy);
+        return new GameConfigProfile(gpus, ((DataString)fallback!).Value, key, invalid, legacy, device);
     }
 
     private static bool IsInput(DataValue? value) => value is DataString { Value: "dlss" or "fsr31" or "fsr2" or "xess" };

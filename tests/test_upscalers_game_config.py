@@ -2,11 +2,13 @@ import json
 import os
 from dataclasses import replace
 from pathlib import Path
+from threading import Event, Thread
 
 import pytest
 
 from test_upscalers import APPID as WITCHER_APPID, _service, steam, fake_catalog, proc  # noqa: F401
-from upscalers import game_config, recipe_catalog, recipes
+from test_tdp_guard_rpc import plugin  # noqa: F401
+from upscalers import diagnostics, game_config, recipe_catalog, recipes
 
 APPID = "1174180"
 SYSTEM_XML = Path(__file__).parent / 'fixtures/upscalers/rdr2_system.xml'
@@ -159,12 +161,12 @@ def test_launching_an_older_install_only_enables_inactive_fsr2(rdr2_steam, fake_
     recorded = [{key: entry[key] for key in ('tag', 'value', 'before', 'state')} for entry in service.game(APPID)['install']['game_config']]
     assert recorded == report['install']['game_config']
     monkeypatch.setattr(service, '_recipe', current)
-    service.session_started(APPID)
+    service.session_launch_config(APPID)
     assert f'<fsr2Index value="{expected}" />'.encode() in path.read_bytes()
     records = service.game(APPID)['install']['game_config']
     assert [(record['tag'], record['state'], record['before']) for record in records] == [
         ('API', 'set', 'kSettingAPI_Vulkan'), ('fsr2Index', state, fsr2)]
-    service.session_started(APPID)
+    service.session_launch_config(APPID)
     assert len(service.game(APPID)['install']['game_config']) == 2
     service.uninstall(APPID)
     assert path.read_bytes() == original.replace(b'<API>kSettingAPI_DX12</API>', b'<API>kSettingAPI_Vulkan</API>')
@@ -182,3 +184,106 @@ def test_ini_recipe_settings_preserve_line_endings_and_restore_the_owned_key(tmp
     assert path.read_bytes() == original.replace(b"AllowDLSS=true", b"AllowDLSS=false")
     game_config.restore(receipt)
     assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize("other", ["dlssIndex", "xessIndex"])
+def test_launch_keeps_another_scaler_selected(rdr2_steam, fake_catalog, proc, other):
+    xml = SYSTEM_XML.read_bytes()
+    xml = xml.replace(b'<dlssIndex value="0" />', f'<{other} value="2"/>'.encode())
+    path = _prefix_settings(rdr2_steam, xml)
+    service = _service(rdr2_steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    install = service.state["games"][APPID]["install"]
+    install["game_config"] = install["game_config"][:1]
+    original = xml.replace(b'kSettingAPI_Vulkan', b'kSettingAPI_DX12')
+    path.write_bytes(original)
+
+    service.session_launch_config(APPID)
+
+    assert path.read_bytes() == original
+    assert service.game(APPID)["recipe_info"]["game_config_matches"] is True
+
+
+def test_real_launch_retries_fsr2_if_the_game_wrote_it_back_off(rdr2_steam, fake_catalog, proc):
+    path = _prefix_settings(rdr2_steam, SYSTEM_XML.read_bytes())
+    service = _service(rdr2_steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    path.write_bytes(path.read_bytes().replace(b'<fsr2Index value="1" />', b'<fsr2Index value="0" />'))
+
+    service.session_launch_config(APPID)
+
+    assert b'<fsr2Index value="1" />' in path.read_bytes()
+    assert len(service.state["games"][APPID]["install"]["game_config"]) == 2
+    service.uninstall(APPID)
+    assert path.read_bytes() == SYSTEM_XML.read_bytes()
+
+
+@pytest.fixture
+def older_rdr2_install(rdr2_steam, fake_catalog, proc, plugin):
+    path = _prefix_settings(rdr2_steam, SYSTEM_XML.read_bytes())
+    service = _service(rdr2_steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    install = service.state["games"][APPID]["install"]
+    install["game_config"] = install["game_config"][:1]
+    path.write_bytes(path.read_bytes().replace(b'<fsr2Index value="1" />', b'<fsr2Index value="0" />'))
+    plugin._upscaler_service = service
+    return service, path
+
+
+def test_attaching_to_an_open_game_does_not_write_its_config(plugin, older_rdr2_install):
+    _, path = older_rdr2_install
+    before = path.read_bytes()
+    plugin._set_current_appid(APPID)
+    plugin._game_session_executor.submit(lambda: None).result()
+    assert path.read_bytes() == before
+
+
+def test_launch_context_does_not_wait_for_game_config_io(plugin, older_rdr2_install):
+    service, path = older_rdr2_install
+    returned = Event()
+
+    def launch():
+        plugin._set_current_appid(APPID, True)
+        returned.set()
+
+    thread = Thread(target=launch)
+    try:
+        with service._image_lock:
+            thread.start()
+            assert returned.wait(2)
+            assert b'<fsr2Index value="0" />' in path.read_bytes()
+    finally:
+        thread.join(5)
+    plugin._game_session_executor.submit(lambda: None).result()
+    assert b'<fsr2Index value="1" />' in path.read_bytes()
+
+
+def test_observation_failure_cannot_leave_an_install_after_removal(rdr2_steam, fake_catalog, proc, monkeypatch):
+    service = _service(rdr2_steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+
+    def unreadable(*args):
+        raise RuntimeError("observation failed after removal")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(diagnostics, "game_files", unreadable)
+        service.uninstall(APPID)
+
+    assert service.game(APPID)["install"] is None
+    assert service.state["games"][APPID]["last_removal"]["observation_error"] == "RuntimeError"
+
+
+def test_config_write_reuses_stale_temporary_name_and_keeps_file_metadata(tmp_path):
+    path = tmp_path / "system.xml"
+    path.write_text("<Setting>off</Setting>")
+    path.chmod(0o640)
+    before = path.stat()
+    other = tmp_path / "untouched"
+    other.write_text("untouched")
+    path.with_name(".system.xml.pdc").symlink_to(other)
+    receipt = game_config.apply(tmp_path, [("system.xml", "Setting", "on")])
+    assert receipt[0]["state"] == "set"
+    assert other.read_text() == "untouched"
+    assert sorted(file.name for file in tmp_path.iterdir()) == ["system.xml", "untouched"]
+    after = path.stat()
+    assert (after.st_uid, after.st_gid, after.st_mode) == (before.st_uid, before.st_gid, before.st_mode)

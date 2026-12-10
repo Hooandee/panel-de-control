@@ -303,7 +303,7 @@ def _snapshot(install, excerpt: bool = False) -> dict:
     applied = fields(install, ("build", "engine", "archive", "proxy", "installed_at", "verification_since", "recipe", "recipe_revision", "game_build", "helix_release"))
     applied["options"] = fields(install.get("options"), REQUEST_KEYS)
     if "game_config_profile" in install:
-        applied["game_config_profile"] = copy.deepcopy(install["game_config_profile"])
+        applied["game_config_profile"] = copy.deepcopy(fields(install["game_config_profile"], ("state", "before", "managed")))
     applied["solution"] = solution(install.get("solution"))
     applied["fg_plan"] = solution({"fg_plan": install.get("fg_plan")})["fg_plan"]
     applied["components"] = [{**item, "sha256": "-".join(item["sha256"][index:index + 4] for index in range(0, 64, 4))}
@@ -677,9 +677,13 @@ def _report_history(history):
 
 def recorded_state(appid: str, entry: dict) -> dict:
     """Panel's own record of a game, read from memory only: no folder, log or Steam file is touched."""
+    removal = copy.deepcopy(entry.get("last_removal"))
+    if isinstance(removal, dict) and isinstance(profile := removal.get("game_config_profile"), dict):
+        if profile.pop("pending_receipt", None):
+            profile["pending"] = True
     return {"appid": appid, "scanned": False, "actions": report_actions(entry.get("actions")),
             "previous": copy.deepcopy(entry.get("previous")), "install": _report_install(entry.get("install")),
-            "last_removal": copy.deepcopy(entry.get("last_removal")),
+            "last_removal": removal,
             "history": _report_history(entry.get("history")), "failed_builds": failed_builds(entry.get("failed_builds"))}
 
 

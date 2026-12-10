@@ -169,6 +169,9 @@ def test_witcher_removal_recovers_the_unsupported_dlss_selection_from_an_old_ins
     text = "[PostProcess]\r\n" + "".join(f"{key}={value}\r\n" for key, value in settings["after_dlss_and_removal"].items())
     _write(path, text)
     service = _service(steam, fake_catalog, proc)
+    service.device = "steam_machine"
+    service.gpu = "rdna3"
+    monkeypatch.setitem(catalog.BUILDS, "fsr-test", replace(catalog.BUILDS["fsr-test"], gpus=("rdna3",)))
     service.install(APPID, {"build": "fsr-test", "proxy": report["install"]["proxy"]})
     install = service.state["games"][APPID]["install"]
     install.update(report["install"], anr=True)

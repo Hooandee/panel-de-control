@@ -132,9 +132,89 @@ def anr_setup(tmp_path, monkeypatch, request):
     _write(unpacked / ".complete", anr.sha256)
     proc = tmp_path / "proc"
     proc.mkdir()
-    service = UpscalerService(str(home), str(state), "rdna3", proc=str(proc))
+    service = UpscalerService(str(home), str(state), "rdna3", proc=str(proc), device="steam_machine")
     service.search = lambda term: []
     return service, game
+
+
+@pytest.fixture
+def witcher_profile(anr_setup, monkeypatch):
+    service, _ = anr_setup
+    monkeypatch.setattr(recipe_catalog.host_platform, "system", lambda: "Linux")
+    monkeypatch.setattr(recipe_catalog.host_platform, "machine", lambda: "x86_64")
+    prefix = Path(service.home) / ".local/share/Steam/steamapps/compatdata/292030/pfx/drive_c/users/steamuser"
+    settings = prefix / "Documents/The Witcher 3/dx12user.settings"
+    original = b"[Rendering]\r\nAllowDLSS=true\r\n[PostProcess]\r\nAAMode=4\r\nFSR2Quality=3\r\nDLSSQuality=1\r\n"
+    return service, settings, original
+
+
+@pytest.mark.parametrize("anr_setup", ["292030"], indirect=True)
+def test_witcher_keeps_game_quality_when_changing_build(witcher_profile):
+    service, path, original = witcher_profile
+    _write(path, original)
+    service.install("292030", {"build": "new"})
+    assert b"FSR2Quality=3" in path.read_bytes()
+
+    changed = path.read_bytes().replace(b"FSR2Quality=3", b"FSR2Quality=4")
+    path.write_bytes(changed)
+    assert service.game("292030")["recipe_info"]["game_config_matches"] is True
+    service.install("292030", {"build": "old"})
+    assert path.read_bytes() == changed
+    service.uninstall("292030")
+    assert path.read_bytes() == original.replace(b"FSR2Quality=3", b"FSR2Quality=4")
+
+
+@pytest.mark.parametrize("anr_setup", ["292030"], indirect=True)
+@pytest.mark.parametrize("change", ["gpu", "catalog", "game_missing", "prefix_missing"])
+def test_witcher_removal_uses_the_saved_profile(witcher_profile, monkeypatch, change):
+    service, path, original = witcher_profile
+    _write(path, original)
+    service.install("292030", {"build": "new"})
+    assert path.read_bytes() != original
+    if change == "gpu":
+        service.gpu = "intel"
+    elif change == "catalog":
+        monkeypatch.setattr(recipe_catalog, "bundled", lambda: recipe_catalog.Catalog(1, 0, {}, {}, {}))
+    elif change == "game_missing":
+        (Path(service.home) / ".local/share/Steam/steamapps/appmanifest_292030.acf").unlink()
+    else:
+        offline = path.rename(path.with_suffix(".offline"))
+
+    service.uninstall("292030")
+
+    if change == "prefix_missing":
+        removal = service.state["games"]["292030"]["last_removal"]["game_config_profile"]
+        assert removal["state"] == "missing"
+        assert "pending_receipt" in removal
+        assert service.diagnose("292030")["last_removal"]["game_config_profile"] == {"state": "missing", "pending": True}
+        offline.rename(path)
+        reloaded = UpscalerService(service.home, str(service.state_path.parent), "intel", proc=service.proc)
+        reloaded.session_launch_config("292030")
+        assert "pending_receipt" not in reloaded.state["games"]["292030"]["last_removal"]["game_config_profile"]
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize("anr_setup", ["292030"], indirect=True)
+def test_witcher_applies_the_profile_after_the_game_creates_its_settings(witcher_profile):
+    service, path, original = witcher_profile
+    service.install("292030", {"build": "new"})
+    _write(path, original)
+
+    service.session_launch_config("292030")
+
+    assert b"AAMode=5" in path.read_bytes()
+    service.uninstall("292030")
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize("anr_setup", ["292030"], indirect=True)
+@pytest.mark.parametrize("device,gpu", [("steam_deck_lcd", "rdna2"), ("legion_go_s", "rdna3")])
+def test_witcher_only_offers_the_combined_profile_on_steam_machine(witcher_profile, device, gpu):
+    service, _, _ = witcher_profile
+    service.device, service.gpu = device, gpu
+    info = service.game("292030")["recipe_info"]
+    assert info["game_fsr_mako"] is False
+    assert info["game_config"] is False
 
 
 @pytest.mark.parametrize("anr_setup", ["292030"], indirect=True)
@@ -167,9 +247,9 @@ def test_witcher_uses_fsr_instead_of_anr_and_removal_restores_the_original_setti
     install["witcher_dx12"] = install.pop("game_config_profile")
     service.install(appid, choice)
     applied = path.read_bytes()
-    assert applied == original.replace("AllowDLSS = true", "AllowDLSS = false").replace("FSR2Quality=0", "FSR2Quality=2").encode()
+    assert applied == original.replace("AllowDLSS = true", "AllowDLSS = false").encode()
 
-    changed = applied.replace(b"AAMode=5", b"AAMode=6").replace(b"DLSSQuality=0", b"DLSSQuality=1")
+    changed = applied.replace(b"AAMode=5", b"AAMode=6")
     changed += b"\r\n[Viewport]\r\nAMDAntiLag=1\r\n"
     path.write_bytes(changed)
     service.uninstall(appid)
