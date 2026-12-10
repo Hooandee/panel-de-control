@@ -388,6 +388,7 @@ export const GameView: FC<{
   const { optiscaler_release, ...scalerOptions } = choice;
   const scalerChoice = {
     ...scalerOptions,
+    ...(detail?.recipe_info?.witcher_fsr ? { quality: null } : {}),
     vulkan_native: nativeVulkan || undefined,
     fg: install?.options.fg ?? "off" as const,
     fg_route: install?.options.fg_route ?? null,
@@ -417,6 +418,7 @@ export const GameView: FC<{
   const interactiveInstall = (next: UpscalerChoice) => startInstallJob(jobGame, next, confirmGeTakeover);
   const selectedInstallChoice = (): UpscalerChoice => ({
     ...scalerChoice, ...(replacesFsr || dropsFgAddon ? { fg: "off" as const } : {}), confirm_anti_cheat: antiCheatAccepted,
+    ...(detail?.recipe_info?.witcher_fsr ? { fg: "off" as const, fg_route: null, fg_multiplier: null } : {}),
     ...(selected?.engine === "proton" && protonEnv ? { env: protonEnv } : {}),
   });
   const installSelected = () => interactiveInstall(selectedInstallChoice());
