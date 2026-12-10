@@ -351,3 +351,19 @@ def test_a_session_shorter_than_the_fixed_samples_has_no_last_sample():
     clock.now = 18
     sessions.transition("12210", None)
     assert "process_last" not in records[0]
+
+
+def test_the_game_executable_is_named_even_behind_the_launcher_browser_threads():
+    # Deck OLED 2026-12-10, RDR2 through the Rockstar launcher: the tree had ten names before rdr2.exe and the
+    # session's process_last left the game out, so it read like a stuck launcher.
+    def process(pid, ppid, name, argv=()):
+        return gfc.Process(pid=pid, ppid=ppid, uid=1000, name=name, state='S', start=pid, argv=tuple(argv))
+    names = ['srt-bwrap', 'python3', 'xalia.exe', 'playrdr2.exe', 'launcher.exe', 'rockstarerrorha', 'rockstarservice',
+             'crbrowsermain', 'crgpumain', 'network.crutili', 'crrenderermain', 'crutilitymain', 'rdr2.exe']
+    table = {10: process(10, 1, 'reaper', ['reaper', 'SteamLaunch', 'AppId=1174180', '--', 'proton'])}
+    for offset, name in enumerate(names, start=11):
+        table[offset] = process(offset, 10, name)
+    summary = game_session.process_summary(table, '1174180', gfc.game_tree)
+    assert 'rdr2.exe' in summary['names']
+    assert not any(name.startswith(('cr', 'network.cr')) for name in summary['names'])
+    assert summary['processes'] == len(names) + 1

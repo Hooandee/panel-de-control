@@ -15,7 +15,9 @@ LAST_PROBE_EVERY_S = 30
 MAX_PROCESS_NAMES = 10
 _QUIET = frozenset({"reaper", "bwrap", "pv-adverb", "pressure-vessel", "wineserver", "services.exe", "winedevice.exe",
                     "plugplay.exe", "svchost.exe", "rpcss.exe", "conhost.exe", "explorer.exe", "tabtip.exe", "steam.exe",
-                    "steamwebhelper.exe", "start.exe", "wine", "wine64", "wine-preloader", "wine64-preloader"})
+                    "steamwebhelper.exe", "start.exe", "wine", "wine64", "wine-preloader", "wine64-preloader",
+                    # Chromium processes of launchers such as Rockstar's: they took the slots before the game's exe.
+                    "crbrowsermain", "crgpumain", "crrenderermain", "crutilitymain", "network.crutili"})
 
 
 def process_summary(table, appid, game_tree):
