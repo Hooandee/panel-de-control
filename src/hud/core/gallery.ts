@@ -285,9 +285,9 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     pieces: [
       metric("clock", "clock", "pill", statusAt, cinta({ label: false })),
       metric("fps", "fps", "pill", statusAt, cinta({ colorRule: PERFORMANCE, unit: false }), "FPS"),
+      metric("temp", "cpu_temp", "pill", statusAt, cinta({ colorRule: rule({ at: 0, color: TICKER.value }, { at: 85, color: "#ff5d5d" }) })),
       metric("power", "power", "pill", statusAt, cinta({}), undefined, { fallback: "cpu_load" }),
-      metric("bat", "battery", "pill", statusAt, cinta({ colorRule: rule({ at: 0, color: "#ff5d5d" }, { at: 20, color: TICKER.value }) })),
-      metric("left", "battery_time", "pill", statusAt, cinta({ label: false }), undefined, { fallback: "cpu_temp" }),
+      metric("bat", "battery", "pill", statusAt, cinta({ colorRule: rule({ at: 0, color: "#ff5d5d" }, { at: 20, color: TICKER.value }) }), undefined, { fallback: "gpu_temp" }),
     ],
   },
   marcador: {

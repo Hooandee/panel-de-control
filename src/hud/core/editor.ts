@@ -1,6 +1,7 @@
 import { DEFAULT_GALLERY, GALLERY, type GalleryId } from "./gallery";
 import { clonePiece, cloneStyle, groupKey } from "./groups";
 import { MAX_LAYOUTS, MAX_PIECES } from "./limits";
+import { resolveLayout } from "./restyle";
 import type { Anchor, HudLayout, HudPiece, HudSettings, MetricId, PieceStyle, Shape } from "./types";
 
 const MAX_NAME = 40;
@@ -34,7 +35,8 @@ function withLayout(settings: HudSettings, layout: HudLayout): { settings: HudSe
 }
 
 export function forkGallery(settings: HudSettings, id: GalleryId, name: string) {
-  const source = GALLERY[id];
+  // The template in use is copied as it is drawn, with the style it wears.
+  const source = settings.active === `gallery:${id}` ? resolveLayout(settings) : GALLERY[id];
   const layoutId = newId("mine-", Object.keys(settings.layouts));
   return withLayout(settings, { id: layoutId, name: name.trim().slice(0, MAX_NAME), mode: source.mode, ...(source.flow ? { flow: source.flow } : {}), ...(source.gap !== undefined ? { gap: source.gap } : {}), pieces: source.pieces.map(clonePiece) });
 }

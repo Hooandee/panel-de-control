@@ -109,6 +109,9 @@ describe("template style", () => {
     expect(dressed.flow).toBe("column");
     expect(dressed.gap).toBe(column.gap);
     expect(applyTemplateStyle(column, "tactico", { keepFlow: true }).gap).toBe(GALLERY.tactico.gap);
+    expect(GALLERY.nixie.pieces.some((piece) => piece.style.labelAbove)).toBe(true);
+    expect(applyTemplateStyle(column, "nixie", { keepFlow: true }).pieces.some((piece) => piece.style.labelAbove)).toBe(false);
+    expect(applyTemplateStyle(GALLERY.marcador, "nixie", { keepFlow: true }).pieces.some((piece) => piece.style.labelAbove)).toBe(true);
   });
 
   it("leaves the slant and name tag of plates off bare text, and as a skin turns the figures into the style's plates", () => {

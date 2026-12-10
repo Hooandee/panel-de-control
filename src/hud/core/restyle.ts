@@ -55,6 +55,8 @@ export function applyTemplateStyle(layout: HudLayout, id: GalleryId, { keepFlow 
         if (style.colorRule) style.colorRule = { stops: style.colorRule.stops.map((stop) => (luminance(stop.color) < 0.35 ? { ...stop, color: "#ffffff" } : stop)) };
       }
     }
+    // A caption over the figure is sized for the template's big row of plates; down a skinned column it shrank past reading.
+    if (keepFlow && (layout.flow ?? "row") === "column" && !piece.style.labelAbove) delete style.labelAbove;
     if (scrim && layout.mode === "stack" && firstOfGroup.has(piece.id)) style.scrim = true;
     next.style = style;
     return next;

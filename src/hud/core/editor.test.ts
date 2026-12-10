@@ -7,6 +7,7 @@ import {
 import { GALLERY } from "./gallery";
 import { MAX_LAYOUTS, MAX_PIECES } from "./limits";
 import { groupsOf } from "./groups";
+import { resolveLayout } from "./restyle";
 import type { HudLayout, HudSettings } from "./types";
 
 const settings = (overrides: Partial<HudSettings> = {}): HudSettings => ({
@@ -29,6 +30,14 @@ describe("HUD editor operations", () => {
     const layouts = Object.fromEntries(Array.from({ length: MAX_LAYOUTS }, (_, i) => [`m${i}`, { ...free(), id: `m${i}` }]));
     expect(forkGallery(settings({ layouts }), "nitido", "x")).toBeNull();
     expect(newLayout(settings({ layouts }), "x")).toBeNull();
+  });
+
+  it("copies an experience with the style it wears", () => {
+    const worn = forkGallery(settings({ active: "gallery:termico", skin: "segmentos" }), "termico", "x")!;
+    const copy = worn.settings.layouts[worn.layoutId];
+    expect(copy.pieces.map((piece) => piece.style.font)).toEqual(resolveLayout({ ...settings(), active: "gallery:termico", skin: "segmentos" }).pieces.map((piece) => piece.style.font));
+    expect(copy.pieces[0].style.font).not.toBe(GALLERY.termico.pieces[0].style.font);
+    expect(copy.flow).toBe(GALLERY.termico.flow);
   });
 
   it("deleting the active design falls back to a built-in one", () => {
