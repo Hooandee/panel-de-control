@@ -31,12 +31,10 @@
       {"file": "Documents/The Witcher 3/dx12user.settings", "element": "Rendering.AllowDLSS", "value": "false"}
     ],
     "game_config_profile": {
-      "gpus": ["rdna3"],
-      "device": "steam_machine",
+      "gpus": ["rdna2", "rdna3", "rdna35", "rdna4"],
       "fallback_input": "xess",
       "invalid_key": "PostProcess.AAMode",
-      "invalid_value": "6",
-      "legacy_receipt": "witcher_dx12"
+      "invalid_value": "6"
     },
     "fg_note": "reflexOff",
     "notes": "On supported AMD Proton installs, use AMD FSR as the OptiScaler input and Mako for frame generation. With DLSS selected, the remaster can render a black scene and leave DLSS Frame Generation unavailable."

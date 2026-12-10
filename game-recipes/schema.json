@@ -668,10 +668,8 @@
               "maxItems": 8
             },
             "fallback_input": {"enum": ["dlss", "fsr31", "fsr2", "xess"]},
-            "device": {"type": "string", "pattern": "^[A-Za-z0-9_]{1,80}$"},
             "invalid_key": {"type": "string", "pattern": "^[A-Za-z0-9_]+\\.[A-Za-z0-9_]+$"},
-            "invalid_value": {"type": "string", "pattern": "^[A-Za-z0-9_+-]{1,32}$"},
-            "legacy_receipt": {"type": "string", "pattern": "^[A-Za-z0-9_]{1,80}$"}
+            "invalid_value": {"type": "string", "pattern": "^[A-Za-z0-9_+-]{1,32}$"}
           },
           "required": ["gpus", "fallback_input", "invalid_key", "invalid_value"],
           "additionalProperties": false

@@ -1067,7 +1067,7 @@ class UpscalerService:
     def _config_target(self, recipe, installed):
         steam_proton = bool(installed and recipe and recipe.appid == installed.appid
                             and not (installed.native or installed.shortcut or installed.launcher))
-        return recipes.for_config_target(recipe, self.gpu, steam_proton=steam_proton, device=self.device)
+        return recipes.for_config_target(recipe, self.gpu, steam_proton=steam_proton)
 
     def refresh_wiki(self, appid: str | None = None) -> dict:
         result = self.wiki.refresh()
@@ -1560,13 +1560,8 @@ class UpscalerService:
                 if rollback:
                     if skyrim.applies_to(installed):
                         self._rollback_skyrim(installed, checkpoint)
-                    record = checkpoint.get(game_config.PROFILE_RECEIPT)
-                    if record and record["before"].get("path"):
-                        game_config.rollback_profile(None, (), record)
-                    elif (config := self._config_recipe(appid, installed)) and (
-                        record := game_config.profile_receipt(checkpoint, config.game_config_profile)
-                    ):
-                        game_config.rollback_profile(games.prefix_user(self.home, installed), config.game_config, record)
+                    if record := checkpoint.get(game_config.PROFILE_RECEIPT):
+                        game_config.rollback_profile(record)
                     if receipt:
                         checkpoint["recipe_prefix"] = receipt
                         self.scaler_transitions._save(checkpoint)
@@ -2241,7 +2236,7 @@ class UpscalerService:
             profile = recipe.game_config_profile if recipe else None
             fresh.update(game_config.install(
                 games.prefix_user(self.home, installed), recipe.game_config if recipe else (), profile,
-                previous, automatic_operation, self._config_journal(appid, profile) if profile else None))
+                previous, automatic_operation, self._config_journal(appid) if profile else None))
         if settings:
             fresh["skyrim_settings"] = settings
         if lighting_settings:
@@ -2921,44 +2916,35 @@ class UpscalerService:
             pass
         raise UpscalerError("recipe_files_invalid", "SettingsUser.json")
 
-    def _config_recipe(self, appid: str, installed: games.Installed | None):
-        recipe = recipes.recipe_for(appid, game_build=installed.build_id if installed else None)
-        return recipe if recipe and recipe.game_config_profile else None
-
     def _restore_config_profile(self, appid: str, installed: games.Installed | None, install: dict) -> dict | None:
         if install.get("engine", "optiscaler") != "optiscaler":
             return None
         receipt = install.get(game_config.PROFILE_RECEIPT)
         try:
             has_path = isinstance(receipt, dict) and receipt.get("path")
-            recipe = None if has_path else self._config_recipe(appid, installed)
+            recipe = recipes.recipe_for(appid, game_build=installed.build_id) if installed and not has_path else None
             profile = recipe.game_config_profile if recipe else None
-            if profile and not receipt:
-                receipt = game_config.profile_receipt(install, profile)
-            if not receipt and not (recipe and self._config_target(recipe, installed).game_config_profile):
+            if not receipt and not (profile and self._config_target(recipe, installed).game_config_profile):
                 return None
-            user = games.prefix_user(self.home, installed) if installed and recipe else None
-            result = game_config.restore_profile(user, recipe.game_config if recipe else (), profile,
-                                                 receipt, self._config_journal(appid, profile))
+            user = games.prefix_user(self.home, installed) if profile else None
+            result = game_config.restore_profile(user, recipe.game_config if profile else (), profile,
+                                                 receipt, self._config_journal(appid))
         except Exception:  # noqa: BLE001 — retain the receipt if the file could not be restored
             result = {"state": "write_failed"}
         if result["state"] in ("missing", "write_failed") and isinstance(receipt, dict) and receipt.get("state") == "set":
             result["pending_receipt"] = receipt
         return result
 
-    def _config_journal(self, appid, profile):
-        return partial(self._record_game_settings, appid, game_config.PROFILE_RECEIPT,
-                       legacy_field=profile.legacy_receipt if profile else None)
+    def _config_journal(self, appid):
+        return partial(self._record_game_settings, appid, game_config.PROFILE_RECEIPT)
 
     def _record_skyrim(self, before: dict, after: dict, field="skyrim_settings"):
         return self._record_game_settings(skyrim.APPID, field, before, after)
 
-    def _record_game_settings(self, appid: str, field: str, before: dict, after: dict, *, legacy_field=None):
+    def _record_game_settings(self, appid: str, field: str, before: dict, after: dict):
         checkpoint = self.scaler_transitions.pending(appid)
         if not checkpoint:
             return None
-        if field not in checkpoint and legacy_field is not None and legacy_field in checkpoint:
-            field = legacy_field
         previous = copy.deepcopy(checkpoint.get(field))
         record = checkpoint.setdefault(field, {"before": {**before, "values": {}}, "after": {}})
         for key, value in before["values"].items():

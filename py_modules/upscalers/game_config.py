@@ -181,10 +181,6 @@ def restore(records) -> None:
             pass
 
 
-def profile_receipt(data: dict, profile: ConfigProfile):
-    return data.get(PROFILE_RECEIPT) or data.get(profile.legacy_receipt)
-
-
 def install(user, entries, profile, previous, automatic, journal) -> dict:
     result = {}
     if automatic and "game_config" in previous:
@@ -193,7 +189,7 @@ def install(user, entries, profile, previous, automatic, journal) -> dict:
         result["game_config"] = records if profile else refresh(user, records, entries)
     if profile:
         if automatic:
-            receipt = profile_receipt(previous, profile)
+            receipt = previous.get(PROFILE_RECEIPT)
         else:
             try:
                 receipt = apply_profile(user, entries, profile, journal)
@@ -276,9 +272,9 @@ def restore_profile(user, entries, profile: ConfigProfile | None, receipt, journ
     return {"state": state, "before": current, "after": {**current, **changes}}
 
 
-def rollback_profile(user, entries, checkpoint: dict) -> None:
+def rollback_profile(checkpoint: dict) -> None:
     before = checkpoint["before"]
-    path = _profile_path(user, entries, before.get("path"))
+    path = _profile_path(None, (), before.get("path"))
     if path is not None and (text := _read(path)) is not None:
         current = _profile_values(text, before["values"])
         _write_profile(path, text, current, {key: value for key, value in before["values"].items()

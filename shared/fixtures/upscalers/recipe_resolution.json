@@ -169,13 +169,14 @@
    ],
    "game_config_profile": {
     "gpus": [
-     "rdna3"
+     "rdna2",
+     "rdna3",
+     "rdna35",
+     "rdna4"
     ],
     "fallback_input": "xess",
     "invalid_key": "PostProcess.AAMode",
-    "invalid_value": "6",
-    "legacy_receipt": "witcher_dx12",
-    "device": "steam_machine"
+    "invalid_value": "6"
    },
    "legacy_ffx_swap": true,
    "anti_cheat": false,
@@ -3098,13 +3099,14 @@
    ],
    "game_config_profile": {
     "gpus": [
-     "rdna3"
+     "rdna2",
+     "rdna3",
+     "rdna35",
+     "rdna4"
     ],
     "fallback_input": "xess",
     "invalid_key": "PostProcess.AAMode",
-    "invalid_value": "6",
-    "legacy_receipt": "witcher_dx12",
-    "device": "steam_machine"
+    "invalid_value": "6"
    },
    "legacy_ffx_swap": true,
    "anti_cheat": false,

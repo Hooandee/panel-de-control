@@ -161,7 +161,6 @@ public sealed class DataParityTests
             {
                 ["gpus"] = List(profile.Gpus), ["fallback_input"] = profile.FallbackInput,
                 ["invalid_key"] = profile.InvalidKey, ["invalid_value"] = profile.InvalidValue,
-                ["legacy_receipt"] = profile.LegacyReceipt, ["device"] = profile.Device,
             };
         }
     }

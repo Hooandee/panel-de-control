@@ -193,22 +193,18 @@ public sealed class GameConfigChange
 
 public sealed class GameConfigProfile
 {
-    internal GameConfigProfile(IReadOnlyList<string> gpus, string fallbackInput, string invalidKey, string invalidValue, string? legacyReceipt, string? device)
+    internal GameConfigProfile(IReadOnlyList<string> gpus, string fallbackInput, string invalidKey, string invalidValue)
     {
         Gpus = gpus;
         FallbackInput = fallbackInput;
         InvalidKey = invalidKey;
         InvalidValue = invalidValue;
-        LegacyReceipt = legacyReceipt;
-        Device = device;
     }
 
     public IReadOnlyList<string> Gpus { get; }
     public string FallbackInput { get; }
     public string InvalidKey { get; }
     public string InvalidValue { get; }
-    public string? LegacyReceipt { get; }
-    public string? Device { get; }
 }
 
 public sealed class RecipeGame
@@ -966,23 +962,19 @@ public sealed class RecipeCatalog
 
     private static GameConfigProfile ReadConfigProfile(DataValue value, IReadOnlyList<GameConfigChange> changes, string platform)
     {
-        var entry = Object(value, new[] { "gpus", "fallback_input", "invalid_key", "invalid_value" }, new[] { "legacy_receipt", "device" });
+        var entry = Object(value, new[] { "gpus", "fallback_input", "invalid_key", "invalid_value" });
         var gpus = Strings(entry.Get("gpus")!, Identifier, 8);
         var fallback = entry.Get("fallback_input");
         var key = Text(entry.Get("invalid_key")!, 80);
         var invalid = Text(entry.Get("invalid_value")!, 32);
-        var legacy = entry.Get("legacy_receipt") is { } receipt ? Text(receipt, 80) : null;
-        var device = entry.Get("device") is { } hardware ? Text(hardware, 80) : null;
         if (platform != "linux" || gpus.Count == 0 || !IsInput(fallback) || !ConfigToken.IsMatch(invalid)
             || changes.Select(change => change.File).Distinct(StringComparer.Ordinal).Count() != 1
             || changes.Any(change => !IniKeyPattern.IsMatch(change.Element) || !ConfigToken.IsMatch(change.Value))
-            || !changes.Any(change => change.Element == key && change.Value != invalid)
-            || (legacy is not null && !WordPattern.IsMatch(legacy))
-            || (device is not null && !WordPattern.IsMatch(device)))
+            || !changes.Any(change => change.Element == key && change.Value != invalid))
         {
             throw Error("invalid_game_config_profile");
         }
-        return new GameConfigProfile(gpus, ((DataString)fallback!).Value, key, invalid, legacy, device);
+        return new GameConfigProfile(gpus, ((DataString)fallback!).Value, key, invalid);
     }
 
     private static bool IsInput(DataValue? value) => value is DataString { Value: "dlss" or "fsr31" or "fsr2" or "xess" };

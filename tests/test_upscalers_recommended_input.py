@@ -13,8 +13,6 @@ def test_game_input_recommendation_requires_detected_input(steam, fake_catalog, 
     monkeypatch.setattr(recipe_catalog.host_platform, 'system', lambda: 'Linux')
     monkeypatch.setattr(recipe_catalog.host_platform, 'machine', lambda: 'x86_64')
     service = _service(steam, fake_catalog, proc)
-    service.device = "steam_machine"
-    service.gpu = "rdna3"
     if not detected:
         (steam[1] / 'bin/x64_dx12/amd_fidelityfx_upscaler_dx12.dll').unlink()
     if native:

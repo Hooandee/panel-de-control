@@ -208,13 +208,19 @@ def test_witcher_applies_the_profile_after_the_game_creates_its_settings(witcher
 
 
 @pytest.mark.parametrize("anr_setup", ["292030"], indirect=True)
-@pytest.mark.parametrize("device,gpu", [("steam_deck_lcd", "rdna2"), ("legion_go_s", "rdna3")])
-def test_witcher_only_offers_the_combined_profile_on_steam_machine(witcher_profile, device, gpu):
+@pytest.mark.parametrize("device,gpu,enabled", [
+    ("steam_deck_lcd", "rdna2", True),
+    ("legion_go_s", "rdna3", True),
+    ("", "rdna35", True),
+    ("", "rdna4", True),
+    ("msi_claw_8_ai_plus", "intel", False),
+])
+def test_witcher_offers_the_game_profile_on_amd_proton(witcher_profile, device, gpu, enabled):
     service, _, _ = witcher_profile
     service.device, service.gpu = device, gpu
     info = service.game("292030")["recipe_info"]
-    assert info["game_fsr_mako"] is False
-    assert info["game_config"] is False
+    assert info["game_fsr_mako"] is enabled
+    assert info["game_config"] is enabled
 
 
 @pytest.mark.parametrize("anr_setup", ["292030"], indirect=True)
@@ -243,8 +249,6 @@ def test_witcher_uses_fsr_instead_of_anr_and_removal_restores_the_original_setti
     assert path.read_bytes() == original.encode()
 
     service.install(appid, choice)
-    install = service.state["games"][appid]["install"]
-    install["witcher_dx12"] = install.pop("game_config_profile")
     service.install(appid, choice)
     applied = path.read_bytes()
     assert applied == original.replace("AllowDLSS = true", "AllowDLSS = false").encode()
