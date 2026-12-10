@@ -141,3 +141,38 @@ def test_an_automatic_update_adds_fsr2_to_an_install_made_with_the_older_recipe(
     assert b'<fsr2Index value="1" />' in path.read_bytes()
     restore(records)
     assert path.read_bytes() == original
+
+
+def _f37u_install(steam, fake_catalog, proc, monkeypatch, fsr2='0'):
+    """RDR2 as PDC-F37U (#1665) left it: installed with the recipe that only switched the API, `fsr2Index` still off."""
+    import json
+    report = json.loads((Path(__file__).parent / 'fixtures/upscalers/rdr2_pdc_f37u.json').read_text())
+    original = SYSTEM_XML.read_bytes().replace(b'<fsr2Index value="0" />', f'<fsr2Index value="{fsr2}" />'.encode())
+    path = _prefix_settings(steam, original)
+    monkeypatch.setitem(recipes.RECIPES, APPID, recipes.Recipe(APPID, game_config=((SETTINGS, 'API', 'kSettingAPI_DX12'),)))
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    recorded = [{key: entry[key] for key in ('tag', 'value', 'before', 'state')} for entry in service.game(APPID)['install']['game_config']]
+    assert recorded == report['install']['game_config']
+    _rdr2_recipe(monkeypatch)
+    return service, path, original
+
+
+def test_launching_an_install_from_the_older_recipe_turns_fsr2_on_without_reinstalling(steam, fake_catalog, proc, monkeypatch):
+    service, path, original = _f37u_install(steam, fake_catalog, proc, monkeypatch)
+    service.session_started(APPID)
+    assert b'<fsr2Index value="1" />' in path.read_bytes()
+    records = service.game(APPID)['install']['game_config']
+    assert [(record['tag'], record['state'], record['before']) for record in records] == [
+        ('API', 'set', 'kSettingAPI_Vulkan'), ('fsr2Index', 'set', '0')]
+    service.session_started(APPID)
+    assert len(service.game(APPID)['install']['game_config']) == 2
+    service.uninstall(APPID)
+    assert path.read_bytes() == original.replace(b'<API>kSettingAPI_DX12</API>', b'<API>kSettingAPI_Vulkan</API>')
+
+
+def test_launching_keeps_an_fsr2_mode_the_user_already_picked(steam, fake_catalog, proc, monkeypatch):
+    service, path, _ = _f37u_install(steam, fake_catalog, proc, monkeypatch, fsr2='2')
+    service.session_started(APPID)
+    assert b'<fsr2Index value="2" />' in path.read_bytes()
+    assert service.game(APPID)['install']['game_config'][-1]['state'] == 'already'

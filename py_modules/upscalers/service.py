@@ -2387,6 +2387,35 @@ class UpscalerService:
             timer = self._pending_marks.pop(live_appid, None)
         if timer is not None:
             timer.cancel()
+        if runtime and live_appid.isdecimal():
+            try:
+                self._add_new_game_config(live_appid)
+            except Exception as error:  # noqa: BLE001 — a config the game reads later never breaks session tracking
+                if self.logger:
+                    self.logger.warning("Game config update failed: %s", type(error).__name__)
+
+    def _add_new_game_config(self, appid: str) -> None:
+        """Entries a newer recipe added reach an existing install when its game starts, without a reinstall.
+
+        RDR2 reads system.xml once RDR2.exe is up, ~40 s after the launch through Rockstar's launcher."""
+        install = (self.state["games"].get(appid) or {}).get("install")
+        if not isinstance(install, dict) or not isinstance(install.get("game_config"), list):
+            return
+        job = self.job()
+        if job and job.get("state") == "running":
+            return
+        installed = self._find(appid)
+        recipe = self._recipe(appid, (self.state["games"].get(appid) or {}).get("identity"), installed) if installed else None
+        if recipe is None or not recipe.game_config:
+            return
+        known = {(r.get("file"), r.get("tag"), r.get("attribute")) for r in install["game_config"] if isinstance(r, dict)}
+        if all((e.file, e.element, e.attribute) in known for e in (recipe_catalog.ConfigEntry(*raw) for raw in recipe.game_config)):
+            return
+        with self._image_lock:
+            records = game_config.add_new(game_config.prefix_user(self.home, installed), install["game_config"], recipe.game_config)
+            with self._state_lock:
+                install["game_config"] = records
+                self._save()
 
     def close_helix_fg_logs(self) -> None:
         self._helix_fg_logs.close()
