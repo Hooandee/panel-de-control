@@ -7,6 +7,11 @@ from json_store import atomic_json_save
 from .model import VERSION, normalize_settings
 
 
+def _unreadable(reason: str) -> None:
+    if journal.active is not None:
+        journal.active.write("WARNING", "hud", "v2_settings_unreadable", reason=reason)
+
+
 class HudV2Store:
     def __init__(self, path: str):
         self._path = path
@@ -17,13 +22,15 @@ class HudV2Store:
                 raw = json.load(handle)
         except FileNotFoundError:
             return normalize_settings({})
-        except (OSError, ValueError):
+        except (OSError, ValueError) as error:
+            _unreadable(type(error).__name__)
             self._keep_bad_copy()
             return normalize_settings({})
         if self._is_newer(raw):
             self._keep_bad_copy()
             return normalize_settings({})
         if not isinstance(raw, dict) or raw.get("version", VERSION) != VERSION:
+            _unreadable("old_version")
             self._keep_bad_copy()
         return normalize_settings(raw)
 

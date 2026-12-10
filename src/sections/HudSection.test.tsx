@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  openReportModal: vi.fn(),
   setModel: vi.fn(),
   setEnabled: vi.fn(),
   resolveConflict: vi.fn(),
@@ -25,6 +26,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@decky/api", () => ({ callable: () => () => Promise.resolve([]) }));
 vi.mock("@decky/ui", () => ({
+  ButtonItem: ({ children, onClick }: { children?: ReactNode; onClick?: () => void }) => <button onClick={onClick}>{children}</button>,
   Focusable: ({
     children,
     onActivate,
@@ -143,6 +145,7 @@ vi.mock("../components/ColorPicker", () => ({
 }));
 
 vi.mock("../navigation/showModal", () => ({ showModal: mocks.showModal }));
+vi.mock("../components/ReportModal", () => ({ openReportModal: mocks.openReportModal }));
 
 vi.mock("../components/ConfirmDialog", () => ({
   ConfirmDialog: () => <div>confirm</div>,
@@ -187,6 +190,17 @@ describe("HudSection mode", () => {
     expect(labels.indexOf("copy:hud.show")).toBe(0);
     expect(labels.indexOf("copy:hud2.switch")).toBe(1);
     expect(screen.queryByText("copy:hud.metric.fps")).toBeNull();
+  });
+
+  it("opens a report with the HUD already picked, in either mode", () => {
+    for (const mode of ["v2", "classic"] as const) {
+      mocks.openReportModal.mockClear();
+      customHud(mode);
+      const { unmount } = render(<HudSection />);
+      fireEvent.click(screen.getByText("copy:hud2.report"));
+      expect(mocks.openReportModal).toHaveBeenCalledWith(["hud"]);
+      unmount();
+    }
   });
 
   it("keeps the classic editor in classic mode", () => {

@@ -78,3 +78,19 @@ def test_a_newer_file_is_not_overwritten_by_defaults(tmp_path):
     assert store.load() == DEFAULTS
     store.save({"version": 1, "enabled": True})
     assert path.read_text() == original
+
+
+def test_an_unreadable_file_is_logged(tmp_path, monkeypatch):
+    import journal
+
+    written = []
+
+    class Diary:
+        def write(self, level, source, event, **fields):
+            written.append((level, event, fields))
+
+    monkeypatch.setattr(journal, "active", Diary())
+    path = tmp_path / "hud_v2.json"
+    path.write_text("{not json")
+    assert HudV2Store(str(path)).load() == DEFAULTS
+    assert written == [("WARNING", "v2_settings_unreadable", {"reason": "JSONDecodeError"})]

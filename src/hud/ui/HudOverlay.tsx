@@ -3,15 +3,16 @@ import { FC, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { useI18n } from "../../i18n";
-import { OverGameComposition, UIComposition, canDrawOverGames } from "../../platform/overGameComposition";
+import { OverGameComposition, UIComposition } from "../../platform/overGameComposition";
 import { setTopCentreReach } from "../../platform/topCentre";
 import { resolveLayout } from "../core/restyle";
 import { groupsOf, metricsOf } from "../core/groups";
 import { ensureFonts } from "./fonts";
 import { GroupView } from "./pieces";
+import { hudEvent } from "../steam/hudLog";
+import { HUD_HOST_ID, whyShown } from "./shown";
 import { useHudRuntime, useHudView } from "./useHudRuntime";
 
-const HOST_ID = "pdc-hud-v2";
 
 function mainWindow(): Window | null {
   try {
@@ -29,7 +30,8 @@ export const HudOverlay: FC = () => {
   const [win] = useState(mainWindow);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const settings = view.state?.settings;
-  const visible = !!(runtime && settings?.enabled && settings.mode === "v2" && view.game && !view.steamInFront && canDrawOverGames());
+  const shown = whyShown(view, !!runtime);
+  const visible = shown === "shown";
   const layout = useMemo(() => (settings ? resolveLayout(settings) : null), [settings]);
   const capabilities = view.state?.capabilities;
   const groups = useMemo(() => (layout ? groupsOf(layout, capabilities) : []), [layout, capabilities]);
@@ -37,14 +39,16 @@ export const HudOverlay: FC = () => {
   const metricsKey = metrics.join(",");
 
   useEffect(() => runtime?.markOverlayMounted(), [runtime]);
+  // Why the HUD is or is not on screen, each time that changes: the first thing to know when someone says it is missing.
+  useEffect(() => { if (runtime) hudEvent("shown", { why: shown, appid: view.game?.liveAppid ?? null }); }, [runtime, shown, view.game?.liveAppid]);
 
   useEffect(() => {
     const doc = win?.document;
     if (!visible || !doc?.body) return;
     ensureFonts(doc);
-    doc.getElementById(HOST_ID)?.remove();
+    doc.getElementById(HUD_HOST_ID)?.remove();
     const node = doc.createElement("div");
-    node.id = HOST_ID;
+    node.id = HUD_HOST_ID;
     // Themes that set one font on every element (Duo) leave this subtree alone: the design picks its own.
     node.setAttribute("data-pdc-own-font", "");
     Object.assign(node.style, { position: "fixed", inset: "0", pointerEvents: "none", zIndex: "2147482990", contain: "strict" });

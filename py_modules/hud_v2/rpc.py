@@ -85,7 +85,10 @@ class HudV2Rpc:
             now = time.monotonic()
             if cached is None or (not all(cached.values()) and now - self._hud_v2_capabilities_at >= CAPABILITY_RETRY_S):
                 probed = self._hud_v2_capabilities_probe()
-                cached = {metric: bool((cached or {}).get(metric)) or found for metric, found in probed.items()}
+                merged = {metric: bool((cached or {}).get(metric)) or found for metric, found in probed.items()}
+                if merged != cached:
+                    _diary("v2_sensors", missing=sorted(metric for metric, found in merged.items() if not found))
+                cached = merged
                 self._hud_v2_capabilities_cache = cached
                 self._hud_v2_capabilities_at = now
         live = dict.fromkeys(FRAME_METRICS, self._hud_v2_has_gamescope())
@@ -171,7 +174,7 @@ class HudV2Rpc:
         self._init()
         saved = await asyncio.to_thread(self._hud_v2_store().save, settings)
         self._hud_v2_settings = saved
-        _diary("v2_saved", mode=saved["mode"], enabled=saved["enabled"], active=saved["active"])
+        _diary("v2_saved", mode=saved["mode"], enabled=saved["enabled"], active=saved["active"], skin=saved.get("skin"))
         return saved
 
     async def hud_v2_watch(self, visible: bool, metrics: list, appid=None) -> bool:
@@ -255,7 +258,10 @@ class HudV2Rpc:
             perf = None
         return {
             "mode": settings.get("mode"),
+            "enabled": settings.get("enabled"),
             "active": settings.get("active"),
+            "skin": settings.get("skin"),
+            "missingSensors": sorted(metric for metric, found in (self._hud_v2_capabilities_cache or {}).items() if not found),
             "rateHz": settings.get("rateHz"),
             "watching": self._hud_v2_watching,
             "metrics": sorted(self._hud_v2_metrics),

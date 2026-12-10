@@ -3,6 +3,7 @@ import type { GameSessionPort } from "../../platform/gameSessions";
 import type { RunningGame } from "../../tdp/runningGame";
 import type { HudSettings, HudState } from "../core/types";
 import type { HudStream } from "./stream";
+import { hudFailed } from "./hudLog";
 
 export interface HudRpcPort {
   getState(): Promise<HudState>;
@@ -82,7 +83,7 @@ export class HudRuntime {
       this.adopt(await this.deps.rpc.getState());
       this.loadRetries = 0;
     } catch (error) {
-      console.warn("[hud:state_failed]", error);
+      hudFailed("state_failed", error);
       if (!this.view.state) {
         this.update({ loadFailed: true });
         this.retryLoad();
@@ -97,7 +98,7 @@ export class HudRuntime {
       const current = this.view.state;
       if (current && !this.stopped) this.update({ state: { ...current, capabilities, fpsSource } });
     } catch (error) {
-      console.warn("[hud:capabilities_failed]", error);
+      hudFailed("capabilities_failed", error);
     }
   }
 
@@ -143,7 +144,7 @@ export class HudRuntime {
         const current = this.view.state;
         if (!this.pending && current) this.update({ state: { ...current, settings: saved } });
       } catch (error) {
-        console.warn("[hud:save_failed]", error);
+        hudFailed("save_failed", error);
         await this.reload();
       }
     }

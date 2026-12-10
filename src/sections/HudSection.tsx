@@ -1,5 +1,5 @@
 import { FC, ReactNode, useEffect, useRef, useState } from "react";
-import { PanelSectionRow, ToggleField, TextField, Spinner, Focusable } from "@decky/ui";
+import { ButtonItem, PanelSectionRow, ToggleField, TextField, Spinner, Focusable } from "@decky/ui";
 import { RemovableRow } from "../navigation/RemovableRow";
 import { showModal } from "../navigation/showModal";
 import {
@@ -21,6 +21,7 @@ import { NoticeRow } from "../components/NoticeRow";
 import { QamAction } from "../components/QamAction";
 import { ColorPicker } from "../components/ColorPicker";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { openReportModal } from "../components/ReportModal";
 import { ProfileSelector } from "../components/ProfileSelector";
 import { ExperimentalBadge } from "../components/ExperimentalBadge";
 import { segmentGroupStyle, segmentItemStyle } from "../components/segmented";
@@ -1009,6 +1010,9 @@ export const HudSection: FC = () => {
       {v2
         ? <HudV2Block runtime={runtime} onUseClassic={() => changeMode("classic")} />
         : <ClassicHudSection hud={hud} steam={steam} />}
+      <PanelSectionRow>
+        <ButtonItem layout="below" onClick={() => openReportModal(["hud"])}>{t("hud2.report")}</ButtonItem>
+      </PanelSectionRow>
     </>
   );
 };

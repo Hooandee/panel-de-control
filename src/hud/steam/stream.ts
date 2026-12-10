@@ -1,4 +1,5 @@
 import type { HudSnapshot, MetricId } from "../core/types";
+import { hudFailed } from "./hudLog";
 
 /** Steam's minutes played for a game, before this session, or null when it keeps none. */
 export type PlaytimeReader = (appid: number) => number | null;
@@ -12,6 +13,7 @@ export interface StreamPort {
 export class HudStream {
   private listeners = new Set<(snapshot: HudSnapshot) => void>();
   private last: HudSnapshot | null = null;
+  private receivedAt: number | null = null;
   private unlisten: (() => void) | null = null;
   private watched: string | null = null;
   private playtime: { appid: number; minutes: number | null } | null = null;
@@ -24,6 +26,7 @@ export class HudStream {
       if (this.watched === null) return;
       if (this.playtime) snapshot = this.withPlaytime(snapshot, this.playtime.minutes);
       this.last = snapshot;
+      this.receivedAt = Date.now();
       for (const listener of this.listeners) listener(snapshot);
     });
   }
@@ -36,6 +39,11 @@ export class HudStream {
 
   latest(): HudSnapshot | null {
     return this.last;
+  }
+
+  /** When the last snapshot arrived, by this window's clock. */
+  lastReceivedAt(): number | null {
+    return this.receivedAt;
   }
 
   subscribe(listener: (snapshot: HudSnapshot) => void): () => void {
@@ -70,7 +78,7 @@ export class HudStream {
       await this.port.watch(visible, sorted, live);
     } catch (error) {
       if (this.watched === key) this.watched = previous;
-      console.warn("[hud:watch_failed]", error);
+      hudFailed("watch_failed", error);
     }
   }
 
@@ -81,7 +89,7 @@ export class HudStream {
     try {
       await this.port.watch(false, [], null);
     } catch (error) {
-      console.warn("[hud:watch_failed]", error);
+      hudFailed("watch_failed", error);
     }
   }
 }

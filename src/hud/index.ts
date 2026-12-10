@@ -13,6 +13,7 @@ import { closeHudEditor } from "./ui/editor/openHudEditor";
 import { HUD_EDITOR_STRINGS } from "./ui/editor/strings";
 import { HUD_V2_STRINGS } from "./ui/strings";
 import { setHudRuntime } from "./ui/useHudRuntime";
+import { hudFailed } from "./steam/hudLog";
 
 registerCatalog(HUD_V2_STRINGS);
 registerCatalog(HUD_EDITOR_STRINGS);
@@ -27,7 +28,7 @@ export function startHud(host: HudHost): () => Promise<void> {
   setHudRuntime(runtime);
   runtime.start();
   let unloaded = false;
-  void hideSteamHudWhenV2Loaded(runtime, steamOverlay, { cancelled: () => unloaded }).catch((error) => console.warn("[hud:steam_hide_failed]", error));
+  void hideSteamHudWhenV2Loaded(runtime, steamOverlay, { cancelled: () => unloaded }).catch((error) => hudFailed("steam_hide_failed", error));
   const overlay = registerGlobal("PanelDeControlHudOverlay", HudOverlay);
   return () => {
     unloaded = true;

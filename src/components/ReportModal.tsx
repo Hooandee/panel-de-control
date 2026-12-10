@@ -20,6 +20,9 @@ import { steamOverlay } from "../mangohud/steamOverlay";
 import { FocusRoot } from "./FocusRoot";
 import { launchReportContext } from "../launch/reportContext";
 import { upscalersReportContext } from "../report/upscalersContext";
+import { hudV2ReportContext } from "../report/hudContext";
+import { getHudRuntime } from "../hud/ui/useHudRuntime";
+import { HUD_HOST_ID } from "../hud/ui/shown";
 import { quickAccessTabDiagnostics } from "../deckyInternal";
 import { getQamDocument } from "../qamDocument";
 import { displayReport } from "../themes/themeHealth";
@@ -197,6 +200,12 @@ const ReportBody: FC<ReportModalProps> = ({ closeModal, initialCategories = [] }
       themeSurface,
     );
     if (selected.includes("upscalers")) context.upscalers = await upscalersReportContext();
+    if (selected.includes("hud")) {
+      const runtime = getHudRuntime();
+      let host: Element | null = null;
+      try { host = findSP()?.document.getElementById(HUD_HOST_ID) ?? null; } catch {}
+      context.hud = { ...(context.hud as Record<string, unknown> | undefined), v2: hudV2ReportContext({ view: runtime?.snapshot() ?? null, stream: runtime?.stream ?? null, host, now: Date.now() }) };
+    }
     submitReport(selected, text, context)
       .then((r) => {
         setResult(r);
