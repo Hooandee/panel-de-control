@@ -12,7 +12,7 @@ namespace PanelDeControl.Hardware.Updates;
 public static class UpdatePaths
 {
     // A packaged process sees %LOCALAPPDATA% redirected to the package's LocalCache, while Setup runs elevated
-    // outside the package: both use the physical folder. install.ps1 carries state.json over the reinstall.
+    // outside the package: both use the physical folder. Setup puts state.json back after the reinstall.
     public static string Root { get; } = Path.Combine(LocalData(), "PanelDeControl", "updates");
 
     private static string LocalData()
@@ -25,21 +25,25 @@ public static class UpdatePaths
 
 public interface IUpdateInstallerLauncher
 {
-    /// <summary>Starts Setup elevated; throws <see cref="OperationCanceledException"/> when the UAC prompt is declined.</summary>
-    void Launch(string installerPath);
+    /// <summary>
+    /// Starts Setup elevated; throws <see cref="OperationCanceledException"/> when the UAC prompt is declined.
+    /// <paramref name="carriedState"/> is the updater state, base64, that Setup writes back as the person.
+    /// </summary>
+    void Launch(string installerPath, string carriedState);
 }
 
 public sealed class ElevatedSetupLauncher : IUpdateInstallerLauncher
 {
     private const int ErrorCancelled = 1223;
 
-    public void Launch(string installerPath)
+    public void Launch(string installerPath, string carriedState)
     {
         try
         {
             // Started through the shell's elevation broker, so Setup is not a child of the package and keeps
-            // running while install.ps1 closes the companion and the widget. /RELAUNCH reopens the app at the end.
-            using var _ = Process.Start(new ProcessStartInfo(installerPath, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH=1")
+            // running while install.ps1 closes the companion and the widget. /RELAUNCH reopens the app at the end;
+            // /UPDATESTATE survives the package removal that deletes this folder.
+            using var _ = Process.Start(new ProcessStartInfo(installerPath, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH=1 /UPDATESTATE=" + carriedState)
             {
                 UseShellExecute = true,
                 Verb = "runas",
@@ -303,7 +307,13 @@ public sealed class UpdateService
                     SaveState();
                 }
 
-                launcher.Launch(target);
+                string carried;
+                lock (gate)
+                {
+                    carried = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(state));
+                }
+
+                launcher.Launch(target, carried);
             }
 
             CompanionLog.Write("updates.install", $"setup {release.Version} started");

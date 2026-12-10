@@ -77,6 +77,9 @@ public sealed class UpdateServiceTests : IDisposable
         var state = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "state.json"))).RootElement;
         Assert.Equal("0.107.0", state.GetProperty("pending_from").GetString());
         Assert.Equal("0.108.0", state.GetProperty("pending_to").GetString());
+        var carried = JsonDocument.Parse(Convert.FromBase64String(launcher.CarriedState!)).RootElement;
+        Assert.Equal("0.108.0", carried.GetProperty("pending_to").GetString());
+        Assert.True(carried.GetProperty("auto").GetBoolean());
     }
 
     [Fact]
@@ -198,8 +201,11 @@ public sealed class UpdateServiceTests : IDisposable
 
         public byte[]? LaunchedBytes { get; private set; }
 
-        public void Launch(string installerPath)
+        public string? CarriedState { get; private set; }
+
+        public void Launch(string installerPath, string carriedState)
         {
+            CarriedState = carriedState;
             if (Decline)
             {
                 throw new OperationCanceledException("update_cancelled");

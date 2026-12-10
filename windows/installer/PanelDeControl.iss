@@ -44,6 +44,7 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 Source: "{#Payload}\*"; DestDir: "{tmp}\payload"; Flags: recursesubdirs createallsubdirs deleteafterinstall
 Source: "install.ps1"; DestDir: "{tmp}"; Flags: deleteafterinstall
 Source: "uninstall.ps1"; DestDir: "{app}"
+Source: "restore-update-state.ps1"; DestDir: "{app}"
 Source: "PanelDeControl.ico"; DestDir: "{app}"
 Source: "PanelDeControl.cer"; DestDir: "{app}"
 
@@ -70,6 +71,31 @@ begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
 end;
 
+function IsBase64(const Value: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := (Length(Value) > 0) and (Length(Value) <= 8192);
+  for I := 1 to Length(Value) do
+    if Pos(Value[I], 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=') = 0 then
+      Result := False;
+end;
+
+// The in-app updater hands its state over with /UPDATESTATE=<base64>; it is written back as the person,
+// not elevated, because the package data folder is theirs.
+procedure RestoreUpdateState;
+var
+  State: String;
+  ResultCode: Integer;
+begin
+  State := ExpandConstant('{param:UPDATESTATE|}');
+  if not IsBase64(State) then
+    Exit;
+  ExecAsOriginalUser('powershell.exe',
+    '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\restore-update-state.ps1') + '" -State "' + State + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ResultCode: Integer;
@@ -85,5 +111,7 @@ begin
       '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{tmp}\install.ps1') +
       '" -Payload "' + ExpandConstant('{tmp}\payload') + '" -Log "' + LogPath + '"',
       '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
-    MsgBox(FmtMessage(CustomMessage('InstallFailed'), [LogPath]), mbError, MB_OK);
+    MsgBox(FmtMessage(CustomMessage('InstallFailed'), [LogPath]), mbError, MB_OK)
+  else
+    RestoreUpdateState;
 end;
