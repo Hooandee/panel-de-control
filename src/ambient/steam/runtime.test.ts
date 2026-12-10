@@ -1095,6 +1095,36 @@ describe("AmbientRuntime", () => {
     runtime.stop();
   });
 
+  it("a trailer that never plays hands the background back to the theme instead of leaving it black (PDC-GT2M)", async () => {
+    const frameUrls = new WeakMap<HTMLIFrameElement, string>();
+    vi.spyOn(HTMLIFrameElement.prototype, "src", "set").mockImplementation(function (this: HTMLIFrameElement, value: string) { frameUrls.set(this, value); });
+    vi.spyOn(HTMLIFrameElement.prototype, "src", "get").mockImplementation(function (this: HTMLIFrameElement) { return frameUrls.get(this) ?? ""; });
+    document.body.innerHTML = '<div class="h-BasicHome"><section></section><div class="h-RecentGamesContainer"><img src="https://steamloopback.host/assets/2915460/library_hero_blur.jpg?c=0"></div></div>';
+    rpcMock.getAmbientGameMedia.mockResolvedValue({ trailer: { url: "https://video.akamai.steamstatic.com/a.m3u8", poster: "", title: "" }, theme: null });
+    const trailers = settings();
+    trailers.background.gameTrailers = true;
+    trailers.background.collections = [];
+    rpcMock.getAmbientState.mockResolvedValue({ settings: trailers, knownFolders: {}, collections: [], mediaServer: "stopped" });
+    const runtime = new AmbientRuntime(ports() as unknown as AmbientPorts);
+    await runtime.start();
+    try {
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        const frame = await vi.waitFor(() => {
+          const found = document.querySelector<HTMLIFrameElement>("#pdc-ambient-layer iframe");
+          if (!found) throw new Error("no trailer yet");
+          return found;
+        }, { timeout: 5000 });
+        expect(document.documentElement.getAttribute("data-pdc-ambient-background")).toBe("panel");
+        window.dispatchEvent(new MessageEvent("message", { data: { pdc: { s: "error", err: 2 } }, source: frame.contentWindow }));
+        await vi.waitFor(() => expect(rpcMock.recordAmbientEvent).toHaveBeenCalledWith(
+          "playback_error", `background page error; attempt=${attempt}; retrying=${attempt < 3}; err=2`,
+        ));
+      }
+      await vi.waitFor(() => expect(document.documentElement.hasAttribute("data-pdc-ambient-background")).toBe(false));
+      expect(document.querySelector("#pdc-ambient-layer iframe")).toBeNull();
+    } finally { runtime.stop(); }
+  }, 15000);
+
   it("music the user puts on silences the selected game's soundtrack until another game is selected", async () => {
     const home = (appid: string) => { document.body.innerHTML = `<div class="h-BasicHome"><section></section><div class="h-RecentGamesContainer"><img src="https://steamloopback.host/assets/${appid}/library_hero_blur.jpg"></div></div>`; };
     home("1145360");

@@ -177,9 +177,12 @@ function waitForMedia(element: HTMLVideoElement | HTMLIFrameElement, signal: Abo
     const cancel = () => done("cancelled");
     const message = (event: MessageEvent) => {
       if (element.tagName !== "IFRAME" || event.source !== (element as HTMLIFrameElement).contentWindow) return;
-      const state = (event.data as { pdc?: { s?: string } } | null)?.pdc?.s;
-      if (state === "playing") ready();
-      else if (state === "error") error();
+      const page = (event.data as { pdc?: { s?: string; err?: unknown } } | null)?.pdc;
+      if (page?.s === "playing") ready();
+      else if (page?.s === "error") {
+        if (typeof page.err === "number") element.dataset.err = String(page.err);
+        error();
+      }
     };
     const timer = setTimeout(() => done("timeout"), PAGE_START_MS);
     if (element.tagName === "VIDEO") element.addEventListener("loadeddata", ready);
@@ -232,6 +235,8 @@ export class BackgroundLayer {
     private readonly onLoadFailure: (detail: string) => void = () => undefined,
     /** A video the browser cannot decode (CEF loses H.264 at times); the owner can offer another encoding. */
     private readonly onUndecodable: (url: string) => void = () => undefined,
+    /** A trailer that failed every attempt; the owner shows something else instead of an empty layer. */
+    private readonly onTrailerGaveUp: (url: string) => void = () => undefined,
   ) {}
 
   get mounted(): boolean {
@@ -358,6 +363,7 @@ export class BackgroundLayer {
       const ready = waitForMedia(frame, load.signal);
       frame.src = media.url;
       result = await ready;
+      if (frame.dataset.err) this.lastFailure = `err=${frame.dataset.err}`;
       element = frame;
     } else {
       element = await screenSizedImage(doc, media.url);
@@ -373,11 +379,12 @@ export class BackgroundLayer {
         const delays = trailer ? TRAILER_RETRY_DELAYS_MS : RETRY_DELAYS_MS;
         // A file without a picture stays that way; only a different encoding (the owner's call) helps.
         const retrying = result !== "no_picture" && (!trailer || attempt < delays.length);
-        const state = media.kind === "video" && this.lastFailure ? `; ${this.lastFailure}` : "";
+        const state = this.lastFailure ? `; ${this.lastFailure}` : "";
         this.lastFailure = "";
         const slow = attempt - delays.length;
         if (slow < 0 || slow % SLOW_RETRY_REPORT_EVERY === 0) this.onLoadFailure(`background ${media.kind} ${result}; attempt=${attempt + 1}; retrying=${retrying}${state}`);
         this.failed = { media, attempt: attempt + 1 };
+        if (trailer && !retrying) this.onTrailerGaveUp(media.url);
         // During a game (even with Home open over it) or while hidden, the retry waits instead of decoding.
         if (retrying) this.retryTimer = setTimeout(() => {
           this.retryTimer = null;

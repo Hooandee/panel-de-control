@@ -177,6 +177,8 @@ export class AmbientRuntime {
   private themeSilencedFor: string | null = null;
   private lastSelectedAppId: string | null = null;
   private heroReported = new Set<string>();
+  /** Trailer pages that failed every attempt in this session; Home falls back to the usual background. */
+  private readonly failedTrailers = new Set<string>();
   private libraryViews = 0;
   private floatingMounts = 0;
   private videoPage: string | null = null;
@@ -233,6 +235,10 @@ export class AmbientRuntime {
       (url, _w, height) => this.maybeOptimize(url, height),
       (detail) => void rpc.recordAmbientEvent("playback_error", detail).catch(() => undefined),
       (url) => this.decodeFallback(url),
+      (url) => {
+        this.failedTrailers.add(url);
+        void this.render();
+      },
     );
     this.channel.setFrameSource(() => this.layer.activeMedia());
     this.musicActivity = new MusicActivity((playing) => this.channel.setMusicPlaying(playing));
@@ -883,7 +889,7 @@ export class AmbientRuntime {
     if (trailer && owns) {
       const page = await this.trailerPage(trailer.url, trailerSound ? Math.round(settings.music.volume * 100) : 0);
       if (this.stopped || generation !== this.renderGeneration) return;
-      if (page && this.layer.apply({ url: page, kind: "page" }, { transition: "fade", nativeArt: "hide", motion, visible: true, filters: settings.background.filters })) {
+      if (page && !this.failedTrailers.has(page) && this.layer.apply({ url: page, kind: "page" }, { transition: "fade", nativeArt: "hide", motion, visible: true, filters: settings.background.filters })) {
         doc?.documentElement.setAttribute("data-pdc-ambient-background", "panel");
         return;
       }
