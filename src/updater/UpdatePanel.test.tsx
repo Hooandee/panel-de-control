@@ -28,14 +28,16 @@ vi.mock("@decky/ui", () => ({
   showModal: vi.fn(),
 }));
 
+const update = vi.hoisted(() => ({ status: "idle", restart: vi.fn() }));
+
 vi.mock("./useUpdate", () => ({
   useUpdate: () => ({
     info: null,
-    status: "idle",
+    status: update.status,
     hasUpdate: false,
     check: vi.fn(async () => null),
     install: vi.fn(async () => null),
-    restart: vi.fn(),
+    restart: update.restart,
   }),
 }));
 
@@ -46,7 +48,11 @@ vi.mock("../components/FocusRoot", () => ({
 import { UpdateModal } from "./UpdateModal";
 import { UpdatePanel } from "./UpdatePanel";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  update.status = "idle";
+  update.restart.mockClear();
+});
 
 describe("Italian updater", () => {
   it("renders the panel chrome in Italian", () => {
@@ -155,5 +161,18 @@ describe("Italian updater", () => {
     );
 
     expect(screen.getByText("Legacy release notes")).toBeTruthy();
+  });
+
+  it("shows at once that Decky is restarting and restarts only once", () => {
+    update.status = "done";
+    render(<UpdateModal lang="es" latest="0.107.0" notes="" />);
+    const button = screen.getByRole("button", { name: "Reiniciar Decky" });
+
+    fireEvent.click(button);
+    fireEvent.click(button);
+
+    expect(update.restart).toHaveBeenCalledTimes(1);
+    expect(button.textContent).toBe("Reiniciando Decky…");
+    expect((button as HTMLButtonElement).disabled).toBe(true);
   });
 });

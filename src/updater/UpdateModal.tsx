@@ -99,6 +99,8 @@ export function UpdateModal({
   const t = getUpdaterStrings(lang).modal;
   const { install, restart, status } = useUpdate(lang);
   const [result, setResult] = useState<InstallResult | null>(null);
+  // Decky goes away seconds after the restart starts; until then the button must show it was pressed.
+  const [restarting, setRestarting] = useState(false);
   const notesRef = useRef<HTMLDivElement>(null);
   const actionRef = useRef<HTMLDivElement>(null);
   const installing = status === "installing";
@@ -151,7 +153,17 @@ export function UpdateModal({
             <div style={{ fontSize: "var(--pdc-modal-body, 13px)" }}>
               {t.installed} {t.restartNote}
             </div>
-            <DialogButton ref={actionRef} onClick={() => restart()}>{t.restart}</DialogButton>
+            <DialogButton
+              ref={actionRef}
+              disabled={restarting}
+              onClick={() => {
+                if (restarting) return;
+                setRestarting(true);
+                restart();
+              }}
+            >
+              {restarting ? t.restarting : t.restart}
+            </DialogButton>
           </>
         ) : (
           <DialogButton
