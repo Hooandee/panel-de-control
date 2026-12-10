@@ -92,7 +92,10 @@ const font = {
 // Palette of the full-screen editor, as CSS values read where it is painted (Big Picture's window):
 // the active theme's --pdc-theme-* tokens, then Steam's own Big Picture palette.
 const tok = (name: string, fallback: string) => `var(--pdc-theme-${name}, ${fallback})`;
-/** A font size grown with the full-screen editor's frame (`--pdc-editor-scale`, 1 elsewhere). */
+/**
+ * A size grown with the full-screen editor's frame (`--pdc-editor-scale`, 1 elsewhere). Only Steam's fallbacks grow: a
+ * theme that publishes a size has already scaled it to the screen, as it does the frame's geometry.
+ */
 const scaled = (size: string) => `calc(${size} * var(--pdc-editor-scale, 1))`;
 const steam = (name: string, hex: string) => `var(--color-${name}, ${hex})`;
 const editorVars = {
@@ -110,11 +113,11 @@ const editorVars = {
   radiusSm: tok("radius-sm", "var(--radius-sm, 2px)"),
   radiusMd: tok("radius-md", "var(--radius-md, 4px)"),
   radiusLg: tok("radius-lg", "var(--radius-lg, 8px)"),
-  fontCaption: scaled(tok("font-caption", "12px")),
-  fontBody: scaled(tok("font-body", "14px")),
-  fontTitle: scaled(`min(${tok("font-value", "22px")}, 26px)`),
+  fontCaption: tok("font-caption", scaled("12px")),
+  fontBody: tok("font-body", scaled("14px")),
+  fontTitle: `min(${tok("font-value", scaled("22px"))}, ${scaled("26px")})`,
   /** The editor's own name in its header: a theme with a display size sets it, Steam keeps the title size. */
-  fontHeader: scaled(tok("editor-font-header", `min(${tok("font-value", "22px")}, 22px)`)),
+  fontHeader: tok("editor-font-header", `min(${tok("font-value", scaled("22px"))}, ${scaled("22px")})`),
   labelColor: tok("label-color", tok("text-muted", steam("greyneutral-11", "#8b929a"))),
   /**
    * Frame geometry of the full-screen editor. The fallback is the size measured for Steam (compact or wide frame);
@@ -146,7 +149,7 @@ const editorVars = {
     return `rgba(${tok("accent", currentAccentRgb())}, ${alpha})`;
   },
   sectionLabel: {
-    fontSize: scaled(tok("font-caption", "12px")),
+    fontSize: tok("font-caption", scaled("12px")),
     color: tok("label-color", tok("text-muted", steam("greyneutral-11", "#8b929a"))),
     textTransform: "var(--pdc-theme-label-transform, uppercase)",
     letterSpacing: 0.5,
