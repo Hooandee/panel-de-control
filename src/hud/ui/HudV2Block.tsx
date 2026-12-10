@@ -7,6 +7,7 @@ import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { ListRow, RowList } from "../../components/editor/ListRow";
 import { useElementSize } from "../../components/editor/useElementSize";
 import { useNearView } from "../../components/editor/useNearView";
+import { Skeleton } from "../../components/Skeleton";
 import { NoticeRow } from "../../components/NoticeRow";
 import { QamAction } from "../../components/QamAction";
 import { segmentItemStyle } from "../../components/segmented";
@@ -62,6 +63,7 @@ const FitThumb: FC<{ layout: HudLayout; capabilities: Capabilities; locale: stri
   const height = Math.round(width * ratio);
   return (
     <div ref={box} style={{ width: "100%", aspectRatio: `1 / ${ratio}`, minWidth: 0 }}>
+      {!(width > 0 && near) && <Skeleton height="100%" />}
       {width > 0 && near && <TemplateThumb layout={layout} width={width} height={height} capabilities={capabilities} locale={locale} source={live} padding={padding} boost={boost} maxScale={maxScale} />}
     </div>
   );
@@ -91,8 +93,8 @@ const Group: FC<{ title: string; id?: string; summary?: string; children: ReactN
       <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, minWidth: 0, paddingTop: theme.space.md }}>
         {id ? (
           <QamAction onPress={toggle} label={title} expanded={open}
-            style={{ display: "flex", alignItems: "center", gap: theme.space.sm, minHeight: 28, padding: `0 ${theme.space.xs}px`, margin: `0 -${theme.space.xs}px`, borderRadius: theme.radius.sm }}>
-            <span style={{ flex: "1 1 0", minWidth: 0 }}><Heading>{title}</Heading></span>
+            style={{ display: "flex", alignItems: "center", gap: theme.space.sm, minHeight: 28, padding: `0 ${theme.space.xs}px`, margin: `0 -${theme.space.xs}px`, borderRadius: theme.radius.sm, lineHeight: 1 }}>
+            <span style={{ flex: "1 1 0", minWidth: 0, display: "flex", alignItems: "center" }}><Heading>{title}</Heading></span>
             {!open && summary && <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, whiteSpace: "nowrap" }}>{summary}</span>}
             <Chevron aria-hidden size={16} color={theme.color.textMuted} style={{ flexShrink: 0 }} />
           </QamAction>
