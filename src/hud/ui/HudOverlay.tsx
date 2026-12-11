@@ -45,9 +45,7 @@ export const HudOverlay: FC = () => {
   }, [runtime, watchesEfficiency]);
   const groups = useMemo(() => {
     if (!layout) return [];
-    return groupsOf(layout, capabilities).map(group => watchesEfficiency && !hasEfficiency
-      ? { ...group, pieces: group.pieces.filter(piece => piece.metric !== "fps_per_watt") }
-      : group).filter(group => group.pieces.length);
+    return groupsOf(layout, capabilities, watchesEfficiency && !hasEfficiency ? "fps_per_watt" : undefined);
   }, [layout, capabilities, watchesEfficiency, hasEfficiency]);
   const metricsKey = metrics.join(",");
 
