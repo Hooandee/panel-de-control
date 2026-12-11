@@ -13,6 +13,8 @@ interface SelectorSnapshot {
   filtered: number;
   unchecked_shortcuts: number;
   unavailable?: Record<string, number>;
+  /** Milliseconds from the first compatibility request to the latest answer; absent until one arrives. */
+  compat_ms?: number;
   no_metadata: number;
   not_game: number;
   unreadable: number;
@@ -44,7 +46,7 @@ export function publishSelectorFailure() {
 
 export function publishSelectorContext(selection: Selection, listed: GameEntry[], complete: boolean | null,
   compatibility: SelectorSnapshot["compatibility"], filtered: number, unchecked_shortcuts: number, rejected?: Record<string, number>,
-  unavailable?: Record<string, number>, unavailableLibraries?: number) {
+  unavailable?: Record<string, number>, compatMs?: number | null, unavailableLibraries?: number) {
   const visible = new Set(listed.map((game) => game.liveAppid));
   const disagrees = (app: SelectorSteamMetadata) => !app.collection || app.local !== "true";
   const priority = (app: SelectorSteamMetadata) => Number(disagrees(app) || !visible.has(app.appid));
@@ -60,6 +62,7 @@ export function publishSelectorContext(selection: Selection, listed: GameEntry[]
     no_metadata: selection.no_metadata, not_game: selection.not_game, unreadable: selection.unreadable,
     ...(rejected ? { manifest_rejected: rejected } : {}),
     ...(unavailable && Object.keys(unavailable).length ? { unavailable } : {}),
+    ...(typeof compatMs === "number" ? { compat_ms: compatMs } : {}),
     ...(unavailableLibraries ? { unavailable_libraries: unavailableLibraries } : {}),
   };
   status = "observed";

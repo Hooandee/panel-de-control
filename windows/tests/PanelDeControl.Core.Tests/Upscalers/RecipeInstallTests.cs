@@ -407,19 +407,20 @@ public sealed class RecipeInstallTests : IDisposable
         const string settings = "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml";
         var utf8 = new System.Text.UTF8Encoding(false);
         var path = Path.Combine(_root, "profile", settings.Replace('/', Path.DirectorySeparatorChar));
-        var original = "﻿<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<rage__fwuiSettings>\r\n  <API>kSettingAPI_Vulkan</API>\r\n  <fsr2Index value=\"0\" />\r\n</rage__fwuiSettings>\r\n";
+        var original = "﻿<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<rage__fwuiSettings>\r\n  <API>kSettingAPI_Vulkan</API>\r\n  <fsr2Index value=\"0\" />\r\n  <dlssIndex value=\"0\" />\r\n</rage__fwuiSettings>\r\n";
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllBytes(path, utf8.GetBytes(original));
 
         var install = await Install(Resolve("1174180"));
 
-        Assert.Equal("set", Assert.Single(install.GameConfig).State);
-        Assert.Equal(original.Replace("kSettingAPI_Vulkan", "kSettingAPI_DX12"), utf8.GetString(File.ReadAllBytes(path)));
+        Assert.All(install.GameConfig, record => Assert.Equal("set", record.State));
+        Assert.Equal(original.Replace("kSettingAPI_Vulkan", "kSettingAPI_DX12").Replace("<fsr2Index value=\"0\" />", "<fsr2Index value=\"1\" />"),
+            utf8.GetString(File.ReadAllBytes(path)));
         OptiScalerInstaller.Uninstall(install);
         Assert.Equal(original, utf8.GetString(File.ReadAllBytes(path)));
 
         install = await Install(Resolve("1174180"));
-        var changed = File.ReadAllText(path).Replace("kSettingAPI_DX12", "kSettingAPI_Vulkan").Replace("value=\"0\"", "value=\"1\"");
+        var changed = File.ReadAllText(path).Replace("kSettingAPI_DX12", "kSettingAPI_Vulkan").Replace("<fsr2Index value=\"1\" />", "<fsr2Index value=\"0\" />");
         File.WriteAllText(path, changed);
         OptiScalerInstaller.Uninstall(install);
         Assert.Equal(changed, File.ReadAllText(path));
@@ -431,17 +432,57 @@ public sealed class RecipeInstallTests : IDisposable
         var documents = Path.Combine(_root, "OneDrive", "Documentos");
         var path = Path.Combine(documents, "Rockstar Games", "Red Dead Redemption 2", "Settings", "system.xml");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, "<API>kSettingAPI_Vulkan</API>");
+        const string original = "<API>kSettingAPI_Vulkan</API><fsr2Index value=\"0\" />";
+        File.WriteAllText(path, original);
         var recipe = Resolve("1174180");
 
         var install = await new OptiScalerInstaller(Catalog, _cache, "rdna35", Path.Combine(_root, "profile"), documents).InstallAsync(Analysis, recipe,
             new OptiScalerInstallRequest { Build = "fsr-3.1" }, null, _ => false, null, CancellationToken.None);
 
-        Assert.Equal("<API>kSettingAPI_DX12</API>", File.ReadAllText(path));
-        Assert.Equal(path, Assert.Single(install.GameConfig).Path);
+        Assert.Equal("<API>kSettingAPI_DX12</API><fsr2Index value=\"1\" />", File.ReadAllText(path));
+        Assert.All(install.GameConfig, record => Assert.Equal(path, record.Path));
+        Assert.Contains(install.GameConfig, record => record.Tag == "fsr2Index" && record.State == "set");
         Assert.False(Directory.Exists(Path.Combine(_root, "profile")));
         OptiScalerInstaller.Uninstall(install);
-        Assert.Equal("<API>kSettingAPI_Vulkan</API>", File.ReadAllText(path));
+        Assert.Equal(original, File.ReadAllText(path));
+    }
+
+    [Theory]
+    [InlineData("dlssIndex")]
+    [InlineData("xessIndex")]
+    public async Task RedDeadKeepsAnotherActiveScaler(string other)
+    {
+        var path = Path.Combine(_root, "profile", "Documents", "Rockstar Games", "Red Dead Redemption 2", "Settings", "system.xml");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var original = $"<API>kSettingAPI_Vulkan</API><fsr2Index value=\"0\" /><{other} value=\"2\"/>";
+        File.WriteAllText(path, original);
+
+        var install = await Install(Resolve("1174180"));
+
+        Assert.Equal(original.Replace("kSettingAPI_Vulkan", "kSettingAPI_DX12"), File.ReadAllText(path));
+        OptiScalerInstaller.Uninstall(install);
+        Assert.Equal(original, File.ReadAllText(path));
+    }
+
+    [Theory]
+    [InlineData("3", "3", "already")]
+    [InlineData("0", "1", "set")]
+    public void Fsr2OffModePreservesUserChoiceAndOnlyRestoresAnUnchangedPanelValue(string initial, string afterInstall, string state)
+    {
+        var path = Path.Combine(_root, "profile", "system.xml");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, $"<fsr2Index data-value=\"9\" value=\"{initial}\" />");
+        var change = new[] { new GameConfigChange("system.xml", "fsr2Index", "1", "value", "0") };
+
+        var record = Assert.Single(GameConfigFiles.Apply(Path.Combine(_root, "profile"), change));
+        Assert.Equal(state, record.State);
+        Assert.Equal($"<fsr2Index data-value=\"9\" value=\"{afterInstall}\" />", File.ReadAllText(path));
+        if (state == "set")
+        {
+            File.WriteAllText(path, "<fsr2Index data-value=\"9\" value=\"2\" />");
+        }
+        GameConfigFiles.Restore(new[] { record });
+        Assert.Equal(state == "set" ? "<fsr2Index data-value=\"9\" value=\"2\" />" : "<fsr2Index data-value=\"9\" value=\"3\" />", File.ReadAllText(path));
     }
 
     [Fact]
@@ -484,16 +525,22 @@ public sealed class RecipeInstallTests : IDisposable
     {
         var path = Path.Combine(_root, "profile", "Documents", "settings.xml");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, "<API>kSettingAPI_Vulkan</API>");
-        var change = new[] { new GameConfigChange("Documents/settings.xml", "API", "kSettingAPI_DX12") };
+        const string original = "<API>kSettingAPI_Vulkan</API><fsr2Index value=\"0\" />";
+        File.WriteAllText(path, original);
+        var change = new[]
+        {
+            new GameConfigChange("Documents/settings.xml", "API", "kSettingAPI_DX12"),
+            new GameConfigChange("Documents/settings.xml", "fsr2Index", "1", "value", "0"),
+        };
         var profile = Path.Combine(_root, "profile");
         var first = GameConfigFiles.Apply(profile, change);
 
         var second = GameConfigFiles.Carry(first, GameConfigFiles.Apply(profile, change));
 
-        Assert.Equal("set", second.Single().State);
+        Assert.All(second, record => Assert.Equal("set", record.State));
+        Assert.Equal("0", second[1].Before);
         GameConfigFiles.Restore(second);
-        Assert.Equal("<API>kSettingAPI_Vulkan</API>", File.ReadAllText(path));
+        Assert.Equal(original, File.ReadAllText(path));
     }
 
     [Fact]
@@ -501,7 +548,7 @@ public sealed class RecipeInstallTests : IDisposable
     {
         var install = await Install(Resolve("1174180"));
 
-        Assert.Equal("missing", Assert.Single(install.GameConfig).State);
+        Assert.All(install.GameConfig, record => Assert.Equal("missing", record.State));
         Assert.False(Directory.Exists(Path.Combine(_root, "profile")));
         Assert.Empty(OptiScalerInstaller.Uninstall(install));
     }
@@ -511,16 +558,17 @@ public sealed class RecipeInstallTests : IDisposable
     {
         var path = Path.Combine(_root, "profile", "Documents", "Rockstar Games", "Red Dead Redemption 2", "Settings", "system.xml");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, "<API>kSettingAPI_Vulkan</API>");
+        File.WriteAllText(path, "<API>kSettingAPI_Vulkan</API><fsr2Index value=\"0\" />");
         var install = await Install(Resolve("1174180"));
 
         PanelInstallRecord.Write(Target, new StoredUpscaler(install, 1));
         var read = PanelInstallRecord.Read(Target)!;
 
-        var record = Assert.Single(read.Install.GameConfig);
-        Assert.Equal(("set", "kSettingAPI_Vulkan", path), (record.State, record.Before, record.Path));
+        Assert.Collection(read.Install.GameConfig,
+            record => Assert.Equal(("set", "kSettingAPI_Vulkan", path, (string?)null), (record.State, record.Before, record.Path, record.Attribute)),
+            record => Assert.Equal(("set", "0", path, "value"), (record.State, record.Before, record.Path, record.Attribute)));
         OptiScalerInstaller.Uninstall(read.Install);
-        Assert.Equal("<API>kSettingAPI_Vulkan</API>", File.ReadAllText(path));
+        Assert.Equal("<API>kSettingAPI_Vulkan</API><fsr2Index value=\"0\" />", File.ReadAllText(path));
     }
 
     [Fact]

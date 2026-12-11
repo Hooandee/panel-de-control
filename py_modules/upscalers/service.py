@@ -15,6 +15,7 @@ import zipfile
 from collections import Counter
 from collections.abc import Iterable
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 
 from json_store import atomic_json_save
@@ -1060,7 +1061,13 @@ class UpscalerService:
             if found:
                 live = recipes.from_facts(steam_appid, found, "optiscaler-wiki@live", self.wiki.page_facts(found.get("page")))
         recipe = recipes.recipe_for(steam_appid, live, game_build=installed.build_id if installed else None, local_appid=appid)
+        recipe = self._config_target(recipe, installed)
         return recipes.with_engine(recipe, appid, installed.root) if installed else recipe
+
+    def _config_target(self, recipe, installed):
+        steam_proton = bool(installed and recipe and recipe.appid == installed.appid
+                            and not (installed.native or installed.shortcut or installed.launcher))
+        return recipes.for_config_target(recipe, self.gpu, steam_proton=steam_proton)
 
     def refresh_wiki(self, appid: str | None = None) -> dict:
         result = self.wiki.refresh()
@@ -1125,7 +1132,7 @@ class UpscalerService:
         automatic = None
         recipe_info = _recipe_info(recipe)
         if recipe_info and recipe.game_config:
-            recipe_info["game_config_matches"] = game_config.matches(game_config.prefix_user(self.home, installed), recipe.game_config)
+            recipe_info["game_config_matches"] = game_config.matches(games.prefix_user(self.home, installed), recipe.game_config)
         if recipe_info and (installed.native or not analysis.get("inputs", {}).get(recipe_info["recommended_input"])):
             recipe_info["recommended_input"] = None
         if recipe_info and "luma" in recipe_info["needs"]:
@@ -1158,7 +1165,8 @@ class UpscalerService:
         status = None
         if isinstance(install, dict):
             status = self._status(install, entry, check_dll=False)
-            if self._managed_dll_changed(appid, install, installed):
+            if (_recipe_target_mismatch(installed.root, install, analysis, recipe)
+                    or self._managed_dll_changed(appid, install, installed)):
                 status = "broken"
         attempt = _repair_view(entry, install)
         correction = _correction_view(entry, install)
@@ -1552,6 +1560,8 @@ class UpscalerService:
                 if rollback:
                     if skyrim.applies_to(installed):
                         self._rollback_skyrim(installed, checkpoint)
+                    if record := checkpoint.get(game_config.PROFILE_RECEIPT):
+                        game_config.rollback_profile(record)
                     if receipt:
                         checkpoint["recipe_prefix"] = receipt
                         self.scaler_transitions._save(checkpoint)
@@ -2221,12 +2231,12 @@ class UpscalerService:
             "args": list(recipe.args) if recipe else [],
             "added_args": [],
         }
-        if automatic_operation and "game_config" in previous:
-            entry["install"]["game_config"] = previous["game_config"]
-        elif recipe and recipe.game_config and not automatic_operation:
-            entry["install"]["game_config"] = game_config.carry(
-                previous.get("game_config"), game_config.apply(game_config.prefix_user(self.home, installed), recipe.game_config))
         fresh = entry["install"]
+        if (recipe and recipe.game_config) or (automatic_operation and "game_config" in previous):
+            profile = recipe.game_config_profile if recipe else None
+            fresh.update(game_config.install(
+                games.prefix_user(self.home, installed), recipe.game_config if recipe else (), profile,
+                previous, automatic_operation, self._config_journal(appid) if profile else None))
         if settings:
             fresh["skyrim_settings"] = settings
         if lighting_settings:
@@ -2386,6 +2396,49 @@ class UpscalerService:
             timer = self._pending_marks.pop(live_appid, None)
         if timer is not None:
             timer.cancel()
+
+    def session_launch_config(self, appid: str) -> None:
+        if not appid.isdecimal() or appid not in self.state["games"]:
+            return
+        try:
+            with self._image_lock:
+                if (self.job() or {}).get("state") != "running":
+                    self._refresh_game_config(appid)
+        except Exception as error:  # noqa: BLE001
+            if self.logger:
+                self.logger.warning("Game config update failed: %s", type(error).__name__)
+
+    def _refresh_game_config(self, appid: str) -> None:
+        entry = self.state["games"][appid]
+        install = entry.get("install") or {}
+        removal = (entry.get("last_removal") or {}).get(game_config.PROFILE_RECEIPT) or {}
+        pending = removal.get("pending_receipt")
+        records = install.get("game_config")
+        receipt = install.get(game_config.PROFILE_RECEIPT) or {}
+        needs_profile = receipt.get("state") in ("missing", "write_failed")
+        if not (pending or isinstance(records, list) or needs_profile):
+            return
+        installed = self._find(appid) if not pending or not pending.get("path") else None
+        if pending:
+            restored = self._restore_config_profile(appid, installed, {game_config.PROFILE_RECEIPT: pending})
+            if not restored or restored.get("pending_receipt"):
+                return
+            entry["last_removal"][game_config.PROFILE_RECEIPT] = restored
+            self._save()
+            installed = installed or (self._find(appid) if install else None)
+        if not installed or not (recipe := self._recipe(appid, entry.get("identity"), installed)) or not recipe.game_config:
+            return
+        user = games.prefix_user(self.home, installed)
+        if needs_profile and (profile := recipe.game_config_profile):
+            install[game_config.PROFILE_RECEIPT] = game_config.apply_profile(user, recipe.game_config, profile)
+        elif isinstance(records, list) and not recipe.game_config_profile:
+            updated = game_config.refresh(user, records, recipe.game_config)
+            if updated is records:
+                return
+            install["game_config"] = updated
+        else:
+            return
+        self._save()
 
     def close_helix_fg_logs(self) -> None:
         self._helix_fg_logs.close()
@@ -2710,12 +2763,13 @@ class UpscalerService:
         log = Path(game["log_path"]) if game.get("log_path") else exe_folder / "helixsr.log"
         meta = target / games.MANIFEST_DIR
         meta.mkdir(exist_ok=True)
-        atomic_json_save(str(meta / HELIX_MARKER), {"way": build.way, "release": self.helix.release.name})
+        release = self.helix.release.name
+        atomic_json_save(str(meta / HELIX_MARKER), {"way": build.way, "release": release})
         ownership.own_like(target, [meta])
 
         now = time.time()
         entry["install"] = {
-            "build": build.id, "engine": "helixsr", "way": build.way,
+            "build": build.id, "engine": "helixsr", "way": build.way, "helix_release": release,
             "proxy": None,
             "target": str(target), "exe": analysis["exe"], "exe_folder": str(exe_folder), "log": str(log),
             "helix_file": str(log.parent / HELIX_INSTALL_FILE),
@@ -2794,6 +2848,10 @@ class UpscalerService:
         else:
             self._drop(old, installed.root, preserve_game_config=bool(pending and pending.get("automatic")),
                        preserve_skyrim=skyrim.applies_to(installed))
+            if not (pending and pending.get("automatic")):
+                restored = self._restore_config_profile(appid, installed, old)
+                if restored and restored.get("pending_receipt"):
+                    entry["last_removal"] = {**(entry.get("last_removal") or {}), game_config.PROFILE_RECEIPT: restored}
         if old.get("launcher"):
             try:
                 self._launcher_overrides(installed, old, remove=True)
@@ -2858,8 +2916,33 @@ class UpscalerService:
             pass
         raise UpscalerError("recipe_files_invalid", "SettingsUser.json")
 
+    def _restore_config_profile(self, appid: str, installed: games.Installed | None, install: dict) -> dict | None:
+        if install.get("engine", "optiscaler") != "optiscaler":
+            return None
+        receipt = install.get(game_config.PROFILE_RECEIPT)
+        try:
+            has_path = isinstance(receipt, dict) and receipt.get("path")
+            recipe = recipes.recipe_for(appid, game_build=installed.build_id) if installed and not has_path else None
+            profile = recipe.game_config_profile if recipe else None
+            if not receipt and not (profile and self._config_target(recipe, installed).game_config_profile):
+                return None
+            user = games.prefix_user(self.home, installed) if profile else None
+            result = game_config.restore_profile(user, recipe.game_config if profile else (), profile,
+                                                 receipt, self._config_journal(appid))
+        except Exception:  # noqa: BLE001 — retain the receipt if the file could not be restored
+            result = {"state": "write_failed"}
+        if result["state"] in ("missing", "write_failed") and isinstance(receipt, dict) and receipt.get("state") == "set":
+            result["pending_receipt"] = receipt
+        return result
+
+    def _config_journal(self, appid):
+        return partial(self._record_game_settings, appid, game_config.PROFILE_RECEIPT)
+
     def _record_skyrim(self, before: dict, after: dict, field="skyrim_settings"):
-        checkpoint = self.scaler_transitions.pending(skyrim.APPID)
+        return self._record_game_settings(skyrim.APPID, field, before, after)
+
+    def _record_game_settings(self, appid: str, field: str, before: dict, after: dict):
+        checkpoint = self.scaler_transitions.pending(appid)
         if not checkpoint:
             return None
         previous = copy.deepcopy(checkpoint.get(field))
@@ -2879,7 +2962,7 @@ class UpscalerService:
 
     def _set_skyrim_fg(self, installed: games.Installed, enabled: bool, previous=None) -> dict:
         try:
-            return skyrim.set_fg(installed.root, game_config.prefix_user(self.home, installed), enabled, previous,
+            return skyrim.set_fg(installed.root, games.prefix_user(self.home, installed), enabled, previous,
                                  self._record_skyrim, self._record_skyrim_display)
         except (OSError, UnicodeError, RuntimeError):
             raise UpscalerError("recipe_files_invalid", "SkyrimPrefs.ini") from None
@@ -2891,7 +2974,7 @@ class UpscalerService:
         return self._record_skyrim(before, after, "skyrim_display")
 
     def _restore_skyrim_fg(self, installed: games.Installed, receipt: dict) -> None:
-        skyrim.restore_fg(installed.root, game_config.prefix_user(self.home, installed), receipt,
+        skyrim.restore_fg(installed.root, games.prefix_user(self.home, installed), receipt,
                           self._record_skyrim, self._record_skyrim_display)
 
     def _rollback_skyrim(self, installed: games.Installed, checkpoint: dict) -> None:
@@ -2900,7 +2983,7 @@ class UpscalerService:
                                     section_name=skyrim.LIGHTING_SECTION)
         if record := checkpoint.get("skyrim_settings"):
             skyrim.restore_settings(installed.root, record["before"], expected=record["after"])
-        if (record := checkpoint.get("skyrim_display")) and (user := game_config.prefix_user(self.home, installed)):
+        if (record := checkpoint.get("skyrim_display")) and (user := games.prefix_user(self.home, installed)):
             skyrim.rollback_display(user, record)
 
     def _drop(self, install: dict, root: Path, final: bool = False, *, preserve_game_config: bool = False,
@@ -2913,7 +2996,7 @@ class UpscalerService:
                 lighting = install.get("skyrim_lighting")
                 settings = install.get("skyrim_settings")
                 skyrim_install = self._find(skyrim.APPID) if fg else None
-                user = game_config.prefix_user(self.home, skyrim_install) if skyrim_install else None
+                user = games.prefix_user(self.home, skyrim_install) if skyrim_install else None
                 try:
                     with skyrim.restoration_journals(root, user, self._record_skyrim,
                                                       self._record_skyrim_lighting, self._record_skyrim_display) as journals:
@@ -3546,6 +3629,23 @@ class UpscalerService:
             result = {"kept": kept, "overrides": _owned_overrides(install), "args": install.get("added_args", [])}
         if install.get("engine") == "proton":
             result["env"] = _owned_env(install)
+        # A later install must not overwrite the observation made before the UI clears the Steam options.
+        removal = {"at": time.time(), "phase": "backend_files_removed", "kept_count": len(kept)}
+        previous = (entry.get("last_removal") or {}).get(game_config.PROFILE_RECEIPT) or {}
+        settings = self._restore_config_profile(appid, installed, install)
+        if previous.get("pending_receipt") and not (settings or {}).get("pending_receipt"):
+            settings = previous
+        if settings:
+            removal[game_config.PROFILE_RECEIPT] = settings
+        if installed and not installed.native:
+            try:
+                analysis = games.analyze(installed.root, install.get("exe"), installed.exe)
+                files = diagnostics.game_files(installed, analysis, [])
+                removal.update(loaders=files["loaders"], inputs=files["inputs"],
+                               prefix=diagnostics.proton_prefix(self.home, appid))
+            except Exception as error:  # noqa: BLE001 — observation must not interrupt removal
+                removal["observation_error"] = type(error).__name__
+        entry["last_removal"] = removal
         entry["install"] = None
         self._save()
         return result
@@ -4187,12 +4287,15 @@ class UpscalerService:
             self._save()
         return {"result": result, "facts": facts}
 
-    def diagnose(self, appid: str) -> dict:
+    def diagnose(self, appid: str, deadline: float | None = None, progress: dict | None = None) -> dict:
+        progress = progress if progress is not None else {}
         appid = str(appid)
         entry = self.state["games"].get(appid, {})
         lookup = Counter()
+        progress["reading_step"] = "steam_lookup"
         installed = self._find(appid, lookup)
-        report = diagnostics.game_report(self.home, appid, entry, installed)
+        progress["reading_step"] = "game_report"
+        report = diagnostics.game_report(self.home, appid, entry, installed, deadline)
         report["steam_lookup"] = dict(lookup)
         report["image_settings"] = self.image_settings(appid)
         report["solution"] = diagnostics.solution((entry.get("install") or {}).get("solution"))
@@ -4202,11 +4305,14 @@ class UpscalerService:
                 report["mako_profile"] = profile_key
         except UpscalerError as error:
             report["mako_reason"] = error.code
+        progress["reading_step"] = "analysis"
         recipe = self._recipe(appid, entry.get("identity"), installed)
         report["current_solution"] = None
         if installed:
             analysis = NATIVE_ANALYSIS if installed.native else games.analyze(
                 installed.root, entry.get("exe"), recipe.exe if recipe else installed.exe)
+            if mismatch := _recipe_target_mismatch(installed.root, entry.get("install"), analysis, recipe):
+                report["target_mismatch"] = mismatch
             automatic = None
             try:
                 automatic = auto_recipes.plan(recipe, installed)
@@ -4227,9 +4333,13 @@ class UpscalerService:
                 except (OSError, ValueError, TypeError, AttributeError):
                     continue
             if not installed.native:
+                progress["reading_step"] = "game_files"
                 report["game_files"] = diagnostics.game_files(installed, analysis, owned)
+                progress["reading_step"] = "proton_prefix"
                 report["proton_prefix"] = diagnostics.proton_prefix(self.home, appid)
+                progress["reading_step"] = "game_crash"
                 report["game_crash"] = diagnostics.game_crash(self.home, appid)
+        progress["reading_step"] = "recipe"
         info = _recipe_info(recipe)
         report["recipe"] = diagnostics.fields(info, ("status", "broken", "linux", "optipatcher", "proxy", "declined_proxy", "dll_blocked"))
         mod = self.user_mods.status(appid)
@@ -4283,25 +4393,25 @@ class UpscalerService:
         priority = [str(value) for value in ((context.get("running") or {}).get("live_appid"),
                     (job or {}).get("appid")) if value is not None]
         appids = list(dict.fromkeys([*priority, *(appid for appid, _ in touched)]))[:12]
+        # Publish the stored records before any per-game I/O can spend the scan budget.
+        records = result["games"]
+        for appid in appids:
+            try:
+                records.append(diagnostics.recorded_state(appid, self.state["games"].get(appid, {})))
+            except Exception:  # noqa: BLE001 — the full read below still runs
+                records.append({"appid": appid, "scanned": False})
         for index, appid in enumerate(appids):
             if index and time.monotonic() - started > budget_s:
                 result["games_skipped"] = appids[index:]
                 break
             game_started = time.monotonic()
             result["reading"] = appid
-            # Panel's own record of the game is published before the disk reads, so a slow card still sends it.
-            slot = len(result["games"])
             try:
-                recorded = diagnostics.recorded_state(appid, self.state["games"].get(appid, {}))
-            except Exception:  # noqa: BLE001 — the full read below still runs
-                recorded = {"appid": appid, "scanned": False}
-            result["games"].append(recorded)
-            try:
-                report = self.diagnose(appid)
+                report = self.diagnose(appid, deadline=started + budget_s, progress=result)
             except Exception as error:
-                report = {**recorded, "error": type(error).__name__}
+                report = {**records[index], "error": type(error).__name__}
             report["elapsed_ms"] = round((time.monotonic() - game_started) * 1000)
-            result["games"][slot] = report
+            records[index] = report
         sections = (
             # What the user was offered on this GPU, so a "not supported" complaint shows what Panel showed.
             ("builds", lambda: [diagnostics.fields(row, ("id", "supported", "may_fallback"))
@@ -4327,6 +4437,7 @@ class UpscalerService:
             except Exception as error:
                 result["mako_launchers"] = {"error": type(error).__name__}
         result.pop("reading", None)
+        result.pop("reading_step", None)
         result["elapsed_ms"] = round((time.monotonic() - started) * 1000)
         return result
 
@@ -4350,6 +4461,12 @@ class UpscalerService:
             if "optiscaler" in found and started is not None and isinstance(install.get("installed_at"), (int, float)):
                 found["optiscaler"].update(started_at=started, installed_at=install["installed_at"], appid=appid)
         return found
+
+    def session_lsfg_cursor(self):
+        return self.lsfg.runtime_log.cursor()
+
+    def session_lsfg_window(self, appid, start, end):
+        return self.lsfg.runtime_log.window(start, end, appid)
 
     def session_mako_runtime(self, appid) -> dict:
         starts = self._session_wall.get(str(appid))
@@ -4506,6 +4623,18 @@ def _installed_target(install: dict, root: Path) -> Path | None:
         return canonical_target if target.resolve() == canonical_target else None
     except (OSError, RuntimeError):
         return None
+
+
+def _recipe_target_mismatch(root: Path, install, analysis: dict, recipe) -> dict | None:
+    if (not isinstance(install, dict) or install.get("engine", "optiscaler") != "optiscaler"
+            or not recipe or not recipe.exe or analysis["exe"] != recipe.exe or analysis["manual"]):
+        return None
+    installed = _installed_target(install, root)
+    selected = _installed_target({"target": analysis["target"]}, root)
+    if installed is None or selected is None or installed == selected:
+        return None
+    root = root.resolve()
+    return {"installed": installed.relative_to(root).as_posix(), "selected": selected.relative_to(root).as_posix()}
 
 
 def _read_managed_manifest(target: Path) -> dict | None:
@@ -4713,6 +4842,8 @@ def _recipe_info(recipe) -> dict | None:
             "recommended_input": recipe.recommended_input,
             "game_settings": [{"setting": setting, "value": value} for setting, value in getattr(recipe, "game_settings", ())],
             "game_config": bool(getattr(recipe, "game_config", ())),
+            "game_fsr_mako": bool(recipe.game_config_profile and recipe.recommended_input in ("fsr31", "fsr2")
+                                  and recipe.quality_owner == "game" and not recipe.optiscaler_fg),
             "anr_settings": [{"setting": setting, "value": value} for setting, value in getattr(recipe, "anr_settings", ())],
             # REFramework rewrites its own config when the game closes: its quality only changes with the game closed.
             "quality_on_exit": bool(getattr(recipe, "reframework_upscaler", False)),
@@ -4742,7 +4873,7 @@ def _quality_check(install: dict, facts: dict) -> dict | None:
     """Whether the game asked OptiScaler for its render size, the only way the chosen quality reaches it.
 
     Judged from the first launch after the quality last changed: the context's render size against the ratio
-    Panel wrote. Games that size themselves (Witcher 3 through its FSR) keep their own ratio."""
+    Panel wrote. Games that size themselves keep their own ratio."""
     ratio = catalog.QUALITY_RATIOS.get((install.get("options") or {}).get("quality") or "")
     seen = facts.get("initial_resolution")
     if ratio is None or not seen or facts.get("stale") or install.get("engine", "optiscaler") != "optiscaler" or _is_helix(install):

@@ -163,8 +163,7 @@ def test_the_bundled_catalog_keeps_every_recipe_when_one_game_file_is_broken(tmp
     assert "999999" not in bundled.games and len(bundled.games) == len(real().games)
 
 
-def test_a_reinstall_that_kept_the_earlier_edit_remembers_the_users_original(tmp_path, monkeypatch):
-    monkeypatch.setattr(game_config.ownership, "own_like", lambda folder, paths: None)
+def test_a_reinstall_that_kept_the_earlier_edit_remembers_the_users_original(tmp_path):
     path = tmp_path / "system.xml"
     path.write_text("<API>kSettingAPI_Vulkan</API>")
     entries = (("system.xml", "API", "kSettingAPI_DX12"),)

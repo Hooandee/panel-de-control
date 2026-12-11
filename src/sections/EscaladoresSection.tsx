@@ -100,7 +100,7 @@ export const EscaladoresSection: FC = () => {
     return onUpscalersGameRequest(open);
   }, [overview, games, inventory]);
 
-  const { compat, checked, status } = useGameCompatibility(games, !!overview);
+  const { compat, checked, status, waited } = useGameCompatibility(games, !!overview);
   const selected = games.find((game) => game.liveAppid === selectedAppid
     && (!compat[String(game.liveAppid)]?.unavailable || String(game.liveAppid) in (overview?.installs ?? {})));
   const closeGame = useCallback(() => {
@@ -134,9 +134,9 @@ export const EscaladoresSection: FC = () => {
       }
       const hidden = games.filter((game) => !rows.includes(game));
       const filtered = hidden.filter((game) => checked?.has(String(game.liveAppid))).length;
-      publishSelectorContext(selection, rows, inventory?.complete ?? null, status, filtered, hidden.length - filtered, inventory?.rejected, reasons, inventory?.unavailable_libraries);
+      publishSelectorContext(selection, rows, inventory?.complete ?? null, status, filtered, hidden.length - filtered, inventory?.rejected, reasons, waited, inventory?.unavailable_libraries);
     }
-  }, [overview, failed, selected, games, rows, status, compat, checked, selection, inventory]);
+  }, [overview, failed, selected, games, rows, status, compat, checked, selection, inventory, waited]);
 
   return (
     <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>

@@ -741,6 +741,7 @@ public sealed class UpscalerStateStore
                 {
                     File = Text(setting.Get("file")) ?? "",
                     Tag = Text(setting.Get("tag")) ?? "",
+                    Attribute = Text(setting.Get("attribute")),
                     Value = Text(setting.Get("value")) ?? "",
                     State = Text(setting.Get("state")) ?? "missing",
                     Before = Text(setting.Get("before")),
@@ -868,6 +869,10 @@ public sealed class UpscalerStateStore
                     Member("value", new DataString(setting.Value)),
                     Member("state", new DataString(setting.State)),
                 };
+                if (setting.Attribute is not null)
+                {
+                    entry.Add(Member("attribute", new DataString(setting.Attribute)));
+                }
                 if (setting.Before is not null)
                 {
                     entry.Add(Member("before", new DataString(setting.Before)));

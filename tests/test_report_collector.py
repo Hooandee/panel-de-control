@@ -2,6 +2,7 @@ import re
 import json
 import os
 import types
+from pathlib import Path
 
 from pdc_report import collector as report_collector
 from pdc_report.collector import (
@@ -461,15 +462,34 @@ def test_frontend_exception_names_only_the_error_type_and_a_fixed_origin(tmp_pat
 
     assert diagnostics["signals"] == [
         {"source": "cef_log.txt", "kind": "decky_frontend_exception",
-         "error_type": "TypeError", "origin": "panel", "line": 2},
+         "error_type": "TypeError", "origin": "panel", "line": 2, "cef_time": "09-27 14:00:00"},
         {"source": "cef_log.txt", "kind": "decky_frontend_exception",
-         "error_type": "ReferenceError", "origin": "steamgriddb"},
+         "error_type": "ReferenceError", "origin": "steamgriddb", "cef_time": "09-27 14:00:01"},
         {"source": "cef_log.txt", "kind": "decky_frontend_exception",
-         "error_type": "TypeError", "origin": "other_plugin"},
+         "error_type": "TypeError", "origin": "other_plugin", "cef_time": "09-27 14:00:02"},
         {"source": "cef_log.txt", "kind": "decky_frontend_exception",
-         "error_type": "SyntaxError", "origin": "decky"},
+         "error_type": "SyntaxError", "origin": "decky", "cef_time": "09-27 14:00:03"},
     ]
     assert "hunter2" not in str(diagnostics)
+
+
+def test_frontend_crash_clocks_distinguish_the_reported_panel_typeerror_from_decky(tmp_path):
+    fixture = json.loads((Path(__file__).parent / "fixtures/issue_1118_frontend.json").read_text())
+    paths = {"panel": "plugins/Panel%20de%20Control/dist/index.js", "decky": "frontend/index.js"}
+    lines = [
+        f'[1104/17220{index}.123456:INFO:CONSOLE(9)] "Uncaught {signal["error_type"]}: private", '
+        f'source: http://localhost:1337/{paths[signal["origin"]]} (9)\n'
+        for index, signal in enumerate(fixture["signals"])
+    ]
+    current = tmp_path / "cef_log.txt"
+    previous = tmp_path / "cef_log.previous.txt"
+    _write(previous, "".join(lines))
+    _write(current, "")
+    diagnostics = frontend_crash_diagnostics([str(current), str(previous)])
+    assert [signal["origin"] for signal in diagnostics["signals"]] == ["decky"] * 4 + ["panel"]
+    assert [signal["cef_time"] for signal in diagnostics["signals"]] == [f"11-04 17:22:0{i}" for i in range(5)]
+    assert all(signal["source"] == previous.name for signal in diagnostics["signals"])
+    assert "private" not in str(diagnostics)
 
 
 def test_steam_ui_exception_names_type_property_and_script_once(tmp_path):
@@ -480,7 +500,7 @@ def test_steam_ui_exception_names_type_property_and_script_once(tmp_path):
     )
     _write(
         current,
-        line * 30
+        line * 29 + line.replace("112413", "112414")
         + '[1110/112413.496642:INFO:CONSOLE(1)] "TypeError: Cannot read properties of undefined '
         "(reading 'values')\", source: https://steamloopback.host/library.js (1)\n"
         + '[1110/112414.000000:INFO:CONSOLE(1)] "Uncaught TypeError: user@example.com is not a function", '
@@ -491,11 +511,13 @@ def test_steam_ui_exception_names_type_property_and_script_once(tmp_path):
 
     assert diagnostics["signals"] == [
         {"source": "cef_log.txt", "kind": "steam_ui_exception", "error_type": "TypeError",
-         "script": "libraries", "reading": "values", "count": 30},
+         "script": "libraries", "reading": "values", "count": 30,
+         "first_cef_time": "11-10 11:24:13", "last_cef_time": "11-10 11:24:14"},
         {"source": "cef_log.txt", "kind": "steam_ui_exception", "error_type": "TypeError",
-         "script": "library", "reading": "values", "count": 1},
+         "script": "library", "reading": "values", "count": 1,
+         "first_cef_time": "11-10 11:24:13", "last_cef_time": "11-10 11:24:13"},
         {"source": "cef_log.txt", "kind": "steam_ui_exception", "error_type": "TypeError",
-         "script": "other", "count": 1},
+         "script": "other", "count": 1, "first_cef_time": "11-10 11:24:14", "last_cef_time": "11-10 11:24:14"},
     ]
     assert "user@example.com" not in str(diagnostics)
     assert "secret" not in str(diagnostics)
@@ -1619,9 +1641,9 @@ def test_panel_exception_names_the_bundle_line_and_a_fixed_property(tmp_path):
     signals = frontend_crash_diagnostics([str(current)])["signals"]
     assert signals == [
         {"source": "cef_log.txt", "kind": "decky_frontend_exception", "error_type": "TypeError", "origin": "panel",
-         "line": 41237, "reading": "appid"},
+         "line": 41237, "reading": "appid", "cef_time": "11-04 23:29:00"},
         {"source": "cef_log.txt", "kind": "decky_frontend_exception", "error_type": "TypeError", "origin": "panel",
-         "line": 7, "reading": "other"},
+         "line": 7, "reading": "other", "cef_time": "11-04 23:29:01"},
     ]
     assert "MyPrivateKey" not in str(signals)
 
@@ -1806,3 +1828,21 @@ def test_kernel_logs_capture_session_crashes_behind_a_cef_disconnect():
 
     out = kernel_logs(run)
     assert "gamescope-wl" in out["session_crashes"]
+
+
+def test_game_session_process_names_survive_redaction_and_nothing_else_does():
+    session = {"t": 1796792620.0, "l": "I", "s": "upscalers", "m": "game_session", "appid": "1174180",
+               "process": [{"at": 20, "reaper": True, "processes": 28,
+                            "names": ["srt-bwrap", "PlayRDR2.exe", "launcher.exe", "rockstarerrorha"]}],
+               "process_last": {"at": 80, "names": ["PlayRDR2.exe", "rockstarservice"]},
+               "note": "unit 8C2AB9F01D"}
+    bundle = {"journal": {"recent": [session], "older": [session]},
+              "state": {"names": ["PlayRDR2.exe"]}}
+    out = redact_obj(bundle)
+    for entries in (out["journal"]["recent"], out["journal"]["older"]):
+        assert entries[0]["process"][0]["names"] == ["srt-bwrap", "PlayRDR2.exe", "launcher.exe", "rockstarerrorha"]
+        assert entries[0]["process_last"]["names"] == ["PlayRDR2.exe", "rockstarservice"]
+        assert entries[0]["note"] == "unit [serial]"
+    assert out["state"]["names"] == ["[serial].exe"]
+    leaked = {"journal": {"recent": [{"process": [{"names": ["C:\\users\\8C2AB9F01D\\a.exe", "SN 8C2AB9F01D"]}]}]}}
+    assert "8C2AB9F01D" not in json.dumps(redact_obj(leaked))

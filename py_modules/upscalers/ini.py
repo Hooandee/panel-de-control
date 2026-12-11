@@ -58,6 +58,24 @@ def read(text: str, dotted: str) -> str | None:
     return None
 
 
+def replace_existing(text: str, overrides: dict[str, str]) -> str:
+    """Replace only the first value of each key, preserving its whitespace and line ending."""
+    remaining = dict(overrides)
+    lines = text.splitlines(keepends=True)
+    section = None
+    for index, line in enumerate(lines):
+        if match := _SECTION.match(line):
+            section = match["name"]
+            continue
+        name, sep, value = line.partition("=")
+        key = f"{section}.{name.strip()}"
+        if section is not None and sep and key in remaining:
+            before = len(value) - len(value.lstrip(" \t"))
+            after = len(value.rstrip())
+            lines[index] = name + sep + value[:before] + remaining.pop(key) + value[max(before, after):]
+    return "".join(lines)
+
+
 _DEFAULT = re.compile(r"Default \(auto\) is ([^\s,;]+)|Default is ([^\s,;]+)", re.I)
 _CHOICE_TOKEN = re.compile(r"^[A-Za-z0-9_.\-]+$")
 

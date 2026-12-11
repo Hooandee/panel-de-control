@@ -161,7 +161,7 @@ def _installed_upscaling_hooks(logs: Path, launched: float) -> bool:
 
 
 def frame_generation_live(home: str, installed: games.Installed, proc: str) -> bool | None:
-    user = game_config.prefix_user(home, installed) if applies_to(installed) else None
+    user = games.prefix_user(home, installed) if applies_to(installed) else None
     process = _running_skyrim(Path(proc), installed.root, user.parents[2]) if user is not None else None
     if process is None:
         return None
@@ -519,7 +519,7 @@ def status(home: str, installed: games.Installed, proc: str) -> dict | None:
     ups_present = (root / _FEATURE).is_file()
     state = {"status": "not_loaded" if ups_present else "missing", "missing_dependencies": [],
              "running": False, "loaded_components": []}
-    user = game_config.prefix_user(home, installed)
+    user = games.prefix_user(home, installed)
     process = _running_skyrim(Path(proc), root, user.parents[2]) if user is not None else None
     if ups_present or process is not None:
         runtime, missing = _dependencies(root)
