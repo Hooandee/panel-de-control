@@ -1562,8 +1562,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
     private const byte CaptionHoverAlpha = 0x1F;
     private const byte CaptionPressedAlpha = 0x33;
 
-    // The app draws its own title bar: the sidebar reaches the top edge and the caption buttons take the skin's ink.
-    // A skin switch rebuilds the page, so this runs again with the new colours.
+    // A skin switch rebuilds the page, so the caption colours follow it.
     private void ExtendIntoTitleBar()
     {
         try

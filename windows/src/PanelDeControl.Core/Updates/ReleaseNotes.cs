@@ -26,7 +26,6 @@ public sealed class ReleaseNotesSection
         Lines = lines;
     }
 
-    /// <summary>The language heading, kept only when more than one language is shown.</summary>
     public string? Heading { get; }
 
     public IReadOnlyList<ReleaseNotesLine> Lines { get; }
@@ -55,7 +54,6 @@ public static class ReleaseNotes
     private static readonly Regex Heading = new(@"^\s*#{1,6}\s", RegexOptions.CultureInvariant);
     private static readonly Regex Link = new(@"\[([^\]]+)\]\([^)]+\)", RegexOptions.CultureInvariant);
 
-    /// <summary>Maps a BCP-47 tag such as <c>es-ES</c> or <c>pt-PT</c> to a notes language, or null.</summary>
     public static string? LanguageFor(string? tag)
     {
         var primary = tag?.Split('-')[0].ToLowerInvariant();
@@ -114,7 +112,6 @@ public static class ReleaseNotes
             : fallback.Select(section => new ReleaseNotesSection(section.Heading, Clean(section.Lines))).ToArray();
     }
 
-    // Plain text for a TextBlock: bullets marked, links reduced to their text, emphasis marks dropped.
     private static IReadOnlyList<ReleaseNotesLine> Clean(IEnumerable<string> lines)
     {
         var result = new List<ReleaseNotesLine>();

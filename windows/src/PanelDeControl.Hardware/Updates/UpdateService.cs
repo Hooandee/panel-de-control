@@ -11,8 +11,7 @@ namespace PanelDeControl.Hardware.Updates;
 
 public static class UpdatePaths
 {
-    // A packaged process sees %LOCALAPPDATA% redirected to the package's LocalCache, while Setup runs elevated
-    // outside the package: both use the physical folder. Setup puts state.json back after the reinstall.
+    // The physical LocalCache path, the one restore-update-state.ps1 writes from outside the package.
     public static string Root { get; } = Path.Combine(LocalData(), "PanelDeControl", "updates");
 
     private static string LocalData()
@@ -25,10 +24,7 @@ public static class UpdatePaths
 
 public interface IUpdateInstallerLauncher
 {
-    /// <summary>
-    /// Starts Setup elevated; throws <see cref="OperationCanceledException"/> when the UAC prompt is declined.
-    /// <paramref name="carriedState"/> is the updater state, base64, that Setup writes back as the person.
-    /// </summary>
+    /// <summary>Throws <see cref="OperationCanceledException"/> when the UAC prompt is declined.</summary>
     void Launch(string installerPath, string carriedState);
 }
 
@@ -40,9 +36,8 @@ public sealed class ElevatedSetupLauncher : IUpdateInstallerLauncher
     {
         try
         {
-            // Started through the shell's elevation broker, so Setup is not a child of the package and keeps
-            // running while install.ps1 closes the companion and the widget. /RELAUNCH reopens the app at the end;
-            // /UPDATESTATE survives the package removal that deletes this folder.
+            // Through the shell's elevation broker Setup is not a child of the package, so it survives install.ps1
+            // closing the companion; /UPDATESTATE carries the state across the package removal.
             using var _ = Process.Start(new ProcessStartInfo(installerPath, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH=1 /UPDATESTATE=" + carriedState)
             {
                 UseShellExecute = true,
@@ -57,10 +52,6 @@ public sealed class ElevatedSetupLauncher : IUpdateInstallerLauncher
     }
 }
 
-/// <summary>
-/// Checks GitHub's latest release, downloads its Windows installer, verifies the SHA-256 GitHub recorded on upload
-/// and runs it. Checks once a day on its own unless the person turned that off.
-/// </summary>
 public sealed class UpdateService
 {
     public static readonly Uri LatestReleaseUri = new(GitHubReleaseParser.LatestReleaseUrl);
@@ -157,7 +148,6 @@ public sealed class UpdateService
         }
     }
 
-    /// <summary>Starts the download in the background; the widget follows it through <see cref="Status"/>.</summary>
     public UpdateResponse StartInstall()
     {
         UpdateRelease release;
@@ -301,17 +291,13 @@ public sealed class UpdateService
                     throw new InvalidDataException("update_hash_mismatch");
                 }
 
+                string carried;
                 lock (gate)
                 {
                     phase = UpdatePhase.Installing;
                     progress = 100;
                     state = state with { PendingFrom = current?.ToString(), PendingTo = release.Version.ToString(), PendingAt = now() };
                     SaveState();
-                }
-
-                string carried;
-                lock (gate)
-                {
                     carried = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(state));
                 }
 
@@ -325,8 +311,7 @@ public sealed class UpdateService
             var code = exception switch
             {
                 OperationCanceledException { Message: "update_cancelled" } => "update_cancelled",
-                InvalidDataException { Message: "update_hash_mismatch" } => "update_hash_mismatch",
-                InvalidDataException { Message: "update_size_mismatch" } => "update_hash_mismatch",
+                InvalidDataException => "update_hash_mismatch",
                 HttpRequestException or OperationCanceledException => "update_download_failed",
                 _ => "update_install_failed",
             };
@@ -360,7 +345,7 @@ public sealed class UpdateService
             written += read;
             if (written > release.AssetSize)
             {
-                throw new InvalidDataException("update_size_mismatch");
+                throw new InvalidDataException("update_hash_mismatch");
             }
 
             await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
@@ -372,14 +357,13 @@ public sealed class UpdateService
 
         if (written != release.AssetSize)
         {
-            throw new InvalidDataException("update_size_mismatch");
+            throw new InvalidDataException("update_hash_mismatch");
         }
     }
 
     private void AddUserAgent(HttpRequestMessage request) =>
         request.Headers.UserAgent.Add(new ProductInfoHeaderValue("PanelDeControl-Windows", current?.ToString() ?? "0.0.0"));
 
-    // Runs once at start: the version now installed tells whether the last in-app update went through.
     private void SettlePendingUpdate()
     {
         if (state.PendingTo is null)

@@ -26,7 +26,6 @@ public readonly struct ReleaseVersion : IComparable<ReleaseVersion>
 
     public int Patch { get; }
 
-    /// <summary>Reads a tag such as <c>panel-de-control-v0.107.0</c> or a package version such as <c>0.107.0.0</c>.</summary>
     public static bool TryParse(string? text, out ReleaseVersion version)
     {
         version = default;
@@ -51,7 +50,6 @@ public readonly struct ReleaseVersion : IComparable<ReleaseVersion>
     public override string ToString() => $"{Major}.{Minor}.{Patch}";
 }
 
-/// <summary>The Windows installer of one published release, with the SHA-256 GitHub computed when it was uploaded.</summary>
 public sealed class UpdateRelease
 {
     public UpdateRelease(ReleaseVersion version, string pageUrl, string assetName, string assetUrl, long assetSize, string sha256, string? notes = null)
@@ -75,14 +73,12 @@ public sealed class UpdateRelease
 
     public long AssetSize { get; }
 
-    /// <summary>Lower-case hex.</summary>
     public string Sha256 { get; }
 
     /// <summary>The release body (Markdown, every language), cut to <see cref="ReleaseNotes.MaximumLength"/>.</summary>
     public string? Notes { get; }
 }
 
-/// <summary>Reads <c>GET /repos/{owner}/{repo}/releases/latest</c>.</summary>
 public static class GitHubReleaseParser
 {
     public const string LatestReleaseUrl = "https://api.github.com/repos/Hooandee/panel-de-control/releases/latest";
@@ -287,7 +283,6 @@ public sealed class UpdateResponse
     [DataMember(Name = "phase", Order = 1, IsRequired = true)]
     public UpdatePhase Phase { get; private set; }
 
-    /// <summary>Installed version, <c>major.minor.patch</c>.</summary>
     [DataMember(Name = "current", Order = 2, EmitDefaultValue = false)]
     public string? Current { get; private set; }
 
@@ -305,7 +300,6 @@ public sealed class UpdateResponse
     [DataMember(Name = "last_check", Order = 6, EmitDefaultValue = false)]
     public string? LastCheck { get; private set; }
 
-    /// <summary>Download progress, 0-100.</summary>
     [DataMember(Name = "progress", Order = 7)]
     public int Progress { get; private set; }
 
@@ -316,7 +310,6 @@ public sealed class UpdateResponse
     [DataMember(Name = "installed_from", Order = 9, EmitDefaultValue = false)]
     public string? InstalledFrom { get; private set; }
 
-    /// <summary>Release notes of <see cref="Latest"/>, Markdown with every language; the widget picks one.</summary>
     [DataMember(Name = "notes", Order = 10, EmitDefaultValue = false)]
     public string? Notes { get; private set; }
 

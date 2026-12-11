@@ -4,7 +4,6 @@ namespace PanelDeControl.Hardware;
 
 public static class PackageVersion
 {
-    // The companion runs from a folder inside the package; its manifest names the version people install.
     public static string? Read()
     {
         try

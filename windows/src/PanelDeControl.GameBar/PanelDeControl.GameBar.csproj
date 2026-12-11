@@ -54,6 +54,7 @@
     </Compile>
     <Compile Include="BrightnessControlClient.cs" />
     <Compile Include="RefreshRateClient.cs" />
+    <Compile Include="CompanionPipe.cs" />
     <Compile Include="ReportClient.cs" />
     <Compile Include="UpdatesClient.cs" />
     <Compile Include="ControlPanelWidget.Updates.cs">

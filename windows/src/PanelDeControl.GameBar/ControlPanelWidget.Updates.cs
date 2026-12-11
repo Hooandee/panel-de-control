@@ -10,7 +10,6 @@ using Windows.UI.Xaml.Shapes;
 
 namespace PanelDeControl.GameBar;
 
-// Ajustes > Actualizaciones: the companion checks GitHub, downloads and verifies Setup and runs it; the widget only asks.
 public sealed partial class ControlPanelWidget
 {
     private static readonly TimeSpan UpdatePollInterval = TimeSpan.FromSeconds(1);
@@ -191,9 +190,8 @@ public sealed partial class ControlPanelWidget
             return;
         }
 
-        // A companion that did not answer keeps the last known state and shows why.
         updateStatus = response.Current is null && updateStatus is not null && response.ErrorCode is { } failure
-            ? new UpdateResponse(updateStatus.Phase == UpdatePhase.Checking ? UpdatePhase.Idle : updateStatus.Phase, updateStatus.Current, updateStatus.Latest, updateStatus.PageUrl, updateStatus.Auto, updateStatus.LastCheck, updateStatus.Progress, failure, null)
+            ? new UpdateResponse(updateStatus.Phase == UpdatePhase.Checking ? UpdatePhase.Idle : updateStatus.Phase, updateStatus.Current, updateStatus.Latest, updateStatus.PageUrl, updateStatus.Auto, updateStatus.LastCheck, updateStatus.Progress, failure, null, updateStatus.Notes)
             : response;
         ShowUpdateStatus();
         if (updateStatus.Phase is UpdatePhase.Downloading or UpdatePhase.Installing)
@@ -202,7 +200,6 @@ public sealed partial class ControlPanelWidget
         }
     }
 
-    // Follows a download until Setup takes over; Setup then closes the widget itself.
     private async Task PollUpdateAsync()
     {
         if (updatePolling)
