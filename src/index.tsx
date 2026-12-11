@@ -226,8 +226,11 @@ export default definePlugin(() => {
     window.clearTimeout(hydrationRetry);
     hydrationRetry = undefined;
   };
+  // A cached layout composes the QAM from load: waiting for the backend leaves Steam's first
+  // render with only native tabs until something re-renders it. Hydration then refreshes it.
   const startHydratedQam = () => {
-    if (dismounted || qamRuntime || !prefsHydrated()) return;
+    if (dismounted || qamRuntime) return;
+    if (!prefsHydrated() && readString("pdc:qamLayout") === null) return;
     cancelHydrationRetry();
     qamRuntime = startPluginQamRuntime(deckyHost);
   };
@@ -235,7 +238,7 @@ export default definePlugin(() => {
     void hydratePrefs().then(() => {
       if (dismounted) return;
       startHydratedQam();
-      if (qamRuntime) return;
+      if (prefsHydrated()) return;
       const delay = hydrationRetryDelays.shift();
       if (delay === undefined) return;
       hydrationRetry = window.setTimeout(() => {
@@ -253,6 +256,7 @@ export default definePlugin(() => {
       else startHydratedQam();
     });
   });
+  startHydratedQam();
   hydrateQam();
   hydrateModules();
 
