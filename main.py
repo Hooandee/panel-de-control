@@ -11667,10 +11667,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
             attempt(lambda: out.__setitem__("gpu_load", self._power_reader.read_gpu_busy()))
         if "power" in wanted:
             attempt(lambda: out.__setitem__("power", self._hud_package_power().get("watts")))
-        if wanted & {"battery", "battery_time"}:
+        if wanted & {"battery", "battery_time", "battery_power"}:
             def battery():
                 state = self._battery.read()
                 out["battery"] = state.get("percent")
+                watts = state.get("power_now_w")
+                out["battery_power"] = abs(watts) if watts is not None else None
                 out["battery_time"] = state.get("eta_seconds")
             attempt(battery)
         if "cpu_load" in wanted:

@@ -5,7 +5,7 @@ export type MetricGroupId = "performance" | "temperature" | "power" | "system";
 export const METRIC_GROUPS: { id: MetricGroupId; metrics: MetricId[] }[] = [
   { id: "performance", metrics: ["fps", "low1", "frametime", "cpu_load", "gpu_load"] },
   { id: "temperature", metrics: ["cpu_temp", "gpu_temp", "fan"] },
-  { id: "power", metrics: ["tdp", "power", "battery", "battery_time"] },
+  { id: "power", metrics: ["tdp", "power", "battery", "battery_time", "battery_power"] },
   { id: "system", metrics: ["ram", "vram", "clock", "date", "session", "playtime"] },
 ];
 
