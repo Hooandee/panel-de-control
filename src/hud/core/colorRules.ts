@@ -15,7 +15,8 @@ export function defaultColorRule(metric: MetricId): { stops: ColorStop[] } {
   const stops = metric === "fps" || metric === "low1" ? PERFORMANCE
     : metric === "frametime" ? FRAME
     : metric === "cpu_temp" || metric === "gpu_temp" ? HEAT
-    : metric === "battery" ? CHARGE
+    : metric === "battery" || metric === "battery_compact" ? CHARGE
+    : metric.startsWith("margin_") ? [{ at: -100, color: RED }, { at: 0, color: GREEN }]
     : LOAD;
   return { stops: stops.map((stop) => ({ ...stop })) };
 }

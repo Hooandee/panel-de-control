@@ -28,6 +28,11 @@ export function animatedSample(capabilities: Capabilities, tick: number): HudSna
   if (frames) {
     values.frametime = Math.round(times[times.length - 1] * 10) / 10;
     values.fps = Math.round(1000 / times[times.length - 1]);
+    if (values.fps_per_watt != null && values.battery_power) values.fps_per_watt = values.fps / values.battery_power;
+    for (const target of [30, 40, 60] as const) {
+      const metric = `margin_${target}` as const;
+      if (values[metric] != null) values[metric] = 1000 / target - values.frametime;
+    }
   }
   return {
     ...base,

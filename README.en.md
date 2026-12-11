@@ -60,7 +60,9 @@ the screen off until you touch it.
 📊 **HUD.** Pick MangoHud or the panel's own HUD, with 11 templates, 34 styles and a full gamepad
 editor: which metrics show up, where, in what shape and colors, previewed over your own Steam
 screenshots. **Battery life** shows charge, estimated runtime and battery power; **Session** shows
-the clock, current session duration and total playtime.
+the clock, current session duration and total playtime. The compact battery pill switches from runtime
+to charging status when plugged in. Add FPS/W (while discharging) or frame headroom for 30, 40 or
+60 FPS in the editor: a negative margin means the last frame missed the target.
 
 🚀 **Launch options.** Each game's launch options turned into toggles with a plain explanation.
 FSR4, HDR, scaling and more, but only what your Proton version supports.

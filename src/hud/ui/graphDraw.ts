@@ -16,10 +16,12 @@ export interface GraphLook {
   refs: GraphRef[];
   /** Maximum of the vertical scale. */
   top: number;
+  bottom?: number;
 }
 
 /** Budgets worth a line: two and four frames at 60 FPS for frame time, the usual caps for FPS. */
 export function refsOf(metric: string | undefined): GraphRef[] {
+  if (metric?.startsWith("margin_")) return [{ value: 0, label: "0 ms" }];
   if (metric === "frametime") return [{ value: 16.7, label: "16.7" }, { value: 33.3, label: "33.3" }];
   if (metric === "fps") return [{ value: 30, label: "30" }, { value: 60, label: "60" }];
   return [];
@@ -99,7 +101,8 @@ export function drawGraph(context: CanvasRenderingContext2D, width: number, heig
   const line = Math.max(2, Math.round(1.6 * ratio));
   const inset = Math.ceil(line * 1.5);
   const floor = height - 1;
-  const yOf = (value: number) => floor - inset - (Math.min(value, top) / top) * (floor - 2 * inset);
+  const bottom = look.bottom ?? 0;
+  const yOf = (value: number) => floor - inset - ((Math.min(value, top) - bottom) / (top - bottom)) * (floor - 2 * inset);
 
   const count = points.length;
   const xs: number[] = new Array(count);

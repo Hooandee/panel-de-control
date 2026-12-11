@@ -92,6 +92,7 @@ class HudV2Rpc:
                 self._hud_v2_capabilities_cache = cached
                 self._hud_v2_capabilities_at = now
         live = dict.fromkeys(FRAME_METRICS, self._hud_v2_has_gamescope())
+        live["fps_per_watt"] = live["fps"] and cached.get("battery_power", False)
         live["tdp"] = self._hud_v2_tdp_capable()
         return {**cached, **live}
 

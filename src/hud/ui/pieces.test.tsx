@@ -47,6 +47,20 @@ const reading = (values: HudSnapshot["values"]): LiveSource => ({
   subscribe: () => () => undefined,
 });
 
+it("replaces runtime with the charge state in the compact battery", () => {
+  const live = (status: string, seconds: number | null): LiveSource => ({
+    ...reading({}),
+    latest: () => ({ ...reading({ battery_compact: 68 }).latest()!, batteryDetail: { status, seconds } }),
+  });
+  const battery = piece("pill", "battery_compact");
+  const { container, rerender } = render(<PieceView piece={battery} source={live("Discharging", 6120)} locale="es" />);
+  expect(container.textContent).toBe("68 %1:42 h");
+  rerender(<PieceView piece={battery} source={live("Charging", null)} locale="es" />);
+  expect(container.textContent).toBe("68 %⚡ Cargando");
+  rerender(<PieceView piece={battery} source={live("Not charging", null)} locale="es" />);
+  expect(container.textContent).toBe("68 %Sin cargar");
+});
+
 it("changes the playtime unit when a running game passes one hour", () => {
   const listeners = new Set<(snapshot: HudSnapshot) => void>();
   const source: LiveSource = {

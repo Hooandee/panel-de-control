@@ -281,9 +281,8 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
   autonomia: {
     id: "gallery:autonomia", name: "Autonomía", mode: "stack", gap: 0.15,
     pieces: [
-      metric("charge", "battery", "pill", statusAt, cinta({}), undefined, { fallback: "clock" }),
-      metric("time", "battery_time", "pill", statusAt, cinta({ label: false }), undefined, { fallback: "session" }),
-      metric("watts", "battery_power", "pill", statusAt, cinta({}), "⚡"),
+      metric("charge", "battery_compact", "pill", statusAt, cinta({}), undefined, { fallback: "clock" }),
+      metric("watts", "battery_power", "pill", statusAt, cinta({}), "⚡", { fallback: "session" }),
     ],
   },
   sesion: {

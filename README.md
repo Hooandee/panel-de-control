@@ -59,7 +59,9 @@ pantalla apagada hasta que lo tocas.
 📊 **HUD.** Elige entre MangoHud o el HUD propio del panel, con 11 plantillas, 34 estilos y un editor
 completo con mando: qué métricas salen, dónde, con qué forma y colores, probado sobre tus propias
 capturas de Steam. **Autonomía** reúne porcentaje, tiempo restante y potencia de batería;
-**Sesión** muestra la hora, la duración de la partida y el total jugado.
+**Sesión** muestra la hora, la duración de la partida y el total jugado. La píldora compacta de batería
+cambia la autonomía por el estado al cargar. Desde el editor puedes añadir FPS/W (solo en descarga)
+y el margen respecto a 30, 40 o 60 FPS: un valor negativo indica que el último fotograma llegó tarde.
 
 🚀 **Parámetros.** Las opciones de lanzamiento de cada juego convertidas en interruptores con su
 explicación. FSR4, HDR, escalado y compañía, pero solo lo que tu versión de Proton soporta.

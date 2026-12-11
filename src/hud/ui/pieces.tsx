@@ -5,6 +5,7 @@ import type { PieceGroup } from "../core/groups";
 import type { FontId, HudPiece, HudSnapshot, PieceStyle } from "../core/types";
 import { COMPANION, FONT_FAMILY, FONT_STYLE, FONT_WEIGHT } from "./fonts";
 import { drawGraph, refsOf } from "./graphDraw";
+import { HUD_EDITOR_STRINGS } from "./editor/strings";
 
 export interface LiveSource {
   latest(): HudSnapshot | null;
@@ -504,6 +505,7 @@ const Graph: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: J
       fontPx,
       graticule,
       refs: refsOf(piece.metric),
+      bottom: piece.metric?.startsWith("margin_") ? Math.min(rangeOf(piece.metric)[0], ...points) : 0,
       top: points.length ? graphTop(piece.metric!, points) : 1,
     });
   }, [piece, graticule]);
@@ -649,13 +651,14 @@ const NOTCH = "0.8em";
 const NUMERAL_MARGIN = 0.9;
 
 const Tape: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ piece, source, locale }) => {
+  const minimum = piece.metric?.startsWith("margin_") ? -TAPE_MAX : 0;
   const layers = useRef<Array<HTMLDivElement | null>>([]);
   const numerals = useRef<Array<HTMLDivElement | null>>([]);
   const value = useRef<HTMLSpanElement>(null);
   const pointer = useRef<HTMLDivElement>(null);
   const apply = useCallback((snapshot: HudSnapshot | null) => {
     const reading = valueOf(piece, snapshot);
-    const at = reading === null ? 0 : Math.min(TAPE_MAX, Math.max(0, reading));
+    const at = reading === null ? 0 : Math.min(TAPE_MAX, Math.max(minimum, reading));
     const shift = `translateY(${(TAPE_HEIGHT / 2 - (TAPE_MAX - at) * TAPE_EM).toFixed(2)}em)`;
     for (const layer of layers.current) {
       if (layer) {
@@ -665,17 +668,17 @@ const Tape: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
     }
     // Numerals only show while they sit wholly inside the strip, so none is ever cut off.
     numerals.current.forEach((node, index) => {
-      if (node) node.style.visibility = Math.abs(index * 2 * TAPE_STEP - at) * TAPE_EM <= TAPE_HEIGHT / 2 - NUMERAL_MARGIN ? "visible" : "hidden";
+      if (node) node.style.visibility = Math.abs(minimum + index * 2 * TAPE_STEP - at) * TAPE_EM <= TAPE_HEIGHT / 2 - NUMERAL_MARGIN ? "visible" : "hidden";
     });
     if (value.current) setText(value.current, textOf(piece, reading, locale).text);
     if (pointer.current) pointer.current.style.color = colorFor(piece.style, reading);
   }, [piece, locale]);
   useLive(source, apply);
   const { style } = piece;
-  const ticks = Array.from({ length: TAPE_MAX / TAPE_STEP + 1 }, (_, index) => index * TAPE_STEP);
+  const ticks = Array.from({ length: (TAPE_MAX - minimum) / TAPE_STEP + 1 }, (_, index) => minimum + index * TAPE_STEP);
   const majors = ticks.filter((tick) => tick % (2 * TAPE_STEP) === 0);
   const top = (tick: number) => `${((TAPE_MAX - tick) * TAPE_EM).toFixed(2)}em`;
-  const layer = (): CSSProperties => ({ position: "absolute", left: 0, top: 0, width: "100%", height: `${TAPE_MAX * TAPE_EM}em`, willChange: "transform" });
+  const layer = (): CSSProperties => ({ position: "absolute", left: 0, top: 0, width: "100%", height: `${(TAPE_MAX - minimum) * TAPE_EM}em`, willChange: "transform" });
   const hairline = vh(0.12);
   const cut = `polygon(0 50%, ${NOTCH} 0, 100% 0, 100% 100%, ${NOTCH} 100%)`;
   const fill = style.bg ? `linear-gradient(${style.bg}, ${style.bg}), black` : "black";
@@ -851,8 +854,45 @@ const Dial: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
   );
 };
 
+const CompactBattery: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: Joint }> = ({ piece, source, locale, joint }) => {
+  const fill = useRef<HTMLSpanElement>(null);
+  const value = useRef<HTMLSpanElement>(null);
+  const detail = useRef<HTMLSpanElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  useLive(source, useCallback((snapshot: HudSnapshot | null) => {
+    const percent = valueOf(piece, snapshot);
+    const battery = snapshot?.batteryDetail;
+    const labels = HUD_EDITOR_STRINGS[locale as keyof typeof HUD_EDITOR_STRINGS] ?? HUD_EDITOR_STRINGS.en;
+    let status = DASH;
+    if (battery?.status === "Charging") status = `⚡ ${labels["hud2.battery.charging"]}`;
+    if (battery?.status === "Full") status = `✓ ${labels["hud2.battery.full"]}`;
+    if (battery?.status === "Not charging") status = labels["hud2.battery.idle"];
+    if (battery?.status === "Discharging" && battery.seconds != null) {
+      status = `${formatValue("battery_time", battery.seconds, locale).text} h`;
+    }
+    if (root.current) root.current.style.color = colorFor(piece.style, percent);
+    if (fill.current) fill.current.style.transform = `scaleX(${fraction("battery", percent)})`;
+    if (value.current) setText(value.current, percent == null ? DASH : `${percent}${piece.style.unit ? " %" : ""}`);
+    if (detail.current) setText(detail.current, status);
+  }, [piece, locale]));
+  return (
+    <div ref={root} className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, piece.shape === "pill", joint), alignItems: "center", gap: "0.4em" }}>
+      {labelOf(piece) && <span style={secondary(piece)}>{labelOf(piece)}</span>}
+      <span style={{ position: "relative", border: "0.08em solid currentColor", borderRadius: "0.15em", minWidth: "3.7ch", padding: "0.08em 0.18em", textAlign: "center" }}>
+        <span aria-hidden ref={fill} style={{ position: "absolute", inset: 0, background: "currentColor", opacity: 0.2, transformOrigin: "left", transform: "scaleX(0)" }} />
+        <span aria-hidden style={{ position: "absolute", left: "100%", top: "32%", height: "36%", width: "0.14em", background: "currentColor" }} />
+        <span ref={value} data-value>{DASH}</span>
+      </span>
+      <span ref={detail} style={unitFace(piece)}>{DASH}</span>
+    </div>
+  );
+};
+
 export const PieceView: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: Joint }> = ({ piece, source, locale, joint }) => {
   const metric = piece.kind === "metric";
+  if (piece.metric === "battery_compact" && (piece.shape === "pill" || piece.shape === "text")) {
+    return <CompactBattery piece={piece} source={source} locale={locale} joint={joint} />;
+  }
   switch (piece.shape) {
     case "ring": return <Ring piece={piece} source={source} locale={locale} />;
     case "bar": return <Bar piece={piece} source={source} locale={locale} joint={joint} />;

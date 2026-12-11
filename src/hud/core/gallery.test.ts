@@ -26,7 +26,7 @@ describe("built-in designs", () => {
 
   it("are the approved ones, and the discreet one is the default", () => {
     expect([...EXPERIENCE_IDS]).toEqual(["esencial", "fluidez", "estado", "marcador", "discreto", "termico", "analisis", "cuadro", "linea", "autonomia", "sesion"]);
-    expect(GALLERY.autonomia.pieces.map(p => p.metric)).toEqual(["battery", "battery_time", "battery_power"]);
+    expect(GALLERY.autonomia.pieces.map(p => p.metric)).toEqual(["battery_compact", "battery_power"]);
     expect(GALLERY_IDS.slice(0, EXPERIENCE_IDS.length)).toEqual([...EXPERIENCE_IDS]);
     expect(STYLE_IDS).toHaveLength(GALLERY_IDS.length - EXPERIENCE_IDS.length);
     expect([...GALLERY_IDS]).toEqual([...EXPERIENCE_IDS,
@@ -60,7 +60,7 @@ describe("built-in designs", () => {
   });
 
   it("keep something on screen, and their balance, on a machine without battery or TDP", () => {
-    const desktop = { battery: false, battery_time: false, battery_power: false, tdp: false, power: false };
+    const desktop = { battery: false, battery_time: false, battery_power: false, battery_compact: false, tdp: false, power: false };
     for (const id of GALLERY_IDS) {
       const drawn = groupsOf(GALLERY[id], desktop).flatMap((group) => group.pieces);
       expect(drawn.length, id).toBeGreaterThanOrEqual(Math.min(2, GALLERY[id].pieces.length));

@@ -31,14 +31,14 @@
       "properties": {
         "id": {"type": "string", "maxLength": 40},
         "kind": {"enum": ["metric", "text"]},
-        "metric": {"enum": ["fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "tdp", "power", "battery", "battery_time", "battery_power", "ram", "vram", "fan", "clock", "date", "session", "playtime"]},
+        "metric": {"enum": ["fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "tdp", "power", "battery", "battery_time", "battery_power", "battery_compact", "fps_per_watt", "margin_30", "margin_40", "margin_60", "ram", "vram", "fan", "clock", "date", "session", "playtime"]},
         "text": {"type": "string", "maxLength": 60, "description": "text of a text piece; label override on a metric piece"},
         "shape": {"enum": ["text", "pill", "ring", "bar", "graph", "gauge", "tape", "blocks", "dial"]},
         "x": {"type": "number", "minimum": 0, "maximum": 1},
         "y": {"type": "number", "minimum": 0, "maximum": 1},
         "anchor": {"enum": ["tl", "tr", "bl", "br", "tc", "bc"]},
         "group": {"type": "string", "maxLength": 20},
-        "fallback": {"enum": ["fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "tdp", "power", "battery", "battery_time", "battery_power", "ram", "vram", "fan", "clock", "date", "session", "playtime"], "description": "metric drawn instead when the machine lacks the piece's metric"},
+        "fallback": {"enum": ["fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "tdp", "power", "battery", "battery_time", "battery_power", "battery_compact", "fps_per_watt", "margin_30", "margin_40", "margin_60", "ram", "vram", "fan", "clock", "date", "session", "playtime"], "description": "metric drawn instead when the machine lacks the piece's metric"},
         "pairWith": {"type": "string", "maxLength": 40, "description": "id of a piece this one is drawn with; hidden when that piece is not drawn"},
         "style": {
           "type": "object",
