@@ -1,4 +1,4 @@
-import type { ColorStop, MetricId } from "./types";
+import { isFrameMargin, type ColorStop, type MetricId } from "./types";
 
 const GREEN = "#4ade80";
 const AMBER = "#fbbf24";
@@ -16,7 +16,7 @@ export function defaultColorRule(metric: MetricId): { stops: ColorStop[] } {
     : metric === "frametime" ? FRAME
     : metric === "cpu_temp" || metric === "gpu_temp" ? HEAT
     : metric === "battery" || metric === "battery_compact" ? CHARGE
-    : metric.startsWith("margin_") ? [{ at: -100, color: RED }, { at: 0, color: GREEN }]
+    : isFrameMargin(metric) ? [{ at: -100, color: RED }, { at: 0, color: GREEN }]
     : LOAD;
   return { stops: stops.map((stop) => ({ ...stop })) };
 }

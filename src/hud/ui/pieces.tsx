@@ -2,10 +2,11 @@ import { FC, useCallback, useEffect, useId, useLayoutEffect, useRef, type CSSPro
 
 import { DASH, LABELS, colorFor, formatValue, fraction, graphTop, rangeOf } from "../core/format";
 import type { PieceGroup } from "../core/groups";
-import type { FontId, HudPiece, HudSnapshot, PieceStyle } from "../core/types";
+import { isFrameMargin, type FontId, type HudPiece, type HudSnapshot, type PieceStyle } from "../core/types";
 import { COMPANION, FONT_FAMILY, FONT_STYLE, FONT_WEIGHT } from "./fonts";
 import { drawGraph, refsOf } from "./graphDraw";
-import { HUD_EDITOR_STRINGS } from "./editor/strings";
+import { BatteryGlyph } from "../../components/BatteryGlyph";
+import { HUD_V2_STRINGS } from "./strings";
 
 export interface LiveSource {
   latest(): HudSnapshot | null;
@@ -505,7 +506,7 @@ const Graph: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: J
       fontPx,
       graticule,
       refs: refsOf(piece.metric),
-      bottom: piece.metric?.startsWith("margin_") ? Math.min(rangeOf(piece.metric)[0], ...points) : 0,
+      bottom: isFrameMargin(piece.metric) ? Math.min(rangeOf(piece.metric!)[0], ...points) : 0,
       top: points.length ? graphTop(piece.metric!, points) : 1,
     });
   }, [piece, graticule]);
@@ -651,7 +652,7 @@ const NOTCH = "0.8em";
 const NUMERAL_MARGIN = 0.9;
 
 const Tape: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ piece, source, locale }) => {
-  const minimum = piece.metric?.startsWith("margin_") ? -TAPE_MAX : 0;
+  const minimum = isFrameMargin(piece.metric) ? -TAPE_MAX : 0;
   const layers = useRef<Array<HTMLDivElement | null>>([]);
   const numerals = useRef<Array<HTMLDivElement | null>>([]);
   const value = useRef<HTMLSpanElement>(null);
@@ -854,34 +855,41 @@ const Dial: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
   );
 };
 
+function batteryStatusText(battery: HudSnapshot["batteryDetail"], locale: string): string {
+  const labels = HUD_V2_STRINGS[locale as keyof typeof HUD_V2_STRINGS] ?? HUD_V2_STRINGS.en;
+  switch (battery?.status) {
+    case "Charging": return `⚡ ${labels["hud2.battery.charging"]}`;
+    case "Full": return `✓ ${labels["hud2.battery.full"]}`;
+    case "Not charging": return labels["hud2.battery.idle"];
+    case "Discharging": {
+      if (battery.seconds == null) return DASH;
+      const { text, unit } = formatValue("battery_time", battery.seconds, locale);
+      return `${text} ${unit}`;
+    }
+    default: return DASH;
+  }
+}
+
 const CompactBattery: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: Joint }> = ({ piece, source, locale, joint }) => {
-  const fill = useRef<HTMLSpanElement>(null);
   const value = useRef<HTMLSpanElement>(null);
   const detail = useRef<HTMLSpanElement>(null);
   const root = useRef<HTMLDivElement>(null);
   useLive(source, useCallback((snapshot: HudSnapshot | null) => {
     const percent = valueOf(piece, snapshot);
     const battery = snapshot?.batteryDetail;
-    const labels = HUD_EDITOR_STRINGS[locale as keyof typeof HUD_EDITOR_STRINGS] ?? HUD_EDITOR_STRINGS.en;
-    let status = DASH;
-    if (battery?.status === "Charging") status = `⚡ ${labels["hud2.battery.charging"]}`;
-    if (battery?.status === "Full") status = `✓ ${labels["hud2.battery.full"]}`;
-    if (battery?.status === "Not charging") status = labels["hud2.battery.idle"];
-    if (battery?.status === "Discharging" && battery.seconds != null) {
-      status = `${formatValue("battery_time", battery.seconds, locale).text} h`;
+    if (root.current) {
+      root.current.style.color = colorFor(piece.style, percent);
+      root.current.style.setProperty("--pdc-battery-fill", String(fraction("battery", percent)));
     }
-    if (root.current) root.current.style.color = colorFor(piece.style, percent);
-    if (fill.current) fill.current.style.transform = `scaleX(${fraction("battery", percent)})`;
     if (value.current) setText(value.current, percent == null ? DASH : `${percent}${piece.style.unit ? " %" : ""}`);
-    if (detail.current) setText(detail.current, status);
+    if (detail.current) setText(detail.current, batteryStatusText(battery, locale));
   }, [piece, locale]));
   return (
     <div ref={root} className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, piece.shape === "pill", joint), alignItems: "center", gap: "0.4em" }}>
       {labelOf(piece) && <span style={secondary(piece)}>{labelOf(piece)}</span>}
-      <span style={{ position: "relative", border: "0.08em solid currentColor", borderRadius: "0.15em", minWidth: "3.7ch", padding: "0.08em 0.18em", textAlign: "center" }}>
-        <span aria-hidden ref={fill} style={{ position: "absolute", inset: 0, background: "currentColor", opacity: 0.2, transformOrigin: "left", transform: "scaleX(0)" }} />
-        <span aria-hidden style={{ position: "absolute", left: "100%", top: "32%", height: "36%", width: "0.14em", background: "currentColor" }} />
-        <span ref={value} data-value>{DASH}</span>
+      <span style={{ position: "relative", minWidth: "3.7ch", padding: "0.12em 0.4em 0.12em 0.2em", textAlign: "center" }}>
+        <BatteryGlyph color="currentColor" outline="currentColor" fillOpacity={0.2} style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />
+        <span ref={value} data-value style={{ position: "relative" }}>{DASH}</span>
       </span>
       <span ref={detail} style={unitFace(piece)}>{DASH}</span>
     </div>

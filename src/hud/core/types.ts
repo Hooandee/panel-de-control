@@ -5,6 +5,10 @@ export const METRICS = [
 ] as const;
 export type MetricId = (typeof METRICS)[number];
 
+export function isFrameMargin(metric: string | undefined): boolean {
+  return metric?.startsWith("margin_") ?? false;
+}
+
 export const SHAPES = ["text", "pill", "ring", "bar", "graph", "gauge", "tape", "blocks", "dial"] as const;
 export type Shape = (typeof SHAPES)[number];
 

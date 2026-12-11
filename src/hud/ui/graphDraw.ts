@@ -1,3 +1,4 @@
+import { isFrameMargin } from "../core/types";
 /** Frame-time and FPS history drawn on a canvas in device pixels: the curve passes through every sample, so a hitch keeps its full height. */
 
 export interface GraphRef { value: number; label: string }
@@ -21,7 +22,7 @@ export interface GraphLook {
 
 /** Budgets worth a line: two and four frames at 60 FPS for frame time, the usual caps for FPS. */
 export function refsOf(metric: string | undefined): GraphRef[] {
-  if (metric?.startsWith("margin_")) return [{ value: 0, label: "0 ms" }];
+  if (isFrameMargin(metric)) return [{ value: 0, label: "0 ms" }];
   if (metric === "frametime") return [{ value: 16.7, label: "16.7" }, { value: 33.3, label: "33.3" }];
   if (metric === "fps") return [{ value: 30, label: "30" }, { value: 60, label: "60" }];
   return [];

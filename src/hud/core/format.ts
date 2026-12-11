@@ -1,4 +1,4 @@
-import type { MetricId, PieceStyle } from "./types";
+import { isFrameMargin, type MetricId, type PieceStyle } from "./types";
 
 export const DASH = "—";
 
@@ -33,6 +33,21 @@ function clock(totalSeconds: number, withHours: boolean): string {
     : `${minutes}:${String(rest).padStart(2, "0")}`;
 }
 
+const numberFormats = new Map<string, Intl.NumberFormat>();
+
+function formatNumber(value: number, locale: string, digits: number, signed = false): string {
+  const key = `${locale}:${digits}:${signed}`;
+  let format = numberFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(locale, {
+      minimumFractionDigits: digits, maximumFractionDigits: digits,
+      useGrouping: false, signDisplay: signed ? "exceptZero" : "auto",
+    });
+    numberFormats.set(key, format);
+  }
+  return format.format(value);
+}
+
 export function formatValue(metric: MetricId, value: number | null | undefined, locale: string): { text: string; unit: string } {
   const unit = UNITS[metric];
   if (value === null || value === undefined || !Number.isFinite(value)) return { text: DASH, unit };
@@ -43,10 +58,10 @@ export function formatValue(metric: MetricId, value: number | null | undefined, 
     if (value < 3600) return { text: String(Math.floor(value / 60)), unit: "min" };
     const hours = value / 3600;
     const digits = hours < 100 ? 1 : 0;
-    return { text: new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false }).format(Math.floor(hours * 10 ** digits) / 10 ** digits), unit };
+    return { text: formatNumber(Math.floor(hours * 10 ** digits) / 10 ** digits, locale, digits), unit };
   }
   const digits = DECIMALS[metric] ?? 0;
-  const text = new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false, signDisplay: metric.startsWith("margin_") ? "exceptZero" : "auto" }).format(value);
+  const text = formatNumber(value, locale, digits, isFrameMargin(metric));
   return { text, unit };
 }
 
