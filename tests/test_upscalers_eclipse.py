@@ -44,6 +44,28 @@ def test_preserves_steam_update(setup_game):
     assert not pak.exists()
 
 
+@pytest.mark.parametrize("build,expected", [("24975580", b"steam"), ("20951841", b"eclipse")])
+def test_mafia_uses_the_verified_payload_for_its_build(tmp_path, build, expected):
+    root = tmp_path / "Mafia The Old Country"
+    exe = root / "MafiaTheOldCountry/Binaries/Win64/MafiaTheOldCountry.exe"
+    pak = root / "MafiaTheOldCountry/Content/Paks/pakchunk0-Windows_0_p.pak"
+    exe.parent.mkdir(parents=True)
+    pak.parent.mkdir(parents=True)
+    exe.write_bytes(b"steam")
+    archive = tmp_path / "Eclipse.zip"
+    with zipfile.ZipFile(archive, "w") as out:
+        out.writestr(str(exe.relative_to(root)), b"eclipse")
+        out.writestr(str(pak.relative_to(root)), b"pak")
+    game = games.Installed("1941540", "Mafia", root, 4, build_id=build)
+    store = eclipse.Store(tmp_path / "state")
+    store.enable(game, archive)
+    assert exe.read_bytes() == expected
+    assert pak.read_bytes() == b"pak"
+    store.disable(game)
+    assert exe.read_bytes() == b"steam"
+    assert not pak.exists()
+
+
 def test_rejects_wrong_game_before_writing(setup_game):
     store, game, exe, _, archive = setup_game
     with zipfile.ZipFile(archive, "w") as out:

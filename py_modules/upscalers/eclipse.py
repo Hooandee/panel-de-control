@@ -117,7 +117,13 @@ class Store:
         receipt = folder / "receipt.json"
         if receipt.exists():
             raise user_mods.ModError("conflict")
-        mapping = _layout(root, archive, CATALOG[game.appid])
+        recipe = CATALOG[game.appid]
+        mapping = _layout(root, archive, recipe)
+        if game.build_id in recipe.get("packs_only_builds", ()):
+            # Validate the archive's game executable above, but keep the matching Steam binary.
+            mapping = {path: member for path, member in mapping.items() if Path(path).suffix.lower() in PACKS}
+            if not mapping:
+                raise user_mods.ModError("layout")
         self.directory.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=self.directory) as tmp:
             staging = Path(tmp)
