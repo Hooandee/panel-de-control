@@ -1,11 +1,11 @@
 {
-  "2277560": {"page": "wuchangfallenfeathers/mods/341", "build": 19447727, "project": "Project_Plague"},
-  "1903340": {"page": "clairobscurexpedition33/mods/498", "build": 23765773, "exe": "SandFall-Win64-Shipping.exe"},
-  "2101960": {"page": "cronosthenewdawn/mods/57", "build": 19916678, "exe": "Cronos-Win64-Shipping.exe"},
-  "1643320": {"page": "stalker2heartofchornobyl/mods/1675", "build": 20874210, "exe": "Stalker2-Win64-Shipping.exe", "standard_variant": true},
-  "2124490": {"page": "silenthill2/mods/372", "build": 17080069, "exe": "SHProto-Win64-Shipping.exe"},
-  "1774580": {"page": "starwarsjedisurvivor/mods/465", "build": 15643690, "exe": "JediSurvivor.exe"},
-  "1620730": {"page": "hellisus/mods/35", "build": 20008520, "exe": "HellIsUs-Win64-Shipping.exe"},
-  "1941540": {"page": "mafiatheoldcountry/mods/46", "build": 20951841, "exe": "MafiaTheOldCountry.exe"},
-  "2417610": {"page": "metalgearsoliddeltasnakeeater/mods/181", "build": 21521628, "exe": "MGSDelta-Win64-Shipping.exe"}
+  "2277560": {"page": "wuchangfallenfeathers/mods/341", "file_id": 1154, "build": 19447727, "project": "Project_Plague"},
+  "1903340": {"page": "clairobscurexpedition33/mods/498", "file_id": 3856, "build": 23765773, "exe": "SandFall-Win64-Shipping.exe"},
+  "2101960": {"page": "cronosthenewdawn/mods/57", "file_id": 206, "build": 19916678, "exe": "Cronos-Win64-Shipping.exe"},
+  "1643320": {"page": "stalker2heartofchornobyl/mods/1675", "file_id": 12906, "build": 20874210, "exe": "Stalker2-Win64-Shipping.exe", "standard_variant": true},
+  "2124490": {"page": "silenthill2/mods/372", "file_id": 1270, "build": 17080069, "exe": "SHProto-Win64-Shipping.exe"},
+  "1774580": {"page": "starwarsjedisurvivor/mods/465", "file_id": 1359, "build": 15643690, "exe": "JediSurvivor.exe"},
+  "1620730": {"page": "hellisus/mods/35", "file_id": 135, "build": 20008520, "exe": "HellIsUs-Win64-Shipping.exe"},
+  "1941540": {"page": "mafiatheoldcountry/mods/46", "file_id": 135, "build": 20951841, "exe": "MafiaTheOldCountry.exe"},
+  "2417610": {"page": "metalgearsoliddeltasnakeeater/mods/181", "file_id": 621, "build": 21521628, "exe": "MGSDelta-Win64-Shipping.exe"}
 }

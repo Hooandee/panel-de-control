@@ -41,7 +41,7 @@ it("offers Eclipse on a newer build and adopts its download without reinstalling
   vi.useFakeTimers();
   const { setEclipseMod } = await import("../api");
   const onDetail = vi.fn();
-  const mod = { state: "off" as const, older: true, url: "https://www.nexusmods.com/clairobscurexpedition33/mods/498?tab=files" };
+  const mod = { state: "off" as const, older: true, url: "https://www.nexusmods.com/clairobscurexpedition33/mods/498?tab=files&file_id=3856" };
   api.candidates = [];
   render(<EclipseMod appid="1903340" mod={mod} disabled={false} onDetail={onDetail} />);
   expect(screen.getAllByRole("button")).toHaveLength(1);

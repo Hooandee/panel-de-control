@@ -24,6 +24,7 @@ def setup_game(tmp_path):
 def test_enable_on_newer_build_and_restore(setup_game):
     store, game, exe, pak, archive = setup_game
     assert store.status(game)["older"]
+    assert store.status(game)["url"] == "https://www.nexusmods.com/clairobscurexpedition33/mods/498?tab=files&file_id=3856"
     store.enable(game, archive)
     assert store.status(game)["state"] == "active"
     assert (exe.read_bytes(), pak.read_bytes()) == (b"modified", b"pak")

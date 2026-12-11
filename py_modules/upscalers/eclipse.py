@@ -108,7 +108,7 @@ class Store:
                     state = "active"
             except (OSError, KeyError, TypeError, ValueError, user_mods.ModError):
                 pass  # An interrupted install or an externally changed file can still be removed.
-        return {"url": "https://www.nexusmods.com/" + recipe["page"] + "?tab=files", "state": state,
+        return {"url": f"https://www.nexusmods.com/{recipe['page']}?tab=files&file_id={recipe['file_id']}", "state": state,
                 "older": bool(game.build_id and game.build_id.isdigit() and int(game.build_id) > recipe["build"])}
 
     def enable(self, game, archive):
