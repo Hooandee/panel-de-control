@@ -96,6 +96,25 @@ describe("custom overlay", () => {
     expect(watch).toHaveBeenLastCalledWith(true, ["battery", "cpu_temp", "fps", "frametime", "gpu_temp", "low1", "tdp"], 7);
   });
 
+  it("keeps sampling efficiency while hidden so unplugging can reveal it", async () => {
+    const original = GALLERY.esencial.pieces[0];
+    const layout = { ...GALLERY.esencial, id: "mine", pieces: [
+      { ...original, metric: "fps_per_watt" as const },
+      { ...original, id: "paired", metric: "clock" as const, pairWith: original.id },
+    ] };
+    const { watch, push } = setup({ appid: "7", liveAppid: 7 }, settings({ active: "mine", layouts: { mine: layout } }));
+    render(<HudOverlay />);
+    await act(async () => undefined);
+    const host = document.getElementById("pdc-hud-v2")!;
+    expect(host.querySelector(".pdc-hud-piece")).toBeNull();
+    act(() => push({ ...snapshot(60), values: { fps_per_watt: 3.8 } }));
+    expect(host.querySelector("[data-value]")?.textContent).toBe("3,8");
+    expect(host.querySelector('[data-piece="paired"]')).not.toBeNull();
+    act(() => push({ ...snapshot(60), values: { fps_per_watt: null } }));
+    expect(host.querySelector(".pdc-hud-piece")).toBeNull();
+    expect(watch).toHaveBeenLastCalledWith(true, ["fps_per_watt"], 7);
+  });
+
   it("steps aside while Steam's own menus are in front of the game", async () => {
     const { watch, setSteamInFront } = setup({ appid: "7", liveAppid: 7 });
     render(<HudOverlay />);

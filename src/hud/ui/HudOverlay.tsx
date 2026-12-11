@@ -34,8 +34,19 @@ export const HudOverlay: FC = () => {
   const visible = shown === "shown";
   const layout = useMemo(() => (settings ? resolveLayout(settings) : null), [settings]);
   const capabilities = view.state?.capabilities;
-  const groups = useMemo(() => (layout ? groupsOf(layout, capabilities) : []), [layout, capabilities]);
   const metrics = useMemo(() => (layout ? metricsOf(layout, capabilities) : []), [layout, capabilities]);
+  const watchesEfficiency = visible && metrics.includes("fps_per_watt");
+  const [hasEfficiency, setHasEfficiency] = useState(false);
+  useLayoutEffect(() => {
+    if (!runtime || !watchesEfficiency) { setHasEfficiency(false); return; }
+    const stream = runtime.stream;
+    setHasEfficiency(stream.latest()?.values.fps_per_watt != null);
+    return stream.subscribe(snapshot => setHasEfficiency(snapshot.values.fps_per_watt != null));
+  }, [runtime, watchesEfficiency]);
+  const groups = useMemo(() => {
+    if (!layout) return [];
+    return groupsOf(layout, capabilities, watchesEfficiency && !hasEfficiency ? "fps_per_watt" : undefined);
+  }, [layout, capabilities, watchesEfficiency, hasEfficiency]);
   const metricsKey = metrics.join(",");
 
   useEffect(() => runtime?.markOverlayMounted(), [runtime]);

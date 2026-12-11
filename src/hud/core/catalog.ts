@@ -3,14 +3,15 @@ import { SHAPES, type HudPiece, type MetricId, type Shape } from "./types";
 export type MetricGroupId = "performance" | "temperature" | "power" | "system";
 
 export const METRIC_GROUPS: { id: MetricGroupId; metrics: MetricId[] }[] = [
-  { id: "performance", metrics: ["fps", "low1", "frametime", "cpu_load", "gpu_load"] },
+  { id: "performance", metrics: ["fps", "low1", "frametime", "margin_30", "margin_40", "margin_60", "cpu_load", "gpu_load"] },
   { id: "temperature", metrics: ["cpu_temp", "gpu_temp", "fan"] },
-  { id: "power", metrics: ["tdp", "power", "battery", "battery_time"] },
+  { id: "power", metrics: ["tdp", "power", "battery", "battery_time", "battery_power", "battery_compact", "fps_per_watt"] },
   { id: "system", metrics: ["ram", "vram", "clock", "date", "session", "playtime"] },
 ];
 
 /** The shape a metric is first added with: the one that reads best for it. */
 export const FIRST_SHAPE: Partial<Record<MetricId, Shape>> = {
+  battery_compact: "pill", fps_per_watt: "pill", margin_30: "pill", margin_40: "pill", margin_60: "pill",
   fps: "pill", frametime: "graph", cpu_temp: "ring", gpu_temp: "ring", cpu_load: "bar", gpu_load: "bar", battery: "ring",
 };
 

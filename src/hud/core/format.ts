@@ -1,24 +1,27 @@
-import type { MetricId, PieceStyle } from "./types";
+import { isFrameMargin, type MetricId, type PieceStyle } from "./types";
 
 export const DASH = "—";
 
 const UNITS: Record<MetricId, string> = {
+  battery_compact: "%", fps_per_watt: "FPS/W", margin_30: "ms", margin_40: "ms", margin_60: "ms",
   fps: "FPS", low1: "FPS", frametime: "ms", cpu_load: "%", gpu_load: "%", cpu_temp: "°C", gpu_temp: "°C",
-  tdp: "W", power: "W", battery: "%", battery_time: "h", ram: "GB", vram: "GB", fan: "RPM", clock: "", date: "", session: "", playtime: "h",
+  tdp: "W", power: "W", battery: "%", battery_power: "W", battery_time: "h", ram: "GB", vram: "GB", fan: "RPM", clock: "", date: "", session: "", playtime: "h",
 };
 
 export const LABELS: Record<MetricId, string> = {
+  battery_compact: "", fps_per_watt: "", margin_30: "30 FPS", margin_40: "40 FPS", margin_60: "60 FPS",
   fps: "", low1: "1%", frametime: "", cpu_load: "CPU", gpu_load: "GPU", cpu_temp: "CPU", gpu_temp: "GPU",
-  tdp: "TDP", power: "PWR", battery: "BAT", battery_time: "BAT", ram: "RAM", vram: "VRAM", fan: "FAN", clock: "", date: "", session: "", playtime: "",
+  tdp: "TDP", power: "PWR", battery: "BAT", battery_power: "BAT", battery_time: "BAT", ram: "RAM", vram: "VRAM", fan: "FAN", clock: "", date: "", session: "", playtime: "",
 };
 
 const RANGES: Record<MetricId, [number, number]> = {
+  battery_compact: [0, 100], fps_per_watt: [0, 10], margin_30: [-33.3, 33.3], margin_40: [-25, 25], margin_60: [-16.7, 16.7],
   fps: [0, 120], low1: [0, 120], frametime: [0, 50], cpu_load: [0, 100], gpu_load: [0, 100],
   cpu_temp: [30, 100], gpu_temp: [30, 100], tdp: [0, 30], power: [0, 40], battery: [0, 100],
-  battery_time: [0, 6 * 3600], ram: [0, 16], vram: [0, 8], fan: [0, 6000], clock: [0, 1], date: [0, 1], session: [0, 1], playtime: [0, 1],
+  battery_power: [0, 60], battery_time: [0, 6 * 3600], ram: [0, 16], vram: [0, 8], fan: [0, 6000], clock: [0, 1], date: [0, 1], session: [0, 1], playtime: [0, 1],
 };
 
-const DECIMALS: Partial<Record<MetricId, number>> = { frametime: 1, ram: 1, vram: 1 };
+const DECIMALS: Partial<Record<MetricId, number>> = { fps_per_watt: 1, margin_30: 1, margin_40: 1, margin_60: 1, battery_power: 1, frametime: 1, ram: 1, vram: 1 };
 
 function clock(totalSeconds: number, withHours: boolean): string {
   const seconds = Math.max(0, Math.floor(totalSeconds));
@@ -28,6 +31,21 @@ function clock(totalSeconds: number, withHours: boolean): string {
   return withHours ? `${hours}:${String(minutes).padStart(2, "0")}` : hours > 0
     ? `${hours}:${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`
     : `${minutes}:${String(rest).padStart(2, "0")}`;
+}
+
+const numberFormats = new Map<string, Intl.NumberFormat>();
+
+function formatNumber(value: number, locale: string, digits: number, signed = false): string {
+  const key = `${locale}:${digits}:${signed}`;
+  let format = numberFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(locale, {
+      minimumFractionDigits: digits, maximumFractionDigits: digits,
+      useGrouping: false, signDisplay: signed ? "exceptZero" : "auto",
+    });
+    numberFormats.set(key, format);
+  }
+  return format.format(value);
 }
 
 export function formatValue(metric: MetricId, value: number | null | undefined, locale: string): { text: string; unit: string } {
@@ -40,10 +58,10 @@ export function formatValue(metric: MetricId, value: number | null | undefined, 
     if (value < 3600) return { text: String(Math.floor(value / 60)), unit: "min" };
     const hours = value / 3600;
     const digits = hours < 100 ? 1 : 0;
-    return { text: new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false }).format(Math.floor(hours * 10 ** digits) / 10 ** digits), unit };
+    return { text: formatNumber(Math.floor(hours * 10 ** digits) / 10 ** digits, locale, digits), unit };
   }
   const digits = DECIMALS[metric] ?? 0;
-  const text = new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false }).format(value);
+  const text = formatNumber(value, locale, digits, isFrameMargin(metric));
   return { text, unit };
 }
 

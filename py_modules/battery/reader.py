@@ -33,12 +33,15 @@ class BatteryReader:
     def _find_battery_dir(self):
         base = os.path.join(self._root, _SUPPLY)
         for d in sorted(glob.glob(os.path.join(base, "*"))):
-            if read_str(os.path.join(d, "type")) == "Battery":
+            if (read_str(os.path.join(d, "type")) == "Battery"
+                    and read_str(os.path.join(d, "scope")) != "Device"
+                    and read_int(os.path.join(d, "present")) != 0):
                 return d
         return None
 
     def _dir(self):
-        if self._bat_dir is None or not os.path.isdir(self._bat_dir):
+        if (self._bat_dir is None or not os.path.isdir(self._bat_dir)
+                or read_int(os.path.join(self._bat_dir, "present")) == 0):
             self._bat_dir = self._find_battery_dir()
         return self._bat_dir
 
@@ -106,7 +109,7 @@ class BatteryReader:
         eta = None
         if status == "Discharging" and power_w and now:
             # mWh / W = h → ×3600 for seconds
-            eta = round(now / power_w / 1000 * 3600)
+            eta = round(now / abs(power_w) / 1000 * 3600)
 
         return {
             "present": True,

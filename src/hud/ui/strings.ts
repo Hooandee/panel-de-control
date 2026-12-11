@@ -1,6 +1,9 @@
 import type { Lang } from "../../i18n";
 
 const es = {
+  "hud2.battery.charging": "Cargando",
+  "hud2.battery.full": "Llena",
+  "hud2.battery.idle": "Sin cargar",
   "hud2.switch": "HUD v2",
   "hud2.switch.desc": "El HUD v1 (MangoHud) se retirará en una versión futura.",
   "hud2.loadError": "No se pudieron cargar los ajustes del HUD.",
@@ -22,6 +25,8 @@ const es = {
   "hud2.useNamed": "Usar {name}",
   "hud2.live": "En directo",
   "hud2.design.esencial": "Esencial",
+  "hud2.design.autonomia": "Autonomía",
+  "hud2.design.sesion": "Sesión",
   "hud2.design.fluidez": "Fluidez",
   "hud2.design.estado": "Barra de estado",
   "hud2.design.marcador": "Marcador",
@@ -73,6 +78,9 @@ const es = {
 };
 
 const en: typeof es = {
+  "hud2.battery.charging": "Charging",
+  "hud2.battery.full": "Full",
+  "hud2.battery.idle": "Not charging",
   "hud2.switch": "HUD v2",
   "hud2.switch.desc": "HUD v1 (MangoHud) will be removed in a future version.",
   "hud2.loadError": "Couldn't load the HUD settings.",
@@ -94,6 +102,8 @@ const en: typeof es = {
   "hud2.useNamed": "Use {name}",
   "hud2.live": "Live",
   "hud2.design.esencial": "Essential",
+  "hud2.design.autonomia": "Battery life",
+  "hud2.design.sesion": "Session",
   "hud2.design.fluidez": "Smoothness",
   "hud2.design.estado": "Status bar",
   "hud2.design.marcador": "Scoreboard",
@@ -145,6 +155,9 @@ const en: typeof es = {
 };
 
 const it: typeof es = {
+  "hud2.battery.charging": "In carica",
+  "hud2.battery.full": "Carica",
+  "hud2.battery.idle": "Non in carica",
   "hud2.switch": "HUD v2",
   "hud2.switch.desc": "L'HUD v1 (MangoHud) verrà rimosso in una versione futura.",
   "hud2.loadError": "Impossibile caricare le impostazioni dell'HUD.",
@@ -166,6 +179,8 @@ const it: typeof es = {
   "hud2.useNamed": "Usa {name}",
   "hud2.live": "Dal vivo",
   "hud2.design.esencial": "Essenziale",
+  "hud2.design.autonomia": "Autonomia",
+  "hud2.design.sesion": "Sessione",
   "hud2.design.fluidez": "Fluidità",
   "hud2.design.estado": "Barra di stato",
   "hud2.design.marcador": "Tabellone",
@@ -217,6 +232,9 @@ const it: typeof es = {
 };
 
 const de: typeof es = {
+  "hud2.battery.charging": "Lädt",
+  "hud2.battery.full": "Voll",
+  "hud2.battery.idle": "Lädt nicht",
   "hud2.switch": "HUD v2",
   "hud2.switch.desc": "HUD v1 (MangoHud) wird in einer zukünftigen Version entfernt.",
   "hud2.loadError": "Die HUD-Einstellungen konnten nicht geladen werden.",
@@ -238,6 +256,8 @@ const de: typeof es = {
   "hud2.useNamed": "{name} verwenden",
   "hud2.live": "Live",
   "hud2.design.esencial": "Essenziell",
+  "hud2.design.autonomia": "Akkulaufzeit",
+  "hud2.design.sesion": "Sitzung",
   "hud2.design.fluidez": "Flüssigkeit",
   "hud2.design.estado": "Statusleiste",
   "hud2.design.marcador": "Anzeigetafel",
@@ -289,6 +309,9 @@ const de: typeof es = {
 };
 
 const ptBR: typeof es = {
+  "hud2.battery.charging": "Carregando",
+  "hud2.battery.full": "Cheia",
+  "hud2.battery.idle": "Sem carregar",
   "hud2.switch": "HUD v2",
   "hud2.switch.desc": "O HUD v1 (MangoHud) será removido em uma versão futura.",
   "hud2.loadError": "Não foi possível carregar as configurações do HUD.",
@@ -310,6 +333,8 @@ const ptBR: typeof es = {
   "hud2.useNamed": "Usar {name}",
   "hud2.live": "Ao vivo",
   "hud2.design.esencial": "Essencial",
+  "hud2.design.autonomia": "Autonomia",
+  "hud2.design.sesion": "Sessão",
   "hud2.design.fluidez": "Fluidez",
   "hud2.design.estado": "Barra de estado",
   "hud2.design.marcador": "Placar",
@@ -361,6 +386,9 @@ const ptBR: typeof es = {
 };
 
 const fr: typeof es = {
+  "hud2.battery.charging": "En charge",
+  "hud2.battery.full": "Pleine",
+  "hud2.battery.idle": "Charge en pause",
   "hud2.switch": "HUD v2",
   "hud2.switch.desc": "Le HUD v1 (MangoHud) sera retiré dans une prochaine version.",
   "hud2.loadError": "Impossible de charger les réglages du HUD.",
@@ -382,6 +410,8 @@ const fr: typeof es = {
   "hud2.useNamed": "Utiliser {name}",
   "hud2.live": "En direct",
   "hud2.design.esencial": "Essentiel",
+  "hud2.design.autonomia": "Autonomie",
+  "hud2.design.sesion": "Session",
   "hud2.design.fluidez": "Fluidité",
   "hud2.design.estado": "Barre d'état",
   "hud2.design.marcador": "Tableau des scores",

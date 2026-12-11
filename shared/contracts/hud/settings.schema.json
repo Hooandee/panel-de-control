@@ -7,7 +7,7 @@
     "version": {"const": 1},
     "enabled": {"type": "boolean"},
     "mode": {"enum": ["v2", "classic"]},
-    "active": {"type": "string", "description": "gallery:<esencial|fluidez|estado|marcador|discreto|termico|analisis|cuadro|linea|nitido|punto|cinta|cristal|arena|salpicadero|sector|horizonte|traza|fosforo|neon|orbita|nixie|segmentos|hifi|estudio|tactico|mecha|bolsillo|suizo|gala|caramelo|revista|holo|letrero|synthwave|visor|radar|vintage|retro|vapor|lofi|cupertino|material> or a key of layouts; the retired margen, cabina, boxes, tacometro and osciloscopio are read as nitido, horizonte, sector, salpicadero and traza"},
+    "active": {"type": "string", "description": "gallery:<esencial|fluidez|estado|marcador|discreto|termico|analisis|cuadro|linea|autonomia|sesion|nitido|punto|cinta|cristal|arena|salpicadero|sector|horizonte|traza|fosforo|neon|orbita|nixie|segmentos|hifi|estudio|tactico|mecha|bolsillo|suizo|gala|caramelo|revista|holo|letrero|synthwave|visor|radar|vintage|retro|vapor|lofi|cupertino|material> or a key of layouts; the retired margen, cabina, boxes, tacometro and osciloscopio are read as nitido, horizonte, sector, salpicadero and traza"},
     "rateHz": {"type": "integer", "minimum": 1, "maximum": 4},
     "skin": {"type": "string", "description": "id of the template whose look a template in use wears; kept only while active is a gallery design other than it"},
     "layouts": {"type": "object", "maxProperties": 30, "additionalProperties": {"$ref": "#/$defs/layout"}}
@@ -31,14 +31,14 @@
       "properties": {
         "id": {"type": "string", "maxLength": 40},
         "kind": {"enum": ["metric", "text"]},
-        "metric": {"enum": ["fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "tdp", "power", "battery", "battery_time", "ram", "vram", "fan", "clock", "session"]},
+        "metric": {"enum": ["fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "tdp", "power", "battery", "battery_time", "battery_power", "battery_compact", "fps_per_watt", "margin_30", "margin_40", "margin_60", "ram", "vram", "fan", "clock", "date", "session", "playtime"]},
         "text": {"type": "string", "maxLength": 60, "description": "text of a text piece; label override on a metric piece"},
         "shape": {"enum": ["text", "pill", "ring", "bar", "graph", "gauge", "tape", "blocks", "dial"]},
         "x": {"type": "number", "minimum": 0, "maximum": 1},
         "y": {"type": "number", "minimum": 0, "maximum": 1},
         "anchor": {"enum": ["tl", "tr", "bl", "br", "tc", "bc"]},
         "group": {"type": "string", "maxLength": 20},
-        "fallback": {"enum": ["fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "tdp", "power", "battery", "battery_time", "ram", "vram", "fan", "clock", "session"], "description": "metric drawn instead when the machine lacks the piece's metric"},
+        "fallback": {"enum": ["fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "tdp", "power", "battery", "battery_time", "battery_power", "battery_compact", "fps_per_watt", "margin_30", "margin_40", "margin_60", "ram", "vram", "fan", "clock", "date", "session", "playtime"], "description": "metric drawn instead when the machine lacks the piece's metric"},
         "pairWith": {"type": "string", "maxLength": 40, "description": "id of a piece this one is drawn with; hidden when that piece is not drawn"},
         "style": {
           "type": "object",

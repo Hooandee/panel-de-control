@@ -45,6 +45,17 @@ def test_reads_full_energy_battery(tmp_path):
     assert state["eta_seconds"] == 7200
 
 
+def test_peripheral_and_empty_slot_do_not_supply_host_battery_metrics(tmp_path):
+    _mk_supply(tmp_path, "hid-controller", {"type": "Battery", "scope": "Device", "capacity": "80"})
+    _mk_supply(tmp_path, "BAT0", {"type": "Battery", "present": "0", "capacity": "0"})
+    reader = BatteryReader(root=str(tmp_path))
+    assert not reader.read()["present"]
+    _mk_supply(tmp_path, "BAT1", {"type": "Battery", "capacity": "60"})
+    assert reader.read()["percent"] == 60
+    _mk_supply(tmp_path, "BAT1", {"present": "0"})
+    assert not reader.read()["present"]
+
+
 def test_charge_units_converted_via_voltage(tmp_path):
     # Devices exposing charge_* (µAh) + voltage_now (µV) instead of energy_*.
     root = str(tmp_path)
