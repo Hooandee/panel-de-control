@@ -52,6 +52,8 @@ def test_peripheral_and_empty_slot_do_not_supply_host_battery_metrics(tmp_path):
     assert not reader.read()["present"]
     _mk_supply(tmp_path, "BAT1", {"type": "Battery", "capacity": "60"})
     assert reader.read()["percent"] == 60
+    _mk_supply(tmp_path, "BAT1", {"present": "0"})
+    assert not reader.read()["present"]
 
 
 def test_charge_units_converted_via_voltage(tmp_path):

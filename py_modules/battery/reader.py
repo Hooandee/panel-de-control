@@ -40,7 +40,8 @@ class BatteryReader:
         return None
 
     def _dir(self):
-        if self._bat_dir is None or not os.path.isdir(self._bat_dir):
+        if (self._bat_dir is None or not os.path.isdir(self._bat_dir)
+                or read_int(os.path.join(self._bat_dir, "present")) == 0):
             self._bat_dir = self._find_battery_dir()
         return self._bat_dir
 
