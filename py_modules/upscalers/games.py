@@ -501,9 +501,10 @@ def selector_installs(home: str, live_folders: tuple[str, ...] = (), on_confirme
     remaining = 1024
 
     def result(done: bool) -> dict:
-        found = {"appids": sorted(appids), "complete": done, "rejected": dict(rejected)}
         # A Steam library on an SD card or drive that is not mounted hides its games from Steam and from us.
-        return {**found, "unavailable_libraries": counts["unavailable_library"]} if counts["unavailable_library"] else found
+        unavailable = counts["unavailable_library"]
+        return {"appids": sorted(appids), "complete": done, "rejected": dict(rejected),
+                **({"unavailable_libraries": unavailable} if unavailable else {})}
 
     for library, _ in _available_libraries(home, counts, live_folders):
         try:

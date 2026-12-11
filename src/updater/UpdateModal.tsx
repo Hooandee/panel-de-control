@@ -157,7 +157,6 @@ export function UpdateModal({
               ref={actionRef}
               disabled={restarting}
               onClick={() => {
-                if (restarting) return;
                 setRestarting(true);
                 restart();
               }}
