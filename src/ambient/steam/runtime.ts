@@ -99,6 +99,7 @@ const GAME_VOLUME_TICK_MS = 4000;
 const SELECTION_TICK_MS = 400;
 const TRAILER_MAX_HEIGHT = 360;
 const CLAIM_CHECK_MS = 30000;
+const TRAILER_RETRY_AFTER_MS = 10 * 60_000;
 const POSITION_SAVE_MS = 15000;
 const AUDIBLE_CHECK_MS = 8000;
 const RESUME_TICK_MS = 2000;
@@ -177,8 +178,8 @@ export class AmbientRuntime {
   private themeSilencedFor: string | null = null;
   private lastSelectedAppId: string | null = null;
   private heroReported = new Set<string>();
-  /** Trailer pages that failed every attempt in this session; Home falls back to the usual background. */
-  private readonly failedTrailers = new Set<string>();
+  /** Trailer pages that failed every attempt, and when; Home shows the usual background until they may be tried again. */
+  private readonly failedTrailers = new Map<string, number>();
   private libraryViews = 0;
   private floatingMounts = 0;
   private videoPage: string | null = null;
@@ -236,7 +237,7 @@ export class AmbientRuntime {
       (detail) => void rpc.recordAmbientEvent("playback_error", detail).catch(() => undefined),
       (url) => this.decodeFallback(url),
       (url) => {
-        this.failedTrailers.add(url);
+        this.failedTrailers.set(url, Date.now());
         void this.render();
       },
     );
@@ -889,7 +890,7 @@ export class AmbientRuntime {
     if (trailer && owns) {
       const page = await this.trailerPage(trailer.url, trailerSound ? Math.round(settings.music.volume * 100) : 0);
       if (this.stopped || generation !== this.renderGeneration) return;
-      if (page && !this.failedTrailers.has(page) && this.layer.apply({ url: page, kind: "page" }, { transition: "fade", nativeArt: "hide", motion, visible: true, filters: settings.background.filters })) {
+      if (page && !this.trailerFailedRecently(page) && this.layer.apply({ url: page, kind: "page" }, { transition: "fade", nativeArt: "hide", motion, visible: true, filters: settings.background.filters })) {
         doc?.documentElement.setAttribute("data-pdc-ambient-background", "panel");
         return;
       }
@@ -991,6 +992,14 @@ export class AmbientRuntime {
       this.player.resume();
     }
     return trailerSound;
+  }
+
+  private trailerFailedRecently(page: string): boolean {
+    const failedAt = this.failedTrailers.get(page);
+    if (failedAt === undefined) return false;
+    if (Date.now() - failedAt < TRAILER_RETRY_AFTER_MS) return true;
+    this.failedTrailers.delete(page);
+    return false;
   }
 
   private async trailerPage(stream: string, volume: number): Promise<string | null> {

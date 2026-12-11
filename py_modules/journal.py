@@ -448,7 +448,7 @@ def _ui_problem(record: dict) -> str:
     except (TypeError, ValueError):
         return message
     if isinstance(detail, dict):
-        message += "".join(f" {key}={detail[key]}" for key in _UI_PROBLEM_FIELDS
+        message += "".join(f" {key}={str(detail[key])[:40]}" for key in _UI_PROBLEM_FIELDS
                            if isinstance(detail.get(key), (str, int, float, bool)))
     return message
 

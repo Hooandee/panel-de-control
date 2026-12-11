@@ -15,6 +15,8 @@ import { getUpdaterStrings } from "./strings";
 import { releaseNotesForLanguage } from "./releaseNotes";
 
 const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
+// Decky normally goes away within seconds; if it is still here, the restart did not happen and can be tried again.
+const RESTART_GIVE_UP_MS = 20_000;
 const gamepadNavigation = createThemeNavigationAccess();
 
 // Inline markdown: [text](url) -> text, **bold**, `code`.
@@ -101,6 +103,7 @@ export function UpdateModal({
   const [result, setResult] = useState<InstallResult | null>(null);
   // Decky goes away seconds after the restart starts; until then the button must show it was pressed.
   const [restarting, setRestarting] = useState(false);
+  const restartingRef = useRef(false);
   const notesRef = useRef<HTMLDivElement>(null);
   const actionRef = useRef<HTMLDivElement>(null);
   const installing = status === "installing";
@@ -157,8 +160,15 @@ export function UpdateModal({
               ref={actionRef}
               disabled={restarting}
               onClick={() => {
+                if (restartingRef.current) return;
+                restartingRef.current = true;
                 setRestarting(true);
-                restart();
+                const recover = () => {
+                  restartingRef.current = false;
+                  setRestarting(false);
+                };
+                restart().catch(recover);
+                setTimeout(recover, RESTART_GIVE_UP_MS);
               }}
             >
               {restarting ? t.restarting : t.restart}

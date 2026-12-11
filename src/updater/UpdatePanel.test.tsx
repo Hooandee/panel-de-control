@@ -28,7 +28,7 @@ vi.mock("@decky/ui", () => ({
   showModal: vi.fn(),
 }));
 
-const update = vi.hoisted(() => ({ status: "idle", restart: vi.fn() }));
+const update = vi.hoisted(() => ({ status: "idle", restart: vi.fn(() => Promise.resolve()) }));
 
 vi.mock("./useUpdate", () => ({
   useUpdate: () => ({
@@ -174,5 +174,15 @@ describe("Italian updater", () => {
     expect(update.restart).toHaveBeenCalledTimes(1);
     expect(button.textContent).toBe("Reiniciando Decky…");
     expect((button as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("lets the restart be tried again when Decky could not restart", async () => {
+    update.status = "done";
+    update.restart.mockRejectedValueOnce(new Error("systemctl"));
+    render(<UpdateModal lang="es" latest="0.107.0" notes="" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reiniciar Decky" }));
+
+    expect(await screen.findByRole("button", { name: "Reiniciar Decky" })).toHaveProperty("disabled", false);
   });
 });

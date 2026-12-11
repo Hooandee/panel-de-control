@@ -363,12 +363,12 @@ export class BackgroundLayer {
       const ready = waitForMedia(frame, load.signal);
       frame.src = media.url;
       result = await ready;
-      if (frame.dataset.err) this.lastFailure = `err=${frame.dataset.err}`;
       element = frame;
     } else {
       element = await screenSizedImage(doc, media.url);
     }
     if (generation !== this.generation || !this.root) return;
+    if (element.dataset.err) this.lastFailure = `err=${element.dataset.err}`;
     this.load = null;
     if (result !== "ready") {
       release(incoming);

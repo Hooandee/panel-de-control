@@ -11853,9 +11853,17 @@ class Plugin(AmbientRpc, HudV2Rpc):
         )
 
     def _hud_session_check_due(self) -> bool:
+        return bool(self._hud_sessions) and _monotonic() >= self._hud_redetect_at
+
+    def _hud_sessions_restarted(self) -> bool:
         # A restarted mangoapp (Bazzite restarts it around games) may read another presets file: follow it
         # whatever the HUD shows, not only when it carries Panel's own metrics.
-        return _monotonic() >= self._hud_redetect_at and self._hud_sessions_gone()
+        if not self._hud_session_check_due():
+            return False
+        if self._hud_sessions_gone():
+            return True
+        self._hud_redetect_at = _monotonic() + _HUD_REDETECT_S
+        return False
 
     def _hud_sessions_gone(self) -> bool:
         return bool(self._hud_sessions) and not any(
@@ -11910,7 +11918,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 if self._retry_pending_hud_reload()
                 else "written"
             )
-        if self._hud_session_check_due() and self._redetect_hud_sessions():
+        if self._hud_sessions_restarted() and self._redetect_hud_sessions():
             return
         if not self._pdc_active_ids or not self._pdc_presets_path:
             return

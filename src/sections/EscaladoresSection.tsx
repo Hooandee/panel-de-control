@@ -67,9 +67,9 @@ export const EscaladoresSection: FC = () => {
         if (!alive) return;
         setInventory((previous) => {
           if (previous && previous.appids.length > result.appids.length) return previous;
-          // A retry that timed out answers without the library count: keep the one already known.
-          return !result.complete && result.unavailable_libraries === undefined && previous?.unavailable_libraries
-            ? { ...result, unavailable_libraries: previous.unavailable_libraries } : result;
+          // A retry that timed out counted only the libraries it reached: keep the larger count already known.
+          const known = previous?.unavailable_libraries ?? 0;
+          return !result.complete && known > (result.unavailable_libraries ?? 0) ? { ...result, unavailable_libraries: known } : result;
         });
         // A slow drive can still be scanning: ask once more for what it confirms later.
         if (again && !result.complete) retry = setTimeout(() => void read(false), 2500);
