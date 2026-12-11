@@ -44,6 +44,32 @@ def test_preserves_steam_update(setup_game):
     assert not pak.exists()
 
 
+def test_updated_depot_can_ship_identical_bytes(setup_game):
+    from dataclasses import replace
+
+    store, game, exe, pak, archive = setup_game
+    store.enable(game, archive)
+    for path in (exe, pak):
+        updated = path.with_suffix(".updated")
+        updated.write_bytes(path.read_bytes())
+        updated.replace(path)
+    store.disable(replace(game, build_id="100000000"))
+    assert exe.read_bytes() == b"modified"
+    assert pak.read_bytes() == b"pak"
+
+
+def test_old_full_install_on_packs_only_build_needs_restoration(setup_game, monkeypatch):
+    store, game, exe, pak, archive = setup_game
+    store.enable(game, archive)
+    monkeypatch.setitem(eclipse.CATALOG[game.appid], "packs_only_builds", [game.build_id])
+    assert store.status(game)["state"] == "changed"
+    store.disable(game)
+    store.enable(game, archive)
+    assert store.status(game)["state"] == "active"
+    assert exe.read_bytes() == b"original"
+    assert pak.is_file()
+
+
 @pytest.mark.parametrize("build,expected", [("24975580", b"steam"), ("20951841", b"eclipse")])
 def test_mafia_uses_the_verified_payload_for_its_build(tmp_path, build, expected):
     root = tmp_path / "Mafia The Old Country"

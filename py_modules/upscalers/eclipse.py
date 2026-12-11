@@ -103,7 +103,9 @@ class Store:
             try:
                 root = game.root.resolve()
                 data = json.loads(receipt.read_text())
-                if (data["complete"] and data["build"] == game.build_id and data["root"] == str(root)
+                compatible = (game.build_id not in recipe.get("packs_only_builds", ())
+                              or all(Path(name).suffix.lower() in PACKS for name in data["files"]))
+                if (compatible and data["complete"] and data["build"] == game.build_id and data["root"] == str(root)
                         and all(_stamp(_safe(root, name)) == item["stamp"] for name, item in data["files"].items())):
                     state = "active"
             except (OSError, KeyError, TypeError, ValueError, user_mods.ModError):
@@ -169,6 +171,8 @@ class Store:
         for relative, item in data["files"].items():
             target = _safe(root, relative)
             current = sha256(target) if target.is_file() else None
+            if data["build"] != game.build_id and current is not None and _stamp(target) != item.get("stamp"):
+                continue  # The updated depot may ship the same bytes as the mod.
             missing_original = current is None and item["original"] and data["build"] == game.build_id
             if not missing_original and current != item["mod"]:
                 continue  # Steam or the user already replaced this file.
