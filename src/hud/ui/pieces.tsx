@@ -295,6 +295,21 @@ const labelFace = (piece: HudPiece): CSSProperties => (piece.style.font === "seg
 
 const unitText = (unit: string, tight: boolean) => (tight && unit.startsWith("°") ? <><span style={narrow}>°</span>{unit.slice(1)}</> : unit);
 
+const LiveUnit: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ piece, source, locale }) => {
+  const node = useRef<HTMLSpanElement>(null);
+  useLive(source, useCallback((snapshot: HudSnapshot | null) => {
+    const value = valueOf(piece, snapshot);
+    if (node.current) setText(node.current, value === null ? "" : textOf(piece, value, locale).unit);
+  }, [piece, locale]));
+  return <span ref={node} />;
+};
+
+function displayUnit(piece: HudPiece, source: LiveSource, locale: string, tight = false) {
+  if (!piece.metric || !piece.style.unit) return "";
+  if (piece.metric === "playtime" || piece.metric === "battery_time") return <LiveUnit piece={piece} source={source} locale={locale} />;
+  return unitText(formatValue(piece.metric, null, locale).unit, tight);
+}
+
 /**
  * Seven segments draw the decimal comma as a point and the dash as the middle bar. The unlit segments show through
  * as on a real panel: every lit figure sits over an "8" in the same place.
@@ -323,7 +338,7 @@ const Readout: FC<{ piece: HudPiece; source: LiveSource; locale: string; boxed: 
   const { style } = piece;
   const tight = TIGHT.has(style.font);
   const label = labelOf(piece);
-  const unit = piece.metric && style.unit ? formatValue(piece.metric, null, locale).unit : "";
+  const unit = displayUnit(piece, source, locale, tight);
   const skew = style.skew ?? 0;
   const upright: CSSProperties = skew ? { display: "inline-block", transform: `skewX(${-skew}deg)` } : {};
   const tagged = isTagged(piece);
@@ -340,7 +355,7 @@ const Readout: FC<{ piece: HudPiece; source: LiveSource; locale: string; boxed: 
   const reading = (
     <span style={{ display: "inline-flex", alignItems: "baseline", gap: "0.2em", ...(tagged ? { flex: 1, justifyContent: "flex-end", padding: padOf(piece) } : {}) }}>
       {figure}
-      {unit && <span style={{ ...secondary(piece, true), ...unitFace(piece), ...upright }}>{unitText(unit, tight)}</span>}
+      {unit && <span style={{ ...secondary(piece, true), ...unitFace(piece), ...upright }}>{unit}</span>}
     </span>
   );
   const name = label && (tagged
@@ -390,7 +405,7 @@ const Ring: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
     if (value.current) setText(value.current, textOf(piece, reading, locale).text);
   }, [piece, locale]);
   useLive(source, apply);
-  const unit = piece.style.unit ? formatValue(piece.metric!, null, locale).unit : "";
+  const unit = displayUnit(piece, source, locale);
   const label = piece.style.label ? labelOf(piece) || LABELS[piece.metric!] : "";
   return (
     <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, true), color: piece.style.accent ?? "#ffffff", position: "relative", justifyContent: "center", ...(piece.style.bg || piece.style.finish ? { padding: vh(piece.style.size * 0.3), ...(piece.style.radius > 0 ? { borderRadius: "50%", alignSelf: "center" } : {}) } : {}) }}>
@@ -426,7 +441,7 @@ const Bar: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: Joi
     if (value.current) setText(value.current, textOf(piece, reading, locale).text);
   }, [piece, locale]);
   useLive(source, apply);
-  const unit = piece.style.unit ? formatValue(piece.metric!, null, locale).unit : "";
+  const unit = displayUnit(piece, source, locale);
   const segmented = piece.style.grid === "graticule";
   const mask: CSSProperties = segmented ? { WebkitMaskImage: SEGMENTS, maskImage: SEGMENTS } : {};
   return (
@@ -527,7 +542,7 @@ const Graph: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: J
     <div className="pdc-hud-piece" data-piece={piece.id} style={frame(piece, true, joint)}>
       {labelOf(piece) && <span style={secondary(piece)}>{labelOf(piece)}</span>}
       <canvas ref={canvas} style={graticule ? { width: "8em", height: "6.4em", display: "block" } : { width: "7em", height: "2.2em", display: "block" }} />
-      {piece.style.unit && <span style={{ display: "inline-flex", alignItems: "baseline", gap: "0.14em", fontSize: "0.8em" }}><span ref={value} data-value>{DASH}</span><span style={{ ...small, ...unitFace(piece) }}>{formatValue(piece.metric!, null, locale).unit}</span></span>}
+      {piece.style.unit && <span style={{ display: "inline-flex", alignItems: "baseline", gap: "0.14em", fontSize: "0.8em" }}><span ref={value} data-value>{DASH}</span><span style={{ ...small, ...unitFace(piece) }}>{displayUnit(piece, source, locale)}</span></span>}
     </div>
   );
 };
@@ -563,7 +578,7 @@ const Gauge: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: J
     if (value.current) setText(value.current, textOf(piece, reading, locale).text);
   }, [piece, locale]);
   useLive(source, apply);
-  const unit = piece.style.unit ? formatValue(piece.metric!, null, locale).unit : "";
+  const unit = displayUnit(piece, source, locale);
   const tick = piece.style.accent ?? "#ffffff";
   return (
     <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, true, joint), color: tick, position: "relative", display: "inline-block" }}>
@@ -606,7 +621,7 @@ const Blocks: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: 
   }, [piece, locale]);
   useLive(source, apply);
   const label = labelOf(piece);
-  const unit = piece.style.unit ? formatValue(piece.metric!, null, locale).unit : "";
+  const unit = displayUnit(piece, source, locale);
   return (
     <div ref={root} className="pdc-hud-piece" data-piece={piece.id} style={frame(piece, true, joint)}>
       {label && <span style={secondary(piece)}>{label}</span>}
@@ -753,9 +768,9 @@ const Dial: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
   }, [piece, locale]);
   useLive(source, apply);
   // The dial names what it reads under the hub, where the needle never sweeps: its label, or the unit when the metric has no label (FPS).
-  const unit = style.unit ? formatValue(metric, null, locale).unit : "";
+  const unit = displayUnit(piece, source, locale);
   const label = labelOf(piece);
-  const caption = label && unit ? `${label} ${unit}` : label || unit;
+  const caption = label && unit ? <>{label} {unit}</> : label || unit;
   const stops = style.colorRule?.stops ?? [];
   const zones = stops.map((stop, index, all) => ({
     from: Math.max(low, Math.min(high, index === 0 ? low : stop.at)),

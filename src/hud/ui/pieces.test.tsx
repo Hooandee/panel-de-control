@@ -47,6 +47,18 @@ const reading = (values: HudSnapshot["values"]): LiveSource => ({
   subscribe: () => () => undefined,
 });
 
+it("changes the playtime unit when a running game passes one hour", () => {
+  const listeners = new Set<(snapshot: HudSnapshot) => void>();
+  const source: LiveSource = {
+    latest: () => reading({ playtime: 45 * 60 }).latest(),
+    subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener); },
+  };
+  const { container } = render(<PieceView piece={piece("pill", "playtime")} source={source} locale="en" />);
+  expect(container.textContent).toBe("45min");
+  act(() => listeners.forEach(listener => listener(reading({ playtime: 3600 }).latest()!)));
+  expect(container.textContent).toBe("1.0h");
+});
+
 describe("tape piece", () => {
   it("slides the scale so the value sits under the pointer, and reads it", () => {
     const { container } = render(<PieceView piece={piece("tape", "fps")} source={reading({ fps: 120 })} locale="en" />);

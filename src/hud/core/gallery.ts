@@ -283,15 +283,15 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
     pieces: [
       metric("charge", "battery", "pill", statusAt, cinta({}), undefined, { fallback: "clock" }),
       metric("time", "battery_time", "pill", statusAt, cinta({ label: false }), undefined, { fallback: "session" }),
-      metric("watts", "battery_power", "pill", statusAt, cinta({})),
+      metric("watts", "battery_power", "pill", statusAt, cinta({}), "⚡"),
     ],
   },
   sesion: {
     id: "gallery:sesion", name: "Sesión", mode: "stack", gap: 1.3,
     pieces: [
       metric("clock", "clock", "text", quietAt, quiet({ scrim: true })),
-      metric("session", "session", "pill", quietAt, cinta({})),
-      metric("playtime", "playtime", "pill", quietAt, cinta({})),
+      metric("session", "session", "pill", quietAt, cinta({}), "⏱"),
+      metric("playtime", "playtime", "pill", quietAt, cinta({}), "Σ"),
     ],
   },
   estado: {
