@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.108.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.107.1...panel-de-control-v0.108.0) (2026-12-11)
+
+
+### Features
+
+* **hud:** add battery life and session overlays ([#1689](https://github.com/Hooandee/panel-de-control/issues/1689)) ([11244aa](https://github.com/Hooandee/panel-de-control/commit/11244aae5950d60fd574704c5ee747902633d1d7))
+
 ## [0.107.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.107.0...panel-de-control-v0.107.1) (2026-12-11)
 
 
