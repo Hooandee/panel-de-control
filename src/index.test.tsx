@@ -42,6 +42,7 @@ vi.mock("@decky/api", () => ({ definePlugin: (factory: unknown) => factory, open
 vi.mock("./ambient", () => ({ startAmbient: ambient.start, ambientThemeChannel: {}, AmbienteSection: () => null, AmbientPlayerBlock: () => null }));
 vi.mock("./platform/gameSessions", () => ({ createGameSessionPort: () => ({ current: () => null, subscribe: () => () => {} }) }));
 vi.mock("./upscalers/overlays", () => ({ startUpscalerOverlays: () => () => {}, coverBadgeFor: () => null, subscribeCoverBadges: () => () => {} }));
+vi.mock("./hud", () => ({ startHud: () => () => undefined }));
 vi.mock("./deckyInternal", async (original) => ({ ...(await original<object>()), adoptStaleActivePlugin: () => () => {} }));
 vi.mock("./platform/power", () => ({ createPowerPort: () => ({}) }));
 vi.mock("./themes/qamCoverWatch", () => ({ watchQamCover: vi.fn(() => () => {}) }));

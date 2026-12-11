@@ -3,7 +3,8 @@ import { memo, useEffect, useMemo, useRef, useState, type FC, type PointerEvent 
 import { LuMinus, LuPlus } from "react-icons/lu";
 
 import { theme } from "../../theme";
-import { STATION_ZOOM, dotRadius, nearestCode, nextPoint, project, stepZoom, viewBoxFor, type Direction, type MapPoint } from "../core/mapNavigation";
+import { STATION_ZOOM, dotRadius, nearestCode, project, stepZoom, viewBoxFor } from "../core/mapNavigation";
+import { nextPoint, type Direction, type MapPoint } from "../../platform/directional";
 import type { RadioCountry, Station } from "../core/types";
 import { RoundButton } from "./NowPlaying";
 import { WORLD, WORLD_HEIGHT, WORLD_WIDTH } from "./worldMap.data";

@@ -1,5 +1,74 @@
 # Changelog
 
+## [0.107.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.106.0...panel-de-control-v0.107.0) (2026-12-10)
+
+
+### Español
+
+* Llega el HUD v2, un HUD de rendimiento nuevo que dibuja Panel de Control. Se activa en la sección HUD y el HUD de siempre se apaga solo, así que nunca salen los dos a la vez. Es experimental.
+* 9 plantillas que eligen qué datos se ven y dónde, colocadas en los huecos que suelen dejar los juegos, y 34 estilos que cambian el aspecto de toda la plantilla sin mover nada de sitio: velocímetro, widgets, cristal, tubos Nixie, pantalla LCD y muchos más. Los colores de aviso se mantienen en todos.
+* El HUD se sigue viendo sobre el juego con el menú de acceso rápido abierto, así que al cambiar de plantilla o de estilo ves el resultado al momento.
+* Editor a pantalla completa para crear tus propios diseños con el mando: piezas, formas, fuentes, colores que cambian según el valor, capas, deshacer y rehacer. Usa de fondo tus capturas de Steam y puedes compartir tus diseños con un código.
+* Si tu equipo no tiene un sensor, como la batería en un PC de sobremesa, esas piezas se ocultan y la plantilla se recoloca para que siga equilibrada.
+* La sección HUD tiene Reportar un problema con la categoría del HUD ya elegida.
+* Los diálogos de confirmación de Panel de Control se ven como los de Steam con el tema que tengas activo.
+* En el editor, el nombre de una opción ya no se parte a mitad de palabra cuando el tema usa letra grande: el valor de al lado se acorta con puntos suspensivos.
+
+### English
+
+* HUD v2 is here: a new performance HUD drawn by Panel de Control. Turn it on in the HUD section and the classic HUD switches off by itself, so the two never show at once. It is experimental.
+* 9 templates that choose what you see and where, placed in the spots games usually leave free, and 34 styles that change the look of the whole template without moving anything: speedometer, widgets, glass, Nixie tubes, LCD screen and many more. Warning colors are kept in all of them.
+* The HUD stays visible over the game while the quick access menu is open, so you see a template or style change right away.
+* Full-screen editor to build your own designs with the controller: pieces, shapes, fonts, colors that change with the value, layers, undo and redo. It uses your Steam screenshots as the background, and you can share your designs with a code.
+* If your device lacks a sensor, like the battery on a desktop PC, those pieces are hidden and the template rearranges itself to stay balanced.
+* The HUD section has Report a problem with the HUD category already picked.
+* Panel de Control's confirmation dialogs look like Steam's with whatever theme you have active.
+* In the editor, an option's name no longer breaks mid-word when the theme uses a large font: the value next to it is shortened with an ellipsis instead.
+
+### Italiano
+
+* Arriva l'HUD v2, un nuovo HUD delle prestazioni disegnato da Panel de Control. Si attiva nella sezione HUD e l'HUD di sempre si spegne da solo, così non compaiono mai tutti e due insieme. È sperimentale.
+* 9 modelli che scelgono quali dati vedere e dove, sistemati negli spazi che i giochi di solito lasciano liberi, e 34 stili che cambiano l'aspetto di tutto il modello senza spostare nulla: tachimetro, widget, vetro, tubi Nixie, schermo LCD e molti altri. I colori di avviso restano in tutti.
+* L'HUD resta visibile sopra il gioco con il menu di accesso rapido aperto, così vedi subito il cambio di modello o di stile.
+* Editor a schermo intero per creare i tuoi design con il controller: elementi, forme, caratteri, colori che cambiano in base al valore, livelli, annulla e ripeti. Usa come sfondo i tuoi screenshot di Steam e puoi condividere i tuoi design con un codice.
+* Se il tuo dispositivo non ha un sensore, come la batteria su un PC fisso, quegli elementi si nascondono e il modello si risistema per restare equilibrato.
+* La sezione HUD ha Segnala un problema con la categoria dell'HUD già scelta.
+* Le finestre di conferma di Panel de Control si vedono come quelle di Steam con il tema che hai attivo.
+* Nell'editor, il nome di un'opzione non si spezza più a metà parola quando il tema usa caratteri grandi: il valore accanto si accorcia con i puntini di sospensione.
+
+### Deutsch
+
+* Das HUD v2 ist da: ein neues Leistungs-HUD, das Panel de Control selbst zeichnet. Du schaltest es im Bereich HUD ein, und das gewohnte HUD geht von selbst aus, sodass nie beide gleichzeitig erscheinen. Es ist experimentell.
+* 9 Vorlagen, die festlegen, welche Daten du wo siehst, platziert in den Lücken, die Spiele meist frei lassen, und 34 Stile, die das Aussehen der ganzen Vorlage ändern, ohne etwas zu verschieben: Tacho, Widgets, Glas, Nixie-Röhren, LCD-Anzeige und viele mehr. Die Warnfarben bleiben in allen erhalten.
+* Das HUD bleibt über dem Spiel sichtbar, während das Schnellzugriffsmenü offen ist, sodass du einen Wechsel von Vorlage oder Stil sofort siehst.
+* Vollbild-Editor, um mit dem Controller eigene Designs zu bauen: Elemente, Formen, Schriften, Farben, die sich je nach Wert ändern, Ebenen, Rückgängig und Wiederholen. Als Hintergrund dienen deine Steam-Screenshots, und du kannst deine Designs per Code teilen.
+* Fehlt deinem Gerät ein Sensor, etwa der Akku bei einem Desktop-PC, werden diese Elemente ausgeblendet und die Vorlage ordnet sich neu, damit sie ausgewogen bleibt.
+* Der Bereich HUD hat Problem melden mit der bereits gewählten HUD-Kategorie.
+* Die Bestätigungsdialoge von Panel de Control sehen mit deinem aktiven Theme aus wie die von Steam.
+* Im Editor wird der Name einer Option nicht mehr mitten im Wort umbrochen, wenn das Theme eine große Schrift nutzt: Stattdessen wird der Wert daneben mit Auslassungspunkten gekürzt.
+
+### Português (Brasil)
+
+* Chegou o HUD v2, um HUD de desempenho novo desenhado pelo Panel de Control. Ele é ativado na seção HUD e o HUD de sempre se desliga sozinho, então os dois nunca aparecem ao mesmo tempo. É experimental.
+* 9 modelos que escolhem quais dados aparecem e onde, colocados nos espaços que os jogos costumam deixar livres, e 34 estilos que mudam o visual do modelo inteiro sem tirar nada do lugar: velocímetro, widgets, vidro, tubos Nixie, tela LCD e muito mais. As cores de alerta continuam em todos.
+* O HUD continua aparecendo sobre o jogo com o menu de acesso rápido aberto, então você vê na hora a troca de modelo ou de estilo.
+* Editor em tela cheia para criar seus próprios designs com o controle: peças, formas, fontes, cores que mudam conforme o valor, camadas, desfazer e refazer. Ele usa suas capturas da Steam como fundo e você pode compartilhar seus designs com um código.
+* Se o seu aparelho não tem um sensor, como a bateria em um PC de mesa, essas peças são ocultadas e o modelo se reorganiza para continuar equilibrado.
+* A seção HUD tem Relatar um problema com a categoria do HUD já escolhida.
+* As janelas de confirmação do Panel de Control aparecem como as da Steam com o tema que você tiver ativo.
+* No editor, o nome de uma opção não quebra mais no meio da palavra quando o tema usa letra grande: o valor ao lado é encurtado com reticências.
+
+### Français
+
+* Voici le HUD v2, un nouveau HUD de performances dessiné par Panel de Control. Il s'active dans la section HUD et le HUD habituel se coupe tout seul, donc les deux ne s'affichent jamais en même temps. Il est expérimental.
+* 9 modèles qui choisissent quelles données s'affichent et où, placés dans les zones que les jeux laissent souvent libres, et 34 styles qui changent l'apparence de tout le modèle sans rien déplacer : compteur de vitesse, widgets, verre, tubes Nixie, écran LCD et bien d'autres. Les couleurs d'alerte restent dans tous.
+* Le HUD reste visible par-dessus le jeu quand le menu d'accès rapide est ouvert, donc un changement de modèle ou de style se voit tout de suite.
+* Éditeur plein écran pour créer vos propres designs à la manette : éléments, formes, polices, couleurs qui changent selon la valeur, calques, annuler et rétablir. Il utilise vos captures Steam en arrière-plan et vous pouvez partager vos designs avec un code.
+* Si votre appareil n'a pas un capteur, comme la batterie sur un PC fixe, ces éléments sont masqués et le modèle se réorganise pour rester équilibré.
+* La section HUD propose Signaler un problème avec la catégorie HUD déjà choisie.
+* Les fenêtres de confirmation de Panel de Control ressemblent à celles de Steam avec le thème que vous avez activé.
+* Dans l'éditeur, le nom d'une option ne se coupe plus au milieu d'un mot quand le thème utilise une grande police : la valeur à côté est raccourcie avec des points de suspension.
+
 ## [0.106.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.105.0...panel-de-control-v0.106.0) (2026-12-08)
 
 

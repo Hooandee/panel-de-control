@@ -1,5 +1,6 @@
 import asyncio
 import copy
+import glob
 import inspect
 import json
 import math
@@ -34,7 +35,7 @@ import device_tree
 import game_freeze
 import theme_hltb
 import theme_protondb
-from gamescope_perf import GamescopePerf
+from gamescope_perf import GamescopePerf, sockets as gamescope_perf_sockets, supports_perf_stats as gamescope_supports_perf_stats
 from user_session import UserSession, spawn_args
 from pdc_platform.user_session import find_session
 from gamescope_stats import GamescopeStats
@@ -102,7 +103,7 @@ from tdp_profiles import AUTO_RANGE_UNSET, ProfileStore
 from power_ownership import OwnershipConflict, PowerOwnershipStore, validate_steam_settings
 from power_presets import PowerPresetStore
 from lifecycle import MIN_SUSPEND_S, LifecycleManager, read_on_ac, read_suspend_time
-from fans.hwmon import FanReader, extract_cpu_gpu_temps
+from fans.hwmon import FanReader, extract_apu_shared_temps, extract_cpu_gpu_temps
 from fans import control as fan_control
 from fans import legion_ec
 from fans import oxp_ec
@@ -185,6 +186,8 @@ from mangohud.observations import TimedValue, fresh_value
 from pdc_report import collector as report_collector
 from pdc_report import client as report_client
 from ambient.rpc import AmbientRpc
+from hud_v2 import sensors as hud_v2_sensors
+from hud_v2.rpc import HudV2Rpc
 from steam_cleaner import SteamCleanerError, SteamCleanerService
 from steam_cleaner.media import measure_screenshot_paths
 from upscalers import UpscalerError, UpscalerService
@@ -279,6 +282,7 @@ _SUPPORT_SECTIONS: dict[str, tuple[tuple[str, tuple[str, ...] | None], ...]] = {
             "capability", "applyStatus", "conflict", "model.enabled", "model.layout",
             "model.position", "model.items", "unavailableMetrics",
         )),
+        ("_support_hud_v2_state", None),
     ),
     "params": (("_support_launch_state", None),),
     "cleaner": (("_steam_cleaner_diagnostics", ("phase", "interrupted", "persistence_error")),),
@@ -678,7 +682,7 @@ DEFAULTS = {
 }
 
 
-class Plugin(AmbientRpc):
+class Plugin(AmbientRpc, HudV2Rpc):
     # Re-fit + re-apply the learned fan curve every this-many collected in-game
     # samples. The sampler ticks every 5 s only while in-game, so 360 × 5 s ≈ 30 min
     # of ACTUAL play — matching the telemetry histogram's ~30 min decay half-life so
@@ -1018,8 +1022,10 @@ class Plugin(AmbientRpc):
             skip_connectors=lambda: {c} if (c := self._kiosk.secondary_connector()) else set(),
             env=controller_detect.clean_env,
             wrap=self._native_frame_helper,
+            retain_s=10.0,
         )
         self._auto_stats_reader_active = False
+        self._hud_v2_cpu_lock = threading.Lock()
         self._battery = BatteryReader()
         self._charge_limit = select_charge_limit(self._device)
         self._follow_system_charge_limit()
@@ -6587,10 +6593,17 @@ class Plugin(AmbientRpc):
         focus = self._gamescope_stats.focus()
         if focus == "steam":
             return None
-        if focus and focus.isdigit() and int(focus) > 0:
-            return int(focus)
+        try:
+            # gamescope prints the uint32 id with %i: non-Steam shortcuts (high bit set) come negative.
+            focused = int(focus) & 0xFFFFFFFF if focus else 0
+        except ValueError:
+            focused = 0
+        if focused:
+            return focused
         current = getattr(self, "_current_appid", None)
-        return int(current) if current and str(current).isdigit() else None
+        if current and str(current).isdigit():
+            return int(current)
+        return self._hud_v2_live_appid
 
     def _kiosk_wants_fps(self) -> bool:
         now = time.monotonic()
@@ -6601,12 +6614,13 @@ class Plugin(AmbientRpc):
 
     async def _apply_stats_reader(self):
         kiosk = self._kiosk_wants_fps()
-        if kiosk:
+        perf_wanted = kiosk or self._hud_v2_needs_frames()
+        if perf_wanted:
             self._gamescope_perf.start()
         elif getattr(self, "_perf_reader_running", False):
             await asyncio.to_thread(self._gamescope_perf.stop)
-        self._perf_reader_running = kiosk
-        wanted = bool(getattr(self, "_auto_stats_reader_active", False)) or kiosk
+        self._perf_reader_running = perf_wanted
+        wanted = bool(getattr(self, "_auto_stats_reader_active", False)) or perf_wanted
         if wanted == getattr(self, "_stats_reader_running", False):
             return
         self._stats_reader_running = wanted
@@ -6614,6 +6628,15 @@ class Plugin(AmbientRpc):
             self._gamescope_stats.start()
         else:
             await asyncio.to_thread(self._gamescope_stats.stop)
+
+    def _release_stats_readers_sync(self) -> None:
+        if getattr(self, "_perf_reader_running", False) and not self._kiosk_wants_fps():
+            self._gamescope_perf.stop()
+            self._perf_reader_running = False
+        if getattr(self, "_stats_reader_running", False) and not getattr(self, "_auto_stats_reader_active", False):
+            if not getattr(self, "_perf_reader_running", False):
+                self._gamescope_stats.stop()
+                self._stats_reader_running = False
 
     def _start_auto_loop(self) -> None:
         if self._auto_task is not None and not self._auto_task.done():
@@ -11600,6 +11623,87 @@ class Plugin(AmbientRpc):
                 )
         return src
 
+    def _primary_applied_w(self, observation):
+        backend = self._tdp_observation_backend()
+        primary = (
+            observation.surfaces.get(backend.name, {})
+            if getattr(observation, "readable", False)
+            else {}
+        )
+        reading = primary.get(getattr(backend, "primary_rail", "pl1"))
+        return reading.applied_w if reading is not None else None
+
+    def _hud_v2_tdp_capable(self) -> bool:
+        return bool(self._tdp_supported())
+
+    def _hud_v2_has_gamescope(self) -> bool:
+        """Positive answers are kept per set of gamescope sockets (a restart can bring a newer protocol); a miss is probed again."""
+        found = tuple(gamescope_perf_sockets("/"))
+        cached = getattr(self, "_hud_v2_gamescope_probe", None)
+        if cached is not None and cached[0] == found and cached[1]:
+            return True
+        supported = bool(found) and gamescope_supports_perf_stats("/")
+        self._hud_v2_gamescope_probe = (found, supported)
+        return supported
+
+    def _hud_v2_sensors(self, wanted: set) -> dict:
+        """Live readings for the overlay; runs on a worker thread and reads only what is shown."""
+        out: dict = {}
+
+        def attempt(fn):
+            try:
+                fn()
+            except Exception:  # noqa: BLE001
+                pass
+
+        if wanted & {"cpu_temp", "gpu_temp", "fan"}:
+            def fans():
+                state = self._read_fans()
+                out["cpu_temp"], out["gpu_temp"] = extract_apu_shared_temps(state)
+                rpms = [f["rpm"] for f in state.get("fans") or [] if f.get("rpm") is not None]
+                out["fan"] = max(rpms) if rpms else None
+            attempt(fans)
+        if "gpu_load" in wanted:
+            attempt(lambda: out.__setitem__("gpu_load", self._power_reader.read_gpu_busy()))
+        if "power" in wanted:
+            attempt(lambda: out.__setitem__("power", self._hud_package_power().get("watts")))
+        if wanted & {"battery", "battery_time"}:
+            def battery():
+                state = self._battery.read()
+                out["battery"] = state.get("percent")
+                out["battery_time"] = state.get("eta_seconds")
+            attempt(battery)
+        if "cpu_load" in wanted:
+            def cpu():
+                with open("/proc/stat") as handle, self._hud_v2_cpu_lock:
+                    load, self._hud_v2_cpu_prev = hud_v2_sensors.cpu_load(
+                        getattr(self, "_hud_v2_cpu_prev", None), handle.read()
+                    )
+                out["cpu_load"] = load
+            attempt(cpu)
+        if "ram" in wanted:
+            def ram():
+                with open("/proc/meminfo") as handle:
+                    out["ram"] = hud_v2_sensors.ram_used_gib(handle.read())
+            attempt(ram)
+        if "vram" in wanted:
+            def vram():
+                for path in sorted(glob.glob("/sys/class/drm/card*/device/mem_info_vram_used")):
+                    with open(path) as handle:
+                        out["vram"] = int(handle.read().strip()) / (1024 ** 3)
+                    return
+            attempt(vram)
+        if "tdp" in wanted and self._tdp_supported():
+            def tdp():
+                if getattr(self._tdp_backend, "blocking", False):
+                    fresh = _monotonic() - self._tdp_observation_at <= 10.0
+                    observation = self._tdp_observation if fresh else None
+                else:
+                    observation = self._observe_tdp_sync()
+                out["tdp"] = self._primary_applied_w(observation) if observation is not None else None
+            attempt(tdp)
+        return out
+
     def _fresh_pdc_source(self, extras, key, fallback):
         if key not in extras:
             return fallback()
@@ -11643,15 +11747,7 @@ class Plugin(AmbientRpc):
                     "tdp",
                     lambda: None,
                 )
-                observation_backend = self._tdp_observation_backend()
-                primary = (
-                    observation.surfaces.get(observation_backend.name, {})
-                    if getattr(observation, "readable", False)
-                    else {}
-                )
-                primary_rail = getattr(observation_backend, "primary_rail", "pl1")
-                reading = primary.get(primary_rail)
-                snap["applied"] = reading.applied_w if reading is not None else None
+                snap["applied"] = self._primary_applied_w(observation)
                 snap["tdp_unit"] = getattr(self._tdp_backend, "unit", "W")
                 if self._gpu_level_available():
                     snap["gpu_level"] = self._tdp_backend.applied_split_gpu_level
@@ -16928,6 +17024,7 @@ class Plugin(AmbientRpc):
             self._sampler.stop()
         self._cancel_queued_offloads()
         self._ambient_stop()
+        self._hud_v2_stop()
         self._close_steam_cleaner_sync()
         self._close_upscalers_sync()
 

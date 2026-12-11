@@ -48,15 +48,7 @@ export const Spinner: FC<{ size?: number }> = ({ size = 14 }) => (
   />
 );
 
-export const Skeleton: FC<{ height: number; width?: string }> = ({ height, width = "100%" }) => (
-  <div
-    data-pdc-up-motion
-    style={{
-      height, width, borderRadius: theme.radius.sm, background: theme.color.hairline,
-      animation: "pdc-up-shimmer 1.2s ease-in-out infinite",
-    }}
-  />
-);
+export { Skeleton } from "../components/Skeleton";
 
 export const Dot: FC<{ color: string }> = ({ color }) => (
   <span style={{ width: 8, height: 8, borderRadius: 4, background: color, flexShrink: 0, display: "inline-block" }} />

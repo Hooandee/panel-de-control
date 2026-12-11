@@ -195,3 +195,74 @@ def test_a_dead_helper_is_reaped_and_replaced_on_the_next_start(short_root):
     finally:
         perf.stop()
         fake.close()
+
+
+def test_fps_window_unchanged_when_retaining_longer():
+    perf = gp.GamescopePerf(app_id=lambda: 7, clock=lambda: 10.0, python="", retain_s=10.0)
+    perf._record(7, 16_666_667, at=2.0)
+    perf._record(7, 16_666_667, at=9.9)
+    assert round(perf.fps()) == 60
+    assert len(perf.frames_since(0.0)[1]) == 2
+
+
+def test_default_retention_still_drops_old_frames():
+    perf = gp.GamescopePerf(app_id=lambda: 7, clock=lambda: 10.0, python="")
+    perf._record(7, 16_666_667, at=2.0)
+    perf._record(7, 16_666_667, at=9.9)
+    assert len(perf.frames_since(0.0)[1]) == 1
+
+
+def test_frames_since_skips_other_apps_and_splits_batches():
+    perf = gp.GamescopePerf(app_id=lambda: 7, clock=lambda: 5.0, python="", retain_s=10.0)
+    perf._record(7, 33_333_334, at=4.0, frames=2)
+    perf._record(8, 16_666_667, at=4.1)
+    perf._record(7, 16_666_667, at=4.2)
+    newest, frames = perf.frames_since(3.0)
+    assert newest == 4.2
+    assert [at for at, _ns in frames] == [4.0, 4.0, 4.2]
+    assert [ns for _at, ns in frames] == [16_666_667, 16_666_667, 16_666_667]
+    assert perf.frames_since(4.0)[1] == [(4.2, 16_666_667)]
+
+
+def test_a_hitch_inside_a_bucket_keeps_its_real_length():
+    perf = gp.GamescopePerf(app_id=lambda: 7, clock=lambda: 5.0, python="", retain_s=10.0)
+    perf._record(7, 150_000_000, at=4.0, frames=4, longest_ns=100_000_000)
+    frames = [ns for _at, ns in perf.frames_since(0.0)[1]]
+    assert frames[0] == 100_000_000
+    assert frames[1:] == [16_666_666] * 3
+    assert sum(frames) == 149_999_998
+
+
+def test_helper_lines_carry_the_longest_frame_and_old_lines_still_parse():
+    assert gp.parse_bucket("12.5 7 4 150000000 100000000") == (12.5, 7, 4, 150_000_000, 100_000_000)
+    assert gp.parse_bucket("12.5 7 4 150000000") == (12.5, 7, 4, 150_000_000, None)
+
+
+def test_helper_reports_the_longest_frame_of_each_bucket(monkeypatch):
+    lines = []
+    monkeypatch.setattr(gp.sys.stdout, "write", lambda text: lines.append(text))
+    monkeypatch.setattr(gp.sys.stdout, "flush", lambda: None)
+    emit, flush = gp._bucketer(clock=lambda: 0.0)
+    emit(0.0, 7, 16_000_000)
+    emit(0.1, 7, 90_000_000)
+    emit(0.2, 7, 16_000_000)
+    flush(0.3)
+    assert lines == ["0.300000 7 3 122000000 90000000\n"]
+
+
+def test_frame_stats_support_needs_the_v6_protocol(short_root):
+    run = _socket_dir(short_root)
+    old = FakeGamescope(str(run / "gamescope-0"), version=5)
+    try:
+        assert gp.supports_perf_stats(str(short_root)) is False
+    finally:
+        old.close()
+    current = FakeGamescope(str(run / "gamescope-1"), version=6)
+    try:
+        assert gp.supports_perf_stats(str(short_root)) is True
+    finally:
+        current.close()
+
+
+def test_no_gamescope_means_no_frame_stats(tmp_path):
+    assert gp.supports_perf_stats(str(tmp_path)) is False

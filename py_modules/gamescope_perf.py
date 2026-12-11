@@ -127,13 +127,22 @@ def frame_rate(frametimes_ns: list[int]) -> float | None:
     return len(frametimes_ns) * 1e9 / total if total > 0 else None
 
 
-def _sockets(root: str) -> list[str]:
+def sockets(root: str) -> list[str]:
     paths = glob.glob(os.path.join(root, "run/user/*/gamescope-[0-9]*"))
     return sorted(p for p in paths if not p.endswith((".lock", "-ei")))
 
 
+def supports_perf_stats(root: str = "/") -> bool:
+    """Whether a running gamescope answers per-frame stats (control protocol v6 or newer)."""
+    wire = _connect(root, set())
+    if wire is None:
+        return False
+    wire.close()
+    return True
+
+
 def _connect(root: str, skip: set[str]) -> _Wire | None:
-    for path in _sockets(root):
+    for path in sockets(root):
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
             sock.connect(path)
@@ -182,11 +191,15 @@ def pump_frames(
     tick: Callable[[], None] = lambda: None,
 ) -> None:
     """Ask for every frame of the app `app_id()` names until `stopped()`; reconnects as needed."""
+    retry_s = 2.0
     while not stopped():
         wire = _connect(root, skip)
         if wire is None:
-            time.sleep(2.0)
+            # A gamescope without the v6 protocol never will have it: ask less and less often, up to a few seconds.
+            time.sleep(retry_s)
+            retry_s = min(5.0, retry_s * 2)
             continue
+        retry_s = 2.0
         asked_for: int | None = None
         asked_at = 0.0
         try:
@@ -219,11 +232,41 @@ def pump_frames(
 FLUSH_S = 0.25
 
 
+def _bucketer(clock: Callable[[], float] = time.monotonic) -> tuple[Emit, Callable[[float], None]]:
+    """Per-app buckets of frames, written as "<at> <app> <frames> <total ns> <longest ns>" lines."""
+    bucket = {"app": None, "frames": 0, "total": 0, "longest": 0, "since": clock()}
+
+    def flush(at: float) -> None:
+        if bucket["frames"]:
+            sys.stdout.write(f"{at:.6f} {bucket['app']} {bucket['frames']} {bucket['total']} {bucket['longest']}\n")
+            sys.stdout.flush()
+        bucket.update(frames=0, total=0, longest=0, since=at)
+
+    def emit(at: float, app: int, frametime_ns: int) -> None:
+        if app != bucket["app"]:
+            flush(at)
+            bucket["app"] = app
+        bucket["frames"] += 1
+        bucket["total"] += frametime_ns
+        bucket["longest"] = max(bucket["longest"], frametime_ns)
+        if at - bucket["since"] >= FLUSH_S:
+            flush(at)
+
+    return emit, flush
+
+
+def parse_bucket(line: str) -> tuple[float, int, int, int, int | None]:
+    fields = line.split()
+    longest = int(fields[4]) if len(fields) > 4 else None
+    return float(fields[0]), int(fields[1]), int(fields[2]), int(fields[3]), longest
+
+
 def _child_main(argv: list[str]) -> None:
-    """stdin: one app id per line (0 = none); stdout: "<monotonic> <app id> <frames> <total ns>" per bucket."""
+    """stdin: one app id per line (0 = none); stdout: one bucket line (see `_bucketer`) per flush."""
     root, skip = argv[0], set(argv[1:])
     state = {"app": None, "closed": False}
-    bucket = {"app": None, "frames": 0, "total": 0, "since": time.monotonic()}
+    emit, flush = _bucketer()
+    last_flush = {"at": time.monotonic()}
 
     def app_id() -> int | None:
         while select.select([sys.stdin], [], [], 0)[0]:
@@ -234,25 +277,11 @@ def _child_main(argv: list[str]) -> None:
             state["app"] = int(line) or None
         return state["app"]
 
-    def flush(at: float) -> None:
-        if bucket["frames"]:
-            sys.stdout.write(f"{at:.6f} {bucket['app']} {bucket['frames']} {bucket['total']}\n")
-            sys.stdout.flush()
-        bucket.update(frames=0, total=0, since=at)
-
-    def emit(at: float, app: int, frametime_ns: int) -> None:
-        if app != bucket["app"]:
-            flush(at)
-            bucket["app"] = app
-        bucket["frames"] += 1
-        bucket["total"] += frametime_ns
-        if at - bucket["since"] >= FLUSH_S:
-            flush(at)
-
     def tick() -> None:
         now = time.monotonic()
-        if now - bucket["since"] >= FLUSH_S:
+        if now - last_flush["at"] >= FLUSH_S:
             flush(now)
+            last_flush["at"] = now
 
     try:
         pump_frames(root, skip, app_id, emit, lambda: state["closed"], tick)
@@ -272,6 +301,7 @@ class GamescopePerf:
         python: str | None = None,
         env: Callable[[], dict] | None = None,
         wrap: Callable[[list[str]], tuple[list[str], dict, dict] | None] | None = None,
+        retain_s: float = WINDOW_S,
     ):
         self._app_id = app_id
         self._skip_connectors = skip_connectors
@@ -280,17 +310,20 @@ class GamescopePerf:
         self._python = python if python is not None else shutil.which("python3", path="/usr/bin:/bin")
         self._env = env
         self._wrap = wrap
-        self._frames: deque[tuple[float, int, int, int]] = deque()
+        self._retain_s = max(WINDOW_S, retain_s)
+        self._frames: deque[tuple[float, int, int, int, int | None]] = deque()
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._process: subprocess.Popen | None = None
 
-    def _record(self, app_id: int, frametime_ns: int, at: float | None = None, frames: int = 1) -> None:
+    def _record(
+        self, app_id: int, frametime_ns: int, at: float | None = None, frames: int = 1, longest_ns: int | None = None,
+    ) -> None:
         now = self._clock() if at is None else at
         with self._lock:
-            self._frames.append((now, app_id, frames, frametime_ns))
-            while self._frames and now - self._frames[0][0] > WINDOW_S:
+            self._frames.append((now, app_id, frames, frametime_ns, longest_ns))
+            while self._frames and now - self._frames[0][0] > self._retain_s:
                 self._frames.popleft()
 
     def _follow_child(self, process: subprocess.Popen) -> None:
@@ -312,8 +345,8 @@ class GamescopePerf:
                 buffer += chunk
                 *lines, buffer = buffer.split(b"\n")
                 for line in lines:
-                    at, app, frames, total_ns = line.split()
-                    self._record(int(app), int(total_ns), float(at), int(frames))
+                    at, app, frames, total_ns, longest_ns = parse_bucket(line.decode())
+                    self._record(app, total_ns, at, frames, longest_ns)
         except (OSError, ValueError):
             return
 
@@ -375,12 +408,30 @@ class GamescopePerf:
         app_id = self._app_id()
         now = self._clock()
         with self._lock:
-            recent = [(n, ns) for at, app, n, ns in self._frames if app == app_id and now - at <= WINDOW_S]
+            recent = [(n, ns) for at, app, n, ns, _longest in self._frames if app == app_id and now - at <= WINDOW_S]
             newest = self._frames[-1][0] if self._frames else None
         total_ns = sum(ns for _n, ns in recent)
         if not recent or newest is None or now - newest > STALE_S or total_ns <= 0:
             return None
         return sum(n for n, _ns in recent) * 1e9 / total_ns
+
+    def frames_since(self, after: float) -> tuple[float | None, list[tuple[float, int]]]:
+        """Focused app's frames recorded after `after`, one entry per frame, and the newest record time."""
+        app_id = self._app_id()
+        with self._lock:
+            records = [(at, n, ns, longest) for at, app, n, ns, longest in self._frames if app == app_id and at > after]
+            newest = self._frames[-1][0] if self._frames else None
+        frames: list[tuple[float, int]] = []
+        for at, n, ns, longest in records:
+            if n <= 0:
+                continue
+            if n > 1 and longest:
+                # The helper only sends the sum and the longest frame, so a hitch keeps its real length.
+                frames.append((at, longest))
+                frames.extend((at, (ns - longest) // (n - 1)) for _ in range(n - 1))
+            else:
+                frames.extend((at, ns // n) for _ in range(n))
+        return newest, frames
 
     def diagnostics(self) -> dict:
         process = self._process

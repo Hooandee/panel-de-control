@@ -48,6 +48,30 @@ The built plugin (`dist/index.js`) bundles the following runtime packages:
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 1.4.4 | MIT, Copyright (c) 2009 Kazuhiko Arase |
 | React / React-DOM (provided by the Decky runtime) | MIT |
 
+### Bundled fonts
+
+The custom HUD embeds the Latin subset of these fonts, from the `@fontsource` packages:
+
+| Font | License |
+| --- | --- |
+| [Inter](https://github.com/rsms/inter) | SIL Open Font License 1.1 |
+| [Space Grotesk](https://github.com/floriankarsten/space-grotesk) | SIL Open Font License 1.1 |
+| [Orbitron](https://github.com/theleagueof/orbitron) | SIL Open Font License 1.1 |
+| [VT323](https://github.com/phoikoi/VT323) | SIL Open Font License 1.1 |
+| [B612 Mono](https://github.com/polarsys/b612) | SIL Open Font License 1.1 |
+| [Barlow Condensed](https://github.com/jpt/barlow) | SIL Open Font License 1.1 |
+| [Michroma](https://fonts.google.com/specimen/Michroma) | SIL Open Font License 1.1 |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | SIL Open Font License 1.1 |
+| [DSEG7 Classic](https://github.com/keshikan/DSEG) | SIL Open Font License 1.1 |
+| [Doto](https://github.com/oliverlalan/Doto) | SIL Open Font License 1.1 |
+| [Silkscreen](https://fonts.google.com/specimen/Silkscreen) | SIL Open Font License 1.1 |
+| [Chakra Petch](https://github.com/cadsondemak/Chakra-Petch) | SIL Open Font License 1.1 |
+| [Fredoka](https://github.com/hafontia-zz/Fredoka) | SIL Open Font License 1.1 |
+| [Bodoni Moda](https://github.com/indestructible-type/Bodoni) | SIL Open Font License 1.1 |
+| [Big Shoulders Display](https://github.com/xotypeco/big_shoulders) | SIL Open Font License 1.1 |
+| [Saira Stencil One](https://github.com/Omnibus-Type/Saira) | SIL Open Font License 1.1 |
+| [Nixie One](https://fonts.google.com/specimen/Nixie+One) | SIL Open Font License 1.1 |
+
 ### Bundled with the backend
 
 | Package | License | Use |

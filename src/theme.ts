@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 import { currentAccentHex, currentAccentRgb, getAccentId } from "./system/accentColor";
 import { getThemeTokensVersion, themeColorOverride, themeLabelTransform, themeRadiusOverride, themeSizeOverride } from "./system/themeTokens";
 
@@ -50,6 +52,7 @@ const themedColor = Object.create(color, {
   onAccent: { enumerable: true, get: () => themeColorOverride("onAccent") ?? color.onAccent },
   selectedFill: { enumerable: true, get: () => themeColorOverride("selectedFill") ?? color.accent },
   selectedText: { enumerable: true, get: () => themeColorOverride("selectedText") ?? themedColor.textPrimary },
+  focusFill: { enumerable: true, get: () => themeColorOverride("focusFill") ?? themedColor.selectedFill },
 }) as Omit<typeof color, "surface" | "surfaceRaised" | "hairline" | "textPrimary" | "textMuted" | "onAccent"> & {
   readonly surface: string;
   readonly surfaceRaised: string;
@@ -60,6 +63,7 @@ const themedColor = Object.create(color, {
   readonly onAccent: string;
   readonly selectedFill: string;
   readonly selectedText: string;
+  readonly focusFill: string;
 };
 
 const themedRadius = {
@@ -85,7 +89,85 @@ const font = {
   get value(): number { return themeSizeOverride("fontValue") ?? 28; },
 };
 
+// Palette of the full-screen editor, as CSS values read where it is painted (Big Picture's window):
+// the active theme's --pdc-theme-* tokens, then Steam's own Big Picture palette.
+const tok = (name: string, fallback: string) => `var(--pdc-theme-${name}, ${fallback})`;
+/**
+ * A size grown with the full-screen editor's frame (`--pdc-editor-scale`, 1 elsewhere). Only Steam's fallbacks grow: a
+ * theme that publishes a size has already scaled it to the screen, as it does the frame's geometry.
+ */
+const scaled = (size: string) => `calc(${size} * var(--pdc-editor-scale, 1))`;
+const steam = (name: string, hex: string) => `var(--color-${name}, ${hex})`;
+const editorVars = {
+  surface: tok("surface", steam("greyneutral-2", "#0e141b")),
+  surfaceRaised: tok("surface-raised", steam("greyneutral-6", "#23262e")),
+  hairline: tok("hairline", steam("greyneutral-7", "#2d323d")),
+  text: tok("text", steam("slate-12", "#edeef0")),
+  textMuted: tok("text-muted", steam("greyneutral-11", "#8b929a")),
+  // Steam's own focused DialogButton: a white fill with dark text; the text pairs with the fill, not with the theme's text colour.
+  focusText: `var(--pdc-theme-focus-text, ${steam("greyneutral-6", "#23262e")})`,
+  focusFill: tok("focus-fill", "white"),
+  /** The stage's own focus line, drawn on it instead of Steam's ring, which some themes shift off the stage. */
+  stageFocus: tok("editor-stage-focus", "white"),
+  onAccent: tok("on-accent", steam("greyneutral-1", "#060a0e")),
+  radiusSm: tok("radius-sm", "var(--radius-sm, 2px)"),
+  radiusMd: tok("radius-md", "var(--radius-md, 4px)"),
+  radiusLg: tok("radius-lg", "var(--radius-lg, 8px)"),
+  fontCaption: tok("font-caption", scaled("12px")),
+  fontBody: tok("font-body", scaled("14px")),
+  fontTitle: `min(${tok("font-value", scaled("22px"))}, ${scaled("26px")})`,
+  /** The editor's own name in its header: a theme with a display size sets it, Steam keeps the title size. */
+  fontHeader: tok("editor-font-header", `min(${tok("font-value", scaled("22px"))}, ${scaled("22px")})`),
+  labelColor: tok("label-color", tok("text-muted", steam("greyneutral-11", "#8b929a"))),
+  /**
+   * Frame geometry of the full-screen editor. The fallback is the size measured for Steam (compact or wide frame);
+   * a theme with its own scale (margins, header, footer, tab and row heights) publishes these on `[data-pdc-editor]`.
+   */
+  frame(m: { topBar: number; hintBar: number; inspector: number; row: number }) {
+    return {
+      gutter: tok("editor-gutter", "12px"),
+      topBar: tok("editor-top-bar", `${m.topBar}px`),
+      hintBar: tok("editor-hint-bar", `${m.hintBar}px`),
+      inspector: tok("editor-inspector", `${m.inspector}px`),
+      tab: tok("editor-tab", `${m.row}px`),
+      row: tok("editor-row", `${m.row}px`),
+      /** Side padding of a row's content: a theme with a larger scale gives its text room inside the focus. */
+      rowPad: tok("editor-row-pad", `${space.md}px`),
+      /** Room a scrolling column keeps around its controls, so a theme's focus ring drawn outside them is never clipped. */
+      focusRoom: tok("editor-focus-room", `${space.xs}px`),
+      stroke: tok("stroke", "2px"),
+    };
+  },
+  get selectedFill(): string {
+    return tok("selected-fill", `rgba(${tok("accent", currentAccentRgb())}, 0.16)`);
+  },
+  selectedText: tok("selected-text", tok("text", steam("slate-12", "#edeef0"))),
+  get accent(): string {
+    return `rgb(${tok("accent", currentAccentRgb())})`;
+  },
+  accentAlpha(alpha: number): string {
+    return `rgba(${tok("accent", currentAccentRgb())}, ${alpha})`;
+  },
+  sectionLabel: {
+    fontSize: tok("font-caption", scaled("12px")),
+    color: tok("label-color", tok("text-muted", steam("greyneutral-11", "#8b929a"))),
+    textTransform: "var(--pdc-theme-label-transform, uppercase)",
+    letterSpacing: 0.5,
+  } as CSSProperties,
+  /** A fixed size (an icon's) that grows with the full-screen editor's text. */
+  px(size: number): string {
+    return scaled(`${size}px`);
+  },
+  /** A font size a few pixels off the themed one; the pixels grow with the full-screen editor's text. */
+  plus(size: string, px: number): string {
+    return `calc(${size} + ${scaled(`${px}px`)})`;
+  },
+};
+
+const HUE_WHEEL = "conic-gradient(#ff5a6e,#ffd23c,#5ae66e,#3c78ff,#aa64ff,#ff5a6e)";
+
 export const theme = {
+  ev: editorVars,
   color: themedColor,
   radius: themedRadius,
   space,
@@ -142,8 +224,23 @@ export const theme = {
       mint: "linear-gradient(90deg,#5af0aa,#3caaff)",
       mono: "linear-gradient(90deg,#ebe8fa,#c8c4e1)",
       ledbar: "linear-gradient(90deg,#ff71ce,#01cdfe)",
-      original: "conic-gradient(#ff5a6e,#ffd23c,#5ae66e,#3c78ff,#aa64ff,#ff5a6e)",
+      original: HUE_WHEEL,
     } as Record<string, string>,
+  },
+  // Shared by the full-screen editors (src/components/editor).
+  editor: {
+    customSwatch: HUE_WHEEL,
+    scrim: "rgba(0,0,0,0.66)",
+    /** The side panel folding away and back: it slides while the stage grows or shrinks to its new box. */
+    fold: { ms: 240, ease: "cubic-bezier(.2,.8,.2,1)" },
+    stageShadow: "0 10px 30px rgba(0,0,0,0.5)",
+    // Frame widths (CSS px) the `compact` (Steam Deck) and `wide` (Steam Machine) sizes are drawn for; the
+    // full-screen editors size their controls between them (`editorMetrics`). From `wideFrom` the sheets widen.
+    compactWidth: 854,
+    wideWidth: 1498,
+    wideFrom: 1200,
+    compact: { wide: false, topBar: 40, hintBar: 24, stageFooter: 40, inspector: 248, iconW: 40, iconH: 34, row: 36, body: 13, caption: 11, title: 17 },
+    wide: { wide: true, topBar: 52, hintBar: 30, stageFooter: 48, inspector: 300, iconW: 48, iconH: 42, row: 44, body: 15, caption: 13, title: 21 },
   },
   // Muted uppercase caption used as a section heading inside the full-screen
   // modals (Customize, Glossary). Shared so the treatment stays consistent.
