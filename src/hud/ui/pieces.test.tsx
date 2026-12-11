@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { HudPiece, HudSnapshot } from "../core/types";
 import { FINISHES } from "../core/types";
+import { defaultColorRule } from "../core/colorRules";
 import { GroupView, PieceView, plateLook, setText, surfaceOf, type LiveSource } from "./pieces";
 
 const observers: Array<() => void> = [];
@@ -59,6 +60,19 @@ it("replaces runtime with the charge state in the compact battery", () => {
   expect(container.textContent).toBe("68 %⚡ Cargando");
   rerender(<PieceView piece={battery} source={live("Not charging", null)} locale="es" />);
   expect(container.textContent).toBe("68 %Sin cargar");
+});
+
+it("colors a frame margin at the same precision it displays", () => {
+  const colorRule = defaultColorRule("margin_60");
+  const margin = piece("pill", "margin_60", { colorRule });
+  const { container, rerender } = render(<PieceView piece={margin} source={reading({ margin_60: -0.003 })} locale="es" />);
+  const pill = container.querySelector<HTMLElement>(".pdc-hud-piece")!;
+  const colorAtTarget = pill.style.color;
+  expect(pill.querySelector("[data-value]")?.textContent).toBe("0,0");
+  rerender(<PieceView piece={margin} source={reading({ margin_60: 0.1 })} locale="es" />);
+  expect(pill.style.color).toBe(colorAtTarget);
+  rerender(<PieceView piece={margin} source={reading({ margin_60: -0.1 })} locale="es" />);
+  expect(pill.style.color).not.toBe(colorAtTarget);
 });
 
 it("changes the playtime unit when a running game passes one hour", () => {

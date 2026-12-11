@@ -24,7 +24,9 @@ function useLive(source: LiveSource, apply: (snapshot: HudSnapshot | null) => vo
 
 function valueOf(piece: HudPiece, snapshot: HudSnapshot | null): number | null {
   if (!piece.metric || !snapshot) return null;
-  return snapshot.values[piece.metric] ?? null;
+  const value = snapshot.values[piece.metric];
+  if (value == null) return null;
+  return isFrameMargin(piece.metric) ? Math.sign(value) * Math.round(Math.abs(value) * 10) / 10 : value;
 }
 
 const clocks = new Map<string, Intl.DateTimeFormat>();
@@ -885,10 +887,10 @@ const CompactBattery: FC<{ piece: HudPiece; source: LiveSource; locale: string; 
     if (detail.current) setText(detail.current, batteryStatusText(battery, locale));
   }, [piece, locale]));
   return (
-    <div ref={root} className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, piece.shape === "pill", joint), alignItems: "center", gap: "0.4em" }}>
+    <div ref={root} className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, piece.shape === "pill", joint), gap: "0.5em" }}>
       {labelOf(piece) && <span style={secondary(piece)}>{labelOf(piece)}</span>}
       <span style={{ position: "relative", minWidth: "3.7ch", padding: "0.12em 0.4em 0.12em 0.2em", textAlign: "center" }}>
-        <BatteryGlyph color="currentColor" outline="currentColor" fillOpacity={0.2} style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />
+        <BatteryGlyph color="currentColor" outline="currentColor" fillOpacity={0.2} style={{ strokeWidth: 3, position: "absolute", inset: 0, width: "100%", height: "100%" }} />
         <span ref={value} data-value style={{ position: "relative" }}>{DASH}</span>
       </span>
       <span ref={detail} style={unitFace(piece)}>{DASH}</span>
