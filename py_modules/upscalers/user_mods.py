@@ -271,7 +271,7 @@ def _entries(path: Path, password: str | None = None) -> tuple[list[tuple[str, i
     return entries, False
 
 
-def _readable(path: Path, password: str | None = None) -> list[str]:
+def _readable(path: Path, password: str | None = None, *, max_member: int = user_deps.MAX_MEMBER) -> list[str]:
     if path.is_symlink() or not path.is_file() or path.suffix.lower() not in user_deps.ARCHIVES:
         raise ModError("unreadable")
     if path.stat().st_size > user_deps.MAX_ARCHIVE:
@@ -287,7 +287,7 @@ def _readable(path: Path, password: str | None = None) -> list[str]:
         raise ModError("unsafe_archive")
     if len(members) > MAX_FILES:
         raise ModError("too_many_files")
-    if any(size > user_deps.MAX_MEMBER for _, size in entries) or sum(size for _, size in entries) > MAX_TOTAL:
+    if any(size > max_member for _, size in entries) or sum(size for _, size in entries) > MAX_TOTAL:
         raise ModError("too_large")
     if encrypted and not password:
         raise ModError("password")

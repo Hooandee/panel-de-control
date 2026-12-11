@@ -16,6 +16,7 @@ vi.mock("../api", () => ({
   getUpscalerModCandidates: vi.fn(async () => ({ folder: "/home/deck/Downloads", candidates: api.candidates })),
   addUpscalerMod: vi.fn(async (_appid: string, path: string) => { api.added = path; return { appid: "1245620", mod: { applied: false } }; }),
   removeUpscalerMod: vi.fn(),
+  setEclipseMod: vi.fn(async () => ({ appid: "1903340", install: {}, eclipse: { state: "active" } })),
   addUpscalerUserFile: vi.fn(),
   getUpscalerUserFileCandidates: vi.fn(),
 }));
@@ -29,11 +30,30 @@ vi.mock("./parts", () => ({
 }));
 
 import { ModFile, modDownload, wikiModName } from "./ModFile";
-import { cancelUserFileWatch, MOD_WATCH, watchingFor } from "./userFileWatch";
+import { EclipseMod } from "./EclipseMod";
+import { cancelUserFileWatch, MOD_WATCH, takePendingReinstall, watchingFor } from "./userFileWatch";
 
 afterEach(() => { cancelUserFileWatch(); cleanup(); vi.useRealTimers(); });
 
 const PATREON = "https://www.patreon.com/huutaiii/posts/erss-fg-free-v4-125972766";
+
+it("offers Eclipse on a newer build and adopts its download without reinstalling FSR", async () => {
+  vi.useFakeTimers();
+  const { setEclipseMod } = await import("../api");
+  const onDetail = vi.fn();
+  const mod = { state: "off" as const, older: true, url: "https://www.nexusmods.com/clairobscurexpedition33/mods/498?tab=files" };
+  api.candidates = [];
+  render(<EclipseMod appid="1903340" mod={mod} disabled={false} onDetail={onDetail} />);
+  expect(screen.getAllByRole("button")).toHaveLength(1);
+  fireEvent.click(screen.getByText("up.eclipse.enable | up.eclipse.older"));
+  await act(async () => { fireEvent.click(screen.getByText("up.userFile.download")); });
+  expect(api.opened).toBe(mod.url);
+  api.candidates = ["other.zip", "ECLIPSE.zip"].map((filename) => ({ filename, size: 12, path: "/downloads/" + filename }));
+  await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+  expect(setEclipseMod).toHaveBeenCalledWith("1903340", "/downloads/ECLIPSE.zip");
+  expect(onDetail).toHaveBeenCalled();
+  expect(takePendingReinstall("1903340")).toBe(false);
+});
 
 it("names the mod from the wiki page title and downloads it from its page, else the wiki", () => {
   expect(wikiModName("Elden-Ring-(ERSS‐FG)")).toBe("ERSS-FG");

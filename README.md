@@ -64,6 +64,7 @@ capturas de Steam.
 explicación. FSR4, HDR, escalado y compañía, pero solo lo que tu versión de Proton soporta.
 
 🎮 **Escaladores.** Elige un juego instalado para configurar su escalado y la generación de frames.
+En juegos con ficha de Eclipse, puedes descargar el mod desde Nexus y activarlo debajo de FSR. Al desactivarlo se recuperan los archivos originales, respetando las actualizaciones de Steam.
 Una estrella marca el modo y el modelo probados para ese juego y equipo, aunque elijas otros. Por ejemplo, en Steam Deck LCD marca OptiScaler en Deep Rock Galactic y DLL en Resident Evil Requiem.
 Cuando aplica, la ficha indica qué elegir en el juego justo encima de Activar.
 La píldora distingue el perfil configurado del escalador que confirma el registro. La versión aparece

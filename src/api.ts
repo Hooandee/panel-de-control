@@ -1556,6 +1556,7 @@ export const addUpscalerUserFile = callable<[appid: string, dependencyId: string
 export const removeUpscalerUserFile = callable<[appid: string, dependencyId: string], GameDetail>("remove_upscaler_user_file");
 export const getUpscalerModCandidates = callable<[appid: string], { folder: string; candidates: { path: string; filename: string; size: number }[]; downloading?: { filename: string; size: number } | null }>("get_upscaler_mod_candidates");
 export const addUpscalerMod = callable<[appid: string, path: string, password?: string], GameDetail>("add_upscaler_mod");
+export const setEclipseMod = callable<[appid: string, path: string | null], GameDetail>("set_upscaler_eclipse_mod");
 export const removeUpscalerMod = callable<[appid: string], GameDetail>("remove_upscaler_mod");
 export const setUpscalersExe = callable<[appid: string, exe: string | null], GameDetail>("set_upscalers_exe");
 export const installUpscaler = callable<[appid: string, choice: UpscalerChoice], UpscalerJob>("install_upscaler");

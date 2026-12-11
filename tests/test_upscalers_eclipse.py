@@ -1,0 +1,100 @@
+import zipfile
+
+import pytest
+
+from upscalers import eclipse, games, user_mods
+
+
+@pytest.fixture
+def setup_game(tmp_path):
+    root = tmp_path / "game"
+    exe = root / "Sandfall/Binaries/Win64/SandFall-Win64-Shipping.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"original")
+    paks = root / "Sandfall/Content/Paks"
+    paks.mkdir(parents=True)
+    installed = games.Installed("1903340", "Expedition 33", root, 4, build_id="99999999")
+    archive = tmp_path / "Eclipse.zip"
+    with zipfile.ZipFile(archive, "w") as out:
+        out.writestr("Eclipse/" + exe.relative_to(root).as_posix(), b"modified")
+        out.writestr("Eclipse/Sandfall/Content/Paks/Performance.pak", b"pak")
+    return eclipse.Store(tmp_path / "state"), installed, exe, paks / "Performance.pak", archive
+
+
+def test_enable_on_newer_build_and_restore(setup_game):
+    store, game, exe, pak, archive = setup_game
+    assert store.status(game)["older"]
+    store.enable(game, archive)
+    assert store.status(game)["state"] == "active"
+    assert (exe.read_bytes(), pak.read_bytes()) == (b"modified", b"pak")
+    store.disable(game)
+    assert exe.read_bytes() == b"original"
+    assert not pak.exists()
+    assert store.status(game)["state"] == "off"
+
+
+def test_preserves_steam_update(setup_game):
+    store, game, exe, pak, archive = setup_game
+    store.enable(game, archive)
+    exe.write_bytes(b"steam update")
+    assert store.status(game)["state"] == "changed"
+    store.disable(game)
+    assert exe.read_bytes() == b"steam update"
+    assert not pak.exists()
+
+
+def test_rejects_wrong_game_before_writing(setup_game):
+    store, game, exe, _, archive = setup_game
+    with zipfile.ZipFile(archive, "w") as out:
+        out.writestr("AnotherGame.exe", b"wrong")
+    with pytest.raises(user_mods.ModError):
+        store.enable(game, archive)
+    assert exe.read_bytes() == b"original"
+
+
+def test_rollback_keeps_unrelated_files_and_all_originals(setup_game, monkeypatch):
+    store, game, exe, pak, archive = setup_game
+    pak.write_bytes(b"old pack")
+    scaler = exe.with_name("OptiScaler.dll")
+    scaler.write_bytes(b"unrelated")
+    replace = eclipse._replace
+
+    def fail_on_second_write(source, target, *args):
+        if target == pak:
+            raise OSError("disk full")
+        replace(source, target, *args)
+
+    monkeypatch.setattr(eclipse, "_replace", fail_on_second_write)
+    with pytest.raises(OSError):
+        store.enable(game, archive)
+    assert (exe.read_bytes(), pak.read_bytes(), scaler.read_bytes()) == (b"original", b"old pack", b"unrelated")
+    assert store.status(game)["state"] == "off"
+
+
+def test_backup_must_verify_before_restoring(setup_game):
+    store, game, exe, _, archive = setup_game
+    store.enable(game, archive)
+    backup = store.directory / game.appid / "0"
+    backup.write_bytes(b"broken backup")
+    with pytest.raises(user_mods.ModError):
+        store.disable(game)
+    assert exe.read_bytes() == b"modified"
+    assert backup.exists()
+
+
+def test_wuchang_adds_three_paks_without_an_executable(tmp_path):
+    root = tmp_path / "Wuchang"
+    packs = root / "Project_Plague/Content/Paks"
+    packs.mkdir(parents=True)
+    game = games.Installed("2277560", "Wuchang", root, 4, build_id="19447727")
+    archive = tmp_path / "Wuchang Eclipse.zip"
+    with zipfile.ZipFile(archive, "w") as out:
+        for extension in ("pak", "utoc", "ucas"):
+            out.writestr("Eclipse/Performance." + extension, extension.encode())
+    store = eclipse.Store(tmp_path / "state")
+    store.enable(game, archive)
+    assert len(list(packs.iterdir())) == 3
+    assert not store.status(game)["older"]
+    store.disable(game)
+    store.disable(game)
+    assert not list(packs.iterdir())

@@ -1,6 +1,6 @@
 import { Navigation } from "@decky/ui";
 
-import { addUpscalerMod, addUpscalerUserFile, getUpscalerModCandidates, getUpscalerUserFileCandidates } from "../api";
+import { addUpscalerMod, addUpscalerUserFile, getUpscalerModCandidates, getUpscalerUserFileCandidates, setEclipseMod } from "../api";
 import { recordUiEvent } from "../system/uiEvents";
 import { upscalerErrorCode } from "./errorCode";
 import { holdPage } from "./pageMemory";
@@ -118,7 +118,7 @@ async function tick(): Promise<void> {
       return;
     }
     if (watch === current) stop();
-    if (detail.install) reinstall.add(current.appid);
+    if (detail.install && current.dependency !== "eclipse") reinstall.add(current.appid);
     emit({ type: "adopted", appid: current.appid, dependency: current.dependency, detail });
   } catch {
     /* the next tick tries again */
@@ -157,4 +157,12 @@ export function downloadMod(appid: string, url: string): Promise<void> {
   return startWatch(appid, MOD_WATCH, url,
     async () => (await getUpscalerModCandidates(appid)).candidates,
     (path) => addUpscalerMod(appid, path));
+}
+
+export function downloadEclipse(appid: string, url: string): Promise<void> {
+  const modId = new URL(url).pathname.split("/").pop();
+  return startWatch(appid, "eclipse", url,
+    async () => (await getUpscalerModCandidates(appid)).candidates.filter(({ filename }) =>
+      /eclipse/i.test(filename) || (modId && filename.includes(`-${modId}-`))),
+    (path) => setEclipseMod(appid, path));
 }
