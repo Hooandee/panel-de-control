@@ -164,7 +164,7 @@ export function downloadEclipse(appid: string, url: string): Promise<void> {
   const direct = filename && /\.(7z|zip|rar)$/i.test(filename);
   return startWatch(appid, "eclipse", url,
     async () => (await getUpscalerModCandidates(appid)).candidates.filter(candidate => direct
-      ? candidate.filename === decodeURIComponent(filename)
+      ? candidate.filename.replace(/ \(\d+\)(?=\.(7z|zip|rar)$)/i, "") === decodeURIComponent(filename)
       : /eclipse/i.test(candidate.filename) || (filename && candidate.filename.includes(`-${filename}-`))),
     (path) => setEclipseMod(appid, path));
 }

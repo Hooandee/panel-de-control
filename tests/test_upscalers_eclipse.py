@@ -44,6 +44,15 @@ def test_preserves_steam_update(setup_game):
     assert not pak.exists()
 
 
+def test_restore_recreates_missing_original_directory(setup_game):
+    store, game, exe, _, archive = setup_game
+    store.enable(game, archive)
+    exe.unlink()
+    exe.parent.rmdir()
+    store.disable(game)
+    assert exe.read_bytes() == b"original"
+
+
 def test_updated_depot_can_ship_identical_bytes(setup_game):
     from dataclasses import replace
 

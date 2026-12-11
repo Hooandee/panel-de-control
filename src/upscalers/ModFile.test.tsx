@@ -63,9 +63,9 @@ it("selects the exact community archive even when another Eclipse download finis
   render(<EclipseMod appid="292030" mod={mod} disabled={false} onDetail={vi.fn()} />);
   fireEvent.click(screen.getByText("up.eclipse.enable"));
   await act(async () => { fireEvent.click(screen.getByText("up.userFile.download")); });
-  api.candidates = ["ECLIPSE.zip", "The_Witcher_3.7z"].map(filename => ({ filename, size: 12, path: "/downloads/" + filename }));
+  api.candidates = ["ECLIPSE.zip", "The_Witcher_3 (1).7z"].map(filename => ({ filename, size: 12, path: "/downloads/" + filename }));
   await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
-  expect(setEclipseMod).toHaveBeenLastCalledWith("292030", "/downloads/The_Witcher_3.7z");
+  expect(setEclipseMod).toHaveBeenLastCalledWith("292030", "/downloads/The_Witcher_3 (1).7z");
 });
 
 it("names the mod from the wiki page title and downloads it from its page, else the wiki", () => {

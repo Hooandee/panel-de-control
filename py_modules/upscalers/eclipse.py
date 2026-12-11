@@ -200,6 +200,7 @@ class Store:
                 continue  # Steam or the user already replaced this file.
             if item["original"]:
                 backup = _safe(folder, item["backup"])
+                target.parent.mkdir(parents=True, exist_ok=True)
                 _replace(backup, target, item["original"], current)
             else:
                 target.unlink()
