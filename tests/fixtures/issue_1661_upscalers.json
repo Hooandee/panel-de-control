@@ -1,0 +1,15 @@
+{
+  "games": [
+    {
+      "appid": "379720",
+      "name": "DOOM",
+      "elapsed_ms": 2780,
+      "install": {
+        "build": "fsr-4.1.2-beta",
+        "proxy": "dxgi.dll",
+        "options": {"fg": "off"}
+      }
+    }
+  ],
+  "games_skipped": ["4159740", "1237970", "3285116563", "4379380", "4869950", "1759110", "384190"]
+}

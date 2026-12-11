@@ -1,0 +1,2 @@
+[23:23:32.430] [info] capabilities: ours, MultiFrameCountMax 5
+[23:23:35.031] [info] NVIDIA DLSS-G not used (user build): NVIDIA's NGX is left to the game

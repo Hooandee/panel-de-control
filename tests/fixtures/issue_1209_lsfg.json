@@ -1,0 +1,8 @@
+{
+  "appid": "1551360",
+  "runtime_lines": [
+    "(lsfg-vk) [INFO]: Using profile with name 'pdc-1551360' (identified via environment)",
+    "(lsfg-vk) [INFO]:   Multiplier: 2",
+    "(lsfg-vk) [INFO]: Hooked new Vulkan instance creation"
+  ]
+}

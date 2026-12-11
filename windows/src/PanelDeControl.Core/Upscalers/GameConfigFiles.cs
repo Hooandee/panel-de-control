@@ -10,6 +10,8 @@ public sealed class GameConfigRecord
 
     public string Tag { get; set; } = "";
 
+    public string? Attribute { get; set; }
+
     public string Value { get; set; } = "";
 
     /// <summary><c>set</c>, <c>already</c>, <c>missing</c> (no file or element yet) or <c>failed</c>.</summary>
@@ -21,9 +23,7 @@ public sealed class GameConfigRecord
 }
 
 /// <summary>
-/// Settings a recipe sets in the game's own XML config under the user's profile folder, undone on removal
-/// (<c>py_modules/upscalers/game_config.py</c>). One element's text per entry, written in place so the rest of the file
-/// stays byte for byte, and put back only while it still holds what Panel wrote.
+/// Edits XML values in place and restores them only while Panel's value is still present.
 /// </summary>
 public static class GameConfigFiles
 {
@@ -38,25 +38,25 @@ public static class GameConfigFiles
         var records = new List<GameConfigRecord>();
         foreach (var entry in entries)
         {
-            var record = new GameConfigRecord { File = entry.File, Tag = entry.Element, Value = entry.Value };
+            var record = new GameConfigRecord { File = entry.File, Tag = entry.Element, Attribute = entry.Attribute, Value = entry.Value };
             records.Add(record);
             var path = Resolve(profile, documents, entry.File);
             var text = path is null ? null : Read(path);
-            var match = text is null ? null : Element(entry.Element).Match(text);
-            if (path is null || text is null || match is null || !match.Success)
+            var value = FindValue(text, entry.Element, entry.Attribute);
+            if (path is null || text is null || value is null)
             {
                 continue;
             }
-            record.Before = match.Groups[2].Value;
+            record.Before = value.Value;
             record.Path = path;
-            if (match.Groups[2].Value == entry.Value)
+            if (InPlace(text, record.Before, entry))
             {
                 record.State = "already";
                 continue;
             }
             try
             {
-                Write(path, text.Substring(0, match.Groups[2].Index) + entry.Value + text.Substring(match.Groups[2].Index + match.Groups[2].Length));
+                Write(path, ReplaceValue(text, value, entry.Value));
                 record.State = "set";
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
@@ -74,7 +74,7 @@ public static class GameConfigFiles
         var carried = new List<GameConfigRecord>();
         foreach (var record in records)
         {
-            var before = earlier.FirstOrDefault(old => old.File == record.File && old.Tag == record.Tag && old.Path == record.Path);
+            var before = earlier.FirstOrDefault(old => old.File == record.File && old.Tag == record.Tag && old.Attribute == record.Attribute && old.Path == record.Path);
             if (record.State == "already" && before is not null)
             {
                 record.State = "set";
@@ -106,15 +106,14 @@ public static class GameConfigFiles
                 continue;
             }
             var text = Read(path);
-            var match = text is null ? null : Element(record.Tag).Match(text);
-            // The user (or the game) changed it since: theirs now.
-            if (text is null || match is null || !match.Success || match.Groups[2].Value != record.Value)
+            var value = FindValue(text, record.Tag, record.Attribute);
+            if (text is null || value is null || value.Value != record.Value)
             {
                 continue;
             }
             try
             {
-                Write(path, text.Substring(0, match.Groups[2].Index) + (record.Before ?? "") + text.Substring(match.Groups[2].Index + match.Groups[2].Length));
+                Write(path, ReplaceValue(text, value, record.Before ?? ""));
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
@@ -122,8 +121,26 @@ public static class GameConfigFiles
         }
     }
 
-    private static Regex Element(string tag) =>
-        new("(<" + Regex.Escape(tag) + ">)([^<]{0,200})(</" + Regex.Escape(tag) + ">)", RegexOptions.CultureInvariant);
+    private static bool InPlace(string text, string current, GameConfigChange entry) =>
+        current == entry.Value || (entry.Off is not null && (current != entry.Off
+            || entry.Unless.Any(tag => FindValue(text, tag, entry.Attribute) is { } other && other.Value != entry.Off)));
+
+    private static Group? FindValue(string? text, string tag, string? attribute)
+    {
+        if (text is null)
+        {
+            return null;
+        }
+        var escaped = Regex.Escape(tag);
+        var pattern = attribute is null
+            ? $@"<{escaped}>(?<value>[^<]{{0,200}})</{escaped}>"
+            : $@"<{escaped}\b[^>]*?\s{Regex.Escape(attribute)}\s*=\s*([""'])(?<value>[^""']{{0,200}})\1";
+        var match = Regex.Match(text, pattern, RegexOptions.CultureInvariant);
+        return match.Success ? match.Groups["value"] : null;
+    }
+
+    private static string ReplaceValue(string text, Group current, string value) =>
+        text.Substring(0, current.Index) + value + text.Substring(current.Index + current.Length);
 
     private static string? Read(string path)
     {

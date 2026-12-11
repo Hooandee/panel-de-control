@@ -80,7 +80,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: ${{ steps.release.outputs.release_created }}
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
       # Build the generic AMD power fallback from source, pinned. libpci is provided
       # by a self-contained static build (no udev/zlib/kmod), so the final binary is

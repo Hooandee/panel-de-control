@@ -34,8 +34,13 @@ public sealed class RecipeResolverTests
 
         var resolved = Resolver.Resolve(appId, engine, platform, Fixture["arch"]!.GetValue<string>(), null, fileSystem, GameRoot);
 
-        Assert.True(Same(Fixture["cases"]![key], resolved is null ? null : Describe(resolved)),
-            $"expected {Fixture["cases"]![key]?.ToJsonString()}\nbut got {(resolved is null ? "null" : Describe(resolved).ToJsonString())}");
+        var actual = resolved is null ? null : Describe(resolved);
+        if (actual is not null)
+        {
+            DataParityTests.IncludeConfigProfile(actual, resolved!.GameConfigProfile);
+        }
+        Assert.True(Same(Fixture["cases"]![key], actual),
+            $"expected {Fixture["cases"]![key]?.ToJsonString()}\nbut got {actual?.ToJsonString() ?? "null"}");
     }
 
     [Fact]
@@ -67,7 +72,7 @@ public sealed class RecipeResolverTests
             .ToDictionary(path => Path.GetRelativePath(root, path).Replace('\\', '/'), File.ReadAllBytes, StringComparer.Ordinal);
     }
 
-    private static JsonNode Describe(ResolvedRecipe recipe) => new JsonObject
+    private static JsonObject Describe(ResolvedRecipe recipe) => new()
     {
         ["appid"] = recipe.AppId, ["exe"] = recipe.Exe, ["args"] = List(recipe.Args), ["files"] = Map(recipe.Files),
         ["native_dlls"] = List(recipe.NativeDlls), ["ini"] = Map(recipe.Ini), ["fg_note"] = recipe.FgNote, ["proxy"] = recipe.Proxy,
@@ -83,7 +88,8 @@ public sealed class RecipeResolverTests
         ["mod_launch_exe"] = recipe.ModLaunchExe is { } launch ? new JsonArray(launch.Key, launch.Value) : null,
         ["mod_settings"] = new JsonObject(recipe.ModSettings.Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, Map(pair.Value)))),
         ["mod_frame_generation"] = recipe.ModFrameGeneration, ["protect_dlls"] = recipe.ProtectDlls,
-        ["game_config"] = new JsonArray(recipe.GameConfig.Select(change => (JsonNode)new JsonArray(change.File, change.Element, change.Value)).ToArray()),
+        ["game_config"] = new JsonArray(recipe.GameConfig.Select(change =>
+            (JsonNode)new JsonArray(change.File, change.Element, change.Value, change.Attribute, change.Off, List(change.Unless))).ToArray()),
         ["legacy_ffx_swap"] = recipe.LegacyFfxSwap, ["anti_cheat"] = recipe.AntiCheat, ["signed_only"] = recipe.SignedOnly,
     };
 

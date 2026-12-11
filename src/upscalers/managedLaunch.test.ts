@@ -1,8 +1,15 @@
+// @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LaunchReceipt } from "./launchOwnership";
+import type { MakoProfile } from "../api";
+import report from "../../tests/fixtures/issue_1641_mako.json";
 
-const state = vi.hoisted(() => ({ launch: "", receipt: null as LaunchReceipt | null, failWrite: false, failSave: false, ignoreWrite: false, keys: [] as string[] }));
+const state = vi.hoisted(() => ({ launch: "", launchKnown: true, receipt: null as LaunchReceipt | null, failWrite: false, failSave: false, ignoreWrite: false, keys: [] as string[] }));
+const mako = vi.hoisted(() => ({ getMakoStatus: vi.fn(), setMakoGame: vi.fn(), recordUiEvent: vi.fn() }));
+vi.mock("../system/uiEvents", () => ({ recordUiEvent: mako.recordUiEvent }));
 vi.mock("../api", () => ({
+  getMakoStatus: mako.getMakoStatus,
+  setMakoGame: mako.setMakoGame,
   getUpscalerLaunchReceipt: vi.fn(async () => state.receipt),
   setUpscalerLaunchReceipt: vi.fn(async (appid: string, owner: string, receipt: LaunchReceipt) => {
     if (state.failSave) return false;
@@ -12,7 +19,7 @@ vi.mock("../api", () => ({
   }),
 }));
 vi.mock("../launch/steamApi", () => ({
-  readAppDetails: vi.fn(async () => ({ launch: state.launch })),
+  readAppDetails: vi.fn(async () => ({ launch: state.launchKnown ? state.launch : "", launchKnown: state.launchKnown })),
   writeLaunchOptions: vi.fn((_id: number, value: string) => {
     if (state.failWrite) return false;
     if (!state.ignoreWrite) state.launch = value;
@@ -20,6 +27,7 @@ vi.mock("../launch/steamApi", () => ({
   }),
 }));
 import { applyManagedLaunch } from "./managedLaunch";
+import { saveMakoProfile } from "./makoProfile";
 import { readAppDetails, writeLaunchOptions } from "../launch/steamApi";
 import { getUpscalerLaunchReceipt, setUpscalerLaunchReceipt } from "../api";
 
@@ -27,6 +35,7 @@ describe("managed launch receipt", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     state.launch = "%command% -dx12";
+    state.launchKnown = true;
     state.receipt = null;
     state.failWrite = state.failSave = state.ignoreWrite = false;
     state.keys = [];
@@ -137,6 +146,47 @@ describe("managed launch receipt", () => {
     expect(state.launch).toBe("mako-run --custom %command%");
     expect(writeLaunchOptions).not.toHaveBeenCalled();
     expect(setUpscalerLaunchReceipt).not.toHaveBeenCalled();
+  });
+
+  it.each(["removed", "partially removed", "replaced", "unreadable", "rollback", "disable scaling"])("saves Mako only when its missing launch options can be restored (%s)", async (edit) => {
+    const appid = report.appid;
+    const liveAppid = Number(appid);
+    const profile: Partial<MakoProfile> = { enabled: true, engine: 5, multiplier: 2, scaling_enabled: true };
+    const values = ["/profile/conf.toml", "pdc-1", "/profile/launcher.conf"];
+    const env = Object.fromEntries(report.receiptEnv.map((name, index) => [name, values[index]]));
+    const wrapper = "/panel/5/bin/mako-launch";
+    const userLaunch = "RADV_DEBUG=nodcc gamescope %command% --title-id example";
+    mako.getMakoStatus.mockResolvedValue({ profiles: { [appid]: profile } });
+    mako.setMakoGame.mockResolvedValue({ env, wrappers: [wrapper], profile, previous_launch: { env, wrappers: [wrapper] } });
+    await applyManagedLaunch(appid, liveAppid, "mako", { env, wrappers: [wrapper] }, { isNonSteam: true });
+
+    state.launch = !["partially removed", "replaced"].includes(edit) ? userLaunch
+      : edit === "partially removed" ? `MAKO_PROFILE=${env.MAKO_PROFILE} ${userLaunch}`
+        : `MAKO_PROFILE=external /opt/mako-launch --custom ${userLaunch}`;
+    const editedLaunch = state.launch;
+    vi.clearAllMocks();
+    const receipt = state.receipt;
+    state.launchKnown = edit !== "unreadable";
+    const config: Partial<MakoProfile> = edit === "rollback" ? profile
+      : edit === "disable scaling" ? { scaling_enabled: false } : { multiplier: 2 };
+    const explicit = !["rollback", "disable scaling"].includes(edit);
+    const save = saveMakoProfile(appid, liveAppid, config, true, edit === "unreadable", explicit);
+    if (["replaced", "unreadable", "rollback", "disable scaling"].includes(edit)) {
+      await expect(save).rejects.toThrow("launch_failed");
+      expect(writeLaunchOptions).not.toHaveBeenCalled();
+      expect(state.launch).toBe(editedLaunch);
+      expect(state.receipt).toEqual(receipt);
+      expect(mako.setMakoGame).toHaveBeenLastCalledWith(appid, profile);
+      return;
+    }
+    await expect(save).resolves.toEqual(profile);
+    expect(state.launch).toContain(wrapper);
+    for (const [name, value] of Object.entries(env)) expect(state.launch).toContain(`${name}=${value}`);
+    expect(mako.recordUiEvent).toHaveBeenCalledWith(
+      "upscalers", "launch", expect.objectContaining({ reason: "confirmed", restoredMissing: edit === "removed" ? 4 : 3 }), true,
+    );
+    expect((await applyManagedLaunch(appid, liveAppid, "mako", {}, { isNonSteam: true })).ok).toBe(true);
+    expect(state.launch).toBe(userLaunch);
   });
 
 

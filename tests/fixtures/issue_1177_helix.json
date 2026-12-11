@@ -1,0 +1,16 @@
+{
+  "appid": "3564860",
+  "name": "Stellar Blade Demo",
+  "build_id": 18701230,
+  "helixsr": {"downloaded": true, "release": "HelixSR-3.3.0"},
+  "previous": {
+    "applied": {"build": "hlx-fsr4", "engine": "helixsr", "options": {"fg": "off"}},
+    "observed": {"present": false, "result": "not_run"}
+  },
+  "game_files": {
+    "exe": "SB/Binaries/Win64/SB-Win64-Shipping.exe",
+    "inputs": {
+      "fsr31": [{"path": "SB/Binaries/Win64/amd_fidelityfx_upscaler_dx12.dll", "owner": "other", "version": "4.1.2.4555"}]
+    }
+  }
+}

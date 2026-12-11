@@ -15,6 +15,7 @@ export interface LaunchOverlayPlan {
   value: string;
   receipt: LaunchReceipt;
   preserved: { env: string[]; wrappers: string[] };
+  restoredMissing: number;
 }
 
 function equal(a: string[], b: string[]): boolean {
@@ -110,18 +111,21 @@ export function geLaunchOverlay(launch: string, desired: LaunchOverlay, previous
 }
 
 /** Receipts persist private ownership intent; they do not prove Steam applied a write. Never include them in diagnostics. */
-export function planLaunchOverlay(launch: string, desired: LaunchOverlay, previous?: LaunchReceipt | null, restoreEnv: LaunchReceipt["env"] = [], appid?: string): LaunchOverlayPlan | null {
+export function planLaunchOverlay(launch: string, desired: LaunchOverlay, previous?: LaunchReceipt | null, restoreEnv: LaunchReceipt["env"] = [], appid?: string, restoreMissing = false): LaunchOverlayPlan | null {
   let parsed = parse(launch, appid);
   if (parsed.malformed || new Set(parsed.envs.map((e) => e.name)).size !== parsed.envs.length) return null;
   // Executable replacement needs its environment before %command%. Unifideck places it after the game ID.
   if (appid === SKYRIM_STEAM_APP_ID && parsed.envAfter && (desired.env?.PDC_LAUNCH_EXE || desired.wrappers?.includes(SKSE_WRAPPER))) return null;
   if (Object.entries(desired.env ?? {}).some(([name, value]) => !validEnv(name, value)) || (desired.wrappers ?? []).some((token) => !validWrapper(token, appid))) return null;
   const preserved: LaunchOverlayPlan["preserved"] = { env: [], wrappers: [] };
+  let restoredMissing = 0;
   if (previous) {
     if (previous.version !== 1 || previous.env.some((e) => !validEnv(e.name, e.applied) || (e.before !== null && !validEnv(e.name, e.before)))) return null;
     for (const entry of previous.env) {
-      if (getEnv(parsed, entry.name) === entry.applied) parsed = assign(parsed, entry.name, entry.before);
-      else if (!previous.pending || getEnv(parsed, entry.name) !== entry.before) preserved.env.push(entry.name);
+      const current = getEnv(parsed, entry.name);
+      if (current === entry.applied) parsed = assign(parsed, entry.name, entry.before);
+      else if (restoreMissing && current === null && entry.before === null && desired.env?.[entry.name] !== undefined) restoredMissing++;
+      else if (!previous.pending || current !== entry.before) preserved.env.push(entry.name);
     }
     if (previous.wrappers.added.length) {
       if (equal(parsed.wrappers, previous.wrappers.applied)) parsed = { ...parsed, wrappers: [...previous.wrappers.before] };
@@ -129,7 +133,10 @@ export function planLaunchOverlay(launch: string, desired: LaunchOverlay, previo
         const { wrappers, customized, missing } = withoutOwnedWrappers(parsed.wrappers, previous.wrappers.added);
         parsed = { ...parsed, wrappers };
         preserved.wrappers.push(...customized);
-        if (missing.length && (!previous.pending || !equal(wrappers, previous.wrappers.before))) preserved.wrappers.push(...missing);
+        for (const token of missing) {
+          if (restoreMissing && desired.wrappers?.some((target) => wrapperFamily(target, appid) === wrapperFamily(token, appid))) restoredMissing++;
+          else if (!previous.pending || !equal(wrappers, previous.wrappers.before)) preserved.wrappers.push(token);
+        }
       }
     }
   }
@@ -169,7 +176,7 @@ export function planLaunchOverlay(launch: string, desired: LaunchOverlay, previo
   }
   receipt.wrappers.applied = [...parsed.wrappers];
   const value = serialize(parsed);
-  return { value: value === serialize(parse(launch, appid)) ? launch : value, receipt, preserved };
+  return { value: value === serialize(parse(launch, appid)) ? launch : value, receipt, preserved, restoredMissing };
 }
 import { addWrapper, getEnv, parse, serialize, setEnv, SKYRIM_STEAM_APP_ID, SKSE_WRAPPER, type Parsed } from "../launch/compose";
 

@@ -1,0 +1,13 @@
+{
+  "appid": "1361210",
+  "name": "Warhammer 40,000: Darktide",
+  "build_id": "26101089",
+  "state_flags": 4,
+  "game_files": {
+    "exe": "shader_cache/darktide_shader_cache_builder.exe",
+    "apis": ["d3d12", "dxgi"],
+    "loaders": [{"path": "shader_cache/dxgi.dll", "owner": "panel"}]
+  },
+  "install": {"proxy": "dxgi.dll"},
+  "log_verdict": "not_run"
+}

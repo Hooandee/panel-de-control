@@ -146,7 +146,26 @@ public sealed class DataParityTests
         ["avoid_versions"] = List(dependency.AvoidVersions), ["download_url"] = dependency.DownloadUrl,
     };
 
-    private static JsonNode Describe(RecipeCatalog catalog, GameRecipe recipe) => new JsonObject
+    private static JsonNode Describe(RecipeCatalog catalog, GameRecipe recipe)
+    {
+        var result = DescribeRecipe(catalog, recipe);
+        IncludeConfigProfile(result, recipe.GameConfigProfile);
+        return result;
+    }
+
+    internal static void IncludeConfigProfile(JsonObject result, GameConfigProfile? profile)
+    {
+        if (profile is not null)
+        {
+            result["game_config_profile"] = new JsonObject
+            {
+                ["gpus"] = List(profile.Gpus), ["fallback_input"] = profile.FallbackInput,
+                ["invalid_key"] = profile.InvalidKey, ["invalid_value"] = profile.InvalidValue,
+            };
+        }
+    }
+
+    private static JsonObject DescribeRecipe(RecipeCatalog catalog, GameRecipe recipe) => new()
     {
         ["appid"] = recipe.AppId, ["name"] = recipe.Name, ["revision"] = recipe.Revision,
         ["conditions"] = new JsonObject(recipe.Conditions.Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, List(pair.Value)))),
@@ -161,7 +180,8 @@ public sealed class DataParityTests
         ["proxy"] = recipe.Proxy, ["protect_dlls"] = recipe.ProtectDlls, ["legacy_ffx_swap"] = recipe.LegacyFfxSwap,
         ["files"] = Map(recipe.Files), ["native_dlls"] = List(recipe.NativeDlls), ["needs"] = List(recipe.Needs),
         ["anr_settings"] = new JsonArray(recipe.AnrSettings.Select(pair => (JsonNode)new JsonArray(pair.Key, pair.Value)).ToArray()),
-        ["game_config"] = new JsonArray(recipe.GameConfig.Select(change => (JsonNode)new JsonArray(change.File, change.Element, change.Value)).ToArray()),
+        ["game_config"] = new JsonArray(recipe.GameConfig.Select(change =>
+            (JsonNode)new JsonArray(change.File, change.Element, change.Value, change.Attribute, change.Off, List(change.Unless))).ToArray()),
         ["mod_launch_exe"] = recipe.ModLaunchExe is { } launch ? new JsonArray(launch.Key, launch.Value) : null,
         ["inject"] = recipe.Inject,
         ["mod_settings"] = new JsonObject(recipe.ModSettings.Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, Map(pair.Value)))),
