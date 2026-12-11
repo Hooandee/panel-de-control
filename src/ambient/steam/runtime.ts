@@ -222,6 +222,7 @@ export class AmbientRuntime {
   private claimChangedAt = Date.now();
   private pendingPainter: { id: string; since: number } | null = null;
   private signalTimer: ReturnType<typeof setTimeout> | null = null;
+  private signalIdle: (() => void) | null = null;
 
   constructor(
     private readonly ports: AmbientPorts,
@@ -312,7 +313,7 @@ export class AmbientRuntime {
       const returnedHome = surface === "home" && this.snapshot.surface !== "home";
       this.patch({ surface });
       if (returnedHome && this.settings()?.background.onReturnHome) this.advanceRotation();
-      this.checkSignals();
+      this.checkSignalsWhenIdle();
       this.render();
     }));
     const rotationTimer = setInterval(() => this.tickRotation(), ROTATION_TICK_MS);
@@ -386,6 +387,7 @@ export class AmbientRuntime {
     if (this.backendRetryTimer !== null) clearTimeout(this.backendRetryTimer);
     if (this.queueSaveTimer !== null) clearTimeout(this.queueSaveTimer);
     if (this.signalTimer !== null) clearTimeout(this.signalTimer);
+    this.signalIdle?.();
     this.layer.dispose();
     this.musicActivity.dispose();
     this.channel.reset();
@@ -1018,6 +1020,34 @@ export class AmbientRuntime {
       : conflict.kind === "music" ? t("ambient.toast.music") : t("ambient.toast.other");
     this.ports.notify(title, t("ambient.toast.body"));
     void rpc.recordAmbientEvent("conflict", key).catch(() => undefined);
+  }
+
+  /**
+   * A surface change is a Steam navigation: reading styles and the CSSOM in that task held Steam's thread for
+   * 80-160 ms in the middle of its own transition. A painter only counts once it has persisted, so the check waits
+   * for an idle moment and renders again only if it changed something.
+   */
+  private checkSignalsWhenIdle(): void {
+    if (this.signalIdle) return;
+    const run = () => {
+      this.signalIdle = null;
+      if (this.stopped) return;
+      const before = this.signalKey();
+      this.checkSignals();
+      if (this.signalKey() !== before) void this.render();
+    };
+    const view = spDocument()?.defaultView;
+    if (view?.requestIdleCallback) {
+      const handle = view.requestIdleCallback(run, { timeout: 1000 });
+      this.signalIdle = () => { view.cancelIdleCallback(handle); this.signalIdle = null; };
+    } else {
+      const handle = setTimeout(run, 200);
+      this.signalIdle = () => { clearTimeout(handle); this.signalIdle = null; };
+    }
+  }
+
+  private signalKey(): string {
+    return [this.themeClaim?.id ?? "", this.themeClaim?.name ?? "", this.thirdParty.confidence, this.thirdParty.id ?? "", ...(this.thirdParty.candidates ?? [])].join("|");
   }
 
   private checkSignals(): void {

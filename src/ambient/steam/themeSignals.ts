@@ -83,12 +83,17 @@ function literalColor(value: string): string | null {
 
 interface BackgroundRule { selectors: string[]; style: CSSStyleDeclaration; loader: boolean; uncertain: boolean }
 
-/** One CSSOM walk per check; no CSSOM writes, DOM clones, resources or extra layout reads. */
-function backgroundRules(doc: Document): { rules: BackgroundRule[]; unreadable: boolean } {
+interface SheetScan { size: number; loader: boolean; media: { text: string; matches: boolean }[]; rules: BackgroundRule[]; unreadable: boolean }
+
+// Steam's sheets hold thousands of rules and almost never change, but this runs on every surface change on Steam's
+// thread. A sheet is walked again only when its rule count, its Loader role or one of its media conditions changes.
+const sheetScans = new WeakMap<CSSStyleSheet, SheetScan>();
+
+function scanSheet(doc: Document, sheet: CSSStyleSheet, loader: boolean): SheetScan {
   const rules: BackgroundRule[] = [];
+  const media: SheetScan["media"] = [];
   let unreadable = false;
-  const loaderSheets = new Set(Array.from(doc.querySelectorAll<HTMLStyleElement>("style.css-loader-style"), el => el.sheet));
-  const walk = (list: CSSRuleList, loader: boolean, uncertain: boolean) => {
+  const walk = (list: CSSRuleList, uncertain: boolean) => {
     for (const rule of Array.from(list)) {
       if (rule.type === 1) {
         const styleRule = rule as CSSStyleRule;
@@ -96,20 +101,48 @@ function backgroundRules(doc: Document): { rules: BackgroundRule[]; unreadable: 
         if (["background", "background-image", "background-color", "all"].some(key => styleRule.style.getPropertyValue(key)))
           rules.push({ selectors: splitSelectors(styleRule.selectorText), style: styleRule.style, loader, uncertain: uncertain || !!styleRule.style.getPropertyValue("all") });
       } else if (rule.type === 4) {
-        const media = rule as CSSMediaRule;
-        if (doc.defaultView?.matchMedia(media.conditionText).matches) walk(media.cssRules, loader, uncertain);
+        const text = (rule as CSSMediaRule).conditionText;
+        const matches = !!doc.defaultView?.matchMedia(text).matches;
+        media.push({ text, matches });
+        if (matches) walk((rule as CSSMediaRule).cssRules, uncertain);
       } else if ("cssRules" in rule) {
         // Container/supports/layer/nesting conditions are not reconstructed by this detector.
-        walk((rule as CSSGroupingRule).cssRules, loader, true);
+        walk((rule as CSSGroupingRule).cssRules, true);
       } else if (rule.type === 3) unreadable = true; // imported rules may contribute a native value
     }
   };
+  let size = -1;
+  try {
+    size = sheet.cssRules.length;
+    walk(sheet.cssRules, false);
+  } catch { unreadable = true; }
+  return { size, loader, media, rules, unreadable };
+}
+
+function cachedScan(doc: Document, sheet: CSSStyleSheet, loader: boolean): SheetScan {
+  const cached = sheetScans.get(sheet);
+  let size = -1;
+  try { size = sheet.cssRules.length; } catch { /* unreadable: scanned again below */ }
+  if (cached && size >= 0 && cached.size === size && cached.loader === loader &&
+      cached.media.every(({ text, matches }) => !!doc.defaultView?.matchMedia(text).matches === matches)) return cached;
+  const scan = scanSheet(doc, sheet, loader);
+  sheetScans.set(sheet, scan);
+  return scan;
+}
+
+/** One CSSOM read per changed sheet; no CSSOM writes, DOM clones, resources or extra layout reads. */
+function backgroundRules(doc: Document): { rules: BackgroundRule[]; unreadable: boolean } {
+  const rules: BackgroundRule[] = [];
+  let unreadable = false;
+  const loaderSheets = new Set(Array.from(doc.querySelectorAll<HTMLStyleElement>("style.css-loader-style"), el => el.sheet));
   const sheets = new Set(Array.from(doc.styleSheets));
   try { for (const sheet of doc.adoptedStyleSheets ?? []) sheets.add(sheet); } catch { unreadable = true; }
   for (const sheet of sheets) {
     if (sheet.disabled) continue;
     if (sheet.media?.mediaText && !doc.defaultView?.matchMedia(sheet.media.mediaText).matches) continue;
-    try { walk(sheet.cssRules, loaderSheets.has(sheet), false); } catch { unreadable = true; }
+    const scan = cachedScan(doc, sheet, loaderSheets.has(sheet));
+    for (const rule of scan.rules) rules.push(rule);
+    unreadable ||= scan.unreadable;
   }
   return { rules, unreadable };
 }
@@ -132,12 +165,47 @@ function splitSelectors(selector: string): string[] {
   return branches;
 }
 
+/** Classes the subject of a selector requires, or null when the selector is not simple enough to tell. */
+function subjectClasses(selector: string): string[] | null {
+  if (selector.includes("\\") || selector.includes("::")) return null;
+  let depth = 0, start = 0;
+  for (let i = 0; i < selector.length; i++) {
+    const c = selector[i];
+    if (c === "(" || c === "[") depth++;
+    else if (c === ")" || c === "]") depth--;
+    else if (depth === 0 && (c === " " || c === ">" || c === "+" || c === "~")) start = i + 1;
+  }
+  let compound = "";
+  depth = 0;
+  for (const c of selector.slice(start)) {
+    if (c === "(" || c === "[") depth++;
+    else if (c === ")" || c === "]") depth--;
+    else if (depth === 0) compound += c;
+  }
+  return Array.from(compound.matchAll(/\.([^\s.#:[\]()>+~,*]+)/g), match => match[1]);
+}
+
+const subjects = new Map<string, string[] | null>();
+
+/** Most of Steam's rules name a class the element lacks: those cannot match, without asking the engine. */
+function cannotMatch(element: Element, selector: string): boolean {
+  let classes = subjects.get(selector);
+  if (classes === undefined) {
+    if (subjects.size > 20000) subjects.clear();
+    classes = subjectClasses(selector);
+    subjects.set(selector, classes);
+  }
+  return !!classes && classes.some(name => !element.classList.contains(name));
+}
+
 function matchesPainter(element: Element, branches: string[], part: Painter["part"]): boolean | null {
   let unknown = false;
   for (const branch of branches) {
     const pseudo = /::?(before|after)\s*$/.exec(branch);
     if ((pseudo ? `::${pseudo[1]}` : "") !== part) continue;
-    try { if (element.matches(pseudo ? branch.slice(0, pseudo.index).trim() || "*" : branch.trim())) return true; }
+    const selector = pseudo ? branch.slice(0, pseudo.index).trim() || "*" : branch.trim();
+    if (cannotMatch(element, selector)) continue;
+    try { if (element.matches(selector)) return true; }
     catch { unknown = true; }
   }
   return unknown ? null : false;
