@@ -54,10 +54,6 @@
     "tslib": "^2.9.1"
   },
   "pnpm": {
-    "overrides": {
-      "vite": "^6.4.3",
-      "esbuild": "^0.25.0"
-    },
     "peerDependencyRules": {
       "ignoreMissing": [
         "react",
