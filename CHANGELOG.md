@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.107.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.107.0...panel-de-control-v0.107.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **hud:** draw the HUD v2 over games on the Steam beta ([#1688](https://github.com/Hooandee/panel-de-control/issues/1688)) ([f587a66](https://github.com/Hooandee/panel-de-control/commit/f587a66f17b5a50192d59263bb3860ecf6546653))
+* missing Steam games note, update restart feedback and ambient game art ([#1676](https://github.com/Hooandee/panel-de-control/issues/1676)) ([bcb4fb6](https://github.com/Hooandee/panel-de-control/commit/bcb4fb6b732775796b051a2ccad43e867df009b0))
+* **upscalers:** get reported games running with upscaling and frame generation ([#1672](https://github.com/Hooandee/panel-de-control/issues/1672)) ([911f8c7](https://github.com/Hooandee/panel-de-control/commit/911f8c7b702dd9aea6bd6c72dd391b588b84eaf0))
+
 ## [0.107.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.106.0...panel-de-control-v0.107.0) (2026-12-10)
 
 
