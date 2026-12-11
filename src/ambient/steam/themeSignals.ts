@@ -167,7 +167,7 @@ function splitSelectors(selector: string): string[] {
 
 /** Classes the subject of a selector requires, or null when the selector is not simple enough to tell. */
 function subjectClasses(selector: string): string[] | null {
-  if (selector.includes("\\") || selector.includes("::")) return null;
+  if (/[\\"']|::/.test(selector)) return null;
   let depth = 0, start = 0;
   for (let i = 0; i < selector.length; i++) {
     const c = selector[i];

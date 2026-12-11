@@ -1030,20 +1030,21 @@ export class AmbientRuntime {
   private checkSignalsWhenIdle(): void {
     if (this.signalIdle) return;
     const run = () => {
-      this.signalIdle = null;
+      this.signalIdle?.();
       if (this.stopped) return;
       const before = this.signalKey();
       this.checkSignals();
       if (this.signalKey() !== before) void this.render();
     };
+    // A window closed meanwhile never runs its idle callback: the timer still runs the check.
     const view = spDocument()?.defaultView;
-    if (view?.requestIdleCallback) {
-      const handle = view.requestIdleCallback(run, { timeout: 1000 });
-      this.signalIdle = () => { view.cancelIdleCallback(handle); this.signalIdle = null; };
-    } else {
-      const handle = setTimeout(run, 200);
-      this.signalIdle = () => { clearTimeout(handle); this.signalIdle = null; };
-    }
+    const idle = view?.requestIdleCallback ? view.requestIdleCallback(() => run(), { timeout: 1000 }) : null;
+    const timer = setTimeout(() => run(), idle === null ? 200 : 1500);
+    this.signalIdle = () => {
+      if (idle !== null) view?.cancelIdleCallback(idle);
+      clearTimeout(timer);
+      this.signalIdle = null;
+    };
   }
 
   private signalKey(): string {
