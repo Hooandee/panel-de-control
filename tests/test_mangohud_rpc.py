@@ -1415,6 +1415,31 @@ def test_hud_values_follow_a_restarted_mangoapp(tmp_path, monkeypatch):
     assert p._hud_sessions == (sessions[0],)
 
 
+def test_hud_without_panel_metrics_follows_a_restarted_mangoapp(tmp_path, monkeypatch):
+    # PDC-UAQR: the HUD vanished on returning to Steam after a game; Bazzite restarts mangoapp.
+    first_presets = str(tmp_path / "first" / "presets.conf")
+    second_presets = str(tmp_path / "second" / "presets.conf")
+    os.makedirs(os.path.dirname(first_presets))
+    os.makedirs(os.path.dirname(second_presets))
+    main, p = _make_plugin(tmp_path, monkeypatch)
+    p._init()
+    sessions = [_session(main, first_presets, 10)]
+    _live_sessions(main, monkeypatch, sessions)
+    reloaded = _record_reloads(main, monkeypatch)
+    clock = {"now": 50.0}
+    monkeypatch.setattr(main, "_monotonic", lambda: clock["now"])
+    asyncio.run(p.set_hud_config({"items": _items("fps"), "enabled": True}))
+    reloaded.clear()
+
+    sessions[:] = [_session(main, second_presets, 20)]
+    clock["now"] += main._HUD_REDETECT_S
+    p._refresh_pdc_metrics_sync()
+
+    assert os.path.exists(second_presets)
+    assert reloaded == [(20,)]
+    assert p._hud_sessions == (sessions[0],)
+
+
 def test_hud_sensor_only_changes_reload_less_often(tmp_path, monkeypatch):
     presets = str(tmp_path / "presets.conf")
     main, p = _make_plugin(tmp_path, monkeypatch)

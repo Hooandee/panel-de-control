@@ -23,6 +23,7 @@ describe("French updater copy", () => {
         installed: "Mise à jour installée.",
         restartNote: "Redémarrez Decky pour appliquer la mise à jour.",
         restart: "Redémarrer Decky",
+        restarting: "Redémarrage de Decky…",
         failed: "L'installation a échoué. Réessayez.",
       },
       availableTitle: "Mise à jour disponible",

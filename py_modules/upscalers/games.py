@@ -233,9 +233,10 @@ def _library_candidates(home: str, counts: Counter, live_folders: tuple[str, ...
 
 def _available_libraries(home: str, counts: Counter, live_folders: tuple[str, ...] | None = None) -> Iterator[tuple[Path, str]]:
     seen = set()
+    missing = set()
     for path, source in _library_candidates(home, counts, live_folders):
         real = _real(path)
-        if real in seen:
+        if real in seen or real in missing:
             continue
         if source == "steam":
             counts["steam_unindexed"] += 1
@@ -243,6 +244,7 @@ def _available_libraries(home: str, counts: Counter, live_folders: tuple[str, ..
             seen.add(real)
             yield real, source
         else:
+            missing.add(real)
             counts["unavailable_library"] += 1
     counts["available"] = len(seen)
 
@@ -531,7 +533,10 @@ def selector_installs(home: str, live_folders: tuple[str, ...] = (), on_confirme
     remaining = 1024
 
     def result(done: bool) -> dict:
-        return {"appids": sorted(appids), "complete": done, "rejected": dict(rejected)}
+        # A Steam library on an SD card or drive that is not mounted hides its games from Steam and from us.
+        unavailable = counts["unavailable_library"]
+        return {"appids": sorted(appids), "complete": done, "rejected": dict(rejected),
+                **({"unavailable_libraries": unavailable} if unavailable else {})}
 
     for library, _ in _available_libraries(home, counts, live_folders):
         try:

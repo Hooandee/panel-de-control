@@ -437,7 +437,25 @@ def _count(record: dict) -> int:
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
 
 
+_UI_PROBLEM_FIELDS = ("owner", "reason", "error", "status", "code")
+
+
+def _ui_problem(record: dict) -> str:
+    """A failed UI action keeps its area and why it failed; the bare action name says nothing in a summary."""
+    message = f"{record.get('area', 'unknown')}.{record.get('m', '')}"
+    try:
+        detail = json.loads(record.get("detail") or "{}")
+    except (TypeError, ValueError):
+        return message
+    if isinstance(detail, dict):
+        message += "".join(f" {key}={str(detail[key])[:40]}" for key in _UI_PROBLEM_FIELDS
+                           if isinstance(detail.get(key), (str, int, float, bool)))
+    return message
+
+
 def _problem_key(record: dict) -> str:
+    if record.get("s") == "ui":
+        return _NUMBER.sub("#", _ui_problem(record))[:120]
     message = str(record.get("m", ""))
     event = record.get("e")
     if isinstance(event, dict):

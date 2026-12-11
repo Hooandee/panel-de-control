@@ -19,5 +19,7 @@ export function chooseBackground(
   const perGameRef = selectedAppId ? perGame[selectedAppId] : undefined;
   if (perGameRef) return { mediaRef: perGameRef, nativeArt: "hide" };
   if (mode === "game" || rotationRef === null) return { mediaRef: null, nativeArt: "show" };
-  return { mediaRef: rotationRef, nativeArt: mode === "blend" ? "blend" : "hide" };
+  // Library art is already a game's picture: blending it with the selected game's art shows two games at once.
+  const blend = mode === "blend" && !rotationRef.startsWith("steam:");
+  return { mediaRef: rotationRef, nativeArt: blend ? "blend" : "hide" };
 }

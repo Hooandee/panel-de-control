@@ -23,6 +23,7 @@ interface UpdaterStrings {
     installed: string;
     restartNote: string;
     restart: string;
+    restarting: string;
     failed: string;
   };
   availableTitle: string;
@@ -48,6 +49,7 @@ const STRINGS: Record<Lang, UpdaterStrings> = {
       installed: "Actualización instalada.",
       restartNote: "Reinicia Decky para aplicarla.",
       restart: "Reiniciar Decky",
+      restarting: "Reiniciando Decky…",
       failed: "No se pudo instalar. Inténtalo de nuevo.",
     },
     availableTitle: "Actualización disponible",
@@ -71,6 +73,7 @@ const STRINGS: Record<Lang, UpdaterStrings> = {
       installed: "Update installed.",
       restartNote: "Restart Decky to apply it.",
       restart: "Restart Decky",
+      restarting: "Restarting Decky…",
       failed: "Install failed. Please try again.",
     },
     availableTitle: "Update available",
@@ -94,6 +97,7 @@ const STRINGS: Record<Lang, UpdaterStrings> = {
       installed: "Aggiornamento installato.",
       restartNote: "Riavvia Decky per applicare l'aggiornamento.",
       restart: "Riavvia Decky",
+      restarting: "Riavvio di Decky…",
       failed: "Installazione non riuscita. Riprova.",
     },
     availableTitle: "Aggiornamento disponibile",
@@ -117,6 +121,7 @@ const STRINGS: Record<Lang, UpdaterStrings> = {
       installed: "Update installiert.",
       restartNote: "Starte Decky neu, um das Update anzuwenden.",
       restart: "Decky neu starten",
+      restarting: "Decky wird neu gestartet…",
       failed: "Die Installation ist fehlgeschlagen. Versuche es erneut.",
     },
     availableTitle: "Update verfügbar",
@@ -140,6 +145,7 @@ const STRINGS: Record<Lang, UpdaterStrings> = {
       installed: "Atualização instalada.",
       restartNote: "Reinicie o Decky para aplicar a atualização.",
       restart: "Reiniciar o Decky",
+      restarting: "Reiniciando o Decky…",
       failed: "Não foi possível instalar. Tente novamente.",
     },
     availableTitle: "Atualização disponível",
@@ -163,6 +169,7 @@ const STRINGS: Record<Lang, UpdaterStrings> = {
       installed: "Mise à jour installée.",
       restartNote: "Redémarrez Decky pour appliquer la mise à jour.",
       restart: "Redémarrer Decky",
+      restarting: "Redémarrage de Decky…",
       failed: "L'installation a échoué. Réessayez.",
     },
     availableTitle: "Mise à jour disponible",
