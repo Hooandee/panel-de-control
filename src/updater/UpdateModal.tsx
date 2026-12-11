@@ -101,7 +101,6 @@ export function UpdateModal({
   const t = getUpdaterStrings(lang).modal;
   const { install, restart, status } = useUpdate(lang);
   const [result, setResult] = useState<InstallResult | null>(null);
-  // Decky goes away seconds after the restart starts; until then the button must show it was pressed.
   const [restarting, setRestarting] = useState(false);
   const restartingRef = useRef(false);
   const notesRef = useRef<HTMLDivElement>(null);
