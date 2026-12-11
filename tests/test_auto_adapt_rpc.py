@@ -221,7 +221,7 @@ def test_loop_never_persists_its_dynamic_drop(Plugin, monkeypatch):
     p._tdp_profiles.set_pl1("game", 22, appid="g")
     reads = [{"fps": 40, "gpu_busy": 70, "watts": 20} for _ in range(12)]
     _run_loop_ticks(p, reads, monkeypatch)
-    assert p._auto_setpoint == 21
+    assert p._auto_setpoint == 20
     assert p._tdp_profiles.effective("g")["pl1"] == 22
 
 
@@ -329,6 +329,19 @@ def test_loop_does_not_learn_probe_before_protected_cooldown_finishes(
         return True
 
     p._auto_learning.record = record
+    # Keep the long protected cooldown this test is about: the production
+    # controller now uses a short one after a clean probe.
+    real_controller = sys.modules["main"].auto_tdp.AutoTdpController
+
+    def long_cooldown(*args, **kwargs):
+        kwargs["probe_cooldown_s"] = 30
+        return real_controller(*args, **kwargs)
+
+    monkeypatch.setattr(
+        sys.modules["main"].auto_tdp,
+        "AutoTdpController",
+        long_cooldown,
+    )
     reads = [{"fps": 40, "gpu_busy": 80, "watts": 18} for _ in range(10)]
 
     _run_loop_ticks(p, reads, monkeypatch)
@@ -923,28 +936,40 @@ def test_game_exit_applies_global_auto_floor_while_ui_is_active(Plugin):
     assert p._auto_setpoint is None
 
 
-def test_auto_tick_recovers_from_the_lowest_fps_between_ticks(Plugin):
+def test_auto_tick_needs_a_second_low_sample_before_raising(Plugin):
     p = Plugin()
     p._init()
     p._current_appid = "g"
     p._tdp_profiles.set_auto_tdp("game", True, appid="g")
     p._tdp_profiles.set_auto_config("game", 40, 5, appid="g")
     p._power_reader.read = lambda: {"watts": 6.0, "gpu_busy": 90.0}
-    stats = GamescopeStats(clock=lambda: 100.0)
-    for fps in (40, 35, 40):
-        stats._apply_line(f"fps={fps}")
-        stats._apply_line("focus=g")
+    now = [100.0]
+    stats = GamescopeStats(clock=lambda: now[0])
+
+    def feed(values):
+        for fps in values:
+            stats._apply_line(f"fps={fps}")
+            stats._apply_line("focus=g")
+
     stats.start = lambda: None
     p._gamescope_stats = stats
 
-    status = asyncio.run(p._auto_tick())
+    feed((40, 35, 40))
+    first = asyncio.run(p._auto_tick())
 
-    assert status["reason"] == "fps_below_target"
-    assert p._auto_setpoint == 7
-    assert p._tdp_backend._levels == (7, 7, 7)
+    assert first["reason"] == "fps_dip"
+    assert p._auto_setpoint == 5
+
+    now[0] += 2.0
+    feed((40, 35, 40))
+    second = asyncio.run(p._auto_tick())
+
+    assert second["reason"] == "fps_below_target"
+    assert p._auto_setpoint == 6
+    assert p._tdp_backend._levels == (6, 6, 6)
 
 
-def test_auto_tick_recovers_from_a_fragmented_gamescope_fifo(Plugin, tmp_path):
+def test_auto_tick_reads_a_fragmented_gamescope_fifo(Plugin, tmp_path):
     p = Plugin()
     p._init()
     p._current_appid = "g"
@@ -980,10 +1005,11 @@ def test_auto_tick_recovers_from_a_fragmented_gamescope_fifo(Plugin, tmp_path):
                     break
             time.sleep(0.01)
 
+        # The split write is parsed as fps=20. A single urgent sample no longer
+        # counts as a deficit on its own, so this tick holds the seed.
         status = asyncio.run(p._auto_tick())
-        assert status["reason"] == "fps_below_target"
-        assert p._auto_setpoint == 7
-        assert p._tdp_backend._levels == (7, 7, 7)
+        assert status["reason"] == "fps_dip"
+        assert p._auto_setpoint == 5
     finally:
         stats.stop()
         writer.join(timeout=1)
@@ -1297,7 +1323,40 @@ def test_loop_optimizes_low_demand_workload_after_qualification(
     p._tdp_profiles.set_pl1("game", 13, appid="g")
     reads = [{"fps": 60, "gpu_busy": 8, "watts": 6} for _ in range(13)]
     _run_loop_ticks(p, reads, monkeypatch)
+    # The short clean-probe cooldown lets a second probe land in the window.
+    assert p._auto_setpoint == 11
+
+
+def test_target_edit_keeps_the_current_setpoint(Plugin):
+    p = Plugin()
+    p._init()
+    p._current_appid = "g"
+    p._tdp_profiles.set_auto_config("game", 60, 5, appid="g")
+    p._tdp_profiles.set_auto_tdp("game", True, appid="g")
+    controller, _created = p._ensure_auto_session(True)
+    controller.setpoint = 12
+    p._auto_setpoint = 12
+
+    asyncio.run(p.set_auto_tdp_config(50, 5, "game", "g", "g"))
+
     assert p._auto_setpoint == 12
+    assert p._auto_seed_source == "current"
+
+
+def test_initial_edit_still_reseeds_the_session(Plugin):
+    p = Plugin()
+    p._init()
+    p._current_appid = "g"
+    p._tdp_profiles.set_auto_config("game", 60, 5, appid="g")
+    p._tdp_profiles.set_auto_tdp("game", True, appid="g")
+    controller, _created = p._ensure_auto_session(True)
+    controller.setpoint = 12
+    p._auto_setpoint = 12
+
+    asyncio.run(p.set_auto_tdp_config(50, 8, "game", "g", "g"))
+
+    assert p._auto_setpoint == 8
+    assert p._auto_seed_source == "initial"
 
 
 # ---------------------------------------------------------------------------

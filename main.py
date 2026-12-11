@@ -1139,7 +1139,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._hud_apply_status = None
         self._tdp_generation = 0
         self._tdp_targets = None
-        self._measured_watch = MeasuredLimitWatch()
+        self._measured_watch = MeasuredLimitWatch(
+            floor_w=self._measured_floor_w(),
+        )
         self._measured_verdict = None
         self._measured_exceeded = 0
         self._measured_history = deque(maxlen=12)
@@ -6726,6 +6728,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if self._auto_controller is not None:
             self._advance_tdp_generation()
         learned = None
+        seed_source = "initial"
         if self._learning_active():
             learned = self._auto_learning.seed(
                 self._current_appid,
@@ -6734,16 +6737,29 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 minimum,
                 active,
             )
+            if learned is not None:
+                seed_source = "learned"
+            else:
+                learned = self._auto_learning.resume(
+                    self._current_appid,
+                    config["target_fps"],
+                    ac,
+                    minimum,
+                    active,
+                )
+                if learned is not None:
+                    seed_source = "resume"
         initial = learned["watts"] if learned is not None else config["initial_tdp"]
         self._auto_controller = auto_tdp.AutoTdpController(
             initial_w=initial,
             min_w=minimum,
             max_w=active,
             target_fps=config["target_fps"],
+            probe_cooldown_s=4.0,
         )
         self._auto_context = context
         self._auto_setpoint = self._auto_controller.setpoint
-        self._auto_seed_source = "learned" if learned is not None else "initial"
+        self._auto_seed_source = seed_source
         self._auto_seed_watts = self._auto_controller.setpoint
         self._auto_applied = False
         self._auto_apply_blocked = False
@@ -7226,7 +7242,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if (
             decision.reason == "probe_stable"
             and self._learning_active()
-            and not self._measured_route_active()
+            and (
+                not self._measured_route_active()
+                or (
+                    self._measured_verdict is None
+                    or self._measured_verdict.state != "exceeded"
+                )
+            )
         ):
             try:
                 recorded = self._auto_learning.record(
@@ -7465,16 +7487,46 @@ class Plugin(AmbientRpc, HudV2Rpc):
             and str(appid) == self._current_appid
         )
         if applies_to_current and self._game_power_write_allowed():
+            # A target or range edit is not a new session: dropping back to the
+            # initial TDP would dip the frame rate for minutes. Keep the current
+            # setpoint unless the player explicitly changed the initial value.
+            previous_setpoint = self._auto_setpoint
+            keep_setpoint = (
+                previous_setpoint
+                if previous_setpoint is not None
+                and initial == previous["initial_tdp"]
+                else None
+            )
             self._reset_auto_session("config_changed")
             if (
                 self._current_appid is not None
                 and self._tdp_profiles.auto_tdp(self._current_appid)
                 and self._auto_tdp_supported()
             ):
-                self._ensure_auto_session(
+                controller, _created = self._ensure_auto_session(
                     read_on_ac(),
                     observation=self._tdp_observation,
                 )
+                if keep_setpoint is not None and controller is not None:
+                    kept = max(
+                        controller.min_w,
+                        min(int(keep_setpoint), controller.max_w),
+                    )
+                    controller.setpoint = kept
+                    self._auto_setpoint = kept
+                    self._auto_seed_source = "current"
+                    self._auto_seed_watts = kept
+                    self._auto_status = {
+                        **controller.snapshot().as_dict(),
+                        "reason": "current_seed",
+                        "signal_age_s": None,
+                        "focus": None,
+                        "seed_source": "current",
+                        "seed_watts": kept,
+                        "held_watts": (
+                            self._auto_ui_hold_watts if self._ui_active else None
+                        ),
+                    }
                 if self._ui_active:
                     await self._apply_auto_ui_floor()
                 else:
@@ -15244,6 +15296,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 self._measured_power_source = False
             self._measured_power_source_at = now
         return self._measured_power_source
+
+    def _measured_floor_w(self) -> float:
+        return float(getattr(self._device, "measured_floor_w", 0.0) or 0.0)
 
     def _measured_route_active(self) -> bool:
         return bool(

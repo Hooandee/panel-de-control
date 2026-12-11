@@ -133,3 +133,17 @@ def test_diagnostics_summarize_only_the_current_learning_profile(tmp_path):
         "last_record": {"ok": True, "reason": "saved"},
     }
     assert "42" not in json.dumps(diagnostics)
+
+
+def test_resume_uses_the_last_stable_sample_before_a_full_seed(tmp_path):
+    learned = store(tmp_path, required=4)
+    learned.record("42", 80, False, 38, stable=True)
+    learned.record("42", 80, False, 40, stable=True)
+
+    assert learned.seed("42", 80, False, 5, 75) is None
+    assert learned.resume("42", 80, False, 5, 75) == {
+        "watts": 40,
+        "samples": 2,
+        "confidence": 0.0,
+    }
+    assert learned.resume("42", 90, False, 5, 75) is None
