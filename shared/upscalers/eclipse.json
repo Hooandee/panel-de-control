@@ -7,5 +7,52 @@
   "1774580": {"page": "starwarsjedisurvivor/mods/465", "file_id": 1359, "build": 15643690, "exe": "JediSurvivor.exe"},
   "1620730": {"page": "hellisus/mods/35", "file_id": 135, "build": 20008520, "exe": "HellIsUs-Win64-Shipping.exe"},
   "1941540": {"page": "mafiatheoldcountry/mods/46", "file_id": 135, "build": 20951841, "exe": "MafiaTheOldCountry.exe", "packs_only_builds": ["24975580"]},
-  "2417610": {"page": "metalgearsoliddeltasnakeeater/mods/181", "file_id": 621, "build": 21521628, "exe": "MGSDelta-Win64-Shipping.exe"}
+  "2417610": {"page": "metalgearsoliddeltasnakeeater/mods/181", "file_id": 621, "build": 21521628, "exe": "MGSDelta-Win64-Shipping.exe"},
+  "292030": {
+    "build": 26238013,
+    "download_url": "https://file.steamdeckbase.org/Eclipse_Mods/The_Witcher_3_v5.0.16_Graphics_Opt_Mod_31.10.2026.7z",
+    "sha256": "0e19d84401d3fbe6d59cfd1e6af023891b17cc8f68deccc5c20cfc77093de900",
+    "package_root": "The Witcher 3",
+    "anchor": "bin/x64_dx12/witcher3.exe",
+    "files": [
+      "bin/config/platform/pc/rendering.ini",
+      "bin/config/r4game/user_config_matrix/pc/graphics.xml"
+    ]
+  },
+  "2358720": {
+    "build": 21393610,
+    "download_url": "https://file.steamdeckbase.org/Eclipse_Mods/Black_Myth_Wukong_b21393610_Graphics_Opt_Mod_18.09.2026.7z",
+    "sha256": "2811814de9be2f7c709aa0ae2128d321aaca915cd0253c7130c822841e41a896",
+    "package_root": "Black_Myth_Wukong_b21393610_Graphics_Opt_Mod_18.09.2026/For Licence/Black Myth Wukong",
+    "anchor": "b1/Binaries/Win64/b1-Win64-Shipping.exe",
+    "files": [
+      "b1/Binaries/Win64/b1-Win64-Shipping.exe",
+      "b1/Content/Paks/pakchunk26-Windows_0_p.pak"
+    ]
+  },
+  "3634520": {
+    "build": 22995049,
+    "download_url": "https://file.steamdeckbase.org/Eclipse_Mods/Samson_b22995049_Graphics_Opt_Mod_05.05.2026.rar",
+    "sha256": "4f378ab5c5c1f8b52799048383e4f13407d46fb37be738da50f31906936e5d37",
+    "package_root": "Samson",
+    "anchor": "CJ/Content/Paks",
+    "files": [
+      "CJ/Content/Paks/CJ-Windows_0_p.pak",
+      "CJ/Content/Paks/CJ-Windows_0_p.ucas",
+      "CJ/Content/Paks/CJ-Windows_0_p.utoc"
+    ]
+  },
+  "2623190": {
+    "build": 19115871,
+    "download_url": "https://file.steamdeckbase.org/Eclipse_Mods/TES_IV_Oblivion_Remastered_v1.512.105.0_Graphics_Opt_Mod_19.07.2026.rar",
+    "sha256": "3e511228a7b43385710bd84ddc60f8099e1105c15a20884b3c920201071abd6d",
+    "package_root": "The Elder Scrolls IV Oblivion Remastered",
+    "anchor": "OblivionRemastered/Content/Paks",
+    "files": [
+      "OblivionRemastered/Content/Paks/OblivionRemastered-Windows_0_p.pak",
+      "OblivionRemastered/Content/Paks/OblivionRemastered-Windows_1_p.pak",
+      "OblivionRemastered/Content/Paks/OblivionRemastered-Windows_1_p.ucas",
+      "OblivionRemastered/Content/Paks/OblivionRemastered-Windows_1_p.utoc"
+    ]
+  }
 }

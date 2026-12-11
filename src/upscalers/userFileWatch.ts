@@ -160,9 +160,11 @@ export function downloadMod(appid: string, url: string): Promise<void> {
 }
 
 export function downloadEclipse(appid: string, url: string): Promise<void> {
-  const modId = new URL(url).pathname.split("/").pop();
+  const filename = new URL(url).pathname.split("/").pop();
+  const direct = filename && /\.(7z|zip|rar)$/i.test(filename);
   return startWatch(appid, "eclipse", url,
-    async () => (await getUpscalerModCandidates(appid)).candidates.filter(({ filename }) =>
-      /eclipse/i.test(filename) || (modId && filename.includes(`-${modId}-`))),
+    async () => (await getUpscalerModCandidates(appid)).candidates.filter(candidate => direct
+      ? candidate.filename === decodeURIComponent(filename)
+      : /eclipse/i.test(candidate.filename) || (filename && candidate.filename.includes(`-${filename}-`))),
     (path) => setEclipseMod(appid, path));
 }

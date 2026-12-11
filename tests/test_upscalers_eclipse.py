@@ -147,3 +147,23 @@ def test_wuchang_adds_three_paks_without_an_executable(tmp_path):
     store.disable(game)
     store.disable(game)
     assert not list(packs.iterdir())
+
+
+def test_pinned_community_package_only_installs_selected_variant(setup_game, monkeypatch):
+    store, game, exe, pak, archive = setup_game
+    member = pak.relative_to(game.root).as_posix()
+    with zipfile.ZipFile(archive, "w") as out:
+        out.writestr("Steam/" + member, b"steam pak")
+        out.writestr("Alternative/" + member, b"other pak")
+    recipe = {"package_root": "Steam", "files": [member], "anchor": exe.relative_to(game.root).as_posix(),
+              "download_url": "https://example.org/Eclipse.zip", "build": 1, "sha256": eclipse.sha256(archive)}
+    monkeypatch.setitem(eclipse.CATALOG, game.appid, recipe)
+    store.enable(game, archive)
+    assert pak.read_bytes() == b"steam pak"
+    assert exe.read_bytes() == b"original"
+    store.disable(game)
+    with zipfile.ZipFile(archive, "a") as out:
+        out.writestr("another.txt", b"changed")
+    with pytest.raises(user_mods.ModError):
+        store.enable(game, archive)
+    assert not pak.exists()

@@ -113,7 +113,7 @@ def _locate(dependency, path: Path) -> dict[str, str]:
     return found
 
 
-def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: bool = False) -> None:
+def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: bool = False, max_member: int = MAX_MEMBER) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     if path.suffix.lower() == ".dll":
         shutil.copyfile(path, destination / next(iter(members)))
@@ -123,7 +123,7 @@ def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: 
     if path.suffix.lower() == ".zip":
         with zipfile.ZipFile(path) as archive:
             for wanted, member in members.items():
-                if archive.getinfo(member).file_size > MAX_MEMBER:
+                if archive.getinfo(member).file_size > max_member:
                     raise UserFileError("too_large")
                 with archive.open(member) as source, open(destination / wanted, "wb") as target:
                     shutil.copyfileobj(source, target)
@@ -147,7 +147,7 @@ def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: 
             source = staging / member
             if source.is_symlink() or not source.is_file() or not source.resolve().is_relative_to(staging.resolve()):
                 raise UserFileError("unsafe_archive")
-            if source.stat().st_size > MAX_MEMBER:
+            if source.stat().st_size > max_member:
                 raise UserFileError("too_large")
             os.replace(source, destination / wanted)
     finally:

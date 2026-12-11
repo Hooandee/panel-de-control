@@ -55,6 +55,19 @@ it("offers Eclipse on a newer build and adopts its download without reinstalling
   expect(takePendingReinstall("1903340")).toBe(false);
 });
 
+it("selects the exact community archive even when another Eclipse download finishes first", async () => {
+  vi.useFakeTimers();
+  const { setEclipseMod } = await import("../api");
+  api.candidates = [];
+  const mod = { state: "off" as const, older: false, url: "https://file.steamdeckbase.org/Eclipse_Mods/The_Witcher_3.7z" };
+  render(<EclipseMod appid="292030" mod={mod} disabled={false} onDetail={vi.fn()} />);
+  fireEvent.click(screen.getByText("up.eclipse.enable"));
+  await act(async () => { fireEvent.click(screen.getByText("up.userFile.download")); });
+  api.candidates = ["ECLIPSE.zip", "The_Witcher_3.7z"].map(filename => ({ filename, size: 12, path: "/downloads/" + filename }));
+  await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+  expect(setEclipseMod).toHaveBeenLastCalledWith("292030", "/downloads/The_Witcher_3.7z");
+});
+
 it("names the mod from the wiki page title and downloads it from its page, else the wiki", () => {
   expect(wikiModName("Elden-Ring-(ERSS‐FG)")).toBe("ERSS-FG");
   expect(wikiModName("Persona-3-Reload")).toBeNull();

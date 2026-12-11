@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 
 from json_store import atomic_json_save
 from pdc_platform.host_env import clean_env
-from . import games, user_mods
+from . import games, user_deps, user_mods
 from .assets import sha256
 
 CATALOG = user_mods._shared("eclipse.json")
@@ -31,6 +31,16 @@ def _safe(root, relative):
 
 
 def _layout(root, archive, recipe):
+    if "package_root" in recipe:
+        if archive.is_symlink() or not archive.is_file() or sha256(archive) != recipe["sha256"]:
+            raise user_mods.ModError("layout")
+        mapping = {}
+        for path in recipe["files"]:
+            _safe(root, path)
+            mapping[path] = f"{recipe['package_root']}/{path}"
+        if not _safe(root, recipe["anchor"]).exists():
+            raise user_mods.ModError("layout")
+        return mapping
     members = user_mods._readable(archive, max_member=1024**3)
     if recipe.get("exe"):
         exes = [p for p in root.glob("*/Binaries/Win64/*")
@@ -110,7 +120,8 @@ class Store:
                     state = "active"
             except (OSError, KeyError, TypeError, ValueError, user_mods.ModError):
                 pass  # An interrupted install or an externally changed file can still be removed.
-        return {"url": f"https://www.nexusmods.com/{recipe['page']}?tab=files&file_id={recipe['file_id']}", "state": state,
+        url = recipe.get("download_url") or f"https://www.nexusmods.com/{recipe['page']}?tab=files&file_id={recipe['file_id']}"
+        return {"url": url, "state": state,
                 "older": bool(game.build_id and game.build_id.isdigit() and int(game.build_id) > recipe["build"])}
 
     def enable(self, game, archive):
@@ -132,7 +143,18 @@ class Store:
             payload = staging / "files"
             journal = staging / "journal"
             journal.mkdir()
-            user_mods._extract_all(archive, mapping, payload)
+            if "package_root" in recipe:
+                # Extract only the licensed variant; other variants can be several GB.
+                snapshot = staging / ("package" + archive.suffix)
+                shutil.copyfile(archive, snapshot)
+                if sha256(snapshot) != recipe["sha256"]:
+                    raise user_mods.ModError("layout")
+                try:
+                    user_deps._extract(snapshot, mapping, payload, pinned=True, max_member=1024**3)
+                except user_deps.UserFileError as error:
+                    raise user_mods.ModError(error.code) from None
+            else:
+                user_mods._extract_all(archive, mapping, payload)
             files = {}
             for index, relative in enumerate(mapping):
                 target = _safe(root, relative)
