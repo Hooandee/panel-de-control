@@ -5,12 +5,16 @@
 
 ### Español
 
+El HUD v2 estrena dos plantillas y nuevas piezas que puedes combinar en el editor para crear tu propio diseño.
+
 * Con la plantilla Autonomía del HUD v2 puedes ver de un vistazo cuánta batería te queda, para cuánto tiempo de juego da y cuántos vatios estás gastando. Al enchufar el cargador, el estado de carga ocupa el lugar del tiempo restante.
 * La plantilla Sesión reúne la hora, cuánto llevas jugando esta vez y el tiempo total que Steam registra para ese juego.
 * Si estás ajustando un juego para que dure más la batería, puedes añadir FPS/W desde el editor. Mientras juegas con batería, te muestra cuántos fotogramas por segundo consigues por cada vatio.
 * También puedes elegir un objetivo de 30, 40 o 60 FPS y ver el margen del último fotograma en milisegundos. Si el valor es negativo, ese fotograma ha tardado más de lo que permite tu objetivo.
 
 ### English
+
+HUD v2 adds two templates and new pieces you can combine in the editor to build your own layout.
 
 * The Battery life template in HUD v2 shows your charge, estimated playtime left and power draw at a glance. Plug in the charger and the remaining time gives way to the charging status.
 * The Session template shows the clock, how long you've been playing this session and your total Steam playtime for that game.
@@ -19,12 +23,16 @@
 
 ### Italiano
 
+Nell’HUD v2 trovi due nuovi modelli e nuovi elementi da combinare nell’editor per creare il tuo layout.
+
 * Il modello Autonomia dell'HUD v2 mostra a colpo d'occhio la carica, il tempo di gioco rimasto e il consumo in watt. Quando colleghi il caricatore, al posto del tempo rimasto compare lo stato di carica.
-* Il modello Sessione riunisce l'ora, il tempo trascorso nella partita in corso e il tempo totale registrate da Steam per quel gioco.
+* Il modello Sessione riunisce l'ora, il tempo trascorso nella partita in corso e il tempo totale registrato da Steam per quel gioco.
 * Se stai regolando un gioco per far durare di più la batteria, puoi aggiungere FPS/W dall'editor. Quando giochi a batteria, vedi quanti fotogrammi al secondo ottieni per ogni watt consumato.
 * Puoi scegliere un obiettivo di 30, 40 o 60 FPS e vedere il margine dell'ultimo fotogramma in millisecondi. Un valore negativo indica che quel fotogramma ha richiesto più tempo del previsto.
 
 ### Deutsch
+
+Das HUD v2 hat zwei neue Vorlagen und neue Elemente, die du im Editor zu deinem eigenen Layout kombinieren kannst.
 
 * Die Vorlage Akkulaufzeit im HUD v2 zeigt dir auf einen Blick den Ladestand, die geschätzte restliche Spielzeit und den Verbrauch in Watt. Schließt du das Ladegerät an, siehst du statt der Restzeit den Ladestatus.
 * Die Vorlage Sitzung zeigt die Uhrzeit, die Dauer deiner aktuellen Partie und die gesamte Spielzeit, die Steam für dieses Spiel erfasst hat.
@@ -33,12 +41,16 @@
 
 ### Português (Brasil)
 
+O HUD v2 ganhou dois modelos e novas peças que você pode combinar no editor para montar seu próprio layout.
+
 * O modelo Autonomia do HUD v2 mostra a carga da bateria, quanto tempo de jogo ainda resta e o consumo em watts. Ao conectar o carregador, o estado da carga aparece no lugar do tempo restante.
 * O modelo Sessão mostra a hora, há quanto tempo você está jogando nesta sessão e o tempo total que a Steam registrou nesse jogo.
 * Se estiver ajustando um jogo para a bateria durar mais, adicione FPS/W pelo editor. Ao jogar na bateria, você vê quantos quadros por segundo consegue por watt consumido.
 * Escolha uma meta de 30, 40 ou 60 FPS para ver a margem do último quadro em milissegundos. Se o valor for negativo, aquele quadro demorou mais do que a meta permite.
 
 ### Français
+
+Le HUD v2 propose deux nouveaux modèles et de nouveaux éléments à combiner dans l’éditeur pour créer votre propre affichage.
 
 * Le modèle Autonomie du HUD v2 affiche le niveau de la batterie, le temps de jeu restant estimé et la consommation en watts. Quand vous branchez le chargeur, l'état de charge remplace le temps restant.
 * Le modèle Session affiche l'heure, la durée de la partie en cours et le temps de jeu total enregistré par Steam pour ce jeu.
