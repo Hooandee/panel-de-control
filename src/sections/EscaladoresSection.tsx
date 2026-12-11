@@ -65,7 +65,12 @@ export const EscaladoresSection: FC = () => {
       .catch((): SelectorInventory => ({ appids: [], complete: false }))
       .then((result) => {
         if (!alive) return;
-        setInventory((previous) => previous && previous.appids.length > result.appids.length ? previous : result);
+        setInventory((previous) => {
+          if (previous && previous.appids.length > result.appids.length) return previous;
+          // A retry that timed out counted only the libraries it reached: keep the larger count already known.
+          const known = previous?.unavailable_libraries ?? 0;
+          return !result.complete && known > (result.unavailable_libraries ?? 0) ? { ...result, unavailable_libraries: known } : result;
+        });
         // A slow drive can still be scanning: ask once more for what it confirms later.
         if (again && !result.complete) retry = setTimeout(() => void read(false), 2500);
       });
@@ -129,7 +134,7 @@ export const EscaladoresSection: FC = () => {
       }
       const hidden = games.filter((game) => !rows.includes(game));
       const filtered = hidden.filter((game) => checked?.has(String(game.liveAppid))).length;
-      publishSelectorContext(selection, rows, inventory?.complete ?? null, status, filtered, hidden.length - filtered, inventory?.rejected, reasons, waited);
+      publishSelectorContext(selection, rows, inventory?.complete ?? null, status, filtered, hidden.length - filtered, inventory?.rejected, reasons, waited, inventory?.unavailable_libraries);
     }
   }, [overview, failed, selected, games, rows, status, compat, checked, selection, inventory, waited]);
 
@@ -177,6 +182,9 @@ export const EscaladoresSection: FC = () => {
             </>
           )}
           {overview?.catalog_error && <Note tone="warn">{t("up.catalogError")}</Note>}
+          {overview && !!inventory?.unavailable_libraries && (
+            <Note tone="warn">{t("up.librariesOffline", { count: inventory.unavailable_libraries })}</Note>
+          )}
           {overview && rows.length === 0 && (
             <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t("up.empty")}</span>
           )}

@@ -549,6 +549,7 @@ export const ptBR: Record<string, string> = {
   "up.bulk.done": "Feito em {done} jogos",
   "up.bulk.doneSkipped": "Feito em {done} jogos. Pulados: {skipped}",
   "up.empty": "Nenhum jogo instalado",
+  "up.librariesOffline": "Bibliotecas da Steam indisponíveis: {count} (cartão SD ou disco não montado). Os jogos aparecerão aqui quando a Steam voltar a vê-las.",
   "up.catalogError": "O catálogo dos Escaladores não está disponível. O recurso está desativado.",
   "up.status.active": "O jogo ativou",
   "up.status.pending": "Jogue um pouco para verificar",
