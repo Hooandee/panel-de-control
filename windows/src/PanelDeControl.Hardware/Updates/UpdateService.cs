@@ -11,8 +11,11 @@ namespace PanelDeControl.Hardware.Updates;
 
 public static class UpdatePaths
 {
-    // The physical LocalCache path, the one restore-update-state.ps1 writes from outside the package.
     public static string Root { get; } = Path.Combine(LocalData(), "PanelDeControl", "updates");
+
+    // Setup leaves the carried state here, in its own folder that only administrators can write.
+    public static string Handoff { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PanelDeControl", "Setup", "update-state.b64");
 
     private static string LocalData()
     {
@@ -24,21 +27,25 @@ public static class UpdatePaths
 
 public interface IUpdateInstallerLauncher
 {
-    /// <summary>Throws <see cref="OperationCanceledException"/> when the UAC prompt is declined.</summary>
-    void Launch(string installerPath, string carriedState);
+    /// <summary>
+    /// Returns once Setup has started; the task completes when it exits. Throws <see cref="OperationCanceledException"/>
+    /// when the UAC prompt is declined.
+    /// </summary>
+    Task Launch(string installerPath, string carriedState);
 }
 
 public sealed class ElevatedSetupLauncher : IUpdateInstallerLauncher
 {
     private const int ErrorCancelled = 1223;
 
-    public void Launch(string installerPath, string carriedState)
+    public Task Launch(string installerPath, string carriedState)
     {
+        Process? setup;
         try
         {
             // Through the shell's elevation broker Setup is not a child of the package, so it survives install.ps1
             // closing the companion; /UPDATESTATE carries the state across the package removal.
-            using var _ = Process.Start(new ProcessStartInfo(installerPath, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH=1 /UPDATESTATE=" + carriedState)
+            setup = Process.Start(new ProcessStartInfo(installerPath, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH=1 /UPDATESTATE=" + carriedState)
             {
                 UseShellExecute = true,
                 Verb = "runas",
@@ -48,6 +55,16 @@ public sealed class ElevatedSetupLauncher : IUpdateInstallerLauncher
         catch (Win32Exception exception) when (exception.NativeErrorCode == ErrorCancelled)
         {
             throw new OperationCanceledException("update_cancelled", exception);
+        }
+
+        return setup is null ? Task.CompletedTask : WaitAsync(setup);
+
+        static async Task WaitAsync(Process process)
+        {
+            using (process)
+            {
+                await process.WaitForExitAsync().ConfigureAwait(false);
+            }
         }
     }
 }
@@ -63,6 +80,8 @@ public sealed class UpdateService
 
     // Setup reinstalls within a few minutes; a pending update still not installed after this failed.
     private static readonly TimeSpan PendingGiveUp = TimeSpan.FromMinutes(30);
+
+    private const int MaxHandoffLength = 8192;
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
@@ -89,7 +108,8 @@ public sealed class UpdateService
         string? currentVersion,
         IUpdateInstallerLauncher launcher,
         Func<DateTimeOffset>? now = null,
-        Uri? latestUri = null)
+        Uri? latestUri = null,
+        string? handoffPath = null)
     {
         this.http = http;
         this.root = root;
@@ -98,7 +118,7 @@ public sealed class UpdateService
         this.now = now ?? (() => DateTimeOffset.UtcNow);
         this.latestUri = latestUri ?? LatestReleaseUri;
         statePath = Path.Combine(root, "state.json");
-        state = LoadState();
+        state = LoadState(handoffPath ?? UpdatePaths.Handoff);
         SettlePendingUpdate();
         RemoveLeftoverInstallers();
     }
@@ -107,9 +127,9 @@ public sealed class UpdateService
     {
         lock (gate)
         {
-            var newer = latest is not null && (current is null || latest.Version.CompareTo(current.Value) > 0);
+            var newer = IsNewer(latest);
             var shown = phase == UpdatePhase.Idle && newer ? UpdatePhase.Available : phase;
-            var response = new UpdateResponse(
+            return new UpdateResponse(
                 shown,
                 current?.ToString(),
                 newer ? latest!.Version.ToString() : null,
@@ -120,9 +140,12 @@ public sealed class UpdateService
                 errorCode,
                 installedFrom,
                 newer ? latest!.Notes : null);
-            return response;
         }
     }
+
+    // An unreadable installed version never offers an install: it could be a downgrade.
+    private bool IsNewer(UpdateRelease? release) =>
+        release is not null && current is not null && release.Version.CompareTo(current.Value) > 0;
 
     public Task<UpdateResponse> CheckAsync(CancellationToken cancellationToken)
     {
@@ -134,8 +157,15 @@ public sealed class UpdateService
                 return Task.FromResult(Status());
             }
 
-            // Task.Run: the check takes this lock first, so it cannot finish before checkTask is set.
-            checkTask ??= Task.Run(() => CheckCoreAsync(cancellationToken));
+            if (checkTask is null)
+            {
+                // Set here, under the lock, so an install cannot start between this call and the check itself.
+                phase = UpdatePhase.Checking;
+                errorCode = null;
+                installedFrom = null;
+                checkTask = Task.Run(() => CheckCoreAsync(cancellationToken));
+            }
+
             task = checkTask;
         }
 
@@ -158,13 +188,13 @@ public sealed class UpdateService
                 return Status();
             }
 
-            if (latest is null || (current is not null && latest.Version.CompareTo(current.Value) <= 0))
+            if (!IsNewer(latest))
             {
                 errorCode = "update_none";
                 return Status();
             }
 
-            release = latest;
+            release = latest!;
             phase = UpdatePhase.Downloading;
             progress = 0;
             errorCode = null;
@@ -210,13 +240,6 @@ public sealed class UpdateService
 
     private async Task CheckCoreAsync(CancellationToken cancellationToken)
     {
-        lock (gate)
-        {
-            phase = UpdatePhase.Checking;
-            errorCode = null;
-            installedFrom = null;
-        }
-
         UpdateRelease? found = null;
         string? failure = null;
         try
@@ -248,13 +271,10 @@ public sealed class UpdateService
         {
             lock (gate)
             {
-                if (found is not null)
-                {
-                    latest = found;
-                }
-
                 if (failure != "update_check_failed")
                 {
+                    // A release that lost its installer or digest stops being offered.
+                    latest = found;
                     // The check reached GitHub: the daily schedule restarts from here.
                     state = state with { LastCheck = now() };
                     SaveState();
@@ -272,6 +292,7 @@ public sealed class UpdateService
     {
         var target = Path.Combine(root, release.AssetName);
         var partial = target + ".part";
+        Task exited;
         try
         {
             Directory.CreateDirectory(root);
@@ -301,7 +322,7 @@ public sealed class UpdateService
                     carried = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(state));
                 }
 
-                launcher.Launch(target, carried);
+                exited = launcher.Launch(target, carried);
             }
 
             CompanionLog.Write("updates.install", $"setup {release.Version} started");
@@ -312,7 +333,7 @@ public sealed class UpdateService
             {
                 OperationCanceledException { Message: "update_cancelled" } => "update_cancelled",
                 InvalidDataException => "update_hash_mismatch",
-                HttpRequestException or OperationCanceledException => "update_download_failed",
+                HttpRequestException or OperationCanceledException or IOException => "update_download_failed",
                 _ => "update_install_failed",
             };
             CompanionLog.Write("updates.install", $"{code} {exception.GetType().Name}");
@@ -326,6 +347,20 @@ public sealed class UpdateService
                 state = state with { PendingFrom = null, PendingTo = null, PendingAt = null };
                 SaveState();
             }
+
+            return;
+        }
+
+        // A successful Setup closes this process before it exits; still being here means it failed.
+        await exited.ConfigureAwait(false);
+        CompanionLog.Write("updates.install", "setup exited without replacing the package");
+        lock (gate)
+        {
+            phase = UpdatePhase.Idle;
+            progress = 0;
+            errorCode = "update_install_failed";
+            state = state with { PendingFrom = null, PendingTo = null, PendingAt = null };
+            SaveState();
         }
     }
 
@@ -404,7 +439,8 @@ public sealed class UpdateService
         }
     }
 
-    private UpdateState LoadState()
+    // A reinstall deletes this folder; the first start after an in-app update takes the state Setup kept.
+    private UpdateState LoadState(string handoffPath)
     {
         try
         {
@@ -412,8 +448,19 @@ public sealed class UpdateService
             {
                 return JsonSerializer.Deserialize<UpdateState>(File.ReadAllText(statePath), JsonOptions) ?? new UpdateState();
             }
+
+            if (File.Exists(handoffPath) && new FileInfo(handoffPath).Length <= MaxHandoffLength)
+            {
+                var carried = JsonSerializer.Deserialize<UpdateState>(Convert.FromBase64String(File.ReadAllText(handoffPath).Trim()), JsonOptions);
+                if (carried is not null)
+                {
+                    state = carried;
+                    SaveState();
+                    return carried;
+                }
+            }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or FormatException)
         {
             CompanionLog.Write("updates.state", exception.GetType().Name);
         }

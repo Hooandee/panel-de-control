@@ -162,7 +162,18 @@ public sealed partial class ControlPanelWidget
 
     private async Task SendUpdateAsync(UpdateRequest request, UpdatePhase? showWhileWaiting = null)
     {
-        if (disposed || updateRequestRunning)
+        // A status poll can wait for the next tick; anything the person asked for waits for the running request.
+        while (updateRequestRunning)
+        {
+            if (disposed || request.Command == UpdateCommand.Status)
+            {
+                return;
+            }
+
+            await Task.Delay(50);
+        }
+
+        if (disposed)
         {
             return;
         }
@@ -190,8 +201,8 @@ public sealed partial class ControlPanelWidget
             return;
         }
 
-        updateStatus = response.Current is null && updateStatus is not null && response.ErrorCode is { } failure
-            ? new UpdateResponse(updateStatus.Phase == UpdatePhase.Checking ? UpdatePhase.Idle : updateStatus.Phase, updateStatus.Current, updateStatus.Latest, updateStatus.PageUrl, updateStatus.Auto, updateStatus.LastCheck, updateStatus.Progress, failure, null, updateStatus.Notes)
+        updateStatus = response.Current is null && updateStatus is { } known && response.ErrorCode is { } failure
+            ? KeepLastKnown(known, failure)
             : response;
         ShowUpdateStatus();
         if (updateStatus.Phase is UpdatePhase.Downloading or UpdatePhase.Installing)
@@ -199,6 +210,19 @@ public sealed partial class ControlPanelWidget
             _ = PollUpdateAsync();
         }
     }
+
+    // A companion that did not answer leaves the last known state on screen, with why.
+    private static UpdateResponse KeepLastKnown(UpdateResponse known, string failure) => new(
+        known.Phase == UpdatePhase.Checking ? UpdatePhase.Idle : known.Phase,
+        known.Current,
+        known.Latest,
+        known.PageUrl,
+        known.Auto,
+        known.LastCheck,
+        known.Progress,
+        failure,
+        null,
+        known.Notes);
 
     private async Task PollUpdateAsync()
     {

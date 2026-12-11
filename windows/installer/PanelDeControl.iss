@@ -44,16 +44,14 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 Source: "{#Payload}\*"; DestDir: "{tmp}\payload"; Flags: recursesubdirs createallsubdirs deleteafterinstall
 Source: "install.ps1"; DestDir: "{tmp}"; Flags: deleteafterinstall
 Source: "uninstall.ps1"; DestDir: "{app}"
-Source: "restore-update-state.ps1"; DestDir: "{app}"
 Source: "PanelDeControl.ico"; DestDir: "{app}"
 Source: "PanelDeControl.cer"; DestDir: "{app}"
 
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\uninstall.ps1"" -Log ""{commonappdata}\PanelDeControl\uninstall.log"" -Certificate ""{app}\PanelDeControl.cer"""; Flags: runhidden waituntilterminated; RunOnceId: "RemovePanelDeControl"
 
-[Run]
-; The in-app updater runs Setup silently with /RELAUNCH=1: reopen Panel de Control as the person, not elevated.
-Filename: "{win}\explorer.exe"; Parameters: "shell:AppsFolder\PanelDeControl.Windows_12cj5f9qay68w!App"; Flags: nowait runasoriginaluser; Check: RelaunchRequested
+[UninstallDelete]
+Type: files; Name: "{app}\update-state.b64"
 
 [Messages]
 es.FinishedLabel=Panel de Control ya está instalado. Ábrelo con Xbox Game Bar (Win+G), en Widgets, o desde el menú Inicio.
@@ -66,11 +64,6 @@ es.InstallFailed=No se pudo terminar la instalación. El registro está en:%n%n%
 en.InstallFailed=Setup could not finish. The log is at:%n%n%1
 
 [Code]
-function RelaunchRequested: Boolean;
-begin
-  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
-end;
-
 function IsBase64(const Value: String): Boolean;
 var
   I: Integer;
@@ -81,19 +74,28 @@ begin
       Result := False;
 end;
 
-// The in-app updater hands its state over with /UPDATESTATE=<base64>; it is written back as the person,
-// not elevated, because the package data folder is theirs.
-procedure RestoreUpdateState;
+// Removing the old package deletes the in-app updater's data, so its state travels in /UPDATESTATE and waits
+// here, in a folder only administrators can write, for the new companion to read it. Any other install clears
+// it so the companion never reads a stale one.
+procedure HandOverUpdateState;
 var
-  State: String;
-  ResultCode: Integer;
+  State, Path: String;
 begin
   State := ExpandConstant('{param:UPDATESTATE|}');
-  if not IsBase64(State) then
-    Exit;
-  ExecAsOriginalUser('powershell.exe',
-    '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\restore-update-state.ps1') + '" -State "' + State + '"',
-    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Path := ExpandConstant('{app}\update-state.b64');
+  DeleteFile(Path);
+  if IsBase64(State) then
+    SaveStringToFile(Path, State, False);
+end;
+
+// Activation through the shell: a packaged app never inherits Setup's elevation.
+procedure RelaunchApp;
+var
+  ResultCode: Integer;
+begin
+  if ExpandConstant('{param:RELAUNCH|0}') = '1' then
+    ExecAsOriginalUser(ExpandConstant('{win}\explorer.exe'), 'shell:AppsFolder\PanelDeControl.Windows_12cj5f9qay68w!App',
+      '', SW_SHOWNORMAL, ewNoWait, ResultCode);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -104,6 +106,7 @@ begin
   if CurStep <> ssPostInstall then
     Exit;
 
+  HandOverUpdateState;
   LogPath := ExpandConstant('{commonappdata}\PanelDeControl\install.log');
   ForceDirectories(ExtractFileDir(LogPath));
   WizardForm.StatusLabel.Caption := CustomMessage('Installing');
@@ -113,5 +116,5 @@ begin
       '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
     MsgBox(FmtMessage(CustomMessage('InstallFailed'), [LogPath]), mbError, MB_OK)
   else
-    RestoreUpdateState;
+    RelaunchApp;
 end;

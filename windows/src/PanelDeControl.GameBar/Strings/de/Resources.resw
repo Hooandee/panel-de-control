@@ -666,7 +666,7 @@
   <data name="UpdateChecking" xml:space="preserve"><value>Suche läuft…</value></data>
   <data name="UpdateCheck" xml:space="preserve"><value>Nach Updates suchen</value></data>
   <data name="UpdateInstall" xml:space="preserve"><value>Herunterladen und installieren</value></data>
-  <data name="UpdateDownloading" xml:space="preserve"><value>Wird heruntergeladen… {0} %</value></data>
+  <data name="UpdateDownloading" xml:space="preserve"><value>Wird heruntergeladen… {0} %</value></data>
   <data name="UpdateInstalling" xml:space="preserve"><value>Wird installiert. Panel de Control wird geschlossen und danach wieder geöffnet.</value></data>
   <data name="UpdateInstalled" xml:space="preserve"><value>Von Version {0} aktualisiert.</value></data>
   <data name="UpdateNotes" xml:space="preserve"><value>Neuigkeiten ansehen</value></data>

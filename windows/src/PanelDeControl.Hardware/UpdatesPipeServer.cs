@@ -13,6 +13,8 @@ public sealed class UpdatesPipeServer
 {
     public const string PackagedPipeName = @"LOCAL\PanelDeControl.Updates";
 
+    private static readonly TimeSpan RequestReadTimeout = TimeSpan.FromSeconds(5);
+
     private readonly string pipeName;
     private readonly UpdateService service;
     private readonly Func<string, NamedPipeServerStream> pipeFactory;
@@ -48,7 +50,21 @@ public sealed class UpdatesPipeServer
         var writer = new StreamWriter(server, new UTF8Encoding(false), 1024, leaveOpen: true) { AutoFlush = true };
         try
         {
-            var line = await ReadLineAsync(reader, cancellationToken).ConfigureAwait(false);
+            // One instance serves every client in turn: a client that connects and never writes must not hold it.
+            string? line;
+            using (var reading = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            {
+                reading.CancelAfter(RequestReadTimeout);
+                try
+                {
+                    line = await ReadLineAsync(reader, reading.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    return;
+                }
+            }
+
             if (line is null)
             {
                 return;

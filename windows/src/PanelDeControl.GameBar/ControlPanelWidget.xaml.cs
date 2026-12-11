@@ -210,6 +210,11 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
         Loaded -= OnLoaded;
         Unloaded -= OnUnloaded;
+        if (desktopLayout)
+        {
+            // The view's title bar outlives this page, which a skin switch replaces.
+            CoreApplication.GetCurrentView().TitleBar.LayoutMetricsChanged -= OnTitleBarMetricsChanged;
+        }
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs args)
@@ -1581,20 +1586,20 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
             bar.ButtonPressedForegroundColor = ink;
             bar.ButtonPressedBackgroundColor = Color.FromArgb(CaptionPressedAlpha, ink.R, ink.G, ink.B);
             DesktopTitleText.Text = Windows.ApplicationModel.Package.Current.DisplayName;
-            void Fit()
-            {
-                DesktopTitleBar.Height = core.Height;
-                DesktopScroller.Margin = new Thickness(0, core.Height, 0, 0);
-            }
-
-            core.LayoutMetricsChanged += (_, _) => Fit();
-            Fit();
+            core.LayoutMetricsChanged += OnTitleBarMetricsChanged;
+            OnTitleBarMetricsChanged(core, null);
             Window.Current.SetTitleBar(DesktopTitleBar);
         }
         catch (Exception exception)
         {
             CrashLog.Write("desktop-titlebar", exception);
         }
+    }
+
+    private void OnTitleBarMetricsChanged(CoreApplicationViewTitleBar core, object? args)
+    {
+        DesktopTitleBar.Height = core.Height;
+        DesktopScroller.Margin = new Thickness(0, core.Height, 0, 0);
     }
 
     // Centred by hand: with MaxWidth the ScrollViewer centred the page in a slot wider than the viewport, so a wide

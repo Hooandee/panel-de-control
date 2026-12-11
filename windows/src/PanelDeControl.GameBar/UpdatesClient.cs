@@ -14,11 +14,6 @@ public sealed class UpdatesClient
     public async Task<UpdateResponse> SendAsync(UpdateRequest request)
     {
         var (response, failure) = await CompanionPipe.SendAsync(PipeName, UpdateWireCodec.SerializeRequest(request), ResponseTimeout, UpdateWireCodec.DeserializeResponse);
-        return response ?? UpdateResponse.Rejected(failure switch
-        {
-            CompanionFailure.NoResponse => "update_response_unavailable",
-            CompanionFailure.LaunchFailed => "update_broker_unreachable",
-            _ => "update_broker_unreachable",
-        });
+        return response ?? UpdateResponse.Rejected(failure == CompanionFailure.NoResponse ? "update_response_unavailable" : "update_broker_unreachable");
     }
 }
