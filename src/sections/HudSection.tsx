@@ -1011,7 +1011,7 @@ export const HudSection: FC = () => {
       {v2
         ? <HudV2Block runtime={runtime} onUseClassic={() => changeMode("classic")} />
         : <ClassicHudSection hud={hud} steam={steam} />}
-      <PanelSectionRow>
+      <PanelSectionRow style={v2 ? { paddingTop: theme.space.sm } : undefined}>
         <OutlineAction onPress={() => openReportModal(["hud"])} label={t("hud2.report")} icon={<LuFlag aria-hidden />} />
       </PanelSectionRow>
       {v2 && <HudShortcutRow runtime={runtime} shortcut={settings.shortcut} />}
