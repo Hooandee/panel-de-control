@@ -157,11 +157,17 @@ const ExperienceCard: FC<{ id: GalleryId; name: string; desc: string; active: bo
   </QamAction>
 ));
 
-const ShortcutRow: FC<{ runtime: HudRuntime; shortcut?: string }> = ({ runtime, shortcut }) => {
+export const HudShortcutRow: FC<{ runtime: HudRuntime; shortcut?: string }> = ({ runtime, shortcut }) => {
   const { t } = useI18n();
   const [recording, setRecording] = useState(false);
   const [unsupported, setUnsupported] = useState(false);
   const row = useRef<HTMLDivElement>(null);
+  const previousShortcut = useRef(shortcut);
+  useEffect(() => {
+    // At the end of the QAM the new instructions can appear below the viewport.
+    if (recording || (shortcut && previousShortcut.current !== shortcut)) row.current?.scrollIntoView?.({ block: "nearest" });
+    previousShortcut.current = shortcut;
+  }, [recording, shortcut, unsupported]);
   const save = (next?: string) => {
     const current = runtime.snapshot().state?.settings;
     if (current) void runtime.save({ ...current, shortcut: next });
@@ -372,8 +378,6 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
         {capabilities.fps === false && <NoticeRow>{t("hud2.noFps")}</NoticeRow>}
         {limitHit && full && <NoticeRow tone="warn">{t("hud2.editor.limit")}</NoticeRow>}
       </Group>
-
-      <ShortcutRow runtime={runtime} shortcut={settings.shortcut} />
 
       <Group title={t("hud2.experiences")} id="hud2.experiences" summary={experience ? t(`hud2.design.${experience}`) : undefined}>
         <Focusable flow-children="column" navEntryPreferPosition={NavEntryPositionPreferences.PREFERRED_CHILD} style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>

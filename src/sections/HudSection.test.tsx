@@ -192,6 +192,31 @@ describe("HudSection mode", () => {
     expect(screen.queryByText("copy:hud.metric.fps")).toBeNull();
   });
 
+  it("records a shortcut only on request, preserves the design and lets the user clear it", async () => {
+    const save = customHud("v2", true);
+    const panel = render(<HudSection />);
+    const actions = screen.getAllByRole("button");
+    expect(actions[actions.length - 1]).toBe(screen.getByRole("button", { name: "copy:hud2.shortcut.record" }));
+    const chord = { code: "KeyH", key: "h", ctrlKey: true, shiftKey: true };
+    fireEvent.keyDown(window, chord);
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("copy:hud2.shortcut.record"));
+    fireEvent.keyDown(window, { code: "ControlLeft", ctrlKey: true });
+    expect(save).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.keyDown(window, chord); });
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ shortcut: "Ctrl+Shift+H", active: "gallery:cristal", enabled: true }));
+    expect(screen.getByText("Ctrl + Shift + H")).toBeTruthy();
+    fireEvent.click(screen.getByText("Ctrl + Shift + H"));
+    fireEvent.keyDown(window, { code: "Escape" });
+    expect(save).toHaveBeenCalledTimes(1);
+    await act(async () => { fireEvent.click(screen.getByLabelText("copy:hud2.shortcut.clear")); });
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ shortcut: undefined, active: "gallery:cristal" }));
+    fireEvent.click(screen.getByText("copy:hud2.shortcut.record"));
+    panel.unmount();
+    fireEvent.keyDown(window, chord);
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
   it("opens a report with the HUD already picked, in either mode", () => {
     for (const mode of ["v2", "classic"] as const) {
       mocks.openReportModal.mockClear();
