@@ -2,7 +2,7 @@ import struct
 
 from gamepad_shortcut import PadChord, _DECK, _GO, _GO_S
 from hud_v2.store import HudV2Store
-from input_shortcut import Chord
+from input_shortcut import Chord, ShortcutWatch
 
 
 def test_deck_records_after_confirm_release_and_toggles_once_per_chord():
@@ -40,6 +40,23 @@ def test_legion_reports_separate_the_extra_buttons_and_ignore_other_reports():
     assert not list(small.matches(None, bytes(32)))
     assert not list(small.matches(None, b"\0\0\3" + bytes(29)))
     assert list(small.matches(None, bytes(32))) == ["Pad:Y1+Y2"]
+
+
+def test_disconnect_releases_capture_without_losing_other_controllers_key_up():
+    def frame(key, value):
+        return struct.pack("llHHi", 0, 0, 1, key, value) + struct.pack("llHHi", 0, 0, 0, 0, 0)
+
+    results = []
+    watch = ShortcutWatch(None, results.append)
+    left, right = PadChord(None, None), PadChord(None, None)
+    right.feed(set())
+    watch._consume(left, 1, frame(304, 1))
+    watch._consume(right, 2, frame(311, 1))
+    watch._consume(left, 1, frame(304, 0))
+    watch._reset_capture()
+    watch._consume(left, 1, frame(307, 1))
+    watch._consume(left, 1, frame(307, 0))
+    assert results == ["Pad:X"]
 
 
 def test_generic_pad_uses_a_single_controller_and_one_complete_frame():

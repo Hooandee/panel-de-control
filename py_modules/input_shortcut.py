@@ -126,6 +126,22 @@ class ShortcutWatch:
         if self.preview:
             self.preview("")
 
+    def _consume(self, chord, fd, data):
+        if self.shortcut is None:
+            # Other pads must still process key releases while the first one owns the chord.
+            chord.blocked = self.capturing is not None and chord is not self.capturing
+        for result in chord.matches(fd, data):
+            if self.shortcut is None:
+                self.notify(result)
+                return True
+            self.notify()
+        if self.shortcut is None:
+            if chord.pending:
+                self.capturing = chord
+            elif self.capturing is chord:
+                self._reset_capture()
+        return False
+
     def _run(self):
         devices = {}
         poll = select.poll()
@@ -156,18 +172,8 @@ class ShortcutWatch:
                         data = os.read(fd, EVENT.size * 64)
                         if data:
                             _, chord = devices[fd]
-                            if self.capturing is not None and chord is not self.capturing:
-                                continue
-                            for result in chord.matches(fd, data):
-                                if self.shortcut is None:
-                                    self.notify(result)
-                                    return
-                                self.notify()
-                            if self.shortcut is None:
-                                if chord.pending:
-                                    self.capturing = chord
-                                elif self.capturing is chord:
-                                    self._reset_capture()
+                            if self._consume(chord, fd, data):
+                                return
                             continue
                     except BlockingIOError:
                         continue

@@ -61,12 +61,14 @@ export function recordShortcut(
   const modifier = /^(Control|Alt|Shift|Meta)(Left|Right)$/;
   const record = async (event: KeyboardEvent) => {
     block(event);
-    if (event.repeat || (physical && event.code !== "Escape")) return;
+    if (event.repeat) return;
+    if (event.code === "Escape" && event.type === "keydown") return cancel();
+    if (physical) return;
     if (modifier.test(event.code)) {
       if (!held) preview(modifiers(event).join("+"));
       return;
     }
-    if (event.type === "keydown" && event.code !== "Escape") {
+    if (event.type === "keydown") {
       if (held) return;
       const shortcut = shortcutOf(event);
       if (!shortcut) return unsupported("unsupported");
@@ -74,13 +76,12 @@ export function recordShortcut(
       preview(shortcut);
       return;
     }
-    if (event.type === "keyup" && event.code !== held?.code) return;
+    if (!held || event.code !== held.code) return;
     if (recording && await pad.recordPad("keyboard").catch(() => null) === "busy") {
       held = undefined;
       return;
     }
-    if (event.code === "Escape") cancel();
-    else if (!physical && held) done(held.shortcut);
+    if (!physical && held) done(held.shortcut);
   };
   const navigate = (event: Event) => {
     block(event);

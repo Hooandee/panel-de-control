@@ -82,6 +82,7 @@ class PadChord:
         self.layout = layout
         self.previous = None
         self.ready = False
+        self.blocked = False
         self.pending = None
         self.down = set()
         self.latched = False
@@ -89,7 +90,7 @@ class PadChord:
         self.triggers = {}
 
     def feed(self, buttons):
-        if not self.ready:
+        if self.blocked or not self.ready:
             self.ready = True
             self.latched = bool(buttons) if self.target is None else self.target <= buttons
         if self.latched:

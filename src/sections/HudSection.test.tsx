@@ -251,7 +251,8 @@ describe("HudSection mode", () => {
     expect(stop).toHaveBeenCalledOnce();
     expect(screen.getByText("copy:hud2.shortcut.saved")).toBeTruthy();
     fireEvent.click(screen.getByText("L4 + R4"));
-    fireEvent(window, new Event("blur"));
+    act(() => preview("Pad:A"));
+    await act(async () => { fireEvent.keyDown(window, { code: "Escape" }); });
     await act(async () => { release("Pad:A"); });
     expect(save).toHaveBeenCalledTimes(1);
     expect(document.dispatchEvent(new CustomEvent("vgp_onbuttondown", { cancelable: true }))).toBe(true);
