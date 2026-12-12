@@ -154,9 +154,17 @@ it("returns to the last manual value when Manual is chosen again", async () => {
 });
 it("saves the slider value as the manual one with the rest of the Lossless profile", async () => {
   withLsfg(lsfgProfile({ flow_scale: 0.65, flow_manual: true }));
-  fireEvent.change(await screen.findByRole("slider", { name: "up.lsfg.flowScale" }), { target: { value: "40" } });
-  // The slider commits after a pause; a busy CI runner needs more than the default second.
-  await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1", lsfgProfile({ flow_scale: 0.4, flow_manual: true, manual_scale: 0.4 })), { timeout: 3000 });
+  const slider = await screen.findByRole("slider", { name: "up.lsfg.flowScale" });
+  vi.useFakeTimers();
+  try {
+    fireEvent.change(slider, { target: { value: "55" } });
+    fireEvent.change(slider, { target: { value: "40" } });
+    expect(api.setLsfgGame).not.toHaveBeenCalled();
+    await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+    expect(api.setLsfgGame).toHaveBeenCalledExactlyOnceWith("1", lsfgProfile({ flow_scale: 0.4, flow_manual: true, manual_scale: 0.4 }));
+  } finally {
+    vi.useRealTimers();
+  }
 });
 it("deactivates an active Lossless profile explicitly", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, installed: true, foreign: false, profiles: { "1": { multiplier: 2, flow_scale: 0.75, performance: true } } });
