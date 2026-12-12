@@ -46,20 +46,30 @@ export function recordShortcut(
     event.stopImmediatePropagation();
   };
   const modifier = /^(Control|Alt|Shift|Meta)(Left|Right)$/;
-  const showModifiers = (event: KeyboardEvent) => {
-    if (modifier.test(event.code)) preview(modifiers(event).join("+"));
-  };
+  let held: { code: string; shortcut: string } | undefined;
   const record = async (event: KeyboardEvent) => {
     block(event);
     if (event.repeat) return;
-    if (modifier.test(event.code)) return showModifiers(event);
+    if (modifier.test(event.code)) {
+      if (!held) preview(modifiers(event).join("+"));
+      return;
+    }
+    if (event.type === "keydown" && event.code !== "Escape") {
+      if (held) return;
+      const shortcut = shortcutOf(event);
+      if (!shortcut) return unsupported("unsupported");
+      held = { code: event.code, shortcut };
+      preview(shortcut);
+      return;
+    }
+    if (event.type === "keyup" && event.code !== held?.code) return;
     // Steam Input can send a mapped keystroke before the physical buttons are released.
-    if (recording && await pad("keyboard").catch(() => null) === "busy") return;
-    if (!active) return;
-    if (event.code === "Escape") return cancel();
-    const shortcut = shortcutOf(event);
-    if (shortcut) done(shortcut);
-    else unsupported("unsupported");
+    if (recording && await pad("keyboard").catch(() => null) === "busy") {
+      held = undefined;
+      return;
+    }
+    if (event.code === "Escape") cancel();
+    else if (held) done(held.shortcut);
   };
   const navigate = (event: Event) => {
     block(event);
@@ -85,7 +95,7 @@ export function recordShortcut(
     } else if (validShortcut(value) && value.startsWith("Pad:")) done(value);
   });
   win.addEventListener("keydown", record, true);
-  win.addEventListener("keyup", showModifiers, true);
+  win.addEventListener("keyup", record, true);
   win.addEventListener("blur", cancel);
   const timer = win.setTimeout(() => done(undefined, "timeout"), 15000);
   return () => {
@@ -93,7 +103,7 @@ export function recordShortcut(
     release();
     void pad("stop").catch(() => {});
     win.removeEventListener("keydown", record, true);
-    win.removeEventListener("keyup", showModifiers, true);
+    win.removeEventListener("keyup", record, true);
     win.removeEventListener("blur", cancel);
     win.clearTimeout(timer);
   };

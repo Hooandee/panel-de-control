@@ -76,7 +76,8 @@ def test_a_newer_file_is_not_overwritten_by_defaults(tmp_path):
     path.write_text(original)
     store = HudV2Store(str(path))
     assert store.load() == DEFAULTS
-    store.save({"version": 1, "enabled": True})
+    saved = store.save({"version": 1, "enabled": True, "shortcut": "Pad:L4+R4"})
+    assert "shortcut" not in saved
     assert path.read_text() == original
 
 

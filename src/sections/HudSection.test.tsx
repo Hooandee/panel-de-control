@@ -204,7 +204,10 @@ describe("HudSection mode", () => {
     fireEvent.keyDown(window, { code: "ControlLeft", ctrlKey: true });
     expect(screen.getByText("Ctrl")).toBeTruthy();
     expect(save).not.toHaveBeenCalled();
-    await act(async () => { fireEvent.keyDown(window, chord); });
+    fireEvent.keyDown(window, chord);
+    expect(screen.getByText("Ctrl + Shift + H")).toBeTruthy();
+    expect(save).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.keyUp(window, chord); });
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ shortcut: "Ctrl+Shift+H", active: "gallery:cristal", enabled: true }));
     expect(screen.getByText("Ctrl + Shift + H")).toBeTruthy();
     fireEvent.click(screen.getByText("Ctrl + Shift + H"));
@@ -236,7 +239,10 @@ describe("HudSection mode", () => {
     expect(save).not.toHaveBeenCalled();
     const button = new CustomEvent("vgp_onbuttondown", { bubbles: true, cancelable: true });
     expect(document.dispatchEvent(button)).toBe(false);
-    await act(async () => { fireEvent.keyDown(window, { code: "KeyH" }); });
+    fireEvent.keyDown(window, { code: "ControlLeft", ctrlKey: true });
+    fireEvent.keyDown(window, { code: "KeyH" });
+    await act(async () => { fireEvent.keyUp(window, { code: "KeyH" }); });
+    expect(screen.getByText("L4 + R4")).toBeTruthy();
     expect(save).not.toHaveBeenCalled();
     await act(async () => { release("Pad:L4+R4"); });
     expect(screen.getByText("L4 + R4")).toBeTruthy();
@@ -266,7 +272,8 @@ describe("HudSection mode", () => {
       await act(async () => { fireEvent.click(screen.getByText("copy:hud2.shortcut.record")); });
       expect(screen.getByText("copy:hud2.shortcut.noPad")).toBeTruthy();
       expect(document.dispatchEvent(new CustomEvent("vgp_onbuttondown", { cancelable: true }))).toBe(true);
-      await act(async () => { fireEvent.keyDown(window, { code: "F10" }); });
+      fireEvent.keyDown(window, { code: "F10" });
+      await act(async () => { fireEvent.keyUp(window, { code: "F10" }); });
       expect(save).toHaveBeenCalledWith(expect.objectContaining({ shortcut: "F10" }));
     } finally {
       vi.useRealTimers();
@@ -279,7 +286,8 @@ describe("HudSection mode", () => {
     fireEvent.click(screen.getByText("copy:hud2.shortcut.record"));
     const event = new KeyboardEvent("keydown", { code: "KeyH" });
     Object.defineProperty(event, "getModifierState", { value: (key: string) => key === "AltGraph" });
-    await act(async () => { fireEvent(window, event); });
+    fireEvent(window, event);
+    await act(async () => { fireEvent.keyUp(window, { code: "KeyH" }); });
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ shortcut: "Alt+H" }));
   });
 

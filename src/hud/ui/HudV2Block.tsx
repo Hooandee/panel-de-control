@@ -177,7 +177,7 @@ export const HudShortcutRow: FC<{ runtime: HudRuntime; shortcut?: string }> = ({
       void runtime.setShortcut(next).then((ok) => {
         setStatus((current) => current === "idle" ? (ok ? "saved" : "failed") : current);
       });
-    }, setStatus, setPreview);
+    }, setStatus, (keys) => setPreview((current) => current.startsWith("Pad:") ? current : keys));
     return () => {
       stopPreview?.();
       stop();
