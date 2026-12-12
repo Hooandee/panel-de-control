@@ -1,3 +1,4 @@
+import { isNonSteamKey } from "../tdp/gameIdentity";
 import { readRunningGame, type RunningGame } from "../tdp/runningGame";
 
 export interface GameSessionPort {
@@ -10,7 +11,7 @@ interface LifetimeRegistration {
 }
 
 interface SteamGameSessions {
-  RegisterForAppLifetimeNotifications?: (cb: (update: unknown) => void) => LifetimeRegistration | undefined;
+  RegisterForAppLifetimeNotifications?: (cb: (update?: { unAppID: number; bRunning: boolean }) => void) => LifetimeRegistration | undefined;
 }
 
 const SETTLE_MS = 400;
@@ -29,16 +30,21 @@ export function createGameSessionPort(read: () => RunningGame | null = readRunni
     current: read,
     subscribe(listener) {
       let last = read();
+      let ended = false;
       let timer: ReturnType<typeof setTimeout> | null = null;
       const check = () => {
         const now = read();
-        if ((now?.appid ?? null) === (last?.appid ?? null)) return;
+        if (!ended && now?.appid === last?.appid && now?.liveAppid === last?.liveAppid) return;
+        ended = false;
         last = now;
         listener(now);
       };
       let registration: LifetimeRegistration | undefined;
       try {
-        registration = gameSessions()?.RegisterForAppLifetimeNotifications?.(() => {
+        registration = gameSessions()?.RegisterForAppLifetimeNotifications?.((event) => {
+          // A fast relaunch can leave the same app id on both sides of the debounce.
+          if (last && event?.bRunning === false && (event.unAppID === last.liveAppid ||
+            (event.unAppID === 0 && isNonSteamKey(last.appid)))) ended = true;
           if (timer !== null) clearTimeout(timer);
           timer = setTimeout(check, SETTLE_MS);
         });

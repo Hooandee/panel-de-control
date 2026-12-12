@@ -4,6 +4,7 @@ import type { GameSessionPort } from "../platform/gameSessions";
 import { registerGlobal } from "../platform/globalComponent";
 import { steamOverlay } from "../mangohud/steamOverlay";
 import { hideSteamHudWhenV2Loaded } from "./steam/modeSwitch";
+import { bindShortcut } from "./steam/shortcut";
 import { hudRpc, hudStreamPort } from "./steam/rpc";
 import { steamPlaytime } from "./steam/playtime";
 import { HudRuntime } from "./steam/runtime";
@@ -27,11 +28,13 @@ export function startHud(host: HudHost): () => Promise<void> {
   const runtime = new HudRuntime({ gameSessions: host.gameSessions, focus: createSteamFocusPort(), stream: new HudStream(hudStreamPort, steamPlaytime), rpc: hudRpc });
   setHudRuntime(runtime);
   runtime.start();
+  const unbind = bindShortcut(runtime);
   let unloaded = false;
   void hideSteamHudWhenV2Loaded(runtime, steamOverlay, { cancelled: () => unloaded }).catch((error) => hudFailed("steam_hide_failed", error));
   const overlay = registerGlobal("PanelDeControlHudOverlay", HudOverlay);
   return () => {
     unloaded = true;
+    unbind();
     closeHudEditor();
     overlay();
     setHudRuntime(null);

@@ -1,0 +1,139 @@
+import struct
+
+from gamepad_shortcut import PadChord, _DECK, _GO, _GO_S
+from hud_v2.store import HudV2Store
+from input_shortcut import Chord
+
+
+def test_deck_records_after_confirm_release_and_toggles_once_per_chord():
+    def report(low=0, high=0):
+        return struct.pack("<4s4xII48x", b"\x01\x00\x09\x40", low, high)
+
+    def play(chord, frames):
+        return [event for frame in frames for event in chord.matches(None, frame)]
+
+    a = report(128)
+    idle = report()
+    left, pair, right = report(high=1 << 9), report(high=3 << 9), report(high=1 << 10)
+    gesture = [left, pair, pair, right, idle]
+    previews = []
+    recording = PadChord(None, _DECK, previews.append)
+    assert play(recording, [a, a, idle, *gesture]) == ["Pad:L4+R4"]
+    assert previews == ["Pad:L4", "Pad:L4+R4"]
+    watch = PadChord("Pad:L4+R4", _DECK)
+    assert play(watch, [pair, right, idle, *gesture, *gesture]) == [True, True]
+    assert play(watch, [a, report(128, 3 << 9), idle]) == []
+
+
+def test_legion_reports_separate_the_extra_buttons_and_ignore_other_reports():
+    go = PadChord(None, _GO)
+    frame = bytearray(60)
+    frame[0] = 4
+    frame[2] = 0x74
+    assert not list(go.matches(None, frame))
+    frame[20] = 0x88
+    assert not list(go.matches(None, frame))
+    assert not list(go.matches(None, bytes(60)))
+    frame[20] = 0
+    assert list(go.matches(None, frame)) == ["Pad:M2+Y1"]
+    small = PadChord(None, _GO_S)
+    assert not list(small.matches(None, bytes(32)))
+    assert not list(small.matches(None, b"\0\0\3" + bytes(29)))
+    assert list(small.matches(None, bytes(32))) == ["Pad:Y1+Y2"]
+
+
+def test_generic_pad_uses_a_single_controller_and_one_complete_frame():
+    def frames(device, events):
+        data = b"".join(struct.pack("llHHi", 0, 0, *event) for event in [*events, (0, 0, 0)])
+        return list(device.matches(None, data))
+
+    first, second = PadChord("Pad:Left+R1", None), PadChord("Pad:Left+R1", None)
+    for pad in (first, second):
+        assert frames(pad, []) == []
+    assert frames(first, [(3, 16, -1)]) == []
+    assert frames(second, [(1, 311, 1)]) == []
+    assert frames(first, [(1, 311, 1)]) == [True]
+    assert frames(first, [(1, 311, 2)]) == []
+
+
+def test_resync_discards_stale_presses_and_restores_held_axes(monkeypatch):
+    def ioctl(_fd, request, _data):
+        if request == 0x80604518:
+            return bytes(96)
+        if request == 0x80084523:
+            return sum(1 << axis for axis in (2, 3, 4, 5, 16)).to_bytes(8, "little")
+        return struct.pack("6i", -1 if request == 0x80184550 else 0, 0, 1023, 0, 0, 0)
+
+    monkeypatch.setattr("fcntl.ioctl", ioctl)
+    watch = PadChord("Pad:Left+L2", None)
+    watch.sync(0)
+    pack = struct.Struct("llHHi").pack
+    report = pack(0, 0, 0, 0, 0)
+    trigger = pack(0, 0, 3, 2, 640)
+    assert not list(watch.matches(0, pack(0, 0, 0, 3, 0) + trigger + report))
+    assert not list(watch.matches(0, pack(0, 0, 3, 2, 260) + report))
+    assert list(watch.matches(0, trigger + report)) == [True]
+
+
+def test_generic_pad_does_not_record_the_right_stick():
+    recording = PadChord(None, None)
+    recording.feed(set())
+    for z in (32768, 65535, 0):
+        data = struct.pack("llHHi", 0, 0, 3, 2, z) + struct.pack("llHHi", 0, 0, 0, 0, 0)
+        assert not list(recording.matches(None, data))
+
+
+def test_chord_needs_exact_modifiers_and_a_new_press():
+    chord = Chord("Ctrl+Shift+H")
+    assert not chord.feed(35, 1)
+    chord.feed(35, 0)
+    chord.feed(97, 1)
+    chord.feed(42, 1)
+    chord.feed(56, 1)
+    assert not chord.feed(35, 1)
+    chord.feed(35, 0)
+    chord.feed(56, 0)
+    assert chord.feed(35, 1)
+    assert not chord.feed(35, 2)
+    assert not chord.feed(35, 1)
+    assert not chord.feed(35, 0)
+    assert chord.feed(35, 1)
+
+
+def test_ctrl_held_when_leaving_the_menu(monkeypatch):
+    monkeypatch.setattr("fcntl.ioctl", lambda *_: (1 << 29).to_bytes(16, "little"))
+    single, combo = Chord("H"), Chord("Ctrl+H")
+    for chord in (single, combo):
+        chord.sync(0)
+    assert not single.feed(35, 1)
+    assert combo.feed(35, 1)
+
+
+def test_dropped_events_are_ignored_until_resync(monkeypatch):
+    monkeypatch.setattr("fcntl.ioctl", lambda *_: bytes(16))
+    chord = Chord("H")
+    pack = struct.Struct("llHHi").pack
+    dropped = pack(0, 0, 0, 3, 0)
+    press = pack(0, 0, 1, 35, 1)
+    report = pack(0, 0, 0, 0, 0)
+    assert not list(chord.matches(0, dropped + press))
+    assert list(chord.matches(0, press + report + press)) == [35]
+
+
+def test_single_key_and_separate_devices():
+    keyboard = Chord("F10")
+    other = Chord("F10")
+    keyboard.feed(29, 1)
+    assert not keyboard.feed(68, 1)
+    assert other.feed(68, 1)
+
+
+def test_shortcut_round_trip_without_cached_settings(tmp_path):
+    path = str(tmp_path / "hud_v2.json")
+    store = HudV2Store(path)
+    old = store.save({"mode": "v2", "active": "gallery:fluidez", "enabled": True})
+    assert "shortcut" not in old
+    store.save({**old, "shortcut": "Ctrl+Shift+H"})
+    assert HudV2Store(path).load() == {**old, "shortcut": "Ctrl+Shift+H"}
+    store.save(old)
+    assert HudV2Store(path).load() == old

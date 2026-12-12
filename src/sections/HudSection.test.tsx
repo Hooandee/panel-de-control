@@ -161,13 +161,13 @@ import { HudStream } from "../hud/steam/stream";
 import { setHudRuntime } from "../hud/ui/useHudRuntime";
 import type { HudSettings } from "../hud/core/types";
 
-function customHud(mode: HudSettings["mode"], enabled = false) {
+function customHud(mode: HudSettings["mode"], enabled = false, recordPad?: (action: string) => Promise<string | null>, onPadPreview?: (cb: (chord: string) => void) => () => void) {
   const settings: HudSettings = { version: 1, enabled, mode, active: "gallery:cristal", rateHz: 2, layouts: {} };
   const save = vi.fn(async (next: HudSettings) => next);
   const runtime = new HudRuntime({
     gameSessions: { current: () => null, subscribe: () => () => undefined },
     stream: new HudStream({ listen: () => () => undefined, watch: async () => true }),
-    rpc: { getState: async () => ({ settings, capabilities: {}, fpsSource: "gamescope" }), save },
+    rpc: { recordPad, onPadPreview, getState: async () => ({ settings, capabilities: {}, fpsSource: "gamescope" }), save },
   });
   runtime.adopt({ settings, capabilities: {}, fpsSource: "gamescope" });
   setHudRuntime(runtime);
@@ -190,6 +190,105 @@ describe("HudSection mode", () => {
     expect(labels.indexOf("copy:hud.show")).toBe(0);
     expect(labels.indexOf("copy:hud2.switch")).toBe(1);
     expect(screen.queryByText("copy:hud.metric.fps")).toBeNull();
+  });
+
+  it("records a shortcut only on request, preserves the design and lets the user clear it", async () => {
+    const save = customHud("v2", true);
+    const panel = render(<HudSection />);
+    const actions = screen.getAllByRole("button");
+    expect(actions[actions.length - 1]).toBe(screen.getByRole("button", { name: "copy:hud2.shortcut.record" }));
+    const chord = { code: "KeyH", key: "h", ctrlKey: true, shiftKey: true };
+    fireEvent.keyDown(window, chord);
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("copy:hud2.shortcut.record"));
+    fireEvent.keyDown(window, { code: "ControlLeft", ctrlKey: true });
+    expect(screen.getByText("Ctrl")).toBeTruthy();
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, chord);
+    expect(screen.getByText("Ctrl + Shift + H")).toBeTruthy();
+    expect(save).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.keyUp(window, chord); });
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ shortcut: "Ctrl+Shift+H", active: "gallery:cristal", enabled: true }));
+    expect(screen.getByText("Ctrl + Shift + H")).toBeTruthy();
+    fireEvent.click(screen.getByText("Ctrl + Shift + H"));
+    await act(async () => { fireEvent.keyDown(window, { code: "Escape" }); });
+    expect(save).toHaveBeenCalledTimes(1);
+    await act(async () => { fireEvent.click(screen.getByLabelText("copy:hud2.shortcut.clear")); });
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ shortcut: undefined, active: "gallery:cristal" }));
+    fireEvent.click(screen.getByText("copy:hud2.shortcut.record"));
+    panel.unmount();
+    fireEvent.keyDown(window, chord);
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("records rear buttons without navigating, and ignores a late result after cancel", async () => {
+    let release!: (value: string) => void;
+    const record = vi.fn((action: string) => action === "start"
+      ? new Promise<string>((resolve) => { release = resolve; })
+      : Promise.resolve(action === "keyboard" ? "busy" : null));
+    let preview!: (chord: string) => void;
+    const stop = vi.fn();
+    const save = customHud("v2", true, record, (cb) => { preview = cb; return stop; });
+    render(<HudSection />);
+    fireEvent.click(screen.getByText("copy:hud2.shortcut.record"));
+    expect(screen.getByText("copy:hud2.shortcut.listening")).toBeTruthy();
+    act(() => preview("Pad:L4"));
+    expect(screen.getByText("L4")).toBeTruthy();
+    act(() => preview("Pad:L4+R4"));
+    expect(screen.getByText("L4 + R4")).toBeTruthy();
+    expect(save).not.toHaveBeenCalled();
+    const button = new CustomEvent("vgp_onbuttondown", { bubbles: true, cancelable: true });
+    expect(document.dispatchEvent(button)).toBe(false);
+    fireEvent.keyDown(window, { code: "ControlLeft", ctrlKey: true });
+    fireEvent.keyDown(window, { code: "KeyH" });
+    await act(async () => { fireEvent.keyUp(window, { code: "KeyH" }); });
+    expect(screen.getByText("L4 + R4")).toBeTruthy();
+    expect(save).not.toHaveBeenCalled();
+    await act(async () => { release("Pad:L4+R4"); });
+    expect(screen.getByText("L4 + R4")).toBeTruthy();
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ shortcut: "Pad:L4+R4", enabled: true }));
+    expect(record).toHaveBeenLastCalledWith("stop");
+    expect(stop).toHaveBeenCalledOnce();
+    expect(screen.getByText("copy:hud2.shortcut.saved")).toBeTruthy();
+    fireEvent.click(screen.getByText("L4 + R4"));
+    fireEvent(window, new Event("blur"));
+    await act(async () => { release("Pad:A"); });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(document.dispatchEvent(new CustomEvent("vgp_onbuttondown", { cancelable: true }))).toBe(true);
+  });
+
+  it("allows a long B to cancel and releases navigation if no pad is available", async () => {
+    vi.useFakeTimers();
+    try {
+      const record = vi.fn(async (_action: string): Promise<string | null> => null);
+      const save = customHud("v2", true, record);
+      render(<HudSection />);
+      fireEvent.click(screen.getByText("copy:hud2.shortcut.record"));
+      document.dispatchEvent(new CustomEvent("vgp_onbuttondown", { detail: { button: 2 } }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(1300); });
+      expect(record).toHaveBeenLastCalledWith("stop");
+      expect(save).not.toHaveBeenCalled();
+      record.mockResolvedValueOnce("unavailable");
+      await act(async () => { fireEvent.click(screen.getByText("copy:hud2.shortcut.record")); });
+      expect(screen.getByText("copy:hud2.shortcut.noPad")).toBeTruthy();
+      expect(document.dispatchEvent(new CustomEvent("vgp_onbuttondown", { cancelable: true }))).toBe(true);
+      fireEvent.keyDown(window, { code: "F10" });
+      await act(async () => { fireEvent.keyUp(window, { code: "F10" }); });
+      expect(save).toHaveBeenCalledWith(expect.objectContaining({ shortcut: "F10" }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not turn AltGr into an unmodified key", async () => {
+    const save = customHud("v2", true);
+    render(<HudSection />);
+    fireEvent.click(screen.getByText("copy:hud2.shortcut.record"));
+    const event = new KeyboardEvent("keydown", { code: "KeyH" });
+    Object.defineProperty(event, "getModifierState", { value: (key: string) => key === "AltGraph" });
+    fireEvent(window, event);
+    await act(async () => { fireEvent.keyUp(window, { code: "KeyH" }); });
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ shortcut: "Alt+H" }));
   });
 
   it("opens a report with the HUD already picked, in either mode", () => {

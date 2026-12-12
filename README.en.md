@@ -66,6 +66,9 @@ battery power. **Session** shows the clock, current session duration and total p
 battery pill switches from runtime to charging status when plugged in. Add FPS/W (while discharging)
 or frame headroom for 30, 40 or 60 FPS in the editor. A negative margin means the last frame missed
 the target.
+Under **HUD v2 → HUD shortcut**, press and release controller buttons or keyboard keys to toggle the HUD
+without opening the menu. The shortcut works across games. Each session starts with the HUD visible
+if enabled. Choose a shortcut that neither Steam nor the game uses.
 
 🚀 **Launch options.** Each game's launch options turned into toggles with a plain explanation.
 FSR4, HDR, scaling and more, but only what your Proton version supports.

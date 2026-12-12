@@ -79,6 +79,20 @@ describe("HudRuntime", () => {
     vi.useRealTimers();
   });
 
+  it("shows a hidden HUD on the next session of the same game", async () => {
+    const saved = { ...state, settings: { ...state.settings, shortcut: "F10" } };
+    const { runtime, startGame } = build({ getState: async () => saved });
+    const game = { appid: "7", liveAppid: 7, name: "test" };
+    runtime.start();
+    await runtime.whenLoaded();
+    startGame(game);
+    runtime.toggleShortcut(7);
+    expect(runtime.snapshot().hiddenByShortcut).toBe(true);
+    startGame(game);
+    expect(runtime.snapshot().hiddenByShortcut).toBe(false);
+    await runtime.stop();
+  });
+
   it("refreshes capabilities when a game starts without touching the settings being saved", async () => {
     const fresh: HudState = { ...state, capabilities: { fps: true } as never, fpsSource: "gamescope" };
     const getState = vi.fn().mockResolvedValueOnce(state).mockResolvedValue(fresh);

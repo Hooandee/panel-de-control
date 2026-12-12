@@ -1,3 +1,4 @@
+import type { PadAction } from "../../platform/inputShortcut";
 import type { FocusPort } from "../../platform/gameFocus";
 import type { GameSessionPort } from "../../platform/gameSessions";
 import type { RunningGame } from "../../tdp/runningGame";
@@ -6,6 +7,8 @@ import type { HudStream } from "./stream";
 import { hudFailed } from "./hudLog";
 
 export interface HudRpcPort {
+  onPadPreview?(handler: (chord: string) => void): () => void;
+  recordPad?(action: PadAction): Promise<string | null>;
   getState(): Promise<HudState>;
   save(settings: HudSettings): Promise<HudSettings>;
 }
@@ -25,6 +28,7 @@ export interface HudView {
   /** Big Picture's own menus are in front of the running game. */
   steamInFront: boolean;
   overlayMounted: boolean;
+  hiddenByShortcut?: boolean;
   /** The last attempt to load the settings failed and none is held. */
   loadFailed: boolean;
 }
@@ -37,6 +41,7 @@ export class HudRuntime {
   private stopGames: (() => void) | null = null;
   private stopFocus: (() => void) | null = null;
   private saving: Promise<void> | null = null;
+  private savedShortcut?: string;
   private pending: HudSettings | null = null;
   private loading: Promise<void> = Promise.resolve();
   private stopped = false;
@@ -52,9 +57,8 @@ export class HudRuntime {
     this.stream.start();
     void this.stream.reset();
     this.stopGames = this.deps.gameSessions.subscribe((game) => {
-      const started = game !== null && game.liveAppid !== this.view.game?.liveAppid;
-      this.update({ game });
-      if (started) void this.refreshCapabilities();
+      this.update({ game, hiddenByShortcut: false });
+      if (game) void this.refreshCapabilities();
     });
     this.stopFocus = this.deps.focus?.subscribe((steamInFront) => this.update({ steamInFront })) ?? null;
     this.loading = this.reload();
@@ -113,6 +117,7 @@ export class HudRuntime {
   }
 
   adopt(state: HudState): void {
+    this.savedShortcut = state.settings.shortcut;
     this.update({ state, loadFailed: false });
   }
 
@@ -122,6 +127,32 @@ export class HudRuntime {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   };
+
+  onPadPreview(handler: (chord: string) => void) {
+    return this.deps.rpc.onPadPreview?.(handler);
+  }
+
+  async recordPad(action: PadAction): Promise<string | null> {
+    return this.deps.rpc.recordPad?.(action) ?? null;
+  }
+
+  async setShortcut(shortcut: string | undefined): Promise<boolean> {
+    const settings = this.view.state?.settings;
+    if (!settings) return false;
+    await this.save({ ...settings, shortcut });
+    return this.savedShortcut === shortcut;
+  }
+
+  shortcutAppid(): number | null {
+    const { state, game, steamInFront } = this.view;
+    const settings = state?.settings;
+    return !this.stopped && !steamInFront && settings?.enabled && settings.mode === "v2" && settings.shortcut && game
+      ? game.liveAppid : null;
+  }
+
+  toggleShortcut(appid: number): void {
+    if (appid === this.shortcutAppid()) this.update({ hiddenByShortcut: !this.view.hiddenByShortcut });
+  }
 
   markOverlayMounted(): void {
     if (!this.view.overlayMounted) this.update({ overlayMounted: true });
@@ -141,6 +172,7 @@ export class HudRuntime {
       this.pending = null;
       try {
         const saved = await this.deps.rpc.save(next);
+        this.savedShortcut = saved.shortcut;
         const current = this.view.state;
         if (!this.pending && current) this.update({ state: { ...current, settings: saved } });
       } catch (error) {
@@ -151,7 +183,12 @@ export class HudRuntime {
   }
 
   private update(patch: Partial<HudView>): void {
-    this.view = { ...this.view, ...patch };
+    const next = { ...this.view, ...patch };
+    const settings = next.state?.settings;
+    if (next.hiddenByShortcut && (!settings?.enabled || settings.mode !== "v2" || settings.shortcut !== this.view.state?.settings.shortcut)) {
+      next.hiddenByShortcut = false;
+    }
+    this.view = next;
     for (const listener of this.listeners) listener();
   }
 }
