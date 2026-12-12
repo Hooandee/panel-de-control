@@ -81,3 +81,16 @@ export function createSteamFocusPort(read: () => SteamUiFocus | undefined = stea
     },
   };
 }
+
+interface Subscribable { Value?: unknown; Subscribe?(listener: (value: unknown) => void): { Unregister?(): void } | undefined }
+interface CompositionStore { GetCurrentlyFocusedAppidSubscribableValue?(): Subscribable | undefined }
+
+export function focusedValue(): Subscribable | null {
+  try {
+    const store = (globalThis as { SteamUIStore?: { WindowStore?: { GamepadUIMainWindowInstance?: { m_CompositionStateStore?: CompositionStore } } } })
+      .SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance?.m_CompositionStateStore;
+    return store?.GetCurrentlyFocusedAppidSubscribableValue?.() ?? null;
+  } catch {
+    return null;
+  }
+}

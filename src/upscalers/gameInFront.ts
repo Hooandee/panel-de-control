@@ -1,20 +1,8 @@
+import { focusedValue } from "../platform/gameFocus";
 import { useEffect, useState } from "react";
 
 // Steam's own interface takes gamescope focus as this app id.
 const STEAM_UI_APPID = 769;
-
-interface Subscribable { Value?: unknown; Subscribe?(listener: (value: unknown) => void): { Unregister?(): void } | undefined }
-interface CompositionStore { GetCurrentlyFocusedAppidSubscribableValue?(): Subscribable | undefined }
-
-function focusedValue(): Subscribable | null {
-  try {
-    const store = (globalThis as { SteamUIStore?: { WindowStore?: { GamepadUIMainWindowInstance?: { m_CompositionStateStore?: CompositionStore } } } })
-      .SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance?.m_CompositionStateStore;
-    return store?.GetCurrentlyFocusedAppidSubscribableValue?.() ?? null;
-  } catch {
-    return null;
-  }
-}
 
 /** Whether the game, not Steam's interface, is what gamescope shows; unknown counts as in front. */
 export function useGameInFront(): boolean {

@@ -1,5 +1,6 @@
 import { DEFAULT_GALLERY, GALLERY_IDS, isExperience, successorOf } from "./gallery";
 import { DEFAULT_GAP, MAX_LAYOUTS, MAX_PIECES } from "./limits";
+import { validShortcut } from "./shortcut";
 import { FINISHES, FONTS, FRAMES, METRICS, SHAPES, type Anchor, type HudLayout, type HudPiece, type HudSettings, type PieceStyle, type Shape } from "./types";
 
 /** TypeScript twin of py_modules/hud_v2/model.py: the same limits and the same cleaning, checked against the shared fixtures. */
@@ -116,6 +117,7 @@ export function normalizeSettings(raw: unknown): HudSettings {
     active: typeof active === "string" && (gallery || Object.prototype.hasOwnProperty.call(layouts, active)) ? active : defaults.active,
     rateHz: Math.trunc(number(raw.rateHz, 1, 4, 2)),
     layouts,
+    ...(validShortcut(raw.shortcut) ? { shortcut: raw.shortcut } : {}),
     ...(gallery && isExperience(String(active).slice(8)) && typeof raw.skin === "string" && (GALLERY_IDS as readonly string[]).includes(raw.skin) && `gallery:${raw.skin}` !== active ? { skin: raw.skin } : {}),
   };
 }

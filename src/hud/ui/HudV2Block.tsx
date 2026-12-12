@@ -1,6 +1,6 @@
 import { Focusable, NavEntryPositionPreferences, PanelSectionRow } from "@decky/ui";
 import { FC, memo, ReactNode, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { LuCheck, LuChevronDown, LuChevronRight, LuPencil, LuPlus, LuRadio, LuTrash2 } from "react-icons/lu";
+import { LuCheck, LuChevronDown, LuChevronRight, LuKeyboard, LuPencil, LuPlus, LuRadio, LuTrash2 } from "react-icons/lu";
 
 import { iconChipStyle } from "../../components/chipStyle";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -14,13 +14,14 @@ import { QamAction } from "../../components/QamAction";
 import { segmentItemStyle } from "../../components/segmented";
 import { useI18n } from "../../i18n";
 import { steamOverlay } from "../../mangohud/steamOverlay";
-import { focusControl } from "../../navigation/refocusWhenRemoved";
+import { focusControl, refocusWhenRemoved } from "../../navigation/refocusWhenRemoved";
 import { showModal } from "../../navigation/showModal";
 import { canDrawOverGames } from "../../platform/overGameComposition";
 import { isCollapsed, setCollapsed } from "../../system/collapseState";
 import { theme } from "../../theme";
 import { deleteLayout, forkGallery, newLayout } from "../core/editor";
 import { DEFAULT_GALLERY, EXPERIENCE_IDS, GALLERY, STYLE_IDS, galleryIdOf, isExperience, type GalleryId } from "../core/gallery";
+import { shortcutOf } from "../core/shortcut";
 import { resolveLayout } from "../core/restyle";
 import { metricsOf } from "../core/groups";
 import { MAX_LAYOUTS } from "../core/limits";
@@ -145,6 +146,64 @@ const ExperienceCard: FC<{ id: GalleryId; name: string; desc: string; active: bo
   </QamAction>
 ));
 
+const ShortcutRow: FC<{ runtime: HudRuntime; shortcut?: string }> = ({ runtime, shortcut }) => {
+  const { t } = useI18n();
+  const [recording, setRecording] = useState(false);
+  const [unsupported, setUnsupported] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  const save = (next?: string) => {
+    const current = runtime.snapshot().state?.settings;
+    if (current) void runtime.save({ ...current, shortcut: next });
+  };
+  useEffect(() => {
+    const win = row.current?.ownerDocument.defaultView;
+    if (!recording || !win) return;
+    const cancel = () => setRecording(false);
+    const record = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.repeat || /^(Control|Alt|Shift|Meta)(Left|Right)$/.test(event.code)) return;
+      if (event.code === "Escape") return cancel();
+      const combination = shortcutOf(event);
+      if (!combination) return setUnsupported(true);
+      cancel();
+      save(combination);
+    };
+    win.addEventListener("keydown", record, true);
+    win.addEventListener("blur", cancel);
+    const timer = win.setTimeout(cancel, 15000);
+    return () => {
+      win.removeEventListener("keydown", record, true);
+      win.removeEventListener("blur", cancel);
+      win.clearTimeout(timer);
+    };
+  }, [recording, runtime]);
+
+  const label = recording ? t("hud2.editor.cancel") : shortcut ?? t("hud2.shortcut.record");
+  return (
+    <Group title={t("hud2.shortcut.title")}>
+      <div ref={row} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setRecording(false); }}>
+        <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.sm }}>
+          <RowAction label={label} part="hud-shortcut" onPress={() => { setUnsupported(false); setRecording(!recording); }}>
+            <LuKeyboard aria-hidden />
+            <span style={{ overflowWrap: "anywhere" }}>{label}</span>
+          </RowAction>
+          {shortcut && !recording && (
+            <QamAction label={t("hud2.shortcut.clear")} part="hud-shortcut-clear"
+              onPress={() => {
+                refocusWhenRemoved(row.current?.querySelector<HTMLElement>('[data-pdc-part="hud-shortcut-clear"]') ?? null);
+                save();
+              }} style={{ ...segmentItemStyle(false), flex: "0 0 auto", padding: theme.space.sm }}>
+              <LuTrash2 aria-hidden />
+            </QamAction>
+          )}
+        </Focusable>
+      </div>
+      {(recording || shortcut) && <NoticeRow>{t(recording ? unsupported ? "hud2.shortcut.invalid" : "hud2.shortcut.prompt" : "hud2.shortcut.hint")}</NoticeRow>}
+    </Group>
+  );
+};
+
 export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> = ({ runtime, onUseClassic }) => {
   const { t, lang } = useI18n();
   const view = useHudView(runtime);
@@ -196,14 +255,14 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
     return () => window.clearTimeout(timer);
     // metricsKey stands for metrics.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runtime, live, metricsKey, view.game?.liveAppid, view.steamInFront]);
+  }, [runtime, live, metricsKey, view.game?.liveAppid, view.steamInFront, view.hiddenByShortcut]);
   useEffect(() => {
     if (!live) return undefined;
     return () => {
       // When Steam hands the screen back the overlay watches again by itself; only stop what nobody else needs.
       window.setTimeout(() => {
         const now = runtime.snapshot();
-        const overlayWatching = !!(now.state?.settings.enabled && now.state.settings.mode === "v2" && now.game && !now.steamInFront);
+        const overlayWatching = !!(now.state?.settings.enabled && now.state.settings.mode === "v2" && now.game && !now.steamInFront && !now.hiddenByShortcut);
         if (!overlayWatching) void runtime.stream.watch(false, []);
       }, LIVE_DELAY_MS * 2);
     };
@@ -300,6 +359,8 @@ export const HudV2Block: FC<{ runtime: HudRuntime; onUseClassic: () => void }> =
         {capabilities.fps === false && <NoticeRow>{t("hud2.noFps")}</NoticeRow>}
         {limitHit && full && <NoticeRow tone="warn">{t("hud2.editor.limit")}</NoticeRow>}
       </Group>
+
+      <ShortcutRow runtime={runtime} shortcut={settings.shortcut} />
 
       <Group title={t("hud2.experiences")} id="hud2.experiences" summary={experience ? t(`hud2.design.${experience}`) : undefined}>
         <Focusable flow-children="column" navEntryPreferPosition={NavEntryPositionPreferences.PREFERRED_CHILD} style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>

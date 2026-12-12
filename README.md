@@ -62,6 +62,9 @@ capturas de Steam. **Autonomía** reúne porcentaje, tiempo restante y potencia 
 **Sesión** muestra la hora, la duración de la partida y el total jugado. La píldora compacta de batería
 cambia la autonomía por el estado al cargar. Desde el editor puedes añadir FPS/W (solo en descarga)
 y el margen respecto a 30, 40 o 60 FPS: un valor negativo indica que el último fotograma llegó tarde.
+En **HUD v2 → Atajo de teclado**, graba una tecla o combinación para ocultar y volver a mostrar el
+HUD activo sin abrir el menú. El atajo sirve para todos los juegos y cada partida empieza con el
+HUD visible si está activado. Elige teclas que el juego no utilice.
 
 🚀 **Parámetros.** Las opciones de lanzamiento de cada juego convertidas en interruptores con su
 explicación. FSR4, HDR, escalado y compañía, pero solo lo que tu versión de Proton soporta.

@@ -32,7 +32,7 @@ export function createGameSessionPort(read: () => RunningGame | null = readRunni
       let timer: ReturnType<typeof setTimeout> | null = null;
       const check = () => {
         const now = read();
-        if ((now?.appid ?? null) === (last?.appid ?? null)) return;
+        if (now?.appid === last?.appid && now?.liveAppid === last?.liveAppid) return;
         last = now;
         listener(now);
       };

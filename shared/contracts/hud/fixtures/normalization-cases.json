@@ -1,4 +1,7 @@
 [
+  {"name": "shortcut without modifiers", "input": {"shortcut": "F10"}, "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:nitido", "rateHz": 2, "layouts": {}, "shortcut": "F10"}},
+  {"name": "duplicate shortcut modifiers", "input": {"shortcut": "Ctrl+Ctrl+H"}, "expect": "defaults"},
+  {"name": "modifier alone", "input": {"shortcut": "Alt"}, "expect": "defaults"},
   {"name": "empty input yields defaults", "input": {}, "expect": "defaults"},
   {"name": "not an object yields defaults", "input": "nope", "expect": "defaults"},
   {"name": "future version yields defaults", "input": {"version": 99, "enabled": true}, "expect": "defaults"},

@@ -52,6 +52,29 @@ function setup(game: { appid: string; liveAppid: number } | null, s: HudSettings
 
 const snapshot = (fps: number | null): HudSnapshot => ({ at: 1, appid: 7, values: { fps, frametime: 16.7, cpu_temp: 70, tdp: 15 }, series: { frametime: [16, 17, 16], fps: [60] }, sources: { fps: "gamescope" } });
 
+it("hides and restores the active HUD without the menu, resetting on the next game", async () => {
+  const saved = settings({ shortcut: "Ctrl+Shift+H" });
+  const { runtime, setGame, setSteamInFront } = setup({ appid: "7", liveAppid: 7 }, saved);
+  render(<HudOverlay />);
+  await act(async () => undefined);
+  const piece = () => document.querySelector('#pdc-hud-v2 [data-piece="fps"]');
+  expect(piece()).toBeTruthy();
+  const press = () => act(async () => { runtime.toggleShortcut(7); });
+  await press();
+  expect(piece()).toBeNull();
+  expect(runtime.snapshot().state?.settings).toEqual(saved);
+  await press();
+  expect(piece()).toBeTruthy();
+  await act(async () => setSteamInFront(true));
+  await press();
+  await act(async () => setSteamInFront(false));
+  expect(piece()).toBeTruthy();
+  await press();
+  await act(async () => setGame({ appid: "8", liveAppid: 8 }));
+  await press();
+  expect(piece()).toBeTruthy();
+});
+
 afterEach(() => {
   cleanup();
   setHudRuntime(null);

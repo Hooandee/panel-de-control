@@ -3,6 +3,8 @@
 import math
 import re
 
+from .shortcut import valid_shortcut
+
 VERSION = 1
 EXPERIENCES = (
     "esencial", "fluidez", "estado", "marcador", "discreto", "termico", "analisis", "cuadro", "linea",
@@ -195,5 +197,6 @@ def normalize_settings(raw) -> dict:
         "active": active if gallery or active in layouts else DEFAULTS["active"],
         "rateHz": int(_number(raw.get("rateHz"), 1, 4, 2)),
         "layouts": layouts,
+        **({"shortcut": raw["shortcut"]} if valid_shortcut(raw.get("shortcut")) else {}),
         **({"skin": skin} if keep_skin else {}),
     }

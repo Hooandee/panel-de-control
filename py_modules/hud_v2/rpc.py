@@ -12,6 +12,7 @@ import journal
 from .model import METRICS
 from .sampler import FRAME_METRICS, LOCAL_METRICS, HudSampler
 from .screenshots import ENCODE_SLOTS, ScreenshotLibrary
+from .shortcut import ShortcutWatch
 from .store import HudV2Store
 
 
@@ -39,6 +40,9 @@ def _diary(event: str, **fields) -> None:
 class HudV2Rpc:
     """Decky RPC surface of the custom overlay, mixed into the Plugin class by main.py."""
 
+    _shortcut_timeout: Optional[asyncio.TimerHandle] = None
+    _shortcut_watch: Optional[ShortcutWatch] = None
+    _shortcut_appid: Optional[int] = None
     _hud_v2_settings: Optional[dict] = None
     _hud_v2_sampler: Optional[HudSampler] = None
     _hud_v2_task: Optional[asyncio.Task] = None
@@ -174,9 +178,59 @@ class HudV2Rpc:
     async def set_hud_v2(self, settings: dict) -> dict:
         self._init()
         saved = await asyncio.to_thread(self._hud_v2_store().save, settings)
+        previous = self._hud_v2_settings or {}
         self._hud_v2_settings = saved
+        if any(previous.get(k) != saved.get(k) for k in ("enabled", "mode", "shortcut")):
+            self._sync_shortcut()
         _diary("v2_saved", mode=saved["mode"], enabled=saved["enabled"], active=saved["active"], skin=saved.get("skin"))
         return saved
+
+    async def hud_v2_shortcut(self, appid=None) -> None:
+        if type(appid) is not int or not 0 < appid <= 0xFFFFFFFF:
+            self._stop_shortcut()
+            return
+        if self._shortcut_timeout:
+            self._shortcut_timeout.cancel()
+        # A lost frontend cannot leave the keyboard watch active after the game exits.
+        self._shortcut_timeout = asyncio.get_running_loop().call_later(12, self._stop_shortcut)
+        if appid != self._shortcut_appid or not self._shortcut_watch:
+            self._shortcut_appid = appid
+            self._sync_shortcut()
+
+    def _stop_shortcut(self) -> None:
+        if self._shortcut_timeout:
+            self._shortcut_timeout.cancel()
+            self._shortcut_timeout = None
+        self._shortcut_appid = None
+        self._sync_shortcut()
+
+    def _sync_shortcut(self) -> None:
+        settings = self._hud_v2_settings or {}
+        appid = self._shortcut_appid
+        key = settings.get("shortcut") if appid and settings.get("enabled") and settings.get("mode") == "v2" else None
+        if self._shortcut_watch:
+            self._shortcut_watch.stop.set()
+            self._shortcut_watch = None
+        if not key:
+            return
+        loop = asyncio.get_running_loop()
+
+        async def emit():
+            if self._shortcut_watch is watch:
+                try:
+                    import decky
+
+                    await decky.emit("hud_v2_toggle", appid)
+                except Exception as error:  # noqa: BLE001
+                    _diary("v2_shortcut_failed", error=type(error).__name__)
+
+        def notify():
+            if not loop.is_closed():
+                loop.call_soon_threadsafe(lambda: loop.create_task(emit()))
+
+        watch = ShortcutWatch(key, notify)
+        self._shortcut_watch = watch
+        watch.start()
 
     async def hud_v2_watch(self, visible: bool, metrics: list, appid=None) -> bool:
         """`appid` is Steam's live id of the running game, the one gamescope knows a non-Steam shortcut by."""
@@ -243,6 +297,7 @@ class HudV2Rpc:
             await asyncio.sleep(1 / settings["rateHz"])
 
     def _hud_v2_stop(self) -> None:
+        self._stop_shortcut()
         self._hud_v2_watching = False
         self._hud_v2_cancel()
         if self._hud_v2_warm_cancel is not None:
@@ -264,6 +319,8 @@ class HudV2Rpc:
             "skin": settings.get("skin"),
             "missingSensors": sorted(metric for metric, found in (self._hud_v2_capabilities_cache or {}).items() if not found),
             "rateHz": settings.get("rateHz"),
+            "shortcutConfigured": bool(settings.get("shortcut")),
+            "shortcutDevices": self._shortcut_watch.connected if self._shortcut_watch else None,
             "watching": self._hud_v2_watching,
             "metrics": sorted(self._hud_v2_metrics),
             "stream": self._hud_v2_stream,

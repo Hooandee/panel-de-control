@@ -25,6 +25,7 @@ export interface HudView {
   /** Big Picture's own menus are in front of the running game. */
   steamInFront: boolean;
   overlayMounted: boolean;
+  hiddenByShortcut?: boolean;
   /** The last attempt to load the settings failed and none is held. */
   loadFailed: boolean;
 }
@@ -123,6 +124,13 @@ export class HudRuntime {
     return () => this.listeners.delete(listener);
   };
 
+  toggleShortcut(appid: number): void {
+    const { state, game, steamInFront, hiddenByShortcut } = this.view;
+    const settings = state?.settings;
+    if (this.stopped || game?.liveAppid !== appid || steamInFront || !settings?.enabled || settings.mode !== "v2" || !settings.shortcut) return;
+    this.update({ hiddenByShortcut: !hiddenByShortcut });
+  }
+
   markOverlayMounted(): void {
     if (!this.view.overlayMounted) this.update({ overlayMounted: true });
   }
@@ -151,7 +159,13 @@ export class HudRuntime {
   }
 
   private update(patch: Partial<HudView>): void {
-    this.view = { ...this.view, ...patch };
+    const next = { ...this.view, ...patch };
+    const settings = next.state?.settings;
+    if (next.hiddenByShortcut && (next.game?.liveAppid !== this.view.game?.liveAppid || !settings?.enabled ||
+      settings.mode !== "v2" || settings.shortcut !== this.view.state?.settings.shortcut)) {
+      next.hiddenByShortcut = false;
+    }
+    this.view = next;
     for (const listener of this.listeners) listener();
   }
 }

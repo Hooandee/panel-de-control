@@ -62,6 +62,29 @@ afterEach(() => {
 });
 
 describe("custom HUD block", () => {
+  it("records a shortcut only on request, preserves the design and lets the user clear it", async () => {
+    const { runtime, save } = setup({ settings: settings(), capabilities: { fps: true }, fpsSource: "gamescope" });
+    const panel = render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);
+    const chord = { code: "KeyH", key: "h", ctrlKey: true, shiftKey: true };
+    fireEvent.keyDown(window, chord);
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("hud2.shortcut.record"));
+    fireEvent.keyDown(window, { code: "ControlLeft", ctrlKey: true });
+    expect(save).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.keyDown(window, chord); });
+    expect(save).toHaveBeenCalledWith(settings({ shortcut: "Ctrl+Shift+H" }));
+    expect(screen.getByText("Ctrl+Shift+H")).toBeTruthy();
+    fireEvent.click(screen.getByText("Ctrl+Shift+H"));
+    fireEvent.keyDown(window, { code: "Escape" });
+    expect(save).toHaveBeenCalledTimes(1);
+    await act(async () => { fireEvent.click(screen.getByLabelText("hud2.shortcut.clear")); });
+    expect(save).toHaveBeenLastCalledWith(settings());
+    fireEvent.click(screen.getByText("hud2.shortcut.record"));
+    panel.unmount();
+    fireEvent.keyDown(window, chord);
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
   it("saves the chosen built-in design", async () => {
     const { runtime, save } = setup({ settings: settings(), capabilities: { fps: true }, fpsSource: "gamescope" });
     render(<HudV2Block runtime={runtime} onUseClassic={onUseClassic} />);

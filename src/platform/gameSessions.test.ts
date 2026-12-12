@@ -32,6 +32,17 @@ describe("game session port", () => {
     expect(unregister).toHaveBeenCalled();
   });
 
+  it("reports a new live id even when the shortcut keeps the same profile key", () => {
+    vi.useFakeTimers();
+    let game = { appid: "shortcut:test", liveAppid: 2000000001, name: "Test" };
+    const seen: number[] = [];
+    const stop = createGameSessionPort(() => game).subscribe((g) => { if (g) seen.push(g.liveAppid); });
+    game = { ...game, liveAppid: 2000000002 };
+    vi.advanceTimersByTime(10000);
+    expect(seen).toEqual([2000000002]);
+    stop();
+  });
+
   it("falls back to polling without Steam events", () => {
     vi.useFakeTimers();
     let game: { appid: string; liveAppid: number; name: string } | null = null;
