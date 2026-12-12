@@ -6,6 +6,7 @@ import type { HudStream } from "./stream";
 import { hudFailed } from "./hudLog";
 
 export interface HudRpcPort {
+  recordPad?(active: boolean): Promise<string | null>;
   getState(): Promise<HudState>;
   save(settings: HudSettings): Promise<HudSettings>;
 }
@@ -122,6 +123,10 @@ export class HudRuntime {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   };
+
+  async recordPad(active: boolean): Promise<string | null> {
+    return this.deps.rpc.recordPad?.(active) ?? null;
+  }
 
   setShortcut(shortcut: string | undefined): void {
     const settings = this.view.state?.settings;

@@ -1,7 +1,57 @@
 import struct
 
+from gamepad_shortcut import PadChord, _DECK, _GO, _GO_S
 from hud_v2.store import HudV2Store
-from keyboard_shortcut import Chord
+from input_shortcut import Chord
+
+
+def test_deck_records_after_confirm_release_and_toggles_once_per_chord():
+    def report(low=0, high=0):
+        return struct.pack("<4s4xII48x", b"\x01\x00\x09\x40", low, high)
+
+    def play(chord, frames):
+        return [event for frame in frames for event in chord.matches(None, frame)]
+
+    a = report(128)
+    idle = report()
+    left, pair, right = report(high=1 << 9), report(high=3 << 9), report(high=1 << 10)
+    gesture = [left, pair, pair, right, idle]
+    recording = PadChord(None, _DECK)
+    assert play(recording, [a, a, idle, *gesture]) == ["Pad:L4+R4"]
+    watch = PadChord("Pad:L4+R4", _DECK)
+    assert play(watch, [pair, right, idle, *gesture, *gesture]) == [True, True]
+    assert play(watch, [a, report(128, 3 << 9), idle]) == []
+
+
+def test_legion_reports_separate_the_extra_buttons_and_ignore_other_reports():
+    go = PadChord(None, _GO)
+    frame = bytearray(60)
+    frame[0] = 4
+    frame[2] = 0x74
+    assert not list(go.matches(None, frame))
+    frame[20] = 0x88
+    assert not list(go.matches(None, frame))
+    assert not list(go.matches(None, bytes(60)))
+    frame[20] = 0
+    assert list(go.matches(None, frame)) == ["Pad:M2+Y1"]
+    small = PadChord(None, _GO_S)
+    assert not list(small.matches(None, bytes(32)))
+    assert not list(small.matches(None, b"\0\0\3" + bytes(29)))
+    assert list(small.matches(None, bytes(32))) == ["Pad:Y1+Y2"]
+
+
+def test_generic_pad_uses_a_single_controller_and_one_complete_frame():
+    def frames(device, events):
+        data = b"".join(struct.pack("llHHi", 0, 0, *event) for event in [*events, (0, 0, 0)])
+        return list(device.matches(None, data))
+
+    first, second = PadChord("Pad:Left+R1", None), PadChord("Pad:Left+R1", None)
+    for pad in (first, second):
+        assert frames(pad, []) == []
+    assert frames(first, [(3, 16, -1)]) == []
+    assert frames(second, [(1, 311, 1)]) == []
+    assert frames(first, [(1, 311, 1)]) == [True]
+    assert frames(first, [(1, 311, 2)]) == []
 
 
 def test_chord_needs_exact_modifiers_and_a_new_press():

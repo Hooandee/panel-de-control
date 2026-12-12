@@ -7,6 +7,8 @@ import struct
 import threading
 import time
 
+from gamepad_shortcut import PadChord, pads, valid_pad
+
 _KEYS = {
     **dict(zip("1234567890", range(2, 12))),
     **dict(zip("QWERTYUIOP", range(16, 26))),
@@ -28,6 +30,8 @@ _EVIOCSMASK = 0x40104593
 
 
 def valid_shortcut(value):
+    if valid_pad(value):
+        return True
     if not isinstance(value, str) or len(value) > 40:
         return False
     *mods, key = value.split("+")
@@ -96,12 +100,34 @@ def _open_keyboard(path, chord):
 class ShortcutWatch:
     def __init__(self, shortcut, notify):
         self.shortcut = shortcut
+        self.gamepad = shortcut is None or shortcut.startswith("Pad:")
         self.notify = notify
         self.stop = threading.Event()
         self.connected = 0
 
     def start(self):
-        threading.Thread(target=self._run, daemon=True, name="keyboard-shortcut").start()
+        threading.Thread(target=self._run, daemon=True, name="input-shortcut").start()
+
+    def _devices(self):
+        if self.gamepad:
+            yield from pads()
+        else:
+            for path in glob.glob("/dev/input/event*"):
+                yield path, None
+
+    def _open(self, path, layout):
+        if not self.gamepad:
+            chord = Chord(self.shortcut)
+            return _open_keyboard(path, chord), chord
+        chord = PadChord(self.shortcut, layout)
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        try:
+            if not layout:
+                chord.sync(fd)
+            return fd, chord
+        except OSError:
+            os.close(fd)
+            raise
 
     def _run(self):
         devices = {}
@@ -111,11 +137,12 @@ class ShortcutWatch:
             while not self.stop.is_set():
                 if time.monotonic() >= scan_at:
                     scan_at = time.monotonic() + 2
-                    paths = set(glob.glob("/dev/input/event*"))
-                    for path in paths.difference(path for path, _ in devices.values()):
-                        chord = Chord(self.shortcut)
+                    opened = {path for path, _ in devices.values()}
+                    for path, layout in self._devices():
+                        if path in opened:
+                            continue
                         try:
-                            fd = _open_keyboard(path, chord)
+                            fd, chord = self._open(path, layout)
                         except OSError:
                             continue
                         if fd is not None:
@@ -129,7 +156,10 @@ class ShortcutWatch:
                         data = os.read(fd, _EVENT.size * 64)
                         if data:
                             _, chord = devices[fd]
-                            for _ in chord.matches(fd, data):
+                            for result in chord.matches(fd, data):
+                                if self.shortcut is None:
+                                    self.notify(result)
+                                    return
                                 self.notify()
                             continue
                     except BlockingIOError:

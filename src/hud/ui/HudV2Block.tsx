@@ -1,6 +1,6 @@
 import { Focusable, NavEntryPositionPreferences, PanelSectionRow } from "@decky/ui";
 import { FC, memo, ReactNode, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { LuCheck, LuChevronDown, LuChevronRight, LuKeyboard, LuPencil, LuPlus, LuRadio, LuTrash2 } from "react-icons/lu";
+import { LuCheck, LuChevronDown, LuChevronRight, LuGamepad2, LuKeyboard, LuPencil, LuPlus, LuRadio, LuTrash2 } from "react-icons/lu";
 
 import { iconChipStyle } from "../../components/chipStyle";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -16,7 +16,7 @@ import { useI18n } from "../../i18n";
 import { steamOverlay } from "../../mangohud/steamOverlay";
 import { focusControl, refocusWhenRemoved } from "../../navigation/refocusWhenRemoved";
 import { showModal } from "../../navigation/showModal";
-import { recordShortcut } from "../../platform/keyboardShortcut";
+import { recordShortcut } from "../../platform/inputShortcut";
 import { canDrawOverGames } from "../../platform/overGameComposition";
 import { isCollapsed, setCollapsed } from "../../system/collapseState";
 import { theme } from "../../theme";
@@ -170,21 +170,22 @@ export const HudShortcutRow: FC<{ runtime: HudRuntime; shortcut?: string }> = ({
   useEffect(() => {
     const win = row.current?.ownerDocument.defaultView;
     if (!recording || !win) return;
-    return recordShortcut(win, (next) => {
+    return recordShortcut(win, (active) => runtime.recordPad(active), (next) => {
       setCapture("idle");
       if (next) runtime.setShortcut(next);
     }, () => setCapture("unsupported"));
   }, [recording, runtime]);
 
   const hint = { idle: "hud2.shortcut.hint", listening: "hud2.shortcut.prompt", unsupported: "hud2.shortcut.invalid" }[capture];
-  const label = recording ? t("hud2.editor.cancel") : shortcut?.split("+").join(" + ") ?? t("hud2.shortcut.record");
+  const Icon = shortcut && !shortcut.startsWith("Pad:") ? LuKeyboard : LuGamepad2;
+  const label = recording ? t("hud2.editor.cancel") : shortcut?.replace(/^Pad:/, "").split("+").join(" + ") ?? t("hud2.shortcut.record");
   return (
     <Group title={t("hud2.shortcut.title")}>
       <div ref={row} style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}
         onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setCapture("idle"); }}>
         <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.sm }}>
           <RowAction label={label} part="hud-shortcut" variant="button" onPress={() => setCapture(recording ? "idle" : "listening")}>
-            <LuKeyboard aria-hidden size={16} style={{ flexShrink: 0 }} />
+            <Icon aria-hidden size={16} style={{ flexShrink: 0 }} />
             <span style={{ overflowWrap: "anywhere", textAlign: "center", textWrap: "balance" }}>{label}</span>
           </RowAction>
           {shortcut && !recording && (

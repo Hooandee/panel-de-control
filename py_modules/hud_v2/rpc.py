@@ -8,7 +8,7 @@ import time
 from typing import Optional
 
 import journal
-from keyboard_shortcut import ShortcutWatch
+from input_shortcut import ShortcutWatch
 
 from .model import METRICS
 from .sampler import FRAME_METRICS, LOCAL_METRICS, HudSampler
@@ -44,6 +44,7 @@ def _diary(event: str, **fields) -> None:
 class HudV2Rpc:
     """Decky RPC surface of the custom overlay, mixed into the Plugin class by main.py."""
 
+    _pad_recording = None
     _shortcut_timeout: Optional[asyncio.TimerHandle] = None
     _shortcut_watch: Optional[ShortcutWatch] = None
     _shortcut_appid: Optional[int] = None
@@ -189,6 +190,35 @@ class HudV2Rpc:
         _diary("v2_saved", mode=saved["mode"], enabled=saved["enabled"], active=saved["active"], skin=saved.get("skin"))
         return saved
 
+    def _stop_pad_recording(self):
+        if self._pad_recording is not None:
+            watch, finish = self._pad_recording
+            watch.stop.set()
+            finish(None)
+            self._pad_recording = None
+
+    async def hud_v2_record_pad(self, active: bool):
+        self._stop_pad_recording()
+        if active is not True:
+            return None
+        loop = asyncio.get_running_loop()
+        result = loop.create_future()
+
+        def complete(chord):
+            if not result.done():
+                result.set_result(chord)
+
+        watch = ShortcutWatch(None, lambda chord: loop.call_soon_threadsafe(complete, chord))
+        self._pad_recording = watch, complete
+        watch.start()
+        try:
+            return await asyncio.wait_for(result, 15)
+        except asyncio.TimeoutError:
+            return None
+        finally:
+            if self._pad_recording and self._pad_recording[0] is watch:
+                self._stop_pad_recording()
+
     async def hud_v2_shortcut(self, appid=None) -> None:
         if _live_appid(appid) is None:
             self._stop_shortcut()
@@ -308,6 +338,7 @@ class HudV2Rpc:
             await asyncio.sleep(1 / settings["rateHz"])
 
     def _hud_v2_stop(self) -> None:
+        self._stop_pad_recording()
         self._stop_shortcut()
         self._hud_v2_watching = False
         self._hud_v2_cancel()

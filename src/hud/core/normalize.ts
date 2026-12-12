@@ -1,4 +1,4 @@
-import { validShortcut } from "../../platform/keyboardShortcut";
+import { validShortcut } from "../../platform/inputShortcut";
 import { DEFAULT_GALLERY, GALLERY_IDS, isExperience, successorOf } from "./gallery";
 import { DEFAULT_GAP, MAX_LAYOUTS, MAX_PIECES } from "./limits";
 import { FINISHES, FONTS, FRAMES, METRICS, SHAPES, type Anchor, type HudLayout, type HudPiece, type HudSettings, type PieceStyle, type Shape } from "./types";

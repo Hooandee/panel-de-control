@@ -7,7 +7,9 @@ const getState = callable<[], HudState>("get_hud_v2_state");
 const save = callable<[HudSettings], HudSettings>("set_hud_v2");
 const watch = callable<[boolean, string[], number | null], boolean>("hud_v2_watch");
 
-export const hudRpc = { getState, save };
+const recordPad = callable<[boolean], string | null>("hud_v2_record_pad");
+
+export const hudRpc = { getState, save, recordPad };
 
 export const hudStreamPort: StreamPort = {
   listen(handler) {

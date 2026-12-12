@@ -161,13 +161,13 @@ import { HudStream } from "../hud/steam/stream";
 import { setHudRuntime } from "../hud/ui/useHudRuntime";
 import type { HudSettings } from "../hud/core/types";
 
-function customHud(mode: HudSettings["mode"], enabled = false) {
+function customHud(mode: HudSettings["mode"], enabled = false, recordPad?: (active: boolean) => Promise<string | null>) {
   const settings: HudSettings = { version: 1, enabled, mode, active: "gallery:cristal", rateHz: 2, layouts: {} };
   const save = vi.fn(async (next: HudSettings) => next);
   const runtime = new HudRuntime({
     gameSessions: { current: () => null, subscribe: () => () => undefined },
     stream: new HudStream({ listen: () => () => undefined, watch: async () => true }),
-    rpc: { getState: async () => ({ settings, capabilities: {}, fpsSource: "gamescope" }), save },
+    rpc: { recordPad, getState: async () => ({ settings, capabilities: {}, fpsSource: "gamescope" }), save },
   });
   runtime.adopt({ settings, capabilities: {}, fpsSource: "gamescope" });
   setHudRuntime(runtime);
@@ -215,6 +215,27 @@ describe("HudSection mode", () => {
     panel.unmount();
     fireEvent.keyDown(window, chord);
     expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("records rear buttons without navigating, and ignores a late result after cancel", async () => {
+    let release!: (value: string) => void;
+    const record = vi.fn((active: boolean) => active
+      ? new Promise<string>((resolve) => { release = resolve; })
+      : Promise.resolve(null));
+    const save = customHud("v2", true, record);
+    render(<HudSection />);
+    fireEvent.click(screen.getByText("copy:hud2.shortcut.record"));
+    const button = new CustomEvent("vgp_onbuttondown", { bubbles: true, cancelable: true });
+    expect(document.dispatchEvent(button)).toBe(false);
+    await act(async () => { release("Pad:L4+R4"); });
+    expect(screen.getByText("L4 + R4")).toBeTruthy();
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ shortcut: "Pad:L4+R4", enabled: true }));
+    expect(record).toHaveBeenLastCalledWith(false);
+    fireEvent.click(screen.getByText("L4 + R4"));
+    fireEvent.keyDown(window, { code: "Escape" });
+    await act(async () => { release("Pad:A"); });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(document.dispatchEvent(new CustomEvent("vgp_onbuttondown", { cancelable: true }))).toBe(true);
   });
 
   it("does not turn AltGr into an unmodified key", async () => {

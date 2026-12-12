@@ -1,5 +1,7 @@
 [
   {"name": "shortcut without modifiers", "input": {"shortcut": "F10"}, "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:nitido", "rateHz": 2, "layouts": {}, "shortcut": "F10"}},
+  {"name": "rear controller buttons", "input": {"shortcut": "Pad:L4+R4"}, "expect": {"version": 1, "enabled": false, "mode": "classic", "active": "gallery:nitido", "rateHz": 2, "layouts": {}, "shortcut": "Pad:L4+R4"}},
+  {"name": "duplicate controller buttons", "input": {"shortcut": "Pad:L4+L4"}, "expect": "defaults"},
   {"name": "duplicate shortcut modifiers", "input": {"shortcut": "Ctrl+Ctrl+H"}, "expect": "defaults"},
   {"name": "modifier alone", "input": {"shortcut": "Alt"}, "expect": "defaults"},
   {"name": "empty input yields defaults", "input": {}, "expect": "defaults"},
