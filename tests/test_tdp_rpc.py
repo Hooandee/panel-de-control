@@ -2120,3 +2120,130 @@ def test_storage_rpcs_answer_with_codes_instead_of_raising(Plugin, tmp_path, mon
     assert asyncio.run(p.set_theme_storage("hooandee-duo", "big", "x" * (128 * 1024 + 1))) == {"ok": False, "code": "too_large"}
     (tmp_path / "theme-storage" / "hooandee-bubble.json").write_text("{broken")
     assert asyncio.run(p.get_theme_storage("hooandee-bubble", "layout")) == {"ok": False, "code": "corrupt"}
+
+
+def test_pulse_retains_last_battery_sample_across_reboot_in_report(Plugin, tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock, Mock
+
+    import pulse
+    from pdc_report import collector
+
+    p = Plugin()
+    p._init()
+    p.get_power_draw = AsyncMock(return_value={"on_ac": True})
+    p.get_fan_state = AsyncMock(return_value={})
+    read = Mock(return_value={"percent": 8, "energy_now_mwh": 4180, "status": "Charging"})
+    p._battery = types.SimpleNamespace(read=read)
+    p._support_last_sample = asyncio.run(p._support_sample())
+    monkeypatch.setattr(sys.modules["main"], "read_suspend_time", lambda: 0.0)
+    p._support_last_sample["sampled_at_boot"] = p._support_clock()
+    monkeypatch.setattr(sys.modules["main"], "read_suspend_time", lambda: 2943.948)
+    beat = pulse.Pulse(str(tmp_path), sample=dict, context=p._pulse_context, current_boot=lambda: "a")
+    beat.tick()
+    beat.tick()
+    read.assert_called_once()
+    pulse.Pulse(str(tmp_path), current_boot=lambda: "b").set_aside_previous()
+    bundle = collector.build_bundle(
+        app="pdc", categories=["battery"], text="", environment={}, capabilities={}, state={}, stores={}, logs=[],
+        journal={"pulse": pulse.report(str(tmp_path))}, home="/home/deck")
+    ctx = bundle["journal"]["pulse"]["unclean"][-1]["last"]["ctx"]
+    assert (ctx["bat"], ctx["energy_now_mwh"], ctx["battery_status"], ctx["ac"]) == (8, 4180, "Charging", True)
+    assert ctx["support_sample_age_s"] >= 2943.9
+    read.side_effect = OSError()
+    p._support_last_sample = asyncio.run(p._support_sample())
+    assert p._pulse_context()["energy_now_mwh"] is None
+
+
+def test_sleep_interval_survives_report_without_counting_a_reboot_or_mixed_read(Plugin, tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock, Mock
+
+    import journal
+    from pdc_report import collector
+
+    module = sys.modules["main"]
+    p = Plugin()
+    p._init()
+    p.get_power_draw = AsyncMock(return_value={"on_ac": False})
+    p.get_fan_state = AsyncMock(return_value={})
+    p._battery = types.SimpleNamespace(read=Mock(return_value={
+        "percent": 93, "energy_now_mwh": 70000, "status": "Discharging",
+    }))
+    p._support_active_themes = ["Hooandee Duo 0.8.1"]
+    suspended = 0.0
+    usb = tmp_path / "sys/class/power_supply/port"
+    usb.mkdir(parents=True)
+    (usb / "type").write_text("USB")
+    (usb / "online").write_text("0")
+    counters = module.journal_context.sleep_counters
+    monkeypatch.setattr(module.journal_context, "sleep_counters", lambda: counters(str(tmp_path)))
+    monkeypatch.setattr(module, "read_suspend_time", lambda: suspended)
+    diary = journal.Journal(str(tmp_path))
+    diary.start()
+
+    async def collect():
+        nonlocal suspended
+        await p._journal_support_sample(diary)
+        await p._journal_support_sample(diary)
+        suspended += 2943.948
+        p._battery.read.return_value = {"percent": 93, "energy_now_mwh": 69700, "status": "Discharging"}
+        await p._journal_support_sample(diary)
+        await p._journal_support_sample(diary)
+
+        def cross_sleep():
+            nonlocal suspended
+            suspended += 0.125
+            return {"percent": 3, "energy_now_mwh": 1}
+
+        suspended += 600
+        p._battery.read.side_effect = cross_sleep
+        await p._journal_support_sample(diary)
+        assert p._pulse_context()["bat"] == 93
+        p._battery.read.side_effect = None
+        (usb / "online").write_text("1")
+        p.get_power_draw.return_value = {"on_ac": True}
+        await p._journal_support_sample(diary)
+        (usb / "online").write_text("invalid")
+        p.get_power_draw.return_value = {"on_ac": False}
+        suspended += 600
+        await p._journal_support_sample(diary)
+        assert p._pulse_context()["ac"] is None
+        suspended = 0
+        await p._journal_support_sample(diary)
+
+    try:
+        asyncio.run(collect())
+    finally:
+        diary.stop()
+    bundle = collector.build_bundle(
+        app="pdc", categories=["battery"], text="", environment={}, capabilities={}, state={}, stores={}, logs=[],
+        journal=journal.collect(str(tmp_path)), home="/home/deck")
+    first, charged, unknown = [row for row in bundle["journal"]["recent"] if row["m"] == "sleep_interval"]
+    assert first["suspend_s"] == 2943.948
+    assert first["before"]["energy_now_mwh"] == 70000
+    assert first["after"]["energy_now_mwh"] == 69700
+    assert first["before"]["themes"] == ["Hooandee Duo 0.8.1"]
+    assert first["interval_avg_w"] == pytest.approx(0.367, abs=0.002)
+    assert charged["after"]["ac"] is True and charged["interval_avg_w"] is None
+    assert unknown["after"]["ac"] is None and unknown["interval_avg_w"] is None
+
+
+def test_pulse_keeps_active_duo_when_the_artwork_section_overflows(Plugin, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    module = sys.modules["main"]
+    p = Plugin()
+    p._init()
+    monkeypatch.setattr(module, "_SUPPORT_SECTIONS", {"themes": module._SUPPORT_SECTIONS["themes"]})
+    inventory = {"installed": [
+        {"name": "Hooandee Duo", "version": "0.8.1", "active": True},
+        {"name": "Hooandee Eclipse", "version": "0.9", "active": False},
+    ]}
+    p._support_call = AsyncMock(side_effect=lambda name: (
+        inventory if name == "_theme_report_diagnostics" else {"configured_games": list(range(600))}
+    ))
+    states = asyncio.run(p._support_section_states())
+    assert "truncated" in states["themes"]
+    assert p._pulse_context()["themes"] == ["Hooandee Duo 0.8.1"]
+    inventory["installed"][0]["active"] = False
+    asyncio.run(p._support_section_states())
+    assert p._pulse_context()["themes"] == []
