@@ -7,6 +7,7 @@ import type { HudStream } from "./stream";
 import { hudFailed } from "./hudLog";
 
 export interface HudRpcPort {
+  onPadPreview?(handler: (chord: string) => void): () => void;
   recordPad?(action: PadAction): Promise<string | null>;
   getState(): Promise<HudState>;
   save(settings: HudSettings): Promise<HudSettings>;
@@ -40,6 +41,7 @@ export class HudRuntime {
   private stopGames: (() => void) | null = null;
   private stopFocus: (() => void) | null = null;
   private saving: Promise<void> | null = null;
+  private savedShortcut?: string;
   private pending: HudSettings | null = null;
   private loading: Promise<void> = Promise.resolve();
   private stopped = false;
@@ -115,6 +117,7 @@ export class HudRuntime {
   }
 
   adopt(state: HudState): void {
+    this.savedShortcut = state.settings.shortcut;
     this.update({ state, loadFailed: false });
   }
 
@@ -125,13 +128,19 @@ export class HudRuntime {
     return () => this.listeners.delete(listener);
   };
 
+  onPadPreview(handler: (chord: string) => void) {
+    return this.deps.rpc.onPadPreview?.(handler);
+  }
+
   async recordPad(action: PadAction): Promise<string | null> {
     return this.deps.rpc.recordPad?.(action) ?? null;
   }
 
-  setShortcut(shortcut: string | undefined): void {
+  async setShortcut(shortcut: string | undefined): Promise<boolean> {
     const settings = this.view.state?.settings;
-    if (settings) void this.save({ ...settings, shortcut });
+    if (!settings) return false;
+    await this.save({ ...settings, shortcut });
+    return this.savedShortcut === shortcut;
   }
 
   shortcutAppid(): number | null {
@@ -163,6 +172,7 @@ export class HudRuntime {
       this.pending = null;
       try {
         const saved = await this.deps.rpc.save(next);
+        this.savedShortcut = saved.shortcut;
         const current = this.view.state;
         if (!this.pending && current) this.update({ state: { ...current, settings: saved } });
       } catch (error) {

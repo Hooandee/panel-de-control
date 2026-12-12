@@ -3,7 +3,11 @@ const KEY = /^(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|Space|Backspace|Enter|Tab|Insert
 function shortcutOf(event: KeyboardEvent): string | undefined {
   const key = event.code.replace(/^(Key|Digit)/, "");
   if (!KEY.test(key)) return;
-  return [event.ctrlKey && "Ctrl", (event.altKey || event.getModifierState?.("AltGraph")) && "Alt", event.shiftKey && "Shift", event.metaKey && "Meta", key].filter(Boolean).join("+");
+  return [...modifiers(event), key].join("+");
+}
+
+function modifiers(event: KeyboardEvent) {
+  return [event.ctrlKey && "Ctrl", (event.altKey || event.getModifierState?.("AltGraph")) && "Alt", event.shiftKey && "Shift", event.metaKey && "Meta"].filter(Boolean);
 }
 
 const BUTTON = /^(?:[ABCXYZ]|[LR][1-5]|Up|Down|Left|Right|View|Menu|Steam|Legion|Guide|QAM|LeftPad|RightPad|[MY][1-3]|Extra(?:[1-9]|[1-3]\d|40))$/;
@@ -24,25 +28,31 @@ export function validShortcut(value: unknown): value is string {
 export function recordShortcut(
   win: Window,
   pad: (action: PadAction) => Promise<string | null>,
-  finish: (shortcut?: string) => void,
+  finish: (shortcut?: string, reason?: "timeout") => void,
   unsupported: (reason: "unsupported" | "noPad") => void,
+  preview: (value: string) => void,
 ): () => void {
   let active = true;
   let hold: number | undefined;
   recording = true;
-  const done = (shortcut?: string) => {
+  const done = (shortcut?: string, reason?: "timeout") => {
     if (!active) return;
     active = false;
-    finish(shortcut);
+    finish(shortcut, reason);
   };
   const cancel = () => done();
   const block = (event: Event) => {
     event.preventDefault();
     event.stopImmediatePropagation();
   };
+  const modifier = /^(Control|Alt|Shift|Meta)(Left|Right)$/;
+  const showModifiers = (event: KeyboardEvent) => {
+    if (modifier.test(event.code)) preview(modifiers(event).join("+"));
+  };
   const record = async (event: KeyboardEvent) => {
     block(event);
-    if (event.repeat || /^(Control|Alt|Shift|Meta)(Left|Right)$/.test(event.code)) return;
+    if (event.repeat) return;
+    if (modifier.test(event.code)) return showModifiers(event);
     // Steam Input can send a mapped keystroke before the physical buttons are released.
     if (recording && await pad("keyboard").catch(() => null) === "busy") return;
     if (!active) return;
@@ -75,13 +85,15 @@ export function recordShortcut(
     } else if (validShortcut(value) && value.startsWith("Pad:")) done(value);
   });
   win.addEventListener("keydown", record, true);
+  win.addEventListener("keyup", showModifiers, true);
   win.addEventListener("blur", cancel);
-  const timer = win.setTimeout(cancel, 15000);
+  const timer = win.setTimeout(() => done(undefined, "timeout"), 15000);
   return () => {
     active = false;
     release();
     void pad("stop").catch(() => {});
     win.removeEventListener("keydown", record, true);
+    win.removeEventListener("keyup", showModifiers, true);
     win.removeEventListener("blur", cancel);
     win.clearTimeout(timer);
   };

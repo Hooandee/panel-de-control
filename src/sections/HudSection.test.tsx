@@ -161,13 +161,13 @@ import { HudStream } from "../hud/steam/stream";
 import { setHudRuntime } from "../hud/ui/useHudRuntime";
 import type { HudSettings } from "../hud/core/types";
 
-function customHud(mode: HudSettings["mode"], enabled = false, recordPad?: (action: string) => Promise<string | null>) {
+function customHud(mode: HudSettings["mode"], enabled = false, recordPad?: (action: string) => Promise<string | null>, onPadPreview?: (cb: (chord: string) => void) => () => void) {
   const settings: HudSettings = { version: 1, enabled, mode, active: "gallery:cristal", rateHz: 2, layouts: {} };
   const save = vi.fn(async (next: HudSettings) => next);
   const runtime = new HudRuntime({
     gameSessions: { current: () => null, subscribe: () => () => undefined },
     stream: new HudStream({ listen: () => () => undefined, watch: async () => true }),
-    rpc: { recordPad, getState: async () => ({ settings, capabilities: {}, fpsSource: "gamescope" }), save },
+    rpc: { recordPad, onPadPreview, getState: async () => ({ settings, capabilities: {}, fpsSource: "gamescope" }), save },
   });
   runtime.adopt({ settings, capabilities: {}, fpsSource: "gamescope" });
   setHudRuntime(runtime);
@@ -202,6 +202,7 @@ describe("HudSection mode", () => {
     expect(save).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("copy:hud2.shortcut.record"));
     fireEvent.keyDown(window, { code: "ControlLeft", ctrlKey: true });
+    expect(screen.getByText("Ctrl")).toBeTruthy();
     expect(save).not.toHaveBeenCalled();
     await act(async () => { fireEvent.keyDown(window, chord); });
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ shortcut: "Ctrl+Shift+H", active: "gallery:cristal", enabled: true }));
@@ -222,9 +223,17 @@ describe("HudSection mode", () => {
     const record = vi.fn((action: string) => action === "start"
       ? new Promise<string>((resolve) => { release = resolve; })
       : Promise.resolve(action === "keyboard" ? "busy" : null));
-    const save = customHud("v2", true, record);
+    let preview!: (chord: string) => void;
+    const stop = vi.fn();
+    const save = customHud("v2", true, record, (cb) => { preview = cb; return stop; });
     render(<HudSection />);
     fireEvent.click(screen.getByText("copy:hud2.shortcut.record"));
+    expect(screen.getByText("copy:hud2.shortcut.listening")).toBeTruthy();
+    act(() => preview("Pad:L4"));
+    expect(screen.getByText("L4")).toBeTruthy();
+    act(() => preview("Pad:L4+R4"));
+    expect(screen.getByText("L4 + R4")).toBeTruthy();
+    expect(save).not.toHaveBeenCalled();
     const button = new CustomEvent("vgp_onbuttondown", { bubbles: true, cancelable: true });
     expect(document.dispatchEvent(button)).toBe(false);
     await act(async () => { fireEvent.keyDown(window, { code: "KeyH" }); });
@@ -233,6 +242,8 @@ describe("HudSection mode", () => {
     expect(screen.getByText("L4 + R4")).toBeTruthy();
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ shortcut: "Pad:L4+R4", enabled: true }));
     expect(record).toHaveBeenLastCalledWith("stop");
+    expect(stop).toHaveBeenCalledOnce();
+    expect(screen.getByText("copy:hud2.shortcut.saved")).toBeTruthy();
     fireEvent.click(screen.getByText("L4 + R4"));
     fireEvent(window, new Event("blur"));
     await act(async () => { release("Pad:A"); });

@@ -41,6 +41,15 @@ def _diary(event: str, **fields) -> None:
         diary.write("info", "hud", event, **fields)
 
 
+async def _shortcut_event(name, value):
+    try:
+        import decky
+
+        await decky.emit(name, value)
+    except Exception as error:  # noqa: BLE001
+        _diary("v2_shortcut_failed", error=type(error).__name__)
+
+
 class HudV2Rpc:
     """Decky RPC surface of the custom overlay, mixed into the Plugin class by main.py."""
 
@@ -212,7 +221,15 @@ class HudV2Rpc:
             if not result.done():
                 result.set_result(chord)
 
-        watch = ShortcutWatch(None, lambda chord: loop.call_soon_threadsafe(complete, chord))
+        async def preview(chord):
+            if not result.done():
+                await _shortcut_event("hud_v2_pad_preview", chord)
+
+        def show(chord):
+            if not loop.is_closed():
+                asyncio.run_coroutine_threadsafe(preview(chord), loop)
+
+        watch = ShortcutWatch(None, lambda chord: loop.call_soon_threadsafe(complete, chord), show)
         self._pad_recording = watch, complete
         watch.start()
         try:
@@ -263,12 +280,7 @@ class HudV2Rpc:
 
         async def emit():
             if self._shortcut_watch is watch:
-                try:
-                    import decky
-
-                    await decky.emit("hud_v2_toggle", appid)
-                except Exception as error:  # noqa: BLE001
-                    _diary("v2_shortcut_failed", error=type(error).__name__)
+                await _shortcut_event("hud_v2_toggle", appid)
 
         def notify():
             if not loop.is_closed():

@@ -16,8 +16,10 @@ def test_deck_records_after_confirm_release_and_toggles_once_per_chord():
     idle = report()
     left, pair, right = report(high=1 << 9), report(high=3 << 9), report(high=1 << 10)
     gesture = [left, pair, pair, right, idle]
-    recording = PadChord(None, _DECK)
+    previews = []
+    recording = PadChord(None, _DECK, previews.append)
     assert play(recording, [a, a, idle, *gesture]) == ["Pad:L4+R4"]
+    assert previews == ["Pad:L4", "Pad:L4+R4"]
     watch = PadChord("Pad:L4+R4", _DECK)
     assert play(watch, [pair, right, idle, *gesture, *gesture]) == [True, True]
     assert play(watch, [a, report(128, 3 << 9), idle]) == []

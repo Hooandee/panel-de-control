@@ -10,7 +10,13 @@ const watch = callable<[boolean, string[], number | null], boolean>("hud_v2_watc
 
 const recordPad = callable<[PadAction], string | null>("hud_v2_record_pad");
 
-export const hudRpc = { getState, save, recordPad };
+export const hudRpc = {
+  getState, save, recordPad,
+  onPadPreview(handler: (chord: string) => void) {
+    const listener = addEventListener<[string]>("hud_v2_pad_preview", handler);
+    return () => removeEventListener("hud_v2_pad_preview", listener);
+  },
+};
 
 export const hudStreamPort: StreamPort = {
   listen(handler) {

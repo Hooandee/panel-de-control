@@ -159,46 +159,65 @@ const ExperienceCard: FC<{ id: GalleryId; name: string; desc: string; active: bo
 
 export const HudShortcutRow: FC<{ runtime: HudRuntime; shortcut?: string }> = ({ runtime, shortcut }) => {
   const { t } = useI18n();
-  const [capture, setCapture] = useState<"idle" | "listening" | "unsupported" | "noPad">("idle");
-  const recording = capture !== "idle";
+  type Status = "idle" | "listening" | "unsupported" | "noPad" | "saved" | "failed" | "timeout" | "cancelled";
+  const [status, setStatus] = useState<Status>("idle");
+  const [preview, setPreview] = useState("");
+  const recording = status === "listening" || status === "unsupported" || status === "noPad";
   const row = useRef<HTMLDivElement>(null);
-  const previousShortcut = useRef(shortcut);
   useEffect(() => {
-    if (capture !== "idle" || (shortcut && previousShortcut.current !== shortcut)) row.current?.scrollIntoView?.({ block: "nearest" });
-    previousShortcut.current = shortcut;
-  }, [capture, shortcut]);
+    if (status !== "idle") row.current?.scrollIntoView?.({ block: "nearest" });
+  }, [status, preview]);
   useEffect(() => {
     const win = row.current?.ownerDocument.defaultView;
     if (!recording || !win) return;
-    return recordShortcut(win, (action) => runtime.recordPad(action), (next) => {
-      setCapture("idle");
-      if (next) runtime.setShortcut(next);
-    }, setCapture);
+    const stopPreview = runtime.onPadPreview(setPreview);
+    const stop = recordShortcut(win, (action) => runtime.recordPad(action), (next, reason) => {
+      if (!next) return setStatus(reason ?? "cancelled");
+      setStatus("idle");
+      void runtime.setShortcut(next).then((ok) => {
+        setStatus((current) => current === "idle" ? (ok ? "saved" : "failed") : current);
+      });
+    }, setStatus, setPreview);
+    return () => {
+      stopPreview?.();
+      stop();
+    };
   }, [recording, runtime]);
 
-  const hint = { idle: "hud2.shortcut.hint", listening: "hud2.shortcut.prompt", unsupported: "hud2.shortcut.invalid", noPad: "hud2.shortcut.noPad" }[capture];
-  const Icon = shortcut && !shortcut.startsWith("Pad:") ? LuKeyboard : LuGamepad2;
-  const label = recording ? t("hud2.editor.cancel") : shortcut?.replace(/^Pad:/, "").split("+").join(" + ") ?? t("hud2.shortcut.record");
+  const hint = {
+    idle: shortcut ? "hint" : "start", listening: "prompt", unsupported: "invalid", noPad: "noPad",
+    saved: "saved", failed: "failed", timeout: "timeout", cancelled: "cancelled",
+  }[status];
+  const value = recording ? preview : shortcut;
+  const Icon = status === "saved" ? LuCheck : value && !value.startsWith("Pad:") ? LuKeyboard : LuGamepad2;
+  const label = value ? value.replace(/^Pad:/, "").split("+").join(" + ")
+    : t(recording ? "hud2.shortcut.listening" : "hud2.shortcut.record");
   return (
     <Group title={t("hud2.shortcut.title")}>
       <div ref={row} style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}
-        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setCapture("idle"); }}>
+        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setStatus("idle"); }}>
         <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.sm }}>
-          <RowAction label={label} part="hud-shortcut" variant="button" onPress={() => setCapture(recording ? "idle" : "listening")}>
+          <RowAction label={label} part="hud-shortcut" variant="button" onPress={() => {
+            setPreview("");
+            setStatus(recording ? "cancelled" : "listening");
+          }}>
             <Icon aria-hidden size={16} style={{ flexShrink: 0 }} />
-            <span style={{ overflowWrap: "anywhere", textAlign: "center", textWrap: "balance" }}>{label}</span>
+            <span aria-live="polite" style={{ overflowWrap: "anywhere", textAlign: "center", textWrap: "balance" }}>{label}</span>
           </RowAction>
           {shortcut && !recording && (
             <RowAction label={t("hud2.shortcut.clear")} part="hud-shortcut-clear" variant="icon"
               onPress={() => {
                 refocusWhenRemoved(row.current?.querySelector<HTMLElement>('[data-pdc-part="hud-shortcut-clear"]') ?? null);
-                runtime.setShortcut(undefined);
+                setStatus("idle");
+                void runtime.setShortcut(undefined).then((ok) => { if (!ok) setStatus("failed"); });
               }}>
               <LuTrash2 aria-hidden size={16} />
             </RowAction>
           )}
         </Focusable>
-        {(recording || shortcut) && <NoticeRow>{t(hint)}</NoticeRow>}
+        <NoticeRow tone={status === "failed" || status === "noPad" || status === "unsupported" ? "warn" : "info"}>
+          {t(`hud2.shortcut.${hint}`)}
+        </NoticeRow>
       </div>
     </Group>
   );

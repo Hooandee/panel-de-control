@@ -98,7 +98,8 @@ def _open_keyboard(path, chord):
 
 
 class ShortcutWatch:
-    def __init__(self, shortcut, notify):
+    def __init__(self, shortcut, notify, preview=None):
+        self.preview = preview
         self.shortcut = shortcut
         self.gamepad = shortcut is None or shortcut.startswith("Pad:")
         self.notify = notify
@@ -120,7 +121,7 @@ class ShortcutWatch:
         if not self.gamepad:
             chord = Chord(self.shortcut)
             return _open_keyboard(path, chord), chord
-        chord = PadChord(self.shortcut, layout)
+        chord = PadChord(self.shortcut, layout, self.preview)
         fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
         try:
             if not layout:

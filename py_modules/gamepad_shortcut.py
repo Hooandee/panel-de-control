@@ -77,7 +77,8 @@ def pads():
 
 
 class PadChord:
-    def __init__(self, value, layout):
+    def __init__(self, value, layout, preview=None):
+        self.preview = preview
         self.target = set(value[4:].split("+")) if value else None
         self.layout = layout
         self.previous = None
@@ -101,11 +102,16 @@ class PadChord:
         elif buttons:
             if not self.pending or len(buttons) > len(self.pending):
                 self.pending = buttons
+                if self.preview:
+                    self.preview(self._chord())
         elif self.pending:
-            chord = "Pad:" + "+".join(sorted(self.pending))
+            chord = self._chord()
             self.pending = None
             return chord
         return None
+
+    def _chord(self):
+        return "Pad:" + "+".join(sorted(self.pending))
 
     def matches(self, fd, data):
         if self.layout:
