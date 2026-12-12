@@ -33,6 +33,28 @@ def test_owned_profile_enables_private_log_and_report(tmp_path):
         engine.close()
 
 
+def test_report_1209_log_is_scoped_to_the_observed_session(tmp_path):
+    fixture = json.loads((Path(__file__).parent / 'fixtures/issue_1209_lsfg.json').read_text())
+    home = tmp_path / 'home'
+    home.mkdir()
+    log = RuntimeLog(home)
+    assert log.prepare()
+    old = "\n".join(fixture['runtime_lines']) + "\n"
+    log.path.write_text(old)
+    start = log.cursor()
+    with log.path.open('a') as writer:
+        writer.write(old)
+    end = log.cursor()
+    observed = log.window(start, end, fixture['appid'])
+    assert observed == {'scope': 'session_window_not_process', 'status': 'observed',
+                        'profile_selected': True, 'vulkan_instance_hooked': True,
+                        'generation_confirmed': None}
+    assert log.window(end, end, fixture['appid'])['status'] == 'no_new_lines'
+    assert log.window(start, end, '4162040')['profile_selected'] is False
+    log.path.write_text('reset\n')
+    assert log.window(start, end, fixture['appid'])['status'] == 'rotated_or_trimmed'
+
+
 def test_retention_keeps_inode_and_open_append_writer(tmp_path):
     home = tmp_path / 'home'
     home.mkdir()

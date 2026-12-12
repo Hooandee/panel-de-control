@@ -10,6 +10,10 @@ const detail = { analysis: { target: "/game", inputs: { fsr31: ["amd_fidelityfx_
   dll_targets: ["amd_fidelityfx_upscaler_dx12.dll"] }, history: [], install: null } as unknown as GameDetail;
 
 describe("historical profiles", () => {
+  it("does not override the Witcher XeSS recommendation with conflicting FSR guidance", () => {
+    const claw = gameUpscalerGuidance(detail, "292030", "msi_claw_8_ai_plus")!;
+    expect(detectedGameInput(claw, detail, lite)).toBeNull();
+  });
   it("matches the tested DLL target and prefers it on a fresh install", () => {
     const profile = testedDefault(detail, "3764200", hardware);
     expect(profile).toEqual({ mode: "dll", build: dll.id, model: "lite" });

@@ -233,9 +233,10 @@ def _library_candidates(home: str, counts: Counter, live_folders: tuple[str, ...
 
 def _available_libraries(home: str, counts: Counter, live_folders: tuple[str, ...] | None = None) -> Iterator[tuple[Path, str]]:
     seen = set()
+    missing = set()
     for path, source in _library_candidates(home, counts, live_folders):
         real = _real(path)
-        if real in seen:
+        if real in seen or real in missing:
             continue
         if source == "steam":
             counts["steam_unindexed"] += 1
@@ -243,12 +244,24 @@ def _available_libraries(home: str, counts: Counter, live_folders: tuple[str, ..
             seen.add(real)
             yield real, source
         else:
+            missing.add(real)
             counts["unavailable_library"] += 1
     counts["available"] = len(seen)
 
 
 def library_paths(home: str, counts: Counter | None = None) -> list[Path]:
     return [path for path, _ in _available_libraries(home, Counter() if counts is None else counts)]
+
+
+def prefix_user(home: str, installed: Installed) -> Path | None:
+    """Prefer the prefix beside the game when another library has one left over."""
+    if installed.shortcut or installed.native or not installed.appid.isdecimal():
+        return None
+    found = [library / "steamapps/compatdata" / installed.appid for library in library_paths(home)]
+    found = [compat for compat in found if (compat / "pfx").is_dir() and not (compat / "pfx").is_symlink()]
+    beside = [compat for compat in found if installed.root.is_relative_to(compat.parent.parent.parent)]
+    chosen = beside if len(beside) == 1 else found
+    return chosen[0] / "pfx/drive_c/users/steamuser" if len(chosen) == 1 else None
 
 
 def library_summary(home: str) -> dict:
@@ -339,6 +352,29 @@ def shortcut_appid(home: str, key: str, *, require_unique: bool = False) -> str 
     return matched
 
 
+_shortcut_index_lock = threading.Lock()
+_shortcut_indexes: dict[Path, tuple[tuple[int, int, int], dict[str, list[dict]]]] = {}
+
+
+def _shortcut_index(path: Path) -> dict[str, list[dict]]:
+    """Share one parse across selector requests until Steam rewrites the file."""
+    seen = path.stat()
+    version = (seen.st_mtime_ns, seen.st_size, seen.st_ino)
+    with _shortcut_index_lock:
+        cached = _shortcut_indexes.get(path)
+        if cached is not None and cached[0] == version:
+            return cached[1]
+        shortcuts = vdf.read_shortcuts(path, lenient=True)
+        index: dict[str, list[dict]] = {}
+        for entry in shortcuts.values() if isinstance(shortcuts, dict) else ():
+            if isinstance(entry, dict):
+                index.setdefault(str(entry.get("appid")), []).append(entry)
+        if len(_shortcut_indexes) >= 8:
+            _shortcut_indexes.clear()
+        _shortcut_indexes[path] = (version, index)
+        return index
+
+
 def find_shortcut(home: str, appid: str) -> Installed | None:
     """A non-Steam shortcut: any executable added to Steam, wherever it came from."""
     for root in steam_roots(home):
@@ -348,13 +384,11 @@ def find_shortcut(home: str, appid: str) -> Installed | None:
             continue
         for profile in profiles:
             try:
-                shortcuts = vdf.read_shortcuts(profile / "config/shortcuts.vdf", lenient=True)
+                entries = _shortcut_index(profile / "config/shortcuts.vdf").get(appid, [])
             except (OSError, ValueError, UnicodeError) as error:
                 _log.info("shortcuts.vdf unreadable: %s", type(error).__name__ if not isinstance(error, ValueError) else error)
                 continue
-            for entry in shortcuts.values() if isinstance(shortcuts, dict) else ():
-                if not isinstance(entry, dict) or str(entry.get("appid")) != appid:
-                    continue
+            for entry in entries:
                 launched = from_launcher(home, appid, _unquote(entry.get("exe")), str(entry.get("launchoptions") or ""))
                 if launched:
                     return launched
@@ -499,7 +533,10 @@ def selector_installs(home: str, live_folders: tuple[str, ...] = (), on_confirme
     remaining = 1024
 
     def result(done: bool) -> dict:
-        return {"appids": sorted(appids), "complete": done, "rejected": dict(rejected)}
+        # A Steam library on an SD card or drive that is not mounted hides its games from Steam and from us.
+        unavailable = counts["unavailable_library"]
+        return {"appids": sorted(appids), "complete": done, "rejected": dict(rejected),
+                **({"unavailable_libraries": unavailable} if unavailable else {})}
 
     for library, _ in _available_libraries(home, counts, live_folders):
         try:

@@ -11667,10 +11667,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
             attempt(lambda: out.__setitem__("gpu_load", self._power_reader.read_gpu_busy()))
         if "power" in wanted:
             attempt(lambda: out.__setitem__("power", self._hud_package_power().get("watts")))
-        if wanted & {"battery", "battery_time"}:
+        if "battery_temp" in wanted:
+            attempt(lambda: out.__setitem__("battery_temp", self._battery.read_temperature_c()))
+        if wanted & {"battery", "battery_time", "battery_power", "battery_compact"}:
             def battery():
                 state = self._battery.read()
                 out["battery"] = state.get("percent")
+                out["battery_compact"] = state.get("percent")
+                out["battery_status"] = state.get("status")
+                watts = state.get("power_now_w")
+                out["battery_power"] = abs(watts) if watts is not None else None
                 out["battery_time"] = state.get("eta_seconds")
             attempt(battery)
         if "cpu_load" in wanted:
@@ -11852,6 +11858,19 @@ class Plugin(AmbientRpc, HudV2Rpc):
             and _monotonic() >= self._hud_redetect_at
         )
 
+    def _hud_session_check_due(self) -> bool:
+        return bool(self._hud_sessions) and _monotonic() >= self._hud_redetect_at
+
+    def _hud_sessions_restarted(self) -> bool:
+        # A restarted mangoapp (Bazzite restarts it around games) may read another presets file: follow it
+        # whatever the HUD shows, not only when it carries Panel's own metrics.
+        if not self._hud_session_check_due():
+            return False
+        if self._hud_sessions_gone():
+            return True
+        self._hud_redetect_at = _monotonic() + _HUD_REDETECT_S
+        return False
+
     def _hud_sessions_gone(self) -> bool:
         return bool(self._hud_sessions) and not any(
             mangohud_detect.session_alive(session) for session in self._hud_sessions
@@ -11905,13 +11924,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 if self._retry_pending_hud_reload()
                 else "written"
             )
-        if not self._pdc_active_ids or not self._pdc_presets_path:
+        if self._hud_sessions_restarted() and self._redetect_hud_sessions():
             return
-        if (
-            _monotonic() >= self._hud_redetect_at
-            and self._hud_sessions_gone()
-            and self._redetect_hud_sessions()
-        ):
+        if not self._pdc_active_ids or not self._pdc_presets_path:
             return
         extras = self._read_pdc_sources()
         values = self._pdc_values(extras)
@@ -11990,6 +12005,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             or (
                 not self._hud_reload_pending
                 and not self._hud_redetect_due()
+                and not self._hud_session_check_due()
                 and (not self._pdc_active_ids or not self._pdc_presets_path)
             )
         ):
@@ -12481,9 +12497,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._game_session_executor = executor
 
         def service_call(name, default):
-            def call(appid):
+            def call(*args):
                 service = getattr(self, "_upscaler_service", None)
-                return getattr(service, name)(appid) if service is not None else default
+                return getattr(service, name)(*args) if service is not None else default
             return call
 
         def probe(appid):
@@ -12515,7 +12531,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
         tracker = upscaler_game_session.GameSessions(
             injections=service_call("session_injections", None), runtime=service_call("session_mako_runtime", {}),
             probe=probe, emit=emit, submit=submit, submit_later=submit_later,
-            on_start=service_call("session_started", None))
+            on_start=service_call("session_started", None),
+            on_launch=service_call("session_launch_config", None),
+            log_cursor=service_call("session_lsfg_cursor", None),
+            log_window=service_call("session_lsfg_window", {"status": "service_unavailable"}))
         self._game_sessions = tracker
         return tracker
 

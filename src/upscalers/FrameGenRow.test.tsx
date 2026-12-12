@@ -155,7 +155,8 @@ it("returns to the last manual value when Manual is chosen again", async () => {
 it("saves the slider value as the manual one with the rest of the Lossless profile", async () => {
   withLsfg(lsfgProfile({ flow_scale: 0.65, flow_manual: true }));
   fireEvent.change(await screen.findByRole("slider", { name: "up.lsfg.flowScale" }), { target: { value: "40" } });
-  await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1", lsfgProfile({ flow_scale: 0.4, flow_manual: true, manual_scale: 0.4 })));
+  // The slider commits after a pause; a busy CI runner needs more than the default second.
+  await waitFor(() => expect(api.setLsfgGame).toHaveBeenCalledWith("1", lsfgProfile({ flow_scale: 0.4, flow_manual: true, manual_scale: 0.4 })), { timeout: 3000 });
 });
 it("deactivates an active Lossless profile explicitly", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, installed: true, foreign: false, profiles: { "1": { multiplier: 2, flow_scale: 0.75, performance: true } } });
@@ -209,7 +210,7 @@ it("stages Mako then configures it and its owned launcher on explicit activation
   fireEvent.change(screen.getByRole("combobox", { name: "up.fg.title" }), { target: { value: "mako" } });
   expect(api.setMakoGame).not.toHaveBeenCalled();
   fireEvent.click((await screen.findByRole("button", { name: "up.activate" })));
-  await waitFor(() => expect(api.managedLaunch).toHaveBeenCalledWith("1", 1, "mako", { env: { MAKO_CONFIG: "/config/mako/1.toml" }, wrappers: ["/private/mako-launch"] }, { isNonSteam: false, requireComplete: true }));
+  await waitFor(() => expect(api.managedLaunch).toHaveBeenCalledWith("1", 1, "mako", { env: { MAKO_CONFIG: "/config/mako/1.toml" }, wrappers: ["/private/mako-launch"] }, { isNonSteam: false, requireComplete: true, restoreMissing: true }));
 });
 it("activates Mako 5 with its own model and no Lossless.dll", async () => {
   api.getLsfgStatus.mockResolvedValue({ ...foreign, foreign: false });
@@ -432,7 +433,7 @@ it("publishes the row to the report as keys and versions, never as text", async 
   await screen.findByText("up.engine.updateFailed");
   await waitFor(() => expect(readFrameGenContext().frame_gen_row).toEqual({
     observed_at: expect.any(Number), appid: 1, engine: "mako5", label: "Mako 5.0", installed: "5.0.0", available: "5.5.0",
-    phase: null, message: "up.engine.updateFailed", foreign_notice: false,
+    phase: null, message: "up.engine.updateFailed", foreign_notice: false, anr_offered: false,
   }));
   cleanup();
   expect(readFrameGenContext()).toEqual({});
@@ -623,6 +624,7 @@ it("offers HelixSR-FG alongside ANR and selects only on explicit activation", as
 
   const picker = await screen.findByRole("combobox", { name: "up.fg.title" });
   expect(screen.getByRole("option", { name: "up.fg.pick.anr" })).toBeTruthy();
+  expect(readFrameGenContext().frame_gen_row?.anr_offered).toBe(true);
   expect(screen.getByRole("option", { name: "up.fg.pick.helixsr-fg" })).toBeTruthy();
   expect((picker as HTMLSelectElement).value).toBe("off");
   fireEvent.change(picker, { target: { value: "helixsr-fg" } });

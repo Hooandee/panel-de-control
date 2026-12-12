@@ -2,9 +2,11 @@ import { FC, useCallback, useEffect, useId, useLayoutEffect, useRef, type CSSPro
 
 import { DASH, LABELS, colorFor, formatValue, fraction, graphTop, rangeOf } from "../core/format";
 import type { PieceGroup } from "../core/groups";
-import type { FontId, HudPiece, HudSnapshot, PieceStyle } from "../core/types";
+import { isFrameMargin, type FontId, type HudPiece, type HudSnapshot, type PieceStyle } from "../core/types";
 import { COMPANION, FONT_FAMILY, FONT_STYLE, FONT_WEIGHT } from "./fonts";
 import { drawGraph, refsOf } from "./graphDraw";
+import { BatteryGlyph } from "../../components/BatteryGlyph";
+import { HUD_V2_STRINGS } from "./strings";
 
 export interface LiveSource {
   latest(): HudSnapshot | null;
@@ -22,7 +24,9 @@ function useLive(source: LiveSource, apply: (snapshot: HudSnapshot | null) => vo
 
 function valueOf(piece: HudPiece, snapshot: HudSnapshot | null): number | null {
   if (!piece.metric || !snapshot) return null;
-  return snapshot.values[piece.metric] ?? null;
+  const value = snapshot.values[piece.metric];
+  if (value == null) return null;
+  return isFrameMargin(piece.metric) ? Math.sign(value) * Math.round(Math.abs(value) * 10) / 10 : value;
 }
 
 const clocks = new Map<string, Intl.DateTimeFormat>();
@@ -295,6 +299,21 @@ const labelFace = (piece: HudPiece): CSSProperties => (piece.style.font === "seg
 
 const unitText = (unit: string, tight: boolean) => (tight && unit.startsWith("°") ? <><span style={narrow}>°</span>{unit.slice(1)}</> : unit);
 
+const LiveUnit: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ piece, source, locale }) => {
+  const node = useRef<HTMLSpanElement>(null);
+  useLive(source, useCallback((snapshot: HudSnapshot | null) => {
+    const value = valueOf(piece, snapshot);
+    if (node.current) setText(node.current, value === null ? "" : textOf(piece, value, locale).unit);
+  }, [piece, locale]));
+  return <span ref={node} />;
+};
+
+function displayUnit(piece: HudPiece, source: LiveSource, locale: string, tight = false) {
+  if (!piece.metric || !piece.style.unit) return "";
+  if (piece.metric === "playtime" || piece.metric === "battery_time") return <LiveUnit piece={piece} source={source} locale={locale} />;
+  return unitText(formatValue(piece.metric, null, locale).unit, tight);
+}
+
 /**
  * Seven segments draw the decimal comma as a point and the dash as the middle bar. The unlit segments show through
  * as on a real panel: every lit figure sits over an "8" in the same place.
@@ -323,7 +342,7 @@ const Readout: FC<{ piece: HudPiece; source: LiveSource; locale: string; boxed: 
   const { style } = piece;
   const tight = TIGHT.has(style.font);
   const label = labelOf(piece);
-  const unit = piece.metric && style.unit ? formatValue(piece.metric, null, locale).unit : "";
+  const unit = displayUnit(piece, source, locale, tight);
   const skew = style.skew ?? 0;
   const upright: CSSProperties = skew ? { display: "inline-block", transform: `skewX(${-skew}deg)` } : {};
   const tagged = isTagged(piece);
@@ -340,7 +359,7 @@ const Readout: FC<{ piece: HudPiece; source: LiveSource; locale: string; boxed: 
   const reading = (
     <span style={{ display: "inline-flex", alignItems: "baseline", gap: "0.2em", ...(tagged ? { flex: 1, justifyContent: "flex-end", padding: padOf(piece) } : {}) }}>
       {figure}
-      {unit && <span style={{ ...secondary(piece, true), ...unitFace(piece), ...upright }}>{unitText(unit, tight)}</span>}
+      {unit && <span style={{ ...secondary(piece, true), ...unitFace(piece), ...upright }}>{unit}</span>}
     </span>
   );
   const name = label && (tagged
@@ -390,7 +409,7 @@ const Ring: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
     if (value.current) setText(value.current, textOf(piece, reading, locale).text);
   }, [piece, locale]);
   useLive(source, apply);
-  const unit = piece.style.unit ? formatValue(piece.metric!, null, locale).unit : "";
+  const unit = displayUnit(piece, source, locale);
   const label = piece.style.label ? labelOf(piece) || LABELS[piece.metric!] : "";
   return (
     <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, true), color: piece.style.accent ?? "#ffffff", position: "relative", justifyContent: "center", ...(piece.style.bg || piece.style.finish ? { padding: vh(piece.style.size * 0.3), ...(piece.style.radius > 0 ? { borderRadius: "50%", alignSelf: "center" } : {}) } : {}) }}>
@@ -426,7 +445,7 @@ const Bar: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: Joi
     if (value.current) setText(value.current, textOf(piece, reading, locale).text);
   }, [piece, locale]);
   useLive(source, apply);
-  const unit = piece.style.unit ? formatValue(piece.metric!, null, locale).unit : "";
+  const unit = displayUnit(piece, source, locale);
   const segmented = piece.style.grid === "graticule";
   const mask: CSSProperties = segmented ? { WebkitMaskImage: SEGMENTS, maskImage: SEGMENTS } : {};
   return (
@@ -489,6 +508,7 @@ const Graph: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: J
       fontPx,
       graticule,
       refs: refsOf(piece.metric),
+      bottom: isFrameMargin(piece.metric) ? Math.min(rangeOf(piece.metric!)[0], ...points) : 0,
       top: points.length ? graphTop(piece.metric!, points) : 1,
     });
   }, [piece, graticule]);
@@ -527,7 +547,7 @@ const Graph: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: J
     <div className="pdc-hud-piece" data-piece={piece.id} style={frame(piece, true, joint)}>
       {labelOf(piece) && <span style={secondary(piece)}>{labelOf(piece)}</span>}
       <canvas ref={canvas} style={graticule ? { width: "8em", height: "6.4em", display: "block" } : { width: "7em", height: "2.2em", display: "block" }} />
-      {piece.style.unit && <span style={{ display: "inline-flex", alignItems: "baseline", gap: "0.14em", fontSize: "0.8em" }}><span ref={value} data-value>{DASH}</span><span style={{ ...small, ...unitFace(piece) }}>{formatValue(piece.metric!, null, locale).unit}</span></span>}
+      {piece.style.unit && <span style={{ display: "inline-flex", alignItems: "baseline", gap: "0.14em", fontSize: "0.8em" }}><span ref={value} data-value>{DASH}</span><span style={{ ...small, ...unitFace(piece) }}>{displayUnit(piece, source, locale)}</span></span>}
     </div>
   );
 };
@@ -563,7 +583,7 @@ const Gauge: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: J
     if (value.current) setText(value.current, textOf(piece, reading, locale).text);
   }, [piece, locale]);
   useLive(source, apply);
-  const unit = piece.style.unit ? formatValue(piece.metric!, null, locale).unit : "";
+  const unit = displayUnit(piece, source, locale);
   const tick = piece.style.accent ?? "#ffffff";
   return (
     <div className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, true, joint), color: tick, position: "relative", display: "inline-block" }}>
@@ -606,7 +626,7 @@ const Blocks: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: 
   }, [piece, locale]);
   useLive(source, apply);
   const label = labelOf(piece);
-  const unit = piece.style.unit ? formatValue(piece.metric!, null, locale).unit : "";
+  const unit = displayUnit(piece, source, locale);
   return (
     <div ref={root} className="pdc-hud-piece" data-piece={piece.id} style={frame(piece, true, joint)}>
       {label && <span style={secondary(piece)}>{label}</span>}
@@ -634,13 +654,14 @@ const NOTCH = "0.8em";
 const NUMERAL_MARGIN = 0.9;
 
 const Tape: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ piece, source, locale }) => {
+  const minimum = isFrameMargin(piece.metric) ? -TAPE_MAX : 0;
   const layers = useRef<Array<HTMLDivElement | null>>([]);
   const numerals = useRef<Array<HTMLDivElement | null>>([]);
   const value = useRef<HTMLSpanElement>(null);
   const pointer = useRef<HTMLDivElement>(null);
   const apply = useCallback((snapshot: HudSnapshot | null) => {
     const reading = valueOf(piece, snapshot);
-    const at = reading === null ? 0 : Math.min(TAPE_MAX, Math.max(0, reading));
+    const at = reading === null ? 0 : Math.min(TAPE_MAX, Math.max(minimum, reading));
     const shift = `translateY(${(TAPE_HEIGHT / 2 - (TAPE_MAX - at) * TAPE_EM).toFixed(2)}em)`;
     for (const layer of layers.current) {
       if (layer) {
@@ -650,17 +671,17 @@ const Tape: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
     }
     // Numerals only show while they sit wholly inside the strip, so none is ever cut off.
     numerals.current.forEach((node, index) => {
-      if (node) node.style.visibility = Math.abs(index * 2 * TAPE_STEP - at) * TAPE_EM <= TAPE_HEIGHT / 2 - NUMERAL_MARGIN ? "visible" : "hidden";
+      if (node) node.style.visibility = Math.abs(minimum + index * 2 * TAPE_STEP - at) * TAPE_EM <= TAPE_HEIGHT / 2 - NUMERAL_MARGIN ? "visible" : "hidden";
     });
     if (value.current) setText(value.current, textOf(piece, reading, locale).text);
     if (pointer.current) pointer.current.style.color = colorFor(piece.style, reading);
   }, [piece, locale]);
   useLive(source, apply);
   const { style } = piece;
-  const ticks = Array.from({ length: TAPE_MAX / TAPE_STEP + 1 }, (_, index) => index * TAPE_STEP);
+  const ticks = Array.from({ length: (TAPE_MAX - minimum) / TAPE_STEP + 1 }, (_, index) => minimum + index * TAPE_STEP);
   const majors = ticks.filter((tick) => tick % (2 * TAPE_STEP) === 0);
   const top = (tick: number) => `${((TAPE_MAX - tick) * TAPE_EM).toFixed(2)}em`;
-  const layer = (): CSSProperties => ({ position: "absolute", left: 0, top: 0, width: "100%", height: `${TAPE_MAX * TAPE_EM}em`, willChange: "transform" });
+  const layer = (): CSSProperties => ({ position: "absolute", left: 0, top: 0, width: "100%", height: `${(TAPE_MAX - minimum) * TAPE_EM}em`, willChange: "transform" });
   const hairline = vh(0.12);
   const cut = `polygon(0 50%, ${NOTCH} 0, 100% 0, 100% 100%, ${NOTCH} 100%)`;
   const fill = style.bg ? `linear-gradient(${style.bg}, ${style.bg}), black` : "black";
@@ -753,9 +774,9 @@ const Dial: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
   }, [piece, locale]);
   useLive(source, apply);
   // The dial names what it reads under the hub, where the needle never sweeps: its label, or the unit when the metric has no label (FPS).
-  const unit = style.unit ? formatValue(metric, null, locale).unit : "";
+  const unit = displayUnit(piece, source, locale);
   const label = labelOf(piece);
-  const caption = label && unit ? `${label} ${unit}` : label || unit;
+  const caption = label && unit ? <>{label} {unit}</> : label || unit;
   const stops = style.colorRule?.stops ?? [];
   const zones = stops.map((stop, index, all) => ({
     from: Math.max(low, Math.min(high, index === 0 ? low : stop.at)),
@@ -836,8 +857,52 @@ const Dial: FC<{ piece: HudPiece; source: LiveSource; locale: string }> = ({ pie
   );
 };
 
+function batteryStatusText(battery: HudSnapshot["batteryDetail"], locale: string): string {
+  const labels = HUD_V2_STRINGS[locale as keyof typeof HUD_V2_STRINGS] ?? HUD_V2_STRINGS.en;
+  switch (battery?.status) {
+    case "Charging": return `⚡ ${labels["hud2.battery.charging"]}`;
+    case "Full": return `✓ ${labels["hud2.battery.full"]}`;
+    case "Not charging": return labels["hud2.battery.idle"];
+    case "Discharging": {
+      if (battery.seconds == null) return DASH;
+      const { text, unit } = formatValue("battery_time", battery.seconds, locale);
+      return `${text} ${unit}`;
+    }
+    default: return DASH;
+  }
+}
+
+const CompactBattery: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: Joint }> = ({ piece, source, locale, joint }) => {
+  const value = useRef<HTMLSpanElement>(null);
+  const detail = useRef<HTMLSpanElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  useLive(source, useCallback((snapshot: HudSnapshot | null) => {
+    const percent = valueOf(piece, snapshot);
+    const battery = snapshot?.batteryDetail;
+    if (root.current) {
+      root.current.style.color = colorFor(piece.style, percent);
+      root.current.style.setProperty("--pdc-battery-fill", String(fraction("battery", percent)));
+    }
+    if (value.current) setText(value.current, percent == null ? DASH : `${percent}${piece.style.unit ? " %" : ""}`);
+    if (detail.current) setText(detail.current, batteryStatusText(battery, locale));
+  }, [piece, locale]));
+  return (
+    <div ref={root} className="pdc-hud-piece" data-piece={piece.id} style={{ ...frame(piece, piece.shape === "pill", joint), gap: "0.5em" }}>
+      {labelOf(piece) && <span style={secondary(piece)}>{labelOf(piece)}</span>}
+      <span style={{ position: "relative", minWidth: "3.7ch", padding: "0.12em 0.4em 0.12em 0.2em", textAlign: "center" }}>
+        <BatteryGlyph color="currentColor" outline="currentColor" fillOpacity={0.2} style={{ strokeWidth: 3, position: "absolute", inset: 0, width: "100%", height: "100%" }} />
+        <span ref={value} data-value style={{ position: "relative" }}>{DASH}</span>
+      </span>
+      <span ref={detail} style={unitFace(piece)}>{DASH}</span>
+    </div>
+  );
+};
+
 export const PieceView: FC<{ piece: HudPiece; source: LiveSource; locale: string; joint?: Joint }> = ({ piece, source, locale, joint }) => {
   const metric = piece.kind === "metric";
+  if (piece.metric === "battery_compact" && (piece.shape === "pill" || piece.shape === "text")) {
+    return <CompactBattery piece={piece} source={source} locale={locale} joint={joint} />;
+  }
   switch (piece.shape) {
     case "ring": return <Ring piece={piece} source={source} locale={locale} />;
     case "bar": return <Bar piece={piece} source={source} locale={locale} joint={joint} />;

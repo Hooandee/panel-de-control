@@ -1,5 +1,6 @@
 import hashlib
 import io
+import json
 import os
 import time
 import zipfile
@@ -23,6 +24,24 @@ def _write(path: Path, data: bytes | str = b"x") -> Path:
     return path
 
 
+def test_witcher_anr_report_distinguishes_provider_from_request(tmp_path):
+    log = Path(__file__).parent / "fixtures/upscalers/witcher_anr_1575.txt"
+    _write(tmp_path / PROVIDER / "nvngx_dlssg.dll")
+    target = _write(tmp_path / PROVIDER / "nr_fg-1.log", log.read_bytes())
+
+    report = diagnostics._anr_log(tmp_path)
+    assert report["provider"] is True
+    assert report["request_seen"] is False
+    assert report["generated_frames_seen"] is False
+
+    with target.open("a") as handle:
+        handle.write("\n[23:24:01.100] [info] frame generation feature: 1920x1200\n"
+                     "[23:24:11.100] [info] pacing: 40 real frames in 10.0 s; evaluates ours 40 NVIDIA's 0\n")
+    report = diagnostics._anr_log(tmp_path)
+    assert report["request_seen"] is True
+    assert report["generated_frames_seen"] is True
+
+
 def test_anr_is_a_route_only_for_dx12_dlss_fg_games_on_amd_handheld_gpus():
     routes = catalog.fg_routes("rdna3", DLSSG, ["d3d12"], streamline=2, generation=9)
     assert routes["anr"]["input"] == "nvngxfg" and routes["anr"]["provider"] == catalog.ANR_PROVIDER
@@ -39,6 +58,15 @@ def test_anr_is_a_route_only_for_dx12_dlss_fg_games_on_amd_handheld_gpus():
     # Where Winds Meet imports only d3d11 and loads D3D12 from its Agility SDK folder.
     d3d11 = solution_plan.resolve("rdna3", {"inputs": DLSSG, "apis": ["d3d11"], "streamline": 2}, generation=10)
     assert "anr" in d3d11["offered_fg_plan"]["routes"]
+
+
+def test_reported_god_of_war_shortcut_has_dlss_upscaling_but_no_anr():
+    fixture = json.loads((Path(__file__).parent / "fixtures/issue_1651_anr.json").read_text())
+    plan = solution_plan.resolve(fixture["gpu"], fixture["game_files"], generation=10)
+    offered = plan["offered_fg_plan"]["routes"]
+    assert "optiscaler" in offered
+    assert "anr" not in offered
+    assert solution_plan.requested_fg(plan, {"fg": "on", "fg_route": "anr"}) is None
 
 
 def test_overrides_hand_dlssg_back_whenever_anr_is_not_the_route():
@@ -64,13 +92,15 @@ def test_anr_build_is_fsr_412_on_optiscaler_10_and_only_while_that_build_is_avai
 
 
 @pytest.fixture
-def anr_setup(tmp_path, monkeypatch):
-    monkeypatch.setattr(recipe_catalog, "bundled", lambda: recipe_catalog.Catalog(1, 0, {}, {}, {}))
+def anr_setup(tmp_path, monkeypatch, request):
+    appid = getattr(request, "param", APPID)
+    if appid != "292030":
+        monkeypatch.setattr(recipe_catalog, "bundled", lambda: recipe_catalog.Catalog(1, 0, {}, {}, {}))
     home = tmp_path / "home"
     root = home / ".local/share/Steam"
     _write(root / "steamapps/libraryfolders.vdf", '"libraryfolders"\n{\n "0"\n {\n  "path" "%s"\n }\n}\n' % root)
-    _write(root / f"steamapps/appmanifest_{APPID}.acf",
-           '"AppState"\n{\n "appid" "%s"\n "name" "Wizard"\n "installdir" "Wizard"\n "StateFlags" "4"\n}\n' % APPID)
+    _write(root / f"steamapps/appmanifest_{appid}.acf",
+           '"AppState"\n{\n "appid" "%s"\n "name" "Wizard"\n "installdir" "Wizard"\n "StateFlags" "4"\n}\n' % appid)
     game = root / "steamapps/common/Wizard/Phoenix/Binaries/Win64"
     _write(game / "Wizard.exe", b"MZ" + b"\0" * 4096)
     _write(game / "nvngx_dlssg.dll")
@@ -102,9 +132,132 @@ def anr_setup(tmp_path, monkeypatch):
     _write(unpacked / ".complete", anr.sha256)
     proc = tmp_path / "proc"
     proc.mkdir()
-    service = UpscalerService(str(home), str(state), "rdna3", proc=str(proc))
+    service = UpscalerService(str(home), str(state), "rdna3", proc=str(proc), device="steam_machine")
     service.search = lambda term: []
     return service, game
+
+
+@pytest.fixture
+def witcher_profile(anr_setup, monkeypatch):
+    service, _ = anr_setup
+    monkeypatch.setattr(recipe_catalog.host_platform, "system", lambda: "Linux")
+    monkeypatch.setattr(recipe_catalog.host_platform, "machine", lambda: "x86_64")
+    prefix = Path(service.home) / ".local/share/Steam/steamapps/compatdata/292030/pfx/drive_c/users/steamuser"
+    settings = prefix / "Documents/The Witcher 3/dx12user.settings"
+    original = b"[Rendering]\r\nAllowDLSS=true\r\n[PostProcess]\r\nAAMode=4\r\nFSR2Quality=3\r\nDLSSQuality=1\r\n"
+    return service, settings, original
+
+
+@pytest.mark.parametrize("anr_setup", ["292030"], indirect=True)
+def test_witcher_keeps_game_quality_when_changing_build(witcher_profile):
+    service, path, original = witcher_profile
+    _write(path, original)
+    service.install("292030", {"build": "new"})
+    assert b"FSR2Quality=3" in path.read_bytes()
+
+    changed = path.read_bytes().replace(b"FSR2Quality=3", b"FSR2Quality=4")
+    path.write_bytes(changed)
+    assert service.game("292030")["recipe_info"]["game_config_matches"] is True
+    service.install("292030", {"build": "old"})
+    assert path.read_bytes() == changed
+    service.uninstall("292030")
+    assert path.read_bytes() == original.replace(b"FSR2Quality=3", b"FSR2Quality=4")
+
+
+@pytest.mark.parametrize("anr_setup", ["292030"], indirect=True)
+@pytest.mark.parametrize("change", ["gpu", "catalog", "game_missing", "prefix_missing"])
+def test_witcher_removal_uses_the_saved_profile(witcher_profile, monkeypatch, change):
+    service, path, original = witcher_profile
+    _write(path, original)
+    service.install("292030", {"build": "new"})
+    assert path.read_bytes() != original
+    if change == "gpu":
+        service.gpu = "intel"
+    elif change == "catalog":
+        monkeypatch.setattr(recipe_catalog, "bundled", lambda: recipe_catalog.Catalog(1, 0, {}, {}, {}))
+    elif change == "game_missing":
+        (Path(service.home) / ".local/share/Steam/steamapps/appmanifest_292030.acf").unlink()
+    else:
+        offline = path.rename(path.with_suffix(".offline"))
+
+    service.uninstall("292030")
+
+    if change == "prefix_missing":
+        removal = service.state["games"]["292030"]["last_removal"]["game_config_profile"]
+        assert removal["state"] == "missing"
+        assert "pending_receipt" in removal
+        assert service.diagnose("292030")["last_removal"]["game_config_profile"] == {"state": "missing", "pending": True}
+        offline.rename(path)
+        reloaded = UpscalerService(service.home, str(service.state_path.parent), "intel", proc=service.proc)
+        reloaded.session_launch_config("292030")
+        assert "pending_receipt" not in reloaded.state["games"]["292030"]["last_removal"]["game_config_profile"]
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize("anr_setup", ["292030"], indirect=True)
+def test_witcher_applies_the_profile_after_the_game_creates_its_settings(witcher_profile):
+    service, path, original = witcher_profile
+    service.install("292030", {"build": "new"})
+    _write(path, original)
+
+    service.session_launch_config("292030")
+
+    assert b"AAMode=5" in path.read_bytes()
+    service.uninstall("292030")
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize("anr_setup", ["292030"], indirect=True)
+@pytest.mark.parametrize("device,gpu,enabled", [
+    ("steam_deck_lcd", "rdna2", True),
+    ("legion_go_s", "rdna3", True),
+    ("", "rdna35", True),
+    ("", "rdna4", True),
+    ("msi_claw_8_ai_plus", "intel", False),
+])
+def test_witcher_offers_the_game_profile_on_amd_proton(witcher_profile, device, gpu, enabled):
+    service, _, _ = witcher_profile
+    service.device, service.gpu = device, gpu
+    info = service.game("292030")["recipe_info"]
+    assert info["game_fsr_mako"] is enabled
+    assert info["game_config"] is enabled
+
+
+@pytest.mark.parametrize("anr_setup", ["292030"], indirect=True)
+def test_witcher_uses_fsr_instead_of_anr_and_removal_restores_the_original_settings(anr_setup, monkeypatch):
+    service, _ = anr_setup
+    monkeypatch.setattr(recipe_catalog.host_platform, "system", lambda: "Linux")
+    monkeypatch.setattr(recipe_catalog.host_platform, "machine", lambda: "x86_64")
+    appid = "292030"
+    report = json.loads((Path(__file__).parent / "fixtures/upscalers/witcher_removal_1586.json").read_text())
+    settings = report["dx12_settings"]["stock"]
+    path = (Path(service.home) / ".local/share/Steam/steamapps/compatdata/292030/pfx/drive_c/users/steamuser"
+            / "Documents/The Witcher 3/dx12user.settings")
+    original = "[Rendering]\r\nAllowDLSS = true \r\nAllowDLSSG=true\r\n[PostProcess]\r\n"
+    original += "\r\n".join(f"{key}={value}" for key, value in settings.items())
+    _write(path, original)
+    assert service.game(appid)["fg_plan"] is None
+    assert service.game(appid)["recipe_info"]["game_fsr_mako"]
+    with pytest.raises(UpscalerError, match="fg_route_unavailable"):
+        service.install(appid, {"build": "new", "fg": "on", "fg_route": "anr"})
+    assert path.read_bytes() == original.encode()
+    choice = {"build": "new", "fg": "off"}
+    checkpoint = service.begin_scaler_transition(appid)
+    service.install(appid, choice)
+    assert b"AllowDLSS = false \r\n" in path.read_bytes()
+    service.finish_scaler_transition(appid, checkpoint["token"], rollback=True)
+    assert path.read_bytes() == original.encode()
+
+    service.install(appid, choice)
+    service.install(appid, choice)
+    applied = path.read_bytes()
+    assert applied == original.replace("AllowDLSS = true", "AllowDLSS = false").encode()
+
+    changed = applied.replace(b"AAMode=5", b"AAMode=6")
+    changed += b"\r\n[Viewport]\r\nAMDAntiLag=1\r\n"
+    path.write_bytes(changed)
+    service.uninstall(appid)
+    assert path.read_bytes() == original.encode() + b"\r\n[Viewport]\r\nAMDAntiLag=1\r\n"
 
 
 def test_installing_anr_puts_its_provider_in_optiscalers_custom_folder_and_takes_it_out(anr_setup):

@@ -6,7 +6,7 @@ import { useI18n } from "../../i18n";
 import { OverGameComposition, UIComposition } from "../../platform/overGameComposition";
 import { setTopCentreReach } from "../../platform/topCentre";
 import { resolveLayout } from "../core/restyle";
-import { groupsOf, metricsOf } from "../core/groups";
+import { groupsOf, isUnsupported, metricsOf } from "../core/groups";
 import { ensureFonts } from "./fonts";
 import { GroupView } from "./pieces";
 import { hudEvent } from "../steam/hudLog";
@@ -34,8 +34,27 @@ export const HudOverlay: FC = () => {
   const visible = shown === "shown";
   const layout = useMemo(() => (settings ? resolveLayout(settings) : null), [settings]);
   const capabilities = view.state?.capabilities;
-  const groups = useMemo(() => (layout ? groupsOf(layout, capabilities) : []), [layout, capabilities]);
   const metrics = useMemo(() => (layout ? metricsOf(layout, capabilities) : []), [layout, capabilities]);
+  const missingTemperature = layout?.pieces.some((piece) =>
+    !piece.hidden && piece.metric?.endsWith("_temp") && isUnsupported(piece, capabilities));
+  useEffect(() => {
+    if (!runtime || !visible || !missingTemperature) return;
+    const timer = window.setInterval(() => void runtime.refreshCapabilities(), 60_000);
+    return () => window.clearInterval(timer);
+  }, [runtime, visible, missingTemperature]);
+
+  const watchesEfficiency = visible && metrics.includes("fps_per_watt");
+  const [hasEfficiency, setHasEfficiency] = useState(false);
+  useLayoutEffect(() => {
+    if (!runtime || !watchesEfficiency) { setHasEfficiency(false); return; }
+    const stream = runtime.stream;
+    setHasEfficiency(stream.latest()?.values.fps_per_watt != null);
+    return stream.subscribe(snapshot => setHasEfficiency(snapshot.values.fps_per_watt != null));
+  }, [runtime, watchesEfficiency]);
+  const groups = useMemo(() => {
+    if (!layout) return [];
+    return groupsOf(layout, capabilities, watchesEfficiency && !hasEfficiency ? "fps_per_watt" : undefined);
+  }, [layout, capabilities, watchesEfficiency, hasEfficiency]);
   const metricsKey = metrics.join(",");
 
   useEffect(() => runtime?.markOverlayMounted(), [runtime]);

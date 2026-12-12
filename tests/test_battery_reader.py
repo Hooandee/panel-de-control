@@ -18,6 +18,38 @@ def test_no_battery_is_empty_but_honest(tmp_path):
     assert state["percent"] is None
 
 
+def test_temperature_only_uses_the_system_battery_and_recovers(tmp_path):
+    _mk_supply(tmp_path, "accessory", {"type": "Battery", "scope": "Device", "temp": "200"})
+    _mk_supply(tmp_path, "battery", {"type": "Battery", "capacity": "70"})
+    reader = BatteryReader(root=str(tmp_path))
+    assert reader.read_temperature_c() is None
+    for raw, expected in (("327", 32.7), ("unavailable", None), ("0", 0.0), ("-12", -1.2)):
+        _mk_supply(tmp_path, "battery", {"temp": raw})
+        assert reader.read_temperature_c() == expected
+
+
+def test_galileo_battery_temperature_uses_only_the_labelled_valve_sensor(tmp_path):
+    _mk_supply(tmp_path, "BAT1", {"type": "Battery", "present": "1", "capacity": "100"})
+    chip = tmp_path / "sys/class/hwmon/hwmon3"
+    chip.mkdir(parents=True)
+    (chip / "name").write_text("steamdeck_hwmon")
+    (chip / "temp1_label").write_text("Battery Temp")
+    (chip / "temp1_input").write_text("24000")
+    reader = BatteryReader(root=str(tmp_path))
+    assert reader.read_temperature_c() == 24
+    _mk_supply(tmp_path, "BAT1", {"temp": "230"})
+    assert reader.read_temperature_c() == 23
+    _mk_supply(tmp_path, "BAT1", {"temp": "unavailable"})
+    (chip / "temp1_label").write_text("CPU")
+    assert reader.read_temperature_c() is None
+    (chip / "temp1_label").write_text("Battery Temp")
+    (chip / "name").write_text("other")
+    assert reader.read_temperature_c() is None
+    (chip / "name").write_text("steamdeck_hwmon")
+    chip.rename(chip.with_name("hwmon8"))
+    assert reader.read_temperature_c() == 24
+
+
 def test_reads_full_energy_battery(tmp_path):
     root = str(tmp_path)
     _mk_supply(root, "BAT0", {
@@ -43,6 +75,17 @@ def test_reads_full_energy_battery(tmp_path):
     assert state["power_now_w"] == 15.0
     # eta = remaining(30000 mWh) / 15 W = 2h -> 7200 s
     assert state["eta_seconds"] == 7200
+
+
+def test_peripheral_and_empty_slot_do_not_supply_host_battery_metrics(tmp_path):
+    _mk_supply(tmp_path, "hid-controller", {"type": "Battery", "scope": "Device", "capacity": "80"})
+    _mk_supply(tmp_path, "BAT0", {"type": "Battery", "present": "0", "capacity": "0"})
+    reader = BatteryReader(root=str(tmp_path))
+    assert not reader.read()["present"]
+    _mk_supply(tmp_path, "BAT1", {"type": "Battery", "capacity": "60"})
+    assert reader.read()["percent"] == 60
+    _mk_supply(tmp_path, "BAT1", {"present": "0"})
+    assert not reader.read()["present"]
 
 
 def test_charge_units_converted_via_voltage(tmp_path):

@@ -1,5 +1,149 @@
 # Changelog
 
+## [0.108.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.107.1...panel-de-control-v0.108.0) (2026-12-11)
+
+
+### Español
+
+El HUD v2 estrena dos plantillas y nuevas piezas que puedes combinar en el editor para crear tu propio diseño.
+
+* Con la plantilla Autonomía del HUD v2 puedes ver de un vistazo cuánta batería te queda, para cuánto tiempo de juego da y cuántos vatios estás gastando. Al enchufar el cargador, el estado de carga ocupa el lugar del tiempo restante.
+* La plantilla Sesión reúne la hora, cuánto llevas jugando esta vez y el tiempo total que Steam registra para ese juego.
+* Si estás ajustando un juego para que dure más la batería, puedes añadir FPS/W desde el editor. Mientras juegas con batería, te muestra cuántos fotogramas por segundo consigues por cada vatio.
+* También puedes elegir un objetivo de 30, 40 o 60 FPS y ver el margen del último fotograma en milisegundos. Si el valor es negativo, ese fotograma ha tardado más de lo que permite tu objetivo.
+
+### English
+
+HUD v2 adds two templates and new pieces you can combine in the editor to build your own layout.
+
+* The Battery life template in HUD v2 shows your charge, estimated playtime left and power draw at a glance. Plug in the charger and the remaining time gives way to the charging status.
+* The Session template shows the clock, how long you've been playing this session and your total Steam playtime for that game.
+* When tuning a game for longer battery life, add FPS/W in the editor to see how many frames per second you get for each watt drawn from the battery.
+* Pick a target of 30, 40 or 60 FPS to see how much time the last frame had to spare, in milliseconds. A negative value means the frame took longer than your target allows.
+
+### Italiano
+
+Nell’HUD v2 trovi due nuovi modelli e nuovi elementi da combinare nell’editor per creare il tuo layout.
+
+* Il modello Autonomia dell'HUD v2 mostra a colpo d'occhio la carica, il tempo di gioco rimasto e il consumo in watt. Quando colleghi il caricatore, al posto del tempo rimasto compare lo stato di carica.
+* Il modello Sessione riunisce l'ora, il tempo trascorso nella partita in corso e il tempo totale registrato da Steam per quel gioco.
+* Se stai regolando un gioco per far durare di più la batteria, puoi aggiungere FPS/W dall'editor. Quando giochi a batteria, vedi quanti fotogrammi al secondo ottieni per ogni watt consumato.
+* Puoi scegliere un obiettivo di 30, 40 o 60 FPS e vedere il margine dell'ultimo fotogramma in millisecondi. Un valore negativo indica che quel fotogramma ha richiesto più tempo del previsto.
+
+### Deutsch
+
+Das HUD v2 hat zwei neue Vorlagen und neue Elemente, die du im Editor zu deinem eigenen Layout kombinieren kannst.
+
+* Die Vorlage Akkulaufzeit im HUD v2 zeigt dir auf einen Blick den Ladestand, die geschätzte restliche Spielzeit und den Verbrauch in Watt. Schließt du das Ladegerät an, siehst du statt der Restzeit den Ladestatus.
+* Die Vorlage Sitzung zeigt die Uhrzeit, die Dauer deiner aktuellen Partie und die gesamte Spielzeit, die Steam für dieses Spiel erfasst hat.
+* Wenn du ein Spiel auf längere Akkulaufzeit abstimmst, kannst du im Editor FPS/W hinzufügen. Im Akkubetrieb siehst du dann, wie viele Bilder pro Sekunde du pro Watt bekommst.
+* Für ein Ziel von 30, 40 oder 60 FPS kannst du dir anzeigen lassen, wie viele Millisekunden beim letzten Bild übrig waren. Ein negativer Wert bedeutet, dass das Bild länger gebraucht hat, als dein Ziel erlaubt.
+
+### Português (Brasil)
+
+O HUD v2 ganhou dois modelos e novas peças que você pode combinar no editor para montar seu próprio layout.
+
+* O modelo Autonomia do HUD v2 mostra a carga da bateria, quanto tempo de jogo ainda resta e o consumo em watts. Ao conectar o carregador, o estado da carga aparece no lugar do tempo restante.
+* O modelo Sessão mostra a hora, há quanto tempo você está jogando nesta sessão e o tempo total que a Steam registrou nesse jogo.
+* Se estiver ajustando um jogo para a bateria durar mais, adicione FPS/W pelo editor. Ao jogar na bateria, você vê quantos quadros por segundo consegue por watt consumido.
+* Escolha uma meta de 30, 40 ou 60 FPS para ver a margem do último quadro em milissegundos. Se o valor for negativo, aquele quadro demorou mais do que a meta permite.
+
+### Français
+
+Le HUD v2 propose deux nouveaux modèles et de nouveaux éléments à combiner dans l’éditeur pour créer votre propre affichage.
+
+* Le modèle Autonomie du HUD v2 affiche le niveau de la batterie, le temps de jeu restant estimé et la consommation en watts. Quand vous branchez le chargeur, l'état de charge remplace le temps restant.
+* Le modèle Session affiche l'heure, la durée de la partie en cours et le temps de jeu total enregistré par Steam pour ce jeu.
+* Pour régler un jeu de façon à économiser la batterie, ajoutez FPS/W dans l'éditeur. Sur batterie, vous verrez combien d'images par seconde vous obtenez pour chaque watt consommé.
+* Choisissez une cible de 30, 40 ou 60 FPS pour voir la marge de la dernière image en millisecondes. Une valeur négative signifie que l'image a pris plus de temps que ne le permet votre cible.
+
+## [0.107.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.107.0...panel-de-control-v0.107.1) (2026-12-11)
+
+
+### Español
+
+* El HUD v2 ya se ve sobre los juegos con la versión beta (Preview) de Steam. Antes no aparecía y su interruptor salía desactivado.
+* En Bazzite, el HUD de siempre ya no desaparece al salir de un juego.
+* Red Dead Redemption 2 activa también el FSR 2 del propio juego al poner el escalador, porque sin él no había nada que escalar. Si ya lo tenías instalado, se aplica la próxima vez que abras el juego.
+* En The Witcher 3 con gráfica AMD, la escena ya no se queda en negro: el juego se queda en AMD FSR y la generación de frames la hace Mako. Al quitarlo vuelven tus ajustes del juego tal como estaban.
+* En Darktide, el escalador se instala junto al juego y no junto al compilador de shaders. Reparar arregla las instalaciones que ya tenías.
+* Los accesos directos que no son de Steam aparecen en Escaladores en un segundo, aunque tengas bibliotecas con cientos de ellos.
+* Si borras a mano las opciones de lanzamiento que pone Panel de Control para Mako, vuelven al guardar la generación de frames, sin tocar las tuyas.
+* Escaladores avisa cuando una biblioteca de Steam está en una tarjeta SD o un disco sin montar, en vez de dejar sus juegos fuera sin explicación.
+* Al pulsar Reiniciar Decky tras una actualización, el botón cambia al momento a Reiniciando Decky. Si el reinicio no llega a hacerse, puedes volver a pulsarlo.
+* El fondo de Ambient ya no mezcla las imágenes de dos juegos a la vez cuando rota imágenes de tu biblioteca.
+* Si el tráiler de un juego no se puede reproducir, Inicio vuelve a su fondo de siempre en lugar de quedarse en negro.
+
+### English
+
+* HUD v2 now shows over games on the Steam beta (Preview). Before, it never appeared and its switch was disabled.
+* On Bazzite, the classic HUD no longer disappears after you leave a game.
+* Red Dead Redemption 2 also turns on the game's own FSR 2 when you set up the upscaler, since without it there was nothing to upscale. If you already had it installed, it is applied the next time you open the game.
+* In The Witcher 3 with an AMD graphics card, the scene no longer goes black: the game stays on AMD FSR and Mako handles frame generation. Removing it puts your game settings back exactly as they were.
+* In Darktide, the upscaler is installed next to the game instead of next to the shader compiler. Repair fixes installs you already had.
+* Non-Steam shortcuts show up in Upscalers within a second, even with libraries holding hundreds of them.
+* If you delete by hand the launch options Panel de Control sets for Mako, they come back when you save frame generation, without touching your own.
+* Upscalers tells you when a Steam library is on an SD card or drive that is not mounted, instead of leaving its games out with no explanation.
+* When you press Restart Decky after an update, the button changes to Restarting Decky right away. If the restart does not happen, you can press it again.
+* The Ambient background no longer blends pictures of two games at once when it rotates images from your library.
+* If a game's trailer cannot play, Home goes back to its usual background instead of staying black.
+
+### Italiano
+
+* L'HUD v2 ora si vede sopra i giochi con la versione beta (Preview) di Steam. Prima non compariva e il suo interruttore era disattivato.
+* Su Bazzite, l'HUD di sempre non sparisce più quando esci da un gioco.
+* Red Dead Redemption 2 attiva anche l'FSR 2 del gioco quando imposti lo scaler, perché senza non c'era niente da scalare. Se lo avevi già installato, si applica la prossima volta che apri il gioco.
+* In The Witcher 3 con scheda grafica AMD, la scena non diventa più nera: il gioco resta su AMD FSR e la generazione di frame la fa Mako. Togliendolo tornano le impostazioni del gioco esattamente com'erano.
+* In Darktide, lo scaler si installa accanto al gioco e non accanto al compilatore degli shader. Ripara sistema le installazioni che avevi già.
+* Le scorciatoie non di Steam compaiono in Upscaler in un secondo, anche con librerie che ne contengono centinaia.
+* Se cancelli a mano le opzioni di avvio che Panel de Control imposta per Mako, tornano quando salvi la generazione di frame, senza toccare le tue.
+* Upscaler ti avvisa quando una libreria di Steam è su una scheda SD o un disco non montato, invece di lasciare fuori i suoi giochi senza spiegazione.
+* Quando premi Riavvia Decky dopo un aggiornamento, il pulsante passa subito a Riavvio di Decky. Se il riavvio non avviene, puoi premerlo di nuovo.
+* Lo sfondo di Ambient non mescola più le immagini di due giochi insieme quando ruota le immagini della tua libreria.
+* Se il trailer di un gioco non si può riprodurre, la Home torna al suo sfondo di sempre invece di restare nera.
+
+### Deutsch
+
+* Das HUD v2 erscheint jetzt auch mit der Beta-Version (Preview) von Steam über Spielen. Vorher tauchte es nie auf und sein Schalter war deaktiviert.
+* Unter Bazzite verschwindet das gewohnte HUD nicht mehr, wenn du ein Spiel verlässt.
+* Red Dead Redemption 2 schaltet beim Einrichten des Upscalers auch das spieleigene FSR 2 ein, denn ohne gab es nichts zu skalieren. Hattest du es schon installiert, greift es beim nächsten Start des Spiels.
+* In The Witcher 3 mit AMD-Grafikkarte wird die Szene nicht mehr schwarz: Das Spiel bleibt auf AMD FSR und die Frame-Generierung übernimmt Mako. Beim Entfernen kommen deine Spieleinstellungen genau so zurück, wie sie waren.
+* In Darktide wird der Upscaler neben dem Spiel installiert statt neben dem Shader-Compiler. Reparieren richtet bestehende Installationen.
+* Nicht-Steam-Verknüpfungen erscheinen in Upscaler innerhalb einer Sekunde, auch bei Bibliotheken mit Hunderten davon.
+* Löschst du die Startoptionen, die Panel de Control für Mako setzt, von Hand, kommen sie beim Speichern der Frame-Generierung zurück, ohne deine eigenen anzutasten.
+* Upscaler sagt dir, wenn eine Steam-Bibliothek auf einer SD-Karte oder einem Laufwerk liegt, das nicht eingehängt ist, statt ihre Spiele ohne Erklärung wegzulassen.
+* Wenn du nach einem Update auf Decky neu starten drückst, wechselt der Knopf sofort zu Decky wird neu gestartet. Klappt der Neustart nicht, kannst du ihn noch einmal drücken.
+* Der Ambient-Hintergrund mischt nicht mehr die Bilder von zwei Spielen gleichzeitig, wenn er Bilder aus deiner Bibliothek wechselt.
+* Kann der Trailer eines Spiels nicht abgespielt werden, kehrt die Startseite zu ihrem gewohnten Hintergrund zurück, statt schwarz zu bleiben.
+
+### Português (Brasil)
+
+* O HUD v2 agora aparece sobre os jogos na versão beta (Preview) da Steam. Antes ele não aparecia e o seu botão ficava desativado.
+* No Bazzite, o HUD de sempre não some mais quando você sai de um jogo.
+* Red Dead Redemption 2 também ativa o FSR 2 do próprio jogo quando você configura o escalador, porque sem ele não havia nada para escalar. Se você já tinha instalado, isso é aplicado na próxima vez que abrir o jogo.
+* Em The Witcher 3 com placa de vídeo AMD, a cena não fica mais preta: o jogo continua no AMD FSR e a geração de quadros fica com o Mako. Ao remover, as configurações do jogo voltam exatamente como estavam.
+* Em Darktide, o escalador é instalado junto ao jogo e não junto ao compilador de shaders. Reparar corrige as instalações que você já tinha.
+* Os atalhos que não são da Steam aparecem no Upscalers em um segundo, mesmo com bibliotecas que têm centenas deles.
+* Se você apagar à mão as opções de inicialização que o Panel de Control coloca para o Mako, elas voltam quando você salva a geração de quadros, sem mexer nas suas.
+* O Upscalers avisa quando uma biblioteca da Steam está num cartão SD ou disco não montado, em vez de deixar os jogos dela de fora sem explicação.
+* Ao tocar em Reiniciar o Decky depois de uma atualização, o botão muda na hora para Reiniciando o Decky. Se o reinício não acontecer, você pode tocar de novo.
+* O fundo do Ambient não mistura mais as imagens de dois jogos ao mesmo tempo quando alterna imagens da sua biblioteca.
+* Se o trailer de um jogo não puder ser reproduzido, o Início volta ao fundo de sempre em vez de ficar preto.
+
+### Français
+
+* Le HUD v2 s'affiche maintenant par-dessus les jeux avec la version bêta (Preview) de Steam. Avant, il n'apparaissait jamais et son interrupteur était désactivé.
+* Sous Bazzite, le HUD habituel ne disparaît plus quand vous quittez un jeu.
+* Red Dead Redemption 2 active aussi le FSR 2 du jeu quand vous configurez l'upscaler, car sans lui il n'y avait rien à mettre à l'échelle. Si vous l'aviez déjà installé, c'est appliqué la prochaine fois que vous lancez le jeu.
+* Dans The Witcher 3 avec une carte graphique AMD, la scène ne devient plus noire : le jeu reste sur AMD FSR et la génération d'images est faite par Mako. En le retirant, vos réglages du jeu reviennent exactement comme avant.
+* Dans Darktide, l'upscaler s'installe à côté du jeu et plus à côté du compilateur de shaders. Réparer corrige les installations que vous aviez déjà.
+* Les raccourcis qui ne viennent pas de Steam apparaissent dans Upscalers en une seconde, même avec des bibliothèques qui en contiennent des centaines.
+* Si vous supprimez à la main les options de lancement que Panel de Control met pour Mako, elles reviennent quand vous enregistrez la génération d'images, sans toucher aux vôtres.
+* Upscalers vous prévient quand une bibliothèque Steam se trouve sur une carte SD ou un disque non monté, au lieu de laisser ses jeux de côté sans explication.
+* Quand vous appuyez sur Redémarrer Decky après une mise à jour, le bouton passe tout de suite à Redémarrage de Decky. Si le redémarrage ne se fait pas, vous pouvez appuyer de nouveau.
+* Le fond Ambient ne mélange plus les images de deux jeux à la fois quand il fait défiler les images de votre bibliothèque.
+* Si la bande-annonce d'un jeu ne peut pas être lue, l'Accueil revient à son fond habituel au lieu de rester noir.
+
 ## [0.107.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.106.0...panel-de-control-v0.107.0) (2026-12-10)
 
 

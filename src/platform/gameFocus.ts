@@ -1,5 +1,5 @@
 /** Steam's own window (Big Picture) reports this app id when it is in front of a running game. */
-const STEAM_APPID = 769;
+export const STEAM_APPID = 769;
 /** How often Steam's route is read while Steam holds the focus. */
 const ROUTE_POLL_MS = 200;
 
@@ -80,4 +80,30 @@ export function createSteamFocusPort(read: () => SteamUiFocus | undefined = stea
       };
     },
   };
+}
+
+interface Subscribable { Value?: unknown; Subscribe?(listener: (value: unknown) => void): { Unregister?(): void } | undefined }
+interface CompositionStore { GetCurrentlyFocusedAppidSubscribableValue?(): Subscribable | undefined }
+
+export function focusedAppValue(): Subscribable | null {
+  try {
+    const store = (globalThis as { SteamUIStore?: { WindowStore?: { GamepadUIMainWindowInstance?: { m_CompositionStateStore?: CompositionStore } } } })
+      .SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance?.m_CompositionStateStore;
+    return store?.GetCurrentlyFocusedAppidSubscribableValue?.() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function subscribeAppFocus(listener: (value: unknown) => void): () => void {
+  try {
+    const subscription = focusedAppValue()?.Subscribe?.(listener);
+    if (subscription?.Unregister) return () => {
+      try { subscription.Unregister?.(); } catch { /* Steam already closed the window. */ }
+    };
+  } catch {
+    // The composition store can be replaced while Steam rebuilds its window.
+  }
+  const timer = setInterval(() => listener(focusedAppValue()?.Value), 1000);
+  return () => clearInterval(timer);
 }

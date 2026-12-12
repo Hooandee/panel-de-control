@@ -124,6 +124,23 @@ afterEach(() => {
 });
 
 describe("HUD editor flows", () => {
+  it.each(["cpu_temp", "gpu_temp", "battery_temp"])("adds FPS and %s without load", (metric) => {
+    const { session, wrap } = setup(blank(), { created: true });
+    const { container } = render(wrap(<HudEditor session={session} start />));
+    fireEvent.click(label("hud2.editor.start.blank"));
+    fireEvent.click(label("hud2.metric.fps"));
+    fireEvent.click(tab("add"));
+    fireEvent.click(label(`hud2.metric.${metric}`));
+    fireEvent.click(tab("piece"));
+    fireEvent.click(label("hud2.editor.piece.shape: hud2.editor.shape.ring"));
+    fireEvent.click(label("hud2.editor.shape.text"));
+    expect(session.latest.layout.pieces[1].shape).toBe("text");
+    expect(session.latest.layout.pieces.map((p) => p.metric)).toEqual(["fps", metric]);
+    expect(stageOf(container).querySelectorAll(".pdc-hud-piece")).toHaveLength(2);
+    expect(stageOf(container).textContent).toContain("°C");
+    expect(stageOf(container).textContent).not.toContain("%");
+  });
+
   it("starts from a template on a new design, and undo never goes back before it", () => {
     const { session, wrap } = setup(blank(), { created: true });
     const { container } = render(wrap(<HudEditor session={session} start />));
@@ -308,10 +325,10 @@ describe("HUD editor flows", () => {
     expect(session.latest.layout.pieces[0].shape).toBe("ring");
   });
 
-  it("offers metrics the machine cannot read, dimmed with the reason", () => {
-    const { session, wrap } = setup(blank(), { capabilities: { gpu_temp: false } });
+  it.each(["gpu_temp", "battery_temp"])("disables %s when its sensor is missing", (metric) => {
+    const { session, wrap } = setup(blank(), { capabilities: { battery: true, [metric]: false } });
     render(wrap(<HudEditor session={session} />));
-    const tile = label("hud2.metric.gpu_temp");
+    const tile = label(`hud2.metric.${metric}`);
     expect(tile.getAttribute("aria-disabled")).toBe("true");
     expect(tile.textContent).toContain("hud2.editor.add.unavailable");
     fireEvent.click(tile);

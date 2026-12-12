@@ -17,7 +17,7 @@ describe("TemplateThumb", () => {
   });
 
   it("leaves out the pieces whose metric the machine lacks, in every template, and keeps a dash for no data yet", () => {
-    const none = { tdp: false, battery: false, battery_time: false, power: false };
+    const none = { tdp: false, battery: false, battery_time: false, battery_power: false, battery_compact: false, power: false };
     for (const id of GALLERY_IDS) {
       const layout = GALLERY[id];
       const { container, unmount } = render(<TemplateThumb layout={layout} width={200} height={90} capabilities={none} locale="es" />);

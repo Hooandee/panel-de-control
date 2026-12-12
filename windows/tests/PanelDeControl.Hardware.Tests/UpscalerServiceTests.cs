@@ -1317,6 +1317,34 @@ public sealed partial class UpscalerServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task RepairMovesDarktideFromTheShaderBuilderToTheRecipeExecutable()
+    {
+        const string appId = "1361210";
+        const string helper = "shader_cache/darktide_shader_cache_builder.exe";
+        var game = AddGame(appId, "Darktide");
+        Write(game, helper, "helper");
+        Write(game, "binaries/Darktide.exe", "game");
+        var oldProxy = Path.Combine(game, "shader_cache", "dxgi.dll");
+        var newProxy = Path.Combine(game, "binaries", "dxgi.dll");
+        var service = Service(seed: store => store.SetExe(appId, helper), prepare: PrepareCache);
+        await Send(service, UpscalersRequest.Install(appId, "fsr-3.1", "performance", null, true));
+        await RunDeferredAsync();
+        Assert.True(File.Exists(oldProxy));
+
+        service = Service(seed: store => store.SetExe(appId, null));
+        var detail = (await Send(service, UpscalersRequest.Game(appId))).Game!;
+        Assert.Equal("binaries/Darktide.exe", detail.Exe);
+        Assert.Equal("broken", detail.Install!.Verdict);
+        await Send(service, UpscalersRequest.Install(appId, "fsr-3.1", "performance", null, true));
+        await RunDeferredAsync();
+
+        Assert.Equal(UpscalerJobStates.Done, service.Job?.State);
+        Assert.False(File.Exists(oldProxy));
+        Assert.True(File.Exists(newProxy));
+        Assert.Equal("not_run", (await Send(service, UpscalersRequest.Game(appId))).Game!.Install!.Verdict);
+    }
+
+    [Fact]
     public async Task ChangingExeKeepsTheWorkingSelectionWhileDownloadingAndAfterCancellation()
     {
         var game = AddGame("100", "Plain");

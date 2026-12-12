@@ -42,7 +42,7 @@ export interface UseUpdate {
   hasUpdate: boolean;
   check: () => Promise<UpdateInfo | null>;
   install: () => Promise<InstallResult | null>;
-  restart: () => void;
+  restart: () => Promise<void>;
 }
 
 export function useUpdate(lang: Lang): UseUpdate {

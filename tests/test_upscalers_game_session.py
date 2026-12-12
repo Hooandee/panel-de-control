@@ -230,6 +230,7 @@ def test_plugin_records_a_session_when_the_game_context_changes(plugin, monkeypa
         plugin._set_current_appid(None)
     (record,) = _plugin_records(plugin, monkeypatch, act)
     assert record['appid'] == '1222140' and record['outcome'] == 'short' and record['start'] == 'launch'
+    assert 'process_last' not in record
     assert record['injections'] is None and record['injections_reason'] == 'service_unavailable'
 
 
@@ -316,3 +317,57 @@ def test_a_new_session_tells_the_service_before_anything_else():
                             submit=lambda job: None, submit_later=lambda d, job: None, on_start=seen.append)
     sessions.transition(None, "7", True)
     assert seen == ["7"]
+
+
+def test_lsfg_log_window_is_captured_at_transitions_even_when_record_is_queued():
+    cursors, queued, records = iter([1, 2, 3, 4]), [], []
+    sessions = GameSessions(injections=lambda a: {}, runtime=lambda a: {}, probe=lambda a: {}, emit=records.append,
+                            submit=queued.append, submit_later=lambda d, j: None,
+                            log_cursor=lambda: next(cursors),
+                            log_window=lambda a, start, end: {'appid': a, 'start': start, 'end': end})
+    sessions.transition(None, '1551360', launch=True)
+    sessions.transition('1551360', None)
+    sessions.transition(None, '1551360', launch=True)
+    sessions.transition('1551360', None)
+    for job in queued:
+        job()
+    assert [record['lsfg_log'] for record in records] == [
+        {'appid': '1551360', 'start': 1, 'end': 2}, {'appid': '1551360', 'start': 3, 'end': 4}]
+
+
+def test_the_last_process_sample_before_the_game_ends_is_kept():
+    clock, records = Clock(), []
+    trees = iter([
+        {"reaper": True, "processes": 3, "names": ["x86_64-linux-gn"]},
+        {"reaper": True, "processes": 28, "names": ["PlayRDR2.exe", "launcher.exe", "rockstarerrorha", "rockstarservice"]},
+        {"reaper": True, "processes": 30, "names": ["PlayRDR2.exe", "RDR2.exe", "launcher.exe"]},
+        {"reaper": True, "processes": 19, "names": ["PlayRDR2.exe", "launcher.exe", "rockstarerrorha", "rockstarservice"]},
+    ])
+    sessions = tracker(clock, records, probe=lambda appid: next(trees))
+    sessions.transition(None, "1174180", launch=True)
+    for now in (5, 20, 50, 80):
+        clock.now = now
+        pending.pop(0)()
+    clock.now = 96
+    sessions.transition("1174180", None)
+    record = records[0]
+    assert [probe["at"] for probe in record["process"]] == [5, 20]
+    assert record["process_last"] == {"at": 80, "reaper": True, "processes": 19,
+                                      "names": ["PlayRDR2.exe", "launcher.exe", "rockstarerrorha", "rockstarservice"]}
+    assert len(pending) == 1
+    pending.pop(0)()
+    assert len(records) == 1 and pending == []
+
+
+def test_the_game_executable_is_named_even_behind_the_launcher_browser_threads():
+    def process(pid, ppid, name, argv=()):
+        return gfc.Process(pid=pid, ppid=ppid, uid=1000, name=name, state='S', start=pid, argv=tuple(argv))
+    names = ['srt-bwrap', 'python3', 'xalia.exe', 'playrdr2.exe', 'launcher.exe', 'rockstarerrorha', 'rockstarservice',
+             'crbrowsermain', 'crgpumain', 'network.crutili', 'crrenderermain', 'crutilitymain', 'rdr2.exe']
+    table = {10: process(10, 1, 'reaper', ['reaper', 'SteamLaunch', 'AppId=1174180', '--', 'proton'])}
+    for offset, name in enumerate(names, start=11):
+        table[offset] = process(offset, 10, name)
+    summary = game_session.process_summary(table, '1174180', gfc.game_tree)
+    assert 'rdr2.exe' in summary['names']
+    assert not any(name.startswith(('cr', 'network.cr')) for name in summary['names'])
+    assert summary['processes'] == len(names) + 1

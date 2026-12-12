@@ -2,6 +2,7 @@ import asyncio
 import json
 import time
 import urllib.error
+from pathlib import Path
 from unittest.mock import Mock
 
 from test_tdp_guard_rpc import plugin
@@ -46,7 +47,10 @@ def test_bundle_carries_the_mako_diagnostic_signals(plugin, monkeypatch, tmp_pat
                           {"build": "5.1.0", "http_status": 403, "rate_remaining": 0, "rate_reset_s": 1800}, "engine_network")
     monkeypatch.setattr(plugin, "_upscalers", lambda: service)
     monkeypatch.setattr(plugin, "_init", lambda: None)
+    fixture = json.loads((Path(__file__).parent / "fixtures/issue_1651_anr.json").read_text())
+    live_appid = int(fixture["appid"])
     context = {"upscalers": {"status": "available", "frame_gen_row": {
+        "appid": live_appid, "anr_offered": False,
         "engine": "mako5", "label": "Mako 5.1", "installed": "5.1.0", "available": "5.2.0", "phase": "checking",
         "message": "up.engine.updateFailed", "foreign_notice": True, "observed_at": 1700000000,
         "path": "/home/deck/private"}}}
@@ -63,6 +67,7 @@ def test_bundle_carries_the_mako_diagnostic_signals(plugin, monkeypatch, tmp_pat
     assert actions["mako5_install"]["requested"] == {"build": "5.1.0", "source": "pinned"}
     assert actions["engine_check_mako5"]["requested"]["rate_reset_s"] == 1800
     assert upscalers["frontend"]["frame_gen_row"] == {
+        "appid": live_appid, "anr_offered": False,
         "engine": "mako5", "label": "Mako 5.1", "installed": "5.1.0", "available": "5.2.0", "phase": "checking",
         "message": "up.engine.updateFailed", "foreign_notice": True, "observed_at": 1700000000}
     assert upscalers["mako_launchers"] == {

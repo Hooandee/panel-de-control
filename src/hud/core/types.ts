@@ -1,9 +1,13 @@
 /** Mirrors shared/contracts/hud: py_modules/hud_v2/model.py normalizes every saved design. */
 export const METRICS = [
-  "fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "tdp", "power",
-  "battery", "battery_time", "ram", "vram", "fan", "clock", "date", "session", "playtime",
+  "fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "battery_temp", "tdp", "power",
+  "battery", "battery_time", "battery_power", "battery_compact", "fps_per_watt", "margin_30", "margin_40", "margin_60", "ram", "vram", "fan", "clock", "date", "session", "playtime",
 ] as const;
 export type MetricId = (typeof METRICS)[number];
+
+export function isFrameMargin(metric: string | undefined): boolean {
+  return metric?.startsWith("margin_") ?? false;
+}
 
 export const SHAPES = ["text", "pill", "ring", "bar", "graph", "gauge", "tape", "blocks", "dial"] as const;
 export type Shape = (typeof SHAPES)[number];
@@ -97,6 +101,7 @@ export interface HudSettings {
   active: string;
   rateHz: number;
   layouts: Record<string, HudLayout>;
+  shortcut?: string;
   /** The style a template wears instead of its own look: another template's id. Only with a template in use. */
   skin?: string;
 }
@@ -104,6 +109,7 @@ export interface HudSettings {
 export interface HudSnapshot {
   at: number;
   appid: number | null;
+  batteryDetail?: { status: string | null; seconds: number | null };
   values: Partial<Record<MetricId, number | null>>;
   series: { frametime: number[]; fps: number[] };
   sources: { fps: "gamescope" | "missing" };
