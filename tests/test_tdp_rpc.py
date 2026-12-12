@@ -2170,6 +2170,10 @@ def test_sleep_interval_survives_report_without_counting_a_reboot_or_mixed_read(
     }))
     p._support_active_themes = ["Hooandee Duo 0.8.1"]
     suspended = 0.0
+    usb = tmp_path / "sys/class/power_supply/port"
+    usb.mkdir(parents=True)
+    (usb / "type").write_text("USB")
+    (usb / "online").write_text("0")
     counters = module.journal_context.sleep_counters
     monkeypatch.setattr(module.journal_context, "sleep_counters", lambda: counters(str(tmp_path)))
     monkeypatch.setattr(module, "read_suspend_time", lambda: suspended)
@@ -2187,15 +2191,22 @@ def test_sleep_interval_survives_report_without_counting_a_reboot_or_mixed_read(
 
         def cross_sleep():
             nonlocal suspended
-            suspended += 600
+            suspended += 0.125
             return {"percent": 3, "energy_now_mwh": 1}
 
+        suspended += 600
         p._battery.read.side_effect = cross_sleep
         await p._journal_support_sample(diary)
         assert p._pulse_context()["bat"] == 93
         p._battery.read.side_effect = None
+        (usb / "online").write_text("1")
         p.get_power_draw.return_value = {"on_ac": True}
         await p._journal_support_sample(diary)
+        (usb / "online").write_text("invalid")
+        p.get_power_draw.return_value = {"on_ac": False}
+        suspended += 600
+        await p._journal_support_sample(diary)
+        assert p._pulse_context()["ac"] is None
         suspended = 0
         await p._journal_support_sample(diary)
 
@@ -2206,10 +2217,11 @@ def test_sleep_interval_survives_report_without_counting_a_reboot_or_mixed_read(
     bundle = collector.build_bundle(
         app="pdc", categories=["battery"], text="", environment={}, capabilities={}, state={}, stores={}, logs=[],
         journal=journal.collect(str(tmp_path)), home="/home/deck")
-    first, charged = [row for row in bundle["journal"]["recent"] if row["m"] == "sleep_interval"]
+    first, charged, unknown = [row for row in bundle["journal"]["recent"] if row["m"] == "sleep_interval"]
     assert first["suspend_s"] == 2943.948
     assert first["before"]["energy_now_mwh"] == 70000
     assert first["after"]["energy_now_mwh"] == 69700
     assert first["before"]["themes"] == ["Hooandee Duo 0.8.1"]
     assert first["interval_avg_w"] == pytest.approx(0.367, abs=0.002)
     assert charged["after"]["ac"] is True and charged["interval_avg_w"] is None
+    assert unknown["after"]["ac"] is None and unknown["interval_avg_w"] is None

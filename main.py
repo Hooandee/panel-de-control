@@ -16822,9 +16822,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
         counters = await asyncio.to_thread(journal_context.sleep_counters)
         end = read_suspend_time()
         # The AC and battery reads can straddle a suspend. Keep the last complete pair.
-        if start is not None and end is not None and end - start >= MIN_SUSPEND_S:
+        if start is not None and end is not None and abs(end - start) > 0.001:
             self._support_resume_pending = True
             return None
+        if counters["ac"] is not sample["ac"]:
+            sample["ac"] = None
         previous = getattr(self, "_support_last_sample", None)
         current = {
             **sample, "sampled_at_boot": time.monotonic() + (end or 0.0), "suspended": end,

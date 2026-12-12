@@ -247,6 +247,10 @@ def test_sleep_telemetry_only_attributes_the_last_irq_and_residency_to_one_cycle
     (stats / "success").write_text("0")
     (stats / "fail").write_text("0")
     before = {"sampled_at_boot": 40, "suspended": 0, "counters": sleep_counters(str(tmp_path))}
+    (stats / "fail").write_text("1")
+    failed = sleep_interval(before, {**before, "sampled_at_boot": 45, "counters": sleep_counters(str(tmp_path))})
+    assert failed["failures"] == 1 and failed["interval_avg_w"] is None
+    (stats / "fail").write_text("0")
     (stats / "success").write_text("1")
     (stats.parent / "pm_wakeup_irq").write_text("19")
     after = {"sampled_at_boot": 84, "suspended": 40, "counters": sleep_counters(str(tmp_path))}

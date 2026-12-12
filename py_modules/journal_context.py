@@ -8,7 +8,7 @@ import time
 from typing import Callable
 
 import theme_health
-from lifecycle import MIN_SUSPEND_S
+from lifecycle import MIN_SUSPEND_S, read_mains_state
 from sysfs import read_int
 
 _RIVAL_PLUGINS = {
@@ -370,11 +370,12 @@ def sleep_counters(root: str = "/") -> dict:
     power = os.path.join(root, "sys/power")
     stats = os.path.join(power, "suspend_stats")
     return {
-        "success": read_int(os.path.join(stats, "success")),
-        "fail": read_int(os.path.join(stats, "fail")),
+        "ac": read_mains_state(root, usb_fallback=True),
         "last_us": read_int(os.path.join(stats, "last_hw_sleep")),
         "max_us": read_int(os.path.join(stats, "max_hw_sleep")),
         "irq": read_int(os.path.join(power, "pm_wakeup_irq")),
+        "success": read_int(os.path.join(stats, "success")),
+        "fail": read_int(os.path.join(stats, "fail")),
     }
 
 
@@ -382,8 +383,6 @@ def sleep_interval(before: dict, after: dict) -> dict | None:
     if before.get("suspended") is None or after.get("suspended") is None:
         return None
     suspended = after["suspended"] - before["suspended"]
-    if suspended < MIN_SUSPEND_S:
-        return None
     elapsed = after["sampled_at_boot"] - before["sampled_at_boot"]
     stats = after["counters"]
 
@@ -392,6 +391,8 @@ def sleep_interval(before: dict, after: dict) -> dict | None:
         return new - old if old is not None and new is not None and new >= old else None
 
     successes, failures = delta("success"), delta("fail")
+    if suspended < -0.001 or (suspended < MIN_SUSPEND_S and not failures):
+        return None
     single = successes == 1 and failures == 0
     hw_us, max_us = stats["last_us"], stats["max_us"]
     hardware = None
