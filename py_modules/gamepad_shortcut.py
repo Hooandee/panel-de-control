@@ -2,6 +2,7 @@ import fcntl
 from pathlib import Path
 import struct
 
+from evdev_events import events, supports_key
 
 # Each row starts at bit zero of its byte. Skip capacitive contact and motion.
 _DECK = {
@@ -29,7 +30,6 @@ _BUTTONS = {
     **{704 + i: f"Extra{i + 1}" for i in range(40)},
 }
 _NAMES = set(_BUTTONS.values()) | {key for layout in (_DECK, _GO, _GO_S) for row in layout.values() for key in row if key}
-_EVENT = struct.Struct("llHHi")
 
 
 def valid_pad(value):
@@ -69,8 +69,7 @@ def pads():
             path = node.resolve()
             if "/virtual/input/" in str(path) or not native.isdisjoint(path.parents):
                 continue
-            caps = (node / "device/capabilities/key").read_text().split()
-            if len(caps) >= 5 and int(caps[-5], 16) & (1 << (304 - 256)):
+            if supports_key(node, 304):  # BTN_GAMEPAD
                 yield "/dev/input/" + node.name, None
         except OSError:
             continue
@@ -131,14 +130,8 @@ class PadChord:
             if result:
                 yield result
             return
-        for _, _, kind, code, value in _EVENT.iter_unpack(data):
-            if kind == 0 and code == 3:
-                self.dropped = True
-            elif self.dropped:
-                if kind == 0 and code == 0:
-                    self.sync(fd)
-                    self.dropped = False
-            elif kind == 1 and code in _BUTTONS:
+        for kind, code, value in events(self, fd, data):
+            if kind == 1 and code in _BUTTONS:
                 (self.down.add if value else self.down.discard)(_BUTTONS[code])
             elif kind == 3:
                 self._axis(code, value)

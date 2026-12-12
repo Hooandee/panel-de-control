@@ -107,7 +107,6 @@ const Group: FC<{ title: string; id?: string; summary?: string; children: ReactN
   );
 };
 
-// A themed DialogButton can force full width and push a sibling action off the row.
 const RowAction: FC<{
   label: string;
   part?: string;
@@ -128,7 +127,6 @@ const RowAction: FC<{
   );
 };
 
-// Not a `DialogButton`: themes pad every one in the quick access menu (Duo: 1vh 1.8vh, !important), which spread the grid apart.
 const TemplateCard: FC<{ id: GalleryId; name: string; active: boolean; entry: boolean; capabilities: Capabilities; locale: string; onPick: () => void }> = memo(({ id, name, active, entry, capabilities, locale, onPick }) => (
   <QamAction onPress={onPick} label={name} pressed={active} preferredFocus={entry}
     style={{ ...iconChipStyle(active), ...(active ? {} : { background: "transparent", boxShadow: "none" }), flex: "1 1 0", minWidth: 0, boxSizing: "border-box", gap: theme.space.xs, padding: theme.space.xs, fontSize: 13,

@@ -50,14 +50,15 @@ export function recordShortcut(
     event.preventDefault();
     event.stopImmediatePropagation();
   };
+  let held: { code: string; shortcut: string } | undefined;
   let physical = false;
   const stopPreview = pad.onPadPreview((chord) => {
     if (!active) return;
-    physical = true;
+    held = undefined;
+    physical = !!chord;
     preview(chord);
   });
   const modifier = /^(Control|Alt|Shift|Meta)(Left|Right)$/;
-  let held: { code: string; shortcut: string } | undefined;
   const record = async (event: KeyboardEvent) => {
     block(event);
     if (event.repeat || (physical && event.code !== "Escape")) return;
@@ -74,12 +75,12 @@ export function recordShortcut(
       return;
     }
     if (event.type === "keyup" && event.code !== held?.code) return;
-    if (event.code === "Escape") return cancel();
     if (recording && await pad.recordPad("keyboard").catch(() => null) === "busy") {
       held = undefined;
       return;
     }
-    if (!physical && held) done(held.shortcut);
+    if (event.code === "Escape") cancel();
+    else if (!physical && held) done(held.shortcut);
   };
   const navigate = (event: Event) => {
     block(event);
@@ -101,6 +102,8 @@ export function recordShortcut(
     if (!active) return;
     if (value === "unavailable") {
       release();
+      if (physical) preview("");
+      physical = false;
       unsupported("noPad");
     } else if (validShortcut(value) && value.startsWith("Pad:")) done(value);
   });

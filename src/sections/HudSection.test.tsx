@@ -261,15 +261,20 @@ describe("HudSection mode", () => {
     vi.useFakeTimers();
     try {
       const record = vi.fn(async (_action: string): Promise<string | null> => null);
-      const save = customHud("v2", true, record);
+      let preview!: (value: string) => void;
+      const save = customHud("v2", true, record, (cb) => { preview = cb; return () => {}; });
       render(<HudSection />);
       fireEvent.click(screen.getByText("copy:hud2.shortcut.record"));
       document.dispatchEvent(new CustomEvent("vgp_onbuttondown", { detail: { button: 2 } }));
       await act(async () => { await vi.advanceTimersByTimeAsync(1300); });
       expect(record).toHaveBeenLastCalledWith("stop");
       expect(save).not.toHaveBeenCalled();
-      record.mockResolvedValueOnce("unavailable");
-      await act(async () => { fireEvent.click(screen.getByText("copy:hud2.shortcut.record")); });
+      let disconnect!: (result: string) => void;
+      record.mockReturnValueOnce(new Promise((resolve) => { disconnect = resolve; }));
+      fireEvent.click(screen.getByText("copy:hud2.shortcut.record"));
+      act(() => preview("Pad:L4"));
+      await act(async () => { disconnect("unavailable"); });
+      expect(screen.queryByText("L4")).toBeNull();
       expect(screen.getByText("copy:hud2.shortcut.noPad")).toBeTruthy();
       expect(document.dispatchEvent(new CustomEvent("vgp_onbuttondown", { cancelable: true }))).toBe(true);
       fireEvent.keyDown(window, { code: "F10" });

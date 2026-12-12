@@ -1,12 +1,13 @@
 import ctypes
 import fcntl
-import glob
 import os
+from pathlib import Path
 import select
 import struct
 import threading
 import time
 
+from evdev_events import EVENT, events, supports_key
 from gamepad_shortcut import PadChord, pads, valid_pad
 
 _KEYS = {
@@ -24,7 +25,6 @@ _KEYS = {
 }
 _MODS = {"Ctrl": (29, 97), "Alt": (56, 100), "Shift": (42, 54), "Meta": (125, 126)}
 _MODIFIER_CODES = {code for pair in _MODS.values() for code in pair}
-_EVENT = struct.Struct("llHHi")
 _EV_KEY, _EV_MSC = 1, 4
 _EVIOCSMASK = 0x40104593
 
@@ -64,25 +64,15 @@ class Chord:
         ]
 
     def matches(self, fd, data):
-        for _, _, kind, code, value in _EVENT.iter_unpack(data):
-            if kind == 0 and code == 3:  # SYN_DROPPED: ignore through the next SYN_REPORT.
-                self.dropped = True
-            elif self.dropped:
-                if kind == 0 and code == 0:
-                    self.sync(fd)
-                    self.dropped = False
-            elif kind == _EV_KEY and self.feed(code, value):
+        for kind, code, value in events(self, fd, data):
+            if kind == _EV_KEY and self.feed(code, value):
                 yield self.key
 
 
 def _open_keyboard(path, chord):
     key = chord.key
-    event = os.path.basename(path)
-    with open(f"/sys/class/input/{event}/device/capabilities/key") as caps:
-        words = caps.read().split()
-        word, bit = divmod(key, 64)
-        if word >= len(words) or not int(words[-1 - word], 16) & (1 << bit):
-            return None
+    if not supports_key(Path("/sys/class/input") / path.name, key):
+        return None
     fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
     try:
         # The kernel forwards only the trigger and modifiers. Exclude raw scan codes too.
@@ -105,7 +95,7 @@ class ShortcutWatch:
         self.notify = notify
         self.stop = threading.Event()
         self.connected = 0
-        self.capturing = False
+        self.capturing = None
 
     def start(self):
         threading.Thread(target=self._run, daemon=True, name="input-shortcut").start()
@@ -114,7 +104,7 @@ class ShortcutWatch:
         if self.gamepad:
             yield from pads()
         else:
-            for path in glob.glob("/dev/input/event*"):
+            for path in Path("/dev/input").glob("event*"):
                 yield path, None
 
     def _open(self, path, layout):
@@ -130,6 +120,11 @@ class ShortcutWatch:
         except OSError:
             os.close(fd)
             raise
+
+    def _reset_capture(self):
+        self.capturing = None
+        if self.preview:
+            self.preview("")
 
     def _run(self):
         devices = {}
@@ -152,22 +147,27 @@ class ShortcutWatch:
                             poll.register(fd, select.POLLIN)
                     self.connected = len(devices)
                     if self.shortcut is None and not devices:
-                        self.notify('unavailable')
+                        self.notify("unavailable")
                         return
                 for fd, _ in poll.poll(250):
                     if self.stop.is_set():
                         return
                     try:
-                        data = os.read(fd, _EVENT.size * 64)
+                        data = os.read(fd, EVENT.size * 64)
                         if data:
                             _, chord = devices[fd]
+                            if self.capturing is not None and chord is not self.capturing:
+                                continue
                             for result in chord.matches(fd, data):
                                 if self.shortcut is None:
                                     self.notify(result)
                                     return
                                 self.notify()
-                            if self.shortcut is None and chord.pending:
-                                self.capturing = True
+                            if self.shortcut is None:
+                                if chord.pending:
+                                    self.capturing = chord
+                                elif self.capturing is chord:
+                                    self._reset_capture()
                             continue
                     except BlockingIOError:
                         continue
@@ -175,7 +175,8 @@ class ShortcutWatch:
                         pass
                     poll.unregister(fd)
                     os.close(fd)
-                    del devices[fd]
+                    if devices.pop(fd)[1] is self.capturing:
+                        self._reset_capture()
                     self.connected = len(devices)
                     scan_at = 0
         finally:
