@@ -187,6 +187,22 @@ describe("theme signals", () => {
     expect(window.getComputedStyle(el).backgroundColor).toBe("rgb(10, 20, 30)");
   });
 
+  it("matches a painter through combinators and non-ASCII classes, not through a class it lacks", () => {
+    const el = surface("ScrollArea", {});
+    el.classList.add("fondo-ñ");
+    loaderStyle("body > .h-ScrollArea.fondo-ñ { background-image: linear-gradient(red, blue) } .h-ScrollArea.ausente { background-color: rgb(1, 2, 3) }");
+    expect(detectThirdParty(document)).toEqual({ confidence: "high", id: "css:ScrollArea", candidates: ["css:ScrollArea"] });
+  });
+
+  it("reads a sheet again when one of its media conditions changes", () => {
+    surface("ScrollArea", {});
+    loaderStyle("@media (min-width: 1px) { .h-ScrollArea { background-image: linear-gradient(red, blue) } }");
+    expect(detectThirdParty(document).confidence).toBe("high");
+    const matchMedia = window.matchMedia.bind(window);
+    vi.spyOn(window, "matchMedia").mockImplementation(query => query === "(min-width: 1px)" ? { ...matchMedia(query), matches: false } : matchMedia(query));
+    expect(detectThirdParty(document)).toEqual({ confidence: "none" });
+  });
+
   it("translucent surfaces are not painters", () => {
     surface("ScrollArea", {});
     loaderStyle(".h-ScrollArea { background-color: rgba(0, 0, 0, 0.3) }");
