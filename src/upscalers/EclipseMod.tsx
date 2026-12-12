@@ -1,12 +1,11 @@
-import { openFilePicker } from "@decky/api";
 import { useEffect, useState } from "react";
 import { getUpscalerModCandidates, setEclipseMod } from "../api";
 import { useI18n } from "../i18n";
 import { upscalerErrorCode } from "./errorCode";
-import { holdPage } from "./pageMemory";
+import { pickUserFile } from "./pickUserFile";
 import { ListCard, ListRow, Note } from "./parts";
 import type { GameDetail } from "./types";
-import { cancelUserFileWatch, downloadEclipse, onUserFileWatch, watchFailure, watchingFor } from "./userFileWatch";
+import { cancelUserFileWatch, downloadEclipse, forgetWatchFailure, onUserFileWatch, watchFailure, watchingFor } from "./userFileWatch";
 
 export function EclipseMod({ appid, mod, disabled, onDetail }: {
   appid: string; mod: NonNullable<GameDetail["eclipse"]>; disabled: boolean; onDetail: (next: GameDetail) => void;
@@ -34,12 +33,13 @@ export function EclipseMod({ appid, mod, disabled, onDetail }: {
       if (enable) {
         if (waiting) cancelUserFileWatch();
         const { folder } = await getUpscalerModCandidates(appid);
-        holdPage();
-        const picked = await openFilePicker(0 as never, folder, true, true, undefined, ["zip", "7z", "rar"]).catch(() => null);
-        if (!picked?.realpath) return;
-        path = picked.realpath;
+        const selected = await pickUserFile(folder);
+        if (!selected) return;
+        path = selected;
       }
-      onDetail(await setEclipseMod(appid, path));
+      const next = await setEclipseMod(appid, path);
+      forgetWatchFailure(appid, "eclipse");
+      onDetail(next);
       setExpanded(false);
     } catch (failure) {
       setError(upscalerErrorCode(failure));

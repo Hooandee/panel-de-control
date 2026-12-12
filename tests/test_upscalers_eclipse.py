@@ -5,6 +5,36 @@ import pytest
 from upscalers import eclipse, games, user_mods
 
 
+@pytest.mark.parametrize("appid,files", [
+    ("1091500", ["archive/pc/mod/optimization.archive", "engine/config/platform/pc/rendering.ini"]),
+    ("3751260", ["Dawnwalker/Binaries/Win64/Dawnwalker.exe", "Dawnwalker/Content/Paks/Dawnwalker-Windows_0_p.pak"]),
+])
+def test_steam_edition_variant_roundtrip(tmp_path, monkeypatch, appid, files):
+    root = tmp_path / "game"
+    cyberpunk = appid == "1091500"
+    exe = root / ("bin/x64/Cyberpunk2077.exe" if cyberpunk else files[0])
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"steam")
+    prefix = "v1/Cyberpunk 2077" if cyberpunk else "For Licence/Mod-Dyn-Res-On-60FPS/The Blood of Dawnwalker"
+    archive = tmp_path / "mod.zip"
+    with zipfile.ZipFile(archive, "w") as out:
+        for path in files:
+            out.writestr(f"{prefix}/{path}", b"selected")
+            out.writestr(f"Other/{path}", b"wrong")
+        if cyberpunk:
+            out.writestr(f"{prefix}/bin/x64/Cyberpunk2077.exe", b"2.5 only")
+    monkeypatch.setitem(eclipse.CATALOG[appid], "sha256", eclipse.sha256(archive))
+    store = eclipse.Store(tmp_path / "state")
+    game = games.Installed(appid, "", root, 4, build_id="27201887" if cyberpunk else "26580083")
+    store.enable(game, archive)
+    assert all((root / path).read_bytes() == b"selected" for path in files)
+    if cyberpunk:
+        assert exe.read_bytes() == b"steam"
+    store.disable(game)
+    assert exe.read_bytes() == b"steam"
+    assert list(p for p in root.rglob("*") if p.is_file()) == [exe]
+
+
 @pytest.fixture
 def setup_game(tmp_path):
     root = tmp_path / "game"
@@ -77,6 +107,22 @@ def test_old_full_install_on_packs_only_build_needs_restoration(setup_game, monk
     assert store.status(game)["state"] == "active"
     assert exe.read_bytes() == b"original"
     assert pak.is_file()
+
+
+def test_library_copy_and_update_preserve_steam_files_and_remove_carried_mod(setup_game):
+    import shutil
+    from dataclasses import replace
+
+    store, game, exe, pak, archive = setup_game
+    store.enable(game, archive)
+    moved = replace(game, root=game.root.with_name("library2"), build_id="100000000")
+    shutil.copytree(game.root, moved.root)
+    shutil.rmtree(game.root)
+    updated = moved.root / exe.relative_to(game.root)
+    updated.write_bytes(b"steam update")
+    store.disable(moved)
+    assert updated.read_bytes() == b"steam update"
+    assert not (moved.root / pak.relative_to(game.root)).exists()
 
 
 @pytest.mark.parametrize("build,expected", [("24975580", b"steam"), ("20951841", b"eclipse")])

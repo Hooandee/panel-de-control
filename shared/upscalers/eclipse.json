@@ -8,6 +8,28 @@
   "1620730": {"page": "hellisus/mods/35", "file_id": 135, "build": 20008520, "exe": "HellIsUs-Win64-Shipping.exe"},
   "1941540": {"page": "mafiatheoldcountry/mods/46", "file_id": 135, "build": 20951841, "exe": "MafiaTheOldCountry.exe", "packs_only_builds": ["24975580"]},
   "2417610": {"page": "metalgearsoliddeltasnakeeater/mods/181", "file_id": 621, "build": 21521628, "exe": "MGSDelta-Win64-Shipping.exe"},
+  "1091500": {
+    "build": 26161058,
+    "download_url": "https://file.steamdeckbase.org/Eclipse_Mods/Cyberpunk_2077_v2.5_Graphics_Opt_Mod_Eclipse-Port_27.10.2026.7z",
+    "sha256": "bbadb32cb00986b3d5d44ac47335e5288a4c1f9daaa836755b7d72cce7a98d75",
+    "package_root": "v1/Cyberpunk 2077",
+    "anchor": "bin/x64/Cyberpunk2077.exe",
+    "files": [
+      "archive/pc/mod/optimization.archive",
+      "engine/config/platform/pc/rendering.ini"
+    ]
+  },
+  "3751260": {
+    "build": 26580083,
+    "download_url": "https://file.steamdeckbase.org/Eclipse_Mods/The_Blood_of_Dawnwalker_v1.2.0_Graphics_Opt_Mod_22.11.2026.rar",
+    "sha256": "49ff7eeb75d5b834240a65391e652837c414fda9adec6b6df3aefd62300b0c33",
+    "package_root": "For Licence/Mod-Dyn-Res-On-60FPS/The Blood of Dawnwalker",
+    "anchor": "Dawnwalker/Binaries/Win64/Dawnwalker.exe",
+    "files": [
+      "Dawnwalker/Binaries/Win64/Dawnwalker.exe",
+      "Dawnwalker/Content/Paks/Dawnwalker-Windows_0_p.pak"
+    ]
+  },
   "292030": {
     "build": 26238013,
     "download_url": "https://file.steamdeckbase.org/Eclipse_Mods/The_Witcher_3_v5.0.16_Graphics_Opt_Mod_31.10.2026.7z",

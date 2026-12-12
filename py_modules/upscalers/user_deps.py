@@ -130,7 +130,9 @@ def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: 
         return
     staging = Path(tempfile.mkdtemp(dir=destination, prefix=".unpack-"))
     try:
-        if _archiver() == "7z":
+        # Some RAR dictionaries exceed libarchive's limit. Only extract pinned members with 7z.
+        large_rar = pinned and path.suffix.lower() == ".rar" and (shutil.which("7z") or os.path.isabs(resolve_bin("7z")))
+        if large_rar or _archiver() == "7z":
             command = ["7z", "x", "-y", f"-o{staging}"]
             if pinned:
                 command += ["-spd", "--", str(path.resolve()), *members.values()]

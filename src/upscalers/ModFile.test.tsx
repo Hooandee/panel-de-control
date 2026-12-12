@@ -68,6 +68,28 @@ it("selects the exact community archive even when another Eclipse download finis
   expect(setEclipseMod).toHaveBeenLastCalledWith("292030", "/downloads/The_Witcher_3 (1).7z");
 });
 
+it("clears a failed Eclipse download after choosing a working archive and reopening the card", async () => {
+  vi.useFakeTimers();
+  const { openFilePicker } = await import("@decky/api");
+  const { setEclipseMod } = await import("../api");
+  const mod = { state: "off" as const, older: false, url: "https://file.steamdeckbase.org/Eclipse_Mods/Dawnwalker.rar" };
+  const props = { appid: "3751260", disabled: false, onDetail: vi.fn() };
+  api.candidates = [];
+  const first = render(<EclipseMod {...props} mod={mod} />);
+  fireEvent.click(screen.getByText("up.eclipse.enable"));
+  await act(async () => { fireEvent.click(screen.getByText("up.userFile.download")); });
+  vi.mocked(setEclipseMod).mockRejectedValueOnce(new Error("mod_layout"));
+  api.candidates = [{ path: "/downloads/Dawnwalker.rar", filename: "Dawnwalker.rar", size: 12 }];
+  await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+  expect(screen.getByText("up.eclipse.failed")).toBeTruthy();
+  vi.mocked(openFilePicker).mockResolvedValueOnce({ realpath: "/downloads/fixed.rar" } as never);
+  await act(async () => { fireEvent.click(screen.getByText("up.userFile.choose")); });
+  expect(props.onDetail).toHaveBeenCalled();
+  first.unmount();
+  render(<EclipseMod {...props} mod={{ ...mod, state: "active" }} />);
+  expect(screen.queryByText("up.eclipse.failed")).toBeNull();
+});
+
 it("names the mod from the wiki page title and downloads it from its page, else the wiki", () => {
   expect(wikiModName("Elden-Ring-(ERSS‐FG)")).toBe("ERSS-FG");
   expect(wikiModName("Persona-3-Reload")).toBeNull();

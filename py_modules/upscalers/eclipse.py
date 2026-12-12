@@ -188,13 +188,18 @@ class Store:
             return
         data = json.loads(receipt.read_text())
         root = game.root.resolve()
-        if str(root) != data["root"] and any((Path(data["root"]) / name).is_file() for name in data["files"]):
+        moved = str(root) != data["root"]
+        if moved and any((Path(data["root"]) / name).is_file() for name in data["files"]):
             raise user_mods.ModError("conflict")
         for relative, item in data["files"].items():
             target = _safe(root, relative)
             current = sha256(target) if target.is_file() else None
-            if data["build"] != game.build_id and current is not None and _stamp(target) != item.get("stamp"):
-                continue  # The updated depot may ship the same bytes as the mod.
+            if data["build"] != game.build_id and current == item["mod"]:
+                stamp = _stamp(target)
+                previous = item.get("stamp")
+                # A library move can change the inode while preserving size and modification time.
+                if stamp != previous and not (moved and previous and stamp[:2] == previous[:2]):
+                    continue  # The updated depot may ship the same bytes as the mod.
             missing_original = current is None and item["original"] and data["build"] == game.build_id
             if not missing_original and current != item["mod"]:
                 continue  # Steam or the user already replaced this file.
