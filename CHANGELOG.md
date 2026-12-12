@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.109.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.108.0...panel-de-control-v0.109.0) (2026-12-12)
+
+
+### Features
+
+* **hud:** add independent battery temperature to HUD v2 ([#1694](https://github.com/Hooandee/panel-de-control/issues/1694)) ([d58ea26](https://github.com/Hooandee/panel-de-control/commit/d58ea264cd511f510ba1136aa637dea0d26dac8d))
+
 ## [0.108.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.107.1...panel-de-control-v0.108.0) (2026-12-11)
 
 
