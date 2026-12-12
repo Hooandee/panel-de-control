@@ -73,8 +73,8 @@ describe("custom HUD block", () => {
     expect(save).not.toHaveBeenCalled();
     await act(async () => { fireEvent.keyDown(window, chord); });
     expect(save).toHaveBeenCalledWith(settings({ shortcut: "Ctrl+Shift+H" }));
-    expect(screen.getByText("Ctrl+Shift+H")).toBeTruthy();
-    fireEvent.click(screen.getByText("Ctrl+Shift+H"));
+    expect(screen.getByText("Ctrl + Shift + H")).toBeTruthy();
+    fireEvent.click(screen.getByText("Ctrl + Shift + H"));
     fireEvent.keyDown(window, { code: "Escape" });
     expect(save).toHaveBeenCalledTimes(1);
     await act(async () => { fireEvent.click(screen.getByLabelText("hud2.shortcut.clear")); });

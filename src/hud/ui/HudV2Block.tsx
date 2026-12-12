@@ -179,14 +179,14 @@ const ShortcutRow: FC<{ runtime: HudRuntime; shortcut?: string }> = ({ runtime, 
     };
   }, [recording, runtime]);
 
-  const label = recording ? t("hud2.editor.cancel") : shortcut ?? t("hud2.shortcut.record");
+  const label = recording ? t("hud2.editor.cancel") : shortcut?.split("+").join(" + ") ?? t("hud2.shortcut.record");
   return (
     <Group title={t("hud2.shortcut.title")}>
       <div ref={row} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setRecording(false); }}>
         <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.sm }}>
           <RowAction label={label} part="hud-shortcut" onPress={() => { setUnsupported(false); setRecording(!recording); }}>
             <LuKeyboard aria-hidden />
-            <span style={{ overflowWrap: "anywhere" }}>{label}</span>
+            <span style={{ overflowWrap: "anywhere", textAlign: "center", textWrap: "balance" }}>{label}</span>
           </RowAction>
           {shortcut && !recording && (
             <QamAction label={t("hud2.shortcut.clear")} part="hud-shortcut-clear"
