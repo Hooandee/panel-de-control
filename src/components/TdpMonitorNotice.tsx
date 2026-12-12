@@ -51,7 +51,7 @@ export const TdpMonitorNotice: FC<Props> = ({ steam = false, onReactivate }) => 
           style={{
             alignSelf: "flex-start",
             padding: `${theme.space.sm}px ${theme.space.md}px`,
-            borderRadius: theme.radius.sm,
+            borderRadius: theme.shape.control,
             background: theme.color.accent,
             color: theme.color.onAccent,
             fontSize: theme.font.body,

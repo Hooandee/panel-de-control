@@ -42,7 +42,7 @@ const CompareModal: FC<{ first: Shot; second: Shot; closeModal?: () => void }> =
   const [split, setSplit] = useState(50);
   const tag = (text: string, side: "left" | "right") => (
     <span style={{
-      position: "absolute", top: 10, [side]: 10, padding: "3px 10px", borderRadius: 999,
+      position: "absolute", top: 10, [side]: 10, padding: "3px 10px", borderRadius: theme.shape.chip,
       background: "rgba(10,12,18,.78)", color: "#fff", fontWeight: 700, fontSize: 13,
     }}>
       {text}
@@ -51,7 +51,7 @@ const CompareModal: FC<{ first: Shot; second: Shot; closeModal?: () => void }> =
   return (
     <ModalRoot closeModal={closeModal} bAllowFullSize>
       <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
-        <div style={{ position: "relative", width: "100%", aspectRatio: "16 / 10", overflow: "hidden", borderRadius: theme.radius.sm, background: "#000" }}>
+        <div style={{ position: "relative", width: "100%", aspectRatio: "16 / 10", overflow: "hidden", borderRadius: theme.shape.inset, background: "#000" }}>
           <img src={second.image} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain" }} />
           <img
             src={first.image}
@@ -137,7 +137,7 @@ export const CompareView: FC<{
       {first && !second && (
         <>
           <div style={{ display: "flex", gap: theme.space.sm, alignItems: "center" }}>
-            <img src={first.image} style={{ width: 96, borderRadius: 6, flexShrink: 0 }} />
+            <img src={first.image} style={{ width: 96, borderRadius: theme.shape.inset, flexShrink: 0 }} />
             <span style={{ fontSize: theme.font.caption, color: theme.color.textPrimary }}>{shotLabel(t, "first", first)}</span>
           </div>
           <Note>{t("up.compare.stepSwitch")}</Note>

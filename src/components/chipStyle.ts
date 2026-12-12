@@ -3,7 +3,7 @@ import { theme } from "../theme";
 
 /** Shared accent/hairline chip visual (active vs idle). Layout is added per use. */
 const chipVisual = (active: boolean): CSSProperties => ({
-  borderRadius: theme.radius.sm,
+  borderRadius: theme.shape.control,
   background: active ? `rgba(${theme.color.accentRgb},0.18)` : theme.color.surfaceRaised,
   boxShadow: `inset 0 0 0 ${active ? theme.stroke : 1}px ${active ? theme.color.accent : theme.color.outline}`,
   color: active ? theme.color.accent : theme.color.textPrimary,
@@ -14,6 +14,8 @@ const chipVisual = (active: boolean): CSSProperties => ({
 /** Equal-width column chip (icon over label) for the arc's preset / firmware-mode grid. */
 export const iconChipStyle = (active: boolean): CSSProperties => ({
   ...chipVisual(active),
+  // Several lines (icon, name, watts): a container, not a one-line control.
+  borderRadius: theme.shape.container,
   flex: 1,
   display: "flex",
   flexDirection: "column",

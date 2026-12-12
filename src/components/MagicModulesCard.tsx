@@ -56,7 +56,7 @@ export const MagicModulesCard: FC<Props> = ({ modules, pending, result, onAction
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: theme.space.sm, margin: `${theme.space.sm}px 0` }}>
         {(["left", "right"] as const).map((side) => (
-          <div key={side} style={{ padding: theme.space.sm, borderRadius: theme.radius.sm, boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }}>
+          <div key={side} style={{ padding: theme.space.sm, borderRadius: theme.shape.inset, boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }}>
             <div style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t(`mandos.modules.${side}`)}</div>
             <div style={{ fontSize: theme.font.body, color: theme.color.textPrimary, fontWeight: 700, marginTop: 2 }}>
               {t(moduleStateKey(modules[side]))}

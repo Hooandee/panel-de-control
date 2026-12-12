@@ -42,7 +42,7 @@ export const AdvancedBoost: FC<AdvancedBoostProps> = ({
     fontSize: "var(--pdc-boost-caption, 12px)",
     padding: "var(--pdc-boost-badge-padding, 3px 8px)",
     lineHeight: 1.3,
-    borderRadius: 999,
+    borderRadius: theme.shape.chip,
     color: modeColor,
     boxShadow: `inset 0 0 0 1px ${modeColor}`,
   };

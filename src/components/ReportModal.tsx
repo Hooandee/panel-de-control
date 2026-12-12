@@ -76,7 +76,7 @@ const ReportKindCard: FC<{
         style={{
           width: 56,
           height: 56,
-          borderRadius: theme.radius.md,
+          borderRadius: theme.shape.inset,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -110,7 +110,7 @@ const SelectionChip: FC<{
       alignItems: "center",
       gap: theme.space.sm,
       padding: `${theme.space.sm}px ${theme.space.md}px`,
-      borderRadius: theme.radius.sm,
+      borderRadius: theme.shape.control,
       boxShadow: `inset 0 0 0 1px ${on ? theme.color.accent : theme.color.hairline}`,
       background: on ? `rgba(${theme.color.accentRgb},0.12)` : "transparent",
       fontSize: `var(--pdc-modal-body, ${theme.font.body}px)`,

@@ -219,6 +219,20 @@ describe("QAM plugin surfaces", () => {
     expect(qamRuntime.dispose).toHaveBeenCalledOnce();
   });
 
+  it("composes the QAM from the cached layout before preferences hydrate", async () => {
+    window.localStorage.setItem("pdc:qamLayout", JSON.stringify({ order: [], hiddenNative: [], pinnedViews: [], ownedIds: {} }));
+    let finishHydration: (() => void) | undefined;
+    prefs.get.mockReturnValueOnce(new Promise<Record<string, string>>((resolve) => {
+      finishHydration = () => resolve({});
+    }));
+    await createPlugin();
+
+    expect(qamRuntime.start).toHaveBeenCalledOnce();
+    finishHydration?.();
+    await waitFor(() => expect(qamRuntime.refresh).toHaveBeenCalled());
+    expect(qamRuntime.start).toHaveBeenCalledOnce();
+  });
+
   it("preserves durable QAM layout when initial hydration fails and autonomously recovers", async () => {
     vi.useFakeTimers();
     const saved = {

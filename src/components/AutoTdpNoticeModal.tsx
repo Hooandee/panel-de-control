@@ -21,7 +21,7 @@ const Point: FC<{ icon: ReactNode; color: string; text: string }> = ({ icon, col
         flex: "0 0 auto",
         width: 26,
         height: 26,
-        borderRadius: theme.radius.sm,
+        borderRadius: theme.shape.inset,
         background: `rgba(${theme.color.accentRgb},0.12)`,
         display: "grid",
         placeItems: "center",
@@ -55,7 +55,7 @@ const AutoTdpNoticeBody: FC<Props> = ({ onConfirm, onCancel, levels, closeModal 
           style={{
             width: 56,
             height: 56,
-            borderRadius: theme.radius.md,
+            borderRadius: theme.shape.inset,
             background: theme.color.accent,
             display: "grid",
             placeItems: "center",
@@ -69,7 +69,7 @@ const AutoTdpNoticeBody: FC<Props> = ({ onConfirm, onCancel, levels, closeModal 
         <span
           style={{
             padding: "2px 8px",
-            borderRadius: 999,
+            borderRadius: theme.shape.chip,
             color: theme.color.warn,
             boxShadow: `inset 0 0 0 1px ${theme.color.warn}`,
             fontSize: theme.font.caption,

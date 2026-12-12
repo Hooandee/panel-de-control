@@ -74,7 +74,7 @@ export const ProtonCleanerView: FC<{ controller: ProtonCleanerController; active
     })} style={{ minHeight: 30, padding: "5px 3px", justifyContent: "flex-start", background: "transparent", boxShadow: "none", color: theme.color.textMuted }}><LuCheck size={15} />{t(allRecommendedSelected ? "cleaner.deselectRecommended" : "cleaner.selectRecommended")}</CleanerButton>}
     {(controller.loading || controller.pending === "scan") && entries.length === 0 && <div role="status" style={{ ...cleanerCaption, padding: 12 }}>{t("cleaner.proton.loading")}</div>}
     {(controller.loading || controller.pending === "scan") && entries.length === 0 && installed.map((entry) => <div key={entry.appid} style={{ ...theme.card, display: "flex", alignItems: "center", gap: 10, padding: 12 }}>
-      <div style={{ width: 38, height: 38, flexShrink: 0, display: "grid", placeItems: "center", borderRadius: theme.radius.sm, background: `${theme.color.textMuted}18` }}><LuShieldCheck size={19} /></div>
+      <div style={{ width: 38, height: 38, flexShrink: 0, display: "grid", placeItems: "center", borderRadius: theme.shape.inset, background: `${theme.color.textMuted}18` }}><LuShieldCheck size={19} /></div>
       <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: "block", fontWeight: 600 }}>{entry.name}</span><span style={{ ...cleanerCaption, display: "block" }}>{t("cleaner.proton.status.managed_by_steam")}</span></span>
       <span style={{ ...cleanerCaption, color: theme.color.textPrimary, whiteSpace: "nowrap" }}>{t("cleaner.calculating")}</span>
     </div>)}
@@ -87,7 +87,7 @@ export const ProtonCleanerView: FC<{ controller: ProtonCleanerController; active
           if (next.has(entry.id)) next.delete(entry.id); else next.add(entry.id);
           return next;
         })} style={{ justifyContent: "flex-start", textAlign: "left", padding: 8, background: checked ? `${theme.color.accent}14` : "transparent", boxShadow: "none" }}>
-          <div style={{ width: 38, height: 38, flexShrink: 0, display: "grid", placeItems: "center", borderRadius: theme.radius.sm, background: entry.source === "steam" ? `${theme.color.textMuted}18` : `${theme.color.accent}18` }}>
+          <div style={{ width: 38, height: 38, flexShrink: 0, display: "grid", placeItems: "center", borderRadius: theme.shape.inset, background: entry.source === "steam" ? `${theme.color.textMuted}18` : `${theme.color.accent}18` }}>
             {entry.source === "steam" ? <LuShieldCheck size={19} /> : <LuWandSparkles size={19} color={theme.color.accent} />}
           </div>
           <span style={{ flex: 1, minWidth: 0 }}>

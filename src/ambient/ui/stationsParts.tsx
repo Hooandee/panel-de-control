@@ -78,14 +78,14 @@ export const Chip: FC<{ label: string; active: boolean; onActivate: () => void; 
   <Focusable
     onActivate={onActivate}
     onClick={onActivate}
-    style={{ "--pdc-focus-radius": "99px", borderRadius: 99, flexShrink: 0, cursor: "pointer", background: "transparent", padding: 0 } as CSSProperties}
+    style={{ "--pdc-focus-radius": `${theme.shape.control}px`, borderRadius: theme.shape.control, flexShrink: 0, cursor: "pointer", background: "transparent", padding: 0 } as CSSProperties}
   >
     <span style={{
       display: "inline-flex",
       alignItems: "center",
       gap: 6,
       padding: "6px 12px",
-      borderRadius: 99,
+      borderRadius: theme.shape.control,
       fontSize: 12,
       fontWeight: 600,
       whiteSpace: "nowrap",

@@ -5,6 +5,13 @@ interface MarqueeTextProps {
   alignWhenFits?: CSSProperties["textAlign"];
 }
 
+type MarqueeStyle = "textAlign" | "maxWidth" | "overflow" | "textOverflow";
+
+// Several marquees measure in the same observer pass: an unchanged write would force the next one to lay out again.
+function setStyle(element: HTMLElement, property: MarqueeStyle, value: string): void {
+  if (element.style[property] !== value) element.style[property] = value;
+}
+
 export const MarqueeText: FC<MarqueeTextProps> = ({ text, alignWhenFits = "left" }) => {
   const boxRef = useRef<HTMLDivElement>(null);
   const txtRef = useRef<HTMLSpanElement>(null);
@@ -15,18 +22,21 @@ export const MarqueeText: FC<MarqueeTextProps> = ({ text, alignWhenFits = "left"
     if (!box || !txt) return;
     const motion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
     let animation: Animation | null = null;
+    let measured: string | null = null;
 
     const reconcile = () => {
-      animation?.cancel();
-      animation = null;
-
       const amount = txt.scrollWidth - box.clientWidth;
       const overflowing = amount > 2;
       const staticOverflow = overflowing && Boolean(motion?.matches);
-      box.style.textAlign = overflowing ? "left" : alignWhenFits;
-      txt.style.maxWidth = staticOverflow ? "100%" : "";
-      txt.style.overflow = staticOverflow ? "hidden" : "";
-      txt.style.textOverflow = staticOverflow ? "ellipsis" : "";
+      const state = `${overflowing ? amount : 0}:${staticOverflow}`;
+      if (state === measured) return;
+      measured = state;
+      animation?.cancel();
+      animation = null;
+      setStyle(box, "textAlign", overflowing ? "left" : alignWhenFits);
+      setStyle(txt, "maxWidth", staticOverflow ? "100%" : "");
+      setStyle(txt, "overflow", staticOverflow ? "hidden" : "");
+      setStyle(txt, "textOverflow", staticOverflow ? "ellipsis" : "");
 
       if (!overflowing || staticOverflow) return;
       animation = txt.animate(
@@ -41,20 +51,28 @@ export const MarqueeText: FC<MarqueeTextProps> = ({ text, alignWhenFits = "left"
       );
     };
 
-    reconcile();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(reconcile);
-    observer?.observe(box);
-    observer?.observe(txt);
-    motion?.addEventListener?.("change", reconcile);
+    // The observer's first report arrives once layout is done; measuring here as well would force it early.
+    if (observer) {
+      observer.observe(box);
+      observer.observe(txt);
+    } else {
+      reconcile();
+    }
+    const onMotion = () => {
+      measured = null;
+      reconcile();
+    };
+    motion?.addEventListener?.("change", onMotion);
     return () => {
       observer?.disconnect();
-      motion?.removeEventListener?.("change", reconcile);
+      motion?.removeEventListener?.("change", onMotion);
       animation?.cancel();
     };
   }, [alignWhenFits, text]);
 
   return (
-    <div ref={boxRef} style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
+    <div ref={boxRef} style={{ flex: 1, minWidth: 0, overflow: "hidden", textAlign: alignWhenFits }}>
       <span ref={txtRef} style={{ display: "inline-block", whiteSpace: "nowrap" }}>
         {text}
       </span>

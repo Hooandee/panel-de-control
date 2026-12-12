@@ -800,7 +800,7 @@ export const GameView: FC<{
               </div>
               <div style={{
                 display: "flex", flexDirection: "column", alignItems: "center", minWidth: 64, padding: `6px ${theme.space.md}px`,
-                borderRadius: 10, background: "rgba(255,255,255,0.06)",
+                borderRadius: theme.shape.container, background: "rgba(255,255,255,0.06)",
               }}>
                 <span style={{ fontSize: 24, lineHeight: 1, fontWeight: 700, color: theme.color.textPrimary, fontVariantNumeric: "tabular-nums" }}>
                   {live.fps === null ? "–" : Math.round(live.fps)}

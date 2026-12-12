@@ -20,7 +20,7 @@ interface PresetsProps {
 const hasBoost = (it: PresetItem) => it.boost != null && it.boost.mode !== "estable";
 
 const BoostDot: FC<{ active: boolean }> = ({ active }) => (
-  <span style={{ width: 4, height: 4, borderRadius: 2, background: active ? theme.color.accent : theme.color.textMuted }} />
+  <span style={{ width: 4, height: 4, borderRadius: theme.shape.round, background: active ? theme.color.accent : theme.color.textMuted }} />
 );
 
 export const Presets: FC<PresetsProps> = memo(({ resolved, manageLabel, hiddenLabel, onPick, onEdit }) => {
@@ -64,7 +64,7 @@ export const Presets: FC<PresetsProps> = memo(({ resolved, manageLabel, hiddenLa
         aria-label={manageLabel}
         style={{
           display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-          padding: "6px 10px", borderRadius: theme.radius.sm,
+          padding: "6px 10px", borderRadius: theme.shape.control,
           background: theme.color.surfaceRaised,
           boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,
           color: theme.color.textPrimary, fontSize: theme.font.caption, cursor: "pointer",

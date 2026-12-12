@@ -29,7 +29,7 @@ export const DeviceHeader: FC<{
         maxWidth: "100%",
         minHeight: 24,
         padding: "3px 8px",
-        borderRadius: 999,
+        borderRadius: theme.shape.chip,
         background: "rgba(255,255,255,0.04)",
         boxShadow: `inset 0 0 0 1px ${theme.color.outline}`,
         boxSizing: "border-box",
@@ -77,7 +77,7 @@ export const DeviceHeader: FC<{
             width: 6,
             height: 6,
             flexShrink: 0,
-            borderRadius: "50%",
+            borderRadius: theme.shape.round,
             background: theme.color.warn,
           }}
         />

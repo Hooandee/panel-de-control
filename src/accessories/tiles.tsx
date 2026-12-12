@@ -4,11 +4,11 @@ import { Children, FC, ReactNode } from "react";
 import { theme } from "../theme";
 
 export const OnPanelDot: FC = () => (
-  <span style={{ width: 7, height: 7, borderRadius: 4, background: theme.color.ok, flex: "0 0 auto", boxShadow: `0 0 6px ${theme.color.ok}` }} />
+  <span style={{ width: 7, height: 7, borderRadius: theme.shape.round, background: theme.color.ok, flex: "0 0 auto", boxShadow: `0 0 6px ${theme.color.ok}` }} />
 );
 
 export const tileStyle = (focused: boolean, selected: boolean) => ({
-  borderRadius: theme.radius.md,
+  borderRadius: theme.shape.container,
   padding: theme.space.sm,
   display: "flex",
   flexDirection: "column" as const,

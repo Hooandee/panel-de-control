@@ -15,7 +15,6 @@ export function buildFocusCss(): string {
   const halo = `rgba(var(--pdc-accent-rgb, ${FALLBACK_ACCENT_RGB}), 0.55)`;
   return `
 .${PDC_ROOT} .gpfocus {
-  border-radius: var(--pdc-focus-radius, 10px) !important;
   box-shadow: 0 0 0 3px ${theme.color.surface},
               0 0 0 5px ${ring},
               0 0 11px 4px ${halo} !important;
@@ -23,6 +22,11 @@ export function buildFocusCss(): string {
   transition: box-shadow 120ms ease, filter 120ms ease;
   position: relative;
   z-index: 1;
+}
+/* Only a control with no shape of its own (Steam's square ones) takes the ring's radius; Panel's keep theirs, so a
+   pill stays a pill when focused. */
+.${PDC_ROOT} .gpfocus:not([style*="border-radius"]) {
+  border-radius: var(--pdc-focus-radius, 10px) !important;
 }
 /* Steam scrolls a newly focused control just into view; the margin keeps it off the edge. */
 .${PDC_ROOT} .Focusable {

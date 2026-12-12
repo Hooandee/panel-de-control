@@ -20,7 +20,7 @@ const PREVIEW_STYLE: CSSProperties = themed(() => ({
   height: 96,
   position: "relative",
   overflow: "hidden",
-  borderRadius: theme.radius.sm,
+  borderRadius: theme.shape.inset,
   background: `linear-gradient(145deg, ${theme.color.surfaceRaised}, ${theme.color.surface})`,
   boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,
 }));
@@ -76,7 +76,7 @@ export function EarlyBadge() {
         fontSize: themeSizeOverride("fontCaption") ?? 9,
         lineHeight: 1.2,
         padding: "2px 6px",
-        borderRadius: 999,
+        borderRadius: theme.shape.chip,
         color: theme.color.accent,
         boxShadow: `inset 0 0 0 1px ${theme.color.accent}`,
         fontWeight: 700,
@@ -146,7 +146,7 @@ export function ThemeCard({ card, operation, onOpen }: Props) {
         width: "100%",
         minWidth: 0,
         cursor: busy ? "default" : "pointer",
-        "--pdc-focus-radius": `${theme.radius.md}px`,
+        "--pdc-focus-radius": `${theme.shape.container}px`,
       } as CSSProperties}
     >
       <div style={{ ...theme.card, padding: theme.space.sm, opacity: busy ? 0.62 : 1, overflow: "hidden" }}>

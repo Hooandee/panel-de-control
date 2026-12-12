@@ -361,7 +361,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   );
   const status = (
     <span style={{ display: "flex", alignItems: "center", gap: theme.space.sm }}>
-      <span aria-hidden style={{ width: 8, height: 8, borderRadius: 4, flex: "0 0 auto", background: liveAppid !== null ? theme.color.ok : theme.ev.textMuted }} />
+      <span aria-hidden style={{ width: 8, height: 8, borderRadius: theme.shape.round, flex: "0 0 auto", background: liveAppid !== null ? theme.color.ok : theme.ev.textMuted }} />
       {t(liveAppid !== null ? "hud2.editor.stage.live" : "hud2.editor.stage.sample")}
     </span>
   );
