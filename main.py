@@ -16877,7 +16877,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
                         diary.write("INFO", "context", "snapshot", **context, **({"changes": changes} if changes else {}))
                         last_context = {"t": time.time(), **context}
                     sections = await self._support_section_states()
-                    self._support_active_themes = journal_context.active_themes(sections)
                     rescan_themes = True
                     if journal_context.needs_snapshot(last_sections, {}, (), now=time.time()):
                         diary.write("INFO", "sections", "snapshot", sections=sections)
@@ -16996,6 +16995,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     summary.update(value)
                 else:
                     summary[getter.removeprefix("_").removeprefix("get_")] = value
+            if section == "themes":
+                self._support_active_themes = journal_context.active_themes({"themes": summary})
             states[section] = journal_context.bounded(journal.compact_event(summary))
         return states
 

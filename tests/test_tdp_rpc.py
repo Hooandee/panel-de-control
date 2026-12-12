@@ -2225,3 +2225,25 @@ def test_sleep_interval_survives_report_without_counting_a_reboot_or_mixed_read(
     assert first["interval_avg_w"] == pytest.approx(0.367, abs=0.002)
     assert charged["after"]["ac"] is True and charged["interval_avg_w"] is None
     assert unknown["after"]["ac"] is None and unknown["interval_avg_w"] is None
+
+
+def test_pulse_keeps_active_duo_when_the_artwork_section_overflows(Plugin, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    module = sys.modules["main"]
+    p = Plugin()
+    p._init()
+    monkeypatch.setattr(module, "_SUPPORT_SECTIONS", {"themes": module._SUPPORT_SECTIONS["themes"]})
+    inventory = {"installed": [
+        {"name": "Hooandee Duo", "version": "0.8.1", "active": True},
+        {"name": "Hooandee Eclipse", "version": "0.9", "active": False},
+    ]}
+    p._support_call = AsyncMock(side_effect=lambda name: (
+        inventory if name == "_theme_report_diagnostics" else {"configured_games": list(range(600))}
+    ))
+    states = asyncio.run(p._support_section_states())
+    assert "truncated" in states["themes"]
+    assert p._pulse_context()["themes"] == ["Hooandee Duo 0.8.1"]
+    inventory["installed"][0]["active"] = False
+    asyncio.run(p._support_section_states())
+    assert p._pulse_context()["themes"] == []
