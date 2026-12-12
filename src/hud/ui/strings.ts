@@ -13,7 +13,7 @@ const es = {
   "hud2.shortcut.record": "Grabar atajo",
   "hud2.shortcut.clear": "Borrar atajo",
   "hud2.shortcut.listening": "Grabando…",
-  "hud2.shortcut.start": "Pulsa «Grabar atajo» y suelta A. Después pulsa los botones juntos.",
+  "hud2.shortcut.start": "Pulsa Grabar atajo y suelta A. Después pulsa los botones juntos.",
   "hud2.shortcut.saved": "Atajo guardado. Cierra el menú y repite la combinación en el juego.",
   "hud2.shortcut.timeout": "Tiempo agotado. Vuelve a pulsar para grabar.",
   "hud2.shortcut.failed": "No se pudo guardar el atajo. Inténtalo de nuevo.",
