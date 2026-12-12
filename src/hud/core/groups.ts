@@ -47,20 +47,20 @@ export function effectivePiece(piece: HudPiece, capabilities: Capabilities | und
 }
 
 /** What is drawn: hidden pieces go, unsupported ones swap to their fallback or go, and a piece paired with one the machine cannot show goes too. */
-export function drawnPieces(layout: HudLayout, capabilities?: Capabilities): HudPiece[] {
-  const gone = new Set(layout.pieces.filter((piece) => !effectivePiece(piece, capabilities)).map((piece) => piece.id));
-  const out: HudPiece[] = [];
+export function drawnPieces(layout: HudLayout, capabilities?: Capabilities, missingReading?: MetricId): HudPiece[] {
+  const gone = new Set<string>();
+  const candidates: HudPiece[] = [];
   for (const piece of layout.pieces) {
-    if (piece.hidden || (piece.pairWith && gone.has(piece.pairWith))) continue;
     const shown = effectivePiece(piece, capabilities);
-    if (shown) out.push(shown);
+    if (!shown || (missingReading && shown.metric === missingReading)) gone.add(piece.id);
+    else if (!piece.hidden) candidates.push(shown);
   }
-  return out;
+  return candidates.filter(piece => !piece.pairWith || !gone.has(piece.pairWith));
 }
 
 /** Stack mode lines pieces up in flex groups placed at their first piece; free mode places each piece alone. */
-export function groupsOf(source: HudLayout, capabilities?: Capabilities): PieceGroup[] {
-  const layout = { ...source, pieces: drawnPieces(source, capabilities) };
+export function groupsOf(source: HudLayout, capabilities?: Capabilities, missingReading?: MetricId): PieceGroup[] {
+  const layout = { ...source, pieces: drawnPieces(source, capabilities, missingReading) };
   const flow = layout.flow ?? "row";
   const gap = layout.gap ?? DEFAULT_GAP;
   if (layout.mode === "free") {

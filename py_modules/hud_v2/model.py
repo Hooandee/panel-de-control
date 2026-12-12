@@ -4,8 +4,11 @@ import math
 import re
 
 VERSION = 1
-GALLERY = (
+EXPERIENCES = (
     "esencial", "fluidez", "estado", "marcador", "discreto", "termico", "analisis", "cuadro", "linea",
+    "autonomia", "sesion",
+)
+GALLERY = EXPERIENCES + (
     "nitido", "punto", "cinta", "cristal", "arena", "salpicadero",
     "sector", "horizonte", "traza", "fosforo", "neon", "orbita",
     "nixie", "segmentos", "hifi", "estudio", "tactico", "mecha",
@@ -13,7 +16,7 @@ GALLERY = (
     "letrero", "synthwave", "visor", "radar", "vintage", "retro", "vapor", "lofi",
     "cupertino", "material",
 )
-EXPERIENCES = GALLERY[:9]
+
 # Templates that were renamed or replaced, kept so a saved choice lands on its closest successor.
 LEGACY_GALLERY = {
     "margen": "nitido", "cabina": "horizonte", "boxes": "sector",
@@ -21,7 +24,7 @@ LEGACY_GALLERY = {
 }
 METRICS = (
     "fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "tdp", "power",
-    "battery", "battery_time", "ram", "vram", "fan", "clock", "date", "session", "playtime",
+    "battery", "battery_time", "battery_power", "battery_compact", "fps_per_watt", "margin_30", "margin_40", "margin_60", "ram", "vram", "fan", "clock", "date", "session", "playtime",
 )
 METRIC_SHAPES = ("text", "pill", "ring", "bar", "graph", "gauge", "tape", "blocks", "dial")
 TEXT_SHAPES = ("text", "pill")

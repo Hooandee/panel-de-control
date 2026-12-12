@@ -33,3 +33,8 @@ def test_consistent_power_now_is_kept(tmp_path):
 def test_pc_keeps_power_now_even_when_voltage_times_current_disagrees(tmp_path):
     root = _battery(tmp_path, arm=False, power_now="31489739", current_now="-659928")
     assert BatteryReader(root=root).read()["power_now_w"] == 31.5
+
+
+def test_signed_discharge_current_still_gives_positive_runtime(tmp_path):
+    root = _battery(tmp_path, current_now="-659928")
+    assert 6.5 * 3600 < BatteryReader(root=root).read()["eta_seconds"] < 7.5 * 3600
