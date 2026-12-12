@@ -53,9 +53,8 @@ export class HudRuntime {
     this.stream.start();
     void this.stream.reset();
     this.stopGames = this.deps.gameSessions.subscribe((game) => {
-      const started = game !== null && game.liveAppid !== this.view.game?.liveAppid;
-      this.update({ game });
-      if (started) void this.refreshCapabilities();
+      this.update({ game, hiddenByShortcut: false });
+      if (game) void this.refreshCapabilities();
     });
     this.stopFocus = this.deps.focus?.subscribe((steamInFront) => this.update({ steamInFront })) ?? null;
     this.loading = this.reload();
@@ -124,11 +123,20 @@ export class HudRuntime {
     return () => this.listeners.delete(listener);
   };
 
-  toggleShortcut(appid: number): void {
-    const { state, game, steamInFront, hiddenByShortcut } = this.view;
+  setShortcut(shortcut: string | undefined): void {
+    const settings = this.view.state?.settings;
+    if (settings) void this.save({ ...settings, shortcut });
+  }
+
+  shortcutAppid(): number | null {
+    const { state, game, steamInFront } = this.view;
     const settings = state?.settings;
-    if (this.stopped || game?.liveAppid !== appid || steamInFront || !settings?.enabled || settings.mode !== "v2" || !settings.shortcut) return;
-    this.update({ hiddenByShortcut: !hiddenByShortcut });
+    return !this.stopped && !steamInFront && settings?.enabled && settings.mode === "v2" && settings.shortcut && game
+      ? game.liveAppid : null;
+  }
+
+  toggleShortcut(appid: number): void {
+    if (appid === this.shortcutAppid()) this.update({ hiddenByShortcut: !this.view.hiddenByShortcut });
   }
 
   markOverlayMounted(): void {
@@ -161,8 +169,7 @@ export class HudRuntime {
   private update(patch: Partial<HudView>): void {
     const next = { ...this.view, ...patch };
     const settings = next.state?.settings;
-    if (next.hiddenByShortcut && (next.game?.liveAppid !== this.view.game?.liveAppid || !settings?.enabled ||
-      settings.mode !== "v2" || settings.shortcut !== this.view.state?.settings.shortcut)) {
+    if (next.hiddenByShortcut && (!settings?.enabled || settings.mode !== "v2" || settings.shortcut !== this.view.state?.settings.shortcut)) {
       next.hiddenByShortcut = false;
     }
     this.view = next;

@@ -8,11 +8,11 @@ import time
 from typing import Optional
 
 import journal
+from keyboard_shortcut import ShortcutWatch
 
 from .model import METRICS
 from .sampler import FRAME_METRICS, LOCAL_METRICS, HudSampler
 from .screenshots import ENCODE_SLOTS, ScreenshotLibrary
-from .shortcut import ShortcutWatch
 from .store import HudV2Store
 
 
@@ -29,6 +29,10 @@ SHOT_REQUEST_SLOTS = ENCODE_SLOTS
 
 class StreamUnsupported(Exception):
     """Decky without `emit`: the overlay cannot receive pushed snapshots."""
+
+
+def _live_appid(value):
+    return value if type(value) is int and 0 < value <= 0xFFFFFFFF else None
 
 
 def _diary(event: str, **fields) -> None:
@@ -186,12 +190,12 @@ class HudV2Rpc:
         return saved
 
     async def hud_v2_shortcut(self, appid=None) -> None:
-        if type(appid) is not int or not 0 < appid <= 0xFFFFFFFF:
+        if _live_appid(appid) is None:
             self._stop_shortcut()
             return
         if self._shortcut_timeout:
             self._shortcut_timeout.cancel()
-        # A lost frontend cannot leave the keyboard watch active after the game exits.
+        # Expire the watch if the frontend disappears without disarming it.
         self._shortcut_timeout = asyncio.get_running_loop().call_later(12, self._stop_shortcut)
         if appid != self._shortcut_appid or not self._shortcut_watch:
             self._shortcut_appid = appid
@@ -226,7 +230,7 @@ class HudV2Rpc:
 
         def notify():
             if not loop.is_closed():
-                loop.call_soon_threadsafe(lambda: loop.create_task(emit()))
+                asyncio.run_coroutine_threadsafe(emit(), loop)
 
         watch = ShortcutWatch(key, notify)
         self._shortcut_watch = watch
@@ -241,8 +245,7 @@ class HudV2Rpc:
             frames_before = self._hud_v2_needs_frames()
             self._hud_v2_metrics = frozenset(m for m in metrics or [] if m in METRICS)
             visible = bool(visible)
-            live = appid if isinstance(appid, int) and not isinstance(appid, bool) and 0 < appid <= 0xFFFFFFFF else None
-            self._hud_v2_live_appid = live if visible else None
+            self._hud_v2_live_appid = _live_appid(appid) if visible else None
             if visible != self._hud_v2_watching:
                 self._hud_v2_watching = visible
                 _diary("v2_visible", visible=visible, metrics=sorted(self._hud_v2_metrics))

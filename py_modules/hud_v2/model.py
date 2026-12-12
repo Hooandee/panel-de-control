@@ -3,7 +3,7 @@
 import math
 import re
 
-from .shortcut import valid_shortcut
+from keyboard_shortcut import valid_shortcut
 
 VERSION = 1
 EXPERIENCES = (

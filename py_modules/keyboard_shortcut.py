@@ -1,5 +1,3 @@
-"""Non-exclusive Linux keyboard shortcut for the running game."""
-
 import ctypes
 import fcntl
 import glob
@@ -25,7 +23,7 @@ _KEYS = {
 _MODS = {"Ctrl": (29, 97), "Alt": (56, 100), "Shift": (42, 54), "Meta": (125, 126)}
 _MODIFIER_CODES = {code for pair in _MODS.values() for code in pair}
 _EVENT = struct.Struct("llHHi")
-_EV_KEY = 1
+_EV_KEY, _EV_MSC = 1, 4
 _EVIOCSMASK = 0x40104593
 
 
@@ -41,6 +39,7 @@ class Chord:
         *self.mods, key = value.split("+")
         self.key = _KEYS[key]
         self.down = set()
+        self.dropped = False
 
     def sync(self, fd):
         # EVIOCGKEY: a modifier can already be held when game focus returns.
@@ -53,10 +52,23 @@ class Chord:
             return False
         if value != 1 or code in self.down:
             return False
+        if code != self.key and code not in _MODIFIER_CODES:
+            return False
         self.down.add(code)
         return code == self.key and self.mods == [
             name for name, codes in _MODS.items() if not self.down.isdisjoint(codes)
         ]
+
+    def matches(self, fd, data):
+        for _, _, kind, code, value in _EVENT.iter_unpack(data):
+            if kind == 0 and code == 3:  # SYN_DROPPED: ignore through the next SYN_REPORT.
+                self.dropped = True
+            elif self.dropped:
+                if kind == 0 and code == 0:
+                    self.sync(fd)
+                    self.dropped = False
+            elif kind == _EV_KEY and self.feed(code, value):
+                yield self.key
 
 
 def _open_keyboard(path, chord):
@@ -64,13 +76,14 @@ def _open_keyboard(path, chord):
     event = os.path.basename(path)
     with open(f"/sys/class/input/{event}/device/capabilities/key") as caps:
         words = caps.read().split()
-        if len(words) <= key // 64 or not int(words[-1 - key // 64], 16) & (1 << (key % 64)):
+        word, bit = divmod(key, 64)
+        if word >= len(words) or not int(words[-1 - word], 16) & (1 << bit):
             return None
     fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
     try:
         # The kernel forwards only the trigger and modifiers. Exclude raw scan codes too.
         bits = (1 << key) | sum(1 << c for c in _MODIFIER_CODES)
-        for kind, allowed in ((4, 0), (_EV_KEY, bits)):
+        for kind, allowed in ((_EV_MSC, 0), (_EV_KEY, bits)):
             mask = ctypes.create_string_buffer(allowed.to_bytes(96, "little"))
             fcntl.ioctl(fd, _EVIOCSMASK, struct.pack("IIQ", kind, 96, ctypes.addressof(mask)))
         chord.sync(fd)
@@ -88,7 +101,7 @@ class ShortcutWatch:
         self.connected = 0
 
     def start(self):
-        threading.Thread(target=self._run, daemon=True, name="hud-shortcut").start()
+        threading.Thread(target=self._run, daemon=True, name="keyboard-shortcut").start()
 
     def _run(self):
         devices = {}
@@ -98,8 +111,8 @@ class ShortcutWatch:
             while not self.stop.is_set():
                 if time.monotonic() >= scan_at:
                     scan_at = time.monotonic() + 2
-                    known = {path for path, _ in devices.values()}
-                    for path in set(glob.glob("/dev/input/event*")) - known:
+                    paths = set(glob.glob("/dev/input/event*"))
+                    for path in paths.difference(path for path, _ in devices.values()):
                         chord = Chord(self.shortcut)
                         try:
                             fd = _open_keyboard(path, chord)
@@ -110,28 +123,24 @@ class ShortcutWatch:
                             poll.register(fd, select.POLLIN)
                     self.connected = len(devices)
                 for fd, _ in poll.poll(250):
+                    if self.stop.is_set():
+                        return
                     try:
                         data = os.read(fd, _EVENT.size * 64)
+                        if data:
+                            _, chord = devices[fd]
+                            for _ in chord.matches(fd, data):
+                                self.notify()
+                            continue
                     except BlockingIOError:
                         continue
                     except OSError:
-                        data = b""
-                    if not data:
-                        poll.unregister(fd)
-                        os.close(fd)
-                        del devices[fd]
-                        self.connected = len(devices)
-                        scan_at = 0
-                        continue
-                    chord = devices[fd][1]
-                    for _, _, kind, code, value in _EVENT.iter_unpack(data):
-                        if kind == _EV_KEY and chord.feed(code, value) and not self.stop.is_set():
-                            self.notify()
-                        elif kind == 0 and code == 3:  # SYN_DROPPED
-                            try:
-                                chord.sync(fd)
-                            except OSError:
-                                chord.down.clear()
+                        pass
+                    poll.unregister(fd)
+                    os.close(fd)
+                    del devices[fd]
+                    self.connected = len(devices)
+                    scan_at = 0
         finally:
             for fd in devices:
                 os.close(fd)

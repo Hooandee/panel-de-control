@@ -1,5 +1,5 @@
 /** Steam's own window (Big Picture) reports this app id when it is in front of a running game. */
-const STEAM_APPID = 769;
+export const STEAM_APPID = 769;
 /** How often Steam's route is read while Steam holds the focus. */
 const ROUTE_POLL_MS = 200;
 
@@ -85,7 +85,7 @@ export function createSteamFocusPort(read: () => SteamUiFocus | undefined = stea
 interface Subscribable { Value?: unknown; Subscribe?(listener: (value: unknown) => void): { Unregister?(): void } | undefined }
 interface CompositionStore { GetCurrentlyFocusedAppidSubscribableValue?(): Subscribable | undefined }
 
-export function focusedValue(): Subscribable | null {
+export function focusedAppValue(): Subscribable | null {
   try {
     const store = (globalThis as { SteamUIStore?: { WindowStore?: { GamepadUIMainWindowInstance?: { m_CompositionStateStore?: CompositionStore } } } })
       .SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance?.m_CompositionStateStore;

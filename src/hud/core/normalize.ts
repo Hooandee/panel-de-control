@@ -1,6 +1,6 @@
+import { validShortcut } from "../../platform/keyboardShortcut";
 import { DEFAULT_GALLERY, GALLERY_IDS, isExperience, successorOf } from "./gallery";
 import { DEFAULT_GAP, MAX_LAYOUTS, MAX_PIECES } from "./limits";
-import { validShortcut } from "./shortcut";
 import { FINISHES, FONTS, FRAMES, METRICS, SHAPES, type Anchor, type HudLayout, type HudPiece, type HudSettings, type PieceStyle, type Shape } from "./types";
 
 /** TypeScript twin of py_modules/hud_v2/model.py: the same limits and the same cleaning, checked against the shared fixtures. */

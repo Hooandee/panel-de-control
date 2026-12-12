@@ -1,5 +1,7 @@
-from hud_v2.shortcut import Chord
+import struct
+
 from hud_v2.store import HudV2Store
+from keyboard_shortcut import Chord
 
 
 def test_chord_needs_exact_modifiers_and_a_new_press():
@@ -26,6 +28,17 @@ def test_ctrl_held_when_leaving_the_menu(monkeypatch):
         chord.sync(0)
     assert not single.feed(35, 1)
     assert combo.feed(35, 1)
+
+
+def test_dropped_events_are_ignored_until_resync(monkeypatch):
+    monkeypatch.setattr("fcntl.ioctl", lambda *_: bytes(16))
+    chord = Chord("H")
+    pack = struct.Struct("llHHi").pack
+    dropped = pack(0, 0, 0, 3, 0)
+    press = pack(0, 0, 1, 35, 1)
+    report = pack(0, 0, 0, 0, 0)
+    assert not list(chord.matches(0, dropped + press))
+    assert list(chord.matches(0, press + report + press)) == [35]
 
 
 def test_single_key_and_separate_devices():

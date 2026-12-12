@@ -1,5 +1,5 @@
 import { addEventListener, callable, removeEventListener } from "@decky/api";
-import { focusedValue } from "../../platform/gameFocus";
+import { focusedAppValue } from "../../platform/gameFocus";
 import { hudFailed } from "./hudLog";
 import type { HudRuntime } from "./runtime";
 
@@ -17,20 +17,26 @@ export function bindShortcut(runtime: HudRuntime): () => void {
       hudFailed("shortcut_failed", error);
     });
   };
-  const target = () => {
-    const { state, game, steamInFront } = runtime.snapshot();
-    const settings = state?.settings;
-    return settings?.enabled && settings.mode === "v2" && settings.shortcut && game && !steamInFront
-      && focusedValue()?.Value === game.liveAppid ? game.liveAppid : null;
+  let timer: number | undefined;
+  const sync = (renew = false) => {
+    const appid = runtime.shortcutAppid();
+    const focused = appid !== null && focusedAppValue()?.Value === appid;
+    arm(focused ? appid : null, renew);
   };
-  const update = () => arm(target());
+  const focus = focusedAppValue()?.Subscribe?.(() => sync());
+  const update = () => {
+    sync();
+    if (runtime.shortcutAppid() === null) {
+      window.clearInterval(timer);
+      timer = undefined;
+    } else if (timer === undefined) {
+      timer = window.setInterval(() => sync(true), focus?.Unregister ? 4000 : 1000);
+    }
+  };
   const unsubscribe = runtime.subscribe(update);
   const event = addEventListener<[number]>("hud_v2_toggle", (appid) => {
-    if (appid === armed && appid === target()) runtime.toggleShortcut(appid);
+    if (appid === armed && focusedAppValue()?.Value === appid) runtime.toggleShortcut(appid);
   });
-  const focus = focusedValue()?.Subscribe?.(update);
-  // Renew a short backend lease even when the overlay is hidden and samples are stopped.
-  const timer = window.setInterval(() => arm(target(), true), focus?.Unregister ? 4000 : 1000);
   update();
   return () => {
     unsubscribe();

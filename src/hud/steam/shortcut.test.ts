@@ -51,5 +51,6 @@ it("arms only for the focused game and renews the shortcut while the HUD is hidd
   expect(bridge.listen).toHaveBeenLastCalledWith(null);
   await runtime.save({ ...settings, shortcut: undefined });
   expect(runtime.snapshot().hiddenByShortcut).toBe(false);
+  expect(vi.getTimerCount()).toBe(0);
   stop();
 });

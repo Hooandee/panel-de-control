@@ -7,6 +7,7 @@ import { createGameSessionPort } from "./gameSessions";
 describe("game session port", () => {
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     delete (globalThis as { SteamClient?: unknown }).SteamClient;
   });
 
@@ -40,6 +41,25 @@ describe("game session port", () => {
     game = { ...game, liveAppid: 2000000002 };
     vi.advanceTimersByTime(10000);
     expect(seen).toEqual([2000000002]);
+    stop();
+  });
+
+  it("reports a new session when the same game restarts before the router settles", () => {
+    vi.useFakeTimers();
+    let notify!: (event: { unAppID: number; bRunning: boolean }) => void;
+    vi.stubGlobal("SteamClient", { GameSessions: {
+      RegisterForAppLifetimeNotifications: (cb: typeof notify) => { notify = cb; },
+    } });
+    const game = { appid: "730", liveAppid: 730, name: "CS2" };
+    const seen: (number | null)[] = [];
+    const stop = createGameSessionPort(() => game).subscribe((g) => seen.push(g?.liveAppid ?? null));
+    notify({ unAppID: 999, bRunning: false });
+    vi.advanceTimersByTime(500);
+    expect(seen).toEqual([]);
+    notify({ unAppID: 730, bRunning: false });
+    notify({ unAppID: 730, bRunning: true });
+    vi.advanceTimersByTime(500);
+    expect(seen).toEqual([730]);
     stop();
   });
 

@@ -16,12 +16,12 @@ import { useI18n } from "../../i18n";
 import { steamOverlay } from "../../mangohud/steamOverlay";
 import { focusControl, refocusWhenRemoved } from "../../navigation/refocusWhenRemoved";
 import { showModal } from "../../navigation/showModal";
+import { recordShortcut } from "../../platform/keyboardShortcut";
 import { canDrawOverGames } from "../../platform/overGameComposition";
 import { isCollapsed, setCollapsed } from "../../system/collapseState";
 import { theme } from "../../theme";
 import { deleteLayout, forkGallery, newLayout } from "../core/editor";
 import { DEFAULT_GALLERY, EXPERIENCE_IDS, GALLERY, STYLE_IDS, galleryIdOf, isExperience, type GalleryId } from "../core/gallery";
-import { shortcutOf } from "../core/shortcut";
 import { resolveLayout } from "../core/restyle";
 import { metricsOf } from "../core/groups";
 import { MAX_LAYOUTS } from "../core/limits";
@@ -159,51 +159,31 @@ const ExperienceCard: FC<{ id: GalleryId; name: string; desc: string; active: bo
 
 export const HudShortcutRow: FC<{ runtime: HudRuntime; shortcut?: string }> = ({ runtime, shortcut }) => {
   const { t } = useI18n();
-  const [recording, setRecording] = useState(false);
-  const [unsupported, setUnsupported] = useState(false);
+  const [capture, setCapture] = useState<"idle" | "listening" | "unsupported">("idle");
+  const recording = capture !== "idle";
   const row = useRef<HTMLDivElement>(null);
   const previousShortcut = useRef(shortcut);
   useEffect(() => {
-    // At the end of the QAM the new instructions can appear below the viewport.
-    if (recording || (shortcut && previousShortcut.current !== shortcut)) row.current?.scrollIntoView?.({ block: "nearest" });
+    if (capture !== "idle" || (shortcut && previousShortcut.current !== shortcut)) row.current?.scrollIntoView?.({ block: "nearest" });
     previousShortcut.current = shortcut;
-  }, [recording, shortcut, unsupported]);
-  const save = (next?: string) => {
-    const current = runtime.snapshot().state?.settings;
-    if (current) void runtime.save({ ...current, shortcut: next });
-  };
+  }, [capture, shortcut]);
   useEffect(() => {
     const win = row.current?.ownerDocument.defaultView;
     if (!recording || !win) return;
-    const cancel = () => setRecording(false);
-    const record = (event: KeyboardEvent) => {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (event.repeat || /^(Control|Alt|Shift|Meta)(Left|Right)$/.test(event.code)) return;
-      if (event.code === "Escape") return cancel();
-      const combination = shortcutOf(event);
-      if (!combination) return setUnsupported(true);
-      cancel();
-      save(combination);
-    };
-    win.addEventListener("keydown", record, true);
-    win.addEventListener("blur", cancel);
-    const timer = win.setTimeout(cancel, 15000);
-    return () => {
-      win.removeEventListener("keydown", record, true);
-      win.removeEventListener("blur", cancel);
-      win.clearTimeout(timer);
-    };
+    return recordShortcut(win, (next) => {
+      setCapture("idle");
+      if (next) runtime.setShortcut(next);
+    }, () => setCapture("unsupported"));
   }, [recording, runtime]);
 
-  const hint = recording ? (unsupported ? "hud2.shortcut.invalid" : "hud2.shortcut.prompt") : "hud2.shortcut.hint";
+  const hint = { idle: "hud2.shortcut.hint", listening: "hud2.shortcut.prompt", unsupported: "hud2.shortcut.invalid" }[capture];
   const label = recording ? t("hud2.editor.cancel") : shortcut?.split("+").join(" + ") ?? t("hud2.shortcut.record");
   return (
     <Group title={t("hud2.shortcut.title")}>
       <div ref={row} style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}
-        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setRecording(false); }}>
+        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setCapture("idle"); }}>
         <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.sm }}>
-          <RowAction label={label} part="hud-shortcut" variant="button" onPress={() => { setUnsupported(false); setRecording(!recording); }}>
+          <RowAction label={label} part="hud-shortcut" variant="button" onPress={() => setCapture(recording ? "idle" : "listening")}>
             <LuKeyboard aria-hidden size={16} style={{ flexShrink: 0 }} />
             <span style={{ overflowWrap: "anywhere", textAlign: "center", textWrap: "balance" }}>{label}</span>
           </RowAction>
@@ -211,7 +191,7 @@ export const HudShortcutRow: FC<{ runtime: HudRuntime; shortcut?: string }> = ({
             <RowAction label={t("hud2.shortcut.clear")} part="hud-shortcut-clear" variant="icon"
               onPress={() => {
                 refocusWhenRemoved(row.current?.querySelector<HTMLElement>('[data-pdc-part="hud-shortcut-clear"]') ?? null);
-                save();
+                runtime.setShortcut(undefined);
               }}>
               <LuTrash2 aria-hidden size={16} />
             </RowAction>
