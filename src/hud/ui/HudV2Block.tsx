@@ -170,18 +170,13 @@ export const HudShortcutRow: FC<{ runtime: HudRuntime; shortcut?: string }> = ({
   useEffect(() => {
     const win = row.current?.ownerDocument.defaultView;
     if (!recording || !win) return;
-    const stopPreview = runtime.onPadPreview(setPreview);
-    const stop = recordShortcut(win, (action) => runtime.recordPad(action), (next, reason) => {
+    return recordShortcut(win, runtime, (next, reason) => {
       if (!next) return setStatus(reason ?? "cancelled");
       setStatus("idle");
       void runtime.setShortcut(next).then((ok) => {
         setStatus((current) => current === "idle" ? (ok ? "saved" : "failed") : current);
       });
-    }, setStatus, (keys) => setPreview((current) => current.startsWith("Pad:") ? current : keys));
-    return () => {
-      stopPreview?.();
-      stop();
-    };
+    }, setStatus, setPreview);
   }, [recording, runtime]);
 
   const hint = {

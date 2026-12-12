@@ -1,24 +1,32 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { HudState } from "../core/types";
-import { HudRuntime } from "./runtime";
+import { HudRuntime, type HudRpcPort } from "./runtime";
 import { HudStream } from "./stream";
 
 const state: HudState = { settings: { version: 1, enabled: true, mode: "v2", active: "gallery:cristal", rateHz: 2, layouts: {} }, capabilities: {}, fpsSource: "gamescope" };
 
-function build(overrides: { watch?: () => Promise<boolean>; getState?: () => Promise<HudState>; game?: { appid: string; liveAppid: number; name: string } } = {}) {
+function build(overrides: Partial<HudRpcPort> & { watch?: () => Promise<boolean> } = {}) {
   let onGame: (game: unknown) => void = () => undefined;
   const unlisten = vi.fn();
   const watch = vi.fn(overrides.watch ?? (async () => true));
   const runtime = new HudRuntime({
     gameSessions: { current: () => null, subscribe: (listener) => { onGame = listener as never; return () => undefined; } },
     stream: new HudStream({ listen: () => unlisten, watch }),
-    rpc: { getState: overrides.getState ?? (async () => state), save: async (next) => next },
+    rpc: { getState: overrides.getState ?? (async () => state), save: overrides.save ?? (async (next) => next) },
   });
   return { runtime, watch, unlisten, startGame: (game: unknown) => onGame(game) };
 }
 
 describe("HudRuntime", () => {
+  it("keeps the confirmed shortcut when both saving and reading back fail", async () => {
+    const offline = vi.fn().mockRejectedValue(new Error("offline"));
+    const { runtime } = build({ getState: offline, save: offline });
+    runtime.adopt({ ...state, settings: { ...state.settings, shortcut: "Pad:L4+R4" } });
+    expect(await runtime.setShortcut("F10")).toBe(false);
+    expect(runtime.snapshot().state?.settings.shortcut).toBe("Pad:L4+R4");
+  });
+
   it("switches backend sampling off on start and exposes the first load", async () => {
     const { runtime, watch } = build();
     runtime.start();

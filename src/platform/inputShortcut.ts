@@ -14,6 +14,11 @@ const BUTTON = /^(?:[ABCXYZ]|[LR][1-5]|Up|Down|Left|Right|View|Menu|Steam|Legion
 
 export type PadAction = "start" | "stop" | "keyboard";
 
+export interface PadInput {
+  recordPad(action: PadAction): Promise<string | null>;
+  onPadPreview(handler: (chord: string) => void): (() => void) | undefined;
+}
+
 let recording = false;
 export const isRecordingShortcut = () => recording;
 export function validShortcut(value: unknown): value is string {
@@ -27,7 +32,7 @@ export function validShortcut(value: unknown): value is string {
 
 export function recordShortcut(
   win: Window,
-  pad: (action: PadAction) => Promise<string | null>,
+  pad: PadInput,
   finish: (shortcut?: string, reason?: "timeout") => void,
   unsupported: (reason: "unsupported" | "noPad") => void,
   preview: (value: string) => void,
@@ -45,11 +50,17 @@ export function recordShortcut(
     event.preventDefault();
     event.stopImmediatePropagation();
   };
+  let physical = false;
+  const stopPreview = pad.onPadPreview((chord) => {
+    if (!active) return;
+    physical = true;
+    preview(chord);
+  });
   const modifier = /^(Control|Alt|Shift|Meta)(Left|Right)$/;
   let held: { code: string; shortcut: string } | undefined;
   const record = async (event: KeyboardEvent) => {
     block(event);
-    if (event.repeat) return;
+    if (event.repeat || (physical && event.code !== "Escape")) return;
     if (modifier.test(event.code)) {
       if (!held) preview(modifiers(event).join("+"));
       return;
@@ -63,13 +74,12 @@ export function recordShortcut(
       return;
     }
     if (event.type === "keyup" && event.code !== held?.code) return;
-    // Steam Input can send a mapped keystroke before the physical buttons are released.
-    if (recording && await pad("keyboard").catch(() => null) === "busy") {
+    if (event.code === "Escape") return cancel();
+    if (recording && await pad.recordPad("keyboard").catch(() => null) === "busy") {
       held = undefined;
       return;
     }
-    if (event.code === "Escape") cancel();
-    else if (held) done(held.shortcut);
+    if (!physical && held) done(held.shortcut);
   };
   const navigate = (event: Event) => {
     block(event);
@@ -87,7 +97,7 @@ export function recordShortcut(
     for (const event of navigation) win.document.removeEventListener(event, navigate, true);
   };
   for (const event of navigation) win.document.addEventListener(event, navigate, true);
-  void pad("start").catch(() => "unavailable").then((value) => {
+  void pad.recordPad("start").catch(() => "unavailable").then((value) => {
     if (!active) return;
     if (value === "unavailable") {
       release();
@@ -101,7 +111,8 @@ export function recordShortcut(
   return () => {
     active = false;
     release();
-    void pad("stop").catch(() => {});
+    stopPreview?.();
+    void pad.recordPad("stop").catch(() => {});
     win.removeEventListener("keydown", record, true);
     win.removeEventListener("keyup", record, true);
     win.removeEventListener("blur", cancel);

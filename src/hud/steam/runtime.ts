@@ -1,4 +1,4 @@
-import type { PadAction } from "../../platform/inputShortcut";
+import type { PadAction, PadInput } from "../../platform/inputShortcut";
 import type { FocusPort } from "../../platform/gameFocus";
 import type { GameSessionPort } from "../../platform/gameSessions";
 import type { RunningGame } from "../../tdp/runningGame";
@@ -6,9 +6,7 @@ import type { HudSettings, HudState } from "../core/types";
 import type { HudStream } from "./stream";
 import { hudFailed } from "./hudLog";
 
-export interface HudRpcPort {
-  onPadPreview?(handler: (chord: string) => void): () => void;
-  recordPad?(action: PadAction): Promise<string | null>;
+export interface HudRpcPort extends Partial<PadInput> {
   getState(): Promise<HudState>;
   save(settings: HudSettings): Promise<HudSettings>;
 }
@@ -140,7 +138,12 @@ export class HudRuntime {
     const settings = this.view.state?.settings;
     if (!settings) return false;
     await this.save({ ...settings, shortcut });
-    return this.savedShortcut === shortcut;
+    if (this.savedShortcut === shortcut) return true;
+    const current = this.view.state;
+    if (current && current.settings.shortcut === shortcut) {
+      this.update({ state: { ...current, settings: { ...current.settings, shortcut: this.savedShortcut } } });
+    }
+    return false;
   }
 
   shortcutAppid(): number | null {
