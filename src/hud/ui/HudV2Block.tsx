@@ -107,15 +107,26 @@ const Group: FC<{ title: string; id?: string; summary?: string; children: ReactN
   );
 };
 
-/** Quiet icon action that keeps the height of its row (a name that wraps makes the row taller). Not a `DialogButton`: a theme forces
- *  `width: 100%` and a minimum height on every one in the quick access menu, which pushed the name out of its row. */
-const RowAction: FC<{ label: string; part?: string; onPress: () => void; children: ReactNode }> = ({ label, part, onPress, children }) => (
-  <QamAction onPress={onPress} label={label} part={part}
-    style={{ flex: "1 1 0", minWidth: 0, minHeight: 32, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space.sm, fontSize: theme.font.caption,
-      padding: `${theme.space.xs}px ${theme.space.sm}px`, color: theme.color.textMuted, borderRadius: theme.radius.sm, background: theme.color.hairline }}>
-    {children}
-  </QamAction>
-);
+// A themed DialogButton can force full width and push a sibling action off the row.
+const RowAction: FC<{
+  label: string;
+  part?: string;
+  variant?: "quiet" | "button" | "icon";
+  onPress: () => void;
+  children: ReactNode;
+}> = ({ label, part, variant = "quiet", onPress, children }) => {
+  const quiet = variant === "quiet";
+  const height = quiet ? 32 : 36;
+  return (
+    <QamAction onPress={onPress} label={label} part={part}
+      style={{ flex: variant === "icon" ? `0 0 ${height}px` : "1 1 0", minWidth: 0, minHeight: height, boxSizing: "border-box",
+        display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space.sm, fontSize: quiet ? theme.font.caption : theme.font.body,
+        padding: `${theme.space.xs}px ${theme.space.sm}px`, color: quiet ? theme.color.textMuted : theme.color.textPrimary,
+        borderRadius: theme.radius.sm, background: theme.color.hairline }}>
+      {children}
+    </QamAction>
+  );
+};
 
 // Not a `DialogButton`: themes pad every one in the quick access menu (Duo: 1vh 1.8vh, !important), which spread the grid apart.
 const TemplateCard: FC<{ id: GalleryId; name: string; active: boolean; entry: boolean; capabilities: Capabilities; locale: string; onPick: () => void }> = memo(({ id, name, active, entry, capabilities, locale, onPick }) => (
@@ -179,27 +190,29 @@ const ShortcutRow: FC<{ runtime: HudRuntime; shortcut?: string }> = ({ runtime, 
     };
   }, [recording, runtime]);
 
+  const hint = recording ? (unsupported ? "hud2.shortcut.invalid" : "hud2.shortcut.prompt") : "hud2.shortcut.hint";
   const label = recording ? t("hud2.editor.cancel") : shortcut?.split("+").join(" + ") ?? t("hud2.shortcut.record");
   return (
     <Group title={t("hud2.shortcut.title")}>
-      <div ref={row} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setRecording(false); }}>
+      <div ref={row} style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}
+        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setRecording(false); }}>
         <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.sm }}>
-          <RowAction label={label} part="hud-shortcut" onPress={() => { setUnsupported(false); setRecording(!recording); }}>
-            <LuKeyboard aria-hidden />
+          <RowAction label={label} part="hud-shortcut" variant="button" onPress={() => { setUnsupported(false); setRecording(!recording); }}>
+            <LuKeyboard aria-hidden size={16} style={{ flexShrink: 0 }} />
             <span style={{ overflowWrap: "anywhere", textAlign: "center", textWrap: "balance" }}>{label}</span>
           </RowAction>
           {shortcut && !recording && (
-            <QamAction label={t("hud2.shortcut.clear")} part="hud-shortcut-clear"
+            <RowAction label={t("hud2.shortcut.clear")} part="hud-shortcut-clear" variant="icon"
               onPress={() => {
                 refocusWhenRemoved(row.current?.querySelector<HTMLElement>('[data-pdc-part="hud-shortcut-clear"]') ?? null);
                 save();
-              }} style={{ ...segmentItemStyle(false), flex: "0 0 auto", padding: theme.space.sm }}>
-              <LuTrash2 aria-hidden />
-            </QamAction>
+              }}>
+              <LuTrash2 aria-hidden size={16} />
+            </RowAction>
           )}
         </Focusable>
+        {(recording || shortcut) && <NoticeRow>{t(hint)}</NoticeRow>}
       </div>
-      {(recording || shortcut) && <NoticeRow>{t(recording ? unsupported ? "hud2.shortcut.invalid" : "hud2.shortcut.prompt" : "hud2.shortcut.hint")}</NoticeRow>}
     </Group>
   );
 };
