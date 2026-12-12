@@ -59,10 +59,13 @@ the screen off until you touch it.
 
 📊 **HUD.** Pick MangoHud or the panel's own HUD, with 11 templates, 34 styles and a full gamepad
 editor: which metrics show up, where, in what shape and colors, previewed over your own Steam
-screenshots. **Battery life** shows charge, estimated runtime and battery power; **Session** shows
-the clock, current session duration and total playtime. The compact battery pill switches from runtime
-to charging status when plugged in. Add FPS/W (while discharging) or frame headroom for 30, 40 or
-60 FPS in the editor: a negative margin means the last frame missed the target.
+screenshots. For just two numbers, add FPS and choose a CPU, GPU or battery temperature under
+**Add → Temperatures**. Each temperature depends on the sensors your device exposes and can be
+shown without a load or charge percentage. **Battery life** shows charge, estimated runtime and
+battery power. **Session** shows the clock, current session duration and total playtime. The compact
+battery pill switches from runtime to charging status when plugged in. Add FPS/W (while discharging)
+or frame headroom for 30, 40 or 60 FPS in the editor. A negative margin means the last frame missed
+the target.
 Under **HUD v2 → HUD shortcut**, press and release controller buttons or keyboard keys to toggle the HUD
 without opening the menu. The shortcut works across games. Each session starts with the HUD visible
 if enabled. Choose a shortcut that neither Steam nor the game uses.

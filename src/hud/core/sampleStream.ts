@@ -8,7 +8,7 @@ export interface SampleSource {
 
 const HISTORY = 60;
 const SWING: Partial<Record<MetricId, [number, number]>> = {
-  fps: [6, 0.35], low1: [5, 0.3], cpu_load: [18, 0.25], gpu_load: [8, 0.3], cpu_temp: [4, 0.07], gpu_temp: [4, 0.06],
+  fps: [6, 0.35], low1: [5, 0.3], cpu_load: [18, 0.25], gpu_load: [8, 0.3], cpu_temp: [4, 0.07], gpu_temp: [4, 0.06], battery_temp: [1, 0.03],
   power: [2.5, 0.3], tdp: [0, 0], ram: [0.4, 0.05], vram: [0.2, 0.05], fan: [300, 0.08], battery: [0, 0],
 };
 

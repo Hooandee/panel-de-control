@@ -77,6 +77,7 @@ it("hides and restores the active HUD without the menu, resetting on the next ga
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   setHudRuntime(null);
   document.getElementById("pdc-hud-v2")?.remove();
   platform.canDraw = true;
@@ -108,6 +109,24 @@ describe("custom overlay", () => {
     expect(host.querySelector('[data-piece="cpu"]')).toBeNull();
     expect(host.querySelector('[data-piece="fps"]')).not.toBeNull();
     expect(watch).toHaveBeenLastCalledWith(true, ["fps", "frametime", "gpu_temp", "low1"], 7);
+  });
+
+  it("recovers a temperature missing at launch and stops probing once it appears", async () => {
+    vi.useFakeTimers();
+    const layout = { ...GALLERY.esencial, id: "mine", pieces: [
+      ...GALLERY.esencial.pieces, { ...GALLERY.esencial.pieces[0], id: "bat", metric: "battery_temp" as const },
+    ] };
+    const s = settings({ active: "mine", layouts: { mine: layout } });
+    const { runtime, watch } = setup({ appid: "7", liveAppid: 7 }, s, { battery_temp: true });
+    await runtime.whenLoaded();
+    runtime.adopt({ settings: s, capabilities: { battery_temp: false }, fpsSource: "gamescope" });
+    const refresh = vi.spyOn(runtime, "refreshCapabilities");
+    render(<HudOverlay />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(watch).toHaveBeenLastCalledWith(true, ["battery_temp", "fps"], 7);
+    expect(document.querySelector('#pdc-hud-v2 [data-piece="bat"]')).not.toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it("changing design in game updates the watch without hiding it first", async () => {
