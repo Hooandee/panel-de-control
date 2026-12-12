@@ -3,11 +3,11 @@ import type { ColorStop, HudLayout, HudPiece, PieceStyle } from "./types";
 
 /** Curated experiences: what to show and where, chosen for a purpose, each in a look picked for it. They come first
  *  in the quick access menu; any style below can dress one. */
-export const EXPERIENCE_IDS = ["esencial", "fluidez", "estado", "marcador", "discreto", "termico", "analisis", "cuadro", "linea"] as const;
+export const EXPERIENCE_IDS = ["esencial", "fluidez", "estado", "marcador", "discreto", "termico", "analisis", "cuadro", "linea", "autonomia", "sesion"] as const;
 export type ExperienceId = (typeof EXPERIENCE_IDS)[number];
 
 export const GALLERY_IDS = [
-  "esencial", "fluidez", "estado", "marcador", "discreto", "termico", "analisis", "cuadro", "linea",
+  ...EXPERIENCE_IDS,
   "nitido", "punto", "cinta", "cristal", "arena", "salpicadero",
   "sector", "horizonte", "traza", "fosforo", "neon", "orbita",
   "nixie", "segmentos", "hifi", "estudio", "tactico", "mecha",
@@ -276,6 +276,21 @@ export const GALLERY: Record<GalleryId, HudLayout> = {
       metric("fps", "fps", "pill", fluidAt, sector({ size: 3, unit: false, colorRule: rule({ at: 0, color: "#ff4d4d" }, { at: 30, color: TELEMETRY.white }) }), "FPS"),
       metric("low", "low1", "pill", fluidAt, sector({ size: 2.3, unit: false }), "1%"),
       metric("trace", "frametime", "graph", fluidAt, sector({ size: 2.6, label: false, colorRule: sectorTimes })),
+    ],
+  },
+  autonomia: {
+    id: "gallery:autonomia", name: "Autonomía", mode: "stack", gap: 0.15,
+    pieces: [
+      metric("charge", "battery_compact", "pill", statusAt, cinta({}), undefined, { fallback: "clock" }),
+      metric("watts", "battery_power", "pill", statusAt, cinta({ accent: TICKER.value }), "⚡︎", { fallback: "session" }),
+    ],
+  },
+  sesion: {
+    id: "gallery:sesion", name: "Sesión", mode: "stack", gap: 1.3,
+    pieces: [
+      metric("clock", "clock", "text", quietAt, quiet({ scrim: true })),
+      metric("session", "session", "pill", quietAt, cinta({}), "⏱"),
+      metric("playtime", "playtime", "pill", quietAt, cinta({}), "Σ"),
     ],
   },
   estado: {

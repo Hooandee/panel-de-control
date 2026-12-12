@@ -16,7 +16,7 @@ beforeEach(() => {
 it("keeps launch ownership when only frame generation is disabled", async () => {
   await saveMakoProfile("1", 1, { enabled: false });
   expect(api.setMakoGame).toHaveBeenCalledWith("1", { enabled: false });
-  expect(api.applyManagedLaunch).toHaveBeenCalledWith("1", 1, "mako", { env: { MAKO_CONFIG: "'/home/deck/test config'" }, wrappers: ["/home/deck/mako-launch"] }, { isNonSteam: false, requireComplete: true });
+  expect(api.applyManagedLaunch).toHaveBeenCalledWith("1", 1, "mako", { env: { MAKO_CONFIG: "'/home/deck/test config'" }, wrappers: ["/home/deck/mako-launch"] }, { isNonSteam: false, requireComplete: true, restoreMissing: false });
 });
 it("restores both parts of the profile when the launch change fails", async () => {
   api.applyManagedLaunch.mockResolvedValue({ ok: false, pending: false });

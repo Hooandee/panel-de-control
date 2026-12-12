@@ -10,7 +10,7 @@ export function useGameCompatibility(games: GameEntry[], enabled: boolean) {
   const requests = useRef(new Map<string, Promise<GameCompat | undefined>>());
   const lastFolders = useRef("");
   const shortcuts = useRef(new Set<string>());
-  const [result, setResult] = useState<{ ids: Set<string>; compat: Compatibility } | null>(null);
+  const [result, setResult] = useState<{ ids: Set<string>; compat: Compatibility; waited: number } | null>(null);
   const key = enabled ? games.map((game) => String(game.liveAppid)).sort().join(",") : "";
   shortcuts.current = new Set(games.filter((game) => game.isNonSteam).map((game) => String(game.liveAppid)));
 
@@ -25,6 +25,7 @@ export function useGameCompatibility(games: GameEntry[], enabled: boolean) {
     if (!ids.size) return;
 
     let active = true;
+    const asked = Date.now();
     // Shortcuts ask first and alone: Steam libraries can take long to read, and a shortcut waits only for its own answer.
     const missing = [...ids].filter((id) => !cache.has(id));
     const batches: string[][] = [];
@@ -44,7 +45,7 @@ export function useGameCompatibility(games: GameEntry[], enabled: boolean) {
       if (!active) return;
       const compat: Compatibility = {};
       for (const [id, row] of answered) if (row) compat[id] = row;
-      setResult({ ids: new Set(answered.keys()), compat });
+      setResult({ ids: new Set(answered.keys()), compat, waited: Date.now() - asked });
     };
     for (const [id, request] of cache) {
       void request.then((row) => {
@@ -64,5 +65,5 @@ export function useGameCompatibility(games: GameEntry[], enabled: boolean) {
   const checked = result?.ids;
   const status = !enabled || games.some((game) => !checked?.has(String(game.liveAppid))) ? "pending"
     : games.some((game) => !compat[String(game.liveAppid)]) ? "partial" : "ready";
-  return { compat, checked, status } as const;
+  return { compat, checked, status, waited: result?.waited ?? null } as const;
 }

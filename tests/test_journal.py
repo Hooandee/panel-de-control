@@ -186,6 +186,21 @@ def test_summary_condenses_each_session():
     assert second["rivals"] == ["PowerTools"]
 
 
+def test_summary_keeps_why_a_ui_action_failed():
+    """PDC-UE8M: 23 failed launch option writes were summarized as a bare "launch" with no reason."""
+    from journal import summarize
+
+    detail = '{"appid":3612695561,"owner":"mako","reason":"write_unconfirmed","preservedEnv":0}'
+    records = [{"t": 10, "s": "session", "m": "start"},
+               *({"t": 11 + i, "l": "W", "s": "ui", "m": "launch", "area": "upscalers", "detail": detail, "ok": False} for i in range(3)),
+               {"t": 20, "l": "W", "s": "ui", "m": "set_options", "area": "launch", "detail": "not json", "ok": False}]
+    (session,) = summarize(records)
+    assert session["problems"] == [
+        {"level": "W", "message": "upscalers.launch owner=mako reason=write_unconfirmed", "count": 3},
+        {"level": "W", "message": "launch.set_options", "count": 1},
+    ]
+
+
 def test_collect_keeps_the_newest_records_within_budget(tmp_path):
     now = 1_790_000_000.0
     j = Journal(str(tmp_path), clock=lambda: now)

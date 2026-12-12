@@ -46,6 +46,25 @@ def test_stale_frames_are_not_shown_as_live():
     assert sampler.snapshot({"fps"})["values"]["fps"] is None
 
 
+def test_efficiency_and_budgets_need_real_frames_and_discharging_watts():
+    perf = FakePerf()
+    perf.frames, perf.newest = [(99.9, 20_000_000)], 99.9
+    battery = {"battery_power": 10, "battery_status": "Discharging"}
+    sampler, _, now = make(perf, sensors=lambda wanted: battery)
+    wanted = {"fps_per_watt", "margin_30", "margin_40", "margin_60"}
+    values = sampler.snapshot(wanted)["values"]
+    assert values["fps_per_watt"] == 5
+    assert round(values["margin_30"], 1) == 13.3
+    assert values["margin_40"] == 5
+    assert round(values["margin_60"], 1) == -3.3
+    battery["battery_status"] = "Charging"
+    assert sampler.snapshot(wanted)["values"]["fps_per_watt"] is None
+    battery.update(battery_status="Discharging", battery_power=0)
+    assert sampler.snapshot(wanted)["values"]["fps_per_watt"] is None
+    now[0] += 5
+    assert all(value is None for value in sampler.snapshot(wanted)["values"].values())
+
+
 def test_series_resets_when_the_game_changes():
     perf = FakePerf()
     perf.frames = [(99.5, 16_666_667)]

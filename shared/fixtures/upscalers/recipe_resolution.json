@@ -134,14 +134,14 @@
    "wiki_suggestions": {},
    "source": "game-recipes",
    "dependencies": [],
-   "catalog_revision": 2,
-   "recommended_input": "xess",
+   "catalog_revision": 3,
+   "recommended_input": "fsr31",
    "effective_api": null,
-   "quality_owner": "panel",
+   "quality_owner": "game",
    "recommended_build": null,
    "optiscaler_root_files": [],
    "reframework_upscaler": false,
-   "optiscaler_fg": true,
+   "optiscaler_fg": false,
    "helixsr_fg_use_final_image": false,
    "game_settings": [],
    "anr_settings": [],
@@ -149,7 +149,35 @@
    "mod_settings": {},
    "mod_frame_generation": null,
    "protect_dlls": false,
-   "game_config": [],
+   "game_config": [
+    [
+     "Documents/The Witcher 3/dx12user.settings",
+     "PostProcess.AAMode",
+     "5",
+     null,
+     null,
+     []
+    ],
+    [
+     "Documents/The Witcher 3/dx12user.settings",
+     "Rendering.AllowDLSS",
+     "false",
+     null,
+     null,
+     []
+    ]
+   ],
+   "game_config_profile": {
+    "gpus": [
+     "rdna2",
+     "rdna3",
+     "rdna35",
+     "rdna4"
+    ],
+    "fallback_input": "xess",
+    "invalid_key": "PostProcess.AAMode",
+    "invalid_value": "6"
+   },
    "legacy_ffx_swap": true,
    "anti_cheat": false,
    "signed_only": false
@@ -1223,7 +1251,7 @@
    "wiki_suggestions": {},
    "source": "game-recipes",
    "dependencies": [],
-   "catalog_revision": 1,
+   "catalog_revision": 2,
    "recommended_input": null,
    "effective_api": null,
    "quality_owner": "panel",
@@ -1242,7 +1270,21 @@
     [
      "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
      "API",
-     "kSettingAPI_DX12"
+     "kSettingAPI_DX12",
+     null,
+     null,
+     []
+    ],
+    [
+     "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
+     "fsr2Index",
+     "1",
+     "value",
+     "0",
+     [
+      "dlssIndex",
+      "xessIndex"
+     ]
     ]
    ],
    "legacy_ffx_swap": true,
@@ -1273,7 +1315,7 @@
    "wiki_suggestions": {},
    "source": "game-recipes",
    "dependencies": [],
-   "catalog_revision": 1,
+   "catalog_revision": 2,
    "recommended_input": null,
    "effective_api": null,
    "quality_owner": "panel",
@@ -1292,7 +1334,21 @@
     [
      "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
      "API",
-     "kSettingAPI_DX12"
+     "kSettingAPI_DX12",
+     null,
+     null,
+     []
+    ],
+    [
+     "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml",
+     "fsr2Index",
+     "1",
+     "value",
+     "0",
+     [
+      "dlssIndex",
+      "xessIndex"
+     ]
     ]
    ],
    "legacy_ffx_swap": true,
@@ -1838,6 +1894,96 @@
      "No"
     ]
    ],
+   "anr_settings": [],
+   "mod_launch_exe": null,
+   "mod_settings": {},
+   "mod_frame_generation": null,
+   "protect_dlls": false,
+   "game_config": [],
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
+  },
+  "linux|1361210|optiscaler|plain": {
+   "appid": "1361210",
+   "exe": "binaries/Darktide.exe",
+   "args": [],
+   "files": {},
+   "native_dlls": [],
+   "ini": {},
+   "fg_note": null,
+   "proxy": null,
+   "needs": [],
+   "broken": false,
+   "optipatcher": false,
+   "menu_key": null,
+   "status": "works",
+   "inputs": [
+    "DLSS",
+    "FSR3",
+    "XeSS"
+   ],
+   "page": null,
+   "linux": false,
+   "wiki_settings": {},
+   "wiki_suggestions": {},
+   "source": "game-recipes",
+   "dependencies": [],
+   "catalog_revision": 1,
+   "recommended_input": null,
+   "effective_api": null,
+   "quality_owner": "panel",
+   "recommended_build": null,
+   "optiscaler_root_files": [],
+   "reframework_upscaler": false,
+   "optiscaler_fg": true,
+   "helixsr_fg_use_final_image": false,
+   "game_settings": [],
+   "anr_settings": [],
+   "mod_launch_exe": null,
+   "mod_settings": {},
+   "mod_frame_generation": null,
+   "protect_dlls": false,
+   "game_config": [],
+   "legacy_ffx_swap": true,
+   "anti_cheat": false,
+   "signed_only": false
+  },
+  "windows|1361210|optiscaler|plain": {
+   "appid": "1361210",
+   "exe": "binaries/Darktide.exe",
+   "args": [],
+   "files": {},
+   "native_dlls": [],
+   "ini": {},
+   "fg_note": null,
+   "proxy": null,
+   "needs": [],
+   "broken": false,
+   "optipatcher": false,
+   "menu_key": null,
+   "status": "works",
+   "inputs": [
+    "DLSS",
+    "FSR3",
+    "XeSS"
+   ],
+   "page": null,
+   "linux": false,
+   "wiki_settings": {},
+   "wiki_suggestions": {},
+   "source": "game-recipes",
+   "dependencies": [],
+   "catalog_revision": 1,
+   "recommended_input": null,
+   "effective_api": null,
+   "quality_owner": "panel",
+   "recommended_build": null,
+   "optiscaler_root_files": [],
+   "reframework_upscaler": false,
+   "optiscaler_fg": true,
+   "helixsr_fg_use_final_image": false,
+   "game_settings": [],
    "anr_settings": [],
    "mod_launch_exe": null,
    "mod_settings": {},
@@ -2918,14 +3064,14 @@
    "wiki_suggestions": {},
    "source": "game-recipes",
    "dependencies": [],
-   "catalog_revision": 2,
+   "catalog_revision": 3,
    "recommended_input": null,
    "effective_api": null,
-   "quality_owner": "panel",
+   "quality_owner": "game",
    "recommended_build": null,
    "optiscaler_root_files": [],
    "reframework_upscaler": false,
-   "optiscaler_fg": true,
+   "optiscaler_fg": false,
    "helixsr_fg_use_final_image": false,
    "game_settings": [],
    "anr_settings": [],
@@ -2933,7 +3079,35 @@
    "mod_settings": {},
    "mod_frame_generation": null,
    "protect_dlls": false,
-   "game_config": [],
+   "game_config": [
+    [
+     "Documents/The Witcher 3/dx12user.settings",
+     "PostProcess.AAMode",
+     "5",
+     null,
+     null,
+     []
+    ],
+    [
+     "Documents/The Witcher 3/dx12user.settings",
+     "Rendering.AllowDLSS",
+     "false",
+     null,
+     null,
+     []
+    ]
+   ],
+   "game_config_profile": {
+    "gpus": [
+     "rdna2",
+     "rdna3",
+     "rdna35",
+     "rdna4"
+    ],
+    "fallback_input": "xess",
+    "invalid_key": "PostProcess.AAMode",
+    "invalid_value": "6"
+   },
    "legacy_ffx_swap": true,
    "anti_cheat": false,
    "signed_only": false

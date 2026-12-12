@@ -10,6 +10,7 @@ import { GALLERY } from "../../core/gallery";
 import type { HudLayout, HudSettings } from "../../core/types";
 import { HudRuntime } from "../../steam/runtime";
 import { HudStream } from "../../steam/stream";
+import { BackgroundSheet } from "./BackgroundSheet";
 import { HudEditor, type EditorSession } from "./HudEditor";
 import { finishSession } from "./openHudEditor";
 
@@ -124,6 +125,42 @@ afterEach(() => {
 });
 
 describe("HUD editor flows", () => {
+  it("offers the three background modes in one row and only Back in the footer", () => {
+    const { wrap } = setup(blank());
+    const pick = vi.fn(), back = vi.fn();
+    const shots = [{ id: "1/570/new.jpg", appid: 570, mtime: 2 }];
+    const { container } = render(wrap(<BackgroundSheet shots={shots} games={[]} choice="auto" liveAppid={null} onPick={pick} onBack={back} />));
+    const auto = label("hud2.editor.bg.auto");
+    const dark = label("hud2.editor.scene.dark");
+    const bright = label("hud2.editor.scene.bright");
+    const leave = label("hud2.editor.back");
+    expect([...auto.parentElement!.children]).toEqual([auto, dark, bright]);
+    expect([...leave.parentElement!.children]).toEqual([leave]);
+    expect([...container.querySelectorAll('[aria-pressed="true"]')]).toEqual([auto]);
+    fireEvent.click(leave);
+    expect(pick).not.toHaveBeenCalled();
+    for (const tile of [auto, dark, bright]) fireEvent.click(tile);
+    expect(pick.mock.calls).toEqual([["auto"], ["dark"], ["bright"]]);
+    expect(back).toHaveBeenCalledTimes(4);
+  });
+
+  it.each(["cpu_temp", "gpu_temp", "battery_temp"])("adds FPS and %s without load", (metric) => {
+    const { session, wrap } = setup(blank(), { created: true });
+    const { container } = render(wrap(<HudEditor session={session} start />));
+    fireEvent.click(label("hud2.editor.start.blank"));
+    fireEvent.click(label("hud2.metric.fps"));
+    fireEvent.click(tab("add"));
+    fireEvent.click(label(`hud2.metric.${metric}`));
+    fireEvent.click(tab("piece"));
+    fireEvent.click(label("hud2.editor.piece.shape: hud2.editor.shape.ring"));
+    fireEvent.click(label("hud2.editor.shape.text"));
+    expect(session.latest.layout.pieces[1].shape).toBe("text");
+    expect(session.latest.layout.pieces.map((p) => p.metric)).toEqual(["fps", metric]);
+    expect(stageOf(container).querySelectorAll(".pdc-hud-piece")).toHaveLength(2);
+    expect(stageOf(container).textContent).toContain("°C");
+    expect(stageOf(container).textContent).not.toContain("%");
+  });
+
   it("starts from a template on a new design, and undo never goes back before it", () => {
     const { session, wrap } = setup(blank(), { created: true });
     const { container } = render(wrap(<HudEditor session={session} start />));
@@ -308,10 +345,10 @@ describe("HUD editor flows", () => {
     expect(session.latest.layout.pieces[0].shape).toBe("ring");
   });
 
-  it("offers metrics the machine cannot read, dimmed with the reason", () => {
-    const { session, wrap } = setup(blank(), { capabilities: { gpu_temp: false } });
+  it.each(["gpu_temp", "battery_temp"])("disables %s when its sensor is missing", (metric) => {
+    const { session, wrap } = setup(blank(), { capabilities: { battery: true, [metric]: false } });
     render(wrap(<HudEditor session={session} />));
-    const tile = label("hud2.metric.gpu_temp");
+    const tile = label(`hud2.metric.${metric}`);
     expect(tile.getAttribute("aria-disabled")).toBe("true");
     expect(tile.textContent).toContain("hud2.editor.add.unavailable");
     fireEvent.click(tile);

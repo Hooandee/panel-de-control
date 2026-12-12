@@ -606,7 +606,7 @@
           }
         },
         "game_config": {
-          "description": "XML settings applied on install and put back on removal. The file is relative to the user's profile folder on each OS (the prefix user folder under Proton).",
+          "description": "Settings applied on install and put back on removal, relative to the user's profile (the prefix user folder under Proton). Linux also accepts Section.Key for .ini and .settings files.",
           "type": "array",
           "maxItems": 8,
           "items": {
@@ -620,12 +620,28 @@
               },
               "element": {
                 "type": "string",
-                "pattern": "^[A-Za-z0-9_]+$"
+                "pattern": "^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)?$"
               },
               "value": {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 80
+              },
+              "attribute": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_]+$"
+              },
+              "off": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "unless": {
+                "description": "Skip this change if any of these XML elements has the same attribute set to a value other than off.",
+                "type": "array",
+                "items": {"type": "string", "pattern": "^[A-Za-z0-9_]+$"},
+                "uniqueItems": true,
+                "maxItems": 8
               }
             },
             "required": [
@@ -633,8 +649,30 @@
               "element",
               "value"
             ],
+            "dependentRequired": {
+              "off": ["attribute"],
+              "unless": ["off"]
+            },
             "additionalProperties": false
           }
+        },
+        "game_config_profile": {
+          "description": "Steam Proton only: apply the related INI settings in one write on these GPUs and recover an invalid selection on removal. Otherwise use the fallback input with Panel quality and OptiScaler FG.",
+          "type": "object",
+          "properties": {
+            "gpus": {
+              "type": "array",
+              "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,79}$"},
+              "uniqueItems": true,
+              "minItems": 1,
+              "maxItems": 8
+            },
+            "fallback_input": {"enum": ["dlss", "fsr31", "fsr2", "xess"]},
+            "invalid_key": {"type": "string", "pattern": "^[A-Za-z0-9_]+\\.[A-Za-z0-9_]+$"},
+            "invalid_value": {"type": "string", "pattern": "^[A-Za-z0-9_+-]{1,32}$"}
+          },
+          "required": ["gpus", "fallback_input", "invalid_key", "invalid_value"],
+          "additionalProperties": false
         },
         "inject": {
           "description": "Windows: Panel de Control loads OptiScaler into this process as it starts (as OptiScaler.dll beside the exe) instead of a proxy DLL. Linux ignores it.",

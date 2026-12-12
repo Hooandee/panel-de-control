@@ -1,0 +1,28 @@
+{
+  "name": "Warhammer 40,000: Darktide",
+  "linux": {
+    "status": "untested",
+    "revision": 1,
+    "conditions": {"engine": ["optiscaler"], "arch": ["x86_64"]},
+    "exe": "binaries/Darktide.exe",
+    "args": [],
+    "ini": {},
+    "dependencies": [],
+    "source_urls": [
+      "https://github.com/optiscaler/OptiScaler/wiki/Manual-Installation"
+    ],
+    "notes": "Install beside Darktide.exe; the shader cache builder also imports Direct3D but does not render the game."
+  },
+  "windows": {
+    "status": "untested",
+    "revision": 1,
+    "conditions": {"engine": ["optiscaler"], "arch": ["x86_64"]},
+    "exe": "binaries/Darktide.exe",
+    "args": [],
+    "ini": {},
+    "dependencies": [],
+    "source_urls": [
+      "https://github.com/optiscaler/OptiScaler/wiki/Manual-Installation"
+    ]
+  }
+}
