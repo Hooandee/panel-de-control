@@ -7,6 +7,10 @@
     "not_applicable"
   ],
   "rpcs": {
+    "set_upscaler_eclipse_mod": {
+      "windows": "pending",
+      "note": "The Nexus profiles target the Steam/Proton version of each game."
+    },
     "get_upscalers_overview": {
       "windows": "partial",
       "op": "overview",

@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
-  candidates: [] as { path: string; filename: string; size: number }[],
+  candidates: [] as { path: string; filename: string; size: number; modified?: string }[],
   added: null as unknown,
   opened: null as unknown,
 }));
@@ -16,6 +16,7 @@ vi.mock("../api", () => ({
   getUpscalerModCandidates: vi.fn(async () => ({ folder: "/home/deck/Downloads", candidates: api.candidates })),
   addUpscalerMod: vi.fn(async (_appid: string, path: string) => { api.added = path; return { appid: "1245620", mod: { applied: false } }; }),
   removeUpscalerMod: vi.fn(),
+  setEclipseMod: vi.fn(async () => ({ appid: "1903340", install: {}, eclipse: { state: "active" } })),
   addUpscalerUserFile: vi.fn(),
   getUpscalerUserFileCandidates: vi.fn(),
 }));
@@ -29,11 +30,82 @@ vi.mock("./parts", () => ({
 }));
 
 import { ModFile, modDownload, wikiModName } from "./ModFile";
-import { cancelUserFileWatch, MOD_WATCH, watchingFor } from "./userFileWatch";
+import { EclipseMod } from "./EclipseMod";
+import { cancelUserFileWatch, MOD_WATCH, takePendingReinstall, watchingFor } from "./userFileWatch";
 
 afterEach(() => { cancelUserFileWatch(); cleanup(); vi.useRealTimers(); });
 
 const PATREON = "https://www.patreon.com/huutaiii/posts/erss-fg-free-v4-125972766";
+
+it("offers Eclipse on a newer build and adopts its download without reinstalling FSR", async () => {
+  vi.useFakeTimers();
+  const { setEclipseMod } = await import("../api");
+  const onDetail = vi.fn();
+  const mod = { state: "off" as const, older: true, url: "https://www.nexusmods.com/clairobscurexpedition33/mods/498?tab=files&file_id=3856" };
+  api.candidates = [];
+  render(<EclipseMod appid="1903340" mod={mod} disabled={false} onDetail={onDetail} />);
+  expect(screen.getAllByRole("button")).toHaveLength(1);
+  fireEvent.click(screen.getByText("up.eclipse.enable | up.eclipse.older"));
+  await act(async () => { fireEvent.click(screen.getByText("up.userFile.download")); });
+  expect(api.opened).toBe(mod.url);
+  api.candidates = ["other.zip", "ECLIPSE.zip"].map((filename) => ({ filename, size: 12, path: "/downloads/" + filename }));
+  await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+  expect(setEclipseMod).toHaveBeenCalledWith("1903340", "/downloads/ECLIPSE.zip");
+  expect(onDetail).toHaveBeenCalled();
+  expect(takePendingReinstall("1903340")).toBe(false);
+});
+
+it("selects the exact community archive even when another Eclipse download finishes first", async () => {
+  vi.useFakeTimers();
+  const { setEclipseMod } = await import("../api");
+  api.candidates = [];
+  const mod = { state: "off" as const, older: false, url: "https://file.steamdeckbase.org/Eclipse_Mods/The_Witcher_3.7z" };
+  render(<EclipseMod appid="292030" mod={mod} disabled={false} onDetail={vi.fn()} />);
+  fireEvent.click(screen.getByText("up.eclipse.enable"));
+  await act(async () => { fireEvent.click(screen.getByText("up.userFile.download")); });
+  api.candidates = ["ECLIPSE.zip", "The_Witcher_3 (1).7z"].map(filename => ({ filename, size: 12, path: "/downloads/" + filename }));
+  await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+  expect(setEclipseMod).toHaveBeenLastCalledWith("292030", "/downloads/The_Witcher_3 (1).7z");
+});
+
+it("detects Steam replacing an existing download with the same name and size", async () => {
+  vi.useFakeTimers();
+  const { setEclipseMod } = await import("../api");
+  const mod = { state: "off" as const, older: false, url: "https://file.steamdeckbase.org/Eclipse_Mods/Cyberpunk.7z" };
+  const file = { path: "/downloads/Cyberpunk.7z", filename: "Cyberpunk.7z", size: 12 };
+  api.candidates = [{ ...file, modified: "1" }];
+  const onDetail = vi.fn();
+  render(<EclipseMod appid="1091500" mod={mod} disabled={false} onDetail={onDetail} />);
+  fireEvent.click(screen.getByText("up.eclipse.enable"));
+  await act(async () => { fireEvent.click(screen.getByText("up.userFile.download")); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+  expect(onDetail).not.toHaveBeenCalled();
+  api.candidates = [{ ...file, modified: "2" }];
+  await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+  expect(setEclipseMod).toHaveBeenLastCalledWith("1091500", file.path);
+});
+
+it("clears a failed Eclipse download after choosing a working archive and reopening the card", async () => {
+  vi.useFakeTimers();
+  const { openFilePicker } = await import("@decky/api");
+  const { setEclipseMod } = await import("../api");
+  const mod = { state: "off" as const, older: false, url: "https://file.steamdeckbase.org/Eclipse_Mods/Dawnwalker.rar" };
+  const props = { appid: "3751260", disabled: false, onDetail: vi.fn() };
+  api.candidates = [];
+  const first = render(<EclipseMod {...props} mod={mod} />);
+  fireEvent.click(screen.getByText("up.eclipse.enable"));
+  await act(async () => { fireEvent.click(screen.getByText("up.userFile.download")); });
+  vi.mocked(setEclipseMod).mockRejectedValueOnce(new Error("mod_layout"));
+  api.candidates = [{ path: "/downloads/Dawnwalker.rar", filename: "Dawnwalker.rar", size: 12 }];
+  await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+  expect(screen.getByText("up.eclipse.failed")).toBeTruthy();
+  vi.mocked(openFilePicker).mockResolvedValueOnce({ realpath: "/downloads/fixed.rar" } as never);
+  await act(async () => { fireEvent.click(screen.getByText("up.userFile.choose")); });
+  expect(props.onDetail).toHaveBeenCalled();
+  first.unmount();
+  render(<EclipseMod {...props} mod={{ ...mod, state: "active" }} />);
+  expect(screen.queryByText("up.eclipse.failed")).toBeNull();
+});
 
 it("names the mod from the wiki page title and downloads it from its page, else the wiki", () => {
   expect(wikiModName("Elden-Ring-(ERSS‐FG)")).toBe("ERSS-FG");

@@ -5,6 +5,7 @@ import platform
 import shlex
 import threading
 import time
+import zipfile
 from dataclasses import replace
 from pathlib import Path
 
@@ -50,7 +51,8 @@ def fake_catalog(monkeypatch, tmp_path):
     archive = asset(catalog.OPTISCALER_ARCHIVE, "opti.7z", b"archive", archive=True)
     nightly = asset(catalog.OPTISCALER_BETA, "opti-nightly.7z", b"nightly archive", archive=True, generation=10)
     extra = asset("extra", "amdxcffx64.dll", b"provider")
-    assets = {a.id: a for a in (archive, nightly, extra)}
+    patcher = asset(catalog.OPTIPATCHER, "OptiPatcher.asi", b"patcher")
+    assets = {a.id: a for a in (archive, nightly, extra, patcher)}
     builds = {
         "fsr-test": Build("fsr-test", "fsr", "4.1.1", ("rdna2",), 3, 3, assets=("extra",),
                           ini={"FSR.Fsr4Update": "true"}),
@@ -74,6 +76,7 @@ def fake_catalog(monkeypatch, tmp_path):
     _write(nightly_unpacked / "OptiScaler/helper.dll", b"nightly layout")
     _write(nightly_unpacked / ".complete", nightly.sha256)
     _write(state / "cache" / extra.sha256 / extra.filename, b"provider")
+    _write(state / "cache" / patcher.sha256 / patcher.filename, b"patcher")
     return state
 
 
@@ -82,6 +85,33 @@ def _service(steam, state, proc, search=lambda term: []):
     service = UpscalerService(str(home), str(state), "rdna2", proc=str(proc))
     service.search = search
     return service
+
+
+@pytest.mark.parametrize("eclipse_first", [False, True])
+def test_eclipse_and_optiscaler_have_independent_lifetimes(steam, fake_catalog, proc, eclipse_first):
+    home, witcher = steam
+    appid = "1903340"
+    root = witcher.with_name("Expedition")
+    _write(root.parents[1] / f"appmanifest_{appid}.acf",
+           f'"AppState" {{ "appid" "{appid}" "name" "Expedition" "installdir" "Expedition" "StateFlags" "4" }}')
+    exe = _write(root / "Sandfall/Binaries/Win64/SandFall-Win64-Shipping.exe", b"MZ-original")
+    _write(exe.with_name("nvngx_dlss.dll"))
+    archive = home / "Eclipse.zip"
+    with zipfile.ZipFile(archive, "w") as out:
+        out.writestr(exe.name, b"MZ-Eclipse")
+    service = _service(steam, fake_catalog, proc)
+    if eclipse_first:
+        service.set_eclipse(appid, str(archive))
+    service.install(appid, {"build": "fsr-test", "proxy": "dxgi.dll"})
+    if not eclipse_first:
+        assert service.set_eclipse(appid, str(archive))["eclipse"]["state"] == "active"
+        service.uninstall(appid)
+        assert exe.read_bytes() == b"MZ-Eclipse"
+    assert service.set_eclipse(appid, None)["eclipse"]["state"] == "off"
+    if eclipse_first:
+        assert exe.with_name("dxgi.dll").is_file()
+        service.uninstall(appid)
+    assert exe.read_bytes() == b"MZ-original"
 
 
 @pytest.fixture

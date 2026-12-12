@@ -1,4 +1,3 @@
-import { openFilePicker } from "@decky/api";
 import { TextField } from "@decky/ui";
 import { useEffect, useState, type FC } from "react";
 
@@ -6,12 +5,11 @@ import { addUpscalerMod, getUpscalerModCandidates, removeUpscalerMod } from "../
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
 import { upscalerErrorCode } from "./errorCode";
-import { holdPage } from "./pageMemory";
+import { pickUserFile } from "./pickUserFile";
 import { ListCard, ListRow, Note } from "./parts";
 import type { GameDetail, GameMod } from "./types";
 import { cancelUserFileWatch, downloadMod, MOD_WATCH, onUserFileWatch, watchingFor } from "./userFileWatch";
 
-const EXTENSIONS = ["zip", "7z", "rar"];
 const PROGRESS_MS = 2000;
 // The picker and Steam's browser close the QAM and unmount this card: the last error and a password-protected archive
 // have to outlive it, so the download watch's outcome is recorded here even with no card on screen.
@@ -130,11 +128,10 @@ export const ModFile: FC<{
   const pick = async () => {
     // A download still being watched would replace the archive picked here once it lands.
     if (watchingFor(appid, MOD_WATCH)) cancelUserFileWatch();
-    holdPage();
-    const picked = await openFilePicker(0 as never, folder ?? "/home", true, true, undefined, EXTENSIONS).catch(() => null);
-    if (picked?.realpath) {
+    const path = await pickUserFile(folder);
+    if (path) {
       setLocked(null);
-      await adopt(picked.realpath);
+      await adopt(path);
     }
   };
   const off = disabled || busy;

@@ -1,0 +1,244 @@
+import zipfile
+
+import pytest
+
+from upscalers import eclipse, games, user_mods
+
+
+@pytest.mark.parametrize("appid,files", [
+    ("1091500", ["archive/pc/mod/optimization.archive", "engine/config/platform/pc/rendering.ini"]),
+    ("3751260", ["Dawnwalker/Binaries/Win64/Dawnwalker.exe", "Dawnwalker/Content/Paks/Dawnwalker-Windows_0_p.pak"]),
+])
+def test_steam_edition_variant_roundtrip(tmp_path, monkeypatch, appid, files):
+    root = tmp_path / "game"
+    cyberpunk = appid == "1091500"
+    exe = root / ("bin/x64/Cyberpunk2077.exe" if cyberpunk else files[0])
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"steam")
+    prefix = "v1/Cyberpunk 2077" if cyberpunk else "For Licence/Mod-Dyn-Res-On-60FPS/The Blood of Dawnwalker"
+    archive = tmp_path / "mod.zip"
+    with zipfile.ZipFile(archive, "w") as out:
+        for path in files:
+            out.writestr(f"{prefix}/{path}", b"selected")
+            out.writestr(f"Other/{path}", b"wrong")
+        if cyberpunk:
+            out.writestr(f"{prefix}/bin/x64/Cyberpunk2077.exe", b"2.5 only")
+    monkeypatch.setitem(eclipse.CATALOG[appid], "sha256", eclipse.sha256(archive))
+    store = eclipse.Store(tmp_path / "state")
+    game = games.Installed(appid, "", root, 4, build_id="27201887" if cyberpunk else "26580083")
+    store.enable(game, archive)
+    assert all((root / path).read_bytes() == b"selected" for path in files)
+    if cyberpunk:
+        assert exe.read_bytes() == b"steam"
+    store.disable(game)
+    assert exe.read_bytes() == b"steam"
+    assert list(p for p in root.rglob("*") if p.is_file()) == [exe]
+
+
+@pytest.fixture
+def setup_game(tmp_path):
+    root = tmp_path / "game"
+    exe = root / "Sandfall/Binaries/Win64/SandFall-Win64-Shipping.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"original")
+    paks = root / "Sandfall/Content/Paks"
+    paks.mkdir(parents=True)
+    installed = games.Installed("1903340", "Expedition 33", root, 4, build_id="99999999")
+    archive = tmp_path / "Eclipse.zip"
+    with zipfile.ZipFile(archive, "w") as out:
+        out.writestr("Eclipse/" + exe.relative_to(root).as_posix(), b"modified")
+        out.writestr("Eclipse/Sandfall/Content/Paks/Performance.pak", b"pak")
+    return eclipse.Store(tmp_path / "state"), installed, exe, paks / "Performance.pak", archive
+
+
+def test_enable_on_newer_build_and_restore(setup_game):
+    store, game, exe, pak, archive = setup_game
+    assert store.status(game)["older"]
+    assert store.status(game)["url"] == "https://www.nexusmods.com/clairobscurexpedition33/mods/498?tab=files&file_id=3856"
+    store.enable(game, archive)
+    assert store.status(game)["state"] == "active"
+    assert (exe.read_bytes(), pak.read_bytes()) == (b"modified", b"pak")
+    store.disable(game)
+    assert exe.read_bytes() == b"original"
+    assert not pak.exists()
+    assert store.status(game)["state"] == "off"
+
+
+def test_preserves_steam_update(setup_game):
+    store, game, exe, pak, archive = setup_game
+    store.enable(game, archive)
+    exe.write_bytes(b"steam update")
+    assert store.status(game)["state"] == "changed"
+    store.disable(game)
+    assert exe.read_bytes() == b"steam update"
+    assert not pak.exists()
+
+
+def test_restore_after_interrupted_install_and_update_with_linked_home(setup_game, tmp_path):
+    import json
+    from dataclasses import replace
+
+    _, game, exe, pak, archive = setup_game
+    home = tmp_path / "home"
+    home.symlink_to(tmp_path, target_is_directory=True)
+    store = eclipse.Store(home / "state")
+    store.enable(game, archive)
+    receipt = home / "state" / game.appid / "receipt.json"
+    data = json.loads(receipt.read_text())
+    data["complete"] = False
+    for item in data["files"].values():
+        item.pop("stamp")
+    receipt.write_text(json.dumps(data))
+    store.disable(replace(game, build_id="100000000"))
+    assert exe.read_bytes() == b"original"
+    assert not pak.exists()
+
+
+def test_restore_recreates_missing_original_directory(setup_game):
+    store, game, exe, _, archive = setup_game
+    store.enable(game, archive)
+    exe.unlink()
+    exe.parent.rmdir()
+    store.disable(game)
+    assert exe.read_bytes() == b"original"
+
+
+def test_updated_depot_can_ship_identical_bytes(setup_game):
+    from dataclasses import replace
+
+    store, game, exe, pak, archive = setup_game
+    store.enable(game, archive)
+    for path in (exe, pak):
+        updated = path.with_suffix(".updated")
+        updated.write_bytes(path.read_bytes())
+        updated.replace(path)
+    store.disable(replace(game, build_id="100000000"))
+    assert exe.read_bytes() == b"modified"
+    assert pak.read_bytes() == b"pak"
+
+
+def test_old_full_install_on_packs_only_build_needs_restoration(setup_game, monkeypatch):
+    store, game, exe, pak, archive = setup_game
+    store.enable(game, archive)
+    monkeypatch.setitem(eclipse.CATALOG[game.appid], "packs_only_builds", [game.build_id])
+    assert store.status(game)["state"] == "changed"
+    store.disable(game)
+    store.enable(game, archive)
+    assert store.status(game)["state"] == "active"
+    assert exe.read_bytes() == b"original"
+    assert pak.is_file()
+
+
+def test_library_copy_and_update_preserve_steam_files_and_remove_carried_mod(setup_game):
+    import shutil
+    from dataclasses import replace
+
+    store, game, exe, pak, archive = setup_game
+    store.enable(game, archive)
+    moved = replace(game, root=game.root.with_name("library2"), build_id="100000000")
+    shutil.copytree(game.root, moved.root)
+    shutil.rmtree(game.root)
+    updated = moved.root / exe.relative_to(game.root)
+    updated.write_bytes(b"steam update")
+    store.disable(moved)
+    assert updated.read_bytes() == b"steam update"
+    assert not (moved.root / pak.relative_to(game.root)).exists()
+
+
+@pytest.mark.parametrize("build,expected", [("24975580", b"steam"), ("20951841", b"eclipse")])
+def test_mafia_uses_the_verified_payload_for_its_build(tmp_path, build, expected):
+    root = tmp_path / "Mafia The Old Country"
+    exe = root / "MafiaTheOldCountry/Binaries/Win64/MafiaTheOldCountry.exe"
+    pak = root / "MafiaTheOldCountry/Content/Paks/pakchunk0-Windows_0_p.pak"
+    exe.parent.mkdir(parents=True)
+    pak.parent.mkdir(parents=True)
+    exe.write_bytes(b"steam")
+    archive = tmp_path / "Eclipse.zip"
+    with zipfile.ZipFile(archive, "w") as out:
+        out.writestr(str(exe.relative_to(root)), b"eclipse")
+        out.writestr(str(pak.relative_to(root)), b"pak")
+    game = games.Installed("1941540", "Mafia", root, 4, build_id=build)
+    store = eclipse.Store(tmp_path / "state")
+    store.enable(game, archive)
+    assert exe.read_bytes() == expected
+    assert pak.read_bytes() == b"pak"
+    store.disable(game)
+    assert exe.read_bytes() == b"steam"
+    assert not pak.exists()
+
+
+def test_rejects_wrong_game_before_writing(setup_game):
+    store, game, exe, _, archive = setup_game
+    with zipfile.ZipFile(archive, "w") as out:
+        out.writestr("AnotherGame.exe", b"wrong")
+    with pytest.raises(user_mods.ModError):
+        store.enable(game, archive)
+    assert exe.read_bytes() == b"original"
+
+
+def test_rollback_keeps_unrelated_files_and_all_originals(setup_game, monkeypatch):
+    store, game, exe, pak, archive = setup_game
+    pak.write_bytes(b"old pack")
+    scaler = exe.with_name("OptiScaler.dll")
+    scaler.write_bytes(b"unrelated")
+    replace = eclipse._replace
+
+    def fail_on_second_write(source, target, *args):
+        if target == pak:
+            raise OSError("disk full")
+        replace(source, target, *args)
+
+    monkeypatch.setattr(eclipse, "_replace", fail_on_second_write)
+    with pytest.raises(OSError):
+        store.enable(game, archive)
+    assert (exe.read_bytes(), pak.read_bytes(), scaler.read_bytes()) == (b"original", b"old pack", b"unrelated")
+    assert store.status(game)["state"] == "off"
+
+
+def test_backup_must_verify_before_restoring(setup_game):
+    store, game, exe, _, archive = setup_game
+    store.enable(game, archive)
+    backup = store.directory / game.appid / "0"
+    backup.write_bytes(b"broken backup")
+    with pytest.raises(user_mods.ModError):
+        store.disable(game)
+    assert exe.read_bytes() == b"modified"
+    assert backup.exists()
+
+
+def test_wuchang_adds_three_paks_without_an_executable(tmp_path):
+    root = tmp_path / "Wuchang"
+    packs = root / "Project_Plague/Content/Paks"
+    packs.mkdir(parents=True)
+    game = games.Installed("2277560", "Wuchang", root, 4, build_id="19447727")
+    archive = tmp_path / "Wuchang Eclipse.zip"
+    with zipfile.ZipFile(archive, "w") as out:
+        for extension in ("pak", "utoc", "ucas"):
+            out.writestr("Eclipse/Performance." + extension, extension.encode())
+    store = eclipse.Store(tmp_path / "state")
+    store.enable(game, archive)
+    assert len(list(packs.iterdir())) == 3
+    assert not store.status(game)["older"]
+    store.disable(game)
+    store.disable(game)
+    assert not list(packs.iterdir())
+
+
+def test_pinned_community_package_only_installs_selected_variant(setup_game, monkeypatch):
+    store, game, exe, pak, archive = setup_game
+    member = pak.relative_to(game.root).as_posix()
+    with zipfile.ZipFile(archive, "w") as out:
+        out.writestr("Steam/" + member, b"steam pak")
+        out.writestr("Alternative/" + member, b"other pak")
+    recipe = {"package_root": "Steam", "files": [member], "anchor": exe.relative_to(game.root).as_posix(),
+              "download_url": "https://example.org/Eclipse.zip", "build": 1, "sha256": eclipse.sha256(archive)}
+    monkeypatch.setitem(eclipse.CATALOG, game.appid, recipe)
+    store.enable(game, archive)
+    assert pak.read_bytes() == b"steam pak"
+    assert exe.read_bytes() == b"original"
+    store.disable(game)
+    with zipfile.ZipFile(archive, "a") as out:
+        out.writestr("another.txt", b"changed")
+    with pytest.raises(user_mods.ModError):
+        store.enable(game, archive)
+    assert not pak.exists()

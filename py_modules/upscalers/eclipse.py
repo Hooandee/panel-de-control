@@ -1,0 +1,251 @@
+"""Reversible per-game Eclipse packs. The receipt is independent of OptiScaler."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path, PurePosixPath
+
+from json_store import atomic_json_save
+from pdc_platform.host_env import clean_env
+from . import games, user_deps, user_mods
+from .assets import sha256
+
+CATALOG = user_mods._shared("eclipse.json")
+PACKS = {".pak", ".ucas", ".utoc"}
+
+
+def _stamp(path):
+    stat = path.stat()
+    return [stat.st_size, stat.st_mtime_ns, stat.st_ino]
+
+
+def _safe(root, relative):
+    path = root / relative
+    if Path(relative).is_absolute() or path.resolve() != path or not path.is_relative_to(root) or ".." in path.parts:
+        raise user_mods.ModError("layout")
+    return path
+
+
+def _layout(root, archive, recipe):
+    if "package_root" in recipe:
+        if archive.is_symlink() or not archive.is_file() or archive.stat().st_size > user_deps.MAX_ARCHIVE:
+            raise user_mods.ModError("layout")
+        mapping = {}
+        for path in recipe["files"]:
+            _safe(root, path)
+            mapping[path] = f"{recipe['package_root']}/{path}"
+        if not _safe(root, recipe["anchor"]).exists():
+            raise user_mods.ModError("layout")
+        return mapping
+    members = user_mods._readable(archive, max_member=1024**3)
+    if recipe.get("exe"):
+        exes = [p for p in root.glob("*/Binaries/Win64/*")
+                if p.name.casefold() == recipe["exe"].casefold() and p.is_file()]
+        if len(exes) != 1:
+            raise user_mods.ModError("layout")
+        exe = exes[0]
+        packs = exe.parents[2] / "Content/Paks"
+    else:
+        exe = None
+        packs = root / recipe["project"] / "Content/Paks"
+        if "wuchang" not in archive.name.casefold() and not any(recipe["project"].casefold() in m.casefold() for m in members):
+            raise user_mods.ModError("layout")
+    result = {}
+    seen = set()
+    for member in members:
+        source = PurePosixPath(member.replace("\\", "/"))
+        suffix = source.suffix.lower()
+        if recipe.get("standard_variant") and any(re.match(r"^v2(?:\W|$)", part, re.I) for part in source.parts[:-1]):
+            continue
+        if suffix in (".txt", ".md"):
+            continue
+        if exe and source.name.casefold() == exe.name.casefold():
+            target = exe
+        elif packs and packs.is_dir() and suffix in PACKS:
+            # Preserve a mod subdirectory only when the archive explicitly names Content/Paks.
+            parts = source.parts
+            start = next((i + 2 for i in range(len(parts) - 2)
+                          if tuple(p.lower() for p in parts[i:i + 2]) == ("content", "paks")), None)
+            target = packs.joinpath(*parts[start:]) if start else packs / source.name
+        else:
+            raise user_mods.ModError("layout")
+        relative = target.relative_to(root).as_posix()
+        _safe(root, relative)
+        if relative.casefold() in seen:
+            raise user_mods.ModError("layout")
+        seen.add(relative.casefold())
+        result[relative] = member
+    if not result or (exe and exe.relative_to(root).as_posix() not in result) or (not exe and len(result) != 3):
+        raise user_mods.ModError("layout")
+    return result
+
+
+def _replace(source, target, digest, expected=None):
+    fd, name = tempfile.mkstemp(dir=target.parent)
+    os.close(fd)
+    try:
+        shutil.copy2(source, name)
+        if sha256(Path(name)) != digest:
+            raise user_mods.ModError("copy")
+        if (sha256(target) if target.exists() else None) != expected:
+            raise user_mods.ModError("conflict")
+        os.replace(name, target)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
+class Store:
+    def __init__(self, directory):
+        self.directory = directory.resolve()
+
+    def status(self, game):
+        recipe = CATALOG.get(game.appid)
+        if not recipe or game.native or game.shortcut:
+            return None
+        receipt = self.directory / game.appid / "receipt.json"
+        state = "off"
+        if receipt.is_file():
+            state = "changed"
+            try:
+                root = game.root.resolve()
+                data = json.loads(receipt.read_text())
+                compatible = (game.build_id not in recipe.get("packs_only_builds", ())
+                              or all(Path(name).suffix.lower() in PACKS for name in data["files"]))
+                if (compatible and data["complete"] and data["build"] == game.build_id and data["root"] == str(root)
+                        and all(_stamp(_safe(root, name)) == item["stamp"] for name, item in data["files"].items())):
+                    state = "active"
+            except (OSError, KeyError, TypeError, ValueError, user_mods.ModError):
+                pass  # An interrupted install or an externally changed file can still be removed.
+        url = recipe.get("download_url") or f"https://www.nexusmods.com/{recipe['page']}?tab=files&file_id={recipe['file_id']}"
+        return {"url": url, "state": state,
+                "older": bool(game.build_id and game.build_id.isdigit() and int(game.build_id) > recipe["build"])}
+
+    def enable(self, game, archive):
+        root = game.root.resolve()
+        folder = _safe(self.directory, game.appid)
+        receipt = folder / "receipt.json"
+        if receipt.exists():
+            raise user_mods.ModError("conflict")
+        recipe = CATALOG[game.appid]
+        mapping = _layout(root, archive, recipe)
+        if game.build_id in recipe.get("packs_only_builds", ()):
+            # Validate the archive's game executable above, but keep the matching Steam binary.
+            mapping = {path: member for path, member in mapping.items() if Path(path).suffix.lower() in PACKS}
+            if not mapping:
+                raise user_mods.ModError("layout")
+        self.directory.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=self.directory) as tmp:
+            staging = Path(tmp)
+            payload = staging / "files"
+            journal = staging / "journal"
+            journal.mkdir()
+            if "package_root" in recipe:
+                # Extract only the licensed variant; other variants can be several GB.
+                snapshot = staging / ("package" + archive.suffix)
+                shutil.copyfile(archive, snapshot)
+                if sha256(snapshot) != recipe["sha256"]:
+                    raise user_mods.ModError("layout")
+                try:
+                    user_deps._extract(snapshot, mapping, payload, pinned=True, max_member=1024**3)
+                except user_deps.UserFileError as error:
+                    raise user_mods.ModError(error.code) from None
+            else:
+                user_mods._extract_all(archive, mapping, payload)
+            files = {}
+            for index, relative in enumerate(mapping):
+                target = _safe(root, relative)
+                original = None
+                if target.exists():
+                    original = sha256(target)
+                    _replace(target, journal / str(index), original)
+                    shutil.copymode(target, payload / relative)
+                files[relative] = {"backup": str(index), "original": original, "mod": sha256(payload / relative)}
+            new_dirs = {parent.relative_to(root).as_posix() for relative in files
+                        for parent in (root / relative).parents if parent.is_relative_to(root) and not parent.exists()}
+            data = {"root": str(root), "build": game.build_id, "complete": False, "files": files, "dirs": sorted(new_dirs)}
+            atomic_json_save(journal / "receipt.json", data)
+            journal.rename(folder)
+            try:
+                for relative, item in files.items():
+                    target = _safe(root, relative)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    _replace(payload / relative, target, item["mod"], item["original"])
+                    item["stamp"] = _stamp(target)
+                data["complete"] = True
+                atomic_json_save(receipt, data)
+            except Exception:
+                self.disable(game)
+                raise
+
+    def disable(self, game):
+        folder = _safe(self.directory, game.appid)
+        receipt = folder / "receipt.json"
+        if not receipt.exists():
+            return
+        data = json.loads(receipt.read_text())
+        root = game.root.resolve()
+        moved = str(root) != data["root"]
+        if moved and any((Path(data["root"]) / name).is_file() for name in data["files"]):
+            raise user_mods.ModError("conflict")
+        for relative, item in data["files"].items():
+            target = _safe(root, relative)
+            current = sha256(target) if target.is_file() else None
+            if data["build"] != game.build_id and current == item["mod"]:
+                stamp = _stamp(target)
+                previous = item.get("stamp")
+                # A library move can change the inode while preserving size and modification time.
+                if previous and stamp != previous and not (moved and stamp[:2] == previous[:2]):
+                    continue  # The updated depot may ship the same bytes as the mod.
+            missing_original = current is None and item["original"] and data["build"] == game.build_id
+            if not missing_original and current != item["mod"]:
+                continue  # Steam or the user already replaced this file.
+            if item["original"]:
+                backup = _safe(folder, item["backup"])
+                target.parent.mkdir(parents=True, exist_ok=True)
+                _replace(backup, target, item["original"], current)
+            else:
+                target.unlink()
+        for relative in reversed(data["dirs"]):
+            directory = _safe(root, relative)
+            if directory.is_dir() and not any(directory.iterdir()):
+                directory.rmdir()
+        # A crash while deleting retired backups must not block a later installation.
+        with tempfile.TemporaryDirectory(dir=self.directory) as retired:
+            folder.rename(Path(retired) / "restored")
+
+    def change(self, game, archive, home):
+        """Decky runs as root. Read archives and change game files only as the Steam user."""
+        if os.geteuid() != 0:
+            return self.disable(game) if archive is None else self.enable(game, archive)
+        owner = Path(home).stat()
+        if not owner.st_uid:
+            raise user_mods.ModError("conflict")
+        # Decky's sys.executable is the frozen plugin loader, not a Python interpreter.
+        command = ["/usr/bin/python3", "-I", "-c",
+                   "import sys; sys.path.insert(0,sys.argv[1]); from upscalers.eclipse import worker; worker()",
+                   str(Path(__file__).resolve().parents[1])]
+        request = [str(self.directory), game.appid, str(game.root), game.build_id, str(archive) if archive else None]
+        result = subprocess.run(command, input=json.dumps(request), capture_output=True, text=True,
+                                user=owner.st_uid, group=owner.st_gid, extra_groups=[], cwd=home,
+                                env={**clean_env(), "HOME": str(home)})
+        if result.returncode:
+            raise user_mods.ModError("copy")
+        if result.stdout.strip():
+            raise user_mods.ModError(result.stdout.strip())
+
+
+def worker():
+    directory, appid, root, build, archive = json.load(sys.stdin)
+    store = Store(Path(directory))
+    game = games.Installed(appid, "", Path(root), None, build_id=build)
+    try:
+        if archive is None:
+            store.disable(game)
+        else:
+            store.enable(game, Path(archive))
+    except user_mods.ModError as error:
+        print(error.code)

@@ -1,6 +1,6 @@
 import { Navigation } from "@decky/ui";
 
-import { addUpscalerMod, addUpscalerUserFile, getUpscalerModCandidates, getUpscalerUserFileCandidates } from "../api";
+import { addUpscalerMod, addUpscalerUserFile, getUpscalerModCandidates, getUpscalerUserFileCandidates, setEclipseMod } from "../api";
 import { recordUiEvent } from "../system/uiEvents";
 import { upscalerErrorCode } from "./errorCode";
 import { holdPage } from "./pageMemory";
@@ -18,7 +18,10 @@ export type UserFileWatchEvent =
 /** Mods have no fixed content to check: a new archive counts once its size holds still between two looks. */
 export const MOD_WATCH = "mod";
 
-interface Found { path: string; size?: number }
+interface Found { path: string; size?: number; modified?: string }
+
+// Steam may rename a completed duplicate back over the original path.
+const fileKey = ({ path, modified }: Found) => `${path}\0${modified ?? ""}`;
 
 interface Watch {
   appid: string;
@@ -99,7 +102,7 @@ async function tick(): Promise<void> {
     if (watch !== current) return;
     // A half-written user file doesn't open as an archive yet; a mod waits until its size stops changing.
     const fresh = candidates.find((candidate) => {
-      if (current.known.has(candidate.path)) return false;
+      if (current.known.has(fileKey(candidate))) return false;
       if (candidate.size === undefined) return true;
       const before = current.sizes.get(candidate.path);
       current.sizes.set(candidate.path, candidate.size);
@@ -118,7 +121,7 @@ async function tick(): Promise<void> {
       return;
     }
     if (watch === current) stop();
-    if (detail.install) reinstall.add(current.appid);
+    if (detail.install && current.dependency !== "eclipse") reinstall.add(current.appid);
     emit({ type: "adopted", appid: current.appid, dependency: current.dependency, detail });
   } catch {
     /* the next tick tries again */
@@ -133,7 +136,7 @@ async function startWatch(appid: string, dependency: string, url: string, list: 
   const press = ++pressed;
   let known = new Set<string>();
   try {
-    known = new Set((await list()).map((candidate) => candidate.path));
+    known = new Set((await list()).map(fileKey));
   } catch {
     /* every download then counts as new */
   }
@@ -157,4 +160,14 @@ export function downloadMod(appid: string, url: string): Promise<void> {
   return startWatch(appid, MOD_WATCH, url,
     async () => (await getUpscalerModCandidates(appid)).candidates,
     (path) => addUpscalerMod(appid, path));
+}
+
+export function downloadEclipse(appid: string, url: string): Promise<void> {
+  const filename = new URL(url).pathname.split("/").pop();
+  const direct = filename && /\.(7z|zip|rar)$/i.test(filename);
+  return startWatch(appid, "eclipse", url,
+    async () => (await getUpscalerModCandidates(appid)).candidates.filter(candidate => direct
+      ? candidate.filename.replace(/ \(\d+\)(?=\.(7z|zip|rar)$)/i, "") === decodeURIComponent(filename)
+      : /eclipse/i.test(candidate.filename) || (filename && candidate.filename.includes(`-${filename}-`))),
+    (path) => setEclipseMod(appid, path));
 }

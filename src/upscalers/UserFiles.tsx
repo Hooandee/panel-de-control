@@ -1,11 +1,10 @@
-import { openFilePicker } from "@decky/api";
 import { useEffect, useState, type FC } from "react";
 
 import { addUpscalerUserFile, getUpscalerUserFileCandidates, removeUpscalerUserFile } from "../api";
 import { useI18n } from "../i18n";
 import { SKYRIM_STEAM_APP_ID } from "../launch/compose";
 import { upscalerErrorCode } from "./errorCode";
-import { holdPage } from "./pageMemory";
+import { pickUserFile } from "./pickUserFile";
 import { ListCard, ListRow, Note } from "./parts";
 import type { GameDetail, UserFile, UserFileCandidate } from "./types";
 import { cancelUserFileWatch, downloadUserFile, forgetWatchFailure, onUserFileWatch, watchFailure, watchingFor } from "./userFileWatch";
@@ -72,10 +71,8 @@ const UserFileCard: FC<{ appid: string; file: UserFile; disabled: boolean; onDet
   };
   const adopt = (path: string) => run(() => addUpscalerUserFile(appid, file.id, path));
   const pick = async () => {
-    // The picker opens in Steam's main window and closes the QAM: the game page comes back with the panel.
-    holdPage();
-    const picked = await openFilePicker(0 as never, folder ?? "/home", true, true, undefined, EXTENSIONS).catch(() => null);
-    if (picked?.realpath) await adopt(picked.realpath);
+    const path = await pickUserFile(folder, EXTENSIONS);
+    if (path) await adopt(path);
   };
 
   const nameKey = `up.userFile.name.${file.id}`;
