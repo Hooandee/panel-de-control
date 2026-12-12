@@ -52,8 +52,32 @@ function setup(game: { appid: string; liveAppid: number } | null, s: HudSettings
 
 const snapshot = (fps: number | null): HudSnapshot => ({ at: 1, appid: 7, values: { fps, frametime: 16.7, cpu_temp: 70, tdp: 15 }, series: { frametime: [16, 17, 16], fps: [60] }, sources: { fps: "gamescope" } });
 
+it("hides and restores the active HUD without the menu, resetting on the next game", async () => {
+  const saved = settings({ shortcut: "Ctrl+Shift+H" });
+  const { runtime, setGame, setSteamInFront } = setup({ appid: "7", liveAppid: 7 }, saved);
+  render(<HudOverlay />);
+  await act(async () => undefined);
+  const piece = () => document.querySelector('#pdc-hud-v2 [data-piece="fps"]');
+  expect(piece()).toBeTruthy();
+  const press = () => act(async () => { runtime.toggleShortcut(7); });
+  await press();
+  expect(piece()).toBeNull();
+  expect(runtime.snapshot().state?.settings).toEqual(saved);
+  await press();
+  expect(piece()).toBeTruthy();
+  await act(async () => setSteamInFront(true));
+  await press();
+  await act(async () => setSteamInFront(false));
+  expect(piece()).toBeTruthy();
+  await press();
+  await act(async () => setGame({ appid: "8", liveAppid: 8 }));
+  await press();
+  expect(piece()).toBeTruthy();
+});
+
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   setHudRuntime(null);
   document.getElementById("pdc-hud-v2")?.remove();
   platform.canDraw = true;
@@ -85,6 +109,24 @@ describe("custom overlay", () => {
     expect(host.querySelector('[data-piece="cpu"]')).toBeNull();
     expect(host.querySelector('[data-piece="fps"]')).not.toBeNull();
     expect(watch).toHaveBeenLastCalledWith(true, ["fps", "frametime", "gpu_temp", "low1"], 7);
+  });
+
+  it("recovers a temperature missing at launch and stops probing once it appears", async () => {
+    vi.useFakeTimers();
+    const layout = { ...GALLERY.esencial, id: "mine", pieces: [
+      ...GALLERY.esencial.pieces, { ...GALLERY.esencial.pieces[0], id: "bat", metric: "battery_temp" as const },
+    ] };
+    const s = settings({ active: "mine", layouts: { mine: layout } });
+    const { runtime, watch } = setup({ appid: "7", liveAppid: 7 }, s, { battery_temp: true });
+    await runtime.whenLoaded();
+    runtime.adopt({ settings: s, capabilities: { battery_temp: false }, fpsSource: "gamescope" });
+    const refresh = vi.spyOn(runtime, "refreshCapabilities");
+    render(<HudOverlay />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(watch).toHaveBeenLastCalledWith(true, ["battery_temp", "fps"], 7);
+    expect(document.querySelector('#pdc-hud-v2 [data-piece="bat"]')).not.toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 
   it("changing design in game updates the watch without hiding it first", async () => {

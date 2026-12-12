@@ -3,6 +3,8 @@
 import math
 import re
 
+from input_shortcut import valid_shortcut
+
 VERSION = 1
 EXPERIENCES = (
     "esencial", "fluidez", "estado", "marcador", "discreto", "termico", "analisis", "cuadro", "linea",
@@ -23,7 +25,7 @@ LEGACY_GALLERY = {
     "tacometro": "salpicadero", "osciloscopio": "traza",
 }
 METRICS = (
-    "fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "tdp", "power",
+    "fps", "low1", "frametime", "cpu_load", "gpu_load", "cpu_temp", "gpu_temp", "battery_temp", "tdp", "power",
     "battery", "battery_time", "battery_power", "battery_compact", "fps_per_watt", "margin_30", "margin_40", "margin_60", "ram", "vram", "fan", "clock", "date", "session", "playtime",
 )
 METRIC_SHAPES = ("text", "pill", "ring", "bar", "graph", "gauge", "tape", "blocks", "dial")
@@ -195,5 +197,6 @@ def normalize_settings(raw) -> dict:
         "active": active if gallery or active in layouts else DEFAULTS["active"],
         "rateHz": int(_number(raw.get("rateHz"), 1, 4, 2)),
         "layouts": layouts,
+        **({"shortcut": raw["shortcut"]} if valid_shortcut(raw.get("shortcut")) else {}),
         **({"skin": skin} if keep_skin else {}),
     }

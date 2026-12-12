@@ -8,7 +8,7 @@ import { useI18n } from "../../../i18n";
 import { theme } from "../../../theme";
 import { THUMB_WIDTH, type HudShot } from "../../steam/screenshots";
 import { useGameArt } from "./gameArt";
-import { MAX_LIBRARY, activeChoice, backdrop, useShot, type BgChoice, type Resolved } from "./previewBackground";
+import { MAX_LIBRARY, backdrop, resolveBackground, useShot, type BgChoice, type Resolved } from "./previewBackground";
 
 const COLUMNS = 3;
 
@@ -35,15 +35,18 @@ export const bgName = (source: Resolved, t: (key: string) => string): string => 
   return gameName(source.appid) || `#${source.appid}`;
 };
 
-const Tile: FC<{ source: Resolved; active: boolean; onPick: () => void }> = ({ source, active, onPick }) => {
+type BackgroundItem = { source: Resolved; choice: BgChoice };
+
+const Tile: FC<{ item: BackgroundItem; active: boolean; onPick: () => void }> = ({ item, active, onPick }) => {
+  const { source, choice } = item;
   const { t } = useI18n();
-  const name = bgName(source, t);
+  const name = choice === "auto" ? t("hud2.editor.bg.auto") : bgName(source, t);
   const { url, loading } = useBgArt(source);
   return (
     <DialogButton onClick={onPick} aria-label={name} aria-pressed={active}
       style={{ flex: "1 1 0", minWidth: 0, width: "auto", height: "auto", minHeight: 0, padding: theme.space.xs, boxSizing: "border-box", display: "flex", flexDirection: "column", alignItems: "stretch", gap: theme.space.xs,
         textAlign: "left", borderRadius: theme.ev.radiusMd, background: theme.ev.surfaceRaised, boxShadow: `inset 0 0 0 ${active ? 2 : 1}px ${active ? theme.ev.accent : theme.ev.hairline}` }}>
-      <div style={{ position: "relative", width: "100%", paddingTop: "56.25%", borderRadius: theme.ev.radiusSm, overflow: "hidden", ...(loading ? SKELETON : { background: backdrop(url) }) }}>
+      <div style={{ position: "relative", width: "100%", paddingTop: "56.25%", borderRadius: theme.ev.radiusSm, overflow: "hidden", ...(loading ? SKELETON : { background: backdrop(url, source.kind === "bright" ? "bright" : "dark") }) }}>
         <style>{SKELETON_CSS}</style>
         {active && <span aria-hidden style={{ position: "absolute", top: theme.space.xs, right: theme.space.xs, width: theme.ev.px(20), height: theme.ev.px(20), borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: theme.ev.accent, color: theme.ev.onAccent, fontSize: theme.ev.px(13) }}><LuCheck /></span>}
       </div>
@@ -52,14 +55,14 @@ const Tile: FC<{ source: Resolved; active: boolean; onPick: () => void }> = ({ s
   );
 };
 
-const Grid: FC<{ items: { key: string; source: Resolved; choice: BgChoice }[]; current: BgChoice; onPick: (choice: BgChoice) => void; first?: boolean }> = ({ items, current, onPick, first }) => {
+const Grid: FC<{ items: BackgroundItem[]; current: BgChoice; onPick: (choice: BgChoice) => void; first?: boolean }> = ({ items, current, onPick, first }) => {
   const rows: (typeof items)[] = [];
   for (let i = 0; i < items.length; i += COLUMNS) rows.push(items.slice(i, i + COLUMNS));
   return (
     <Focusable flow-children="column" navEntryPreferPosition={first ? NavEntryPositionPreferences.FIRST : undefined} style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
       {rows.map((row, r) => (
         <Focusable key={r} flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X} style={{ display: "flex", gap: theme.space.sm }}>
-          {row.map((item) => <Tile key={item.key} source={item.source} active={item.choice === current} onPick={() => onPick(item.choice)} />)}
+          {row.map((item) => <Tile key={item.choice} item={item} active={item.choice === current} onPick={() => onPick(item.choice)} />)}
           {Array.from({ length: COLUMNS - row.length }, (_, i) => <div key={`pad${i}`} style={{ flex: "1 1 0", minWidth: 0 }} />)}
         </Focusable>
       ))}
@@ -67,37 +70,38 @@ const Grid: FC<{ items: { key: string; source: Resolved; choice: BgChoice }[]; c
   );
 };
 
-/** Opens over the editor to choose what the stage is drawn on: the user's own screenshots first, then library art, then the plain scenes. */
+/** Opens over the editor to choose what the stage is drawn on: background modes, screenshots and library art. */
 export const BackgroundSheet: FC<{
   shots: HudShot[];
   games: InstalledGame[];
   choice: BgChoice;
-  current: Resolved;
+  liveAppid: number | null;
   onPick: (choice: BgChoice) => void;
   onBack: () => void;
-}> = ({ shots, games, choice, current, onPick, onBack }) => {
+}> = ({ shots, games, choice, liveAppid, onPick, onBack }) => {
   const { t } = useI18n();
-  // "Auto" shows as the thing it resolves to, so the ticked tile is the one on stage.
-  const active = activeChoice(choice, current);
+  const modes: BackgroundItem[] = [
+    { choice: "auto", source: resolveBackground("auto", shots, games, liveAppid) },
+    { choice: "dark", source: { kind: "dark" } },
+    { choice: "bright", source: { kind: "bright" } },
+  ];
   const pick = (next: BgChoice) => { onPick(next); onBack(); };
-  const shotItems = shots.map((s) => ({ key: s.id, source: { kind: "shot", id: s.id, appid: s.appid } as Resolved, choice: `shot:${s.id}` as BgChoice }));
-  const gameItems = games.slice(0, MAX_LIBRARY).map((g) => ({ key: String(g.appid), source: { kind: "art", appid: g.appid } as Resolved, choice: `art:${g.appid}` as BgChoice }));
+  const shotItems = shots.map<BackgroundItem>((s) => ({ source: { kind: "shot", id: s.id, appid: s.appid }, choice: `shot:${s.id}` }));
+  const gameItems = games.slice(0, MAX_LIBRARY).map<BackgroundItem>((g) => ({ source: { kind: "art", appid: g.appid }, choice: `art:${g.appid}` }));
   const label = (text: string) => <span className="pdc-ed-label" style={theme.ev.sectionLabel}>{text}</span>;
   const note = (text: string) => <span style={{ fontSize: theme.ev.fontCaption, color: theme.ev.textMuted, lineHeight: 1.35 }}>{text}</span>;
   return (
     <Sheet title={t("hud2.editor.scene.label")} onClose={onBack} width={640}>
+      <Grid items={modes} current={choice} onPick={pick} first />
       {label(t("hud2.editor.bg.shots"))}
-      {shotItems.length ? <Grid items={shotItems} current={active} onPick={pick} first /> : note(t("hud2.editor.bg.none"))}
+      {shotItems.length ? <Grid items={shotItems} current={choice} onPick={pick} /> : note(t("hud2.editor.bg.none"))}
       {gameItems.length > 0 && (
         <>
           {label(t("hud2.editor.bg.library"))}
-          <Grid items={gameItems} current={active} onPick={pick} />
+          <Grid items={gameItems} current={choice} onPick={pick} />
         </>
       )}
       <SheetActions>
-        <SheetButton label={t("hud2.editor.bg.auto")} tone={choice === "auto" ? "primary" : undefined} onPress={() => pick("auto")} />
-        <SheetButton label={t("hud2.editor.scene.dark")} tone={choice === "dark" ? "primary" : undefined} onPress={() => pick("dark")} />
-        <SheetButton label={t("hud2.editor.scene.bright")} tone={choice === "bright" ? "primary" : undefined} onPress={() => pick("bright")} />
         <SheetButton label={t("hud2.editor.back")} onPress={onBack} />
       </SheetActions>
     </Sheet>

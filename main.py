@@ -11670,6 +11670,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             attempt(lambda: out.__setitem__("gpu_load", self._power_reader.read_gpu_busy()))
         if "power" in wanted:
             attempt(lambda: out.__setitem__("power", self._hud_package_power().get("watts")))
+        if "battery_temp" in wanted:
+            attempt(lambda: out.__setitem__("battery_temp", self._battery.read_temperature_c()))
         if wanted & {"battery", "battery_time", "battery_power", "battery_compact"}:
             def battery():
                 state = self._battery.read()
@@ -12960,6 +12962,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _on_resume_detected(self, suspend_seconds) -> None:
         self._resume_token = int(getattr(self, "_resume_token", 0)) + 1
         self._resume_at = time.monotonic()
+        self._support_resume_pending = True
         beat = getattr(self, "_pulse", None)
         if beat is not None:
             try:
@@ -16687,6 +16690,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if beat is not None:
             beat.stop()
 
+    @staticmethod
+    def _support_clock() -> float:
+        # A cached pre-sleep sample must age while the machine is suspended.
+        return time.monotonic() + (read_suspend_time() or 0.0)
+
     def _pulse_context(self) -> dict:
         sample = getattr(self, "_support_last_sample", None) or {}
         return {
@@ -16694,13 +16702,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "themes": getattr(self, "_support_active_themes", None),
             "eco_enabled": bool(self._settings.get("eco_enabled", False)),
             "support_sample_age_s": (
-                round(max(0.0, time.monotonic() - sample["sampled_at_monotonic"]), 1)
-                if sample.get("sampled_at_monotonic") is not None else None
+                round(max(0.0, self._support_clock() - sample["sampled_at_boot"]), 1)
+                if sample.get("sampled_at_boot") is not None else None
             ),
             # Panel's own eco screen-off; the sample's `screen` is the kernel's DPMS readback.
             "screen_asleep": getattr(getattr(self, "_screen_sleep", None), "asleep", None),
             "tdp_reason": getattr(self, "_tdp_reason", None) or None,
-            **{key: sample.get(key) for key in ("tdp_w", "w", "cpu_c", "gpu_c", "rpm", "ac")},
+            **{key: sample.get(key) for key in (
+                "tdp_w", "w", "cpu_c", "gpu_c", "rpm", "ac", "bat", "energy_now_mwh", "battery_status",
+            )},
         }
 
     @staticmethod
@@ -16788,9 +16798,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
             None,
         )
         try:
-            battery = (await asyncio.to_thread(self._battery.read)).get("percent")
+            battery = await asyncio.to_thread(self._battery.read) or {}
         except Exception:  # noqa: BLE001
-            battery = None
+            battery = {}
         watts = power.get("watts")
         return {
             "game": self._current_appid,
@@ -16803,8 +16813,34 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "cpu_c": cpu_c,
             "gpu_c": gpu_c,
             "rpm": rpm,
-            "bat": battery,
+            "bat": battery.get("percent"),
+            "energy_now_mwh": battery.get("energy_now_mwh"),
+            "battery_status": battery.get("status"),
         }
+
+    async def _journal_support_sample(self, diary) -> dict | None:
+        self._support_resume_pending = False
+        start = read_suspend_time()
+        sample = await self._support_sample()
+        counters = await asyncio.to_thread(journal_context.sleep_counters)
+        end = read_suspend_time()
+        # The AC and battery reads can straddle a suspend. Keep the last complete pair.
+        if start is not None and end is not None and abs(end - start) > 0.001:
+            self._support_resume_pending = True
+            return None
+        if counters["ac"] is not sample["ac"]:
+            sample["ac"] = None
+        previous = getattr(self, "_support_last_sample", None)
+        current = {
+            **sample, "sampled_at_boot": time.monotonic() + (end or 0.0), "suspended": end,
+            "themes": getattr(self, "_support_active_themes", None), "counters": counters,
+        }
+        self._support_last_sample = current
+        if previous is not None:
+            interval = journal_context.sleep_interval(previous, current)
+            if interval:
+                diary.write("INFO", "state", "sleep_interval", **interval)
+        return sample
 
     def _journal_after_action(self) -> None:
         self._support_refresh_due = time.monotonic() + _SUPPORT_AFTER_ACTION_S
@@ -16844,7 +16880,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
                         diary.write("INFO", "context", "snapshot", **context, **({"changes": changes} if changes else {}))
                         last_context = {"t": time.time(), **context}
                     sections = await self._support_section_states()
-                    self._support_active_themes = journal_context.active_themes(sections)
                     rescan_themes = True
                     if journal_context.needs_snapshot(last_sections, {}, (), now=time.time()):
                         diary.write("INFO", "sections", "snapshot", sections=sections)
@@ -16861,9 +16896,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
                             last_sections = {"t": time.time(), "sections": {**last_sections["sections"], **changed}}
                 await self._journal_theme_folders(diary, theme_folders, rescan_themes)
                 rescan_themes = False
-                sample = await self._support_sample()
-                self._support_last_sample = {**sample, "sampled_at_monotonic": time.monotonic()}
-                reason = watcher.observe(sample, time.time())
+                sample = await self._journal_support_sample(diary)
+                reason = watcher.observe(sample, time.time()) if sample is not None else None
                 if reason is not None:
                     diary.write("INFO", "state", reason, **sample)
             except asyncio.CancelledError:
@@ -16900,6 +16934,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def _support_pause(self) -> None:
         deadline = time.monotonic() + _SUPPORT_SAMPLE_INTERVAL_S
         while time.monotonic() < deadline:
+            if getattr(self, "_support_resume_pending", False):
+                self._support_resume_pending = False
+                return
             refresh_due = getattr(self, "_support_refresh_due", None)
             if refresh_due is not None and time.monotonic() >= refresh_due:
                 return
@@ -16961,6 +16998,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     summary.update(value)
                 else:
                     summary[getter.removeprefix("_").removeprefix("get_")] = value
+            if section == "themes":
+                self._support_active_themes = journal_context.active_themes({"themes": summary})
             states[section] = journal_context.bounded(journal.compact_event(summary))
         return states
 
