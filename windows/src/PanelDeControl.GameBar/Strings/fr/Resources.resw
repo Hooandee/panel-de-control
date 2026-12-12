@@ -658,4 +658,27 @@
   <data name="UpscalersOpenProtectionHistory" xml:space="preserve"><value>Ouvrir l'Historique de protection</value></data>
   <data name="UpscalersModStateActive" xml:space="preserve"><value>Actif</value></data>
   <data name="UpscalersModStateRemoving" xml:space="preserve"><value>Retrait</value></data>
+  <data name="UpdateTitle" xml:space="preserve"><value>Mises à jour</value></data>
+  <data name="UpdateVersion" xml:space="preserve"><value>Version {0}</value></data>
+  <data name="UpdateVersionUnknown" xml:space="preserve"><value>Version inconnue</value></data>
+  <data name="UpdateLatest" xml:space="preserve"><value>C’est la dernière version.</value></data>
+  <data name="UpdateAvailable" xml:space="preserve"><value>Nouvelle version disponible : {0}</value></data>
+  <data name="UpdateChecking" xml:space="preserve"><value>Recherche en cours…</value></data>
+  <data name="UpdateCheck" xml:space="preserve"><value>Rechercher des mises à jour</value></data>
+  <data name="UpdateInstall" xml:space="preserve"><value>Télécharger et installer</value></data>
+  <data name="UpdateDownloading" xml:space="preserve"><value>Téléchargement… {0} %</value></data>
+  <data name="UpdateInstalling" xml:space="preserve"><value>Installation en cours. Panel de Control va se fermer puis se rouvrir à la fin.</value></data>
+  <data name="UpdateInstalled" xml:space="preserve"><value>Mis à jour depuis la version {0}.</value></data>
+  <data name="UpdateNotes" xml:space="preserve"><value>Voir les nouveautés</value></data>
+  <data name="UpdateAuto" xml:space="preserve"><value>Rechercher des mises à jour chaque jour</value></data>
+  <data name="UpdateErrorCheck" xml:space="preserve"><value>Vérification impossible. Vérifiez votre connexion.</value></data>
+  <data name="UpdateErrorUnverified" xml:space="preserve"><value>La nouvelle version ne peut pas encore être vérifiée. Réessayez plus tard.</value></data>
+  <data name="UpdateErrorDownload" xml:space="preserve"><value>Échec du téléchargement. Réessayez.</value></data>
+  <data name="UpdateErrorMismatch" xml:space="preserve"><value>Le téléchargement ne correspondait pas à la version publiée et a été supprimé.</value></data>
+  <data name="UpdateErrorCancelled" xml:space="preserve"><value>Installation annulée.</value></data>
+  <data name="UpdateErrorInstall" xml:space="preserve"><value>Échec de l’installation. Réessayez.</value></data>
+  <data name="UpdateNotesTitle" xml:space="preserve"><value>Nouveautés de la version {0}</value></data>
+  <data name="UpdateNotesGitHub" xml:space="preserve"><value>Voir sur GitHub</value></data>
+  <data name="UpdateNotesClose" xml:space="preserve"><value>Fermer</value></data>
+  <data name="UpdateNotesEmpty" xml:space="preserve"><value>Aucune note pour cette version.</value></data>
 </root>

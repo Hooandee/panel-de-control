@@ -138,8 +138,11 @@
                 <StackPanel x:Name="DesktopNavPinned" Grid.Row="2" Margin="0,12,0,0" Spacing="2" />
             </Grid>
             <ScrollViewer x:Name="DesktopScroller" Grid.Column="1" VerticalScrollBarVisibility="Auto">
-                <StackPanel x:Name="DesktopContent" MaxWidth="1180" Padding="40,30,40,24" />
+                <StackPanel x:Name="DesktopContent" HorizontalAlignment="Left" Padding="40,30,40,24" />
             </ScrollViewer>
+            <Grid x:Name="DesktopTitleBar" Grid.Column="1" Style="{StaticResource PdcTitleBarStyle}">
+                <TextBlock x:Name="DesktopTitleText" Margin="16,0,0,0" VerticalAlignment="Center" Style="{StaticResource PdcCaptionStyle}" />
+            </Grid>
         </Grid>
 
         <Grid x:Name="BlockLibrary" Visibility="Collapsed">
@@ -664,6 +667,43 @@
                         TextWrapping="WrapWholeWords"
                         AutomationProperties.LiveSetting="Polite"
                         Style="{StaticResource PdcCaptionStyle}" />
+                </StackPanel>
+            </Border>
+
+            <Border x:Name="UpdateCard" Tag="settings.updates" Style="{StaticResource PdcCardStyle}">
+                <StackPanel>
+                    <TextBlock x:Name="UpdateTitle" Style="{StaticResource PdcTitleStyle}" />
+                    <TextBlock x:Name="UpdateVersionText" Margin="0,10,0,0" Style="{StaticResource PdcBodyStyle}" />
+                    <TextBlock
+                        x:Name="UpdateStatusText"
+                        Margin="0,2,0,0"
+                        TextWrapping="WrapWholeWords"
+                        AutomationProperties.LiveSetting="Polite"
+                        Style="{StaticResource PdcMutedStyle}" />
+                    <Grid Margin="0,14,0,0" ColumnSpacing="8" RowSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="UpdateInstallButton" Visibility="Collapsed" Style="{StaticResource PdcPrimaryButtonStyle}" Click="UpdateInstall_Click" />
+                        <Button x:Name="UpdateCheckButton" Grid.Column="1" Style="{StaticResource PdcActionButtonStyle}" Click="UpdateCheck_Click" />
+                    </Grid>
+                    <Button x:Name="UpdateNotesButton" Margin="0,8,0,0" Visibility="Collapsed" Style="{StaticResource PdcLinkButtonStyle}" Click="UpdateNotes_Click" />
+                    <Grid Margin="0,16,0,0" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="UpdateAutoLabel" VerticalAlignment="Center" TextWrapping="WrapWholeWords" Style="{StaticResource PdcBodyStyle}" />
+                        <ToggleSwitch
+                            x:Name="UpdateAutoToggle"
+                            Grid.Column="1"
+                            IsEnabled="False"
+                            IsTabStop="True"
+                            Style="{StaticResource PdcToggleStyle}"
+                            Toggled="UpdateAutoToggle_Toggled" />
+                    </Grid>
                 </StackPanel>
             </Border>
 

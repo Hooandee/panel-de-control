@@ -54,7 +54,12 @@
     </Compile>
     <Compile Include="BrightnessControlClient.cs" />
     <Compile Include="RefreshRateClient.cs" />
+    <Compile Include="CompanionPipe.cs" />
     <Compile Include="ReportClient.cs" />
+    <Compile Include="UpdatesClient.cs" />
+    <Compile Include="ControlPanelWidget.Updates.cs">
+      <DependentUpon>ControlPanelWidget.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Skins.cs" />
     <Compile Include="Components.cs" />
     <Compile Include="CpuControlClient.cs" />
