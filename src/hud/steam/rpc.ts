@@ -1,5 +1,6 @@
 import { addEventListener, callable, removeEventListener } from "@decky/api";
 
+import type { PadAction } from "../../platform/inputShortcut";
 import type { HudSettings, HudSnapshot, HudState } from "../core/types";
 import type { StreamPort } from "./stream";
 
@@ -7,7 +8,7 @@ const getState = callable<[], HudState>("get_hud_v2_state");
 const save = callable<[HudSettings], HudSettings>("set_hud_v2");
 const watch = callable<[boolean, string[], number | null], boolean>("hud_v2_watch");
 
-const recordPad = callable<[boolean], string | null>("hud_v2_record_pad");
+const recordPad = callable<[PadAction], string | null>("hud_v2_record_pad");
 
 export const hudRpc = { getState, save, recordPad };
 

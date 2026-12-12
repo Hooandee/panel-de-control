@@ -54,6 +54,33 @@ def test_generic_pad_uses_a_single_controller_and_one_complete_frame():
     assert frames(first, [(1, 311, 2)]) == []
 
 
+def test_resync_discards_stale_presses_and_restores_held_axes(monkeypatch):
+    def ioctl(_fd, request, _data):
+        if request == 0x80604518:
+            return bytes(96)
+        if request == 0x80084523:
+            return sum(1 << axis for axis in (2, 3, 4, 5, 16)).to_bytes(8, "little")
+        return struct.pack("6i", -1 if request == 0x80184550 else 0, 0, 1023, 0, 0, 0)
+
+    monkeypatch.setattr("fcntl.ioctl", ioctl)
+    watch = PadChord("Pad:Left+L2", None)
+    watch.sync(0)
+    pack = struct.Struct("llHHi").pack
+    report = pack(0, 0, 0, 0, 0)
+    trigger = pack(0, 0, 3, 2, 640)
+    assert not list(watch.matches(0, pack(0, 0, 0, 3, 0) + trigger + report))
+    assert not list(watch.matches(0, pack(0, 0, 3, 2, 260) + report))
+    assert list(watch.matches(0, trigger + report)) == [True]
+
+
+def test_generic_pad_does_not_record_the_right_stick():
+    recording = PadChord(None, None)
+    recording.feed(set())
+    for z in (32768, 65535, 0):
+        data = struct.pack("llHHi", 0, 0, 3, 2, z) + struct.pack("llHHi", 0, 0, 0, 0, 0)
+        assert not list(recording.matches(None, data))
+
+
 def test_chord_needs_exact_modifiers_and_a_new_press():
     chord = Chord("Ctrl+Shift+H")
     assert not chord.feed(35, 1)

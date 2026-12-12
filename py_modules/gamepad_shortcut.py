@@ -54,17 +54,20 @@ def _layout(node):
 
 
 def pads():
+    native = set()
     for node in Path("/sys/class/hidraw").glob("hidraw*"):
         try:
             layout = _layout(node)
             if layout:
+                native.add((node / "device").resolve().parents[1])
                 yield "/dev/" + node.name, layout
         except OSError:
             continue
     for node in Path("/sys/class/input").glob("event*"):
         try:
             # Steam and InputPlumber may mirror the same press on a virtual Xbox pad.
-            if "/virtual/input/" in str(node.resolve()):
+            path = node.resolve()
+            if "/virtual/input/" in str(path) or not native.isdisjoint(path.parents):
                 continue
             caps = (node / "device/capabilities/key").read_text().split()
             if len(caps) >= 5 and int(caps[-5], 16) & (1 << (304 - 256)):
@@ -82,19 +85,19 @@ class PadChord:
         self.pending = None
         self.down = set()
         self.latched = False
+        self.dropped = False
+        self.triggers = {}
 
     def feed(self, buttons):
         if not self.ready:
             self.ready = True
-            self.latched = bool(buttons)
+            self.latched = bool(buttons) if self.target is None else self.target <= buttons
         if self.latched:
             self.latched = bool(buttons) if self.target is None else not buttons.isdisjoint(self.target)
         elif self.target:
-            if self.target <= buttons and self.target != buttons:
+            if self.target <= buttons:
                 self.latched = True
-            elif buttons == self.target:
-                self.latched = True
-                return True
+                return buttons == self.target
         elif buttons:
             if not self.pending or len(buttons) > len(self.pending):
                 self.pending = buttons
@@ -123,25 +126,45 @@ class PadChord:
                 yield result
             return
         for _, _, kind, code, value in _EVENT.iter_unpack(data):
-            if kind == 1 and code in _BUTTONS:
+            if kind == 0 and code == 3:
+                self.dropped = True
+            elif self.dropped:
+                if kind == 0 and code == 0:
+                    self.sync(fd)
+                    self.dropped = False
+            elif kind == 1 and code in _BUTTONS:
                 (self.down.add if value else self.down.discard)(_BUTTONS[code])
-            elif kind == 3 and code in (16, 17):
-                pair = ("Left", "Right") if code == 16 else ("Up", "Down")
-                self.down.difference_update(pair)
-                if value:
-                    self.down.add(pair[value > 0])
-            elif kind == 3 and code in (2, 5):
-                (self.down.add if value >= 128 else self.down.discard)("L2" if code == 2 else "R2")
-            elif kind == 0 and code == 3:
-                self.sync(fd)
+            elif kind == 3:
+                self._axis(code, value)
             elif kind == 0 and code == 0:
                 result = self.feed(self.down.copy())
                 if result:
                     yield result
 
+    def _axis(self, code, value):
+        if code in (16, 17):
+            pair = ("Left", "Right") if code == 16 else ("Up", "Down")
+            self.down.difference_update(pair)
+            if value:
+                self.down.add(pair[value > 0])
+        elif code in self.triggers:
+            (self.down.add if value >= self.triggers[code] else self.down.discard)("L2" if code == 2 else "R2")
+
     def sync(self, fd):
         bits = int.from_bytes(fcntl.ioctl(fd, 0x80604518, bytes(96)), "little")
         self.down = {name for key, name in _BUTTONS.items() if bits & (1 << key)}
+        axes = int.from_bytes(fcntl.ioctl(fd, 0x80084523, bytes(8)), "little")
+        # Z/RZ may be the right stick. Accept triggers only alongside separate RX/RY axes.
+        self.triggers.clear()
+        for code in (16, 17, 2, 5):
+            if not axes & (1 << code):
+                continue
+            value, minimum, maximum = struct.unpack_from("iii", fcntl.ioctl(fd, 0x80184540 + code, bytes(24)))
+            if code in (2, 5):
+                if axes & 0x18 != 0x18 or minimum < 0 or maximum <= minimum:
+                    continue
+                self.triggers[code] = minimum + (maximum - minimum + 1) // 2
+            self._axis(code, value)
         self.ready = False
         self.pending = None
         self.feed(self.down.copy())

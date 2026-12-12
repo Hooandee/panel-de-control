@@ -1,3 +1,4 @@
+import type { PadAction } from "../../platform/inputShortcut";
 import type { FocusPort } from "../../platform/gameFocus";
 import type { GameSessionPort } from "../../platform/gameSessions";
 import type { RunningGame } from "../../tdp/runningGame";
@@ -6,7 +7,7 @@ import type { HudStream } from "./stream";
 import { hudFailed } from "./hudLog";
 
 export interface HudRpcPort {
-  recordPad?(active: boolean): Promise<string | null>;
+  recordPad?(action: PadAction): Promise<string | null>;
   getState(): Promise<HudState>;
   save(settings: HudSettings): Promise<HudSettings>;
 }
@@ -124,8 +125,8 @@ export class HudRuntime {
     return () => this.listeners.delete(listener);
   };
 
-  async recordPad(active: boolean): Promise<string | null> {
-    return this.deps.rpc.recordPad?.(active) ?? null;
+  async recordPad(action: PadAction): Promise<string | null> {
+    return this.deps.rpc.recordPad?.(action) ?? null;
   }
 
   setShortcut(shortcut: string | undefined): void {

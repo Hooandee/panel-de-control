@@ -161,7 +161,7 @@ import { HudStream } from "../hud/steam/stream";
 import { setHudRuntime } from "../hud/ui/useHudRuntime";
 import type { HudSettings } from "../hud/core/types";
 
-function customHud(mode: HudSettings["mode"], enabled = false, recordPad?: (active: boolean) => Promise<string | null>) {
+function customHud(mode: HudSettings["mode"], enabled = false, recordPad?: (action: string) => Promise<string | null>) {
   const settings: HudSettings = { version: 1, enabled, mode, active: "gallery:cristal", rateHz: 2, layouts: {} };
   const save = vi.fn(async (next: HudSettings) => next);
   const runtime = new HudRuntime({
@@ -207,7 +207,7 @@ describe("HudSection mode", () => {
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ shortcut: "Ctrl+Shift+H", active: "gallery:cristal", enabled: true }));
     expect(screen.getByText("Ctrl + Shift + H")).toBeTruthy();
     fireEvent.click(screen.getByText("Ctrl + Shift + H"));
-    fireEvent.keyDown(window, { code: "Escape" });
+    await act(async () => { fireEvent.keyDown(window, { code: "Escape" }); });
     expect(save).toHaveBeenCalledTimes(1);
     await act(async () => { fireEvent.click(screen.getByLabelText("copy:hud2.shortcut.clear")); });
     expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ shortcut: undefined, active: "gallery:cristal" }));
@@ -219,23 +219,47 @@ describe("HudSection mode", () => {
 
   it("records rear buttons without navigating, and ignores a late result after cancel", async () => {
     let release!: (value: string) => void;
-    const record = vi.fn((active: boolean) => active
+    const record = vi.fn((action: string) => action === "start"
       ? new Promise<string>((resolve) => { release = resolve; })
-      : Promise.resolve(null));
+      : Promise.resolve(action === "keyboard" ? "busy" : null));
     const save = customHud("v2", true, record);
     render(<HudSection />);
     fireEvent.click(screen.getByText("copy:hud2.shortcut.record"));
     const button = new CustomEvent("vgp_onbuttondown", { bubbles: true, cancelable: true });
     expect(document.dispatchEvent(button)).toBe(false);
+    await act(async () => { fireEvent.keyDown(window, { code: "KeyH" }); });
+    expect(save).not.toHaveBeenCalled();
     await act(async () => { release("Pad:L4+R4"); });
     expect(screen.getByText("L4 + R4")).toBeTruthy();
     expect(save).toHaveBeenCalledWith(expect.objectContaining({ shortcut: "Pad:L4+R4", enabled: true }));
-    expect(record).toHaveBeenLastCalledWith(false);
+    expect(record).toHaveBeenLastCalledWith("stop");
     fireEvent.click(screen.getByText("L4 + R4"));
-    fireEvent.keyDown(window, { code: "Escape" });
+    fireEvent(window, new Event("blur"));
     await act(async () => { release("Pad:A"); });
     expect(save).toHaveBeenCalledTimes(1);
     expect(document.dispatchEvent(new CustomEvent("vgp_onbuttondown", { cancelable: true }))).toBe(true);
+  });
+
+  it("allows a long B to cancel and releases navigation if no pad is available", async () => {
+    vi.useFakeTimers();
+    try {
+      const record = vi.fn(async (_action: string): Promise<string | null> => null);
+      const save = customHud("v2", true, record);
+      render(<HudSection />);
+      fireEvent.click(screen.getByText("copy:hud2.shortcut.record"));
+      document.dispatchEvent(new CustomEvent("vgp_onbuttondown", { detail: { button: 2 } }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(1300); });
+      expect(record).toHaveBeenLastCalledWith("stop");
+      expect(save).not.toHaveBeenCalled();
+      record.mockResolvedValueOnce("unavailable");
+      await act(async () => { fireEvent.click(screen.getByText("copy:hud2.shortcut.record")); });
+      expect(screen.getByText("copy:hud2.shortcut.noPad")).toBeTruthy();
+      expect(document.dispatchEvent(new CustomEvent("vgp_onbuttondown", { cancelable: true }))).toBe(true);
+      await act(async () => { fireEvent.keyDown(window, { code: "F10" }); });
+      expect(save).toHaveBeenCalledWith(expect.objectContaining({ shortcut: "F10" }));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not turn AltGr into an unmodified key", async () => {

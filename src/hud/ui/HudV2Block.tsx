@@ -159,7 +159,7 @@ const ExperienceCard: FC<{ id: GalleryId; name: string; desc: string; active: bo
 
 export const HudShortcutRow: FC<{ runtime: HudRuntime; shortcut?: string }> = ({ runtime, shortcut }) => {
   const { t } = useI18n();
-  const [capture, setCapture] = useState<"idle" | "listening" | "unsupported">("idle");
+  const [capture, setCapture] = useState<"idle" | "listening" | "unsupported" | "noPad">("idle");
   const recording = capture !== "idle";
   const row = useRef<HTMLDivElement>(null);
   const previousShortcut = useRef(shortcut);
@@ -170,13 +170,13 @@ export const HudShortcutRow: FC<{ runtime: HudRuntime; shortcut?: string }> = ({
   useEffect(() => {
     const win = row.current?.ownerDocument.defaultView;
     if (!recording || !win) return;
-    return recordShortcut(win, (active) => runtime.recordPad(active), (next) => {
+    return recordShortcut(win, (action) => runtime.recordPad(action), (next) => {
       setCapture("idle");
       if (next) runtime.setShortcut(next);
-    }, () => setCapture("unsupported"));
+    }, setCapture);
   }, [recording, runtime]);
 
-  const hint = { idle: "hud2.shortcut.hint", listening: "hud2.shortcut.prompt", unsupported: "hud2.shortcut.invalid" }[capture];
+  const hint = { idle: "hud2.shortcut.hint", listening: "hud2.shortcut.prompt", unsupported: "hud2.shortcut.invalid", noPad: "hud2.shortcut.noPad" }[capture];
   const Icon = shortcut && !shortcut.startsWith("Pad:") ? LuKeyboard : LuGamepad2;
   const label = recording ? t("hud2.editor.cancel") : shortcut?.replace(/^Pad:/, "").split("+").join(" + ") ?? t("hud2.shortcut.record");
   return (

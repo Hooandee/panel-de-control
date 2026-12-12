@@ -197,9 +197,13 @@ class HudV2Rpc:
             finish(None)
             self._pad_recording = None
 
-    async def hud_v2_record_pad(self, active: bool):
+    async def hud_v2_record_pad(self, action: str):
+        if action == "keyboard":
+            # Give the physical report priority over Steam Input's mapped key.
+            await asyncio.sleep(0.04)
+            return "busy" if self._pad_recording and self._pad_recording[0].capturing else None
         self._stop_pad_recording()
-        if active is not True:
+        if action != "start":
             return None
         loop = asyncio.get_running_loop()
         result = loop.create_future()

@@ -104,6 +104,7 @@ class ShortcutWatch:
         self.notify = notify
         self.stop = threading.Event()
         self.connected = 0
+        self.capturing = False
 
     def start(self):
         threading.Thread(target=self._run, daemon=True, name="input-shortcut").start()
@@ -149,6 +150,9 @@ class ShortcutWatch:
                             devices[fd] = path, chord
                             poll.register(fd, select.POLLIN)
                     self.connected = len(devices)
+                    if self.shortcut is None and not devices:
+                        self.notify('unavailable')
+                        return
                 for fd, _ in poll.poll(250):
                     if self.stop.is_set():
                         return
@@ -161,6 +165,8 @@ class ShortcutWatch:
                                     self.notify(result)
                                     return
                                 self.notify()
+                            if self.shortcut is None and chord.pending:
+                                self.capturing = True
                             continue
                     except BlockingIOError:
                         continue

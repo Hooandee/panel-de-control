@@ -8,9 +8,10 @@ function shortcutOf(event: KeyboardEvent): string | undefined {
 
 const BUTTON = /^(?:[ABCXYZ]|[LR][1-5]|Up|Down|Left|Right|View|Menu|Steam|Legion|Guide|QAM|LeftPad|RightPad|[MY][1-3]|Extra(?:[1-9]|[1-3]\d|40))$/;
 
+export type PadAction = "start" | "stop" | "keyboard";
+
 let recording = false;
 export const isRecordingShortcut = () => recording;
-
 export function validShortcut(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 160) return false;
   if (value.startsWith("Pad:")) {
@@ -22,11 +23,12 @@ export function validShortcut(value: unknown): value is string {
 
 export function recordShortcut(
   win: Window,
-  pad: (active: boolean) => Promise<string | null>,
+  pad: (action: PadAction) => Promise<string | null>,
   finish: (shortcut?: string) => void,
-  unsupported: () => void,
+  unsupported: (reason: "unsupported" | "noPad") => void,
 ): () => void {
   let active = true;
+  let hold: number | undefined;
   recording = true;
   const done = (shortcut?: string) => {
     if (!active) return;
@@ -38,26 +40,47 @@ export function recordShortcut(
     event.preventDefault();
     event.stopImmediatePropagation();
   };
-  const record = (event: KeyboardEvent) => {
+  const record = async (event: KeyboardEvent) => {
     block(event);
     if (event.repeat || /^(Control|Alt|Shift|Meta)(Left|Right)$/.test(event.code)) return;
+    // Steam Input can send a mapped keystroke before the physical buttons are released.
+    if (recording && await pad("keyboard").catch(() => null) === "busy") return;
+    if (!active) return;
     if (event.code === "Escape") return cancel();
     const shortcut = shortcutOf(event);
     if (shortcut) done(shortcut);
-    else unsupported();
+    else unsupported("unsupported");
   };
-  void pad(true).then((value) => {
-    if (validShortcut(value) && value.startsWith("Pad:")) done(value);
-  }).catch(() => { if (active) unsupported(); });
+  const navigate = (event: Event) => {
+    block(event);
+    if ((event as CustomEvent).detail?.button !== 2) return;
+    if (event.type === "vgp_onbuttondown") hold ??= win.setTimeout(cancel, 1200);
+    if (event.type === "vgp_onbuttonup") {
+      win.clearTimeout(hold);
+      hold = undefined;
+    }
+  };
   const navigation = ["vgp_onbuttondown", "vgp_onbuttonup", "vgp_ondirection"];
-  for (const event of navigation) win.document.addEventListener(event, block, true);
+  const release = () => {
+    recording = false;
+    win.clearTimeout(hold);
+    for (const event of navigation) win.document.removeEventListener(event, navigate, true);
+  };
+  for (const event of navigation) win.document.addEventListener(event, navigate, true);
+  void pad("start").catch(() => "unavailable").then((value) => {
+    if (!active) return;
+    if (value === "unavailable") {
+      release();
+      unsupported("noPad");
+    } else if (validShortcut(value) && value.startsWith("Pad:")) done(value);
+  });
   win.addEventListener("keydown", record, true);
   win.addEventListener("blur", cancel);
   const timer = win.setTimeout(cancel, 15000);
   return () => {
-    active = recording = false;
-    void pad(false).catch(() => {});
-    for (const event of navigation) win.document.removeEventListener(event, block, true);
+    active = false;
+    release();
+    void pad("stop").catch(() => {});
     win.removeEventListener("keydown", record, true);
     win.removeEventListener("blur", cancel);
     win.clearTimeout(timer);
