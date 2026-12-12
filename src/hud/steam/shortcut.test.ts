@@ -5,7 +5,7 @@ import { HudRuntime } from "./runtime";
 import { HudStream } from "./stream";
 import { bindShortcut } from "./shortcut";
 
-const bridge = vi.hoisted(() => ({ listen: vi.fn(), toggle: (_id: number) => {} }));
+const bridge = vi.hoisted(() => ({ listen: vi.fn(async (_id: number | null) => {}), toggle: (_id: number) => {} }));
 vi.mock("@decky/api", () => ({
   callable: () => bridge.listen,
   addEventListener: (_name: string, handler: typeof bridge.toggle) => { bridge.toggle = handler; return handler; },
@@ -34,6 +34,8 @@ it("arms only for the focused game and renews the shortcut while the HUD is hidd
   const stop = bindShortcut(runtime);
   await vi.advanceTimersByTimeAsync(0);
   expect(bridge.listen).toHaveBeenLastCalledWith(null);
+  // Losing the initial reply must not stall renewals or disarming.
+  bridge.listen.mockImplementationOnce(() => new Promise<void>(() => {}));
   focus.Value = 7;
   focusChanged();
   await vi.advanceTimersByTimeAsync(0);

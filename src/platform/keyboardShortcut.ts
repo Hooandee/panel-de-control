@@ -3,7 +3,7 @@ const KEY = /^(?:[A-Z0-9]|F(?:[1-9]|1\d|2[0-4])|Space|Backspace|Enter|Tab|Insert
 function shortcutOf(event: KeyboardEvent): string | undefined {
   const key = event.code.replace(/^(Key|Digit)/, "");
   if (!KEY.test(key)) return;
-  return [event.ctrlKey && "Ctrl", event.altKey && "Alt", event.shiftKey && "Shift", event.metaKey && "Meta", key].filter(Boolean).join("+");
+  return [event.ctrlKey && "Ctrl", (event.altKey || event.getModifierState?.("AltGraph")) && "Alt", event.shiftKey && "Shift", event.metaKey && "Meta", key].filter(Boolean).join("+");
 }
 
 export function validShortcut(value: unknown): value is string {

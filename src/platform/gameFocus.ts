@@ -94,3 +94,16 @@ export function focusedAppValue(): Subscribable | null {
     return null;
   }
 }
+
+export function subscribeAppFocus(listener: (value: unknown) => void): () => void {
+  try {
+    const subscription = focusedAppValue()?.Subscribe?.(listener);
+    if (subscription?.Unregister) return () => {
+      try { subscription.Unregister?.(); } catch { /* Steam already closed the window. */ }
+    };
+  } catch {
+    // The composition store can be replaced while Steam rebuilds its window.
+  }
+  const timer = setInterval(() => listener(focusedAppValue()?.Value), 1000);
+  return () => clearInterval(timer);
+}

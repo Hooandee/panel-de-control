@@ -217,6 +217,16 @@ describe("HudSection mode", () => {
     expect(save).toHaveBeenCalledTimes(2);
   });
 
+  it("does not turn AltGr into an unmodified key", async () => {
+    const save = customHud("v2", true);
+    render(<HudSection />);
+    fireEvent.click(screen.getByText("copy:hud2.shortcut.record"));
+    const event = new KeyboardEvent("keydown", { code: "KeyH" });
+    Object.defineProperty(event, "getModifierState", { value: (key: string) => key === "AltGraph" });
+    await act(async () => { fireEvent(window, event); });
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ shortcut: "Alt+H" }));
+  });
+
   it("opens a report with the HUD already picked, in either mode", () => {
     for (const mode of ["v2", "classic"] as const) {
       mocks.openReportModal.mockClear();

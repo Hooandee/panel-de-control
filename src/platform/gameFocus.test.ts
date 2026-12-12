@@ -1,8 +1,26 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createSteamFocusPort } from "./gameFocus";
+import { createSteamFocusPort, subscribeAppFocus } from "./gameFocus";
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it("recovers focus by polling when subscription fails", () => {
+  vi.useFakeTimers();
+  const focus = { Value: 769, Subscribe: () => { throw new Error("window closed"); } };
+  vi.stubGlobal("SteamUIStore", { WindowStore: { GamepadUIMainWindowInstance: {
+    m_CompositionStateStore: { GetCurrentlyFocusedAppidSubscribableValue: () => focus },
+  } } });
+  const changed = vi.fn();
+  const stop = subscribeAppFocus(changed);
+  focus.Value = 7;
+  vi.advanceTimersByTime(1000);
+  expect(changed).toHaveBeenLastCalledWith(7);
+  stop();
+  expect(vi.getTimerCount()).toBe(0);
+});
 
 function setup(route: { game: boolean }) {
   let emit: ((event: unknown) => void) | null = null;

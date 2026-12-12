@@ -196,10 +196,18 @@ class HudV2Rpc:
         if self._shortcut_timeout:
             self._shortcut_timeout.cancel()
         # Expire the watch if the frontend disappears without disarming it.
-        self._shortcut_timeout = asyncio.get_running_loop().call_later(12, self._stop_shortcut)
-        if appid != self._shortcut_appid or not self._shortcut_watch:
-            self._shortcut_appid = appid
-            self._sync_shortcut()
+        lease = asyncio.get_running_loop().call_later(12, self._stop_shortcut)
+        self._shortcut_timeout = lease
+        if appid == self._shortcut_appid and self._shortcut_watch:
+            return
+        if self._hud_v2_settings is None:
+            saved = await asyncio.to_thread(self._hud_v2_store().load)
+            if self._shortcut_timeout is not lease:
+                return
+            if self._hud_v2_settings is None:
+                self._hud_v2_settings = saved
+        self._shortcut_appid = appid
+        self._sync_shortcut()
 
     def _stop_shortcut(self) -> None:
         if self._shortcut_timeout:
