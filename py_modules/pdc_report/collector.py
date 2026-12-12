@@ -23,6 +23,7 @@ import time
 import urllib.parse
 
 import device_tree
+from battery.reader import deck_battery_temp_c
 from pdc_report import connected_devices
 from sysfs import read_str
 
@@ -965,6 +966,8 @@ def _snap_hwmon(root: str) -> list[dict]:
                 "name": read_str(os.path.join(chip, "name")),
                 "nodes": _hwmon_nodes(chip),
             }
+            if entry["name"] == "steamdeck_hwmon":
+                entry["battery_temp_c"] = deck_battery_temp_c(chip)
             ppt_nodes = _hwmon_ppt_nodes(chip)
             if ppt_nodes:
                 entry["ppt_nodes"] = ppt_nodes
@@ -1277,7 +1280,7 @@ def _snap_arm(root: str) -> dict:
     }
 
 
-_ARM_SUPPLY_FIELDS = ("type", "online", "status", "capacity",
+_ARM_SUPPLY_FIELDS = ("type", "online", "status", "capacity", "temp",
                       "charge_control_start_threshold", "charge_control_end_threshold")
 
 

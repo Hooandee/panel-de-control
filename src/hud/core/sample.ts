@@ -2,7 +2,7 @@ import type { Capabilities, HudSnapshot, MetricId } from "./types";
 
 const VALUES: Record<MetricId, number> = {
   battery_compact: 68, fps_per_watt: 3.3, margin_30: 16.6, margin_40: 8.3, margin_60: 0,
-  fps: 60, low1: 52, frametime: 16.7, cpu_load: 42, gpu_load: 88, cpu_temp: 64, gpu_temp: 71, tdp: 15,
+  fps: 60, low1: 52, frametime: 16.7, cpu_load: 42, gpu_load: 88, cpu_temp: 64, gpu_temp: 71, battery_temp: 34, tdp: 15,
   power: 14.2, battery: 68, battery_time: 6120, battery_power: 18.3, ram: 9.1, vram: 2, fan: 3200, clock: 0, date: 0, session: 754, playtime: 44_820,
 };
 

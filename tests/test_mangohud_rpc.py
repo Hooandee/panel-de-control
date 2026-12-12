@@ -1515,6 +1515,22 @@ def test_hud_power_keeps_amdgpu_as_the_source_when_it_reads(tmp_path, monkeypatc
     assert p._pdc_values() == {"pdc_power": "7W"}
 
 
+def test_hud_v2_reports_odin_battery_temperature_without_charge_or_load(tmp_path, monkeypatch):
+    from hud_v2.sampler import HudSampler
+
+    main, plugin = _make_plugin(tmp_path, monkeypatch)
+    battery = tmp_path / "sys/class/power_supply/battery"
+    battery.mkdir(parents=True)
+    (battery / "type").write_text("Battery")
+    (battery / "capacity").write_text("100")
+    (battery / "temp").write_text("230")
+    plugin._battery = main.BatteryReader(root=str(tmp_path))
+    sampler = HudSampler(main.GamescopePerf(app_id=lambda: None), lambda: None, plugin._hud_v2_sensors)
+    assert sampler.snapshot({"battery_temp"})["values"] == {"battery_temp": 23}
+    (battery / "temp").unlink()
+    assert sampler.snapshot({"battery_temp"})["values"] == {"battery_temp": None}
+
+
 def test_hud_battery_metrics_come_from_the_battery_reader(tmp_path, monkeypatch):
     _main, p = _make_plugin(tmp_path, monkeypatch)
     p._init()

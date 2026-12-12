@@ -146,11 +146,10 @@ export function setText(layout: HudLayout, id: string, text: string): HudLayout 
   return mapPieces(layout, (piece) => piece.id === id && piece.kind === "text", (piece) => ({ ...piece, text: text.slice(0, 60) }));
 }
 
-/** Switches what a piece reads. Colors by value belong to the old metric, and so does a custom name. */
 export function setMetric(layout: HudLayout, id: string, metric: MetricId): HudLayout {
   if (layout.pieces.find((piece) => piece.id === id)?.metric === metric) return layout;
   return mapPieces(layout, (piece) => piece.id === id && piece.kind === "metric" && piece.metric !== metric, (piece) => {
-    const { text: _text, ...rest } = piece;
+    const { text: _text, fallback: _fallback, ...rest } = piece;
     const style = { ...piece.style };
     delete style.colorRule;
     return { ...rest, metric, style };

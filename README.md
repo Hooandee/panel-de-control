@@ -58,7 +58,9 @@ pantalla apagada hasta que lo tocas.
 
 📊 **HUD.** Elige entre MangoHud o el HUD propio del panel, con 11 plantillas, 34 estilos y un editor
 completo con mando: qué métricas salen, dónde, con qué forma y colores, probado sobre tus propias
-capturas de Steam. **Autonomía** reúne porcentaje, tiempo restante y potencia de batería;
+capturas de Steam. Para ver solo dos cifras, añade FPS y elige una temperatura de CPU, GPU o batería
+en **Añadir → Temperaturas**. Cada temperatura depende del sensor de tu dispositivo y se puede
+mostrar sin el porcentaje de carga. **Autonomía** reúne porcentaje, tiempo restante y potencia de batería;
 **Sesión** muestra la hora, la duración de la partida y el total jugado. La píldora compacta de batería
 cambia la autonomía por el estado al cargar. Desde el editor puedes añadir FPS/W (solo en descarga)
 y el margen respecto a 30, 40 o 60 FPS: un valor negativo indica que el último fotograma llegó tarde.

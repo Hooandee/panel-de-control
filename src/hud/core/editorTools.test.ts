@@ -239,6 +239,12 @@ describe("piece details", () => {
     expect(setMetric(base, "fps", "fps")).toBe(base);
   });
 
+  it("does not substitute CPU load for a temperature chosen in the editor", () => {
+    const changed = setMetric(GALLERY.estado, "power", "battery_temp");
+    expect(metricsOf(changed, { battery_temp: false })).not.toContain("cpu_load");
+    expect(metricsOf(GALLERY.estado, { power: false })).toContain("cpu_load");
+  });
+
   it("names a metric or goes back to its own name", () => {
     const named = setLabel(stack(), "cpu", "Procesador");
     expect(named.pieces.find((p) => p.id === "cpu")?.text).toBe("Procesador");
