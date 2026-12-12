@@ -28,6 +28,28 @@ def test_temperature_only_uses_the_system_battery_and_recovers(tmp_path):
         assert reader.read_temperature_c() == expected
 
 
+def test_galileo_battery_temperature_uses_only_the_labelled_valve_sensor(tmp_path):
+    _mk_supply(tmp_path, "BAT1", {"type": "Battery", "present": "1", "capacity": "100"})
+    chip = tmp_path / "sys/class/hwmon/hwmon3"
+    chip.mkdir(parents=True)
+    (chip / "name").write_text("steamdeck_hwmon")
+    (chip / "temp1_label").write_text("Battery Temp")
+    (chip / "temp1_input").write_text("24000")
+    reader = BatteryReader(root=str(tmp_path))
+    assert reader.read_temperature_c() == 24
+    _mk_supply(tmp_path, "BAT1", {"temp": "230"})
+    assert reader.read_temperature_c() == 23
+    _mk_supply(tmp_path, "BAT1", {"temp": "unavailable"})
+    (chip / "temp1_label").write_text("CPU")
+    assert reader.read_temperature_c() is None
+    (chip / "temp1_label").write_text("Battery Temp")
+    (chip / "name").write_text("other")
+    assert reader.read_temperature_c() is None
+    (chip / "name").write_text("steamdeck_hwmon")
+    chip.rename(chip.with_name("hwmon8"))
+    assert reader.read_temperature_c() == 24
+
+
 def test_reads_full_energy_battery(tmp_path):
     root = str(tmp_path)
     _mk_supply(root, "BAT0", {
