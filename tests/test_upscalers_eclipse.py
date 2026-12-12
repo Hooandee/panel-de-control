@@ -74,6 +74,26 @@ def test_preserves_steam_update(setup_game):
     assert not pak.exists()
 
 
+def test_restore_after_interrupted_install_and_update_with_linked_home(setup_game, tmp_path):
+    import json
+    from dataclasses import replace
+
+    _, game, exe, pak, archive = setup_game
+    home = tmp_path / "home"
+    home.symlink_to(tmp_path, target_is_directory=True)
+    store = eclipse.Store(home / "state")
+    store.enable(game, archive)
+    receipt = home / "state" / game.appid / "receipt.json"
+    data = json.loads(receipt.read_text())
+    data["complete"] = False
+    for item in data["files"].values():
+        item.pop("stamp")
+    receipt.write_text(json.dumps(data))
+    store.disable(replace(game, build_id="100000000"))
+    assert exe.read_bytes() == b"original"
+    assert not pak.exists()
+
+
 def test_restore_recreates_missing_original_directory(setup_game):
     store, game, exe, _, archive = setup_game
     store.enable(game, archive)

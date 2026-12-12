@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
-  candidates: [] as { path: string; filename: string; size: number }[],
+  candidates: [] as { path: string; filename: string; size: number; modified?: string }[],
   added: null as unknown,
   opened: null as unknown,
 }));
@@ -66,6 +66,23 @@ it("selects the exact community archive even when another Eclipse download finis
   api.candidates = ["ECLIPSE.zip", "The_Witcher_3 (1).7z"].map(filename => ({ filename, size: 12, path: "/downloads/" + filename }));
   await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
   expect(setEclipseMod).toHaveBeenLastCalledWith("292030", "/downloads/The_Witcher_3 (1).7z");
+});
+
+it("detects Steam replacing an existing download with the same name and size", async () => {
+  vi.useFakeTimers();
+  const { setEclipseMod } = await import("../api");
+  const mod = { state: "off" as const, older: false, url: "https://file.steamdeckbase.org/Eclipse_Mods/Cyberpunk.7z" };
+  const file = { path: "/downloads/Cyberpunk.7z", filename: "Cyberpunk.7z", size: 12 };
+  api.candidates = [{ ...file, modified: "1" }];
+  const onDetail = vi.fn();
+  render(<EclipseMod appid="1091500" mod={mod} disabled={false} onDetail={onDetail} />);
+  fireEvent.click(screen.getByText("up.eclipse.enable"));
+  await act(async () => { fireEvent.click(screen.getByText("up.userFile.download")); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+  expect(onDetail).not.toHaveBeenCalled();
+  api.candidates = [{ ...file, modified: "2" }];
+  await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+  expect(setEclipseMod).toHaveBeenLastCalledWith("1091500", file.path);
 });
 
 it("clears a failed Eclipse download after choosing a working archive and reopening the card", async () => {

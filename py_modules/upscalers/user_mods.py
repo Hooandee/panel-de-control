@@ -367,10 +367,11 @@ def candidates(folders, limit: int = 6) -> list[dict]:
             for entry in os.scandir(folder):
                 if entry.is_file(follow_symlinks=False) and entry.name.lower().endswith(user_deps.ARCHIVES):
                     info = entry.stat()
-                    found.append((info.st_mtime, entry.path, info.st_size))
+                    found.append((info.st_mtime_ns, entry.path, info.st_size))
         except OSError:
             continue
-    return [{"path": path, "filename": Path(path).name, "size": size} for _, path, size in sorted(found, reverse=True)[:limit]]
+    return [{"path": path, "filename": Path(path).name, "size": size, "modified": str(mtime)}
+            for mtime, path, size in sorted(found, reverse=True)[:limit]]
 
 
 class Store:

@@ -18,7 +18,10 @@ export type UserFileWatchEvent =
 /** Mods have no fixed content to check: a new archive counts once its size holds still between two looks. */
 export const MOD_WATCH = "mod";
 
-interface Found { path: string; size?: number }
+interface Found { path: string; size?: number; modified?: string }
+
+// Steam may rename a completed duplicate back over the original path.
+const fileKey = ({ path, modified }: Found) => `${path}\0${modified ?? ""}`;
 
 interface Watch {
   appid: string;
@@ -99,7 +102,7 @@ async function tick(): Promise<void> {
     if (watch !== current) return;
     // A half-written user file doesn't open as an archive yet; a mod waits until its size stops changing.
     const fresh = candidates.find((candidate) => {
-      if (current.known.has(candidate.path)) return false;
+      if (current.known.has(fileKey(candidate))) return false;
       if (candidate.size === undefined) return true;
       const before = current.sizes.get(candidate.path);
       current.sizes.set(candidate.path, candidate.size);
@@ -133,7 +136,7 @@ async function startWatch(appid: string, dependency: string, url: string, list: 
   const press = ++pressed;
   let known = new Set<string>();
   try {
-    known = new Set((await list()).map((candidate) => candidate.path));
+    known = new Set((await list()).map(fileKey));
   } catch {
     /* every download then counts as new */
   }

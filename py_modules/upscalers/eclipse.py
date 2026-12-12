@@ -32,7 +32,7 @@ def _safe(root, relative):
 
 def _layout(root, archive, recipe):
     if "package_root" in recipe:
-        if archive.is_symlink() or not archive.is_file() or sha256(archive) != recipe["sha256"]:
+        if archive.is_symlink() or not archive.is_file() or archive.stat().st_size > user_deps.MAX_ARCHIVE:
             raise user_mods.ModError("layout")
         mapping = {}
         for path in recipe["files"]:
@@ -100,7 +100,7 @@ def _replace(source, target, digest, expected=None):
 
 class Store:
     def __init__(self, directory):
-        self.directory = directory
+        self.directory = directory.resolve()
 
     def status(self, game):
         recipe = CATALOG.get(game.appid)
@@ -126,7 +126,7 @@ class Store:
 
     def enable(self, game, archive):
         root = game.root.resolve()
-        folder = self.directory / game.appid
+        folder = _safe(self.directory, game.appid)
         receipt = folder / "receipt.json"
         if receipt.exists():
             raise user_mods.ModError("conflict")
@@ -182,7 +182,7 @@ class Store:
                 raise
 
     def disable(self, game):
-        folder = self.directory / game.appid
+        folder = _safe(self.directory, game.appid)
         receipt = folder / "receipt.json"
         if not receipt.exists():
             return
@@ -198,7 +198,7 @@ class Store:
                 stamp = _stamp(target)
                 previous = item.get("stamp")
                 # A library move can change the inode while preserving size and modification time.
-                if stamp != previous and not (moved and previous and stamp[:2] == previous[:2]):
+                if previous and stamp != previous and not (moved and stamp[:2] == previous[:2]):
                     continue  # The updated depot may ship the same bytes as the mod.
             missing_original = current is None and item["original"] and data["build"] == game.build_id
             if not missing_original and current != item["mod"]:
