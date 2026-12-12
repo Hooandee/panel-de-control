@@ -258,6 +258,13 @@ Le HUD v2 propose deux nouveaux modèles et de nouveaux éléments à combiner d
 * Avec Decky 4, l'onglet de Panel de Control réapparaît dans le menu d'accès rapide, et les onglets de Steam que vous masquez ou réorganisez restent comme vous les avez laissés.
 * Sous Windows, si une nouvelle version de Steam n'est pas encore entièrement compatible avec les thèmes, la page Thèmes vous prévient qu'ils peuvent paraître incomplets jusqu'à la prochaine mise à jour de Panel de Control.
 
+### Русский
+
+* Темы теперь работают в бете Steam так же, как в стабильной версии, на Linux и Windows. Steam внутри переименовал почти все элементы своего интерфейса, и Panel de Control переводит эти имена, чтобы каждая тема выглядела как обычно в обеих версиях. Чтобы увидеть их полностью в бете, обнови и сами темы. На Linux для беты Steam нужен Decky 4, который ещё тестируется (ставится через опцию Prerelease в установщике Decky в режиме рабочего стола).
+* Темы клавиатуры выглядят в бете Steam так же, без обновления.
+* С Decky 4 вкладка Panel de Control снова появляется в меню быстрого доступа, а скрытые или переставленные вкладки Steam остаются такими, как ты их оставил.
+* В Windows, если новая версия Steam ещё не полностью совместима с темами, страница Тем предупредит, что они могут выглядеть неполными до следующего обновления Panel de Control.
+
 ## [0.105.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.104.0...panel-de-control-v0.105.0) (2026-12-07)
 
 
@@ -302,6 +309,13 @@ Le HUD v2 propose deux nouveaux modèles et de nouveaux éléments à combiner d
 * Si vous changez ou retirez la génération d'images, les réglages faits à la main sont conservés. Si une installation échoue en cours de route, vous pouvez la relancer et ce que vous aviez avant est remis en place.
 * La bande-son du jeu ne continue plus de jouer sous les thèmes qui dessinent leur propre accueil.
 * Quand vous désactivez ou changez de thème, Panel de Control libère tout ce que le thème utilisait.
+
+### Русский
+
+* Skyrim Special Edition теперь можно апскейлить на Linux с его страницы в Апскейлерах. Panel de Control попросит нужные моды (SKSE, Address Library и Engine Fixes) и по нажатию «Включить» подготовит игру к запуску с SKSE и Community Shaders.
+* Если меняешь или убираешь генерацию кадров, заданные вручную настройки сохраняются. Если установка оборвалась на полпути, её можно повторить, и прежнее возвращается на место.
+* Саундтрек игры больше не продолжает звучать под темами, которые рисуют свою Главную.
+* При выключении или смене темы Panel de Control освобождает всё, что тема использовала.
 
 ## [0.104.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.103.0...panel-de-control-v0.104.0) (2026-12-05)
 
@@ -426,6 +440,26 @@ Le HUD v2 propose deux nouveaux modèles et de nouveaux éléments à combiner d
 * Quand vous naviguez dans Upscalers à la manette, les lignes ne changent plus de taille, et dans Comparer le bouton B vous ramène là où vous étiez.
 * L'avis de redémarrer le jeu après un changement de Mako n'apparaît que lorsque c'est vraiment nécessaire.
 
+### Русский
+
+* Включение апскейлера в Апскейлерах стало более автоматическим. Если для твоей игры и устройства есть уже проверенная связка, страница игры начинается с неё.
+* Если обновление игры перезаписывает файлы апскейлера, Panel de Control сам переустанавливает его один раз, с закрытой игрой и с твоими же настройками.
+* Если из-за версии OptiScaler игра закрывается или FSR 4 в итоге работает как FSR 3, Panel de Control сам пробует другую версию в следующей сессии и сообщает тебе. Если не заработает ни одна, всё возвращается как было.
+* Новая генерация кадров HelixSR-FG ×2 в играх, у которых есть своя DLSS-генерация. Баннер в игре говорит, готова она или загружена, и никогда не заявляет о генерации без доказательств.
+* Новая опция «Нативный Vulkan», в тесте, для Vulkan-игр, где FSR 4 не получал картинку. DOOM: The Dark Ages вместо вылетов начинает работать с FSR 4.
+* OptiScaler, HelixSR и генерация кадров Apex обновлены. FSR 4.1.2 официально приходит на большее число график AMD, а генерация Apex теперь работает в HDR-играх.
+* Версия FSR, которую ты видишь, та, что реально работает. Где раньше было FSR 4.1.1, теперь FSR 4.1.2 INT8, а если игра откатывается на FSR 3, страница игры и баннер в игре говорят об этом.
+* Если Steam указывает на папку игры, которой больше нет, теперь можно выбрать .exe вручную, а не оставаться без вариантов.
+* Если ты уже используешь FSR 4 или генерацию кадров от GE-Proton, Panel de Control спросит перед заменой и вернёт их при удалении апскейлера.
+* Final Fantasy XV теперь апскейлится с FSR 4 одной кнопкой. При удалении ReShade возвращается к твоим прежним настройкам.
+* Если ты пользуешься Mako и из другого инструмента, Panel de Control больше не перезаписывает его настройки: у каждой игры свой профиль.
+* Некоторые версии FSR не устанавливались на отдельных системах, потому что пакет не распаковывался. Теперь ставятся нормально.
+* На совместимых графиках Intel Arc теперь доступна генерация кадров XeFG, в том числе в играх со старой версией.
+* В Windows ручной выбор исполняемого файла игры в Апскейлерах снова работает.
+* В Апскейлерах значения селекторов больше не обрезаются, когда меню быстрого доступа крупнее, например во время игры.
+* При навигации по Апскейлерам геймпадом строки больше не меняют размер, а в Сравнении кнопка B возвращает тебя туда, где ты был.
+* Уведомление о перезапуске игры после изменения Mako появляется, только когда оно действительно нужно.
+
 ## [0.103.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.102.0...panel-de-control-v0.103.0) (2026-12-03)
 
 
@@ -464,6 +498,12 @@ Le HUD v2 propose deux nouveaux modèles et de nouveaux éléments à combiner d
 * Nous préparons l'arrivée de Blades, Deko, Neón et Vapor : dans Thèmes, ils ont déjà leur image et leur description.
 * Quand vous changez une option d'un thème dans CSS Loader, le changement apparaît dès que vous fermez le menu d'accès rapide ou ouvrez le clavier.
 * Sur la ROG Ally sous SteamOS, mettre à jour Panel de Control pouvait rendre le TDP indisponible jusqu'au redémarrage. Ce n'est plus le cas.
+
+### Русский
+
+* Готовимся к выходу Blades, Deko, Neón и Vapor: в Темах у них уже есть обложка и описание.
+* Когда меняешь параметр темы в CSS Loader, изменение видно, как только закрываешь меню быстрого доступа или открываешь клавиатуру.
+* На ROG Ally со SteamOS обновление Panel de Control могло оставить TDP недоступным до перезагрузки. Больше этого не происходит.
 
 ## [0.102.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.101.3...panel-de-control-v0.102.0) (2026-12-02)
 
@@ -1416,7 +1456,14 @@ Le HUD v2 propose deux nouveaux modèles et de nouveaux éléments à combiner d
 * **La Game Bar fonctionne maintenant en pleine partie :** Sous Windows, avec un jeu ouvert, le bouton Xbox ouvrait la Game Bar mais Big Picture passait par-dessus avec l'accueil du thème, et impossible d'atteindre le TDP ou le widget de Panel de Control. Maintenant, un appui ouvre seulement la Game Bar et le jeu reste visible.
 * **Deux appuis vous mènent à l'accueil sans fermer le jeu :** Appuyez deux fois de suite sur le bouton Xbox en jeu et vous arrivez sur l'accueil du thème avec le jeu toujours ouvert. Le widget de Panel de Control a aussi un nouveau bouton, Aller à l'accueil de Steam, qui fait la même chose.
 * **Reprendre vous ramène au jeu :** Depuis l'accueil du thème, Reprendre remet le jeu au premier plan, même si vous l'avez lancé depuis un autre lanceur comme Ubisoft, EA ou Rockstar.
-* **Le son du jeu se coupe sur l'accueil :** Les thèmes qui coupent le son du jeu pendant que vous êtes sur l'accueil n'y arrivaient pas sous Windows. Maintenant, le jeu se tait quand vous allez à l'accueil et se fait entendre de nouveau quand vous reprenez.
+* **Le son du jeu se coupe sur l'accueil :** Les thèmes qui coupent le son du jeu pendant que vous êtes sur l'accueil n'y arrivaient pas sous Windows. Maintenant, le jeu se tait quand vous allez à l'accueil et se fait entendre de nouveau quand vous reprenez.
+
+### Русский
+
+* **Game Bar теперь работает прямо посреди игры:** В Windows с открытой игрой кнопка Xbox открывала Game Bar, но Big Picture перехватывал экран Главной темой, и добраться до TDP или виджета Panel de Control было нельзя. Теперь одно нажатие открывает только Game Bar, а игра остаётся на виду.
+* **Два нажатия приводят на Главную, не закрывая игру:** Нажми кнопку Xbox дважды подряд во время игры, и ты окажешься на Главной темы, а игра останется открытой. В виджете Panel de Control тоже есть новая кнопка «На главную Steam», которая делает то же самое.
+* **При возобновлении ты возвращаешься в игру:** С Главной темы кнопка «Продолжить» снова выводит игру на передний план, даже если ты запустил её через другой лаунчер, например Ubisoft, EA или Rockstar.
+* **Звук игры замолкает на Главной:** Темы, которые глушат звук игры на Главной, не справлялись с этим в Windows. Теперь игра замолкает при переходе на Главную и снова звучит при возобновлении.
 
 ## [0.90.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.89.3...panel-de-control-v0.90.0) (2026-11-16)
 
