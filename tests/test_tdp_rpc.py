@@ -2152,3 +2152,64 @@ def test_pulse_retains_last_battery_sample_across_reboot_in_report(Plugin, tmp_p
     read.side_effect = OSError()
     p._support_last_sample = asyncio.run(p._support_sample())
     assert p._pulse_context()["energy_now_mwh"] is None
+
+
+def test_sleep_interval_survives_report_without_counting_a_reboot_or_mixed_read(Plugin, tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock, Mock
+
+    import journal
+    from pdc_report import collector
+
+    module = sys.modules["main"]
+    p = Plugin()
+    p._init()
+    p.get_power_draw = AsyncMock(return_value={"on_ac": False})
+    p.get_fan_state = AsyncMock(return_value={})
+    p._battery = types.SimpleNamespace(read=Mock(return_value={
+        "percent": 93, "energy_now_mwh": 70000, "status": "Discharging",
+    }))
+    p._support_active_themes = ["Hooandee Duo 0.8.1"]
+    suspended = 0.0
+    counters = module.journal_context.sleep_counters
+    monkeypatch.setattr(module.journal_context, "sleep_counters", lambda: counters(str(tmp_path)))
+    monkeypatch.setattr(module, "read_suspend_time", lambda: suspended)
+    diary = journal.Journal(str(tmp_path))
+    diary.start()
+
+    async def collect():
+        nonlocal suspended
+        await p._journal_support_sample(diary)
+        await p._journal_support_sample(diary)
+        suspended += 2943.948
+        p._battery.read.return_value = {"percent": 93, "energy_now_mwh": 69700, "status": "Discharging"}
+        await p._journal_support_sample(diary)
+        await p._journal_support_sample(diary)
+
+        def cross_sleep():
+            nonlocal suspended
+            suspended += 600
+            return {"percent": 3, "energy_now_mwh": 1}
+
+        p._battery.read.side_effect = cross_sleep
+        await p._journal_support_sample(diary)
+        assert p._pulse_context()["bat"] == 93
+        p._battery.read.side_effect = None
+        p.get_power_draw.return_value = {"on_ac": True}
+        await p._journal_support_sample(diary)
+        suspended = 0
+        await p._journal_support_sample(diary)
+
+    try:
+        asyncio.run(collect())
+    finally:
+        diary.stop()
+    bundle = collector.build_bundle(
+        app="pdc", categories=["battery"], text="", environment={}, capabilities={}, state={}, stores={}, logs=[],
+        journal=journal.collect(str(tmp_path)), home="/home/deck")
+    first, charged = [row for row in bundle["journal"]["recent"] if row["m"] == "sleep_interval"]
+    assert first["suspend_s"] == 2943.948
+    assert first["before"]["energy_now_mwh"] == 70000
+    assert first["after"]["energy_now_mwh"] == 69700
+    assert first["before"]["themes"] == ["Hooandee Duo 0.8.1"]
+    assert first["interval_avg_w"] == pytest.approx(0.367, abs=0.002)
+    assert charged["after"]["ac"] is True and charged["interval_avg_w"] is None

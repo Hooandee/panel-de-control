@@ -237,3 +237,28 @@ def test_theme_folder_events_stay_bounded():
     many = {f"theme-{index:03}": f"Hooandee {index}" for index in range(100)}
     event = theme_folder_event({}, many)
     assert len(event["added"]) == 16 and event["more"] == 84 and len(event["current"]) == 32
+
+
+def test_sleep_telemetry_only_attributes_the_last_irq_and_residency_to_one_cycle(tmp_path):
+    from journal_context import sleep_counters, sleep_interval
+
+    stats = tmp_path / "sys/power/suspend_stats"
+    stats.mkdir(parents=True)
+    (stats / "success").write_text("0")
+    (stats / "fail").write_text("0")
+    before = {"sampled_at_boot": 40, "suspended": 0, "counters": sleep_counters(str(tmp_path))}
+    (stats / "success").write_text("1")
+    (stats.parent / "pm_wakeup_irq").write_text("19")
+    after = {"sampled_at_boot": 84, "suspended": 40, "counters": sleep_counters(str(tmp_path))}
+    assert sleep_interval(before, after)["hw_sleep_s"] is None
+    (stats / "last_hw_sleep").write_text("38000000")
+    after["counters"] = sleep_counters(str(tmp_path))
+    row = sleep_interval(before, after)
+    assert (row["hw_sleep_s"], row["wakeup_irq"], row["interval_avg_w"]) == (38, 19, None)
+    (stats / "max_hw_sleep").write_text("39000000")
+    after["counters"] = sleep_counters(str(tmp_path))
+    assert sleep_interval(before, after)["hw_sleep_s"] is None
+    (stats / "success").write_text("2")
+    after["counters"] = sleep_counters(str(tmp_path))
+    row = sleep_interval(before, after)
+    assert row["successes"] == 2 and row["hw_sleep_s"] is None and row["wakeup_irq"] is None
