@@ -64,6 +64,7 @@ mostrar sin el porcentaje de carga. **Autonomía** reúne porcentaje, tiempo res
 **Sesión** muestra la hora, la duración de la partida y el total jugado. La píldora compacta de batería
 cambia la autonomía por el estado al cargar. Desde el editor puedes añadir FPS/W (solo en descarga)
 y el margen respecto a 30, 40 o 60 FPS: un valor negativo indica que el último fotograma llegó tarde.
+En **Fondo de prueba**, elige Automático, Escena oscura o Escena clara en la primera fila, o usa una captura o una imagen de la biblioteca.
 En **HUD v2 → Atajo del HUD**, pulsa y suelta uno o varios botones del mando o teclas para alternar el
 HUD activo sin abrir el menú. El atajo sirve para todos los juegos y cada partida empieza con el
 HUD visible si está activado. Elige una combinación que el juego y Steam no utilicen.
