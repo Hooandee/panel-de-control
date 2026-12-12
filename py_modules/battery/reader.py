@@ -7,7 +7,7 @@ from sysfs import read_int, read_str
 _SUPPLY = "sys/class/power_supply"
 
 
-def deck_battery_temp_c(chip):
+def deck_battery_temp_c(chip: str) -> float | None:
     if read_str(os.path.join(chip, "name")) != "steamdeck_hwmon":
         return None
     if read_str(os.path.join(chip, "temp1_label")) != "Battery Temp":
@@ -72,19 +72,22 @@ class BatteryReader:
         "energy_full_design_mwh": None, "power_now_w": None, "eta_seconds": None,
     }
 
-    def read_temperature_c(self):
-        """power_supply uses tenths of a degree. Valve exposes the battery separately in hwmon."""
+    def read_temperature_c(self) -> float | None:
+        """power_supply reports tenths of a degree, hwmon reports millidegrees."""
         d = self._dir()
         if d is None:
             return None
         raw = read_int(os.path.join(d, "temp"))
         if raw is not None:
             return raw / 10
-        if self._deck_temp_chip:
-            value = deck_battery_temp_c(self._deck_temp_chip)
+        cached = self._deck_temp_chip
+        if cached:
+            value = deck_battery_temp_c(cached)
             if value is not None:
                 return value
         for chip in glob.glob(os.path.join(self._root, "sys/class/hwmon/hwmon*")):
+            if chip == cached:
+                continue
             value = deck_battery_temp_c(chip)
             if value is not None:
                 self._deck_temp_chip = chip
