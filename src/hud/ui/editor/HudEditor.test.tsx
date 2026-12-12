@@ -10,6 +10,7 @@ import { GALLERY } from "../../core/gallery";
 import type { HudLayout, HudSettings } from "../../core/types";
 import { HudRuntime } from "../../steam/runtime";
 import { HudStream } from "../../steam/stream";
+import { BackgroundSheet } from "./BackgroundSheet";
 import { HudEditor, type EditorSession } from "./HudEditor";
 import { finishSession } from "./openHudEditor";
 
@@ -124,6 +125,25 @@ afterEach(() => {
 });
 
 describe("HUD editor flows", () => {
+  it("offers the three background modes in one row and only Back in the footer", () => {
+    const { wrap } = setup(blank());
+    const pick = vi.fn(), back = vi.fn();
+    const shots = [{ id: "1/570/new.jpg", appid: 570, mtime: 2 }];
+    const { container } = render(wrap(<BackgroundSheet shots={shots} games={[]} choice="auto" liveAppid={null} onPick={pick} onBack={back} />));
+    const auto = label("hud2.editor.bg.auto");
+    const dark = label("hud2.editor.scene.dark");
+    const bright = label("hud2.editor.scene.bright");
+    const leave = label("hud2.editor.back");
+    expect([...auto.parentElement!.children]).toEqual([auto, dark, bright]);
+    expect([...leave.parentElement!.children]).toEqual([leave]);
+    expect([...container.querySelectorAll('[aria-pressed="true"]')]).toEqual([auto]);
+    fireEvent.click(leave);
+    expect(pick).not.toHaveBeenCalled();
+    for (const tile of [auto, dark, bright]) fireEvent.click(tile);
+    expect(pick.mock.calls).toEqual([["auto"], ["dark"], ["bright"]]);
+    expect(back).toHaveBeenCalledTimes(4);
+  });
+
   it.each(["cpu_temp", "gpu_temp", "battery_temp"])("adds FPS and %s without load", (metric) => {
     const { session, wrap } = setup(blank(), { created: true });
     const { container } = render(wrap(<HudEditor session={session} start />));
