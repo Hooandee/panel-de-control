@@ -153,6 +153,17 @@ function recordUntilJournalOpen(area: string, action: string, detail: string, at
   recordUiEvent(area, action, detail, true).then((recorded) => (recorded ? undefined : retry()), retry);
 }
 
+// Decky's findSP follows the active navigation context, which Steam Input replaces with its own.
+function themeDocument(): Document | null {
+  const focused = findSP();
+  if (focused && !focused.closed) return focused.document;
+  const { SteamUIStore } = globalThis as {
+    SteamUIStore?: { WindowStore?: { GamepadUIMainWindowInstance?: { BrowserWindow?: Window } } };
+  };
+  const main = SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance?.BrowserWindow;
+  return main && !main.closed ? main.document : null;
+}
+
 export default definePlugin(() => {
   cleanerForceSession.acknowledged = false;
   const deckyHost = window;
@@ -336,7 +347,7 @@ export default definePlugin(() => {
     options: themesClientOptionsWriter(themesClient),
     retireTheme: (cssLoaderName, keep) => themesClient.retireRuntimeTheme(cssLoaderName, keep),
     client: themesClient,
-    getSteamDocument: () => findSP()?.document ?? null,
+    getSteamDocument: themeDocument,
     getQamDocument,
     subscribeQamDocument: onQamDocument,
     ambient: ambientThemeChannel,

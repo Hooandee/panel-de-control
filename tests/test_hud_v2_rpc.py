@@ -52,6 +52,21 @@ def run(coro):
     return asyncio.run(coro)
 
 
+def test_shortcut_renews_from_disk_after_backend_restart(tmp_path, monkeypatch):
+    monkeypatch.setattr("hud_v2.rpc.ShortcutWatch.start", lambda self: None)
+
+    async def verify():
+        await Host(tmp_path).set_hud_v2({"enabled": True, "mode": "v2", "shortcut": "F10"})
+        restarted = Host(tmp_path)
+        await restarted.hud_v2_shortcut(7)
+        state = restarted._support_hud_v2_state()
+        assert state["shortcutConfigured"] and state["shortcutDevices"] == 0
+        await restarted.hud_v2_shortcut(None)
+        assert restarted._support_hud_v2_state()["shortcutDevices"] is None
+
+    run(verify())
+
+
 def test_state_reports_settings_and_capabilities(tmp_path):
     state = run(Host(tmp_path).get_hud_v2_state())
     assert state["settings"]["active"] == "gallery:nitido"

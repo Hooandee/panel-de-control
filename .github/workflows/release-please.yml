@@ -42,7 +42,7 @@ jobs:
       id-token: write # keyless (OIDC) signing for build provenance
       attestations: write # record the provenance attestation
     steps:
-      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+      - uses: googleapis/release-please-action@21a2b05a5faf3c5fea4996318c611f7d506ce848 # v5.0.1
         id: release
         with:
           config-file: release-please-config.json
@@ -77,10 +77,10 @@ jobs:
         if: ${{ steps.release.outputs.release_created }}
         with:
           version: 10
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: ${{ steps.release.outputs.release_created }}
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
       # Build the generic AMD power fallback from source, pinned. libpci is provided
       # by a self-contained static build (no udev/zlib/kmod), so the final binary is

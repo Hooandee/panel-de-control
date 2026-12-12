@@ -8,7 +8,7 @@ export interface SampleSource {
 
 const HISTORY = 60;
 const SWING: Partial<Record<MetricId, [number, number]>> = {
-  fps: [6, 0.35], low1: [5, 0.3], cpu_load: [18, 0.25], gpu_load: [8, 0.3], cpu_temp: [4, 0.07], gpu_temp: [4, 0.06],
+  fps: [6, 0.35], low1: [5, 0.3], cpu_load: [18, 0.25], gpu_load: [8, 0.3], cpu_temp: [4, 0.07], gpu_temp: [4, 0.06], battery_temp: [1, 0.03],
   power: [2.5, 0.3], tdp: [0, 0], ram: [0.4, 0.05], vram: [0.2, 0.05], fan: [300, 0.08], battery: [0, 0],
 };
 
@@ -28,6 +28,11 @@ export function animatedSample(capabilities: Capabilities, tick: number): HudSna
   if (frames) {
     values.frametime = Math.round(times[times.length - 1] * 10) / 10;
     values.fps = Math.round(1000 / times[times.length - 1]);
+    if (values.fps_per_watt != null && values.battery_power) values.fps_per_watt = values.fps / values.battery_power;
+    for (const target of [30, 40, 60] as const) {
+      const metric = `margin_${target}` as const;
+      if (values[metric] != null) values[metric] = 1000 / target - values.frametime;
+    }
   }
   return {
     ...base,

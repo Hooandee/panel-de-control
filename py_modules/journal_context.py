@@ -8,6 +8,8 @@ import time
 from typing import Callable
 
 import theme_health
+from lifecycle import MIN_SUSPEND_S, read_mains_state
+from sysfs import read_int
 
 _RIVAL_PLUGINS = {
     "simpledeckytdp": "tdp",
@@ -362,3 +364,57 @@ class StateWatcher:
         if self._last_at is not None and now - self._last_at >= self._heartbeat_s:
             return "heartbeat"
         return None
+
+
+def sleep_counters(root: str = "/") -> dict:
+    power = os.path.join(root, "sys/power")
+    stats = os.path.join(power, "suspend_stats")
+    return {
+        "ac": read_mains_state(root, usb_fallback=True),
+        "last_us": read_int(os.path.join(stats, "last_hw_sleep")),
+        "max_us": read_int(os.path.join(stats, "max_hw_sleep")),
+        "irq": read_int(os.path.join(power, "pm_wakeup_irq")),
+        "success": read_int(os.path.join(stats, "success")),
+        "fail": read_int(os.path.join(stats, "fail")),
+    }
+
+
+def sleep_interval(before: dict, after: dict) -> dict | None:
+    if before.get("suspended") is None or after.get("suspended") is None:
+        return None
+    suspended = after["suspended"] - before["suspended"]
+    elapsed = after["sampled_at_boot"] - before["sampled_at_boot"]
+    stats = after["counters"]
+
+    def delta(key: str) -> int | None:
+        old, new = before["counters"][key], stats[key]
+        return new - old if old is not None and new is not None and new >= old else None
+
+    successes, failures = delta("success"), delta("fail")
+    if suspended < -0.001 or (suspended < MIN_SUSPEND_S and not failures):
+        return None
+    single = successes == 1 and failures == 0
+    hw_us, max_us = stats["last_us"], stats["max_us"]
+    hardware = None
+    if single and hw_us is not None and 0 <= hw_us <= suspended * 1_000_000 and (
+        max_us is None or suspended * 1_000_000 < max_us
+    ):
+        hardware = hw_us / 1_000_000
+    # This spans the two samples, including awake time. Never extrapolate a short nap.
+    average = None
+    if suspended >= 300 and suspended <= elapsed <= suspended * 1.1 and all(
+        item.get("ac") is False and item.get("battery_status") == "Discharging"
+        and isinstance(item.get("energy_now_mwh"), (int, float)) and item["energy_now_mwh"] >= 0
+        for item in (before, after)
+    ):
+        used = before["energy_now_mwh"] - after["energy_now_mwh"]
+        if used >= 0:
+            average = round(used * 3.6 / elapsed, 3)
+    keys = ("bat", "energy_now_mwh", "battery_status", "ac", "game", "themes")
+    return {
+        "before": {key: before.get(key) for key in keys},
+        "after": {key: after.get(key) for key in keys},
+        "interval_s": round(elapsed, 3), "suspend_s": round(suspended, 3),
+        "successes": successes, "failures": failures, "hw_sleep_s": hardware,
+        "wakeup_irq": stats["irq"] if single else None, "interval_avg_w": average,
+    }

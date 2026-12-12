@@ -37,7 +37,7 @@ class HudV2Store:
     def save(self, settings: dict) -> dict:
         clean = normalize_settings(settings)
         if self._newer_on_disk():
-            return clean
+            return normalize_settings({})
         atomic_json_save(self._path, clean)
         return clean
 

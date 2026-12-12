@@ -100,6 +100,7 @@ public sealed class ResolvedRecipe
     public bool ProtectDlls { get; internal set; }
 
     public IReadOnlyList<GameConfigChange> GameConfig { get; internal set; } = Array.Empty<GameConfigChange>();
+    public GameConfigProfile? GameConfigProfile { get; internal set; }
 
     public bool LegacyFfxSwap { get; internal set; } = true;
 
@@ -309,6 +310,7 @@ public sealed class RecipeResolver
             Needs = needs,
             AnrSettings = entry.AnrSettings,
             GameConfig = entry.GameConfig,
+            GameConfigProfile = entry.GameConfigProfile,
             ModLaunchExe = entry.ModLaunchExe,
             Inject = entry.Inject,
             ModSettings = entry.ModSettings,

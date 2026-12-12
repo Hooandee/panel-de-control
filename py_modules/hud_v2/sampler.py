@@ -5,7 +5,8 @@ from typing import Callable
 
 from .frames import downsample, frame_stats
 
-FRAME_METRICS = {"fps", "low1", "frametime"}
+FRAME_TARGETS = {"margin_30": 30, "margin_40": 40, "margin_60": 60}
+FRAME_METRICS = {"fps", "low1", "frametime", "fps_per_watt", *FRAME_TARGETS}
 # playtime is Steam's own count: the frontend adds it to the session the sampler reports.
 LOCAL_METRICS = {"clock", "date", "session", "playtime"}
 HISTORY_S = 10.0
@@ -69,13 +70,26 @@ class HudSampler:
             stats = frame_stats(recent)
             values.update({"fps": stats["fps"], "frametime": stats["frametime_ms"],
                            "low1": frame_stats([ms for _at, ms in self._frames])["low1"]})
+            if stats["frametime_ms"] is not None:
+                for metric in metrics & FRAME_TARGETS.keys():
+                    values[metric] = 1000 / FRAME_TARGETS[metric] - stats["frametime_ms"]
         if "session" in metrics:
             values["session"] = round(now - self._started)
         wanted = metrics - FRAME_METRICS - LOCAL_METRICS
+        if "fps_per_watt" in metrics:
+            wanted.add("battery_power")
+        details = {}
         if wanted:
             read = self._read_sensors(wanted) or {}
             values.update({metric: read.get(metric) for metric in wanted})
+            if "battery_compact" in wanted:
+                details["batteryDetail"] = {"status": read.get("battery_status"), "seconds": read.get("battery_time")}
+            if "fps_per_watt" in metrics and read.get("battery_status") == "Discharging":
+                watts = read.get("battery_power")
+                if watts is not None and watts > 0 and values.get("fps") is not None:
+                    values["fps_per_watt"] = values["fps"] / watts
         return {
+            **details,
             "at": now,
             "appid": app,
             "values": {metric: values.get(metric) for metric in metrics},

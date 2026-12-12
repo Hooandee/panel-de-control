@@ -138,8 +138,10 @@ public sealed class GameRecipe
     /// <summary>(setting, value) the game's own menu needs so its DLSS Frame Generation reaches ANR.</summary>
     public IReadOnlyList<KeyValuePair<string, string>> AnrSettings { get; internal set; } = Array.Empty<KeyValuePair<string, string>>();
 
-    /// <summary>(file relative to the user's profile folder, XML element, text) set on install and put back on removal.</summary>
+    /// <summary>Game settings applied relative to the user's profile and restored on removal.</summary>
     public IReadOnlyList<GameConfigChange> GameConfig { get; internal set; } = Array.Empty<GameConfigChange>();
+
+    public GameConfigProfile? GameConfigProfile { get; internal set; }
 
     /// <summary>With a user's mod in: the launcher Steam starts and the exe to start instead.</summary>
     public KeyValuePair<string, string>? ModLaunchExe { get; internal set; }
@@ -164,11 +166,14 @@ public sealed class GameRecipe
 
 public sealed class GameConfigChange
 {
-    public GameConfigChange(string file, string element, string value)
+    public GameConfigChange(string file, string element, string value, string? attribute = null, string? off = null, IReadOnlyList<string>? unless = null)
     {
         File = file;
         Element = element;
         Value = value;
+        Attribute = attribute;
+        Off = off;
+        Unless = unless ?? Array.Empty<string>();
     }
 
     /// <summary>Relative to the user's profile folder.</summary>
@@ -177,6 +182,29 @@ public sealed class GameConfigChange
     public string Element { get; }
 
     public string Value { get; }
+
+    /// <summary>Set to change this attribute of the element instead of its text.</summary>
+    public string? Attribute { get; }
+
+    /// <summary>Only this current value is replaced; any other is a choice the user already made.</summary>
+    public string? Off { get; }
+    public IReadOnlyList<string> Unless { get; }
+}
+
+public sealed class GameConfigProfile
+{
+    internal GameConfigProfile(IReadOnlyList<string> gpus, string fallbackInput, string invalidKey, string invalidValue)
+    {
+        Gpus = gpus;
+        FallbackInput = fallbackInput;
+        InvalidKey = invalidKey;
+        InvalidValue = invalidValue;
+    }
+
+    public IReadOnlyList<string> Gpus { get; }
+    public string FallbackInput { get; }
+    public string InvalidKey { get; }
+    public string InvalidValue { get; }
 }
 
 public sealed class RecipeGame
@@ -250,6 +278,7 @@ public sealed class RecipeCatalog
     private static readonly Regex InjectPattern = new(@"^[^/\\]+\.exe\z", RegexOptions.CultureInvariant);
     private static readonly Regex ProxyPattern = new(@"^[A-Za-z0-9_]+\.dll$", RegexOptions.CultureInvariant);
     private static readonly Regex WordPattern = new("^[A-Za-z0-9_]+$", RegexOptions.CultureInvariant);
+    private static readonly Regex ConfigToken = new(@"\A[A-Za-z0-9_+-]{1,32}\z", RegexOptions.CultureInvariant);
     private static readonly HashSet<string> NeedValues = new(StringComparer.Ordinal) { "reframework", "nvngx_dlss", "anti_cheat_off", "luma", "mod" };
     private static readonly Regex BuildIdPattern = new("^[a-z0-9][a-z0-9.-]{0,79}$", RegexOptions.CultureInvariant);
     private static readonly Regex AssetPathPattern = new("^/[^/]+/[^/]+/releases/download/[^/]+/[^/]+$", RegexOptions.CultureInvariant);
@@ -580,7 +609,7 @@ public sealed class RecipeCatalog
             new[] { "status", "revision", "conditions", "args", "ini", "dependencies", "source_urls" },
             new[] { "exe", "tested_game_builds", "tested_at", "configuration", "recommended_input", "effective_api", "quality_owner", "recommended_build",
                 "optiscaler_root_files", "reframework_upscaler", "optiscaler_fg", "helixsr_fg_use_final_image", "game_settings", "proxy", "protect_dlls", "legacy_ffx_swap", "files", "native_dlls",
-                "needs", "anr_settings", "game_config", "mod_launch_exe", "inject", "mod_settings", "mod_frame_generation", "fg_note", "notes" });
+                "needs", "anr_settings", "game_config", "game_config_profile", "mod_launch_exe", "inject", "mod_settings", "mod_frame_generation", "fg_note", "notes" });
         var conditions = Object(item.Get("conditions")!, new[] { "engine", "arch" }, new[] { "game_builds" });
         var parsedConditions = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         foreach (var member in conditions.Members)
@@ -643,7 +672,7 @@ public sealed class RecipeCatalog
                 throw Error("invalid_" + key);
             }
         }
-        if (item.Get("recommended_input") is { } input && !(input is DataString { Value: "dlss" or "fsr31" or "fsr2" or "xess" }))
+        if (item.Get("recommended_input") is { } input && !IsInput(input))
         {
             throw Error("invalid_recommended_input");
         }
@@ -674,7 +703,7 @@ public sealed class RecipeCatalog
             .Select(entry => Object(entry, new[] { "setting", "value" }))
             .Select(entry => new KeyValuePair<string, string>(Text(entry.Get("setting")!, 80), Text(entry.Get("value")!, 40)))
             .ToList();
-        var extras = ReadExtras(item);
+        var extras = ReadExtras(item, platform);
         if (extras.Inject is not null && platform != "windows")
         {
             throw Error("invalid_inject");
@@ -721,6 +750,7 @@ public sealed class RecipeCatalog
             Needs = extras.Needs,
             AnrSettings = extras.AnrSettings,
             GameConfig = extras.GameConfig,
+            GameConfigProfile = extras.GameConfigProfile,
             ModLaunchExe = extras.ModLaunchExe,
             Inject = extras.Inject,
             ModSettings = extras.ModSettings,
@@ -732,7 +762,7 @@ public sealed class RecipeCatalog
         };
     }
 
-    private static GameRecipe ReadExtras(DataObject item)
+    private static GameRecipe ReadExtras(DataObject item, string platform)
     {
         var extras = new GameRecipe();
         if (item.Get("proxy") is { } proxy)
@@ -774,12 +804,11 @@ public sealed class RecipeCatalog
             throw Error("invalid_game_config");
         }
         extras.GameConfig = ((item.Get("game_config") as DataArray)?.Items ?? Array.Empty<DataValue>())
-            .Select(entry => Object(entry, new[] { "file", "element", "value" }))
-            .Select(entry => new GameConfigChange(
-                SafePath(entry.Get("file")!),
-                entry.Get("element") is DataString { Value: var element } && WordPattern.IsMatch(element) ? element : throw Error("invalid_game_config"),
-                Text(entry.Get("value")!, 80)))
-            .ToList();
+            .Select(entry => ReadConfigChange(entry, platform)).ToList();
+        if (item.Get("game_config_profile") is { } profile)
+        {
+            extras.GameConfigProfile = ReadConfigProfile(profile, extras.GameConfig, platform);
+        }
         if (item.Get("mod_launch_exe") is { } launch)
         {
             var names = Object(launch, new[] { "launcher", "exe" });
@@ -907,6 +936,48 @@ public sealed class RecipeCatalog
         }
         return (long)number;
     }
+
+    private static GameConfigChange ReadConfigChange(DataValue value, string platform)
+    {
+        var entry = Object(value, new[] { "file", "element", "value" }, new[] { "attribute", "off", "unless" });
+        var file = SafePath(entry.Get("file")!);
+        var key = entry.Get("element") is DataString { Value: var element } ? element : throw Error("invalid_game_config");
+        var ini = platform == "linux" && IniKeyPattern.IsMatch(key)
+            && (file.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".settings", StringComparison.OrdinalIgnoreCase));
+        var rawAttribute = entry.Get("attribute");
+        var attribute = (rawAttribute as DataString)?.Value;
+        var off = entry.Get("off");
+        var unless = entry.Get("unless");
+        var alternatives = Strings(unless ?? EmptyArray, tag => Text(tag, 80), 8);
+        if ((!WordPattern.IsMatch(key) && !ini)
+            || (rawAttribute is not null && (ini || attribute is null || !WordPattern.IsMatch(attribute)))
+            || (off is not null && attribute is null)
+            || (unless is not null && off is null)
+            || alternatives.Any(tag => !WordPattern.IsMatch(tag) || tag == key))
+        {
+            throw Error("invalid_game_config");
+        }
+        return new GameConfigChange(file, key, Text(entry.Get("value")!, 80), attribute, off is null ? null : Text(off, 80), alternatives);
+    }
+
+    private static GameConfigProfile ReadConfigProfile(DataValue value, IReadOnlyList<GameConfigChange> changes, string platform)
+    {
+        var entry = Object(value, new[] { "gpus", "fallback_input", "invalid_key", "invalid_value" });
+        var gpus = Strings(entry.Get("gpus")!, Identifier, 8);
+        var fallback = entry.Get("fallback_input");
+        var key = Text(entry.Get("invalid_key")!, 80);
+        var invalid = Text(entry.Get("invalid_value")!, 32);
+        if (platform != "linux" || gpus.Count == 0 || !IsInput(fallback) || !ConfigToken.IsMatch(invalid)
+            || changes.Select(change => change.File).Distinct(StringComparer.Ordinal).Count() != 1
+            || changes.Any(change => !IniKeyPattern.IsMatch(change.Element) || !ConfigToken.IsMatch(change.Value))
+            || !changes.Any(change => change.Element == key && change.Value != invalid))
+        {
+            throw Error("invalid_game_config_profile");
+        }
+        return new GameConfigProfile(gpus, ((DataString)fallback!).Value, key, invalid);
+    }
+
+    private static bool IsInput(DataValue? value) => value is DataString { Value: "dlss" or "fsr31" or "fsr2" or "xess" };
 
     private static string GameBuild(DataValue value) =>
         value is DataString { Value: var text } && GameBuildPattern.IsMatch(text) ? text : throw Error("invalid_game_build");

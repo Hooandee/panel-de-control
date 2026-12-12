@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { defaultColorRule } from "./colorRules";
+import { defaultColorRule, ruleFor, ruleKind } from "./colorRules";
 import { colorFor, formatValue, graphTop, rangeOf } from "./format";
 import type { PieceStyle } from "./types";
 
@@ -32,6 +32,13 @@ describe("overlay value formatting", () => {
     expect(colorFor(style, -5)).toBe("#ef4444");
     expect(colorFor(style, null)).toBe("#ffffff");
     expect(colorFor(base, 40)).toBe("#ffffff");
+  });
+
+  it.each(["heat", "performance"] as const)("keeps %s colors within the battery temperature scale", (kind) => {
+    const colorRule = ruleFor(kind, "battery_temp");
+    const style = { ...base, colorRule };
+    expect(ruleKind(colorRule)).toBe(kind);
+    expect(colorFor(style, 30)).not.toBe(colorFor(style, rangeOf("battery_temp")[1]));
   });
 
   it("gives every metric a drawable range", () => {

@@ -15,6 +15,8 @@ import { getUpdaterStrings } from "./strings";
 import { releaseNotesForLanguage } from "./releaseNotes";
 
 const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
+// Decky normally goes away within seconds; if it is still here, the restart did not happen and can be tried again.
+const RESTART_GIVE_UP_MS = 20_000;
 const gamepadNavigation = createThemeNavigationAccess();
 
 // Inline markdown: [text](url) -> text, **bold**, `code`.
@@ -99,6 +101,8 @@ export function UpdateModal({
   const t = getUpdaterStrings(lang).modal;
   const { install, restart, status } = useUpdate(lang);
   const [result, setResult] = useState<InstallResult | null>(null);
+  const [restarting, setRestarting] = useState(false);
+  const restartingRef = useRef(false);
   const notesRef = useRef<HTMLDivElement>(null);
   const actionRef = useRef<HTMLDivElement>(null);
   const installing = status === "installing";
@@ -151,7 +155,23 @@ export function UpdateModal({
             <div style={{ fontSize: "var(--pdc-modal-body, 13px)" }}>
               {t.installed} {t.restartNote}
             </div>
-            <DialogButton ref={actionRef} onClick={() => restart()}>{t.restart}</DialogButton>
+            <DialogButton
+              ref={actionRef}
+              disabled={restarting}
+              onClick={() => {
+                if (restartingRef.current) return;
+                restartingRef.current = true;
+                setRestarting(true);
+                const recover = () => {
+                  restartingRef.current = false;
+                  setRestarting(false);
+                };
+                restart().catch(recover);
+                setTimeout(recover, RESTART_GIVE_UP_MS);
+              }}
+            >
+              {restarting ? t.restarting : t.restart}
+            </DialogButton>
           </>
         ) : (
           <DialogButton

@@ -1,0 +1,12 @@
+{
+  "gpu": "rdna2",
+  "appid": "3810718261",
+  "game_files": {
+    "exe": "GoW.exe",
+    "apis": ["d3d11", "dxgi"],
+    "inputs": {
+      "fsr2": [{"path": "GoW.exe", "owner": "other"}],
+      "dlss": [{"path": "nvngx_dlss.dll", "owner": "other", "version": "2,3,4,0"}]
+    }
+  }
+}

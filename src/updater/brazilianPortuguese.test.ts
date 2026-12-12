@@ -23,6 +23,7 @@ describe("Brazilian Portuguese updater copy", () => {
         installed: "Atualização instalada.",
         restartNote: "Reinicie o Decky para aplicar a atualização.",
         restart: "Reiniciar o Decky",
+        restarting: "Reiniciando o Decky…",
         failed: "Não foi possível instalar. Tente novamente.",
       },
       availableTitle: "Atualização disponível",

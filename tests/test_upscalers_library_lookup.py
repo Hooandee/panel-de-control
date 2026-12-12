@@ -336,7 +336,8 @@ def test_selector_confirms_fully_installed_manifest_in_accessible_secondary_libr
     from upscalers import games
 
     rejected = {"not_installed": 1, "no_folder": 2, "invalid": 1}
-    assert games.selector_installs(service.home) == {"appids": [418370, 3764200], "complete": False, "rejected": rejected}
+    assert games.selector_installs(service.home) == {
+        "appids": [418370, 3764200], "complete": False, "rejected": rejected, "unavailable_libraries": 1}
     _write_index(apps, f'"0" {{ "path" "{apps.parent}" }}')
     assert games.selector_installs(service.home, (str(secondary),)) == {
         "appids": [418370, 3764200], "complete": True, "rejected": rejected}
@@ -496,3 +497,17 @@ def test_manual_recovery_rechecks_a_changed_linked_manifest(steam_install, tmp_p
         service.game("2124490")
     assert refused.value.lookup["manual_unreadable"] == 1
     assert reads == [manifest, manifest]
+
+
+def test_selector_counts_unmounted_libraries_holding_the_games(tmp_path, steam_install):
+    """PDC-AQAE: after a SteamOS update three of four libraries were not mounted and only shortcuts were listed."""
+    from upscalers import games
+
+    service, apps = steam_install
+    offline = [tmp_path / name for name in ("sdcard", "external", "old")]
+    _write_index(apps, f'"0" {{ "path" "{apps.parent}" }}' + "".join(
+        f' "{index}" {{ "path" "{path}" }}' for index, path in enumerate(offline, 1)))
+
+    inventory = games.selector_installs(service.home, (str(offline[0]),))
+    assert inventory["unavailable_libraries"] == 3
+    assert inventory["complete"] is False

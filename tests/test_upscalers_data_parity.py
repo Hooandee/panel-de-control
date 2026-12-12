@@ -146,6 +146,8 @@ def _dependency(dependency: recipe_catalog.DependencySpec) -> dict:
 
 def _recipe(loaded: recipe_catalog.Catalog, recipe: recipe_catalog.GameRecipe) -> dict:
     data = asdict(recipe)
+    if recipe.game_config_profile is None:
+        del data["game_config_profile"]
     data["game_settings"] = [list(pair) for pair in recipe.game_settings]
     data["ordered_dependencies"] = [d.id for d in loaded.dependency_order(recipe.dependencies, recipe.platform)]
     return data

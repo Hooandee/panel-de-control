@@ -22,6 +22,7 @@ describe("Italian updater strings", () => {
         installed: "Aggiornamento installato.",
         restartNote: "Riavvia Decky per applicare l'aggiornamento.",
         restart: "Riavvia Decky",
+        restarting: "Riavvio di Decky…",
         failed: "Installazione non riuscita. Riprova.",
       },
       availableTitle: "Aggiornamento disponibile",

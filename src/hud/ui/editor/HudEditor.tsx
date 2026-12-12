@@ -472,7 +472,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
           onFocusZone={setZone}
         >
           {pickingBackground && (
-            <BackgroundSheet shots={preview.shots} games={preview.games} choice={preview.choice} current={preview.current} onPick={preview.setChoice} onBack={() => setPickingBackground(false)} />
+            <BackgroundSheet shots={preview.shots} games={preview.games} choice={preview.choice} liveAppid={liveAppid} onPick={preview.setChoice} onBack={() => setPickingBackground(false)} />
           )}
         </FullscreenFrame>
       )}

@@ -28,7 +28,7 @@ import { ExperimentalBadge } from "../components/ExperimentalBadge";
 import { segmentGroupStyle, segmentItemStyle } from "../components/segmented";
 import { hasLocalEditor } from "../mangohud/editorUi";
 import { switchHudMode } from "../hud/steam/modeSwitch";
-import { HudV2Block } from "../hud/ui/HudV2Block";
+import { HudShortcutRow, HudV2Block } from "../hud/ui/HudV2Block";
 import { useHudRuntime, useHudView } from "../hud/ui/useHudRuntime";
 import { steamOverlay } from "../mangohud/steamOverlay";
 import {
@@ -1011,9 +1011,10 @@ export const HudSection: FC = () => {
       {v2
         ? <HudV2Block runtime={runtime} onUseClassic={() => changeMode("classic")} />
         : <ClassicHudSection hud={hud} steam={steam} />}
-      <PanelSectionRow>
+      <PanelSectionRow style={v2 ? { paddingTop: theme.space.sm } : undefined}>
         <OutlineAction onPress={() => openReportModal(["hud"])} label={t("hud2.report")} icon={<LuFlag aria-hidden />} />
       </PanelSectionRow>
+      {v2 && <HudShortcutRow runtime={runtime} shortcut={settings.shortcut} />}
     </>
   );
 };

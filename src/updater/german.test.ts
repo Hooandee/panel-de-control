@@ -23,6 +23,7 @@ describe("German updater copy", () => {
         installed: "Update installiert.",
         restartNote: "Starte Decky neu, um das Update anzuwenden.",
         restart: "Decky neu starten",
+        restarting: "Decky wird neu gestartet…",
         failed: "Die Installation ist fehlgeschlagen. Versuche es erneut.",
       },
       availableTitle: "Update verfügbar",
