@@ -24,6 +24,7 @@ vi.mock("../api", () => ({
     return state.detail;
   }),
   setUpscalersExe: vi.fn(),
+  setEclipseMod: vi.fn(),
   getUpscalersJob: vi.fn(async () => state.job),
   installUpscaler: vi.fn(async () => {
     state.job = { id: `ui-retry-${++state.nextId}`, appid: "777", kind: "install", state: "running", phase: "download", done: 0, total: 100 };
@@ -604,6 +605,28 @@ it.each([
   expect(screen.queryByText(key)).toBeTruthy();
 });
 
+
+it("shows Eclipse enabled when Steam reopens the game before the archive finishes installing", async () => {
+  const { setEclipseMod } = await import("../api");
+  state.advancedRows = true;
+  const detail = { analysis: { target: "/game", inputs: {}, candidates: [] }, history: [], install: null,
+    eclipse: { state: "off", older: false, url: "https://www.nexusmods.com/silenthill2/mods/372?tab=files&file_id=1270" } };
+  state.detail = detail;
+  const path = "/home/deck/Downloads/ECLIPSE.rar";
+  vi.mocked(openFilePicker).mockResolvedValueOnce({ path, realpath: path });
+  let finish!: () => void;
+  vi.mocked(setEclipseMod).mockImplementationOnce(async () => {
+    await new Promise<void>((resolve) => { finish = resolve; });
+    return { ...detail, eclipse: { ...detail.eclipse, state: "active" } } as unknown as GameDetail;
+  });
+  const page = render(<GameView {...props} game={game} />);
+  fireEvent.click(await screen.findByText("up.eclipse.enable"));
+  await act(async () => { fireEvent.click(screen.getByText("up.userFile.choose")); });
+  page.unmount();
+  render(<GameView {...props} game={game} />);
+  await act(async () => { finish(); });
+  expect(await screen.findByText("up.eclipse.disable")).toBeTruthy();
+});
 
 it("offers the executable picker after Steam lookup fails and preserves the page on cancel", async () => {
   const reported = { ...game, liveAppid: 2124490, name: "SILENT HILL 2" };

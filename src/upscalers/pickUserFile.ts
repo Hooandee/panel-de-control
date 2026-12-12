@@ -1,5 +1,9 @@
 import { openFilePicker } from "@decky/api";
 import { holdPage } from "./pageMemory";
+import type { GameDetail } from "./types";
+
+// Steam remounts GameView before the selected file finishes installing.
+export const pendingGamePicks = new Map<string, Promise<GameDetail | null>>();
 
 const archives = ["zip", "7z", "rar"];
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { getUpscalerModCandidates, setEclipseMod } from "../api";
 import { useI18n } from "../i18n";
 import { upscalerErrorCode } from "./errorCode";
-import { pickUserFile } from "./pickUserFile";
+import { pendingGamePicks, pickUserFile } from "./pickUserFile";
 import { ListCard, ListRow, Note } from "./parts";
 import type { GameDetail } from "./types";
 import { cancelUserFileWatch, downloadEclipse, forgetWatchFailure, onUserFileWatch, watchFailure, watchingFor } from "./userFileWatch";
@@ -25,25 +25,29 @@ export function EclipseMod({ appid, mod, disabled, onDetail }: {
     }
   }), [appid, onDetail]);
 
+  const pick = async () => {
+    if (waiting) cancelUserFileWatch();
+    const { folder } = await getUpscalerModCandidates(appid);
+    const path = await pickUserFile(folder);
+    return path ? setEclipseMod(appid, path) : null;
+  };
+
   const change = async (enable: boolean) => {
+    if (pendingGamePicks.has(appid)) return;
     setBusy(true);
     setError(null);
+    const selection = enable ? pick() : setEclipseMod(appid, null);
+    if (enable) pendingGamePicks.set(appid, selection);
     try {
-      let path = null;
-      if (enable) {
-        if (waiting) cancelUserFileWatch();
-        const { folder } = await getUpscalerModCandidates(appid);
-        const selected = await pickUserFile(folder);
-        if (!selected) return;
-        path = selected;
-      }
-      const next = await setEclipseMod(appid, path);
+      const next = await selection;
+      if (!next) return;
       forgetWatchFailure(appid, "eclipse");
       onDetail(next);
       setExpanded(false);
     } catch (failure) {
       setError(upscalerErrorCode(failure));
     } finally {
+      if (enable) pendingGamePicks.delete(appid);
       setBusy(false);
     }
   };
