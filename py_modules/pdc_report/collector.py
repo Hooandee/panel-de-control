@@ -1277,7 +1277,7 @@ def _snap_arm(root: str) -> dict:
     }
 
 
-_ARM_SUPPLY_FIELDS = ("type", "online", "status", "capacity",
+_ARM_SUPPLY_FIELDS = ("type", "online", "status", "capacity", "temp",
                       "charge_control_start_threshold", "charge_control_end_threshold")
 
 

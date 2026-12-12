@@ -62,6 +62,12 @@ class BatteryReader:
         "energy_full_design_mwh": None, "power_now_w": None, "eta_seconds": None,
     }
 
+    def read_temperature_c(self):
+        """Linux power_supply reports battery temperature in tenths of a degree Celsius."""
+        d = self._dir()
+        raw = read_int(os.path.join(d, "temp")) if d else None
+        return raw / 10 if raw is not None else None
+
     def read(self):
         d = self._dir()
         if d is None:

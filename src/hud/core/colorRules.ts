@@ -1,3 +1,4 @@
+import { rangeOf } from "./format";
 import { isFrameMargin, type ColorStop, type MetricId } from "./types";
 
 const GREEN = "#4ade80";
@@ -10,10 +11,16 @@ const FRAME: ColorStop[] = [{ at: 0, color: GREEN }, { at: 25, color: AMBER }, {
 const LOAD: ColorStop[] = [{ at: 0, color: GREEN }, { at: 70, color: AMBER }, { at: 90, color: RED }];
 const CHARGE: ColorStop[] = [{ at: 0, color: RED }, { at: 15, color: AMBER }, { at: 30, color: GREEN }];
 
+const batteryScale = (stops: ColorStop[]) => stops.map(({ at, color }) => ({
+  at: Math.round(at * rangeOf("battery_temp")[1] / 100), color,
+}));
+const BATTERY_HEAT = batteryScale(HEAT);
+
 /** Value colors a piece gets when «color by value» is switched on. */
 export function defaultColorRule(metric: MetricId): { stops: ColorStop[] } {
   const stops = metric === "fps" || metric === "low1" ? PERFORMANCE
     : metric === "frametime" ? FRAME
+    : metric === "battery_temp" ? BATTERY_HEAT
     : metric === "cpu_temp" || metric === "gpu_temp" ? HEAT
     : metric === "battery" || metric === "battery_compact" ? CHARGE
     : isFrameMargin(metric) ? [{ at: -100, color: RED }, { at: 0, color: GREEN }]
@@ -29,12 +36,13 @@ const sameStops = (a: ColorStop[], b: ColorStop[]) => a.length === b.length && a
 /** Which of the three choices a piece's value colors amount to. */
 export function ruleKind(rule: { stops: ColorStop[] } | undefined): RuleKind {
   if (!rule) return "off";
-  return sameStops(rule.stops, HEAT) ? "heat" : "performance";
+  return sameStops(rule.stops, HEAT) || sameStops(rule.stops, BATTERY_HEAT) ? "heat" : "performance";
 }
 
 /** «Performance» fits the metric (red is bad for FPS, red is hot for a load); temperatures use the load scale there, since «Heat» is their own. */
 export function ruleFor(kind: RuleKind, metric: MetricId): { stops: ColorStop[] } | undefined {
   if (kind === "off") return undefined;
+  if (metric === "battery_temp") return { stops: batteryScale(kind === "heat" ? HEAT : LOAD) };
   if (kind === "heat") return { stops: HEAT.map((stop) => ({ ...stop })) };
   return defaultColorRule(THERMAL.has(metric) ? "cpu_load" : metric);
 }

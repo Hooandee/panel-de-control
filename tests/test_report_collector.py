@@ -1506,7 +1506,7 @@ def test_arm_snapshot_records_supplies_and_a_tachless_pwm_fan(tmp_path):
     (usb / "online").write_text("1\n")
     bat = tmp_path / "sys/class/power_supply/battery"
     bat.mkdir(parents=True)
-    for name, value in (("type", "Battery"), ("status", "Charging"), ("capacity", "70"),
+    for name, value in (("type", "Battery"), ("status", "Charging"), ("capacity", "70"), ("temp", "327"),
                         ("charge_control_start_threshold", "95"),
                         ("charge_control_end_threshold", "100"), ("model_name", "SECRET")):
         (bat / name).write_text(value + "\n")
@@ -1520,7 +1520,7 @@ def test_arm_snapshot_records_supplies_and_a_tachless_pwm_fan(tmp_path):
 
     assert arm["power_supplies"]["qcom-battmgr-usb"] == {"type": "USB", "online": "1"}
     assert arm["power_supplies"]["battery"] == {
-        "type": "Battery", "status": "Charging", "capacity": "70",
+        "type": "Battery", "status": "Charging", "capacity": "70", "temp": "327",
         "charge_control_start_threshold": "95", "charge_control_end_threshold": "100",
     }
     assert arm["pwm_fans"] == [{"hwmon": "hwmon54", "pwm1": "51", "pwm1_enable": "3",

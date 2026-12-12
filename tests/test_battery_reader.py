@@ -18,6 +18,16 @@ def test_no_battery_is_empty_but_honest(tmp_path):
     assert state["percent"] is None
 
 
+def test_temperature_only_uses_the_system_battery_and_recovers(tmp_path):
+    _mk_supply(tmp_path, "accessory", {"type": "Battery", "scope": "Device", "temp": "200"})
+    _mk_supply(tmp_path, "battery", {"type": "Battery", "capacity": "70"})
+    reader = BatteryReader(root=str(tmp_path))
+    assert reader.read_temperature_c() is None
+    for raw, expected in (("327", 32.7), ("unavailable", None), ("0", 0.0), ("-12", -1.2)):
+        _mk_supply(tmp_path, "battery", {"temp": raw})
+        assert reader.read_temperature_c() == expected
+
+
 def test_reads_full_energy_battery(tmp_path):
     root = str(tmp_path)
     _mk_supply(root, "BAT0", {
