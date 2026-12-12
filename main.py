@@ -16686,6 +16686,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if beat is not None:
             beat.stop()
 
+    @staticmethod
+    def _support_clock() -> float:
+        # A cached pre-sleep sample must age while the machine is suspended.
+        return time.monotonic() + (read_suspend_time() or 0.0)
+
     def _pulse_context(self) -> dict:
         sample = getattr(self, "_support_last_sample", None) or {}
         return {
@@ -16693,13 +16698,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "themes": getattr(self, "_support_active_themes", None),
             "eco_enabled": bool(self._settings.get("eco_enabled", False)),
             "support_sample_age_s": (
-                round(max(0.0, time.monotonic() - sample["sampled_at_monotonic"]), 1)
-                if sample.get("sampled_at_monotonic") is not None else None
+                round(max(0.0, self._support_clock() - sample["sampled_at_boot"]), 1)
+                if sample.get("sampled_at_boot") is not None else None
             ),
             # Panel's own eco screen-off; the sample's `screen` is the kernel's DPMS readback.
             "screen_asleep": getattr(getattr(self, "_screen_sleep", None), "asleep", None),
             "tdp_reason": getattr(self, "_tdp_reason", None) or None,
-            **{key: sample.get(key) for key in ("tdp_w", "w", "cpu_c", "gpu_c", "rpm", "ac")},
+            **{key: sample.get(key) for key in (
+                "tdp_w", "w", "cpu_c", "gpu_c", "rpm", "ac", "bat", "energy_now_mwh", "battery_status",
+            )},
         }
 
     @staticmethod
@@ -16787,9 +16794,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
             None,
         )
         try:
-            battery = (await asyncio.to_thread(self._battery.read)).get("percent")
+            battery = await asyncio.to_thread(self._battery.read) or {}
         except Exception:  # noqa: BLE001
-            battery = None
+            battery = {}
         watts = power.get("watts")
         return {
             "game": self._current_appid,
@@ -16802,7 +16809,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "cpu_c": cpu_c,
             "gpu_c": gpu_c,
             "rpm": rpm,
-            "bat": battery,
+            "bat": battery.get("percent"),
+            "energy_now_mwh": battery.get("energy_now_mwh"),
+            "battery_status": battery.get("status"),
         }
 
     def _journal_after_action(self) -> None:
@@ -16861,7 +16870,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 await self._journal_theme_folders(diary, theme_folders, rescan_themes)
                 rescan_themes = False
                 sample = await self._support_sample()
-                self._support_last_sample = {**sample, "sampled_at_monotonic": time.monotonic()}
+                self._support_last_sample = {**sample, "sampled_at_boot": self._support_clock()}
                 reason = watcher.observe(sample, time.time())
                 if reason is not None:
                     diary.write("INFO", "state", reason, **sample)

@@ -2120,3 +2120,35 @@ def test_storage_rpcs_answer_with_codes_instead_of_raising(Plugin, tmp_path, mon
     assert asyncio.run(p.set_theme_storage("hooandee-duo", "big", "x" * (128 * 1024 + 1))) == {"ok": False, "code": "too_large"}
     (tmp_path / "theme-storage" / "hooandee-bubble.json").write_text("{broken")
     assert asyncio.run(p.get_theme_storage("hooandee-bubble", "layout")) == {"ok": False, "code": "corrupt"}
+
+
+def test_pulse_retains_last_battery_sample_across_reboot_in_report(Plugin, tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock, Mock
+
+    import pulse
+    from pdc_report import collector
+
+    p = Plugin()
+    p._init()
+    p.get_power_draw = AsyncMock(return_value={"on_ac": True})
+    p.get_fan_state = AsyncMock(return_value={})
+    read = Mock(return_value={"percent": 8, "energy_now_mwh": 4180, "status": "Charging"})
+    p._battery = types.SimpleNamespace(read=read)
+    p._support_last_sample = asyncio.run(p._support_sample())
+    monkeypatch.setattr(sys.modules["main"], "read_suspend_time", lambda: 0.0)
+    p._support_last_sample["sampled_at_boot"] = p._support_clock()
+    monkeypatch.setattr(sys.modules["main"], "read_suspend_time", lambda: 2943.948)
+    beat = pulse.Pulse(str(tmp_path), sample=dict, context=p._pulse_context, current_boot=lambda: "a")
+    beat.tick()
+    beat.tick()
+    read.assert_called_once()
+    pulse.Pulse(str(tmp_path), current_boot=lambda: "b").set_aside_previous()
+    bundle = collector.build_bundle(
+        app="pdc", categories=["battery"], text="", environment={}, capabilities={}, state={}, stores={}, logs=[],
+        journal={"pulse": pulse.report(str(tmp_path))}, home="/home/deck")
+    ctx = bundle["journal"]["pulse"]["unclean"][-1]["last"]["ctx"]
+    assert (ctx["bat"], ctx["energy_now_mwh"], ctx["battery_status"], ctx["ac"]) == (8, 4180, "Charging", True)
+    assert ctx["support_sample_age_s"] >= 2943.9
+    read.side_effect = OSError()
+    p._support_last_sample = asyncio.run(p._support_sample())
+    assert p._pulse_context()["energy_now_mwh"] is None
