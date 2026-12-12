@@ -101,6 +101,7 @@ export interface HudSettings {
   active: string;
   rateHz: number;
   layouts: Record<string, HudLayout>;
+  shortcut?: string;
   /** The style a template wears instead of its own look: another template's id. Only with a template in use. */
   skin?: string;
 }

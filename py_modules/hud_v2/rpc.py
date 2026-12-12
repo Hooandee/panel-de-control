@@ -8,6 +8,7 @@ import time
 from typing import Optional
 
 import journal
+from input_shortcut import ShortcutWatch
 
 from .model import METRICS
 from .sampler import FRAME_METRICS, LOCAL_METRICS, HudSampler
@@ -30,15 +31,32 @@ class StreamUnsupported(Exception):
     """Decky without `emit`: the overlay cannot receive pushed snapshots."""
 
 
+def _live_appid(value):
+    return value if type(value) is int and 0 < value <= 0xFFFFFFFF else None
+
+
 def _diary(event: str, **fields) -> None:
     diary = journal.active
     if diary is not None:
         diary.write("info", "hud", event, **fields)
 
 
+async def _shortcut_event(name, value):
+    try:
+        import decky
+
+        await decky.emit(name, value)
+    except Exception as error:  # noqa: BLE001
+        _diary("v2_shortcut_failed", error=type(error).__name__)
+
+
 class HudV2Rpc:
     """Decky RPC surface of the custom overlay, mixed into the Plugin class by main.py."""
 
+    _pad_recording = None
+    _shortcut_timeout: Optional[asyncio.TimerHandle] = None
+    _shortcut_watch: Optional[ShortcutWatch] = None
+    _shortcut_appid: Optional[int] = None
     _hud_v2_settings: Optional[dict] = None
     _hud_v2_sampler: Optional[HudSampler] = None
     _hud_v2_task: Optional[asyncio.Task] = None
@@ -174,9 +192,103 @@ class HudV2Rpc:
     async def set_hud_v2(self, settings: dict) -> dict:
         self._init()
         saved = await asyncio.to_thread(self._hud_v2_store().save, settings)
+        previous = self._hud_v2_settings or {}
         self._hud_v2_settings = saved
+        if any(previous.get(k) != saved.get(k) for k in ("enabled", "mode", "shortcut")):
+            self._sync_shortcut()
         _diary("v2_saved", mode=saved["mode"], enabled=saved["enabled"], active=saved["active"], skin=saved.get("skin"))
         return saved
+
+    def _stop_pad_recording(self):
+        if self._pad_recording is not None:
+            watch, finish = self._pad_recording
+            watch.stop.set()
+            finish(None)
+            self._pad_recording = None
+
+    async def hud_v2_record_pad(self, action: str):
+        if action == "keyboard":
+            # Give the physical report priority over Steam Input's mapped key.
+            await asyncio.sleep(0.04)
+            return "busy" if self._pad_recording and self._pad_recording[0].capturing else None
+        self._stop_pad_recording()
+        if action != "start":
+            return None
+        loop = asyncio.get_running_loop()
+        result = loop.create_future()
+
+        def complete(chord):
+            if not result.done():
+                result.set_result(chord)
+
+        async def preview(chord):
+            if not result.done():
+                await _shortcut_event("hud_v2_pad_preview", chord)
+
+        def show(chord):
+            if not loop.is_closed():
+                asyncio.run_coroutine_threadsafe(preview(chord), loop)
+
+        watch = ShortcutWatch(None, lambda chord: loop.call_soon_threadsafe(complete, chord), show)
+        self._pad_recording = watch, complete
+        watch.start()
+        try:
+            return await asyncio.wait_for(result, 15)
+        except asyncio.TimeoutError:
+            return None
+        finally:
+            if self._pad_recording and self._pad_recording[0] is watch:
+                self._stop_pad_recording()
+
+    async def hud_v2_shortcut(self, appid=None) -> None:
+        if _live_appid(appid) is None:
+            self._stop_shortcut()
+            return
+        if self._shortcut_timeout:
+            self._shortcut_timeout.cancel()
+        # Expire the watch if the frontend disappears without disarming it.
+        lease = asyncio.get_running_loop().call_later(12, self._stop_shortcut)
+        self._shortcut_timeout = lease
+        if appid == self._shortcut_appid and self._shortcut_watch:
+            return
+        if self._hud_v2_settings is None:
+            saved = await asyncio.to_thread(self._hud_v2_store().load)
+            if self._shortcut_timeout is not lease:
+                return
+            if self._hud_v2_settings is None:
+                self._hud_v2_settings = saved
+        self._shortcut_appid = appid
+        self._sync_shortcut()
+
+    def _stop_shortcut(self) -> None:
+        if self._shortcut_timeout:
+            self._shortcut_timeout.cancel()
+            self._shortcut_timeout = None
+        self._shortcut_appid = None
+        self._sync_shortcut()
+
+    def _sync_shortcut(self) -> None:
+        settings = self._hud_v2_settings or {}
+        appid = self._shortcut_appid
+        key = settings.get("shortcut") if appid and settings.get("enabled") and settings.get("mode") == "v2" else None
+        if self._shortcut_watch:
+            self._shortcut_watch.stop.set()
+            self._shortcut_watch = None
+        if not key:
+            return
+        loop = asyncio.get_running_loop()
+
+        async def emit():
+            if self._shortcut_watch is watch:
+                await _shortcut_event("hud_v2_toggle", appid)
+
+        def notify():
+            if not loop.is_closed():
+                asyncio.run_coroutine_threadsafe(emit(), loop)
+
+        watch = ShortcutWatch(key, notify)
+        self._shortcut_watch = watch
+        watch.start()
 
     async def hud_v2_watch(self, visible: bool, metrics: list, appid=None) -> bool:
         """`appid` is Steam's live id of the running game, the one gamescope knows a non-Steam shortcut by."""
@@ -187,8 +299,7 @@ class HudV2Rpc:
             frames_before = self._hud_v2_needs_frames()
             self._hud_v2_metrics = frozenset(m for m in metrics or [] if m in METRICS)
             visible = bool(visible)
-            live = appid if isinstance(appid, int) and not isinstance(appid, bool) and 0 < appid <= 0xFFFFFFFF else None
-            self._hud_v2_live_appid = live if visible else None
+            self._hud_v2_live_appid = _live_appid(appid) if visible else None
             if visible != self._hud_v2_watching:
                 self._hud_v2_watching = visible
                 _diary("v2_visible", visible=visible, metrics=sorted(self._hud_v2_metrics))
@@ -243,6 +354,8 @@ class HudV2Rpc:
             await asyncio.sleep(1 / settings["rateHz"])
 
     def _hud_v2_stop(self) -> None:
+        self._stop_pad_recording()
+        self._stop_shortcut()
         self._hud_v2_watching = False
         self._hud_v2_cancel()
         if self._hud_v2_warm_cancel is not None:
@@ -264,6 +377,8 @@ class HudV2Rpc:
             "skin": settings.get("skin"),
             "missingSensors": sorted(metric for metric, found in (self._hud_v2_capabilities_cache or {}).items() if not found),
             "rateHz": settings.get("rateHz"),
+            "shortcutConfigured": bool(settings.get("shortcut")),
+            "shortcutDevices": self._shortcut_watch.connected if self._shortcut_watch else None,
             "watching": self._hud_v2_watching,
             "metrics": sorted(self._hud_v2_metrics),
             "stream": self._hud_v2_stream,

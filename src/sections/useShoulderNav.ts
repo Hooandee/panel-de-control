@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { isRecordingShortcut } from "../platform/inputShortcut";
 import { cycleTab } from "./nav";
 
 // L1 / R1 in Steam's controller-input button enum (ControllerInputGamepadButton
@@ -33,7 +34,7 @@ export function useShoulderNav(
       const input = SteamClient?.Input;
       if (!input || typeof input.RegisterForControllerInputMessages !== "function") return;
       reg = input.RegisterForControllerInputMessages((_idx: number, button: number, pressed: boolean) => {
-        if (!pressed || (button !== LSHOULDER && button !== RSHOULDER)) return;
+        if (!pressed || isRecordingShortcut() || (button !== LSHOULDER && button !== RSHOULDER)) return;
         const next = cycleTab(idsRef.current, activeRef.current, button === RSHOULDER ? 1 : -1);
         if (next !== activeRef.current) selectRef.current(next);
       });
