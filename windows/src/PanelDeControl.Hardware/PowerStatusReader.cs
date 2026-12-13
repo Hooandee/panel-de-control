@@ -53,6 +53,8 @@ public sealed class PowerStatusReader : IPowerStatusReader
             {
                 TelemetryReading.Unavailable("power.draw", "Consumo", "W", ReadingStatus.Unavailable, "battery_state_unavailable"),
                 TelemetryReading.Unavailable("battery.time_remaining", "Autonomía", "min", ReadingStatus.Unavailable, "battery_state_unavailable"),
+                TelemetryReading.Unavailable("battery.charging", "Cargando", "bool", ReadingStatus.Unavailable, "battery_state_unavailable"),
+                TelemetryReading.Unavailable("battery.charge_power", "Potencia de carga", "W", ReadingStatus.Unavailable, "battery_state_unavailable"),
             };
         }
 
@@ -64,7 +66,12 @@ public sealed class PowerStatusReader : IPowerStatusReader
         var remaining = battery.Discharging && battery.EstimatedSeconds is > 0 and < uint.MaxValue
             ? TelemetryReading.Available("battery.time_remaining", "Autonomía", Math.Round(battery.EstimatedSeconds / 60.0), "min", source)
             : TelemetryReading.Unavailable("battery.time_remaining", "Autonomía", "min", ReadingStatus.Unavailable, "time_remaining_unknown");
-        return new[] { draw, remaining };
+        var charging = TelemetryReading.Available("battery.charging", "Cargando", battery.Charging ? 1 : 0, "bool", source);
+        var chargePower = battery.Charging && !battery.Discharging && SensorPlausibility.IsPlausible(SensorKind.Power, battery.RateMilliwatts / 1000.0) && battery.RateMilliwatts > 0
+            ? TelemetryReading.Available("battery.charge_power", "Potencia de carga", battery.RateMilliwatts / 1000.0, "W", source)
+            : TelemetryReading.Unavailable("battery.charge_power", "Potencia de carga", "W", ReadingStatus.Unavailable,
+                battery.Charging ? "charge_rate_unavailable" : "battery_not_charging");
+        return new[] { draw, remaining, charging, chargePower };
     }
 
     public static IReadOnlyList<TelemetryReading> MapModes(NativePowerModes modes)

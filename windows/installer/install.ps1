@@ -7,12 +7,33 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+. (Join-Path $PSScriptRoot 'PawnIO.ps1')
 $packageName = 'PanelDeControl.Windows'
 $serviceName = 'PanelDeControlService'
 $serviceDir = Join-Path $env:ProgramFiles 'PanelDeControl\Service'
 
 function Write-Step([string]$text) {
     "[$(Get-Date -Format o)] $text" | Out-File -FilePath $Log -Append -Encoding utf8
+}
+
+function Install-PawnIo {
+    if (Test-PawnIoInstalled) {
+        Write-Step 'PawnIO is already installed'
+        return 0
+    }
+
+    $setup = Join-Path $Payload 'PawnIO_setup.exe'
+    Assert-PawnIoSetup $setup
+    $process = Start-Process -FilePath $setup -ArgumentList '-install', '-silent' -WindowStyle Hidden -Wait -PassThru
+    if ($process.ExitCode -eq 3010) {
+        Write-Step 'PawnIO installed; restart required'
+        return 3010
+    }
+    if ($process.ExitCode -ne 0 -or -not (Test-PawnIoInstalled)) {
+        throw "PawnIO setup did not register the driver (exit code $($process.ExitCode))."
+    }
+    Write-Step "PawnIO $pawnIoVersion installed"
+    return 0
 }
 
 function Remove-PanelService {
@@ -66,6 +87,13 @@ try {
     Write-Step "package $($installed.PackageFullName) installed"
 
     Remove-PanelService
+    $pawnIoResult = 0
+    try {
+        $pawnIoResult = Install-PawnIo
+    } catch {
+        Write-Step "PawnIO unavailable: $($_.Exception.Message)"
+        $pawnIoResult = 2
+    }
     if (Test-Path $serviceDir) { Remove-Item -LiteralPath $serviceDir -Recurse -Force }
     New-Item -ItemType Directory -Path $serviceDir -Force | Out-Null
     Copy-Item -Path (Join-Path $Payload 'service\*') -Destination $serviceDir -Recurse -Force
@@ -81,7 +109,7 @@ try {
     # Game Bar keeps the widget list it read at start; a restart makes it list the new package.
     Get-Process GameBar, GameBarFTServer, XboxGameBarWidgets -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     Write-Step 'done'
-    exit 0
+    exit $pawnIoResult
 } catch {
     Write-Step "failed: $($_ | Out-String)"
     exit 1

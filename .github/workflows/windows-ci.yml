@@ -271,6 +271,7 @@ jobs:
             Copy-Item -Destination (Join-Path $payload 'Dependencies')
           Copy-Item -Path artifacts/service/* -Destination (Join-Path $payload 'service') -Recurse
           Copy-Item -Path windows/installer/PanelDeControl.cer -Destination $payload
+          & windows/installer/fetch-pawnio.ps1 -Payload $payload
           if (-not (Test-Path (Join-Path $payload 'service/PanelDeControl.Service.exe'))) { throw 'The service artifact has no PanelDeControl.Service.exe' }
           Get-ChildItem -Recurse $payload | Select-Object -ExpandProperty FullName
       - name: Build the installer

@@ -12,6 +12,12 @@ public sealed class ServiceBackedSnapshotProvider : IHardwareSnapshotProvider
         "gpu.temperature",
         "cpu.load",
         "gpu.load",
+        "cpu.package_power",
+        "cpu.clock",
+        "gpu.clock",
+        "battery.temperature",
+        "vram.used",
+        "vram.total",
         "fan.cpu.rpm",
         "fan.gpu.rpm",
         BatteryHealth.DesignCapacityId,
@@ -48,7 +54,11 @@ public sealed class ServiceBackedSnapshotProvider : IHardwareSnapshotProvider
         }
 
         var serviceReadings = FreshServiceReadings(result);
+        var serviceVram = HasVramPair(serviceReadings.GetValueOrDefault("vram.used"), serviceReadings.GetValueOrDefault("vram.total")) &&
+            !HasVramPair(localSnapshot.Readings.FirstOrDefault(reading => reading.Id == "vram.used"),
+                localSnapshot.Readings.FirstOrDefault(reading => reading.Id == "vram.total"));
         var merged = localSnapshot.Readings.Select(reading =>
+            reading.Id is "vram.used" or "vram.total" && !serviceVram ? reading :
             Merge(reading, serviceReadings, result.Outcome)).ToList();
         if (!localSnapshot.Readings.Any(reading => reading.ErrorCode == "device_not_supported"))
         {
@@ -121,7 +131,21 @@ public sealed class ServiceBackedSnapshotProvider : IHardwareSnapshotProvider
             ? batteryKind
             : reading.Id.EndsWith(".temperature", StringComparison.Ordinal)
                 ? SensorKind.Temperature
-                : reading.Id.EndsWith(".rpm", StringComparison.Ordinal) ? SensorKind.Fan : SensorKind.Load;
+                : reading.Id switch
+                {
+                    "cpu.package_power" => SensorKind.Power,
+                    "cpu.clock" or "gpu.clock" => SensorKind.Clock,
+                    "vram.used" or "vram.total" => SensorKind.Bytes,
+                    "fan.cpu.rpm" or "fan.gpu.rpm" => SensorKind.Fan,
+                    _ => SensorKind.Load,
+                };
         return SensorPlausibility.IsPlausible(kind, reading.Value);
+    }
+
+    private static bool HasVramPair(TelemetryReading? used, TelemetryReading? total)
+    {
+        return used is { Status: ReadingStatus.Available, Unit: "bytes", Source: not null } &&
+            total is { Status: ReadingStatus.Available, Unit: "bytes" } && used.Source == total.Source &&
+            IsPlausible(used) && IsPlausible(total) && total.Value > 0 && used.Value <= total.Value;
     }
 }

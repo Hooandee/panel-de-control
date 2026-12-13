@@ -34,6 +34,23 @@ public sealed class LibreHardwareCandidateMapperTests
     }
 
     [Fact]
+    public void DedicatedVideoMemoryUsesOneAdapterAndConvertsLhmMiBToBytes()
+    {
+        var readings = new[]
+        {
+            new LibreSensorReading("/gpu-amd/0/smalldata/0", "GpuAmd", "SmallData", "D3D Dedicated Memory Used", 123),
+            new LibreSensorReading("/gpu-amd/1/smalldata/1", "GpuAmd", "SmallData", "D3D Dedicated Memory Total", 4096),
+            new LibreSensorReading("/gpu-nvidia/0/smalldata/0", "GpuNvidia", "SmallData", "GPU Memory Used", 256),
+            new LibreSensorReading("/gpu-nvidia/0/smalldata/1", "GpuNvidia", "SmallData", "GPU Memory Total", 8192),
+        };
+
+        var vram = WindowsMemoryReader.ReadVram(LibreHardwareCandidateMapper.Map(readings));
+
+        Assert.Equal(256 * 1024d * 1024, Assert.Single(vram, reading => reading.Id == "vram.used").Value);
+        Assert.Equal(8192 * 1024d * 1024, Assert.Single(vram, reading => reading.Id == "vram.total").Value);
+    }
+
+    [Fact]
     public void IgnoresWritableControlsAndUnknownHardware()
     {
         var readings = new[]
