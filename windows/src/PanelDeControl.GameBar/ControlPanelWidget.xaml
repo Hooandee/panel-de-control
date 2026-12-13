@@ -592,6 +592,39 @@
                 HorizontalContentAlignment="Stretch"
                 IsTabStop="False" />
 
+            <Border Tag="hud.overlay" Style="{StaticResource PdcCardStyle}">
+                <StackPanel Spacing="8">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="HudTitle" TextWrapping="Wrap" VerticalAlignment="Center" Style="{StaticResource PdcTitleStyle}" />
+                        <ToggleSwitch
+                            x:Name="HudToggle"
+                            x:Uid="HudToggle"
+                            Grid.Column="1"
+                            IsEnabled="False"
+                            Visibility="Collapsed"
+                            Style="{StaticResource PdcToggleStyle}"
+                            Toggled="HudToggle_Toggled" />
+                    </Grid>
+                    <TextBlock x:Name="HudDescription" TextWrapping="Wrap" Style="{StaticResource PdcMutedStyle}" />
+                    <Button
+                        x:Name="HudEdit"
+                        x:Uid="HudEdit"
+                        HorizontalAlignment="Left"
+                        Style="{StaticResource PdcActionButtonStyle}"
+                        Click="HudEdit_Click" />
+                    <TextBlock
+                        x:Name="HudStatus"
+                        Visibility="Collapsed"
+                        TextWrapping="Wrap"
+                        AutomationProperties.LiveSetting="Polite"
+                        Style="{StaticResource PdcCaptionStyle}" />
+                </StackPanel>
+            </Border>
+
             <Border x:Name="AccentCard" Tag="themes.accent" Style="{StaticResource PdcCardStyle}">
                 <StackPanel>
                     <TextBlock x:Name="SkinLabel" Style="{StaticResource PdcTitleStyle}" />

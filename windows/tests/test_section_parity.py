@@ -65,5 +65,25 @@ class SectionParityTests(unittest.TestCase):
             self.assertIn(f'name="{stem}Desc"', strings)
 
 
+    def test_windows_hud_overlay_is_implemented_and_localized(self):
+        source = CATALOG.read_text(encoding="utf-8")
+        self.assertRegex(source, r'new BlockDefinition\("overlay", "BlockHudOverlay", "[^"]+", implementedOnWindows: true\)')
+        widget = REPO / "windows" / "src" / "PanelDeControl.GameBar"
+        self.assertIn('Tag="hud.overlay"', (widget / "ControlPanelWidget.xaml").read_text(encoding="utf-8"))
+        keys = (
+            "BlockHudOverlayTitle",
+            "BlockHudOverlayDesc",
+            "HudToggle.AutomationProperties.Name",
+            "HudEdit.Content",
+            "HudUnavailable",
+            "HudCommandFailed",
+        )
+        for locale in ("en-US", "es", "de", "fr", "it", "pt-BR"):
+            strings = (widget / "Strings" / locale / "Resources.resw").read_text(encoding="utf-8")
+            for key in keys:
+                with self.subTest(locale=locale, key=key):
+                    self.assertIn(f'name="{key}"', strings)
+
+
 if __name__ == "__main__":
     unittest.main()

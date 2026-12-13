@@ -53,6 +53,8 @@
       <DependentUpon>ControlPanelWidget.xaml</DependentUpon>
     </Compile>
     <Compile Include="BrightnessControlClient.cs" />
+    <Compile Include="ControlPanelWidget.Hud.cs" />
+    <Compile Include="HudClient.cs" />
     <Compile Include="RefreshRateClient.cs" />
     <Compile Include="ReportClient.cs" />
     <Compile Include="Skins.cs" />
