@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import ssl
 import types
 from pathlib import Path
@@ -168,6 +169,29 @@ def test_streams_and_atomically_verifies_a_neutral_immutable_artifact(
     assert list(tmp_path.glob("*.part")) == []
 
 
+@pytest.mark.parametrize("length", [None, "invalid", "225847"])
+def test_cromo_download_uses_catalog_size_and_hash_without_relying_on_content_length(
+    tmp_path: Path, length: str | None, caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO)
+    body = b"x" * 225846
+    response = FakeResponse(body, content_type="application/x-zip-compressed")
+    if length is None:
+        del response.headers["Content-Length"]
+        response.headers["Transfer-Encoding"] = "chunked"
+    else:
+        response.headers["Content-Length"] = length
+
+    receipt = transport(FakeOpener(response)).download_artifact(
+        "themes/v1/hooandee-cromo/0.1.0/theme.zip",
+        tmp_path / "theme.zip",
+        expected_size=len(body),
+        expected_sha256=hashlib.sha256(body).hexdigest(),
+    )
+    assert receipt.path.read_bytes() == body
+    assert f"content_length={length or 'missing'} received=225846 result=verified" in caplog.text
+
+
 def test_accepts_the_zip_content_type_served_by_github_pages(tmp_path: Path) -> None:
     body = b"a verified GitHub Pages zip payload"
     digest = hashlib.sha256(body).hexdigest()
@@ -192,6 +216,7 @@ def test_accepts_the_zip_content_type_served_by_github_pages(tmp_path: Path) -> 
 @pytest.mark.parametrize(
     ("expected_size", "expected_digest", "code"),
     [
+        (6, hashlib.sha256(b"payload").hexdigest(), "size_mismatch"),
         (23, hashlib.sha256(b"payload").hexdigest(), "size_mismatch"),
         (7, "0" * 64, "hash_mismatch"),
     ],
@@ -202,10 +227,10 @@ def test_removes_partial_artifacts_after_verification_failure(
     expected_digest: str,
     code: str,
 ) -> None:
+    response = FakeResponse(b"payload", content_type="application/zip")
+    del response.headers["Content-Length"]
     with pytest.raises(ThemeTransportError) as error:
-        transport(
-            FakeOpener(FakeResponse(b"payload", content_type="application/zip"))
-        ).download_artifact(
+        transport(FakeOpener(response)).download_artifact(
             "themes/v1/example-theme/1.2.3/theme.zip",
             tmp_path / "theme.zip",
             expected_size=expected_size,

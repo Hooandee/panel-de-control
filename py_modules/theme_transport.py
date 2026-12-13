@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+import logging
 import os
 import socket
 import ssl
@@ -114,6 +115,7 @@ class ThemeHttpTransport:
         pages_base_url: str,
         *,
         opener: Any | None = None,
+        logger: logging.Logger | None = None,
         clock: Any = time.monotonic,
         connect_timeout: float = 5.0,
         read_timeout: float = 10.0,
@@ -131,6 +133,7 @@ class ThemeHttpTransport:
             raise ValueError("Theme transport timeouts must be positive")
         self._prefix = f"{self._base.path.rstrip('/')}/themes/v1/"
         self._opener = opener if opener is not None else _default_opener()
+        self._logger = logger or logging.getLogger(__name__)
         self._clock = clock
         self._connect_timeout = connect_timeout
         self._read_timeout = read_timeout
@@ -330,17 +333,17 @@ class ThemeHttpTransport:
         deadline = self._deadline()
         response = self._open_final(relative_path, "application/zip", deadline)
         temporary: Path | None = None
+        total = 0
+        outcome = "interrupted"
+        length = _header(response, "Content-Length")
+        if length is None:
+            length = "missing"
+        elif not (length.isascii() and length.isdecimal() and len(length) <= 20):
+            length = "invalid"
         try:
             self._require_mime(response, _ZIP_CONTENT_TYPES, "invalid_archive")
-            declared_size = self._content_length(
-                response, _MAX_ARTIFACT_BYTES, "artifact_too_large"
-            )
-            if declared_size != expected_size:
-                raise ThemeTransportError(
-                    "size_mismatch", "Theme artifact size does not match its descriptor"
-                )
+            # Chunked responses omit Content-Length. Bound the stream by the catalog instead.
             digest = hashlib.sha256()
-            total = 0
             with tempfile.NamedTemporaryFile(
                 mode="wb",
                 prefix=f".{destination_path.name}.",
@@ -358,7 +361,7 @@ class ThemeHttpTransport:
                     if not block:
                         break
                     total += len(block)
-                    if total > expected_size or total > _MAX_ARTIFACT_BYTES:
+                    if total > expected_size:
                         raise ThemeTransportError(
                             "size_mismatch", "Theme artifact exceeds its declared size"
                         )
@@ -378,12 +381,20 @@ class ThemeHttpTransport:
             os.replace(temporary, destination_path)
             temporary = None
             _fsync_directory(destination_path.parent)
+            outcome = "verified"
             return DownloadReceipt(
                 path=destination_path,
                 size=total,
                 sha256=actual_digest,
             )
+        except ThemeTransportError as error:
+            outcome = error.code
+            raise
         finally:
             response.close()
             if temporary is not None:
                 temporary.unlink(missing_ok=True)
+            self._logger.info(
+                "Theme download %s catalog=%d content_length=%s received=%d result=%s",
+                relative_path, expected_size, length, total, outcome,
+            )
