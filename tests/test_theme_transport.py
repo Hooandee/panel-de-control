@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import hashlib
 import logging
 import ssl
@@ -127,6 +128,23 @@ def test_chunked_catalog_is_bounded_even_without_content_length() -> None:
     assert error.value.code == "descriptor_too_large"
 
 
+def test_recovers_an_empty_catalog_from_the_gzip_variant() -> None:
+    body = b'{"schemaVersion":1,"themes":[]}'
+    alternate = FakeResponse(gzip.compress(body))
+    alternate.headers["Content-Encoding"] = "gzip"
+    opener = FakeOpener(FakeResponse(), alternate)
+    assert transport(opener).fetch_catalog() == body
+    assert [r.get_header("Accept-encoding") for r, _ in opener.requests] == ["identity", "gzip"]
+
+
+def test_limits_the_decoded_catalog_size() -> None:
+    alternate = FakeResponse(gzip.compress(b"x" * (64 * 1024 + 1)))
+    alternate.headers["Content-Encoding"] = "gzip"
+    with pytest.raises(ThemeTransportError) as error:
+        transport(FakeOpener(FakeResponse(), alternate)).fetch_catalog()
+    assert error.value.code == "descriptor_too_large"
+
+
 def test_follows_only_bounded_redirects_inside_the_fixed_prefix() -> None:
     target = f"{PAGES_BASE}/themes/v1/catalog.json"
     opener = FakeOpener(
@@ -149,8 +167,8 @@ def test_follows_only_bounded_redirects_inside_the_fixed_prefix() -> None:
     [
         (FakeResponse(b"{}", status=503), "http_status"),
         (FakeResponse(b"{}", content_type="text/html"), "invalid_descriptor"),
-        (FakeResponse(b"{}", content_length=0), "invalid_descriptor"),
-        (FakeResponse(b"{}", content_length=65 * 1024), "descriptor_too_large"),
+        (FakeResponse(b"{}", content_length=8), "size_mismatch"),
+        (FakeResponse(b"x" * (65 * 1024)), "descriptor_too_large"),
     ],
 )
 def test_rejects_bad_catalog_status_mime_and_length(

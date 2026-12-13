@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import gzip
 import hashlib
+import io
 import ipaddress
 import logging
 import os
@@ -8,6 +10,8 @@ import socket
 import ssl
 import tempfile
 import time
+import zlib
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -101,7 +105,7 @@ def _header(response: Any, name: str) -> str | None:
     return None
 
 
-def _logged_length(response: Any) -> str:
+def _response_length(response: Any) -> str:
     raw = _header(response, "Content-Length")
     if raw is None:
         return "missing"
@@ -269,21 +273,6 @@ class ThemeHttpTransport:
             raise self._map_failure(error) from error
 
     @staticmethod
-    def _metadata_length(response: Any) -> int | None:
-        raw = _header(response, "Content-Length")
-        if raw is None:
-            return None
-        try:
-            length = int(raw)
-        except ValueError as error:
-            raise ThemeTransportError("invalid_descriptor", "Invalid metadata length") from error
-        if length <= 0:
-            raise ThemeTransportError("invalid_descriptor", "Invalid metadata length")
-        if length > _MAX_METADATA_BYTES:
-            raise ThemeTransportError("descriptor_too_large", "Theme response length is invalid")
-        return length
-
-    @staticmethod
     def _require_mime(
         response: Any,
         expected: str | frozenset[str],
@@ -294,29 +283,45 @@ class ThemeHttpTransport:
         if content_type not in expected_types:
             raise ThemeTransportError(code, "Theme response type is invalid")
 
+    def _read_metadata(self, response: Any, deadline: float) -> bytes:
+        self._require_mime(response, "application/json", "invalid_descriptor")
+        body = bytearray()
+        while block := self._read_block(response, deadline, _MAX_METADATA_BYTES - len(body)):
+            body.extend(block)
+            if len(body) > _MAX_METADATA_BYTES:
+                raise ThemeTransportError("descriptor_too_large", "Theme metadata exceeds its size limit")
+        if not body:
+            return b""
+        declared = _response_length(response)
+        if declared.isdecimal() and len(body) != int(declared):
+            raise ThemeTransportError("size_mismatch", "Incomplete theme metadata")
+        if (_header(response, "Content-Encoding") or "").lower() == "gzip":
+            try:
+                with gzip.GzipFile(fileobj=io.BytesIO(body)) as stream:
+                    decoded = stream.read(_MAX_METADATA_BYTES + 1)
+            except (OSError, EOFError, zlib.error) as error:
+                raise ThemeTransportError("invalid_descriptor", "Invalid compressed metadata") from error
+            if len(decoded) > _MAX_METADATA_BYTES:
+                raise ThemeTransportError("descriptor_too_large", "Decoded metadata exceeds its size limit")
+            return decoded
+        return bytes(body)
+
     def fetch_metadata(self, relative_path: str) -> bytes:
         deadline = self._deadline()
-        response = self._open_final(relative_path, "application/json", deadline)
-        try:
-            self._require_mime(response, "application/json", "invalid_descriptor")
-            expected = self._metadata_length(response)
-            limit = expected if expected is not None else _MAX_METADATA_BYTES
-            blocks: list[bytes] = []
-            total = 0
-            while block := self._read_block(response, deadline, limit - total):
-                total += len(block)
-                if total > limit:
-                    raise ThemeTransportError(
-                        "descriptor_too_large", "Theme metadata exceeds its size limit"
-                    )
-                blocks.append(block)
-            if expected is not None and total != expected:
-                raise ThemeTransportError(
-                    "size_mismatch", "Theme metadata size does not match its response"
+        for encoding in ("identity", "gzip"):
+            with closing(self._open_final(relative_path, "application/json", deadline, encoding=encoding)) as response:
+                body = self._read_metadata(response, deadline)
+                if body and encoding == "identity":
+                    return body
+                result = "retry" if encoding == "identity" else "empty"
+                self._logger.info(
+                    "Theme metadata %s variant=%s content_length=%s decoded=%d result=%s",
+                    relative_path, encoding, _response_length(response), len(body),
+                    "received" if body else result,
                 )
-            return b"".join(blocks)
-        finally:
-            response.close()
+                if body:
+                    return body
+        raise ThemeTransportError("invalid_descriptor", "Theme metadata is empty")
 
     def fetch_catalog(self) -> bytes:
         return self.fetch_metadata(_CATALOG_PATH)
@@ -355,7 +360,7 @@ class ThemeHttpTransport:
             for encoding in ("identity", "gzip"):
                 length = "unavailable"
                 response = self._open_final(relative_path, "application/zip", deadline, encoding=encoding)
-                length = _logged_length(response)
+                length = _response_length(response)
                 self._require_mime(response, _ZIP_CONTENT_TYPES, "invalid_archive")
                 block = self._read_block(response, deadline, expected_size)
                 if block or encoding == "gzip":
