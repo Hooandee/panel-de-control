@@ -16,6 +16,29 @@ function Write-Step([string]$text) {
     "[$(Get-Date -Format o)] $text" | Out-File -FilePath $Log -Append -Encoding utf8
 }
 
+function Test-WebViewRuntime {
+    $runtimeId = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+    foreach ($key in @("HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$runtimeId",
+                       "HKCU:\Software\Microsoft\EdgeUpdate\Clients\$runtimeId")) {
+        $pv = Get-ItemPropertyValue -LiteralPath $key -Name pv -ErrorAction SilentlyContinue
+        if ($pv -and $pv -ne '0.0.0.0') { return $true }
+    }
+    return $false
+}
+
+function Install-WebViewRuntime {
+    if (Test-WebViewRuntime) { return }
+    $setup = Join-Path $Payload 'MicrosoftEdgeWebview2Setup.exe'
+    Invoke-WebRequest -UseBasicParsing -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $setup
+    $signature = Get-AuthenticodeSignature -LiteralPath $setup
+    if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notlike 'CN=Microsoft Corporation,*') {
+        throw 'WebView2 bootstrapper publisher verification failed.'
+    }
+    $process = Start-Process -FilePath $setup -ArgumentList '/silent', '/install' -WindowStyle Hidden -Wait -PassThru
+    if (-not (Test-WebViewRuntime)) { throw "WebView2 setup failed ($($process.ExitCode))." }
+    Write-Step 'WebView2 installed'
+}
+
 function Install-PawnIo {
     if (Test-PawnIoInstalled) {
         Write-Step 'PawnIO is already installed'
@@ -54,6 +77,7 @@ function Remove-PanelService {
 
 try {
     Write-Step "Windows $([Environment]::OSVersion.Version)"
+    Install-WebViewRuntime
 
     # The companion holds the old package's files; it restarts on its own when the widget or the
     # service needs it.

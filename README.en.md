@@ -154,6 +154,11 @@ Themes you pick the look of Panel itself: Glass, Instrument or Editorial. If som
 you expected, you can send me a report from Settings.
 The installer includes PawnIO to read processor sensors.
 
+In **HUD**, enable the overlay and open the editor to pick a template, change its style or create
+your own design. You can hide it during a game with a keyboard or controller shortcut. FPS,
+frame time and 1% lows use the game's DXGI presentations. Use borderless mode to see the HUD
+in full screen.
+
 ## 🕹️ Devices
 
 I test everything on the machines I have at home: **Steam Deck LCD and OLED, ROG Ally, ROG Ally X,

@@ -200,7 +200,7 @@ public sealed class GameBarFocusReturner
     }
 
     /// <summary>Asks Windows for the foreground with a synthetic Alt, which counts as the last input it requires.</summary>
-    private static void AskForeground(IntPtr window)
+    internal static void AskForeground(IntPtr window)
     {
         keybd_event(VkMenu, 0, 0, UIntPtr.Zero);
         keybd_event(VkMenu, 0, KeyEventKeyUp, UIntPtr.Zero);

@@ -153,6 +153,11 @@ poco a poco. En Temas eliges el aspecto del propio Panel: Cristal, Instrumento o
 no funciona como esperabas, desde Ajustes puedes mandarme un reporte.
 El instalador incluye PawnIO para leer los sensores del procesador.
 
+En **HUD**, activa la superposición y abre el editor para elegir una plantilla, cambiar el estilo
+o crear tu propio diseño. Puedes ocultarla durante la partida con un atajo de teclado o mando.
+Los FPS, el tiempo de fotograma y el 1 % bajo proceden de las presentaciones DXGI del juego.
+Usa el modo ventana sin bordes para ver el HUD a pantalla completa.
+
 ## 🕹️ Equipos
 
 Lo pruebo todo en las máquinas que tengo en casa: **Steam Deck LCD y OLED, ROG Ally, ROG Ally X,

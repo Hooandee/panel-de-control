@@ -71,8 +71,8 @@ export const FullscreenFrame: FC<Props> = ({ aspect, title, titleTrailing, stage
   // transforms move, so the HUD is laid out once, not on every frame of the slide.
   const panel = useRef<HTMLDivElement>(null);
   const stageWrap = useRef<HTMLDivElement>(null);
-  const lastStage = useRef<DOMRect | null>(null);
-  const foldedAt = useRef(0);
+  const lastStage = useRef<{ left: number; top: number; width: number } | null>(null);
+  const foldedAt = useRef(-Infinity);
   const [leaving, setLeaving] = useState(false);
   const firstFold = useRef(true);
   useLayoutEffect(() => {
@@ -94,10 +94,11 @@ export const FullscreenFrame: FC<Props> = ({ aspect, title, titleTrailing, stage
   useLayoutEffect(() => {
     const node = stageWrap.current;
     if (!node) return;
-    const now = node.getBoundingClientRect();
+    // Measure layout independently of the transform from a fold already in progress.
+    const now = { left: node.offsetLeft, top: node.offsetTop, width: node.offsetWidth };
     const was = lastStage.current;
     lastStage.current = now;
-    if (!was || !now.width || performance.now() - foldedAt.current > 600 || (Math.abs(was.width - now.width) < 1 && Math.abs(was.left - now.left) < 1)) return;
+    if (!was?.width || !now.width || performance.now() - foldedAt.current > 600 || (was.width === now.width && was.left === now.left)) return;
     node.animate?.([
       { transformOrigin: "0 0", transform: `translate(${was.left - now.left}px, ${was.top - now.top}px) scale(${was.width / now.width})` },
       { transformOrigin: "0 0", transform: "none" },

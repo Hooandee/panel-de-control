@@ -30,6 +30,7 @@ import { LayersTab, pieceName } from "./LayersTab";
 import { padCommand } from "./padMap";
 import { PieceTab } from "./PieceTab";
 import { usePreviewBackground } from "./previewBackground";
+import { ShareSheet } from "./ShareSheet";
 import { screenAspect } from "./screen";
 import { StartStep } from "./sheets";
 import { MAX_ZOOM, MIN_ZOOM, Stage, measuredAnchors, type Measured, type PadEvent } from "./Stage";
@@ -93,6 +94,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
   const [zone, setZone] = useState<"stage" | "inspector" | "top">("stage");
   const toast = useToast();
   const [pickingBackground, setPickingBackground] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const measured = useRef<Measured>({ boxes: {}, groups: {} });
   const lastEdit = useRef({ key: "", at: 0 });
   const root = useRef<HTMLDivElement>(null);
@@ -205,6 +207,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
     if (step !== "edit") return undefined;
     const win = root.current?.ownerDocument.defaultView ?? window;
     const timers = [0, 150, 400].map((delay) => win.setTimeout(() => {
+      if (delay && root.current?.contains(win.document.activeElement)) return;
       const target = empty
         ? firstControl(root.current?.querySelector<HTMLElement>("[data-inspector-body]"))
         : root.current?.querySelector<HTMLElement>("[data-pdc-editor-canvas]");
@@ -272,7 +275,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
 
   const undo = () => { lastEdit.current = { key: "", at: 0 }; history.undo(); };
   const redo = () => { lastEdit.current = { key: "", at: 0 }; history.redo(); };
-  const covered = step === "start" || pickingBackground;
+  const covered = step === "start" || pickingBackground || sharing;
 
   // The view of the stage, not the design: neither is saved nor undone.
   const [zoom, setZoom] = useState(MIN_ZOOM);
@@ -392,6 +395,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
           onAccent={(color, from, sliding) => change(recolorAccent(layout, color, from), sliding ? "accent" : undefined)}
           onGap={(gap) => change({ ...layout, gap: Math.round(gap * 10) / 10 }, "gap")}
           onRate={(rateHz) => history.push((currentDraft) => ({ ...currentDraft, rateHz }))}
+          onShare={() => setSharing(true)}
           onRestart={() => { setRestarting(true); setStep("start"); }}
         />
       )}
@@ -471,6 +475,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
           toast={toast.text}
           onFocusZone={setZone}
         >
+          {sharing && <ShareSheet layout={layout} capabilities={capabilities} onApply={change} onClose={() => setSharing(false)} />}
           {pickingBackground && (
             <BackgroundSheet shots={preview.shots} games={preview.games} choice={preview.choice} liveAppid={liveAppid} onPick={preview.setChoice} onBack={() => setPickingBackground(false)} />
           )}
