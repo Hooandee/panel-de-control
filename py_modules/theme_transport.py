@@ -284,7 +284,6 @@ class ThemeHttpTransport:
             raise ThemeTransportError(code, "Theme response type is invalid")
 
     def _read_metadata(self, response: Any, deadline: float) -> bytes:
-        self._require_mime(response, "application/json", "invalid_descriptor")
         body = bytearray()
         while block := self._read_block(response, deadline, _MAX_METADATA_BYTES - len(body)):
             body.extend(block)
@@ -292,6 +291,7 @@ class ThemeHttpTransport:
                 raise ThemeTransportError("descriptor_too_large", "Theme metadata exceeds its size limit")
         if not body:
             return b""
+        self._require_mime(response, "application/json", "invalid_descriptor")
         declared = _response_length(response)
         if declared.isdecimal() and len(body) != int(declared):
             raise ThemeTransportError("size_mismatch", "Incomplete theme metadata")
@@ -361,10 +361,12 @@ class ThemeHttpTransport:
                 length = "unavailable"
                 response = self._open_final(relative_path, "application/zip", deadline, encoding=encoding)
                 length = _response_length(response)
-                self._require_mime(response, _ZIP_CONTENT_TYPES, "invalid_archive")
                 block = self._read_block(response, deadline, expected_size)
-                if block or encoding == "gzip":
+                if block:
+                    self._require_mime(response, _ZIP_CONTENT_TYPES, "invalid_archive")
                     break
+                if encoding == "gzip":
+                    raise ThemeTransportError("size_mismatch", "Theme archive is empty")
                 response.close()
                 response = None
                 self._logger.info(

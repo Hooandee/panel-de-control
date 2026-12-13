@@ -132,7 +132,9 @@ def test_recovers_an_empty_catalog_from_the_gzip_variant() -> None:
     body = b'{"schemaVersion":1,"themes":[]}'
     alternate = FakeResponse(gzip.compress(body))
     alternate.headers["Content-Encoding"] = "gzip"
-    opener = FakeOpener(FakeResponse(), alternate)
+    empty = FakeResponse()
+    del empty.headers["Content-Type"]
+    opener = FakeOpener(empty, alternate)
     assert transport(opener).fetch_catalog() == body
     assert [r.get_header("Accept-encoding") for r, _ in opener.requests] == ["identity", "gzip"]
 
@@ -231,9 +233,11 @@ def test_retries_an_empty_cached_zip_once_with_the_other_pages_variant(
 ) -> None:
     caplog.set_level(logging.INFO)
     body = b"x" * 225846
+    empty = FakeResponse(content_type="application/x-zip-compressed")
+    if not second_empty:
+        del empty.headers["Content-Type"]
     opener = FakeOpener(
-        FakeResponse(content_type="application/x-zip-compressed"),
-        FakeResponse(b"" if second_empty else body, content_type="application/x-zip-compressed"),
+        empty, FakeResponse(b"" if second_empty else body, content_type="application/x-zip-compressed"),
     )
     destination = tmp_path / "theme.zip"
 
