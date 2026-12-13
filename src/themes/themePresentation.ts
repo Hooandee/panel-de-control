@@ -20,8 +20,8 @@ import { localizePublishedText, type PublishedThemeRelease } from "./remotePubli
 interface ThemePresentation {
   cssLoaderName: string;
   cover: string;
-  // Vertical anchor of the cover (0 top, 100 bottom) when the card is a thin strip; centred when absent.
-  coverFocus?: number;
+  // Anchor a cropped preview vertically (0–100), or keep the entire height of a horizontal strip.
+  previewFraming?: number | "fit-height";
   tagline: Readonly<Record<Lang, string>>;
   description: Readonly<Record<Lang, string>>;
 }
@@ -30,13 +30,14 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
   "hooandee-cromo": {
     cssLoaderName: "Hooandee Cromo",
     cover: cromoCover,
+    previewFraming: "fit-height",
     tagline: {
-      es: "Tus juegos en un carrusel de carátulas",
-      en: "Your games in a cover carousel",
-      it: "I tuoi giochi in un carosello di copertine",
-      de: "Deine Spiele im Cover-Karussell",
-      "pt-BR": "Seus jogos em um carrossel de capas",
-      fr: "Vos jeux dans un carrousel de jaquettes",
+      es: "Una interfaz rápida, fresca e inmediata",
+      en: "A fast, fresh, responsive interface",
+      it: "Un’interfaccia veloce, fresca e immediata",
+      de: "Eine frische, schnelle und direkte Oberfläche",
+      "pt-BR": "Uma interface rápida, leve e imediata",
+      fr: "Une interface rapide, fraîche et réactive",
     },
     description: {
       es: "Recorre las carátulas en Inicio. Pulsa A para jugar o instalar y X para ver los logros, las capturas y la actividad del juego.",
@@ -50,7 +51,7 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
   "hooandee-blades": {
     cssLoaderName: "Hooandee Blades",
     cover: bladesCover,
-    coverFocus: 7,
+    previewFraming: 7,
     tagline: {
       es: "Revive el espíritu de Xbox 360",
       en: "Relive the spirit of the Xbox 360",
@@ -299,8 +300,8 @@ export function themeCoverFor(release: PublishedThemeRelease): string | undefine
   return presentationFor(release)?.cover;
 }
 
-export function themeCoverFocusFor(release: PublishedThemeRelease): number {
-  return presentationFor(release)?.coverFocus ?? 50;
+export function themePreviewFramingFor(release: PublishedThemeRelease): number | "fit-height" {
+  return presentationFor(release)?.previewFraming ?? 50;
 }
 
 export function themeDescriptionFor(release: PublishedThemeRelease, lang: Lang): string {

@@ -7,7 +7,7 @@ import { theme, themed } from "../theme";
 import { themeSizeOverride } from "../system/themeTokens";
 import { localizePublishedText } from "../themes/remotePublication";
 import type { ThemeCardModel } from "../themes/state";
-import { themeCoverFocusFor, themeCoverFor, themeTaglineFor } from "../themes/themePresentation";
+import { themeCoverFor, themePreviewFramingFor, themeTaglineFor } from "../themes/themePresentation";
 import type { ThemesOperation } from "../themes/useThemes";
 
 interface Props {
@@ -33,23 +33,10 @@ const PREVIEW_LAYERS = [
 
 function ThemePreview({ card }: { card: ThemeCardModel }) {
   const cover = themeCoverFor(card.release);
+  const framing = themePreviewFramingFor(card.release);
   const [failedCover, setFailedCover] = useState<string>();
   return (
     <div data-testid="theme-preview" aria-hidden style={PREVIEW_STYLE}>
-      <div style={{ position: "absolute", inset: 10, borderRadius: 8, background: theme.color.surface }} />
-      {PREVIEW_LAYERS.map((layer) => (
-        <div
-          key={layer.left}
-          style={{
-            position: "absolute",
-            ...layer,
-            borderRadius: 5,
-            background: `linear-gradient(160deg, rgba(${theme.color.accentRgb}, 0.34), ${theme.color.surfaceRaised})`,
-            boxShadow: "0 5px 14px rgba(0,0,0,0.35)",
-          }}
-        />
-      ))}
-      <div style={{ position: "absolute", right: "8%", top: 15, width: "12%", height: 4, borderRadius: 4, background: theme.color.accent }} />
       {cover && cover !== failedCover ? (
         <img
           data-testid="theme-preview-image"
@@ -60,9 +47,33 @@ function ThemePreview({ card }: { card: ThemeCardModel }) {
           width={960}
           height={240}
           onError={() => setFailedCover(cover)}
-          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: `50% ${themeCoverFocusFor(card.release)}%` }}
+          style={framing === "fit-height" ? {
+            position: "absolute", left: "50%", top: 0, transform: "translateX(-50%)",
+            height: "100%", width: "auto", maxWidth: "none",
+            maskImage: "linear-gradient(to right, transparent, black 10%, black 90%, transparent)",
+          } : {
+            position: "absolute", inset: 0, width: "100%", height: "100%",
+            objectFit: "cover", objectPosition: `50% ${framing}%`,
+          }}
         />
-      ) : null}
+      ) : (
+        <>
+          <div style={{ position: "absolute", inset: 10, borderRadius: 8, background: theme.color.surface }} />
+          {PREVIEW_LAYERS.map((layer) => (
+            <div
+              key={layer.left}
+              style={{
+                position: "absolute",
+                ...layer,
+                borderRadius: 5,
+                background: `linear-gradient(160deg, rgba(${theme.color.accentRgb}, 0.34), ${theme.color.surfaceRaised})`,
+                boxShadow: "0 5px 14px rgba(0,0,0,0.35)",
+              }}
+            />
+          ))}
+          <div style={{ position: "absolute", right: "8%", top: 15, width: "12%", height: 4, borderRadius: 4, background: theme.color.accent }} />
+        </>
+      )}
     </div>
   );
 }
