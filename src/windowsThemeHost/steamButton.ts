@@ -74,12 +74,11 @@ export const PRESS_HOME_WAIT_MS = 350;
 
 /** Stops the Steam button handling. The companion calls the rest for the Xbox button, which Windows keeps for Game
  * Bar on some handhelds: `pressHome` is Steam's button (the theme's own, or Big Picture's Home over a game),
- * `gameBarShown` is Game Bar opening, and `gameHome` is Big Picture's Home over the running game (Game Bar opened
- * and closed at once, or the widget's button). */
+ * `gameBarShown` is Game Bar opening, and `gameHome` handles the double press or the widget's explicit Home button. */
 export type SteamButtonHome = (() => void) & {
   pressHome(): string;
   gameBarShown(foregroundWasSteam: boolean): string;
-  gameHome(): string;
+  gameHome(explicitHome?: boolean): string;
   gameRunning(): boolean;
 };
 
@@ -108,6 +107,7 @@ export function installSteamButtonHome(
   const main = () => steam.SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance;
   let lastGameRequest = -Infinity;
   let lastPlayerOverlay = -Infinity;
+  let menuRequest: { appId: number; at: number } | undefined;
 
   const activateBigPicture = () => {
     const window = main();
@@ -167,6 +167,12 @@ export function installSteamButtonHome(
       lastGameRequest = Date.now();
     }));
     registrations.push(steam.SteamClient?.Overlay?.RegisterForOverlayActivated?.((_pid, appId, active, user) => {
+      // Opening the menu can itself trigger Steam's activation callback.
+      if (menuRequest?.appId === appId) {
+        const recent = Date.now() - menuRequest.at < STEAM_HAD_BUTTON_MS;
+        menuRequest = undefined;
+        if (active && recent) return;
+      }
       if (user) lastPlayerOverlay = Date.now();
       if (!active || !user || !isActive() || Date.now() - lastGameRequest < GAME_REQUEST_WINDOW_MS) return;
       showBigPictureHome(appId);
@@ -277,7 +283,7 @@ export function installSteamButtonHome(
     return "scheduled";
   };
 
-  // Game Bar opening is only Game Bar: over a game, pressing twice goes Home (the companion's gameHome); anywhere else
+  // Game Bar opening is only Game Bar: over a game, pressing twice asks the theme or goes Home; anywhere else
   // it does nothing. Treating it as Steam's button opened the running game's page on Windows (themes such as Duo hand
   // the button to Steam while a game runs), with the game hidden behind it. A hybrid theme's launch screen in front
   // stands for the game it is loading: the game may already be up behind it.
@@ -294,11 +300,22 @@ export function installSteamButtonHome(
     return (!foregroundWasSteam || launchScreenUp()) && runningAppId() ? "game" : "none";
   };
 
-  const gameHome = (): string => {
+  const gameHome = (explicitHome = false): string => {
     if (!isActive()) return "inactive";
     if (Date.now() - lastPlayerOverlay < STEAM_HAD_BUTTON_MS) return "steam_had_button";
     const running = runningAppId();
     if (!running) return pressHome();
+    if (!explicitHome) {
+      // Only a theme that opened the game's own overlay may cancel the default Home action.
+      try {
+        const doc = main()?.BrowserWindow?.document;
+        menuRequest = { appId: running, at: Date.now() };
+        if (doc?.dispatchEvent?.(new Event("pdc-game-menu", { cancelable: true })) === false) return "game_menu";
+      } catch {
+        log("steam_game_menu_failed");
+      }
+      menuRequest = undefined;
+    }
     showBigPictureHome(running);
     return "game_home";
   };

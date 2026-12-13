@@ -22,7 +22,7 @@ import {
   type WindowsStorageWrite,
 } from "./storage";
 
-export const WINDOWS_THEME_HOST_VERSION = 15;
+export const WINDOWS_THEME_HOST_VERSION = 16;
 
 export interface WindowsThemeHostState {
   revision: number;
@@ -58,7 +58,7 @@ export interface WindowsThemeHost {
   storageSettle(settlement: WindowsStorageSettlement): WindowsStorageStatus;
   /** The Xbox button Game Bar kept from Steam (the companion calls these); see steamButton.ts. */
   gameBarShown(foregroundWasSteam: boolean): string;
-  gameHome(): string;
+  gameHome(explicitHome?: boolean): string;
   dispose(): void;
 }
 
@@ -277,7 +277,7 @@ export function createWindowsThemeHost(scope: typeof globalThis = globalThis): W
     storageTake: storage.take,
     storageSettle: storage.settle,
     gameBarShown: (foregroundWasSteam: boolean) => stopSteamButton.gameBarShown(foregroundWasSteam === true),
-    gameHome: () => stopSteamButton.gameHome(),
+    gameHome: stopSteamButton.gameHome,
     dispose() {
       stopRuntime();
       storage.dispose();

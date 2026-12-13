@@ -82,7 +82,7 @@ public sealed class SteamThemeEngine
     private const string HostGlobal = "__pdcWindowsThemeHost";
 
     /// <summary>Must match <c>WINDOWS_THEME_HOST_VERSION</c>: an older host left in Steam by a previous build is replaced.</summary>
-    public const int HostVersion = 15;
+    public const int HostVersion = 16;
 
     private static readonly TimeSpan CycleInterval = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan IdleCycleInterval = TimeSpan.FromSeconds(30);
@@ -203,7 +203,8 @@ public sealed class SteamThemeEngine
     public Task<string> GameBarShownAsync(bool foregroundWasSteam, CancellationToken cancellationToken) =>
         CallHostAsync(foregroundWasSteam ? "gameBarShown?.(true)" : "gameBarShown?.(false)", cancellationToken);
 
-    public Task<string> GameHomeAsync(CancellationToken cancellationToken) => CallHostAsync("gameHome?.()", cancellationToken);
+    public Task<string> GameHomeAsync(bool explicitHome, CancellationToken cancellationToken) =>
+        CallHostAsync(explicitHome ? "gameHome?.(true)" : "gameHome?.()", cancellationToken);
 
     private async Task<string> CallHostAsync(string call, CancellationToken cancellationToken)
     {
