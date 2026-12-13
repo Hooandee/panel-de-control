@@ -47,7 +47,8 @@ public static class Program
             new ArmouryCrateGuard(softwareInventory),
             new AsusAtkTdpTransport());
         var sensors = new HudSensorCache(new AsusSensorSnapshotProvider(
-            collector, identityReader, new AsusAtkSensorTransport(), clock), TimeProvider.System, tdpControl.ReadAppliedWatts);
+            collector, identityReader, new AsusAtkSensorTransport(), clock,
+            readPowerLimits: RyzenPowerReader.Read, readTdp: tdpControl.ReadAppliedWatts), TimeProvider.System);
         var inventory = new CapabilityInventoryCollector(
             clock,
             identityReader,

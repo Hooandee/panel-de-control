@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using PanelDeControl.Core.Data;
 using PanelDeControl.Core.Hud;
+using PanelDeControl.Core.Telemetry;
 using Xunit;
 
 namespace PanelDeControl.Core.Tests;
@@ -14,6 +15,28 @@ public sealed class HudContractTests
     public static IEnumerable<object[]> NormalizationCases() => Cases("normalization-cases.json");
 
     public static IEnumerable<object[]> FrameCases() => Cases("frame-cases.json");
+
+    [Fact]
+    public void StrixPointLimitsMatchRyzenAdj()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Hud", "ryzen-power.json");
+        using var document = JsonDocument.Parse(File.ReadAllText(path));
+        var item = document.RootElement;
+        var expected = item.GetProperty("limits");
+        var version = Convert.ToUInt32(item.GetProperty("version").GetString(), 16);
+        var fields = item.GetProperty("fields").Deserialize<float[]>()!;
+        var limits = RyzenPowerLimits.Decode(version, fields);
+        Assert.NotNull(limits);
+        Assert.Equal(expected.GetProperty("stapm").GetSingle(), limits.Stapm);
+        Assert.Equal(expected.GetProperty("fast").GetSingle(), limits.Fast);
+        Assert.Equal(expected.GetProperty("slow").GetSingle(), limits.Slow);
+        Assert.Null(RyzenPowerLimits.Decode(0, fields));
+        Assert.Null(RyzenPowerLimits.Decode(version, fields[..4]));
+        fields[0] = 0;
+        Assert.Null(RyzenPowerLimits.Decode(version, fields));
+        fields[0] = float.NaN;
+        Assert.Null(RyzenPowerLimits.Decode(version, fields));
+    }
 
     [Theory]
     [MemberData(nameof(NormalizationCases))]
