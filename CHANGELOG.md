@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.109.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.108.0...panel-de-control-v0.109.0) (2026-12-13)
+
+
+### Features
+
+* **hud:** add independent battery temperature to HUD v2 ([#1694](https://github.com/Hooandee/panel-de-control/issues/1694)) ([d58ea26](https://github.com/Hooandee/panel-de-control/commit/d58ea264cd511f510ba1136aa637dea0d26dac8d))
+* **hud:** toggle HUD v2 with a controller or keyboard shortcut ([#1695](https://github.com/Hooandee/panel-de-control/issues/1695)) ([062f55d](https://github.com/Hooandee/panel-de-control/commit/062f55d4dd43e52a12e8ec0e8b4cd4fb9c0f8321))
+* **theme:** apply theme-specific control shapes and preserve focus in Quick Access ([#1677](https://github.com/Hooandee/panel-de-control/issues/1677)) ([4fad2e7](https://github.com/Hooandee/panel-de-control/commit/4fad2e7615903b77d0aa27f3de8dbd0dda68bb2d))
+* **themes:** add the Cromo catalog card and support in-game menus on Windows ([#1709](https://github.com/Hooandee/panel-de-control/issues/1709)) ([efbc7a9](https://github.com/Hooandee/panel-de-control/commit/efbc7a9442b3e8943f708d4ff15f0906e9231b33))
+
+
+### Bug Fixes
+
+* **hud:** move background modes into the preview grid ([#1703](https://github.com/Hooandee/panel-de-control/issues/1703)) ([43cdd41](https://github.com/Hooandee/panel-de-control/commit/43cdd41771a1ae59dfb15c674897c69660d94708))
+* **themes:** keep Big Picture mounted while Steam Input has focus ([#1699](https://github.com/Hooandee/panel-de-control/issues/1699)) ([731030e](https://github.com/Hooandee/panel-de-control/commit/731030e263c2654a2f0430422ddbb79e7557aad3))
+* **windows:** open the Steam menu on an Xbox double press in Cromo ([#1713](https://github.com/Hooandee/panel-de-control/issues/1713)) ([1c513ca](https://github.com/Hooandee/panel-de-control/commit/1c513ca44a9cd8f8f5b8cc30e3dd2bb9d99a37af))
+
+
+### Performance Improvements
+
+* **ambient:** keep theme painter detection off Steam navigation ([#1687](https://github.com/Hooandee/panel-de-control/issues/1687)) ([574f040](https://github.com/Hooandee/panel-de-control/commit/574f0409b8c44486b1cdd3f983108d1e6af232ab))
+
 ## [0.108.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.107.1...panel-de-control-v0.108.0) (2026-12-11)
 
 
