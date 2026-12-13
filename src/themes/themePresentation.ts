@@ -22,6 +22,7 @@ interface ThemePresentation {
   cover: string;
   // Anchor a cropped preview vertically (0–100), or keep the entire height of a horizontal strip.
   previewFraming?: number | "fit-height";
+  wrapTagline?: boolean;
   tagline: Readonly<Record<Lang, string>>;
   description: Readonly<Record<Lang, string>>;
 }
@@ -31,13 +32,14 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
     cssLoaderName: "Hooandee Cromo",
     cover: cromoCover,
     previewFraming: "fit-height",
+    wrapTagline: true,
     tagline: {
-      es: "Estilo cinético. Navega a toda velocidad.",
-      en: "Kinetic style. Fly through your games.",
-      it: "Stile cinetico. Naviga a tutta velocità.",
-      de: "Kinetisches Design. Blitzschnell navigieren.",
-      "pt-BR": "Estilo cinético. Navegue a toda velocidade.",
-      fr: "Style cinétique. Naviguez à toute vitesse.",
+      es: "Tema de estilo cinético pensado en una rápida navegación sin distracciones.",
+      en: "A kinetic theme for fast, distraction-free navigation.",
+      it: "Un tema dallo stile cinetico per navigare in fretta e senza distrazioni.",
+      de: "Ein kinetisches Design für schnelle Navigation ohne Ablenkung.",
+      "pt-BR": "Um tema de estilo cinético para navegar rápido e sem distrações.",
+      fr: "Un thème au style cinétique pour naviguer vite et sans distractions.",
     },
     description: {
       es: "Recorre las carátulas en Inicio. Pulsa A para jugar o instalar y X para ver los logros, las capturas y la actividad del juego.",
@@ -306,6 +308,10 @@ export function themePreviewFramingFor(release: PublishedThemeRelease): number |
 
 export function themeDescriptionFor(release: PublishedThemeRelease, lang: Lang): string {
   return presentationFor(release)?.description[lang] ?? localizePublishedText(release.description, lang);
+}
+
+export function themeTaglineWraps(release: PublishedThemeRelease): boolean {
+  return presentationFor(release)?.wrapTagline === true;
 }
 
 export function themeTaglineFor(release: PublishedThemeRelease, lang: Lang): string {

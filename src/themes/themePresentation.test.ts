@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SUPPORTED_LANGUAGES } from "../i18n/languages";
-import { themeCoverFor, themeDescriptionFor, themeTaglineFor } from "./themePresentation";
+import { themeCoverFor, themeDescriptionFor, themeTaglineFor, themeTaglineWraps } from "./themePresentation";
 import type { PublishedThemeRelease } from "./remotePublication";
 
 function release(catalogId: string, cssLoaderName: string): PublishedThemeRelease {
@@ -73,12 +73,13 @@ describe("themeTaglineFor", () => {
     ["hooandee-blades", "Hooandee Blades"],
   ] as const;
 
-  it("gives every Hooandee theme a short line in every language", () => {
+  it("keeps localized taglines within the card’s line budget", () => {
     for (const [catalogId, cssLoaderName] of hooandee) {
       for (const lang of SUPPORTED_LANGUAGES) {
-        const line = themeTaglineFor(release(catalogId, cssLoaderName), lang);
+        const theme = release(catalogId, cssLoaderName);
+        const line = themeTaglineFor(theme, lang);
         expect(line).not.toMatch(/published|publicada|pubblicata/i);
-        expect(line.length).toBeLessThanOrEqual(48);
+        expect(line.length).toBeLessThanOrEqual(themeTaglineWraps(theme) ? 96 : 48);
       }
     }
   });
