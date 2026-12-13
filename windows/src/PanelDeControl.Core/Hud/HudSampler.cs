@@ -107,7 +107,7 @@ public sealed class HudSampler
                 ["cpu_temp"] = Read("cpu.temperature"),
                 ["gpu_temp"] = Read("gpu.temperature"),
                 ["power"] = Read("cpu.package_power"),
-                ["tdp"] = Read("tdp.applied"),
+                ["tdp"] = Read("tdp.applied") ?? Read("cpu.stapm_limit"),
                 ["battery_temp"] = Read("battery.temperature"),
                 ["battery"] = battery,
                 ["battery_compact"] = battery,

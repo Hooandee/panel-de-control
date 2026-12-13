@@ -51,6 +51,71 @@ public sealed class AsusSensorSnapshotProviderTests
     }
 
     [Fact]
+    public void FailedTransferNeverReadsThePreviousPowerTable()
+    {
+        var limits = RyzenPowerReader.ReadTable((command, data) => command switch
+        {
+            "ioctl_resolve_pm_table" => BitConverter.TryWriteBytes(data, 0x005D000B),
+            "ioctl_update_pm_table" => false,
+            _ => throw new InvalidOperationException("Stale table read"),
+        });
+        Assert.Null(limits);
+    }
+
+    [Fact]
+    public void HudReadsSustainedPowerWithoutWritingAndDropsItWhenTheProbeFails()
+    {
+        var calls = 0;
+        var provider = new AsusSensorSnapshotProvider(new FixedSnapshot(), new Identity(), new Transport(),
+            new Clock(), readPowerLimits: () => ++calls == 1
+                ? RyzenPowerLimits.Decode(0x005D000B, [17, 7, 35, 12, 25, 8])
+                : throw new IOException());
+        var sample = provider.Capture();
+        Assert.Equal(17, Reading(sample, "cpu.stapm_limit").Value);
+        Assert.Equal(35, Reading(sample, "cpu.ppt_fast_limit").Value);
+        Assert.Equal(25, Reading(sample, "cpu.ppt_slow_limit").Value);
+        Assert.DoesNotContain(sample.Readings, r => r.Id == "tdp.applied");
+        var hud = new PanelDeControl.Core.Hud.HudSampler();
+        Assert.Equal(17, hud.Snapshot(1, sample).Values["tdp"]);
+        var next = provider.Capture();
+        Assert.Null(hud.Snapshot(2, next).Values["tdp"]);
+        Assert.Equal(3800, Reading(next, "fan.cpu.rpm").Value);
+    }
+
+    [Fact]
+    public void BlockedPowerReadsLeaveFansAvailableAndLateSmuResultIsConsumedOnce()
+    {
+        using var release = new ManualResetEventSlim();
+        using var finished = new ManualResetEventSlim();
+        var calls = 0;
+        var provider = new AsusSensorSnapshotProvider(new FixedSnapshot(), new Identity(), new Transport(),
+            new Clock(), asusTimeout: TimeSpan.FromMilliseconds(150),
+            readPowerLimits: () =>
+            {
+                if (Interlocked.Increment(ref calls) > 1) return null;
+                release.Wait();
+                finished.Set();
+                return RyzenPowerLimits.Decode(0x005D000B, [17, 7, 35, 12, 25, 8]);
+            },
+            readTdp: () => { release.Wait(); return null; });
+        try
+        {
+            var sample = provider.Capture();
+            Assert.Equal(3800, Reading(sample, "fan.cpu.rpm").Value);
+            Assert.DoesNotContain(sample.Readings, r => r.Id is "tdp.applied" or "cpu.stapm_limit");
+        }
+        finally
+        {
+            release.Set();
+        }
+        Assert.True(finished.Wait(TimeSpan.FromSeconds(2)));
+        Assert.True(SpinWait.SpinUntil(() => provider.Capture().Readings.Any(r => r.Id == "cpu.stapm_limit"),
+            TimeSpan.FromSeconds(2)));
+        Assert.Equal(1, calls);
+        Assert.DoesNotContain(provider.Capture().Readings, r => r.Id == "cpu.stapm_limit");
+    }
+
+    [Fact]
     public void PhysicalFramesFillMissingLhmTemperaturesAndBothFans()
     {
         var provider = Create(new FixedSnapshot(
