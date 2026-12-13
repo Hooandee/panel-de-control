@@ -134,7 +134,7 @@ describe("Steam button on Windows", () => {
       const main = (harness.scope as unknown as { SteamUIStore: { WindowStore: { GamepadUIMainWindowInstance: { OnHomeButtonPressed?: () => void; BrowserWindow: { document: object } } } } }).SteamUIStore.WindowStore.GamepadUIMainWindowInstance;
       main.OnHomeButtonPressed = () => { harness.calls.push("theme home"); };
       Object.defineProperty(main.BrowserWindow.document, "hidden", { get: () => hidden });
-      return harness;
+      return { ...harness, main };
     }
 
     it("lets the theme answer its Steam button while Big Picture is in front", () => {
@@ -238,12 +238,33 @@ describe("Steam button on Windows", () => {
       home();
     });
 
+    it("lets a theme handle the double press in the game and still honors explicit Home", () => {
+      vi.useFakeTimers();
+      const { scope, calls, main, activate } = withPage(true);
+      const doc = new EventTarget();
+      Object.assign(main.BrowserWindow.document, { dispatchEvent: doc.dispatchEvent.bind(doc) });
+      doc.addEventListener("pdc-game-menu", event => {
+        calls.push("game menu");
+        event.preventDefault();
+      });
+      const stop = installSteamButtonHome(scope, () => true, log);
+      expect(stop.gameBarShown(false)).toBe("game");
+      expect(calls).toEqual([]);
+      expect(stop.gameHome()).toBe("game_menu");
+      activate(true);
+      vi.advanceTimersByTime(500);
+      expect(calls).toEqual(["game menu"]);
+      expect(stop.gameHome(true)).toBe("game_home");
+      expect(calls.filter(action => action === "home")).toHaveLength(1);
+      stop();
+    });
+
     it("brings Big Picture Home over the game at once for gameHome", () => {
       const { scope, calls } = withPage(true);
       const home = installSteamButtonHome(scope, () => true, log);
       expect(home.gameRunning()).toBe(true);
       expect(home.gameHome()).toBe("game_home");
-      expect(calls.slice(0, 4)).toEqual(["overlay 10798923412957822976 2", "home", "event pdc-hyb-home-press", "front"]);
+      expect(calls.slice(0, 5)).toEqual(["event pdc-game-menu", "overlay 10798923412957822976 2", "home", "event pdc-hyb-home-press", "front"]);
       home();
 
       const idle = installSteamButtonHome(withPage(true).scope, () => false, log);

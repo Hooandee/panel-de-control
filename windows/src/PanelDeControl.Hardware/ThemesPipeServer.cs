@@ -67,7 +67,7 @@ public sealed class ThemesController : IThemesController
                     return await ReadbackAsync(cancellationToken).ConfigureAwait(false);
                 case ThemesOperation.SteamHome:
                     gameBarButton.Forget();
-                    CompanionLog.Write("themes.steam_home", await GameHomeAsync(cancellationToken).ConfigureAwait(false));
+                    CompanionLog.Write("themes.steam_home", await GameHomeAsync(explicitHome: true, cancellationToken).ConfigureAwait(false));
                     return Response(engine.Status);
                 case ThemesOperation.GameBarShown:
                 {
@@ -83,7 +83,7 @@ public sealed class ThemesController : IThemesController
                     var home = gameBarButton.Hidden(TimeSpan.FromMilliseconds(shownFor), engine.Status.Host.GameRunning);
                     CompanionLog.Write(
                         "themes.game_bar_hidden",
-                        home ? $"{shownFor}ms {await GameHomeAsync(cancellationToken).ConfigureAwait(false)}" : $"{shownFor}ms");
+                        home ? $"{shownFor}ms {await GameHomeAsync(explicitHome: false, cancellationToken).ConfigureAwait(false)}" : $"{shownFor}ms");
                     return Response(engine.Status);
                 }
                 case ThemesOperation.RestartSteam:
@@ -117,9 +117,9 @@ public sealed class ThemesController : IThemesController
 
     // The window order and focus take up to a couple of seconds: they run apart so the pipe stays free for Game Bar's
     // next opening or closing.
-    private async Task<string> GameHomeAsync(CancellationToken cancellationToken)
+    private async Task<string> GameHomeAsync(bool explicitHome, CancellationToken cancellationToken)
     {
-        var answer = await engine.GameHomeAsync(cancellationToken).ConfigureAwait(false);
+        var answer = await engine.GameHomeAsync(explicitHome, cancellationToken).ConfigureAwait(false);
         if (answer == "game_home")
         {
             _ = Task.Run(() => focus.RaiseBigPictureAsync(CancellationToken.None), CancellationToken.None).ContinueWith(

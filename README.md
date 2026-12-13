@@ -100,7 +100,8 @@ espacio en un momento.
 tele que sigue sonando mientras juegas. Más abajo te lo cuento.
 
 ✨ **Temas.** Cambia la cara de Steam por completo con temas que se instalan y se actualizan desde
-el propio Panel. Los que están en acceso anticipado salen con la etiqueta Early y se instalan
+el propio Panel. La ficha de Cromo muestra el carrusel de carátulas y los atajos para jugar y ver
+los detalles de cada juego. Los que están en acceso anticipado salen con la etiqueta Early y se instalan
 desde su zip. Los temas compatibles pueden mostrar tu modelo de portátil en pantalla.
 
 🎮 **Mandos.** Remapeo de botones que se entiende con Handheld Daemon e InputPlumber. Todavía en

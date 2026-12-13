@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SUPPORTED_LANGUAGES } from "../i18n/languages";
-import { themeCoverFor, themeDescriptionFor, themeTaglineFor } from "./themePresentation";
+import { themeCoverFor, themeDescriptionFor, themeTaglineFor, themeTaglineWraps } from "./themePresentation";
 import type { PublishedThemeRelease } from "./remotePublication";
 
 function release(catalogId: string, cssLoaderName: string): PublishedThemeRelease {
@@ -18,14 +18,16 @@ describe("themeCoverFor", () => {
     const atlas = themeCoverFor(release("hooandee-luminous-atlas", "Hooandee Luminous Atlas"));
     const eclipse = themeCoverFor(release("hooandee-eclipse", "Hooandee Eclipse"));
     const vida = themeCoverFor(release("hooandee-vida", "Hooandee Vida"));
+    const cromo = themeCoverFor(release("hooandee-cromo", "Hooandee Cromo"));
     const blades = themeCoverFor(release("hooandee-blades", "Hooandee Blades"));
 
     expect(gallery).toBeTruthy();
     expect(atlas).toBeTruthy();
     expect(eclipse).toBeTruthy();
     expect(vida).toBeTruthy();
+    expect(cromo).toBeTruthy();
     expect(blades).toBeTruthy();
-    expect(new Set([gallery, atlas, eclipse, vida, blades]).size).toBe(5);
+    expect(new Set([gallery, atlas, eclipse, vida, blades, cromo]).size).toBe(6);
   });
 
   it("gives no cover to an unknown theme or one whose identity does not match", () => {
@@ -36,6 +38,7 @@ describe("themeCoverFor", () => {
 
 describe("themeDescriptionFor", () => {
   const hooandee = [
+    ["hooandee-cromo", "Hooandee Cromo"],
     ["hooandee-blades", "Hooandee Blades"],
     ["hooandee-vida", "Hooandee Vida"],
     ["hooandee-duo", "Hooandee Duo"],
@@ -61,6 +64,7 @@ describe("themeDescriptionFor", () => {
 
 describe("themeTaglineFor", () => {
   const hooandee = [
+    ["hooandee-cromo", "Hooandee Cromo"],
     ["hooandee-duo", "Hooandee Duo"],
     ["hooandee-gallery", "Hooandee Gallery"],
     ["hooandee-luminous-atlas", "Hooandee Luminous Atlas"],
@@ -69,12 +73,13 @@ describe("themeTaglineFor", () => {
     ["hooandee-blades", "Hooandee Blades"],
   ] as const;
 
-  it("gives every Hooandee theme a short line in every language", () => {
+  it("keeps localized taglines within the card’s line budget", () => {
     for (const [catalogId, cssLoaderName] of hooandee) {
       for (const lang of SUPPORTED_LANGUAGES) {
-        const line = themeTaglineFor(release(catalogId, cssLoaderName), lang);
+        const theme = release(catalogId, cssLoaderName);
+        const line = themeTaglineFor(theme, lang);
         expect(line).not.toMatch(/published|publicada|pubblicata/i);
-        expect(line.length).toBeLessThanOrEqual(48);
+        expect(line.length).toBeLessThanOrEqual(themeTaglineWraps(theme) ? 96 : 48);
       }
     }
   });
