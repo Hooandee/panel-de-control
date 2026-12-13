@@ -32,12 +32,12 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
     cover: cromoCover,
     previewFraming: "fit-height",
     tagline: {
-      es: "Un tema cinético pensado para navegar rápido",
-      en: "A kinetic theme built for quick navigation",
-      it: "Un tema cinetico per navigare rapidamente",
-      de: "Ein kinetisches Design für schnelle Navigation",
-      "pt-BR": "Um tema cinético para navegar com rapidez",
-      fr: "Un thème cinétique pour naviguer vite",
+      es: "Estilo cinético. Navega a toda velocidad.",
+      en: "Kinetic style. Fly through your games.",
+      it: "Stile cinetico. Naviga a tutta velocità.",
+      de: "Kinetisches Design. Blitzschnell navigieren.",
+      "pt-BR": "Estilo cinético. Navegue a toda velocidade.",
+      fr: "Style cinétique. Naviguez à toute vitesse.",
     },
     description: {
       es: "Recorre las carátulas en Inicio. Pulsa A para jugar o instalar y X para ver los logros, las capturas y la actividad del juego.",
