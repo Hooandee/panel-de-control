@@ -207,6 +207,37 @@ def test_cromo_download_uses_catalog_size_and_hash_without_relying_on_content_le
     assert f"content_length={length or 'missing'} received=225846 result=verified" in caplog.text
 
 
+@pytest.mark.parametrize("second_empty", [False, True])
+def test_retries_an_empty_cached_zip_once_with_the_other_pages_variant(
+    tmp_path: Path, second_empty: bool, caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO)
+    body = b"x" * 225846
+    opener = FakeOpener(
+        FakeResponse(content_type="application/x-zip-compressed"),
+        FakeResponse(b"" if second_empty else body, content_type="application/x-zip-compressed"),
+    )
+    destination = tmp_path / "theme.zip"
+
+    def download():
+        return transport(opener).download_artifact(
+            "themes/v1/hooandee-cromo/0.1.0/theme.zip",
+            destination,
+            expected_size=len(body),
+            expected_sha256=hashlib.sha256(body).hexdigest(),
+        )
+
+    if second_empty:
+        with pytest.raises(ThemeTransportError) as error:
+            download()
+        assert error.value.code == "size_mismatch"
+        assert not list(tmp_path.iterdir())
+    else:
+        assert download().path.read_bytes() == body
+    assert [r.get_header("Accept-encoding") for r, _ in opener.requests] == ["identity", "gzip"]
+    assert "received=0 result=retry" in caplog.text
+
+
 def test_accepts_the_zip_content_type_served_by_github_pages(tmp_path: Path) -> None:
     body = b"a verified GitHub Pages zip payload"
     digest = hashlib.sha256(body).hexdigest()

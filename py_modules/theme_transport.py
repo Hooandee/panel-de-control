@@ -101,6 +101,13 @@ def _header(response: Any, name: str) -> str | None:
     return None
 
 
+def _logged_length(response: Any) -> str:
+    raw = _header(response, "Content-Length")
+    if raw is None:
+        return "missing"
+    return raw if len(raw) <= 20 and raw.isascii() and raw.isdecimal() else "invalid"
+
+
 def _fsync_directory(path: Path) -> None:
     descriptor = os.open(path, os.O_RDONLY)
     try:
@@ -210,7 +217,9 @@ class ThemeHttpTransport:
         except (AttributeError, OSError):
             return
 
-    def _open_final(self, relative_path: str, accept: str, deadline: float) -> Any:
+    def _open_final(
+        self, relative_path: str, accept: str, deadline: float, *, encoding: str = "identity",
+    ) -> Any:
         target = self._resolve(relative_path)
         for redirects in range(_MAX_REDIRECTS + 1):
             self._check_deadline(deadline)
@@ -218,7 +227,7 @@ class ThemeHttpTransport:
                 target,
                 headers={
                     "Accept": accept,
-                    "Accept-Encoding": "identity",
+                    "Accept-Encoding": encoding,
                     "Cache-Control": "no-cache",
                     "User-Agent": "Panel-de-Control-theme-client/1",
                 },
@@ -337,17 +346,26 @@ class ThemeHttpTransport:
         destination_path = Path(destination)
         destination_path.parent.mkdir(parents=True, exist_ok=True)
         deadline = self._deadline()
-        response = self._open_final(relative_path, "application/zip", deadline)
         temporary: Path | None = None
         total = 0
         outcome = "interrupted"
-        length = _header(response, "Content-Length")
-        if length is None:
-            length = "missing"
-        elif not (length.isascii() and length.isdecimal() and len(length) <= 20):
-            length = "invalid"
+        response = None
         try:
-            self._require_mime(response, _ZIP_CONTENT_TYPES, "invalid_archive")
+            # Pages varies its cache by Accept-Encoding. An empty 200 can be cached for identity alone.
+            for encoding in ("identity", "gzip"):
+                length = "unavailable"
+                response = self._open_final(relative_path, "application/zip", deadline, encoding=encoding)
+                length = _logged_length(response)
+                self._require_mime(response, _ZIP_CONTENT_TYPES, "invalid_archive")
+                block = self._read_block(response, deadline, expected_size)
+                if block or encoding == "gzip":
+                    break
+                response.close()
+                response = None
+                self._logger.info(
+                    "Theme download %s variant=identity catalog=%d content_length=%s received=0 result=retry",
+                    relative_path, expected_size, length,
+                )
             digest = hashlib.sha256()
             with tempfile.NamedTemporaryFile(
                 mode="wb",
@@ -357,7 +375,7 @@ class ThemeHttpTransport:
                 delete=False,
             ) as stream:
                 temporary = Path(stream.name)
-                while block := self._read_block(response, deadline, expected_size - total):
+                while block:
                     total += len(block)
                     if total > expected_size:
                         raise ThemeTransportError(
@@ -365,6 +383,7 @@ class ThemeHttpTransport:
                         )
                     stream.write(block)
                     digest.update(block)
+                    block = self._read_block(response, deadline, expected_size - total)
                 stream.flush()
                 os.fsync(stream.fileno())
             if total != expected_size:
@@ -389,10 +408,11 @@ class ThemeHttpTransport:
             outcome = error.code
             raise
         finally:
-            response.close()
+            if response is not None:
+                response.close()
             if temporary is not None:
                 temporary.unlink(missing_ok=True)
             self._logger.info(
-                "Theme download %s catalog=%d content_length=%s received=%d result=%s",
-                relative_path, expected_size, length, total, outcome,
+                "Theme download %s variant=%s catalog=%d content_length=%s received=%d result=%s",
+                relative_path, encoding, expected_size, length, total, outcome,
             )
