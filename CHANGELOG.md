@@ -3,9 +3,35 @@
 ## [0.109.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.109.0...panel-de-control-v0.109.1) (2026-12-13)
 
 
-### Bug Fixes
+### Español
 
-* recover empty theme downloads and accept chunked responses ([#1733](https://github.com/Hooandee/panel-de-control/issues/1733)) ([7b3315b](https://github.com/Hooandee/panel-de-control/commit/7b3315bfc504743caff6388efe3f37b40b7ada40))
+* Si al instalar Cromo te salía el error artifact_too_large, ya puedes volver a probar. Si el archivo de un tema llega vacío, Panel de Control lo vuelve a descargar automáticamente.
+* Temas podía avisarte de que no tenías conexión a Internet cuando el servidor no indicaba cuánto ocupaba el catálogo. Ahora se carga igualmente.
+
+### English
+
+* If you got the artifact_too_large error when installing Cromo, give it another try. If a theme download comes back empty, Panel de Control now tries again automatically.
+* Themes could say you were offline even when everything else worked. The catalog now loads even if the server leaves out the file size.
+
+### Italiano
+
+* Se ti compariva l’errore artifact_too_large quando provavi a installare Cromo, ora puoi riprovare. Se il file di un tema arriva vuoto, Panel de Control lo scarica di nuovo in automatico.
+* Nella sezione Temi poteva comparire un avviso di connessione assente anche se Internet funzionava. Ora il catalogo si carica anche quando il server non indica le dimensioni del file.
+
+### Deutsch
+
+* Wenn bei der Installation von Cromo der Fehler artifact_too_large aufgetreten ist, versuch es noch einmal. Liefert der Server für ein Theme eine leere Datei, startet Panel de Control den Download automatisch neu.
+* Unter Themes konnte die Meldung erscheinen, dass du offline bist, obwohl deine Internetverbindung funktionierte. Der Katalog lädt jetzt auch dann, wenn der Server keine Dateigröße angibt.
+
+### Português (Brasil)
+
+* Se apareceu o erro artifact_too_large ao instalar o Cromo, pode tentar de novo. Se o arquivo de um tema vier vazio, o Panel de Control repete o download automaticamente.
+* A seção Temas podia avisar que você estava sem internet mesmo com a conexão funcionando. Agora o catálogo carrega mesmo quando o servidor não informa o tamanho do arquivo.
+
+### Français
+
+* Si l’erreur artifact_too_large s’affichait à l’installation de Cromo, vous pouvez réessayer. Si le fichier d’un thème arrive vide, Panel de Control relance automatiquement le téléchargement.
+* La section Thèmes pouvait indiquer que vous étiez hors ligne alors que votre connexion fonctionnait. Le catalogue se charge désormais même si le serveur ne précise pas la taille du fichier.
 
 ## [0.109.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.108.0...panel-de-control-v0.109.0) (2026-12-13)
 
