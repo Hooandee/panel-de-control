@@ -22,7 +22,7 @@ const RivalRow: FC<RivalRowProps> = ({ name, desc, action, onAction }) => (
       gap: theme.space.sm,
       marginTop: theme.space.sm,
       padding: `${theme.space.sm}px ${theme.space.md}px`,
-      borderRadius: theme.radius.sm,
+      borderRadius: theme.shape.container,
       background: theme.color.surface,
       boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,
     }}
@@ -42,7 +42,7 @@ const RivalRow: FC<RivalRowProps> = ({ name, desc, action, onAction }) => (
         width: "100%",
         boxSizing: "border-box",
         padding: `${theme.space.sm}px ${theme.space.md}px`,
-        borderRadius: theme.radius.sm,
+        borderRadius: theme.shape.container,
         background: theme.color.accent,
         color: theme.color.onAccent,
         fontSize: theme.font.body,

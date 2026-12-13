@@ -48,7 +48,7 @@ export const PantallaProviderMount: FC<{ children: ReactNode }> = ({ children })
           <div style={{
             fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.4,
             padding: "8px 10px", margin: "2px 0 8px",
-            borderRadius: theme.radius.sm, background: "rgba(255,255,255,0.04)",
+            borderRadius: theme.shape.container, background: "rgba(255,255,255,0.04)",
           }}>
             {t("display.perf_note", { device: state.device_name })}
           </div>

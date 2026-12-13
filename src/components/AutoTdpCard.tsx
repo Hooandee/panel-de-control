@@ -127,7 +127,7 @@ export const AutoTdpCard: FC<Props> = ({
             </span>
             <span style={{
               padding: "1px 5px",
-              borderRadius: 999,
+              borderRadius: theme.shape.chip,
               color: theme.color.warn,
               boxShadow: `inset 0 0 0 1px ${theme.color.warn}`,
               fontSize: themeSizeOverride("fontCaption") ?? 10,
@@ -139,7 +139,7 @@ export const AutoTdpCard: FC<Props> = ({
           </div>
           <div style={{
             padding: "2px 7px",
-            borderRadius: 999,
+            borderRadius: theme.shape.chip,
             color: theme.color.accent,
             background: `rgba(${theme.color.accentRgb}, 0.12)`,
             fontSize: theme.font.caption,
@@ -185,7 +185,7 @@ export const AutoTdpCard: FC<Props> = ({
               overflow: "hidden",
               marginTop: theme.space.sm,
               padding: theme.space.sm,
-              borderRadius: theme.radius.sm,
+              borderRadius: theme.shape.container,
               background: theme.color.surface,
             }}>
               <div style={{ color: theme.color.textMuted, fontSize: theme.font.caption, fontWeight: 700 }}>
@@ -258,7 +258,7 @@ export const AutoTdpCard: FC<Props> = ({
               gap: theme.space.xs,
               marginTop: theme.space.sm,
               padding: `${theme.space.sm}px ${theme.space.sm}px`,
-              borderRadius: theme.radius.sm,
+              borderRadius: theme.shape.container,
               background: `rgba(${theme.color.accentRgb}, 0.08)`,
               color: theme.color.textMuted,
               fontSize: theme.font.caption,

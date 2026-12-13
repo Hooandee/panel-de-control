@@ -1,18 +1,18 @@
 import { CSSProperties, FC } from "react";
 import { Focusable } from "@decky/ui";
 
-import { theme } from "../theme";
+import { theme, themed } from "../theme";
 
-const base: CSSProperties = {
+const base: CSSProperties = themed((): CSSProperties => ({
   fontSize: theme.font.body,
-  borderRadius: 20,
+  borderRadius: theme.shape.control,
   padding: "6px 12px",
   display: "inline-flex",
   alignItems: "center",
   gap: 6,
   cursor: "pointer",
   whiteSpace: "nowrap",
-};
+}));
 
 function chipStyle(active: boolean): CSSProperties {
   return active

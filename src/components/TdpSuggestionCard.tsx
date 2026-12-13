@@ -50,7 +50,7 @@ export const TdpSuggestionCard: FC<Props> = ({ learned, onApply }) => {
       <ContainedSlider value={dial} min={0} max={100} step={5} onChange={setDial} />
 
       <Focusable
-        style={{ textAlign: "center", padding: theme.space.sm, borderRadius: theme.radius.sm,
+        style={{ textAlign: "center", padding: theme.space.sm, borderRadius: theme.shape.control,
                  background: theme.color.accent, color: theme.color.onAccent, fontSize: theme.font.body, cursor: "pointer" }}
         onActivate={() => onApply(watts)}
         onClick={() => onApply(watts)}

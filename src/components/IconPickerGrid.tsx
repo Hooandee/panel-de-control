@@ -22,7 +22,7 @@ export const IconPickerGrid: FC<Props> = ({ keys, value, renderIcon, onPick }) =
           onActivate={() => onPick(key)}
           onClick={() => onPick(key)}
           style={{
-            width: 34, height: 34, borderRadius: 9, display: "flex", alignItems: "center",
+            width: 34, height: 34, borderRadius: theme.shape.control, display: "flex", alignItems: "center",
             justifyContent: "center", cursor: "pointer",
             background: on ? `rgba(${theme.color.accentRgb},0.14)` : "rgba(255,255,255,0.06)",
             color: on ? theme.color.accent : theme.color.textMuted,

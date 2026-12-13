@@ -24,7 +24,7 @@ export const OledLookCard: FC<Props> = ({ active, onApply, onReset }) => {
     <PanelSectionRow>
       <div
         style={{
-          borderRadius: theme.radius.md,
+          borderRadius: theme.shape.container,
           padding: "var(--pdc-display-padding, 12px)",
           overflow: "hidden",
           // Accent-tinted gradient so the hero card stands apart from the plain cards.
@@ -47,8 +47,8 @@ export const OledLookCard: FC<Props> = ({ active, onApply, onReset }) => {
           <Focusable
             style={{
               flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-              padding: "9px 10px", borderRadius: theme.radius.sm,
-              background: theme.color.accent, color: "#ffffff", fontWeight: 700,
+              padding: "9px 10px", borderRadius: theme.shape.control,
+              background: theme.color.accent, color: theme.color.onAccent, fontWeight: 700,
               fontSize: "var(--pdc-display-label, 13px)", cursor: "pointer",
             }}
             onActivate={onApply}
@@ -61,7 +61,7 @@ export const OledLookCard: FC<Props> = ({ active, onApply, onReset }) => {
             aria-disabled={!active}
             style={{
               display: "flex", alignItems: "center", justifyContent: "center",
-              padding: "9px 14px", borderRadius: theme.radius.sm,
+              padding: "9px 14px", borderRadius: theme.shape.control,
               background: "rgba(255,255,255,0.06)", color: theme.color.textPrimary,
               fontSize: "var(--pdc-display-label, 13px)", cursor: active ? "pointer" : "default", opacity: active ? 1 : 0.45,
             }}

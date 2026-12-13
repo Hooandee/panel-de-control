@@ -103,7 +103,7 @@ export function Dashboard({ sections, activeId, settingsBadge, onOpenSection }: 
                   style={{
                     width: "var(--pdc-dashboard-icon, 42px)",
                     height: "var(--pdc-dashboard-icon, 42px)",
-                    borderRadius: 11,
+                    borderRadius: theme.shape.inset,
                     background: section.accent,
                     color: "white",
                     display: "inline-flex",

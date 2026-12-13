@@ -49,9 +49,9 @@ const StatusPill: FC<{ status: Status }> = ({ status }) => {
   const { t } = useI18n();
   const colour = status === "connected" || status === "detected" ? theme.color.ok : status === "busy" ? theme.color.warn : theme.color.textMuted;
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 9px", borderRadius: 999,
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 9px", borderRadius: theme.shape.chip,
       background: "rgba(255,255,255,0.06)", fontSize: theme.font.caption, fontWeight: 650, color: theme.color.textPrimary }}>
-      <span style={{ width: 7, height: 7, borderRadius: 4, background: colour, boxShadow: status === "connected" ? `0 0 8px ${colour}` : "none" }} />
+      <span style={{ width: 7, height: 7, borderRadius: theme.shape.round, background: colour, boxShadow: status === "connected" ? `0 0 8px ${colour}` : "none" }} />
       {t(`accessories.status.${status}`)}
     </span>
   );
@@ -101,7 +101,7 @@ const Hero: FC<{
         style={{ marginTop: theme.space.xs, opacity: power || !onPanel ? 1 : 0.45, transition: "opacity 240ms ease" }} />
       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space.sm, maxWidth: "100%" }}>
         {badge && (
-          <span style={{ flex: "0 0 auto", whiteSpace: "nowrap", padding: "2px 8px", borderRadius: 999, fontSize: 10, fontWeight: 750,
+          <span style={{ flex: "0 0 auto", whiteSpace: "nowrap", padding: "2px 8px", borderRadius: theme.shape.chip, fontSize: 10, fontWeight: 750,
             letterSpacing: 0.4, textTransform: "uppercase", background: onPanel ? "rgba(126,224,160,0.92)" : `rgba(${theme.color.accentRgb},0.92)`,
             color: "#08110c" }}>
             {badge}
