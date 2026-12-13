@@ -81,7 +81,7 @@ export function startInput(close: () => void) {
   requestAnimationFrame(poll);
 }
 
-const padNames = ["A", "B", "X", "Y", "L1", "R1", "L2", "R2", "View", "Menu", "L3", "R3", "Up", "Down", "Left", "Right", "Guide"];
+const padNames = ["A", "B", "X", "Y", "L1", "R1", "L2", "R2", "View", "Menu", "L3", "R3", "Up", "Down", "Left", "Right"];
 let finishRecording: ((value: string | null) => void) | null = null;
 let previewRecording: ((value: string) => void) | null = null;
 let bestChord = "";

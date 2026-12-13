@@ -40,7 +40,8 @@ internal static class HudClient
             await pipe.ConnectAsync(ConnectTimeoutMs).ConfigureAwait(false);
             connected = true;
 
-            using var timeout = new CancellationTokenSource(ResponseTimeout);
+            using var timeout = new CancellationTokenSource(command.StartsWith("edit ", StringComparison.Ordinal)
+                ? TimeSpan.FromSeconds(18) : ResponseTimeout);
             using var cancel = timeout.Token.Register(pipe.Dispose);
             var request = Encoding.ASCII.GetBytes(command + "\n");
             await pipe.WriteAsync(request, 0, request.Length, timeout.Token).ConfigureAwait(false);

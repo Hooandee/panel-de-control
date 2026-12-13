@@ -17,6 +17,12 @@
           "System.Threading.AccessControl": "10.0.3"
         }
       },
+      "Microsoft.Web.WebView2": {
+        "type": "Direct",
+        "requested": "[1.0.4370.26, )",
+        "resolved": "1.0.4370.26",
+        "contentHash": "fCmdjhw8Gg+cbvEkyF+ygObcByFk35WVxTUmLkjSwjhDuLg4V9P7EVPn3rj3g9M2I3WHes/efHS2tIpGX/NCEA=="
+      },
       "System.IO.Pipes.AccessControl": {
         "type": "Direct",
         "requested": "[5.0.0, )",
@@ -227,6 +233,12 @@
           "System.Management": "10.0.2",
           "System.Threading.AccessControl": "10.0.3"
         }
+      },
+      "Microsoft.Web.WebView2": {
+        "type": "Direct",
+        "requested": "[1.0.4370.26, )",
+        "resolved": "1.0.4370.26",
+        "contentHash": "fCmdjhw8Gg+cbvEkyF+ygObcByFk35WVxTUmLkjSwjhDuLg4V9P7EVPn3rj3g9M2I3WHes/efHS2tIpGX/NCEA=="
       },
       "System.IO.Pipes.AccessControl": {
         "type": "Direct",

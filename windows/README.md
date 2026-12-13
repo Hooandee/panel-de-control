@@ -20,6 +20,13 @@ potencia limitado a la ROG Xbox Ally X.
 - El servicio obtiene el tiempo entre presentaciones DXGI del proceso de juego
   mediante ETW mientras el HUD está suscrito. No cuenta fotogramas mostrados
   por el monitor. Los sensores se actualizan por separado una vez por segundo.
+- En HUD se puede activar la superposición, configurar un atajo y editar diseños.
+  La ventana comparte las plantillas y el editor React de Linux. Se muestra sobre
+  el juego de Steam en primer plano o en juegos a pantalla completa sin bordes
+  reconocidos por Windows. Se oculta en pantalla completa exclusiva. No todos
+  los motores presentan por DXGI. En equipos híbridos el HUD elige la GPU con
+  mayor carga medida. El instalador prepara WebView2 si falta en el equipo.
+  Los diseños se guardan en la carpeta de juegos guardados del usuario.
 - Servicio opcional `PanelDeControlService`, que corre con permisos de sistema,
   da la temperatura de CPU al widget y es el único proceso autorizado para
   tocar los registros de potencia ASUS. Si no está en marcha, el widget lo dice

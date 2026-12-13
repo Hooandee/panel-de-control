@@ -21,6 +21,7 @@ import { HUD_V2_STRINGS } from "../../src/hud/ui/strings";
 import { useHudView } from "../../src/hud/ui/useHudRuntime";
 import type { RunningGame } from "../../src/tdp/runningGame";
 import { LuPower, LuX } from "react-icons/lu";
+import { acceptBackgroundResponse, installBackgroundSource, type BackgroundRequest, type BackgroundResponse } from "./backgrounds";
 import { shortcutPad, startInput } from "./input";
 import { installStyle } from "./style";
 
@@ -30,8 +31,9 @@ type HostMessage =
   | ({ type: "settings"; locale?: string; requestId?: number } & SharedSettings)
   | { type: "saveError"; requestId: number }
   | { type: "snapshot"; snapshot: HudSnapshot; capabilities?: Capabilities }
-  | { type: "dismiss" };
-type WebMessage = { type: "ready" | "painted" | "close" } | { type: "save"; requestId: number; settings: HudSettings };
+  | { type: "dismiss" }
+  | BackgroundResponse;
+type WebMessage = { type: "ready" | "painted" | "close" } | { type: "save"; requestId: number; settings: HudSettings } | BackgroundRequest;
 type WebView = {
   postMessage(message: WebMessage): void;
   addEventListener(type: "message", handler: (event: MessageEvent<HostMessage>) => void): void;
@@ -204,6 +206,7 @@ webview?.addEventListener("message", ({ data }) => {
       registerCatalog(HUD_V2_STRINGS);
       registerCatalog(HUD_EDITOR_STRINGS);
       installStyle();
+      installBackgroundSource(post);
       startInput(close);
     }
     ensureFonts(document);
@@ -243,6 +246,8 @@ webview?.addEventListener("message", ({ data }) => {
       snapshotReady = true;
       root.render(<Overlay snapshotReady />);
     }
+  } else if ((data.type === "backgroundCatalog" || data.type === "backgroundImage") && mode === "editor") {
+    acceptBackgroundResponse(data);
   } else if (data.type === "dismiss" && mode === "editor") {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
   }
