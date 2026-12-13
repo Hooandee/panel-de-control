@@ -149,6 +149,7 @@ def test_follows_only_bounded_redirects_inside_the_fixed_prefix() -> None:
     [
         (FakeResponse(b"{}", status=503), "http_status"),
         (FakeResponse(b"{}", content_type="text/html"), "invalid_descriptor"),
+        (FakeResponse(b"{}", content_length=0), "invalid_descriptor"),
         (FakeResponse(b"{}", content_length=65 * 1024), "descriptor_too_large"),
     ],
 )
@@ -241,17 +242,20 @@ def test_removes_partial_artifacts_after_verification_failure(
     expected_digest: str,
     code: str,
 ) -> None:
+    destination = tmp_path / "theme.zip"
+    destination.write_bytes(b"previous")
     response = FakeResponse(b"payload", content_type="application/zip")
     del response.headers["Content-Length"]
     with pytest.raises(ThemeTransportError) as error:
         transport(FakeOpener(response)).download_artifact(
             "themes/v1/example-theme/1.2.3/theme.zip",
-            tmp_path / "theme.zip",
+            destination,
             expected_size=expected_size,
             expected_sha256=expected_digest,
         )
     assert error.value.code == code
-    assert list(tmp_path.iterdir()) == []
+    assert list(tmp_path.iterdir()) == [destination]
+    assert destination.read_bytes() == b"previous"
 
 
 @pytest.mark.parametrize(

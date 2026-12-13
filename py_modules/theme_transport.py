@@ -251,6 +251,14 @@ class ThemeHttpTransport:
             return response
         raise ThemeTransportError("redirect_rejected", "Theme redirect limit was exceeded")
 
+    def _read_block(self, response: Any, deadline: float, remaining: int) -> bytes:
+        self._check_deadline(deadline)
+        try:
+            # One extra byte distinguishes an exact fit from a truncated oversized response.
+            return response.read(min(_CHUNK_BYTES, remaining + 1))
+        except Exception as error:
+            raise self._map_failure(error) from error
+
     @staticmethod
     def _metadata_length(response: Any) -> int | None:
         raw = _header(response, "Content-Length")
@@ -260,7 +268,9 @@ class ThemeHttpTransport:
             length = int(raw)
         except ValueError as error:
             raise ThemeTransportError("invalid_descriptor", "Invalid metadata length") from error
-        if length <= 0 or length > _MAX_METADATA_BYTES:
+        if length <= 0:
+            raise ThemeTransportError("invalid_descriptor", "Invalid metadata length")
+        if length > _MAX_METADATA_BYTES:
             raise ThemeTransportError("descriptor_too_large", "Theme response length is invalid")
         return length
 
@@ -284,14 +294,7 @@ class ThemeHttpTransport:
             limit = expected if expected is not None else _MAX_METADATA_BYTES
             blocks: list[bytes] = []
             total = 0
-            while True:
-                self._check_deadline(deadline)
-                try:
-                    block = response.read(min(_CHUNK_BYTES, limit - total + 1))
-                except BaseException as error:
-                    raise self._map_failure(error) from error
-                if not block:
-                    break
+            while block := self._read_block(response, deadline, limit - total):
                 total += len(block)
                 if total > limit:
                     raise ThemeTransportError(
@@ -321,9 +324,10 @@ class ThemeHttpTransport:
             not isinstance(expected_size, int)
             or isinstance(expected_size, bool)
             or expected_size <= 0
-            or expected_size > _MAX_ARTIFACT_BYTES
         ):
-            raise ThemeTransportError("artifact_too_large", "Theme artifact size is invalid")
+            raise ThemeTransportError("invalid_descriptor", "Theme artifact size is invalid")
+        if expected_size > _MAX_ARTIFACT_BYTES:
+            raise ThemeTransportError("artifact_too_large", "Theme artifact exceeds its size limit")
         if (
             not isinstance(expected_sha256, str)
             or len(expected_sha256) != 64
@@ -344,7 +348,6 @@ class ThemeHttpTransport:
             length = "invalid"
         try:
             self._require_mime(response, _ZIP_CONTENT_TYPES, "invalid_archive")
-            # Chunked responses omit Content-Length. Bound the stream by the catalog instead.
             digest = hashlib.sha256()
             with tempfile.NamedTemporaryFile(
                 mode="wb",
@@ -354,14 +357,7 @@ class ThemeHttpTransport:
                 delete=False,
             ) as stream:
                 temporary = Path(stream.name)
-                while True:
-                    self._check_deadline(deadline)
-                    try:
-                        block = response.read(min(_CHUNK_BYTES, expected_size - total + 1))
-                    except BaseException as error:
-                        raise self._map_failure(error) from error
-                    if not block:
-                        break
+                while block := self._read_block(response, deadline, expected_size - total):
                     total += len(block)
                     if total > expected_size:
                         raise ThemeTransportError(
