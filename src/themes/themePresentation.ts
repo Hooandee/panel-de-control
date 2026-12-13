@@ -32,12 +32,12 @@ const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
     cover: cromoCover,
     previewFraming: "fit-height",
     tagline: {
-      es: "Una interfaz rápida, fresca e inmediata",
-      en: "A fast, fresh, responsive interface",
-      it: "Un’interfaccia veloce, fresca e immediata",
-      de: "Eine frische, schnelle und direkte Oberfläche",
-      "pt-BR": "Uma interface rápida, leve e imediata",
-      fr: "Une interface rapide, fraîche et réactive",
+      es: "Un tema cinético pensado para navegar rápido",
+      en: "A kinetic theme built for quick navigation",
+      it: "Un tema cinetico per navigare rapidamente",
+      de: "Ein kinetisches Design für schnelle Navigation",
+      "pt-BR": "Um tema cinético para navegar com rapidez",
+      fr: "Un thème cinétique pour naviguer vite",
     },
     description: {
       es: "Recorre las carátulas en Inicio. Pulsa A para jugar o instalar y X para ver los logros, las capturas y la actividad del juego.",
