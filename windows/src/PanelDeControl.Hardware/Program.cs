@@ -1,5 +1,6 @@
 using PanelDeControl.Core.FileSystem;
 using PanelDeControl.Core.Upscalers;
+using PanelDeControl.Hardware.Hud;
 using PanelDeControl.Hardware.Reports;
 using PanelDeControl.Hardware.Themes;
 using PanelDeControl.Hardware.Upscalers;
@@ -133,6 +134,10 @@ public static class Program
                 PackageNamedPipeServerFactory.CreateConcurrentControl);
 
             var upscalerGames = new SteamGames(PhysicalFileSystem.Instance, steamRootList);
+            var hud = new HudController(new HudSettingsStore(HudSettingsStore.DefaultPath()),
+                new HudGameReader(upscalerGames, steam));
+            Func<CancellationToken, Task> runHud = hud.RunAsync;
+            Func<CancellationToken, Task> serveHud = hud.ServeAsync;
             using var inGameOverlay = new InGameOverlayWindow();
             var inGameBadge = new InGameBadgeService(
                 upscalerStore,
@@ -170,6 +175,8 @@ public static class Program
             using var brokerLifetime = new CancellationTokenSource();
             var token = brokerLifetime.Token;
             await Task.WhenAll(
+                SuperviseAsync("hud", () => runHud(token), token),
+                SuperviseAsync("hud.pipe", () => serveHud(token), token),
                 SuperviseAsync("snapshot", () => snapshotServer.RunAsync(token), token),
                 SuperviseAsync("volume", () => volumeServer.RunUntilCancelledAsync(token), token),
                 SuperviseAsync("brightness", () => brightnessServer.RunUntilCancelledAsync(token), token),

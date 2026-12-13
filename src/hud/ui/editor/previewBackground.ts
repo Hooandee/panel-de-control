@@ -13,7 +13,7 @@ const KEY = "pdc:hud2:previewBg";
 
 export function parseChoice(raw: string | null): BgChoice {
   if (raw === "dark" || raw === "bright") return raw;
-  if (raw && /^shot:\d+\/\d+\/[\w.-]+$/.test(raw)) return raw as BgChoice;
+  if (raw && /^shot:(?:\d+\/\d+\/[\w.-]+|[a-f0-9]{32})$/.test(raw)) return raw as BgChoice;
   if (raw && /^art:\d+$/.test(raw)) return raw as BgChoice;
   return "auto";
 }

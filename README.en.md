@@ -153,6 +153,12 @@ work in Steam Big Picture just like on Linux, with no CSS Loader: install, enabl
 Panel itself. The other sections show what your device reports and will open up over time. In
 Themes you pick the look of Panel itself: Glass, Instrument or Editorial. If something doesn't work as
 you expected, you can send me a report from Settings.
+The installer includes PawnIO to read processor sensors.
+
+In **HUD**, enable the overlay and open the editor to pick a template, change its style or create
+your own design. You can hide it during a game with a keyboard or controller shortcut. FPS,
+frame time and 1% lows use the game's DXGI presentations. Use borderless mode to see the HUD
+in full screen.
 
 With Cromo in Big Picture, press the Xbox button once for Game Bar or twice in quick succession
 for the Steam menu. During a game, a double press opens the pause menu.

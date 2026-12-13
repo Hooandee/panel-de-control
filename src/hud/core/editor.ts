@@ -1,4 +1,4 @@
-import { DEFAULT_GALLERY, GALLERY, type GalleryId } from "./gallery";
+import { DEFAULT_GALLERY, GALLERY, galleryIdOf, type GalleryId } from "./gallery";
 import { clonePiece, cloneStyle, groupKey } from "./groups";
 import { MAX_LAYOUTS, MAX_PIECES } from "./limits";
 import { resolveLayout } from "./restyle";
@@ -39,6 +39,14 @@ export function forkGallery(settings: HudSettings, id: GalleryId, name: string) 
   const source = settings.active === `gallery:${id}` ? resolveLayout(settings) : GALLERY[id];
   const layoutId = newId("mine-", Object.keys(settings.layouts));
   return withLayout(settings, { id: layoutId, name: name.trim().slice(0, MAX_NAME), mode: source.mode, ...(source.flow ? { flow: source.flow } : {}), ...(source.gap !== undefined ? { gap: source.gap } : {}), pieces: source.pieces.map(clonePiece) });
+}
+
+export function editActiveLayout(settings: HudSettings, copyName: (id: GalleryId) => string) {
+  const active = settings.layouts[settings.active];
+  if (active) return { layout: active, created: false };
+  const id = galleryIdOf(settings.active) ?? DEFAULT_GALLERY;
+  const fork = forkGallery(settings, id, copyName(id));
+  return fork ? { layout: fork.settings.layouts[fork.layoutId], created: true } : null;
 }
 
 export function newLayout(settings: HudSettings, name: string) {

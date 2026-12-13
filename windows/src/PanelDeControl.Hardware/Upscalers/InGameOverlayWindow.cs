@@ -20,7 +20,7 @@ public interface IInGameOverlay
 /// fullscreen, only over borderless and flip-model windows.
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class InGameOverlayWindow : IInGameOverlay, IDisposable
+public sealed partial class InGameOverlayWindow : IInGameOverlay, IDisposable
 {
     private const string ClassName = "PanelDeControl.InGameBadge";
     private const int Opacity = 235;
@@ -34,6 +34,7 @@ public sealed class InGameOverlayWindow : IInGameOverlay, IDisposable
     private const uint WsExTransparent = 0x00000020;
     private const uint WsExLayered = 0x00080000;
     private const uint WsExNoActivate = 0x08000000;
+    private const uint OverlayStyle = WsExLayered | WsExTransparent | WsExTopmost | WsExToolWindow | WsExNoActivate;
 
     private const uint WmDestroy = 0x0002;
     private const uint WmPaint = 0x000F;
@@ -173,7 +174,7 @@ public sealed class InGameOverlayWindow : IInGameOverlay, IDisposable
             RegisterClassEx(ref wndClass);
             current = this;
             var handle = CreateWindowEx(
-                WsExLayered | WsExTransparent | WsExTopmost | WsExToolWindow | WsExNoActivate,
+                OverlayStyle,
                 ClassName, string.Empty, WsPopup, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, instance, IntPtr.Zero);
             if (handle == IntPtr.Zero)
             {
@@ -344,7 +345,7 @@ public sealed class InGameOverlayWindow : IInGameOverlay, IDisposable
         }
     }
 
-    private static bool ExclusiveFullscreen() =>
+    internal static bool ExclusiveFullscreen() =>
         SHQueryUserNotificationState(out var state) == 0 && state == QunsRunningD3dFullScreen;
 
     private bool NeedsRaise(IntPtr handle) =>

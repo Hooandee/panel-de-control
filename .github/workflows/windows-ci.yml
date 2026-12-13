@@ -61,7 +61,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-theme-host
-          path: dist/windows/steam-theme-host.js
+          path: |
+            dist/windows/steam-theme-host.js
+            dist/windows/hud.html
           if-no-files-found: error
 
   core-tests:
@@ -271,6 +273,7 @@ jobs:
             Copy-Item -Destination (Join-Path $payload 'Dependencies')
           Copy-Item -Path artifacts/service/* -Destination (Join-Path $payload 'service') -Recurse
           Copy-Item -Path windows/installer/PanelDeControl.cer -Destination $payload
+          & windows/installer/fetch-pawnio.ps1 -Payload $payload
           if (-not (Test-Path (Join-Path $payload 'service/PanelDeControl.Service.exe'))) { throw 'The service artifact has no PanelDeControl.Service.exe' }
           Get-ChildItem -Recurse $payload | Select-Object -ExpandProperty FullName
       - name: Build the installer

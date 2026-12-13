@@ -91,6 +91,19 @@ describe("add next to the selection", () => {
 });
 
 describe("template style", () => {
+  it("keeps a free tape at its chosen size when borrowing a different shape's look", () => {
+    const layout = addPiece(free(), { kind: "metric", metric: "cpu_temp", shape: "tape" }).layout;
+    const tape = layout.pieces[0];
+    tape.y = 0.65;
+    tape.style.size = 3;
+    for (const id of ["esencial", "fosforo"] as const) {
+      const styled = applyTemplateStyle(layout, id).pieces[0];
+      expect(styled.style.size).toBe(3);
+      expect(styled.y).toBe(0.65);
+      expect(styled.style.font).toBe(GALLERY[id].pieces[0].style.font);
+    }
+  });
+
   it("restyles every piece and keeps metrics, shapes and positions", () => {
     const before = stack();
     const after = applyTemplateStyle(before, "horizonte");

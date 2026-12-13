@@ -1,0 +1,115 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.Versioning;
+using Microsoft.Win32;
+using PanelDeControl.Core.FileSystem;
+using PanelDeControl.Core.Steam;
+using PanelDeControl.Hardware.Themes;
+using PanelDeControl.Hardware.Upscalers;
+
+namespace PanelDeControl.Hardware.Hud;
+
+internal sealed record HudGame(IntPtr Window, int Pid, int? AppId, int? PlayedMinutes);
+
+[SupportedOSPlatform("windows")]
+internal sealed class HudGameReader(SteamGames games, ISteamInstallation steam)
+{
+    private HudGame? cached;
+    private IntPtr rejected;
+    private long retryAt;
+
+    internal HudGame? RunningGame
+    {
+        get
+        {
+            if (cached is not { } game)
+            {
+                return null;
+            }
+            try
+            {
+                using var process = Process.GetProcessById(game.Pid);
+                return process.HasExited ? null : game;
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
+        }
+    }
+
+    internal HudGame? Read()
+    {
+        var foreground = ForegroundProcessReader.Read();
+        if (foreground?.Image is not { } image || foreground.ProcessId == Environment.ProcessId ||
+            GameBarFocusReturner.Classify(foreground.Window) != ForegroundKind.Other ||
+            InGameOverlayWindow.ExclusiveFullscreen())
+        {
+            return null;
+        }
+        if (cached?.Window == foreground.Window && cached.Pid == foreground.ProcessId)
+        {
+            return cached.AppId.HasValue || InGameOverlayWindow.CoversMonitor(foreground.Window) ? cached : null;
+        }
+        if (foreground.Window == rejected && Environment.TickCount64 < retryAt)
+        {
+            return null;
+        }
+        var app = SteamApp(image);
+        if (app is null && (!InGameOverlayWindow.CoversMonitor(foreground.Window) || !WindowsGame(image)))
+        {
+            rejected = foreground.Window;
+            retryAt = Environment.TickCount64 + 5000;
+            return null;
+        }
+        return cached = new HudGame(foreground.Window, foreground.ProcessId, app,
+            app is int id ? PlayedMinutes(id) : null);
+    }
+
+    private static bool WindowsGame(string image)
+    {
+        using var games = Registry.CurrentUser.OpenSubKey(@"System\GameConfigStore\Children");
+        if (games is null)
+        {
+            return false;
+        }
+        foreach (var id in games.GetSubKeyNames())
+        {
+            using var child = games.OpenSubKey(id);
+            if (string.Equals(child?.GetValue("MatchedExeFullPath") as string, image, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private int? SteamApp(string image)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
+        if (key?.GetValue("RunningAppID") is not int id || id <= 0 ||
+            games.Find(id.ToString(CultureInfo.InvariantCulture))?.Root is not { } root)
+        {
+            return null;
+        }
+        return IsGameImage(image, root) ? id : null;
+    }
+
+    internal static bool IsGameImage(string image, string root) =>
+        Path.GetFullPath(image).StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root))
+            + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+    private int? PlayedMinutes(int id)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam\ActiveProcess");
+        if (key?.GetValue("ActiveUser") is not int user || user == 0 || steam.SteamPath is not { } root)
+        {
+            return null;
+        }
+        var path = Path.Combine(root, "userdata", ((uint)user).ToString(CultureInfo.InvariantCulture), "config", "localconfig.vdf");
+        var minutes = ValveTextVdf.TryRead(PhysicalFileSystem.Instance, path)?
+            .GetObject("userlocalconfigstore")?.GetObject("software")?.GetObject("valve")?.GetObject("steam")?
+            .GetObject("apps")?.GetObject(id.ToString(CultureInfo.InvariantCulture))?.GetString("playtime");
+        return int.TryParse(minutes, out var value) && value >= 0 ? value : null;
+    }
+}
