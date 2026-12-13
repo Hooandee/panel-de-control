@@ -1,5 +1,86 @@
 # Changelog
 
+## [0.109.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.108.0...panel-de-control-v0.109.0) (2026-12-13)
+
+
+### Español
+
+* Cuando Cromo llegue al catálogo, su ficha mostrará el carrusel de Inicio y sus atajos. A sirve para jugar o instalar y X para ver los detalles del juego.
+* En Windows con Cromo, pulsa Xbox una vez para abrir Game Bar. Dos pulsaciones seguidas abren el menú de Steam en Big Picture o el menú de pausa durante una partida.
+* Puedes mostrar u ocultar el HUD v2 con el mismo atajo de mando o teclado en todos los juegos. Si lo ocultas durante una partida, volverá a aparecer en la siguiente.
+* El HUD v2 puede mostrar los FPS junto a la temperatura de la CPU, la GPU o la batería si hay un sensor compatible. Si falta una lectura, el HUD vuelve a intentarlo y ya no muestra un porcentaje de uso en su lugar.
+* En Fondo de prueba, las opciones Automático, Escena oscura y Escena clara aparecen en la primera fila, con una vista previa de cada una.
+* Al abrir el menú de acceso rápido, las pestañas aparecen desde el principio en el orden que guardaste. Si cambias rápido de pestaña, la de Decky ya no se queda en blanco.
+* Los botones y las tarjetas de Panel de Control se adaptan al tema activo. Al mover el foco con el mando, el contorno sigue la forma de cada botón.
+* El tema y las indicaciones de los botones ya no desaparecen al configurar el mando en Steam Input.
+* Con Ambiente activo, hay menos tirones al pasar de una pantalla de Steam a otra.
+* Los informes de diagnóstico conservan la última lectura de la batería tras un apagado inesperado y registran cuánto duró la suspensión y si hubo fallos.
+
+### English
+
+* Once Cromo is available in the catalog, its preview will show the Home carousel and shortcuts. Press A to play or install and X for game details.
+* On Windows with Cromo active, press Xbox once for Game Bar. A double press opens the Steam menu in Big Picture or the pause menu during a game.
+* Use the same controller or keyboard shortcut to show or hide HUD v2 in any game. If you hide it during a session, it returns the next time you play.
+* HUD v2 can show FPS alongside CPU, GPU or battery temperature on devices with a compatible sensor. If a reading is missing, the HUD checks again and no longer shows a usage percentage in its place.
+* The first row of Test background now shows previews for Automatic, Dark scene and Bright scene.
+* Quick Access loads your saved tab layout as soon as it opens. The Decky tab no longer goes blank when you switch tabs quickly.
+* Buttons and cards in Panel de Control follow the active theme. As you navigate with a controller, the focus ring follows each button’s shape.
+* The theme and button prompts stay visible while you configure your controller in Steam Input.
+* Switching between Steam screens is smoother with Ambient enabled.
+* Diagnostic reports retain the last battery reading after an unexpected shutdown and record sleep duration and failed attempts to enter sleep.
+
+### Italiano
+
+* Quando Cromo arriverà nel catalogo, la sua scheda mostrerà il carosello della schermata iniziale e le scorciatoie. Premi A per giocare o installare e X per i dettagli del gioco.
+* Su Windows con Cromo attivo, premi Xbox una volta per aprire Game Bar. Due pressioni consecutive aprono il menu di Steam in Big Picture o il menu di pausa durante una partita.
+* Puoi usare la stessa scorciatoia da controller o tastiera per mostrare o nascondere l’HUD v2 in tutti i giochi. Se lo nascondi durante una partita, ricompare alla successiva.
+* L’HUD v2 può mostrare gli FPS accanto alla temperatura della CPU, della GPU o della batteria se il dispositivo ha un sensore compatibile. Se manca una lettura, l’HUD riprova e non mostra più una percentuale di utilizzo al suo posto.
+* Nella prima riga di Sfondo di prova trovi le anteprime di Automatico, Scena scura e Scena chiara.
+* Il menu di accesso rapido carica subito la disposizione salvata delle schede. Risolto anche un problema che poteva lasciare vuota la scheda di Decky passando rapidamente da una scheda all’altra.
+* I pulsanti e le schede di Panel de Control si adattano al tema attivo. Quando usi il controller, il contorno di selezione segue la forma di ogni pulsante.
+* Il tema e le indicazioni dei pulsanti restano visibili mentre configuri il controller in Steam Input.
+* Con Atmosfera attiva, il passaggio da una schermata di Steam all’altra è più fluido.
+* I rapporti di diagnostica conservano l’ultima lettura della batteria dopo uno spegnimento imprevisto e registrano la durata della sospensione e gli eventuali tentativi di sospensione non riusciti.
+
+### Deutsch
+
+* Sobald Cromo im Katalog verfügbar ist, zeigt die Vorschau das Spielekarussell der Startseite. Mit A kannst du ein Spiel starten oder installieren, mit X die Spieldetails aufrufen.
+* Unter Windows öffnet ein Druck auf die Xbox-Taste bei aktivem Cromo die Game Bar. Drückst du zweimal kurz hintereinander, öffnet sich in Big Picture das Steam-Menü und im Spiel das Pausenmenü.
+* Mit derselben Tastenkombination auf dem Controller oder der Tastatur kannst du das HUD v2 in allen Spielen ein- und ausblenden. Blendest du es aus, erscheint es beim nächsten Spielstart wieder.
+* Bei passenden Sensoren kann das HUD v2 neben den FPS die CPU-, GPU- oder Akkutemperatur anzeigen. Fehlt ein Messwert, fragt das HUD ihn erneut ab und zeigt an seiner Stelle keinen Auslastungswert mehr an.
+* Unter Testhintergrund siehst du in der ersten Reihe eine Vorschau für Automatisch, Dunkle Szene und Helle Szene.
+* Der Schnellzugriff lädt die gespeicherte Anordnung der Tabs direkt beim Öffnen. Der Decky-Tab bleibt beim schnellen Wechseln zwischen Tabs nicht mehr leer.
+* Schaltflächen und Karten in Panel de Control passen sich dem aktiven Design an. Beim Navigieren mit dem Controller folgt die Markierung der Form der jeweiligen Schaltfläche.
+* Wenn du deinen Controller in Steam Input konfigurierst, bleiben das Design und die Tastenhinweise sichtbar.
+* Mit aktiviertem Ambiente läuft der Wechsel zwischen Steam-Seiten flüssiger.
+* Diagnoseberichte enthalten auch nach einem unerwarteten Ausschalten den letzten Akkumesswert. Sie zeigen außerdem, wie lange das Gerät im Standby war und ob der Wechsel in den Standby fehlgeschlagen ist.
+
+### Português (Brasil)
+
+* Quando o Cromo chegar ao catálogo, a prévia vai mostrar o carrossel da tela inicial e seus atalhos. Pressione A para jogar ou instalar e X para ver os detalhes do jogo.
+* No Windows, com o Cromo ativo, pressione o botão Xbox uma vez para abrir a Game Bar. Dois toques seguidos abrem o menu do Steam no Big Picture ou o menu de pausa durante uma partida.
+* Use o mesmo atalho no controle ou no teclado para mostrar ou ocultar o HUD v2 em todos os jogos. Se você ocultar o HUD durante uma partida, ele volta a aparecer na próxima.
+* Com um sensor compatível, o HUD v2 pode exibir os FPS ao lado da temperatura da CPU, da GPU ou da bateria. Se faltar uma leitura, o HUD tenta de novo e não exibe mais um percentual de uso no lugar da temperatura.
+* Em Fundo de teste, a primeira linha mostra as prévias de Automático, Cena escura e Cena clara.
+* O menu de acesso rápido carrega a disposição salva das abas assim que você o abre. A aba do Decky não fica mais em branco quando você alterna rapidamente entre as abas.
+* Os botões e cartões do Panel de Control se adaptam ao tema ativo. Ao navegar com o controle, o contorno de seleção acompanha o formato de cada botão.
+* O tema e as indicações dos botões continuam visíveis enquanto você configura o controle no Steam Input.
+* Com o Ambiente ativo, a troca de telas no Steam ficou mais fluida.
+* Os relatórios de diagnóstico mantêm a última leitura da bateria após um desligamento inesperado e registram a duração da suspensão e as falhas ao entrar nesse modo.
+
+### Français
+
+* Quand Cromo sera disponible dans le catalogue, sa fiche présentera le carrousel de l’accueil et ses raccourcis. Appuyez sur A pour jouer ou installer un jeu et sur X pour consulter ses détails.
+* Sous Windows, avec Cromo, appuyez une fois sur la touche Xbox pour ouvrir la Game Bar. Un double appui ouvre le menu Steam dans Big Picture ou le menu de pause en pleine partie.
+* Un même raccourci à la manette ou au clavier permet d’afficher ou de masquer le HUD v2 dans tous vos jeux. Si vous le masquez pendant une partie, il réapparaît à la suivante.
+* Avec un capteur compatible, le HUD v2 peut afficher les FPS à côté de la température du processeur, du GPU ou de la batterie. Si une valeur manque, le HUD interroge à nouveau le capteur et n’affiche plus de pourcentage d’utilisation à sa place.
+* La première ligne d’Arrière-plan de test affiche un aperçu des options Automatique, Scène sombre et Scène claire.
+* Le menu d’accès rapide reprend la disposition enregistrée des onglets dès son ouverture. L’onglet Decky ne reste plus vide quand vous passez rapidement d’un onglet à l’autre.
+* Les boutons et les cartes de Panel de Control s’adaptent au thème actif. Quand vous naviguez à la manette, le contour de sélection épouse la forme de chaque bouton.
+* Le thème et les indications des touches restent visibles pendant la configuration de la manette dans Steam Input.
+* Avec Ambiance, le passage d’un écran Steam à l’autre est plus fluide.
+* Les rapports de diagnostic conservent le dernier relevé de la batterie après un arrêt inattendu et indiquent la durée de la veille ainsi que les éventuels échecs de mise en veille.
+
 ## [0.108.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.107.1...panel-de-control-v0.108.0) (2026-12-11)
 
 
