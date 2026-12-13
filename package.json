@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test:fe": "vitest run",
     "test:i18n": "vitest run src/i18n/catalog.test.ts src/i18n/detect.test.ts src/glossary/data.test.ts src/updater/editorial.test.ts src/updater/releaseNotes.test.ts src/updater/italian.test.ts src/updater/german.test.ts src/updater/brazilianPortuguese.test.ts src/updater/french.test.ts",
-    "build:windows-theme-host": "rollup -c windows/theme-host/rollup.config.mjs"
+    "build:windows-theme-host": "rollup -c windows/theme-host/rollup.config.mjs && tsc --noEmit -p windows/hud-host/tsconfig.json && node windows/hud-host/build.mjs"
   },
   "author": "Hooandee",
   "license": "GPL-3.0-only",
@@ -22,6 +22,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@types/webpack": "^5.28.5",
+    "esbuild": "^0.28.2",
     "happy-dom": "^21.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

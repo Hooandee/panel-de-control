@@ -61,7 +61,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-theme-host
-          path: dist/windows/steam-theme-host.js
+          path: |
+            dist/windows/steam-theme-host.js
+            dist/windows/hud.html
           if-no-files-found: error
 
   core-tests:
