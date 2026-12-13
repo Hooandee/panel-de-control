@@ -153,6 +153,9 @@ se ajustan desde el propio Panel. El resto de secciones enseña lo que lee tu eq
 poco a poco. En Temas eliges el aspecto del propio Panel: Cristal, Instrumento o Editorial. Si algo
 no funciona como esperabas, desde Ajustes puedes mandarme un reporte.
 
+Con Cromo en Big Picture, pulsa el botón Xbox una vez para abrir Game Bar o dos veces seguidas
+para abrir el menú de Steam. Dentro de un juego, la doble pulsación abre el menú de pausa.
+
 ## 🕹️ Equipos
 
 Lo pruebo todo en las máquinas que tengo en casa: **Steam Deck LCD y OLED, ROG Ally, ROG Ally X,

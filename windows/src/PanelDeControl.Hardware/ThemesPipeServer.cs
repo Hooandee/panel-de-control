@@ -80,10 +80,14 @@ public sealed class ThemesController : IThemesController
                 case ThemesOperation.GameBarHidden:
                 {
                     var shownFor = request.ShownMilliseconds!.Value;
-                    var home = gameBarButton.Hidden(TimeSpan.FromMilliseconds(shownFor), engine.Status.Host.GameRunning);
-                    CompanionLog.Write(
-                        "themes.game_bar_hidden",
-                        home ? $"{shownFor}ms {await GameHomeAsync(explicitHome: false, cancellationToken).ConfigureAwait(false)}" : $"{shownFor}ms");
+                    var action = gameBarButton.Hidden(TimeSpan.FromMilliseconds(shownFor), engine.Status.Host.GameRunning);
+                    var answer = action switch
+                    {
+                        GameBarAction.Game => await GameHomeAsync(explicitHome: false, cancellationToken).ConfigureAwait(false),
+                        GameBarAction.SteamMenu => await engine.SteamMenuAsync(cancellationToken).ConfigureAwait(false),
+                        _ => null,
+                    };
+                    CompanionLog.Write("themes.game_bar_hidden", answer is null ? $"{shownFor}ms" : $"{shownFor}ms {answer}");
                     return Response(engine.Status);
                 }
                 case ThemesOperation.RestartSteam:

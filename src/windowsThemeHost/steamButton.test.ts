@@ -213,6 +213,24 @@ describe("Steam button on Windows", () => {
       home();
     });
 
+    it("waits for Big Picture to regain focus and ignores stale presses and a menu Steam already opened", () => {
+      vi.useFakeTimers();
+      const page = withPage(false);
+      const button = installSteamButtonHome(page.scope, () => true, log);
+      button.steamMenu(() => true);
+      expect(page.calls).toEqual([]);
+      page.focusBigPicture();
+      expect(page.calls).toEqual(["theme home"]);
+      page.state.bigPictureFocused = false;
+      button.steamMenu(() => true);
+      vi.advanceTimersByTime(1100);
+      page.focusBigPicture();
+      Object.assign(page.main, { MenuStore: { GetOpenSideMenu: () => 1 } });
+      button.steamMenu(() => true);
+      expect(page.calls).toEqual(["theme home"]);
+      button();
+    });
+
     it("does nothing when Game Bar opens and no game runs", () => {
       vi.useFakeTimers();
       const harness = withPage(false);

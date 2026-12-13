@@ -154,6 +154,9 @@ Panel itself. The other sections show what your device reports and will open up 
 Themes you pick the look of Panel itself: Glass, Instrument or Editorial. If something doesn't work as
 you expected, you can send me a report from Settings.
 
+With Cromo in Big Picture, press the Xbox button once for Game Bar or twice in quick succession
+for the Steam menu. During a game, a double press opens the pause menu.
+
 ## 🕹️ Devices
 
 I test everything on the machines I have at home: **Steam Deck LCD and OLED, ROG Ally, ROG Ally X,

@@ -38,6 +38,7 @@ interface NavigationContext {
 
 interface SteamWindowInstance {
   OnHomeButtonPressed?(...args: unknown[]): unknown;
+  MenuStore?: { GetOpenSideMenu?(): number };
   m_CompositionStateStore?: { GetCurrentlyFocusedAppidSubscribableValue?(): { Value?: unknown } };
   GetFocusNavContext?(): NavigationContext | undefined;
   MainRunningAppID?: number;
@@ -77,6 +78,7 @@ export const PRESS_HOME_WAIT_MS = 350;
  * `gameBarShown` is Game Bar opening, and `gameHome` handles the double press or the widget's explicit Home button. */
 export type SteamButtonHome = (() => void) & {
   pressHome(): string;
+  steamMenu(stillMounted: () => boolean): string;
   gameBarShown(foregroundWasSteam: boolean): string;
   gameHome(explicitHome?: boolean): string;
   gameRunning(): boolean;
@@ -220,7 +222,9 @@ export function installSteamButtonHome(
   // Big Picture taking focus while it shows the running game's page means the player came back to it (Game Bar,
   // Alt+Tab): that page is only Steam's logo, so it goes Home as with the Steam button. Resuming and launching keep
   // Big Picture's focus and never send this event.
+  let pendingMenu: (() => void) | undefined;
   const onBigPictureFocus = () => {
+    pendingMenu?.();
     const window = main();
     if (isActive() && window?.m_history?.location?.pathname?.startsWith("/apprunning")) {
       const appId = window.MainRunningAppID ?? steam.SteamUIStore?.RunningApps?.[0]?.appid;
@@ -283,10 +287,32 @@ export function installSteamButtonHome(
     return "scheduled";
   };
 
-  // Game Bar opening is only Game Bar: over a game, pressing twice asks the theme or goes Home; anywhere else
-  // it does nothing. Treating it as Steam's button opened the running game's page on Windows (themes such as Duo hand
-  // the button to Steam while a game runs), with the game hidden behind it. A hybrid theme's launch screen in front
-  // stands for the game it is loading: the game may already be up behind it.
+  // Game Bar can return focus after its close notification. Only the same Big Picture window may take the press.
+  const steamMenu = (stillMounted: () => boolean): string => {
+    const current = main();
+    const doc = current?.BrowserWindow?.document;
+    if (!current?.OnHomeButtonPressed || !doc || doc.hidden) return "no_window";
+    const path = current.m_history?.location?.pathname;
+    const press = () => {
+      pendingMenu = undefined;
+      if (!stillMounted() || current !== main() || current.m_history?.location?.pathname !== path || !doc.hasFocus()) return;
+      if (Date.now() - lastPlayerOverlay < STEAM_HAD_BUTTON_MS || current.MenuStore?.GetOpenSideMenu?.() === 1) return;
+      try {
+        current.OnHomeButtonPressed?.();
+      } catch {
+        log("steam_button_press_failed");
+      }
+    };
+    if (doc.hasFocus()) {
+      press();
+    } else {
+      pendingMenu = press;
+      timers.setTimeout(() => { if (pendingMenu === press) pendingMenu = undefined; }, 1_000);
+    }
+    return "steam_menu";
+  };
+
+  // A hybrid launch screen stands for the game it is loading, which may already be running behind it.
   const launchScreenUp = () => {
     try {
       const screen = main()?.BrowserWindow?.document?.querySelector?.(HYBRID_LAUNCH_SCREEN);
@@ -296,6 +322,7 @@ export function installSteamButtonHome(
     }
   };
   const gameBarShown = (foregroundWasSteam: boolean): string => {
+    pendingMenu = undefined;
     if (!isActive()) return "inactive";
     return (!foregroundWasSteam || launchScreenUp()) && runningAppId() ? "game" : "none";
   };
@@ -321,6 +348,7 @@ export function installSteamButtonHome(
   };
 
   const stop = () => {
+    pendingMenu = undefined;
     timers.clearInterval(overlayPoll);
     timers.clearInterval(windowPoll);
     stopHistory?.();
@@ -338,5 +366,5 @@ export function installSteamButtonHome(
     }
     patched.clear();
   };
-  return Object.assign(stop, { pressHome, gameBarShown, gameHome, gameRunning: () => Boolean(runningAppId()) });
+  return Object.assign(stop, { pressHome, steamMenu, gameBarShown, gameHome, gameRunning: () => Boolean(runningAppId()) });
 }
