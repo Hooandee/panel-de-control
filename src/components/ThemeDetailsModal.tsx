@@ -13,7 +13,7 @@ import type { Lang } from "../i18n/languages";
 import { theme, themed } from "../theme";
 import { groupThemePatches } from "../themes/patchGroups";
 import { localizePublishedText } from "../themes/remotePublication";
-import { themeCoverFor, themeDescriptionFor } from "../themes/themePresentation";
+import { themeCoverFor, themeDescriptionFor, themePreviewFramingFor } from "../themes/themePresentation";
 import { labelsForPatch } from "../themes/themePatchLabels";
 import { useThemePatchLabels } from "../themes/useThemePatchLabels";
 import { useThemes } from "../themes/useThemes";
@@ -22,7 +22,7 @@ import { useThemeActions } from "../themes/useThemeActions";
 import { themeActionsChannel } from "../themes/runtime/themeActions";
 import { recordUiEvent } from "../system/uiEvents";
 import { FocusRoot } from "./FocusRoot";
-import { EarlyBadge } from "./ThemeCard";
+import { EarlyBadge, FIT_HEIGHT_COVER_STYLE } from "./ThemeCard";
 import { ThemePatchControl } from "./ThemePatchControl";
 
 interface ThemeDetailsModalProps {
@@ -450,7 +450,9 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
                     width={960}
                     height={240}
                     onError={() => setFailedCover(cover)}
-                    style={COVER_IMAGE_STYLE}
+                    style={themePreviewFramingFor(card.release) === "fit-height"
+                      ? { ...FIT_HEIGHT_COVER_STYLE, zIndex: -2 }
+                      : COVER_IMAGE_STYLE}
                   />
                   <div
                     data-testid="theme-details-cover-gradient"
