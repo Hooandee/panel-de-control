@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.109.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.109.0...panel-de-control-v0.109.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* recover empty theme downloads and accept chunked responses ([#1733](https://github.com/Hooandee/panel-de-control/issues/1733)) ([7b3315b](https://github.com/Hooandee/panel-de-control/commit/7b3315bfc504743caff6388efe3f37b40b7ada40))
+
 ## [0.109.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.108.0...panel-de-control-v0.109.0) (2026-12-13)
 
 
