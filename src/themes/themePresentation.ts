@@ -1,4 +1,5 @@
 import bladesCover from "../assets/blades-cover.jpg";
+import cromoCover from "../assets/cromo-cover.jpg";
 import dekoCover from "../assets/deko-cover.jpg";
 import duoCover from "../assets/duo-cover.jpg";
 import eclipseCover from "../assets/eclipse-cover.jpg";
@@ -26,6 +27,26 @@ interface ThemePresentation {
 }
 
 const PRESENTATIONS: Readonly<Record<string, ThemePresentation>> = {
+  "hooandee-cromo": {
+    cssLoaderName: "Hooandee Cromo",
+    cover: cromoCover,
+    tagline: {
+      es: "Tus juegos en un carrusel de carátulas",
+      en: "Your games in a cover carousel",
+      it: "I tuoi giochi in un carosello di copertine",
+      de: "Deine Spiele im Cover-Karussell",
+      "pt-BR": "Seus jogos em um carrossel de capas",
+      fr: "Vos jeux dans un carrousel de jaquettes",
+    },
+    description: {
+      es: "Recorre las carátulas en Inicio. Pulsa A para jugar o instalar y X para ver los logros, las capturas y la actividad del juego.",
+      en: "Browse game covers on Home. Press A to play or install and X to see achievements, screenshots and game activity.",
+      it: "Sfoglia le copertine nella schermata iniziale. Premi A per giocare o installare e X per vedere achievement, screenshot e attività di gioco.",
+      de: "Blättere auf der Startseite durch deine Spielecover. Drücke A zum Spielen oder Installieren und X für Errungenschaften, Screenshots und Spielaktivitäten.",
+      "pt-BR": "Navegue pelas capas na tela inicial. Pressione A para jogar ou instalar e X para ver conquistas, capturas de tela e atividades do jogo.",
+      fr: "Parcourez les jaquettes sur l’accueil. Appuyez sur A pour jouer ou installer et sur X pour voir les succès, les captures d’écran et l’activité du jeu.",
+    },
+  },
   "hooandee-blades": {
     cssLoaderName: "Hooandee Blades",
     cover: bladesCover,
