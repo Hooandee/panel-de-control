@@ -17,7 +17,8 @@ def frame_stats(frametimes_ms: list[float]) -> dict:
 
 def downsample(values: list[float], limit: int) -> list[float]:
     """Max per bucket, so a stutter survives the shrink."""
+    if limit <= 0:
+        return []
     if len(values) <= limit:
         return list(values)
-    size = len(values) / limit
-    return [max(values[int(i * size): max(int((i + 1) * size), int(i * size) + 1)]) for i in range(limit)]
+    return [max(values[i * len(values) // limit:(i + 1) * len(values) // limit]) for i in range(limit)]

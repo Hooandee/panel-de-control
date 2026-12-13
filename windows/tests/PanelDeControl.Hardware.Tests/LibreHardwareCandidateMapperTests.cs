@@ -34,6 +34,22 @@ public sealed class LibreHardwareCandidateMapperTests
     }
 
     [Fact]
+    public void HybridSystemUsesOneActiveAdapterForGpuAndVram()
+    {
+        var candidates = LibreHardwareCandidateMapper.Map([
+            new("/gpu-amd/0/load/0", "GpuAmd", "Load", "GPU Core", 5),
+            new("/gpu-amd/0/smalldata/0", "GpuAmd", "SmallData", "GPU Memory Used", 128),
+            new("/gpu-amd/0/smalldata/1", "GpuAmd", "SmallData", "GPU Memory Total", 1024),
+            new("/gpu-nvidia/0/load/0", "GpuNvidia", "Load", "GPU Core", 86),
+            new("/gpu-nvidia/0/smalldata/0", "GpuNvidia", "SmallData", "GPU Memory Used", 512),
+            new("/gpu-nvidia/0/smalldata/1", "GpuNvidia", "SmallData", "GPU Memory Total", 8192),
+        ]);
+        var active = SensorSelector.SelectActiveGpu(candidates);
+        Assert.All(active, c => Assert.StartsWith("/gpu-nvidia/0/", c.Identifier));
+        Assert.Equal(512 * 1024d * 1024, WindowsMemoryReader.ReadVram(active)[0].Value);
+    }
+
+    [Fact]
     public void DedicatedVideoMemoryUsesOneAdapterAndConvertsLhmMiBToBytes()
     {
         var readings = new[]

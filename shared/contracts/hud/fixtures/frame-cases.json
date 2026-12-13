@@ -1,5 +1,12 @@
 [
   {
+    "name": "last frame spike at a fractional bucket boundary",
+    "times": [[1, 60], [10, 1]],
+    "limit": 7,
+    "stats": {"fps": 871.4285714285714, "low1": 100, "frametime_ms": 10},
+    "downsample": [1, 1, 1, 1, 1, 1, 10]
+  },
+  {
     "name": "empty series",
     "times": [],
     "limit": 4,

@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using PanelDeControl.Hardware;
 using PanelDeControl.Hardware.Capabilities;
+using PanelDeControl.Service.Hud;
 
 namespace PanelDeControl.Service;
 
@@ -40,8 +41,13 @@ public static class Program
             new LibreHardwareReader(),
             new PowerStatusReader(),
             sensorAccess);
-        var sensors = new AsusSensorSnapshotProvider(
-            collector, identityReader, new AsusAtkSensorTransport(), clock);
+        var tdpControl = new TdpControlService(
+            identityReader,
+            new WindowsAcPowerSource(),
+            new ArmouryCrateGuard(softwareInventory),
+            new AsusAtkTdpTransport());
+        var sensors = new HudSensorCache(new AsusSensorSnapshotProvider(
+            collector, identityReader, new AsusAtkSensorTransport(), clock), TimeProvider.System, tdpControl.ReadAppliedWatts);
         var inventory = new CapabilityInventoryCollector(
             clock,
             identityReader,
@@ -55,16 +61,13 @@ public static class Program
             sensors,
             ServicePipeSecurity.Create,
             inventoryProvider: inventory);
-        var tdpControl = new TdpControlService(
-            identityReader,
-            new WindowsAcPowerSource(),
-            new ArmouryCrateGuard(softwareInventory),
-            new AsusAtkTdpTransport());
+        var broker = new PackagedTdpClientValidator(TrustedBrokerStore.NextToService());
+        var hudServer = new HudPipeServer(sensors, broker);
         var tdpServer = new TdpServicePipeServer(
             TdpServicePipeSecurity.PipeName,
             tdpControl,
             TdpServicePipeSecurity.Create,
-            new PackagedTdpClientValidator(TrustedBrokerStore.NextToService()));
+            broker);
 
         Host.CreateDefaultBuilder(args)
             .UseWindowsService(options => options.ServiceName = ServiceName)
@@ -75,6 +78,7 @@ public static class Program
                 services.AddHostedService(
                     _ => new TdpServiceWorker(tdpServer));
                 services.AddHostedService(_ => new CompanionLaunchWorker());
+                services.AddSingleton<IHostedService>(_ => new SnapshotServiceWorker(hudServer));
             })
             .Build()
             .Run();

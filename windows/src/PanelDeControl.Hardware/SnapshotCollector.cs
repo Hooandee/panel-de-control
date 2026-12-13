@@ -51,6 +51,7 @@ public sealed class SnapshotCollector : IHardwareSnapshotProvider
         new("power.draw", "Consumo", "W"),
         new("battery.time_remaining", "Autonomía", "min"),
         new("battery.charging", "Cargando", "bool"),
+        new("battery.discharging", "Descargando", "bool"),
         new("battery.charge_power", "Potencia de carga", "W"),
         new("power.mode", "Modo de energía", "mode"),
         new("power.mode_effective", "Modo de energía", "mode"),
@@ -158,7 +159,7 @@ public sealed class SnapshotCollector : IHardwareSnapshotProvider
         IReadOnlyList<SensorCandidate> candidates;
         try
         {
-            candidates = hardwareReader.Read();
+            candidates = SensorSelector.SelectActiveGpu(hardwareReader.Read());
         }
         catch (UnauthorizedAccessException)
         {

@@ -43,12 +43,11 @@ public static class HudFrames
             return times.ToArray();
         }
 
-        var size = (double)times.Count / limit;
         var result = new double[limit];
         for (var bucket = 0; bucket < limit; bucket++)
         {
-            var start = (int)(bucket * size);
-            var end = Math.Max((int)((bucket + 1) * size), start + 1);
+            var start = (int)((long)bucket * times.Count / limit);
+            var end = (int)((long)(bucket + 1) * times.Count / limit);
             var peak = times[start];
             for (var index = start + 1; index < end; index++)
             {

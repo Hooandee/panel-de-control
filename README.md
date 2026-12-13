@@ -151,6 +151,7 @@ funcionan en el Big Picture de Steam igual que en Linux, sin CSS Loader: se inst
 se ajustan desde el propio Panel. El resto de secciones enseña lo que lee tu equipo y se irá abriendo
 poco a poco. En Temas eliges el aspecto del propio Panel: Cristal, Instrumento o Editorial. Si algo
 no funciona como esperabas, desde Ajustes puedes mandarme un reporte.
+El instalador incluye PawnIO para leer los sensores del procesador.
 
 ## 🕹️ Equipos
 

@@ -15,7 +15,9 @@ function Test-PawnIoInstalled {
             if ($null -ne $key) {
                 try {
                     $installed = $null
-                    if ([version]::TryParse($key.GetValue('DisplayVersion'), [ref]$installed)) {
+                    if ([version]::TryParse($key.GetValue('DisplayVersion'), [ref]$installed) -and
+                        (Get-CimInstance Win32_PnPEntity -Filter "Service='PawnIO'" |
+                            Where-Object { $_.Present -and $_.ConfigManagerErrorCode -eq 0 })) {
                         return $true
                     }
                 } finally {

@@ -12,10 +12,14 @@ potencia limitado a la ROG Xbox Ally X.
 - Interfaz en español, inglés, alemán, italiano y portugués de Brasil, según el
   idioma de Windows. Si no hay traducción, se muestra en inglés.
 - Batería y estado de alimentación mediante la API de energía de Windows.
-- Carga y temperatura de CPU/GPU cuando LibreHardwareMonitor publica un sensor
-  compatible con un valor posible. Las temperaturas necesitan el driver PawnIO
-  y permisos de administrador; sin ellos se indica qué falta en vez de mostrar
-  un número.
+- Carga, temperatura, frecuencias y potencia según los sensores disponibles.
+  El instalador incluye PawnIO para que el servicio pueda leer el procesador.
+  La RAM en uso procede de Windows y la VRAM dedicada del adaptador que
+  expone LibreHardwareMonitor. El presupuesto DXGI del proceso se conserva
+  por separado para diagnóstico.
+- El servicio obtiene el tiempo entre presentaciones DXGI del proceso de juego
+  mediante ETW mientras el HUD está suscrito. No cuenta fotogramas mostrados
+  por el monitor. Los sensores se actualizan por separado una vez por segundo.
 - Servicio opcional `PanelDeControlService`, que corre con permisos de sistema,
   da la temperatura de CPU al widget y es el único proceso autorizado para
   tocar los registros de potencia ASUS. Si no está en marcha, el widget lo dice
