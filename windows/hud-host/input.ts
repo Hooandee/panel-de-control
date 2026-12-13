@@ -45,12 +45,13 @@ export function startInput(close: () => void) {
     if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
     const target = event.target instanceof HTMLElement ? event.target : document.activeElement as HTMLElement;
     const surface = activeSurface();
-    if (event.key === "Tab" && surface.matches("[role=dialog]")) {
-      const controls = stops(surface);
-      if (!surface.contains(document.activeElement) || (event.shiftKey ? document.activeElement === controls[0] : document.activeElement === controls.at(-1))) {
-        event.preventDefault();
-        (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
-      }
+    if (event.key === "Tab" && surface.matches("[role=dialog], .hud-modal-layer")) {
+      // The shared editor footer uses tabindex=-1 for actions bound to controller buttons.
+      const controls = [...surface.querySelectorAll<HTMLElement>(`${focusable}, [role=toolbar] [role=button]`)].filter(usable);
+      const index = controls.indexOf(target);
+      event.preventDefault();
+      if (event.shiftKey) (index <= 0 ? controls.at(-1) : controls[index - 1])?.focus();
+      else (controls[index + 1] ?? controls[0])?.focus();
       return;
     }
     if (target?.matches("input, textarea, select") && event.key !== "Escape") return;

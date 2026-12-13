@@ -46,7 +46,7 @@ const root = createRoot(host);
 let mode: "overlay" | "editor" | undefined;
 let locale: Lang = "es";
 let openDesign = false;
-let saveFailed = false;
+let unsaved: HudSettings | undefined;
 let state: HudState = { settings: normalizeSettings(null), capabilities: {}, fpsSource: "missing" };
 let activeGame: RunningGame | null = null;
 const gameListeners = new Set<(game: RunningGame | null) => void>();
@@ -59,14 +59,14 @@ const stream = new HudStream({
   watch: async () => true,
 });
 let nextRequestId = 0;
-let pending: { id: number; alarm: number; resolve: (settings: HudSettings) => void; reject: (error: Error) => void } | undefined;
+let pending: { id: number; settings: HudSettings; alarm: number; resolve: (settings: HudSettings) => void; reject: (error: Error) => void } | undefined;
 
 function finishSave(requestId: number, saved?: HudSettings) {
   if (pending?.id !== requestId) return;
-  const { alarm, resolve, reject } = pending;
+  const { alarm, settings, resolve, reject } = pending;
   pending = undefined;
   window.clearTimeout(alarm);
-  saveFailed = !saved;
+  unsaved = saved ? undefined : settings;
   if (saved) resolve(saved);
   else reject(new Error("HUD settings save failed"));
   renderEditor();
@@ -86,7 +86,7 @@ const runtime = new HudRuntime({
     getState: async () => state,
     save: (settings) => new Promise((resolve, reject) => {
       const id = ++nextRequestId;
-      pending = { id, resolve, reject, alarm: window.setTimeout(() => finishSave(id), 8000) };
+      pending = { id, settings, resolve, reject, alarm: window.setTimeout(() => finishSave(id), 8000) };
       post({ type: "save", requestId: id, settings });
     }),
   },
@@ -98,7 +98,7 @@ const close = () => {
   const waiting = pending !== undefined;
   void runtime.whenSaved().then(() => {
     closing = false;
-    if (!waiting || !saveFailed) post({ type: "close" });
+    if (!waiting || !unsaved) post({ type: "close" });
   });
 };
 
@@ -137,7 +137,7 @@ function Overlay({ snapshotReady }: { snapshotReady: boolean }) {
   </>;
 }
 
-function Editor({ direct, failed }: { direct: boolean; failed: boolean }) {
+function Editor({ direct, retry }: { direct: boolean; retry?: HudSettings }) {
   const { t } = useI18n();
   const view = useHudView(runtime);
   const settings = view.state?.settings;
@@ -161,7 +161,7 @@ function Editor({ direct, failed }: { direct: boolean; failed: boolean }) {
         <IconButton label={t("hud.close")} onPress={close}><LuX /></IconButton>
       </header>
       <section className="hud-editor-settings">
-        {failed && <NoticeRow tone="warn">{t("hud.save.error")}</NoticeRow>}
+        {retry && <NoticeRow tone="warn" action={{ label: t("hud2.retry"), onPress: () => runtime.save(retry) }}>{t("hud.save.error")}</NoticeRow>}
         {limit && <NoticeRow tone="warn">{t("hud2.editor.limit")}</NoticeRow>}
         <div className="hud-options">
           <ToggleRow label={t("hud.show")} leading={<LuPower />} checked={settings.enabled} onChange={(enabled) => save({ enabled })} />
@@ -193,7 +193,7 @@ function updateLanguage(tag?: string) {
 }
 
 function renderEditor() {
-  root.render(<Editor direct={openDesign} failed={saveFailed} />);
+  root.render(<Editor direct={openDesign} retry={unsaved} />);
 }
 
 let snapshotReady = false;
@@ -249,7 +249,7 @@ webview?.addEventListener("message", ({ data }) => {
   } else if ((data.type === "backgroundCatalog" || data.type === "backgroundImage") && mode === "editor") {
     acceptBackgroundResponse(data);
   } else if (data.type === "dismiss" && mode === "editor") {
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", cancelable: true }));
   }
 });
 post({ type: "ready" });

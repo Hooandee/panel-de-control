@@ -207,6 +207,7 @@ export const HudEditor: FC<{ session: EditorSession; start?: boolean }> = ({ ses
     if (step !== "edit") return undefined;
     const win = root.current?.ownerDocument.defaultView ?? window;
     const timers = [0, 150, 400].map((delay) => win.setTimeout(() => {
+      if (delay && root.current?.contains(win.document.activeElement)) return;
       const target = empty
         ? firstControl(root.current?.querySelector<HTMLElement>("[data-inspector-body]"))
         : root.current?.querySelector<HTMLElement>("[data-pdc-editor-canvas]");
