@@ -113,6 +113,20 @@ def test_fetches_the_fixed_catalog_without_proxy_or_compression_headers() -> Non
     assert response.read_timeout == 3.0
 
 
+def test_chunked_catalog_is_bounded_even_without_content_length() -> None:
+    body = b'{"schemaVersion":1,"themes":[]}'
+    response = FakeResponse(body)
+    oversized = FakeResponse(b"x" * (64 * 1024 + 1))
+    for item in (response, oversized):
+        del item.headers["Content-Length"]
+    client = transport(FakeOpener(response, oversized))
+
+    assert client.fetch_catalog() == body
+    with pytest.raises(ThemeTransportError) as error:
+        client.fetch_catalog()
+    assert error.value.code == "descriptor_too_large"
+
+
 def test_follows_only_bounded_redirects_inside_the_fixed_prefix() -> None:
     target = f"{PAGES_BASE}/themes/v1/catalog.json"
     opener = FakeOpener(

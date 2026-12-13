@@ -251,14 +251,17 @@ class ThemeHttpTransport:
             return response
         raise ThemeTransportError("redirect_rejected", "Theme redirect limit was exceeded")
 
-    def _content_length(self, response: Any, maximum: int, code: str) -> int:
+    @staticmethod
+    def _metadata_length(response: Any) -> int | None:
         raw = _header(response, "Content-Length")
+        if raw is None:
+            return None
         try:
-            length = int(raw or "")
+            length = int(raw)
         except ValueError as error:
-            raise ThemeTransportError(code, "Theme response length is invalid") from error
-        if length <= 0 or length > maximum:
-            raise ThemeTransportError(code, "Theme response length is invalid")
+            raise ThemeTransportError("invalid_descriptor", "Invalid metadata length") from error
+        if length <= 0 or length > _MAX_METADATA_BYTES:
+            raise ThemeTransportError("descriptor_too_large", "Theme response length is invalid")
         return length
 
     @staticmethod
@@ -277,26 +280,25 @@ class ThemeHttpTransport:
         response = self._open_final(relative_path, "application/json", deadline)
         try:
             self._require_mime(response, "application/json", "invalid_descriptor")
-            expected = self._content_length(
-                response, _MAX_METADATA_BYTES, "descriptor_too_large"
-            )
+            expected = self._metadata_length(response)
+            limit = expected if expected is not None else _MAX_METADATA_BYTES
             blocks: list[bytes] = []
             total = 0
             while True:
                 self._check_deadline(deadline)
                 try:
-                    block = response.read(min(_CHUNK_BYTES, expected - total + 1))
+                    block = response.read(min(_CHUNK_BYTES, limit - total + 1))
                 except BaseException as error:
                     raise self._map_failure(error) from error
                 if not block:
                     break
                 total += len(block)
-                if total > expected or total > _MAX_METADATA_BYTES:
+                if total > limit:
                     raise ThemeTransportError(
                         "descriptor_too_large", "Theme metadata exceeds its size limit"
                     )
                 blocks.append(block)
-            if total != expected:
+            if expected is not None and total != expected:
                 raise ThemeTransportError(
                     "size_mismatch", "Theme metadata size does not match its response"
                 )
