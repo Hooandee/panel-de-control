@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 
 from .. import codec
 from ..library import Library
-from ..metrics import Stepper
+from ...core.metrics import Stepper
 from ..render import fonts, stickers
 from ..render.canvas import Canvas
 from ..render.palettes import THEMES, mix, scale

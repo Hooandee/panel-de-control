@@ -21,7 +21,8 @@ from json_store import atomic_json_save
 from . import codec, gif, power_guard
 from .detect import PanelPort, UsbPresence
 from .governor import Decision, Governor
-from .metrics import Stepper
+from ..core.metrics import Stepper
+from ..core.worker import RESUME_JUMP_S, Worker  # noqa: F401 - Worker is part of this module's API
 from .render.canvas import quantize
 from .scenes.base import Scene, SceneContext, Segment
 from .transport import TransportError, handshake_reply as panel_handshake
@@ -70,7 +71,6 @@ def _valid_night(night: dict) -> bool:
 
 
 SUSPEND_MODES = ("off", "pet")
-_RESUME_JUMP_S = 30.0
 _SUSPEND_TIMEOUT_S = 180.0
 _IDLE_ANIMATION = 0
 
@@ -392,7 +392,7 @@ class PixelService:
             return
         with self._lock:
             now = self._clock()
-            if self._last_now is not None and now < self._last_now - _RESUME_JUMP_S:
+            if self._last_now is not None and now < self._last_now - RESUME_JUMP_S:
                 # The wall clock went back (NTP): deadlines set before it would hold for that long.
                 self._retry_at = self._next_probe = self._power_retry_at = self._presence_at = 0.0
                 self._valid_until = None
@@ -872,40 +872,3 @@ def _detached(scene: Scene) -> Scene:
         if isinstance(value, (Stepper, dict)):
             setattr(twin, name, copy.deepcopy(value))
     return twin
-
-
-class Worker:
-    def __init__(self, svc: PixelService, interval: float = 1.0, wall: Callable[[], float] = time.time,
-                 monotonic: Callable[[], float] = time.monotonic):
-        self._svc, self._interval = svc, interval
-        self._wall, self._monotonic = wall, monotonic
-        self._last: tuple[float, float] | None = None
-        self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._run, name="jsaux-pixel", daemon=True)
-
-    def start(self) -> None:
-        self._thread.start()
-
-    def stop(self, timeout: float = 5.0) -> None:
-        self._stop.set()
-        self._thread.join(timeout)
-        self._svc.stop()
-
-    def is_alive(self) -> bool:
-        return self._thread.is_alive()
-
-    def step(self) -> None:
-        wall, mono = self._wall(), self._monotonic()
-        if self._last is not None and (wall - self._last[0]) - (mono - self._last[1]) > _RESUME_JUMP_S:
-            # The monotonic clock stops while the machine sleeps; the wall clock does not.
-            self._svc.resume()
-        self._last = (wall, mono)
-        self._svc.tick()
-
-    def _run(self) -> None:
-        while not self._stop.is_set():
-            try:
-                self.step()
-            except Exception as error:  # a scene bug must not kill the worker
-                self._svc.log("ERROR", "tick_failed", error=repr(error))
-            self._stop.wait(self._interval)

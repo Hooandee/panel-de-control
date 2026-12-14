@@ -6,7 +6,7 @@ import math
 from datetime import datetime, timedelta
 
 from .. import codec
-from ..metrics import Stepper
+from ...core.metrics import Stepper
 from ..render import fonts
 from ..render.canvas import Canvas
 from ..render.palettes import mix, scale, theme_for
