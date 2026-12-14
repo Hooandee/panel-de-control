@@ -104,6 +104,7 @@ tele que sigue sonando mientras juegas. Más abajo te lo cuento.
 el propio Panel. La ficha de Cromo muestra el carrusel de carátulas y los atajos para jugar y ver
 los detalles de cada juego. Los que están en acceso anticipado salen con la etiqueta Early y se instalan
 desde su zip. Los temas compatibles pueden mostrar tu modelo de portátil en pantalla.
+Si Duo no anima los menús o la pantalla de carga, abre el escudo de Temas para comprobar si Steam detecta movimiento reducido.
 
 🎮 **Mandos.** Remapeo de botones que se entiende con Handheld Daemon e InputPlumber. Todavía en
 beta.

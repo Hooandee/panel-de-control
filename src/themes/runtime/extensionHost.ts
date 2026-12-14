@@ -186,7 +186,9 @@ export interface ThemeExtensionExportV2 {
 export type ThemeExtensionExport = ThemeExtensionExportV1 | ThemeExtensionExportV2;
 
 type ExtensionEvaluator = (source: string) => ThemeExtensionExport;
+type StopReason = "install" | "loader" | "inventory" | "document" | "selection";
 type ExtensionLogCode =
+  | `duo_stop_${StopReason}_${"masked" | "clear" | "unknown"}`
   | "extension_list_failed"
   | "extension_load_failed"
   | "extension_payload_mismatch"
@@ -627,7 +629,7 @@ export class ThemeExtensionRuntimeHost {
           selection: selection && this.surfaces.has(selection.key) ? selection : undefined,
         });
         for (const [fingerprint, runtime] of this.active) {
-          if (runtime.themeName === installing) this.stop(fingerprint);
+          if (runtime.themeName === installing) this.stop("install", fingerprint);
         }
         if (selection) this.pending.delete(selection.fingerprint);
       }
@@ -652,7 +654,7 @@ export class ThemeExtensionRuntimeHost {
     this.unclassifiable.clear();
     if (snapshot.status !== "ready" || !snapshot.themes.some((theme) => theme.enabled)) {
       this.invalidatePending();
-      this.stop();
+      this.stop(snapshot.status === "ready" ? "selection" : "loader");
       return;
     }
     if (this.descriptors === null || this.retryDescriptorRefresh) void this.refreshDescriptors();
@@ -676,7 +678,7 @@ export class ThemeExtensionRuntimeHost {
       } else {
         this.descriptors = null;
         this.invalidatePending();
-        this.stop();
+        this.stop("inventory");
       }
       this.log("extension_list_failed");
     });
@@ -696,7 +698,7 @@ export class ThemeExtensionRuntimeHost {
     if (this.disposed) return;
     this.disposed = true;
     this.invalidatePending();
-    this.stop();
+    this.stop("document");
     this.payloadRequests.clear();
     this.payloads.clear();
   }
@@ -731,7 +733,7 @@ export class ThemeExtensionRuntimeHost {
         this.active.set(successor.fingerprint, runtime);
         this.pending.delete(successor.fingerprint);
       } else {
-        this.stop(fingerprint);
+        this.stop("selection", fingerprint);
       }
     }
     for (const fingerprint of [...this.pending.keys()]) {
@@ -1003,7 +1005,7 @@ export class ThemeExtensionRuntimeHost {
     this.pending.clear();
   }
 
-  private stop(fingerprint?: string): void {
+  private stop(reason: StopReason, fingerprint?: string): void {
     const targets = fingerprint === undefined ? [...this.active.keys()] : [fingerprint];
     for (const target of targets) {
       const runtime = this.active.get(target);
@@ -1013,6 +1015,13 @@ export class ThemeExtensionRuntimeHost {
         runtime.stop();
       } catch {
         this.log("extension_dispose_failed");
+      }
+      if (runtime.themeName === "Hooandee Duo") {
+        let state: "masked" | "clear" | "unknown" = "unknown";
+        try {
+          state = this.doc.querySelector("[data-pdc-hyb-host], [data-pdc-hyb-native-home]") ? "masked" : "clear";
+        } catch { /* The Steam window may already be gone. */ }
+        this.log(`duo_stop_${reason}_${state}`);
       }
     }
   }
