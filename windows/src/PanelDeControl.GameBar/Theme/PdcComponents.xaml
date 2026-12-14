@@ -113,9 +113,14 @@
         <Setter Property="HorizontalAlignment" Value="Left" />
         <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
-    <!-- Drag region of the desktop window: transparent but hit-testable so Windows can move the window from it. -->
+    <Style x:Key="PdcStatusDotStyle" TargetType="Ellipse">
+        <Setter Property="Width" Value="8" />
+        <Setter Property="Height" Value="8" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Fill" Value="{ThemeResource PdcAccentBrush}" />
+    </Style>
     <Style x:Key="PdcTitleBarStyle" TargetType="Grid">
-        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Background" Value="{ThemeResource PdcTransparentBrush}" />
         <Setter Property="VerticalAlignment" Value="Top" />
     </Style>
     <Style x:Key="PdcSidebarStyle" TargetType="Grid">
@@ -565,7 +570,6 @@
         <Setter Property="SecondaryButtonStyle" Value="{StaticResource PdcActionButtonStyle}" />
         <Setter Property="CloseButtonStyle" Value="{StaticResource PdcActionButtonStyle}" />
     </Style>
-    <!-- Focusable so a controller scrolls a long changelog before reaching the buttons. -->
     <Style x:Key="PdcNotesScrollStyle" TargetType="ScrollViewer">
         <Setter Property="MaxHeight" Value="420" />
         <Setter Property="IsTabStop" Value="True" />

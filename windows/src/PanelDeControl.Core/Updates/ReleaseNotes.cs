@@ -31,10 +31,6 @@ public sealed class ReleaseNotesSection
     public IReadOnlyList<ReleaseNotesLine> Lines { get; }
 }
 
-/// <summary>
-/// Picks the language section of a release body, as <c>src/updater/releaseNotes.ts</c> does on Linux. A system
-/// language Panel de Control does not speak gets Spanish and English.
-/// </summary>
 public static class ReleaseNotes
 {
     public const int MaximumLength = 32 * 1024;
@@ -69,7 +65,6 @@ public static class ReleaseNotes
     {
         var lines = (body ?? string.Empty).Replace("\r", string.Empty).Split('\n');
         var sections = new List<(string Heading, string? Language, List<string> Lines)>();
-        var preamble = new List<string>();
         foreach (var line in lines)
         {
             var heading = LanguageHeading.Match(line);
@@ -82,13 +77,11 @@ public static class ReleaseNotes
             {
                 sections[sections.Count - 1].Lines.Add(line);
             }
-            else
-            {
-                preamble.Add(line);
-            }
         }
 
-        var translated = sections.Where(section => section.Language is not null && Clean(section.Lines).Count > 0).ToList();
+        var translated = sections.Where(section => section.Language is not null)
+            .Select(section => (section.Heading, section.Language, Lines: Clean(section.Lines)))
+            .Where(section => section.Lines.Count > 0).ToList();
         if (translated.Count == 0)
         {
             var all = Clean(lines);
@@ -98,7 +91,7 @@ public static class ReleaseNotes
         var chosen = translated.FindIndex(section => language is not null && section.Language == language);
         if (chosen >= 0)
         {
-            return new[] { new ReleaseNotesSection(null, Clean(translated[chosen].Lines)) };
+            return new[] { new ReleaseNotesSection(null, translated[chosen].Lines) };
         }
 
         var fallback = translated.Where(section => section.Language is "es" or "en").ToList();
@@ -108,8 +101,8 @@ public static class ReleaseNotes
         }
 
         return fallback.Count == 1
-            ? new[] { new ReleaseNotesSection(null, Clean(fallback[0].Lines)) }
-            : fallback.Select(section => new ReleaseNotesSection(section.Heading, Clean(section.Lines))).ToArray();
+            ? new[] { new ReleaseNotesSection(null, fallback[0].Lines) }
+            : fallback.Select(section => new ReleaseNotesSection(section.Heading, section.Lines)).ToArray();
     }
 
     private static IReadOnlyList<ReleaseNotesLine> Clean(IEnumerable<string> lines)

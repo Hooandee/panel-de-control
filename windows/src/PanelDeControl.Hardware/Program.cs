@@ -169,7 +169,7 @@ public static class Program
                 PackageNamedPipeServerFactory.CreateControl);
 
             using var updateHttp = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-            var updateService = new UpdateService(updateHttp, UpdatePaths.Root, PackageVersion.Read(), new ElevatedSetupLauncher());
+            var updateService = new UpdateService(updateHttp, PanelData.Folder("updates"), PackageVersion.Read(), new ElevatedSetupLauncher());
             var updatesServer = new UpdatesPipeServer(
                 UpdatesPipeServer.PackagedPipeName,
                 updateService,

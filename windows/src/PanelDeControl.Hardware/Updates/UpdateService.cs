@@ -9,18 +9,6 @@ using PanelDeControl.Core.Updates;
 
 namespace PanelDeControl.Hardware.Updates;
 
-public static class UpdatePaths
-{
-    public static string Root { get; } = Path.Combine(LocalData(), "PanelDeControl", "updates");
-
-    private static string LocalData()
-    {
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var family = PackagedPipeClient.CurrentFamilyName();
-        return string.IsNullOrEmpty(family) ? local : Path.Combine(local, "Packages", family, "LocalCache", "Local");
-    }
-}
-
 public interface IUpdateInstallerLauncher
 {
     /// <summary>
@@ -74,7 +62,6 @@ public sealed class UpdateService
     private static readonly TimeSpan FirstAutomaticCheckDelay = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan ScheduleTick = TimeSpan.FromHours(1);
 
-    // Setup finishes within a few minutes; a pending update still not installed after this failed.
     private static readonly TimeSpan PendingGiveUp = TimeSpan.FromMinutes(30);
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
@@ -149,7 +136,6 @@ public sealed class UpdateService
 
             if (checkTask is null)
             {
-                // Set here, under the lock, so an install cannot start between this call and the check itself.
                 phase = UpdatePhase.Checking;
                 errorCode = null;
                 installedFrom = null;
@@ -262,9 +248,7 @@ public sealed class UpdateService
             {
                 if (failure != "update_check_failed")
                 {
-                    // A release that lost its installer or digest stops being offered.
                     latest = found;
-                    // The check reached GitHub: the daily schedule restarts from here.
                     state = state with { LastCheck = now() };
                     TrySaveState(state);
                 }
@@ -399,7 +383,6 @@ public sealed class UpdateService
         }
         else if (state.PendingAt is { } at && now() - at < PendingGiveUp && at <= now())
         {
-            // Setup may still be running; it restarts the companion when it finishes.
             return;
         }
         else

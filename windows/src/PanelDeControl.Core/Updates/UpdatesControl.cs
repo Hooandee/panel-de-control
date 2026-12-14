@@ -75,7 +75,6 @@ public sealed class UpdateRelease
 
     public string Sha256 { get; }
 
-    /// <summary>The release body (Markdown, every language), cut to <see cref="ReleaseNotes.MaximumLength"/>.</summary>
     public string? Notes { get; }
 }
 
@@ -87,10 +86,6 @@ public static class GitHubReleaseParser
     private static readonly DataContractJsonSerializer Serializer = new(typeof(GitHubRelease));
     private static readonly Regex Digest = new("^sha256:([0-9a-fA-F]{64})$", RegexOptions.CultureInvariant);
 
-    /// <summary>
-    /// The installer of the latest release, or null with a reason: <c>update_no_version</c> (unreadable tag),
-    /// <c>update_no_installer</c> (no Windows setup attached yet) or <c>update_no_digest</c> (cannot be verified).
-    /// </summary>
     public static UpdateRelease? Parse(string json, out string? errorCode)
     {
         errorCode = null;
@@ -176,7 +171,6 @@ public static class UpdateSchedule
 {
     public static readonly TimeSpan Interval = TimeSpan.FromDays(1);
 
-    /// <summary>A clock that moved backwards counts as due, so a bad timestamp never stops the daily check.</summary>
     public static bool IsDue(DateTimeOffset? lastCheck, DateTimeOffset now) =>
         lastCheck is null || now - lastCheck.Value >= Interval || lastCheck.Value > now;
 }
@@ -286,7 +280,6 @@ public sealed class UpdateResponse
     [DataMember(Name = "current", Order = 2, EmitDefaultValue = false)]
     public string? Current { get; private set; }
 
-    /// <summary>Newest published version known, when it is newer than <see cref="Current"/>.</summary>
     [DataMember(Name = "latest", Order = 3, EmitDefaultValue = false)]
     public string? Latest { get; private set; }
 
@@ -296,7 +289,6 @@ public sealed class UpdateResponse
     [DataMember(Name = "auto", Order = 5)]
     public bool Auto { get; private set; }
 
-    /// <summary>Round-trip ISO 8601 time of the last check that reached GitHub.</summary>
     [DataMember(Name = "last_check", Order = 6, EmitDefaultValue = false)]
     public string? LastCheck { get; private set; }
 
@@ -306,7 +298,6 @@ public sealed class UpdateResponse
     [DataMember(Name = "error_code", Order = 8, EmitDefaultValue = false)]
     public string? ErrorCode { get; private set; }
 
-    /// <summary>Set once after an in-app update finished: the version that was replaced.</summary>
     [DataMember(Name = "installed_from", Order = 9, EmitDefaultValue = false)]
     public string? InstalledFrom { get; private set; }
 

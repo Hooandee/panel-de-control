@@ -14,7 +14,6 @@ internal enum CompanionFailure
     NoResponse,
 }
 
-/// <summary>One request line to a companion pipe and one response line back.</summary>
 internal static class CompanionPipe
 {
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(2);

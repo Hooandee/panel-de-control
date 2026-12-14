@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using PanelDeControl.Core.Updates;
 using Windows.System.UserProfile;
@@ -12,12 +13,10 @@ namespace PanelDeControl.GameBar;
 
 public sealed partial class ControlPanelWidget
 {
-    private static readonly TimeSpan UpdatePollInterval = TimeSpan.FromSeconds(1);
-
     private readonly UpdatesClient updatesClient = new();
+    private readonly SemaphoreSlim updateGate = new(1, 1);
+    private DateTimeOffset nextUpdateRefresh;
     private UpdateResponse? updateStatus;
-    private bool updateRequestRunning;
-    private bool updatePolling;
     private bool updateAutoApplying;
     private Ellipse? updateBadge;
     private bool updateNotesOpen;
@@ -37,16 +36,16 @@ public sealed partial class ControlPanelWidget
     {
         updateBadge = new Ellipse
         {
-            Width = 8,
-            Height = 8,
-            VerticalAlignment = VerticalAlignment.Top,
-            Fill = ResourceBrush("PdcAccentBrush"),
+            Style = Components.Style("PdcStatusDotStyle"),
             Visibility = Visibility.Collapsed,
         };
         tabContent.Children.Add(updateBadge);
     }
 
     private Task RefreshUpdatesAsync() => SendUpdateAsync(new UpdateRequest(UpdateCommand.Status));
+
+    private static bool UpdateBusy(UpdatePhase phase) =>
+        phase is UpdatePhase.Checking or UpdatePhase.Downloading or UpdatePhase.Installing;
 
     private async void UpdateCheck_Click(object sender, RoutedEventArgs args)
     {
@@ -68,7 +67,6 @@ public sealed partial class ControlPanelWidget
         await SendUpdateAsync(new UpdateRequest(UpdateCommand.SetAuto, UpdateAutoToggle.IsOn));
     }
 
-    // The notes in the system language; one Panel de Control does not speak gets Spanish and English.
     private async void UpdateNotes_Click(object sender, RoutedEventArgs args)
     {
         if (updateNotesOpen || updateStatus is not { Latest: { } latest } status)
@@ -162,31 +160,31 @@ public sealed partial class ControlPanelWidget
 
     private async Task SendUpdateAsync(UpdateRequest request, UpdatePhase? showWhileWaiting = null)
     {
-        // A status poll can wait for the next tick; anything the person asked for waits for the running request.
-        while (updateRequestRunning)
+        if (request.Command == UpdateCommand.Status)
         {
-            if (disposed || request.Command == UpdateCommand.Status)
+            if (!updateGate.Wait(0))
             {
                 return;
             }
-
-            await Task.Delay(50);
         }
-
-        if (disposed)
+        else
         {
-            return;
-        }
-
-        updateRequestRunning = true;
-        if (showWhileWaiting is { } waiting)
-        {
-            ShowUpdateStatus(waiting);
+            await updateGate.WaitAsync();
         }
 
         UpdateResponse response;
         try
         {
+            if (disposed)
+            {
+                return;
+            }
+
+            if (showWhileWaiting is { } waiting)
+            {
+                ShowUpdateStatus(waiting);
+            }
+
             response = await updatesClient.SendAsync(request);
         }
         catch (Exception exception)
@@ -195,7 +193,11 @@ public sealed partial class ControlPanelWidget
             response = UpdateResponse.Rejected("update_failed");
         }
 
-        updateRequestRunning = false;
+        finally
+        {
+            updateGate.Release();
+        }
+
         if (disposed)
         {
             return;
@@ -204,16 +206,12 @@ public sealed partial class ControlPanelWidget
         updateStatus = response.Current is null && updateStatus is { } known && response.ErrorCode is { } failure
             ? KeepLastKnown(known, failure)
             : response;
+        nextUpdateRefresh = UpdateBusy(updateStatus.Phase) ? DateTimeOffset.MinValue : DateTimeOffset.UtcNow.AddSeconds(30);
         ShowUpdateStatus();
-        if (updateStatus.Phase is UpdatePhase.Downloading or UpdatePhase.Installing)
-        {
-            _ = PollUpdateAsync();
-        }
     }
 
-    // A companion that did not answer leaves the last known state on screen, with why.
     private static UpdateResponse KeepLastKnown(UpdateResponse known, string failure) => new(
-        known.Phase == UpdatePhase.Checking ? UpdatePhase.Idle : known.Phase,
+        UpdatePhase.Idle,
         known.Current,
         known.Latest,
         known.PageUrl,
@@ -223,28 +221,6 @@ public sealed partial class ControlPanelWidget
         failure,
         null,
         known.Notes);
-
-    private async Task PollUpdateAsync()
-    {
-        if (updatePolling)
-        {
-            return;
-        }
-
-        updatePolling = true;
-        try
-        {
-            while (!disposed && updateStatus?.Phase is UpdatePhase.Downloading or UpdatePhase.Installing)
-            {
-                await Task.Delay(UpdatePollInterval);
-                await RefreshUpdatesAsync();
-            }
-        }
-        finally
-        {
-            updatePolling = false;
-        }
-    }
 
     private void ShowUpdateStatus(UpdatePhase? waiting = null)
     {
@@ -263,22 +239,21 @@ public sealed partial class ControlPanelWidget
             _ when status?.ErrorCode is { } error => UpdateErrorText(error),
             _ when available => string.Format(Localized("UpdateAvailable"), status!.Latest),
             _ when status?.InstalledFrom is { } previous => string.Format(Localized("UpdateInstalled"), previous),
-            _ when status?.LastCheck is not null => Localized("UpdateLatest"),
+            _ when status?.Current is not null && status.LastCheck is not null => Localized("UpdateLatest"),
             _ => string.Empty,
         };
         UpdateStatusText.Visibility = UpdateStatusText.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
-        var busy = phase is UpdatePhase.Checking or UpdatePhase.Downloading or UpdatePhase.Installing;
-        UpdateInstallButton.Visibility = available && phase is UpdatePhase.Idle or UpdatePhase.Available ? Visibility.Visible : Visibility.Collapsed;
-        UpdateInstallButton.IsEnabled = !busy;
+        var busy = UpdateBusy(phase);
+        UpdateInstallButton.Visibility = available && !busy ? Visibility.Visible : Visibility.Collapsed;
         UpdateCheckButton.IsEnabled = !busy && status is not null;
         UpdateNotesButton.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        UpdateNotesButton.IsEnabled = !busy;
 
         updateAutoApplying = true;
         UpdateAutoToggle.IsOn = status?.Auto ?? true;
         updateAutoApplying = false;
-        // Only a companion that answered knows the saved choice.
-        UpdateAutoToggle.IsEnabled = status?.Current is not null;
+        UpdateAutoToggle.IsEnabled = !busy && status?.Current is not null;
 
         if (updateBadge is not null)
         {

@@ -68,7 +68,7 @@ public sealed class ReportController : IReportController
         var identity = Safe(identityReader.Read);
         var os = machine["os"] as JsonObject;
         var environment = new ReportEnvironment(
-            PackageVersion.Read(),
+            PackageVersion.Read() ?? typeof(ReportController).Assembly.GetName().Version?.ToString(),
             identity?.Profile?.Key,
             identity?.ProductName,
             identity?.Manufacturer,

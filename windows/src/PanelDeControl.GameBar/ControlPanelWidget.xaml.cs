@@ -238,6 +238,11 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
 
     private async void OnRefreshTimerTick(object sender, object args)
     {
+        if (DateTimeOffset.UtcNow >= nextUpdateRefresh)
+        {
+            _ = RefreshUpdatesAsync();
+        }
+
         await RefreshAsync();
     }
 
@@ -261,7 +266,7 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         {
             refreshTimer.Start();
             reloadGameOnRefresh = true;
-            await Task.WhenAll(RefreshAsync(), ApplySteamHomeAsync());
+            await Task.WhenAll(RefreshAsync(), ApplySteamHomeAsync(), RefreshUpdatesAsync());
         }
         else
         {
@@ -1564,27 +1569,13 @@ public sealed partial class ControlPanelWidget : Page, IDisposable
         ExtendIntoTitleBar();
     }
 
-    private const byte CaptionHoverAlpha = 0x1F;
-    private const byte CaptionPressedAlpha = 0x33;
-
-    // A skin switch rebuilds the page, so the caption colours follow it.
     private void ExtendIntoTitleBar()
     {
         try
         {
             var core = CoreApplication.GetCurrentView().TitleBar;
             core.ExtendViewIntoTitleBar = true;
-            var bar = ApplicationView.GetForCurrentView().TitleBar;
-            var ink = ResourceBrush("PdcTextPrimaryBrush").Color;
-            var muted = ResourceBrush("PdcTextMutedBrush").Color;
-            bar.ButtonBackgroundColor = Colors.Transparent;
-            bar.ButtonInactiveBackgroundColor = Colors.Transparent;
-            bar.ButtonForegroundColor = ink;
-            bar.ButtonInactiveForegroundColor = muted;
-            bar.ButtonHoverForegroundColor = ink;
-            bar.ButtonHoverBackgroundColor = Color.FromArgb(CaptionHoverAlpha, ink.R, ink.G, ink.B);
-            bar.ButtonPressedForegroundColor = ink;
-            bar.ButtonPressedBackgroundColor = Color.FromArgb(CaptionPressedAlpha, ink.R, ink.G, ink.B);
+            Components.StyleTitleBar(ApplicationView.GetForCurrentView().TitleBar);
             DesktopTitleText.Text = Windows.ApplicationModel.Package.Current.DisplayName;
             core.LayoutMetricsChanged += OnTitleBarMetricsChanged;
             OnTitleBarMetricsChanged(core, null);

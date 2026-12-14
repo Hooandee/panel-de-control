@@ -680,15 +680,10 @@
                         TextWrapping="WrapWholeWords"
                         AutomationProperties.LiveSetting="Polite"
                         Style="{StaticResource PdcMutedStyle}" />
-                    <Grid Margin="0,14,0,0" ColumnSpacing="8" RowSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,14,0,0" Spacing="8" HorizontalAlignment="Left">
                         <Button x:Name="UpdateInstallButton" Visibility="Collapsed" Style="{StaticResource PdcPrimaryButtonStyle}" Click="UpdateInstall_Click" />
-                        <Button x:Name="UpdateCheckButton" Grid.Column="1" Style="{StaticResource PdcActionButtonStyle}" Click="UpdateCheck_Click" />
-                    </Grid>
+                        <Button x:Name="UpdateCheckButton" Style="{StaticResource PdcActionButtonStyle}" Click="UpdateCheck_Click" />
+                    </StackPanel>
                     <Button x:Name="UpdateNotesButton" Margin="0,8,0,0" Visibility="Collapsed" Style="{StaticResource PdcLinkButtonStyle}" Click="UpdateNotes_Click" />
                     <Grid Margin="0,16,0,0" ColumnSpacing="12">
                         <Grid.ColumnDefinitions>

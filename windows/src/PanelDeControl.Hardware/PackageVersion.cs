@@ -24,6 +24,6 @@ public static class PackageVersion
         {
         }
 
-        return typeof(PackageVersion).Assembly.GetName().Version?.ToString();
+        return null;
     }
 }
