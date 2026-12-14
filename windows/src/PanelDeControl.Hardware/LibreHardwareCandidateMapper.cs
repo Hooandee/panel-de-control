@@ -43,6 +43,8 @@ public static class LibreHardwareCandidateMapper
             "Level" => SensorKind.Level,
             "Power" => SensorKind.Power,
             "Fan" => SensorKind.Fan,
+            "Clock" => SensorKind.Clock,
+            "SmallData" when hardwareKind == HardwareKind.Gpu => SensorKind.Bytes,
             _ => SensorKind.Unknown,
         };
 
@@ -56,7 +58,7 @@ public static class LibreHardwareCandidateMapper
             hardwareKind,
             sensorKind,
             reading.Name,
-            reading.Value,
+            sensorKind == SensorKind.Bytes ? reading.Value * 1024 * 1024 : reading.Value,
             $"librehardwaremonitor/{reading.Identifier}");
     }
 }

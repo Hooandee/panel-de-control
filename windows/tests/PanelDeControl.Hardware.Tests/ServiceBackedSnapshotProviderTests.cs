@@ -23,6 +23,16 @@ public sealed class ServiceBackedSnapshotProviderTests
     }
 
     [Fact]
+    public void ServiceClocksAreValidatedAsFrequencyInsteadOfLoad()
+    {
+        var provider = Provider(
+            Local(TelemetryReading.Unavailable("cpu.clock", "CPU", "MHz", ReadingStatus.Unavailable, "sensor_not_found")),
+            Received(Now, TelemetryReading.Available("cpu.clock", "CPU", 2600, "MHz", "service/lhm")));
+
+        Assert.Equal(2600, Single(provider.Capture(), "cpu.clock").Value);
+    }
+
+    [Fact]
     public void StaleServiceSnapshotIsIgnored()
     {
         var provider = Provider(

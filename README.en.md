@@ -154,6 +154,7 @@ work in Steam Big Picture just like on Linux, with no CSS Loader: install, enabl
 Panel itself. The other sections show what your device reports and will open up over time. In
 Themes you pick the look of Panel itself: Glass, Instrument or Editorial. If something doesn't work as
 you expected, you can send me a report from Settings.
+The installer includes PawnIO to read processor sensors.
 
 With Cromo in Big Picture, press the Xbox button once for Game Bar or twice in quick succession
 for the Steam menu. During a game, a double press opens the pause menu.

@@ -20,6 +20,8 @@ public static class SensorPlausibility
             SensorKind.Power => reading >= -1_000 && reading <= 1_000,
             SensorKind.Capacity => reading >= 1_000 && reading <= 500_000,
             SensorKind.Cycles => reading >= 1 && reading <= 20_000,
+            SensorKind.Clock => reading > 0 && reading <= 20_000,
+            SensorKind.Bytes => reading >= 0,
             SensorKind.Health => reading >= 1 && reading <= 150,
             _ => false,
         };
