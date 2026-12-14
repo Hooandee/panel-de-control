@@ -32,10 +32,6 @@ export interface GameSelection {
 /** Resting on a game this long starts its trailer and music; skimming past games stays quiet. */
 export const SETTLE_MS = 1500;
 
-/**
- * Follows the game selected on Home and, once the selection settles, looks up its official media.
- * Only the settled game's media is ever reported, so a late answer for a game already left is dropped.
- */
 export class GameMediaDirector {
   private selected: string | null = null;
   private resolved: string | null = null;
@@ -43,9 +39,7 @@ export class GameMediaDirector {
   private generation = 0;
   private packs = "";
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private readonly cache = new Map<string, GameMedia>();
-
-  private readonly prefetching = new Set<string>();
+  private readonly cache = new Map<string, Promise<GameMedia>>();
 
   constructor(
     private readonly lookup: (appid: string) => Promise<GameMedia>,
@@ -56,7 +50,15 @@ export class GameMediaDirector {
   ) {}
 
   select(appid: string | null, packs = ""): void {
-    if (appid === this.selected && packs === this.packs) return;
+    if (appid === this.selected) {
+      if (packs === this.packs) return;
+      this.packs = packs;
+      if (this.settled?.jingle && !packs.split(",").includes(this.settled.jingle.pack)) {
+        this.settled = { ...this.settled, jingle: null };
+      }
+      this.catalogReady();
+      return;
+    }
     this.packs = packs;
     this.generation++;
     this.resolved = null;
@@ -78,6 +80,12 @@ export class GameMediaDirector {
     return this.settled;
   }
 
+  catalogReady(): void {
+    if (!this.selected || this.timer !== null || this.settled?.jingle) return;
+    this.generation++;
+    void this.resolve(this.selected);
+  }
+
   /** A game is selected and its media is not known yet: the settle wait or the lookup is running. */
   pending(): boolean {
     return this.selected !== null && this.resolved !== this.selected;
@@ -92,25 +100,34 @@ export class GameMediaDirector {
     this.settled = null;
   }
 
+  private mediaFor(appid: string): Promise<GameMedia> {
+    const cached = this.cache.get(appid);
+    if (cached) return cached;
+    const pending = this.lookup(appid).catch(() => {
+      this.cache.delete(appid);
+      return { trailer: null, theme: null };
+    });
+    this.cache.set(appid, pending);
+    return pending;
+  }
+
   private async resolve(appid: string): Promise<void> {
     const generation = this.generation;
-    const cached = this.cache.get(appid);
-    if (!cached) {
+    if (!this.cache.has(appid)) {
       try { this.onRequest(appid); } catch {}
     }
-    const pending = cached ?? this.lookup(appid).catch(() => ({ trailer: null, theme: null }));
+    const pending = this.mediaFor(appid);
     // The local catalogue can answer before either store. Never cache its answer across selections.
     const jingle = this.packs && this.jingle ? await this.jingle(appid).catch(() => null) : null;
     if (generation !== this.generation) return;
-    if (jingle && !cached) {
+    if (jingle && this.pending()) {
       this.settled = { appid, jingle, media: { trailer: null, theme: null } };
       this.onChange();
     }
     const media = await pending;
     if (generation !== this.generation) return;
-    this.cache.set(appid, media);
     this.resolved = appid;
-    if (media.trailer || media.theme || jingle) this.settled = { appid, media, jingle };
+    this.settled = media.trailer || media.theme || jingle ? { appid, media, jingle } : null;
     this.onChange();
     void this.prefetch(generation);
   }
@@ -127,20 +144,12 @@ export class GameMediaDirector {
           audio.src = clip.url;
         }
       }
-      if (this.cache.has(appid) || this.prefetching.has(appid)) continue;
-      this.prefetching.add(appid);
-      try {
-        this.cache.set(appid, await this.lookup(appid));
-      } catch {
-        /* a failed lookup is retried when the game is selected */
-      } finally {
-        this.prefetching.delete(appid);
-      }
+      await this.mediaFor(appid);
     }
   }
 }
 
-const CLIP_LIMIT_MS = 12000;
+const CLIP_LIMIT_SECONDS = 12;
 const CLIP_START_MS = 3500;
 const THEME_START_MS = 8000;
 
@@ -148,6 +157,7 @@ const THEME_START_MS = 8000;
 export class ThemeAudio {
   private audio: HTMLAudioElement | null = null;
   private watchdog: ReturnType<typeof setTimeout> | null = null;
+  private volume = 0;
   private started = false;
   private readonly fades = new Map<HTMLAudioElement, ReturnType<typeof setInterval>>();
 
@@ -158,9 +168,14 @@ export class ThemeAudio {
   }
 
   play(url: string, volume: number, clip?: { loop: boolean; finish: (failed: boolean) => void }, changed?: (failed: boolean) => void): boolean {
-    if (this.audio && this.url === url && this.audio.loop === (clip?.loop ?? true)) return this.started;
-    this.clearWatchdog();
-    if (this.audio) this.silence(this.audio);
+    const target = Math.max(0, Math.min(1, volume));
+    if (this.audio && this.url === url && this.audio.loop === (clip?.loop ?? true)) {
+      if (this.started && this.volume !== target) this.ramp(this.audio, target);
+      this.volume = target;
+      return this.started;
+    }
+    this.stop(false);
+    this.volume = target;
     this.started = false;
     const audio = this.create();
     this.audio = audio;
@@ -180,18 +195,16 @@ export class ThemeAudio {
       this.watchdog = setTimeout(() => finish(true), clip ? CLIP_START_MS : THEME_START_MS);
     };
     watch();
-    audio.onwaiting = () => {
-      if (this.started && (audio.loop || !clip)) watch();
-    };
-    audio.onplaying = () => {
-      if (this.started && audio.loop) this.clearWatchdog();
+    audio.onwaiting = () => { if (this.started && !this.watchdog) watch(); };
+    audio.onplaying = () => { if (this.started) this.clearWatchdog(); };
+    if (clip && !clip.loop) audio.ontimeupdate = () => {
+      if (audio.currentTime >= CLIP_LIMIT_SECONDS) finish(false);
     };
     void audio.play().then(() => {
       if (this.audio !== audio) return;
       this.clearWatchdog();
       this.started = true;
-      this.ramp(audio, Math.max(0, Math.min(1, volume)));
-      if (clip && !clip.loop) this.watchdog = setTimeout(() => finish(false), CLIP_LIMIT_MS);
+      this.ramp(audio, this.volume);
       changed?.(false);
     }, () => finish(true));
     return false;
@@ -202,19 +215,18 @@ export class ThemeAudio {
     this.watchdog = null;
   }
 
-  stop(): void {
+  stop(fade = true): void {
     this.clearWatchdog();
     const audio = this.audio;
     this.audio = null;
     if (audio) {
-      audio.onerror = audio.onended = audio.onwaiting = audio.onplaying = null;
-      if (this.started) this.ramp(audio, 0, () => this.silence(audio));
+      audio.onerror = audio.onended = audio.onwaiting = audio.onplaying = audio.ontimeupdate = null;
+      if (fade && this.started) this.ramp(audio, 0, () => this.silence(audio));
       else this.silence(audio);
     }
   }
 
   private silence(audio: HTMLAudioElement): void {
-    audio.onerror = audio.onended = audio.onwaiting = audio.onplaying = null;
     const fade = this.fades.get(audio);
     if (fade !== undefined) clearInterval(fade);
     this.fades.delete(audio);

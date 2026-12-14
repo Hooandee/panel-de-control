@@ -9,7 +9,7 @@ from typing import Any, Callable, Literal, Optional
 from .adapters.remote_sources import RemoteError, bing_images, nasa_images
 from .adapters.optimizer import CODECS, FRAME_RATES
 from .service import AmbientService
-from .core.jingles import parse_slug
+from .core.jingles import MAX_TITLE, parse_slug
 
 _SCOPES = ("background", "radio")
 _FOLDER_SCOPES = ("background", "music", "library")
@@ -121,23 +121,21 @@ class AmbientRpc:
     async def get_ambient_game_jingle(self, appid: str, name: str, store: bool = True) -> Optional[dict[str, Any]]:
         if not isinstance(appid, str) or not appid.isdigit() or len(appid) > 10 or not isinstance(name, str):
             return None
-        return await self._ambient_call(lambda s: s.jingles.lookup(s.jingle_packs(), appid, name[:120], store is not False))
+        return await self._ambient_call(lambda s: s.jingles.lookup(s.jingle_packs(), appid, name[:MAX_TITLE], store is not False))
 
-    async def refresh_ambient_jingle_packs(self) -> None:
-        def refresh(service: AmbientService) -> None:
+    async def refresh_ambient_jingle_packs(self) -> list[dict[str, Any]]:
+        def refresh(service: AmbientService) -> list[dict[str, Any]]:
             for slug in service.jingle_packs():
                 if self._ambient_closed:
-                    return
+                    return []
                 if slug in service.jingle_packs():
                     service.jingles.refresh(slug)
+            return [service.jingles.status(slug) for slug in service.jingle_packs(False)]
 
-        await self._ambient_call(refresh, pool="network")
-
-    async def get_ambient_jingle_packs(self) -> list[dict[str, Any]]:
-        return await self._ambient_call(lambda s: [s.jingles.status(slug) for slug in s.jingle_packs(False)])
+        return await self._ambient_call(refresh, pool="network")
 
     async def check_ambient_jingle_pack(self, value: str) -> dict[str, Any]:
-        slug = parse_slug(value) if isinstance(value, str) else None
+        slug = parse_slug(value)
         if not slug:
             return {"slug": "", "name": "", "count": 0, "updated": 0, "error": "invalid"}
 

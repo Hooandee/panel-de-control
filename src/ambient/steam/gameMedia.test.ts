@@ -36,6 +36,22 @@ describe("GameMediaDirector", () => {
     expect(lookup).toHaveBeenCalledTimes(2);
   });
 
+  it("picks up a late catalogue without another settle delay or dropping the trailer", async () => {
+    const clip = { game: "Demo", creator: "", pack: "a/b", tier: "exact", url: "https://example.test/a.ogg" };
+    const jingle = vi.fn(async (): Promise<typeof clip | null> => clip).mockResolvedValueOnce(null);
+    const lookup = vi.fn(async () => MEDIA);
+    const director = new GameMediaDirector(lookup, () => undefined, undefined, undefined, jingle);
+    director.select("1", "a/b");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    director.catalogReady();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(director.current()?.jingle).toEqual(clip);
+    director.select("1", "");
+    expect(director.current()?.media.trailer).toEqual(MEDIA.trailer);
+    expect(director.current()?.jingle).toBeNull();
+    expect(lookup).toHaveBeenCalledOnce();
+  });
+
   it("ignores an earlier visit to the same game and resolves clips afresh after a pack change", async () => {
     const clip = { game: "Demo", creator: "", pack: "a/b", tier: "exact", url: "https://example.test/a.ogg" };
     let finish!: (value: typeof clip) => void;
@@ -55,7 +71,7 @@ describe("GameMediaDirector", () => {
     director.select("1", "a/b,c/d");
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
     expect(director.current()?.jingle).toEqual(clip);
-    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(lookup).toHaveBeenCalledOnce();
   });
 
   it("looks up the neighbours only after the selected game settles, so moving next to it needs no lookup", async () => {
@@ -88,16 +104,17 @@ describe("ThemeAudio", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it("falls back once on a stalled loop, even if a late error follows", async () => {
+  it.each([true, false])("falls back once on stalled playback even after a late error (loop=%s)", async (loop) => {
     const audio = { play: async () => {}, pause: vi.fn(), load: vi.fn(), removeAttribute: vi.fn() } as unknown as HTMLAudioElement;
     const theme = new ThemeAudio(() => audio);
     const finish = vi.fn();
-    theme.play("https://example.test/clip.ogg", 0.4, { loop: true, finish });
-    await vi.advanceTimersByTimeAsync(13000);
+    theme.play("https://example.test/clip.ogg", 0.4, { loop, finish });
+    await vi.advanceTimersByTimeAsync(loop ? 13000 : 1000);
     expect(finish).not.toHaveBeenCalled();
     const lateError = audio.onerror;
     audio.onwaiting?.(new Event("waiting"));
     await vi.advanceTimersByTimeAsync(5000);
+    expect(finish).toHaveBeenCalledExactlyOnceWith(true);
     lateError?.call(audio, new Event("error"));
     expect(finish).toHaveBeenCalledExactlyOnceWith(true);
     expect(audio.pause).toHaveBeenCalled();

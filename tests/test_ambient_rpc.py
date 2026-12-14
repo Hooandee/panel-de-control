@@ -59,6 +59,22 @@ def test_jingle_catalog_only_refreshes_active_music_and_persists_choices(host, m
         restored.close()
 
 
+def test_jingle_lookup_keeps_long_titles_and_uses_the_same_pack_after_refresh(host, monkeypatch):
+    import io
+    import json
+
+    title = "A long game title " * 8 + "II"
+    response = io.BytesIO(json.dumps({"entries": [{"game": title, "file": "song.ogg"}]}).encode())
+    response.headers = {}
+    monkeypatch.setattr(host._ambient_get_service().jingles, "_opener", lambda *_: response)
+    run(host.save_ambient_settings({"version": 1, "background": {"gameThemes": True}}))
+    pack, = run(host.refresh_ambient_jingle_packs())
+    assert pack["count"] == 1
+    clip = run(host.get_ambient_game_jingle("42", title))
+    assert clip["pack"] == pack["slug"]
+    assert run(host.get_ambient_game_jingle("42", title[:-2])) is None
+
+
 def test_radio_catalog_retry_reaches_service_without_breaking_no_argument_calls(host, monkeypatch):
     refreshes = []
 

@@ -1,7 +1,4 @@
-"""Jingle packs hosted on GitHub: download, cache and look up the jingle of a game.
-
-`refresh` blocks on the network and is meant for a worker thread; `status` and `lookup` only read memory.
-"""
+"""Only refresh performs network I/O; selection reads the in-memory catalogue."""
 from __future__ import annotations
 
 import http.client
@@ -36,7 +33,6 @@ class _Fail(Exception):
 
 
 def _safe_path(file: Any) -> Optional[str]:
-    """Repository-relative audio path, or None for anything that could leave the repository."""
     if not isinstance(file, str) or not 0 < len(file) <= 512 or "\\" in file or file.startswith("/"):
         return None
     if any(ord(ch) < 32 or ch == "\x7f" or 0xD800 <= ord(ch) <= 0xDFFF for ch in file):
@@ -72,7 +68,6 @@ class _Pack:
 
 
 def build_pack(slug: str, branch: str, raw: Any) -> _Pack:
-    """Index of a downloaded index.json; raises _Fail("invalid") when it holds no usable jingle."""
     keys: dict[str, dict[str, list[dict[str, Any]]]] = {"exact": {}, "edition": {}}
     seen: set[str] = set()
     for platform, entries in _sections(raw):
@@ -115,10 +110,9 @@ class JingleCatalog:
         self._slug_locks = [threading.Lock() for _ in range(16)]
 
     def refresh(self, slug: str) -> dict[str, Any]:
-        """Loads the cached copy, then revalidates it once it is 24 h old. Keeps the copy on failure."""
         canonical = parse_slug(slug)
         if canonical is None:
-            return {"slug": str(slug)[:200], "name": "", "count": 0, "updated": 0, "error": "invalid"}
+            return self.status(slug)
         key = canonical.lower()
         with self._slug_locks[hash(key) % len(self._slug_locks)]:
             with self._lock:
@@ -172,14 +166,11 @@ class JingleCatalog:
         }
 
     def lookup(self, slugs: list[str], appid: str, name: str, store: bool) -> Optional[dict[str, Any]]:
-        """Best jingle among the given packs: exact title before edition match and, for Steam games,
-        PC before consoles. Ties resolve by appid so a game keeps the same jingle across launches.
-        """
         exact, edition = query_keys(name or "", store)
         if not exact:
             return None
         year = title_year(name[:MAX_TITLE]) if store else None
-        wanted = list(dict.fromkeys(s.lower() for s in (parse_slug(x) for x in slugs or []) if s))
+        wanted = dict.fromkeys(slug.lower() for slug in slugs)
         with self._lock:
             packs = [self._packs[k] for k in wanted if k in self._packs]
         for tier, query in (("exact", exact), ("edition", edition)):

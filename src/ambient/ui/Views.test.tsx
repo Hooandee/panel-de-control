@@ -176,6 +176,7 @@ it("checks a pasted pack on confirmation only, saves the resolved slug and lets 
   await screen.findByDisplayValue("");
   expect(checkJinglePack).toHaveBeenLastCalledWith("https://github.com/user/music");
   expect(state.settings.background.jinglePacks).toEqual([{ slug: pack.slug, enabled: true }]);
+  props.snapshot.jingleStatus = [pack];
   rerender(<SoundView {...props} />);
   fireEvent.click(screen.getByLabelText("Mix"));
   expect(state.settings.background.jinglePacks[0].enabled).toBe(false);

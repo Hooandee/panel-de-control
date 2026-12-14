@@ -51,7 +51,6 @@ export function JingleSettings({ background, runtime, statuses }: Props) {
 export function JinglePacks({ background, runtime, statuses }: Props) {
   const { t } = useI18n();
   const packs = packsOf(background);
-  const [added, setAdded] = useState<JinglePackStatus | null>(null);
   const [input, setInput] = useState("");
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,7 +66,6 @@ export function JinglePacks({ background, runtime, statuses }: Props) {
       const state = runtime.getSnapshot().state;
       if (!state) return setError("ambient.error.backend");
       const current = packsOf(state.settings.background);
-      setAdded(pack);
       if (current.some((p) => samePack(p.slug, pack.slug))) return setError("ambient.jingles.duplicate");
       if (current.length >= MAX_PACKS) return setError("ambient.jingles.limit");
       await updatePacks(runtime, (list) => [...list, { slug: pack.slug, enabled: true }]);
@@ -84,7 +82,7 @@ export function JinglePacks({ background, runtime, statuses }: Props) {
     <>
       <Caption>{t("ambient.jingles.packs")}</Caption>
       {packs.map(({ slug, enabled }) => {
-        const status = statuses?.find((s) => samePack(s.slug, slug)) ?? (added && samePack(added.slug, slug) ? added : null);
+        const status = statuses?.find((s) => samePack(s.slug, slug));
         const detail = status?.error ? t(errorKey(status.error)) : status?.count ? t("ambient.jingles.count", { n: status.count }) : undefined;
         if (samePack(slug, COMMUNITY_PACK)) return detail && <Hint key={slug}>Cocoon Community Jingles ({detail})</Hint>;
         return (

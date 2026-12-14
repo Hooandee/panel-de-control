@@ -11,9 +11,8 @@ export interface JinglePackStatus {
   updated: number;
   error: "invalid" | "missing" | "network" | null;
 }
-export const getJinglePacks = callable<[], JinglePackStatus[]>("get_ambient_jingle_packs");
 export const checkJinglePack = callable<[string], JinglePackStatus>("check_ambient_jingle_pack");
-export const refreshJinglePacks = callable<[], void>("refresh_ambient_jingle_packs");
+export const refreshJinglePacks = callable<[], JinglePackStatus[]>("refresh_ambient_jingle_packs");
 export const getGameJingle = callable<[string, string, boolean], Jingle | null>("get_ambient_game_jingle");
 
 export interface CollectionEntry {

@@ -177,6 +177,7 @@ export class AmbientRuntime {
   private refreshKey = "";
   private nextRefresh = 0;
   private gamePhase: GamePhase = "initial";
+  private trailerSound = false;
   private readonly themeAudio = new ThemeAudio(() => (typeof Audio === "function" ? new Audio() : null));
   private themePausedMusic = false;
   /** The game whose soundtrack and trailer sound stay quiet because the user chose their own music over it. */
@@ -900,10 +901,10 @@ export class AmbientRuntime {
     this.gameMedia.select(wantsGameMedia && surface === "home" && !this.inGame && motion === "play" ? selectedAppId : null, packs);
     const settled = this.gameMedia.current();
     if (!settled) this.gamePhase = "initial";
-    const trailerSound = this.syncGameTheme(settled && settled.appid !== this.themeSilencedFor ? settled : null, settings);
+    this.trailerSound = this.syncGameTheme(settled && settled.appid !== this.themeSilencedFor ? settled : null, settings);
     const trailer = wantsTrailers ? settled?.media.trailer ?? null : null;
     if (trailer && owns) {
-      const page = await this.trailerPage(trailer.url, trailerSound ? Math.round(settings.music.volume * 100) : 0);
+      const page = await this.trailerPage(trailer.url, this.trailerSound ? Math.round(settings.music.volume * 100) : 0);
       if (this.stopped || generation !== this.renderGeneration) return;
       if (page && !this.trailerFailedRecently(page) && this.layer.apply({ url: page, kind: "page" }, { transition: "fade", nativeArt: "hide", motion, visible: true, filters: settings.background.filters })) {
         doc?.documentElement.setAttribute("data-pdc-ambient-background", "panel");
@@ -982,20 +983,16 @@ export class AmbientRuntime {
   private async refreshJingles(packs: string): Promise<void> {
     await this.saveChain;
     if (this.stopped || this.refreshKey !== packs) return;
-    try {
-      await rpc.refreshJinglePacks();
-      const jingleStatus = await rpc.getJinglePacks();
-      if (this.stopped || this.refreshKey !== packs) return;
-      this.patch({ jingleStatus });
-      if (jingleStatus.some((pack) => pack.error === "network")) this.nextRefresh = Date.now() + 60000;
-    } catch {
-      if (this.stopped || this.refreshKey !== packs) return;
-      this.nextRefresh = Date.now() + 60000;
-      this.patch({ jingleStatus: packs.split(",").map((slug) => ({ slug, name: "", count: 0, updated: 0, error: "network" })) });
+    const jingleStatus = await rpc.refreshJinglePacks().catch(() =>
+      packs.split(",").map((slug): rpc.JinglePackStatus => ({ slug, name: "", count: 0, updated: 0, error: "network" })));
+    if (this.stopped || this.refreshKey !== packs) return;
+    this.patch({ jingleStatus });
+    if (!this.themeAudio.url && !this.trailerSound && this.gamePhase === "initial" && jingleStatus.some((pack) => pack.count)) {
+      this.gameMedia.catalogReady();
     }
+    if (jingleStatus.some((pack) => pack.error === "network")) this.nextRefresh = Date.now() + 60000;
   }
 
-  /** Only a playing clip takes over the listener's music. Returns whether to unmute the trailer. */
   private syncGameTheme(selection: GameSelection | null, settings: AmbientSettings): boolean {
     if (this.librarySession) {
       this.themeAudio.stop();
@@ -1009,9 +1006,8 @@ export class AmbientRuntime {
       theme: !waitForTrailer && !!(jingle || theme),
       trailer: this.gamePhase !== "soundtrack" && !!wanted?.media.trailer && settings.background.enabled && settings.background.gameTrailers,
     });
-    const trailerSound = pick === "trailer";
     const url = pick === "theme" ? jingle?.url ?? theme?.url : null;
-    let sounding = trailerSound;
+    let sounding = pick === "trailer";
     if (url) {
       sounding = this.themeAudio.play(url, settings.music.volume, jingle ? {
         loop: settings.background.jingleEnd === "loop",
@@ -1033,7 +1029,7 @@ export class AmbientRuntime {
       this.themePausedMusic = false;
       if (this.snapshot.decision.music === "panel" && planForGameState(this.inGame, settings.music.inGameMediaLevel).playing) this.player.resume();
     }
-    return trailerSound;
+    return pick === "trailer";
   }
 
   private trailerFailedRecently(page: string): boolean {

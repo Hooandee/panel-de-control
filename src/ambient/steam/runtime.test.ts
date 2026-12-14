@@ -9,8 +9,7 @@ import type { AmbientSettings } from "../core/types";
 import type { GameMedia } from "./gameMedia";
 
 const rpcMock = vi.hoisted(() => ({
-  refreshJinglePacks: vi.fn(async () => true),
-  getJinglePacks: vi.fn(async () => []),
+  refreshJinglePacks: vi.fn(async () => []),
   getGameJingle: vi.fn(async (): Promise<import("./gameMedia").Jingle | null> => null),
   getAmbientState: vi.fn(),
   scanAmbientSources: vi.fn(),
