@@ -50,6 +50,7 @@ export type ThemeHealthFinding =
   | { id: "resolution"; severity: "setting"; width: number; height: number; panelWidth: number; panelHeight: number }
   | { id: "external_display"; severity: "info" }
   | { id: "reduced_motion"; severity: "setting" }
+  | { id: "cromo_reduced_motion"; severity: "setting" }
   | { id: "steam_beta"; severity: "setting" };
 
 export interface ThemeCleanupPlan {
@@ -296,6 +297,9 @@ export function diagnoseThemeHealth(
   }
 
   const duo = enabled.find(theme => theme.name === "Hooandee Duo");
+  if (display.reducedMotion && enabled.some(theme => theme.name === "Hooandee Cromo")) {
+    findings.push({ id: "cromo_reduced_motion", severity: "setting" });
+  }
   if (display.reducedMotion && duo && !duo.patches.some(patch => patch.name === "Animaciones de menús y carga" && patch.value === "Activadas")) {
     findings.push({ id: "reduced_motion", severity: "setting" });
   }

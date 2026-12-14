@@ -41,6 +41,18 @@ const NO_STYLES: SteamDisplayState = { ...CLEAN_DISPLAY, cssLoaderStyles: 0 };
 const ready = (...themes: CssLoaderSnapshot["themes"][number][]): CssLoaderSnapshot => ({ status: "ready", themes });
 
 describe("diagnoseThemeHealth", () => {
+  it("explains an instant Cromo carousel only when active and reduced motion is requested", () => {
+    const name = "Hooandee Cromo";
+    const keep = new Set([name]);
+    const display = { ...CLEAN_DISPLAY, reducedMotion: true };
+    const snapshot = ready(theme(name, true));
+    const findings = diagnoseThemeHealth(snapshot, backend(), display, keep);
+    expect(findings).toEqual([{ id: "cromo_reduced_motion", severity: "setting" }]);
+    expect(cleanupNeeded(cleanupPlan(snapshot, findings, keep))).toBe(false);
+    expect(diagnoseThemeHealth(snapshot, backend(), CLEAN_DISPLAY, keep)).toEqual([]);
+    expect(diagnoseThemeHealth(ready(theme(name, false)), backend(), { ...display, cssLoaderStyles: 0 }, keep)).toEqual([]);
+  });
+
   it("explains static Duo animations only when Steam requests reduced motion, without proposing cleanup", () => {
     const duo = "Hooandee Duo";
     const snapshot = ready(theme(duo, true));

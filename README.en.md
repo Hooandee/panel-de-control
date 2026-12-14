@@ -67,6 +67,7 @@ battery pill switches from runtime to charging status when plugged in. Add FPS/W
 or frame headroom for 30, 40 or 60 FPS in the editor. A negative margin means the last frame missed
 the target.
 In **Test background**, choose Automatic, Dark scene or Bright scene in the first row, or use a screenshot or library image.
+HUD v2 hides while Steam asks you to confirm quitting a game.
 Under **HUD v2 → HUD shortcut**, press and release controller buttons or keyboard keys to toggle the HUD
 without opening the menu. The shortcut works across games. Each session starts with the HUD visible
 if enabled. Choose a shortcut that neither Steam nor the game uses.
@@ -104,7 +105,7 @@ that keeps going while you play. More on it below.
 ✨ **Themes.** Change how Steam looks from top to bottom with themes you install and update right
 from Panel. The Cromo card shows the cover carousel and explains how to play a game or open its
 details. Themes in early access show an Early label and install from their zip. Compatible themes can show your handheld model on screen.
-If Duo's menus or loading screen appear static, open the shield in Themes to check whether Steam detects reduced motion.
+If Cromo's covers change without sliding or Duo's menus or loading screen appear static, open the shield in Themes to check whether Steam detects reduced motion.
 
 🎮 **Controllers.** Button remapping that works with Handheld Daemon and InputPlumber. Still
 in beta.

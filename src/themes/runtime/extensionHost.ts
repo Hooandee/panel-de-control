@@ -56,6 +56,8 @@ export interface ThemeExtensionAmbientAccess {
    * `null` when nothing is selected. Dropped on unmount; absent on older Panels.
    */
   select?(appid: string | number | null): void;
+  /** Resume Steam's native selection while the theme yields Home. */
+  releaseSelection?(): void;
   /**
    * Opens Ambiente's photo explorer over Big Picture to choose one picture. Settles with a stable `ref` (opaque,
    * at most 512 characters, the same across reboots) and a loopback `url` Big Picture can load; images loaded
@@ -273,6 +275,13 @@ function scopedAmbientAccess(provider: AmbientChannelProvider, themeId: string, 
         if (releaseSelection) releases.delete(releaseSelection);
         releaseSelection = provider.select!(themeId, appid == null ? null : String(appid));
         releases.add(releaseSelection);
+      },
+      releaseSelection() {
+        if (!releaseSelection) return;
+        const release = releaseSelection;
+        releaseSelection = null;
+        releases.delete(release);
+        release();
       },
     } : {}),
     subscribe: (listener) => track(provider.subscribe(listener)),

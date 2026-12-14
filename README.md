@@ -68,6 +68,7 @@ En **Fondo de prueba**, elige Automático, Escena oscura o Escena clara en la pr
 En **HUD v2 → Atajo del HUD**, pulsa y suelta uno o varios botones del mando o teclas para alternar el
 HUD activo sin abrir el menú. El atajo sirve para todos los juegos y cada partida empieza con el
 HUD visible si está activado. Elige una combinación que el juego y Steam no utilicen.
+El HUD v2 se oculta mientras Steam te pide confirmar la salida del juego.
 
 🚀 **Parámetros.** Las opciones de lanzamiento de cada juego convertidas en interruptores con su
 explicación. FSR4, HDR, escalado y compañía, pero solo lo que tu versión de Proton soporta.
@@ -103,7 +104,7 @@ tele que sigue sonando mientras juegas. Más abajo te lo cuento.
 el propio Panel. La ficha de Cromo muestra el carrusel de carátulas y los atajos para jugar y ver
 los detalles de cada juego. Los que están en acceso anticipado salen con la etiqueta Early y se instalan
 desde su zip. Los temas compatibles pueden mostrar tu modelo de portátil en pantalla.
-Si Duo no anima los menús o la pantalla de carga, abre el escudo de Temas para comprobar si Steam detecta movimiento reducido.
+Si las carátulas de Cromo cambian sin deslizarse o Duo no anima los menús o la pantalla de carga, abre el escudo de Temas para comprobar si Steam detecta movimiento reducido.
 
 🎮 **Mandos.** Remapeo de botones que se entiende con Handheld Daemon e InputPlumber. Todavía en
 beta.

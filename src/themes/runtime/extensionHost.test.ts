@@ -1038,8 +1038,12 @@ describe("ambient channel", () => {
     seen?.ambient?.select?.(1669420);
     seen?.ambient?.select?.(null);
     expect(selections).toEqual([["example-theme", "1669420"], ["example-theme", null]]);
-    host.reconcile({ status: "ready", themes: [] });
+    seen?.ambient?.releaseSelection?.();
+    seen?.ambient?.releaseSelection?.();
     expect(released).toEqual(["example-theme:null"]);
+    seen?.ambient?.select?.(1669420);
+    host.reconcile({ status: "ready", themes: [] });
+    expect(released).toEqual(["example-theme:null", "example-theme:1669420"]);
     host.dispose();
     let older: ThemeExtensionMountContext | undefined;
     const olderHost = new ThemeExtensionRuntimeHost({ client: client(), doc: document, ambient: p.value, evaluate: capturing((c) => { older = c; }) });
