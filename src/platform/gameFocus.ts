@@ -23,12 +23,20 @@ function steamUi(): SteamUiFocus | undefined {
  *  beside the game; the library and the game's page have routes of their own. */
 const GAME_ROUTE = "/apprunning";
 
+interface SteamMainWindow {
+  m_locationPathname?: string;
+  BrowserWindow?: Window;
+  m_CompositionStateStore?: CompositionStore;
+}
+
+function mainWindow() {
+  const { SteamUIStore } = globalThis as { SteamUIStore?: { WindowStore?: { GamepadUIMainWindowInstance?: SteamMainWindow } } };
+  return SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance;
+}
+
 function onGameRoute(): boolean {
   try {
-    const main = (globalThis as unknown as { SteamUIStore?: { WindowStore?: { GamepadUIMainWindowInstance?: {
-      m_locationPathname?: string;
-      BrowserWindow?: Window;
-    } } } }).SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance;
+    const main = mainWindow();
     if (!main?.m_locationPathname?.startsWith(GAME_ROUTE)) return false;
     // Exit confirmations keep /apprunning, but the HUD would cover their actions.
     return !main.BrowserWindow?.document.querySelector(".FullModalOverlay .ModalOverlayContent.active .GenericDialogBase");
@@ -91,9 +99,7 @@ interface CompositionStore { GetCurrentlyFocusedAppidSubscribableValue?(): Subsc
 
 export function focusedAppValue(): Subscribable | null {
   try {
-    const store = (globalThis as { SteamUIStore?: { WindowStore?: { GamepadUIMainWindowInstance?: { m_CompositionStateStore?: CompositionStore } } } })
-      .SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance?.m_CompositionStateStore;
-    return store?.GetCurrentlyFocusedAppidSubscribableValue?.() ?? null;
+    return mainWindow()?.m_CompositionStateStore?.GetCurrentlyFocusedAppidSubscribableValue?.() ?? null;
   } catch {
     return null;
   }
