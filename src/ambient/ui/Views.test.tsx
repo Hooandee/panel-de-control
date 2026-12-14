@@ -2,12 +2,20 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AmbientRuntime, AmbientSnapshot } from "../steam/runtime";
+import { checkJinglePack, COMMUNITY_PACK } from "../steam/rpc";
 import { BackgroundView } from "./BackgroundView";
 import { SoundView } from "./SoundView";
 import { openBackgroundLibrary } from "./BackgroundLibrary";
 import { openMediaLibrary } from "./StationsModal";
 
-vi.mock("@decky/ui", () => ({ Focusable: ({ children }: any) => <div>{children}</div> }));
+vi.mock("@decky/ui", () => ({
+  Focusable: ({ children }: any) => <div>{children}</div>,
+  TextField: ({ label, value, onChange }: any) => <input aria-label={label} value={value} onChange={onChange} />,
+}));
+vi.mock("../steam/rpc", () => ({
+  COMMUNITY_PACK: "Flapperultra02/Cocoon-Community-Jingles",
+  checkJinglePack: vi.fn(),
+}));
 vi.mock("../../i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("../steam/runtime", () => ({ gameName: (id: string) => id, favoriteToStation: (favorite: unknown) => favorite }));
 vi.mock("../steam/player", () => ({ trackSource: () => "music" }));
@@ -18,11 +26,15 @@ vi.mock("./NowPlaying", () => ({
   NowPlaying: () => <div>Now playing</div>,
 }));
 vi.mock("./primitives", () => ({
-  Button: ({ label, onActivate }: any) => <button onClick={onActivate}>{label}</button>,
+  Button: ({ label, onActivate, disabled }: any) => <button disabled={disabled} onClick={onActivate}>{label}</button>,
   Caption: ({ children }: any) => <div>{children}</div>,
   Hint: ({ children }: any) => <span>{children}</span>,
   ChoiceRow: ({ label }: any) => <div>{label}</div>,
-  ValueRow: ({ label }: any) => <div>{label}</div>,
+  ValueRow: ({ label, options, value, onChange }: any) => (
+    <label>{label}<select value={value} onChange={(e) => onChange(e.target.value)}>
+      {options.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </select></label>
+  ),
   SliderRow: ({ label }: any) => <div>{label}</div>,
   CornerPicker: ({ label }: any) => <div>{label}</div>,
   ToggleRow: ({ label, checked, onChange }: any) => <label>{label}<input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /></label>,
@@ -107,4 +119,66 @@ it("opens the music library directly below the player and before favorites", () 
   expect(library.nextElementSibling).toBe(screen.getByText("ambient.radio.favorites"));
   fireEvent.click(library);
   expect(openMediaLibrary).toHaveBeenCalledWith("music");
+});
+
+function soundFixture() {
+  const props = fixture();
+  const state = props.snapshot.state!;
+  Object.assign(state.settings.background, { gameThemes: true, gameAudio: "auto" });
+  props.runtime.getSnapshot = () => props.snapshot;
+  vi.mocked(props.runtime.updateSettings).mockImplementation(async (change) => { state.settings = change(state.settings); });
+  return props;
+}
+
+it("only offers jingles when game music can play and defaults older settings to the community pack once", () => {
+  const props = soundFixture();
+  const state = props.snapshot.state!;
+  const { rerender } = render(<SoundView {...props} />);
+  const toggle = screen.getByLabelText<HTMLInputElement>("ambient.jingles.community");
+  expect(toggle.checked).toBe(true);
+  expect(screen.getByText("ambient.jingles.preparing")).toBeTruthy();
+  props.snapshot.jingleStatus = [{ slug: COMMUNITY_PACK, name: "Community", count: 22, updated: 1, error: null }];
+  rerender(<SoundView {...props} />);
+  expect(screen.queryByText("ambient.jingles.preparing")).toBeNull();
+  const end = screen.getByLabelText<HTMLSelectElement>("ambient.jingles.end");
+  expect(end.value).toBe("music");
+  fireEvent.change(end, { target: { value: "loop" } });
+  fireEvent.click(toggle);
+  expect(state.settings.background).toMatchObject({ jingleEnd: "loop", jinglePacks: [{ slug: COMMUNITY_PACK, enabled: false }] });
+  rerender(<SoundView {...props} />);
+  expect(screen.queryByLabelText("ambient.jingles.end")).toBeNull();
+  state.settings.background.gameAudio = "trailerOnly";
+  rerender(<SoundView {...props} />);
+  expect(screen.queryByLabelText("ambient.jingles.community")).toBeNull();
+  expect(screen.queryByLabelText("ambient.jingles.input")).toBeNull();
+  Object.assign(state.settings.background, { gameThemes: false, gameAudio: "auto" });
+  rerender(<SoundView {...props} />);
+  expect(screen.queryByLabelText("ambient.jingles.end")).toBeNull();
+  expect(screen.queryByLabelText("ambient.jingles.input")).toBeNull();
+});
+
+it("checks a pasted pack on confirmation only, saves the resolved slug and lets you disable or remove it", async () => {
+  const props = soundFixture();
+  const state = props.snapshot.state!;
+  state.settings.background.jinglePacks = [];
+  const pack = { slug: "user/music", name: "Mix", count: 10, updated: 1, error: null };
+  vi.mocked(checkJinglePack).mockResolvedValueOnce({ ...pack, error: "missing" }).mockResolvedValueOnce(pack);
+  const { rerender } = render(<SoundView {...props} />);
+  expect(screen.getByLabelText<HTMLInputElement>("ambient.jingles.community").checked).toBe(false);
+  const input = screen.getByLabelText("ambient.jingles.input");
+  fireEvent.change(input, { target: { value: "user/missing" } });
+  expect(checkJinglePack).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText("ambient.jingles.add"));
+  await screen.findByText("ambient.jingles.missing");
+  expect(props.runtime.updateSettings).not.toHaveBeenCalled();
+  fireEvent.change(input, { target: { value: " https://github.com/user/music " } });
+  fireEvent.click(screen.getByText("ambient.jingles.add"));
+  await screen.findByDisplayValue("");
+  expect(checkJinglePack).toHaveBeenLastCalledWith("https://github.com/user/music");
+  expect(state.settings.background.jinglePacks).toEqual([{ slug: pack.slug, enabled: true }]);
+  rerender(<SoundView {...props} />);
+  fireEvent.click(screen.getByLabelText("Mix"));
+  expect(state.settings.background.jinglePacks[0].enabled).toBe(false);
+  fireEvent.click(screen.getByText("ambient.coll.remove"));
+  expect(state.settings.background.jinglePacks).toEqual([]);
 });

@@ -125,6 +125,12 @@ Put your photos, your videos or your games' art behind Home, and let a game's so
 its trailer show when you land on it, and pick which of the two leads. If the covers are hard to read,
 blur or darken the background, or add a vignette, as much as you like.
 
+In **Ambient → Media**, game music first looks for a short clip from
+[Cocoon Community Jingles](https://github.com/Flapperultra02/Cocoon-Community-Jingles) by
+Flapperultra02 and the community creators. If there’s no match, it looks for the soundtrack.
+Play the jingle once, repeat it or continue with the soundtrack. To add other Cocoon packs,
+paste their GitHub links under **More settings**.
+
 If you chose to keep a theme’s background, **Show mine anyway** lets Ambient take it back for
 Panel while keeping your images and settings.
 

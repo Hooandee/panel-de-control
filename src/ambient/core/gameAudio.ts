@@ -1,13 +1,10 @@
-import type { GameAudioSource } from "./types";
+import type { GameAudioSource, JingleEnd } from "./types";
 
 export const GAME_AUDIO_SOURCES: readonly GameAudioSource[] = ["auto", "trailerFirst", "musicOnly", "trailerOnly"];
 
 export type GameAudioPick = "theme" | "trailer" | null;
 
-/**
- * What a selected game sounds with. "auto" is the original behaviour: its soundtrack, and the trailer's own
- * audio only when no soundtrack was found.
- */
+/** The music branch can be a jingle or the soundtrack preview. */
 export function pickGameAudio(source: GameAudioSource, available: { theme: boolean; trailer: boolean }): GameAudioPick {
   const theme = available.theme ? "theme" : null;
   const trailer = available.trailer ? "trailer" : null;
@@ -17,4 +14,12 @@ export function pickGameAudio(source: GameAudioSource, available: { theme: boole
     case "trailerOnly": return trailer;
     default: return theme ?? trailer;
   }
+}
+
+export type GamePhase = "initial" | "fallback" | "soundtrack" | "finished";
+
+/** An unavailable clip falls through to the usual source order. A completed clip never starts the trailer. */
+export function afterJingle(failed: boolean, end?: JingleEnd): GamePhase {
+  if (failed) return "fallback";
+  return end === "soundtrack" ? "soundtrack" : "finished";
 }

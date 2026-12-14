@@ -33,6 +33,7 @@ from .core.image_header import ImageInfo, probe as probe_image
 from .core.m3u import is_channel_list, parse_m3u
 from .core.media_types import media_kind
 from .core.path_guard import resolve_list, resolve_servable
+from .adapters.jingle_repos import JingleCatalog
 from .core.settings import default_settings, normalize_settings
 
 FolderScope = Literal["background", "music", "library"]
@@ -49,7 +50,7 @@ DISCOVER_TTL_SEC = 600
 PLAYLIST_TTL_SEC = 6 * 3600
 DISCOVER_CACHE_SIZE = 64
 _log = logging.getLogger(__name__)
-_EVENT_KINDS = {"playback_error", "radio_error", "conflict", "power", "serve_error", "remote_error", "cache", "video_fullscreen", "share", "selection", "theme_image", "music", "share_firewall", "floating_missing", "playlist_error", "game_art"}
+_EVENT_KINDS = {"playback_error", "radio_error", "conflict", "power", "serve_error", "remote_error", "cache", "video_fullscreen", "share", "selection", "theme_image", "music", "share_firewall", "floating_missing", "playlist_error", "game_art", "jingle"}
 
 
 _GAME_MEDIA_TTL_S = 7 * 24 * 3600
@@ -67,6 +68,7 @@ class AmbientService:
         self._game_media_path = os.path.join(cache_dir, "game-media.json")
         self._game_media: Optional[dict[str, Any]] = None
         self._cache_dir = cache_dir
+        self.jingles = JingleCatalog(os.path.join(cache_dir, "jingles"))
         self._cache_index_path = os.path.join(cache_dir, "index.json")
         self._home = home
         self._generated = GeneratedCache(cache_dir)
@@ -597,6 +599,13 @@ class AmbientService:
             return None
         return self._server.stream_url(url)
 
+    def jingle_packs(self, active_only: bool = True) -> list[str]:
+        with self._lock:
+            background = self._settings["background"]
+            if active_only and (not background["gameThemes"] or background["gameAudio"] == "trailerOnly"):
+                return []
+            return [pack["slug"] for pack in background["jinglePacks"] if not active_only or pack["enabled"]]
+
     def game_media(self, appid: str, name: str, now: Optional[float] = None, store: bool = True) -> dict[str, Any]:
         """Official trailer and a soundtrack preview for a game; found once, remembered for a week."""
         now = time.time() if now is None else now
@@ -1007,6 +1016,8 @@ def _settings_summary(settings: dict[str, Any]) -> dict[str, Any]:
     background, music, radio = settings["background"], settings["music"], settings["radio"]
     return {
         "gameArt": background.get("gameArt"),
+        "jinglePacks": sum(pack["enabled"] for pack in background["jinglePacks"]),
+        "jingleEnd": background["jingleEnd"],
         "pinned": bool(background.get("pinned")),
         "suggestedCollections": [key for key in background.get("collections", []) if key in {"suggested.library", "suggested.nasa", "suggested.bing"}],
         "transition": background.get("transition"),

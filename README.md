@@ -124,6 +124,12 @@ Pon de fondo en Inicio tus fotos, tus vídeos o el arte de tus juegos, y al pasa
 que suene su banda sonora o se vea su tráiler, y elige cuál de los dos manda. Si no se leen bien las
 portadas, difumina u oscurece el fondo, o añade una viñeta, con la intensidad que quieras.
 
+En **Ambiente → Multimedia**, la música del juego busca primero un fragmento corto en
+[Cocoon Community Jingles](https://github.com/Flapperultra02/Cocoon-Community-Jingles), de
+Flapperultra02 y los creadores de la comunidad. Si no lo encuentra, busca la banda sonora.
+Puedes escuchar el jingle una vez, repetirlo o seguir con la banda sonora. En **Más ajustes**
+puedes añadir otros packs de Cocoon pegando su enlace de GitHub.
+
 Si has elegido conservar el fondo de un tema, Ambiente te permite recuperarlo para Panel con
 **Mostrar el mío igualmente**, sin perder tus imágenes ni la configuración.
 

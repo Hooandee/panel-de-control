@@ -34,6 +34,31 @@ def test_state_and_save_roundtrip(host):
     assert saved["music"]["inGameRadio"] == "pause"
 
 
+def test_jingle_catalog_only_refreshes_active_music_and_persists_choices(host, monkeypatch):
+    service = host._ambient_get_service()
+    refreshed = []
+    monkeypatch.setattr(service.jingles, "refresh", refreshed.append)
+    background = run(host.get_ambient_state())["settings"]["background"]
+    run(host.refresh_ambient_jingle_packs())
+    assert not refreshed
+    background.update(gameThemes=True, gameAudio="trailerOnly", jingleEnd="loop",
+                      jinglePacks=[{"slug": "one/demo", "enabled": False}, {"slug": "two/demo", "enabled": True}])
+    run(host.save_ambient_settings({"version": 1, "background": background}))
+    run(host.refresh_ambient_jingle_packs())
+    assert not refreshed
+    background["gameAudio"] = "auto"
+    run(host.save_ambient_settings({"version": 1, "background": background}))
+    run(host.refresh_ambient_jingle_packs())
+    assert refreshed == ["two/demo"]
+    assert run(host.check_ambient_jingle_pack("https://example.com/a/b"))["error"] == "invalid"
+    restored = host._ambient_service_factory()
+    try:
+        assert restored.jingle_packs() == ["two/demo"]
+        assert restored.get_state()["settings"]["background"]["jingleEnd"] == "loop"
+    finally:
+        restored.close()
+
+
 def test_radio_catalog_retry_reaches_service_without_breaking_no_argument_calls(host, monkeypatch):
     refreshes = []
 
