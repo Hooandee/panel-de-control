@@ -1,6 +1,6 @@
 import { DialogButton, Focusable, PanelSectionRow, ToggleField } from "@decky/ui";
 import { FC, useEffect, useRef, useState } from "react";
-import { LuCheck, LuPlug, LuSend, LuSun } from "react-icons/lu";
+import { LuCheck, LuGrid3X3, LuNewspaper, LuPlug, LuSend, LuSun } from "react-icons/lu";
 
 import { SectionLabel, SettingDropdown, StatusPill } from "../accessories/parts";
 import { PixelPreview } from "../accessories/PixelPreview";
@@ -11,7 +11,7 @@ import type { Block } from "../accessories/ComposerEditor";
 import { forgetPreviews, loadPreview, setSceneDraft, useAccessories, usePreviewEpoch, useSceneDraft } from "../accessories/useAccessories";
 import { getEInkState, pauseJsauxApp, retryAccessoryProbe, setAccessoryLanguage, type AccessoriesState } from "../api";
 import { EInkPanel } from "../accessories/eink/EInkPanel";
-import { Chip, ChipRow } from "../components/editor";
+import { iconChipStyle } from "../components/chipStyle";
 import { FocusReturningDropdown } from "../components/FocusReturningDropdown";
 import { useRefocusWhenRemoved } from "../navigation/refocusWhenRemoved";
 import { Loading } from "../components/Loading";
@@ -317,11 +317,15 @@ export const AccesoriosSection: FC = () => {
   return (
     <>
       <PanelSectionRow>
-        <Focusable style={{ marginTop: theme.space.sm }}>
-          <ChipRow>
-            <Chip label={t("eink.ui.device.pixel")} active={device === "pixel"} onPick={() => pick("pixel")} />
-            <Chip label={t("eink.ui.device.eink")} active={device === "eink"} onPick={() => pick("eink")} />
-          </ChipRow>
+        <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.sm, marginTop: theme.space.sm }}>
+          {([["pixel", LuGrid3X3], ["eink", LuNewspaper]] as const).map(([id, Icon]) => (
+            <Focusable key={id} onActivate={() => pick(id)} onClick={() => pick(id)} aria-pressed={device === id}
+              style={{ ...iconChipStyle(device === id), flexDirection: "row", justifyContent: "center", gap: theme.space.sm, padding: "8px 6px",
+                fontSize: theme.font.body, fontWeight: 700 }}>
+              <Icon size={16} />
+              {t(`eink.ui.device.${id}`)}
+            </Focusable>
+          ))}
         </Focusable>
       </PanelSectionRow>
       {device === "eink" ? <EInkPanel /> : device === "pixel" ? <PixelPanel /> : null}

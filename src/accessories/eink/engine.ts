@@ -85,7 +85,9 @@ function persona(): string | null {
 }
 
 export function directorPrefs(prefs: EInkPrefs): DirectorPrefs {
-  return { mode: prefs.mode, rotation: prefs.rotation, rotateMinutes: prefs.rotate_minutes, followGame: prefs.follow_game, notebook: prefs.notebook };
+  // Without a city the weather page has nothing to say: it waits out of the rotation.
+  const rotation = prefs.city ? prefs.rotation : prefs.rotation.filter((screen) => screen !== "weather");
+  return { mode: prefs.mode, rotation, rotateMinutes: prefs.rotate_minutes, followGame: prefs.follow_game, notebook: prefs.notebook };
 }
 
 function moment(now: number): Moment {

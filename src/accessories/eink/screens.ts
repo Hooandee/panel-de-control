@@ -381,7 +381,8 @@ function game(s: Surface, c: InkContext): void {
       ctx.font = serif(14, 700);
       text(ctx, ellipsize(ctx, next.name, rw), rx, y + 48, serif(14, 700));
       ctx.font = serif(12, 400, true);
-      lines(s, wrap(ctx, c.t("eink.ach.rarity", { p: Math.round(next.rarity) }), rw, 1), rx, y + 66, serif(12, 400, true), 15);
+      const detail = next.rarity > 0 ? c.t("eink.ach.rarity", { p: Math.round(next.rarity) }) : next.description;
+      lines(s, wrap(ctx, detail, rw, 2), rx, y + 66, serif(12, 400, true), 15);
     }
   }
 }
@@ -398,7 +399,7 @@ function achievementsPage(s: Surface, c: InkContext): void {
     lines(s, wrap(ctx, c.unlocked.name, W - 120, 2), W / 2, 324, serif(28, 700), 34, "center");
     ctx.font = serif(16, 400, true);
     lines(s, wrap(ctx, c.unlocked.description, W - 140, 2), W / 2, 392, serif(16, 400, true), 21, "center");
-    text(ctx, c.t("eink.ach.rarity", { p: Math.round(c.unlocked.rarity * 10) / 10 }), W / 2, H - 22, sans(12, 500), "center");
+    if (c.unlocked.rarity > 0) text(ctx, c.t("eink.ach.rarity", { p: Math.round(c.unlocked.rarity * 10) / 10 }), W / 2, H - 22, sans(12, 500), "center");
     return;
   }
   text(ctx, c.t("eink.ach.title"), M, 86, display(40));
@@ -419,8 +420,11 @@ function achievementsPage(s: Surface, c: InkContext): void {
     text(ctx, ellipsize(ctx, a.name, w), x, y + 22, serif(19, 700));
     ctx.font = serif(13);
     lines(s, wrap(ctx, a.description, w, 2), x, y + 44, serif(13), 17);
-    bar(s, x, y + 76, w - 70, 12, a.rarity / 100);
-    text(ctx, `${Math.round(a.rarity)} %`, W - M, y + 87, sans(13), "right");
+    // Steam has no global stats for some games: no bar rather than a row of zeros.
+    if (a.rarity > 0) {
+      bar(s, x, y + 76, w - 70, 12, a.rarity / 100);
+      text(ctx, `${Math.round(a.rarity)} %`, W - M, y + 87, sans(13), "right");
+    }
   });
 }
 
@@ -492,6 +496,9 @@ function dashboard(s: Surface, c: InkContext): void {
     weatherGlyph(s, group, mid + 80, 150, 50, c.weather.day);
     text(ctx, `${Math.round(c.weather.temp)}°`, W - M, 176, display(72), "right");
     text(ctx, c.city ?? "", W - M, 214, sans(13, 500), "right");
+  } else {
+    text(ctx, String(c.now.getDate()), (mid + W - M) / 2, 170, display(110), "center");
+    text(ctx, dateLine(c, { month: "long", year: "numeric" }), (mid + W - M) / 2, 210, serif(18, 400, true), "center");
   }
   const shown = c.game ?? c.lastGame;
   if (shown) {

@@ -144,7 +144,9 @@ export const EInkPanel: FC = () => {
 
   if (!state || !prefs) return null;
   const status = statusOf(state);
-  const onPanel = !!preview && preview.sum === state.shown;
+  // Live pages (a clock, friends online) redraw slightly differently every minute: what is on the panel
+  // is the page that was last sent, not a pixel-identical copy of this preview.
+  const onPanel = (!!preview && preview.sum === state.shown) || (!!state.last_push?.ok && state.last_push.scene === current);
   const update = (changes: Parameters<typeof setEInkPrefs>[0]) => void setEInkPrefs(changes).then((r) => { if (r.ok) setState(r as unknown as EInkState); });
   const show = async () => {
     if (sending || onPanel) return;
@@ -177,7 +179,8 @@ export const EInkPanel: FC = () => {
                 <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, display: "flex", alignItems: "center", gap: 6 }}>
                   {state.battery !== null && (
                     <>
-                      <BatteryGlyph percent={state.battery} color={state.battery <= 15 ? theme.color.warn : theme.color.textMuted} />
+                      <BatteryGlyph percent={state.battery} color={state.battery <= 15 ? theme.color.warn : theme.color.textMuted}
+                        style={{ width: 22, height: 10 }} />
                       {t("eink.ui.battery", { p: state.battery })}
                     </>
                   )}

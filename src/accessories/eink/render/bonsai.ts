@@ -79,7 +79,8 @@ export function drawBonsai(s: Surface, o: Options): void {
 
   // Trunk and branches: recursive, thick, bent; drawn on ink so they stay solid.
   const tips: [number, number][] = [];
-  const depth = 2 + o.stage;
+  // Even a sprout gets a few branches and some leaves: a bare stick on day one reads as a dead plant.
+  const depth = 3 + Math.ceil(o.stage * 0.75);
   const branch = (x: number, y: number, angle: number, length: number, width: number, level: number) => {
     if (level === 0 || length < 5 * scale) {
       tips.push([x, y]);
