@@ -1,0 +1,274 @@
+import { DialogButton, Focusable, PanelSectionRow, ToggleField } from "@decky/ui";
+import { FC, useEffect, useRef, useState } from "react";
+import { LuBluetoothOff, LuCheck, LuSearch, LuSend } from "react-icons/lu";
+
+import {
+  getEInkState, pauseJsauxEInkApp, searchEInk, setEInkPrefs,
+  type EInkPrefs, type EInkScreen, type EInkState,
+} from "../../api";
+import { BatteryGlyph } from "../../components/BatteryGlyph";
+import { useLive } from "../../components/editor";
+import { useI18n } from "../../i18n";
+import { useRefocusWhenRemoved } from "../../navigation/refocusWhenRemoved";
+import { theme } from "../../theme";
+import { openCityModal } from "../CityModal";
+import { SectionLabel, SettingDropdown, StatusPill, type StatusTone } from "../parts";
+import { OnPanelDot, TileRows, tileStyle } from "../tiles";
+import { ROTATABLE } from "./director";
+import { renderScreen, showOnPanel } from "./engine";
+import { digest } from "./frame";
+import { InkPreview } from "./InkPreview";
+
+const POLL_MS = 3000;
+const SCREENS: EInkScreen[] = ["newspaper", "bonsai", "clock", "weather", "calendar", "dashboard", "game", "achievements", "photos", "notebook", "steam"];
+const EVERY = [15, 30, 45, 60, 120];
+
+type Status = "ready" | "searching" | "sending" | "off" | "notFound" | "busy";
+
+function statusOf(state: EInkState): Status {
+  if (state.bluetooth === "off" || state.bluetooth === "missing" || state.bluetooth === "error") return "off";
+  if (state.official_active || state.probe === "busy") return "busy";
+  if (state.probe === "sending") return "sending";
+  if (state.probe === "searching") return "searching";
+  if (state.detected) return "ready";
+  return "notFound";
+}
+
+const TONE: Record<Status, StatusTone> = { ready: "ok", sending: "live", searching: "muted", off: "warn", notFound: "muted", busy: "warn" };
+
+// A tile's thumbnail and the hero preview come from the same renderer; drawn one at a time so
+// opening the section never stacks a dozen canvases in a single frame.
+const thumbs = new Map<string, Uint8Array>();
+let queue: Promise<unknown> = Promise.resolve();
+function thumbnail(screen: EInkScreen, prefs: EInkPrefs): Promise<Uint8Array> {
+  const key = `${screen}|${Math.floor(Date.now() / 60_000)}|${JSON.stringify(prefs)}`;
+  const cached = thumbs.get(key);
+  if (cached) return Promise.resolve(cached);
+  const job = queue.then(() => renderScreen(screen, prefs)).then(({ bits }) => {
+    thumbs.set(key, bits);
+    return bits;
+  });
+  queue = job.catch(() => undefined);
+  return job;
+}
+
+const ScreenTile: FC<{ screen: EInkScreen; prefs: EInkPrefs; selected: boolean; onPanel: boolean; onPick: () => void }> = ({ screen, prefs, selected, onPanel, onPick }) => {
+  const { t } = useI18n();
+  const [bits, setBits] = useState<Uint8Array | null>(null);
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void thumbnail(screen, prefs).then((value) => { if (live) setBits(value); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [screen, JSON.stringify(prefs)]);
+  const pick = useLive(onPick);
+  const label = t(`eink.screen.${screen}`);
+  return (
+    <Focusable onActivate={pick} onClick={pick} onGamepadFocus={() => setFocused(true)} onGamepadBlur={() => setFocused(false)}
+      onOKActionDescription={t("accessories.action.preview")} style={tileStyle(focused, selected)}>
+      <InkPreview bits={bits} label={label} style={{ padding: 3, boxShadow: "none" }} />
+      <div style={{ display: "flex", alignItems: "center", gap: 5, width: "100%", justifyContent: "center", minWidth: 0 }}>
+        {onPanel && <OnPanelDot />}
+        <span style={{ fontSize: theme.font.caption, fontWeight: 650, color: selected || focused ? theme.color.textPrimary : theme.color.textMuted,
+          whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}</span>
+      </div>
+    </Focusable>
+  );
+};
+
+const Empty: FC<{ status: Status; onDone: () => void }> = ({ status, onDone }) => {
+  const { t } = useI18n();
+  const root = useRef<HTMLDivElement>(null);
+  useRefocusWhenRemoved(root);
+  const [working, setWorking] = useState(false);
+  const key = status === "off" ? "off" : status === "busy" ? "busy" : "notFound";
+  const act = () => {
+    if (working) return;
+    setWorking(true);
+    const action = status === "busy" ? pauseJsauxEInkApp() : searchEInk();
+    void Promise.resolve(action).catch(() => undefined).finally(() => { setWorking(false); onDone(); });
+  };
+  return (
+    <div ref={root} style={{ ...theme.card, padding: theme.space.lg, display: "flex", flexDirection: "column", alignItems: "center", gap: theme.space.sm, textAlign: "center" }}>
+      {status === "off" ? <LuBluetoothOff size={26} color={theme.color.warn} /> : <LuSearch size={26} color={status === "busy" ? theme.color.warn : theme.color.accent} />}
+      <span style={{ fontSize: theme.font.body, fontWeight: 700, color: theme.color.textPrimary }}>{t(`eink.ui.${key}.title`)}</span>
+      <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.45 }}>{t(`eink.ui.${key}.body`)}</span>
+      {status !== "off" && (
+        <DialogButton onClick={act} aria-disabled={working} style={{ opacity: working ? 0.5 : 1, marginTop: theme.space.xs }}>
+          {status === "busy" ? t("accessories.busy.takeOver") : working ? t("eink.ui.status.searching") : t("eink.ui.search")}
+        </DialogButton>
+      )}
+    </div>
+  );
+};
+
+let lastDraft: EInkScreen | null = null;
+
+export const EInkPanel: FC = () => {
+  const { t } = useI18n();
+  const [state, setState] = useState<EInkState | null>(null);
+  const [draft, setDraftState] = useState<EInkScreen | null>(lastDraft);
+  const [preview, setPreview] = useState<{ bits: Uint8Array; sum: string } | null>(null);
+  const [sending, setSending] = useState(false);
+  const searched = useRef(false);
+  const setDraft = (screen: EInkScreen | null) => { lastDraft = screen; setDraftState(screen); };
+  const refresh = () => void getEInkState().then(setState).catch(() => undefined);
+
+  useEffect(() => {
+    refresh();
+    const timer = setInterval(refresh, POLL_MS);
+    return () => clearInterval(timer);
+  }, []);
+  // Opening the section is the moment to look for a panel BlueZ has not seen lately.
+  useEffect(() => {
+    if (state && !searched.current && state.bluetooth === "on" && !state.detected && !state.official_active) {
+      searched.current = true;
+      void searchEInk().catch(() => undefined);
+    }
+  }, [state?.bluetooth, state?.detected]);
+
+  const prefs = state?.prefs ?? null;
+  const pinned = prefs && prefs.mode !== "auto" ? prefs.mode : null;
+  const lastScene = state?.last_push?.ok && SCREENS.includes(state.last_push.scene as EInkScreen) ? state.last_push.scene as EInkScreen : null;
+  const current: EInkScreen = draft ?? pinned ?? lastScene ?? "newspaper";
+
+  useEffect(() => {
+    if (!prefs) return undefined;
+    let live = true;
+    void renderScreen(current, prefs).then(async ({ bits, frame }) => {
+      const sum = await digest(frame);
+      if (live) setPreview({ bits, sum });
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [current, JSON.stringify(prefs), Math.floor(Date.now() / 60_000)]);
+
+  if (!state || !prefs) return null;
+  const status = statusOf(state);
+  const onPanel = !!preview && preview.sum === state.shown;
+  const update = (changes: Parameters<typeof setEInkPrefs>[0]) => void setEInkPrefs(changes).then((r) => { if (r.ok) setState(r as unknown as EInkState); });
+  const show = async () => {
+    if (sending || onPanel) return;
+    setSending(true);
+    try {
+      if (prefs.mode !== "auto") await setEInkPrefs({ mode: current });
+      await showOnPanel(current, { ...prefs, mode: prefs.mode === "auto" ? "auto" : current });
+      setDraft(null);
+      refresh();
+    } finally {
+      setSending(false);
+    }
+  };
+  const canShow = status === "ready" || status === "notFound" || status === "searching";
+  const rotation = new Set(prefs.rotation);
+  const toggleRotation = (screen: EInkScreen) => {
+    const next = rotation.has(screen) ? prefs.rotation.filter((s) => s !== screen) : [...prefs.rotation, screen];
+    if (next.length) update({ rotation: next });
+  };
+
+  return (
+    <>
+      <PanelSectionRow>
+        <div style={{ display: "flex", flexDirection: "column", gap: theme.space.section, marginTop: theme.space.sm }}>
+          <div style={{ ...theme.card, padding: theme.space.md, display: "flex", flexDirection: "column", gap: theme.space.sm,
+            background: `radial-gradient(120% 80% at 50% 0%, rgba(${theme.color.accentRgb},0.10), ${theme.color.surfaceRaised} 60%)` }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: theme.space.sm }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+                <span style={{ fontSize: theme.font.body, fontWeight: 750, color: theme.color.textPrimary, letterSpacing: 0.2 }}>{t("eink.title")}</span>
+                <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, display: "flex", alignItems: "center", gap: 6 }}>
+                  {state.battery !== null && (
+                    <>
+                      <BatteryGlyph percent={state.battery} color={state.battery <= 15 ? theme.color.warn : theme.color.textMuted} />
+                      {t("eink.ui.battery", { p: state.battery })}
+                    </>
+                  )}
+                  {state.battery === null && t("eink.subtitle")}
+                </span>
+              </div>
+              <StatusPill tone={TONE[status]} label={t(`eink.ui.status.${status}`)} />
+            </div>
+            <InkPreview bits={preview?.bits ?? null} label={t(`eink.screen.${current}`)} />
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space.sm, minWidth: 0 }}>
+              <span style={{ flex: "0 0 auto", padding: "2px 8px", borderRadius: theme.shape.chip, fontSize: 10, fontWeight: 750, letterSpacing: 0.4,
+                textTransform: "uppercase", background: onPanel ? theme.color.ok : `rgba(${theme.color.accentRgb},0.92)`, color: theme.color.onAccent }}>
+                {onPanel ? t("eink.ui.badge.onPanel") : t("eink.ui.badge.preview")}
+              </span>
+              <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: theme.font.body, fontWeight: 700,
+                color: theme.color.textPrimary }}>
+                {t(`eink.screen.${current}`)}{pinned === current ? ` · ${t("eink.ui.pinned")}` : ""}
+              </span>
+            </div>
+            <DialogButton onClick={() => void show()} aria-disabled={!canShow || onPanel}
+              style={{ opacity: canShow ? 1 : 0.5, width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, fontWeight: 750,
+                background: onPanel ? "rgba(255,255,255,0.06)" : theme.color.accent, color: onPanel ? theme.color.textMuted : theme.color.onAccent }}>
+              {onPanel ? <LuCheck /> : <LuSend />}
+              {onPanel ? t("eink.ui.shown") : sending || status === "sending" ? t("eink.ui.sending") : t("eink.ui.show")}
+            </DialogButton>
+            <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, textAlign: "center" }}>
+              {t("eink.ui.refreshes", { n: state.writes.last_day })}
+            </span>
+          </div>
+          {(status === "off" || status === "busy" || (status === "notFound" && !state.remembered)) && <Empty status={status} onDone={refresh} />}
+        </div>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField label={t("eink.ui.auto")} description={t("eink.ui.auto.desc")} checked={prefs.mode === "auto"}
+          onChange={(on) => update({ mode: on ? "auto" : current })} />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, marginTop: theme.space.sm }}>
+          <SectionLabel>{t("eink.ui.screens")}</SectionLabel>
+          <TileRows>
+            {SCREENS.map((screen) => (
+              <ScreenTile key={screen} screen={screen} prefs={prefs} selected={screen === current} onPanel={onPanel && screen === current}
+                onPick={() => setDraft(screen)} />
+            ))}
+          </TileRows>
+        </div>
+      </PanelSectionRow>
+      {prefs.mode === "auto" && (
+        <PanelSectionRow>
+          <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: theme.space.xs, marginTop: theme.space.sm }}>
+            <SectionLabel>{t("eink.ui.rotation")}</SectionLabel>
+            <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.35 }}>{t("eink.ui.rotation.desc")}</span>
+            {ROTATABLE.map((screen) => (
+              <ToggleField key={screen} label={t(`eink.screen.${screen}`)} checked={rotation.has(screen as EInkScreen)}
+                onChange={() => toggleRotation(screen as EInkScreen)} />
+            ))}
+          </Focusable>
+        </PanelSectionRow>
+      )}
+      {prefs.mode === "auto" && (
+        <PanelSectionRow>
+          <SettingDropdown id="eink-every" label={t("eink.ui.every")} description={t("eink.ui.rotation.desc")}
+            options={EVERY.map((m) => ({ data: m, label: t("eink.ui.minutes", { m }) }))}
+            selected={prefs.rotate_minutes} onChange={(option) => update({ rotate_minutes: Number(option.data) })} />
+        </PanelSectionRow>
+      )}
+      <PanelSectionRow>
+        <DialogButton onClick={() => openCityModal((city) => update({ city }))}
+          style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: theme.space.sm }}>
+          <span>{t("eink.ui.city")}</span>
+          <span style={{ color: theme.color.textMuted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {prefs.city?.name ?? t("eink.ui.city.none")}
+          </span>
+        </DialogButton>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField label={t("eink.ui.followGame")} description={t("eink.ui.followGame.desc")} checked={prefs.follow_game}
+          onChange={(on) => update({ follow_game: on })} />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField label={t("eink.ui.notebook")} description={t("eink.ui.notebook.desc")} checked={prefs.notebook}
+          onChange={(on) => update({ notebook: on })} />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <SettingDropdown id="eink-sleep" label={t("eink.ui.sleep")} description={t("eink.ui.sleep.desc")}
+          options={(["bonsai", "newspaper", "game", "off"] as const).map((value) => ({ data: value, label: t(`eink.ui.sleep.${value}`) }))}
+          selected={prefs.sleep} onChange={(option) => update({ sleep: option.data as EInkPrefs["sleep"] })} />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField label={t("eink.ui.enabled")} checked={prefs.enabled} onChange={(on) => update({ enabled: on })} />
+      </PanelSectionRow>
+    </>
+  );
+};

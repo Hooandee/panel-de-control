@@ -1,0 +1,287 @@
+// Runs at plugin scope on the Steam Machine: listens to Steam, asks the director what the e-ink
+// faceplate should show, draws it only when its content changed and sends it only when the picture
+// differs from the one on the panel. Also keeps the sleep picture current.
+
+import {
+  getEInkState, getEInkWeather, pushEInkFrame, setEInkPrefs, setEInkSleepFrame,
+  type EInkKind, type EInkPrefs, type EInkScreen, type EInkState,
+} from "../../api";
+import { getCurrentLanguage, registerCatalog, translateForLang } from "../../i18n";
+import { artCandidates } from "../../ambient/steam/librarySources";
+import * as data from "./data";
+import { choose, edition, type DirectorPrefs, type Moment, type ScreenId } from "./director";
+import { digest, toBase64 } from "./frame";
+import { createSurface, loadImage, surfaceBits, surfaceFrame } from "./render/surface";
+import { inkFontsReady } from "./render/fonts";
+import { PAINTERS, sleepPage, type InkContext, type Weather } from "./screens";
+import { EINK_STRINGS } from "./strings";
+
+registerCatalog(EINK_STRINGS);
+
+const TICK_MS = 30_000;
+const SLEEP_FRAME_MS = 60 * 60_000;
+const ACHIEVEMENTS_TTL_MS = 5 * 60_000;
+
+type Loose = Record<string, unknown> & { unregister?: () => void };
+const steam = () => globalThis as unknown as {
+  SteamClient?: {
+    GameSessions?: Record<string, (cb: (...args: unknown[]) => void) => Loose>;
+    Input?: Record<string, (cb: (...args: unknown[]) => void) => Loose>;
+  };
+  SteamUIStore?: { MainRunningAppID?: number; WindowStore?: { GamepadUIMainWindowInstance?: { BrowserWindow?: Window } } };
+};
+
+interface Live {
+  game: { appid: string; name: string; startedAt: number } | null;
+  lastSession: { appid: string; endedAt: number } | null;
+  screenshotAt: number | null;
+  achievementAt: number | null;
+  lastInputAt: number;
+  editionShownAt: number | null;
+  editionKey: string | null;
+}
+
+const live: Live = {
+  game: null, lastSession: null, screenshotAt: null, achievementAt: null,
+  lastInputAt: Date.now(), editionShownAt: null, editionKey: null,
+};
+const achievementsCache = new Map<string, { at: number; value: data.InkAchievements | null }>();
+let wake: (() => void) | null = null;
+
+function trackGame(now: number): void {
+  const id = steam().SteamUIStore?.MainRunningAppID ?? 0;
+  const appid = id ? String(id) : null;
+  if (appid === (live.game?.appid ?? null)) return;
+  if (live.game) live.lastSession = { appid: live.game.appid, endedAt: now };
+  live.game = appid ? { appid, name: data.gameName(appid), startedAt: now } : null;
+}
+
+async function achievementsFor(appid: string | undefined, now: number): Promise<data.InkAchievements | null> {
+  if (!appid) return null;
+  const cached = achievementsCache.get(appid);
+  if (cached && now - cached.at < ACHIEVEMENTS_TTL_MS && !(live.achievementAt && live.achievementAt > cached.at)) return cached.value;
+  const value = await data.achievements(appid);
+  achievementsCache.set(appid, { at: now, value });
+  return value;
+}
+
+async function firstImage(urls: string[]): Promise<HTMLImageElement | undefined> {
+  for (const url of urls) {
+    try {
+      return await loadImage(url);
+    } catch { /* next candidate */ }
+  }
+  return undefined;
+}
+
+function persona(): string | null {
+  try {
+    const store = (globalThis as unknown as { friendStore?: { m_FriendsUIFriendStore?: { self?: { persona?: { m_strPlayerName?: string } } } } }).friendStore;
+    const name = store?.m_FriendsUIFriendStore?.self?.persona?.m_strPlayerName;
+    return name ? String(name).slice(0, 24) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function directorPrefs(prefs: EInkPrefs): DirectorPrefs {
+  return { mode: prefs.mode, rotation: prefs.rotation, rotateMinutes: prefs.rotate_minutes, followGame: prefs.follow_game, notebook: prefs.notebook };
+}
+
+function moment(now: number): Moment {
+  const date = new Date(now);
+  return {
+    now, hour: date.getHours(), minute: date.getMinutes(),
+    idleMinutes: live.game ? 0 : (now - live.lastInputAt) / 60_000,
+    game: live.game ? { appid: live.game.appid, startedAt: live.game.startedAt } : null,
+    lastSession: live.lastSession, screenshotAt: live.screenshotAt, achievementAt: live.achievementAt,
+    editionShownAt: live.editionShownAt,
+  };
+}
+
+/** Everything a screen may read, with the images it needs already decoded. */
+export async function buildContext(screen: ScreenId, prefs: EInkPrefs, now = Date.now()): Promise<InkContext> {
+  const lang = getCurrentLanguage();
+  const recent = data.recentGames(6, now);
+  const lastGame = recent.find((g) => g.appid !== live.game?.appid) ?? recent[0] ?? null;
+  const shown = live.game?.appid ?? lastGame?.appid;
+  const needs = (...ids: ScreenId[]) => ids.includes(screen);
+  const [weather, news, achievements, screenshot] = await Promise.all([
+    needs("newspaper", "weather", "clock", "dashboard") && prefs.city ? getEInkWeather().catch(() => null) : null,
+    needs("newspaper") ? data.news(recent.slice(0, 4), now) : [],
+    needs("game", "achievements") ? achievementsFor(shown, now) : null,
+    needs("notebook") ? data.lastScreenshot() : needs("photos") ? pickPhoto(now, prefs) : null,
+  ]);
+  const unlocked = live.achievementAt && now - live.achievementAt < 10 * 60_000 ? achievements?.recent[0] ?? null : null;
+  const images: InkContext["images"] = {};
+  if (needs("game") && shown) images.cover = await firstImage(artCandidates(shown, "portrait").map((c) => c.url));
+  if (needs("notebook", "photos") && screenshot) images.screenshot = await firstImage([screenshot.url]);
+  if (needs("achievements")) {
+    const icons = unlocked ? [unlocked.icon] : (achievements?.next.slice(0, 3) ?? []).map((a) => a.icon);
+    images.icons = (await Promise.all(icons.map((url) => (url ? firstImage([url]) : undefined)))) as HTMLImageElement[];
+  }
+  const total = data.totalMinutes();
+  const base = prefs.bonsai.base_minutes ?? total;
+  const reading = weather?.reading ?? null;
+  return {
+    now: new Date(now),
+    locale: lang,
+    t: (key, params) => translateForLang(lang, key, params),
+    idle: moment(now).idleMinutes >= 20,
+    persona: persona(),
+    city: prefs.city?.name ?? null,
+    weather: reading as Weather | null,
+    game: live.game,
+    lastGame,
+    recent,
+    news,
+    friends: needs("newspaper", "dashboard", "steam") ? data.friends() : { online: 0, playing: 0, games: [] },
+    achievements,
+    unlocked,
+    screenshot,
+    images,
+    bonsai: { seed: prefs.bonsai.seed, plantedAt: prefs.bonsai.planted_at * 1000, hours: Math.max(0, total - base) / 60 },
+    edition: edition(new Date(now).getHours()),
+  };
+}
+
+async function pickPhoto(now: number, prefs: EInkPrefs): Promise<data.InkScreenshot | null> {
+  const shots = await data.screenshots(40);
+  if (!shots.length) return null;
+  // A new picture each rotation slot, the same one within it.
+  return shots[Math.floor(now / (prefs.rotate_minutes * 60_000)) % shots.length];
+}
+
+export async function renderScreen(screen: ScreenId | "sleep", prefs: EInkPrefs, now = Date.now()): Promise<{ bits: Uint8Array; frame: Uint8Array }> {
+  await inkFontsReady();
+  const surface = createSurface();
+  if (screen === "sleep") {
+    const target = prefs.sleep === "newspaper" ? "newspaper" : prefs.sleep === "game" ? "game" : "bonsai";
+    const context = await buildContext(target, prefs, now);
+    if (prefs.sleep === "bonsai") sleepPage(surface, context);
+    else PAINTERS[target](surface, context);
+  } else if (screen !== "composer") {
+    PAINTERS[screen](surface, await buildContext(screen, prefs, now));
+  }
+  return { bits: surfaceBits(surface), frame: surfaceFrame(surface) };
+}
+
+/** Draws a screen now and sends it as the user's choice; resolves to the backend's outcome. */
+export async function showOnPanel(screen: ScreenId, prefs: EInkPrefs, kind: EInkKind = "user"): Promise<string> {
+  const { frame } = await renderScreen(screen, prefs);
+  const result = await pushEInkFrame(toBase64(frame), kind, screen);
+  wake?.();
+  return result.ok ? result.outcome : "failed";
+}
+
+export function startEInkEngine(): () => void {
+  let alive = true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let running = false;
+  let lastKey = "";
+  let sleepAt = 0;
+  let sleepDigest: string | null = null;
+  const registrations: Loose[] = [];
+
+  const register = (target: Record<string, (cb: (...args: unknown[]) => void) => Loose> | undefined, name: string,
+    cb: (...args: unknown[]) => void) => {
+    try {
+      const registration = target?.[name]?.(cb);
+      if (registration) registrations.push(registration);
+    } catch { /* not on this client */ }
+  };
+
+  const tick = async () => {
+    if (!alive || running) return;
+    running = true;
+    try {
+      const state: EInkState = await getEInkState();
+      if (!state.supported) alive = false;
+      if (!alive) return;
+      const prefs = state.prefs;
+      if (prefs.bonsai.base_minutes === null) {
+        void setEInkPrefs({ bonsai: { base_minutes: data.totalMinutes() } }).catch(() => undefined);
+      }
+      const now = Date.now();
+      trackGame(now);
+      if (!prefs.enabled || state.official_active) return;
+      const pick = choose(directorPrefs(prefs), moment(now));
+      if (pick.reason === "edition") {
+        const key = `${new Date(now).toDateString()}-${edition(new Date(now).getHours())}`;
+        if (live.editionKey !== key) {
+          live.editionKey = key;
+          live.editionShownAt = now;
+        }
+      }
+      const slot = Math.floor(now / (pick.refreshS * 1000));
+      const key = [pick.screen, pick.reason, slot, live.game?.appid, live.screenshotAt, live.achievementAt, JSON.stringify(prefs)].join("|");
+      if (key !== lastKey) {
+        const { frame } = await renderScreen(pick.screen, prefs, now);
+        if (!alive) return;
+        if ((await digest(frame)) !== state.shown) {
+          const result = await pushEInkFrame(toBase64(frame), "scheduled", pick.screen);
+          if (result.ok) lastKey = key;
+        } else {
+          lastKey = key;
+        }
+      }
+      if (now - sleepAt >= SLEEP_FRAME_MS || (prefs.sleep === "off") !== !state.sleep_frame) {
+        sleepAt = now;
+        if (prefs.sleep === "off") {
+          if (state.sleep_frame) await setEInkSleepFrame(null);
+          sleepDigest = null;
+        } else {
+          const { frame } = await renderScreen("sleep", prefs, now);
+          const sum = await digest(frame);
+          if (sum !== sleepDigest) {
+            const result = await setEInkSleepFrame(toBase64(frame));
+            if (result.ok) sleepDigest = sum;
+          }
+        }
+      }
+    } catch { /* the backend may be restarting; try again next tick */ } finally {
+      running = false;
+      if (alive) {
+        clearTimeout(timer);
+        timer = setTimeout(() => void tick(), TICK_MS);
+      }
+    }
+  };
+
+  wake = () => {
+    lastKey = "";
+    clearTimeout(timer);
+    timer = setTimeout(() => void tick(), 1500);
+  };
+  const soon = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => void tick(), 1500);
+  };
+  const input = () => { live.lastInputAt = Date.now(); };
+
+  const sessions = steam().SteamClient?.GameSessions;
+  register(sessions, "RegisterForScreenshotNotification", () => { live.screenshotAt = Date.now(); soon(); });
+  register(sessions, "RegisterForAchievementNotification", () => { live.achievementAt = Date.now(); soon(); });
+  register(sessions, "RegisterForAppLifetimeNotifications", () => { trackGame(Date.now()); soon(); });
+  register(steam().SteamClient?.Input, "RegisterForControllerInputMessages", input);
+  // Keyboard and mouse land in Steam's main window, not in the plugin's context.
+  const windows = [window, steam().SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance?.BrowserWindow]
+    .filter((w, i, all): w is Window => !!w && all.indexOf(w) === i);
+  const events = ["keydown", "pointerdown", "wheel"] as const;
+  windows.forEach((w) => events.forEach((name) => w.addEventListener(name, input, { passive: true, capture: true })));
+
+  timer = setTimeout(() => void tick(), 5000);
+  return () => {
+    alive = false;
+    wake = null;
+    clearTimeout(timer);
+    windows.forEach((w) => events.forEach((name) => w.removeEventListener(name, input, { capture: true })));
+    registrations.forEach((registration) => {
+      try {
+        registration.unregister?.();
+      } catch { /* already gone */ }
+    });
+  };
+}
+
+export type { EInkScreen };

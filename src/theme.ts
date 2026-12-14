@@ -252,6 +252,14 @@ export const theme = {
       original: HUE_WHEEL,
     } as Record<string, string>,
   },
+  // The JSAUX E-INK faceplate as previewed in Accessories: warm paper, soft black ink and the
+  // bezel around the 648x480 panel (they mirror the e-paper, so they don't follow the accent).
+  eink: {
+    paper: [233, 231, 224] as const,
+    ink: [28, 28, 30] as const,
+    bezel: "#121214",
+    shadow: "0 10px 28px rgba(0,0,0,0.45)",
+  },
   // Shared by the full-screen editors (src/components/editor).
   editor: {
     customSwatch: HUE_WHEEL,

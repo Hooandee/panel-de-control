@@ -669,3 +669,33 @@ def test_a_lock_file_planted_by_another_account_is_ignored(tmp_path):
         assert planted == "absent"
     with vendor_lease(tmp_path / "missing.lock") as none:
         assert none == "absent"
+
+
+def test_prefs_keep_one_tree_per_machine_and_reject_what_the_ui_cannot_mean(tmp_path):
+    from accessories.jsaux_eink.prefs import Prefs
+
+    first = Prefs(tmp_path / "p.json", clock=lambda: 1000.0, seed=lambda: 42).get()
+    again = Prefs(tmp_path / "p.json", clock=lambda: 9999.0, seed=lambda: 7).get()
+    assert first["bonsai"] == again["bonsai"] == {"seed": 42, "planted_at": 1000.0, "base_minutes": None}
+    prefs = Prefs(tmp_path / "p.json")
+    value = prefs.update({"mode": "nope", "rotation": ["bonsai", "game", "x"], "rotate_minutes": 1,
+                          "city": {"name": "Madrid", "lat": 40.4, "lon": -3.7}, "bonsai": {"seed": 1, "base_minutes": 500}})
+    assert value["mode"] == "auto" and value["rotation"] == ["bonsai"] and value["rotate_minutes"] == 5
+    assert value["city"]["name"] == "Madrid" and value["bonsai"]["seed"] == 42 and value["bonsai"]["base_minutes"] == 500
+    assert prefs.update({"bonsai": {"base_minutes": 1}})["bonsai"]["base_minutes"] == 500, "planted once"
+    assert prefs.update({"city": {"lat": 999, "lon": 0}})["city"] is None
+
+
+def test_weather_follows_the_city_chosen_for_the_faceplate(tmp_path):
+    class Source:
+        def current(self, city):
+            return {"temp": 8.0, "code": 2, "day": False, "high": 12.0, "low": 3.0, "for": city["name"]}
+
+        def pending(self, city):
+            return False
+
+    rt = Runtime(settings_dir=tmp_path, device_key="steam_machine", log=lambda *a, **k: None, radio=FakeRadio(),
+                 run=lambda argv, env: 3, sleep_delay=None, weather=Source())
+    assert rt.weather() == {"reading": None, "pending": False}
+    rt.set_prefs({"city": {"name": "Madrid", "lat": 40.4, "lon": -3.7}})
+    assert rt.weather()["reading"]["for"] == "Madrid"

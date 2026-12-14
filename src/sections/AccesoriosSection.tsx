@@ -1,14 +1,17 @@
-import { DialogButton, PanelSectionRow, type SingleDropdownOption, ToggleField } from "@decky/ui";
+import { DialogButton, Focusable, PanelSectionRow, ToggleField } from "@decky/ui";
 import { FC, useEffect, useRef, useState } from "react";
 import { LuCheck, LuPlug, LuSend, LuSun } from "react-icons/lu";
 
+import { SectionLabel, SettingDropdown, StatusPill } from "../accessories/parts";
 import { PixelPreview } from "../accessories/PixelPreview";
 import { DecodedFrames } from "../accessories/pixelFrames";
 import { SceneGallery } from "../accessories/SceneGallery";
 import { SceneOptions } from "../accessories/SceneOptions";
 import type { Block } from "../accessories/ComposerEditor";
 import { forgetPreviews, loadPreview, setSceneDraft, useAccessories, usePreviewEpoch, useSceneDraft } from "../accessories/useAccessories";
-import { pauseJsauxApp, retryAccessoryProbe, setAccessoryLanguage, type AccessoriesState } from "../api";
+import { getEInkState, pauseJsauxApp, retryAccessoryProbe, setAccessoryLanguage, type AccessoriesState } from "../api";
+import { EInkPanel } from "../accessories/eink/EInkPanel";
+import { Chip, ChipRow } from "../components/editor";
 import { FocusReturningDropdown } from "../components/FocusReturningDropdown";
 import { useRefocusWhenRemoved } from "../navigation/refocusWhenRemoved";
 import { Loading } from "../components/Loading";
@@ -16,26 +19,6 @@ import { ValueBar } from "../components/ValueBar";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
 
-
-/** A setting whose explanation sits under its name and whose choices open full width below both,
- *  so long labels and options are never squeezed side by side in the quick access menu. */
-const SettingDropdown: FC<{
-  id: string;
-  label: string;
-  description: string;
-  options: SingleDropdownOption[];
-  selected: unknown;
-  onChange: (option: SingleDropdownOption) => void;
-}> = ({ id, label, description, options, selected, onChange }) => (
-  <FocusReturningDropdown controlId={id} layout="below" childrenContainerWidth="max" menuLabel={label} rgOptions={options}
-    selectedOption={selected} onChange={onChange}
-    label={(
-      <div style={{ display: "flex", flexDirection: "column", gap: theme.space.xs, paddingBottom: theme.space.xs }}>
-        <span>{label}</span>
-        <span style={{ fontSize: theme.font.caption, fontWeight: 400, color: theme.color.textMuted, lineHeight: 1.35 }}>{description}</span>
-      </div>
-    )} />
-);
 
 const HERO_PITCH = 4;
 const HALF_HOURS = Array.from({ length: 48 }, (_, i) => {
@@ -45,16 +28,10 @@ const HALF_HOURS = Array.from({ length: 48 }, (_, i) => {
 
 type Status = "connected" | "detected" | "busy" | "searching";
 
-const StatusPill: FC<{ status: Status }> = ({ status }) => {
+const PixelStatus: FC<{ status: Status }> = ({ status }) => {
   const { t } = useI18n();
-  const colour = status === "connected" || status === "detected" ? theme.color.ok : status === "busy" ? theme.color.warn : theme.color.textMuted;
-  return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 9px", borderRadius: theme.shape.chip,
-      background: "rgba(255,255,255,0.06)", fontSize: theme.font.caption, fontWeight: 650, color: theme.color.textPrimary }}>
-      <span style={{ width: 7, height: 7, borderRadius: theme.shape.round, background: colour, boxShadow: status === "connected" ? `0 0 8px ${colour}` : "none" }} />
-      {t(`accessories.status.${status}`)}
-    </span>
-  );
+  const tone = status === "connected" ? "live" : status === "detected" ? "ok" : status === "busy" ? "warn" : "muted";
+  return <StatusPill tone={tone} label={t(`accessories.status.${status}`)} />;
 };
 
 const Hero: FC<{
@@ -95,7 +72,7 @@ const Hero: FC<{
           <span style={{ fontSize: theme.font.body, fontWeight: 750, color: theme.color.textPrimary, letterSpacing: 0.2 }}>JSAUX PIXEL</span>
           <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t("accessories.device.subtitle")}</span>
         </div>
-        <StatusPill status={status} />
+        <PixelStatus status={status} />
       </div>
       <PixelPreview decoded={decoded} pitch={HERO_PITCH} animate label={title}
         style={{ marginTop: theme.space.xs, opacity: power || !onPanel ? 1 : 0.45, transition: "opacity 240ms ease" }} />
@@ -198,7 +175,7 @@ const sameOptions = (a: Record<string, unknown>, b: Record<string, unknown>) => 
 
 let languageSent: string | null = null;
 
-export const AccesoriosSection: FC = () => {
+const PixelPanel: FC = () => {
   const { t, lang } = useI18n();
   const { state, failed, chooseScene, setBrightness, setPower, setNight, setGameScene, setAlerts, setOnSuspend, refresh } = useAccessories();
   // The words drawn on the panel (dates, "playing") follow Panel's language.
@@ -260,9 +237,7 @@ export const AccesoriosSection: FC = () => {
       </PanelSectionRow>
       <PanelSectionRow>
         <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, marginTop: theme.space.sm }}>
-          <span style={{ fontSize: theme.font.caption, fontWeight: 700, color: theme.color.textMuted, textTransform: "uppercase", letterSpacing: 0.8 }}>
-            {t("accessories.gallery")}
-          </span>
+          <SectionLabel>{t("accessories.gallery")}</SectionLabel>
           <SceneGallery catalog={state.catalog} selectedScene={current?.id ?? ""} panelScene={state.scene ?? ""}
             selectedDrawing={current?.id === "custom" && typeof current.options.drawing === "string" ? current.options.drawing : null}
             panelDrawing={state.scene === "custom" && typeof state.options.drawing === "string" ? state.options.drawing : null}
@@ -316,6 +291,40 @@ export const AccesoriosSection: FC = () => {
           )}
         </>
       )}
+    </>
+  );
+};
+
+type Device = "pixel" | "eink";
+let chosenDevice: Device | null = null;
+
+/** Both JSAUX faceplates fit the Steam Machine; each has its own page under one section. */
+export const AccesoriosSection: FC = () => {
+  const { t } = useI18n();
+  const [device, setDevice] = useState<Device | null>(chosenDevice);
+  useEffect(() => {
+    if (device) return undefined;
+    let live = true;
+    void getEInkState().then((state) => {
+      if (live && !chosenDevice) setDevice(state.remembered || state.detected ? "eink" : "pixel");
+    }).catch(() => { if (live) setDevice("pixel"); });
+    return () => { live = false; };
+  }, [device]);
+  const pick = (next: Device) => {
+    chosenDevice = next;
+    setDevice(next);
+  };
+  return (
+    <>
+      <PanelSectionRow>
+        <Focusable style={{ marginTop: theme.space.sm }}>
+          <ChipRow>
+            <Chip label={t("eink.ui.device.pixel")} active={device === "pixel"} onPick={() => pick("pixel")} />
+            <Chip label={t("eink.ui.device.eink")} active={device === "eink"} onPick={() => pick("eink")} />
+          </ChipRow>
+        </Focusable>
+      </PanelSectionRow>
+      {device === "eink" ? <EInkPanel /> : device === "pixel" ? <PixelPanel /> : null}
     </>
   );
 };

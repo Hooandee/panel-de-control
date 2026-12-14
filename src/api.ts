@@ -1549,6 +1549,28 @@ export interface EInkState {
   sleep_frame: boolean;
   shown: string | null;
   official_active: boolean;
+  prefs: EInkPrefs;
+}
+
+export type EInkScreen =
+  | "newspaper" | "bonsai" | "clock" | "weather" | "calendar" | "dashboard"
+  | "game" | "achievements" | "photos" | "notebook" | "steam";
+
+export interface EInkPrefs {
+  enabled: boolean;
+  mode: "auto" | EInkScreen;
+  rotation: EInkScreen[];
+  rotate_minutes: number;
+  follow_game: boolean;
+  notebook: boolean;
+  sleep: "off" | "bonsai" | "newspaper" | "game";
+  city: WeatherCity | null;
+  bonsai: { seed: number; planted_at: number; base_minutes: number | null };
+}
+
+export interface EInkWeather {
+  reading: { temp: number; code: number; day: boolean; high: number; low: number } | null;
+  pending: boolean;
 }
 
 type EInkResult<T> = ({ ok: true } & T) | { ok: false; error: string };
@@ -1559,6 +1581,8 @@ export const searchEInk = callable<[], EInkResult<EInkState>>("search_eink");
 export const forgetEInk = callable<[], EInkResult<EInkState>>("forget_eink");
 export const setEInkSleepFrame = callable<[frame: string | null], EInkResult<EInkState>>("set_eink_sleep_frame");
 export const pauseJsauxEInkApp = callable<[], { ok: boolean }>("pause_jsaux_eink_app");
+export const setEInkPrefs = callable<[changes: Partial<Omit<EInkPrefs, "bonsai">> & { bonsai?: { base_minutes: number } }], EInkResult<EInkState>>("set_eink_prefs");
+export const getEInkWeather = callable<[], EInkWeather>("get_eink_weather");
 export const getDuoArtwork = callable<[], Record<string, import("./themes/artwork").GameArtwork>>("get_duo_artwork");
 export const getThemeGroups = callable<[account: string], unknown[]>("get_theme_groups");
 export const setThemeGroups = callable<[account: string, groups: unknown[]], { ok: boolean; error?: string; groups?: unknown[] }>("set_theme_groups");

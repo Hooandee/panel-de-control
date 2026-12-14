@@ -1,0 +1,109 @@
+"""What the user chose for the e-ink faceplate. The UI renders; these only steer it."""
+
+import json
+import random
+import threading
+import time
+from pathlib import Path
+
+from json_store import atomic_json_save
+
+SCREENS = ("newspaper", "bonsai", "clock", "weather", "calendar", "dashboard", "game", "achievements",
+           "photos", "notebook", "steam")
+ROTATABLE = ("newspaper", "bonsai", "clock", "weather", "calendar", "dashboard", "photos", "steam")
+SLEEP = ("off", "bonsai", "newspaper", "game")
+DEFAULTS = {
+    "enabled": True,
+    "mode": "auto",
+    "rotation": ["newspaper", "bonsai", "weather", "calendar"],
+    "rotate_minutes": 45,
+    "follow_game": True,
+    "notebook": True,
+    "sleep": "bonsai",
+    "city": None,
+}
+
+
+def _city(value) -> dict | None:
+    if not isinstance(value, dict):
+        return None
+    try:
+        lat, lon = float(value["lat"]), float(value["lon"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    return {"name": str(value.get("name") or "")[:60], "detail": str(value.get("detail") or "")[:80], "lat": lat, "lon": lon}
+
+
+def _clean(value: dict) -> dict:
+    out = dict(DEFAULTS)
+    if isinstance(value.get("enabled"), bool):
+        out["enabled"] = value["enabled"]
+    if value.get("mode") == "auto" or value.get("mode") in SCREENS:
+        out["mode"] = value["mode"]
+    rotation = value.get("rotation")
+    if isinstance(rotation, list):
+        picked = [screen for screen in ROTATABLE if screen in rotation]
+        out["rotation"] = picked or list(DEFAULTS["rotation"])
+    minutes = value.get("rotate_minutes")
+    if isinstance(minutes, int) and not isinstance(minutes, bool):
+        out["rotate_minutes"] = max(5, min(240, minutes))
+    for key in ("follow_game", "notebook"):
+        if isinstance(value.get(key), bool):
+            out[key] = value[key]
+    if value.get("sleep") in SLEEP:
+        out["sleep"] = value["sleep"]
+    out["city"] = _city(value.get("city"))
+    bonsai = value.get("bonsai") if isinstance(value.get("bonsai"), dict) else {}
+    seed, planted, base = bonsai.get("seed"), bonsai.get("planted_at"), bonsai.get("base_minutes")
+    out["bonsai"] = {
+        "seed": seed if isinstance(seed, int) and 0 <= seed < 2**32 else None,
+        "planted_at": float(planted) if isinstance(planted, (int, float)) and planted > 0 else None,
+        "base_minutes": int(base) if isinstance(base, (int, float)) and base >= 0 else None,
+    }
+    return out
+
+
+class Prefs:
+    def __init__(self, path: Path, clock=time.time, seed=lambda: random.getrandbits(32)):
+        self._path, self._clock, self._seed = Path(path), clock, seed
+        self._lock = threading.Lock()
+        try:
+            stored = json.loads(self._path.read_text())
+        except (OSError, ValueError):
+            stored = {}
+        self._value = _clean(stored if isinstance(stored, dict) else {})
+        # Every machine grows its own tree, planted the first time the faceplate is set up.
+        bonsai = self._value["bonsai"]
+        if bonsai["seed"] is None or bonsai["planted_at"] is None:
+            self._value["bonsai"] = {**bonsai, "seed": bonsai["seed"] if bonsai["seed"] is not None else self._seed(),
+                                     "planted_at": bonsai["planted_at"] or self._clock()}
+            self._write(self._value)
+
+    def _write(self, value: dict) -> None:
+        try:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_json_save(str(self._path), value)
+        except OSError:
+            pass
+
+    def get(self) -> dict:
+        with self._lock:
+            return json.loads(json.dumps(self._value))
+
+    def update(self, changes: dict) -> dict:
+        if not isinstance(changes, dict):
+            raise ValueError("prefs must be an object")
+        with self._lock:
+            merged = {**self._value, **{key: value for key, value in changes.items() if key != "bonsai"}}
+            bonsai = changes.get("bonsai")
+            # The UI may only record how many minutes the library had when the tree was planted, once.
+            if isinstance(bonsai, dict) and self._value["bonsai"]["base_minutes"] is None:
+                merged["bonsai"] = {**self._value["bonsai"], "base_minutes": bonsai.get("base_minutes")}
+            else:
+                merged["bonsai"] = self._value["bonsai"]
+            self._value = _clean(merged)
+            value = json.loads(json.dumps(self._value))
+        self._write(value)
+        return value

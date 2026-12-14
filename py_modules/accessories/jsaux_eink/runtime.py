@@ -6,8 +6,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 from ..core.official import OfficialApp, run as _run, uid_of as _uid_of
+from ..core.weather import WeatherSource
 from ..core.sleep_delay import SleepDelay
 from ..core.worker import Worker
+from .prefs import Prefs
 from .service import EInkService, Radio, decode_frame, vendor_lease
 
 SUPPORTED_DEVICES = frozenset({"steam_machine"})
@@ -21,9 +23,12 @@ class Runtime:
                  radio: Radio | None = None, user: str = "deck", uid: int | None = None,
                  run: Callable[[list[str], dict], int] | None = None,
                  monotonic: Callable[[], float] = time.monotonic,
-                 sleep_delay: Callable[..., SleepDelay] | None = SleepDelay):
+                 sleep_delay: Callable[..., SleepDelay] | None = SleepDelay,
+                 weather: WeatherSource | None = None):
         self.supported = device_key in SUPPORTED_DEVICES
         self._log = log
+        self.prefs = Prefs(Path(settings_dir) / "accessories" / "jsaux_eink_prefs.json")
+        self._weather = weather or WeatherSource()
         uid = uid if uid is not None else _uid_of(user)
         self._official = OfficialApp(OFFICIAL_UNIT, user=user, uid=uid, run=run or _run, monotonic=monotonic)
         if radio is None and self.supported:
@@ -67,7 +72,18 @@ class Runtime:
     def state(self) -> dict:
         state = self.service.state()
         state["official_active"] = self.supported and self._official.active()
+        state["prefs"] = self.prefs.get()
         return state
+
+    def set_prefs(self, changes: dict) -> dict:
+        self.prefs.update(changes)
+        return self.state()
+
+    def weather(self) -> dict:
+        city = self.prefs.get()["city"]
+        if not self.supported or city is None:
+            return {"reading": None, "pending": False}
+        return {"reading": self._weather.current(city), "pending": self._weather.pending(city)}
 
     def push(self, frame: object, kind: str, scene: str | None) -> dict:
         if not self.supported:
