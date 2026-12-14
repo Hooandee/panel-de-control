@@ -1,0 +1,108 @@
+// Decides what the e-ink faceplate shows and when it is worth a refresh. Every refresh costs the
+// panel's battery, so the director only asks for one when the picture would actually change, and
+// it picks moments: a game starting, a screenshot just taken, an achievement, the morning paper.
+
+export type ScreenId =
+  | "newspaper" | "bonsai" | "clock" | "weather" | "calendar" | "dashboard"
+  | "game" | "achievements" | "photos" | "notebook" | "steam" | "composer";
+
+export const SCREENS: readonly ScreenId[] = [
+  "newspaper", "bonsai", "clock", "weather", "calendar", "dashboard",
+  "game", "achievements", "photos", "notebook", "steam", "composer",
+];
+
+/** Screens the rotation can use; game-only screens need a game. */
+export const ROTATABLE: readonly ScreenId[] = ["newspaper", "bonsai", "clock", "weather", "calendar", "dashboard", "photos", "steam"];
+
+export interface DirectorPrefs {
+  /** "auto" lets the director choose; any screen id pins it. */
+  mode: "auto" | ScreenId;
+  rotation: ScreenId[];
+  rotateMinutes: number;
+  /** While a game runs: the game page, or keep the pinned/rotating screen. */
+  followGame: boolean;
+  /** A screenshot taken in game goes to the notebook page for this long. */
+  notebook: boolean;
+}
+
+export const DEFAULT_PREFS: DirectorPrefs = {
+  mode: "auto",
+  rotation: ["newspaper", "bonsai", "weather", "calendar"],
+  rotateMinutes: 45,
+  followGame: true,
+  notebook: true,
+};
+
+export interface Moment {
+  now: number;
+  /** Local hour and minute, already in the user's zone. */
+  hour: number;
+  minute: number;
+  /** Minutes since the last physical input on the machine. */
+  idleMinutes: number;
+  game: { appid: string; startedAt: number } | null;
+  lastSession: { appid: string; endedAt: number } | null;
+  screenshotAt: number | null;
+  achievementAt: number | null;
+  /** When the current edition of the paper was first shown, if today's is out. */
+  editionShownAt: number | null;
+}
+
+export interface Pick {
+  screen: ScreenId;
+  /** Why, for the UI ("Jugando", "Edición de la mañana") and the journal. */
+  reason: "pinned" | "playing" | "screenshot" | "achievement" | "session" | "edition" | "rotation";
+  /** How often this screen's content can change while it stays up, in seconds. */
+  refreshS: number;
+}
+
+const MIN = 60_000;
+const SCREENSHOT_MS = 15 * MIN;
+const ACHIEVEMENT_MS = 10 * MIN;
+const SESSION_MS = 30 * MIN;
+const IDLE_MINUTES = 20;
+const IDLE_REFRESH_S = 15 * 60;
+
+/** Content that only changes once a minute (a clock) slows down when nobody is looking. */
+const ACTIVE_REFRESH_S: Record<ScreenId, number> = {
+  newspaper: 6 * 3600, bonsai: 3600, clock: 60, weather: 30 * 60, calendar: 3600, dashboard: 60,
+  game: 5 * 60, achievements: 10 * 60, photos: 3600, notebook: 3600, steam: 5 * 60, composer: 60,
+};
+
+export function edition(hour: number): "morning" | "evening" | null {
+  if (hour >= 6 && hour < 12) return "morning";
+  if (hour >= 18 && hour < 23) return "evening";
+  return null;
+}
+
+function refresh(screen: ScreenId, idleMinutes: number): number {
+  const base = ACTIVE_REFRESH_S[screen];
+  return idleMinutes >= IDLE_MINUTES ? Math.max(base, IDLE_REFRESH_S) : base;
+}
+
+export function choose(prefs: DirectorPrefs, m: Moment): Pick {
+  const pick = (screen: ScreenId, reason: Pick["reason"]): Pick => ({ screen, reason, refreshS: refresh(screen, m.idleMinutes) });
+  if (prefs.mode !== "auto") {
+    const followsGame = prefs.followGame && m.game && prefs.mode !== "game" && prefs.mode !== "notebook";
+    if (!followsGame) return pick(prefs.mode, "pinned");
+  }
+  if (m.game) {
+    if (prefs.notebook && m.screenshotAt !== null && m.now - m.screenshotAt < SCREENSHOT_MS) return pick("notebook", "screenshot");
+    if (m.achievementAt !== null && m.now - m.achievementAt < ACHIEVEMENT_MS) return pick("achievements", "achievement");
+    if (prefs.followGame || prefs.mode === "auto") return pick("game", "playing");
+  }
+  if (prefs.mode !== "auto") return pick(prefs.mode, "pinned");
+  if (m.lastSession && m.now - m.lastSession.endedAt < SESSION_MS) return pick("game", "session");
+  const paper = prefs.rotation.includes("newspaper") && edition(m.hour);
+  if (paper && (m.editionShownAt === null || m.now - m.editionShownAt < 45 * MIN)) return pick("newspaper", "edition");
+  const pool = prefs.rotation.filter((id) => ROTATABLE.includes(id));
+  if (!pool.length) return pick("bonsai", "rotation");
+  const slot = Math.floor(m.now / (Math.max(5, prefs.rotateMinutes) * MIN));
+  return pick(pool[slot % pool.length], "rotation");
+}
+
+/** When the next frame is due for a screen that stays up, aligned so a clock flips on the minute. */
+export function nextRefreshAt(now: number, refreshS: number): number {
+  const step = refreshS * 1000;
+  return Math.floor(now / step) * step + step;
+}
