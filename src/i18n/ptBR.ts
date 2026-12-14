@@ -959,6 +959,8 @@ export const ptBR: Record<string, string> = {
   "themes.health.resolution.title": "Resolução diferente da tela",
   "themes.health.resolution.detail": "A Steam é desenhada em {drawn}; a tela é {panel}.",
   "themes.health.reduced_motion.title": "Movimento reduzido no Duo",
+  "themes.health.cromo_reduced_motion.title": "Movimento reduzido no Cromo",
+  "themes.health.cromo_reduced_motion.detail": "O Steam informa que a redução de movimento está ativa. O Cromo respeita essa preferência e troca as capas sem deslizá-las.",
   "themes.health.reduced_motion.detail": "O Steam solicita movimento reduzido. Para restaurar as transições apenas no Duo, selecione Animações dos menus e do carregamento → Ativadas nas configurações do Duo. Se a opção não aparecer, atualize o Duo.",
   "themes.health.external_display.title": "Tela externa",
   "themes.health.external_display.detail": "Com uma tela externa a escala e o tamanho mudam; os temas são testados na tela integrada.",
