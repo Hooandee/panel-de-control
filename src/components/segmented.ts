@@ -11,6 +11,7 @@ export const segmentGroupStyle: CSSProperties = themed(() => ({
   gap: 4,
   padding: 4,
   ...theme.card,
+  borderRadius: theme.shape.track(4),
 }));
 
 export function segmentItemStyle(active: boolean): CSSProperties {
@@ -19,7 +20,7 @@ export function segmentItemStyle(active: boolean): CSSProperties {
     alignItems: "center",
     justifyContent: "center",
     gap: 5,
-    borderRadius: theme.radius.sm,
+    borderRadius: theme.shape.control,
     fontSize: theme.font.body,
     fontWeight: active ? 600 : 400,
     color: active ? theme.color.selectedText : theme.color.textMuted,

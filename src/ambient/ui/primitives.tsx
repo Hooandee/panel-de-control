@@ -6,16 +6,17 @@ import { ContainedSlider } from "../../components/ContainedSlider";
 import type { OverlayCorner } from "../core/types";
 import { isCollapsed, setCollapsed } from "../../platform/preferences";
 
-import { theme } from "../../theme";
+import { theme, themed } from "../../theme";
 
-export const cardStyle: CSSProperties = {
+// Live: spread it where it is used, so a theme change reaches the DOM (a spread at load time kept Panel's own).
+export const cardStyle: CSSProperties = themed((): CSSProperties => ({
   ...theme.card,
   padding: theme.space.md,
   display: "flex",
   flexDirection: "column",
   gap: theme.space.sm,
   marginBottom: theme.space.card,
-};
+}));
 
 export const CardTitle: FC<{ icon: ReactNode; title: string; trailing?: ReactNode; wrap?: boolean }> = ({ icon, title, trailing, wrap }) => (
   <div style={{ display: "flex", alignItems: wrap ? "flex-start" : "center", gap: theme.space.sm, fontSize: theme.font.body, fontWeight: 600, color: theme.color.textPrimary }}>
@@ -44,7 +45,7 @@ export const Button: FC<{ label: ReactNode; primary?: boolean; onActivate: () =>
     onClick={disabled ? undefined : onActivate}
     style={{
       minHeight: 34,
-      borderRadius: theme.radius.sm,
+      borderRadius: theme.shape.control,
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
@@ -77,7 +78,7 @@ export const Row: FC<{ swatch?: ReactNode; title: string; subtitle?: string; tra
       alignItems: "center",
       gap: 10,
       padding: "7px 6px",
-      borderRadius: theme.radius.sm,
+      borderRadius: theme.shape.container,
       cursor: onActivate ? "pointer" : "default",
       background: selected ? `rgba(${theme.color.accentRgb},0.12)` : "transparent",
       boxShadow: selected ? `inset 0 0 0 1px rgba(${theme.color.accentRgb},0.4)` : "none",
@@ -96,7 +97,7 @@ export const Check: FC<{ on: boolean }> = ({ on }) => (
   <span style={{
     width: 18,
     height: 18,
-    borderRadius: "50%",
+    borderRadius: theme.shape.round,
     flexShrink: 0,
     display: "grid",
     placeItems: "center",
@@ -120,7 +121,7 @@ export const Swatch: FC<{ background: string; image?: string | null }> = ({ back
 );
 
 export const Segmented: FC<{ options: { value: string; label: string }[]; value: string; onChange: (value: string) => void; centerLabels?: boolean }> = ({ options, value, onChange, centerLabels = false }) => (
-  <Focusable flow-children="row" style={{ display: "grid", gridTemplateColumns: `repeat(${options.length}, 1fr)`, gap: 3, padding: 3, borderRadius: theme.radius.sm, background: "rgba(255,255,255,0.05)" }}>
+  <Focusable flow-children="row" style={{ display: "grid", gridTemplateColumns: `repeat(${options.length}, 1fr)`, gap: 3, padding: 3, borderRadius: theme.shape.track(3), background: "rgba(255,255,255,0.05)" }}>
     {options.map((option) => {
       const active = option.value === value;
       return (
@@ -133,7 +134,7 @@ export const Segmented: FC<{ options: { value: string; label: string }[]; value:
             fontSize: theme.font.caption,
             textAlign: "center",
             padding: "7px 2px",
-            borderRadius: 6,
+            borderRadius: theme.shape.control,
             lineHeight: 1.2,
             cursor: "pointer",
             color: active ? theme.color.textPrimary : theme.color.textMuted,
@@ -227,14 +228,14 @@ export const ToggleRow: FC<{ label: string; description?: string; checked: boole
     aria-label={label}
     onActivate={() => onChange(!checked)}
     onClick={() => onChange(!checked)}
-    style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 6px", borderRadius: theme.radius.sm, cursor: "pointer" }}
+    style={{ display: "flex", alignItems: "center", gap: 10, padding: "7px 6px", borderRadius: theme.shape.container, cursor: "pointer" }}
   >
     <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
       <span style={{ fontSize: theme.font.body, color: theme.color.textPrimary }}>{label}</span>
       {description && <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.35 }}>{description}</span>}
     </div>
-    <span aria-hidden style={{ flexShrink: 0, width: 36, height: 20, borderRadius: 10, padding: 2, boxSizing: "border-box", background: checked ? theme.color.accent : "rgba(255,255,255,0.18)", transition: "background 160ms ease" }}>
-      <span style={{ display: "block", width: 16, height: 16, borderRadius: "50%", background: "#fff", transform: `translateX(${checked ? 16 : 0}px)`, transition: "transform 160ms ease" }} />
+    <span aria-hidden style={{ flexShrink: 0, width: 36, height: 20, borderRadius: theme.shape.chip, padding: 2, boxSizing: "border-box", background: checked ? theme.color.accent : "rgba(255,255,255,0.18)", transition: "background 160ms ease" }}>
+      <span style={{ display: "block", width: 16, height: 16, borderRadius: theme.shape.round, background: "#fff", transform: `translateX(${checked ? 16 : 0}px)`, transition: "transform 160ms ease" }} />
     </span>
   </Focusable>
 );
@@ -259,7 +260,7 @@ export function CornerPicker({ label, value, labels, onChange }: {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <SettingLabel label={label} value={labels[value]} />
-      <Focusable flow-children="grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, padding: 6, aspectRatio: "16 / 9", borderRadius: theme.radius.sm, background: "rgba(255,255,255,0.05)", boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }}>
+      <Focusable flow-children="grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, padding: 6, aspectRatio: "16 / 9", borderRadius: theme.shape.container, background: "rgba(255,255,255,0.05)", boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }}>
         {CORNERS.map((corner) => {
           const on = corner === value;
           return (
@@ -268,7 +269,7 @@ export function CornerPicker({ label, value, labels, onChange }: {
               aria-label={labels[corner]}
               onActivate={() => onChange(corner)}
               onClick={() => onChange(corner)}
-              style={{ display: "flex", alignItems: corner.startsWith("top") ? "flex-start" : "flex-end", justifyContent: corner.endsWith("left") ? "flex-start" : "flex-end", padding: 6, borderRadius: 6, cursor: "pointer", background: on ? `rgba(${theme.color.accentRgb},0.14)` : "transparent" }}
+              style={{ display: "flex", alignItems: corner.startsWith("top") ? "flex-start" : "flex-end", justifyContent: corner.endsWith("left") ? "flex-start" : "flex-end", padding: 6, borderRadius: theme.shape.inset, cursor: "pointer", background: on ? `rgba(${theme.color.accentRgb},0.14)` : "transparent" }}
             >
               <span style={{ width: 34, height: 20, borderRadius: 5, background: on ? theme.color.accent : "rgba(255,255,255,0.18)" }} />
             </Focusable>
@@ -292,7 +293,7 @@ export const MoreSettings: FC<{ id: string; label: string; children: ReactNode }
       <Focusable
         onActivate={toggle}
         onClick={toggle}
-        style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 6px", borderRadius: theme.radius.sm, cursor: "pointer", color: theme.color.textMuted, fontSize: theme.font.caption, fontWeight: 600 }}
+        style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 6px", borderRadius: theme.shape.control, cursor: "pointer", color: theme.color.textMuted, fontSize: theme.font.caption, fontWeight: 600 }}
       >
         <span style={{ flex: 1 }}>{label}</span>
         <Chevron size={14} />
@@ -365,13 +366,13 @@ export const Tile: FC<{
     onClick={onActivate}
     onOKActionDescription={activateHint}
     {...menuHandlers(menu)}
-    style={{ "--pdc-focus-radius": "12px", width: TILE_PX, flexShrink: 0, display: "flex", flexDirection: "column", gap: 5, cursor: "pointer", borderRadius: 12, padding: 0, background: "transparent" } as CSSProperties}
+    style={{ "--pdc-focus-radius": `${theme.shape.container}px`, width: TILE_PX, flexShrink: 0, display: "flex", flexDirection: "column", gap: 5, cursor: "pointer", borderRadius: theme.shape.container, padding: 0, background: "transparent" } as CSSProperties}
   >
     <span style={{
       position: "relative",
       width: TILE_PX,
       height: TILE_PX,
-      borderRadius: 12,
+      borderRadius: theme.shape.inset,
       display: "grid",
       placeItems: "center",
       color: theme.color.textMuted,
@@ -391,15 +392,15 @@ export const Tile: FC<{
         </span>
       )}
       {removing && (
-        <span style={{ position: "absolute", left: 5, top: 5, width: 20, height: 20, borderRadius: "50%", display: "grid", placeItems: "center", background: "rgba(220,60,60,0.95)", color: "#fff" }}>
+        <span style={{ position: "absolute", left: 5, top: 5, width: 20, height: 20, borderRadius: theme.shape.round, display: "grid", placeItems: "center", background: "rgba(220,60,60,0.95)", color: "#fff" }}>
           <LuX size={12} strokeWidth={3} />
         </span>
       )}
       {selectable && !selected && !removing && (
-        <span style={{ position: "absolute", right: 5, top: 5, width: 18, height: 18, borderRadius: "50%", boxSizing: "border-box", border: "1.5px solid rgba(255,255,255,0.85)", background: "rgba(0,0,0,0.35)" }} />
+        <span style={{ position: "absolute", right: 5, top: 5, width: 18, height: 18, borderRadius: theme.shape.round, boxSizing: "border-box", border: "1.5px solid rgba(255,255,255,0.85)", background: "rgba(0,0,0,0.35)" }} />
       )}
       {selected && !removing && (
-        <span style={{ position: "absolute", right: 5, top: 5, width: 18, height: 18, borderRadius: "50%", display: "grid", placeItems: "center", background: theme.color.accent, color: theme.color.onAccent }}>
+        <span style={{ position: "absolute", right: 5, top: 5, width: 18, height: 18, borderRadius: theme.shape.round, display: "grid", placeItems: "center", background: theme.color.accent, color: theme.color.onAccent }}>
           <LuCheck size={11} strokeWidth={3} />
         </span>
       )}

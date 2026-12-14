@@ -33,7 +33,7 @@ const TdpConflictBody: FC<Props> = ({ onTakeAll, closeModal }) => {
         style={{
           width: 56,
           height: 56,
-          borderRadius: theme.radius.md,
+          borderRadius: theme.shape.inset,
           background: theme.color.warn,
           display: "grid",
           placeItems: "center",

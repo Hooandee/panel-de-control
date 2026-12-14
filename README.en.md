@@ -66,6 +66,8 @@ battery power. **Session** shows the clock, current session duration and total p
 battery pill switches from runtime to charging status when plugged in. Add FPS/W (while discharging)
 or frame headroom for 30, 40 or 60 FPS in the editor. A negative margin means the last frame missed
 the target.
+In **Test background**, choose Automatic, Dark scene or Bright scene in the first row, or use a screenshot or library image.
+HUD v2 hides while Steam asks you to confirm quitting a game.
 Under **HUD v2 → HUD shortcut**, press and release controller buttons or keyboard keys to toggle the HUD
 without opening the menu. The shortcut works across games. Each session starts with the HUD visible
 if enabled. Choose a shortcut that neither Steam nor the game uses.
@@ -101,7 +103,9 @@ a moment.
 that keeps going while you play. More on it below.
 
 ✨ **Themes.** Change how Steam looks from top to bottom with themes you install and update right
-from Panel. Themes in early access show an Early label and install from their zip. Compatible themes can show your handheld model on screen.
+from Panel. The Cromo card shows the cover carousel and explains how to play a game or open its
+details. Themes in early access show an Early label and install from their zip. Compatible themes can show your handheld model on screen.
+If Cromo's covers change without sliding or Duo's menus or loading screen appear static, open the shield in Themes to check whether Steam detects reduced motion.
 
 🎮 **Controllers.** Button remapping that works with Handheld Daemon and InputPlumber. Still
 in beta.
@@ -151,6 +155,9 @@ work in Steam Big Picture just like on Linux, with no CSS Loader: install, enabl
 Panel itself. The other sections show what your device reports and will open up over time. In
 Themes you pick the look of Panel itself: Glass, Instrument or Editorial. If something doesn't work as
 you expected, you can send me a report from Settings.
+
+With Cromo in Big Picture, press the Xbox button once for Game Bar or twice in quick succession
+for the Steam menu. During a game, a double press opens the pause menu.
 
 ## 🕹️ Devices
 

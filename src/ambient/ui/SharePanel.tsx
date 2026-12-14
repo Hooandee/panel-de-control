@@ -17,7 +17,7 @@ const Qr: FC<{ text: string }> = ({ text }) => {
   const quiet = 3;
   return (
     <svg role="img" aria-label={text} viewBox={`${-quiet} ${-quiet} ${size + quiet * 2} ${size + quiet * 2}`} shapeRendering="crispEdges"
-      width={QR_PX} height={QR_PX} style={{ width: QR_PX, height: QR_PX, flexShrink: 0, background: "#fff", borderRadius: 12 }}>
+      width={QR_PX} height={QR_PX} style={{ width: QR_PX, height: QR_PX, flexShrink: 0, background: "#fff", borderRadius: theme.shape.inset }}>
       <path d={path} fill="#000" />
     </svg>
   );

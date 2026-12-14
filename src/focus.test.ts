@@ -14,8 +14,10 @@ describe("buildFocusCss", () => {
     expect(css).toContain("box-shadow");
   });
 
-  it("rounds the ring so square controls don't get sharp corners", () => {
-    expect(css).toContain("border-radius: var(--pdc-focus-radius, 10px) !important");
+  it("rounds only controls without a shape of their own, so a pill stays a pill when focused", () => {
+    expect(css).toMatch(/\.gpfocus:not\(\[style\*="border-radius"\]\) \{\s*border-radius: var\(--pdc-focus-radius, 10px\) !important;/);
+    const ring = css.slice(css.indexOf(`.${PDC_ROOT} .gpfocus {`), css.indexOf("}", css.indexOf(`.${PDC_ROOT} .gpfocus {`)));
+    expect(ring).not.toContain("border-radius");
   });
 
   it("lets explicit QAM surfaces override higher-specificity theme focus radii", () => {

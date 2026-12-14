@@ -20,7 +20,7 @@ const Body: FC<Opts & { closeModal?: () => void }> = ({ moduleName, body, onDisa
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: theme.space.md, maxWidth: 420, margin: "0 auto", padding: theme.space.lg }}>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: theme.space.xs }}>
-        <div style={{ width: 56, height: 56, borderRadius: theme.radius.md, background: theme.color.surfaceRaised, display: "grid", placeItems: "center", boxShadow: `inset 0 0 0 1px ${theme.color.warn}` }}>
+        <div style={{ width: 56, height: 56, borderRadius: theme.shape.inset, background: theme.color.surfaceRaised, display: "grid", placeItems: "center", boxShadow: `inset 0 0 0 1px ${theme.color.warn}` }}>
           <LuPower size={26} color={theme.color.warn} />
         </div>
         <div style={{ fontSize: theme.font.value, fontWeight: 700, color: theme.color.textPrimary, textAlign: "center" }}>
@@ -33,7 +33,7 @@ const Body: FC<Opts & { closeModal?: () => void }> = ({ moduleName, body, onDisa
       </div>
 
       {onHideInstead && (
-        <div style={{ display: "flex", gap: theme.space.sm, alignItems: "flex-start", padding: theme.space.md, borderRadius: theme.radius.sm, background: `rgba(${theme.color.accentRgb},0.06)`, boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }}>
+        <div style={{ display: "flex", gap: theme.space.sm, alignItems: "flex-start", padding: theme.space.md, borderRadius: theme.shape.container, background: `rgba(${theme.color.accentRgb},0.06)`, boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }}>
           <LuEyeOff size={16} color={theme.color.accent} style={{ flex: "0 0 auto", marginTop: 1 }} />
           <div style={{ fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.4 }}>
             {t("customize.disable.hint")}

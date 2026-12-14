@@ -71,7 +71,7 @@ export const Artwork: FC<{ src: string; label: string; size: number }> = ({ src,
   <div style={{
     width: size,
     height: size,
-    borderRadius: Math.round(size * 0.22),
+    borderRadius: theme.shape.inset,
     flexShrink: 0,
     display: "grid",
     placeItems: "center",
@@ -108,12 +108,12 @@ const ControlRow: FC<{ style: CSSProperties; children: ReactNode }> = ({ style, 
 
 export const RoundButton: FC<{ label: string; onActivate: () => void; size?: number; primary?: boolean; active?: boolean; glass?: boolean; children: ReactNode }> = ({ label, onActivate, size = 36, primary, active, glass, children }) => {
   const touchOnly = useContext(TouchOnly);
-  const style = { "--pdc-focus-radius": "50%", borderRadius: "50%", padding: 0, background: "transparent", flexShrink: 0, cursor: "pointer" } as CSSProperties;
+  const style = { "--pdc-focus-radius": "50%", borderRadius: theme.shape.round, padding: 0, background: "transparent", flexShrink: 0, cursor: "pointer" } as CSSProperties;
   const face = (
     <span style={{
       width: size,
       height: size,
-      borderRadius: "50%",
+      borderRadius: theme.shape.round,
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
@@ -226,7 +226,7 @@ export const Progress: FC<{ live: boolean; fraction: number; onSeek?: (fraction:
           left: `calc(${fill * 100}% - 7px)`,
           width: 14,
           height: 14,
-          borderRadius: "50%",
+          borderRadius: theme.shape.round,
           background: accent,
           boxShadow: `0 0 0 2.5px #fff, 0 0 14px 4px rgba(${theme.color.accentRgb},0.7)`,
         }} />
@@ -333,8 +333,8 @@ const NowPlayingBody: FC<Props> = ({ player, compact, inGame, favorite, onToggle
           </span>
           {player.status === "playing" && (live
             ? (
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 10, fontWeight: 700, letterSpacing: 0.6, textTransform: "uppercase", padding: "3px 8px", borderRadius: 99, background: "rgba(0,0,0,0.35)", boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.14)" }}>
-                <span className="pdc-np-live-dot" style={{ width: 6, height: 6, borderRadius: "50%", background: "#ff4d4d", boxShadow: "0 0 6px #ff4d4d" }} />
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 10, fontWeight: 700, letterSpacing: 0.6, textTransform: "uppercase", padding: "3px 8px", borderRadius: theme.shape.chip, background: "rgba(0,0,0,0.35)", boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.14)" }}>
+                <span className="pdc-np-live-dot" style={{ width: 6, height: 6, borderRadius: theme.shape.round, background: "#ff4d4d", boxShadow: "0 0 6px #ff4d4d" }} />
                 {t("ambient.player.live")}
               </span>
             )

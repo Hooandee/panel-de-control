@@ -64,9 +64,11 @@ mostrar sin el porcentaje de carga. **Autonomía** reúne porcentaje, tiempo res
 **Sesión** muestra la hora, la duración de la partida y el total jugado. La píldora compacta de batería
 cambia la autonomía por el estado al cargar. Desde el editor puedes añadir FPS/W (solo en descarga)
 y el margen respecto a 30, 40 o 60 FPS: un valor negativo indica que el último fotograma llegó tarde.
+En **Fondo de prueba**, elige Automático, Escena oscura o Escena clara en la primera fila, o usa una captura o una imagen de la biblioteca.
 En **HUD v2 → Atajo del HUD**, pulsa y suelta uno o varios botones del mando o teclas para alternar el
 HUD activo sin abrir el menú. El atajo sirve para todos los juegos y cada partida empieza con el
 HUD visible si está activado. Elige una combinación que el juego y Steam no utilicen.
+El HUD v2 se oculta mientras Steam te pide confirmar la salida del juego.
 
 🚀 **Parámetros.** Las opciones de lanzamiento de cada juego convertidas en interruptores con su
 explicación. FSR4, HDR, escalado y compañía, pero solo lo que tu versión de Proton soporta.
@@ -99,8 +101,10 @@ espacio en un momento.
 tele que sigue sonando mientras juegas. Más abajo te lo cuento.
 
 ✨ **Temas.** Cambia la cara de Steam por completo con temas que se instalan y se actualizan desde
-el propio Panel. Los que están en acceso anticipado salen con la etiqueta Early y se instalan
+el propio Panel. La ficha de Cromo muestra el carrusel de carátulas y los atajos para jugar y ver
+los detalles de cada juego. Los que están en acceso anticipado salen con la etiqueta Early y se instalan
 desde su zip. Los temas compatibles pueden mostrar tu modelo de portátil en pantalla.
+Si las carátulas de Cromo cambian sin deslizarse o Duo no anima los menús o la pantalla de carga, abre el escudo de Temas para comprobar si Steam detecta movimiento reducido.
 
 🎮 **Mandos.** Remapeo de botones que se entiende con Handheld Daemon e InputPlumber. Todavía en
 beta.
@@ -150,6 +154,9 @@ funcionan en el Big Picture de Steam igual que en Linux, sin CSS Loader: se inst
 se ajustan desde el propio Panel. El resto de secciones enseña lo que lee tu equipo y se irá abriendo
 poco a poco. En Temas eliges el aspecto del propio Panel: Cristal, Instrumento o Editorial. Si algo
 no funciona como esperabas, desde Ajustes puedes mandarme un reporte.
+
+Con Cromo en Big Picture, pulsa el botón Xbox una vez para abrir Game Bar o dos veces seguidas
+para abrir el menú de Steam. Dentro de un juego, la doble pulsación abre el menú de pausa.
 
 ## 🕹️ Equipos
 

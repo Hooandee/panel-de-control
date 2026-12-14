@@ -7,6 +7,7 @@ import {
   coexistingThemes,
   countCssLoaderStyles,
   diagnoseThemeHealth,
+  displayReport,
   hooandeeNames,
   interfaceThemeNames,
   parseThemeHealth,
@@ -19,7 +20,7 @@ import {
 
 const CLEAN_DISPLAY: SteamDisplayState = {
   scale: 1, autoScale: 1, usingAutoScale: true, external: false, beta: false,
-  pixelRatio: 1, width: 1280, height: 800, cssLoaderStyles: 3,
+  pixelRatio: 1, width: 1280, height: 800, cssLoaderStyles: 3, reducedMotion: null,
 };
 
 function theme(name: string, enabled: boolean) {
@@ -37,9 +38,36 @@ function backend(overrides: Partial<ThemeHealthBackend> = {}): ThemeHealthBacken
 
 const NO_STYLES: SteamDisplayState = { ...CLEAN_DISPLAY, cssLoaderStyles: 0 };
 
-const ready = (...themes: ReturnType<typeof theme>[]): CssLoaderSnapshot => ({ status: "ready", themes });
+const ready = (...themes: CssLoaderSnapshot["themes"][number][]): CssLoaderSnapshot => ({ status: "ready", themes });
 
 describe("diagnoseThemeHealth", () => {
+  it("explains an instant Cromo carousel only when active and reduced motion is requested", () => {
+    const name = "Hooandee Cromo";
+    const keep = new Set([name]);
+    const display = { ...CLEAN_DISPLAY, reducedMotion: true };
+    const snapshot = ready(theme(name, true));
+    const findings = diagnoseThemeHealth(snapshot, backend(), display, keep);
+    expect(findings).toEqual([{ id: "cromo_reduced_motion", severity: "setting" }]);
+    expect(cleanupNeeded(cleanupPlan(snapshot, findings, keep))).toBe(false);
+    expect(diagnoseThemeHealth(snapshot, backend(), CLEAN_DISPLAY, keep)).toEqual([]);
+    expect(diagnoseThemeHealth(ready(theme(name, false)), backend(), { ...display, cssLoaderStyles: 0 }, keep)).toEqual([]);
+  });
+
+  it("explains static Duo animations only when Steam requests reduced motion, without proposing cleanup", () => {
+    const duo = "Hooandee Duo";
+    const snapshot = ready(theme(duo, true));
+    const keep = new Set([duo]);
+    const display = { ...CLEAN_DISPLAY, reducedMotion: true };
+    const findings = diagnoseThemeHealth(snapshot, backend(), display, keep);
+    expect(findings).toEqual([{ id: "reduced_motion", severity: "setting" }]);
+    expect(cleanupNeeded(cleanupPlan(snapshot, findings, keep))).toBe(false);
+    expect(diagnoseThemeHealth(ready(), backend(), { ...display, cssLoaderStyles: 0 }, keep)).toEqual([]);
+    expect(diagnoseThemeHealth(snapshot, backend(), CLEAN_DISPLAY, keep)).toEqual([]);
+    const motion = { name: "Animaciones de menús y carga", defaultValue: "Sistema", value: "Activadas",
+      options: ["Sistema", "Activadas"], type: "dropdown" as const, rawType: "dropdown" };
+    const optedIn = ready({ ...theme(duo, true), patches: [motion] });
+    expect(diagnoseThemeHealth(optedIn, backend(), display, keep)).toEqual([]);
+  });
   it("is clean with only Hooandee themes on the stock display", () => {
     const health = backend();
     const keep = hooandeeNames(health, []);
@@ -256,7 +284,23 @@ describe("Steam display", () => {
       [document as unknown as Document, document as unknown as Document],
     )).toEqual({
       scale: 1.25, autoScale: 1, usingAutoScale: false, external: false, beta: true,
-      pixelRatio: 1.25, width: 1280, height: 800, cssLoaderStyles: 4,
+      pixelRatio: 1.25, width: 1280, height: 800, cssLoaderStyles: 4, reducedMotion: null,
+    });
+  });
+
+  it.each([true, false, null])("distinguishes motion preference %s from a large manual scale", (preference) => {
+    const display = steamDisplayState(
+      { flCurrentDisplayScaleFactor: 2.767, flAutoDisplayScaleFactor: 1.706, bDisplayIsUsingAutoScale: false },
+      {
+        devicePixelRatio: 2.77, innerWidth: 925, innerHeight: 520,
+        matchMedia(query: string) {
+          if (preference === null) throw new Error("Steam window closed");
+          return { matches: query === "(prefers-reduced-motion: reduce)" && preference };
+        },
+      },
+    );
+    expect(displayReport(display)).toMatchObject({
+      width: 2562, height: 1440, using_auto_scale: false, reduced_motion: preference,
     });
   });
 });

@@ -14,7 +14,7 @@ public sealed class GameBarButtonPolicyTests
 
         policy.Shown(GameBarButtonPolicy.OverGame);
 
-        Assert.True(policy.Hidden(TimeSpan.FromMilliseconds(420), gameRunning: true));
+        Assert.Equal(GameBarAction.Game, policy.Hidden(TimeSpan.FromMilliseconds(420), gameRunning: true));
     }
 
     [Fact]
@@ -24,7 +24,7 @@ public sealed class GameBarButtonPolicyTests
 
         policy.Shown(GameBarButtonPolicy.OverGame);
 
-        Assert.False(policy.Hidden(TimeSpan.FromMilliseconds(129754), gameRunning: true));
+        Assert.Equal(GameBarAction.None, policy.Hidden(TimeSpan.FromMilliseconds(129754), gameRunning: true));
     }
 
     [Theory]
@@ -38,7 +38,20 @@ public sealed class GameBarButtonPolicyTests
 
         policy.Shown(hostAnswer);
 
-        Assert.False(policy.Hidden(TimeSpan.FromMilliseconds(420), gameRunning: true));
+        Assert.Equal(GameBarAction.None, policy.Hidden(TimeSpan.FromMilliseconds(420), gameRunning: true));
+    }
+
+    [Theory]
+    [InlineData(184, true)]
+    [InlineData(192, true)]
+    [InlineData(1000, false)]
+    [InlineData(1359, false)]
+    public void BigPictureMenuRequiresAQuickClose(int duration, bool expected)
+    {
+        var policy = new GameBarButtonPolicy();
+        policy.Shown("steam_menu");
+        Assert.Equal(expected ? GameBarAction.SteamMenu : GameBarAction.None, policy.Hidden(TimeSpan.FromMilliseconds(duration), gameRunning: false));
+        Assert.Equal(GameBarAction.None, policy.Hidden(TimeSpan.FromMilliseconds(191), gameRunning: false));
     }
 
     [Fact]
@@ -47,9 +60,9 @@ public sealed class GameBarButtonPolicyTests
         var policy = new GameBarButtonPolicy();
 
         policy.Shown(GameBarButtonPolicy.OverGame);
-        Assert.True(policy.Hidden(TimeSpan.FromMilliseconds(420), gameRunning: true));
+        Assert.Equal(GameBarAction.Game, policy.Hidden(TimeSpan.FromMilliseconds(420), gameRunning: true));
 
-        Assert.False(policy.Hidden(TimeSpan.FromMilliseconds(300), gameRunning: true));
+        Assert.Equal(GameBarAction.None, policy.Hidden(TimeSpan.FromMilliseconds(300), gameRunning: true));
     }
 
     [Fact]
@@ -59,7 +72,7 @@ public sealed class GameBarButtonPolicyTests
 
         policy.Shown(GameBarButtonPolicy.OverGame);
 
-        Assert.False(policy.Hidden(TimeSpan.FromMilliseconds(420), gameRunning: false));
+        Assert.Equal(GameBarAction.None, policy.Hidden(TimeSpan.FromMilliseconds(420), gameRunning: false));
     }
 
     [Fact]
@@ -70,6 +83,6 @@ public sealed class GameBarButtonPolicyTests
         policy.Shown(GameBarButtonPolicy.OverGame);
         policy.Forget();
 
-        Assert.False(policy.Hidden(TimeSpan.FromMilliseconds(420), gameRunning: true));
+        Assert.Equal(GameBarAction.None, policy.Hidden(TimeSpan.FromMilliseconds(420), gameRunning: true));
     }
 }
