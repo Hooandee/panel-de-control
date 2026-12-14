@@ -25,6 +25,18 @@ const ACHIEVEMENTS_TTL_MS = 5 * 60_000;
 // Art candidates are tried in turn; together they never hold a tick longer than this.
 const IMAGE_BUDGET_MS = 3000;
 const REPORT_GAP_MS = 10 * 60_000;
+// Steam warns ~60 ms before sleeping and logind waits 5 s at most, less than connecting and sending
+// take: before Steam's own idle suspend, the sleep picture goes up this long ahead.
+const PRESLEEP_S = 120;
+
+function idleSuspendSeconds(): number {
+  try {
+    const settings = (globalThis as unknown as { settingsStore?: { clientSettings?: { system_idle_suspend_ac_sec?: number } } }).settingsStore;
+    return Number(settings?.clientSettings?.system_idle_suspend_ac_sec) || 0;
+  } catch {
+    return 0;
+  }
+}
 
 type Loose = Record<string, unknown> & { unregister?: () => void };
 const steam = () => globalThis as unknown as {
@@ -256,7 +268,10 @@ export function startEInkEngine(): () => void {
         live.editionKey = editionKey;
         live.editionShownAt = null;
       }
-      const pick = choose(directorPrefs(prefs), moment(now));
+      const suspendS = idleSuspendSeconds();
+      const nearSleep = suspendS > 0 && prefs.sleep !== "off" && !live.game && (now - live.lastInputAt) / 1000 >= suspendS - PRESLEEP_S;
+      const chosen = choose(directorPrefs(prefs), moment(now));
+      const pick = nearSleep ? { screen: "sleep" as const, reason: "presleep", refreshS: 3600 } : chosen;
       const slot = Math.floor(now / (pick.refreshS * 1000));
       const key = [pick.screen, pick.reason, slot, live.game?.appid, live.screenshotAt, live.achievementAt, JSON.stringify(prefs)].join("|");
       if (key !== lastKey) {
@@ -265,7 +280,7 @@ export function startEInkEngine(): () => void {
         const sum = await digest(frame);
         let settled = sum === state.shown;
         if (!settled) {
-          const result = await pushEInkFrame(toBase64(frame), "scheduled", pick.screen);
+          const result = await pushEInkFrame(toBase64(frame), "scheduled", pick.screen === "sleep" ? "sleep" : pick.screen);
           settled = result.ok && (result.outcome === "queued" || result.outcome === "duplicate");
         }
         if (settled) {

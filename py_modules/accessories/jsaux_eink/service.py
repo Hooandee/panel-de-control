@@ -254,14 +254,15 @@ class EInkService:
         """Leave the sleep picture on the panel before the machine sleeps; e-ink keeps it unpowered."""
         with self._lock:
             frame = self._sleep_frame
-            # Holding the machine only pays off if the picture can make it: a panel seen in the last
-            # minutes, a link still open, or the transfer already under way.
-            reachable = self._bluetooth == "on" and self._address is not None and (
-                self._advert is not None or self._link is not None or self._in_flight is not None)
+            # Steam warns ~60 ms before logind, which then waits at most 5 s. Connecting alone takes
+            # ~3 s (BlueZ forgets an unpaired panel), so only an open link can finish in time; a
+            # transfer cut by the sleep would leave the panel half drawn.
+            in_time = self._bluetooth == "on" and (self._link is not None or
+                                                   (self._in_flight is not None and self._in_flight.kind == "restore"))
         if frame is None or not self._enabled:
             return "none"
-        if wait_s > 0 and not reachable:
-            return "unreachable"
+        if not in_time:
+            return "no_time"
         request = self.push(frame, "restore", "sleep")
         if wait_s > 0 and request.done.wait(wait_s):
             self._log("INFO", "eink_sleep_frame", outcome=request.outcome)
@@ -555,6 +556,9 @@ class EInkService:
             self._probe = "failed"
             self._last_push = {"at": self._clock(), "ok": False, "kind": request.kind, "scene": request.scene,
                                "stage": stage, "fast": fast}
+        # Packets may have reached the panel before the failure: what it shows is no longer known.
+        with self._lock:
+            self._governor.forget_shown()
         self._log("WARNING", "eink_push_failed", stage=stage, error=scrub(error), kind=request.kind,
                   fast=fast, failures=self._failures, retry_s=wait)
         if request.kind == "restore":

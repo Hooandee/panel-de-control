@@ -615,23 +615,33 @@ def test_a_link_too_slow_for_fast_mode_is_not_retried_in_the_slower_safe_mode(tm
     assert svc.state()["last_push"]["ok"] and svc.state()["last_push"]["fast"] is True
 
 
-def test_suspend_does_not_hold_the_machine_for_a_panel_that_is_gone(tmp_path):
-    svc, _, _ = make(tmp_path, FakeRadio(adverts=[]))
-    svc.set_sleep_frame(frame(7))
-    assert svc.suspend(4.0) == "unreachable"
-    assert svc.state()["pending"] is None
-
-
-def test_steams_early_notice_always_queues_the_sleep_picture_even_before_the_panel_is_seen(tmp_path):
-    radio = FakeRadio(adverts=[])
+def test_suspend_only_sends_what_can_finish_before_the_machine_sleeps(tmp_path):
+    radio = FakeRadio()
     svc, _, _ = make(tmp_path, radio)
-    svc._address = "A4:C1:38:20:07:71"
-    svc._bluetooth = "on"
     svc.set_sleep_frame(frame(7))
-    assert svc.suspend(0.0) == "queued"
-    radio.adverts = [_advert()]
     svc.tick()
-    assert svc.state()["last_push"]["scene"] == "sleep"
+    assert svc.suspend(4.0) == "no_time", "a cold link needs ~3 s to connect: it would be cut halfway"
+    assert svc.state()["pending"] is None
+    svc.push(frame(1), "user")
+    svc.tick()
+    assert svc._link is not None, "a user frame keeps the link for a while"
+    request = svc.push(frame(7), "restore", "sleep")
+    svc.tick()
+    assert request.outcome == "shown"
+
+
+def test_a_failed_transfer_makes_the_panel_content_unknown_so_it_is_drawn_again(tmp_path):
+    radio = FakeRadio()
+    svc, clock, _ = make(tmp_path, radio)
+    svc.push(frame(1), "user")
+    svc.tick()
+    shown = svc.state()["shown"]
+    radio.fail = "write"
+    svc._close_link()
+    svc.push(frame(2), "scheduled")
+    clock.t += 60
+    svc.tick()
+    assert shown and svc.state()["shown"] is None
 
 
 def test_the_service_works_again_after_a_plugin_reload(tmp_path):
