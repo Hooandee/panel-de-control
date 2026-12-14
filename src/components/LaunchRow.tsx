@@ -15,8 +15,8 @@ const RowSwitch: FC<{ label: string; active: boolean; disabled?: boolean; onTogg
   const track = disabled ? "rgba(255,255,255,0.12)" : active ? theme.color.accent : "rgba(255,255,255,0.14)";
   const knob = active && !disabled ? theme.color.onAccent : "rgba(255,255,255,0.55)";
   const body = (
-    <div style={{ width: 38, height: 22, borderRadius: 20, background: track, position: "relative", flexShrink: 0 }}>
-      <div style={{ position: "absolute", top: 2, [active ? "right" : "left"]: 2, width: 18, height: 18, borderRadius: "50%", background: knob }} />
+    <div style={{ width: 38, height: 22, borderRadius: theme.shape.chip, background: track, position: "relative", flexShrink: 0 }}>
+      <div style={{ position: "absolute", top: 2, [active ? "right" : "left"]: 2, width: 18, height: 18, borderRadius: theme.shape.round, background: knob }} />
     </div>
   );
   if (disabled) return body;
@@ -34,7 +34,7 @@ const Badge: FC<{ text: string; accent?: boolean }> = ({ text, accent }) => (
       color: accent ? theme.color.onAccent : theme.color.textMuted,
       background: accent ? theme.color.accent : "transparent",
       boxShadow: accent ? "none" : `inset 0 0 0 1px ${theme.color.hairline}`,
-      borderRadius: 10,
+      borderRadius: theme.shape.chip,
       padding: "1px 6px",
     }}
   >

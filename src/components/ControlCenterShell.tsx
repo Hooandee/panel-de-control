@@ -92,6 +92,7 @@ export function ControlCenterShell({
   const { t, lang } = useI18n();
   const shellSurface = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<{ mode: ShellMode; previousFocus: Element | null } | null>(null);
+  const shellMounted = useRef(false);
   const storedMode = useShellMode();
   const [entryMode, setEntryMode] = useState<ShellMode | undefined>(initialMode);
   const [dashboardOrigin, setDashboardOrigin] = useState<string | null>(null);
@@ -126,6 +127,8 @@ export function ControlCenterShell({
     : `${resolved.mode}:${resolved.activeId ?? ""}`;
 
   useLayoutEffect(() => {
+    const mounting = !shellMounted.current;
+    shellMounted.current = true;
     const request = pendingFocus.current?.mode === resolved.mode ? pendingFocus.current : null;
     if (!sectionViewKey && !request) return;
     pendingFocus.current = null;
@@ -136,7 +139,9 @@ export function ControlCenterShell({
     const reset = () => {
       if (sectionViewKey && surface.isConnected) resetNearestVerticalScroller(surface);
     };
-    reset();
+    // Mounting happens while Steam builds the QAM tab: the frame below resets before paint
+    // without forcing a layout in the middle of that work.
+    if (!mounting) reset();
     let cancelled = false;
     const frame = view.requestAnimationFrame(() => {
       if (cancelled || !surface.isConnected) return;

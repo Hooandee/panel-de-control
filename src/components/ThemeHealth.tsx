@@ -5,7 +5,7 @@ import { LuCheck, LuFolderX, LuMonitor, LuRefreshCw, LuSend, LuShieldAlert, LuSh
 
 import { useI18n } from "../i18n";
 import type { Params } from "../i18n/format";
-import { theme } from "../theme";
+import { theme, themed } from "../theme";
 import type { ThemeCleanupPlan, ThemeHealthFinding } from "../themes/themeHealth";
 import { useThemeHealth, type ThemeHealthOutcome, type ThemeHealthView } from "../themes/useThemeHealth";
 import { useThemes, type ThemesController } from "../themes/useThemes";
@@ -24,29 +24,29 @@ const HEALTH_RESET = () => `
 [data-pdc-theme-health] [data-pdc-warn] { color: ${theme.color.warn} !important; }
 `;
 
-const BUTTON_STYLE: CSSProperties = {
+const BUTTON_STYLE: CSSProperties = themed((): CSSProperties => ({
   flex: "1 1 0",
   minWidth: 0,
-  borderRadius: theme.radius.sm,
+  borderRadius: theme.shape.control,
   background: "rgba(255,255,255,0.028)",
   color: theme.color.textPrimary,
   boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,
-};
+}));
 
-const PRIMARY_STYLE: CSSProperties = {
+const PRIMARY_STYLE: CSSProperties = themed((): CSSProperties => ({
   ...BUTTON_STYLE,
   background: `linear-gradient(180deg, rgba(${theme.color.accentRgb},0.18), rgba(${theme.color.accentRgb},0.08))`,
   fontWeight: 780,
   boxShadow: `inset 0 0 0 1px rgba(${theme.color.accentRgb},0.42)`,
-};
+}));
 
-const CHOICE_STYLE: CSSProperties = { ...BUTTON_STYLE, width: "auto", flex: "1 1 0" };
+const CHOICE_STYLE: CSSProperties = themed((): CSSProperties => ({ ...BUTTON_STYLE, width: "auto", flex: "1 1 0" }));
 
-const CHOICE_SELECTED_STYLE: CSSProperties = {
+const CHOICE_SELECTED_STYLE: CSSProperties = themed((): CSSProperties => ({
   ...CHOICE_STYLE,
   background: `rgba(${theme.color.accentRgb},0.16)`,
   boxShadow: `inset 0 0 0 1px rgba(${theme.color.accentRgb},0.6)`,
-};
+}));
 
 type ResultKey = "cleaned" | "cleanedWithoutLoader" | "cleanedPartial" | "restored" | "restoredPartial" | "failed";
 
@@ -206,7 +206,7 @@ function HealthBody({ controller, health, confirming, setConfirming, closeModal 
                 {plan.chooseOne.map((option, index) => {
                   const selected = option.name === chosen;
                   return (
-                    <DialogButton key={option.name} ref={index === 0 ? firstAction : undefined} style={selected ? CHOICE_SELECTED_STYLE : CHOICE_STYLE} onClick={() => setKeepActive(option.name)}>
+                    <DialogButton key={option.name} ref={index === 0 ? firstAction : undefined} style={{ ...(selected ? CHOICE_SELECTED_STYLE : CHOICE_STYLE) }} onClick={() => setKeepActive(option.name)}>
                       <IconLabel icon={selected ? <LuCheck size={14} aria-hidden /> : null}>{option.label}</IconLabel>
                     </DialogButton>
                   );
@@ -216,10 +216,10 @@ function HealthBody({ controller, health, confirming, setConfirming, closeModal 
           ) : null}
           <div data-pdc-muted style={{ fontSize: theme.font.caption, lineHeight: 1.45 }}>{planSummary(t, plan, chosen)}</div>
           <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.sm }}>
-            <DialogButton style={BUTTON_STYLE} onClick={() => setConfirming(false)}>{t("themes.install.confirm.cancel")}</DialogButton>
+            <DialogButton style={{ ...BUTTON_STYLE }} onClick={() => setConfirming(false)}>{t("themes.install.confirm.cancel")}</DialogButton>
             <DialogButton
               ref={mustChoose ? undefined : firstAction}
-              style={PRIMARY_STYLE}
+              style={{ ...PRIMARY_STYLE }}
               disabled={busy || (mustChoose && !chosen)}
               onClick={() => void runAction(() => health.cleanUp(chosen ?? undefined), cssLoaderGone ? "cleanedWithoutLoader" : "cleaned", "cleanedPartial")}
             >
@@ -230,14 +230,14 @@ function HealthBody({ controller, health, confirming, setConfirming, closeModal 
       ) : (
         <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
           {health.needsCleanup ? (
-            <DialogButton ref={firstAction} style={PRIMARY_STYLE} disabled={busy || !canAct} onClick={() => setConfirming(true)}>
+            <DialogButton ref={firstAction} style={{ ...PRIMARY_STYLE }} disabled={busy || !canAct} onClick={() => setConfirming(true)}>
               <IconLabel icon={<LuSparkles size={15} aria-hidden />}>
                 {t(controller.operation?.kind === "cleaning" ? "themes.health.cleaning" : "themes.health.clean")}
               </IconLabel>
             </DialogButton>
           ) : null}
           {health.undo?.available ? (
-            <DialogButton style={BUTTON_STYLE} disabled={busy || !canAct} onClick={() => void runAction(health.undoCleanup, "restored", "restoredPartial")}>
+            <DialogButton style={{ ...BUTTON_STYLE }} disabled={busy || !canAct} onClick={() => void runAction(health.undoCleanup, "restored", "restoredPartial")}>
               <IconLabel icon={<LuUndo2 size={15} aria-hidden />}>
                 {t(controller.operation?.kind === "restoring" ? "themes.health.restoring" : "themes.health.undo")}
               </IconLabel>
@@ -246,13 +246,13 @@ function HealthBody({ controller, health, confirming, setConfirming, closeModal 
           <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.sm }}>
             <DialogButton
               ref={health.needsCleanup ? undefined : firstAction}
-              style={BUTTON_STYLE}
+              style={{ ...BUTTON_STYLE }}
               disabled={busy}
               onClick={() => { setResult(null); void controller.refresh().then(health.recheck); }}
             >
               <IconLabel icon={<LuRefreshCw size={14} aria-hidden />}>{t("themes.health.recheck")}</IconLabel>
             </DialogButton>
-            <DialogButton style={BUTTON_STYLE} onClick={() => { closeModal?.(); openReportModal(["themes"]); }}>
+            <DialogButton style={{ ...BUTTON_STYLE }} onClick={() => { closeModal?.(); openReportModal(["themes"]); }}>
               <IconLabel icon={<LuSend size={14} aria-hidden />}>{t("themes.health.report")}</IconLabel>
             </DialogButton>
           </Focusable>

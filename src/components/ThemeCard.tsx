@@ -7,7 +7,7 @@ import { theme, themed } from "../theme";
 import { themeSizeOverride } from "../system/themeTokens";
 import { localizePublishedText } from "../themes/remotePublication";
 import type { ThemeCardModel } from "../themes/state";
-import { themeCoverFocusFor, themeCoverFor, themeTaglineFor } from "../themes/themePresentation";
+import { themeCoverFor, themePreviewFramingFor, themeTaglineFor, themeTaglineWraps } from "../themes/themePresentation";
 import type { ThemesOperation } from "../themes/useThemes";
 
 interface Props {
@@ -20,7 +20,7 @@ const PREVIEW_STYLE: CSSProperties = themed(() => ({
   height: 96,
   position: "relative",
   overflow: "hidden",
-  borderRadius: theme.radius.sm,
+  borderRadius: theme.shape.inset,
   background: `linear-gradient(145deg, ${theme.color.surfaceRaised}, ${theme.color.surface})`,
   boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,
 }));
@@ -31,25 +31,18 @@ const PREVIEW_LAYERS = [
   { left: "55%", top: 9, width: "19%", height: 55 },
 ] as const;
 
+export const FIT_HEIGHT_COVER_STYLE: CSSProperties = {
+  position: "absolute", left: "50%", top: 0, transform: "translateX(-50%)",
+  height: "100%", width: "auto", maxWidth: "none",
+  maskImage: "linear-gradient(to right, transparent, black 10%, black 90%, transparent)",
+};
+
 function ThemePreview({ card }: { card: ThemeCardModel }) {
   const cover = themeCoverFor(card.release);
+  const framing = themePreviewFramingFor(card.release);
   const [failedCover, setFailedCover] = useState<string>();
   return (
     <div data-testid="theme-preview" aria-hidden style={PREVIEW_STYLE}>
-      <div style={{ position: "absolute", inset: 10, borderRadius: 8, background: theme.color.surface }} />
-      {PREVIEW_LAYERS.map((layer) => (
-        <div
-          key={layer.left}
-          style={{
-            position: "absolute",
-            ...layer,
-            borderRadius: 5,
-            background: `linear-gradient(160deg, rgba(${theme.color.accentRgb}, 0.34), ${theme.color.surfaceRaised})`,
-            boxShadow: "0 5px 14px rgba(0,0,0,0.35)",
-          }}
-        />
-      ))}
-      <div style={{ position: "absolute", right: "8%", top: 15, width: "12%", height: 4, borderRadius: 4, background: theme.color.accent }} />
       {cover && cover !== failedCover ? (
         <img
           data-testid="theme-preview-image"
@@ -60,9 +53,29 @@ function ThemePreview({ card }: { card: ThemeCardModel }) {
           width={960}
           height={240}
           onError={() => setFailedCover(cover)}
-          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: `50% ${themeCoverFocusFor(card.release)}%` }}
+          style={framing === "fit-height" ? FIT_HEIGHT_COVER_STYLE : {
+            position: "absolute", inset: 0, width: "100%", height: "100%",
+            objectFit: "cover", objectPosition: `50% ${framing}%`,
+          }}
         />
-      ) : null}
+      ) : (
+        <>
+          <div style={{ position: "absolute", inset: 10, borderRadius: 8, background: theme.color.surface }} />
+          {PREVIEW_LAYERS.map((layer) => (
+            <div
+              key={layer.left}
+              style={{
+                position: "absolute",
+                ...layer,
+                borderRadius: 5,
+                background: `linear-gradient(160deg, rgba(${theme.color.accentRgb}, 0.34), ${theme.color.surfaceRaised})`,
+                boxShadow: "0 5px 14px rgba(0,0,0,0.35)",
+              }}
+            />
+          ))}
+          <div style={{ position: "absolute", right: "8%", top: 15, width: "12%", height: 4, borderRadius: 4, background: theme.color.accent }} />
+        </>
+      )}
     </div>
   );
 }
@@ -76,7 +89,7 @@ export function EarlyBadge() {
         fontSize: themeSizeOverride("fontCaption") ?? 9,
         lineHeight: 1.2,
         padding: "2px 6px",
-        borderRadius: 999,
+        borderRadius: theme.shape.chip,
         color: theme.color.accent,
         boxShadow: `inset 0 0 0 1px ${theme.color.accent}`,
         fontWeight: 700,
@@ -146,7 +159,7 @@ export function ThemeCard({ card, operation, onOpen }: Props) {
         width: "100%",
         minWidth: 0,
         cursor: busy ? "default" : "pointer",
-        "--pdc-focus-radius": `${theme.radius.md}px`,
+        "--pdc-focus-radius": `${theme.shape.container}px`,
       } as CSSProperties}
     >
       <div style={{ ...theme.card, padding: theme.space.sm, opacity: busy ? 0.62 : 1, overflow: "hidden" }}>
@@ -159,7 +172,8 @@ export function ThemeCard({ card, operation, onOpen }: Props) {
             </span>
             <StatePill card={card} id={statusId} />
           </div>
-          <div id={descriptionId} style={{ marginTop: 5, color: theme.color.textMuted, fontSize: theme.font.caption, lineHeight: 1.35, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          <div id={descriptionId} style={{ marginTop: 5, color: theme.color.textMuted, fontSize: theme.font.caption, lineHeight: 1.35,
+            whiteSpace: themeTaglineWraps(card.release) ? "normal" : "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {tagline}
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 5, color: card.installable || card.earlyOnly ? theme.color.accent : theme.color.warn, fontSize: theme.font.caption, fontWeight: 700 }}>

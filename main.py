@@ -2554,7 +2554,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _new_theme_remote_service(self) -> theme_remote.ThemeRemoteService:
         channel = _OFFICIAL_THEME_CHANNEL
-        transport = theme_transport.ThemeHttpTransport(channel.pages_base_url)
+        transport = theme_transport.ThemeHttpTransport(channel.pages_base_url, logger=decky.logger)
         cache = theme_remote.ThemeCatalogCacheStore(
             os.path.join(
                 decky.DECKY_PLUGIN_SETTINGS_DIR,

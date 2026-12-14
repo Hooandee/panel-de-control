@@ -327,7 +327,7 @@ export const TdpSection: FC<TdpSectionProps> = ({ tdp, scope, power, onWatts, on
                   width: 7,
                   height: 7,
                   marginTop: 4,
-                  borderRadius: "50%",
+                  borderRadius: theme.shape.round,
                   background: zone === "low" ? theme.color.extraLow : theme.color.extra,
                 }} />
                 <span>{extraMessage}</span>

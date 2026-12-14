@@ -34,7 +34,7 @@ import { useCustomizeFocusVisibility } from "./useCustomizeFocusVisibility";
 const BLOCK_MODULE: Record<string, string> = { autoTdp: "autoTdp", curve: "fanControl" };
 
 const iconSquare = (on: boolean): React.CSSProperties => ({
-  width: 30, height: 30, borderRadius: 9, display: "flex", alignItems: "center", justifyContent: "center",
+  width: 30, height: 30, borderRadius: theme.shape.inset, display: "flex", alignItems: "center", justifyContent: "center",
   background: on ? `rgba(${theme.color.accentRgb},0.14)` : "rgba(255,255,255,0.06)",
   color: on ? theme.color.accent : theme.color.textMuted,
 });
@@ -42,7 +42,7 @@ const iconSquare = (on: boolean): React.CSSProperties => ({
 const viewTag: React.CSSProperties = {
   flexShrink: 0, fontSize: `var(--pdc-modal-caption, ${theme.font.caption}px)`, color: theme.color.accent,
   background: `rgba(${theme.color.accentRgb},0.14)`,
-  padding: "1px 7px", borderRadius: 6, whiteSpace: "nowrap",
+  padding: "1px 7px", borderRadius: theme.shape.chip, whiteSpace: "nowrap",
 };
 
 /** A row inside an expanded category. Everything can be hidden (eye); rows with

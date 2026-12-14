@@ -382,7 +382,7 @@ export const ComposerBody: FC<{ initial: Block[]; onShow: (blocks: Block[]) => v
       return COLORS.map((color) => (
         <PieceTile key={color} label={t(`accessories.theme.${color}`)}
           onPick={() => add({ type: "pill", x: 0, y: 0, size: "m", font: "small", text: "GG", color })}>
-          <span style={{ padding: "3px 10px", borderRadius: theme.radius.lg, background: swatch(color), color: theme.pixel.onSwatch,
+          <span style={{ padding: "3px 10px", borderRadius: theme.shape.chip, background: swatch(color), color: theme.pixel.onSwatch,
             fontSize: theme.font.caption, fontWeight: 900 }}>GG</span>
         </PieceTile>
       ));

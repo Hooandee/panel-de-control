@@ -65,7 +65,7 @@ const Pill: FC<{ label: string; onClick: () => void }> = ({ label, onClick }) =>
   <QamAction
     onPress={onClick}
     style={{
-      padding: "5px 10px", borderRadius: 999, fontSize: theme.font.caption, cursor: "pointer",
+      padding: "5px 10px", borderRadius: theme.shape.control, fontSize: theme.font.caption, cursor: "pointer",
       background: "transparent",
       color: theme.color.textPrimary,
       boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,
@@ -87,7 +87,7 @@ const OutlineBtn: FC<{
     expanded={expanded}
     style={{
       flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 5,
-      padding: "7px 8px", borderRadius: theme.radius.sm, cursor: "pointer",
+      padding: "7px 8px", borderRadius: theme.shape.control, cursor: "pointer",
       fontSize: theme.font.caption, color: theme.color.accent,
       boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,
     }}
@@ -134,7 +134,7 @@ const BlockMetricOption: FC<{
           style={{
             flexShrink: 0,
             padding: "2px 6px",
-            borderRadius: 999,
+            borderRadius: theme.shape.chip,
             background: `rgba(${theme.color.accentRgb},0.12)`,
             color: theme.color.accent,
             fontSize: theme.font.caption,
@@ -154,7 +154,7 @@ const BlockMetricOption: FC<{
     minWidth: 0,
     boxSizing: "border-box",
     padding: "6px 8px",
-    borderRadius: theme.radius.sm,
+    borderRadius: theme.shape.control,
   } as const;
 
   if (required) {
@@ -218,7 +218,7 @@ const RowAction: FC<{
       width: 28,
       height: 28,
       flexShrink: 0,
-      borderRadius: theme.radius.sm,
+      borderRadius: theme.shape.control,
       color: disabled ? theme.color.textMuted : theme.color.textPrimary,
       opacity: disabled ? 0.3 : 1,
       cursor: disabled ? "default" : "pointer",
@@ -529,7 +529,7 @@ const ClassicHudSection: FC<{ hud: HudController; steam: SteamMaster }> = ({ hud
               aria-live="polite"
               style={{
                 padding: "3px 7px",
-                borderRadius: 999,
+                borderRadius: theme.shape.chip,
                 fontSize: theme.font.caption,
                 color: state.applyStatus === "failed"
                     || state.applyStatus === "unavailable"
@@ -554,7 +554,7 @@ const ClassicHudSection: FC<{ hud: HudController; steam: SteamMaster }> = ({ hud
                 gap: theme.space.sm,
                 padding: theme.space.sm,
                 minWidth: 0,
-                borderRadius: theme.radius.sm,
+                borderRadius: theme.shape.container,
                 background: `${theme.color.warn}14`,
                 boxShadow: `inset 0 0 0 1px ${theme.color.warn}55`,
               }}
@@ -600,7 +600,7 @@ const ClassicHudSection: FC<{ hud: HudController; steam: SteamMaster }> = ({ hud
                 gap: theme.space.sm,
                 padding: theme.space.sm,
                 minWidth: 0,
-                borderRadius: theme.radius.sm,
+                borderRadius: theme.shape.container,
                 background: "rgba(255,92,92,0.08)",
                 boxShadow: `inset 0 0 0 1px ${theme.color.danger}55`,
               }}
@@ -631,7 +631,7 @@ const ClassicHudSection: FC<{ hud: HudController; steam: SteamMaster }> = ({ hud
                     minWidth: 0,
                     textAlign: "center",
                     padding: "6px 4px",
-                    borderRadius: theme.radius.sm,
+                    borderRadius: theme.shape.control,
                     fontSize: theme.font.caption,
                     cursor: "pointer",
                     color: active ? theme.color.onAccent : theme.color.textPrimary,
@@ -705,7 +705,7 @@ const ClassicHudSection: FC<{ hud: HudController; steam: SteamMaster }> = ({ hud
                 style={{
                   display: "flex", flexDirection: "column", gap: theme.space.xs,
                   ...(isBlock
-                    ? { padding: theme.space.xs, borderRadius: theme.radius.sm, background: "rgba(255,255,255,0.03)", boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }
+                    ? { padding: theme.space.xs, borderRadius: theme.shape.container, background: "rgba(255,255,255,0.03)", boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }
                     : {}),
                 }}
               >
@@ -717,7 +717,7 @@ const ClassicHudSection: FC<{ hud: HudController; steam: SteamMaster }> = ({ hud
                       expanded={isSel}
                       style={{
                         flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6, cursor: "pointer",
-                        padding: "4px 6px", borderRadius: theme.radius.sm,
+                        padding: "4px 6px", borderRadius: theme.shape.control,
                         background: isSel ? "rgba(255,255,255,0.05)" : "transparent",
                       }}
                     >
@@ -742,7 +742,7 @@ const ClassicHudSection: FC<{ hud: HudController; steam: SteamMaster }> = ({ hud
                   <RowAction label={t("hud.remove")} onPress={() => { patchItems(removeRow(m.items, i)); if (isSel) setSelected(null); }}><LuX size={13} /></RowAction>
                 </RemovableRow>
                 {editable && isSel && (
-                  <div style={{ padding: theme.space.sm, borderRadius: theme.radius.sm, ...(isBlock ? {} : { boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }) }}>
+                  <div style={{ padding: theme.space.sm, borderRadius: theme.shape.inset, ...(isBlock ? {} : { boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }) }}>
                     {renderEditor(r)}
                   </div>
                 )}
@@ -755,7 +755,7 @@ const ClassicHudSection: FC<{ hud: HudController; steam: SteamMaster }> = ({ hud
             {adding ? t("hud.close") : t("hud.add")}
           </OutlineBtn>
           {adding && (
-            <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, padding: theme.space.sm, borderRadius: theme.radius.sm, boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, padding: theme.space.sm, borderRadius: theme.shape.container, boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }}>
               {GROUPS.map((g) => {
                 const entries = addEntries(g.key, g.ids);
                 if (entries.length === 0) return null;
@@ -817,7 +817,7 @@ const ClassicHudSection: FC<{ hud: HudController; steam: SteamMaster }> = ({ hud
                     pressed={active}
                     style={{
                       display: "flex", alignItems: "center", justifyContent: "center", height: 32,
-                      borderRadius: theme.radius.sm, cursor: "pointer",
+                      borderRadius: theme.shape.control, cursor: "pointer",
                       color: active ? theme.color.onAccent : theme.color.textPrimary,
                       background: active ? theme.color.accent : "transparent",
                       boxShadow: active ? "none" : `inset 0 0 0 1px ${theme.color.hairline}`,
@@ -907,7 +907,7 @@ const ClassicHudSection: FC<{ hud: HudController; steam: SteamMaster }> = ({ hud
 
         <QamAction
           onPress={openReset}
-          style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "8px 0", borderRadius: theme.radius.sm, cursor: "pointer", color: theme.color.textMuted, fontSize: theme.font.caption }}
+          style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "8px 0", borderRadius: theme.shape.control, cursor: "pointer", color: theme.color.textMuted, fontSize: theme.font.caption }}
         >
           <LuRotateCcw size={13} /> {t("hud.reset")}
         </QamAction>

@@ -54,8 +54,7 @@ import { I18nProvider, translate } from "./i18n";
 import { openThemeHealthModal } from "./components/ThemeHealth";
 import { watchQamCover } from "./themes/qamCoverWatch";
 import { ControlCenter } from "./components/ControlCenter";
-import { solidTitleBar } from "./components/solidTitleBar";
-import { subscribeThemeTokens } from "./system/themeTokens";
+import { keepTitleBarSolid } from "./components/solidTitleBar";
 import { ReportingBoundary } from "./components/ReportingBoundary";
 import { recordUiDiagnostic, startFrontendErrorReporting } from "./system/uiDiagnostics";
 import { setStaleBackendSink } from "./system/staleBackend";
@@ -122,11 +121,8 @@ import { getQamDocument, onQamDocument } from "./qamDocument";
 const PluginTitle: FC = () => {
   const title = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const paint = () => solidTitleBar(title.current, staticClasses?.Title);
-    let undo = paint();
     // A theme switched later repaints the menu: the bar follows it.
-    const stop = subscribeThemeTokens(() => { undo(); undo = paint(); });
-    return () => { stop(); undo(); };
+    return keepTitleBarSolid(title.current, staticClasses?.Title);
   }, []);
   return <div ref={title} className={staticClasses?.Title}>{translate("app.title")}</div>;
 };
@@ -241,8 +237,11 @@ export default definePlugin(() => {
     window.clearTimeout(hydrationRetry);
     hydrationRetry = undefined;
   };
+  // A cached layout composes the QAM from load: waiting for the backend leaves Steam's first
+  // render with only native tabs until something re-renders it. Hydration then refreshes it.
   const startHydratedQam = () => {
-    if (dismounted || qamRuntime || !prefsHydrated()) return;
+    if (dismounted || qamRuntime) return;
+    if (!prefsHydrated() && readString("pdc:qamLayout") === null) return;
     cancelHydrationRetry();
     qamRuntime = startPluginQamRuntime(deckyHost);
   };
@@ -250,7 +249,7 @@ export default definePlugin(() => {
     void hydratePrefs().then(() => {
       if (dismounted) return;
       startHydratedQam();
-      if (qamRuntime) return;
+      if (prefsHydrated()) return;
       const delay = hydrationRetryDelays.shift();
       if (delay === undefined) return;
       hydrationRetry = window.setTimeout(() => {
@@ -268,6 +267,7 @@ export default definePlugin(() => {
       else startHydratedQam();
     });
   });
+  startHydratedQam();
   hydrateQam();
   hydrateModules();
 
@@ -314,6 +314,11 @@ export default definePlugin(() => {
   const stopArtworkHydration = startArtworkHydration();
   const themeGroups = createGroupsClient({ read: getThemeGroups, write: setThemeGroups, tabMaster: getTabMasterTabs }, globalThis as SteamGlobals, { doc: document });
   const stopThemesRuntime = startThemesRuntime({
+    log: code => {
+      if (!code.startsWith("duo_")) return console.warn(`[themes:${code}]`);
+      const ok = code.endsWith("_clear") || code === "duo_loader_ready" || code === "duo_loader_retry";
+      void recordUiEvent("themes", code, "", ok).catch(() => {});
+    },
     loadClassMap: async () => {
       const data = await getSteamClassMap();
       return isClassMapData(data) ? data : null;

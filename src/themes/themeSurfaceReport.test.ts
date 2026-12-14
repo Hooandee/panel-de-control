@@ -15,6 +15,14 @@ afterEach(() => {
 });
 
 describe("themeSurfaceReport", () => {
+  it("distinguishes Cromo's stage from Steam's native canvases", () => {
+    document.body.innerHTML = `<div id="Main"></div><main class="cromo" data-webgl="true" data-gpu-retries="1" style="visibility:visible"><canvas></canvas></main>`;
+    vi.spyOn(document.querySelector("main")!, "getBoundingClientRect").mockReturnValue(box(0, 902, 508));
+    expect(themeSurfaceReport(window)).toMatchObject({
+      main_canvases: 0, cromo_mounted: true, cromo_webgl: true, cromo_visible: true, cromo_gpu_retries: 1,
+    });
+  });
+
   it("reports how the first cover sits against the second and where See more lands", () => {
     document.body.innerHTML = `<div id="Main"><div role="list" class="ReactVirtualized__Grid__innerScrollContainer">
       <div role="listitem" data-id="10"><div role="link" data-box="0,430,200"></div></div>
@@ -31,7 +39,7 @@ describe("themeSurfaceReport", () => {
     Object.defineProperty(window, "innerHeight", { configurable: true, value: 584 });
 
     expect(themeSurfaceReport(window)).toEqual({
-      vw: 1038, vh: 584, home_items: 3,
+      vw: 1038, vh: 584, home_items: 3, cromo_mounted: false,
       first_w: 430, first_h: 200, first_wide: true, first_overlap: 10,
       more_center: -124,
       main_canvases: 1, main_canvas_h: 120,

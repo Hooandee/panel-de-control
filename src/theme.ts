@@ -77,6 +77,30 @@ const themedRadius = {
     return themeRadiusOverride("lg") ?? radius.lg;
   },
 };
+// Every radius names what it is for, so a theme can give each kind of piece one shape:
+// - control: something pressed that holds one line (button, segmented option, tab, dropdown). A theme may make it a
+//   pill with --pdc-theme-radius-control; Panel's own is `sm`.
+// - track(inset): the rail holding controls side by side, concentric with them (the control's radius plus the gap).
+// - chip: a tag or badge that is read, not pressed: always a pill.
+// - container: a card, or a row that holds more than one line.
+// - inset: anything inside a container, so the corners stay concentric.
+// - round: knobs, avatars and dots.
+const shape = {
+  get control(): number {
+    return themeRadiusOverride("control") ?? themedRadius.sm;
+  },
+  track(inset: number): number {
+    return shape.control + inset;
+  },
+  chip: 999,
+  get container(): number {
+    return themedRadius.md;
+  },
+  get inset(): number {
+    return themedRadius.sm;
+  },
+  round: "50%",
+};
 // `section` = the breathing gap BETWEEN stacked cards laid out in a flex column
 // (shell chrome, settings rows). A touch more than `md` so containers read as
 // separate, not glued. `card` = the bottom margin of a card that sits in its own
@@ -170,6 +194,7 @@ export const theme = {
   ev: editorVars,
   color: themedColor,
   radius: themedRadius,
+  shape,
   space,
   font,
   get stroke(): number {

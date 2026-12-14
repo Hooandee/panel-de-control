@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createSteamFocusPort, subscribeAppFocus } from "./gameFocus";
@@ -37,6 +38,33 @@ const GAME = { focusedApp: { appid: 2493334645 } };
 const STEAM = { focusedApp: { appid: 769 } };
 
 describe("Steam focus port", () => {
+  it("yields the game HUD throughout an active confirmation without leaving /apprunning", () => {
+    vi.useFakeTimers();
+    const doc = document;
+    doc.body.innerHTML = `<div class="FullModalOverlay"><div class="ModalOverlayContent">
+      <div class="GenericDialogBase"><button>Confirmar</button></div></div></div>`;
+    vi.stubGlobal("SteamUIStore", { WindowStore: { GamepadUIMainWindowInstance: {
+      m_locationPathname: "/apprunning", BrowserWindow: { document: doc },
+    } } });
+    const seen: boolean[] = [];
+    const stop = createSteamFocusPort(() => ({
+      RegisterForFocusChangeEvents(callback) { callback(STEAM); return {}; },
+    })).subscribe(front => seen.push(front));
+    const button = doc.querySelector("button")!;
+    const modal = doc.querySelector(".ModalOverlayContent")!;
+    modal.classList.add("active");
+    button.focus();
+    vi.advanceTimersByTime(250);
+    button.blur();
+    vi.advanceTimersByTime(250);
+    expect(seen).toEqual([false, true]);
+    modal.classList.remove("active");
+    vi.advanceTimersByTime(250);
+    stop();
+    doc.body.replaceChildren();
+    expect(seen).toEqual([false, true, false]);
+  });
+
   it("reports Steam in front only when Steam's window holds focus away from the game", () => {
     vi.useFakeTimers();
     const focus = setup({ game: false });
