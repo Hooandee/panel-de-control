@@ -160,7 +160,12 @@ class EInkService:
         self._busy_by: str | None = None
         self._pending: Request | None = None
         self._link = None
+        self._link_address: str | None = None
         self._link_until = 0.0
+        self._in_flight: Request | None = None
+        self._radio_busy = False
+        # Bumped by forget(): a transfer that started before must not bring the old panel back.
+        self._generation = 0
         self._drop_link = False
         self._stopping = False
         self._next_look = 0.0
@@ -183,7 +188,8 @@ class EInkService:
         digest = frame_digest(frame)
         with self._lock:
             waiting = self._pending
-            if digest == self._governor.last_shown:
+            # While another frame is on its way, the one on the panel now will not be there for long.
+            if digest == self._governor.last_shown and self._in_flight is None:
                 # Already on the panel: whatever waits behind it is dropped if this request outranks it.
                 if waiting is not None and PRIORITY[kind] >= PRIORITY[waiting.kind]:
                     self._pending = None
@@ -215,6 +221,7 @@ class EInkService:
     def forget(self) -> None:
         with self._lock:
             self._address = None
+            self._generation += 1
             self._advert, self._live, self._seen_at = None, False, float("-inf")
             self._battery = self._battery_at = self._battery_source = None
             self._governor.forget_shown()
@@ -291,6 +298,9 @@ class EInkService:
         with self._lock:
             self._stopping = True
             self._cancel_pending("stopped")
+            busy = self._radio_busy
+        if not busy:
+            self._close_link()
         self._save()
 
     def _cancel_pending(self, outcome: str) -> None:
@@ -303,20 +313,28 @@ class EInkService:
     def tick(self) -> None:
         if not self._enabled:
             return
+        with self._lock:
+            if self._stopping:
+                return
+            self._radio_busy = True
         try:
+            self._drop_stale_link()
             self._tick()
         finally:
+            self._drop_stale_link()
             with self._lock:
-                drop = self._stopping or self._drop_link or (self._link is not None and self._monotonic() >= self._link_until)
-                self._drop_link = False
-            if drop:
-                self._close_link()
+                self._radio_busy = False
+
+    def _drop_stale_link(self) -> None:
+        with self._lock:
+            drop = self._stopping or self._drop_link or (self._link is not None and self._monotonic() >= self._link_until)
+            self._drop_link = False
+        if drop:
+            self._close_link()
 
     def _tick(self) -> None:
         now = self._monotonic()
         with self._lock:
-            if self._stopping:
-                return
             search, request = self._search, self._pending
             due = request is not None and now >= self._retry_at
         if search:
@@ -350,8 +368,10 @@ class EInkService:
             return
         self._apply(snap)
         with self._lock:
-            missing = self._advert is None and self._probe == "searching"
+            # It advertises whenever it is not connected: a full scan without it means it is gone.
+            missing = not self._live and self._bluetooth == "on"
             if missing:
+                self._advert = None
                 self._probe = "not_found"
         if missing:
             self._log("INFO", "eink_not_found")
@@ -378,7 +398,7 @@ class EInkService:
             elif state == "on" and now - self._seen_at < _SEEN_S:
                 advert = self._advert
             self._advert = advert
-            if advert is not None and advert.info is not None and (
+            if self._live and advert.info is not None and (
                     self._battery_source != "panel" or self._battery_at is None
                     or self._clock() - self._battery_at >= _ADVERT_BATTERY_S):
                 self._note_battery(advert.info.battery, "advert")
@@ -410,6 +430,8 @@ class EInkService:
 
     def _deliver(self, request: Request) -> None:
         with self._lock:
+            if self._pending is not request:
+                return
             decision = self._governor.decide(request.digest, request.kind)
             if decision not in (Decision.ALLOW, Decision.DUPLICATE):
                 self._retry_at = self._monotonic() + self._governor.retry_in(request.kind, None, decision)
@@ -428,8 +450,9 @@ class EInkService:
             return
         if advert is None:
             with self._lock:
-                self._retry_at = self._monotonic() + _NOT_FOUND_S[min(self._not_found, len(_NOT_FOUND_S) - 1)]
-                self._not_found += 1
+                if self._pending is request:
+                    self._retry_at = self._monotonic() + _NOT_FOUND_S[min(self._not_found, len(_NOT_FOUND_S) - 1)]
+                    self._not_found += 1
             return
         if advert.connected and self._link is None:
             self._hold("other")
@@ -444,7 +467,8 @@ class EInkService:
         with self._lock:
             changed = self._busy_by != by
             self._busy_by, self._probe = by, "busy"
-            self._retry_at = self._monotonic() + _BUSY_S
+            if self._pending is not None:
+                self._retry_at = self._monotonic() + _BUSY_S
         if changed:
             self._log("INFO", "eink_busy", by=by)
 
@@ -453,17 +477,28 @@ class EInkService:
         fast = self._safe_left == 0 or request.kind == "restore"
         with self._lock:
             self._busy_by, self._probe = None, "sending"
+            generation = self._generation
+        if self._link is not None and self._link_address != advert.address:
+            self._close_link()
         started = self._monotonic()
         try:
             if self._link is None:
-                self._link = self._radio.open(advert)
+                link = self._radio.open(advert)
+                with self._lock:
+                    self._link, self._link_address = link, advert.address
             if not self._current(request):
                 # Superseded while connecting: the newer frame goes out on the next tick, same link.
                 with self._lock:
                     self._probe = "ready"
                     self._link_until = self._monotonic() + _LINGER_S
                 return
-            sent = Session(self._link, self._monotonic).send_frame(request.frame, fast=fast)
+            with self._lock:
+                self._in_flight = request
+            try:
+                sent = Session(self._link, self._monotonic).send_frame(request.frame, fast=fast)
+            finally:
+                with self._lock:
+                    self._in_flight = None
         except Exception as error:  # noqa: BLE001 - any failure backs off; a bug must not retry every second
             self._failed(request, error, fast)
             return
@@ -473,7 +508,8 @@ class EInkService:
             self._failures = self._not_found = 0
             self._safe_left = max(0, self._safe_left - 1)
             self._probe = "ready"
-            self._address = advert.address
+            if generation == self._generation:
+                self._address = advert.address
             self._note_battery(sent.info.battery, "panel")
             self._last_push = {"at": self._clock(), "ok": True, "kind": request.kind, "scene": request.scene,
                                "seconds": seconds, "packets": sent.packets, "fast": sent.fast}
@@ -509,7 +545,7 @@ class EInkService:
 
     def _close_link(self) -> None:
         with self._lock:
-            link, self._link = self._link, None
+            link, self._link, self._link_address = self._link, None, None
         if link is not None:
             try:
                 link.close()

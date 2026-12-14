@@ -52,24 +52,25 @@ class SleepDelay:
         return unwrap_msg(reply)[0]
 
     def _run(self) -> None:
-        failures = 0
+        self._failures = 0
         while not self._stop.is_set():
             try:
                 self._session()
-                failures = 0
             except Exception as error:  # noqa: BLE001 - a broken bus must not take the plugin down
-                self._log("WARNING", "sleep_delay_failed", error=repr(error)[:160], failures=failures + 1)
+                self._failures += 1
+                self._log("WARNING", "sleep_delay_failed", error=repr(error)[:160], failures=self._failures)
                 # Reconnect: without the inhibitor the accessory loses its last write before every sleep.
-                self._stop.wait(min(300.0, 5.0 * 2 ** failures))
-                failures += 1
+                self._stop.wait(min(300.0, 5.0 * 2 ** min(self._failures - 1, 6)))
 
     def _session(self) -> None:
         conn = self._bus_factory()
         lock = None
         try:
-            unwrap_msg(conn.send_and_get_reply(message_bus.AddMatch(BUS_RULE), timeout=5))
-            lock = self._inhibit(conn)
+            # The filter goes in before the inhibitor, so a sleep that starts right away is not missed.
             with conn.filter(LOCAL_RULE) as queue:
+                unwrap_msg(conn.send_and_get_reply(message_bus.AddMatch(BUS_RULE), timeout=5))
+                lock = self._inhibit(conn)
+                self._failures = 0
                 while not self._stop.is_set():
                     try:
                         signal = conn.recv_until_filtered(queue, timeout=1.0)

@@ -467,18 +467,11 @@ def test_a_transfer_that_drags_on_is_cut_by_the_overall_deadline():
     assert error.value.stage == "timeout"
 
 
-def test_stopping_settles_the_queue_and_the_last_tick_closes_the_link(tmp_path):
-    radio = FakeRadio()
-    svc, _, _ = make(tmp_path, radio)
-    closed = []
-    svc.push(frame(1), "user")
-    svc.tick()
-    svc._link.close = lambda: closed.append(True)
+def test_stopping_settles_the_queue(tmp_path):
+    svc, _, _ = make(tmp_path, FakeRadio(adverts=[]))
     waiting = svc.push(frame(2), "user")
     svc.stop()
     assert waiting.outcome == "stopped"
-    svc.tick()
-    assert closed and svc._link is None
 
 
 def test_errors_reaching_the_journal_never_carry_the_panel_mac():
@@ -507,3 +500,105 @@ def test_the_panel_stays_detected_after_bluez_forgets_it_and_is_looked_up_again_
     clock.t += 901
     svc.tick()
     assert not svc.state()["detected"]
+
+
+def test_asking_for_the_shown_frame_while_another_is_on_its_way_puts_it_back_afterwards(tmp_path):
+    radio = FakeRadio()
+    svc, clock, _ = make(tmp_path, radio)
+    svc.push(frame(1), "user")
+    svc.tick()
+    real_open = radio.open
+
+    def open_and_ask_for_the_old_one(advert):
+        link = real_open(advert)
+        original = link.write
+
+        def write(data, response):
+            if data[1] == protocol.CMD_SEND_DATA and data[2:4] == b"\x00\x05" and not getattr(link, "asked", False):
+                link.asked = True
+                assert svc.push(frame(1), "user").outcome == "queued"
+            original(data, response)
+
+        link.write = write
+        return link
+
+    radio.open = open_and_ask_for_the_old_one
+    clock.t += 30
+    svc.push(frame(2), "user")
+    svc.tick()
+    assert svc.state()["pending"] == "user"
+    svc.tick()
+    assert svc.state()["shown"] == frame_digest(frame(1))
+
+
+def test_forgetting_during_a_transfer_does_not_bring_the_old_panel_back(tmp_path):
+    radio = FakeRadio()
+    svc, _, _ = make(tmp_path, radio)
+    real_open = radio.open
+
+    def open_then_forget(advert):
+        link = real_open(advert)
+        svc.forget()
+        svc.push(frame(1), "user")
+        return link
+
+    radio.open = open_then_forget
+    svc.push(frame(1), "user")
+    svc.tick()
+    assert svc.state()["remembered"] is False
+
+
+def test_a_link_to_one_panel_is_never_reused_for_another(tmp_path):
+    a, b = _advert("AA:AA:AA:AA:AA:AA"), _advert("BB:BB:BB:BB:BB:BB")
+    radio = FakeRadio(adverts=[a])
+    svc, clock, _ = make(tmp_path, radio)
+    svc.push(frame(1), "user")
+    svc.tick()
+    svc.forget()
+    radio.adverts = [b]
+    svc.push(frame(2), "user")
+    svc.tick()
+    assert len(radio.links) == 2
+
+
+def test_stopping_while_a_link_lingers_closes_it_at_once(tmp_path):
+    radio = FakeRadio()
+    svc, _, _ = make(tmp_path, radio)
+    svc.push(frame(1), "user")
+    svc.tick()
+    closed = []
+    svc._link.close = lambda: closed.append(True)
+    svc.stop()
+    assert closed
+
+
+def test_an_explicit_search_that_finds_nothing_says_so(tmp_path):
+    radio = FakeRadio()
+    svc, clock, _ = make(tmp_path, radio)
+    svc.tick()
+    radio.adverts = []
+    svc.search()
+    svc.tick()
+    assert svc.state()["detected"] is False and svc.state()["probe"] == "not_found"
+
+
+def test_a_request_replaced_meanwhile_does_not_impose_its_wait_on_the_new_one(tmp_path):
+    radio = FakeRadio()
+    svc, clock, _ = make(tmp_path, radio)
+    svc.push(frame(1), "scheduled")
+    svc.tick()
+    clock.t += 5
+    stale = svc.push(frame(2), "scheduled")
+    real_snapshot = radio.snapshot
+
+    def snapshot_and_get_overtaken():
+        svc.push(frame(3), "user")
+        return real_snapshot()
+
+    radio.snapshot = snapshot_and_get_overtaken
+    svc._next_look = 0
+    svc.tick()
+    assert stale.outcome == "superseded"
+    radio.snapshot = real_snapshot
+    svc.tick()
+    assert svc.state()["shown"] == frame_digest(frame(3))
