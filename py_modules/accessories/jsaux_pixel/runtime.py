@@ -19,7 +19,8 @@ from .render import stickers
 from .scenes.base import SceneContext
 from .scenes.composed import layout_info, place_free, validate_layout
 from .scenes.pet_mind import Mind, genre_for
-from .service import PixelService, Worker
+from .service import PixelService
+from ..core.worker import Worker
 
 SUPPORTED_DEVICES = frozenset({"steam_machine"})
 PREVIEW_MAX_FRAMES = 64
@@ -32,8 +33,6 @@ _OFFICIAL_SERVICE = "jsaux-matrix-hub.service"
 _PET_BEDTIME = frozenset({23, 0, 1, 2, 3, 4, 5, 6})
 _MAX_TAGS = 20
 _CARE_REWRITE_S = 30.0
-
-
 
 
 class Runtime:

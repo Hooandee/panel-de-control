@@ -23,8 +23,6 @@ class Limits:
     daily_ceiling: int = 1500
 
 
-DAILY_CEILING = Limits().daily_ceiling
-
 
 class Decision(Enum):
     ALLOW = "allow"

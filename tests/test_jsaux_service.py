@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from accessories.core.worker import Worker
 from accessories.jsaux_pixel import codec, detect, service, transport
 from accessories.jsaux_pixel.render.canvas import Canvas
 from accessories.jsaux_pixel.scenes.base import Scene, SceneContext, Segment
@@ -233,7 +234,7 @@ def test_worker_thread_ticks_until_stopped(rig):
     panel, _, _, make = rig
     svc = make()
     svc.set_scene("steady", {})
-    worker = service.Worker(svc, interval=0.01)
+    worker = Worker(svc, interval=0.01)
     worker.start()
     for _ in range(200):
         if panel.uploads():
@@ -440,7 +441,7 @@ def test_the_worker_notices_a_resume_by_the_clock_jump():
             pass
 
     wall, mono = [1000.0], [50.0]
-    worker = service.Worker(Svc(), wall=lambda: wall[0], monotonic=lambda: mono[0])
+    worker = Worker(Svc(), wall=lambda: wall[0], monotonic=lambda: mono[0])
     worker.step()
     wall[0] += 2
     mono[0] += 2

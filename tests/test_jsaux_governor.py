@@ -132,4 +132,4 @@ def test_a_daily_ceiling_covers_every_kind_of_write():
             allowed += 1
         if clock[0] - 1000 > 86400:
             break
-    assert allowed <= governor.DAILY_CEILING
+    assert allowed <= governor.Limits().daily_ceiling

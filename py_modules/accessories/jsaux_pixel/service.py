@@ -22,7 +22,7 @@ from . import codec, gif, power_guard
 from .detect import PanelPort, UsbPresence
 from ..core.governor import Decision, Governor
 from ..core.metrics import Stepper
-from ..core.worker import RESUME_JUMP_S, Worker  # noqa: F401 - Worker is part of this module's API
+from ..core.worker import RESUME_JUMP_S
 from .render.canvas import quantize
 from .scenes.base import Scene, SceneContext, Segment
 from .transport import TransportError, handshake_reply as panel_handshake

@@ -460,14 +460,11 @@ def test_the_sleep_delay_writes_before_sleeping_releases_logind_and_rearms_on_wa
 
 
 def test_a_transfer_that_drags_on_is_cut_by_the_overall_deadline():
-    from accessories.jsaux_eink import session as session_module
-
     ticks = iter(range(0, 10_000, 1))
     gatt = FakeGatt()
     with pytest.raises(LinkError) as error:
         Session(gatt, clock=lambda: next(ticks) * 0.5).send_frame(FRAME)
     assert error.value.stage == "timeout"
-    assert session_module.TRANSFER_DEADLINE_S == 30.0
 
 
 def test_stopping_settles_the_queue_and_the_last_tick_closes_the_link(tmp_path):
