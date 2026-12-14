@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.109.2](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.109.1...panel-de-control-v0.109.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* **themes:** recover Duo after a failed loader read or cover editor dialog ([#1751](https://github.com/Hooandee/panel-de-control/issues/1751)) ([7f06cf4](https://github.com/Hooandee/panel-de-control/commit/7f06cf406e099d80887341ae6dcb832c07c148e1)), closes [#1740](https://github.com/Hooandee/panel-de-control/issues/1740)
+* yield HUD to Steam dialogs and restore native media selection on launcher fallback ([#1752](https://github.com/Hooandee/panel-de-control/issues/1752)) ([66da7c9](https://github.com/Hooandee/panel-de-control/commit/66da7c93f43599d293d5536cb711434a6a1fc406))
+
 ## [0.109.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.109.0...panel-de-control-v0.109.1) (2026-12-13)
 
 
