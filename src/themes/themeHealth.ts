@@ -33,6 +33,7 @@ export interface SteamDisplayState {
   external: boolean | null;
   beta: boolean | null;
   pixelRatio: number | null;
+  reducedMotion: boolean | null;
   width: number | null;
   height: number | null;
   cssLoaderStyles: number | null;
@@ -48,6 +49,7 @@ export type ThemeHealthFinding =
   | { id: "steam_scale"; severity: "setting"; scale: number; autoScale: number }
   | { id: "resolution"; severity: "setting"; width: number; height: number; panelWidth: number; panelHeight: number }
   | { id: "external_display"; severity: "info" }
+  | { id: "reduced_motion"; severity: "setting" }
   | { id: "steam_beta"; severity: "setting" };
 
 export interface ThemeCleanupPlan {
@@ -180,13 +182,19 @@ export function removeCssLoaderStyles(documents: readonly Document[]): number {
 
 export function steamDisplayState(
   settings: SteamSettingsSnapshot | null,
-  view: { devicePixelRatio?: number; innerWidth?: number; innerHeight?: number } | null,
+  view: {
+    devicePixelRatio?: number; innerWidth?: number; innerHeight?: number;
+    matchMedia?(query: string): Pick<MediaQueryList, "matches">;
+  } | null,
   documents: readonly Document[] = [],
 ): SteamDisplayState {
   const pixelRatio = finiteNumber(view?.devicePixelRatio);
   const innerWidth = finiteNumber(view?.innerWidth);
   const innerHeight = finiteNumber(view?.innerHeight);
   const cssLoaderStyles = countCssLoaderStyles(documents);
+  let reducedMotion: boolean | null = null;
+  try { reducedMotion = flag(view?.matchMedia?.("(prefers-reduced-motion: reduce)").matches); }
+  catch { /* The Steam window may be closing. */ }
   return {
     scale: finiteNumber(settings?.flCurrentDisplayScaleFactor),
     autoScale: finiteNumber(settings?.flAutoDisplayScaleFactor),
@@ -194,6 +202,7 @@ export function steamDisplayState(
     external: flag(settings?.bDisplayIsExternal),
     beta: flag(settings?.bIsInClientBeta),
     pixelRatio,
+    reducedMotion,
     width: pixelRatio && innerWidth ? Math.round(innerWidth * pixelRatio) : null,
     height: pixelRatio && innerHeight ? Math.round(innerHeight * pixelRatio) : null,
     cssLoaderStyles,
@@ -208,6 +217,7 @@ export function displayReport(display: SteamDisplayState): Record<string, number
     external: display.external,
     beta: display.beta,
     pixel_ratio: display.pixelRatio,
+    reduced_motion: display.reducedMotion,
     width: display.width,
     height: display.height,
     css_loader_styles: display.cssLoaderStyles,
@@ -285,6 +295,10 @@ export function diagnoseThemeHealth(
     findings.push({ id: "steam_scale", severity: "setting", scale: display.scale, autoScale: display.autoScale });
   }
 
+  const duo = enabled.find(theme => theme.name === "Hooandee Duo");
+  if (display.reducedMotion && duo && !duo.patches.some(patch => patch.name === "Animaciones de menús y carga" && patch.value === "Activadas")) {
+    findings.push({ id: "reduced_motion", severity: "setting" });
+  }
   if (display.external === true) {
     findings.push({ id: "external_display", severity: "info" });
   } else if (backend.panel && display.width !== null && display.height !== null) {

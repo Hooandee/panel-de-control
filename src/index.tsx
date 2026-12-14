@@ -314,6 +314,11 @@ export default definePlugin(() => {
   const stopArtworkHydration = startArtworkHydration();
   const themeGroups = createGroupsClient({ read: getThemeGroups, write: setThemeGroups, tabMaster: getTabMasterTabs }, globalThis as SteamGlobals, { doc: document });
   const stopThemesRuntime = startThemesRuntime({
+    log: code => {
+      if (!code.startsWith("duo_")) return console.warn(`[themes:${code}]`);
+      const ok = code.endsWith("_clear") || code === "duo_loader_ready" || code === "duo_loader_retry";
+      void recordUiEvent("themes", code, "", ok).catch(() => {});
+    },
     loadClassMap: async () => {
       const data = await getSteamClassMap();
       return isClassMapData(data) ? data : null;
