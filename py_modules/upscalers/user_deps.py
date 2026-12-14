@@ -49,11 +49,15 @@ def _dll_version(path: Path) -> str | None:
     return None
 
 
+def has_archiver(tool: str) -> bool:
+    return bool(shutil.which(tool)) or os.path.isabs(resolve_bin(tool))
+
+
 def _archiver() -> str:
     """bsdtar reads every format Nexus serves, but not every distribution ships it; 7z is the fallback. Decky's
     backend can run with a minimal PATH, so the tools are looked up in the system folders too."""
     for tool in ("bsdtar", "7z"):
-        if shutil.which(tool) or os.path.isabs(resolve_bin(tool)):
+        if has_archiver(tool):
             return tool
     raise OSError("no archive tool")
 
@@ -131,7 +135,7 @@ def _extract(path: Path, members: dict[str, str], destination: Path, *, pinned: 
     staging = Path(tempfile.mkdtemp(dir=destination, prefix=".unpack-"))
     try:
         # Some RAR dictionaries exceed libarchive's limit. Only extract pinned members with 7z.
-        large_rar = pinned and path.suffix.lower() == ".rar" and (shutil.which("7z") or os.path.isabs(resolve_bin("7z")))
+        large_rar = pinned and path.suffix.lower() == ".rar" and has_archiver("7z")
         if large_rar or _archiver() == "7z":
             command = ["7z", "x", "-y", f"-o{staging}"]
             if pinned:

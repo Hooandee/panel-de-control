@@ -124,7 +124,7 @@ class Store:
         return {"url": url, "state": state,
                 "older": bool(game.build_id and game.build_id.isdigit() and int(game.build_id) > recipe["build"])}
 
-    def enable(self, game, archive):
+    def enable(self, game, archive, home=None):
         root = game.root.resolve()
         folder = _safe(self.directory, game.appid)
         receipt = folder / "receipt.json"
@@ -168,6 +168,14 @@ class Store:
                         for parent in (root / relative).parents if parent.is_relative_to(root) and not parent.exists()}
             data = {"root": str(root), "build": game.build_id, "complete": False, "files": files, "dirs": sorted(new_dirs)}
             atomic_json_save(journal / "receipt.json", data)
+            # Extraction and backup can take long enough for Steam to launch or update the game.
+            if home and not game.manual_location:
+                current = games.find_installed(home, game.appid)
+                if (not current or current.root != game.root or current.build_id != game.build_id
+                        or games.update_state(current.state_flags)):
+                    raise user_mods.ModError("updating")
+            if games.running_under(root):
+                raise user_mods.ModError("game_running")
             journal.rename(folder)
             try:
                 for relative, item in files.items():
@@ -220,7 +228,7 @@ class Store:
     def change(self, game, archive, home):
         """Decky runs as root. Read archives and change game files only as the Steam user."""
         if os.geteuid() != 0:
-            return self.disable(game) if archive is None else self.enable(game, archive)
+            return self.disable(game) if archive is None else self.enable(game, archive, home)
         owner = Path(home).stat()
         if not owner.st_uid:
             raise user_mods.ModError("conflict")
@@ -228,7 +236,8 @@ class Store:
         command = ["/usr/bin/python3", "-I", "-c",
                    "import sys; sys.path.insert(0,sys.argv[1]); from upscalers.eclipse import worker; worker()",
                    str(Path(__file__).resolve().parents[1])]
-        request = [str(self.directory), game.appid, str(game.root), game.build_id, str(archive) if archive else None]
+        request = [str(self.directory), game.appid, str(game.root), game.build_id, game.manual_location,
+                   str(archive) if archive else None]
         result = subprocess.run(command, input=json.dumps(request), capture_output=True, text=True,
                                 user=owner.st_uid, group=owner.st_gid, extra_groups=[], cwd=home,
                                 env={**clean_env(), "HOME": str(home)})
@@ -239,13 +248,10 @@ class Store:
 
 
 def worker():
-    directory, appid, root, build, archive = json.load(sys.stdin)
+    directory, appid, root, build, manual, archive = json.load(sys.stdin)
     store = Store(Path(directory))
-    game = games.Installed(appid, "", Path(root), None, build_id=build)
+    game = games.Installed(appid, "", Path(root), None, build_id=build, manual_location=manual)
     try:
-        if archive is None:
-            store.disable(game)
-        else:
-            store.enable(game, Path(archive))
+        store.change(game, Path(archive) if archive else None, str(Path.home()))
     except user_mods.ModError as error:
         print(error.code)

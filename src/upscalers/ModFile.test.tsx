@@ -48,9 +48,9 @@ it("offers Eclipse on a newer build and adopts its download without reinstalling
   fireEvent.click(screen.getByText("up.eclipse.enable | up.eclipse.older"));
   await act(async () => { fireEvent.click(screen.getByText("up.userFile.download")); });
   expect(api.opened).toBe(mod.url);
-  api.candidates = ["other.zip", "ECLIPSE.zip"].map((filename) => ({ filename, size: 12, path: "/downloads/" + filename }));
+  api.candidates = ["ECLIPSE-372-1-1.rar", "ECLIPSE 498 1.5.6.rar"].map((filename) => ({ filename, size: 12, path: "/downloads/" + filename }));
   await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
-  expect(setEclipseMod).toHaveBeenCalledWith("1903340", "/downloads/ECLIPSE.zip");
+  expect(setEclipseMod).toHaveBeenCalledWith("1903340", "/downloads/ECLIPSE 498 1.5.6.rar");
   expect(onDetail).toHaveBeenCalled();
   expect(takePendingReinstall("1903340")).toBe(false);
 });

@@ -96,20 +96,28 @@ def test_eclipse_and_optiscaler_have_independent_lifetimes(steam, fake_catalog, 
            f'"AppState" {{ "appid" "{appid}" "name" "Expedition" "installdir" "Expedition" "StateFlags" "4" }}')
     exe = _write(root / "Sandfall/Binaries/Win64/SandFall-Win64-Shipping.exe", b"MZ-original")
     _write(exe.with_name("nvngx_dlss.dll"))
+    _write(exe.with_name("amd_fidelityfx_framegeneration_dx12.dll"), b"game fg")
     archive = home / "Eclipse.zip"
     with zipfile.ZipFile(archive, "w") as out:
         out.writestr(exe.name, b"MZ-Eclipse")
     service = _service(steam, fake_catalog, proc)
     if eclipse_first:
         service.set_eclipse(appid, str(archive))
-    service.install(appid, {"build": "fsr-test", "proxy": "dxgi.dll"})
+    service.install(appid, {"build": "fsr-test", "proxy": "dxgi.dll", "fg": "on", "fg_route": "game"})
+    config = exe.with_name("OptiScaler.ini")
+    assert ini.read(config.read_text(), "FrameGen.FGInput") == "fsrfg"
     if not eclipse_first:
         assert service.set_eclipse(appid, str(archive))["eclipse"]["state"] == "active"
+    service.configure(appid, {"fg": "on", "fg_route": "optiscaler"})
+    assert ini.read(config.read_text(), "FrameGen.FGInput") == "upscaler"
+    assert service.game(appid)["eclipse"]["state"] == "active"
+    if not eclipse_first:
         service.uninstall(appid)
         assert exe.read_bytes() == b"MZ-Eclipse"
     assert service.set_eclipse(appid, None)["eclipse"]["state"] == "off"
     if eclipse_first:
         assert exe.with_name("dxgi.dll").is_file()
+        assert ini.read(config.read_text(), "FrameGen.Enabled") == "true"
         service.uninstall(appid)
     assert exe.read_bytes() == b"MZ-original"
 
@@ -2636,7 +2644,7 @@ def test_a_password_protected_mod_asks_for_its_password(tmp_path, monkeypatch):
         (staging / "ERSS2/bin/ffx_cas_x64.dll").write_bytes(b"MZ")
         return subprocess.CompletedProcess(command, 0, b"", b"")
 
-    monkeypatch.setattr(user_mods, "_seven_zip", lambda: True)
+    monkeypatch.setattr(user_mods.user_deps, "has_archiver", lambda tool: tool == "7z")
     monkeypatch.setattr(user_mods.user_deps, "run_archiver", run)
     store = user_mods.Store(tmp_path / "store")
     with pytest.raises(user_mods.ModError, match="^password$"):

@@ -64,6 +64,27 @@ def test_enable_on_newer_build_and_restore(setup_game):
     assert store.status(game)["state"] == "off"
 
 
+@pytest.mark.parametrize("reason", ["game_running", "updating"])
+def test_steam_changes_during_extraction_abort_before_first_write(setup_game, monkeypatch, reason):
+    from dataclasses import replace
+
+    store, game, exe, pak, archive = setup_game
+    unpack = user_mods._extract_all
+
+    def unpack_then_launch_or_update(*args):
+        unpack(*args)
+        current = replace(game, build_id="100000000") if reason == "updating" else game
+        monkeypatch.setattr(games, "find_installed", lambda home, appid: current)
+        monkeypatch.setattr(games, "running_under", lambda root: reason == "game_running")
+
+    monkeypatch.setattr(user_mods, "_extract_all", unpack_then_launch_or_update)
+    with pytest.raises(user_mods.ModError, match=reason):
+        store.enable(game, archive, str(game.root.parent))
+    assert exe.read_bytes() == b"original"
+    assert not pak.exists()
+    assert store.status(game)["state"] == "off"
+
+
 def test_preserves_steam_update(setup_game):
     store, game, exe, pak, archive = setup_game
     store.enable(game, archive)

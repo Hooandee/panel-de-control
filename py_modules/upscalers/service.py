@@ -19,9 +19,8 @@ from functools import partial
 from pathlib import Path
 
 from json_store import atomic_json_save
-from . import eclipse
 
-from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, game_config, games, helixsr, helixsr_fg, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, skyrim, user_deps, user_mods, wiki
+from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, eclipse, game_config, games, helixsr, helixsr_fg, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, skyrim, user_deps, user_mods, wiki
 from .assets import AssetCache, AssetError, sha256
 
 HISTORY_LIMIT = 20
@@ -1277,8 +1276,7 @@ class UpscalerService:
 
     def set_eclipse(self, appid: str, path: str | None) -> dict:
         with self._lock:
-            if self._eclipse_busy or (self._job and self._job.get("state") == "running"):
-                raise UpscalerError("busy")
+            self._require_idle_locked()
             self._eclipse_busy = True
         try:
             installed = self._find(appid)
@@ -1290,6 +1288,8 @@ class UpscalerService:
                 raise UpscalerError("game_running")
             self.eclipse.change(installed, self._local_mod_file(path) if path is not None else None, self.home)
         except user_mods.ModError as error:
+            if error.code in ("game_running", "updating"):
+                raise UpscalerError(error.code) from None
             raise UpscalerError(f"mod_{error.code}") from None
         finally:
             with self._lock:
@@ -1406,19 +1406,21 @@ class UpscalerService:
         finally:
             self._image_lock.release()
 
+    def _require_idle_locked(self) -> None:
+        if self._eclipse_busy or (self._job and self._job.get("state") == "running"):
+            raise UpscalerError("busy")
+
     def _idle(self) -> None:
         """A running install reads the stored user files: they can't change under it."""
         with self._lock:
-            if self._eclipse_busy or (self._job and self._job.get("state") == "running"):
-                raise UpscalerError("busy")
+            self._require_idle_locked()
 
     def _begin(self, kind: str, appid: str, choice: dict | None = None) -> str:
         automatic = _auto_operation(choice)
         checkpoint = self._auto_checkpoint(appid, allow_corrupt=not automatic and kind == "uninstall", strict=True)
         self._guard_auto_checkpoint(appid, checkpoint, automatic)
         with self._lock:
-            if self._eclipse_busy or (self._job and self._job.get("state") == "running"):
-                raise UpscalerError("busy")
+            self._require_idle_locked()
             if self._job and self._job.get("ge_transition"):
                 raise UpscalerError("transition_pending")
             self._cancel.clear()

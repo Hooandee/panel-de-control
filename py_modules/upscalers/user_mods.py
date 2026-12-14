@@ -216,11 +216,6 @@ def native_dlls(destinations) -> list[str]:
                    if "/" not in d and d.lower().endswith(".dll") and PurePosixPath(d).stem.lower() in SYSTEM_DLLS})
 
 
-def _seven_zip() -> bool:
-    """7z reads every 7-Zip method and password-protected archives (Patreon mods often are); bsdtar doesn't."""
-    return bool(shutil.which("7z")) or os.path.isabs(user_deps.resolve_bin("7z"))
-
-
 def _entries(path: Path, password: str | None = None) -> tuple[list[tuple[str, int]], bool]:
     """Files in the archive with their sizes, and whether they are encrypted, read before anything is extracted;
     links are refused."""
@@ -236,7 +231,7 @@ def _entries(path: Path, password: str | None = None) -> tuple[list[tuple[str, i
                 encrypted |= bool(info.flag_bits & 0x1)
                 entries.append((info.filename, info.file_size))
             return entries, encrypted
-    if _seven_zip():
+    if user_deps.has_archiver("7z"):
         # -p always: an archive with encrypted names otherwise waits for a password on stdin.
         result = user_deps.run_archiver(["7z", "l", "-slt", "-ba", f"-p{password or ''}", str(path.resolve())], 60)
         if result.returncode != 0:
@@ -311,7 +306,7 @@ def _extract_all(path: Path, wanted: dict[str, str], destination: Path, password
         return
     staging = Path(tempfile.mkdtemp(dir=destination.parent, prefix=".unpack-"))
     try:
-        if _seven_zip():
+        if user_deps.has_archiver("7z"):
             command = ["7z", "x", "-y", f"-p{password or ''}", f"-o{staging}", str(path.resolve())]
         else:
             command = ["bsdtar", "-xf", str(path.resolve()), "-C", str(staging)]
