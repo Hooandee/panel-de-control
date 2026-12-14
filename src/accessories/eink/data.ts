@@ -82,13 +82,16 @@ export interface InkForgotten extends InkGame {
 
 const FORGOTTEN_DAYS = 30;
 
-/** One installed game a day that has waited a month or more (or was never opened); the same all day. */
+/** One game a day that has waited a month or more (or was never opened), installed ones first; the same all day. */
 export function forgottenGame(now = Date.now()): InkForgotten | null {
   try {
     const cutoff = now / 1000 - FORGOTTEN_DAYS * 86400;
-    const pool: Loose[] = [...(steam().appStore?.allApps ?? [])]
-      .filter((app) => app?.app_type === 1 && app.local_per_client_data?.installed === true && (app.rt_last_time_played ?? 0) < cutoff)
+    const waiting: Loose[] = [...(steam().appStore?.allApps ?? [])]
+      .filter((app) => app?.app_type === 1 && (app.rt_last_time_played ?? 0) < cutoff)
       .sort((a, b) => a.appid - b.appid);
+    // Ready to play first; with every installed game played lately, the whole library.
+    const installed = waiting.filter((app) => app.local_per_client_data?.installed === true);
+    const pool = installed.length ? installed : waiting;
     if (!pool.length) return null;
     const day = Math.floor(now / 86_400_000);
     // A stride coprime-ish with the pool size walks it in an order that does not follow the app ids.
