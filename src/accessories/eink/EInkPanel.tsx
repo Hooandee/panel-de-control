@@ -21,7 +21,7 @@ import { digest } from "./frame";
 import { InkPreview } from "./InkPreview";
 
 const POLL_MS = 3000;
-const SCREENS: EInkScreen[] = ["newspaper", "bonsai", "clock", "weather", "calendar", "dashboard", "game", "achievements", "photos", "notebook", "steam"];
+const SCREENS: EInkScreen[] = ["newspaper", "bonsai", "forgotten", "clock", "weather", "calendar", "dashboard", "game", "achievements", "photos", "notebook", "steam"];
 const EVERY = [15, 30, 45, 60, 120];
 
 type Status = "ready" | "searching" | "sending" | "off" | "notFound" | "busy";

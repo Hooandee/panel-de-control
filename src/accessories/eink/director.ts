@@ -4,15 +4,15 @@
 
 export type ScreenId =
   | "newspaper" | "bonsai" | "clock" | "weather" | "calendar" | "dashboard"
-  | "game" | "achievements" | "photos" | "notebook" | "steam" | "composer";
+  | "game" | "achievements" | "photos" | "notebook" | "steam" | "forgotten" | "composer";
 
 export const SCREENS: readonly ScreenId[] = [
   "newspaper", "bonsai", "clock", "weather", "calendar", "dashboard",
-  "game", "achievements", "photos", "notebook", "steam", "composer",
+  "game", "achievements", "photos", "notebook", "steam", "forgotten", "composer",
 ];
 
 /** Screens the rotation can use; game-only screens need a game. */
-export const ROTATABLE: readonly ScreenId[] = ["newspaper", "bonsai", "clock", "weather", "calendar", "dashboard", "photos", "steam"];
+export const ROTATABLE: readonly ScreenId[] = ["newspaper", "bonsai", "clock", "weather", "calendar", "dashboard", "photos", "steam", "forgotten"];
 
 export interface DirectorPrefs {
   /** "auto" lets the director choose; any screen id pins it. */
@@ -27,7 +27,7 @@ export interface DirectorPrefs {
 
 export const DEFAULT_PREFS: DirectorPrefs = {
   mode: "auto",
-  rotation: ["newspaper", "bonsai", "weather", "calendar"],
+  rotation: ["newspaper", "bonsai", "weather", "calendar", "forgotten"],
   rotateMinutes: 45,
   followGame: true,
   notebook: true,
@@ -68,7 +68,7 @@ const IDLE_REFRESH_S = 15 * 60;
 /** Content that only changes once a minute (a clock) slows down when nobody is looking. */
 const ACTIVE_REFRESH_S: Record<ScreenId, number> = {
   newspaper: 6 * 3600, bonsai: 3600, clock: 60, weather: 30 * 60, calendar: 3600, dashboard: 60,
-  game: 5 * 60, achievements: 10 * 60, photos: 3600, notebook: 3600, steam: 5 * 60, composer: 60,
+  game: 5 * 60, achievements: 10 * 60, photos: 3600, notebook: 3600, steam: 5 * 60, forgotten: 6 * 3600, composer: 60,
 };
 
 export function edition(hour: number): "morning" | "evening" | null {

@@ -41,8 +41,8 @@ describe("e-ink director", () => {
   });
 
   it("rotates through the chosen screens and lands refreshes on the minute", () => {
-    const seen = new Set(Array.from({ length: 8 }, (_, i) => choose(DEFAULT_PREFS, { ...base, now: base.now + i * 45 * MIN }).screen));
-    expect(seen).toEqual(new Set(["newspaper", "bonsai", "weather", "calendar"]));
+    const seen = new Set(Array.from({ length: 10 }, (_, i) => choose(DEFAULT_PREFS, { ...base, now: base.now + i * 45 * MIN }).screen));
+    expect(seen).toEqual(new Set(["newspaper", "bonsai", "weather", "calendar", "forgotten"]));
     expect(nextRefreshAt(Date.UTC(2026, 0, 1, 10, 0, 42), 60) % MIN).toBe(0);
   });
 

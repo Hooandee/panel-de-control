@@ -75,6 +75,34 @@ export function recentGames(limit = 6, now = Date.now()): InkGame[] {
   }
 }
 
+export interface InkForgotten extends InkGame {
+  /** Never launched on this account. */
+  never: boolean;
+}
+
+const FORGOTTEN_DAYS = 30;
+
+/** One installed game a day that has waited a month or more (or was never opened); the same all day. */
+export function forgottenGame(now = Date.now()): InkForgotten | null {
+  try {
+    const cutoff = now / 1000 - FORGOTTEN_DAYS * 86400;
+    const pool: Loose[] = [...(steam().appStore?.allApps ?? [])]
+      .filter((app) => app?.app_type === 1 && app.local_per_client_data?.installed === true && (app.rt_last_time_played ?? 0) < cutoff)
+      .sort((a, b) => a.appid - b.appid);
+    if (!pool.length) return null;
+    const day = Math.floor(now / 86_400_000);
+    // A stride coprime-ish with the pool size walks it in an order that does not follow the app ids.
+    const app = pool[(day * 7919) % pool.length];
+    const last = Number(app.rt_last_time_played) || 0;
+    return {
+      appid: String(app.appid), name: String(app.display_name ?? ""), minutes: Number(app.minutes_playtime_forever) || 0,
+      minutesTwoWeeks: 0, lastPlayed: last * 1000, never: last === 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function gameName(appid: string): string {
   try {
     return String(steam().appStore?.GetAppOverviewByAppID(Number(appid))?.display_name ?? "");

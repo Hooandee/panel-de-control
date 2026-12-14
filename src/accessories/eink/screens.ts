@@ -1,7 +1,7 @@
 // The e-ink screens. Each one paints a whole 648x480 page on a Surface from an InkContext that
 // already holds every value and image it needs, so painting is synchronous and cannot fail halfway.
 
-import type { InkAchievement, InkAchievements, InkFriends, InkGame, InkNews, InkScreenshot } from "./data";
+import type { InkAchievement, InkAchievements, InkForgotten, InkFriends, InkGame, InkNews, InkScreenshot } from "./data";
 import type { ScreenId } from "./director";
 import { EINK_HEIGHT as H, EINK_WIDTH as W } from "./frame";
 import { drawBonsai, bonsaiStage } from "./render/bonsai";
@@ -36,7 +36,8 @@ export interface InkContext {
   achievements: InkAchievements | null;
   unlocked: InkAchievement | null;
   screenshot: InkScreenshot | null;
-  images: { cover?: Img; logo?: Img; screenshot?: Img; icons?: Img[] };
+  forgotten: InkForgotten | null;
+  images: { cover?: Img; hero?: Img; logo?: Img; screenshot?: Img; icons?: Img[] };
   bonsai: { seed: number; plantedAt: number; hours: number };
   edition: "morning" | "evening" | null;
 }
@@ -519,6 +520,28 @@ function dashboard(s: Surface, c: InkContext): void {
   text(ctx, `${c.t("eink.steam.online")}  ${c.friends.playing} ${c.t("eink.steam.playing")}`, mid + 18, 404, sans(13, 500));
 }
 
+function forgotten(s: Surface, c: InkContext): void {
+  const ctx = s.ink;
+  const game = c.forgotten;
+  if (!game) return bonsai(s, c);
+  const art = c.images.hero ?? c.images.cover;
+  if (art) cover(s, art, 0, 0, W, 300, [0.5, 0.35]);
+  rule(ctx, 0, 300, W, 3);
+  label(s, c.t("eink.forgotten.label"), M, 330);
+  ctx.font = display(40);
+  const size = fitSize(ctx, game.name, display, W - 2 * M, 44, 24);
+  ctx.font = display(size);
+  const y = lines(s, wrap(ctx, game.name, W - 2 * M, 2), M, 334 + size, display(size), size * 1.05);
+  const months = Math.max(1, Math.round((c.now.getTime() - game.lastPlayed) / (30 * 86_400_000)));
+  const line = game.never
+    ? c.t("eink.forgotten.never")
+    : game.minutes >= 60
+      ? c.t("eink.forgotten.since", { n: months, h: hours(c, game.minutes) })
+      : c.t("eink.forgotten.sinceShort", { n: months });
+  ctx.font = serif(17, 400, true);
+  lines(s, wrap(ctx, line, W - 2 * M, 2), M, Math.min(H - 30, y + 14), serif(17, 400, true), 22);
+}
+
 export function sleepPage(s: Surface, c: InkContext): void {
   const stage = bonsaiStage(c.bonsai.hours);
   drawBonsai(s, { seed: c.bonsai.seed, stage, month: c.now.getMonth(), x: 120, y: 10, w: 408, h: 360 });
@@ -530,7 +553,7 @@ export function sleepPage(s: Surface, c: InkContext): void {
 }
 
 export const PAINTERS: Record<Exclude<ScreenId, "composer">, (s: Surface, c: InkContext) => void> = {
-  newspaper, bonsai, clock, weather, calendar, dashboard, game, achievements: achievementsPage, photos, notebook, steam: steamPage,
+  newspaper, bonsai, clock, weather, calendar, dashboard, game, achievements: achievementsPage, photos, notebook, steam: steamPage, forgotten,
 };
 
 export type { InkGame };

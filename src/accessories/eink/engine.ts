@@ -126,9 +126,14 @@ export async function buildContext(screen: ScreenId, prefs: EInkPrefs, now = Dat
     needs("game", "achievements") ? achievementsFor(shown, now) : null,
     needs("notebook") ? data.lastScreenshot() : needs("photos") ? pickPhoto(now, prefs) : null,
   ]);
+  const lost = needs("forgotten") ? data.forgottenGame(now) : null;
   const unlocked = live.achievementAt && now - live.achievementAt < 10 * 60_000 ? achievements?.recent[0] ?? null : null;
   const images: InkContext["images"] = {};
   if (needs("game") && shown) images.cover = await firstImage(artCandidates(shown, "portrait").map((c) => c.url));
+  if (lost) {
+    images.hero = await firstImage(artCandidates(lost.appid, "hero").map((c) => c.url));
+    if (!images.hero) images.cover = await firstImage(artCandidates(lost.appid, "header").map((c) => c.url));
+  }
   if (needs("notebook", "photos") && screenshot) images.screenshot = await firstImage([screenshot.url]);
   if (needs("achievements")) {
     const icons = unlocked ? [unlocked.icon] : (achievements?.next.slice(0, 3) ?? []).map((a) => a.icon);
@@ -155,6 +160,7 @@ export async function buildContext(screen: ScreenId, prefs: EInkPrefs, now = Dat
     achievements,
     unlocked,
     screenshot,
+    forgotten: lost,
     images,
     bonsai: { seed: prefs.bonsai.seed, plantedAt: prefs.bonsai.planted_at * 1000, hours: Math.max(0, total - base) / 60 },
     edition: edition(new Date(now).getHours()),

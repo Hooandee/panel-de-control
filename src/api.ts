@@ -1554,7 +1554,7 @@ export interface EInkState {
 
 export type EInkScreen =
   | "newspaper" | "bonsai" | "clock" | "weather" | "calendar" | "dashboard"
-  | "game" | "achievements" | "photos" | "notebook" | "steam";
+  | "game" | "achievements" | "photos" | "notebook" | "steam" | "forgotten";
 
 export interface EInkPrefs {
   enabled: boolean;

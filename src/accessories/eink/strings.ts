@@ -2,6 +2,11 @@
 type Strings = Record<string, string>;
 
 const es: Strings = {
+  "eink.screen.forgotten": "El juego del día",
+  "eink.forgotten.label": "Del fondo de tu biblioteca",
+  "eink.forgotten.since": "No lo abres desde hace {n} meses. Le dedicaste {h} h: quizá toca volver.",
+  "eink.forgotten.sinceShort": "No lo abres desde hace {n} meses. Apenas lo probaste.",
+  "eink.forgotten.never": "Está instalado y aún no le has dado una oportunidad.",
   "eink.ui.firstUse": "Pulsa «Mostrar en la placa» para empezar. Desde entonces cambiará sola.",
   "eink.ui.every.desc": "Cuánto se queda cada pantalla antes de pasar a la siguiente.",
   "eink.ui.device.pixel": "Pixel",
@@ -117,6 +122,11 @@ const es: Strings = {
 };
 
 const en: Strings = {
+  "eink.screen.forgotten": "Game of the day",
+  "eink.forgotten.label": "From the back of your library",
+  "eink.forgotten.since": "You haven't opened it in {n} months. You gave it {h} h: maybe it's time to go back.",
+  "eink.forgotten.sinceShort": "You haven't opened it in {n} months. You barely tried it.",
+  "eink.forgotten.never": "It's installed and you haven't given it a chance yet.",
   "eink.ui.firstUse": "Press “Show on the panel” to start. From then on it changes by itself.",
   "eink.ui.every.desc": "How long each screen stays before moving to the next.",
   "eink.ui.device.pixel": "Pixel",
@@ -232,6 +242,11 @@ const en: Strings = {
 };
 
 const fr: Strings = {
+  "eink.screen.forgotten": "Le jeu du jour",
+  "eink.forgotten.label": "Du fond de ta bibliothèque",
+  "eink.forgotten.since": "Tu ne l'as pas ouvert depuis {n} mois. Tu y as passé {h} h : peut-être le moment d'y revenir.",
+  "eink.forgotten.sinceShort": "Tu ne l'as pas ouvert depuis {n} mois. Tu l'as à peine essayé.",
+  "eink.forgotten.never": "Il est installé et tu ne lui as pas encore donné sa chance.",
   "eink.ui.firstUse": "Appuie sur « Afficher sur la plaque » pour commencer. Ensuite, elle change toute seule.",
   "eink.ui.every.desc": "Combien de temps chaque écran reste avant de passer au suivant.",
   "eink.ui.device.eink": "Encre",
@@ -340,6 +355,11 @@ const fr: Strings = {
 };
 
 const it: Strings = {
+  "eink.screen.forgotten": "Il gioco del giorno",
+  "eink.forgotten.label": "Dal fondo della tua libreria",
+  "eink.forgotten.since": "Non lo apri da {n} mesi. Ci hai passato {h} h: forse è ora di tornarci.",
+  "eink.forgotten.sinceShort": "Non lo apri da {n} mesi. L'hai appena provato.",
+  "eink.forgotten.never": "È installato e non gli hai ancora dato una possibilità.",
   "eink.ui.firstUse": "Premi «Mostra sulla placca» per iniziare. Da lì cambierà da sola.",
   "eink.ui.every.desc": "Quanto resta ogni schermata prima di passare alla successiva.",
   "eink.ui.device.eink": "Inchiostro",
@@ -448,6 +468,11 @@ const it: Strings = {
 };
 
 const de: Strings = {
+  "eink.screen.forgotten": "Spiel des Tages",
+  "eink.forgotten.label": "Aus den Tiefen deiner Bibliothek",
+  "eink.forgotten.since": "Seit {n} Monaten nicht geöffnet. Du hast {h} Std. darin verbracht: Zeit für ein Wiedersehen?",
+  "eink.forgotten.sinceShort": "Seit {n} Monaten nicht geöffnet. Kaum angespielt.",
+  "eink.forgotten.never": "Es ist installiert und hat noch keine Chance bekommen.",
   "eink.ui.firstUse": "Drücke „Auf der Blende zeigen“, um zu beginnen. Danach wechselt sie von selbst.",
   "eink.ui.every.desc": "Wie lange jede Ansicht bleibt, bevor die nächste kommt.",
   "eink.ui.device.eink": "E-Ink",
@@ -560,6 +585,11 @@ const de: Strings = {
 };
 
 const ptBR: Strings = {
+  "eink.screen.forgotten": "O jogo do dia",
+  "eink.forgotten.label": "Do fundo da sua biblioteca",
+  "eink.forgotten.since": "Você não o abre há {n} meses. Dedicou {h} h a ele: talvez seja hora de voltar.",
+  "eink.forgotten.sinceShort": "Você não o abre há {n} meses. Mal chegou a jogar.",
+  "eink.forgotten.never": "Está instalado e você ainda não deu uma chance a ele.",
   "eink.ui.firstUse": "Toque em “Mostrar na placa” para começar. Depois disso, ela muda sozinha.",
   "eink.ui.every.desc": "Quanto tempo cada tela fica antes de passar para a próxima.",
   "eink.ui.device.eink": "Tinta",

@@ -10,13 +10,13 @@ from pathlib import Path
 from json_store import atomic_json_save
 
 SCREENS = ("newspaper", "bonsai", "clock", "weather", "calendar", "dashboard", "game", "achievements",
-           "photos", "notebook", "steam")
-ROTATABLE = ("newspaper", "bonsai", "clock", "weather", "calendar", "dashboard", "photos", "steam")
+           "photos", "notebook", "steam", "forgotten")
+ROTATABLE = ("newspaper", "bonsai", "clock", "weather", "calendar", "dashboard", "photos", "steam", "forgotten")
 SLEEP = ("off", "bonsai", "newspaper", "game")
 DEFAULTS = {
     "enabled": True,
     "mode": "auto",
-    "rotation": ["newspaper", "bonsai", "weather", "calendar"],
+    "rotation": ["newspaper", "bonsai", "weather", "calendar", "forgotten"],
     "rotate_minutes": 45,
     "follow_game": True,
     "notebook": True,
