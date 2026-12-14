@@ -4,7 +4,7 @@ import { showModal } from "../navigation/showModal";
 import { listInstalledGames } from "../launch/steamApi";
 import { useI18n } from "../i18n";
 import { DEFAULT_ARTWORK, LOGO_SCALE_MAX, LOGO_SCALE_MIN, logoPlacement, type GameArtwork } from "../themes/artwork";
-import { artworkAccess, loadArtwork, saveArtwork } from "../themes/artworkClient";
+import { artworkAccess, artworkEditorGeneration, loadArtwork, saveArtwork } from "../themes/artworkClient";
 import { artworkImages, previewArtworkImage, artworkSourceLabel, artworkGameTitle } from "../themes/artworkImages";
 import { recordUiEvent } from "../system/uiEvents";
 
@@ -74,8 +74,11 @@ export function openGameArtworkEditor(appId?: number): boolean {
   editorOpen = true;
   const release = () => { editorOpen = false; };
   const open = async () => {
+    const generation = artworkEditorGeneration();
+    const route = window.location.href;
+    await loadArtwork().catch(() => {});
+    if (generation !== artworkEditorGeneration() || route !== window.location.href) return release();
     try {
-      await loadArtwork();
       const doc = findSP()?.document;
       const event = doc?.createEvent("CustomEvent");
       event?.initCustomEvent("pdc-duo-artwork-open", false, true, { appId, onClose: release });

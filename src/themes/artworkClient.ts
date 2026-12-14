@@ -14,6 +14,7 @@ export interface ArtworkStore {
   getCustom(id: number): GameArtwork | null;
   registerEditor(open: (id: number) => boolean): () => void;
   themeActive(): boolean;
+  editorGeneration(): number;
   startHydration(): () => void;
   readonly access: ThemeArtworkAccess;
 }
@@ -32,6 +33,7 @@ export function createArtworkStore(name: ThemeArtworkStore, options: { hydrateOn
   let ready = false;
   let editor: ((id: number) => boolean) | null = null;
   let attachedThemes = 0;
+  let editorGeneration = 0;
   let stopAttachedHydration: (() => void) | null = null;
   const listeners = new Set<() => void>();
 
@@ -118,6 +120,7 @@ export function createArtworkStore(name: ThemeArtworkStore, options: { hydrateOn
         if (released) return;
         released = true;
         attachedThemes--;
+        if (!attachedThemes) editorGeneration++;
         if (attachedThemes === 0 && stopAttachedHydration) { stopAttachedHydration(); stopAttachedHydration = null; }
       };
     },
@@ -131,9 +134,10 @@ export function createArtworkStore(name: ThemeArtworkStore, options: { hydrateOn
     getCustom: (id: number) => cache[id] ? { ...cache[id] } : null,
     registerEditor: (open) => {
       editor = open;
-      return () => { if (editor === open) editor = null; };
+      return () => { if (editor === open) { editor = null; editorGeneration++; } };
     },
     themeActive: () => attachedThemes > 0,
+    editorGeneration: () => editorGeneration,
     startHydration: () => startHydration(),
     access,
   };
@@ -151,6 +155,7 @@ export const getGeneralArtwork = duo.getGeneral;
 export const getCustomArtwork = duo.getCustom;
 export function saveGeneralArtwork(value: GameArtwork | null): Promise<void> { return duo.save(0, value); }
 export const registerArtworkEditor = duo.registerEditor;
+export const artworkEditorGeneration = duo.editorGeneration;
 /** True while a cover-owning theme is mounted with the bridge: only then do game menus offer the cover editor. */
 export const artworkThemeActive = duo.themeActive;
 export const artworkAccess: ThemeArtworkAccess = duo.access;
