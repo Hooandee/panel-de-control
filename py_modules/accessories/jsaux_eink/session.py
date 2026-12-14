@@ -11,6 +11,8 @@ _INFO_TIMEOUT_S = 5.0
 _FIRST_ACK_S = 0.5
 _ACK_S = 5.0
 SYNC_EVERY = 20
+# A slow BlueZ answers each write within its own timeout; the whole frame still has to end.
+TRANSFER_DEADLINE_S = 30.0
 
 
 class LinkError(Exception):
@@ -74,6 +76,8 @@ class Session:
         started = self._clock()
         self._gatt.drain()
         for index in range(total):
+            if self._clock() - started > TRANSFER_DEADLINE_S:
+                raise LinkError("timeout", f"packet {index + 1}/{total}")
             packet = protocol.data_packet(index, frame[index * size:(index + 1) * size], size)
             last = index == total - 1
             if fast:
@@ -93,8 +97,4 @@ class Session:
                 self._notify_acks = False
             else:
                 raise LinkError(status, f"packet {index + 1}/{total}")
-        if fast:
-            for reply in iter(lambda: self._gatt.notification(0), None):
-                if protocol.data_ack(reply) in ("rejected", "invalid"):
-                    raise LinkError("rejected", bytes(reply).hex())
         return Sent(packets=total, seconds=self._clock() - started, fast=fast, info=info)

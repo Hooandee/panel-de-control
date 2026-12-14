@@ -217,7 +217,7 @@ class BlueZ:
             end = self._clock() + seconds
             try:
                 while self._clock() < end:
-                    self._sleep(0.5)
+                    self._sleep(1.0)
                     snap = _snapshot(bus.objects())
                     if done(snap):
                         break

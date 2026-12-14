@@ -10,6 +10,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -51,15 +52,27 @@ class Radio(Protocol):
     def open(self, advert: Advert): ...
 
 
+_MAC = re.compile(r"(?i)(?<![0-9a-f])[0-9a-f]{2}(?:[:_][0-9a-f]{2}){5}(?![0-9a-f])")
+
+
+def scrub(text: object) -> str:
+    """Errors from BlueZ can carry the device path, which is the panel's MAC address."""
+    return _MAC.sub("<mac>", str(text))[:160]
+
+
 @contextmanager
-def vendor_lease(path: Path = VENDOR_LEASE) -> Iterator[bool]:
-    """Hold the lock the vendor's app takes around its own transfers, if that app ever created it."""
+def vendor_lease(path: Path = VENDOR_LEASE, owners: frozenset[int] = frozenset({0, 1000})) -> Iterator[bool]:
+    """Hold the lock the vendor's app takes around its own transfers, if that app ever created it.
+    /tmp is world-writable: a lock file another account planted is ignored."""
     try:
         fd = os.open(path, os.O_RDWR | getattr(os, "O_NOFOLLOW", 0))
     except OSError:
         yield True
         return
     try:
+        if os.fstat(fd).st_uid not in owners:
+            yield True
+            return
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
@@ -317,7 +330,7 @@ class EInkService:
         try:
             self._apply(self._radio.snapshot())
         except Exception as error:  # noqa: BLE001 - D-Bus down or BlueZ missing must not stop the worker
-            self._note_bluetooth("error", repr(error))
+            self._note_bluetooth("error", scrub(repr(error)))
         self._next_look = now + _LOOK_S
 
     def _scan(self) -> None:
@@ -329,7 +342,7 @@ class EInkService:
         try:
             snap = self._radio.discover(_SCAN_S, lambda s: self._pick(s) is not None)
         except Exception as error:  # noqa: BLE001
-            self._note_bluetooth("error", str(error))
+            self._note_bluetooth("error", scrub(repr(error)))
             return
         self._apply(snap)
         with self._lock:
@@ -386,13 +399,13 @@ class EInkService:
             self._battery_log = [item for item in self._battery_log if now - item[0] < _BATTERY_LOG_SPAN_S]
 
     def _deliver(self, request: Request) -> None:
-        decision = self._governor.decide(request.digest, request.kind)
+        with self._lock:
+            decision = self._governor.decide(request.digest, request.kind)
+            if decision not in (Decision.ALLOW, Decision.DUPLICATE):
+                self._retry_at = self._monotonic() + self._governor.retry_in(request.kind, None, decision)
         if decision is Decision.DUPLICATE:
             self._finish(request, "duplicate")
-            return
         if decision is not Decision.ALLOW:
-            with self._lock:
-                self._retry_at = self._monotonic() + self._governor.retry_in(request.kind, None, decision)
             return
         if self._official_active():
             self._hold("jsaux")
@@ -426,7 +439,8 @@ class EInkService:
             self._log("INFO", "eink_busy", by=by)
 
     def _transfer(self, request: Request, advert: Advert) -> None:
-        fast = self._safe_left == 0
+        # The sleep picture has a few seconds before the machine sleeps: never the slow mode for it.
+        fast = self._safe_left == 0 or request.kind == "restore"
         with self._lock:
             self._busy_by, self._probe = None, "sending"
         started = self._monotonic()
@@ -471,7 +485,7 @@ class EInkService:
             self._probe = "failed"
             self._last_push = {"at": self._clock(), "ok": False, "kind": request.kind, "scene": request.scene,
                                "stage": stage, "fast": fast}
-        self._log("WARNING", "eink_push_failed", stage=stage, error=str(error)[:160], kind=request.kind,
+        self._log("WARNING", "eink_push_failed", stage=stage, error=scrub(error), kind=request.kind,
                   fast=fast, failures=self._failures, retry_s=wait)
         if request.kind == "restore":
             # The machine is going to sleep: a retry would land after it wakes up.

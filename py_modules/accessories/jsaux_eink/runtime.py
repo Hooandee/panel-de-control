@@ -1,5 +1,6 @@
 """Glue between Panel de Control and the JSAUX E-INK service."""
 
+import functools
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -7,7 +8,7 @@ from pathlib import Path
 from ..core.official import OfficialApp, run as _run, uid_of as _uid_of
 from ..core.sleep_delay import SleepDelay
 from ..core.worker import Worker
-from .service import EInkService, Radio, decode_frame
+from .service import EInkService, Radio, decode_frame, vendor_lease
 
 SUPPORTED_DEVICES = frozenset({"steam_machine"})
 OFFICIAL_UNIT = "jsaux-eink-daemon.service"
@@ -23,8 +24,8 @@ class Runtime:
                  sleep_delay: Callable[..., SleepDelay] | None = SleepDelay):
         self.supported = device_key in SUPPORTED_DEVICES
         self._log = log
-        self._official = OfficialApp(OFFICIAL_UNIT, user=user, uid=uid if uid is not None else _uid_of(user),
-                                     run=run or _run, monotonic=monotonic)
+        uid = uid if uid is not None else _uid_of(user)
+        self._official = OfficialApp(OFFICIAL_UNIT, user=user, uid=uid, run=run or _run, monotonic=monotonic)
         if radio is None and self.supported:
             from .bluez import BlueZ
             radio = BlueZ()
@@ -34,6 +35,7 @@ class Runtime:
             log=log,
             enabled=self.supported,
             official_active=self._official.active,
+            lease=functools.partial(vendor_lease, owners=frozenset({0, uid})),
             monotonic=monotonic,
         )
         self._sleep_delay_factory = sleep_delay
@@ -78,11 +80,13 @@ class Runtime:
         return self.state()
 
     def forget(self) -> dict:
-        self.service.forget()
+        if self.supported:
+            self.service.forget()
         return self.state()
 
     def set_sleep_frame(self, frame: object | None) -> dict:
-        self.service.set_sleep_frame(None if frame is None else decode_frame(frame))
+        if self.supported:
+            self.service.set_sleep_frame(None if frame is None else decode_frame(frame))
         return self.state()
 
     def suspend(self) -> dict:

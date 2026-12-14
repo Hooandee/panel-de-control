@@ -51,9 +51,10 @@ class Worker:
 
     def _run(self) -> None:
         while not self._stop.is_set():
+            # Cleared before the tick, so a wake-up that arrives during it runs the next one at once.
+            self._wake.clear()
             try:
                 self.step()
             except Exception as error:  # a scene or link bug must not kill the worker
                 self._svc.log("ERROR", "tick_failed", error=repr(error))
             self._wake.wait(self._interval)
-            self._wake.clear()

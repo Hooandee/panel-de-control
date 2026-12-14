@@ -52,11 +52,19 @@ class SleepDelay:
         return unwrap_msg(reply)[0]
 
     def _run(self) -> None:
-        try:
-            conn = self._bus_factory()
-        except Exception as error:  # noqa: BLE001 - no system bus: the accessory still works, just not at sleep
-            self._log("WARNING", "sleep_delay_unavailable", error=repr(error))
-            return
+        failures = 0
+        while not self._stop.is_set():
+            try:
+                self._session()
+                failures = 0
+            except Exception as error:  # noqa: BLE001 - a broken bus must not take the plugin down
+                self._log("WARNING", "sleep_delay_failed", error=repr(error)[:160], failures=failures + 1)
+                # Reconnect: without the inhibitor the accessory loses its last write before every sleep.
+                self._stop.wait(min(300.0, 5.0 * 2 ** failures))
+                failures += 1
+
+    def _session(self) -> None:
+        conn = self._bus_factory()
         lock = None
         try:
             unwrap_msg(conn.send_and_get_reply(message_bus.AddMatch(BUS_RULE), timeout=5))
@@ -68,23 +76,21 @@ class SleepDelay:
                     except TimeoutError:
                         continue
                     if signal.body and signal.body[0]:
-                        try:
-                            self._before_sleep()
-                        except Exception as error:  # noqa: BLE001 - never keep the machine awake
-                            self._log("WARNING", "sleep_delay_hook_failed", error=repr(error))
+                        self._hook(self._before_sleep)
                         if lock is not None:
                             lock.close()
                             lock = None
                     else:
                         if lock is None:
                             lock = self._inhibit(conn)
-                        try:
-                            self._after_wake()
-                        except Exception as error:  # noqa: BLE001
-                            self._log("WARNING", "sleep_delay_hook_failed", error=repr(error))
-        except Exception as error:  # noqa: BLE001 - a broken bus must not take the plugin down
-            self._log("WARNING", "sleep_delay_failed", error=repr(error))
+                        self._hook(self._after_wake)
         finally:
             if lock is not None:
                 lock.close()
             conn.close()
+
+    def _hook(self, fn: Callable[[], object]) -> None:
+        try:
+            fn()
+        except Exception as error:  # noqa: BLE001 - never keep the machine awake over a hook bug
+            self._log("WARNING", "sleep_delay_hook_failed", error=repr(error)[:160])

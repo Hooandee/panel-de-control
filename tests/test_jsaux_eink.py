@@ -1,6 +1,8 @@
 import base64
 from contextlib import contextmanager
 
+from jeepney.low_level import HeaderFields
+
 import pytest
 
 from accessories.jsaux_eink import bluez, protocol
@@ -54,7 +56,7 @@ class FakeGatt:
 
 def test_fast_transfer_queries_first_then_syncs_every_twenty_packets():
     gatt = FakeGatt()
-    sent = Session(gatt, clock=iter(range(10_000)).__next__).send_frame(FRAME, fast=True)
+    sent = Session(gatt, clock=lambda: 0.0).send_frame(FRAME, fast=True)
     assert gatt.writes[0] == (protocol.query_info_command(), True)
     data = gatt.writes[1:]
     assert sent.packets == len(data) == 360
@@ -64,7 +66,7 @@ def test_fast_transfer_queries_first_then_syncs_every_twenty_packets():
 
 def test_safe_transfer_falls_back_to_write_responses_when_the_panel_sends_no_acks():
     gatt = FakeGatt()
-    Session(gatt, clock=iter(range(0, 100_000, 1)).__next__).send_frame(FRAME, fast=False)
+    Session(gatt, clock=lambda: 0.0).send_frame(FRAME, fast=False)
     assert all(response for _, response in gatt.writes)
 
 
@@ -397,3 +399,92 @@ def test_a_corrupt_store_does_not_stop_the_service(tmp_path):
     (tmp_path / "jsaux_eink.json").write_text('{"battery_log": [1, [2], [3, "x"], [4, 50]], "address": 5}')
     svc, _, _ = make(tmp_path)
     assert svc.state()["remembered"] is False
+
+
+class FakeLogind:
+    """Just enough of a jeepney connection: replies to AddMatch/Inhibit and plays back signals."""
+
+    def __init__(self, signals, events):
+        from collections import deque
+        from types import SimpleNamespace
+
+        from jeepney.low_level import MessageType
+
+        self.signals, self.events, self.deque = list(signals), events, deque
+        self.reply = lambda body: SimpleNamespace(header=SimpleNamespace(message_type=MessageType.method_return), body=body)
+
+    def send_and_get_reply(self, message, timeout=None):
+        if message.header.fields.get(HeaderFields.member) == "Inhibit":
+            self.events.append("inhibit")
+            return self.reply((type("Fd", (), {"close": lambda _: self.events.append("release")})(),))
+        return self.reply(())
+
+    @contextmanager
+    def filter(self, rule):
+        queue = self.deque()
+        self.rule = rule
+        yield queue
+
+    def recv_until_filtered(self, queue, timeout=None):
+        while self.signals:
+            signal = self.signals.pop(0)
+            if self.rule.matches(signal):
+                return signal
+        self.stop.set()
+        raise TimeoutError
+
+    def close(self):
+        self.events.append("closed")
+
+
+def _sleep_signal(going_to_sleep: bool):
+    from jeepney import DBusAddress, new_signal
+    from jeepney.low_level import HeaderFields
+
+    signal = new_signal(DBusAddress("/org/freedesktop/login1", interface="org.freedesktop.login1.Manager"),
+                        "PrepareForSleep", "b", (going_to_sleep,))
+    signal.header.fields[HeaderFields.sender] = ":1.7"
+    return signal
+
+
+def test_the_sleep_delay_writes_before_sleeping_releases_logind_and_rearms_on_wake():
+    from accessories.core.sleep_delay import SleepDelay
+
+    events: list[str] = []
+    bus = FakeLogind([_sleep_signal(True), _sleep_signal(False)], events)
+    delay = SleepDelay("Panel", "test", before_sleep=lambda: events.append("picture"),
+                       after_wake=lambda: events.append("woke"), log=lambda *a, **k: None, bus_factory=lambda: bus)
+    bus.stop = delay._stop
+    delay._run()
+    assert events == ["inhibit", "picture", "release", "inhibit", "woke", "release", "closed"]
+
+
+def test_a_transfer_that_drags_on_is_cut_by_the_overall_deadline():
+    from accessories.jsaux_eink import session as session_module
+
+    ticks = iter(range(0, 10_000, 1))
+    gatt = FakeGatt()
+    with pytest.raises(LinkError) as error:
+        Session(gatt, clock=lambda: next(ticks) * 0.5).send_frame(FRAME)
+    assert error.value.stage == "timeout"
+    assert session_module.TRANSFER_DEADLINE_S == 30.0
+
+
+def test_stopping_settles_the_queue_and_the_last_tick_closes_the_link(tmp_path):
+    radio = FakeRadio()
+    svc, _, _ = make(tmp_path, radio)
+    closed = []
+    svc.push(frame(1), "user")
+    svc.tick()
+    svc._link.close = lambda: closed.append(True)
+    waiting = svc.push(frame(2), "user")
+    svc.stop()
+    assert waiting.outcome == "stopped"
+    svc.tick()
+    assert closed and svc._link is None
+
+
+def test_errors_reaching_the_journal_never_carry_the_panel_mac():
+    from accessories.jsaux_eink.service import scrub
+
+    assert "A4" not in scrub("org.bluez.Error.Failed: /org/bluez/hci0/dev_A4_C1_38_20_07_71 gone (a4:c1:38:20:07:71)")
