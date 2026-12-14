@@ -13,10 +13,6 @@ public static class UpdatePaths
 {
     public static string Root { get; } = Path.Combine(LocalData(), "PanelDeControl", "updates");
 
-    // Setup leaves the carried state here, in its own folder that only administrators can write.
-    public static string Handoff { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "PanelDeControl", "Setup", "update-state.b64");
-
     private static string LocalData()
     {
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -31,21 +27,21 @@ public interface IUpdateInstallerLauncher
     /// Returns once Setup has started; the task completes when it exits. Throws <see cref="OperationCanceledException"/>
     /// when the UAC prompt is declined.
     /// </summary>
-    Task Launch(string installerPath, string carriedState);
+    Task Launch(string installerPath);
 }
 
 public sealed class ElevatedSetupLauncher : IUpdateInstallerLauncher
 {
     private const int ErrorCancelled = 1223;
 
-    public Task Launch(string installerPath, string carriedState)
+    public Task Launch(string installerPath)
     {
         Process? setup;
         try
         {
             // Through the shell's elevation broker Setup is not a child of the package, so it survives install.ps1
-            // closing the companion; /UPDATESTATE carries the state across the package removal.
-            setup = Process.Start(new ProcessStartInfo(installerPath, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH=1 /UPDATESTATE=" + carriedState)
+            // closing the companion.
+            setup = Process.Start(new ProcessStartInfo(installerPath, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /RELAUNCH=1")
             {
                 UseShellExecute = true,
                 Verb = "runas",
@@ -78,10 +74,8 @@ public sealed class UpdateService
     private static readonly TimeSpan FirstAutomaticCheckDelay = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan ScheduleTick = TimeSpan.FromHours(1);
 
-    // Setup reinstalls within a few minutes; a pending update still not installed after this failed.
+    // Setup finishes within a few minutes; a pending update still not installed after this failed.
     private static readonly TimeSpan PendingGiveUp = TimeSpan.FromMinutes(30);
-
-    private const int MaxHandoffLength = 8192;
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
@@ -91,7 +85,6 @@ public sealed class UpdateService
     private readonly ReleaseVersion? current;
     private readonly IUpdateInstallerLauncher launcher;
     private readonly Func<DateTimeOffset> now;
-    private readonly Uri latestUri;
     private readonly string statePath;
 
     private UpdateState state;
@@ -107,18 +100,15 @@ public sealed class UpdateService
         string root,
         string? currentVersion,
         IUpdateInstallerLauncher launcher,
-        Func<DateTimeOffset>? now = null,
-        Uri? latestUri = null,
-        string? handoffPath = null)
+        Func<DateTimeOffset>? now = null)
     {
         this.http = http;
         this.root = root;
         current = ReleaseVersion.TryParse(currentVersion, out var parsed) ? parsed : null;
         this.launcher = launcher;
         this.now = now ?? (() => DateTimeOffset.UtcNow);
-        this.latestUri = latestUri ?? LatestReleaseUri;
         statePath = Path.Combine(root, "state.json");
-        state = LoadState(handoffPath ?? UpdatePaths.Handoff);
+        state = LoadState();
         SettlePendingUpdate();
         RemoveLeftoverInstallers();
     }
@@ -209,8 +199,16 @@ public sealed class UpdateService
     {
         lock (gate)
         {
-            state = state with { Auto = auto };
-            SaveState();
+            if (!TrySaveState(state with { Auto = auto }))
+            {
+                errorCode = "update_state_failed";
+                return Status();
+            }
+
+            if (errorCode == "update_state_failed")
+            {
+                errorCode = null;
+            }
             CompanionLog.Write("updates.auto", auto ? "on" : "off");
         }
 
@@ -246,7 +244,7 @@ public sealed class UpdateService
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(CheckTimeout);
-            using var request = new HttpRequestMessage(HttpMethod.Get, latestUri);
+            using var request = new HttpRequestMessage(HttpMethod.Get, LatestReleaseUri);
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
             AddUserAgent(request);
             using var response = await http.SendAsync(request, timeout.Token).ConfigureAwait(false);
@@ -277,7 +275,7 @@ public sealed class UpdateService
                     latest = found;
                     // The check reached GitHub: the daily schedule restarts from here.
                     state = state with { LastCheck = now() };
-                    SaveState();
+                    TrySaveState(state);
                 }
 
                 // A release whose installer is still being attached is not a failure of the person's check.
@@ -312,17 +310,18 @@ public sealed class UpdateService
                     throw new InvalidDataException("update_hash_mismatch");
                 }
 
-                string carried;
                 lock (gate)
                 {
+                    if (!TrySaveState(state with { PendingFrom = current?.ToString(), PendingTo = release.Version.ToString(), PendingAt = now() }))
+                    {
+                        throw new InvalidOperationException("update_install_failed");
+                    }
+
                     phase = UpdatePhase.Installing;
                     progress = 100;
-                    state = state with { PendingFrom = current?.ToString(), PendingTo = release.Version.ToString(), PendingAt = now() };
-                    SaveState();
-                    carried = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(state));
                 }
 
-                exited = launcher.Launch(target, carried);
+                exited = launcher.Launch(target);
             }
 
             CompanionLog.Write("updates.install", $"setup {release.Version} started");
@@ -345,7 +344,7 @@ public sealed class UpdateService
                 progress = 0;
                 errorCode = code;
                 state = state with { PendingFrom = null, PendingTo = null, PendingAt = null };
-                SaveState();
+                TrySaveState(state);
             }
 
             return;
@@ -360,7 +359,7 @@ public sealed class UpdateService
             progress = 0;
             errorCode = "update_install_failed";
             state = state with { PendingFrom = null, PendingTo = null, PendingAt = null };
-            SaveState();
+            TrySaveState(state);
         }
     }
 
@@ -423,7 +422,7 @@ public sealed class UpdateService
         }
 
         state = state with { PendingFrom = null, PendingTo = null, PendingAt = null };
-        SaveState();
+        TrySaveState(state);
     }
 
     private void RemoveLeftoverInstallers()
@@ -439,8 +438,7 @@ public sealed class UpdateService
         }
     }
 
-    // A reinstall deletes this folder; the first start after an in-app update takes the state Setup kept.
-    private UpdateState LoadState(string handoffPath)
+    private UpdateState LoadState()
     {
         try
         {
@@ -448,19 +446,8 @@ public sealed class UpdateService
             {
                 return JsonSerializer.Deserialize<UpdateState>(File.ReadAllText(statePath), JsonOptions) ?? new UpdateState();
             }
-
-            if (File.Exists(handoffPath) && new FileInfo(handoffPath).Length <= MaxHandoffLength)
-            {
-                var carried = JsonSerializer.Deserialize<UpdateState>(Convert.FromBase64String(File.ReadAllText(handoffPath).Trim()), JsonOptions);
-                if (carried is not null)
-                {
-                    state = carried;
-                    SaveState();
-                    return carried;
-                }
-            }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or FormatException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
             CompanionLog.Write("updates.state", exception.GetType().Name);
         }
@@ -468,18 +455,21 @@ public sealed class UpdateService
         return new UpdateState();
     }
 
-    private void SaveState()
+    private bool TrySaveState(UpdateState next)
     {
         try
         {
             Directory.CreateDirectory(root);
             var temporary = statePath + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(state, JsonOptions));
+            File.WriteAllText(temporary, JsonSerializer.Serialize(next, JsonOptions));
             File.Move(temporary, statePath, overwrite: true);
+            state = next;
+            return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             CompanionLog.Write("updates.state", exception.GetType().Name);
+            return false;
         }
     }
 

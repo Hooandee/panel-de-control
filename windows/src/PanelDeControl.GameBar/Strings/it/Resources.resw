@@ -677,6 +677,7 @@
   <data name="UpdateErrorMismatch" xml:space="preserve"><value>Il download non corrispondeva alla versione pubblicata ed è stato scartato.</value></data>
   <data name="UpdateErrorCancelled" xml:space="preserve"><value>Installazione annullata.</value></data>
   <data name="UpdateErrorInstall" xml:space="preserve"><value>Installazione non riuscita. Riprova.</value></data>
+  <data name="UpdateErrorSave" xml:space="preserve"><value>Impossibile salvare l’impostazione. Riprova.</value></data>
   <data name="UpdateNotesTitle" xml:space="preserve"><value>Novità della versione {0}</value></data>
   <data name="UpdateNotesGitHub" xml:space="preserve"><value>Apri su GitHub</value></data>
   <data name="UpdateNotesClose" xml:space="preserve"><value>Chiudi</value></data>

@@ -677,6 +677,7 @@
   <data name="UpdateErrorMismatch" xml:space="preserve"><value>Le téléchargement ne correspondait pas à la version publiée et a été supprimé.</value></data>
   <data name="UpdateErrorCancelled" xml:space="preserve"><value>Installation annulée.</value></data>
   <data name="UpdateErrorInstall" xml:space="preserve"><value>Échec de l’installation. Réessayez.</value></data>
+  <data name="UpdateErrorSave" xml:space="preserve"><value>Impossible d’enregistrer le réglage. Réessayez.</value></data>
   <data name="UpdateNotesTitle" xml:space="preserve"><value>Nouveautés de la version {0}</value></data>
   <data name="UpdateNotesGitHub" xml:space="preserve"><value>Voir sur GitHub</value></data>
   <data name="UpdateNotesClose" xml:space="preserve"><value>Fermer</value></data>

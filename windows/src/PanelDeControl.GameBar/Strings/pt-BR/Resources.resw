@@ -677,6 +677,7 @@
   <data name="UpdateErrorMismatch" xml:space="preserve"><value>O download não correspondia à versão publicada e foi descartado.</value></data>
   <data name="UpdateErrorCancelled" xml:space="preserve"><value>Instalação cancelada.</value></data>
   <data name="UpdateErrorInstall" xml:space="preserve"><value>Não foi possível instalar. Tente novamente.</value></data>
+  <data name="UpdateErrorSave" xml:space="preserve"><value>Não foi possível salvar a configuração. Tente novamente.</value></data>
   <data name="UpdateNotesTitle" xml:space="preserve"><value>Novidades da versão {0}</value></data>
   <data name="UpdateNotesGitHub" xml:space="preserve"><value>Ver no GitHub</value></data>
   <data name="UpdateNotesClose" xml:space="preserve"><value>Fechar</value></data>

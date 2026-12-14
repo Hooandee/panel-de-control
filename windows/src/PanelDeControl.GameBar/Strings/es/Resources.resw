@@ -717,6 +717,7 @@
   <data name="UpdateErrorMismatch" xml:space="preserve"><value>La descarga no coincidía con la versión publicada y se descartó.</value></data>
   <data name="UpdateErrorCancelled" xml:space="preserve"><value>Instalación cancelada.</value></data>
   <data name="UpdateErrorInstall" xml:space="preserve"><value>No se pudo instalar. Inténtalo de nuevo.</value></data>
+  <data name="UpdateErrorSave" xml:space="preserve"><value>No se pudo guardar el ajuste. Inténtalo de nuevo.</value></data>
   <data name="UpdateNotesTitle" xml:space="preserve"><value>Novedades de la versión {0}</value></data>
   <data name="UpdateNotesGitHub" xml:space="preserve"><value>Ver en GitHub</value></data>
   <data name="UpdateNotesClose" xml:space="preserve"><value>Cerrar</value></data>

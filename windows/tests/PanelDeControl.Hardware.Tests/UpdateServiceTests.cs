@@ -20,7 +20,6 @@ public sealed class UpdateServiceTests : IDisposable
 
     public void Dispose()
     {
-        File.Delete(HandoffPath);
         if (Directory.Exists(folder))
         {
             Directory.Delete(folder, recursive: true);
@@ -78,9 +77,6 @@ public sealed class UpdateServiceTests : IDisposable
         var state = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "state.json"))).RootElement;
         Assert.Equal("0.107.0", state.GetProperty("pending_from").GetString());
         Assert.Equal("0.108.0", state.GetProperty("pending_to").GetString());
-        var carried = JsonDocument.Parse(Convert.FromBase64String(launcher.CarriedState!)).RootElement;
-        Assert.Equal("0.108.0", carried.GetProperty("pending_to").GetString());
-        Assert.True(carried.GetProperty("auto").GetBoolean());
     }
 
     [Fact]
@@ -102,19 +98,6 @@ public sealed class UpdateServiceTests : IDisposable
         var status = service.Status();
         Assert.Equal(UpdatePhase.Available, status.Phase);
         Assert.Equal("update_install_failed", status.ErrorCode);
-    }
-
-    [Fact]
-    public void TheFirstStartAfterAReinstallTakesTheStateSetupKept()
-    {
-        var carried = new { auto = false, pending_from = "0.107.0", pending_to = "0.108.0", pending_at = now.AddMinutes(-2) };
-        File.WriteAllText(HandoffPath, Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(carried)));
-
-        var status = Create("0.108.0.0").Status();
-
-        Assert.False(status.Auto);
-        Assert.Equal("0.107.0", status.InstalledFrom);
-        Assert.True(File.Exists(Path.Combine(folder, "state.json")));
     }
 
     [Fact]
@@ -160,9 +143,14 @@ public sealed class UpdateServiceTests : IDisposable
     }
 
     [Fact]
-    public void TheNextStartReportsTheFinishedUpdateAndKeepsTheChoice()
+    public async Task TheNextStartReportsTheFinishedUpdateAndKeepsTheChoice()
     {
-        WriteState(new { auto = false, pending_from = "0.107.0", pending_to = "0.108.0", pending_at = now.AddMinutes(-2) });
+        github.Release = ReleaseJson(Sha(Setup));
+        var service = Create("0.107.0.0");
+        service.SetAuto(false);
+        await service.CheckAsync(CancellationToken.None);
+        service.StartInstall();
+        Assert.Equal(UpdatePhase.Installing, (await WaitUntilSettledAsync(service)).Phase);
 
         var status = Create("0.108.0.0").Status();
 
@@ -195,6 +183,24 @@ public sealed class UpdateServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task AFailedStateWriteKeepsThePreviousChoiceAndStopsSetup()
+    {
+        github.Release = ReleaseJson(Sha(Setup));
+        var service = Create("0.107.0.0");
+        service.SetAuto(false);
+        await service.CheckAsync(CancellationToken.None);
+        Directory.CreateDirectory(Path.Combine(folder, "state.json.tmp"));
+
+        var status = service.SetAuto(true);
+        Assert.False(status.Auto);
+        Assert.Equal("update_state_failed", status.ErrorCode);
+        service.StartInstall();
+        Assert.Equal("update_install_failed", (await WaitUntilSettledAsync(service)).ErrorCode);
+        Assert.Null(launcher.LaunchedBytes);
+        Assert.False(Create("0.107.0.0").Status().Auto);
+    }
+
+    [Fact]
     public void TurningOffTheDailyCheckPersists()
     {
         Create("0.107.0.0").SetAuto(false);
@@ -203,9 +209,7 @@ public sealed class UpdateServiceTests : IDisposable
     }
 
     private UpdateService Create(string? version) =>
-        new(new HttpClient(github), folder, version, launcher, () => now, new Uri("https://api.github.com/repos/Hooandee/panel-de-control/releases/latest"), HandoffPath);
-
-    private string HandoffPath => folder + "-handoff.b64";
+        new(new HttpClient(github), folder, version, launcher, () => now);
 
     private static async Task<UpdateResponse> WaitUntilSettledAsync(UpdateService service)
     {
@@ -260,13 +264,10 @@ public sealed class UpdateServiceTests : IDisposable
 
         public byte[]? LaunchedBytes { get; private set; }
 
-        public string? CarriedState { get; private set; }
-
         public TaskCompletionSource SetupExit { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task Launch(string installerPath, string carriedState)
+        public Task Launch(string installerPath)
         {
-            CarriedState = carriedState;
             if (Decline)
             {
                 throw new OperationCanceledException("update_cancelled");

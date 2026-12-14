@@ -293,6 +293,7 @@ public sealed partial class ControlPanelWidget
         "update_hash_mismatch" => Localized("UpdateErrorMismatch"),
         "update_cancelled" => Localized("UpdateErrorCancelled"),
         "update_install_failed" => Localized("UpdateErrorInstall"),
+        "update_state_failed" => Localized("UpdateErrorSave"),
         "update_none" => Localized("UpdateLatest"),
         _ => Localized("UpdateErrorCheck"),
     };

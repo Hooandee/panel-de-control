@@ -717,6 +717,7 @@
   <data name="UpdateErrorMismatch" xml:space="preserve"><value>The download didn’t match the published release and was discarded.</value></data>
   <data name="UpdateErrorCancelled" xml:space="preserve"><value>Installation cancelled.</value></data>
   <data name="UpdateErrorInstall" xml:space="preserve"><value>Install failed. Please try again.</value></data>
+  <data name="UpdateErrorSave" xml:space="preserve"><value>Couldn’t save the setting. Please try again.</value></data>
   <data name="UpdateNotesTitle" xml:space="preserve"><value>What’s new in version {0}</value></data>
   <data name="UpdateNotesGitHub" xml:space="preserve"><value>View on GitHub</value></data>
   <data name="UpdateNotesClose" xml:space="preserve"><value>Close</value></data>
