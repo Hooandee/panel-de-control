@@ -115,6 +115,14 @@ el tiempo de tu ciudad, una mascota que reacciona a lo que haces y un modo dibuj
 animar lo tuyo con el mando. Las animaciones corren solas en la pantalla, así que su memoria
 apenas se toca. Experimental.
 
+🟪 **Tinta electrónica.** Con la carcasa JSAUX E-INK, Panel la convierte en algo que apetece mirar:
+un periódico con tu nombre y las noticias de tus juegos en ediciones de mañana y tarde, un bonsái
+que crece con tus horas de juego y cambia con las estaciones, la portada y los logros de lo que
+juegas, un cuaderno que deja en la placa la captura que acabas de hacer, calendario, reloj, tiempo
+y tus amigos. Elige sola qué mostrar según el momento, solo refresca cuando algo cambia para cuidar
+la batería y deja una imagen puesta al suspender. Va por Bluetooth y no hay que emparejarla.
+Experimental.
+
 🧩 **A tu manera.** Ordena y oculta pestañas, crea tus propias vistas y elige el color de acento.
 Todo se maneja con el mando, y las actualizaciones llegan solas al menú rápido.
 
@@ -206,8 +214,10 @@ Si tienes un equipo que yo no tengo, tus reportes son lo que más me ayuda a pul
 Panel aprende de cómo juegas para afinar sus sugerencias, pero todo se queda en tu equipo. Puedes
 desactivarlo o borrarlo cuando quieras desde Ajustes.
 
-Si pones la escena del tiempo en la pantalla JSAUX PIXEL, Panel consulta en Open-Meteo el tiempo
-de la ciudad que eliges. Es lo único que sale del equipo, y solo mientras esa escena está puesta.
+Si pones la escena del tiempo en la pantalla JSAUX PIXEL, o eliges una ciudad para la JSAUX E-INK,
+Panel consulta en Open-Meteo el tiempo de esa ciudad. El periódico de la JSAUX E-INK pide a la API
+pública de Steam los anuncios oficiales de los juegos que has jugado hace poco (solo sus números de
+juego). Es lo único que sale del equipo.
 Si pulsas «Usar mi ubicación» al buscar ciudad, Panel pregunta a ipwho.is una ciudad aproximada
 según tu IP, solo esa vez.
 

@@ -2,6 +2,7 @@
 type Strings = Record<string, string>;
 
 const es: Strings = {
+  "eink.ui.every.desc": "Cuánto se queda cada pantalla antes de pasar a la siguiente.",
   "eink.ui.device.pixel": "Pixel",
   "eink.ui.device.eink": "Tinta",
   "eink.ui.status.ready": "Lista",
@@ -115,6 +116,7 @@ const es: Strings = {
 };
 
 const en: Strings = {
+  "eink.ui.every.desc": "How long each screen stays before moving to the next.",
   "eink.ui.device.pixel": "Pixel",
   "eink.ui.device.eink": "E-ink",
   "eink.ui.status.ready": "Ready",
@@ -228,6 +230,7 @@ const en: Strings = {
 };
 
 const fr: Strings = {
+  "eink.ui.every.desc": "Combien de temps chaque écran reste avant de passer au suivant.",
   "eink.ui.device.eink": "Encre",
   "eink.ui.status.ready": "Prête",
   "eink.ui.status.searching": "Recherche…",
@@ -334,6 +337,7 @@ const fr: Strings = {
 };
 
 const it: Strings = {
+  "eink.ui.every.desc": "Quanto resta ogni schermata prima di passare alla successiva.",
   "eink.ui.device.eink": "Inchiostro",
   "eink.ui.status.ready": "Pronta",
   "eink.ui.status.searching": "Ricerca…",
@@ -440,6 +444,7 @@ const it: Strings = {
 };
 
 const de: Strings = {
+  "eink.ui.every.desc": "Wie lange jede Ansicht bleibt, bevor die nächste kommt.",
   "eink.ui.device.eink": "E-Ink",
   "eink.ui.status.ready": "Bereit",
   "eink.ui.status.searching": "Suche…",
@@ -550,6 +555,7 @@ const de: Strings = {
 };
 
 const ptBR: Strings = {
+  "eink.ui.every.desc": "Quanto tempo cada tela fica antes de passar para a próxima.",
   "eink.ui.device.eink": "Tinta",
   "eink.ui.status.ready": "Pronta",
   "eink.ui.status.searching": "Procurando…",

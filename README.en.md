@@ -116,6 +116,14 @@ your city's weather, a pet that reacts to what you do and a drawing mode to make
 own art with the controller. Animations play on the display by themselves, so its memory barely
 gets touched. Experimental.
 
+🟪 **E-ink.** With the JSAUX E-INK faceplate, Panel makes it something worth looking at: a newspaper
+with your name and news from your games in morning and evening editions, a bonsai that grows with
+your hours of play and follows the seasons, the cover and achievements of what you're playing, a
+notebook that puts the screenshot you just took on the panel, a calendar, a clock, the weather and
+your friends. It picks what to show by the moment, refreshes only when something changes to save
+the panel's battery and leaves a picture up when the machine sleeps. It works over Bluetooth with
+no pairing. Experimental.
+
 🧩 **Your way.** Reorder and hide tabs, build your own views and pick an accent color. Everything
 works with the controller, and updates show up on their own in the quick access menu.
 
@@ -205,8 +213,10 @@ If you have a device I don't, your reports are what help me polish it the most.
 Panel learns from how you play to fine-tune its suggestions, but all of it stays on your device. You
 can turn it off or wipe it anytime from Settings.
 
-If you put the weather scene on the JSAUX PIXEL display, Panel asks Open-Meteo for the weather in
-the city you pick. That's the only thing that leaves your device, and only while that scene is on.
+If you put the weather scene on the JSAUX PIXEL display, or pick a city for the JSAUX E-INK, Panel
+asks Open-Meteo for the weather in that city. The JSAUX E-INK newspaper asks Steam's public API for
+the official announcements of the games you played recently (only their app numbers). That's all
+that leaves your device.
 If you press "Use my location" while picking a city, Panel asks ipwho.is for a rough city based on
 your IP, just that once.
 

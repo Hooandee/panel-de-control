@@ -242,7 +242,7 @@ export const EInkPanel: FC = () => {
       )}
       {prefs.mode === "auto" && (
         <PanelSectionRow>
-          <SettingDropdown id="eink-every" label={t("eink.ui.every")} description={t("eink.ui.rotation.desc")}
+          <SettingDropdown id="eink-every" label={t("eink.ui.every")} description={t("eink.ui.every.desc")}
             options={EVERY.map((m) => ({ data: m, label: t("eink.ui.minutes", { m }) }))}
             selected={prefs.rotate_minutes} onChange={(option) => update({ rotate_minutes: Number(option.data) })} />
         </PanelSectionRow>
