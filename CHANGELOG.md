@@ -1,5 +1,62 @@
 # Changelog
 
+## [0.109.2](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.109.1...panel-de-control-v0.109.2) (2026-12-14)
+
+
+### Español
+
+* Duo ya no desaparece de Inicio si CSS Loader deja de responder un instante.
+* Si Steam no consigue abrir el editor de carátulas, puedes volver a intentarlo sin salir de Duo.
+* Si las carátulas de Cromo cambian sin deslizarse o los menús de Duo no se animan, abre el escudo de Temas para comprobar si Steam detecta movimiento reducido.
+* El HUD v2 se oculta cuando Steam te pregunta si quieres salir del juego y vuelve a aparecer si cancelas.
+* Si Cromo devuelve el control a Steam por un fallo gráfico, Ambiente puede volver a reproducir la música y los tráileres del juego que selecciones en Inicio.
+* Los informes de Temas indican si Cromo está visible y cuántas veces ha intentado recuperarse de un fallo gráfico.
+
+### English
+
+* Duo no longer disappears from Home if CSS Loader briefly stops responding.
+* If Steam fails to open the cover editor, you can try again without leaving Duo.
+* If Cromo’s covers change without sliding or Duo’s menus don’t animate, open the shield in Themes to check whether Steam reports reduced motion.
+* HUD v2 hides when Steam asks if you want to exit a game and comes back if you cancel.
+* If Cromo returns control to Steam after a graphics error, Ambient can resume playing music and trailers for the game you select on Steam’s Home screen.
+* Theme reports now show whether Cromo was visible on screen and how many times it tried to recover from a graphics error.
+
+### Italiano
+
+* Duo non scompare più dalla schermata iniziale se CSS Loader smette di rispondere per un attimo.
+* Se Steam non riesce ad aprire l’editor delle copertine, puoi riprovare senza uscire da Duo.
+* Se le copertine di Cromo cambiano senza scorrere o i menu di Duo non si animano, apri lo scudo nella sezione Temi per verificare se Steam segnala che la riduzione del movimento è attiva.
+* L’HUD v2 si nasconde quando Steam ti chiede se vuoi uscire dal gioco e ricompare se annulli.
+* Se Cromo restituisce il controllo a Steam per un errore grafico, Ambiente può tornare a riprodurre la musica e i trailer del gioco che selezioni nella schermata iniziale di Steam.
+* I rapporti sui temi indicano se Cromo era visibile sullo schermo e quanti tentativi ha fatto per riprendersi da un errore grafico.
+
+### Deutsch
+
+* Duo verschwindet nicht mehr vom Startbildschirm, wenn CSS Loader kurz nicht reagiert.
+* Wenn Steam den Cover-Editor nicht öffnen kann, kannst du es erneut versuchen, ohne Duo zu verlassen.
+* Wenn die Cover in Cromo ohne Übergang wechseln oder die Menüs in Duo nicht animiert sind, kannst du unter Themes über das Schildsymbol prüfen, ob Steam eine reduzierte Bewegung meldet.
+* Das HUD v2 wird ausgeblendet, wenn Steam dich fragt, ob du das Spiel beenden möchtest. Brichst du ab, erscheint es wieder.
+* Wenn Cromo nach einem Grafikfehler die Steuerung an Steam zurückgibt, kann Ambiente wieder Musik und Trailer zum ausgewählten Spiel auf dem Steam-Startbildschirm abspielen.
+* Die Theme-Berichte zeigen, ob Cromo auf dem Bildschirm sichtbar war und wie oft es nach einem Grafikfehler versucht hat, die Anzeige wiederherzustellen.
+
+### Português (Brasil)
+
+* O Duo não desaparece mais da tela inicial quando o CSS Loader para de responder por um instante.
+* Se o Steam não conseguir abrir o editor de capas, você pode tentar de novo sem sair do Duo.
+* Se as capas do Cromo mudarem sem deslizar ou os menus do Duo ficarem sem animação, abra o escudo em Temas para verificar se o Steam indica que a redução de movimento está ativa.
+* O HUD v2 fica oculto quando o Steam pergunta se você quer sair do jogo e reaparece se você cancelar.
+* Se o Cromo devolver o controle ao Steam após uma falha gráfica, o Ambiente pode voltar a reproduzir as músicas e os trailers do jogo que você selecionar na tela inicial do Steam.
+* Os relatórios de Temas mostram se o Cromo apareceu na tela e quantas vezes tentou se recuperar de uma falha gráfica.
+
+### Français
+
+* Duo ne disparaît plus de l’accueil si CSS Loader cesse de répondre un instant.
+* Si Steam ne parvient pas à ouvrir l’éditeur de jaquettes, vous pouvez réessayer sans quitter Duo.
+* Si les jaquettes de Cromo changent sans défiler ou si les menus de Duo ne s’animent pas, ouvrez le bouclier dans Thèmes pour vérifier si Steam signale que la réduction des mouvements est activée.
+* Le HUD v2 se masque quand Steam vous demande si vous voulez quitter le jeu et réapparaît si vous annulez.
+* Si Cromo rend la main à Steam après un problème graphique, Ambiance peut à nouveau lire la musique et les bandes-annonces du jeu sélectionné sur l’écran d’accueil de Steam.
+* Les rapports de la section Thèmes indiquent si Cromo était visible à l’écran et combien de tentatives de récupération ont suivi un problème graphique.
+
 ## [0.109.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.109.0...panel-de-control-v0.109.1) (2026-12-13)
 
 
