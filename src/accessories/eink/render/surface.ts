@@ -116,7 +116,10 @@ export function contain(surface: Surface, image: CanvasImageSource & { width: nu
 export function loadImage(src: string, doc: Document = document, timeoutMs = 5000): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = doc.createElement("img");
-    const timer = setTimeout(() => reject(new Error("image timeout")), timeoutMs);
+    const timer = setTimeout(() => {
+      img.src = "";
+      reject(new Error("image timeout"));
+    }, timeoutMs);
     img.crossOrigin = "anonymous";
     img.onload = () => { clearTimeout(timer); resolve(img); };
     img.onerror = () => { clearTimeout(timer); reject(new Error("image failed")); };

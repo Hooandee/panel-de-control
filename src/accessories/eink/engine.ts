@@ -15,12 +15,16 @@ import { createSurface, loadImage, surfaceBits } from "./render/surface";
 import { inkFontsReady } from "./render/fonts";
 import { PAINTERS, sleepPage, type InkContext, type Weather } from "./screens";
 import { EINK_STRINGS } from "./strings";
+import { recordUiDiagnostic } from "../../system/uiDiagnostics";
 
 registerCatalog(EINK_STRINGS);
 
 const TICK_MS = 30_000;
 const SLEEP_FRAME_MS = 60 * 60_000;
 const ACHIEVEMENTS_TTL_MS = 5 * 60_000;
+// Art candidates are tried in turn; together they never hold a tick longer than this.
+const IMAGE_BUDGET_MS = 3000;
+const REPORT_GAP_MS = 10 * 60_000;
 
 type Loose = Record<string, unknown> & { unregister?: () => void };
 const steam = () => globalThis as unknown as {
@@ -70,9 +74,12 @@ async function achievementsFor(appid: string | undefined, now: number): Promise<
 }
 
 async function firstImage(urls: string[]): Promise<HTMLImageElement | undefined> {
+  const end = Date.now() + IMAGE_BUDGET_MS;
   for (const url of urls) {
+    const left = end - Date.now();
+    if (left <= 0) break;
     try {
-      return await loadImage(url);
+      return await loadImage(url, document, left);
     } catch { /* next candidate */ }
   }
   return undefined;
@@ -200,6 +207,8 @@ export function startEInkEngine(): () => void {
   let sentDigest: string | null = null;
   let lastSleepPref = "";
   const registrations: Loose[] = [];
+  let soonPending = false;
+  let reportedAt = 0;
 
   const register = (target: Record<string, (cb: (...args: unknown[]) => void) => Loose> | undefined, name: string,
     cb: (...args: unknown[]) => void) => {
@@ -275,23 +284,34 @@ export function startEInkEngine(): () => void {
           }
         }
       }
-    } catch { /* the backend may be restarting; try again next tick */ } finally {
+    } catch (error) {
+      // The backend may be restarting; a drawing bug would repeat every tick, so it is reported now and then.
+      if (Date.now() - reportedAt >= REPORT_GAP_MS) {
+        reportedAt = Date.now();
+        recordUiDiagnostic("frontend", "eink_engine_failed", String(error).slice(0, 160));
+      }
+    } finally {
       running = false;
       if (alive) {
         clearTimeout(timer);
-        timer = setTimeout(() => void tick(), TICK_MS);
+        // A screenshot or an achievement that arrived during this tick still gets its quick turn.
+        timer = setTimeout(() => void tick(), soonPending ? 1500 : TICK_MS);
+        soonPending = false;
       }
     }
   };
 
-  wake = () => {
-    lastKey = "";
+  const soon = () => {
+    if (running) {
+      soonPending = true;
+      return;
+    }
     clearTimeout(timer);
     timer = setTimeout(() => void tick(), 1500);
   };
-  const soon = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => void tick(), 1500);
+  wake = () => {
+    lastKey = "";
+    soon();
   };
   const input = () => { live.lastInputAt = Date.now(); };
 

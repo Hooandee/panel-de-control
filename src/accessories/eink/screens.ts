@@ -451,7 +451,13 @@ function notebook(s: Surface, c: InkContext): void {
   const ctx = s.ink;
   const image = c.images.screenshot;
   folio(s, c, `${c.t("eink.notebook.title")}  ${c.screenshot ? gameNameOf(c, c.screenshot.appid) : ""}`.trim());
-  if (!image || !c.screenshot) return;
+  if (!image || !c.screenshot) {
+    s.ink.clearRect(0, 0, W, H);
+    s.ink.fillStyle = "#fff";
+    s.ink.fillRect(0, 0, W, H);
+    s.ink.fillStyle = "#000";
+    return game(s, c);
+  }
   contain(s, image, M, 46, W - 2 * M, H - 46 - 30);
   const ago = Math.max(0, Math.round((c.now.getTime() - c.screenshot.createdAt) / 60_000));
   text(ctx, c.t("eink.notebook.ago", { m: ago }), W / 2, H - 10, serif(13, 400, true), "center");

@@ -8,6 +8,7 @@ import {
 } from "../../api";
 import { BatteryGlyph } from "../../components/BatteryGlyph";
 import { useLive } from "../../components/editor";
+import { Loading } from "../../components/Loading";
 import { useI18n } from "../../i18n";
 import { useRefocusWhenRemoved } from "../../navigation/refocusWhenRemoved";
 import { theme } from "../../theme";
@@ -113,7 +114,8 @@ export const EInkPanel: FC = () => {
   const [sending, setSending] = useState(false);
   const searched = useRef(false);
   const setDraft = (screen: EInkScreen | null) => { lastDraft = screen; setDraftState(screen); };
-  const refresh = () => void getEInkState().then(setState).catch(() => undefined);
+  const [failed, setFailed] = useState(false);
+  const refresh = () => void getEInkState().then((value) => { setState(value); setFailed(false); }).catch(() => setFailed(true));
 
   useEffect(() => {
     refresh();
@@ -143,7 +145,11 @@ export const EInkPanel: FC = () => {
     return () => { live = false; };
   }, [current, JSON.stringify(prefs), Math.floor(Date.now() / 60_000)]);
 
-  if (!state || !prefs) return null;
+  if (!state || !prefs) {
+    return failed
+      ? <PanelSectionRow><span style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{t("accessories.loadFailed")}</span></PanelSectionRow>
+      : <PanelSectionRow><Loading /></PanelSectionRow>;
+  }
   const status = statusOf(state);
   // Live pages (a clock, friends online) redraw slightly differently every minute: what is on the panel
   // is the page that was last sent, not a pixel-identical copy of this preview.
@@ -203,7 +209,7 @@ export const EInkPanel: FC = () => {
             </div>
             <DialogButton onClick={() => void show()} aria-disabled={!canShow || onPanel}
               style={{ opacity: canShow ? 1 : 0.5, width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, fontWeight: 750,
-                background: onPanel ? "rgba(255,255,255,0.06)" : theme.color.accent, color: onPanel ? theme.color.textMuted : theme.color.onAccent }}>
+                background: onPanel ? theme.color.hairline : theme.color.accent, color: onPanel ? theme.color.textMuted : theme.color.onAccent }}>
               {onPanel ? <LuCheck /> : <LuSend />}
               {onPanel ? t("eink.ui.shown") : sending || status === "sending" ? t("eink.ui.sending") : t("eink.ui.show")}
             </DialogButton>
