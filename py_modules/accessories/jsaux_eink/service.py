@@ -42,6 +42,8 @@ _NOT_FOUND_S = (30.0, 120.0, 300.0)
 _BUSY_S = 30.0
 _SAFE_TRANSFERS = 3
 _ADVERT_BATTERY_S = 3600.0
+# BlueZ drops an unpaired device ~30 s after it stops listening; the panel is still there.
+_SEEN_S = 900.0
 _BATTERY_LOG_GAP_S = 3600.0
 _BATTERY_LOG_SPAN_S = 14 * 24 * 3600.0
 
@@ -149,6 +151,8 @@ class EInkService:
         self._sleep_frame: bytes | None = self._read_sleep_frame()
         self._bluetooth = "unknown"
         self._advert: Advert | None = None
+        self._live = False
+        self._seen_at = float("-inf")
         self._battery: int | None = None
         self._battery_at: float | None = None
         self._battery_source: str | None = None
@@ -211,7 +215,7 @@ class EInkService:
     def forget(self) -> None:
         with self._lock:
             self._address = None
-            self._advert = None
+            self._advert, self._live, self._seen_at = None, False, float("-inf")
             self._battery = self._battery_at = self._battery_source = None
             self._governor.forget_shown()
             self._cancel_pending("forgotten")
@@ -317,7 +321,7 @@ class EInkService:
             due = request is not None and now >= self._retry_at
         if search:
             self._scan()
-        elif now >= self._next_look or (due and self._advert is None):
+        elif now >= self._next_look or (due and not self._live):
             self._look(now)
         if due:
             self._deliver(request)
@@ -365,8 +369,14 @@ class EInkService:
         state = "missing" if snap.adapter is None else ("on" if snap.powered else "off")
         self._note_bluetooth(state)
         advert = self._pick(snap) if state == "on" else None
+        now = self._monotonic()
         with self._lock:
             was = self._advert is not None
+            self._live = advert is not None
+            if advert is not None:
+                self._seen_at = now
+            elif state == "on" and now - self._seen_at < _SEEN_S:
+                advert = self._advert
             self._advert = advert
             if advert is not None and advert.info is not None and (
                     self._battery_source != "panel" or self._battery_at is None
@@ -383,7 +393,7 @@ class EInkService:
             changed = value != self._bluetooth
             self._bluetooth = value
             if value != "on":
-                self._advert = None
+                self._advert, self._live = None, False
                 self._probe = "bluetooth_" + value
                 self._drop_link = True
             elif self._probe.startswith("bluetooth_"):
@@ -410,10 +420,10 @@ class EInkService:
         if self._official_active():
             self._hold("jsaux")
             return
-        if self._advert is None:
+        if not self._live:
             self._scan()
         with self._lock:
-            advert = self._advert
+            advert = self._advert if self._live else None
         if not self._current(request):
             return
         if advert is None:

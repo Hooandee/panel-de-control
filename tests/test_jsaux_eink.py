@@ -488,3 +488,25 @@ def test_errors_reaching_the_journal_never_carry_the_panel_mac():
     from accessories.jsaux_eink.service import scrub
 
     assert "A4" not in scrub("org.bluez.Error.Failed: /org/bluez/hci0/dev_A4_C1_38_20_07_71 gone (a4:c1:38:20:07:71)")
+
+
+def test_the_panel_stays_detected_after_bluez_forgets_it_and_is_looked_up_again_to_send(tmp_path):
+    radio = FakeRadio()
+    svc, clock, logs = make(tmp_path, radio)
+    svc.tick()
+    radio.adverts = []
+    clock.t += 31
+    svc.tick()
+    assert svc.state()["detected"], "an unpaired device leaves BlueZ's cache ~30 s after the last scan"
+    assert not any(a[1] == "eink_lost" for a, _ in logs)
+    svc.push(frame(1), "user")
+    svc.tick()
+    assert radio.scans == 1 and not radio.links, "a stale advert is never connected to"
+    radio.adverts = [_advert()]
+    clock.t += 31
+    svc.tick()
+    assert svc.state()["last_push"]["ok"]
+    radio.adverts = []
+    clock.t += 901
+    svc.tick()
+    assert not svc.state()["detected"]
