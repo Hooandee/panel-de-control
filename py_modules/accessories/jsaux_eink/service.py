@@ -10,7 +10,7 @@ import fcntl
 import hashlib
 import json
 import os
-import re
+import tempfile
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -22,6 +22,7 @@ from typing import Protocol
 from json_store import atomic_json_save
 
 from ..core.governor import Decision, Governor, Limits
+from ..core.scrub import scrub
 from . import protocol
 from .bluez import Advert, Snapshot
 from .session import Session
@@ -41,6 +42,9 @@ _RETRY_S = (10.0, 60.0, 300.0, 900.0)
 _NOT_FOUND_S = (30.0, 120.0, 300.0)
 _BUSY_S = 30.0
 _SAFE_TRANSFERS = 3
+# Failures the slower safe mode can help with; a link too slow for fast mode is slower still in it.
+_SAFE_AFTER = frozenset({"write", "rejected", "invalid", "ack", "disconnected", "notify"})
+_RESCAN_S = 10.0
 _ADVERT_BATTERY_S = 3600.0
 # BlueZ drops an unpaired device ~30 s after it stops listening; the panel is still there.
 _SEEN_S = 900.0
@@ -54,33 +58,26 @@ class Radio(Protocol):
     def open(self, advert: Advert): ...
 
 
-_MAC = re.compile(r"(?i)(?<![0-9a-f])[0-9a-f]{2}(?:[:_][0-9a-f]{2}){5}(?![0-9a-f])")
-
-
-def scrub(text: object) -> str:
-    """Errors from BlueZ can carry the device path, which is the panel's MAC address."""
-    return _MAC.sub("<mac>", str(text))[:160]
-
-
 @contextmanager
-def vendor_lease(path: Path = VENDOR_LEASE, owners: frozenset[int] = frozenset({0, 1000})) -> Iterator[bool]:
-    """Hold the lock the vendor's app takes around its own transfers, if that app ever created it.
-    /tmp is world-writable: a lock file another account planted is ignored."""
+def vendor_lease(path: Path = VENDOR_LEASE, owners: frozenset[int] = frozenset({0, 1000})) -> Iterator[str]:
+    """Hold the lock the vendor's app takes around its own transfers: `absent` when that app never
+    created it, `held` while we hold it, `busy` while the app does. /tmp is world-writable: a lock
+    file another account planted is ignored."""
     try:
         fd = os.open(path, os.O_RDWR | getattr(os, "O_NOFOLLOW", 0))
     except OSError:
-        yield True
+        yield "absent"
         return
     try:
         if os.fstat(fd).st_uid not in owners:
-            yield True
+            yield "absent"
             return
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            yield False
+            yield "busy"
             return
-        yield True
+        yield "held"
     finally:
         os.close(fd)
 
@@ -169,7 +166,9 @@ class EInkService:
         self._drop_link = False
         self._stopping = False
         self._next_look = 0.0
+        self._scanned_at = float("-inf")
         self._search = False
+        self._sleep_lock = threading.Lock()
         self._retry_at = 0.0
         self._failures = 0
         self._not_found = 0
@@ -232,25 +231,36 @@ class EInkService:
         self._wake()
 
     def set_sleep_frame(self, frame: bytes | None) -> None:
-        with self._lock:
-            self._sleep_frame = frame
-        try:
-            if frame is None:
-                self._sleep_path.unlink(missing_ok=True)
-            else:
+        with self._sleep_lock:
+            with self._lock:
+                self._sleep_frame = frame
+            try:
+                if frame is None:
+                    self._sleep_path.unlink(missing_ok=True)
+                    return
                 self._sleep_path.parent.mkdir(parents=True, exist_ok=True)
-                tmp = self._sleep_path.with_suffix(".tmp")
-                tmp.write_bytes(frame)
-                os.replace(tmp, self._sleep_path)
-        except OSError as error:
-            self._log("WARNING", "eink_save_failed", error=str(error))
+                fd, tmp = tempfile.mkstemp(dir=self._sleep_path.parent, prefix=".sleep-")
+                try:
+                    with os.fdopen(fd, "wb") as handle:
+                        handle.write(frame)
+                    os.replace(tmp, self._sleep_path)
+                except BaseException:
+                    Path(tmp).unlink(missing_ok=True)
+                    raise
+            except OSError as error:
+                self._log("WARNING", "eink_save_failed", error=scrub(error))
 
     def suspend(self, wait_s: float) -> str:
         """Leave the sleep picture on the panel before the machine sleeps; e-ink keeps it unpowered."""
         with self._lock:
             frame = self._sleep_frame
+            # Seen in the last minutes (the sticky advert) or still linked: otherwise every suspend
+            # would wait out the delay for a panel that was taken off or is out of range.
+            reachable = self._bluetooth == "on" and self._address is not None and (self._advert is not None or self._link is not None)
         if frame is None or not self._enabled:
             return "none"
+        if not reachable:
+            return "unreachable"
         request = self.push(frame, "restore", "sleep")
         if wait_s > 0 and request.done.wait(wait_s):
             self._log("INFO", "eink_sleep_frame", outcome=request.outcome)
@@ -292,6 +302,11 @@ class EInkService:
 
     def log(self, level: str, message: str, **fields) -> None:
         self._log(level, message, **fields)
+
+    def start(self) -> None:
+        """A plugin reload in the same process starts a new worker on this service."""
+        with self._lock:
+            self._stopping = False
 
     def stop(self) -> None:
         """Called after the worker stopped or gave up waiting; a tick still running closes the link."""
@@ -358,6 +373,9 @@ class EInkService:
     def _scan(self) -> None:
         with self._lock:
             self._search = False
+            if self._monotonic() - self._scanned_at < _RESCAN_S:
+                return
+            self._scanned_at = self._monotonic()
             if self._bluetooth in ("on", "unknown"):
                 self._probe = "searching"
         self._log("INFO", "eink_scan")
@@ -370,9 +388,12 @@ class EInkService:
         with self._lock:
             # It advertises whenever it is not connected: a full scan without it means it is gone.
             missing = not self._live and self._bluetooth == "on"
+            lost = missing and self._advert is not None
             if missing:
                 self._advert = None
                 self._probe = "not_found"
+        if lost:
+            self._log("INFO", "eink_lost", rssi=None)
         if missing:
             self._log("INFO", "eink_not_found")
 
@@ -457,11 +478,11 @@ class EInkService:
         if advert.connected and self._link is None:
             self._hold("other")
             return
-        with self._lease() as leased:
-            if not leased:
+        with self._lease() as lease:
+            if lease == "busy":
                 self._hold("jsaux")
                 return
-            self._transfer(request, advert)
+            self._transfer(request, advert, linger=lease == "absent")
 
     def _hold(self, by: str) -> None:
         with self._lock:
@@ -472,7 +493,7 @@ class EInkService:
         if changed:
             self._log("INFO", "eink_busy", by=by)
 
-    def _transfer(self, request: Request, advert: Advert) -> None:
+    def _transfer(self, request: Request, advert: Advert, linger: bool = True) -> None:
         # The sleep picture has a few seconds before the machine sleeps: never the slow mode for it.
         fast = self._safe_left == 0 or request.kind == "restore"
         with self._lock:
@@ -490,7 +511,7 @@ class EInkService:
                 # Superseded while connecting: the newer frame goes out on the next tick, same link.
                 with self._lock:
                     self._probe = "ready"
-                    self._link_until = self._monotonic() + _LINGER_S
+                    self._link_until = self._monotonic() + (_LINGER_S if linger else 0.0)
                 return
             with self._lock:
                 self._in_flight = request
@@ -513,7 +534,8 @@ class EInkService:
             self._note_battery(sent.info.battery, "panel")
             self._last_push = {"at": self._clock(), "ok": True, "kind": request.kind, "scene": request.scene,
                                "seconds": seconds, "packets": sent.packets, "fast": sent.fast}
-            self._link_until = self._monotonic() + (_LINGER_S if request.kind == "user" else 0.0)
+            # Keeping the link past the vendor's lock would lock its app out for that long.
+            self._link_until = self._monotonic() + (_LINGER_S if request.kind == "user" and linger else 0.0)
         self._log("INFO", "eink_push", kind=request.kind, scene=request.scene, seconds=seconds,
                   packets=sent.packets, fast=sent.fast, battery=sent.info.battery)
         self._finish(request, "shown")
@@ -525,7 +547,8 @@ class EInkService:
         with self._lock:
             wait = _RETRY_S[min(self._failures, len(_RETRY_S) - 1)]
             self._failures += 1
-            self._safe_left = _SAFE_TRANSFERS
+            if stage in _SAFE_AFTER:
+                self._safe_left = _SAFE_TRANSFERS
             if self._pending is request:
                 self._retry_at = self._monotonic() + wait
             self._probe = "failed"
@@ -550,7 +573,7 @@ class EInkService:
             try:
                 link.close()
             except Exception as error:  # noqa: BLE001 - a dead link must not block the next one
-                self._log("WARNING", "eink_close_failed", error=repr(error))
+                self._log("WARNING", "eink_close_failed", error=scrub(repr(error)))
 
     # Persistence ----------------------------------------------------------------------------
 

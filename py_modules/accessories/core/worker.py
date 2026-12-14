@@ -5,6 +5,8 @@ import time
 from collections.abc import Callable
 from typing import Protocol
 
+from .scrub import scrub
+
 RESUME_JUMP_S = 30.0
 
 
@@ -56,5 +58,5 @@ class Worker:
             try:
                 self.step()
             except Exception as error:  # a scene or link bug must not kill the worker
-                self._svc.log("ERROR", "tick_failed", error=repr(error))
+                self._svc.log("ERROR", "tick_failed", error=scrub(repr(error)))
             self._wake.wait(self._interval)

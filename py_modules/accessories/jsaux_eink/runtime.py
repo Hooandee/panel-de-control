@@ -45,6 +45,7 @@ class Runtime:
     def start(self) -> None:
         if not self.supported or self.worker is not None:
             return
+        self.service.start()
         self.worker = Worker(self.service, name="jsaux-eink")
         self.service.bind_wake(self.worker.wake)
         self.worker.start()

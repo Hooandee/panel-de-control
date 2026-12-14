@@ -182,7 +182,7 @@ class Clock:
 
 @contextmanager
 def free_lease():
-    yield True
+    yield "absent"
 
 
 def make(tmp_path, radio=None, official=False, lease=free_lease):
@@ -235,7 +235,7 @@ def test_a_scheduled_frame_never_replaces_one_the_user_asked_for(tmp_path):
 
 
 def test_a_failed_transfer_backs_off_and_retries_in_safe_mode(tmp_path):
-    radio = FakeRadio(fail="connect")
+    radio = FakeRadio(fail="write")
     svc, clock, logs = make(tmp_path, radio)
     svc.push(frame(1), "user")
     svc.tick()
@@ -254,7 +254,7 @@ def test_a_failed_transfer_backs_off_and_retries_in_safe_mode(tmp_path):
 def test_never_competes_with_the_vendor_app_or_another_connection(tmp_path, setup):
     @contextmanager
     def held():
-        yield False
+        yield "busy"
 
     radio = FakeRadio(adverts=[_advert(connected=setup == "connected_elsewhere")])
     svc, _, _ = make(tmp_path, radio, official=setup == "official", lease=held if setup == "lease" else free_lease)
@@ -475,7 +475,7 @@ def test_stopping_settles_the_queue(tmp_path):
 
 
 def test_errors_reaching_the_journal_never_carry_the_panel_mac():
-    from accessories.jsaux_eink.service import scrub
+    from accessories.core.scrub import scrub
 
     assert "A4" not in scrub("org.bluez.Error.Failed: /org/bluez/hci0/dev_A4_C1_38_20_07_71 gone (a4:c1:38:20:07:71)")
 
@@ -602,3 +602,58 @@ def test_a_request_replaced_meanwhile_does_not_impose_its_wait_on_the_new_one(tm
     radio.snapshot = real_snapshot
     svc.tick()
     assert svc.state()["shown"] == frame_digest(frame(3))
+
+
+def test_a_link_too_slow_for_fast_mode_is_not_retried_in_the_slower_safe_mode(tmp_path):
+    radio = FakeRadio(fail="timeout")
+    svc, clock, _ = make(tmp_path, radio)
+    svc.push(frame(1), "user")
+    svc.tick()
+    radio.fail = None
+    clock.t += 11
+    svc.tick()
+    assert svc.state()["last_push"]["ok"] and svc.state()["last_push"]["fast"] is True
+
+
+def test_suspend_does_not_hold_the_machine_for_a_panel_that_is_gone(tmp_path):
+    svc, _, _ = make(tmp_path, FakeRadio(adverts=[]))
+    svc.set_sleep_frame(frame(7))
+    assert svc.suspend(4.0) == "unreachable"
+    assert svc.state()["pending"] is None
+
+
+def test_the_service_works_again_after_a_plugin_reload(tmp_path):
+    radio = FakeRadio()
+    svc, _, _ = make(tmp_path, radio)
+    svc.stop()
+    svc.start()
+    svc.push(frame(1), "user")
+    svc.tick()
+    assert svc.state()["last_push"]["ok"]
+
+
+def test_the_link_is_not_kept_while_we_hold_the_vendor_apps_lock(tmp_path):
+    @contextmanager
+    def held_by_us():
+        yield "held"
+
+    radio = FakeRadio()
+    svc, _, _ = make(tmp_path, radio, lease=held_by_us)
+    svc.push(frame(1), "user")
+    svc.tick()
+    assert svc.state()["last_push"]["ok"] and svc._link is None
+
+
+def test_a_lock_file_planted_by_another_account_is_ignored(tmp_path):
+    import os
+
+    from accessories.jsaux_eink.service import vendor_lease
+
+    path = tmp_path / "jsaux-ble-adapter.lock"
+    path.write_text("")
+    with vendor_lease(path, owners=frozenset({os.getuid()})) as mine:
+        assert mine == "held"
+    with vendor_lease(path, owners=frozenset({os.getuid() + 12345})) as planted:
+        assert planted == "absent"
+    with vendor_lease(tmp_path / "missing.lock") as none:
+        assert none == "absent"
