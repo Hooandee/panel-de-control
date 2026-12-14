@@ -1521,6 +1521,44 @@ export const setAccessoryOnSuspend = callable<[mode: "off" | "pet"], Accessories
 export const accessorySuspend = callable<[], AccessoriesState>("accessory_suspend");
 export const accessoryResume = callable<[], AccessoriesState>("accessory_resume");
 export const setAccessoryAlerts = callable<[prefs: { achievements: boolean }], AccessoriesState>("set_accessory_alerts");
+
+export type EInkProbe =
+  | "idle" | "searching" | "not_found" | "ready" | "busy" | "sending" | "failed"
+  | "bluetooth_off" | "bluetooth_missing" | "bluetooth_error" | "bluetooth_unknown";
+export type EInkKind = "user" | "scheduled" | "restore";
+export type EInkOutcome = "queued" | "duplicate" | "superseded" | "unsupported";
+
+export interface EInkState {
+  supported: boolean;
+  bluetooth: "on" | "off" | "missing" | "error" | "unknown";
+  detected: boolean;
+  remembered: boolean;
+  rssi: number | null;
+  battery: number | null;
+  battery_at: number | null;
+  battery_source: "panel" | "advert" | null;
+  battery_log: [number, number][];
+  probe: EInkProbe;
+  busy_by: "jsaux" | "other" | null;
+  pending: EInkKind | null;
+  last_push: {
+    at: number; ok: boolean; kind: EInkKind; scene: string | null;
+    seconds?: number; packets?: number; fast: boolean; stage?: string;
+  } | null;
+  writes: { last_hour: number; last_day: number };
+  sleep_frame: boolean;
+  shown: string | null;
+  official_active: boolean;
+}
+
+type EInkResult<T> = ({ ok: true } & T) | { ok: false; error: string };
+
+export const getEInkState = callable<[], EInkState>("get_eink_state");
+export const pushEInkFrame = callable<[frame: string, kind: EInkKind, scene: string | null], EInkResult<{ outcome: EInkOutcome }>>("push_eink_frame");
+export const searchEInk = callable<[], EInkResult<EInkState>>("search_eink");
+export const forgetEInk = callable<[], EInkResult<EInkState>>("forget_eink");
+export const setEInkSleepFrame = callable<[frame: string | null], EInkResult<EInkState>>("set_eink_sleep_frame");
+export const pauseJsauxEInkApp = callable<[], { ok: boolean }>("pause_jsaux_eink_app");
 export const getDuoArtwork = callable<[], Record<string, import("./themes/artwork").GameArtwork>>("get_duo_artwork");
 export const getThemeGroups = callable<[account: string], unknown[]>("get_theme_groups");
 export const setThemeGroups = callable<[account: string, groups: unknown[]], { ok: boolean; error?: string; groups?: unknown[] }>("set_theme_groups");

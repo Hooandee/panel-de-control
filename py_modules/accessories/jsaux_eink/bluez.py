@@ -102,13 +102,19 @@ class GattLink:
         self._bus, self._device = bus, device
         self._fd: int | None = None
         self._write_path: str | None = None
-        self._open(sleep, clock)
+        self._connected = False
+        try:
+            self._open(sleep, clock)
+        except (DBusErrorResponse, TimeoutError, OSError) as error:
+            self.close()
+            raise LinkError("connect" if not self._connected else "services", _describe(error)) from None
+        except LinkError:
+            self.close()
+            raise
 
     def _open(self, sleep, clock) -> None:
-        try:
-            self._bus.call(self._device, "org.bluez.Device1", "Connect", timeout=_CONNECT_TIMEOUT_S)
-        except (DBusErrorResponse, TimeoutError) as error:
-            raise LinkError("connect", _describe(error)) from None
+        self._bus.call(self._device, "org.bluez.Device1", "Connect", timeout=_CONNECT_TIMEOUT_S)
+        self._connected = True
         end = clock() + _RESOLVE_TIMEOUT_S
         while not self._bus.prop(self._device, "org.bluez.Device1", "ServicesResolved"):
             if clock() >= end:
@@ -137,7 +143,7 @@ class GattLink:
         try:
             self._bus.call(self._write_path, "org.bluez.GattCharacteristic1", "WriteValue", "aya{sv}",
                            (bytes(data), {"type": ("s", "request" if response else "command")}))
-        except (DBusErrorResponse, TimeoutError) as error:
+        except (DBusErrorResponse, TimeoutError, OSError) as error:
             raise LinkError("write", _describe(error)) from None
 
     def notification(self, timeout: float) -> bytes | None:
@@ -159,12 +165,17 @@ class GattLink:
 
     def close(self) -> None:
         if self._fd is not None:
-            os.close(self._fd)
+            try:
+                os.close(self._fd)
+            except OSError:
+                pass
             self._fd = None
-        try:
-            self._bus.call(self._device, "org.bluez.Device1", "Disconnect")
-        except (DBusErrorResponse, TimeoutError, OSError):
-            pass
+        if self._connected:
+            self._connected = False
+            try:
+                self._bus.call(self._device, "org.bluez.Device1", "Disconnect")
+            except (DBusErrorResponse, TimeoutError, OSError):
+                pass
         self._bus.conn.close()
 
 
@@ -216,19 +227,15 @@ class BlueZ:
                 except DBusErrorResponse:
                     pass
             return snap
-        except (DBusErrorResponse, TimeoutError) as error:
+        except (DBusErrorResponse, TimeoutError, OSError) as error:
             raise LinkError("scan", _describe(error)) from None
         finally:
             conn.close()
 
     def open(self, advert: Advert) -> GattLink:
-        conn = self._bus_factory()
+        """A failed open has already disconnected and closed its bus connection."""
         try:
-            return GattLink(_Bus(conn), advert.path, self._sleep, self._clock)
-        except BaseException:
-            try:
-                _Bus(conn).call(advert.path, "org.bluez.Device1", "Disconnect")
-            except (DBusErrorResponse, TimeoutError, OSError):
-                pass
-            conn.close()
-            raise
+            conn = self._bus_factory()
+        except OSError as error:
+            raise LinkError("bus", str(error)) from None
+        return GattLink(_Bus(conn), advert.path, self._sleep, self._clock)

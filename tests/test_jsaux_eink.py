@@ -5,7 +5,7 @@ import pytest
 
 from accessories.jsaux_eink import bluez, protocol
 from accessories.jsaux_eink.runtime import Runtime
-from accessories.jsaux_eink.service import EInkService
+from accessories.jsaux_eink.service import EInkService, frame_digest
 from accessories.jsaux_eink.session import LinkError, Session
 
 # Captured from the panel on a Steam Machine.
@@ -290,3 +290,110 @@ def test_runtime_rejects_malformed_frames_and_stays_off_elsewhere(tmp_path):
     off = Runtime(settings_dir=tmp_path, device_key="rog_ally", log=lambda *a, **k: None, sleep_delay=None)
     assert off.push(base64.b64encode(frame(1)).decode(), "user", None) == {"outcome": "unsupported"}
     assert off.state()["supported"] is False
+
+
+# Review findings -------------------------------------------------------------------------------
+
+
+def test_the_sleep_signal_is_caught_although_logind_sends_it_from_its_unique_name():
+    from jeepney import DBusAddress, new_signal
+    from jeepney.low_level import HeaderFields
+
+    from accessories.core.sleep_delay import BUS_RULE, LOCAL_RULE
+
+    signal = new_signal(DBusAddress("/org/freedesktop/login1", interface="org.freedesktop.login1.Manager"),
+                        "PrepareForSleep", "b", (True,))
+    signal.header.fields[HeaderFields.sender] = ":1.42"
+    assert LOCAL_RULE.matches(signal)
+    assert not BUS_RULE.matches(signal), "kept only for AddMatch, where the bus resolves the name"
+
+
+def test_asking_for_the_frame_already_shown_drops_what_was_queued_behind_it(tmp_path):
+    svc, _, _ = make(tmp_path, FakeRadio(adverts=[]))
+    shown = frame(1)
+    svc._governor.record(frame_digest(shown), ok=True, kind="user")
+    queued = svc.push(frame(2), "scheduled")
+    assert svc.push(shown, "user").outcome == "duplicate"
+    assert queued.outcome == "superseded" and svc.state()["pending"] is None
+
+
+def test_push_returns_its_request_even_if_the_worker_settles_it_at_once(tmp_path):
+    svc, _, _ = make(tmp_path)
+    svc.bind_wake(svc.tick)
+    request = svc.push(frame(1), "user")
+    assert request is not None and request.outcome == "shown"
+
+
+def test_a_scheduled_request_for_the_queued_user_frame_does_not_downgrade_it(tmp_path):
+    svc, _, _ = make(tmp_path, FakeRadio(adverts=[]))
+    first = svc.push(frame(1), "scheduled")
+    assert svc.push(frame(1), "user") is first and first.kind == "user"
+
+
+def test_a_sleep_picture_that_missed_the_suspend_is_dropped_on_wake(tmp_path):
+    svc, _, _ = make(tmp_path, FakeRadio(adverts=[]))
+    request = svc.push(frame(7), "restore", "sleep")
+    svc.resume()
+    assert request.outcome == "expired" and svc.state()["pending"] is None
+
+
+def test_a_frame_replaced_while_connecting_is_never_written(tmp_path):
+    radio = FakeRadio()
+    svc, _, _ = make(tmp_path, radio)
+    old = svc.push(frame(1), "user")
+    real_open = radio.open
+
+    def open_and_get_overtaken(advert):
+        link = real_open(advert)
+        svc.push(frame(2), "user")
+        return link
+
+    radio.open = open_and_get_overtaken
+    svc.tick()
+    assert old.outcome == "superseded"
+    assert not [w for w, _ in radio.links[0].writes if w[1] == protocol.CMD_SEND_DATA]
+    radio.open = real_open
+    svc.tick()
+    assert svc.state()["last_push"]["ok"] and len(radio.links) == 1, "the new frame reuses the open link"
+
+
+def test_only_a_device_named_like_the_faceplate_is_picked_and_the_closest_wins(tmp_path):
+    generic = bluez.Advert("00:11", DEVICE, "Nordic_UART", -30, False, None)
+    far = bluez.Advert("AA:AA", DEVICE, "JSAUX E-INK", -80, False, None)
+    near = bluez.Advert("BB:BB", DEVICE, "JSAUX_E-INK", -40, False, None)
+    svc, _, _ = make(tmp_path, FakeRadio(adverts=[generic, far, near]))
+    svc.tick()
+    assert svc.state()["rssi"] == -40
+
+
+def test_forgetting_the_panel_cancels_what_was_on_its_way(tmp_path):
+    svc, _, _ = make(tmp_path, FakeRadio(adverts=[]))
+    request = svc.push(frame(1), "user")
+    svc.forget()
+    assert request.outcome == "forgotten" and svc.state()["pending"] is None
+
+
+def test_bluetooth_coming_back_clears_the_off_state(tmp_path):
+    radio = FakeRadio(powered=False)
+    svc, clock, _ = make(tmp_path, radio)
+    svc.tick()
+    radio.powered = True
+    clock.t += 31
+    svc.tick()
+    assert svc.state()["bluetooth"] == "on" and svc.state()["probe"] == "ready"
+
+
+def test_an_unexpected_error_while_opening_backs_off_instead_of_retrying_every_second(tmp_path):
+    radio = FakeRadio()
+    radio.open = lambda advert: (_ for _ in ()).throw(RuntimeError("dbus went away"))
+    svc, clock, _ = make(tmp_path, radio)
+    svc.push(frame(1), "user")
+    svc.tick()
+    assert svc.state()["probe"] == "failed" and svc.state()["last_push"]["stage"] == "RuntimeError"
+    assert svc._retry_at > clock.t
+
+
+def test_a_corrupt_store_does_not_stop_the_service(tmp_path):
+    (tmp_path / "jsaux_eink.json").write_text('{"battery_log": [1, [2], [3, "x"], [4, 50]], "address": 5}')
+    svc, _, _ = make(tmp_path)
+    assert svc.state()["remembered"] is False

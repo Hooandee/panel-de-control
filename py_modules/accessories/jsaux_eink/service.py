@@ -1,8 +1,8 @@
 """JSAUX E-INK faceplate: finds the panel over Bluetooth LE and shows the frames the UI renders.
 
-The UI draws every screen and hands over packed 1 bpp frames. This service owns the radio from a
-single worker thread: it keeps only the latest frame waiting, spends the panel's battery through a
-refresh budget, and connects only to transfer.
+The UI draws every screen and hands over packed 1 bpp frames. Only the worker thread touches the
+radio and the GATT link; the other threads queue frames and raise flags. One frame waits at a time,
+the panel's battery is spent through a refresh budget, and the link is open only to transfer.
 """
 
 import base64
@@ -23,9 +23,11 @@ from json_store import atomic_json_save
 from ..core.governor import Decision, Governor, Limits
 from . import protocol
 from .bluez import Advert, Snapshot
-from .session import LinkError, Session
+from .session import Session
 
-KINDS = ("user", "scheduled", "restore")
+# The sleep picture beats what the user asked for, which beats what the UI schedules.
+PRIORITY = {"scheduled": 0, "user": 1, "restore": 2}
+KINDS = tuple(PRIORITY)
 # Every refresh drains the panel's battery (the vendor rates it at 22 days at one per minute), so the
 # budget caps automatic refreshes near that rate; the UI decides when a refresh is worth it.
 LIMITS = Limits(min_gap={"scheduled": 50.0, "live": 50.0, "alert": 20.0}, automatic_per_hour=70,
@@ -69,13 +71,25 @@ def vendor_lease(path: Path = VENDOR_LEASE) -> Iterator[bool]:
 
 
 @dataclass
-class _Pending:
+class Request:
     frame: bytes
     digest: str
     kind: str
     scene: str | None
     done: threading.Event = field(default_factory=threading.Event)
     outcome: str = "queued"
+
+    def settle(self, outcome: str) -> None:
+        """A request ends once; later outcomes (a superseded frame that still went out) are ignored."""
+        if not self.done.is_set():
+            self.outcome = outcome
+            self.done.set()
+
+
+def _settled(frame: bytes, digest: str, kind: str, scene: str | None, outcome: str) -> Request:
+    request = Request(frame, digest, kind, scene)
+    request.settle(outcome)
+    return request
 
 
 def frame_digest(frame: bytes) -> str:
@@ -95,6 +109,13 @@ def decode_frame(data: object) -> bytes:
     return frame
 
 
+def _battery_log(value) -> list[list[float]]:
+    items = value if isinstance(value, list) else []
+    return [[float(item[0]), int(item[1])] for item in items
+            if isinstance(item, list) and len(item) == 2 and isinstance(item[0], (int, float))
+            and isinstance(item[1], int) and 0 <= item[1] <= 100][-400:]
+
+
 class EInkService:
     def __init__(self, *, store_path: Path, radio: Radio, log: Callable[..., None], enabled: bool = True,
                  official_active: Callable[[], bool] = lambda: False,
@@ -111,10 +132,7 @@ class EInkService:
         self._address: str | None = address if isinstance(address, str) and address else None
         governor = stored.get("governor")
         self._governor = Governor(clock, governor if isinstance(governor, dict) else None, LIMITS)
-        log_ = stored.get("battery_log")
-        self._battery_log: list[list[float]] = [
-            [float(t), int(p)] for t, p in (log_ if isinstance(log_, list) else [])
-            if isinstance(t, (int, float)) and isinstance(p, int)][-400:]
+        self._battery_log = _battery_log(stored.get("battery_log"))
         self._sleep_frame: bytes | None = self._read_sleep_frame()
         self._bluetooth = "unknown"
         self._advert: Advert | None = None
@@ -123,9 +141,11 @@ class EInkService:
         self._battery_source: str | None = None
         self._probe = "idle"
         self._busy_by: str | None = None
-        self._pending: _Pending | None = None
+        self._pending: Request | None = None
         self._link = None
         self._link_until = 0.0
+        self._drop_link = False
+        self._stopping = False
         self._next_look = 0.0
         self._search = False
         self._retry_at = 0.0
@@ -140,30 +160,33 @@ class EInkService:
 
     # Commands from the UI (any thread) ------------------------------------------------------
 
-    def push(self, frame: bytes, kind: str, scene: str | None = None) -> _Pending:
-        if kind not in KINDS:
+    def push(self, frame: bytes, kind: str, scene: str | None = None) -> Request:
+        if kind not in PRIORITY:
             raise ValueError(f"unknown kind {kind!r}")
         digest = frame_digest(frame)
         with self._lock:
+            waiting = self._pending
             if digest == self._governor.last_shown:
-                pending = _Pending(frame, digest, kind, scene, outcome="duplicate")
-                pending.done.set()
-                return pending
-            if self._pending is not None and self._pending.digest == digest:
-                return self._pending
-            if self._pending is not None and self._pending.kind == "user" and kind != "user":
-                # A frame the user asked for wins over a scheduled one queued after it.
-                pending = _Pending(frame, digest, kind, scene, outcome="superseded")
-                pending.done.set()
-                return pending
-            if self._pending is not None:
-                self._pending.outcome = "superseded"
-                self._pending.done.set()
-            self._pending = _Pending(frame, digest, kind, scene)
-            if kind == "user":
-                self._retry_at = 0.0
+                # Already on the panel: whatever waits behind it is dropped if this request outranks it.
+                if waiting is not None and PRIORITY[kind] >= PRIORITY[waiting.kind]:
+                    self._pending = None
+                    waiting.settle("superseded")
+                return _settled(frame, digest, kind, scene, "duplicate")
+            if waiting is not None and waiting.digest == digest:
+                if PRIORITY[kind] > PRIORITY[waiting.kind]:
+                    waiting.kind = kind
+                    self._retry_at = 0.0
+                request = waiting
+            elif waiting is not None and PRIORITY[kind] < PRIORITY[waiting.kind]:
+                return _settled(frame, digest, kind, scene, "superseded")
+            else:
+                if waiting is not None:
+                    waiting.settle("superseded")
+                request = self._pending = Request(frame, digest, kind, scene)
+                if kind != "scheduled":
+                    self._retry_at = 0.0
         self._wake()
-        return self._pending
+        return request
 
     def search(self) -> None:
         with self._lock:
@@ -178,9 +201,11 @@ class EInkService:
             self._advert = None
             self._battery = self._battery_at = self._battery_source = None
             self._governor.forget_shown()
-            self._close_link()
+            self._cancel_pending("forgotten")
+            self._drop_link = True
         self._log("INFO", "eink_forgotten")
         self._save()
+        self._wake()
 
     def set_sleep_frame(self, frame: bytes | None) -> None:
         with self._lock:
@@ -189,6 +214,7 @@ class EInkService:
             if frame is None:
                 self._sleep_path.unlink(missing_ok=True)
             else:
+                self._sleep_path.parent.mkdir(parents=True, exist_ok=True)
                 tmp = self._sleep_path.with_suffix(".tmp")
                 tmp.write_bytes(frame)
                 os.replace(tmp, self._sleep_path)
@@ -201,16 +227,22 @@ class EInkService:
             frame = self._sleep_frame
         if frame is None or not self._enabled:
             return "none"
-        pending = self.push(frame, "restore", "sleep")
-        pending.done.wait(wait_s)
-        self._log("INFO", "eink_sleep_frame", outcome=pending.outcome)
-        return pending.outcome
+        request = self.push(frame, "restore", "sleep")
+        if wait_s > 0 and request.done.wait(wait_s):
+            self._log("INFO", "eink_sleep_frame", outcome=request.outcome)
+        elif wait_s > 0:
+            self._log("WARNING", "eink_sleep_frame", outcome="late")
+        return request.outcome
 
     def resume(self) -> None:
         with self._lock:
-            self._close_link()
+            # A sleep picture that did not make it before the machine slept would now cover the UI.
+            if self._pending is not None and self._pending.kind == "restore":
+                self._cancel_pending("expired")
+            self._drop_link = True
             self._next_look = 0.0
             self._retry_at = 0.0
+        self._wake()
 
     def state(self) -> dict:
         with self._lock:
@@ -238,75 +270,88 @@ class EInkService:
         self._log(level, message, **fields)
 
     def stop(self) -> None:
+        """Called after the worker stopped or gave up waiting; a tick still running closes the link."""
         with self._lock:
-            self._close_link()
-            if self._pending is not None:
-                self._pending.outcome = "stopped"
-                self._pending.done.set()
-                self._pending = None
+            self._stopping = True
+            self._cancel_pending("stopped")
         self._save()
+
+    def _cancel_pending(self, outcome: str) -> None:
+        if self._pending is not None:
+            self._pending.settle(outcome)
+            self._pending = None
 
     # Worker -------------------------------------------------------------------------------------
 
     def tick(self) -> None:
         if not self._enabled:
             return
+        try:
+            self._tick()
+        finally:
+            with self._lock:
+                drop = self._stopping or self._drop_link or (self._link is not None and self._monotonic() >= self._link_until)
+                self._drop_link = False
+            if drop:
+                self._close_link()
+
+    def _tick(self) -> None:
         now = self._monotonic()
         with self._lock:
-            if self._link is not None and now >= self._link_until and self._pending is None:
-                self._close_link()
-            search, pending = self._search, self._pending
-            due = pending is not None and now >= self._retry_at
+            if self._stopping:
+                return
+            search, request = self._search, self._pending
+            due = request is not None and now >= self._retry_at
         if search:
-            self._scan(now)
+            self._scan()
         elif now >= self._next_look or (due and self._advert is None):
             self._look(now)
         if due:
-            self._deliver(pending, self._monotonic())
+            self._deliver(request)
+
+    def _current(self, request: Request) -> bool:
+        with self._lock:
+            return self._pending is request and not self._stopping
 
     def _look(self, now: float) -> None:
         try:
-            self._apply(self._radio.snapshot(), now)
+            self._apply(self._radio.snapshot())
         except Exception as error:  # noqa: BLE001 - D-Bus down or BlueZ missing must not stop the worker
-            self._note_bluetooth("error", str(error))
+            self._note_bluetooth("error", repr(error))
         self._next_look = now + _LOOK_S
 
-    def _scan(self, now: float) -> None:
+    def _scan(self) -> None:
         with self._lock:
             self._search = False
-            self._probe = "searching"
+            if self._bluetooth in ("on", "unknown"):
+                self._probe = "searching"
         self._log("INFO", "eink_scan")
         try:
             snap = self._radio.discover(_SCAN_S, lambda s: self._pick(s) is not None)
-        except LinkError as error:
+        except Exception as error:  # noqa: BLE001
             self._note_bluetooth("error", str(error))
             return
-        except Exception as error:  # noqa: BLE001
-            self._note_bluetooth("error", repr(error))
-            return
-        self._apply(snap, self._monotonic())
+        self._apply(snap)
         with self._lock:
-            if self._advert is None and self._probe == "searching":
-                self._probe = "not_found" if self._bluetooth == "on" else self._probe
-                self._log("INFO", "eink_not_found")
+            missing = self._advert is None and self._probe == "searching"
+            if missing:
+                self._probe = "not_found"
+        if missing:
+            self._log("INFO", "eink_not_found")
 
     def _pick(self, snap: Snapshot) -> Advert | None:
-        for advert in snap.adverts:
-            if self._address is not None:
-                if advert.address == self._address:
-                    return advert
-            elif advert.info is None or advert.info.is_panel():
-                return advert
-        return None
+        if self._address is not None:
+            return next((a for a in snap.adverts if a.address == self._address), None)
+        # Nothing remembered yet: only something that calls itself the faceplate and, when its advert
+        # says so, has its geometry; with several around, the closest one.
+        candidates = [a for a in snap.adverts if protocol.is_display_name(a.name)
+                      and (a.info is None or a.info.is_panel())]
+        return max(candidates, key=lambda a: a.rssi if a.rssi is not None else -999, default=None)
 
-    def _apply(self, snap: Snapshot, now: float) -> None:
-        if snap.adapter is None:
-            self._note_bluetooth("missing")
-        elif not snap.powered:
-            self._note_bluetooth("off")
-        else:
-            self._note_bluetooth("on")
-        advert = self._pick(snap) if snap.powered else None
+    def _apply(self, snap: Snapshot) -> None:
+        state = "missing" if snap.adapter is None else ("on" if snap.powered else "off")
+        self._note_bluetooth(state)
+        advert = self._pick(snap) if state == "on" else None
         with self._lock:
             was = self._advert is not None
             self._advert = advert
@@ -327,6 +372,9 @@ class EInkService:
             if value != "on":
                 self._advert = None
                 self._probe = "bluetooth_" + value
+                self._drop_link = True
+            elif self._probe.startswith("bluetooth_"):
+                self._probe = "idle"
         if changed:
             self._log("WARNING" if value == "error" else "INFO", "eink_bluetooth", state=value, detail=detail)
 
@@ -337,46 +385,47 @@ class EInkService:
             self._battery_log.append([now, percent])
             self._battery_log = [item for item in self._battery_log if now - item[0] < _BATTERY_LOG_SPAN_S]
 
-    def _deliver(self, pending: _Pending, now: float) -> None:
-        decision = self._governor.decide(pending.digest, pending.kind)
+    def _deliver(self, request: Request) -> None:
+        decision = self._governor.decide(request.digest, request.kind)
         if decision is Decision.DUPLICATE:
-            self._finish(pending, "duplicate")
+            self._finish(request, "duplicate")
             return
         if decision is not Decision.ALLOW:
             with self._lock:
-                self._retry_at = now + self._governor.retry_in(pending.kind, None, decision)
+                self._retry_at = self._monotonic() + self._governor.retry_in(request.kind, None, decision)
             return
         if self._official_active():
-            self._hold(now, "jsaux", _BUSY_S)
+            self._hold("jsaux")
             return
-        advert = self._advert
-        if advert is None:
-            self._scan(now)
+        if self._advert is None:
+            self._scan()
+        with self._lock:
             advert = self._advert
+        if not self._current(request):
+            return
         if advert is None:
-            wait = _NOT_FOUND_S[min(self._not_found, len(_NOT_FOUND_S) - 1)]
             with self._lock:
+                self._retry_at = self._monotonic() + _NOT_FOUND_S[min(self._not_found, len(_NOT_FOUND_S) - 1)]
                 self._not_found += 1
-                self._retry_at = self._monotonic() + wait
             return
         if advert.connected and self._link is None:
-            self._hold(now, "other", _BUSY_S)
+            self._hold("other")
             return
         with self._lease() as leased:
             if not leased:
-                self._hold(now, "jsaux", _BUSY_S)
+                self._hold("jsaux")
                 return
-            self._transfer(pending, advert)
+            self._transfer(request, advert)
 
-    def _hold(self, now: float, by: str, wait: float) -> None:
+    def _hold(self, by: str) -> None:
         with self._lock:
             changed = self._busy_by != by
             self._busy_by, self._probe = by, "busy"
-            self._retry_at = now + wait
+            self._retry_at = self._monotonic() + _BUSY_S
         if changed:
             self._log("INFO", "eink_busy", by=by)
 
-    def _transfer(self, pending: _Pending, advert: Advert) -> None:
+    def _transfer(self, request: Request, advert: Advert) -> None:
         fast = self._safe_left == 0
         with self._lock:
             self._busy_by, self._probe = None, "sending"
@@ -384,50 +433,59 @@ class EInkService:
         try:
             if self._link is None:
                 self._link = self._radio.open(advert)
-            sent = Session(self._link, self._monotonic).send_frame(pending.frame, fast=fast)
-        except (LinkError, protocol.ProtocolError, OSError) as error:
-            stage = getattr(error, "stage", type(error).__name__)
-            with self._lock:
-                self._close_link()
-                wait = _RETRY_S[min(self._failures, len(_RETRY_S) - 1)]
-                self._failures += 1
-                self._safe_left = _SAFE_TRANSFERS
-                self._retry_at = self._monotonic() + wait
-                self._probe = "failed"
-                self._last_push = {"at": self._clock(), "ok": False, "kind": pending.kind, "scene": pending.scene,
-                                   "stage": stage, "fast": fast}
-            self._log("WARNING", "eink_push_failed", stage=stage, error=str(error)[:160], kind=pending.kind,
-                      fast=fast, failures=self._failures, retry_s=wait)
-            if pending.kind == "restore":
-                self._finish(pending, "failed")
+            if not self._current(request):
+                # Superseded while connecting: the newer frame goes out on the next tick, same link.
+                with self._lock:
+                    self._probe = "ready"
+                    self._link_until = self._monotonic() + _LINGER_S
+                return
+            sent = Session(self._link, self._monotonic).send_frame(request.frame, fast=fast)
+        except Exception as error:  # noqa: BLE001 - any failure backs off; a bug must not retry every second
+            self._failed(request, error, fast)
             return
         seconds = round(self._monotonic() - started, 2)
         with self._lock:
-            self._governor.record(pending.digest, ok=True, kind=pending.kind)
+            self._governor.record(request.digest, ok=True, kind=request.kind)
             self._failures = self._not_found = 0
             self._safe_left = max(0, self._safe_left - 1)
             self._probe = "ready"
             self._address = advert.address
             self._note_battery(sent.info.battery, "panel")
-            self._last_push = {"at": self._clock(), "ok": True, "kind": pending.kind, "scene": pending.scene,
+            self._last_push = {"at": self._clock(), "ok": True, "kind": request.kind, "scene": request.scene,
                                "seconds": seconds, "packets": sent.packets, "fast": sent.fast}
-            self._link_until = self._monotonic() + (_LINGER_S if pending.kind == "user" else 0.0)
-        self._log("INFO", "eink_push", kind=pending.kind, scene=pending.scene, seconds=seconds,
+            self._link_until = self._monotonic() + (_LINGER_S if request.kind == "user" else 0.0)
+        self._log("INFO", "eink_push", kind=request.kind, scene=request.scene, seconds=seconds,
                   packets=sent.packets, fast=sent.fast, battery=sent.info.battery)
-        self._finish(pending, "shown")
+        self._finish(request, "shown")
         self._save()
 
-    def _finish(self, pending: _Pending, outcome: str) -> None:
+    def _failed(self, request: Request, error: Exception, fast: bool) -> None:
+        stage = getattr(error, "stage", None) or type(error).__name__
+        self._close_link()
         with self._lock:
-            if self._pending is pending:
+            wait = _RETRY_S[min(self._failures, len(_RETRY_S) - 1)]
+            self._failures += 1
+            self._safe_left = _SAFE_TRANSFERS
+            if self._pending is request:
+                self._retry_at = self._monotonic() + wait
+            self._probe = "failed"
+            self._last_push = {"at": self._clock(), "ok": False, "kind": request.kind, "scene": request.scene,
+                               "stage": stage, "fast": fast}
+        self._log("WARNING", "eink_push_failed", stage=stage, error=str(error)[:160], kind=request.kind,
+                  fast=fast, failures=self._failures, retry_s=wait)
+        if request.kind == "restore":
+            # The machine is going to sleep: a retry would land after it wakes up.
+            self._finish(request, "failed")
+
+    def _finish(self, request: Request, outcome: str) -> None:
+        with self._lock:
+            if self._pending is request:
                 self._pending = None
-                if self._link is not None and self._monotonic() >= self._link_until:
-                    self._close_link()
-        pending.outcome = outcome
-        pending.done.set()
+        request.settle(outcome)
 
     def _close_link(self) -> None:
-        link, self._link = self._link, None
+        with self._lock:
+            link, self._link = self._link, None
         if link is not None:
             try:
                 link.close()

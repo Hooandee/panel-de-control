@@ -14,8 +14,12 @@ from jeepney.wrappers import unwrap_msg
 
 _LOGIN1 = DBusAddress("/org/freedesktop/login1", bus_name="org.freedesktop.login1",
                       interface="org.freedesktop.login1.Manager")
-_RULE = MatchRule(type="signal", sender="org.freedesktop.login1", interface="org.freedesktop.login1.Manager",
-                  member="PrepareForSleep", path="/org/freedesktop/login1")
+_SIGNAL = dict(type="signal", interface="org.freedesktop.login1.Manager", member="PrepareForSleep",
+               path="/org/freedesktop/login1")
+# The bus matches the well-known sender; signals arrive from logind's unique name (":1.x"), so the
+# local filter must not compare the sender or it never fires and every suspend waits out the delay.
+BUS_RULE = MatchRule(sender="org.freedesktop.login1", **_SIGNAL)
+LOCAL_RULE = MatchRule(**_SIGNAL)
 
 
 def _system_bus() -> DBusConnection:
@@ -55,9 +59,9 @@ class SleepDelay:
             return
         lock = None
         try:
-            unwrap_msg(conn.send_and_get_reply(message_bus.AddMatch(_RULE), timeout=5))
+            unwrap_msg(conn.send_and_get_reply(message_bus.AddMatch(BUS_RULE), timeout=5))
             lock = self._inhibit(conn)
-            with conn.filter(_RULE) as queue:
+            with conn.filter(LOCAL_RULE) as queue:
                 while not self._stop.is_set():
                     try:
                         signal = conn.recv_until_filtered(queue, timeout=1.0)
