@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "catalogId": "hooandee-cromo",
+  "cssLoaderName": "Hooandee Cromo",
+  "version": "0.1.3",
+  "displayName": {
+    "es": "Cromo",
+    "en": "Cromo",
+    "it": "Cromo"
+  },
+  "description": {
+    "es": "Recorre las carátulas en Inicio. Pulsa A para jugar o instalar y X para ver los logros, las capturas y la actividad del juego.",
+    "en": "Browse game covers on Home. Press A to play or install and X to see achievements, screenshots and game activity.",
+    "it": "Sfoglia le copertine nella schermata iniziale. Premi A per giocare o installare e X per vedere achievement, screenshot e attività di gioco."
+  },
+  "author": "Hooandee",
+  "tags": [],
+  "artifact": {
+    "url": "https://hooandee.github.io/panel-de-control/themes/v1/hooandee-cromo/0.1.3/theme.zip",
+    "size": 229863,
+    "sha256": "d44909212d703796d21d2aec5504266090e049390fcd5b6876b009c3963eece9"
+  },
+  "minimumVersions": {
+    "panel": "0.109.0",
+    "cssLoader": "2.1.2",
+    "cssLoaderBackend": 9
+  }
+}
