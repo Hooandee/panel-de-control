@@ -959,7 +959,7 @@ export const fr: Record<string, string> = {
   "themes.health.resolution.title": "Résolution différente de celle de l'écran",
   "themes.health.resolution.detail": "Steam s'affiche en {drawn} ; l'écran est en {panel}.",
   "themes.health.reduced_motion.title": "Animations réduites dans Duo",
-  "themes.health.reduced_motion.detail": "Steam indique que la réduction des animations est activée. Pour rétablir les animations des menus et du chargement, vérifiez les réglages d’accessibilité du système.",
+  "themes.health.reduced_motion.detail": "Steam demande de réduire les animations. Pour les rétablir uniquement dans Duo, choisissez Animations des menus et du chargement → Activées dans ses réglages. Si l’option manque, mettez Duo à jour.",
   "themes.health.external_display.title": "Écran externe",
   "themes.health.external_display.detail": "Un écran externe modifie l'échelle et la taille ; les thèmes sont testés sur l'écran intégré.",
   "themes.health.steam_beta.title": "Steam en bêta",

@@ -295,7 +295,8 @@ export function diagnoseThemeHealth(
     findings.push({ id: "steam_scale", severity: "setting", scale: display.scale, autoScale: display.autoScale });
   }
 
-  if (display.reducedMotion && enabled.some(theme => theme.name === "Hooandee Duo")) {
+  const duo = enabled.find(theme => theme.name === "Hooandee Duo");
+  if (display.reducedMotion && duo && !duo.patches.some(patch => patch.name === "Animaciones de menús y carga" && patch.value === "Activadas")) {
     findings.push({ id: "reduced_motion", severity: "setting" });
   }
   if (display.external === true) {

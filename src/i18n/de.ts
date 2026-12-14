@@ -959,7 +959,7 @@ export const de: Record<string, string> = {
   "themes.health.resolution.title": "Auflösung weicht vom Bildschirm ab",
   "themes.health.resolution.detail": "Steam wird mit {drawn} gezeichnet; der Bildschirm hat {panel}.",
   "themes.health.reduced_motion.title": "Reduzierte Bewegung in Duo",
-  "themes.health.reduced_motion.detail": "Laut Steam ist reduzierte Bewegung aktiv. Prüfe die Einstellungen zur Barrierefreiheit deines Systems, um Menü- und Ladeanimationen wieder einzuschalten.",
+  "themes.health.reduced_motion.detail": "Steam fordert reduzierte Bewegung an. Wähle in den Duo-Einstellungen Menü- und Ladeanimationen → Ein, um Übergänge nur in Duo zu aktivieren. Fehlt die Option, aktualisiere Duo.",
   "themes.health.external_display.title": "Externer Bildschirm",
   "themes.health.external_display.detail": "Ein externer Bildschirm ändert Skalierung und Größe; Themes werden auf dem eingebauten Bildschirm getestet.",
   "themes.health.steam_beta.title": "Steam-Beta",

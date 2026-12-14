@@ -38,7 +38,7 @@ function backend(overrides: Partial<ThemeHealthBackend> = {}): ThemeHealthBacken
 
 const NO_STYLES: SteamDisplayState = { ...CLEAN_DISPLAY, cssLoaderStyles: 0 };
 
-const ready = (...themes: ReturnType<typeof theme>[]): CssLoaderSnapshot => ({ status: "ready", themes });
+const ready = (...themes: CssLoaderSnapshot["themes"][number][]): CssLoaderSnapshot => ({ status: "ready", themes });
 
 describe("diagnoseThemeHealth", () => {
   it("explains static Duo animations only when Steam requests reduced motion, without proposing cleanup", () => {
@@ -51,6 +51,10 @@ describe("diagnoseThemeHealth", () => {
     expect(cleanupNeeded(cleanupPlan(snapshot, findings, keep))).toBe(false);
     expect(diagnoseThemeHealth(ready(), backend(), { ...display, cssLoaderStyles: 0 }, keep)).toEqual([]);
     expect(diagnoseThemeHealth(snapshot, backend(), CLEAN_DISPLAY, keep)).toEqual([]);
+    const motion = { name: "Animaciones de menús y carga", defaultValue: "Sistema", value: "Activadas",
+      options: ["Sistema", "Activadas"], type: "dropdown" as const, rawType: "dropdown" };
+    const optedIn = ready({ ...theme(duo, true), patches: [motion] });
+    expect(diagnoseThemeHealth(optedIn, backend(), display, keep)).toEqual([]);
   });
   it("is clean with only Hooandee themes on the stock display", () => {
     const health = backend();
