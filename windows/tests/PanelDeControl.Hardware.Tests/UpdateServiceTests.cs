@@ -29,7 +29,6 @@ public sealed class UpdateServiceTests : IDisposable
     [Fact]
     public async Task FindsANewerReleaseAndRemembersTheCheck()
     {
-        github.Release = ReleaseJson(Sha(Setup));
         var service = Create("0.107.0.0");
 
         var status = await service.CheckAsync(CancellationToken.None);
@@ -44,7 +43,6 @@ public sealed class UpdateServiceTests : IDisposable
     [Fact]
     public async Task TheSameVersionIsNotAnUpdate()
     {
-        github.Release = ReleaseJson(Sha(Setup));
         var status = await Create("0.108.0.0").CheckAsync(CancellationToken.None);
 
         Assert.Equal(UpdatePhase.Idle, status.Phase);
@@ -65,12 +63,7 @@ public sealed class UpdateServiceTests : IDisposable
     [Fact]
     public async Task InstallsOnlyTheVerifiedSetupAndRecordsThePendingUpdate()
     {
-        github.Release = ReleaseJson(Sha(Setup));
-        var service = Create("0.107.0.0");
-        await service.CheckAsync(CancellationToken.None);
-
-        service.StartInstall();
-        var status = await WaitUntilSettledAsync(service);
+        var status = await InstallAsync(Create("0.107.0.0"));
 
         Assert.Equal(UpdatePhase.Installing, status.Phase);
         Assert.Equal(Setup, launcher.LaunchedBytes);
@@ -82,20 +75,11 @@ public sealed class UpdateServiceTests : IDisposable
     [Fact]
     public async Task ASetupThatExitsWhileThisProcessLivesFailed()
     {
-        github.Release = ReleaseJson(Sha(Setup));
         var service = Create("0.107.0.0");
-        await service.CheckAsync(CancellationToken.None);
-        service.StartInstall();
-        await WaitUntilSettledAsync(service);
+        await InstallAsync(service);
 
         launcher.SetupExit.SetResult();
-        var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (service.Status().Phase == UpdatePhase.Installing && DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(20);
-        }
-
-        var status = service.Status();
+        var status = await WaitForPhaseAsync(service, UpdatePhase.Available);
         Assert.Equal(UpdatePhase.Available, status.Phase);
         Assert.Equal("update_install_failed", status.ErrorCode);
     }
@@ -103,7 +87,6 @@ public sealed class UpdateServiceTests : IDisposable
     [Fact]
     public async Task AnUnreadableInstalledVersionIsNeverOfferedAnInstall()
     {
-        github.Release = ReleaseJson(Sha(Setup));
         var status = await Create(null).CheckAsync(CancellationToken.None);
 
         Assert.Equal(UpdatePhase.Idle, status.Phase);
@@ -114,11 +97,7 @@ public sealed class UpdateServiceTests : IDisposable
     public async Task ATamperedDownloadIsDiscardedAndNeverRun()
     {
         github.Release = ReleaseJson(Sha(Encoding.ASCII.GetBytes("MZ other bytes")));
-        var service = Create("0.107.0.0");
-        await service.CheckAsync(CancellationToken.None);
-
-        service.StartInstall();
-        var status = await WaitUntilSettledAsync(service);
+        var status = await InstallAsync(Create("0.107.0.0"), UpdatePhase.Available);
 
         Assert.Equal("update_hash_mismatch", status.ErrorCode);
         Assert.Null(launcher.LaunchedBytes);
@@ -128,13 +107,8 @@ public sealed class UpdateServiceTests : IDisposable
     [Fact]
     public async Task DecliningTheUacPromptCancelsQuietly()
     {
-        github.Release = ReleaseJson(Sha(Setup));
         launcher.Decline = true;
-        var service = Create("0.107.0.0");
-        await service.CheckAsync(CancellationToken.None);
-
-        service.StartInstall();
-        var status = await WaitUntilSettledAsync(service);
+        var status = await InstallAsync(Create("0.107.0.0"), UpdatePhase.Available);
 
         Assert.Equal("update_cancelled", status.ErrorCode);
         Assert.Equal(UpdatePhase.Available, status.Phase);
@@ -145,12 +119,9 @@ public sealed class UpdateServiceTests : IDisposable
     [Fact]
     public async Task TheNextStartReportsTheFinishedUpdateAndKeepsTheChoice()
     {
-        github.Release = ReleaseJson(Sha(Setup));
         var service = Create("0.107.0.0");
         service.SetAuto(false);
-        await service.CheckAsync(CancellationToken.None);
-        service.StartInstall();
-        Assert.Equal(UpdatePhase.Installing, (await WaitUntilSettledAsync(service)).Phase);
+        Assert.Equal(UpdatePhase.Installing, (await InstallAsync(service)).Phase);
 
         var status = Create("0.108.0.0").Status();
 
@@ -173,7 +144,6 @@ public sealed class UpdateServiceTests : IDisposable
     [Fact]
     public async Task AfterARestartItDoesNotClaimToBeUpToDateUntilItChecksAgain()
     {
-        github.Release = ReleaseJson(Sha(Setup));
         await Create("0.107.0.0").CheckAsync(CancellationToken.None);
 
         var restarted = Create("0.107.0.0");
@@ -185,7 +155,6 @@ public sealed class UpdateServiceTests : IDisposable
     [Fact]
     public async Task AFailedStateWriteKeepsThePreviousChoiceAndStopsSetup()
     {
-        github.Release = ReleaseJson(Sha(Setup));
         var service = Create("0.107.0.0");
         service.SetAuto(false);
         await service.CheckAsync(CancellationToken.None);
@@ -195,7 +164,7 @@ public sealed class UpdateServiceTests : IDisposable
         Assert.False(status.Auto);
         Assert.Equal("update_state_failed", status.ErrorCode);
         service.StartInstall();
-        Assert.Equal("update_install_failed", (await WaitUntilSettledAsync(service)).ErrorCode);
+        Assert.Equal("update_install_failed", (await WaitForPhaseAsync(service, UpdatePhase.Available)).ErrorCode);
         Assert.Null(launcher.LaunchedBytes);
         Assert.False(Create("0.107.0.0").Status().Auto);
     }
@@ -211,16 +180,26 @@ public sealed class UpdateServiceTests : IDisposable
     private UpdateService Create(string? version) =>
         new(new HttpClient(github), folder, version, launcher, () => now);
 
-    private static async Task<UpdateResponse> WaitUntilSettledAsync(UpdateService service)
+    private async Task<UpdateResponse> InstallAsync(UpdateService service, UpdatePhase expected = UpdatePhase.Installing)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(10);
-        UpdateResponse status;
-        while ((status = service.Status()).Phase == UpdatePhase.Downloading && DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(20);
-        }
+        await service.CheckAsync(CancellationToken.None);
+        service.StartInstall();
+        return await WaitForPhaseAsync(service, expected);
+    }
 
-        return status;
+    private async Task<UpdateResponse> WaitForPhaseAsync(UpdateService service, UpdatePhase expected)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (true)
+        {
+            var status = service.Status();
+            if (status.Phase == expected && (expected != UpdatePhase.Installing || launcher.LaunchedBytes is not null))
+            {
+                return status;
+            }
+
+            await Task.Delay(20, timeout.Token);
+        }
     }
 
     private void WriteState(object state)
@@ -239,7 +218,7 @@ public sealed class UpdateServiceTests : IDisposable
 
     private sealed class FakeGitHub : HttpMessageHandler
     {
-        public string? Release { get; set; }
+        public string Release { get; set; } = ReleaseJson(Sha(Setup));
 
         public bool Offline { get; set; }
 
@@ -253,7 +232,7 @@ public sealed class UpdateServiceTests : IDisposable
             Assert.Contains("PanelDeControl-Windows", request.Headers.UserAgent.ToString());
             var response = request.RequestUri!.AbsoluteUri == AssetUrl
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Setup) }
-                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Release ?? "{}") };
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Release) };
             return Task.FromResult(response);
         }
     }

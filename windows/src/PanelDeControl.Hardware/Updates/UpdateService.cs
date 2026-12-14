@@ -117,34 +117,34 @@ public sealed class UpdateService
     {
         lock (gate)
         {
-            var newer = IsNewer(latest);
-            var shown = phase == UpdatePhase.Idle && newer ? UpdatePhase.Available : phase;
+            var available = AvailableRelease;
+            var shown = phase == UpdatePhase.Idle && available is not null ? UpdatePhase.Available : phase;
             return new UpdateResponse(
                 shown,
                 current?.ToString(),
-                newer ? latest!.Version.ToString() : null,
-                newer ? latest!.PageUrl : null,
+                available?.Version.ToString(),
+                available?.PageUrl,
                 state.Auto,
                 latest is null ? null : state.LastCheck?.ToString("O", CultureInfo.InvariantCulture),
                 progress,
                 errorCode,
                 installedFrom,
-                newer ? latest!.Notes : null);
+                available?.Notes);
         }
     }
 
     // An unreadable installed version never offers an install: it could be a downgrade.
-    private bool IsNewer(UpdateRelease? release) =>
-        release is not null && current is not null && release.Version.CompareTo(current.Value) > 0;
+    private UpdateRelease? AvailableRelease =>
+        current is { } installed && latest?.Version.CompareTo(installed) > 0 ? latest : null;
 
-    public Task<UpdateResponse> CheckAsync(CancellationToken cancellationToken)
+    public async Task<UpdateResponse> CheckAsync(CancellationToken cancellationToken)
     {
         Task task;
         lock (gate)
         {
             if (phase is UpdatePhase.Downloading or UpdatePhase.Installing)
             {
-                return Task.FromResult(Status());
+                return Status();
             }
 
             if (checkTask is null)
@@ -159,40 +159,32 @@ public sealed class UpdateService
             task = checkTask;
         }
 
-        return WaitAsync(task);
-
-        async Task<UpdateResponse> WaitAsync(Task running)
-        {
-            await running.ConfigureAwait(false);
-            return Status();
-        }
+        await task.ConfigureAwait(false);
+        return Status();
     }
 
     public UpdateResponse StartInstall()
     {
-        UpdateRelease release;
         lock (gate)
         {
-            if (phase is UpdatePhase.Checking or UpdatePhase.Downloading or UpdatePhase.Installing)
+            if (phase != UpdatePhase.Idle)
             {
                 return Status();
             }
 
-            if (!IsNewer(latest))
+            if (AvailableRelease is not { } release)
             {
                 errorCode = "update_none";
                 return Status();
             }
 
-            release = latest!;
             phase = UpdatePhase.Downloading;
             progress = 0;
             errorCode = null;
             installedFrom = null;
+            _ = Task.Run(() => DownloadAndLaunchAsync(release));
+            return Status();
         }
-
-        _ = Task.Run(() => DownloadAndLaunchAsync(release));
-        return Status();
     }
 
     public UpdateResponse SetAuto(bool auto)
@@ -252,13 +244,12 @@ public sealed class UpdateService
             {
                 failure = "update_check_failed";
                 CompanionLog.Write("updates.check", $"http {(int)response.StatusCode}");
+                return;
             }
-            else
-            {
-                var json = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
-                found = GitHubReleaseParser.Parse(json, out failure);
-                CompanionLog.Write("updates.check", found is null ? failure! : $"latest {found.Version} current {current?.ToString() ?? "unknown"}");
-            }
+
+            var json = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+            found = GitHubReleaseParser.Parse(json, out failure);
+            CompanionLog.Write("updates.check", found is null ? failure! : $"latest {found.Version} current {current?.ToString() ?? "unknown"}");
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
@@ -338,28 +329,24 @@ public sealed class UpdateService
             CompanionLog.Write("updates.install", $"{code} {exception.GetType().Name}");
             TryDelete(partial);
             TryDelete(target);
-            lock (gate)
-            {
-                phase = UpdatePhase.Idle;
-                progress = 0;
-                errorCode = code;
-                state = state with { PendingFrom = null, PendingTo = null, PendingAt = null };
-                TrySaveState(state);
-            }
-
+            FailInstall(code);
             return;
         }
 
         // A successful Setup closes this process before it exits; still being here means it failed.
         await exited.ConfigureAwait(false);
         CompanionLog.Write("updates.install", "setup exited without replacing the package");
+        FailInstall("update_install_failed");
+    }
+
+    private void FailInstall(string code)
+    {
         lock (gate)
         {
             phase = UpdatePhase.Idle;
             progress = 0;
-            errorCode = "update_install_failed";
-            state = state with { PendingFrom = null, PendingTo = null, PendingAt = null };
-            TrySaveState(state);
+            errorCode = code;
+            ClearPendingUpdate();
         }
     }
 
@@ -421,6 +408,11 @@ public sealed class UpdateService
             CompanionLog.Write("updates.installed", $"not installed: still {current?.ToString() ?? "unknown"}, expected {state.PendingTo}");
         }
 
+        ClearPendingUpdate();
+    }
+
+    private void ClearPendingUpdate()
+    {
         state = state with { PendingFrom = null, PendingTo = null, PendingAt = null };
         TrySaveState(state);
     }
@@ -449,7 +441,7 @@ public sealed class UpdateService
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
-            CompanionLog.Write("updates.state", exception.GetType().Name);
+            CompanionLog.Write("updates.state.read", exception.GetType().Name);
         }
 
         return new UpdateState();
@@ -468,7 +460,7 @@ public sealed class UpdateService
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            CompanionLog.Write("updates.state", exception.GetType().Name);
+            CompanionLog.Write("updates.state.write", exception.GetType().Name);
             return false;
         }
     }
@@ -484,21 +476,10 @@ public sealed class UpdateService
         }
     }
 
-    internal sealed record UpdateState
-    {
-        [JsonPropertyName("auto")]
-        public bool Auto { get; init; } = true;
-
-        [JsonPropertyName("last_check")]
-        public DateTimeOffset? LastCheck { get; init; }
-
-        [JsonPropertyName("pending_from")]
-        public string? PendingFrom { get; init; }
-
-        [JsonPropertyName("pending_to")]
-        public string? PendingTo { get; init; }
-
-        [JsonPropertyName("pending_at")]
-        public DateTimeOffset? PendingAt { get; init; }
-    }
+    private sealed record UpdateState(
+        [property: JsonPropertyName("auto")] bool Auto = true,
+        [property: JsonPropertyName("last_check")] DateTimeOffset? LastCheck = null,
+        [property: JsonPropertyName("pending_from")] string? PendingFrom = null,
+        [property: JsonPropertyName("pending_to")] string? PendingTo = null,
+        [property: JsonPropertyName("pending_at")] DateTimeOffset? PendingAt = null);
 }
