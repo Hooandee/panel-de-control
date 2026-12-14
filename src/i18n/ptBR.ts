@@ -958,6 +958,8 @@ export const ptBR: Record<string, string> = {
   "themes.health.steam_scale.detail": "Escala atual {scale}; a padrão é {auto}.",
   "themes.health.resolution.title": "Resolução diferente da tela",
   "themes.health.resolution.detail": "A Steam é desenhada em {drawn}; a tela é {panel}.",
+  "themes.health.reduced_motion.title": "Movimento reduzido no Duo",
+  "themes.health.reduced_motion.detail": "O Steam indica que a redução de movimento está ativa. Para restaurar as animações dos menus e do carregamento, confira as configurações de acessibilidade do sistema.",
   "themes.health.external_display.title": "Tela externa",
   "themes.health.external_display.detail": "Com uma tela externa a escala e o tamanho mudam; os temas são testados na tela integrada.",
   "themes.health.steam_beta.title": "Steam beta",
