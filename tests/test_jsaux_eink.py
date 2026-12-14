@@ -622,6 +622,18 @@ def test_suspend_does_not_hold_the_machine_for_a_panel_that_is_gone(tmp_path):
     assert svc.state()["pending"] is None
 
 
+def test_steams_early_notice_always_queues_the_sleep_picture_even_before_the_panel_is_seen(tmp_path):
+    radio = FakeRadio(adverts=[])
+    svc, _, _ = make(tmp_path, radio)
+    svc._address = "A4:C1:38:20:07:71"
+    svc._bluetooth = "on"
+    svc.set_sleep_frame(frame(7))
+    assert svc.suspend(0.0) == "queued"
+    radio.adverts = [_advert()]
+    svc.tick()
+    assert svc.state()["last_push"]["scene"] == "sleep"
+
+
 def test_the_service_works_again_after_a_plugin_reload(tmp_path):
     radio = FakeRadio()
     svc, _, _ = make(tmp_path, radio)

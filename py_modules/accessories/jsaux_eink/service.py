@@ -254,12 +254,13 @@ class EInkService:
         """Leave the sleep picture on the panel before the machine sleeps; e-ink keeps it unpowered."""
         with self._lock:
             frame = self._sleep_frame
-            # Seen in the last minutes (the sticky advert) or still linked: otherwise every suspend
-            # would wait out the delay for a panel that was taken off or is out of range.
-            reachable = self._bluetooth == "on" and self._address is not None and (self._advert is not None or self._link is not None)
+            # Holding the machine only pays off if the picture can make it: a panel seen in the last
+            # minutes, a link still open, or the transfer already under way.
+            reachable = self._bluetooth == "on" and self._address is not None and (
+                self._advert is not None or self._link is not None or self._in_flight is not None)
         if frame is None or not self._enabled:
             return "none"
-        if not reachable:
+        if wait_s > 0 and not reachable:
             return "unreachable"
         request = self.push(frame, "restore", "sleep")
         if wait_s > 0 and request.done.wait(wait_s):
