@@ -25,9 +25,13 @@ const GAME_ROUTE = "/apprunning";
 
 function onGameRoute(): boolean {
   try {
-    const path = (globalThis as unknown as { SteamUIStore?: { WindowStore?: { GamepadUIMainWindowInstance?: { m_locationPathname?: string } } } })
-      .SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance?.m_locationPathname;
-    return typeof path === "string" && path.startsWith(GAME_ROUTE);
+    const main = (globalThis as unknown as { SteamUIStore?: { WindowStore?: { GamepadUIMainWindowInstance?: {
+      m_locationPathname?: string;
+      BrowserWindow?: Window;
+    } } } }).SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance;
+    if (!main?.m_locationPathname?.startsWith(GAME_ROUTE)) return false;
+    // Exit confirmations keep /apprunning, but the HUD would cover their actions.
+    return !main.BrowserWindow?.document.querySelector(".FullModalOverlay .ModalOverlayContent.active .GenericDialogBase");
   } catch {
     return false;
   }

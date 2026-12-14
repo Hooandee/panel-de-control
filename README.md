@@ -68,6 +68,7 @@ En **Fondo de prueba**, elige Automático, Escena oscura o Escena clara en la pr
 En **HUD v2 → Atajo del HUD**, pulsa y suelta uno o varios botones del mando o teclas para alternar el
 HUD activo sin abrir el menú. El atajo sirve para todos los juegos y cada partida empieza con el
 HUD visible si está activado. Elige una combinación que el juego y Steam no utilicen.
+El HUD v2 se oculta mientras Steam te pide confirmar la salida del juego.
 
 🚀 **Parámetros.** Las opciones de lanzamiento de cada juego convertidas en interruptores con su
 explicación. FSR4, HDR, escalado y compañía, pero solo lo que tu versión de Proton soporta.
