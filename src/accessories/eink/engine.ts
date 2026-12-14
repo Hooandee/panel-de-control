@@ -43,6 +43,7 @@ const steam = () => globalThis as unknown as {
   SteamClient?: {
     GameSessions?: Record<string, (cb: (...args: unknown[]) => void) => Loose>;
     Input?: Record<string, (cb: (...args: unknown[]) => void) => Loose>;
+    User?: Record<string, (cb: (...args: unknown[]) => void) => Loose>;
   };
   SteamUIStore?: { MainRunningAppID?: number; WindowStore?: { GamepadUIMainWindowInstance?: { BrowserWindow?: Window } } };
 };
@@ -347,6 +348,8 @@ export function startEInkEngine(): () => void {
   });
   register(sessions, "RegisterForAppLifetimeNotifications", () => { trackGame(Date.now()); soon(); });
   register(steam().SteamClient?.Input, "RegisterForControllerInputMessages", input);
+  // Back from sleep: put the page up again now rather than at the next tick.
+  register(steam().SteamClient?.User, "RegisterForResumeSuspendedGamesProgress", () => { live.lastInputAt = Date.now(); wake?.(); });
   // Keyboard and mouse land in Steam's main window, not in the plugin's context.
   const windows = [window, steam().SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance?.BrowserWindow]
     .filter((w, i, all): w is Window => !!w && all.indexOf(w) === i);
