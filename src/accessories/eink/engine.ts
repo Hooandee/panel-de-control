@@ -187,9 +187,9 @@ async function pickPhoto(now: number, prefs: EInkPrefs): Promise<data.InkScreens
   return shots[Math.floor(now / (prefs.rotate_minutes * 60_000)) % shots.length];
 }
 
-export async function renderScreen(screen: ScreenId | "sleep", prefs: EInkPrefs, now = Date.now()): Promise<{ bits: Uint8Array; frame: Uint8Array; complete: boolean }> {
+export async function renderScreen(screen: ScreenId | "sleep", prefs: EInkPrefs, now = Date.now(), scale = 1): Promise<{ bits: Uint8Array; frame: Uint8Array; complete: boolean }> {
   await inkFontsReady();
-  const surface = createSurface();
+  const surface = createSurface(document, scale);
   let complete = true;
   if (screen === "sleep") {
     const target = prefs.sleep === "newspaper" ? "newspaper" : prefs.sleep === "game" ? "game" : "bonsai";
@@ -203,7 +203,7 @@ export async function renderScreen(screen: ScreenId | "sleep", prefs: EInkPrefs,
     PAINTERS[screen](surface, context);
   }
   const bits = surfaceBits(surface);
-  return { bits, frame: pack(bits), complete };
+  return { bits, frame: scale === 1 ? pack(bits) : new Uint8Array(0), complete };
 }
 
 /** Draws a screen now and sends it as the user's choice; resolves to the backend's outcome. */

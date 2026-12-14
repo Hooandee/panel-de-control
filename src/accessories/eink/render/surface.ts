@@ -6,29 +6,35 @@ export interface Surface {
   art: CanvasRenderingContext2D;
   /** Set by anything that paints on `art`, so a text-only screen skips the dithering pass. */
   usesArt: boolean;
+  width: number;
+  height: number;
 }
 
-function layer(doc: Document): CanvasRenderingContext2D {
+function layer(doc: Document, width: number, height: number, scale: number): CanvasRenderingContext2D {
   const canvas = doc.createElement("canvas");
-  canvas.width = EINK_WIDTH;
-  canvas.height = EINK_HEIGHT;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) throw new Error("no 2d context");
   ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, EINK_WIDTH, EINK_HEIGHT);
+  ctx.fillRect(0, 0, width, height);
+  // Screens always draw in panel coordinates; a thumbnail is the same page scaled down.
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.fillStyle = "#000";
   ctx.strokeStyle = "#000";
   ctx.textBaseline = "alphabetic";
   return ctx;
 }
 
-export function createSurface(doc: Document = document): Surface {
-  return { ink: layer(doc), art: layer(doc), usesArt: false };
+export function createSurface(doc: Document = document, scale = 1): Surface {
+  const width = Math.round(EINK_WIDTH * scale);
+  const height = Math.round(EINK_HEIGHT * scale);
+  return { ink: layer(doc, width, height, scale), art: layer(doc, width, height, scale), usesArt: false, width, height };
 }
 
 export function surfaceBits(surface: Surface, dither: Dither = "atkinson"): Uint8Array {
-  const read = (ctx: CanvasRenderingContext2D) => grayFromRgba(ctx.getImageData(0, 0, EINK_WIDTH, EINK_HEIGHT).data);
-  return compose(read(surface.ink), surface.usesArt ? read(surface.art) : null, dither);
+  const read = (ctx: CanvasRenderingContext2D) => grayFromRgba(ctx.getImageData(0, 0, surface.width, surface.height).data);
+  return compose(read(surface.ink), surface.usesArt ? read(surface.art) : null, dither, surface.width, surface.height);
 }
 
 export function surfaceFrame(surface: Surface, dither: Dither = "atkinson"): Uint8Array {

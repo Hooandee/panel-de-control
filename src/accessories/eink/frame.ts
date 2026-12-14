@@ -82,8 +82,9 @@ export function autocontrast(gray: Uint8Array, cut = 0.01): Uint8Array {
 }
 
 /** Art dithered, ink drawn on top: wherever the ink layer is dark the pixel is black. */
-export function compose(ink: Uint8Array, art: Uint8Array | null, mode: Dither = "atkinson"): Uint8Array {
-  const bits = art ? dither(autocontrast(art), EINK_WIDTH, EINK_HEIGHT, mode) : new Uint8Array(ink.length).fill(1);
+export function compose(ink: Uint8Array, art: Uint8Array | null, mode: Dither = "atkinson",
+  width = EINK_WIDTH, height = EINK_HEIGHT): Uint8Array {
+  const bits = art ? dither(autocontrast(art), width, height, mode) : new Uint8Array(ink.length).fill(1);
   for (let i = 0; i < bits.length; i++) if (ink[i] < INK_THRESHOLD) bits[i] = 0;
   return bits;
 }

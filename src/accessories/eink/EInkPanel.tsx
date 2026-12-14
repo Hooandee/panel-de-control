@@ -17,7 +17,7 @@ import { SectionLabel, SettingDropdown, StatusPill, type StatusTone } from "../p
 import { OnPanelDot, TileRows, tileStyle } from "../tiles";
 import { ROTATABLE } from "./director";
 import { renderScreen, showOnPanel } from "./engine";
-import { digest } from "./frame";
+import { EINK_HEIGHT, EINK_WIDTH, digest } from "./frame";
 import { InkPreview } from "./InkPreview";
 
 const POLL_MS = 3000;
@@ -40,13 +40,20 @@ const TONE: Record<Status, StatusTone> = { ready: "ok", sending: "live", searchi
 // A tile's thumbnail and the hero preview come from the same renderer; drawn one at a time so
 // opening the section never stacks a dozen canvases in a single frame.
 // One picture per screen: a new minute or a changed setting replaces it.
+const THUMB_SCALE = 1 / 3;
+const THUMB_W = Math.round(EINK_WIDTH * THUMB_SCALE);
+const THUMB_H = Math.round(EINK_HEIGHT * THUMB_SCALE);
+const THUMB_TTL_MS = 10 * 60_000;
+// The renderer shares the thread that draws Steam's UI: a pause between thumbnails lets it breathe.
+const THUMB_GAP_MS = 80;
 const thumbs = new Map<EInkScreen, { key: string; bits: Uint8Array }>();
 let queue: Promise<unknown> = Promise.resolve();
 function thumbnail(screen: EInkScreen, prefs: EInkPrefs): Promise<Uint8Array> {
-  const key = `${screen}|${Math.floor(Date.now() / 60_000)}|${JSON.stringify(prefs)}`;
+  const key = `${screen}|${Math.floor(Date.now() / THUMB_TTL_MS)}|${JSON.stringify(prefs)}`;
   const cached = thumbs.get(screen);
   if (cached?.key === key) return Promise.resolve(cached.bits);
-  const job = queue.then(() => renderScreen(screen, prefs)).then(({ bits }) => {
+  const job = queue.then(() => new Promise((r) => setTimeout(r, THUMB_GAP_MS)))
+    .then(() => renderScreen(screen, prefs, Date.now(), THUMB_SCALE)).then(({ bits }) => {
     thumbs.set(screen, { key, bits });
     return bits;
   });
@@ -68,7 +75,7 @@ const ScreenTile: FC<{ screen: EInkScreen; prefs: EInkPrefs; selected: boolean; 
   return (
     <Focusable onActivate={pick} onClick={pick} onGamepadFocus={() => setFocused(true)} onGamepadBlur={() => setFocused(false)}
       onOKActionDescription={t("accessories.action.preview")} style={tileStyle(focused, selected)}>
-      <InkPreview bits={bits} label={label} style={{ padding: 3, boxShadow: "none" }} />
+      <InkPreview bits={bits} label={label} width={THUMB_W} height={THUMB_H} style={{ padding: 3, boxShadow: "none" }} />
       <div style={{ display: "flex", alignItems: "center", gap: 5, width: "100%", justifyContent: "center", minWidth: 0 }}>
         {onPanel && <OnPanelDot />}
         <span style={{ fontSize: theme.font.caption, fontWeight: 650, color: selected || focused ? theme.color.textPrimary : theme.color.textMuted,
