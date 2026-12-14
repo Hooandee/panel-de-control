@@ -38,14 +38,15 @@ const TONE: Record<Status, StatusTone> = { ready: "ok", sending: "live", searchi
 
 // A tile's thumbnail and the hero preview come from the same renderer; drawn one at a time so
 // opening the section never stacks a dozen canvases in a single frame.
-const thumbs = new Map<string, Uint8Array>();
+// One picture per screen: a new minute or a changed setting replaces it.
+const thumbs = new Map<EInkScreen, { key: string; bits: Uint8Array }>();
 let queue: Promise<unknown> = Promise.resolve();
 function thumbnail(screen: EInkScreen, prefs: EInkPrefs): Promise<Uint8Array> {
   const key = `${screen}|${Math.floor(Date.now() / 60_000)}|${JSON.stringify(prefs)}`;
-  const cached = thumbs.get(key);
-  if (cached) return Promise.resolve(cached);
+  const cached = thumbs.get(screen);
+  if (cached?.key === key) return Promise.resolve(cached.bits);
   const job = queue.then(() => renderScreen(screen, prefs)).then(({ bits }) => {
-    thumbs.set(key, bits);
+    thumbs.set(screen, { key, bits });
     return bits;
   });
   queue = job.catch(() => undefined);
@@ -206,8 +207,8 @@ export const EInkPanel: FC = () => {
               {onPanel ? <LuCheck /> : <LuSend />}
               {onPanel ? t("eink.ui.shown") : sending || status === "sending" ? t("eink.ui.sending") : t("eink.ui.show")}
             </DialogButton>
-            <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, textAlign: "center" }}>
-              {t("eink.ui.refreshes", { n: state.writes.last_day })}
+            <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, textAlign: "center", lineHeight: 1.35 }}>
+              {state.remembered ? t("eink.ui.refreshes", { n: state.writes.last_day }) : t("eink.ui.firstUse")}
             </span>
           </div>
           {(status === "off" || status === "busy" || (status === "notFound" && !state.remembered)) && <Empty status={status} onDone={refresh} />}

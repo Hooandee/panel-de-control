@@ -699,3 +699,20 @@ def test_weather_follows_the_city_chosen_for_the_faceplate(tmp_path):
     assert rt.weather() == {"reading": None, "pending": False}
     rt.set_prefs({"city": {"name": "Madrid", "lat": 40.4, "lon": -3.7}})
     assert rt.weather()["reading"]["for"] == "Madrid"
+
+
+def test_prefs_reject_infinite_and_boolean_numbers(tmp_path):
+    from accessories.jsaux_eink.prefs import Prefs
+
+    (tmp_path / "p.json").write_text('{"city": {"lat": Infinity, "lon": 1}, "bonsai": {"seed": true, "planted_at": Infinity}}')
+    value = Prefs(tmp_path / "p.json", clock=lambda: 5.0, seed=lambda: 9).get()
+    assert value["city"] is None and value["bonsai"]["seed"] == 9 and value["bonsai"]["planted_at"] == 5.0
+
+
+def test_a_disabled_faceplate_gets_nothing_on_suspend(tmp_path):
+    rt = Runtime(settings_dir=tmp_path, device_key="steam_machine", log=lambda *a, **k: None, radio=FakeRadio(),
+                 run=lambda argv, env: 3, sleep_delay=None)
+    rt.service.set_sleep_frame(frame(7))
+    rt.set_prefs({"enabled": False})
+    rt.suspend()
+    assert rt.service.state()["pending"] is None

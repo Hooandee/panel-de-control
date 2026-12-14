@@ -71,7 +71,8 @@ function folio(s: Surface, c: InkContext, right: string): void {
   const ctx = s.ink;
   rule(ctx, M, 12, W - M);
   text(ctx, dateLine(c, { weekday: "long", day: "numeric", month: "long" }).toUpperCase(), M, 28, sans(11));
-  text(ctx, right.toUpperCase(), W - M, 28, sans(11), "right");
+  ctx.font = sans(11);
+  text(ctx, ellipsize(ctx, right.toUpperCase(), W / 2 - M), W - M, 28, sans(11), "right");
   rule(ctx, M, 36, W - M);
 }
 
@@ -285,7 +286,7 @@ function clock(s: Surface, c: InkContext): void {
 function weather(s: Surface, c: InkContext): void {
   const ctx = s.ink;
   folio(s, c, c.t("eink.screen.weather"));
-  if (!c.weather || !c.city) {
+  if (!c.city || !c.weather) {
     ctx.font = serif(22, 400, true);
     lines(s, wrap(ctx, c.t("eink.weather.noCity"), W - 160, 3), W / 2, H / 2, serif(22, 400, true), 30, "center");
     return;

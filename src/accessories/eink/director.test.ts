@@ -4,7 +4,7 @@ import { DEFAULT_PREFS, type Moment, choose, nextRefreshAt } from "./director";
 const MIN = 60_000;
 const base: Moment = {
   now: Date.UTC(2026, 11, 14, 15, 0), hour: 15, minute: 0, idleMinutes: 0,
-  game: null, lastSession: null, screenshotAt: null, achievementAt: null, editionShownAt: null,
+  game: null, lastSession: null, screenshotAt: null, achievementAt: null, editionShownAt: null, manual: null,
 };
 
 describe("e-ink director", () => {
@@ -44,5 +44,16 @@ describe("e-ink director", () => {
     const seen = new Set(Array.from({ length: 8 }, (_, i) => choose(DEFAULT_PREFS, { ...base, now: base.now + i * 45 * MIN }).screen));
     expect(seen).toEqual(new Set(["newspaper", "bonsai", "weather", "calendar"]));
     expect(nextRefreshAt(Date.UTC(2026, 0, 1, 10, 0, 42), 60) % MIN).toBe(0);
+  });
+
+  it("respects turning the game page off, even in automatic", () => {
+    const playing = { ...base, game: { appid: "1", startedAt: base.now } };
+    expect(choose({ ...DEFAULT_PREFS, followGame: false }, playing).reason).not.toBe("playing");
+  });
+
+  it("keeps what the user just put on the panel for a while before choosing again", () => {
+    const manual = { screen: "calendar" as const, until: base.now + 10 * MIN };
+    expect(choose(DEFAULT_PREFS, { ...base, hour: 8, manual })).toMatchObject({ screen: "calendar", reason: "manual" });
+    expect(choose(DEFAULT_PREFS, { ...base, hour: 8, manual: { ...manual, until: base.now - 1 } }).reason).toBe("edition");
   });
 });

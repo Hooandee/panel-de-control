@@ -10,8 +10,8 @@ import { getCurrentLanguage, registerCatalog, translateForLang } from "../../i18
 import { artCandidates } from "../../ambient/steam/librarySources";
 import * as data from "./data";
 import { choose, edition, type DirectorPrefs, type Moment, type ScreenId } from "./director";
-import { digest, toBase64 } from "./frame";
-import { createSurface, loadImage, surfaceBits, surfaceFrame } from "./render/surface";
+import { digest, pack, toBase64 } from "./frame";
+import { createSurface, loadImage, surfaceBits } from "./render/surface";
 import { inkFontsReady } from "./render/fonts";
 import { PAINTERS, sleepPage, type InkContext, type Weather } from "./screens";
 import { EINK_STRINGS } from "./strings";
@@ -39,11 +39,12 @@ interface Live {
   lastInputAt: number;
   editionShownAt: number | null;
   editionKey: string | null;
+  manual: { screen: ScreenId; until: number } | null;
 }
 
 const live: Live = {
   game: null, lastSession: null, screenshotAt: null, achievementAt: null,
-  lastInputAt: Date.now(), editionShownAt: null, editionKey: null,
+  lastInputAt: Date.now(), editionShownAt: null, editionKey: null, manual: null,
 };
 const achievementsCache = new Map<string, { at: number; value: data.InkAchievements | null }>();
 let wake: (() => void) | null = null;
@@ -54,6 +55,9 @@ function trackGame(now: number): void {
   if (appid === (live.game?.appid ?? null)) return;
   if (live.game) live.lastSession = { appid: live.game.appid, endedAt: now };
   live.game = appid ? { appid, name: data.gameName(appid), startedAt: now } : null;
+  // A screenshot or an achievement belongs to the game it came from.
+  live.screenshotAt = null;
+  live.achievementAt = null;
 }
 
 async function achievementsFor(appid: string | undefined, now: number): Promise<data.InkAchievements | null> {
@@ -98,11 +102,12 @@ function moment(now: number): Moment {
     game: live.game ? { appid: live.game.appid, startedAt: live.game.startedAt } : null,
     lastSession: live.lastSession, screenshotAt: live.screenshotAt, achievementAt: live.achievementAt,
     editionShownAt: live.editionShownAt,
+    manual: live.manual,
   };
 }
 
 /** Everything a screen may read, with the images it needs already decoded. */
-export async function buildContext(screen: ScreenId, prefs: EInkPrefs, now = Date.now()): Promise<InkContext> {
+export async function buildContext(screen: ScreenId, prefs: EInkPrefs, now = Date.now()): Promise<InkContext & { complete: boolean }> {
   const lang = getCurrentLanguage();
   const recent = data.recentGames(6, now);
   const lastGame = recent.find((g) => g.appid !== live.game?.appid) ?? recent[0] ?? null;
@@ -126,6 +131,8 @@ export async function buildContext(screen: ScreenId, prefs: EInkPrefs, now = Dat
   const base = prefs.bonsai.base_minutes ?? total;
   const reading = weather?.reading ?? null;
   return {
+    // The forecast is still on its way: draw it again next tick rather than keep a page without it.
+    complete: !(weather && !weather.reading && weather.pending),
     now: new Date(now),
     locale: lang,
     t: (key, params) => translateForLang(lang, key, params),
@@ -154,24 +161,31 @@ async function pickPhoto(now: number, prefs: EInkPrefs): Promise<data.InkScreens
   return shots[Math.floor(now / (prefs.rotate_minutes * 60_000)) % shots.length];
 }
 
-export async function renderScreen(screen: ScreenId | "sleep", prefs: EInkPrefs, now = Date.now()): Promise<{ bits: Uint8Array; frame: Uint8Array }> {
+export async function renderScreen(screen: ScreenId | "sleep", prefs: EInkPrefs, now = Date.now()): Promise<{ bits: Uint8Array; frame: Uint8Array; complete: boolean }> {
   await inkFontsReady();
   const surface = createSurface();
+  let complete = true;
   if (screen === "sleep") {
     const target = prefs.sleep === "newspaper" ? "newspaper" : prefs.sleep === "game" ? "game" : "bonsai";
     const context = await buildContext(target, prefs, now);
+    complete = context.complete;
     if (prefs.sleep === "bonsai") sleepPage(surface, context);
     else PAINTERS[target](surface, context);
   } else if (screen !== "composer") {
-    PAINTERS[screen](surface, await buildContext(screen, prefs, now));
+    const context = await buildContext(screen, prefs, now);
+    complete = context.complete;
+    PAINTERS[screen](surface, context);
   }
-  return { bits: surfaceBits(surface), frame: surfaceFrame(surface) };
+  const bits = surfaceBits(surface);
+  return { bits, frame: pack(bits), complete };
 }
 
 /** Draws a screen now and sends it as the user's choice; resolves to the backend's outcome. */
 export async function showOnPanel(screen: ScreenId, prefs: EInkPrefs, kind: EInkKind = "user"): Promise<string> {
   const { frame } = await renderScreen(screen, prefs);
   const result = await pushEInkFrame(toBase64(frame), kind, screen);
+  // In automatic mode the user's pick stays for a rotation slot before the director chooses again.
+  if (prefs.mode === "auto") live.manual = { screen, until: Date.now() + prefs.rotate_minutes * 60_000 };
   wake?.();
   return result.ok ? result.outcome : "failed";
 }
@@ -183,6 +197,8 @@ export function startEInkEngine(): () => void {
   let lastKey = "";
   let sleepAt = 0;
   let sleepDigest: string | null = null;
+  let sentDigest: string | null = null;
+  let lastSleepPref = "";
   const registrations: Loose[] = [];
 
   const register = (target: Record<string, (cb: (...args: unknown[]) => void) => Loose> | undefined, name: string,
@@ -201,41 +217,59 @@ export function startEInkEngine(): () => void {
       if (!state.supported) alive = false;
       if (!alive) return;
       const prefs = state.prefs;
-      if (prefs.bonsai.base_minutes === null) {
-        void setEInkPrefs({ bonsai: { base_minutes: data.totalMinutes() } }).catch(() => undefined);
-      }
       const now = Date.now();
       trackGame(now);
-      if (!prefs.enabled || state.official_active) return;
-      const pick = choose(directorPrefs(prefs), moment(now));
-      if (pick.reason === "edition") {
-        const key = `${new Date(now).toDateString()}-${edition(new Date(now).getHours())}`;
-        if (live.editionKey !== key) {
-          live.editionKey = key;
-          live.editionShownAt = now;
-        }
+      const libraryMinutes = data.totalMinutes();
+      if (prefs.bonsai.base_minutes === null && libraryMinutes > 0) {
+        // Planted once the library has loaded: a base of zero would grow the tree all at once.
+        void setEInkPrefs({ bonsai: { base_minutes: libraryMinutes } }).catch(() => undefined);
       }
+      // Nothing goes to a panel until the user has shown something on it once; with it turned off,
+      // not even the sleep picture.
+      const active = prefs.enabled && state.remembered;
+      if (!active) {
+        if (state.sleep_frame) await setEInkSleepFrame(null);
+        sleepDigest = null;
+        return;
+      }
+      if (state.official_active) return;
+      // Somebody else changed the panel (the sleep picture, the vendor app): put the page back.
+      if (sentDigest && !state.pending && state.shown !== sentDigest) lastKey = "";
+      const date = new Date(now);
+      const editionKey = `${date.toDateString()}-${edition(date.getHours())}`;
+      if (live.editionKey !== editionKey) {
+        live.editionKey = editionKey;
+        live.editionShownAt = null;
+      }
+      const pick = choose(directorPrefs(prefs), moment(now));
       const slot = Math.floor(now / (pick.refreshS * 1000));
       const key = [pick.screen, pick.reason, slot, live.game?.appid, live.screenshotAt, live.achievementAt, JSON.stringify(prefs)].join("|");
       if (key !== lastKey) {
-        const { frame } = await renderScreen(pick.screen, prefs, now);
-        if (!alive) return;
-        if ((await digest(frame)) !== state.shown) {
+        const { frame, complete } = await renderScreen(pick.screen, prefs, now);
+        if (!alive || !complete) return;
+        const sum = await digest(frame);
+        let settled = sum === state.shown;
+        if (!settled) {
           const result = await pushEInkFrame(toBase64(frame), "scheduled", pick.screen);
-          if (result.ok) lastKey = key;
-        } else {
+          settled = result.ok && (result.outcome === "queued" || result.outcome === "duplicate");
+        }
+        if (settled) {
+          sentDigest = sum;
           lastKey = key;
+          if (pick.reason === "edition" && live.editionShownAt === null) live.editionShownAt = now;
         }
       }
-      if (now - sleepAt >= SLEEP_FRAME_MS || (prefs.sleep === "off") !== !state.sleep_frame) {
+      const sleepPref = `${prefs.sleep}|${prefs.city?.name ?? ""}`;
+      if (now - sleepAt >= SLEEP_FRAME_MS || sleepPref !== lastSleepPref || (prefs.sleep === "off") !== !state.sleep_frame) {
         sleepAt = now;
+        lastSleepPref = sleepPref;
         if (prefs.sleep === "off") {
           if (state.sleep_frame) await setEInkSleepFrame(null);
           sleepDigest = null;
         } else {
           const { frame } = await renderScreen("sleep", prefs, now);
           const sum = await digest(frame);
-          if (sum !== sleepDigest) {
+          if (sum !== sleepDigest || !state.sleep_frame) {
             const result = await setEInkSleepFrame(toBase64(frame));
             if (result.ok) sleepDigest = sum;
           }
@@ -263,7 +297,13 @@ export function startEInkEngine(): () => void {
 
   const sessions = steam().SteamClient?.GameSessions;
   register(sessions, "RegisterForScreenshotNotification", () => { live.screenshotAt = Date.now(); soon(); });
-  register(sessions, "RegisterForAchievementNotification", () => { live.achievementAt = Date.now(); soon(); });
+  register(sessions, "RegisterForAchievementNotification", (notification) => {
+    // Progress updates arrive here too; only an unlock counts.
+    const achievement = (notification as { achievement?: { bAchieved?: boolean } } | undefined)?.achievement;
+    if (!achievement || achievement.bAchieved === false) return;
+    live.achievementAt = Date.now();
+    soon();
+  });
   register(sessions, "RegisterForAppLifetimeNotifications", () => { trackGame(Date.now()); soon(); });
   register(steam().SteamClient?.Input, "RegisterForControllerInputMessages", input);
   // Keyboard and mouse land in Steam's main window, not in the plugin's context.

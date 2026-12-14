@@ -44,14 +44,16 @@ export interface Moment {
   lastSession: { appid: string; endedAt: number } | null;
   screenshotAt: number | null;
   achievementAt: number | null;
-  /** When the current edition of the paper was first shown, if today's is out. */
+  /** When the current edition of the paper was first shown; null until this edition goes up. */
   editionShownAt: number | null;
+  /** A screen the user just put on the panel keeps it until this time. */
+  manual: { screen: ScreenId; until: number } | null;
 }
 
 export interface Pick {
   screen: ScreenId;
   /** Why, for the UI ("Jugando", "Edición de la mañana") and the journal. */
-  reason: "pinned" | "playing" | "screenshot" | "achievement" | "session" | "edition" | "rotation";
+  reason: "pinned" | "manual" | "playing" | "screenshot" | "achievement" | "session" | "edition" | "rotation";
   /** How often this screen's content can change while it stays up, in seconds. */
   refreshS: number;
 }
@@ -82,14 +84,15 @@ function refresh(screen: ScreenId, idleMinutes: number): number {
 
 export function choose(prefs: DirectorPrefs, m: Moment): Pick {
   const pick = (screen: ScreenId, reason: Pick["reason"]): Pick => ({ screen, reason, refreshS: refresh(screen, m.idleMinutes) });
+  if (m.manual && m.now < m.manual.until) return pick(m.manual.screen, "manual");
   if (prefs.mode !== "auto") {
     const followsGame = prefs.followGame && m.game && prefs.mode !== "game" && prefs.mode !== "notebook";
     if (!followsGame) return pick(prefs.mode, "pinned");
   }
-  if (m.game) {
+  if (m.game && (prefs.followGame || prefs.mode === "auto")) {
     if (prefs.notebook && m.screenshotAt !== null && m.now - m.screenshotAt < SCREENSHOT_MS) return pick("notebook", "screenshot");
     if (m.achievementAt !== null && m.now - m.achievementAt < ACHIEVEMENT_MS) return pick("achievements", "achievement");
-    if (prefs.followGame || prefs.mode === "auto") return pick("game", "playing");
+    if (prefs.followGame) return pick("game", "playing");
   }
   if (prefs.mode !== "auto") return pick(prefs.mode, "pinned");
   if (m.lastSession && m.now - m.lastSession.endedAt < SESSION_MS) return pick("game", "session");

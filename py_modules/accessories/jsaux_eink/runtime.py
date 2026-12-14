@@ -57,7 +57,7 @@ class Runtime:
         if self._sleep_delay_factory is not None:
             self._sleep_delay = self._sleep_delay_factory(
                 "Panel de Control", "Leave a picture on the E-Ink faceplate",
-                before_sleep=lambda: self.service.suspend(SLEEP_WAIT_S),
+                before_sleep=lambda: self.service.suspend(SLEEP_WAIT_S) if self.prefs.get()["enabled"] else "off",
                 after_wake=self.service.resume, log=self._log)
             self._sleep_delay.start()
 
@@ -108,7 +108,7 @@ class Runtime:
 
     def suspend(self) -> dict:
         """Steam's suspend notice comes before logind's: start the transfer now, without waiting."""
-        if self.supported:
+        if self.supported and self.prefs.get()["enabled"]:
             self.service.suspend(0.0)
         return {}
 

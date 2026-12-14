@@ -1,6 +1,7 @@
 """What the user chose for the e-ink faceplate. The UI renders; these only steer it."""
 
 import json
+import math
 import random
 import threading
 import time
@@ -24,14 +25,17 @@ DEFAULTS = {
 }
 
 
+def _number(value) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return None
+    return float(value)
+
+
 def _city(value) -> dict | None:
     if not isinstance(value, dict):
         return None
-    try:
-        lat, lon = float(value["lat"]), float(value["lon"])
-    except (KeyError, TypeError, ValueError):
-        return None
-    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+    lat, lon = _number(value.get("lat")), _number(value.get("lon"))
+    if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
         return None
     return {"name": str(value.get("name") or "")[:60], "detail": str(value.get("detail") or "")[:80], "lat": lat, "lon": lon}
 
@@ -57,10 +61,11 @@ def _clean(value: dict) -> dict:
     out["city"] = _city(value.get("city"))
     bonsai = value.get("bonsai") if isinstance(value.get("bonsai"), dict) else {}
     seed, planted, base = bonsai.get("seed"), bonsai.get("planted_at"), bonsai.get("base_minutes")
+    planted, base = _number(planted), _number(base)
     out["bonsai"] = {
-        "seed": seed if isinstance(seed, int) and 0 <= seed < 2**32 else None,
-        "planted_at": float(planted) if isinstance(planted, (int, float)) and planted > 0 else None,
-        "base_minutes": int(base) if isinstance(base, (int, float)) and base >= 0 else None,
+        "seed": seed if isinstance(seed, int) and not isinstance(seed, bool) and 0 <= seed < 2**32 else None,
+        "planted_at": planted if planted is not None and planted > 0 else None,
+        "base_minutes": int(base) if base is not None and base >= 0 else None,
     }
     return out
 
@@ -105,5 +110,6 @@ class Prefs:
                 merged["bonsai"] = self._value["bonsai"]
             self._value = _clean(merged)
             value = json.loads(json.dumps(self._value))
-        self._write(value)
+            # Written under the lock: two updates racing must not leave the older one on disk.
+            self._write(value)
         return value

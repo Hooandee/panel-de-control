@@ -2,6 +2,7 @@
 type Strings = Record<string, string>;
 
 const es: Strings = {
+  "eink.ui.firstUse": "Pulsa «Mostrar en la placa» para empezar. Desde entonces cambiará sola.",
   "eink.ui.every.desc": "Cuánto se queda cada pantalla antes de pasar a la siguiente.",
   "eink.ui.device.pixel": "Pixel",
   "eink.ui.device.eink": "Tinta",
@@ -116,6 +117,7 @@ const es: Strings = {
 };
 
 const en: Strings = {
+  "eink.ui.firstUse": "Press “Show on the panel” to start. From then on it changes by itself.",
   "eink.ui.every.desc": "How long each screen stays before moving to the next.",
   "eink.ui.device.pixel": "Pixel",
   "eink.ui.device.eink": "E-ink",
@@ -230,6 +232,7 @@ const en: Strings = {
 };
 
 const fr: Strings = {
+  "eink.ui.firstUse": "Appuie sur « Afficher sur la plaque » pour commencer. Ensuite, elle change toute seule.",
   "eink.ui.every.desc": "Combien de temps chaque écran reste avant de passer au suivant.",
   "eink.ui.device.eink": "Encre",
   "eink.ui.status.ready": "Prête",
@@ -337,6 +340,7 @@ const fr: Strings = {
 };
 
 const it: Strings = {
+  "eink.ui.firstUse": "Premi «Mostra sulla placca» per iniziare. Da lì cambierà da sola.",
   "eink.ui.every.desc": "Quanto resta ogni schermata prima di passare alla successiva.",
   "eink.ui.device.eink": "Inchiostro",
   "eink.ui.status.ready": "Pronta",
@@ -444,6 +448,7 @@ const it: Strings = {
 };
 
 const de: Strings = {
+  "eink.ui.firstUse": "Drücke „Auf der Blende zeigen“, um zu beginnen. Danach wechselt sie von selbst.",
   "eink.ui.every.desc": "Wie lange jede Ansicht bleibt, bevor die nächste kommt.",
   "eink.ui.device.eink": "E-Ink",
   "eink.ui.status.ready": "Bereit",
@@ -555,6 +560,7 @@ const de: Strings = {
 };
 
 const ptBR: Strings = {
+  "eink.ui.firstUse": "Toque em “Mostrar na placa” para começar. Depois disso, ela muda sozinha.",
   "eink.ui.every.desc": "Quanto tempo cada tela fica antes de passar para a próxima.",
   "eink.ui.device.eink": "Tinta",
   "eink.ui.status.ready": "Pronta",
