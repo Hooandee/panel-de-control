@@ -1,3 +1,4 @@
+using System.IO.Pipes;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -24,6 +25,33 @@ public sealed class UpdateServiceTests : IDisposable
         {
             Directory.Delete(folder, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task OversizedRequestDoesNotBlockTheNextSettingsChange()
+    {
+        var name = $"pdc-{Guid.NewGuid():N}";
+        var server = new UpdatesPipeServer(name, Create("0.107.0.0"), pipe =>
+            new NamedPipeServerStream(pipe, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+        async Task<UpdateResponse> SendAsync(string payload)
+        {
+            var serving = server.RunOnceAsync(timeout.Token);
+            using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
+            await client.ConnectAsync(timeout.Token);
+            await client.WriteAsync(Encoding.UTF8.GetBytes(payload + "\r\n"), timeout.Token);
+            using var reader = new StreamReader(client);
+            var line = await reader.ReadLineAsync(timeout.Token);
+            await serving;
+            return UpdateWireCodec.DeserializeResponse(Assert.IsType<string>(line));
+        }
+
+        var rejected = await SendAsync(new string('x', UpdateWireCodec.MaximumRequestLength + 1));
+        Assert.Equal("update_request_invalid", rejected.ErrorCode);
+        var saved = await SendAsync(UpdateWireCodec.SerializeRequest(new UpdateRequest(UpdateCommand.SetAuto, false)));
+        Assert.Null(saved.ErrorCode);
+        Assert.False(Create("0.107.0.0").Status().Auto);
     }
 
     [Fact]
