@@ -1,0 +1,103 @@
+"""Glue between Panel de Control and the JSAUX E-INK service."""
+
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+from ..core.official import OfficialApp, run as _run, uid_of as _uid_of
+from ..core.sleep_delay import SleepDelay
+from ..core.worker import Worker
+from .service import EInkService, Radio, decode_frame
+
+SUPPORTED_DEVICES = frozenset({"steam_machine"})
+OFFICIAL_UNIT = "jsaux-eink-daemon.service"
+# logind gives delay inhibitors 5 s on SteamOS; leave room to release ours.
+SLEEP_WAIT_S = 4.0
+
+
+class Runtime:
+    def __init__(self, *, settings_dir: Path, device_key: str | None, log: Callable[..., None],
+                 radio: Radio | None = None, user: str = "deck", uid: int | None = None,
+                 run: Callable[[list[str], dict], int] | None = None,
+                 monotonic: Callable[[], float] = time.monotonic,
+                 sleep_delay: Callable[..., SleepDelay] | None = SleepDelay):
+        self.supported = device_key in SUPPORTED_DEVICES
+        self._log = log
+        self._official = OfficialApp(OFFICIAL_UNIT, user=user, uid=uid if uid is not None else _uid_of(user),
+                                     run=run or _run, monotonic=monotonic)
+        if radio is None and self.supported:
+            from .bluez import BlueZ
+            radio = BlueZ()
+        self.service = EInkService(
+            store_path=Path(settings_dir) / "accessories" / "jsaux_eink.json",
+            radio=radio,
+            log=log,
+            enabled=self.supported,
+            official_active=self._official.active,
+            monotonic=monotonic,
+        )
+        self._sleep_delay_factory = sleep_delay
+        self._sleep_delay: SleepDelay | None = None
+        self.worker: Worker | None = None
+
+    def start(self) -> None:
+        if not self.supported or self.worker is not None:
+            return
+        self.worker = Worker(self.service, name="jsaux-eink")
+        self.service.bind_wake(self.worker.wake)
+        self.worker.start()
+        if self._sleep_delay_factory is not None:
+            self._sleep_delay = self._sleep_delay_factory(
+                "Panel de Control", "Leave a picture on the E-Ink faceplate",
+                before_sleep=lambda: self.service.suspend(SLEEP_WAIT_S),
+                after_wake=self.service.resume, log=self._log)
+            self._sleep_delay.start()
+
+    def stop(self) -> None:
+        if self._sleep_delay is not None:
+            self._sleep_delay.stop()
+            self._sleep_delay = None
+        if self.worker is not None:
+            self.worker.stop()
+            self.worker = None
+
+    def state(self) -> dict:
+        state = self.service.state()
+        state["official_active"] = self.supported and self._official.active()
+        return state
+
+    def push(self, frame: object, kind: str, scene: str | None) -> dict:
+        if not self.supported:
+            return {"outcome": "unsupported"}
+        pending = self.service.push(decode_frame(frame), kind, scene)
+        return {"outcome": pending.outcome}
+
+    def search(self) -> dict:
+        if self.supported:
+            self.service.search()
+        return self.state()
+
+    def forget(self) -> dict:
+        self.service.forget()
+        return self.state()
+
+    def set_sleep_frame(self, frame: object | None) -> dict:
+        self.service.set_sleep_frame(None if frame is None else decode_frame(frame))
+        return self.state()
+
+    def suspend(self) -> dict:
+        """Steam's suspend notice comes before logind's: start the transfer now, without waiting."""
+        if self.supported:
+            self.service.suspend(0.0)
+        return {}
+
+    def resume(self) -> dict:
+        self.service.resume()
+        return {}
+
+    def pause_official_app(self) -> dict:
+        if not self.supported:
+            return {"ok": False}
+        code = self._official.pause()
+        self._log("INFO" if code == 0 else "WARNING", "eink_official_app_paused", code=code)
+        return {"ok": code == 0}

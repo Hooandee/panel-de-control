@@ -20,7 +20,7 @@ from json_store import atomic_json_save
 
 from . import codec, gif, power_guard
 from .detect import PanelPort, UsbPresence
-from .governor import Decision, Governor
+from ..core.governor import Decision, Governor
 from ..core.metrics import Stepper
 from ..core.worker import RESUME_JUMP_S, Worker  # noqa: F401 - Worker is part of this module's API
 from .render.canvas import quantize

@@ -1,5 +1,5 @@
-from accessories.jsaux_pixel import governor
-from accessories.jsaux_pixel.governor import Decision, Governor
+from accessories.core import governor
+from accessories.core.governor import Decision, Governor
 
 
 class Clock:

@@ -1,0 +1,292 @@
+import base64
+from contextlib import contextmanager
+
+import pytest
+
+from accessories.jsaux_eink import bluez, protocol
+from accessories.jsaux_eink.runtime import Runtime
+from accessories.jsaux_eink.service import EInkService
+from accessories.jsaux_eink.session import LinkError, Session
+
+# Captured from the panel on a Steam Machine.
+ADVERT = bytes.fromhex("710720 38c1a4 91000100028801e0006c5a19".replace(" ", ""))
+INFO_REPLY = bytes.fromhex("91000100028801e0006c5a19")
+DEVICE = "/org/bluez/hci0/dev_A4_C1_38_20_07_71"
+FRAME = bytes(protocol.FRAME_BYTES)
+
+
+def test_the_advert_carries_geometry_and_battery_without_connecting():
+    info = protocol.info_from_advert(ADVERT)
+    assert (info.width, info.height, info.packet_size, info.battery, info.dual) == (648, 480, 108, 90, False)
+    assert info.is_panel()
+
+
+@pytest.mark.parametrize("frame", [
+    bytes([0xAC, 0x04, 0x00, 0xCA]),          # chip firmware OTA
+    bytes([0xAC, 0x01, 0xCA]),
+    bytes([0x00, 0x02, 0x00, 0xCA]),
+    bytes([0xAC, 0x00, 0x02, 0x00]),
+])
+def test_only_the_two_documented_commands_reach_the_radio(frame):
+    with pytest.raises(protocol.ProtocolError):
+        protocol.check_outgoing(frame)
+
+
+class FakeGatt:
+    def __init__(self, info=INFO_REPLY, acks=None):
+        self.writes: list[tuple[bytes, bool]] = []
+        self.queue: list[bytes] = []
+        self.info, self.acks = info, acks
+
+    def write(self, data, response):
+        self.writes.append((bytes(data), response))
+        if data[1] == protocol.CMD_QUERY_INFO and self.info is not None:
+            self.queue.append(self.info)
+        elif data[1] == protocol.CMD_SEND_DATA and self.acks is not None:
+            self.queue.append(self.acks)
+
+    def notification(self, timeout):
+        return self.queue.pop(0) if self.queue else None
+
+    def drain(self):
+        self.queue.clear()
+
+
+def test_fast_transfer_queries_first_then_syncs_every_twenty_packets():
+    gatt = FakeGatt()
+    sent = Session(gatt, clock=iter(range(10_000)).__next__).send_frame(FRAME, fast=True)
+    assert gatt.writes[0] == (protocol.query_info_command(), True)
+    data = gatt.writes[1:]
+    assert sent.packets == len(data) == 360
+    assert [i for i, (_, response) in enumerate(data) if response] == [*range(19, 360, 20)]
+    assert all(len(packet) == 4 + 108 + 1 and packet[2:4] == bytes([i >> 8, i & 0xFF]) for i, (packet, _) in enumerate(data))
+
+
+def test_safe_transfer_falls_back_to_write_responses_when_the_panel_sends_no_acks():
+    gatt = FakeGatt()
+    Session(gatt, clock=iter(range(0, 100_000, 1)).__next__).send_frame(FRAME, fast=False)
+    assert all(response for _, response in gatt.writes)
+
+
+def test_a_rejected_packet_stops_the_transfer():
+    gatt = FakeGatt(acks=bytes([0x91, 0x02, 0x01, 0x19]))
+    with pytest.raises(LinkError) as error:
+        Session(gatt).send_frame(FRAME, fast=False)
+    assert error.value.stage == "rejected"
+
+
+def test_another_jsaux_product_is_never_drawn_on():
+    gatt = FakeGatt(info=bytes.fromhex("9100010001900190006c5a19"))  # 400x400
+    with pytest.raises(LinkError) as error:
+        Session(gatt).send_frame(FRAME)
+    assert error.value.stage == "geometry"
+    assert len(gatt.writes) == 1
+
+
+def _gatt_tree():
+    nus, ota = DEVICE + "/service000f", DEVICE + "/service0017"
+    char = lambda uuid: {"org.bluez.GattCharacteristic1": {"UUID": ("s", uuid)}}  # noqa: E731
+    return {
+        DEVICE: {"org.bluez.Device1": {"Name": ("s", "JSAUX E-INK"), "Address": ("s", "A4:C1:38:20:07:71")}},
+        ota: {"org.bluez.GattService1": {"UUID": ("s", "00010203-0405-0607-0809-0a0b0c0d1919")}},
+        ota + "/char0018": char("00010203-0405-0607-0809-0a0b0c0d2b12"),
+        nus: {"org.bluez.GattService1": {"UUID": ("s", protocol.SERVICE_UUID.upper())}},
+        nus + "/char0010": char(protocol.NOTIFY_UUID),
+        nus + "/char0014": char(protocol.WRITE_UUID),
+    }
+
+
+class FakeBus:
+    def __init__(self):
+        self.calls = []
+        self.conn = type("Conn", (), {"close": lambda self: None})()
+
+    def call(self, path, interface, method, signature=None, body=(), timeout=None):
+        self.calls.append((path, method))
+        if method == "AcquireNotify":
+            return (type("Fd", (), {"to_raw_fd": lambda self: -1})(), 247)
+        return ()
+
+    def objects(self):
+        return _gatt_tree()
+
+    def prop(self, path, interface, name):
+        return True
+
+
+def test_the_link_writes_only_to_the_uart_rx_characteristic_never_the_telink_ota_one():
+    bus = FakeBus()
+    link = bluez.GattLink(bus, DEVICE, sleep=lambda s: None, clock=lambda: 0.0)
+    link.write(protocol.query_info_command(), True)
+    with pytest.raises(protocol.ProtocolError):
+        link.write(bytes([0xAC, 0x04, 0x00, 0xCA]), True)
+    writes = [path for path, method in bus.calls if method == "WriteValue"]
+    assert writes == [DEVICE + "/service000f/char0014"]
+
+
+def test_bluez_snapshot_reads_battery_from_the_cached_advert():
+    objects = {
+        "/org/bluez/hci0": {"org.bluez.Adapter1": {"Powered": ("b", True)}},
+        DEVICE: {"org.bluez.Device1": {
+            "Name": ("s", "JSAUX E-INK"), "Address": ("s", "A4:C1:38:20:07:71"), "RSSI": ("n", -45),
+            "ManufacturerData": ("a{qv}", {protocol.MANUFACTURER_ID: ("ay", ADVERT)})}},
+        "/org/bluez/hci0/dev_DC_23": {"org.bluez.Device1": {"Name": ("s", "MX Master 4"), "Address": ("s", "DC:23")}},
+    }
+    snap = bluez._snapshot(objects)
+    assert snap.powered and [a.address for a in snap.adverts] == ["A4:C1:38:20:07:71"]
+    assert snap.adverts[0].info.battery == 90 and snap.adverts[0].rssi == -45
+
+
+# Service ---------------------------------------------------------------------------------------
+
+
+def _advert(address="A4:C1:38:20:07:71", connected=False, battery=90):
+    raw = bytearray(ADVERT)
+    raw[-2] = battery
+    return bluez.Advert(address=address, path=DEVICE, name="JSAUX E-INK", rssi=-45, connected=connected,
+                        info=protocol.info_from_advert(bytes(raw)))
+
+
+class FakeRadio:
+    def __init__(self, adverts=None, powered=True, fail=None):
+        self.adverts = [_advert()] if adverts is None else adverts
+        self.powered, self.fail = powered, fail
+        self.links: list[FakeGatt] = []
+        self.scans = 0
+
+    def snapshot(self):
+        return bluez.Snapshot("/org/bluez/hci0", self.powered, tuple(self.adverts))
+
+    def discover(self, seconds, done):
+        self.scans += 1
+        return self.snapshot()
+
+    def open(self, advert):
+        if self.fail:
+            raise LinkError(self.fail)
+        link = FakeGatt(info=bytes.fromhex("91000100028801e0006c4b19"))  # 75 %
+        link.close = lambda: None
+        self.links.append(link)
+        return link
+
+
+class Clock:
+    def __init__(self):
+        self.t = 1_000_000.0
+
+    def __call__(self):
+        return self.t
+
+
+@contextmanager
+def free_lease():
+    yield True
+
+
+def make(tmp_path, radio=None, official=False, lease=free_lease):
+    clock = Clock()
+    logs = []
+    svc = EInkService(store_path=tmp_path / "jsaux_eink.json", radio=radio or FakeRadio(), log=lambda *a, **k: logs.append((a, k)),
+                      official_active=lambda: official, lease=lease, clock=clock, monotonic=clock)
+    return svc, clock, logs
+
+
+def frame(n):
+    return bytes([n]) * protocol.FRAME_BYTES
+
+
+def test_a_user_frame_is_shown_and_the_panel_battery_and_address_are_remembered(tmp_path):
+    radio = FakeRadio()
+    svc, clock, _ = make(tmp_path, radio)
+    assert svc.push(frame(1), "user", "clock").outcome == "queued"
+    svc.tick()
+    state = svc.state()
+    assert state["last_push"]["ok"] and state["battery"] == 75 and state["battery_source"] == "panel"
+    assert state["remembered"] and state["pending"] is None and len(radio.links) == 1
+    assert svc.push(frame(1), "scheduled").outcome == "duplicate"
+    again, _, _ = make(tmp_path, FakeRadio(adverts=[_advert(address="11:22:33:44:55:66")]))
+    again.tick()
+    assert again.state()["detected"] is False, "a neighbour's panel is never picked once one is remembered"
+
+
+def test_scheduled_frames_wait_for_the_battery_budget_and_only_the_latest_is_kept(tmp_path):
+    radio = FakeRadio()
+    svc, clock, _ = make(tmp_path, radio)
+    svc.push(frame(1), "scheduled")
+    svc.tick()
+    svc.push(frame(2), "scheduled")
+    first = svc.push(frame(2), "scheduled")
+    svc.push(frame(3), "scheduled")
+    clock.t += 5
+    svc.tick()
+    assert len(radio.links) == 1 and first.outcome == "superseded"
+    clock.t += 60
+    svc.tick()
+    assert len(radio.links) == 2 and svc.state()["pending"] is None
+
+
+def test_a_scheduled_frame_never_replaces_one_the_user_asked_for(tmp_path):
+    svc, _, _ = make(tmp_path, FakeRadio(adverts=[]))
+    svc.push(frame(1), "user")
+    assert svc.push(frame(2), "scheduled").outcome == "superseded"
+    assert svc.state()["pending"] == "user"
+
+
+def test_a_failed_transfer_backs_off_and_retries_in_safe_mode(tmp_path):
+    radio = FakeRadio(fail="connect")
+    svc, clock, logs = make(tmp_path, radio)
+    svc.push(frame(1), "user")
+    svc.tick()
+    assert svc.state()["probe"] == "failed" and svc.state()["pending"] == "user"
+    radio.fail = None
+    clock.t += 5
+    svc.tick()
+    assert not radio.links, "waits out the backoff"
+    clock.t += 10
+    svc.tick()
+    assert svc.state()["last_push"]["ok"] and svc.state()["last_push"]["fast"] is False
+    assert any(a[1] == "eink_push_failed" for a, _ in logs)
+
+
+@pytest.mark.parametrize("setup", ["official", "lease", "connected_elsewhere"])
+def test_never_competes_with_the_vendor_app_or_another_connection(tmp_path, setup):
+    @contextmanager
+    def held():
+        yield False
+
+    radio = FakeRadio(adverts=[_advert(connected=setup == "connected_elsewhere")])
+    svc, _, _ = make(tmp_path, radio, official=setup == "official", lease=held if setup == "lease" else free_lease)
+    svc.push(frame(1), "user")
+    svc.tick()
+    assert not radio.links
+    assert svc.state()["probe"] == "busy" and svc.state()["pending"] == "user"
+
+
+def test_bluetooth_off_is_reported_and_nothing_is_scanned(tmp_path):
+    radio = FakeRadio(powered=False)
+    svc, _, _ = make(tmp_path, radio)
+    svc.tick()
+    assert svc.state()["bluetooth"] == "off" and svc.state()["probe"] == "bluetooth_off"
+    assert radio.scans == 0
+
+
+def test_the_sleep_picture_survives_a_restart_and_goes_up_on_suspend(tmp_path):
+    svc, _, _ = make(tmp_path)
+    svc.set_sleep_frame(frame(7))
+    radio = FakeRadio()
+    svc, _, _ = make(tmp_path, radio)
+    assert svc.state()["sleep_frame"]
+    pending = svc.push(frame(7), "restore", "sleep")
+    svc.tick()
+    assert pending.outcome == "shown" and radio.links
+
+
+def test_runtime_rejects_malformed_frames_and_stays_off_elsewhere(tmp_path):
+    rt = Runtime(settings_dir=tmp_path, device_key="steam_machine", log=lambda *a, **k: None, radio=FakeRadio(),
+                 run=lambda argv, env: 3, sleep_delay=None)
+    with pytest.raises(ValueError):
+        rt.push(base64.b64encode(b"short").decode(), "user", None)
+    assert rt.push(base64.b64encode(frame(1)).decode(), "user", "clock") == {"outcome": "queued"}
+    off = Runtime(settings_dir=tmp_path, device_key="rog_ally", log=lambda *a, **k: None, sleep_delay=None)
+    assert off.push(base64.b64encode(frame(1)).decode(), "user", None) == {"outcome": "unsupported"}
+    assert off.state()["supported"] is False

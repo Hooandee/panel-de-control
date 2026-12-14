@@ -56,6 +56,7 @@ import theme_storage
 import theme_transport
 from version import read_version
 from json_store import atomic_json_save
+from accessories.jsaux_eink.runtime import Runtime as EInkRuntime
 from accessories.jsaux_pixel.runtime import Runtime as PixelRuntime
 from settings_store import SettingsStore
 import theme_artwork
@@ -552,6 +553,7 @@ def _kiosk_journal(level: str, event: str, **fields) -> None:
 
 
 _PIXEL_BUILD_LOCK = threading.Lock()
+_EINK_BUILD_LOCK = threading.Lock()
 
 
 def _accessories_journal(level: str, event: str, **fields) -> None:
@@ -12078,7 +12080,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return {"game": game, "metrics": readings}
 
     async def retry_accessory_probe(self) -> dict:
-        return await self._pixel_call(self._pixel_runtime().retry_probe)
+        return await self._accessory_call(self._pixel_runtime().retry_probe)
 
     async def pause_jsaux_app(self) -> dict:
         return await asyncio.to_thread(self._pixel_runtime().pause_official_app)
@@ -12134,7 +12136,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
         self._pixel_fps_task = asyncio.create_task(keep())
 
-    async def _pixel_call(self, fn, *args) -> dict:
+    async def _accessory_call(self, fn, *args) -> dict:
         try:
             return {"ok": True, **await asyncio.to_thread(fn, *args)}
         except ValueError as error:
@@ -12153,36 +12155,41 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 return options
             return {**options, "city": bool(options.get("city"))}
 
-        return {key: private(value) if key in ("options", "game_options", "shown_options") else value
-                for key, value in state.items() if key != "catalog"}
+        report = {key: private(value) if key in ("options", "game_options", "shown_options") else value
+                  for key, value in state.items() if key != "catalog"}
+        eink = await asyncio.to_thread(self._eink_runtime().state)
+        report["eink"] = {key: value for key, value in eink.items() if key not in ("shown", "battery_log")}
+        return report
 
     async def set_accessory_scene(self, scene_id, options=None) -> dict:
-        return await self._pixel_call(self._pixel_runtime().set_scene, str(scene_id), dict(options or {}))
+        return await self._accessory_call(self._pixel_runtime().set_scene, str(scene_id), dict(options or {}))
 
     async def set_accessory_language(self, language) -> dict:
-        return await self._pixel_call(self._pixel_runtime().set_language, str(language or ""))
+        return await self._accessory_call(self._pixel_runtime().set_language, str(language or ""))
 
     async def set_accessory_brightness(self, percent) -> dict:
-        return await self._pixel_call(self._pixel_runtime().set_brightness, int(percent))
+        return await self._accessory_call(self._pixel_runtime().set_brightness, int(percent))
 
     async def set_accessory_game_scene(self, scene_id=None, options=None) -> dict:
-        return await self._pixel_call(self._pixel_runtime().set_game_scene, str(scene_id) if scene_id else None,
+        return await self._accessory_call(self._pixel_runtime().set_game_scene, str(scene_id) if scene_id else None,
                                       dict(options) if isinstance(options, dict) else None)
 
     async def set_accessory_alerts(self, prefs) -> dict:
-        return await self._pixel_call(self._pixel_runtime().set_alerts, dict(prefs or {}))
+        return await self._accessory_call(self._pixel_runtime().set_alerts, dict(prefs or {}))
 
     async def set_accessory_on_suspend(self, mode) -> dict:
-        return await self._pixel_call(self._pixel_runtime().set_on_suspend, str(mode))
+        return await self._accessory_call(self._pixel_runtime().set_on_suspend, str(mode))
 
     async def accessory_suspend(self) -> dict:
-        return await self._pixel_call(self._pixel_runtime().suspend)
+        await asyncio.to_thread(self._eink_runtime().suspend)
+        return await self._accessory_call(self._pixel_runtime().suspend)
 
     async def accessory_resume(self) -> dict:
-        return await self._pixel_call(self._pixel_runtime().resume)
+        await asyncio.to_thread(self._eink_runtime().resume)
+        return await self._accessory_call(self._pixel_runtime().resume)
 
     async def compose_accessory_layout(self, layout, place=None) -> dict:
-        return await self._pixel_call(self._pixel_runtime().compose, dict(layout or {}),
+        return await self._accessory_call(self._pixel_runtime().compose, dict(layout or {}),
                                       place if isinstance(place, int) else None)
 
     async def get_accessory_stickers(self) -> dict:
@@ -12202,21 +12209,58 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return await asyncio.to_thread(self._pixel_runtime().rename_pet, str(name or ""))
 
     async def set_accessory_night(self, night) -> dict:
-        return await self._pixel_call(self._pixel_runtime().set_night, dict(night or {}))
+        return await self._accessory_call(self._pixel_runtime().set_night, dict(night or {}))
 
     async def set_accessory_power(self, on) -> dict:
-        return await self._pixel_call(self._pixel_runtime().set_power, bool(on))
+        return await self._accessory_call(self._pixel_runtime().set_power, bool(on))
 
     async def preview_accessory_scene(self, scene_id, options=None) -> dict:
-        return await self._pixel_call(self._pixel_runtime().preview, str(scene_id), dict(options or {}))
+        return await self._accessory_call(self._pixel_runtime().preview, str(scene_id), dict(options or {}))
 
-    async def _stop_pixel(self) -> None:
+    def _eink_runtime(self) -> EInkRuntime:
+        runtime = getattr(self, "_eink", None)
+        if runtime is not None:
+            return runtime
+        with _EINK_BUILD_LOCK:
+            runtime = getattr(self, "_eink", None)
+            if runtime is not None:
+                return runtime
+            self._init()
+            runtime = EInkRuntime(
+                settings_dir=decky.DECKY_PLUGIN_SETTINGS_DIR,
+                device_key=getattr(getattr(self, "_device", None), "key", None),
+                user=getattr(decky, "DECKY_USER", None) or "deck",
+                log=_accessories_journal,
+            )
+            self._eink = runtime
+        return runtime
+
+    async def get_eink_state(self) -> dict:
+        return await asyncio.to_thread(self._eink_runtime().state)
+
+    async def push_eink_frame(self, frame, kind="user", scene=None) -> dict:
+        return await self._accessory_call(self._eink_runtime().push, frame, str(kind),
+                                      str(scene)[:40] if scene else None)
+
+    async def search_eink(self) -> dict:
+        return await self._accessory_call(self._eink_runtime().search)
+
+    async def forget_eink(self) -> dict:
+        return await self._accessory_call(self._eink_runtime().forget)
+
+    async def set_eink_sleep_frame(self, frame=None) -> dict:
+        return await self._accessory_call(self._eink_runtime().set_sleep_frame, frame)
+
+    async def pause_jsaux_eink_app(self) -> dict:
+        return await asyncio.to_thread(self._eink_runtime().pause_official_app)
+
+    async def _stop_accessories(self) -> None:
         task = getattr(self, "_pixel_fps_task", None)
         if task is not None:
             task.cancel()
-        runtime = getattr(self, "_pixel", None)
-        if runtime is not None:
-            await asyncio.to_thread(runtime.stop)
+        for runtime in (getattr(self, "_pixel", None), getattr(self, "_eink", None)):
+            if runtime is not None:
+                await asyncio.to_thread(runtime.stop)
 
     async def get_hud_state(self) -> dict:
         self._init()
@@ -16585,6 +16629,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._pixel_runtime().start()
             if self._pixel_runtime().supported:
                 self._start_pixel_fps_keeper()
+            await asyncio.to_thread(self._eink_runtime)
+            self._eink_runtime().start()
             self._start_steam_inventory_compat()
             self._kiosk_task = asyncio.create_task(self._kiosk.supervise())
             if self._developer_options_on() and self._settings.get("remote_access_enabled"):
@@ -16616,7 +16662,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             stage("screen")
         await self._stop_kiosk()
         stage("kiosk")
-        await self._stop_pixel()
+        await self._stop_accessories()
         stage("accessories")
         await self._stop_remote_access()
         stage("remote")
@@ -17211,7 +17257,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         decky.logger.info("Shutdown stage uninstall:begin")
         self._stop_pulse()
         self._prepare_shutdown()
-        await self._stop_pixel()
+        await self._stop_accessories()
         try:
             drained = self._drain_offloaded_sync(_SHUTDOWN_DRAIN_TIMEOUT_S)
             if drained:
@@ -17234,6 +17280,8 @@ journal.trace_calls(
     untraced=frozenset({
         "set_ui_active", "set_current_game", "set_ui_prefs", "kiosk_steam_result", "set_eco_screen",
         "get_accessories_state", "preview_accessory_scene", "list_accessory_drawings", "load_accessory_drawing",
+        # The E-Ink service journals every transfer itself; frames are 38 KB.
+        "get_eink_state", "push_eink_frame",
         "get_theme_storage", "set_theme_storage", "force_close_game", "pause_theme_game", "resume_theme_game",
     }),
     automatic=frozenset({"load_theme_extension"}),
@@ -17241,7 +17289,7 @@ journal.trace_calls(
         "submit_report", "set_aside_theme_leftovers", "add_upscaler_mod", "prepare_early_theme_install",
         "commit_theme_install", "rollback_theme_install", "acknowledge_theme_install_rollback",
         "begin_theme_activation", "settle_theme_activation", "acknowledge_theme_activation",
-        "save_accessory_drawing", "accessory_event",
+        "save_accessory_drawing", "accessory_event", "set_eink_sleep_frame",
         # Weather options carry the user's city.
         "set_accessory_scene", "set_accessory_game_scene", "search_accessory_cities",
     }),

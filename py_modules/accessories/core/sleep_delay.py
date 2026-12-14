@@ -1,0 +1,86 @@
+"""A logind delay inhibitor: lets an accessory finish its last write before the machine sleeps.
+
+logind waits for delay inhibitors at most InhibitDelayMaxSec (5 s on SteamOS), so `before_sleep`
+must return well within that.
+"""
+
+import threading
+from collections.abc import Callable
+
+from jeepney import DBusAddress, MatchRule, new_method_call
+from jeepney.bus_messages import message_bus
+from jeepney.io.blocking import DBusConnection, open_dbus_connection
+from jeepney.wrappers import unwrap_msg
+
+_LOGIN1 = DBusAddress("/org/freedesktop/login1", bus_name="org.freedesktop.login1",
+                      interface="org.freedesktop.login1.Manager")
+_RULE = MatchRule(type="signal", sender="org.freedesktop.login1", interface="org.freedesktop.login1.Manager",
+                  member="PrepareForSleep", path="/org/freedesktop/login1")
+
+
+def _system_bus() -> DBusConnection:
+    return open_dbus_connection(bus="SYSTEM", enable_fds=True)
+
+
+class SleepDelay:
+    def __init__(self, who: str, why: str, before_sleep: Callable[[], object], after_wake: Callable[[], object],
+                 log: Callable[..., None], bus_factory: Callable[[], DBusConnection] = _system_bus):
+        self._who, self._why = who, why
+        self._before_sleep, self._after_wake, self._log = before_sleep, after_wake, log
+        self._bus_factory = bus_factory
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._run, name=f"sleep-delay-{self._who}", daemon=True)
+            self._thread.start()
+
+    def stop(self, timeout: float = 3.0) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout)
+            self._thread = None
+
+    def _inhibit(self, conn: DBusConnection):
+        reply = conn.send_and_get_reply(new_method_call(_LOGIN1, "Inhibit", "ssss",
+                                                        ("sleep", self._who, self._why, "delay")), timeout=5)
+        return unwrap_msg(reply)[0]
+
+    def _run(self) -> None:
+        try:
+            conn = self._bus_factory()
+        except Exception as error:  # noqa: BLE001 - no system bus: the accessory still works, just not at sleep
+            self._log("WARNING", "sleep_delay_unavailable", error=repr(error))
+            return
+        lock = None
+        try:
+            unwrap_msg(conn.send_and_get_reply(message_bus.AddMatch(_RULE), timeout=5))
+            lock = self._inhibit(conn)
+            with conn.filter(_RULE) as queue:
+                while not self._stop.is_set():
+                    try:
+                        signal = conn.recv_until_filtered(queue, timeout=1.0)
+                    except TimeoutError:
+                        continue
+                    if signal.body and signal.body[0]:
+                        try:
+                            self._before_sleep()
+                        except Exception as error:  # noqa: BLE001 - never keep the machine awake
+                            self._log("WARNING", "sleep_delay_hook_failed", error=repr(error))
+                        if lock is not None:
+                            lock.close()
+                            lock = None
+                    else:
+                        if lock is None:
+                            lock = self._inhibit(conn)
+                        try:
+                            self._after_wake()
+                        except Exception as error:  # noqa: BLE001
+                            self._log("WARNING", "sleep_delay_hook_failed", error=repr(error))
+        except Exception as error:  # noqa: BLE001 - a broken bus must not take the plugin down
+            self._log("WARNING", "sleep_delay_failed", error=repr(error))
+        finally:
+            if lock is not None:
+                lock.close()
+            conn.close()

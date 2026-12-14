@@ -77,6 +77,7 @@ The custom HUD embeds the Latin subset of these fonts, from the `@fontsource` pa
 | Package | License | Use |
 | --- | --- | --- |
 | [hls.js](https://github.com/video-dev/hls.js) 1.7.3 | Apache-2.0 (`py_modules/ambient/adapters/vendor/hls.js.LICENSE`) | Plays HLS streams (IPTV, radio, Steam trailers with separate audio) in Ambiente's video window page. |
+| [jeepney](https://gitlab.com/takluyver/jeepney) 0.9.0 | MIT (`py_modules/jeepney/LICENSE`) | Pure-Python D-Bus client: talks to BlueZ for the JSAUX E-INK faceplate and holds the logind sleep delay. |
 
 ### Bundled data
 
