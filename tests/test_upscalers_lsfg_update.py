@@ -191,6 +191,27 @@ def test_adopting_foreign_config_over_owned_install_can_reinstall(installed):
     assert {path: path.read_bytes() for path in original} == original
 
 
+def test_restore_and_readopt_keep_settings_dormant_by_game(installed):
+    # 48YT: lsfg_restore_foreign followed by lsfg_adopt_foreign, then a fresh config.
+    engine, new = installed
+    with pytest.raises(lsfg.LsfgError, match='lsfg_no_backup'):
+        engine.switch_to_foreign()
+    engine.set_game('12', 'Other', {'multiplier': 2, 'flow_scale': 0.75, 'performance': False})
+    profiles = engine.status()['profiles']
+    engine.config_path.write_bytes(b'version = 2\n# External configuration\n')
+    engine.adopt_foreign()
+    engine.install(new, 'new')
+    restored = engine.switch_to_foreign()
+    assert restored['cleared'] == ['10', '11', '12']
+    assert restored['profiles'] == {}
+    engine.adopt_foreign()
+    result = engine.install(new, 'new')
+    assert result['profiles'] == {}
+    assert result['saved_profiles'] == profiles
+    assert engine.set_game('10', 'Game', result['saved_profiles']['10'])['profile'] == profiles['10']
+    assert '12' not in engine.status()['profiles']
+
+
 def test_update_preserves_existing_config_bytes(installed):
     engine, new = installed
     content = engine.config_path.read_bytes().replace(b'allow_fp16 = true', b'allow_fp16 = false')

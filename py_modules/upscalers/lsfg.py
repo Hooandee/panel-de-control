@@ -141,16 +141,18 @@ class Lsfg:
             self._watch_log()
             dll = find_dll(str(self.home), NATIVE_DLL_NAME if self.arm else DLL_NAME)
             installed = self._ours() and (self.arm or self.config_path.is_file())
+            data = self._manifest()
             return {
                 "arm": self.arm,
                 "unavailable": "lsfg_arm_no_layer" if self.arm and not self.native_layer() else None,
                 "installed": installed,
-                "version": self._manifest().get("version") if installed else None,
+                "version": data.get("version") if installed else None,
                 "foreign": self._foreign(),
                 "lossless": lossless_installed(str(self.home)),
                 "dll": str(dll) if dll else None,
-                "profiles": self._manifest()["profiles"],
-                "foreign_backup": bool(self._manifest().get("foreign_backup")),
+                "profiles": data["profiles"],
+                "saved_profiles": data.get("saved_profiles", {}),
+                "foreign_backup": bool(data.get("foreign_backup")),
             }
 
     def _watch_log(self):
@@ -439,7 +441,7 @@ class Lsfg:
                     path.unlink(missing_ok=True)
             return self.status()
 
-    def uninstall(self) -> dict:
+    def uninstall(self, *, preserve_profiles=False) -> dict:
         with self._lock:
             data = self._manifest()
             if not data["files"] and not data.get("native"):
@@ -451,7 +453,11 @@ class Lsfg:
                     path.unlink()
             if self.config_path.is_file() and not self._foreign():
                 self.config_path.unlink()
-            self._save({"files": {}, "profiles": {}, **({"foreign_backup": kept} if kept else {})})
+            remaining = {"files": {}, "profiles": {}, **({"foreign_backup": kept} if kept else {})}
+            if preserve_profiles:
+                # Steam launch options are cleared. Keep preferences separate from active profiles.
+                remaining["saved_profiles"] = {**data.get("saved_profiles", {}), **data["profiles"]}
+            self._save(remaining)
             # Games whose launch options still ask for a Panel profile that no longer exists.
             return {**self.status(), "cleared": sorted({*data["profiles"], *data.get("paused", [])})}
 
@@ -476,6 +482,13 @@ class Lsfg:
                              if (Path(".local") / name).as_posix() not in moved}
             self._save(data)
             return self.status()
+
+    def switch_to_foreign(self) -> dict:
+        with self._lock:
+            if not self._manifest().get("foreign_backup"):
+                raise LsfgError("lsfg_no_backup")
+            cleared = self.uninstall(preserve_profiles=True).get("cleared", [])
+            return {**self.restore_foreign(), "cleared": cleared}
 
     def restore_foreign(self) -> dict:
         with self._lock:
@@ -533,6 +546,8 @@ class Lsfg:
                     "performance": bool(config.get("performance", True)),
                     "exe": Path(exe).name if exe else None,
                 }
+                if appid in data.get("saved_profiles", {}):
+                    data["saved_profiles"][appid] = data["profiles"][appid]
             data["paused"] = paused[-PAUSED_LIMIT:]
             self._save(data)
             self._write_config(data)

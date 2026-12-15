@@ -360,6 +360,12 @@ class UpscalerService:
                  "requested": diagnostics.fields(requested, diagnostics.REQUEST_KEYS)}
         if not global_action:
             event["snapshot"] = diagnostics.snapshot(entry.get("install"))
+        if action in ("lsfg_restore_foreign", "lsfg_adopt_foreign"):
+            try:
+                status = self.lsfg.status()
+                event["lsfg_profiles"] = {"active": len(status["profiles"]), "saved": len(status["saved_profiles"])}
+            except Exception:
+                event["lsfg_profiles"] = {"status": "unavailable"}
         if action == "lsfg_game":
             try:
                 profile = self.lsfg.status().get("profiles", {}).get(str(appid))
@@ -4189,8 +4195,7 @@ class UpscalerService:
 
     def lsfg_restore_foreign(self) -> dict:
         try:
-            cleared = self.lsfg.uninstall().get("cleared", [])
-            return {**self.lsfg.restore_foreign(), "cleared": cleared}
+            return self.lsfg.switch_to_foreign()
         except lsfg.LsfgError as error:
             raise UpscalerError(error.code) from None
 

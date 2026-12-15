@@ -340,8 +340,9 @@ export const FrameGenRow: FC<{
   ];
   const enableLossless = async (ready: LsfgStatus | null) => {
     if (!ready?.installed) setStatus(await installLsfg());
+    const settings = ready?.saved_profiles?.[appid] ?? { multiplier: 2, flow_scale: 0.75, flow_manual: false, performance: true };
     await transitionFrameGen([
-      { apply: () => saveLsfg({ multiplier: 2, flow_scale: 0.75, flow_manual: false, performance: true }), restore: () => saveLsfg(profile) },
+      { apply: () => saveLsfg(settings), restore: () => saveLsfg(profile) },
       ...retireOther("lsfg"),
     ]);
     onOptiscaler("off", null);
