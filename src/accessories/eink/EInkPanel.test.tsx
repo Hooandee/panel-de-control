@@ -44,6 +44,7 @@ vi.mock("../parts", () => ({
   SectionLabel: ({ children }: any) => <div>{children}</div>,
   StatusPill: ({ label }: any) => <div>{label}</div>,
   OptionSwatch: ({ label, onPick }: any) => <button onClick={onPick}>{label}</button>,
+  CityButton: ({ city }: any) => <button>{city ?? "accessories.city.pick"}</button>,
   Segmented: ({ values, labelPrefix, onPick }: any) => (
     <>{values.map((value: string) => <button key={value} onClick={() => onPick(value)}>{`${labelPrefix}.${value}`}</button>)}</>
   ),
@@ -54,7 +55,7 @@ vi.mock("../../navigation/showModal", () => ({ showModal: vi.fn() }));
 vi.mock("../../navigation/refocusWhenRemoved", () => ({ useRefocusWhenRemoved: () => undefined, focusControl: () => false }));
 
 import { forgetEInkDesigns, sceneOf } from "./designs";
-import { EInkPanel } from "./EInkPanel";
+import { EInkPanel, forgetEInkMenu } from "./EInkPanel";
 
 const alpha: EInkDesign = { id: "aaaaaaaa", name: "Alpha", blocks: [{ type: "clock", x: 0, y: 0, w: 8, h: 4 }] };
 const beta: EInkDesign = { id: "bbbbbbbb", name: "Beta", blocks: [{ type: "cover", x: 0, y: 0, w: 8, h: 16 }] };
@@ -77,6 +78,7 @@ const state = (over: Partial<EInkState> = {}): EInkState => ({
 beforeEach(() => {
   vi.clearAllMocks();
   forgetEInkDesigns();
+  forgetEInkMenu();
   api.state.mockResolvedValue(state());
   api.list.mockResolvedValue({ designs: [alpha, beta] });
   engine.render.mockImplementation(async (_screen: string, _prefs: EInkPrefs, _now: number, _scale: number, design: EInkDesign | null) =>
@@ -87,8 +89,10 @@ afterEach(cleanup);
 
 const settle = async () => { await act(async () => { await Promise.resolve(); await Promise.resolve(); }); };
 
+/** The gallery's own tile: the page on show wears the same name up in the card above it. */
 const pick = async (label: string) => {
-  fireEvent.click(screen.getByText(label));
+  const found = screen.getAllByText(label);
+  fireEvent.click(found[found.length - 1]);
   await settle();
 };
 
@@ -173,6 +177,49 @@ describe("the looks offered under the gallery", () => {
     await openDesigns();
     expect(screen.queryByText("eink.style.swiss")).toBeNull();
   });
+
+  it("asks the panel what Surprise would wear, not what the page is wearing now", async () => {
+    api.state.mockResolvedValue(state({ prefs: prefs({ style: "poster", styles: { clock: "retro" } }) }));
+    await open("eink.screen.clock", "eink.ui.category.info");
+    expect(engine.render.mock.calls[engine.render.mock.calls.length - 1]?.[5]).toBe("retro");
+    fireEvent.click(screen.getByText("eink.style.surprise"));
+    await settle();
+    // The look it had kept for this page has just been let go of: the panel chooses again.
+    expect(engine.render.mock.calls[engine.render.mock.calls.length - 1]?.[5]).toBe("editorial");
+  });
+
+  it("offers to show the page again once a different look is tried on it", async () => {
+    // The clock, in the look it was sent in, is what the plate is showing.
+    api.state.mockResolvedValue(state({ last_push: { at: 1, ok: true, kind: "user", fast: true, scene: sceneOf("clock", null, "editorial") } }));
+    await open("eink.screen.clock", "eink.ui.category.info");
+    expect(screen.getByText("eink.ui.shown")).toBeTruthy();
+    fireEvent.click(screen.getByText("eink.style.swiss"));
+    await settle();
+    expect(screen.queryByText("eink.ui.shown"), "a look tried on is not the one on the plate").toBeNull();
+    expect(screen.getByText("eink.ui.show")).toBeTruthy();
+  });
+
+  it("writes the clock face only when the Standby look is the one going up", async () => {
+    await open("eink.screen.clock", "eink.ui.category.info");
+    fireEvent.click(screen.getByText("eink.style.standby"));
+    await settle();
+    fireEvent.click(screen.getByText("eink.face.segments"));
+    await settle();
+    fireEvent.click(screen.getByText("eink.style.swiss"));
+    await settle();
+    await sendIt();
+    expect(api.setPrefs).not.toHaveBeenCalledWith(expect.objectContaining({ standby_face: expect.anything() }));
+    expect(api.setPrefs).toHaveBeenCalledWith({ style: "swiss", styles: {} });
+  });
+
+  it("keeps what was tried on when the plate would not take it", async () => {
+    engine.show.mockResolvedValueOnce("failed");
+    await open("eink.screen.clock", "eink.ui.category.info");
+    fireEvent.click(screen.getByText("eink.style.swiss"));
+    await sendIt();
+    expect(screen.getByText("eink.ui.show"), "the page is not on the plate").toBeTruthy();
+    expect(engine.render.mock.calls[engine.render.mock.calls.length - 1]?.[5], "and still wears the look that was chosen").toBe("swiss");
+  });
 });
 
 describe("the designs row of the quick access menu", () => {
@@ -184,6 +231,24 @@ describe("the designs row of the quick access menu", () => {
     // Both designs are the "composer" screen: only the frame's own name tells them apart.
     expect(screen.queryByText("eink.ui.shown")).toBeNull();
     expect(screen.getByText("eink.ui.show")).toBeTruthy();
+  });
+
+  it("only looks at a design: nothing is kept and nothing is drawn on the plate", async () => {
+    await openDesigns();
+    fireEvent.click(screen.getByText("Beta"));
+    await settle();
+    expect(api.setPrefs, "the design it shows is written down by «Mostrar en la placa»").not.toHaveBeenCalled();
+    expect(engine.repaint).not.toHaveBeenCalled();
+    expect(engine.show).not.toHaveBeenCalled();
+  });
+
+  it("marks the design that is on the plate, whichever one is being looked at", async () => {
+    await openDesigns();
+    fireEvent.click(screen.getByText("Beta"));
+    await settle();
+    const dots = screen.getAllByLabelText("eink.ui.badge.onPanel");
+    expect(dots, "the dot stays with Alpha, the one that was sent").toHaveLength(1);
+    expect(dots[0].parentElement?.textContent).toBe("Alpha");
   });
 
   it("waits for the design it just chose to be stored before sending it", async () => {

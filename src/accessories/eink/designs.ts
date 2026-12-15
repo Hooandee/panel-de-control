@@ -140,6 +140,9 @@ export function sceneOf(screen: string, design: EInkDesign | null, style?: strin
 /** The page a scene names, without the design or the look that follow it. */
 export const screenOfScene = (scene: string): string => scene.split("@")[0].split(":")[0];
 
+/** Which design a scene is of, when it is one of the user's own pages. */
+export const designOfScene = (scene: string): string | null => scene.split("@")[0].split(":")[1] ?? null;
+
 /** How often a design is worth redrawing: only a clock or a running session change by the minute. */
 export function designRefreshS(design: EInkDesign | null): number {
   const types = new Set((design?.blocks ?? []).map((block) => block.type));

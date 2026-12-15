@@ -27,8 +27,6 @@ registerCatalog(EINK_STRINGS);
 const TICK_MS = 30_000;
 // A page that does not change gets a look for the day, so Surprise never costs a refresh by itself.
 const DAY_MS = 86_400_000;
-// A breath between the drawings of the strip of looks: they share the thread that draws Steam.
-const STRIP_GAP_MS = 16;
 const SLEEP_FRAME_MS = 60 * 60_000;
 const ACHIEVEMENTS_TTL_MS = 5 * 60_000;
 // Art candidates are tried in turn; together they never hold a tick longer than this.
@@ -277,30 +275,6 @@ export async function renderScreen(screen: ScreenId | "sleep", prefs: EInkPrefs,
     style: context.style,
     face: context.face,
   };
-}
-
-/**
- * The same page in several looks, from one gathering of its content. The strip of looks in the menu
- * would otherwise ask Steam for the library, the friends and the screenshots once per look, on the
- * thread that draws its interface; it is also paced, so eight drawings never land in one frame.
- */
-export async function renderStyles(screen: ScreenId, prefs: EInkPrefs, styles: readonly StyleId[],
-  now = Date.now(), scale = 1, design: EInkDesign | null = null): Promise<{ style: StyleId; bits: Uint8Array }[]> {
-  // Gathered for the look that asks for the most: the others simply ignore what they do not use.
-  const page = screen as PageId;
-  const base = await buildContext(screen, prefs, now, design,
-    styles.find((id) => styleNeedsArt(id, page)) ?? styles[0]);
-  const drawn: { style: StyleId; bits: Uint8Array }[] = [];
-  for (const style of styles) {
-    await inkFontsReady(screen === "composer" ? designFonts(base.design) : styleFonts(style, base.face));
-    const surface = createSurface(document, scale);
-    const context = { ...base, style };
-    if (screen === "composer") paintDesign(surface, context);
-    else paintPage(surface, context, page);
-    drawn.push({ style, bits: surfaceBits(surface) });
-    await new Promise((resolve) => setTimeout(resolve, STRIP_GAP_MS));
-  }
-  return drawn;
 }
 
 /** Forgets what the engine believes is on the panel, so the next tick draws the page again. */
