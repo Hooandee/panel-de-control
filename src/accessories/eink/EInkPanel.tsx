@@ -211,14 +211,20 @@ export const EInkPanel: FC = () => {
   const [forAll, setForAllState] = useState(lastForAll);
   const setForAll = (on: boolean) => { lastForAll = on; setForAllState(on); };
   const settled = useRef<Promise<unknown>>(Promise.resolve());
+  // Polls are numbered, and the newest answer heard is the one the menu holds.
+  const polled = useRef(0);
+  const heard = useRef(0);
   const refresh = () => {
     // What the menu shows is the answer to the last thing it asked for. A poll is worth listening
-    // to only if it left while nothing was being written and nothing has been written since:
-    // anything else is the settings as they were before the user's last change.
+    // to only if it left while nothing was being written and nothing has been written since
+    // (anything else is the settings as they were before the user's last change), and only if no
+    // newer poll has already been heard: two of them can answer the wrong way round.
     const quiet = writesSettled();
     const at = writesAsked();
+    const id = (polled.current += 1);
     void getEInkState().then((value) => {
-      if (!quiet || writesAsked() !== at || !writesSettled()) return;
+      if (!quiet || writesAsked() !== at || !writesSettled() || id <= heard.current) return;
+      heard.current = id;
       setState(value);
       setFailed(false);
     }).catch(() => setFailed(true));
@@ -287,6 +293,8 @@ export const EInkPanel: FC = () => {
       // A setting the backend could not write is a setting that will be back as it was: say so
       // rather than show it as taken, and stop saying it once one does get through.
       if (result.ok) {
+        // Newer than every poll sent so far, so none of their late answers may undo it.
+        heard.current = polled.current;
         setState(result as unknown as EInkState);
         setWarning(null);
       } else {

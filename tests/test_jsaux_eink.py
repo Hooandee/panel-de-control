@@ -44,14 +44,18 @@ def test_only_the_two_documented_commands_reach_the_radio(frame):
 
 
 class FakeGatt:
-    def __init__(self, info=INFO_REPLY, acks=None):
+    def __init__(self, info=INFO_REPLY, acks=None, on_query=None):
         self.writes: list[tuple[bytes, bool]] = []
         self.queue: list[bytes] = []
         self.info, self.acks = info, acks
+        # What happens on the machine while the panel is being asked about itself.
+        self.on_query = on_query
 
     def write(self, data, response):
         self.writes.append((bytes(data), response))
         if data[1] == protocol.CMD_QUERY_INFO and self.info is not None:
+            if self.on_query is not None:
+                self.on_query(self)
             self.queue.append(self.info)
         elif data[1] == protocol.CMD_SEND_DATA and self.acks is not None:
             self.queue.append(self.acks)
@@ -161,11 +165,12 @@ def _advert(address="A4:C1:38:20:07:71", connected=False, battery=90):
 class FakeRadio:
     """BlueZ's cache and a scan are two different answers: `found` is what only a scan turns up."""
 
-    def __init__(self, adverts=None, powered=True, fail=None, found=None, link_battery=75):
+    def __init__(self, adverts=None, powered=True, fail=None, found=None, link_battery=75, on_query=None):
         self.adverts = [_advert()] if adverts is None else adverts
         self.found = list(found or [])
         self.powered, self.fail = powered, fail
         self.link_battery = link_battery
+        self.on_query = on_query
         self.links: list[FakeGatt] = []
         self.scans = 0
 
@@ -182,7 +187,7 @@ class FakeRadio:
     def open(self, advert):
         if self.fail:
             raise LinkError(self.fail)
-        link = FakeGatt(info=info_reply(self.link_battery))
+        link = FakeGatt(info=info_reply(self.link_battery), on_query=self.on_query)
         link.close = lambda: None
         self.links.append(link)
         return link
@@ -1069,3 +1074,30 @@ def test_a_panel_running_low_is_let_go_of_as_soon_as_its_frame_is_drawn(tmp_path
     assert svc.state()["last_push"]["ok"]
     svc.tick()
     assert svc._link is None, "and one running low does not"
+
+
+def test_a_frame_dropped_while_the_panel_was_being_asked_about_itself_is_never_written(tmp_path):
+    """Asking the panel about itself takes a moment: the user may put back what is already up."""
+    radio = FakeRadio()
+    svc, _, _ = make(tmp_path, radio)
+    shown = frame(1)
+    svc.push(shown, "user")
+    svc.tick()
+    assert svc.state()["last_push"]["ok"]
+    svc._close_link()
+
+    automatic = svc.push(frame(2), "scheduled")
+
+    # The query the transfer makes is where the user picks the picture that is already up.
+    answered = []
+
+    def interrupt(link):
+        answered.append(True)
+        if len(answered) == 1:
+            assert svc.push(shown, "user").outcome == "duplicate"
+
+    radio.on_query = interrupt
+    svc.tick()
+    assert automatic.outcome == "superseded"
+    assert svc.state()["shown"] == frame_digest(shown), "what the user asked for is still up"
+    assert not [w for w, _ in radio.links[-1].writes if w[1] == protocol.CMD_SEND_DATA], "no packet was written"

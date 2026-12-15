@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EInkDesign, EInkPrefs, EInkState } from "../../api";
 
 const api = vi.hoisted(() => ({
-  state: vi.fn(), push: vi.fn(async () => ({ ok: true, outcome: "queued" })), setPrefs: vi.fn(async () => ({ ok: true })),
+  state: vi.fn(), push: vi.fn(async () => ({ ok: true, outcome: "queued" })),
+  setPrefs: vi.fn(async (_changes: Record<string, unknown>) => ({ ok: true })),
   sleepFrame: vi.fn(async () => ({ ok: true })), designs: vi.fn(async (): Promise<{ designs: unknown[] }> => ({ designs: [] })),
   weather: vi.fn(async () => ({ reading: { temp: 8, code: 2, day: false, high: 12, low: 3 }, pending: false })),
 }));
@@ -51,6 +52,7 @@ vi.mock("./composer", () => ({ paintDesign: paint.design, designFonts: () => [] 
 
 type Engine = typeof import("./engine");
 let engine: Engine;
+let writes: typeof import("./writes");
 
 const prefs = (over: Partial<EInkPrefs> = {}): EInkPrefs => ({
   enabled: true, mode: "auto", rotation: ["clock"], rotate_minutes: 45, follow_game: true, notebook: true,
@@ -98,6 +100,7 @@ beforeEach(async () => {
   // long as the module does: every test starts with one of its own.
   vi.resetModules();
   engine = await import("./engine");
+  writes = await import("./writes");
 });
 
 afterEach(() => {
@@ -198,6 +201,31 @@ describe("an answer the engine is no longer waiting for", () => {
     expect(api.sleepFrame, "the turn stopped where it was told to").not.toHaveBeenCalled();
   });
 
+  it("gives up on a page of the user's that never goes out, instead of holding the engine for ever", async () => {
+    const never = defer<{ ok: boolean; outcome: string }>();
+    stop = engine.startEInkEngine();
+    await turn(6000);
+    const drawn = api.push.mock.calls.length;
+
+    api.push.mockImplementationOnce(() => never.promise);
+    const showing = engine.showOnPanel("steam", prefs());
+    await turn(0);
+    await turn();
+    expect(api.push.mock.calls.length, "the engine waits while it is on its way").toBe(drawn + 1);
+
+    // It never comes back: after its bound the engine is let go of and carries on by itself.
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(await showing).toBe("failed");
+    await turn();
+    expect(api.push.mock.calls.length, "the engine is drawing again").toBeGreaterThan(drawn + 1);
+
+    // And what it has to say when it finally answers changes nothing.
+    const after = api.push.mock.calls.length;
+    never.resolve({ ok: true, outcome: "queued" });
+    await turn(0);
+    expect(api.push.mock.calls.length).toBe(after);
+  });
+
   it("holds the engine back while a page the user asked for is on its way", async () => {
     const theirs = defer<{ ok: boolean; outcome: string }>();
     stop = engine.startEInkEngine();
@@ -212,6 +240,26 @@ describe("an answer the engine is no longer waiting for", () => {
 
     theirs.resolve({ ok: true, outcome: "queued" });
     await showing;
+  });
+});
+
+describe("the tree the panel grows", () => {
+  it("is measured through the same queue as every other setting", async () => {
+    const held = defer<{ ok: boolean }>();
+    api.setPrefs.mockImplementationOnce(() => held.promise as Promise<never>);
+    api.state.mockResolvedValue(state({ prefs: prefs({ bonsai: { seed: 1, planted_at: 1000, base_minutes: null } }) }));
+
+    // Something else is being written when the engine first finds the library.
+    const first = writes.writePrefs({ enabled: true });
+    stop = engine.startEInkEngine();
+    await turn(6000);
+    expect(api.setPrefs, "the measure waits its turn").toHaveBeenCalledTimes(1);
+
+    held.resolve({ ok: true });
+    await first;
+    await turn(0);
+    expect(api.setPrefs.mock.calls.map(([changes]) => changes))
+      .toEqual([{ enabled: true }, { bonsai: { base_minutes: 1200 } }]);
   });
 });
 

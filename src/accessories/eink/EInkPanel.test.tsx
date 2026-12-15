@@ -232,6 +232,29 @@ describe("the looks offered under the gallery", () => {
     expect(screen.getByLabelText("eink.ui.followGame").getAttribute("aria-pressed")).toBe("false");
   });
 
+  it("holds the newest answer when two polls cross each other", async () => {
+    vi.useFakeTimers();
+    try {
+      const slow = defer<EInkState>();
+      render(<EInkPanel />);
+      await settle();
+
+      // The first poll takes its time; the second leaves after it and answers first.
+      api.state.mockImplementationOnce(() => slow.promise);
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      api.state.mockResolvedValueOnce(state({ prefs: prefs({ notebook: false }) }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      expect(screen.getByLabelText("eink.ui.notebook").getAttribute("aria-pressed")).toBe("false");
+
+      slow.resolve(state({ prefs: prefs({ notebook: true }) }));
+      await settle();
+      expect(screen.getByLabelText("eink.ui.notebook").getAttribute("aria-pressed"),
+        "the older answer does not put the panel back as it was").toBe("false");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("stops saying a setting could not be kept once one is", async () => {
     api.setPrefs.mockResolvedValueOnce({ ok: false, error: "read-only" });
     render(<EInkPanel />);

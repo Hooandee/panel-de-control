@@ -3,7 +3,7 @@
 // differs from the one on the panel. Also keeps the sleep picture current.
 
 import {
-  getEInkState, getEInkWeather, pushEInkFrame, setEInkPrefs, setEInkSleepFrame,
+  getEInkState, getEInkWeather, pushEInkFrame, setEInkSleepFrame,
   type EInkBlock, type EInkDesign, type EInkKind, type EInkPrefs, type EInkScreen, type EInkState,
 } from "../../api";
 import { getCurrentLanguage, registerCatalog, translateForLang } from "../../i18n";
@@ -23,6 +23,7 @@ import { lookTag, paintPage, styleFonts, styleNeedsArt } from "./styles";
 import { effectiveStyle, type StylePrefs } from "./styles/choose";
 import type { PageId, StandbyFace, StyleId } from "./styles/types";
 import { EINK_STRINGS } from "./strings";
+import { writePrefs } from "./writes";
 import { recordUiDiagnostic } from "../../system/uiDiagnostics";
 
 registerCatalog(EINK_STRINGS);
@@ -42,6 +43,8 @@ const BEGIN_TIMEOUT_MS = 15_000;
 const BEGIN_MAX_MS = 60_000;
 // A tick that is still going after this is given up on: an RPC or a fetch can hang for ever.
 const TICK_TIMEOUT_MS = 60_000;
+// The same for a page the user asked for: the engine waits for it, so it cannot wait for ever.
+const SHOW_TIMEOUT_MS = 30_000;
 // How many turns a page gets to wait for what it is missing before it goes up without it.
 const INCOMPLETE_TRIES = 3;
 // With nobody around for this long, the panel is left holding a page that does not go stale.
@@ -330,17 +333,36 @@ export async function showOnPanel(screen: ScreenId, prefs: EInkPrefs, kind: EInk
   design: EInkDesign | null = null, style?: StyleId): Promise<string> {
   generation += 1;
   userPush += 1;
-  try {
-    const page = await renderScreen(screen, prefs, Date.now(), 1, design, style);
-    const result = await pushEInkFrame(toBase64(page.frame), kind, sceneOf(screen, page.design, lookTag(page.style, page.face)));
-    // The pick holds for a rotation slot, in the look it was shown in, whatever the panel is set to:
-    // a page pinned, or a game running, must not take the panel back a second later.
-    live.manual = { screen, until: Date.now() + prefs.rotate_minutes * 60_000, style: page.style };
-    return result.ok ? result.outcome : "failed";
-  } finally {
+  let waiting = true;
+  /** The engine is held back while this is on its way, so it is let go of exactly once. */
+  const done = () => {
+    if (!waiting) return false;
+    waiting = false;
     userPush -= 1;
     generation += 1;
     wake?.();
+    return true;
+  };
+  let bound: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => { bound = setTimeout(() => resolve(null), SHOW_TIMEOUT_MS); });
+  const sending = (async () => {
+    const page = await renderScreen(screen, prefs, Date.now(), 1, design, style);
+    const result = await pushEInkFrame(toBase64(page.frame), kind, sceneOf(screen, page.design, lookTag(page.style, page.face)));
+    return { page, result };
+  })();
+  // A render or a call that never answers would hold the engine back for ever: it is given up on,
+  // and what it has to say when it finally speaks is no longer listened to.
+  sending.catch(() => undefined);
+  try {
+    const sent = await Promise.race([sending, timeout]);
+    if (sent === null || !waiting) return "failed";
+    // The pick holds for a rotation slot, in the look it was shown in, whatever the panel is set to:
+    // a page pinned, or a game running, must not take the panel back a second later.
+    live.manual = { screen, until: Date.now() + prefs.rotate_minutes * 60_000, style: sent.page.style };
+    return sent.result.ok ? sent.result.outcome : "failed";
+  } finally {
+    clearTimeout(bound);
+    done();
   }
 }
 
@@ -435,7 +457,7 @@ export function startEInkEngine(): () => void {
       if (prefs.bonsai.base_minutes === null) {
         const libraryMinutes = data.totalMinutes();
         // Planted once the library has loaded: a base of zero would grow the tree all at once.
-        if (libraryMinutes > 0) void setEInkPrefs({ bonsai: { base_minutes: libraryMinutes } }).catch(() => undefined);
+        if (libraryMinutes > 0) void writePrefs({ bonsai: { base_minutes: libraryMinutes } }).catch(() => undefined);
       }
       // Somebody else changed the panel (the sleep picture, the vendor app): put the page back.
       if (sentDigest && !state.pending && state.shown !== sentDigest) lastKey = "";

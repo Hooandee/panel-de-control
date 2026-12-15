@@ -549,12 +549,20 @@ class EInkService:
             info = session.query_info()
             with self._lock:
                 self._note_battery(info.battery, "panel")
-                decision = self._governor.decide(request.digest, request.kind)
-                if decision is not Decision.ALLOW:
+                # Asking the panel about itself takes a moment, and anything may have happened in
+                # it: the user putting the picture that is up there back, which drops this frame.
+                # The check and the flag that stops it being dropped again go under one lock.
+                superseded = self._pending is not request or self._stopping
+                decision = Decision.ALLOW if superseded else self._governor.decide(request.digest, request.kind)
+                if superseded or decision is not Decision.ALLOW:
                     self._probe = "ready"
                     self._link_until = self._monotonic() + self._linger_s(linger)
-                    if self._pending is request:
+                    if not superseded and self._pending is request:
                         self._retry_at = self._monotonic() + self._governor.retry_in(request.kind, None, decision)
+                else:
+                    self._in_flight = request
+            if superseded:
+                return
             if decision is not Decision.ALLOW:
                 if decision is Decision.DUPLICATE:
                     self._finish(request, "duplicate")
@@ -562,8 +570,6 @@ class EInkService:
                     self._log("INFO", "eink_push_held", kind=request.kind, battery=info.battery,
                               decision=decision.value)
                 return
-            with self._lock:
-                self._in_flight = request
             try:
                 sent = session.send_frame(request.frame, fast=fast, info=info)
             finally:
