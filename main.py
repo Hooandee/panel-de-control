@@ -12158,7 +12158,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         report = {key: private(value) if key in ("options", "game_options", "shown_options") else value
                   for key, value in state.items() if key != "catalog"}
         eink = await asyncio.to_thread(self._eink_runtime().state)
-        report["eink"] = {key: value for key, value in eink.items() if key not in ("shown", "battery_log")}
+        report["eink"] = {key: value for key, value in eink.items() if key not in ("shown", "battery_log", "prefs")}
+        report["eink"]["prefs"] = {key: (bool(value) if key == "city" else value)
+                                   for key, value in eink.get("prefs", {}).items() if key != "bonsai"}
         return report
 
     async def set_accessory_scene(self, scene_id, options=None) -> dict:
@@ -12250,6 +12252,21 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     async def set_eink_sleep_frame(self, frame=None) -> dict:
         return await self._accessory_call(self._eink_runtime().set_sleep_frame, frame)
+
+    async def set_eink_prefs(self, changes) -> dict:
+        return await self._accessory_call(self._eink_runtime().set_prefs, dict(changes or {}))
+
+    async def get_eink_weather(self) -> dict:
+        return await asyncio.to_thread(self._eink_runtime().weather)
+
+    async def list_eink_designs(self) -> dict:
+        return await asyncio.to_thread(self._eink_runtime().list_designs)
+
+    async def save_eink_design(self, design) -> dict:
+        return await self._accessory_call(self._eink_runtime().save_design, dict(design or {}))
+
+    async def delete_eink_design(self, design_id) -> dict:
+        return await self._accessory_call(self._eink_runtime().delete_design, str(design_id or ""))
 
     async def pause_jsaux_eink_app(self) -> dict:
         return await asyncio.to_thread(self._eink_runtime().pause_official_app)
@@ -17281,7 +17298,7 @@ journal.trace_calls(
         "set_ui_active", "set_current_game", "set_ui_prefs", "kiosk_steam_result", "set_eco_screen",
         "get_accessories_state", "preview_accessory_scene", "list_accessory_drawings", "load_accessory_drawing",
         # The E-Ink service journals every transfer itself; frames are 38 KB.
-        "get_eink_state", "push_eink_frame",
+        "get_eink_state", "push_eink_frame", "get_eink_weather",
         "get_theme_storage", "set_theme_storage", "force_close_game", "pause_theme_game", "resume_theme_game",
     }),
     automatic=frozenset({"load_theme_extension"}),
@@ -17289,7 +17306,9 @@ journal.trace_calls(
         "submit_report", "set_aside_theme_leftovers", "add_upscaler_mod", "prepare_early_theme_install",
         "commit_theme_install", "rollback_theme_install", "acknowledge_theme_install_rollback",
         "begin_theme_activation", "settle_theme_activation", "acknowledge_theme_activation",
-        "save_accessory_drawing", "accessory_event", "set_eink_sleep_frame",
+        "save_accessory_drawing", "accessory_event", "set_eink_sleep_frame", "set_eink_prefs",
+        # A design carries whatever the user typed into it.
+        "save_eink_design",
         # Weather options carry the user's city.
         "set_accessory_scene", "set_accessory_game_scene", "search_accessory_cities",
     }),

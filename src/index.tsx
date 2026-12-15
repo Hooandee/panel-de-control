@@ -64,6 +64,7 @@ import { startSteamPerformanceOwnership } from "./steam/performanceOwnership";
 import { startGameWatcher } from "./tdp/gameWatcher";
 import { startAccessoryArtWatcher } from "./accessories/gameArt";
 import { startAccessorySteamEvents } from "./accessories/steamEvents";
+import { startEInkEngine } from "./accessories/eink/engine";
 import { closeAccessoryEditor } from "./accessories/editorRoute";
 import { startCollectionsHeal } from "./steam/healCollections";
 import { resumeGeInstall } from "./upscalers/jobRunner";
@@ -284,6 +285,7 @@ export default definePlugin(() => {
   const stopGameWatcher = startGameWatcher();
   const stopAccessoryArtWatcher = startAccessoryArtWatcher();
   const stopAccessorySteamEvents = startAccessorySteamEvents();
+  const stopEInkEngine = startEInkEngine();
   const stopCollectionsHeal = startCollectionsHeal(
     () => (globalThis as { collectionStore?: object }).collectionStore,
     (healed) => recordUntilJournalOpen("steam", "collections_heal", JSON.stringify({ healed })),
@@ -408,6 +410,7 @@ export default definePlugin(() => {
       stopGameWatcher();
       stopAccessoryArtWatcher();
       stopAccessorySteamEvents();
+      stopEInkEngine();
       closeAccessoryEditor();
       stopFrontendErrorReporting();
       setStaleBackendSink(null);

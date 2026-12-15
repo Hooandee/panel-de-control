@@ -252,6 +252,30 @@ export const theme = {
       original: HUE_WHEEL,
     } as Record<string, string>,
   },
+  // The JSAUX E-INK faceplate as previewed in Accessories: warm paper, soft black ink and the
+  // bezel around the 648x480 panel (they mirror the e-paper, so they don't follow the accent).
+  eink: {
+    paper: [233, 231, 224] as const,
+    ink: [28, 28, 30] as const,
+    bezel: "#121214",
+    shadow: "0 10px 28px rgba(0,0,0,0.45)",
+  },
+  // The card at the top of each faceplate's page (src/accessories/Hero.tsx), shared by both panels.
+  accessory: {
+    // A getter: the glow follows the accent and the theme's surfaces while the menu is open.
+    get glow(): string {
+      return `radial-gradient(120% 80% at 50% 0%, rgba(${themedColor.accentRgb},0.14), ${themedColor.surfaceRaised} 60%)`;
+    },
+    /** The badge that says the page is the one on the plate, and the one that says it is a preview. */
+    badgeOn: "rgba(126,224,160,0.92)",
+    badgeText: "#08110c",
+    /** The Show button once there is nothing left to send, and the idle half of a row of choices. */
+    done: "rgba(255,255,255,0.06)",
+    /** Under a swatch the gamepad is sitting on. */
+    focus: "rgba(255,255,255,0.08)",
+    /** The dark heart of the picture on a tile that acts instead of showing a page. */
+    actionArt: "#0a090b",
+  },
   // Shared by the full-screen editors (src/components/editor).
   editor: {
     customSwatch: HUE_WHEEL,

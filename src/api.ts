@@ -1549,6 +1549,68 @@ export interface EInkState {
   sleep_frame: boolean;
   shown: string | null;
   official_active: boolean;
+  prefs: EInkPrefs;
+}
+
+export type EInkScreen =
+  | "newspaper" | "bonsai" | "clock" | "weather" | "calendar" | "dashboard"
+  | "game" | "achievements" | "photos" | "notebook" | "steam" | "forgotten" | "composer";
+
+export type EInkStyle = "standby" | "negative" | "swiss" | "poster" | "retro" | "playful" | "editorial";
+export type EInkStandbyFace = "round" | "condensed" | "serif" | "segments";
+
+/** A piece of a design: where it sits on the 24x20 grid and the options of its kind. */
+export interface EInkBlock {
+  type: "text" | "clock" | "date" | "weather" | "cover" | "title" | "stats" | "photo"
+    | "bonsai" | "friends" | "fortnight" | "forgotten" | "line" | "frame";
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  text?: string;
+  /** The three faces of the paper look, then the signature face of each of the other looks. */
+  font?: "serif" | "display" | "sans" | "round" | "heavy" | "grotesk" | "condensed" | "elegant" | "pixel" | "terminal" | "soft";
+  size?: "s" | "m" | "l" | "xl" | "fit";
+  align?: "left" | "center" | "right";
+  italic?: boolean;
+  format?: "long" | "short";
+  source?: "last" | "rotate";
+}
+
+export interface EInkDesign {
+  /** Empty while the design has never been saved. */
+  id: string;
+  name: string;
+  blocks: EInkBlock[];
+}
+
+export interface EInkPrefs {
+  enabled: boolean;
+  mode: "auto" | EInkScreen;
+  rotation: EInkScreen[];
+  rotate_minutes: number;
+  follow_game: boolean;
+  notebook: boolean;
+  sleep: "off" | "bonsai" | "newspaper" | "game";
+  city: WeatherCity | null;
+  /** The design the composer screen shows. */
+  design: string | null;
+  /**
+   * The look every page wears: "surprise" lets the panel change it as often as it changes page.
+   * These three are missing from a settings file written before looks existed, so everything that
+   * reads them falls back; they are optional here for the same reason.
+   */
+  style?: "surprise" | EInkStyle;
+  /** A look fixed for one page only, which wins over the one above. */
+  styles?: Partial<Record<EInkScreen, EInkStyle>>;
+  /** The clock face the Standby look wears. */
+  standby_face?: EInkStandbyFace;
+  bonsai: { seed: number; planted_at: number; base_minutes: number | null };
+}
+
+export interface EInkWeather {
+  reading: { temp: number; code: number; day: boolean; high: number; low: number } | null;
+  pending: boolean;
 }
 
 type EInkResult<T> = ({ ok: true } & T) | { ok: false; error: string };
@@ -1559,6 +1621,11 @@ export const searchEInk = callable<[], EInkResult<EInkState>>("search_eink");
 export const forgetEInk = callable<[], EInkResult<EInkState>>("forget_eink");
 export const setEInkSleepFrame = callable<[frame: string | null], EInkResult<EInkState>>("set_eink_sleep_frame");
 export const pauseJsauxEInkApp = callable<[], { ok: boolean }>("pause_jsaux_eink_app");
+export const setEInkPrefs = callable<[changes: Partial<Omit<EInkPrefs, "bonsai">> & { bonsai?: { base_minutes: number } }], EInkResult<EInkState>>("set_eink_prefs");
+export const getEInkWeather = callable<[], EInkWeather>("get_eink_weather");
+export const listEInkDesigns = callable<[], { designs: EInkDesign[] }>("list_eink_designs");
+export const saveEInkDesign = callable<[design: EInkDesign], EInkResult<{ id: string }>>("save_eink_design");
+export const deleteEInkDesign = callable<[id: string], EInkResult<{ removed: boolean }>>("delete_eink_design");
 export const getDuoArtwork = callable<[], Record<string, import("./themes/artwork").GameArtwork>>("get_duo_artwork");
 export const getThemeGroups = callable<[account: string], unknown[]>("get_theme_groups");
 export const setThemeGroups = callable<[account: string, groups: unknown[]], { ok: boolean; error?: string; groups?: unknown[] }>("set_theme_groups");

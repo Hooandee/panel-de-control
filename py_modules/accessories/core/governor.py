@@ -8,6 +8,12 @@ from enum import Enum
 _HOUR = 3600.0
 _DAY = 24 * _HOUR
 _OWN_BUDGET = ("user", "boundary", "restore")
+# The budget tightens as the panel empties: below LOW_BATTERY_PCT the gaps stretch and a live page
+# settles down, below _CRITICAL_PCT only what the user asked for and the picture for the night.
+LOW_BATTERY_PCT = 20
+_LOW_FACTOR = 5.0
+_LOW_LIVE_S = 15 * 60.0
+_CRITICAL_PCT = 5
 
 
 @dataclass(frozen=True)
@@ -33,9 +39,10 @@ class Decision(Enum):
 
 class Governor:
     def __init__(self, clock: Callable[[], float] = time.time, snapshot: dict | None = None,
-                 limits: Limits | None = None):
+                 limits: Limits | None = None, battery: Callable[[], int | None] = lambda: None):
         self._clock = clock
         self._limits = limits or Limits()
+        self._battery = battery
         self._uploads: list[tuple[float, str, str | None]] = []
         self._last_hash: str | None = None
         self._restore(snapshot or {})
@@ -46,6 +53,9 @@ class Governor:
         now = self._clock()
         self._prune(now)
         if len(self._uploads) >= self._limits.daily_ceiling:
+            return Decision.BUDGET
+        charge = self._charge()
+        if charge is not None and charge < _CRITICAL_PCT and kind not in ("user", "restore"):
             return Decision.BUDGET
         if kind == "user":
             recent = sum(1 for t, k, _ in self._uploads if k == "user" and now - t < _HOUR)
@@ -69,7 +79,7 @@ class Governor:
             return Decision.BUDGET
         if len(automatic) >= self._limits.automatic_per_day:
             return Decision.BUDGET
-        gap = self._limits.min_gap.get(kind, self._limits.min_gap["scheduled"])
+        gap = self._gap(kind)
         relevant = self._relevant(kind, metric, automatic)
         if relevant and now - max(relevant) < gap:
             return Decision.TOO_SOON
@@ -79,7 +89,7 @@ class Governor:
         now = self._clock()
         self._prune(now)
         automatic = [(t, k, m) for t, k, m in self._uploads if k not in _OWN_BUDGET]
-        gap = self._limits.min_gap.get(kind, self._limits.min_gap["scheduled"])
+        gap = self._gap(kind)
         if kind == "boundary":
             gap, relevant = self._limits.boundary_gap, [t for t, k, _ in self._uploads if k == "boundary"]
         else:
@@ -112,6 +122,21 @@ class Governor:
 
     def snapshot(self) -> dict:
         return {"last_hash": self._last_hash, "uploads": [list(u) for u in self._uploads]}
+
+    def _charge(self) -> int | None:
+        try:
+            charge = self._battery()
+        except Exception:  # noqa: BLE001 - a budget must never fail over a reading
+            return None
+        return charge if isinstance(charge, int) and not isinstance(charge, bool) else None
+
+    def _gap(self, kind: str) -> float:
+        """How long after the last write of its kind another is worth it, given the charge left."""
+        gap = self._limits.min_gap.get(kind, self._limits.min_gap["scheduled"])
+        charge = self._charge()
+        if charge is None or charge >= LOW_BATTERY_PCT:
+            return gap
+        return max(gap * _LOW_FACTOR, _LOW_LIVE_S if kind == "live" else 0.0)
 
     def _relevant(self, kind: str, metric: str | None, automatic: list) -> list[float]:
         if kind == "live":

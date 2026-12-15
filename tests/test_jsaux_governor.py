@@ -133,3 +133,50 @@ def test_a_daily_ceiling_covers_every_kind_of_write():
         if clock[0] - 1000 > 86400:
             break
     assert allowed <= governor.Limits().daily_ceiling
+
+
+def test_a_faceplate_running_low_refreshes_itself_far_less_often():
+    clock = [1000.0]
+    charge = [80]
+    gov = governor.Governor(lambda: clock[0], battery=lambda: charge[0])
+    gov.record("a", ok=True, kind="scheduled")
+
+    clock[0] += 25
+    assert gov.decide("b", "scheduled") is governor.Decision.ALLOW, "a full panel waits its usual gap"
+
+    charge[0] = 15
+    gov.record("b", ok=True, kind="scheduled")
+    clock[0] += 25
+    assert gov.decide("c", "scheduled") is governor.Decision.TOO_SOON, "a low one waits five times as long"
+    assert gov.retry_in("scheduled") > 25
+    clock[0] += 100
+    assert gov.decide("c", "scheduled") is governor.Decision.ALLOW
+
+
+def test_a_live_page_settles_down_to_a_quarter_of_an_hour_when_the_panel_is_low():
+    clock = [1000.0]
+    charge = [15]
+    gov = governor.Governor(lambda: clock[0], battery=lambda: charge[0])
+    gov.record("a", ok=True, kind="live", metric="clock")
+    clock[0] += 14 * 60
+    assert gov.decide("b", "live", "clock") is governor.Decision.TOO_SOON
+    clock[0] += 2 * 60
+    assert gov.decide("b", "live", "clock") is governor.Decision.ALLOW
+
+
+def test_an_almost_empty_faceplate_only_takes_what_the_user_asked_for():
+    clock = [1000.0]
+    gov = governor.Governor(lambda: clock[0], battery=lambda: 3)
+    assert gov.decide("a", "scheduled") is governor.Decision.BUDGET
+    assert gov.decide("a", "live", "clock") is governor.Decision.BUDGET
+    assert gov.decide("a", "alert") is governor.Decision.BUDGET
+    assert gov.decide("a", "user") is governor.Decision.ALLOW
+    assert gov.decide("a", "restore") is governor.Decision.ALLOW, "the picture for the night still goes up"
+
+
+def test_a_panel_that_does_not_say_its_charge_keeps_the_usual_budget():
+    clock = [1000.0]
+    gov = governor.Governor(lambda: clock[0], battery=lambda: None)
+    gov.record("a", ok=True, kind="scheduled")
+    clock[0] += 25
+    assert gov.decide("b", "scheduled") is governor.Decision.ALLOW

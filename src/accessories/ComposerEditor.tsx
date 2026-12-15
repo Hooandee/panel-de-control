@@ -16,6 +16,7 @@ import { Chip, ChipRow, IconButton, InspectorGroup, useEditorControls, useLive }
 import { PixelEditorShell } from "./PixelEditorShell";
 import { decodeFrames, DecodedFrames, PANEL_H, PANEL_W } from "./pixelFrames";
 import { PixelPreview } from "./PixelPreview";
+import { chunk } from "./parts";
 
 export interface Block {
   type: "clock" | "date" | "text" | "metric" | "icon" | "drawing" | "pill" | "sticker";
@@ -58,8 +59,6 @@ export const STARTER_LAYOUT: Block[] = [
 const navigation = createThemeNavigationAccess({ allowInactiveContext: true });
 
 const next = <T,>(list: T[], value: T | undefined): T => list[(list.indexOf(value as T) + 1) % list.length];
-const chunk = <T,>(list: T[], size: number): T[][] =>
-  Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
 const hasFont = (block: Block) => ["text", "pill", "clock", "date", "metric"].includes(block.type);
 const swapped = (a: Block | undefined, b: Block | undefined) => ((a?.rot ?? 0) - (b?.rot ?? 0)) % 180 !== 0;
 

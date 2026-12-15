@@ -62,13 +62,17 @@ class Session:
             raise LinkError("info", "no answer" if reply is None else bytes(reply).hex())
         return info
 
-    def send_frame(self, frame: bytes, fast: bool = True) -> Sent:
+    def send_frame(self, frame: bytes, fast: bool = True, info: protocol.DeviceInfo | None = None) -> Sent:
         """Fast mode writes without response and syncs every SYNC_EVERY packets; safe mode waits on
-        every packet, which some firmware acknowledges by notification instead."""
+        every packet, which some firmware acknowledges by notification instead.
+
+        The caller may pass the answer to its own info query, to look at what the panel said about
+        itself before deciding to spend its battery on a frame.
+        """
         if len(frame) != protocol.FRAME_BYTES:
             raise LinkError("frame", f"{len(frame)} bytes")
         # The firmware only draws a frame that follows an info query.
-        info = self.query_info()
+        info = info if info is not None else self.query_info()
         if not info.is_panel():
             raise LinkError("geometry", f"{info.width}x{info.height} mode {info.color_mode}")
         size = info.packet_size

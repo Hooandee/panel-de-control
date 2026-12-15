@@ -11,6 +11,9 @@ importers:
       '@decky/api':
         specifier: ^1.2.0
         version: 1.2.0
+      '@fontsource/archivo-black':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource/b612-mono':
         specifier: ^5.3.1
         version: 5.3.1
@@ -35,10 +38,16 @@ importers:
       '@fontsource/fredoka':
         specifier: ^5.3.1
         version: 5.3.1
+      '@fontsource/instrument-serif':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource/inter':
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/jetbrains-mono':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/literata':
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/michroma':
@@ -57,6 +66,9 @@ importers:
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/space-grotesk':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/unbounded':
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/vt323':
@@ -92,7 +104,7 @@ importers:
         version: 19.3.0(@types/react@19.3.3)
       '@types/webpack':
         specifier: ^5.28.5
-        version: 5.28.5(lightningcss@1.33.0)(postcss@8.5.34)
+        version: 5.28.5
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
@@ -138,6 +150,9 @@ packages:
   '@decky/ui@5.0.4':
     resolution: {integrity: sha512-DAqNvxRCJRVymSIjSXoods3JO/H0d2o8+Xe9FP8GWvlXaoOUrkHs7mI2tpa5/tmrwTMIEnw5hFTNpzUMc2trgQ==}
 
+  '@fontsource/archivo-black@5.3.1':
+    resolution: {integrity: sha512-SdfQ0o8JjtIANNWe9IO360wqAGlCBvNuEiQaUhL+N/34YqmEeh1jOdCkdS/Q5JGOVo7uyeRzj2Qc3j2jh6X5aA==}
+
   '@fontsource/b612-mono@5.3.1':
     resolution: {integrity: sha512-p2HeU6635VTmoCntMHDGeGHLiP5b0Mv7NSNDYy5aN1sKWmwhmOiou8EPI4qRyjpGCuVvJFUZLf5/EmuHNxa2Ag==}
 
@@ -162,11 +177,17 @@ packages:
   '@fontsource/fredoka@5.3.1':
     resolution: {integrity: sha512-SlxQ/5ycMIup/ydXYrXJylo2b1Mw9h4efFKtbJQc2HsKtJDz0229qr5wY7McOiwIxpY5xJKBk6y+sLyOAf1E+g==}
 
+  '@fontsource/instrument-serif@5.3.1':
+    resolution: {integrity: sha512-Z1xRLMeqGfl774ebhwMG7LeOjheQVb/y8vonL7stYirkT/tKA506JJr2Pa0gwHBaiYMMf6CN+cw9bpPhBKdhHQ==}
+
   '@fontsource/inter@5.3.1':
     resolution: {integrity: sha512-RaUCOltVCcHt10SO6RK5+93r+TfQkvgqZNetztdxEfEwb/+nLNGrDryDKg3giaDv5w5b9jL3WGFh4PIBUHhRHw==}
 
   '@fontsource/jetbrains-mono@5.3.1':
     resolution: {integrity: sha512-3OfoLKmS/+uhTMWUhJRlrzkw/1L0fFQ76nMa6KEa4XooF2vI1h8kFIf2G7LOt9GMiYnXWHBfFKwDjrpjqy/5bQ==}
+
+  '@fontsource/literata@5.3.1':
+    resolution: {integrity: sha512-qcxAcxa/JMLbPHHGTV759HD3peVXKTB4pnfxnegSz1BbJwFs448zv8ek46nb5xHE349Ms1W0/L2ZmB8dz4OFag==}
 
   '@fontsource/michroma@5.3.1':
     resolution: {integrity: sha512-02TsooD/EBlsHUoYR2XUrr3oyAivHKzzOtf9oF1p6qAtjY6PbwlMzNZ1FysB6GO8Ze7DKu7UK4zrm+DUuLt3KQ==}
@@ -185,6 +206,9 @@ packages:
 
   '@fontsource/space-grotesk@5.3.1':
     resolution: {integrity: sha512-z5zh+8Ik923J2wJy51NxiDVcGEV5PAkYCXKJ4PMle6m6A6p4nIYKdTcN+MWxxRvsQG25/8Cg3FzY7gn0V9Xsnw==}
+
+  '@fontsource/unbounded@5.3.1':
+    resolution: {integrity: sha512-X1xvgcIEPHZ3CdsDlp/s7F8LNNg6IzuIuGKqd8QU6MHcrD9J2+AL3kcb/KO8M+4mS4aS9fEnKrEGWDt4sSK0Ew==}
 
   '@fontsource/vt323@5.3.1':
     resolution: {integrity: sha512-UM/neITYKqD6cuuc12as+f0EMMWmBSGkMJJKkqvdknrV/GMccu7fgb/2oxKJbK5N/HV9Euln7FM1X65dPeAH0Q==}
@@ -504,7 +528,6 @@ packages:
     resolution: {integrity: sha512-0wcj+QBZ8t/bnadTOwxf3XbGdpNNlVjUI3fuB4c6zqBk2VGV77jTF9pUPQuQvSZHmjSqqPH3LmJPp+dM7P2YwA==}
     cpu: [x64]
     os: [linux]
-    libc: [musl]
 
   '@rollup/rollup-openbsd-x64@4.70.1':
     resolution: {integrity: sha512-6Deu086j+fZcwUdrtOxRyRKrHT3xkvBrTQfgsZPN3/rQ6UzKV6G/hMJDmm0zAzwRGzImm8ZkIAj5awkuoJXRfA==}
@@ -1755,6 +1778,8 @@ snapshots:
 
   '@decky/ui@5.0.4': {}
 
+  '@fontsource/archivo-black@5.3.1': {}
+
   '@fontsource/b612-mono@5.3.1': {}
 
   '@fontsource/barlow-condensed@5.3.1': {}
@@ -1771,9 +1796,13 @@ snapshots:
 
   '@fontsource/fredoka@5.3.1': {}
 
+  '@fontsource/instrument-serif@5.3.1': {}
+
   '@fontsource/inter@5.3.1': {}
 
   '@fontsource/jetbrains-mono@5.3.1': {}
+
+  '@fontsource/literata@5.3.1': {}
 
   '@fontsource/michroma@5.3.1': {}
 
@@ -1786,6 +1815,8 @@ snapshots:
   '@fontsource/silkscreen@5.3.1': {}
 
   '@fontsource/space-grotesk@5.3.1': {}
+
+  '@fontsource/unbounded@5.3.1': {}
 
   '@fontsource/vt323@5.3.1': {}
 
@@ -2070,11 +2101,11 @@ snapshots:
 
   '@types/resolve@1.20.2': {}
 
-  '@types/webpack@5.28.5(lightningcss@1.33.0)(postcss@8.5.34)':
+  '@types/webpack@5.28.5':
     dependencies:
       '@types/node': 26.0.1
       tapable: 2.3.3
-      webpack: 5.108.1(lightningcss@1.33.0)(postcss@8.5.34)
+      webpack: 5.108.1
     transitivePeerDependencies:
       - '@minify-html/node'
       - '@swc/core'
@@ -2258,8 +2289,8 @@ snapshots:
       clean-stack: 2.2.0
       indent-string: 4.0.0
 
-  ajv-formats@2.1.1:
-    dependencies:
+  ajv-formats@2.1.1(ajv@8.20.0):
+    optionalDependencies:
       ajv: 8.20.0
 
   ajv-keywords@5.1.0(ajv@8.20.0):
@@ -2657,16 +2688,13 @@ snapshots:
     dependencies:
       brace-expansion: 2.1.7
 
-  minimizer-webpack-plugin@5.6.1(lightningcss@1.33.0)(postcss@8.5.34)(webpack@5.108.1(lightningcss@1.33.0)(postcss@8.5.34)):
+  minimizer-webpack-plugin@5.6.1(webpack@5.108.1):
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       jest-worker: 27.5.1
       schema-utils: 4.3.3
       terser: 5.51.4
-      webpack: 5.108.1(lightningcss@1.33.0)(postcss@8.5.34)
-    optionalDependencies:
-      lightningcss: 1.33.0
-      postcss: 8.5.34
+      webpack: 5.108.1
 
   minipass@7.1.3: {}
 
@@ -2851,7 +2879,7 @@ snapshots:
     dependencies:
       '@types/json-schema': 7.0.15
       ajv: 8.20.0
-      ajv-formats: 2.1.1
+      ajv-formats: 2.1.1(ajv@8.20.0)
       ajv-keywords: 5.1.0(ajv@8.20.0)
 
   shebang-command@2.0.0:
@@ -3001,7 +3029,7 @@ snapshots:
 
   webpack-sources@3.5.0: {}
 
-  webpack@5.108.1(lightningcss@1.33.0)(postcss@8.5.34):
+  webpack@5.108.1:
     dependencies:
       '@types/estree': 1.0.9
       '@types/json-schema': 7.0.15
@@ -3019,7 +3047,7 @@ snapshots:
       graceful-fs: 4.2.11
       loader-runner: 4.3.2
       mime-db: 1.54.0
-      minimizer-webpack-plugin: 5.6.1(lightningcss@1.33.0)(postcss@8.5.34)(webpack@5.108.1(lightningcss@1.33.0)(postcss@8.5.34))
+      minimizer-webpack-plugin: 5.6.1(webpack@5.108.1)
       neo-async: 2.6.2
       schema-utils: 4.3.3
       tapable: 2.3.3

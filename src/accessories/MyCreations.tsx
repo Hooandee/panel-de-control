@@ -1,5 +1,4 @@
 import { openFilePicker } from "@decky/api";
-import { Focusable } from "@decky/ui";
 import { FC, useCallback, useEffect, useState } from "react";
 import { LuBlocks, LuImagePlus, LuPencil } from "react-icons/lu";
 
@@ -14,12 +13,12 @@ import { importImage } from "./imageImport";
 import { decodeFrames, DecodedFrames } from "./pixelFrames";
 import { PixelPreview } from "./PixelPreview";
 import { forgetPreviews, setSceneDraft, usePreviewEpoch } from "./useAccessories";
-import { getQamDocument } from "../qamDocument";
-import { createThemeNavigationAccess } from "../themes/runtime/navigationAccess";
-import { useLive } from "../components/editor";
-import { OnPanelDot, TileRows, tileStyle } from "./tiles";
+import { focusSoon, tileKey } from "./focusNeighbour";
+import { AccessoryTile, ActionArt, TileRows } from "./tiles";
 
 const TILE_PITCH = 1.75;
+const ART_W = Math.round(64 * TILE_PITCH);
+const ART_H = Math.round(54 * TILE_PITCH);
 
 // The section re-renders on every state poll: decoding the same thumbnail each time made every
 // tile repaint, so decoded thumbnails are kept by their content.
@@ -55,44 +54,6 @@ function thumbFrames(thumb: string): DecodedFrames {
   return decodeFrames({ palette, frames: [btoa(raw)], delays: [100], firmwareAnimation: null });
 }
 
-const Tile: FC<{
-  selected: boolean;
-  onPanel?: boolean;
-  label: string;
-  /** Focus comes back to a tile by this label after a dialog, so it must not change with a rename. */
-  focusKey?: string;
-  onChoose: () => void;
-  onEdit?: () => void;
-  onDelete?: () => void;
-  children: React.ReactNode;
-}> = ({ selected, onPanel, label, focusKey, onChoose, onEdit, onDelete, children }) => {
-  const { t } = useI18n();
-  const [focused, setFocused] = useState(false);
-  const choose = useLive(onChoose);
-  const edit = useLive(() => onEdit?.());
-  const remove = useLive(() => onDelete?.());
-  return (
-    <Focusable onActivate={choose} onClick={choose} aria-label={focusKey}
-      onSecondaryButton={onEdit ? edit : undefined} onSecondaryActionDescription={onEdit ? t("accessories.draw.edit") : undefined}
-      onOptionsButton={onDelete ? remove : undefined} onOptionsActionDescription={onDelete ? t("accessories.draw.delete") : undefined}
-      onGamepadFocus={() => setFocused(true)} onGamepadBlur={() => setFocused(false)} style={tileStyle(focused, selected)}>
-      {children}
-      <div style={{ display: "flex", alignItems: "center", gap: 5, maxWidth: "100%", justifyContent: "center", minWidth: 0 }}>
-        {onPanel && <OnPanelDot />}
-        <span style={{ fontSize: theme.font.caption, fontWeight: 650, color: selected || focused ? theme.color.textPrimary : theme.color.textMuted,
-          whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}</span>
-      </div>
-    </Focusable>
-  );
-};
-
-const ActionArt: FC<{ icon: React.ReactNode }> = ({ icon }) => (
-  <div style={{ width: Math.round(64 * TILE_PITCH), height: Math.round(54 * TILE_PITCH), borderRadius: 6, display: "flex", alignItems: "center",
-    justifyContent: "center", background: `radial-gradient(circle at 50% 40%, rgba(${theme.color.accentRgb},0.25), #0a090b 70%)`, color: theme.color.accent }}>
-    {icon}
-  </div>
-);
-
 // The file picker closes the menu, so an import ends in whichever panel is mounted by then.
 let importFailedNow = false;
 const importWatchers = new Set<(failed: boolean) => void>();
@@ -113,25 +74,7 @@ function useImportFailed(): boolean {
   return failed;
 }
 
-const drawingKey = (id: string) => `drawing:${id}`;
-const focusNav = createThemeNavigationAccess({ allowInactiveContext: true });
-
-// The deleted tile was the dialog's opener, so Steam would drop focus on the QAM tabs: put it on
-// its neighbour once the reopened menu has drawn it.
-function focusSoon(label: string): void {
-  const deadline = Date.now() + 2000;
-  const attempt = () => {
-    const doc = getQamDocument();
-    const target = Array.from(doc?.querySelectorAll<HTMLElement>(".pdc-root .Focusable") ?? [])
-      .find((element) => (element.getAttribute("aria-label") || element.textContent || "").trim() === label);
-    if (target) {
-      focusNav.focus(target);
-      if (target.classList.contains("gpfocus")) return;
-    }
-    if (Date.now() < deadline) window.setTimeout(attempt, 50);
-  };
-  window.setTimeout(attempt, 0);
-}
+const drawingTile = (id: string) => tileKey("drawing", id);
 
 export const MyCreations: FC<{
   selectedDrawing: string | null;
@@ -168,7 +111,7 @@ export const MyCreations: FC<{
       onConfirm: () => {
         const at = drawings.findIndex((drawing) => drawing.id === summary.id);
         const neighbour = drawings[at + 1] ?? drawings[at - 1];
-        focusSoon(neighbour ? drawingKey(neighbour.id) : t("accessories.draw.new"));
+        focusSoon(neighbour ? drawingTile(neighbour.id) : t("accessories.draw.new"));
         void deleteAccessoryDrawing(summary.id).catch(() => undefined).then(() => {
         forgetPreviews();
         refresh();
@@ -205,22 +148,22 @@ export const MyCreations: FC<{
   return (
     <>
     <TileRows>
-      <Tile selected={false} label={t("accessories.draw.new")} onChoose={() => openEditor({ kind: "draw", draft: { name: "", frames: [], fps: 8 }, onSent: sent })}>
-        <ActionArt icon={<LuPencil size={30} />} />
-      </Tile>
-      <Tile selected={false} label={t("accessories.draw.import")} onChoose={() => void importFile()}>
-        <ActionArt icon={<LuImagePlus size={30} />} />
-      </Tile>
-      <Tile selected={composing} onPanel={composedOnPanel} label={t("accessories.compose.title")}
+      <AccessoryTile selected={false} label={t("accessories.draw.new")} onChoose={() => openEditor({ kind: "draw", draft: { name: "", frames: [], fps: 8 }, onSent: sent })}>
+        <ActionArt icon={<LuPencil size={30} />} width={ART_W} height={ART_H} />
+      </AccessoryTile>
+      <AccessoryTile selected={false} label={t("accessories.draw.import")} onChoose={() => void importFile()}>
+        <ActionArt icon={<LuImagePlus size={30} />} width={ART_W} height={ART_H} />
+      </AccessoryTile>
+      <AccessoryTile selected={composing} onPanel={composedOnPanel} label={t("accessories.compose.title")}
         onChoose={() => openEditor({ kind: "compose", blocks: layout, onShow: (blocks) => onSend("composed", { layout: { blocks } }) })}>
-        <ActionArt icon={<LuBlocks size={30} />} />
-      </Tile>
+        <ActionArt icon={<LuBlocks size={30} />} width={ART_W} height={ART_H} />
+      </AccessoryTile>
       {drawings.map((drawing) => (
-        <Tile key={drawing.id} selected={drawing.id === selectedDrawing} onPanel={drawing.id === panelDrawing}
-          label={drawing.name || t("accessories.draw.untitled")} focusKey={drawingKey(drawing.id)}
+        <AccessoryTile key={drawing.id} selected={drawing.id === selectedDrawing} onPanel={drawing.id === panelDrawing}
+          label={drawing.name || t("accessories.draw.untitled")} focusKey={drawingTile(drawing.id)}
           onChoose={() => onPick(drawing.id)} onEdit={() => void edit(drawing)} onDelete={() => remove(drawing)}>
           <PixelPreview decoded={cachedThumb(drawing.thumb)} pitch={TILE_PITCH} animate={false} />
-        </Tile>
+        </AccessoryTile>
       ))}
     </TileRows>
     {importFailed && <span style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{t("accessories.draw.importFailed")}</span>}

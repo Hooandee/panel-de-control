@@ -119,6 +119,7 @@ vi.mock("./qam/pluginRuntime", () => ({ startPluginQamRuntime: qamRuntime.start 
 vi.mock("./tdp/gameWatcher", () => ({ startGameWatcher: persistentServices.startGameWatcher }));
 vi.mock("./accessories/gameArt", () => ({ startAccessoryArtWatcher: () => () => undefined }));
 vi.mock("./accessories/steamEvents", () => ({ startAccessorySteamEvents: () => () => undefined }));
+vi.mock("./accessories/eink/engine", () => ({ startEInkEngine: () => () => undefined }));
 vi.mock("./accessories/editorRoute", () => ({ closeAccessoryEditor: () => undefined }));
 vi.mock("./system/ecoAmbient", () => ({ startEcoAmbient: () => () => {} }));
 vi.mock("./system/valueToast", () => ({

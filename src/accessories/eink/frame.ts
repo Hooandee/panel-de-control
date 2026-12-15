@@ -4,7 +4,7 @@
 
 export const EINK_WIDTH = 648;
 export const EINK_HEIGHT = 480;
-export const EINK_STRIDE = EINK_WIDTH / 8;
+const EINK_STRIDE = EINK_WIDTH / 8;
 export const EINK_FRAME_BYTES = EINK_STRIDE * EINK_HEIGHT;
 
 export type Dither = "atkinson" | "floyd" | "threshold";
@@ -50,9 +50,41 @@ export function dither(gray: Uint8Array, width: number, height: number, mode: Di
   return out;
 }
 
+/**
+ * Stretches the tones between the 1st and 99th percentile over the full range of the drawn area
+ * (pure paper is left out of the count): dark screenshots and covers otherwise dither into mud.
+ */
+export function autocontrast(gray: Uint8Array, cut = 0.01): Uint8Array {
+  const histogram = new Uint32Array(256);
+  let total = 0;
+  for (const v of gray) if (v < 255) { histogram[v] += 1; total += 1; }
+  if (total < 64) return gray;
+  const edge = (fromTop: boolean) => {
+    let seen = 0;
+    for (let i = 0; i < 256; i++) {
+      const v = fromTop ? 254 - i : i;
+      if (v < 0) break;
+      seen += histogram[v];
+      if (seen > total * cut) return v;
+    }
+    return fromTop ? 254 : 0;
+  };
+  const low = edge(false);
+  const high = edge(true);
+  if (high - low < 16) return gray;
+  const out = new Uint8Array(gray.length);
+  const scale = 255 / (high - low);
+  for (let i = 0; i < gray.length; i++) {
+    const v = gray[i];
+    out[i] = v === 255 ? 255 : Math.max(0, Math.min(255, Math.round((v - low) * scale)));
+  }
+  return out;
+}
+
 /** Art dithered, ink drawn on top: wherever the ink layer is dark the pixel is black. */
-export function compose(ink: Uint8Array, art: Uint8Array | null, mode: Dither = "atkinson"): Uint8Array {
-  const bits = art ? dither(art, EINK_WIDTH, EINK_HEIGHT, mode) : new Uint8Array(ink.length).fill(1);
+export function compose(ink: Uint8Array, art: Uint8Array | null, mode: Dither = "atkinson",
+  width = EINK_WIDTH, height = EINK_HEIGHT): Uint8Array {
+  const bits = art ? dither(autocontrast(art), width, height, mode) : new Uint8Array(ink.length).fill(1);
   for (let i = 0; i < bits.length; i++) if (ink[i] < INK_THRESHOLD) bits[i] = 0;
   return bits;
 }

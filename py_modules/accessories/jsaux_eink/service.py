@@ -21,7 +21,7 @@ from typing import Protocol
 
 from json_store import atomic_json_save
 
-from ..core.governor import Decision, Governor, Limits
+from ..core.governor import LOW_BATTERY_PCT, Decision, Governor, Limits
 from ..core.scrub import scrub
 from . import protocol
 from .bluez import Advert, Snapshot
@@ -29,7 +29,6 @@ from .session import Session
 
 # The sleep picture beats what the user asked for, which beats what the UI schedules.
 PRIORITY = {"scheduled": 0, "user": 1, "restore": 2}
-KINDS = tuple(PRIORITY)
 # Every refresh drains the panel's battery (the vendor rates it at 22 days at one per minute), so the
 # budget caps automatic refreshes near that rate; the UI decides when a refresh is worth it.
 LIMITS = Limits(min_gap={"scheduled": 50.0, "live": 50.0, "alert": 20.0}, automatic_per_hour=70,
@@ -46,8 +45,14 @@ _SAFE_TRANSFERS = 3
 _SAFE_AFTER = frozenset({"write", "rejected", "invalid", "ack", "disconnected", "notify"})
 _RESCAN_S = 10.0
 _ADVERT_BATTERY_S = 3600.0
+# How long a charge reading still says anything about the panel. Older than this it is unknown: the
+# plate may have been charged since, and a budget held down by a stale 3 % would never let go.
+_BATTERY_FRESH_S = 3600.0
 # BlueZ drops an unpaired device ~30 s after it stops listening; the panel is still there.
 _SEEN_S = 900.0
+# What BlueZ answers once it has dropped the device object the advert points at, which it does for
+# an unpaired panel while the machine sleeps. The panel is there; the path to it is not.
+_GONE_MARKS = ("unknownobject", "does not exist")
 _BATTERY_LOG_GAP_S = 3600.0
 _BATTERY_LOG_SPAN_S = 14 * 24 * 3600.0
 
@@ -143,7 +148,8 @@ class EInkService:
         address = stored.get("address")
         self._address: str | None = address if isinstance(address, str) and address else None
         governor = stored.get("governor")
-        self._governor = Governor(clock, governor if isinstance(governor, dict) else None, LIMITS)
+        self._governor = Governor(clock, governor if isinstance(governor, dict) else None, LIMITS,
+                                  battery=self._fresh_battery)
         self._battery_log = _battery_log(stored.get("battery_log"))
         self._sleep_frame: bytes | None = self._read_sleep_frame()
         self._bluetooth = "unknown"
@@ -172,6 +178,9 @@ class EInkService:
         self._retry_at = 0.0
         self._failures = 0
         self._not_found = 0
+        # Whether the path to the panel was already thrown away and looked up again since the last
+        # frame that went out: it is worth doing once, not over and over.
+        self._rediscovered = False
         self._safe_left = 0
         self._last_push: dict | None = None
         self._wake: Callable[[], None] = lambda: None
@@ -254,14 +263,17 @@ class EInkService:
         """Leave the sleep picture on the panel before the machine sleeps; e-ink keeps it unpowered."""
         with self._lock:
             frame = self._sleep_frame
-            # Holding the machine only pays off if the picture can make it: a panel seen in the last
-            # minutes, a link still open, or the transfer already under way.
-            reachable = self._bluetooth == "on" and self._address is not None and (
-                self._advert is not None or self._link is not None or self._in_flight is not None)
+            # logind waits 5 s at most: only a link already open can finish in time (a send takes
+            # ~3 s, finding and connecting 4.7 to 7.9 s).
+            in_time = self._bluetooth == "on" and (self._link is not None or
+                                                   (self._in_flight is not None and self._in_flight.kind == "restore"))
         if frame is None or not self._enabled:
             return "none"
-        if wait_s > 0 and not reachable:
-            return "unreachable"
+        if not in_time:
+            # Connecting from scratch does not fit in what logind waits: the UI keeps a page that
+            # does not go stale on the panel while nobody is around, so this is not a frozen clock.
+            self._log("INFO", "eink_sleep_frame", outcome="no_time")
+            return "no_time"
         request = self.push(frame, "restore", "sleep")
         if wait_s > 0 and request.done.wait(wait_s):
             self._log("INFO", "eink_sleep_frame", outcome=request.outcome)
@@ -443,6 +455,16 @@ class EInkService:
         if changed:
             self._log("WARNING" if value == "error" else "INFO", "eink_bluetooth", state=value, detail=detail)
 
+    def _fresh_battery(self) -> int | None:
+        """What the panel last said about its charge, while that is recent enough to mean anything.
+
+        Read without the lock: the budget asks for it from inside it.
+        """
+        percent, at = self._battery, self._battery_at
+        if percent is None or at is None or self._clock() - at >= _BATTERY_FRESH_S:
+            return None
+        return percent
+
     def _note_battery(self, percent: int, source: str) -> None:
         now = self._clock()
         self._battery, self._battery_at, self._battery_source = percent, now, source
@@ -450,20 +472,24 @@ class EInkService:
             self._battery_log.append([now, percent])
             self._battery_log = [item for item in self._battery_log if now - item[0] < _BATTERY_LOG_SPAN_S]
 
-    def _deliver(self, request: Request) -> None:
+    def _allowed(self, request: Request) -> bool:
+        """Whether the budget lets this frame out now, asked again after anything that may have
+        brought a fresher charge with it. A duplicate is settled here and goes no further."""
         with self._lock:
-            if self._pending is not request:
-                return
+            if self._pending is not request or self._stopping:
+                return False
             decision = self._governor.decide(request.digest, request.kind)
             if decision not in (Decision.ALLOW, Decision.DUPLICATE):
                 self._retry_at = self._monotonic() + self._governor.retry_in(request.kind, None, decision)
         if decision is Decision.DUPLICATE:
             self._finish(request, "duplicate")
-        if decision is not Decision.ALLOW:
+        return decision is Decision.ALLOW
+
+    def _deliver(self, request: Request) -> None:
+        if not self._allowed(request):
             return
         if self._official_active():
-            self._hold("jsaux")
-            return
+            return self._hold("jsaux")
         if not self._live:
             self._scan()
         with self._lock:
@@ -477,12 +503,13 @@ class EInkService:
                     self._not_found += 1
             return
         if advert.connected and self._link is None:
-            self._hold("other")
+            return self._hold("other")
+        # Looking for the panel may have brought a fresher charge with it.
+        if not self._allowed(request):
             return
         with self._lease() as lease:
             if lease == "busy":
-                self._hold("jsaux")
-                return
+                return self._hold("jsaux")
             self._transfer(request, advert, linger=lease == "absent")
 
     def _hold(self, by: str) -> None:
@@ -493,6 +520,12 @@ class EInkService:
                 self._retry_at = self._monotonic() + _BUSY_S
         if changed:
             self._log("INFO", "eink_busy", by=by)
+
+    def _rest(self, linger: bool) -> None:
+        """Nothing more to send on this link for now: ready, and open for as long as it is worth."""
+        with self._lock:
+            self._probe = "ready"
+            self._link_until = self._monotonic() + self._linger_s(linger)
 
     def _transfer(self, request: Request, advert: Advert, linger: bool = True) -> None:
         # The sleep picture has a few seconds before the machine sleeps: never the slow mode for it.
@@ -510,14 +543,32 @@ class EInkService:
                     self._link, self._link_address = link, advert.address
             if not self._current(request):
                 # Superseded while connecting: the newer frame goes out on the next tick, same link.
-                with self._lock:
-                    self._probe = "ready"
-                    self._link_until = self._monotonic() + (_LINGER_S if linger else 0.0)
+                self._rest(linger)
                 return
+            # The panel says what it has left in the same breath as its geometry: the only charge
+            # that is certainly current, heard before 360 packets go out.
+            session = Session(self._link, self._monotonic)
+            info = session.query_info()
             with self._lock:
-                self._in_flight = request
+                self._note_battery(info.battery, "panel")
+                # The user may have put the picture that is up there back while the panel answered:
+                # the check and the claim that stops this frame being dropped twice share a lock.
+                claimed = self._pending is request and not self._stopping
+                decision = self._governor.decide(request.digest, request.kind) if claimed else None
+                if decision is Decision.ALLOW:
+                    self._in_flight = request
+                elif claimed and decision is not Decision.DUPLICATE:
+                    self._retry_at = self._monotonic() + self._governor.retry_in(request.kind, None, decision)
+            if decision is not Decision.ALLOW:
+                self._rest(linger)
+                if decision is Decision.DUPLICATE:
+                    self._finish(request, "duplicate")
+                elif claimed:
+                    self._log("INFO", "eink_push_held", kind=request.kind, battery=info.battery,
+                              decision=decision.value)
+                return
             try:
-                sent = Session(self._link, self._monotonic).send_frame(request.frame, fast=fast)
+                sent = session.send_frame(request.frame, fast=fast, info=info)
             finally:
                 with self._lock:
                     self._in_flight = None
@@ -528,6 +579,7 @@ class EInkService:
         with self._lock:
             self._governor.record(request.digest, ok=True, kind=request.kind)
             self._failures = self._not_found = 0
+            self._rediscovered = False
             self._safe_left = max(0, self._safe_left - 1)
             self._probe = "ready"
             if generation == self._generation:
@@ -535,28 +587,54 @@ class EInkService:
             self._note_battery(sent.info.battery, "panel")
             self._last_push = {"at": self._clock(), "ok": True, "kind": request.kind, "scene": request.scene,
                                "seconds": seconds, "packets": sent.packets, "fast": sent.fast}
-            # Keeping the link past the vendor's lock would lock its app out for that long.
-            self._link_until = self._monotonic() + (_LINGER_S if request.kind == "user" and linger else 0.0)
+            self._link_until = self._monotonic() + self._linger_s(linger)
         self._log("INFO", "eink_push", kind=request.kind, scene=request.scene, seconds=seconds,
                   packets=sent.packets, fast=sent.fast, battery=sent.info.battery)
         self._finish(request, "shown")
         self._save()
 
+    def _linger_s(self, allowed: bool) -> float:
+        """How long the link waits after a frame, with nothing else to send.
+
+        A suspend has 5 s: enough to write over an open link (~3 s), not to find and connect first
+        (4.7 to 7.9 s). An open link costs the panel more than advertising, so one running low is
+        let go of at once, and holding the vendor's lock would lock its app out for as long.
+        """
+        charge = self._fresh_battery()
+        if not allowed or (charge is not None and charge < LOW_BATTERY_PCT):
+            return 0.0
+        return _LINGER_S
+
     def _failed(self, request: Request, error: Exception, fast: bool) -> None:
         stage = getattr(error, "stage", None) or type(error).__name__
+        # BlueZ forgets an unpaired device while the machine sleeps: the path is stale, not the
+        # panel. Look again at once, once per frame, so one that is really gone still backs off.
+        vanished = any(mark in str(error).lower() for mark in _GONE_MARKS)
         self._close_link()
         with self._lock:
-            wait = _RETRY_S[min(self._failures, len(_RETRY_S) - 1)]
+            lost_path = vanished and not self._rediscovered
+            wait = 0.0 if lost_path else _RETRY_S[min(self._failures, len(_RETRY_S) - 1)]
             self._failures += 1
             if stage in _SAFE_AFTER:
                 self._safe_left = _SAFE_TRANSFERS
+            if lost_path:
+                self._rediscovered = True
+                self._advert, self._live, self._seen_at = None, False, float("-inf")
+                self._scanned_at = float("-inf")
+                self._search = True
             if self._pending is request:
                 self._retry_at = self._monotonic() + wait
             self._probe = "failed"
             self._last_push = {"at": self._clock(), "ok": False, "kind": request.kind, "scene": request.scene,
                                "stage": stage, "fast": fast}
+        # Packets may have reached the panel before the failure: what it shows is no longer known.
+        with self._lock:
+            self._governor.forget_shown()
         self._log("WARNING", "eink_push_failed", stage=stage, error=scrub(error), kind=request.kind,
-                  fast=fast, failures=self._failures, retry_s=wait)
+                  fast=fast, failures=self._failures, retry_s=wait, rediscover=lost_path)
+        if lost_path:
+            # The next tick looks for the panel again instead of waiting for the next round.
+            self._wake()
         if request.kind == "restore":
             # The machine is going to sleep: a retry would land after it wakes up.
             self._finish(request, "failed")
