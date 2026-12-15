@@ -10,8 +10,8 @@ import {
   shownGame, weatherGlyph, weatherGroup, type InkContext,
 } from "../screens";
 import {
-  art, artFill, at, block, box, type Box, caps, dial, fill, gauge, H, hero, inset, line, note, outline,
-  overArt, overArtLine, page, rule, W, whole, within,
+  art, artFill, at, block, box, type Box, caps, dial, fill, fitOne, gauge, H, hero, type HeroOptions,
+  inset, line, metricsOf, mixed, note, outline, overArt, overArtLine, page, rule, W, whole, within,
 } from "./kit";
 import type { InkStyle, PageId, Painter, StandbyFace } from "./types";
 
@@ -22,6 +22,8 @@ interface Face {
   big: FontAt;
   /** Words at display size. */
   word: FontAt;
+  /** The segment face can only draw figures; the rest of a value goes in `word` beside them. */
+  segmented?: true;
   keys: readonly FontKey[];
 }
 
@@ -33,10 +35,20 @@ const FACES: Record<StandbyFace, Face> = {
   round: { big: at("unbounded", 700), word: at("unbounded", 700), keys: ["unbounded", "inter"] },
   condensed: { big: at("shoulders", 800), word: at("shoulders", 800), keys: ["shoulders", "inter"] },
   serif: { big: at("instrument", 400), word: at("instrument", 400), keys: ["instrument", "inter"] },
-  segments: { big: at("dseg", 700), word: at("inter", 700), keys: ["dseg", "inter"] },
+  segments: { big: at("dseg", 700), word: at("inter", 700), segmented: true, keys: ["dseg", "inter"] },
 };
 
 const faceOf = (c: InkContext): Face => FACES[c.face] ?? FACES.round;
+
+/**
+ * A figure in the chosen face. On the segment face the units and the words that go with it ("h",
+ * "min", the degree) are set in Inter beside the digits, on the same baseline: a seven-segment
+ * display spells no letters worth reading.
+ */
+function figure(s: Surface, value: string, r: Box, f: Face, options: HeroOptions = {}): number {
+  if (!f.segmented) return hero(s, value, r, f.big, options).bottom;
+  return mixed(s, value, r, { digits: f.big, rest: f.word, ratio: 0.36 }, options).baseline;
+}
 
 /** The strip of capitals along the top: where you are on the left, what this page is on the right. */
 function top(s: Surface, left: string, right: string): void {
@@ -58,11 +70,26 @@ function clock(s: Surface, c: InkContext): void {
   const f = faceOf(c);
   page(s);
   top(s, c.city ?? c.t("eink.screen.clock"), c.weather ? `${temp(c)}  ${c.t(`eink.weather.${weatherGroup(c.weather.code)}`)}` : "");
-  hero(s, clockText(c), box(M, 84, W - 2 * M, 252), f.big, { align: "center", max: 300, min: 90 });
-  rule(s, M, 368, W - 2 * M, 2);
-  block(s, dateLine(c, { weekday: "long", day: "numeric", month: "long" }), box(M, 388, W - 2 * M, 54), f.word,
-    { align: "center", anchor: "top", max: 42, min: 20, maxLines: 1 });
-  if (c.idle) caps(s, c.t("eink.clock.slow"), W / 2, H - 16, SMALL(12), W - 2 * M, "center");
+  // The hour is the whole page: as large as the glass allows. A face too wide to reach that size on
+  // one line puts the minutes under the hours instead of shrinking.
+  const time = clockText(c);
+  const area = box(20, 68, W - 40, 306);
+  const single = fitOne(s.ink, time, f.big, area, 320, 90);
+  const parts = time.split(":");
+  if (metricsOf(s.ink, time, f.big(single)).ascent >= H * 0.4 || parts.length !== 2) {
+    figure(s, time, area, f, { align: "center", max: single, min: 90 });
+  } else {
+    // Hours over minutes, both the same size, with air between them so they read as two lines.
+    const gap = 22;
+    const tall = (area.h - gap) / 2;
+    const widest = parts[0].length >= parts[1].length ? parts[0] : parts[1];
+    const size = fitOne(s.ink, widest, f.big, { ...area, h: tall }, 340, 90);
+    parts.forEach((part, i) => hero(s, part, { ...area, y: area.y + i * (tall + gap), h: tall }, f.big,
+      { align: "center", max: size, min: size }));
+  }
+  rule(s, M, 392, W - 2 * M, 2);
+  block(s, dateLine(c, { weekday: "long", day: "numeric", month: "long" }), box(M, 406, W - 2 * M, 48), f.word,
+    { align: "center", anchor: "top", max: 40, min: 20, maxLines: 1 });
 }
 
 function weather(s: Surface, c: InkContext): void {
@@ -75,13 +102,13 @@ function weather(s: Surface, c: InkContext): void {
   const left = box(M, 76, half, H - 76 - M);
   const right = box(M + half + 16, 76, half, H - 76 - M);
   widget(s, left, c.t("eink.weather.now"), (inner) => {
-    hero(s, temp(c), { ...inner, h: inner.h - 54 }, f.big, { align: "center", max: 190, min: 60 });
+    figure(s, temp(c), { ...inner, h: inner.h - 54 }, f, { align: "center", max: 190, min: 60 });
     caps(s, c.t(`eink.weather.${group}`), inner.x + inner.w / 2, inner.y + inner.h - 10, LABEL(17), inner.w, "center");
   });
   widget(s, right, dateLine(c, { weekday: "long", day: "numeric" }), (inner) => {
     weatherGlyph(s, group, inner.x + inner.w / 2, inner.y + inner.h * 0.42, Math.min(inner.w, inner.h) * 0.36, c.weather!.day);
     const range = `${Math.round(c.weather!.high)}°  ${Math.round(c.weather!.low)}°`;
-    hero(s, range, box(inner.x, inner.y + inner.h - 78, inner.w, 70), f.big, { align: "center", max: 70, min: 28 });
+    figure(s, range, box(inner.x, inner.y + inner.h - 78, inner.w, 70), f, { align: "center", max: 70, min: 28 });
   });
 }
 
@@ -90,7 +117,7 @@ function calendar(s: Surface, c: InkContext): void {
   const grid = monthGrid(c);
   page(s);
   top(s, String(c.now.getFullYear()), "");
-  hero(s, String(grid.today), box(M, 74, 330, 290), f.big, { align: "center", max: 300, min: 120 });
+  figure(s, String(grid.today), box(M, 74, 330, 290), f, { align: "center", max: 300, min: 120 });
   const rx = 392;
   block(s, dateLine(c, { weekday: "long" }), box(rx, 110, W - M - rx, 120), f.word, { align: "left", anchor: "center", max: 68, min: 24, maxLines: 2 });
   rule(s, rx, 248, W - M - rx, 3);
@@ -122,11 +149,11 @@ function dashboard(s: Surface, c: InkContext): void {
   page(s);
   const half = (W - 2 * M - 16) / 2;
   widget(s, box(M, M, half, 212), c.city ?? "", (inner) => {
-    hero(s, clockText(c), inner, f.big, { align: "center", max: 150, min: 48 });
+    figure(s, clockText(c), inner, f, { align: "center", max: 150, min: 48 });
   });
   widget(s, box(M + half + 16, M, half, 212), c.weather ? c.t(`eink.weather.${weatherGroup(c.weather.code)}`) : dateLine(c, { month: "long" }), (inner) => {
-    if (c.weather) hero(s, temp(c), inner, f.big, { align: "center", max: 150, min: 48 });
-    else hero(s, String(c.now.getDate()), inner, f.big, { align: "center", max: 150, min: 48 });
+    if (c.weather) figure(s, temp(c), inner, f, { align: "center", max: 150, min: 48 });
+    else figure(s, String(c.now.getDate()), inner, f, { align: "center", max: 150, min: 48 });
   });
   const wide = box(M, M + 228, W - 2 * M, H - 2 * M - 228);
   widget(s, wide, c.game ? c.t("eink.game.playing") : c.t("eink.game.lastSession"), (inner) => {
@@ -138,7 +165,7 @@ function dashboard(s: Surface, c: InkContext): void {
     const value = session === null ? c.t("eink.hours", { h: hours(c, playedMinutes(c)) }) : duration(c, session);
     const numberWidth = Math.min(inner.w * 0.42, 230);
     block(s, game.name, box(inner.x, inner.y, inner.w - numberWidth - 20, inner.h), f.word, { align: "left", anchor: "center", max: 44, min: 20, maxLines: 2 });
-    hero(s, value, box(inner.x + inner.w - numberWidth, inner.y, numberWidth, inner.h), f.big, { align: "right", max: 74, min: 24 });
+    figure(s, value, box(inner.x + inner.w - numberWidth, inner.y, numberWidth, inner.h), f, { align: "right", max: 74, min: 24 });
   });
 }
 
@@ -161,8 +188,8 @@ function game(s: Surface, c: InkContext): void {
   block(s, shown.name, box(rx, 68, rw, 104), f.word, { align: "left", anchor: "top", max: 46, min: 20, maxLines: 2 });
   const session = sessionMs(c);
   caps(s, session === null ? c.t("eink.game.total") : c.t("eink.game.session"), rx, 212, LABEL(13), rw);
-  hero(s, session === null ? c.t("eink.hours", { h: hours(c, playedMinutes(c)) }) : duration(c, session),
-    box(rx, 224, rw, 120), f.big, { align: "left", max: 112, min: 34 });
+  figure(s, session === null ? c.t("eink.hours", { h: hours(c, playedMinutes(c)) }) : duration(c, session),
+    box(rx, 224, rw, 120), f, { align: "left", max: 112, min: 34 });
   const a = c.achievements;
   if (a && a.total > 0) {
     caps(s, c.t("eink.game.achievements"), rx, 388, LABEL(13), rw - 110);
@@ -182,7 +209,7 @@ function achievements(s: Surface, c: InkContext): void {
     if (icon) whole(s, icon, box(M, 128, 200, 200), 3);
     else {
       outline(s, box(M, 128, 200, 200), 3);
-      hero(s, "★", box(M, 128, 200, 200), f.big, { align: "center", max: 120, min: 40 });
+      figure(s, "★", box(M, 128, 200, 200), f, { align: "center", max: 120, min: 40 });
     }
     const rx = M + 230;
     const rw = W - M - rx;
@@ -200,7 +227,7 @@ function achievements(s: Surface, c: InkContext): void {
   const cx = 168;
   const cy = 258;
   dial(s, cx, cy, 128, a.done / a.total, 16);
-  hero(s, `${Math.round((a.done / a.total) * 100)}%`, box(cx - 96, cy - 54, 192, 108), f.big, { align: "center", max: 86, min: 28 });
+  figure(s, `${Math.round((a.done / a.total) * 100)}%`, box(cx - 96, cy - 54, 192, 108), f, { align: "center", max: 86, min: 28 });
   caps(s, `${a.done}/${a.total}`, cx, cy + 92, LABEL(14), 192, "center");
   const rx = 340;
   const rw = W - M - rx;
@@ -218,12 +245,12 @@ function steam(s: Surface, c: InkContext): void {
   page(s);
   if (c.friends.online === 0) return note(s, c.t("eink.steam.quiet"), f.word, 40);
   top(s, c.t("eink.screen.steam"), clockText(c));
-  hero(s, String(c.friends.online), box(M, 74, 352, 268), f.big, { align: "left", max: 268, min: 90 });
+  figure(s, String(c.friends.online), box(M, 74, 352, 268), f, { align: "left", max: 268, min: 90 });
   caps(s, c.t("eink.steam.online"), M + 4, 390, LABEL(22), 352);
   const rx = 406;
   const rw = W - M - rx;
   outline(s, box(rx, 74, rw, 268), 2, 26);
-  hero(s, String(c.friends.playing), box(rx + 16, 110, rw - 32, 150), f.big, { align: "center", max: 150, min: 48 });
+  figure(s, String(c.friends.playing), box(rx + 16, 110, rw - 32, 150), f, { align: "center", max: 150, min: 48 });
   caps(s, c.t("eink.steam.playing"), rx + rw / 2, 300, LABEL(16), rw - 32, "center");
   const first = c.friends.games[0];
   if (first) caps(s, first.name, rx, 390, LABEL(15), rw);
@@ -231,18 +258,17 @@ function steam(s: Surface, c: InkContext): void {
 
 function newspaper(s: Surface, c: InkContext): void {
   const f = faceOf(c);
-  const { top: played, hours: fortnightHours } = fortnight(c);
+  const { hours: fortnightHours, lead } = fortnight(c);
   page(s);
   top(s, c.persona ? c.t("eink.paper.masthead", { name: c.persona }) : c.t("eink.paper.mastheadPlain"),
     c.edition === "morning" ? c.t("eink.paper.morning") : c.edition === "evening" ? c.t("eink.paper.evening") : c.t("eink.paper.special"));
-  const lead = played[0];
-  const headline = lead && lead.minutesTwoWeeks >= 60
+  const headline = lead
     ? c.t("eink.paper.lead.played", { game: lead.name, h: Math.round(lead.minutesTwoWeeks / 60) })
     : c.t("eink.paper.lead.idle");
   block(s, headline, box(M, 84, W - 2 * M, 236), f.word, { align: "left", anchor: "center", max: 76, min: 26, maxLines: 4 });
   rule(s, M, 340, W - 2 * M, 3);
   caps(s, c.t("eink.paper.week"), M, 374, LABEL(13), 240);
-  hero(s, c.t("eink.hours", { h: fortnightHours }), box(M, 384, 240, 68), f.big, { align: "left", max: 68, min: 26 });
+  figure(s, c.t("eink.hours", { h: fortnightHours }), box(M, 384, 240, 68), f, { align: "left", max: 68, min: 26 });
   if (lead) {
     caps(s, c.t("eink.paper.top"), W - M, 374, LABEL(13), W - 2 * M - 270, "right");
     line(s, lead.name, W - M, 428, f.word(26), W - 2 * M - 270, "right");
@@ -258,7 +284,7 @@ function bonsai(s: Surface, c: InkContext): void {
   const rw = W - M - rx;
   caps(s, c.t("eink.bonsai.title"), rx, 96, LABEL(13), rw);
   const day = Math.max(1, Math.floor((c.now.getTime() - c.bonsai.plantedAt) / 86_400_000) + 1);
-  hero(s, String(day), box(rx, 112, rw, 164), f.big, { align: "left", max: 164, min: 60 });
+  figure(s, String(day), box(rx, 112, rw, 164), f, { align: "left", max: 164, min: 60 });
   caps(s, c.t("eink.bonsai.days"), rx, 306, LABEL(15), rw);
   rule(s, rx, 328, rw, 3);
   caps(s, c.t(`eink.bonsai.stage.${stage}`), rx, 364, LABEL(16), rw);
@@ -292,7 +318,7 @@ function notebook(s: Surface, c: InkContext): void {
   whole(s, image, box(M, 62, W - 2 * M, 300), 2);
   const ago = Math.max(0, Math.round((c.now.getTime() - c.screenshot.createdAt) / 60_000));
   block(s, gameNameOf(c, c.screenshot.appid), box(M, 380, W - 2 * M - 180, 70), f.word, { align: "left", anchor: "center", max: 46, min: 20, maxLines: 2 });
-  hero(s, c.t("eink.minutes", { m: ago }), box(W - M - 170, 380, 170, 70), f.big, { align: "right", max: 54, min: 22 });
+  figure(s, c.t("eink.minutes", { m: ago }), box(W - M - 170, 380, 170, 70), f, { align: "right", max: 54, min: 22 });
 }
 
 function forgotten(s: Surface, c: InkContext): void {
@@ -311,7 +337,7 @@ function forgotten(s: Surface, c: InkContext): void {
   const wide = lost.never ? W - 2 * M : W - 2 * M - 170;
   block(s, lost.name, box(M, 338, wide, 110), f.word, { align: "left", anchor: "top", max: 52, min: 20, maxLines: 2 });
   if (!lost.never) {
-    hero(s, String(months), box(W - M - 150, 326, 150, 86), f.big, { align: "right", max: 86, min: 30 });
+    figure(s, String(months), box(W - M - 150, 326, 150, 86), f, { align: "right", max: 86, min: 30 });
     caps(s, c.t("eink.forgotten.months"), W - M, 442, LABEL(12), 190, "right");
   }
   s.ink.fillStyle = "#000";
@@ -323,7 +349,7 @@ function sleep(s: Surface, c: InkContext): void {
   page(s);
   outline(s, box(M, M, W - 2 * M, H - 2 * M), 2, 30);
   caps(s, c.t("eink.sleep.title"), W / 2, 104, LABEL(14), W - 4 * M, "center");
-  hero(s, clockText(c), box(2 * M, 128, W - 4 * M, 200), f.big, { align: "center", max: 220, min: 80 });
+  figure(s, clockText(c), box(2 * M, 128, W - 4 * M, 200), f, { align: "center", max: 220, min: 80 });
   const last = c.lastGame?.name;
   rule(s, 2 * M, 356, W - 4 * M, 2);
   caps(s, dateLine(c, { weekday: "long", day: "numeric", month: "long" }), W / 2, 394, LABEL(14), W - 4 * M, "center");

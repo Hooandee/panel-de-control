@@ -3,14 +3,14 @@
 // the running text on a terminal face.
 
 import { bonsaiStage, drawBonsai } from "../render/bonsai";
-import { text, type Surface } from "../render/surface";
+import type { Surface } from "../render/surface";
 import {
   clockText, dateLine, duration, fortnight, gameNameOf, hours, monthGrid, playedMinutes, sessionMs,
   shownGame, weatherGroup, type InkContext,
 } from "../screens";
 import {
-  art, at, BLACK, block, box, type Box, caps, dots, fill, fitOne, gauge, H, hero, line, metricsOf,
-  note, onArt, outline, page, pen, rule, W, WHITE, whole,
+  art, at, BLACK, block, box, type Box, caps, dots, fill, gauge, H, hero, layoutMixed, line,
+  type MixedFont, note, onArt, outline, page, paintMixed, pen, rule, W, WHITE, whole,
 } from "./kit";
 import type { InkStyle, PageId, Painter } from "./types";
 
@@ -41,21 +41,19 @@ function shell(s: Surface, left: string, right: string): Box {
  * ghost of a display that is only showing some of its segments.
  */
 function readout(s: Surface, value: string, r: Box, max = 200): number {
-  const ctx = s.ink;
-  const size = fitOne(ctx, value, SEG, r, max, 24);
-  const font = SEG(size);
-  const { ascent, descent } = metricsOf(ctx, value, font);
-  const baseline = r.y + ascent;
+  // Seven segments spell no letters: the unit goes beside the figures, in the console's own face.
+  const font: MixedFont = { digits: SEG, rest: TERM, ratio: 0.44 };
+  const laid = layoutMixed(s.ink, value, r, font, { align: "left", max, min: 24, anchor: "top" });
   // The unlit segments go down first, pale enough that the dithering leaves only a scatter of dots.
   const a = onArt(s);
   a.ink.save();
   a.ink.fillStyle = "rgb(214,214,214)";
   a.ink.textAlign = "left";
-  a.ink.font = font;
-  a.ink.fillText(value.replace(/[0-9]/g, "8"), r.x, baseline);
+  a.ink.font = SEG(laid.size);
+  for (const run of laid.runs) if (run.digits) a.ink.fillText(run.text.replace(/[0-9]/g, "8"), run.x, run.y);
   a.ink.restore();
-  text(ctx, value, r.x, baseline, font, "left");
-  return baseline + descent;
+  paintMixed(s, laid, font);
+  return laid.baseline;
 }
 
 /** A span of time as a readout would show it: hours and minutes, two digits after the colon. */
@@ -64,10 +62,14 @@ function segments(ms: number): string {
   return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
-/** A label in the console's own voice: pixels, wide tracking, a small square ahead of it. */
-function tag(s: Surface, value: string, x: number, y: number, width: number, size = 13): void {
+/**
+ * A label in the console's own voice: pixels, wide tracking, a small square ahead of it. Silkscreen
+ * has no degree sign and little else beyond the alphabet, so a label that carries one asks for the
+ * terminal face instead.
+ */
+function tag(s: Surface, value: string, x: number, y: number, width: number, size = 13, font = PIXEL_BOLD): void {
   fill(s, box(x, y - size + 2, size - 4, size - 4));
-  caps(s, value, x + size + 2, y, PIXEL_BOLD(size), width - size - 2, "left", 1);
+  caps(s, value, x + size + 2, y, font(size), width - size - 2, "left", 1);
 }
 
 /** Weather drawn with blocks, the way a handheld with forty pixels to spare would have drawn it. */
@@ -114,10 +116,9 @@ function blockWeather(s: Surface, group: string, x: number, y: number, size: num
 }
 
 function newspaper(s: Surface, c: InkContext): void {
-  const { top, hours: fortnightHours } = fortnight(c);
+  const { top, hours: fortnightHours, lead } = fortnight(c);
   const inner = shell(s, c.t("eink.paper.news"), c.edition === "morning" ? c.t("eink.paper.morning") : c.t("eink.paper.evening"));
-  const lead = top[0];
-  const headline = lead && lead.minutesTwoWeeks >= 60
+  const headline = lead
     ? c.t("eink.paper.lead.played", { game: lead.name, h: Math.round(lead.minutesTwoWeeks / 60) })
     : c.t("eink.paper.lead.idle");
   block(s, headline, box(inner.x, inner.y + 6, inner.w, 132), TERM, { align: "left", anchor: "top", max: 56, min: 26, maxLines: 3 });
@@ -173,7 +174,8 @@ function weather(s: Surface, c: InkContext): void {
   blockWeather(s, group, inner.x + 450, inner.y + 110, 110, c.weather.day);
   dots(s, inner.x, inner.y + 238, inner.w, 4, 6);
   line(s, c.t(`eink.weather.${group}`), inner.x, inner.y + 298, TERM(48), inner.w);
-  tag(s, c.t("eink.weather.range", { high: Math.round(c.weather.high), low: Math.round(c.weather.low) }), inner.x, inner.y + 350, inner.w, 14);
+  tag(s, c.t("eink.weather.range", { high: Math.round(c.weather.high), low: Math.round(c.weather.low) }),
+    inner.x, inner.y + 352, inner.w, 24, TERM);
 }
 
 function calendar(s: Surface, c: InkContext): void {
@@ -232,7 +234,7 @@ function game(s: Surface, c: InkContext): void {
   const session = sessionMs(c);
   tag(s, session === null ? c.t("eink.game.total") : c.t("eink.game.session"), rx, inner.y + 126, rw);
   // A seven-segment display counts in digits: the session goes up as hours and minutes, not as words.
-  readout(s, session === null ? String(Math.round(playedMinutes(c) / 60)) : segments(session),
+  readout(s, session === null ? c.t("eink.hours", { h: Math.round(playedMinutes(c) / 60) }) : segments(session),
     box(rx, inner.y + 140, rw, 86), 86);
   const a = c.achievements;
   if (a && a.total > 0) {

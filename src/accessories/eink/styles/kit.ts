@@ -157,6 +157,106 @@ export function hero(s: Surface, value: string, r: Box, font: FontAt, options: H
   return { size, width, bottom: top + ascent + descent };
 }
 
+// Figures with a unit --------------------------------------------------------------------------
+
+/** What a seven-segment face can honestly draw: the ten digits and the marks between them. */
+const SEGMENTABLE = /^[0-9:.,]+$/;
+
+/**
+ * Splits a value into runs of figures and runs of everything else ("68,8 h" → "68,8" and "h").
+ * A run keeps whether the words were written apart from the figures: "68,8 h" is given room to
+ * breathe, "8°" is not.
+ */
+export function digitRuns(value: string): { text: string; digits: boolean; apart: boolean }[] {
+  const parts = value.split(/([0-9][0-9:.,]*)/).filter((part) => part !== "");
+  return parts
+    .map((part, i) => ({
+      text: SEGMENTABLE.test(part) ? part : part.trim(),
+      digits: SEGMENTABLE.test(part),
+      apart: /^\s/.test(part) || /\s$/.test(parts[i - 1] ?? ""),
+    }))
+    .filter((run) => run.text !== "");
+}
+
+/**
+ * A face for the figures and another for the words beside them. A seven-segment display has no
+ * letters worth reading: its units are set in the style's own face, smaller, on the same baseline.
+ */
+export interface MixedFont { digits: FontAt; rest: FontAt; ratio?: number }
+
+export interface Laid {
+  size: number;
+  restSize: number;
+  baseline: number;
+  width: number;
+  /** Where each run is drawn and how big: a degree sits high and a little larger, as a degree does. */
+  runs: { text: string; digits: boolean; x: number; y: number; size: number }[];
+}
+
+/** A degree is not a word: it rides on the shoulder of the figure instead of sitting beside it. */
+const DEGREE = /^°+$/;
+
+export function layoutMixed(ctx: CanvasRenderingContext2D, value: string, r: Box, font: MixedFont, options: HeroOptions = {}): Laid {
+  const { max = r.h * 1.4, min = 18, align = "left", anchor = "center" } = options;
+  const parts = digitRuns(value);
+  // Nothing to tell apart (one face for both, all figures or no figure at all): one run, one size.
+  const uniform = font.rest === font.digits || parts.every((p) => p.digits) || !parts.some((p) => p.digits);
+  const runs = uniform ? [{ text: value.trim(), digits: parts.some((p) => p.digits), apart: false }] : parts;
+  const ratio = uniform ? 1 : font.ratio ?? 0.34;
+  const tall = runs[0]?.digits ? font.digits : font.rest;
+  const widths = (size: number) => {
+    const restSize = uniform ? size : Math.max(14, Math.round(size * ratio));
+    const gap = uniform ? 0 : Math.max(3, Math.round(size * 0.09));
+    let width = 0;
+    const placed = runs.map((run, i) => {
+      const own = run.digits ? size : DEGREE.test(run.text) ? Math.max(16, Math.round(size * 0.5)) : restSize;
+      const x = width + (i > 0 && run.apart ? gap : 0);
+      ctx.font = run.digits ? font.digits(own) : font.rest(own);
+      width = x + ctx.measureText(run.text).width;
+      return { ...run, x, size: own };
+    });
+    return { restSize, width, placed };
+  };
+  let size = min;
+  for (let candidate = Math.round(max); candidate > min; candidate -= Math.max(1, Math.round(candidate / 40))) {
+    const { width } = widths(candidate);
+    const { ascent, descent } = metrics(ctx, runs[0]?.text ?? "0", tall(candidate));
+    if (width <= r.w && ascent + descent <= r.h) {
+      size = candidate;
+      break;
+    }
+  }
+  const { restSize, width, placed } = widths(size);
+  const { ascent, descent } = metrics(ctx, runs[0]?.text ?? "0", tall(size));
+  const top = anchor === "top" ? r.y : anchor === "bottom" ? r.y + r.h - ascent - descent : r.y + (r.h - ascent - descent) / 2;
+  const origin = align === "center" ? r.x + (r.w - width) / 2 : align === "right" ? r.x + r.w - width : r.x;
+  const baseline = top + ascent;
+  return {
+    size,
+    restSize,
+    baseline,
+    width,
+    runs: placed.map((run) => ({
+      ...run,
+      x: origin + run.x,
+      y: !run.digits && DEGREE.test(run.text) ? baseline - ascent * 0.42 : baseline,
+    })),
+  };
+}
+
+export function paintMixed(s: Surface, laid: Laid, font: MixedFont): void {
+  for (const run of laid.runs) {
+    text(s.ink, run.text, run.x, run.y, run.digits ? font.digits(run.size) : font.rest(run.size), "left");
+  }
+}
+
+/** The one big figure of a page, with its unit beside it in a face that can spell it. */
+export function mixed(s: Surface, value: string, r: Box, font: MixedFont, options: HeroOptions = {}): Laid {
+  const laid = layoutMixed(s.ink, value, r, font, options);
+  paintMixed(s, laid, font);
+  return laid;
+}
+
 /** Several lines that fill their box: the size comes down until every word is inside it. */
 export function block(s: Surface, value: string, r: Box, font: FontAt, options: HeroOptions & { leading?: number; maxLines?: number } = {}): number {
   const ctx = s.ink;
