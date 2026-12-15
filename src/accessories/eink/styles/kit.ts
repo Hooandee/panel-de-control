@@ -257,6 +257,25 @@ export function mixed(s: Surface, value: string, r: Box, font: MixedFont, option
   return laid;
 }
 
+/**
+ * The hour as the whole page. It is set as large as the width allows; a face too wide to reach
+ * `least` of the height on one line puts the minutes under the hours rather than shrinking.
+ */
+export function bigClock(s: Surface, time: string, r: Box, font: FontAt,
+  options: { align?: CanvasTextAlign; least?: number; max?: number; min?: number; gap?: number } = {}): void {
+  const { align = "center", least = H * 0.4, max = 320, min = 90, gap = 22 } = options;
+  const single = fitOne(s.ink, time, font, r, max, min);
+  const parts = time.split(":");
+  if (parts.length !== 2 || metricsOf(s.ink, time, font(single)).ascent >= least) {
+    hero(s, time, r, font, { align, max: single, min });
+    return;
+  }
+  const tall = (r.h - gap) / 2;
+  const widest = parts[0].length >= parts[1].length ? parts[0] : parts[1];
+  const size = fitOne(s.ink, widest, font, { ...r, h: tall }, max + 20, min);
+  parts.forEach((part, i) => hero(s, part, { ...r, y: r.y + i * (tall + gap), h: tall }, font, { align, max: size, min: size }));
+}
+
 /** Several lines that fill their box: the size comes down until every word is inside it. */
 export function block(s: Surface, value: string, r: Box, font: FontAt, options: HeroOptions & { leading?: number; maxLines?: number } = {}): number {
   const ctx = s.ink;

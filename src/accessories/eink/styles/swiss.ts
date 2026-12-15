@@ -8,7 +8,7 @@ import {
   shownGame, weatherGlyph, weatherGroup, type InkContext,
 } from "../screens";
 import {
-  art, at, block, box, caps, fill, gauge, H, hero, line, note, page, rule, W, whole,
+  art, at, bigClock, block, box, caps, fill, gauge, H, hero, line, note, page, rule, W, whole,
 } from "./kit";
 import type { InkStyle, PageId, Painter } from "./types";
 
@@ -82,13 +82,14 @@ function bonsai(s: Surface, c: InkContext): void {
 
 function clock(s: Surface, c: InkContext): void {
   page(s);
-  head(s, c, "03", c.t("eink.screen.clock"));
-  hero(s, clockText(c), box(M, 96, W - 2 * M, 210), DISPLAY, { align: "left", max: 240, min: 80, anchor: "top" });
-  rule(s, M, 330, W - 2 * M, 6);
-  caps(s, dateLine(c, { weekday: "long", day: "numeric", month: "long" }), M, 388, LABEL(26), span(8));
+  head(s, c, "03", c.city ?? c.t("eink.screen.clock"));
+  // The hour owns the grid: hung from the left margin, as tall as the sheet allows.
+  bigClock(s, clockText(c), box(M, 76, W - 2 * M, 300), DISPLAY, { align: "left", gap: 20 });
+  rule(s, M, 392, W - 2 * M, 6);
+  caps(s, dateLine(c, { weekday: "long", day: "numeric", month: "long" }), M, 434, LABEL(24), span(7));
   if (c.weather) {
-    caps(s, `${Math.round(c.weather.temp)}°`, W - M, 388, LABEL(30), span(3), "right");
-    caps(s, c.t(`eink.weather.${weatherGroup(c.weather.code)}`), W - M, 424, LABEL(14), span(4), "right");
+    caps(s, `${Math.round(c.weather.temp)}°  ${c.t(`eink.weather.${weatherGroup(c.weather.code)}`)}`,
+      W - M, 434, LABEL(18), span(5), "right");
   }
 }
 

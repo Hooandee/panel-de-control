@@ -10,8 +10,9 @@ import {
   shownGame, weatherGlyph, weatherGroup, type InkContext,
 } from "../screens";
 import {
-  art, artFill, at, block, box, type Box, caps, dial, fill, fitOne, gauge, H, hero, type HeroOptions,
-  inset, line, metricsOf, mixed, note, outline, overArt, overArtLine, page, rule, W, whole, within,
+  art, artFill, at, bigClock, block, box, type Box, caps, dial, fill, gauge, H, hero,
+  type HeroOptions, inset, line, mixed, note, outline, overArt, overArtLine, page, rule, W, whole,
+  within,
 } from "./kit";
 import type { InkStyle, PageId, Painter, StandbyFace } from "./types";
 
@@ -70,23 +71,7 @@ function clock(s: Surface, c: InkContext): void {
   const f = faceOf(c);
   page(s);
   top(s, c.city ?? c.t("eink.screen.clock"), c.weather ? `${temp(c)}  ${c.t(`eink.weather.${weatherGroup(c.weather.code)}`)}` : "");
-  // The hour is the whole page: as large as the glass allows. A face too wide to reach that size on
-  // one line puts the minutes under the hours instead of shrinking.
-  const time = clockText(c);
-  const area = box(20, 68, W - 40, 306);
-  const single = fitOne(s.ink, time, f.big, area, 320, 90);
-  const parts = time.split(":");
-  if (metricsOf(s.ink, time, f.big(single)).ascent >= H * 0.4 || parts.length !== 2) {
-    figure(s, time, area, f, { align: "center", max: single, min: 90 });
-  } else {
-    // Hours over minutes, both the same size, with air between them so they read as two lines.
-    const gap = 22;
-    const tall = (area.h - gap) / 2;
-    const widest = parts[0].length >= parts[1].length ? parts[0] : parts[1];
-    const size = fitOne(s.ink, widest, f.big, { ...area, h: tall }, 340, 90);
-    parts.forEach((part, i) => hero(s, part, { ...area, y: area.y + i * (tall + gap), h: tall }, f.big,
-      { align: "center", max: size, min: size }));
-  }
+  bigClock(s, clockText(c), box(20, 68, W - 40, 306), f.big, { align: "center" });
   rule(s, M, 392, W - 2 * M, 2);
   block(s, dateLine(c, { weekday: "long", day: "numeric", month: "long" }), box(M, 406, W - 2 * M, 48), f.word,
     { align: "center", anchor: "top", max: 40, min: 20, maxLines: 1 });
