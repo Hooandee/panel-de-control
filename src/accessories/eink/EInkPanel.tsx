@@ -1,39 +1,47 @@
-import { DialogButton, Focusable, NavEntryPositionPreferences, PanelSectionRow, ToggleField } from "@decky/ui";
+import { DialogButton, Focusable, PanelSectionRow, ToggleField } from "@decky/ui";
 import { FC, useEffect, useRef, useState } from "react";
-import { LuBluetoothOff, LuCheck, LuPencil, LuPlus, LuSearch, LuSend, LuTrash2 } from "react-icons/lu";
+import { LuBluetoothOff, LuPencil, LuSearch } from "react-icons/lu";
 
 import {
   deleteEInkDesign, getEInkState, pauseJsauxEInkApp, searchEInk, setEInkPrefs,
   type EInkDesign, type EInkPrefs, type EInkScreen, type EInkStandbyFace, type EInkState, type EInkStyle,
 } from "../../api";
 import { BatteryGlyph } from "../../components/BatteryGlyph";
-import { rowChipStyle } from "../../components/chipStyle";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { useLive } from "../../components/editor";
 import { Loading } from "../../components/Loading";
 import { useI18n } from "../../i18n";
 import { showModal } from "../../navigation/showModal";
-import { useRefocusWhenRemoved } from "../../navigation/refocusWhenRemoved";
 import { theme } from "../../theme";
 import { openCityModal } from "../CityModal";
 import { openEditor } from "../editorRoute";
-import { SectionLabel, SettingDropdown, StatusPill, type StatusTone } from "../parts";
-import { OnPanelDot, TileRows, tileStyle } from "../tiles";
+import { AccessoryEmpty, AccessoryHero, VanishingAction } from "../Hero";
+import { OptionSwatch, SectionLabel, Segmented, SettingDropdown, StatusPill, type StatusTone } from "../parts";
+import { AccessoryGallery, AccessoryTile, ActionArt, TileRows } from "../tiles";
 import { MAX_BLOCKS } from "./designGrid";
 import { chosenDesign, designRevision, einkDesigns, forgetEInkDesigns, sceneOf, screenOfScene, TEMPLATES, templateDesign } from "./designs";
 import { ROTATABLE } from "./director";
-import { renderScreen, renderStyles, repaintEInk, showOnPanel, styleFor } from "./engine";
+import { renderScreen, repaintEInk, showOnPanel, styleFor } from "./engine";
 import { EINK_HEIGHT, EINK_WIDTH, digest } from "./frame";
 import { InkPreview } from "./InkPreview";
 import { lookTag } from "./styles";
 import { STANDBY_FACES, STYLE_IDS } from "./styles/types";
 
 const POLL_MS = 3000;
-const SCREENS: EInkScreen[] = ["composer", "newspaper", "bonsai", "forgotten", "clock", "weather", "calendar", "dashboard", "game", "achievements", "photos", "notebook", "steam"];
 const EVERY = [15, 30, 45, 60, 120];
 // The same ceiling the store keeps: beyond it the backend refuses to write another design.
 const MAX_DESIGNS = 12;
+// The kinds of page, in the order they are offered. A design of your own is the last kind.
+const CATEGORIES: { id: string; labelKey: string; screens: EInkScreen[] }[] = [
+  { id: "info", labelKey: "eink.ui.category.info", screens: ["newspaper", "clock", "weather", "calendar", "dashboard", "steam"] },
+  { id: "game", labelKey: "eink.ui.category.game", screens: ["game", "achievements", "notebook", "forgotten"] },
+  { id: "images", labelKey: "eink.ui.category.images", screens: ["photos", "bonsai"] },
+  { id: "mine", labelKey: "eink.design.mine", screens: ["composer"] },
+];
+const SCREENS: EInkScreen[] = CATEGORIES.flatMap((category) => category.screens);
+const STYLE_CHOICES: StyleChoice[] = ["surprise", ...STYLE_IDS];
+const STYLES_PER_ROW = 4;
 
+type StyleChoice = "surprise" | EInkStyle;
 type Status = "ready" | "searching" | "sending" | "off" | "notFound" | "busy";
 
 function statusOf(state: EInkState): Status {
@@ -49,7 +57,6 @@ const TONE: Record<Status, StatusTone> = { ready: "ok", sending: "live", searchi
 
 // A tile's thumbnail and the hero preview come from the same renderer; drawn one at a time so
 // opening the section never stacks a dozen canvases in a single frame.
-// One picture per screen: a new minute or a changed setting replaces it.
 const THUMB_SCALE = 1 / 3;
 const THUMB_W = Math.round(EINK_WIDTH * THUMB_SCALE);
 const THUMB_H = Math.round(EINK_HEIGHT * THUMB_SCALE);
@@ -82,32 +89,13 @@ function thumbnail(slot: string, screen: EInkScreen, prefs: EInkPrefs, design: E
   return job;
 }
 
-/** The whole strip of looks from one gathering of the page's content, queued behind the gallery. */
-function styleThumbnails(screen: EInkScreen, prefs: EInkPrefs, design: EInkDesign | null,
-  styles: readonly EInkStyle[]): Promise<Record<string, Uint8Array>> {
-  const key = `${screen}|${Math.floor(Date.now() / THUMB_TTL_MS)}|${drawnWith(prefs, design)}`;
-  const cached = stripCache;
-  if (cached?.key === key) return Promise.resolve(cached.bits);
-  const job = queue.then(() => new Promise((r) => setTimeout(r, THUMB_GAP_MS)))
-    .then(() => renderStyles(screen, prefs, styles, Date.now(), THUMB_SCALE, design))
-    .then((drawn) => {
-      const bits = Object.fromEntries(drawn.map(({ style, bits: picture }) => [style, picture]));
-      stripCache = { key, bits };
-      return bits;
-    });
-  queue = job.catch(() => undefined);
-  return job;
-}
-let stripCache: { key: string; bits: Record<string, Uint8Array> } | null = null;
-
-/** A page in the gallery: its real picture over its name. A design also opens its editor with Y. */
-const Tile: FC<{ slot?: string; screen: EInkScreen; prefs: EInkPrefs; label: string; design?: EInkDesign | null;
-  style?: EInkStyle; selected: boolean; onPanel: boolean; onPick: () => void; onEdit?: () => void }> = ({
-  slot, screen, prefs, label, design = null, style, selected, onPanel, onPick, onEdit,
+/** A page of the faceplate in the gallery, drawn as it would go up. */
+const InkTile: FC<{ slot?: string; screen: EInkScreen; prefs: EInkPrefs; label: string; design?: EInkDesign | null;
+  style?: EInkStyle; selected: boolean; onPanel?: boolean; onPick: () => void; onEdit?: () => void; onDelete?: () => void }> = ({
+  slot, screen, prefs, label, design = null, style, selected, onPanel, onPick, onEdit, onDelete,
 }) => {
   const { t } = useI18n();
   const [bits, setBits] = useState<Uint8Array | null>(null);
-  const [focused, setFocused] = useState(false);
   const id = slot ?? screen;
   useEffect(() => {
     let live = true;
@@ -115,177 +103,52 @@ const Tile: FC<{ slot?: string; screen: EInkScreen; prefs: EInkPrefs; label: str
     return () => { live = false; };
     // Only what reaches the paper: the look this page wears, and the few settings it is drawn from.
   }, [id, style, drawnWith(prefs, design)]);
-  const pick = useLive(onPick);
-  const edit = useLive(() => onEdit?.());
   return (
-    <Focusable onActivate={pick} onClick={pick} onGamepadFocus={() => setFocused(true)} onGamepadBlur={() => setFocused(false)}
-      onOKActionDescription={t("accessories.action.preview")}
-      onSecondaryButton={onEdit ? edit : undefined} onSecondaryActionDescription={onEdit ? t("eink.design.edit") : undefined}
-      style={tileStyle(focused, selected)}>
+    <AccessoryTile label={label} focusKey={slot} okLabel={t("accessories.action.preview")} selected={selected}
+      onPanel={onPanel} onChoose={onPick} onEdit={onEdit} onDelete={onDelete}>
       <InkPreview bits={bits} label={label} width={THUMB_W} height={THUMB_H} style={{ padding: 3, boxShadow: "none" }} />
-      <div style={{ display: "flex", alignItems: "center", gap: 5, width: "100%", justifyContent: "center", minWidth: 0 }}>
-        {onPanel && <OnPanelDot />}
-        <span style={{ fontSize: theme.font.caption, fontWeight: 650, color: selected || focused ? theme.color.textPrimary : theme.color.textMuted,
-          whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}</span>
-      </div>
-    </Focusable>
+    </AccessoryTile>
   );
 };
 
-// The looks, with Surprise at the head: it is the default and the one that keeps the panel alive.
-type StyleChoice = "surprise" | EInkStyle;
-const STYLE_CHOICES: StyleChoice[] = ["surprise", ...STYLE_IDS];
-const CHIP_W = 84;
+const PAPER = `rgb(${theme.eink.paper.join(",")})`;
+const INK = `rgb(${theme.eink.ink.join(",")})`;
+// The mark on a look's swatch: the two colours this panel has, as that look uses them.
+const MARK: Record<string, string> = {
+  surprise: `linear-gradient(135deg, ${PAPER} 33%, ${INK} 33% 66%, ${PAPER} 66%)`,
+  negative: INK,
+};
+const markOf = (choice: StyleChoice) => ({ background: MARK[choice] ?? `linear-gradient(135deg, ${PAPER} 50%, ${INK} 50%)` });
 
-/** One look, with the page as it is now painted in it. Tapping it shows it in the big preview. */
-const StyleChip: FC<{ choice: StyleChoice; bits: Uint8Array | null; active: boolean; onPick: () => void }> = ({
-  choice, bits, active, onPick,
+const chunk = <T,>(list: readonly T[], size: number): T[][] =>
+  Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
+
+/** What can be chosen about the page that is selected: its look, and how that look is worn. */
+const InkOptions: FC<{ choice: StyleChoice; style: EInkStyle; face: EInkStandbyFace; forAll: boolean;
+  onChoose: (choice: StyleChoice) => void; onFace: (face: EInkStandbyFace) => void; onForAll: (on: boolean) => void }> = ({
+  choice, style, face, forAll, onChoose, onFace, onForAll,
 }) => {
   const { t } = useI18n();
-  const [focused, setFocused] = useState(false);
-  const chip = useRef<HTMLDivElement>(null);
-  const pick = useLive(onPick);
   return (
-    <Focusable ref={chip} onActivate={pick} onClick={pick}
-      onGamepadFocus={() => {
-        setFocused(true);
-        // The strip is wider than the menu: the look being looked at is brought into view.
-        chip.current?.scrollIntoView({ block: "nearest", inline: "center" });
-      }}
-      onGamepadBlur={() => setFocused(false)} onOKActionDescription={t("accessories.action.preview")}
-      style={{ ...tileStyle(focused, active), width: CHIP_W, flex: "0 0 auto", padding: theme.space.xs, gap: 2 }}>
-      <InkPreview bits={bits} label={t(`eink.style.${choice}`)} width={THUMB_W} height={THUMB_H}
-        style={{ padding: 2, boxShadow: "none" }} />
-      <span style={{ fontSize: 10, fontWeight: 750, letterSpacing: 0.2, maxWidth: "100%", whiteSpace: "nowrap", overflow: "hidden",
-        textOverflow: "ellipsis", color: active || focused ? theme.color.textPrimary : theme.color.textMuted }}>
-        {t(`eink.style.${choice}`)}
-      </span>
-    </Focusable>
-  );
-};
-
-/** The four clock faces of the Standby look. Its own component so that the row going away, when
- *  another look is chosen, hands the gamepad focus on instead of dropping it. */
-const FaceRow: FC<{ face: EInkStandbyFace; onFace: (face: EInkStandbyFace) => void }> = ({ face, onFace }) => {
-  const { t } = useI18n();
-  const row = useRef<HTMLDivElement>(null);
-  useRefocusWhenRemoved(row);
-  return (
-    <>
-      <SectionLabel>{t("eink.ui.face")}</SectionLabel>
-      <Focusable ref={row} flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X}
-        style={{ display: "flex", gap: theme.space.xs }}>
-        {STANDBY_FACES.map((value) => (
-          <DialogButton key={value} onClick={() => onFace(value)}
-            style={{ ...rowChipStyle(value === face), flex: 1, minWidth: 0, justifyContent: "center", padding: "5px 6px",
-              fontSize: 11, fontWeight: 700 }}>
-            {t(`eink.face.${value}`)}
-          </DialogButton>
-        ))}
-      </Focusable>
-    </>
-  );
-};
-
-/** The row of looks under the preview, and the clock face when the look on show is the Standby one. */
-const StylePicker: FC<{ screen: EInkScreen; prefs: EInkPrefs; design: EInkDesign | null; choice: StyleChoice;
-  style: EInkStyle; face: EInkStandbyFace; forAll: boolean; onChoose: (choice: StyleChoice) => void;
-  onForAll: (on: boolean) => void; onFace: (face: EInkStandbyFace) => void }> = ({
-  screen, prefs, design, choice, style, face, forAll, onChoose, onForAll, onFace,
-}) => {
-  const { t } = useI18n();
-  const [strip, setStrip] = useState<Record<string, Uint8Array>>({});
-  useEffect(() => {
-    let live = true;
-    setStrip({});
-    void styleThumbnails(screen, prefs, design, STYLE_IDS)
-      .then((value) => { if (live) setStrip(value); }).catch(() => undefined);
-    return () => { live = false; };
-    // One gathering of the page for the whole strip; the chosen look is not part of what it draws.
-  }, [screen, drawnWith(prefs, design, undefined, face)]);
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>
-      <SectionLabel>{t("eink.ui.style")}</SectionLabel>
-      <Focusable flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X}
-        style={{ display: "flex", gap: theme.space.xs, overflowX: "auto", scrollbarWidth: "none", paddingBottom: 2 }}>
-        {STYLE_CHOICES.map((value) => (
-          <StyleChip key={value} choice={value} bits={strip[value === "surprise" ? style : value] ?? null}
-            active={value === choice} onPick={() => onChoose(value)} />
-        ))}
-      </Focusable>
-      <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.35 }}>{t("eink.ui.style.desc")}</span>
-      {style === "standby" && <FaceRow face={face} onFace={onFace} />}
+    <div style={{ ...theme.card, padding: `${theme.space.sm}px ${theme.space.md}px`, display: "flex", flexDirection: "column", gap: theme.space.xs }}>
+      {chunk(STYLE_CHOICES, STYLES_PER_ROW).map((row) => (
+        <Focusable key={row[0]} flow-children="row" style={{ display: "flex", gap: 4 }}>
+          {row.map((value) => (
+            <OptionSwatch key={value} label={t(`eink.style.${value}`)} mark={markOf(value)} selected={value === choice}
+              onPick={() => onChoose(value)} />
+          ))}
+          {row.length < STYLES_PER_ROW && <div style={{ flex: STYLES_PER_ROW - row.length }} />}
+        </Focusable>
+      ))}
+      {style === "standby" && <Segmented values={STANDBY_FACES} current={face} labelPrefix="eink.face" onPick={(value) => onFace(value as EInkStandbyFace)} />}
       <ToggleField label={t("eink.ui.style.all")} description={t("eink.ui.style.all.desc")} checked={forAll}
-        onChange={onForAll} />
-    </div>
-  );
-};
-
-/**
- * What can be done to the chosen design. Its own component so that removing the last one, which
- * takes this row away with it, hands the gamepad focus on instead of dropping it.
- */
-const DesignActions: FC<{ onEdit: () => void; onRemove: () => void }> = ({ onEdit, onRemove }) => {
-  const { t } = useI18n();
-  const row = useRef<HTMLDivElement>(null);
-  useRefocusWhenRemoved(row);
-  return (
-    <Focusable ref={row} flow-children="row" style={{ display: "flex", gap: theme.space.sm }}>
-      <DialogButton onClick={onEdit} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
-        <LuPencil /> {t("eink.design.edit")}
-      </DialogButton>
-      <DialogButton onClick={onRemove} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center",
-        gap: 6, color: theme.color.danger }}>
-        <LuTrash2 /> {t("eink.design.remove")}
-      </DialogButton>
-    </Focusable>
-  );
-};
-
-/** The card that starts a design from nothing: the same shape as a page, with an empty sheet on it. */
-const NewTile: FC<{ label: string; onPick: () => void }> = ({ label, onPick }) => {
-  const [focused, setFocused] = useState(false);
-  const pick = useLive(onPick);
-  return (
-    <Focusable onActivate={pick} onClick={pick} onGamepadFocus={() => setFocused(true)} onGamepadBlur={() => setFocused(false)}
-      aria-label={label} style={tileStyle(focused, false)}>
-      <div style={{ width: "100%", height: THUMB_H + 6, borderRadius: theme.radius.sm, display: "flex", alignItems: "center",
-        justifyContent: "center", background: theme.eink.bezel, color: theme.color.accent }}>
-        <LuPlus size={26} />
-      </div>
-      <span style={{ fontSize: theme.font.caption, fontWeight: 650, color: focused ? theme.color.textPrimary : theme.color.textMuted,
-        whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{label}</span>
-    </Focusable>
-  );
-};
-
-const Empty: FC<{ status: Status; onDone: () => void }> = ({ status, onDone }) => {
-  const { t } = useI18n();
-  const root = useRef<HTMLDivElement>(null);
-  useRefocusWhenRemoved(root);
-  const [working, setWorking] = useState(false);
-  const key = status === "off" ? "off" : status === "busy" ? "busy" : "notFound";
-  const act = () => {
-    if (working) return;
-    setWorking(true);
-    const action = status === "busy" ? pauseJsauxEInkApp() : searchEInk();
-    void Promise.resolve(action).catch(() => undefined).finally(() => { setWorking(false); onDone(); });
-  };
-  return (
-    <div ref={root} style={{ ...theme.card, padding: theme.space.lg, display: "flex", flexDirection: "column", alignItems: "center", gap: theme.space.sm, textAlign: "center" }}>
-      {status === "off" ? <LuBluetoothOff size={26} color={theme.color.warn} /> : <LuSearch size={26} color={status === "busy" ? theme.color.warn : theme.color.accent} />}
-      <span style={{ fontSize: theme.font.body, fontWeight: 700, color: theme.color.textPrimary }}>{t(`eink.ui.${key}.title`)}</span>
-      <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.45 }}>{t(`eink.ui.${key}.body`)}</span>
-      {status !== "off" && (
-        <DialogButton onClick={act} aria-disabled={working} style={{ opacity: working ? 0.5 : 1, marginTop: theme.space.xs }}>
-          {status === "busy" ? t("accessories.busy.takeOver") : working ? t("eink.ui.status.searching") : t("eink.ui.search")}
-        </DialogButton>
-      )}
+        onChange={onForAll} bottomSeparator="none" />
     </div>
   );
 };
 
 let lastDraft: EInkScreen | null = null;
+let lastCategory: string | null = null;
 // Whether a look the user picks is meant for every page or only for the one on show. A choice about
 // how to choose, not a setting: it is remembered while the menu is open, not written to disk.
 let lastForAll = true;
@@ -298,6 +161,8 @@ export const EInkPanel: FC = () => {
   const [sending, setSending] = useState(false);
   const searched = useRef(false);
   const setDraft = (screen: EInkScreen | null) => { lastDraft = screen; setDraftState(screen); };
+  const [category, setCategoryState] = useState<string | null>(lastCategory);
+  const setCategory = (id: string) => { lastCategory = id; setCategoryState(id); };
   const [failed, setFailed] = useState(false);
   const [designs, setDesigns] = useState<EInkDesign[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
@@ -367,6 +232,8 @@ export const EInkPanel: FC = () => {
   const status = statusOf(state);
   const full = designs.length >= MAX_DESIGNS;
   const currentName = current === "composer" ? mine?.name || t("eink.screen.composer") : t(`eink.screen.${current}`);
+  const kind = category ?? CATEGORIES.find((entry) => entry.screens.includes(current))?.id ?? CATEGORIES[0].id;
+  const active = CATEGORIES.find((entry) => entry.id === kind) ?? CATEGORIES[0];
   // Live pages (a clock, friends online) redraw slightly differently every minute: what is on the panel
   // is the page that was last sent, not a pixel-identical copy of this preview. Two designs are both
   // the "composer" screen, so the frame is named after the very design that was sent.
@@ -377,6 +244,7 @@ export const EInkPanel: FC = () => {
     settled.current = job;
     return job;
   };
+
   /**
    * The look being tried on becomes the chosen one: for every page, or for this one alone. «Para
    * todas» lets go of what any page had of its own, since a page would go on wearing that instead;
@@ -434,122 +302,110 @@ export const EInkPanel: FC = () => {
     void update({ design: design.id }).then(repaintEInk);
     setDraft("composer");
   };
-  const askDelete = () => {
-    if (!mine) return;
-    showModal(<ConfirmDialog title={t("eink.design.deleteTitle")} desc={t("eink.design.deleteDesc", { name: mine.name || t("eink.design.untitled") })}
-      confirmLabel={t("eink.design.remove")} cancelLabel={t("accessories.editor.back")} destructive icon={<LuTrash2 />}
-      onConfirm={() => void deleteEInkDesign(mine.id).then(() => {
+  const askDelete = (design: EInkDesign) => {
+    showModal(<ConfirmDialog title={t("eink.design.deleteTitle")} desc={t("eink.design.deleteDesc", { name: design.name || t("eink.design.untitled") })}
+      confirmLabel={t("eink.design.remove")} cancelLabel={t("accessories.editor.back")} destructive icon={<LuPencil />}
+      onConfirm={() => void deleteEInkDesign(design.id).then(() => {
         forgetEInkDesigns();
         repaintEInk();
         refresh();
       })} />);
   };
 
+  const empty = status === "off" ? { key: "off", icon: <LuBluetoothOff size={28} color={theme.color.warn} /> }
+    : status === "busy" ? { key: "busy", icon: <LuSearch size={28} color={theme.color.warn} /> }
+      : status === "notFound" && !state.remembered ? { key: "notFound", icon: <LuSearch size={28} color={theme.color.accent} /> }
+        : null;
+
   return (
     <>
       <PanelSectionRow>
         <div style={{ display: "flex", flexDirection: "column", gap: theme.space.section, marginTop: theme.space.sm }}>
-          <div style={{ ...theme.card, padding: theme.space.md, display: "flex", flexDirection: "column", gap: theme.space.sm,
-            background: `radial-gradient(120% 80% at 50% 0%, rgba(${theme.color.accentRgb},0.10), ${theme.color.surfaceRaised} 60%)` }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: theme.space.sm }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-                <span style={{ fontSize: theme.font.body, fontWeight: 750, color: theme.color.textPrimary, letterSpacing: 0.2 }}>{t("eink.title")}</span>
-                <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, display: "flex", alignItems: "center", gap: 6 }}>
-                  {state.battery !== null && (
-                    <>
-                      <BatteryGlyph percent={state.battery} color={state.battery <= 15 ? theme.color.warn : theme.color.textMuted}
-                        style={{ width: 22, height: 10 }} />
-                      {t("eink.ui.battery", { p: state.battery })}
-                    </>
-                  )}
-                  {state.battery === null && t("eink.subtitle")}
-                </span>
-              </div>
-              <StatusPill tone={TONE[status]} label={t(`eink.ui.status.${status}`)} />
-            </div>
-            <InkPreview bits={preview?.bits ?? null} label={currentName} />
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space.sm, minWidth: 0 }}>
-              <span style={{ flex: "0 0 auto", padding: "2px 8px", borderRadius: theme.shape.chip, fontSize: 10, fontWeight: 750, letterSpacing: 0.4,
-                textTransform: "uppercase", background: onPanel ? theme.color.ok : `rgba(${theme.color.accentRgb},0.92)`, color: theme.color.onAccent }}>
-                {onPanel ? t("eink.ui.badge.onPanel") : t("eink.ui.badge.preview")}
+          <AccessoryHero
+            title={t("eink.title")}
+            subtitle={state.battery === null ? t("eink.subtitle") : (
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <BatteryGlyph percent={state.battery} color={state.battery <= 15 ? theme.color.warn : theme.color.textMuted}
+                  style={{ width: 22, height: 10 }} />
+                {t("eink.ui.battery", { p: state.battery })}
               </span>
-              <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: theme.font.body, fontWeight: 700,
-                color: theme.color.textPrimary }}>
-                {currentName}{pinned === current ? ` · ${t("eink.ui.pinned")}` : ""}
-              </span>
-            </div>
-            {current !== "composer" && (
-              <StylePicker screen={current} prefs={prefs} design={page} choice={choice} style={look} face={face}
-                forAll={forAll} onChoose={(value) => setStyleDraft({ screen: current, choice: value })}
-                onForAll={setForAll} onFace={setFaceDraft} />
             )}
-            <DialogButton onClick={() => void show()} aria-disabled={!canShow || onPanel}
-              style={{ opacity: canShow ? 1 : 0.5, width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, fontWeight: 750,
-                background: onPanel ? theme.color.hairline : theme.color.accent, color: onPanel ? theme.color.textMuted : theme.color.onAccent }}>
-              {onPanel ? <LuCheck /> : <LuSend />}
-              {onPanel ? t("eink.ui.shown") : sending || status === "sending" ? t("eink.ui.sending") : t("eink.ui.show")}
-            </DialogButton>
-            <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, textAlign: "center", lineHeight: 1.35 }}>
-              {state.remembered ? t("eink.ui.refreshes", { n: state.writes.last_day }) : t("eink.ui.firstUse")}
-            </span>
-          </div>
-          {(status === "off" || status === "busy" || (status === "notFound" && !state.remembered)) && <Empty status={status} onDone={refresh} />}
+            status={<StatusPill tone={TONE[status]} label={t(`eink.ui.status.${status}`)} />}
+            preview={<InkPreview bits={preview?.bits ?? null} label={currentName} style={{ marginTop: theme.space.xs }} />}
+            badge={onPanel ? t("eink.ui.badge.onPanel") : t("eink.ui.badge.preview")}
+            onPanel={onPanel}
+            name={currentName}
+            send={{ label: t("eink.ui.show"), sending: t("eink.ui.sending"), done: t("eink.ui.shown"), can: canShow,
+              busy: status === "sending", onShow: show }}
+            footer={(
+              <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, textAlign: "center", lineHeight: 1.35 }}>
+                {state.remembered ? t("eink.ui.refreshes", { n: state.writes.last_day }) : t("eink.ui.firstUse")}
+              </span>
+            )}
+          />
+          {empty && (
+            <AccessoryEmpty icon={empty.icon} title={t(`eink.ui.${empty.key}.title`)} body={t(`eink.ui.${empty.key}.body`)}>
+              {status !== "off" && (
+                <VanishingAction label={status === "busy" ? t("accessories.busy.takeOver") : t("eink.ui.search")}
+                  busyLabel={t("eink.ui.status.searching")}
+                  onPick={() => Promise.resolve(status === "busy" ? pauseJsauxEInkApp() : searchEInk()).catch(() => undefined).then(refresh)} />
+              )}
+            </AccessoryEmpty>
+          )}
+        </div>
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, marginTop: theme.space.sm }}>
+          <SectionLabel>{t("accessories.gallery")}</SectionLabel>
+          <AccessoryGallery categories={CATEGORIES.map((entry) => ({ id: entry.id, label: t(entry.labelKey) }))}
+            active={active.id} onPick={setCategory}>
+            {active.id === "mine" ? (
+              <>
+                <TileRows>
+                  {!full && (
+                    <AccessoryTile label={t("eink.design.new")} selected={false} onChoose={() => openDesign({ id: "", name: "", blocks: [] })}>
+                      <ActionArt icon={<LuPencil size={30} />} width={THUMB_W} height={THUMB_H} />
+                    </AccessoryTile>
+                  )}
+                  {designs.map((design) => (
+                    <InkTile key={design.id} slot={`design:${design.id}`} screen="composer" prefs={prefs} design={design}
+                      label={design.name || t("eink.design.untitled")} selected={design.id === mine?.id && current === "composer"}
+                      onPanel={onPanel && design.id === mine?.id} onPick={() => pickDesign(design)}
+                      onEdit={() => openDesign(design)} onDelete={() => askDelete(design)} />
+                  ))}
+                  {!full && TEMPLATES.map((template) => {
+                    const design = templateDesign(template, t(`eink.design.template.${template.key}`));
+                    return (
+                      <InkTile key={template.key} slot={`template:${template.key}`} screen="composer" prefs={prefs} design={design}
+                        label={design.name} selected={false} onPick={() => openDesign(design)} />
+                    );
+                  })}
+                </TileRows>
+                <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.35 }}>
+                  {full ? t("eink.design.limit", { n: MAX_DESIGNS }) : t("eink.design.templates.desc", { n: MAX_BLOCKS })}
+                </span>
+              </>
+            ) : (
+              <TileRows>
+                {active.screens.map((screen) => (
+                  <InkTile key={screen} screen={screen} prefs={prefs} label={t(`eink.screen.${screen}`)}
+                    style={styleFor(screen, prefs, Date.now())} selected={screen === current}
+                    onPanel={onPanel && screen === current} onPick={() => setDraft(screen)} />
+                ))}
+              </TileRows>
+            )}
+            {current !== "composer" && (
+              <InkOptions choice={choice} style={look} face={face} forAll={forAll}
+                onChoose={(value) => setStyleDraft({ screen: current, choice: value })}
+                onFace={setFaceDraft} onForAll={setForAll} />
+            )}
+          </AccessoryGallery>
         </div>
       </PanelSectionRow>
       <PanelSectionRow>
         <ToggleField label={t("eink.ui.auto")} description={t("eink.ui.auto.desc")} checked={prefs.mode === "auto"}
           onChange={(on) => update({ mode: on ? "auto" : current })} />
       </PanelSectionRow>
-      <PanelSectionRow>
-        <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, marginTop: theme.space.sm }}>
-          <SectionLabel>{t("eink.ui.screens")}</SectionLabel>
-          <TileRows>
-            {SCREENS.map((screen) => (
-              <Tile key={screen} screen={screen} prefs={prefs} label={t(`eink.screen.${screen}`)}
-                design={screen === "composer" ? mine ?? templateDesign(TEMPLATES[0], t("eink.design.template.cover")) : null}
-                style={styleFor(screen, prefs, Date.now())}
-                selected={screen === current} onPanel={onPanel && screen === current} onPick={() => setDraft(screen)} />
-            ))}
-          </TileRows>
-        </div>
-      </PanelSectionRow>
-      {current === "composer" && (
-        <PanelSectionRow>
-          <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, marginTop: theme.space.sm }}>
-            <SectionLabel>{t("eink.design.mine")}</SectionLabel>
-            <TileRows>
-              {designs.map((design) => (
-                <Tile key={design.id} slot={`design:${design.id}`} screen="composer" prefs={prefs} design={design}
-                  label={design.name || t("eink.design.untitled")} selected={design.id === mine?.id}
-                  onPanel={onPanel && design.id === mine?.id} onPick={() => pickDesign(design)} onEdit={() => openDesign(design)} />
-              ))}
-              {!full && <NewTile label={t("eink.design.new")} onPick={() => openDesign({ id: "", name: "", blocks: [] })} />}
-            </TileRows>
-            {mine && <DesignActions onEdit={() => openDesign(mine)} onRemove={askDelete} />}
-            {full ? (
-              <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.35 }}>
-                {t("eink.design.limit", { n: MAX_DESIGNS })}
-              </span>
-            ) : (
-              <>
-                <SectionLabel>{t("eink.design.templates")}</SectionLabel>
-                <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.35 }}>
-                  {t("eink.design.templates.desc", { n: MAX_BLOCKS })}
-                </span>
-                <TileRows>
-                  {TEMPLATES.map((template) => {
-                    const design = templateDesign(template, t(`eink.design.template.${template.key}`));
-                    return (
-                      <Tile key={template.key} slot={`template:${template.key}`} screen="composer" prefs={prefs} design={design}
-                        label={design.name} selected={false} onPanel={false} onPick={() => openDesign(design)} />
-                    );
-                  })}
-                </TileRows>
-              </>
-            )}
-          </div>
-        </PanelSectionRow>
-      )}
       {prefs.mode === "auto" && (
         <PanelSectionRow>
           <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: theme.space.xs, marginTop: theme.space.sm }}>
@@ -570,7 +426,8 @@ export const EInkPanel: FC = () => {
         </PanelSectionRow>
       )}
       <PanelSectionRow>
-        <DialogButton onClick={() => openCityModal((city) => update({ city }))}
+        {/* The same button the Pixel's scenes use to choose a city, with the chosen one on it. */}
+        <DialogButton onClick={() => openCityModal((city) => update({ city }))} aria-label={t("eink.ui.city")}
           style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: theme.space.sm }}>
           <span>{t("eink.ui.city")}</span>
           <span style={{ color: theme.color.textMuted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>

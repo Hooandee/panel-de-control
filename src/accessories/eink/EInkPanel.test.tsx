@@ -43,6 +43,10 @@ vi.mock("../parts", () => ({
   SettingDropdown: ({ label }: any) => <div>{label}</div>,
   SectionLabel: ({ children }: any) => <div>{children}</div>,
   StatusPill: ({ label }: any) => <div>{label}</div>,
+  OptionSwatch: ({ label, onPick }: any) => <button onClick={onPick}>{label}</button>,
+  Segmented: ({ values, labelPrefix, onPick }: any) => (
+    <>{values.map((value: string) => <button key={value} onClick={() => onPick(value)}>{`${labelPrefix}.${value}`}</button>)}</>
+  ),
 }));
 vi.mock("../CityModal", () => ({ openCityModal: vi.fn() }));
 vi.mock("../editorRoute", () => ({ openEditor: vi.fn() }));
@@ -83,11 +87,24 @@ afterEach(cleanup);
 
 const settle = async () => { await act(async () => { await Promise.resolve(); await Promise.resolve(); }); };
 
-async function open(page = "eink.screen.composer") {
+const pick = async (label: string) => {
+  fireEvent.click(screen.getByText(label));
+  await settle();
+};
+
+/** Opens the page and, where the gallery keeps it, the kind of page first. */
+async function open(page = "eink.screen.clock", kind?: string) {
   render(<EInkPanel />);
   await settle();
-  fireEvent.click(screen.getByText(page));
+  if (kind) await pick(kind);
+  await pick(page);
+}
+
+/** The user's own designs live under their own kind in the gallery. */
+async function openDesigns() {
+  render(<EInkPanel />);
   await settle();
+  await pick("eink.design.mine");
 }
 
 const sendIt = async () => {
@@ -95,9 +112,9 @@ const sendIt = async () => {
   await settle();
 };
 
-describe("the strip of looks under the preview", () => {
+describe("the looks offered under the gallery", () => {
   it("only tries a look on until the user shows it on the panel", async () => {
-    await open("eink.screen.clock");
+    await open("eink.screen.clock", "eink.ui.category.info");
     fireEvent.click(screen.getByText("eink.style.swiss"));
     await settle();
     expect(api.setPrefs, "nothing is kept and nothing is sent by looking").not.toHaveBeenCalled();
@@ -111,7 +128,7 @@ describe("the strip of looks under the preview", () => {
 
   it("lets go of every page when the look is for all of them", async () => {
     api.state.mockResolvedValue(state({ prefs: prefs({ styles: { clock: "retro", weather: "poster" } }) }));
-    await open("eink.screen.clock");
+    await open("eink.screen.clock", "eink.ui.category.info");
     fireEvent.click(screen.getByText("eink.style.swiss"));
     await sendIt();
     expect(api.setPrefs).toHaveBeenCalledWith({ style: "swiss", styles: {} });
@@ -119,7 +136,7 @@ describe("the strip of looks under the preview", () => {
 
   it("keeps it for this page alone when the user says so, leaving the rest as they were", async () => {
     api.state.mockResolvedValue(state({ prefs: prefs({ style: "poster", styles: { weather: "negative" } }) }));
-    await open("eink.screen.clock");
+    await open("eink.screen.clock", "eink.ui.category.info");
     fireEvent.click(screen.getByLabelText("eink.ui.style.all"));
     await settle();
     fireEvent.click(screen.getByText("eink.style.retro"));
@@ -131,7 +148,7 @@ describe("the strip of looks under the preview", () => {
 
   it("hands every page back to the panel when the user asks to be surprised", async () => {
     api.state.mockResolvedValue(state({ prefs: prefs({ style: "swiss", styles: { clock: "retro" } }) }));
-    await open("eink.screen.clock");
+    await open("eink.screen.clock", "eink.ui.category.info");
     fireEvent.click(screen.getByLabelText("eink.ui.style.all"));
     await settle();
     fireEvent.click(screen.getByText("eink.style.surprise"));
@@ -140,7 +157,7 @@ describe("the strip of looks under the preview", () => {
   });
 
   it("offers the clock faces only while the Standby look is the one on show, and tries them on too", async () => {
-    await open("eink.screen.clock");
+    await open("eink.screen.clock", "eink.ui.category.info");
     expect(screen.queryByText("eink.face.segments")).toBeNull();
     fireEvent.click(screen.getByText("eink.style.standby"));
     await settle();
@@ -153,14 +170,14 @@ describe("the strip of looks under the preview", () => {
   });
 
   it("leaves the user's own designs out of it: their pieces carry their own faces", async () => {
-    await open();
+    await openDesigns();
     expect(screen.queryByText("eink.style.swiss")).toBeNull();
   });
 });
 
 describe("the designs row of the quick access menu", () => {
   it("knows that another design is not the one on the faceplate", async () => {
-    await open();
+    await openDesigns();
     expect(screen.getByText("eink.ui.shown")).toBeTruthy();
     fireEvent.click(screen.getByText("Beta"));
     await settle();
@@ -170,7 +187,7 @@ describe("the designs row of the quick access menu", () => {
   });
 
   it("waits for the design it just chose to be stored before sending it", async () => {
-    await open();
+    await openDesigns();
     let store = (value: unknown) => { void value; };
     api.setPrefs.mockImplementationOnce(() => new Promise((resolve) => { store = resolve; }));
     fireEvent.click(screen.getByText("Beta"));
@@ -188,7 +205,7 @@ describe("the designs row of the quick access menu", () => {
   it("draws the preview again when the design itself changed", async () => {
     vi.useFakeTimers();
     try {
-      await open();
+      await openDesigns();
       // Only the big preview: the gallery draws its thumbnails of the same page at a third of the size.
       const previews = () => engine.render.mock.calls.filter((call) => call[0] === "composer" && call[3] === 1);
       const drawn = () => previews().length;
