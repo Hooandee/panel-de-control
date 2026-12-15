@@ -8,9 +8,10 @@ import { bonsaiStage, drawBonsai } from "./render/bonsai";
 import { INK_FAMILY, type FontKey } from "./render/fonts";
 import { cover, ellipsize, fitSize, text, wrap, type FontAt, type Surface } from "./render/surface";
 import {
-  bar, clockText, dateLine, display, duration, hours, label, sans, serif, weatherGlyph, weatherGroup,
-  type InkContext,
+  bar, clockText, dateLine, display, duration, fortnight, hours, label, sans, serif, weatherGlyph,
+  weatherGroup, type InkContext,
 } from "./screens";
+import { countKey } from "./strings";
 
 const PAD = 6;
 const MIN_SIZE = 11;
@@ -174,7 +175,7 @@ function paintFriends(s: Surface, c: InkContext, r: Rect): void {
   ctx.font = display(size);
   const countWidth = ctx.measureText(count).width;
   const small = Math.max(MIN_SIZE, Math.min(18, Math.round(box.h * 0.16)));
-  const word = c.t("eink.steam.online");
+  const word = c.t(countKey("eink.steam.online", c.friends.online));
   ctx.font = serif(small, 400, true);
   // In a narrow piece the word goes under the number rather than being cut down to "co…".
   const beside = countWidth + 10 + ctx.measureText(word).width <= box.w;
@@ -187,7 +188,7 @@ function paintFriends(s: Surface, c: InkContext, r: Rect): void {
     y = baseline + small * 1.2;
     text(ctx, ellipsize(ctx, word, box.w), box.x, y, serif(small, 400, true), "left");
   }
-  const line = `${c.friends.playing} ${c.t("eink.steam.playing")}`;
+  const line = `${c.friends.playing} ${c.t(countKey("eink.steam.playing", c.friends.playing))}`;
   ctx.font = sans(small, 500);
   text(ctx, ellipsize(ctx, line, box.w), box.x, Math.min(box.y + box.h - 2, y + small * 1.6), sans(small, 500), "left");
 }
@@ -204,7 +205,7 @@ function paintFortnight(s: Surface, c: InkContext, r: Rect): void {
   const unit = Math.max(MIN_SIZE, Math.min(16, Math.round(box.h * 0.13)));
   ctx.font = serif(unit, 400, true);
   const rest = { ...box, y: top + size + 2, h: Math.max(unit, box.y + box.h - (top + size + 2)) };
-  wrap(ctx, c.t("eink.paper.weekUnit"), rest.w, Math.max(1, Math.floor(rest.h / (unit * 1.2))))
+  wrap(ctx, c.t(countKey("eink.paper.weekUnit", fortnight(c).hours)), rest.w, Math.max(1, Math.floor(rest.h / (unit * 1.2))))
     .forEach((line, i) => text(ctx, line, rest.x, rest.y + unit + i * unit * 1.2, serif(unit, 400, true), "left"));
 }
 

@@ -5,9 +5,10 @@ import { EINK_HEIGHT as H, EINK_WIDTH as W } from "../frame";
 import { bonsaiStage, drawBonsai } from "../render/bonsai";
 import { contain, cover, ellipsize, fitSize, rule, text, wrap, type Surface } from "../render/surface";
 import {
-  bar, bonsaiDay, clockText, dateLine, display, duration, gameNameOf, hours, label, monthsSince,
-  sans, serif, weatherGlyph, weatherGroup, type InkContext,
+  bar, bonsaiDay, clockText, dateLine, display, duration, fortnight, gameNameOf, hours, label, monthsSince,
+  noAchievements, sans, serif, weatherGlyph, weatherGroup, type InkContext
 } from "../screens";
+import { countKey } from "../strings";
 import type { InkStyle, PageId, Painter } from "./types";
 
 const M = 22;
@@ -44,7 +45,7 @@ function newspaper(s: Surface, c: InkContext): void {
   const leftW = 372 - M;
   const lead = [...c.recent].sort((a, b) => b.minutesTwoWeeks - a.minutesTwoWeeks)[0];
   const headline = lead && lead.minutesTwoWeeks >= 60
-    ? c.t("eink.paper.lead.played", { game: lead.name, h: Math.round(lead.minutesTwoWeeks / 60) })
+    ? c.t(countKey("eink.paper.lead.played", Math.round(lead.minutesTwoWeeks / 60)), { game: lead.name, h: Math.round(lead.minutesTwoWeeks / 60) })
     : c.t("eink.paper.lead.idle");
   ctx.font = serif(24, 700);
   let y = lines(s, wrap(ctx, headline, leftW, 2), M, colY + 20, serif(24, 700), 28);
@@ -72,7 +73,7 @@ function newspaper(s: Surface, c: InkContext): void {
   const twoWeeks = c.recent.reduce((sum, g) => sum + g.minutesTwoWeeks, 0);
   text(ctx, String(Math.round(twoWeeks / 60)), rx, colY + 64, display(58));
   ctx.font = serif(13, 400, true);
-  lines(s, wrap(ctx, c.t("eink.paper.weekUnit"), rw, 2), rx, colY + 84, serif(13, 400, true), 16);
+  lines(s, wrap(ctx, c.t(countKey("eink.paper.weekUnit", fortnight(c).hours)), rw, 2), rx, colY + 84, serif(13, 400, true), 16);
   label(s, c.t("eink.paper.top"), rx, colY + 122);
   rule(ctx, rx, colY + 128, W - M);
   const top3 = [...c.recent].sort((a, b) => b.minutesTwoWeeks - a.minutesTwoWeeks).filter((g) => g.minutesTwoWeeks > 0).slice(0, 3);
@@ -86,7 +87,7 @@ function newspaper(s: Surface, c: InkContext): void {
   });
   if (c.friends.playing > 0) {
     ctx.font = serif(13, 400, true);
-    lines(s, wrap(ctx, c.t("eink.paper.friends", { n: c.friends.playing }), rw, 2), rx, H - 56, serif(13, 400, true), 16);
+    lines(s, wrap(ctx, c.t(countKey("eink.paper.friends", c.friends.playing), { n: c.friends.playing }), rw, 2), rx, H - 56, serif(13, 400, true), 16);
   }
   rule(ctx, M, H - 34, W - M);
   const foot = c.weather && c.city
@@ -252,7 +253,7 @@ function achievementsPage(s: Surface, c: InkContext): void {
   text(ctx, c.t("eink.ach.title"), M, 86, display(40));
   const list = c.achievements?.next.slice(0, 3) ?? [];
   if (!list.length) {
-    text(ctx, c.t("eink.ach.none"), W / 2, H / 2, serif(20, 400, true), "center");
+    text(ctx, noAchievements(c), W / 2, H / 2, serif(20, 400, true), "center");
     return;
   }
   list.forEach((a, i) => {
@@ -313,10 +314,10 @@ function steamPage(s: Surface, c: InkContext): void {
   }
   text(ctx, String(c.friends.online), M, 150, display(110));
   const ow = ctx.measureText(String(c.friends.online)).width;
-  text(ctx, c.t("eink.steam.online"), M + ow + 12, 150, serif(22, 400, true));
+  text(ctx, c.t(countKey("eink.steam.online", c.friends.online)), M + ow + 12, 150, serif(22, 400, true));
   text(ctx, String(c.friends.playing), M, 270, display(110));
   const pw = ctx.measureText(String(c.friends.playing)).width;
-  text(ctx, c.t("eink.steam.playing"), M + pw + 12, 270, serif(22, 400, true));
+  text(ctx, c.t(countKey("eink.steam.playing", c.friends.playing)), M + pw + 12, 270, serif(22, 400, true));
   const rx = 360;
   const rw = W - M - rx;
   label(s, c.t("eink.steam.games"), rx, 70);
@@ -357,7 +358,7 @@ function dashboard(s: Surface, c: InkContext): void {
   }
   label(s, c.t("eink.screen.steam"), mid + 18, 292);
   text(ctx, String(c.friends.online), mid + 18, 370, display(64));
-  text(ctx, `${c.t("eink.steam.online")}  ${c.friends.playing} ${c.t("eink.steam.playing")}`, mid + 18, 404, sans(13, 500));
+  text(ctx, `${c.t(countKey("eink.steam.online", c.friends.online))}  ${c.friends.playing} ${c.t(countKey("eink.steam.playing", c.friends.playing))}`, mid + 18, 404, sans(13, 500));
 }
 
 function forgotten(s: Surface, c: InkContext): void {
@@ -376,8 +377,8 @@ function forgotten(s: Surface, c: InkContext): void {
   const line = game.never
     ? c.t("eink.forgotten.never")
     : game.minutes >= 60
-      ? c.t("eink.forgotten.since", { n: months, h: hours(c, game.minutes) })
-      : c.t("eink.forgotten.sinceShort", { n: months });
+      ? c.t(countKey("eink.forgotten.since", months), { n: months, h: hours(c, game.minutes) })
+      : c.t(countKey("eink.forgotten.sinceShort", months), { n: months });
   ctx.font = serif(17, 400, true);
   lines(s, wrap(ctx, line, W - 2 * M, 2), M, Math.min(H - 30, y + 14), serif(17, 400, true), 22);
 }

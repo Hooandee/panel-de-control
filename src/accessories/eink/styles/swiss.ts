@@ -5,11 +5,13 @@ import { bonsaiStage, drawBonsai } from "../render/bonsai";
 import type { Surface } from "../render/surface";
 import {
   bonsaiDay, clockText, dateLine, duration, fortnight, gameNameOf, hours, monthGrid, monthsSince,
-  paperHeadline, playedMinutes, sessionMs, shownGame, weatherGlyph, weatherGroup, type InkContext,
+  noAchievements, paperHeadline, playedMinutes, sessionMs, shownGame, weatherGlyph, weatherGroup,
+  type InkContext,
 } from "../screens";
 import {
   art, at, bigClock, block, box, caps, fill, gauge, H, hero, line, note, page, rule, W, whole,
 } from "./kit";
+import { countKey } from "../strings";
 import type { InkStyle, PageId, Painter } from "./types";
 
 const M = 32;
@@ -72,7 +74,7 @@ function bonsai(s: Surface, c: InkContext): void {
   drawBonsai(s, { seed: c.bonsai.seed, stage, month: c.now.getMonth(), x: col(0) - 20, y: 86, w: span(6) + 40, h: H - 110 });
   const rx = col(7);
   const day = bonsaiDay(c);
-  datum(s, c.t("eink.bonsai.days"), String(day), rx, 106, span(5), 130, 130);
+  datum(s, c.t(countKey("eink.bonsai.days", bonsaiDay(c))), String(day), rx, 106, span(5), 130, 130);
   rule(s, rx, 268, span(5), 6);
   caps(s, c.t(`eink.bonsai.stage.${stage}`), rx, 312, LABEL(20), span(5));
   datum(s, c.t("eink.game.total"), c.t("eink.hours", { h: Math.floor(c.bonsai.hours) }), rx, 350, span(5), 70, 70);
@@ -139,7 +141,7 @@ function dashboard(s: Surface, c: InkContext): void {
     caps(s, session === null ? c.t("eink.hours", { h: hours(c, playedMinutes(c)) }) : duration(c, session), M, 432, LABEL(24), span(7));
   }
   datum(s, c.t("eink.screen.steam"), String(c.friends.online), col(8), 308, span(4), 86, 86);
-  caps(s, `${c.friends.playing} ${c.t("eink.steam.playing")}`, col(8), 432, LABEL(14), span(4));
+  caps(s, `${c.friends.playing} ${c.t(countKey("eink.steam.playing", c.friends.playing))}`, col(8), 432, LABEL(14), span(4));
 }
 
 function game(s: Surface, c: InkContext): void {
@@ -178,7 +180,7 @@ function achievements(s: Surface, c: InkContext): void {
     return;
   }
   const a = c.achievements;
-  if (!a || !a.next.length) return note(s, c.t("eink.ach.none"), TEXT, 34);
+  if (!a || !a.next.length) return note(s, noAchievements(c), TEXT, 34);
   head(s, c, "08", c.t("eink.ach.title"));
   a.next.slice(0, 3).forEach((item, i) => {
     const y = 96 + i * 120;
@@ -220,9 +222,9 @@ function steam(s: Surface, c: InkContext): void {
   page(s);
   if (c.friends.online === 0) return note(s, c.t("eink.steam.quiet"), TEXT, 34);
   head(s, c, "11", c.t("eink.screen.steam"));
-  datum(s, c.t("eink.steam.online"), String(c.friends.online), M, 100, span(5), 180, 180);
+  datum(s, c.t(countKey("eink.steam.online", c.friends.online)), String(c.friends.online), M, 100, span(5), 180, 180);
   rule(s, M, 318, span(5), 6);
-  datum(s, c.t("eink.steam.playing"), String(c.friends.playing), M, 350, span(5), 90, 90);
+  datum(s, c.t(countKey("eink.steam.playing", c.friends.playing)), String(c.friends.playing), M, 350, span(5), 90, 90);
   const rx = col(6);
   const rw = span(6);
   caps(s, c.t("eink.steam.games"), rx, 104, LABEL(13), rw);
@@ -246,7 +248,7 @@ function forgotten(s: Surface, c: InkContext): void {
   const rw = picture ? span(5) : span(12);
   const months = monthsSince(c, lost.lastPlayed);
   if (!lost.never) {
-    datum(s, c.t("eink.forgotten.months"), String(months), rx, 100, rw, 110, 110);
+    datum(s, c.t(countKey("eink.forgotten.months", months)), String(months), rx, 100, rw, 110, 110);
   }
   block(s, lost.name, box(M, 342, W - 2 * M, 72), DISPLAY, { align: "left", anchor: "top", max: 44, min: 20, maxLines: 1 });
   rule(s, M, 420, W - 2 * M, 6);
@@ -262,7 +264,7 @@ function sleep(s: Surface, c: InkContext): void {
   rule(s, M, 62, W - 2 * M, 6);
   drawBonsai(s, { seed: c.bonsai.seed, stage, month: c.now.getMonth(), x: col(0) - 20, y: 86, w: span(6) + 40, h: H - 150 });
   const rx = col(7);
-  datum(s, c.t("eink.bonsai.days"), String(bonsaiDay(c)), rx, 110, span(5), 130, 130);
+  datum(s, c.t(countKey("eink.bonsai.days", bonsaiDay(c))), String(bonsaiDay(c)), rx, 110, span(5), 130, 130);
   rule(s, rx, 272, span(5), 6);
   caps(s, c.t(`eink.bonsai.stage.${stage}`), rx, 314, LABEL(20), span(5));
   rule(s, M, 388, W - 2 * M, 2);

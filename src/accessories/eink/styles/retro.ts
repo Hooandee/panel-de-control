@@ -6,12 +6,13 @@ import { bonsaiStage, drawBonsai } from "../render/bonsai";
 import type { Surface } from "../render/surface";
 import {
   bonsaiDay, clockText, dateLine, duration, fortnight, gameNameOf, hours, monthGrid, monthsSince,
-  paperHeadline, playedMinutes, sessionMs, shownGame, weatherGroup, type InkContext,
+  noAchievements, paperHeadline, playedMinutes, sessionMs, shownGame, weatherGroup, type InkContext
 } from "../screens";
 import {
   art, at, BLACK, block, box, type Box, caps, dots, fill, gauge, H, hero, layoutMixed, line,
   type MixedFont, note, onArt, outline, page, paintMixed, pen, rule, W, WHITE, whole,
 } from "./kit";
+import { countKey } from "../strings";
 import type { InkStyle, PageId, Painter } from "./types";
 
 const M = 30;
@@ -123,7 +124,7 @@ function newspaper(s: Surface, c: InkContext): void {
   dots(s, inner.x, inner.y + 150, inner.w, 4, 6);
   tag(s, c.t("eink.paper.week"), inner.x, inner.y + 194, 300);
   readout(s, String(fortnightHours), box(inner.x, inner.y + 206, 200, 92), 92);
-  caps(s, c.t("eink.paper.weekUnit"), inner.x, inner.y + 322, PIXEL(12), 300, "left", 1);
+  caps(s, c.t(countKey("eink.paper.weekUnit", fortnight(c).hours)), inner.x, inner.y + 322, PIXEL(12), 300, "left", 1);
   const rx = inner.x + 300;
   const rw = inner.x + inner.w - rx;
   tag(s, c.t("eink.paper.top"), rx, inner.y + 194, rw);
@@ -141,7 +142,7 @@ function bonsai(s: Surface, c: InkContext): void {
   drawBonsai(s, { seed: c.bonsai.seed, stage, month: c.now.getMonth(), x: inner.x - 10, y: inner.y, w: 320, h: inner.h });
   const rx = inner.x + 320;
   const rw = inner.x + inner.w - rx;
-  tag(s, c.t("eink.bonsai.days"), rx, inner.y + 40, rw);
+  tag(s, c.t(countKey("eink.bonsai.days", bonsaiDay(c))), rx, inner.y + 40, rw);
   const day = bonsaiDay(c);
   readout(s, String(day), box(rx, inner.y + 56, rw, 110), 110);
   dots(s, rx, inner.y + 194, rw, 4, 6);
@@ -214,7 +215,7 @@ function dashboard(s: Surface, c: InkContext): void {
       inner.x, inner.y + 300, TERM(30), 300);
   }
   tag(s, c.t("eink.screen.steam"), inner.x, inner.y + 342, inner.w);
-  line(s, `${c.friends.online} ${c.t("eink.steam.online")}  ${c.friends.playing} ${c.t("eink.steam.playing")}`,
+  line(s, `${c.friends.online} ${c.t(countKey("eink.steam.online", c.friends.online))}  ${c.friends.playing} ${c.t(countKey("eink.steam.playing", c.friends.playing))}`,
     inner.x, inner.y + 382, TERM(30), inner.w);
 }
 
@@ -259,7 +260,7 @@ function achievements(s: Surface, c: InkContext): void {
   const a = c.achievements;
   if (!a || !a.next.length) {
     shell(s, c.t("eink.screen.achievements"), "");
-    return note(s, c.t("eink.ach.none"), TERM, 40);
+    return note(s, noAchievements(c), TERM, 40);
   }
   const inner = shell(s, c.t("eink.ach.title"), shownGame(c)?.name ?? "");
   a.next.slice(0, 3).forEach((item, i) => {
@@ -300,9 +301,9 @@ function steam(s: Surface, c: InkContext): void {
     return note(s, c.t("eink.steam.quiet"), TERM, 40);
   }
   const inner = shell(s, c.t("eink.screen.steam"), clockText(c));
-  tag(s, c.t("eink.steam.online"), inner.x, inner.y + 32, 280);
+  tag(s, c.t(countKey("eink.steam.online", c.friends.online)), inner.x, inner.y + 32, 280);
   readout(s, String(c.friends.online), box(inner.x, inner.y + 48, 280, 150), 150);
-  tag(s, c.t("eink.steam.playing"), inner.x, inner.y + 232, 280);
+  tag(s, c.t(countKey("eink.steam.playing", c.friends.playing)), inner.x, inner.y + 232, 280);
   readout(s, String(c.friends.playing), box(inner.x, inner.y + 248, 280, 90), 90);
   const rx = inner.x + 310;
   const rw = inner.x + inner.w - rx;
@@ -326,7 +327,7 @@ function forgotten(s: Surface, c: InkContext): void {
   const months = monthsSince(c, lost.lastPlayed);
   if (!lost.never) {
     readout(s, String(months), box(inner.x, inner.y + 272, 130, 68), 68);
-    caps(s, c.t("eink.forgotten.months"), inner.x + 146, inner.y + 324, PIXEL_BOLD(14), inner.w - 146, "left", 1);
+    caps(s, c.t(countKey("eink.forgotten.months", months)), inner.x + 146, inner.y + 324, PIXEL_BOLD(14), inner.w - 146, "left", 1);
   } else {
     line(s, c.t("eink.forgotten.never"), inner.x, inner.y + 310, TERM(28), inner.w);
   }
@@ -339,7 +340,7 @@ function sleep(s: Surface, c: InkContext): void {
   drawBonsai(s, { seed: c.bonsai.seed, stage, month: c.now.getMonth(), x: inner.x - 10, y: inner.y, w: 320, h: inner.h - 40 });
   const rx = inner.x + 320;
   const rw = inner.x + inner.w - rx;
-  tag(s, c.t("eink.bonsai.days"), rx, inner.y + 60, rw);
+  tag(s, c.t(countKey("eink.bonsai.days", bonsaiDay(c))), rx, inner.y + 60, rw);
   readout(s, String(bonsaiDay(c)), box(rx, inner.y + 76, rw, 120), 120);
   dots(s, inner.x, inner.y + inner.h - 70, inner.w, 4, 6);
   const last = c.lastGame?.name;

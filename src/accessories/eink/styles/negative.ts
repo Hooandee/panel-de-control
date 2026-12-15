@@ -6,12 +6,14 @@ import { bonsaiStage, drawBonsai } from "../render/bonsai";
 import type { Surface } from "../render/surface";
 import {
   bonsaiDay, clockText, dateLine, duration, fortnight, gameNameOf, hours, monthGrid, monthsSince,
-  paperHeadline, playedMinutes, sessionMs, shownGame, weatherGlyph, weatherGroup, type InkContext,
+  noAchievements, paperHeadline, playedMinutes, sessionMs, shownGame, weatherGlyph, weatherGroup,
+  type InkContext,
 } from "../screens";
 import {
   art, at, BLACK, block, box, caps, fill, gauge, H, hero, line, note, page, pen, plate, reversed,
   rule, W, WHITE, whole,
 } from "./kit";
+import { countKey } from "../strings";
 import type { InkStyle, PageId, Painter } from "./types";
 
 const M = 30;
@@ -41,7 +43,7 @@ function newspaper(s: Surface, c: InkContext): void {
   reversed(s, box(0, H - 76, W, 76), () => {
     caps(s, c.t("eink.paper.week"), M, H - 44, LABEL(12), 196);
     hero(s, c.t("eink.hours", { h: fortnightHours }), box(M + 206, H - 64, 120, 50), HEAVY, { align: "left", max: 42, min: 20 });
-    if (c.friends.playing > 0) caps(s, c.t("eink.paper.friends", { n: c.friends.playing }), W - M, H - 36, LABEL(12), 268, "right");
+    if (c.friends.playing > 0) caps(s, c.t(countKey("eink.paper.friends", c.friends.playing), { n: c.friends.playing }), W - M, H - 36, LABEL(12), 268, "right");
   });
 }
 
@@ -60,7 +62,7 @@ function bonsai(s: Surface, c: InkContext): void {
   caps(s, c.t("eink.bonsai.title"), rx, 92, LABEL(13), rw);
   const day = bonsaiDay(c);
   hero(s, String(day), box(rx, 108, rw, 150), HEAVY, { align: "left", max: 150, min: 56 });
-  caps(s, c.t("eink.bonsai.days"), rx, 292, LABEL(14), rw);
+  caps(s, c.t(countKey("eink.bonsai.days", bonsaiDay(c))), rx, 292, LABEL(14), rw);
   rule(s, rx, 312, rw, 4);
   caps(s, c.t(`eink.bonsai.stage.${stage}`), rx, 350, LABEL(16), rw);
   caps(s, c.t("eink.hours", { h: Math.floor(c.bonsai.hours) }), rx, 382, LABEL(14), rw);
@@ -132,7 +134,7 @@ function dashboard(s: Surface, c: InkContext): void {
   reversed(s, box(392, 262, W - M - 392, 158), () => {
     caps(s, c.t("eink.screen.steam"), 414, 296, LABEL(13), W - M - 414);
     hero(s, String(c.friends.online), box(414, 306, W - M - 414 - 10, 70), HEAVY, { align: "left", max: 70, min: 26 });
-    caps(s, `${c.friends.playing} ${c.t("eink.steam.playing")}`, 414, 404, LABEL(13), W - M - 414);
+    caps(s, `${c.friends.playing} ${c.t(countKey("eink.steam.playing", c.friends.playing))}`, 414, 404, LABEL(13), W - M - 414);
   });
 }
 
@@ -178,7 +180,7 @@ function achievements(s: Surface, c: InkContext): void {
     return;
   }
   const a = c.achievements;
-  if (!a || !a.next.length) return note(s, c.t("eink.ach.none"), HEAVY, 36);
+  if (!a || !a.next.length) return note(s, noAchievements(c), HEAVY, 36);
   head(s, c.t("eink.ach.title"), shownGame(c)?.name ?? "");
   a.next.slice(0, 3).forEach((item, i) => {
     const y = 92 + i * 124;
@@ -218,7 +220,7 @@ function steam(s: Surface, c: InkContext): void {
   if (c.friends.online === 0) return note(s, c.t("eink.steam.quiet"), HEAVY, 36);
   head(s, c.t("eink.screen.steam"), clockText(c));
   hero(s, String(c.friends.online), box(M, 84, 300, 196), HEAVY, { align: "left", max: 196, min: 70 });
-  caps(s, c.t("eink.steam.online"), M, 316, LABEL(22), 300);
+  caps(s, c.t(countKey("eink.steam.online", c.friends.online)), M, 316, LABEL(22), 300);
   const rx = 352;
   const rw = W - M - rx;
   caps(s, c.t("eink.steam.games"), rx, 104, LABEL(13), rw);
@@ -230,7 +232,7 @@ function steam(s: Surface, c: InkContext): void {
     gauge(s, box(rx, y + 26, rw, 10), g.count / most, { weight: 2, style: "blocks", segments: 14 });
   });
   reversed(s, box(0, H - 76, W, 76), () => {
-    caps(s, `${c.friends.playing} ${c.t("eink.steam.playing")}`, M, H - 32, LABEL(22), W - 2 * M);
+    caps(s, `${c.friends.playing} ${c.t(countKey("eink.steam.playing", c.friends.playing))}`, M, H - 32, LABEL(22), W - 2 * M);
   });
 }
 
@@ -251,7 +253,7 @@ function forgotten(s: Surface, c: InkContext): void {
   }
   block(s, lost.name, box(M, 296, W - 2 * M, 100), HEAVY, { align: "left", anchor: "top", max: 54, min: 20, maxLines: 2 });
   const months = monthsSince(c, lost.lastPlayed);
-  const foot = lost.never ? c.t("eink.forgotten.never") : c.t("eink.forgotten.sinceShort", { n: months });
+  const foot = lost.never ? c.t("eink.forgotten.never") : c.t(countKey("eink.forgotten.sinceShort", months), { n: months });
   block(s, foot, box(M, 404, W - 2 * M, 54), BODY, { align: "left", anchor: "top", max: 22, min: 18, maxLines: 2 });
 }
 
@@ -269,7 +271,7 @@ function sleep(s: Surface, c: InkContext): void {
   const rw = W - M - rx;
   caps(s, c.t("eink.sleep.title"), rx, 104, LABEL(14), rw);
   hero(s, String(bonsaiDay(c)), box(rx, 120, rw, 136), HEAVY, { align: "left", max: 136, min: 50 });
-  caps(s, c.t("eink.bonsai.days"), rx, 288, LABEL(14), rw);
+  caps(s, c.t(countKey("eink.bonsai.days", bonsaiDay(c))), rx, 288, LABEL(14), rw);
   rule(s, rx, 308, rw, 4);
   caps(s, c.t(`eink.bonsai.stage.${stage}`), rx, 346, LABEL(16), rw);
   const last = c.lastGame?.name;

@@ -7,7 +7,8 @@ import { bonsaiStage, drawBonsai } from "../render/bonsai";
 import type { FontAt, Surface } from "../render/surface";
 import {
   bonsaiDay, clockText, dateLine, duration, fortnight, gameNameOf, hours, monthGrid, monthsSince,
-  paperHeadline, playedMinutes, sessionMs, shownGame, weatherGlyph, weatherGroup, type InkContext,
+  noAchievements, paperHeadline, playedMinutes, sessionMs, shownGame, weatherGlyph, weatherGroup,
+  type InkContext,
 } from "../screens";
 import {
   art, artFill, at, bigClock, block, box, type Box, caps, dial, fill, gauge, H, hero,
@@ -15,6 +16,7 @@ import {
   rule, star, W, whole,
   within,
 } from "./kit";
+import { countKey } from "../strings";
 import type { InkStyle, PageId, Painter, StandbyFace } from "./types";
 
 const M = 28;
@@ -211,7 +213,7 @@ function achievements(s: Surface, c: InkContext): void {
     return;
   }
   const a = c.achievements;
-  if (!a || a.total === 0) return note(s, c.t("eink.ach.none"), f.word, 40);
+  if (!a || a.total === 0) return note(s, noAchievements(c), f.word, 40);
   top(s, c.t("eink.ach.title"), shownGame(c)?.name ?? "");
   const cx = 168;
   const cy = 258;
@@ -235,12 +237,12 @@ function steam(s: Surface, c: InkContext): void {
   if (c.friends.online === 0) return note(s, c.t("eink.steam.quiet"), f.word, 40);
   top(s, c.t("eink.screen.steam"), clockText(c));
   figure(s, String(c.friends.online), box(M, 74, 352, 268), f, { align: "left", max: 268, min: 90 });
-  caps(s, c.t("eink.steam.online"), M + 4, 390, LABEL(22), 352);
+  caps(s, c.t(countKey("eink.steam.online", c.friends.online)), M + 4, 390, LABEL(22), 352);
   const rx = 406;
   const rw = W - M - rx;
   outline(s, box(rx, 74, rw, 268), 2, 26);
   figure(s, String(c.friends.playing), box(rx + 16, 110, rw - 32, 150), f, { align: "center", max: 150, min: 48 });
-  caps(s, c.t("eink.steam.playing"), rx + rw / 2, 300, LABEL(16), rw - 32, "center");
+  caps(s, c.t(countKey("eink.steam.playing", c.friends.playing)), rx + rw / 2, 300, LABEL(16), rw - 32, "center");
   const first = c.friends.games[0];
   if (first) caps(s, first.name, rx, 390, LABEL(15), rw);
 }
@@ -272,7 +274,7 @@ function bonsai(s: Surface, c: InkContext): void {
   caps(s, c.t("eink.bonsai.title"), rx, 96, LABEL(13), rw);
   const day = bonsaiDay(c);
   figure(s, String(day), box(rx, 112, rw, 164), f, { align: "left", max: 164, min: 60 });
-  caps(s, c.t("eink.bonsai.days"), rx, 306, LABEL(15), rw);
+  caps(s, c.t(countKey("eink.bonsai.days", bonsaiDay(c))), rx, 306, LABEL(15), rw);
   rule(s, rx, 328, rw, 3);
   caps(s, c.t(`eink.bonsai.stage.${stage}`), rx, 364, LABEL(16), rw);
   caps(s, c.t("eink.hours", { h: Math.floor(c.bonsai.hours) }), rx, 396, LABEL(14), rw);
@@ -325,7 +327,7 @@ function forgotten(s: Surface, c: InkContext): void {
   block(s, lost.name, box(M, 338, wide, 110), f.word, { align: "left", anchor: "top", max: 52, min: 20, maxLines: 2 });
   if (!lost.never) {
     figure(s, String(months), box(W - M - 150, 326, 150, 86), f, { align: "right", max: 86, min: 30 });
-    caps(s, c.t("eink.forgotten.months"), W - M, 442, LABEL(12), 190, "right");
+    caps(s, c.t(countKey("eink.forgotten.months", months)), W - M, 442, LABEL(12), 190, "right");
   }
   s.ink.fillStyle = "#000";
   s.ink.strokeStyle = "#000";
@@ -345,7 +347,7 @@ function sleep(s: Surface, c: InkContext): void {
   const rw = W - M - 24 - rx;
   caps(s, c.t("eink.sleep.title"), rx, 118, LABEL(14), rw);
   figure(s, String(bonsaiDay(c)), box(rx, 132, rw, 136), f, { align: "left", max: 136, min: 50 });
-  caps(s, c.t("eink.bonsai.days"), rx, 296, LABEL(14), rw);
+  caps(s, c.t(countKey("eink.bonsai.days", bonsaiDay(c))), rx, 296, LABEL(14), rw);
   rule(s, rx, 316, rw, 2);
   caps(s, c.t(`eink.bonsai.stage.${stage}`), rx, 350, LABEL(15), rw);
   const last = c.lastGame?.name;

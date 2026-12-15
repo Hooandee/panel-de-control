@@ -9,7 +9,6 @@ const api = vi.hoisted(() => ({
 }));
 const engine = vi.hoisted(() => ({
   render: vi.fn(), show: vi.fn(async () => "queued"), repaint: vi.fn(),
-  strip: vi.fn(async () => []),
   // The real one resolves Surprise by the day; here a look that does not move with the clock.
   styleFor: vi.fn((screen: string, settings: EInkPrefs) => {
     const chosen = settings.styles?.[screen as keyof typeof settings.styles] ?? settings.style ?? "surprise";
@@ -31,7 +30,7 @@ vi.mock("../../api", () => ({
   searchEInk: api.search, pauseJsauxEInkApp: api.pause,
 }));
 vi.mock("./engine", () => ({
-  renderScreen: engine.render, renderStyles: engine.strip, showOnPanel: engine.show,
+  renderScreen: engine.render, showOnPanel: engine.show,
   repaintEInk: engine.repaint, styleFor: engine.styleFor,
 }));
 vi.mock("./frame", async (original) => ({

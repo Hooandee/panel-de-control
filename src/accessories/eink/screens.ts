@@ -7,6 +7,7 @@ import type { InkAchievement, InkAchievements, InkForgotten, InkFriends, InkGame
 import { INK_FONT } from "./render/fonts";
 import { text, type Surface } from "./render/surface";
 import type { StandbyFace, StyleId } from "./styles/types";
+import { countKey } from "./strings";
 
 export type Img = HTMLImageElement | HTMLCanvasElement;
 
@@ -224,8 +225,17 @@ export function leadGame(recent: InkGame[]): InkGame | null {
 export function paperHeadline(c: InkContext): string {
   const lead = leadGame(c.recent);
   return lead
-    ? c.t("eink.paper.lead.played", { game: lead.name, h: Math.round(lead.minutesTwoWeeks / 60) })
+    ? c.t(countKey("eink.paper.lead.played", Math.round(lead.minutesTwoWeeks / 60)), { game: lead.name, h: Math.round(lead.minutesTwoWeeks / 60) })
     : c.t("eink.paper.lead.idle");
+}
+
+/**
+ * Why the achievements page has nothing to list. Having them all is worth saying; a game that keeps
+ * no achievements, or one Steam knows nothing about, is a different thing and says so.
+ */
+export function noAchievements(c: InkContext): string {
+  const a = c.achievements;
+  return c.t(a && a.total > 0 && a.done >= a.total ? "eink.ach.all" : "eink.ach.none");
 }
 
 /** How long the tree has been growing, counting the day it was planted as the first. */
