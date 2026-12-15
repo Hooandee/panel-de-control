@@ -5,7 +5,7 @@ import { FC, useState } from "react";
 import { accessoryEvent } from "../api";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
-import { useLive } from "./EditorShell";
+import { useLive } from "../components/editor";
 import { openCityModal } from "./CityModal";
 import { PetCare } from "./PetCare";
 
@@ -28,11 +28,11 @@ const Swatch: FC<{ id: string; from: string; to: string; selected: boolean; onPi
       onGamepadFocus={() => setFocused(true)}
       onGamepadBlur={() => setFocused(false)}
       aria-label={t(`accessories.theme.${id}`)}
-      style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 5, flex: "1 1 0", minWidth: 0, padding: "6px 0", borderRadius: theme.radius.sm,
+      style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 5, flex: "1 1 0", minWidth: 0, padding: "6px 0", borderRadius: theme.shape.container,
         background: focused ? "rgba(255,255,255,0.08)" : "transparent" }}
     >
       <span style={{
-        width: 26, height: 26, borderRadius: 13, background: `linear-gradient(135deg, ${from}, ${to})`,
+        width: 26, height: 26, borderRadius: theme.shape.round, background: `linear-gradient(135deg, ${from}, ${to})`,
         boxShadow: selected ? `0 0 0 2px ${theme.color.surfaceRaised}, 0 0 0 4px ${theme.color.accent}, 0 0 12px ${from}88` : `0 0 8px ${from}44`,
         transform: focused ? "scale(1.1)" : "scale(1)", transition: "transform 120ms ease, box-shadow 160ms ease",
       }} />

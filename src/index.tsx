@@ -8,7 +8,7 @@ import { openGameArtworkEditor } from "./components/GameArtworkEditor";
 import { getDuoArtwork, getThemeArtwork, setDuoArtwork, setThemeArtwork } from "./api";
 import { ErrorBoundary, findSP, staticClasses } from "@decky/ui";
 import { definePlugin, openFilePicker, toaster } from "@decky/api";
-import { FC } from "react";
+import { FC, useLayoutEffect, useRef } from "react";
 import { LuSlidersVertical } from "react-icons/lu";
 
 import {
@@ -18,6 +18,7 @@ import {
   checkThemeEarly,
   earlyThemeArchiveFolder,
   checkThemeReleases,
+  acknowledgeThemeClassMapReload,
   commitThemeInstall,
   discardThemeExtensionReceipt,
   getThemeInstallRecoveries,
@@ -37,10 +38,13 @@ import {
   forceCloseGame,
   pauseThemeGame,
   resumeThemeGame,
+  getSteamClassMap,
+  getThemeClassMapReload,
   getThemeHltb,
   getThemeProtonDb,
   prepareEarlyThemeInstall,
   prepareRemoteThemeInstall,
+  recordSteamClassBridge,
   recordThemeFailure,
   recordUiEvent,
   rollbackThemeInstall,
@@ -50,6 +54,7 @@ import { I18nProvider, translate } from "./i18n";
 import { openThemeHealthModal } from "./components/ThemeHealth";
 import { watchQamCover } from "./themes/qamCoverWatch";
 import { ControlCenter } from "./components/ControlCenter";
+import { keepTitleBarSolid } from "./components/solidTitleBar";
 import { ReportingBoundary } from "./components/ReportingBoundary";
 import { recordUiDiagnostic, startFrontendErrorReporting } from "./system/uiDiagnostics";
 import { setStaleBackendSink } from "./system/staleBackend";
@@ -82,12 +87,15 @@ import { configureDeckyCssLoaderHost } from "./themes/deckyCssLoaderHost";
 import { configurePanelThemeInstallHost, onThemePackagesChanged } from "./themes/panelThemeInstallHost";
 import { configurePanelThemeActivationJournalHost } from "./themes/panelThemeActivationJournal";
 import { subscribeThemeRefreshMoments } from "./themes/runtime/refreshMoments";
+import { getSteamClassBridge, isClassMapData } from "./themes/classTranslation/bridge";
+import { configureClassMapReloadHost } from "./themes/classTranslation/reload";
 import { startThemesRuntime } from "./themes/runtime/start";
 import { themesClientOptionsWriter } from "./themes/runtime/themeOptions";
 import { ambientThemeChannel, startAmbient } from "./ambient";
 import { coverBadgeFor, startUpscalerOverlays, subscribeCoverBadges } from "./upscalers/overlays";
 import { adoptStaleActivePlugin } from "./deckyInternal";
 import { createGameSessionPort } from "./platform/gameSessions";
+import { startHud } from "./hud";
 import { createPowerPort } from "./platform/power";
 import { parseSectionHandoffs } from "./themes/sectionOwnership";
 import {
@@ -110,9 +118,14 @@ import { startPluginQamRuntime } from "./qam/pluginRuntime";
 import { getQamDocument, onQamDocument } from "./qamDocument";
 
 // Steam's public beta stopped exposing the module @decky/ui reads these classes from.
-const PluginTitle: FC = () => (
-  <div className={staticClasses?.Title}>{translate("app.title")}</div>
-);
+const PluginTitle: FC = () => {
+  const title = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // A theme switched later repaints the menu: the bar follows it.
+    return keepTitleBarSolid(title.current, staticClasses?.Title);
+  }, []);
+  return <div ref={title} className={staticClasses?.Title}>{translate("app.title")}</div>;
+};
 
 const ControlCenterContent: FC = () => (
   <ErrorBoundary>
@@ -140,6 +153,17 @@ function recordUntilJournalOpen(area: string, action: string, detail: string, at
   recordUiEvent(area, action, detail, true).then((recorded) => (recorded ? undefined : retry()), retry);
 }
 
+// Decky's findSP follows the active navigation context, which Steam Input replaces with its own.
+function themeDocument(): Document | null {
+  const focused = findSP();
+  if (focused && !focused.closed) return focused.document;
+  const { SteamUIStore } = globalThis as {
+    SteamUIStore?: { WindowStore?: { GamepadUIMainWindowInstance?: { BrowserWindow?: Window } } };
+  };
+  const main = SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance?.BrowserWindow;
+  return main && !main.closed ? main.document : null;
+}
+
 export default definePlugin(() => {
   cleanerForceSession.acknowledged = false;
   const deckyHost = window;
@@ -152,6 +176,10 @@ export default definePlugin(() => {
     rollback: rollbackThemeInstall,
     recoveries: getThemeInstallRecoveries,
     acknowledge: acknowledgeThemeInstallRollback,
+  });
+  const releaseClassMapReloadHost = configureClassMapReloadHost({
+    pending: getThemeClassMapReload,
+    acknowledge: acknowledgeThemeClassMapReload,
   });
   const releaseThemeActivationJournalHost = configurePanelThemeActivationJournalHost({
     begin: beginThemeActivation,
@@ -209,8 +237,11 @@ export default definePlugin(() => {
     window.clearTimeout(hydrationRetry);
     hydrationRetry = undefined;
   };
+  // A cached layout composes the QAM from load: waiting for the backend leaves Steam's first
+  // render with only native tabs until something re-renders it. Hydration then refreshes it.
   const startHydratedQam = () => {
-    if (dismounted || qamRuntime || !prefsHydrated()) return;
+    if (dismounted || qamRuntime) return;
+    if (!prefsHydrated() && readString("pdc:qamLayout") === null) return;
     cancelHydrationRetry();
     qamRuntime = startPluginQamRuntime(deckyHost);
   };
@@ -218,7 +249,7 @@ export default definePlugin(() => {
     void hydratePrefs().then(() => {
       if (dismounted) return;
       startHydratedQam();
-      if (qamRuntime) return;
+      if (prefsHydrated()) return;
       const delay = hydrationRetryDelays.shift();
       if (delay === undefined) return;
       hydrationRetry = window.setTimeout(() => {
@@ -236,6 +267,7 @@ export default definePlugin(() => {
       else startHydratedQam();
     });
   });
+  startHydratedQam();
   hydrateQam();
   hydrateModules();
 
@@ -282,6 +314,15 @@ export default definePlugin(() => {
   const stopArtworkHydration = startArtworkHydration();
   const themeGroups = createGroupsClient({ read: getThemeGroups, write: setThemeGroups, tabMaster: getTabMasterTabs }, globalThis as SteamGlobals, { doc: document });
   const stopThemesRuntime = startThemesRuntime({
+    log: code => {
+      if (!code.startsWith("duo_")) return console.warn(`[themes:${code}]`);
+      const ok = code.endsWith("_clear") || code === "duo_loader_ready" || code === "duo_loader_retry";
+      void recordUiEvent("themes", code, "", ok).catch(() => {});
+    },
+    loadClassMap: async () => {
+      const data = await getSteamClassMap();
+      return isClassMapData(data) ? data : null;
+    },
     device: { getProfileKey: getThemeDeviceProfileKey },
     artwork: {
       duo: {
@@ -311,7 +352,7 @@ export default definePlugin(() => {
     options: themesClientOptionsWriter(themesClient),
     retireTheme: (cssLoaderName, keep) => themesClient.retireRuntimeTheme(cssLoaderName, keep),
     client: themesClient,
-    getSteamDocument: () => findSP()?.document ?? null,
+    getSteamDocument: themeDocument,
     getQamDocument,
     subscribeQamDocument: onQamDocument,
     ambient: ambientThemeChannel,
@@ -322,6 +363,15 @@ export default definePlugin(() => {
     groups: themeGroups,
     actions: themeActionsChannel,
   });
+  const reportClassBridge = () => {
+    const bridge = getSteamClassBridge();
+    const report = bridge?.diagnostics();
+    if (!bridge || !report) return;
+    const coverage = bridge.coverage(findSP()?.document);
+    void recordSteamClassBridge({ ...report, ...(coverage ? { classesSeen: coverage.seen, classesKnown: coverage.known, coversSteam: coverage.covers } : {}) }).catch(() => undefined);
+  };
+  reportClassBridge();
+  const classBridgeReportTimer = setTimeout(reportClassBridge, 15_000);
   const stopUpscalerOverlays = startUpscalerOverlays();
   const stopAmbient = startAmbient({
     gameSessions: createGameSessionPort(),
@@ -330,6 +380,7 @@ export default definePlugin(() => {
     translate,
     recordEvent: (action, detail) => queueUiEvent("ambient", action, detail),
   });
+  const stopHud = startHud({ gameSessions: createGameSessionPort() });
 
   const content = (
     <StandardPluginContent
@@ -371,6 +422,7 @@ export default definePlugin(() => {
       stopCollectionsHeal();
       stopAmbient();
       stopUpscalerOverlays();
+      void stopHud();
       stopArtworkHydration();
       releaseArtworkEditor();
       releaseArtworkHost();
@@ -378,6 +430,8 @@ export default definePlugin(() => {
       stopQamCoverWatch();
       stopThemeInteractionJournal();
       releaseThemeInstallHost();
+      releaseClassMapReloadHost();
+      clearTimeout(classBridgeReportTimer);
       releaseThemeActivationJournalHost();
       releaseThemePublicationHost();
       releaseThemeEarlyHost();

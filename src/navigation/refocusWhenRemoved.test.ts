@@ -70,6 +70,21 @@ describe("refocusWhenRemoved", () => {
     expect(focus).not.toHaveBeenCalledWith(header);
   });
 
+  it("returns to the last dashboard card when the notice follows all content", async () => {
+    const root = panel();
+    const dashboard = element(root, "Inicio");
+    element(dashboard, "Potencia");
+    const settings = element(dashboard, "Ajustes");
+    const notice = element(root, "Aviso");
+    element(notice, "Más tarde", true);
+
+    refocusWhenRemoved(notice, true);
+    remove(notice);
+    await settle();
+
+    expect(focus).toHaveBeenCalledWith(settings);
+  });
+
   it("falls back to the next control of the group when the block was first", async () => {
     const root = panel();
     element(root, "Música");

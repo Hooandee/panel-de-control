@@ -232,6 +232,114 @@ public sealed class SteamThemeEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task InjectsTheStableAndTheBetaNameWithoutDetectingTheChannel()
+    {
+        devTools.Targets = new[] { Page("bp", "SP", BigPictureUrl) };
+        var engine = Engine(Theme(), map: new SteamClassMap(new Dictionary<string, string> { ["Home_Card"] = "0abc-" }, "1", "2"));
+
+        await engine.CycleAsync(default);
+
+        Assert.Equal(":is(.Home_Card,.\\30 abc-){color:red}", devTools.Pages["bp"].Sheets["pdc-theme:Hooandee Eclipse:home.css"]);
+    }
+
+    private static string[] Tokens(string prefix, int count) =>
+        Enumerable.Range(0, count).Select(index => $"{prefix}{index:D3}-").ToArray();
+
+    [Fact]
+    public async Task ReportsHowManySampledSteamClassesTheMapKnows()
+    {
+        devTools.Targets = new[] { Page("bp", "SP", BigPictureUrl) };
+        devTools.SampledClasses = Tokens("known", 40).Concat(Tokens("other", 10)).Select(token => token[..^1].PadRight(11, 'x') + "-").ToArray();
+        var known = devTools.SampledClasses.Take(40).ToDictionary(token => "stable" + token, token => token);
+        var engine = Engine(Theme(), map: new SteamClassMap(known, "1", "2"));
+
+        var status = await engine.CycleAsync(default);
+
+        Assert.Equal(new ClassCoverage(50, 40), status.Coverage);
+        Assert.True(status.Coverage.CoversSteam);
+    }
+
+    [Fact]
+    public async Task FlagsAMapThatDoesNotCoverTheRunningSteam()
+    {
+        devTools.Targets = new[] { Page("bp", "SP", BigPictureUrl) };
+        devTools.SampledClasses = Tokens("zz", 60).Select(token => token[..^1].PadRight(11, 'x') + "-").ToArray();
+        var engine = Engine(Theme(), map: HomeCardMap);
+
+        var status = await engine.CycleAsync(default);
+
+        Assert.Equal(new ClassCoverage(60, 0), status.Coverage);
+        Assert.False(status.Coverage.CoversSteam);
+    }
+
+    [Fact]
+    public void ASmallSampleNeverFlagsTheMap()
+    {
+        Assert.True(new ClassCoverage(29, 0).CoversSteam);
+        Assert.False(new ClassCoverage(30, 14).CoversSteam);
+        Assert.True(new ClassCoverage(30, 15).CoversSteam);
+    }
+
+    [Fact]
+    public async Task DoesNotDependOnWhichThemesAreEnabled()
+    {
+        devTools.Targets = new[] { Page("bp", "SP", BigPictureUrl) };
+        devTools.SampledClasses = Tokens("zz", 60).Select(token => token[..^1].PadRight(11, 'x') + "-").ToArray();
+        var engine = Engine(Theme(), map: HomeCardMap);
+
+        var status = await engine.CycleAsync(default);
+
+        Assert.Equal(new ThemeApplication(1, 1, false, false), status.Themes["Hooandee Eclipse"]);
+        Assert.Equal(new ThemePageStatus("SP", 2, 2), Assert.Single(status.Pages));
+    }
+
+    [Fact]
+    public async Task OnlyProbesAgainWhenTheSheetsChangeOrTheTimerElapses()
+    {
+        devTools.Targets = new[] { Page("bp", "SP", BigPictureUrl) };
+        var clock = new TestClock();
+        var engine = Engine(Theme(), map: HomeCardMap, clock: clock);
+
+        await engine.CycleAsync(default);
+        await engine.CycleAsync(default);
+        Assert.Equal(1, devTools.Probes);
+
+        clock.Now += TimeSpan.FromSeconds(31);
+        await engine.CycleAsync(default);
+        Assert.Equal(1, devTools.Probes);
+
+        clock.Now += TimeSpan.FromSeconds(30);
+        await engine.CycleAsync(default);
+        Assert.Equal(2, devTools.Probes);
+
+        devTools.Pages["bp"].Reload();
+        await engine.CycleAsync(default);
+        Assert.Equal(3, devTools.Probes);
+    }
+
+    [Fact]
+    public async Task ReportsWhichBundlerSteamRunsAndTheMapStamps()
+    {
+        devTools.Targets = new[] { Shared(), Page("bp", "SP", BigPictureUrl) };
+        devTools.Build = """{"bundler":"vite","clstamp":"11299077"}""";
+        var engine = Engine(Theme(), map: HomeCardMap);
+
+        var status = await engine.CycleAsync(default);
+
+        Assert.Equal(new SteamBuildInfo("vite", "11299077", "1", "2"), status.Build);
+    }
+
+    [Fact]
+    public async Task AnUnrecognizedBuildIsReportedAsUnknown()
+    {
+        devTools.Targets = new[] { Shared() };
+        devTools.Build = "null";
+        var engine = Engine(Theme(), map: HomeCardMap);
+
+        Assert.Equal("unknown", (await engine.CycleAsync(default)).Build.Bundler);
+    }
+
+    [Fact]
     public async Task LoadsTheRuntimeHostAndReportsMountedExtensions()
     {
         devTools.Targets = new[] { Shared(), Page("bp", "SP", BigPictureUrl) };
@@ -392,12 +500,23 @@ public sealed class SteamThemeEngineTests : IDisposable
         Assert.Equal(0, devTools.Pages.TryGetValue("qam", out var qam) ? qam.Applies : 0);
     }
 
-    private SteamThemeEngine Engine(InstalledTheme theme, IClassTableSource? table = null, bool extension = false) => new(
+    private static SteamClassMap HomeCardMap { get; } = new(new Dictionary<string, string> { ["Home_Card"] = "beta-" }, "1", "2");
+
+    private SteamThemeEngine Engine(InstalledTheme theme, IClassTableSource? table = null, bool extension = false, SteamClassMap? map = null, IClock? clock = null) => new(
         devTools,
         steam,
         () => Inputs(new[] { new ThemeSelection(theme, new Dictionary<string, string>()) }, extension),
         () => "host-bundle",
-        table ?? new FixedTable(null));
+        table ?? new FixedTable(null),
+        clock: clock,
+        classMap: map ?? SteamClassMap.Empty);
+
+    private sealed class TestClock : IClock
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        public DateTimeOffset UtcNow => Now;
+    }
 
     private static ThemeEngineInputs Inputs(IReadOnlyList<ThemeSelection> enabled, bool extension = false) => new(
         enabled,
@@ -495,6 +614,12 @@ public sealed class SteamThemeEngineTests : IDisposable
 
         public string[] LiveClasses { get; set; } = Array.Empty<string>();
 
+        public string Build { get; set; } = """{"bundler":"webpack","clstamp":null}""";
+
+        public string[] SampledClasses { get; set; } = Array.Empty<string>();
+
+        public int Probes { get; private set; }
+
         public string[] HostErrors { get; set; } = Array.Empty<string>();
 
         public int HostLoads { get; private set; }
@@ -524,6 +649,17 @@ public sealed class SteamThemeEngineTests : IDisposable
 
         private JsonElement Evaluate(string id, string expression)
         {
+            if (expression.Contains("window.CLSTAMP", StringComparison.Ordinal))
+            {
+                return Json(Build);
+            }
+
+            if (expression.Contains("document.querySelectorAll(\"[class]\")", StringComparison.Ordinal))
+            {
+                Probes++;
+                return Json(JsonSerializer.Serialize(SampledClasses));
+            }
+
             if (expression.Contains("webpackChunksteamui", StringComparison.Ordinal))
             {
                 return Json(JsonSerializer.Serialize(LiveClasses));

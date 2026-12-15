@@ -332,6 +332,7 @@ def test_twelve_typical_samples_with_diagnostics_fit_existing_budget(tmp_path):
         _cpu_process(tmp_path, pid, 500)
     sample = {**system_sample(str(tmp_path)), 'process_cpu': sampler.sample(),
               'ctx': {'game': '292030', 'themes': ['Hooandee Gallery 0.9.57'], 'eco_enabled': True,
+                      'bat': 8, 'energy_now_mwh': 4180, 'battery_status': 'Charging',
                       'support_sample_age_s': 2, 'tdp_w': 3, 'w': 3, 'cpu_c': 50, 'gpu_c': 47, 'rpm': 2172, 'ac': True},
               'proc': {name: {'n': 3, 'rss_mb': 1500} for name in pulse._WATCHED_PROCESSES}}
     encoded = pulse._encode({'samples': [sample] * 12, 'recent': [{'m': 'x' * 160}] * 8})

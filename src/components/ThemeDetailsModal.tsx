@@ -13,7 +13,7 @@ import type { Lang } from "../i18n/languages";
 import { theme, themed } from "../theme";
 import { groupThemePatches } from "../themes/patchGroups";
 import { localizePublishedText } from "../themes/remotePublication";
-import { themeCoverFor, themeDescriptionFor } from "../themes/themePresentation";
+import { themeCoverFor, themeDescriptionFor, themePreviewFramingFor } from "../themes/themePresentation";
 import { labelsForPatch } from "../themes/themePatchLabels";
 import { useThemePatchLabels } from "../themes/useThemePatchLabels";
 import { useThemes } from "../themes/useThemes";
@@ -22,7 +22,7 @@ import { useThemeActions } from "../themes/useThemeActions";
 import { themeActionsChannel } from "../themes/runtime/themeActions";
 import { recordUiEvent } from "../system/uiEvents";
 import { FocusRoot } from "./FocusRoot";
-import { EarlyBadge } from "./ThemeCard";
+import { EarlyBadge, FIT_HEIGHT_COVER_STYLE } from "./ThemeCard";
 import { ThemePatchControl } from "./ThemePatchControl";
 
 interface ThemeDetailsModalProps {
@@ -77,7 +77,7 @@ const THEME_CONTROL_RESET = () => `
 `;
 
 const STATUS_SURFACE: CSSProperties = themed(() => ({
-  borderRadius: theme.radius.md,
+  borderRadius: theme.shape.container,
   minWidth: 0,
   padding: theme.space.md,
   marginBottom: theme.space.section,
@@ -111,7 +111,7 @@ const CONFIRMATION_SURFACE_STYLE: CSSProperties = themed(() => ({
 const CONFIRMATION_ICON_STYLE: CSSProperties = themed(() => ({
   width: 42,
   height: 42,
-  borderRadius: theme.radius.sm,
+  borderRadius: theme.shape.inset,
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
@@ -123,7 +123,7 @@ const CONFIRMATION_ICON_STYLE: CSSProperties = themed(() => ({
 const VERSION_PILL_STYLE: CSSProperties = themed(() => ({
   alignSelf: "start",
   padding: "4px 9px",
-  borderRadius: 999,
+  borderRadius: theme.shape.chip,
   color: theme.color.textPrimary,
   fontSize: theme.font.caption,
   whiteSpace: "nowrap",
@@ -133,7 +133,7 @@ const VERSION_PILL_STYLE: CSSProperties = themed(() => ({
 
 const SECONDARY_CONFIRM_STYLE: CSSProperties = themed(() => ({
   minWidth: 120,
-  borderRadius: theme.radius.sm,
+  borderRadius: theme.shape.control,
   background: "rgba(255,255,255,0.028)",
   color: theme.color.textMuted,
   boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,
@@ -141,7 +141,7 @@ const SECONDARY_CONFIRM_STYLE: CSSProperties = themed(() => ({
 
 const PRIMARY_CONFIRM_STYLE: CSSProperties = themed(() => ({
   minWidth: 142,
-  borderRadius: theme.radius.sm,
+  borderRadius: theme.shape.control,
   background: `linear-gradient(180deg, rgba(${theme.color.accentRgb},0.18), rgba(${theme.color.accentRgb},0.08))`,
   color: theme.color.textPrimary,
   fontWeight: 780,
@@ -171,7 +171,7 @@ const HEADER_ACTION_STYLE: CSSProperties = {
 const DELETE_ACTION_STYLE: CSSProperties = themed(() => ({
   width: "100%",
   minWidth: 0,
-  borderRadius: theme.radius.sm,
+  borderRadius: theme.shape.control,
   background: theme.color.surfaceRaised,
   color: theme.color.textMuted,
   boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,
@@ -450,7 +450,9 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
                     width={960}
                     height={240}
                     onError={() => setFailedCover(cover)}
-                    style={COVER_IMAGE_STYLE}
+                    style={themePreviewFramingFor(card.release) === "fit-height"
+                      ? { ...FIT_HEIGHT_COVER_STYLE, zIndex: -2 }
+                      : COVER_IMAGE_STYLE}
                   />
                   <div
                     data-testid="theme-details-cover-gradient"
@@ -466,7 +468,7 @@ export function ThemeDetailsModal({ themeId, closeModal }: ThemeDetailsModalProp
                 <span aria-hidden style={{
                   width: 42,
                   height: 42,
-                  borderRadius: theme.radius.sm,
+                  borderRadius: theme.shape.inset,
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",

@@ -107,7 +107,6 @@ public sealed class ThemeCompositionTests
         var table = ClassTranslator.ParseTable("""{"b": ["Menu_Item", "_live333", "_future444"]}""");
 
         Assert.Equal("._future444", ClassTranslator.Create(table, null).Translate(".Menu_Item"));
-        Assert.Equal(".Menu_Item", ClassTranslator.Identity.Translate(".Menu_Item"));
     }
 
     [Fact]

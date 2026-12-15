@@ -14,6 +14,10 @@ describe("game art blend", () => {
     expect(chooseBackground("blend", "local:a", "730", {})).toEqual({ mediaRef: "local:a", nativeArt: "blend" });
   });
 
+  it("never blends another game's library art over the selected game (PDC-H23J)", () => {
+    expect(chooseBackground("blend", "steam:379720", "730", {})).toEqual({ mediaRef: "steam:379720", nativeArt: "hide" });
+  });
+
   it("game mode and empty rotation keep Steam native", () => {
     expect(chooseBackground("game", "local:a", null, {})).toEqual({ mediaRef: null, nativeArt: "show" });
     expect(chooseBackground("mine", null, null, {}).nativeArt).toBe("show");

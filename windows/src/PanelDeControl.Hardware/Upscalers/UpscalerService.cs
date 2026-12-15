@@ -356,7 +356,14 @@ public sealed partial class UpscalerService : IUpscalersController
         var stored = store.Install(appId);
         var verdict = stored is null ? null : UpscalerVerdict.Read(stored.Install, stored.InstalledAt);
         var install = stored is not null ? InstallEntry(stored, verdict) : null;
-        if (stored is not null && install?.Verdict is { } verdictState && verdictState != OptiScalerLog.NotRun)
+        var targetMismatch = stored?.Install.Engine == "optiscaler" && recipe?.Exe is { } recipeExe
+            && !analysis.Manual && string.Equals(analysis.Exe, recipeExe, StringComparison.OrdinalIgnoreCase)
+            && analysis.Target is { } expected && !SamePath(stored.Install.Target, expected);
+        if (targetMismatch && install is not null)
+        {
+            install.Verdict = "broken";
+        }
+        else if (stored is not null && install?.Verdict is { } verdictState && verdictState != OptiScalerLog.NotRun)
         {
             try
             {
@@ -382,7 +389,7 @@ public sealed partial class UpscalerService : IUpscalersController
         {
             History = history.Length > 0 ? history : null,
             Game = summary,
-            AutoCorrection = stored is not null && CanSuggestCorrection(summary)
+            AutoCorrection = !targetMismatch && stored is not null && CanSuggestCorrection(summary)
                 ? Correction(app, stored.Install, verdict?.FallbackReason, analysis, wiki) : null,
             Exe = analysis.Exe,
             Apis = analysis.Apis.ToArray(),

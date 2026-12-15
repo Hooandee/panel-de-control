@@ -33,13 +33,15 @@ def read_on_ac(root="/"):
     return port_online and not has_mains
 
 
-def read_mains_state(root="/") -> bool | None:
-    """Return a confirmed Mains state, or None if it cannot be read."""
+def read_mains_state(root="/", *, usb_fallback=False) -> bool | None:
+    """Return confirmed mains status, optionally falling back to USB on battery-only handhelds."""
     states = []
+    ports = []
     for path in glob.glob(os.path.join(root, "sys/class/power_supply", "*")):
         try:
             with open(os.path.join(path, "type"), encoding="utf-8") as handle:
-                if handle.read().strip() != "Mains":
+                kind = handle.read().strip()
+                if kind != "Mains" and not (usb_fallback and kind == "USB"):
                     continue
             with open(os.path.join(path, "online"), encoding="utf-8") as handle:
                 online = handle.read().strip()
@@ -47,8 +49,9 @@ def read_mains_state(root="/") -> bool | None:
             return None
         if online not in ("0", "1"):
             return None
-        states.append(online == "1")
-    return any(states) if states else None
+        (states if kind == "Mains" else ports).append(online == "1")
+    supplies = states or ports
+    return any(supplies) if supplies else None
 
 
 def _read_wakeup_count(root="/"):

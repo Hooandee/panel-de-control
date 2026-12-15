@@ -51,6 +51,7 @@ function fixture({ symlink = false }: { symlink?: boolean } = {}): string {
     "py_modules/module.py",
     "game-recipes/1462040.json",
     "shared/upscalers/catalog.json",
+    "data/steam-classes/map.json",
     "shared/fixtures/auto_tdp.json",
     "assets/icon.png",
     "bin/tool",
@@ -128,6 +129,17 @@ describe("plugin release payload", () => {
 
     expect(result).toMatchObject({ status: 0, stderr: "" });
     expect(files(output, "shared")).toEqual(["shared/upscalers/catalog.json"]);
+  });
+
+  it("ships the Steam class map without hidden files", () => {
+    const source = fixture();
+    write(resolve(source, "data/steam-classes/.DS_Store"), "finder metadata\n");
+    const output = resolve(workspace(), "Panel de Control");
+
+    const result = spawnSync(process.execPath, [copier, source, output], { encoding: "utf8" });
+
+    expect(result).toMatchObject({ status: 0, stderr: "" });
+    expect(files(output, "data")).toEqual(["data/steam-classes/map.json"]);
   });
 
   it("rejects symlinks instead of copying content from an unreviewed target", () => {

@@ -2,6 +2,8 @@ interface Overview {
   appid?: number;
   app_type?: number;
   local_per_client_data?: { installed?: boolean };
+  display_name?: string;
+  rt_last_time_played?: number;
 }
 
 const APP_TYPE_GAME = 1;
@@ -18,6 +20,33 @@ export function installedGameAppIds(): number[] {
       .slice(0, MAX_GAMES);
   } catch {
     return [];
+  }
+}
+
+export interface InstalledGame { appid: number; name: string; lastPlayed: number }
+
+/** Installed games, most recently played first, with the name Steam shows. */
+export function installedGames(): InstalledGame[] {
+  try {
+    const store = (globalThis as unknown as { collectionStore?: { allAppsCollection?: { allApps?: Overview[] } } }).collectionStore;
+    const apps = store?.allAppsCollection?.allApps ?? [];
+    return apps
+      .filter((app) => typeof app.appid === "number" && app.app_type === APP_TYPE_GAME && app.local_per_client_data?.installed === true)
+      .map((app) => ({ appid: app.appid as number, name: app.display_name ?? "", lastPlayed: app.rt_last_time_played ?? 0 }))
+      .sort((a, b) => b.lastPlayed - a.lastPlayed)
+      .slice(0, MAX_GAMES);
+  } catch {
+    return [];
+  }
+}
+
+/** The name Steam shows for a game, when its overview is known. */
+export function gameName(appid: number | string): string {
+  try {
+    const store = (globalThis as unknown as { appStore?: { GetAppOverviewByAppID?(id: number): Overview | undefined } }).appStore;
+    return store?.GetAppOverviewByAppID?.(Number(appid))?.display_name ?? "";
+  } catch {
+    return "";
   }
 }
 

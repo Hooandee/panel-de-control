@@ -1,5 +1,6 @@
 import asyncio
 import copy
+import glob
 import inspect
 import json
 import math
@@ -34,7 +35,7 @@ import device_tree
 import game_freeze
 import theme_hltb
 import theme_protondb
-from gamescope_perf import GamescopePerf
+from gamescope_perf import GamescopePerf, sockets as gamescope_perf_sockets, supports_perf_stats as gamescope_supports_perf_stats
 from user_session import UserSession, spawn_args
 from pdc_platform.user_session import find_session
 from gamescope_stats import GamescopeStats
@@ -45,7 +46,9 @@ import game_force_close
 import journal_context
 import pulse
 import self_updater
+import steam_class_map
 import theme_activation
+import theme_class_translation
 import theme_health
 import theme_packages
 import theme_remote
@@ -100,7 +103,7 @@ from tdp_profiles import AUTO_RANGE_UNSET, ProfileStore
 from power_ownership import OwnershipConflict, PowerOwnershipStore, validate_steam_settings
 from power_presets import PowerPresetStore
 from lifecycle import MIN_SUSPEND_S, LifecycleManager, read_on_ac, read_suspend_time
-from fans.hwmon import FanReader, extract_cpu_gpu_temps
+from fans.hwmon import FanReader, extract_apu_shared_temps, extract_cpu_gpu_temps
 from fans import control as fan_control
 from fans import legion_ec
 from fans import oxp_ec
@@ -183,6 +186,8 @@ from mangohud.observations import TimedValue, fresh_value
 from pdc_report import collector as report_collector
 from pdc_report import client as report_client
 from ambient.rpc import AmbientRpc
+from hud_v2 import sensors as hud_v2_sensors
+from hud_v2.rpc import HudV2Rpc
 from steam_cleaner import SteamCleanerError, SteamCleanerService
 from steam_cleaner.media import measure_screenshot_paths
 from upscalers import UpscalerError, UpscalerService
@@ -220,6 +225,17 @@ _ENGINE_UPDATE_MAX_RETRIES = 18
 _ENGINE_RETRY_CODES = frozenset({"engine_network", "engine_metadata"})
 _CHARGER_NOTICE_SNOOZE_S = 7 * 24 * 3600
 _CHARGER_NOTICE_TTL_S = 24 * 3600
+_STEAM_CLASS_BRIDGE_FIELDS: tuple[tuple[str, str, type], ...] = (
+    ("clstamp", "clstamp", str),
+    ("entries", "entries", int),
+    ("aliases", "aliases", int),
+    ("stable_clstamp", "stableClstamp", str),
+    ("beta_clstamp", "betaClstamp", str),
+    ("classes_seen", "classesSeen", int),
+    ("classes_known", "classesKnown", int),
+    ("covers_steam", "coversSteam", bool),
+)
+
 # Stable fields only: live readings would make every refresh look like a change.
 # tests/test_journal_sections.py requires an entry for every section.
 _SUPPORT_SECTIONS: dict[str, tuple[tuple[str, tuple[str, ...] | None], ...]] = {
@@ -266,6 +282,7 @@ _SUPPORT_SECTIONS: dict[str, tuple[tuple[str, tuple[str, ...] | None], ...]] = {
             "capability", "applyStatus", "conflict", "model.enabled", "model.layout",
             "model.position", "model.items", "unavailableMetrics",
         )),
+        ("_support_hud_v2_state", None),
     ),
     "params": (("_support_launch_state", None),),
     "cleaner": (("_steam_cleaner_diagnostics", ("phase", "interrupted", "persistence_error")),),
@@ -290,6 +307,7 @@ _SUPPORT_SECTIONS: dict[str, tuple[tuple[str, tuple[str, ...] | None], ...]] = {
         ("_support_theme_groups", None),
         ("_support_theme_storage", None),
         ("_support_steam_inventory", None),
+        ("_support_steam_class_map", None),
     ),
     "settings": (("_support_settings_state", None),),
 }
@@ -664,7 +682,7 @@ DEFAULTS = {
 }
 
 
-class Plugin(AmbientRpc):
+class Plugin(AmbientRpc, HudV2Rpc):
     # Re-fit + re-apply the learned fan curve every this-many collected in-game
     # samples. The sampler ticks every 5 s only while in-game, so 360 × 5 s ≈ 30 min
     # of ACTUAL play — matching the telemetry histogram's ~30 min decay half-life so
@@ -1004,8 +1022,10 @@ class Plugin(AmbientRpc):
             skip_connectors=lambda: {c} if (c := self._kiosk.secondary_connector()) else set(),
             env=controller_detect.clean_env,
             wrap=self._native_frame_helper,
+            retain_s=10.0,
         )
         self._auto_stats_reader_active = False
+        self._hud_v2_cpu_lock = threading.Lock()
         self._battery = BatteryReader()
         self._charge_limit = select_charge_limit(self._device)
         self._follow_system_charge_limit()
@@ -2531,7 +2551,7 @@ class Plugin(AmbientRpc):
 
     def _new_theme_remote_service(self) -> theme_remote.ThemeRemoteService:
         channel = _OFFICIAL_THEME_CHANNEL
-        transport = theme_transport.ThemeHttpTransport(channel.pages_base_url)
+        transport = theme_transport.ThemeHttpTransport(channel.pages_base_url, logger=decky.logger)
         cache = theme_remote.ThemeCatalogCacheStore(
             os.path.join(
                 decky.DECKY_PLUGIN_SETTINGS_DIR,
@@ -6573,10 +6593,17 @@ class Plugin(AmbientRpc):
         focus = self._gamescope_stats.focus()
         if focus == "steam":
             return None
-        if focus and focus.isdigit() and int(focus) > 0:
-            return int(focus)
+        try:
+            # gamescope prints the uint32 id with %i: non-Steam shortcuts (high bit set) come negative.
+            focused = int(focus) & 0xFFFFFFFF if focus else 0
+        except ValueError:
+            focused = 0
+        if focused:
+            return focused
         current = getattr(self, "_current_appid", None)
-        return int(current) if current and str(current).isdigit() else None
+        if current and str(current).isdigit():
+            return int(current)
+        return self._hud_v2_live_appid
 
     def _kiosk_wants_fps(self) -> bool:
         now = time.monotonic()
@@ -6587,12 +6614,13 @@ class Plugin(AmbientRpc):
 
     async def _apply_stats_reader(self):
         kiosk = self._kiosk_wants_fps()
-        if kiosk:
+        perf_wanted = kiosk or self._hud_v2_needs_frames()
+        if perf_wanted:
             self._gamescope_perf.start()
         elif getattr(self, "_perf_reader_running", False):
             await asyncio.to_thread(self._gamescope_perf.stop)
-        self._perf_reader_running = kiosk
-        wanted = bool(getattr(self, "_auto_stats_reader_active", False)) or kiosk
+        self._perf_reader_running = perf_wanted
+        wanted = bool(getattr(self, "_auto_stats_reader_active", False)) or perf_wanted
         if wanted == getattr(self, "_stats_reader_running", False):
             return
         self._stats_reader_running = wanted
@@ -6600,6 +6628,15 @@ class Plugin(AmbientRpc):
             self._gamescope_stats.start()
         else:
             await asyncio.to_thread(self._gamescope_stats.stop)
+
+    def _release_stats_readers_sync(self) -> None:
+        if getattr(self, "_perf_reader_running", False) and not self._kiosk_wants_fps():
+            self._gamescope_perf.stop()
+            self._perf_reader_running = False
+        if getattr(self, "_stats_reader_running", False) and not getattr(self, "_auto_stats_reader_active", False):
+            if not getattr(self, "_perf_reader_running", False):
+                self._gamescope_stats.stop()
+                self._stats_reader_running = False
 
     def _start_auto_loop(self) -> None:
         if self._auto_task is not None and not self._auto_task.done():
@@ -11586,6 +11623,93 @@ class Plugin(AmbientRpc):
                 )
         return src
 
+    def _primary_applied_w(self, observation):
+        backend = self._tdp_observation_backend()
+        primary = (
+            observation.surfaces.get(backend.name, {})
+            if getattr(observation, "readable", False)
+            else {}
+        )
+        reading = primary.get(getattr(backend, "primary_rail", "pl1"))
+        return reading.applied_w if reading is not None else None
+
+    def _hud_v2_tdp_capable(self) -> bool:
+        return bool(self._tdp_supported())
+
+    def _hud_v2_has_gamescope(self) -> bool:
+        """Positive answers are kept per set of gamescope sockets (a restart can bring a newer protocol); a miss is probed again."""
+        found = tuple(gamescope_perf_sockets("/"))
+        cached = getattr(self, "_hud_v2_gamescope_probe", None)
+        if cached is not None and cached[0] == found and cached[1]:
+            return True
+        supported = bool(found) and gamescope_supports_perf_stats("/")
+        self._hud_v2_gamescope_probe = (found, supported)
+        return supported
+
+    def _hud_v2_sensors(self, wanted: set) -> dict:
+        """Live readings for the overlay; runs on a worker thread and reads only what is shown."""
+        out: dict = {}
+
+        def attempt(fn):
+            try:
+                fn()
+            except Exception:  # noqa: BLE001
+                pass
+
+        if wanted & {"cpu_temp", "gpu_temp", "fan"}:
+            def fans():
+                state = self._read_fans()
+                out["cpu_temp"], out["gpu_temp"] = extract_apu_shared_temps(state)
+                rpms = [f["rpm"] for f in state.get("fans") or [] if f.get("rpm") is not None]
+                out["fan"] = max(rpms) if rpms else None
+            attempt(fans)
+        if "gpu_load" in wanted:
+            attempt(lambda: out.__setitem__("gpu_load", self._power_reader.read_gpu_busy()))
+        if "power" in wanted:
+            attempt(lambda: out.__setitem__("power", self._hud_package_power().get("watts")))
+        if "battery_temp" in wanted:
+            attempt(lambda: out.__setitem__("battery_temp", self._battery.read_temperature_c()))
+        if wanted & {"battery", "battery_time", "battery_power", "battery_compact"}:
+            def battery():
+                state = self._battery.read()
+                out["battery"] = state.get("percent")
+                out["battery_compact"] = state.get("percent")
+                out["battery_status"] = state.get("status")
+                watts = state.get("power_now_w")
+                out["battery_power"] = abs(watts) if watts is not None else None
+                out["battery_time"] = state.get("eta_seconds")
+            attempt(battery)
+        if "cpu_load" in wanted:
+            def cpu():
+                with open("/proc/stat") as handle, self._hud_v2_cpu_lock:
+                    load, self._hud_v2_cpu_prev = hud_v2_sensors.cpu_load(
+                        getattr(self, "_hud_v2_cpu_prev", None), handle.read()
+                    )
+                out["cpu_load"] = load
+            attempt(cpu)
+        if "ram" in wanted:
+            def ram():
+                with open("/proc/meminfo") as handle:
+                    out["ram"] = hud_v2_sensors.ram_used_gib(handle.read())
+            attempt(ram)
+        if "vram" in wanted:
+            def vram():
+                for path in sorted(glob.glob("/sys/class/drm/card*/device/mem_info_vram_used")):
+                    with open(path) as handle:
+                        out["vram"] = int(handle.read().strip()) / (1024 ** 3)
+                    return
+            attempt(vram)
+        if "tdp" in wanted and self._tdp_supported():
+            def tdp():
+                if getattr(self._tdp_backend, "blocking", False):
+                    fresh = _monotonic() - self._tdp_observation_at <= 10.0
+                    observation = self._tdp_observation if fresh else None
+                else:
+                    observation = self._observe_tdp_sync()
+                out["tdp"] = self._primary_applied_w(observation) if observation is not None else None
+            attempt(tdp)
+        return out
+
     def _fresh_pdc_source(self, extras, key, fallback):
         if key not in extras:
             return fallback()
@@ -11629,15 +11753,7 @@ class Plugin(AmbientRpc):
                     "tdp",
                     lambda: None,
                 )
-                observation_backend = self._tdp_observation_backend()
-                primary = (
-                    observation.surfaces.get(observation_backend.name, {})
-                    if getattr(observation, "readable", False)
-                    else {}
-                )
-                primary_rail = getattr(observation_backend, "primary_rail", "pl1")
-                reading = primary.get(primary_rail)
-                snap["applied"] = reading.applied_w if reading is not None else None
+                snap["applied"] = self._primary_applied_w(observation)
                 snap["tdp_unit"] = getattr(self._tdp_backend, "unit", "W")
                 if self._gpu_level_available():
                     snap["gpu_level"] = self._tdp_backend.applied_split_gpu_level
@@ -11742,6 +11858,19 @@ class Plugin(AmbientRpc):
             and _monotonic() >= self._hud_redetect_at
         )
 
+    def _hud_session_check_due(self) -> bool:
+        return bool(self._hud_sessions) and _monotonic() >= self._hud_redetect_at
+
+    def _hud_sessions_restarted(self) -> bool:
+        # A restarted mangoapp (Bazzite restarts it around games) may read another presets file: follow it
+        # whatever the HUD shows, not only when it carries Panel's own metrics.
+        if not self._hud_session_check_due():
+            return False
+        if self._hud_sessions_gone():
+            return True
+        self._hud_redetect_at = _monotonic() + _HUD_REDETECT_S
+        return False
+
     def _hud_sessions_gone(self) -> bool:
         return bool(self._hud_sessions) and not any(
             mangohud_detect.session_alive(session) for session in self._hud_sessions
@@ -11795,13 +11924,9 @@ class Plugin(AmbientRpc):
                 if self._retry_pending_hud_reload()
                 else "written"
             )
-        if not self._pdc_active_ids or not self._pdc_presets_path:
+        if self._hud_sessions_restarted() and self._redetect_hud_sessions():
             return
-        if (
-            _monotonic() >= self._hud_redetect_at
-            and self._hud_sessions_gone()
-            and self._redetect_hud_sessions()
-        ):
+        if not self._pdc_active_ids or not self._pdc_presets_path:
             return
         extras = self._read_pdc_sources()
         values = self._pdc_values(extras)
@@ -11880,6 +12005,7 @@ class Plugin(AmbientRpc):
             or (
                 not self._hud_reload_pending
                 and not self._hud_redetect_due()
+                and not self._hud_session_check_due()
                 and (not self._pdc_active_ids or not self._pdc_presets_path)
             )
         ):
@@ -12371,9 +12497,9 @@ class Plugin(AmbientRpc):
         self._game_session_executor = executor
 
         def service_call(name, default):
-            def call(appid):
+            def call(*args):
                 service = getattr(self, "_upscaler_service", None)
-                return getattr(service, name)(appid) if service is not None else default
+                return getattr(service, name)(*args) if service is not None else default
             return call
 
         def probe(appid):
@@ -12405,7 +12531,10 @@ class Plugin(AmbientRpc):
         tracker = upscaler_game_session.GameSessions(
             injections=service_call("session_injections", None), runtime=service_call("session_mako_runtime", {}),
             probe=probe, emit=emit, submit=submit, submit_later=submit_later,
-            on_start=service_call("session_started", None))
+            on_start=service_call("session_started", None),
+            on_launch=service_call("session_launch_config", None),
+            log_cursor=service_call("session_lsfg_cursor", None),
+            log_window=service_call("session_lsfg_window", {"status": "service_unavailable"}))
         self._game_sessions = tracker
         return tracker
 
@@ -12830,6 +12959,7 @@ class Plugin(AmbientRpc):
     def _on_resume_detected(self, suspend_seconds) -> None:
         self._resume_token = int(getattr(self, "_resume_token", 0)) + 1
         self._resume_at = time.monotonic()
+        self._support_resume_pending = True
         beat = getattr(self, "_pulse", None)
         if beat is not None:
             try:
@@ -16278,6 +16408,54 @@ class Plugin(AmbientRpc):
         )
         log("Lifecycle transition %s", encoded)
 
+    def _support_steam_class_map(self) -> dict:
+        return {
+            **steam_class_map.describe(),
+            "retranslated": getattr(self, "_class_map_retranslated", None),
+            "frontend": getattr(self, "_steam_class_bridge_report", None),
+        }
+
+    async def get_steam_class_map(self) -> dict | None:
+        return await self._offload_call(steam_class_map.raw)
+
+    async def record_steam_class_bridge(self, report: dict) -> bool:
+        if not isinstance(report, dict):
+            return False
+        bundler = report.get("bundler")
+        recorded: dict[str, object] = {"bundler": bundler if bundler in ("vite", "webpack", "unknown") else "unknown"}
+        for field, key, kind in _STEAM_CLASS_BRIDGE_FIELDS:
+            value = report.get(key)
+            recorded[field] = value if isinstance(value, kind) else None
+        self._steam_class_bridge_report = recorded
+        return True
+
+    async def get_theme_class_map_reload(self) -> dict:
+        self._init()
+        try:
+            names = await self._offload_theme_call(
+                lambda: theme_class_translation.pending_reload(self._theme_receipts_path())
+            )
+        except Exception as error:  # noqa: BLE001
+            decky.logger.warning("Theme class map reload state unavailable: %s", error)
+            return {"ok": False, "themes": []}
+        return {"ok": True, "themes": names}
+
+    async def acknowledge_theme_class_map_reload(self) -> dict:
+        self._init()
+        try:
+            await self._offload_theme_call(
+                lambda: theme_class_translation.acknowledge_reload(self._theme_receipts_path())
+            )
+        except Exception as error:  # noqa: BLE001
+            decky.logger.warning("Theme class map reload acknowledgement failed: %s", error)
+            return {"ok": False}
+        return {"ok": True}
+
+    def _retranslate_installed_themes(self) -> list[str]:
+        root = self._themes_root()
+        with theme_packages.theme_mutation_lock(root):
+            return theme_class_translation.retranslate_installed(root, self._theme_receipts_path())
+
     def _support_steam_inventory(self) -> dict:
         service = getattr(self, "_steam_inventory_compat", None)
         return service.state() if service is not None else {"status": "stopped"}
@@ -16352,6 +16530,12 @@ class Plugin(AmbientRpc):
                 )
         except Exception as error:  # noqa: BLE001
             decky.logger.error("Interrupted theme recovery failed: %s", error)
+        try:
+            self._class_map_retranslated = await self._offload_theme_call(self._retranslate_installed_themes)
+            if self._class_map_retranslated:
+                decky.logger.info("Re-translated %s theme(s) for the Steam class map", len(self._class_map_retranslated))
+        except Exception as error:  # noqa: BLE001
+            decky.logger.warning("Theme class map translation failed: %s", error)
         device = getattr(self, "_device", None)
         decky.logger.info(
             "Panel de Control v%s loaded (euid=%s device=%s arch=%s socket_guard=%s)",
@@ -16503,6 +16687,11 @@ class Plugin(AmbientRpc):
         if beat is not None:
             beat.stop()
 
+    @staticmethod
+    def _support_clock() -> float:
+        # A cached pre-sleep sample must age while the machine is suspended.
+        return time.monotonic() + (read_suspend_time() or 0.0)
+
     def _pulse_context(self) -> dict:
         sample = getattr(self, "_support_last_sample", None) or {}
         return {
@@ -16510,13 +16699,15 @@ class Plugin(AmbientRpc):
             "themes": getattr(self, "_support_active_themes", None),
             "eco_enabled": bool(self._settings.get("eco_enabled", False)),
             "support_sample_age_s": (
-                round(max(0.0, time.monotonic() - sample["sampled_at_monotonic"]), 1)
-                if sample.get("sampled_at_monotonic") is not None else None
+                round(max(0.0, self._support_clock() - sample["sampled_at_boot"]), 1)
+                if sample.get("sampled_at_boot") is not None else None
             ),
             # Panel's own eco screen-off; the sample's `screen` is the kernel's DPMS readback.
             "screen_asleep": getattr(getattr(self, "_screen_sleep", None), "asleep", None),
             "tdp_reason": getattr(self, "_tdp_reason", None) or None,
-            **{key: sample.get(key) for key in ("tdp_w", "w", "cpu_c", "gpu_c", "rpm", "ac")},
+            **{key: sample.get(key) for key in (
+                "tdp_w", "w", "cpu_c", "gpu_c", "rpm", "ac", "bat", "energy_now_mwh", "battery_status",
+            )},
         }
 
     @staticmethod
@@ -16604,9 +16795,9 @@ class Plugin(AmbientRpc):
             None,
         )
         try:
-            battery = (await asyncio.to_thread(self._battery.read)).get("percent")
+            battery = await asyncio.to_thread(self._battery.read) or {}
         except Exception:  # noqa: BLE001
-            battery = None
+            battery = {}
         watts = power.get("watts")
         return {
             "game": self._current_appid,
@@ -16619,8 +16810,34 @@ class Plugin(AmbientRpc):
             "cpu_c": cpu_c,
             "gpu_c": gpu_c,
             "rpm": rpm,
-            "bat": battery,
+            "bat": battery.get("percent"),
+            "energy_now_mwh": battery.get("energy_now_mwh"),
+            "battery_status": battery.get("status"),
         }
+
+    async def _journal_support_sample(self, diary) -> dict | None:
+        self._support_resume_pending = False
+        start = read_suspend_time()
+        sample = await self._support_sample()
+        counters = await asyncio.to_thread(journal_context.sleep_counters)
+        end = read_suspend_time()
+        # The AC and battery reads can straddle a suspend. Keep the last complete pair.
+        if start is not None and end is not None and abs(end - start) > 0.001:
+            self._support_resume_pending = True
+            return None
+        if counters["ac"] is not sample["ac"]:
+            sample["ac"] = None
+        previous = getattr(self, "_support_last_sample", None)
+        current = {
+            **sample, "sampled_at_boot": time.monotonic() + (end or 0.0), "suspended": end,
+            "themes": getattr(self, "_support_active_themes", None), "counters": counters,
+        }
+        self._support_last_sample = current
+        if previous is not None:
+            interval = journal_context.sleep_interval(previous, current)
+            if interval:
+                diary.write("INFO", "state", "sleep_interval", **interval)
+        return sample
 
     def _journal_after_action(self) -> None:
         self._support_refresh_due = time.monotonic() + _SUPPORT_AFTER_ACTION_S
@@ -16660,7 +16877,6 @@ class Plugin(AmbientRpc):
                         diary.write("INFO", "context", "snapshot", **context, **({"changes": changes} if changes else {}))
                         last_context = {"t": time.time(), **context}
                     sections = await self._support_section_states()
-                    self._support_active_themes = journal_context.active_themes(sections)
                     rescan_themes = True
                     if journal_context.needs_snapshot(last_sections, {}, (), now=time.time()):
                         diary.write("INFO", "sections", "snapshot", sections=sections)
@@ -16677,9 +16893,8 @@ class Plugin(AmbientRpc):
                             last_sections = {"t": time.time(), "sections": {**last_sections["sections"], **changed}}
                 await self._journal_theme_folders(diary, theme_folders, rescan_themes)
                 rescan_themes = False
-                sample = await self._support_sample()
-                self._support_last_sample = {**sample, "sampled_at_monotonic": time.monotonic()}
-                reason = watcher.observe(sample, time.time())
+                sample = await self._journal_support_sample(diary)
+                reason = watcher.observe(sample, time.time()) if sample is not None else None
                 if reason is not None:
                     diary.write("INFO", "state", reason, **sample)
             except asyncio.CancelledError:
@@ -16716,6 +16931,9 @@ class Plugin(AmbientRpc):
     async def _support_pause(self) -> None:
         deadline = time.monotonic() + _SUPPORT_SAMPLE_INTERVAL_S
         while time.monotonic() < deadline:
+            if getattr(self, "_support_resume_pending", False):
+                self._support_resume_pending = False
+                return
             refresh_due = getattr(self, "_support_refresh_due", None)
             if refresh_due is not None and time.monotonic() >= refresh_due:
                 return
@@ -16777,6 +16995,8 @@ class Plugin(AmbientRpc):
                     summary.update(value)
                 else:
                     summary[getter.removeprefix("_").removeprefix("get_")] = value
+            if section == "themes":
+                self._support_active_themes = journal_context.active_themes({"themes": summary})
             states[section] = journal_context.bounded(journal.compact_event(summary))
         return states
 
@@ -16857,6 +17077,7 @@ class Plugin(AmbientRpc):
             self._sampler.stop()
         self._cancel_queued_offloads()
         self._ambient_stop()
+        self._hud_v2_stop()
         self._close_steam_cleaner_sync()
         self._close_upscalers_sync()
 

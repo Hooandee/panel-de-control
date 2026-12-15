@@ -1,6 +1,9 @@
 import { defineConfig } from "vitest/config";
 
+import inlineWoff2 from "./scripts/inline-woff2.mjs";
+
 export default defineConfig({
+  plugins: [inlineWoff2()],
   test: {
     include: [
       "src/**/*.{test,spec}.?(c|m)[jt]s?(x)",

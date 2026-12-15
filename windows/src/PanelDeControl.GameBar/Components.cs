@@ -1,4 +1,6 @@
+using Windows.UI;
 using Windows.UI.Text;
+using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Media;
@@ -7,6 +9,17 @@ namespace PanelDeControl.GameBar;
 
 internal static class Components
 {
+    public static void StyleTitleBar(ApplicationViewTitleBar bar)
+    {
+        var ink = ((SolidColorBrush)Resource("PdcTextPrimaryBrush")).Color;
+        var clear = ((SolidColorBrush)Resource("PdcTransparentBrush")).Color;
+        bar.ButtonBackgroundColor = bar.ButtonInactiveBackgroundColor = clear;
+        bar.ButtonForegroundColor = bar.ButtonHoverForegroundColor = bar.ButtonPressedForegroundColor = ink;
+        bar.ButtonInactiveForegroundColor = ((SolidColorBrush)Resource("PdcTextMutedBrush")).Color;
+        bar.ButtonHoverBackgroundColor = Color.FromArgb(0x1F, ink.R, ink.G, ink.B);
+        bar.ButtonPressedBackgroundColor = Color.FromArgb(0x33, ink.R, ink.G, ink.B);
+    }
+
     public static void MarkChoice(Button chip, bool active)
     {
         chip.Background = active ? Resource("PdcAccentSoftBrush") : Resource("PdcTransparentBrush");

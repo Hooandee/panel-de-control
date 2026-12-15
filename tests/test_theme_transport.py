@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import gzip
 import hashlib
+import logging
 import ssl
 import types
 from pathlib import Path
@@ -112,6 +114,39 @@ def test_fetches_the_fixed_catalog_without_proxy_or_compression_headers() -> Non
     assert response.read_timeout == 3.0
 
 
+def test_chunked_catalog_is_bounded_even_without_content_length() -> None:
+    body = b'{"schemaVersion":1,"themes":[]}'
+    response = FakeResponse(body)
+    oversized = FakeResponse(b"x" * (64 * 1024 + 1))
+    for item in (response, oversized):
+        del item.headers["Content-Length"]
+    client = transport(FakeOpener(response, oversized))
+
+    assert client.fetch_catalog() == body
+    with pytest.raises(ThemeTransportError) as error:
+        client.fetch_catalog()
+    assert error.value.code == "descriptor_too_large"
+
+
+def test_recovers_an_empty_catalog_from_the_gzip_variant() -> None:
+    body = b'{"schemaVersion":1,"themes":[]}'
+    alternate = FakeResponse(gzip.compress(body))
+    alternate.headers["Content-Encoding"] = "gzip"
+    empty = FakeResponse()
+    del empty.headers["Content-Type"]
+    opener = FakeOpener(empty, alternate)
+    assert transport(opener).fetch_catalog() == body
+    assert [r.get_header("Accept-encoding") for r, _ in opener.requests] == ["identity", "gzip"]
+
+
+def test_limits_the_decoded_catalog_size() -> None:
+    alternate = FakeResponse(gzip.compress(b"x" * (64 * 1024 + 1)))
+    alternate.headers["Content-Encoding"] = "gzip"
+    with pytest.raises(ThemeTransportError) as error:
+        transport(FakeOpener(FakeResponse(), alternate)).fetch_catalog()
+    assert error.value.code == "descriptor_too_large"
+
+
 def test_follows_only_bounded_redirects_inside_the_fixed_prefix() -> None:
     target = f"{PAGES_BASE}/themes/v1/catalog.json"
     opener = FakeOpener(
@@ -134,7 +169,8 @@ def test_follows_only_bounded_redirects_inside_the_fixed_prefix() -> None:
     [
         (FakeResponse(b"{}", status=503), "http_status"),
         (FakeResponse(b"{}", content_type="text/html"), "invalid_descriptor"),
-        (FakeResponse(b"{}", content_length=65 * 1024), "descriptor_too_large"),
+        (FakeResponse(b"{}", content_length=8), "size_mismatch"),
+        (FakeResponse(b"x" * (65 * 1024)), "descriptor_too_large"),
     ],
 )
 def test_rejects_bad_catalog_status_mime_and_length(
@@ -168,6 +204,62 @@ def test_streams_and_atomically_verifies_a_neutral_immutable_artifact(
     assert list(tmp_path.glob("*.part")) == []
 
 
+@pytest.mark.parametrize("length", [None, "invalid", "225847"])
+def test_cromo_download_uses_catalog_size_and_hash_without_relying_on_content_length(
+    tmp_path: Path, length: str | None, caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO)
+    body = b"x" * 225846
+    response = FakeResponse(body, content_type="application/x-zip-compressed")
+    if length is None:
+        del response.headers["Content-Length"]
+        response.headers["Transfer-Encoding"] = "chunked"
+    else:
+        response.headers["Content-Length"] = length
+
+    receipt = transport(FakeOpener(response)).download_artifact(
+        "themes/v1/hooandee-cromo/0.1.0/theme.zip",
+        tmp_path / "theme.zip",
+        expected_size=len(body),
+        expected_sha256=hashlib.sha256(body).hexdigest(),
+    )
+    assert receipt.path.read_bytes() == body
+    assert f"content_length={length or 'missing'} received=225846 result=verified" in caplog.text
+
+
+@pytest.mark.parametrize("second_empty", [False, True])
+def test_retries_an_empty_cached_zip_once_with_the_other_pages_variant(
+    tmp_path: Path, second_empty: bool, caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO)
+    body = b"x" * 225846
+    empty = FakeResponse(content_type="application/x-zip-compressed")
+    if not second_empty:
+        del empty.headers["Content-Type"]
+    opener = FakeOpener(
+        empty, FakeResponse(b"" if second_empty else body, content_type="application/x-zip-compressed"),
+    )
+    destination = tmp_path / "theme.zip"
+
+    def download():
+        return transport(opener).download_artifact(
+            "themes/v1/hooandee-cromo/0.1.0/theme.zip",
+            destination,
+            expected_size=len(body),
+            expected_sha256=hashlib.sha256(body).hexdigest(),
+        )
+
+    if second_empty:
+        with pytest.raises(ThemeTransportError) as error:
+            download()
+        assert error.value.code == "size_mismatch"
+        assert not list(tmp_path.iterdir())
+    else:
+        assert download().path.read_bytes() == body
+    assert [r.get_header("Accept-encoding") for r, _ in opener.requests] == ["identity", "gzip"]
+    assert "received=0 result=retry" in caplog.text
+
+
 def test_accepts_the_zip_content_type_served_by_github_pages(tmp_path: Path) -> None:
     body = b"a verified GitHub Pages zip payload"
     digest = hashlib.sha256(body).hexdigest()
@@ -192,6 +284,7 @@ def test_accepts_the_zip_content_type_served_by_github_pages(tmp_path: Path) -> 
 @pytest.mark.parametrize(
     ("expected_size", "expected_digest", "code"),
     [
+        (6, hashlib.sha256(b"payload").hexdigest(), "size_mismatch"),
         (23, hashlib.sha256(b"payload").hexdigest(), "size_mismatch"),
         (7, "0" * 64, "hash_mismatch"),
     ],
@@ -202,17 +295,20 @@ def test_removes_partial_artifacts_after_verification_failure(
     expected_digest: str,
     code: str,
 ) -> None:
+    destination = tmp_path / "theme.zip"
+    destination.write_bytes(b"previous")
+    response = FakeResponse(b"payload", content_type="application/zip")
+    del response.headers["Content-Length"]
     with pytest.raises(ThemeTransportError) as error:
-        transport(
-            FakeOpener(FakeResponse(b"payload", content_type="application/zip"))
-        ).download_artifact(
+        transport(FakeOpener(response)).download_artifact(
             "themes/v1/example-theme/1.2.3/theme.zip",
-            tmp_path / "theme.zip",
+            destination,
             expected_size=expected_size,
             expected_sha256=expected_digest,
         )
     assert error.value.code == code
-    assert list(tmp_path.iterdir()) == []
+    assert list(tmp_path.iterdir()) == [destination]
+    assert destination.read_bytes() == b"previous"
 
 
 @pytest.mark.parametrize(

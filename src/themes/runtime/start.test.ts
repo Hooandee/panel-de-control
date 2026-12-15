@@ -7,6 +7,43 @@ import { createThemeNavigationAccess } from "./navigationAccess";
 
 const READY: CssLoaderSnapshot = { status: "ready", themes: [] };
 
+it.each(["reconnected", "offline", "disabled"] as const)(
+  "keeps Duo through a transient loader failure and respects the next state: %s", async outcome => {
+    vi.useFakeTimers();
+    const duo = { id: "Hooandee Duo", name: "Hooandee Duo", displayName: "Duo",
+      version: "0.8.1", author: "Hooandee", enabled: true, patches: [] };
+    const active: CssLoaderSnapshot = { status: "ready", themes: [duo] };
+    const error: CssLoaderSnapshot = { status: "error", themes: [], error: { code: "transport", message: "Disconnected" } };
+    let snapshot = active;
+    let publish!: () => void;
+    const reconcile = vi.fn();
+    const refresh = vi.fn(async () => {
+      if (outcome === "reconnected") snapshot = active;
+      publish();
+    });
+    const stop = startThemesRuntime({
+      client: { getSnapshot: () => ({ snapshot }), refresh, subscribe: fn => { publish = fn; return () => {}; } },
+      getSteamDocument: () => document,
+      createManager: () => ({ reconcile, hasRuntimes: () => true, dispose: vi.fn() }),
+    });
+    try {
+      snapshot = error;
+      publish();
+      publish();
+      expect(reconcile).toHaveBeenLastCalledWith(active);
+      if (outcome === "disabled") {
+        snapshot = READY;
+        publish();
+        expect(reconcile).toHaveBeenLastCalledWith(READY);
+      }
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(refresh).toHaveBeenCalledTimes(outcome === "disabled" ? 0 : 1);
+      expect(reconcile).toHaveBeenLastCalledWith(snapshot);
+      if (outcome === "reconnected") expect(reconcile).not.toHaveBeenCalledWith(error);
+    } finally { stop(); vi.useRealTimers(); }
+  },
+);
+
 describe("createSteamRuntimeBridge", () => {
   it("mounts modules in Steam's Big Picture document instead of Decky's shared realm", () => {
     const sharedDocument = { title: "SharedJSContext" } as unknown as Document;
@@ -77,6 +114,83 @@ describe("createSteamRuntimeBridge", () => {
 
     expect(() => bridge.reconcile(READY)).not.toThrow();
     expect(createManager).not.toHaveBeenCalled();
+  });
+});
+
+describe("startThemesRuntime class bridge", () => {
+  it("holds every runtime back until the class map is installed, then releases the bridge on stop", async () => {
+    let resolve!: (data: { map: Record<string, string> }) => void;
+    const loadClassMap = vi.fn(() => new Promise<{ map: Record<string, string> }>((done) => { resolve = done; }));
+    const mounted: unknown[] = [];
+    const client = {
+      getSnapshot: () => ({ snapshot: READY }),
+      subscribe: vi.fn(() => () => {}),
+      refresh: vi.fn(async () => {}),
+    };
+    const stop = startThemesRuntime({
+      client,
+      getSteamDocument: () => document,
+      loadClassMap,
+      createManager: () => {
+        mounted.push((globalThis as Record<string, unknown>).__pdcSteamClassBridge);
+        return { reconcile: vi.fn(), dispose: vi.fn() };
+      },
+    });
+
+    expect(mounted).toEqual([]);
+    resolve({ map: { AAA: "bbb-" } });
+    await vi.waitFor(() => expect(mounted).toHaveLength(1));
+    expect(mounted[0]).toBeDefined();
+    stop();
+    expect((globalThis as Record<string, unknown>).__pdcSteamClassBridge).toBeUndefined();
+  });
+
+  it("stops waiting for a class map that never arrives and ignores it when it shows up late", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolve!: (data: { map: Record<string, string> }) => void;
+      const loadClassMap = vi.fn(() => new Promise<{ map: Record<string, string> }>((done) => { resolve = done; }));
+      const createManager = vi.fn(() => ({ reconcile: vi.fn(), dispose: vi.fn() }));
+      const stop = startThemesRuntime({
+        client: { getSnapshot: () => ({ snapshot: READY }), subscribe: vi.fn(() => () => {}), refresh: vi.fn(async () => {}) },
+        getSteamDocument: () => document,
+        loadClassMap,
+        createManager,
+      });
+
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(createManager).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(createManager).toHaveBeenCalledTimes(1);
+      const bridge = (globalThis as Record<string, unknown>).__pdcSteamClassBridge;
+
+      resolve({ map: { AAA: "bbb-" } });
+      await vi.advanceTimersByTimeAsync(0);
+      expect((globalThis as Record<string, unknown>).__pdcSteamClassBridge).toBe(bridge);
+      expect(createManager).toHaveBeenCalledTimes(1);
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("installs an identity bridge on webpack Steam without loading the map", async () => {
+    const scope = globalThis as Record<string, unknown>;
+    scope.webpackChunksteamui = [];
+    try {
+      const loadClassMap = vi.fn(async () => ({ map: {} }));
+      const stop = startThemesRuntime({
+        client: { getSnapshot: () => ({ snapshot: READY }), subscribe: vi.fn(() => () => {}), refresh: vi.fn(async () => {}) },
+        getSteamDocument: () => document,
+        loadClassMap,
+        createManager: () => ({ reconcile: vi.fn(), dispose: vi.fn() }),
+      });
+      expect(loadClassMap).not.toHaveBeenCalled();
+      expect((scope.__pdcSteamClassBridge as { bundler: string }).bundler).toBe("webpack");
+      stop();
+    } finally {
+      delete scope.webpackChunksteamui;
+    }
   });
 });
 

@@ -265,7 +265,34 @@ def fallback(install: dict, facts: dict) -> dict | None:
 # ANR FG logs a pacing summary every 10 s while it evaluates; End stops the evaluations and the summaries.
 _ANR_PACING = re.compile(r"^\[(\d\d):(\d\d):(\d\d)\.\d+\] \[info\] pacing: \d+ real frames .*?evaluates ours (\d+)", re.M)
 _ANR_LINE = re.compile(r"^\[(\d\d):(\d\d):(\d\d)\.\d+\]", re.M)
+_ANR_REQUEST = re.compile(r"^\[\d\d:\d\d:\d\d\.\d+\] \[info\] frame generation feature:", re.M)
+ANR_LOG_CHUNK = 64 * 1024
 ANR_FRESH_S = 25
+
+
+def anr_activity(path: Path | None) -> dict[str, bool | None]:
+    """Distinguish a game request and generation from the provider's capability probe."""
+    unknown = {"request_seen": None, "generated_frames_seen": None}
+    if path is None or path.is_symlink() or not path.is_file():
+        return unknown
+    try:
+        with path.open("rb") as handle:
+            size = handle.seek(0, 2)
+            handle.seek(0)
+            complete = size <= 2 * ANR_LOG_CHUNK
+            if complete:
+                data = handle.read(2 * ANR_LOG_CHUNK)
+            else:
+                data = handle.read(ANR_LOG_CHUNK)
+                handle.seek(size - ANR_LOG_CHUNK)
+                data += b"\n" + handle.read(ANR_LOG_CHUNK)
+    except OSError:
+        return unknown
+    text = data.decode("utf-8", "replace")
+    requested = bool(_ANR_REQUEST.search(text))
+    generated = any(int(match[4]) > 0 for match in _ANR_PACING.finditer(text))
+    return {"request_seen": True if requested else False if complete else None,
+            "generated_frames_seen": True if generated else False if complete else None}
 
 
 def _clock_s(hours: str, minutes: str, seconds: str) -> int:
@@ -279,7 +306,7 @@ def anr_generating(folder: Path, now: float) -> bool | None:
         modified = newest.stat().st_mtime
         with open(newest, "rb") as handle:
             handle.seek(0, 2)
-            handle.seek(max(0, handle.tell() - 64 * 1024))
+            handle.seek(max(0, handle.tell() - ANR_LOG_CHUNK))
             tail = handle.read().decode("utf-8", "replace")
     except (OSError, ValueError):
         return None

@@ -1,0 +1,30 @@
+"""Parsers for /proc sources the overlay reads; the plugin's own readers cover the rest."""
+
+
+def cpu_load(previous: tuple[int, int] | None, stat_text: str) -> tuple[float | None, tuple[int, int] | None]:
+    """Busy percent between two /proc/stat reads; the first read only primes."""
+    for line in stat_text.splitlines():
+        if line.startswith("cpu "):
+            try:
+                fields = [int(value) for value in line.split()[1:]]
+            except ValueError:
+                return None, previous
+            idle = fields[3] + (fields[4] if len(fields) > 4 else 0)
+            current = (sum(fields), idle)
+            if previous is None or current[0] <= previous[0]:
+                return None, current
+            total = current[0] - previous[0]
+            return 100.0 * (total - (current[1] - previous[1])) / total, current
+    return None, previous
+
+
+def ram_used_gib(meminfo_text: str) -> float | None:
+    values = {}
+    for line in meminfo_text.splitlines():
+        name, _, rest = line.partition(":")
+        parts = rest.split()
+        if parts and parts[0].isdigit():
+            values[name] = int(parts[0])
+    if "MemTotal" not in values or "MemAvailable" not in values:
+        return None
+    return (values["MemTotal"] - values["MemAvailable"]) / (1024 * 1024)

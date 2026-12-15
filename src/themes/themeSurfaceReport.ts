@@ -88,6 +88,17 @@ export function themeSurfaceReport(view: Window | null | undefined): SurfaceRepo
   const doc = view?.document;
   if (!view || !doc) return {};
   const report: SurfaceReport = { vw: Math.round(view.innerWidth), vh: Math.round(view.innerHeight) };
+  // Cromo mounts beside Steam's root, outside the native carousel counted below.
+  const cromo = doc.querySelector<HTMLElement>("main.cromo");
+  report.cromo_mounted = !!cromo;
+  if (cromo) {
+    report.cromo_webgl = cromo.dataset.webgl === "true";
+    report.cromo_visible = !!rectOf(cromo) && view.getComputedStyle(cromo).visibility === "visible";
+    report.cromo_reduced_motion = view.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? null;
+    report.cromo_gpu_retries = reportInteger(Number(cromo.dataset.gpuRetries ?? 0));
+    report.cromo_ambient = !!report.cromo_visible && !!report.cromo_webgl && cromo.dataset.view === "home"
+      && !cromo.dataset.surface && cromo.hasAttribute("data-ambient");
+  }
   const navigation = navigationReport();
   if (navigation) report.navigation = navigation;
   const items = [...doc.querySelectorAll(STEAM_HOME_ITEMS)];

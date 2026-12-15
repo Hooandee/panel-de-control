@@ -124,7 +124,7 @@ def test_recipe_preserves_wiki_and_existing_rules():
     assert recipe.dependencies == ('luma-ff7', 'vcrun2022', 'msvcrt40')
     assert 'luma' in recipe.needs
     assert recipe.catalog_revision == 5
-    assert recipe.catalog_version == 23
+    assert recipe.catalog_version == rc.bundled().catalog_version
     assert '-dx11' in recipe.args
     assert not recipes.recipe_for('1462040', engine='dll', platform='linux', arch='x86_64').dependencies
     assert recipes.recipe_for('292030', platform='linux', arch='x86_64').exe == 'bin/x64_dx12/witcher3.exe'
@@ -242,12 +242,16 @@ def test_configuration_allowlist(catalog_dir, configuration):
 def test_witcher_input_guidance_preserves_existing_rules_and_wiki():
     live = recipes.Recipe('292030', inputs=('FSR2', 'XeSS'), status='works')
     recipe = recipes.recipe_for('292030', live, platform='linux', arch='x86_64')
-    assert recipe.recommended_input == 'xess'
+    assert recipe.recommended_input == 'fsr31'
     assert recipe.exe == 'bin/x64_dx12/witcher3.exe'
     assert recipe.args == ('--launcher-skip', '-dx12')
     assert recipe.fg_note == 'reflexOff'
     assert recipe.inputs == ('FSR2', 'XeSS')
     assert recipe.dependencies == ()
+    for gpu, steam_proton in [('intel', True), ('rdna3', False)]:
+        fallback = recipes.for_config_target(recipe, gpu, steam_proton=steam_proton)
+        assert fallback.recommended_input == 'xess'
+        assert not fallback.game_config and fallback.optiscaler_fg and fallback.quality_owner == 'panel'
     assert recipes.recipe_for('292030', engine='dll', platform='linux', arch='x86_64').recommended_input is None
     assert recipes.recipe_for('292030', platform='windows', arch='x86_64').recommended_input is None
     assert recipes.recipe_for('870780', platform='linux', arch='x86_64').recommended_input is None

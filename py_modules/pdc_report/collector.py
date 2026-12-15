@@ -23,6 +23,7 @@ import time
 import urllib.parse
 
 import device_tree
+from battery.reader import deck_battery_temp_c
 from pdc_report import connected_devices
 from sysfs import read_str
 
@@ -59,6 +60,11 @@ _CONTROLLER_ENUM_PATHS = frozenset({
     ("controller_diagnostics", "dbus", "capabilities"),
     ("controller_diagnostics", "mapped_buttons", "source"),
 })
+# A bare process name such as PlayRDR2.exe can look like a serial.
+_PROCESS_NAME_PATHS = frozenset(
+    ("journal", entries, key, "names") for entries in ("recent", "older") for key in ("process", "process_last")
+)
+_PROCESS_NAME = re.compile(r"[A-Za-z0-9_.\-]{1,32}")
 # Identifiers that can appear inside free text (log lines, dmesg/journal output).
 _MAC = re.compile(r"\b(?:[0-9a-fA-F]{2}[:_-]){5}[0-9a-fA-F]{2}\b")
 _UUID = re.compile(
@@ -119,7 +125,8 @@ def redact_obj(obj, *, home: str | None = None, hostname: str | None = None, _pa
         return [redact_obj(x, home=home, hostname=hostname, _path=_path) for x in obj]
     path = _path[1:] if _path[:1] == ("state",) else _path
     keep_enum = isinstance(obj, str) and obj in _CONTROLLER_ENUMS and path in _CONTROLLER_ENUM_PATHS
-    return redact_text(obj, home=home, hostname=hostname, keep_serial_runs=keep_enum)
+    keep_process = isinstance(obj, str) and _path in _PROCESS_NAME_PATHS and _PROCESS_NAME.fullmatch(obj) is not None
+    return redact_text(obj, home=home, hostname=hostname, keep_serial_runs=keep_enum or keep_process)
 
 
 def _tail_file(path: str, n: int) -> str:
@@ -175,6 +182,7 @@ def tail_logs(
 
 
 _PLUGIN_LOAD_ERROR = re.compile(r"Error loading plugin\b", re.I)
+_CEF_CLOCK = re.compile(r"^\[(\d{2})(\d{2})/(\d{2})(\d{2})(\d{2})\.\d{3,6}:")
 _PLUGIN_LOAD_EXCEPTION = re.compile(
     r"Error loading plugin\s+(?P<name>.+?)\s+\([^)\r\n]{1,80}\)\s+"
     r"(?P<error>TypeError|ReferenceError|SyntaxError|Error)\b",
@@ -559,6 +567,8 @@ def frontend_crash_diagnostics(
             kind, is_crash = _frontend_signal(raw_line)
             if not kind:
                 continue
+            clock = _CEF_CLOCK.match(raw_line)
+            cef_time = "{}-{} {}:{}:{}".format(*clock.groups()) if clock else None
             crash_detected = crash_detected or is_crash
             if kind == "plugin_load_error":
                 plugin_load_error = True
@@ -581,13 +591,20 @@ def frontend_crash_diagnostics(
                 key = tuple(sorted(signal.items()))
                 if key in steam_ui_seen:
                     steam_ui_seen[key]["count"] += 1
+                    if cef_time:
+                        steam_ui_seen[key].setdefault("first_cef_time", cef_time)
+                        steam_ui_seen[key]["last_cef_time"] = cef_time
                 elif len(steam_ui_seen) < _MAX_STEAM_UI_SIGNALS and len(signals) < _MAX_FRONTEND_SIGNALS:
                     signal["count"] = 1
+                    if cef_time:
+                        signal.update(first_cef_time=cef_time, last_cef_time=cef_time)
                     steam_ui_seen[key] = signal
                     signals.append(signal)
                 continue
             if len(signals) < _MAX_FRONTEND_SIGNALS:
                 signal = {"source": source, "kind": kind}
+                if cef_time:
+                    signal["cef_time"] = cef_time
                 if kind == "decky_frontend_exception":
                     signal.update(_frontend_exception_detail(raw_line))
                 signals.append(signal)
@@ -949,6 +966,8 @@ def _snap_hwmon(root: str) -> list[dict]:
                 "name": read_str(os.path.join(chip, "name")),
                 "nodes": _hwmon_nodes(chip),
             }
+            if entry["name"] == "steamdeck_hwmon":
+                entry["battery_temp_c"] = deck_battery_temp_c(chip)
             ppt_nodes = _hwmon_ppt_nodes(chip)
             if ppt_nodes:
                 entry["ppt_nodes"] = ppt_nodes
@@ -1261,7 +1280,7 @@ def _snap_arm(root: str) -> dict:
     }
 
 
-_ARM_SUPPLY_FIELDS = ("type", "online", "status", "capacity",
+_ARM_SUPPLY_FIELDS = ("type", "online", "status", "capacity", "temp",
                       "charge_control_start_threshold", "charge_control_end_threshold")
 
 

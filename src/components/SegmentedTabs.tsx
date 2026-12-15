@@ -18,7 +18,7 @@ export function SegmentedTabs<T extends string>({ label, tabs, value, onChange }
         gridTemplateColumns: `repeat(${tabs.length}, 1fr)`,
         gap: 3,
         padding: 3,
-        borderRadius: theme.radius.sm,
+        borderRadius: theme.shape.track(3),
         background: "rgba(255,255,255,0.05)",
       }}
     >
@@ -35,7 +35,7 @@ export function SegmentedTabs<T extends string>({ label, tabs, value, onChange }
               fontSize: theme.font.caption,
               textAlign: "center",
               padding: "7px 2px",
-              borderRadius: 6,
+              borderRadius: theme.shape.control,
               lineHeight: 1.2,
               cursor: "pointer",
               color: active ? theme.color.textPrimary : theme.color.textMuted,

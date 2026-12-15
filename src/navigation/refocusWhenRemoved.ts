@@ -11,17 +11,24 @@ const WATCH_WINDOW_MS = 2000;
 // Cancel in a destructive confirmation.
 export const PREFERRED_FOCUS = "data-preferred-focus";
 
+/** Moves the gamepad focus to a control that is on screen. */
+export function focusControl(element: HTMLElement | null | undefined): boolean {
+  return !!element && visible(element) && gamepadNavigation.focus(element);
+}
+
 function neighbours(root: Element, block: HTMLElement, towardsContent: boolean): HTMLElement[] {
   const group = block.parentElement?.closest(".Focusable") ?? root;
   const candidates = Array.from(root.querySelectorAll<HTMLElement>(".Focusable"))
     .filter((element) => !block.contains(element) && !element.contains(block));
-  const preceding = candidates.filter((element) =>
-    Boolean(element.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING));
-  const after = candidates.filter((element) => !preceding.includes(element));
-  const inGroup = (element: HTMLElement) => group.contains(element);
-  if (towardsContent) return [...after.filter(inGroup), ...preceding.filter(inGroup), ...after, ...preceding];
-  const before = preceding.reverse();
-  return [...before.filter(inGroup), ...after.filter(inGroup), ...before, ...after];
+  const before: HTMLElement[] = [];
+  const after: HTMLElement[] = [];
+  for (const element of candidates) {
+    if (element.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING) before.push(element);
+    else after.push(element);
+  }
+  before.reverse();
+  const ordered = towardsContent ? [...after, ...before] : [...before, ...after];
+  return [...ordered.filter((element) => group.contains(element)), ...ordered.filter((element) => !group.contains(element))];
 }
 
 // A focused node that unmounts leaves Steam with no focus at all, and Steam keeps

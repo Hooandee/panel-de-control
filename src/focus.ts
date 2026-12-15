@@ -1,5 +1,6 @@
 import { theme } from "./theme";
 import { FALLBACK_ACCENT_RGB } from "./system/accentColor";
+import { ensureDocumentStyle } from "./system/documentStyle";
 
 // Steam stamps `gpfocus` on the element holding gamepad focus; scoping the ring to
 // our root covers every control. Colour comes from the --pdc-accent-rgb variable.
@@ -14,7 +15,6 @@ export function buildFocusCss(): string {
   const halo = `rgba(var(--pdc-accent-rgb, ${FALLBACK_ACCENT_RGB}), 0.55)`;
   return `
 .${PDC_ROOT} .gpfocus {
-  border-radius: var(--pdc-focus-radius, 10px) !important;
   box-shadow: 0 0 0 3px ${theme.color.surface},
               0 0 0 5px ${ring},
               0 0 11px 4px ${halo} !important;
@@ -22,6 +22,11 @@ export function buildFocusCss(): string {
   transition: box-shadow 120ms ease, filter 120ms ease;
   position: relative;
   z-index: 1;
+}
+/* Only a control with no shape of its own (Steam's square ones) takes the ring's radius; Panel's keep theirs, so a
+   pill stays a pill when focused. */
+.${PDC_ROOT} .gpfocus:not([style*="border-radius"]) {
+  border-radius: var(--pdc-focus-radius, 10px) !important;
 }
 /* Steam scrolls a newly focused control just into view; the margin keeps it off the edge. */
 .${PDC_ROOT} .Focusable {
@@ -100,16 +105,7 @@ html:root #QuickAccess-Menu .${PDC_ROOT} .pdc-dashboard-card.gpfocus {
 
 export function ensureFocusStyles(doc: Document = document): void {
   try {
-    const css = buildFocusCss();
-    const existing = doc.getElementById(FOCUS_STYLE_ID);
-    if (existing) {
-      if (existing.textContent !== css) existing.textContent = css;
-      return;
-    }
-    const el = doc.createElement("style");
-    el.id = FOCUS_STYLE_ID;
-    el.textContent = css;
-    doc.head.appendChild(el);
+    ensureDocumentStyle(doc, FOCUS_STYLE_ID, buildFocusCss());
   } catch {
     /* best-effort */
   }

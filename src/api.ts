@@ -80,6 +80,12 @@ export const getThemeInstallRecoveries = callable<[], unknown>("get_theme_instal
 export const acknowledgeThemeInstallRollback = callable<[transaction: string], unknown>(
   "acknowledge_theme_install_rollback",
 );
+export const getSteamClassMap = callable<[], unknown>("get_steam_class_map");
+export const getThemeClassMapReload = callable<[], unknown>("get_theme_class_map_reload");
+export const acknowledgeThemeClassMapReload = callable<[], unknown>("acknowledge_theme_class_map_reload");
+export const recordSteamClassBridge = callable<[report: Record<string, unknown>], boolean>(
+  "record_steam_class_bridge",
+);
 export const recordUiDiagnostic = callable<[
   area: string, code: string, detail: string,
 ], boolean>("record_ui_diagnostic");
@@ -1523,7 +1529,7 @@ export const setDuoArtwork = callable<[number, import("./themes/artwork").GameAr
 export const getThemeArtwork = callable<[store: import("./themes/artwork").ThemeArtworkStore], Record<string, import("./themes/artwork").GameArtwork>>("get_theme_artwork");
 export const setThemeArtwork = callable<[store: import("./themes/artwork").ThemeArtworkStore, appId: number, artwork: import("./themes/artwork").GameArtwork | null], { ok: boolean; error?: string }>("set_theme_artwork");
 
-export interface SelectorInventory { appids: number[]; complete: boolean; rejected?: Record<string, number> }
+export interface SelectorInventory { appids: number[]; complete: boolean; rejected?: Record<string, number>; unavailable_libraries?: number }
 export const getUpscalersSelectorInstalls = callable<[libraries: string[]], SelectorInventory>("get_upscalers_selector_installs");
 const readUpscalersOverview = callable<[], UpscalersOverview>("get_upscalers_overview");
 let overviewRequest = 0;

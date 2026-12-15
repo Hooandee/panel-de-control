@@ -75,7 +75,7 @@ def _background_priority() -> None:
     os.nice(15)
 
 
-def _run(command: list[str], cancel: Optional[threading.Event], timeout: float = TIMEOUT_SEC) -> int:
+def run_command(command: list[str], cancel: Optional[threading.Event], timeout: float = TIMEOUT_SEC) -> int:
     """Runs one encode; killed when cancelled or past the timeout so it never outlives Ambiente."""
     try:
         process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env={**clean_env(), "LC_ALL": "C"}, preexec_fn=_background_priority)
@@ -131,7 +131,7 @@ def optimize(source: str, cache_dir: str, height: int, cancel: Optional[threadin
             encoder = command[command.index("-c:v") + 1]
             if cancel is not None and cancel.is_set():
                 break
-            code = _run(command, cancel)
+            code = run_command(command, cancel)
             if code == 0 and os.path.isfile(partial) and os.path.getsize(partial) > 0:
                 os.replace(partial, target)
                 return Optimized(target, encoder)

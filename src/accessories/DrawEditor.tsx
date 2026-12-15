@@ -1,4 +1,4 @@
-import { Focusable, GamepadButton, GamepadEvent, NavEntryPositionPreferences, TextField } from "@decky/ui";
+import { Focusable, GamepadButton, GamepadEvent, TextField } from "@decky/ui";
 import { FC, useEffect, useRef, useState } from "react";
 import {
   LuChevronLeft, LuChevronRight, LuCopy, LuEraser, LuFlipHorizontal2, LuLayers, LuPaintBucket, LuPencil, LuPlus, LuSend, LuTrash2, LuUndo2,
@@ -8,8 +8,8 @@ import { saveAccessoryDrawing } from "../api";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
 import { blankFrame, DRAW_PALETTE, encodeFrame, fill, getPixel, paint, Rgb } from "./drawing";
-import { useEditorControls } from "./editorControls";
-import { Chip, ChipRow, EditorShell, IconButton, InspectorGroup, useLive } from "./EditorShell";
+import { Chip, ChipRow, IconButton, InspectorGroup, Swatches, useEditHistory, useEditorControls, useLive } from "../components/editor";
+import { PixelEditorShell } from "./PixelEditorShell";
 import { PANEL_H, PANEL_W } from "./pixelFrames";
 
 const MAX_FRAMES = 48;
@@ -29,6 +29,11 @@ export const DIRECTIONS: Record<number, [number, number]> = {
   [GamepadButton.DIR_LEFT]: [-1, 0], [GamepadButton.DIR_RIGHT]: [1, 0],
   [GamepadButton.DIR_UP]: [0, -1], [GamepadButton.DIR_DOWN]: [0, 1],
 };
+
+interface DrawState {
+  frames: Uint8Array[];
+  index: number;
+}
 
 const sameColour = (a: Rgb, b: Rgb) => a.every((v, k) => v === b[k]);
 
@@ -60,8 +65,11 @@ export const DrawBody: FC<{ initial: DrawingDraft; onSent: (id: string) => void 
   const { t } = useI18n();
   const { close, leave, markDirty } = useEditorControls();
   const [saveFailed, setSaveFailed] = useState(false);
-  const [frames, setFrames] = useState<Uint8Array[]>(() => initial.frames.length ? initial.frames.map((f) => new Uint8Array(f)) : [blankFrame()]);
-  const [index, setIndex] = useState(0);
+  // Every edit is a snapshot of the frames and the selected one; a stroke is one step and its
+  // later pointer moves only replace the present.
+  const history = useEditHistory<DrawState>(() => ({ frames: initial.frames.length ? initial.frames.map((f) => new Uint8Array(f)) : [blankFrame()], index: 0 }), { limit: UNDO_STEPS });
+  const { frames, index } = history.present;
+  const setIndex = (next: number) => history.replace((state) => ({ ...state, index: next }));
   const [colour, setColour] = useState<Rgb>(DRAW_PALETTE[9]);
   const [tool, setTool] = useState<Tool>("pencil");
   const [mirror, setMirror] = useState(false);
@@ -74,11 +82,9 @@ export const DrawBody: FC<{ initial: DrawingDraft; onSent: (id: string) => void 
   const [canvasFocused, setCanvasFocused] = useState(false);
   // While painting the canvas owns the d-pad; B or pushing past an edge hands it back to the editor.
   const [painting, setPainting] = useState(false);
-  const [, redraw] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawingId = useRef(initial.id);
   const dragging = useRef(false);
-  const history = useRef<{ frames: Uint8Array[]; index: number }[]>([]);
 
   const frame = frames[index];
   // Cheap enough to run every render, and the canvas may have just been resized to fit.
@@ -89,28 +95,29 @@ export const DrawBody: FC<{ initial: DrawingDraft; onSent: (id: string) => void 
   };
   useEffect(repaint);
 
+  // Undoing back to the drawing it opened with leaves nothing to discard.
+  const pristine = history.pristine;
+  useEffect(() => { if (pristine) markDirty(false); }, [markDirty, pristine]);
   const dirty = () => {
     markDirty();
     setSaveFailed(false);
   };
-  // Fill and clearing the only frame wipe a lot at once: every change can be stepped back.
-  const remember = () => {
-    history.current = [...history.current.slice(1 - UNDO_STEPS), { frames: frames.map((f) => new Uint8Array(f)), index }];
-  };
   const undo = () => {
-    const last = history.current.pop();
-    if (!last) return;
+    if (!history.canUndo) return;
     dirty();
-    setFrames(last.frames);
-    setIndex(last.index);
-    redraw((n) => n + 1);
+    history.undo();
   };
+  // Fill and clearing the only frame wipe a lot at once: every change can be stepped back.
   const apply = (x: number, y: number, chosen: Tool = tool, stroke = true) => {
-    if (stroke) remember();
     dirty();
-    if (chosen === "fill") fill(frame, x, y, colour);
-    else paint(frame, x, y, chosen === "eraser" ? [0, 0, 0] : colour, mirror);
-    redraw((n) => n + 1);
+    const edit = (state: DrawState): DrawState => {
+      const next = new Uint8Array(state.frames[state.index]);
+      if (chosen === "fill") fill(next, x, y, colour);
+      else paint(next, x, y, chosen === "eraser" ? [0, 0, 0] : colour, mirror);
+      return { ...state, frames: state.frames.map((f, i) => (i === state.index ? next : f)) };
+    };
+    if (stroke) history.push(edit);
+    else history.replace(edit);
   };
 
   const onDirection = (event: GamepadEvent) => {
@@ -153,22 +160,14 @@ export const DrawBody: FC<{ initial: DrawingDraft; onSent: (id: string) => void 
 
   const addFrame = (copy: boolean) => {
     if (frames.length >= MAX_FRAMES) return;
-    remember();
     dirty();
     const next = copy ? new Uint8Array(frame) : blankFrame();
-    setFrames([...frames.slice(0, index + 1), next, ...frames.slice(index + 1)]);
-    setIndex(index + 1);
+    history.push({ frames: [...frames.slice(0, index + 1), next, ...frames.slice(index + 1)], index: index + 1 });
   };
   const removeFrame = () => {
-    remember();
     dirty();
-    if (frames.length === 1) {
-      frame.fill(0);
-      redraw((n) => n + 1);
-      return;
-    }
-    setFrames(frames.filter((_, i) => i !== index));
-    setIndex(Math.max(0, index - 1));
+    if (frames.length === 1) history.push({ frames: [blankFrame()], index: 0 });
+    else history.push({ frames: frames.filter((_, i) => i !== index), index: Math.max(0, index - 1) });
   };
 
   const send = async () => {
@@ -234,14 +233,11 @@ export const DrawBody: FC<{ initial: DrawingDraft; onSent: (id: string) => void 
         <IconButton label={t("accessories.draw.frame.add")} onPress={() => addFrame(false)} disabled={frames.length >= MAX_FRAMES}><LuPlus /></IconButton>
         <IconButton label={t("accessories.draw.frame.copy")} onPress={() => addFrame(true)} disabled={frames.length >= MAX_FRAMES}><LuCopy /></IconButton>
         <IconButton label={t("accessories.draw.frame.delete")} onPress={removeFrame}><LuTrash2 /></IconButton>
-        <IconButton label={t("accessories.draw.undo")} onPress={undo} disabled={history.current.length === 0}><LuUndo2 /></IconButton>
+        <IconButton label={t("accessories.draw.undo")} onPress={undo} disabled={!history.canUndo}><LuUndo2 /></IconButton>
       </Focusable>
       <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, textAlign: "center" }}>{t("accessories.draw.hint")}</span>
     </div>
   );
-
-  const swatchRows: Rgb[][] = [];
-  for (let i = 0; i < DRAW_PALETTE.length; i += SWATCHES_PER_ROW) swatchRows.push(DRAW_PALETTE.slice(i, i + SWATCHES_PER_ROW));
 
   const inspector = (
     <>
@@ -260,23 +256,8 @@ export const DrawBody: FC<{ initial: DrawingDraft; onSent: (id: string) => void 
         </ChipRow>
       </InspectorGroup>
       <InspectorGroup label={t("accessories.editor.colour")}>
-        <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>
-          {swatchRows.map((row) => (
-            <Focusable key={row[0].join(",")} flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X} style={{ display: "flex", gap: theme.space.xs }}>
-              {row.map((rgb) => {
-                const selected = sameColour(rgb, colour);
-                return (
-                  <Focusable key={rgb.join(",")} onActivate={() => setColour(rgb)} onClick={() => setColour(rgb)}
-                    aria-label={`rgb(${rgb.join(",")})`}
-                    style={{ flex: 1, height: 28, borderRadius: theme.radius.sm, background: `rgb(${rgb.join(",")})`,
-                      boxShadow: selected ? `0 0 0 2px ${theme.color.surface}, 0 0 0 4px ${theme.color.accent}` : `inset 0 0 0 1px ${theme.color.outline}` }}>
-                    <span />
-                  </Focusable>
-                );
-              })}
-            </Focusable>
-          ))}
-        </Focusable>
+        <Swatches columns={SWATCHES_PER_ROW} value={colour.join(",")} onChange={(id) => setColour(id.split(",").map(Number) as Rgb)}
+          options={DRAW_PALETTE.map((rgb) => ({ id: rgb.join(","), color: `rgb(${rgb.join(",")})`, label: `rgb(${rgb.join(",")})` }))} />
       </InspectorGroup>
       {frames.length > 1 && (
         <InspectorGroup label={t("accessories.editor.speed")}>
@@ -291,7 +272,7 @@ export const DrawBody: FC<{ initial: DrawingDraft; onSent: (id: string) => void 
   );
 
   return (
-    <EditorShell icon={<LuPencil size={22} />} title={t("accessories.editor.draw")} stage={stage} stageFooter={timeline}
+    <PixelEditorShell icon={<LuPencil size={22} />} title={t("accessories.editor.draw")} stage={stage} stageFooter={timeline}
       inspector={inspector} primaryLabel={t("accessories.draw.send")} primaryIcon={<LuSend />} primaryBusy={busy}
       onPrimary={() => void send()} onClose={leave} notice={saveFailed ? t("accessories.draw.saveFailed") : null} />
   );

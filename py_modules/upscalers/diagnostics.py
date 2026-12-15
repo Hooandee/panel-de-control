@@ -67,8 +67,15 @@ def report_actions(actions) -> list[dict]:
 
 
 def _selector_snapshot(value: dict) -> dict:
-    result = {key: value[key] for key in ("steam_rows", "shortcut_rows", "filtered", "no_metadata", "not_game", "unreadable", "recovered")
+    result = {key: value[key] for key in ("steam_rows", "shortcut_rows", "filtered", "unchecked_shortcuts", "no_metadata", "not_game",
+                                          "unreadable", "recovered")
               if type(value.get(key)) is int and 0 <= value[key] <= 1_000_000}
+    if type(value.get("compat_ms")) is int and 0 <= value["compat_ms"] <= 86_400_000:
+        result["compat_ms"] = value["compat_ms"]
+    unavailable = value.get("unavailable")
+    if isinstance(unavailable, dict):
+        result["unavailable"] = {key: unavailable[key] for key in ("unifideck_not_installed", "unifideck_no_exe", "unifideck_missing")
+                                 if type(unavailable.get(key)) is int and 0 <= unavailable[key] <= 1_000_000}
     if type(value.get("observed_at")) is int and 0 <= value["observed_at"] <= 4_294_967_295:
         result["observed_at"] = value["observed_at"]
     if "complete" in value and (value["complete"] is None or type(value["complete"]) is bool):
@@ -109,8 +116,10 @@ def _frame_gen_row(value: dict) -> dict:
     }
     if type(value.get("observed_at")) is int and 0 <= value["observed_at"] <= 4_294_967_295:
         result["observed_at"] = value["observed_at"]
-    if type(value.get("appid")) is int and 0 < value["appid"] < 2**31:
+    if type(value.get("appid")) is int and 0 < value["appid"] < 2**32:
         result["appid"] = value["appid"]
+    if type(value.get("anr_offered")) is bool:
+        result["anr_offered"] = value["anr_offered"]
     return result
 
 
@@ -291,8 +300,10 @@ def _snapshot(install, excerpt: bool = False) -> dict:
     result = {"at": time.time(), "applied": None, "observed": {"result": "not_installed"}}
     if not isinstance(install, dict):
         return result
-    applied = fields(install, ("build", "engine", "archive", "proxy", "installed_at", "verification_since", "recipe", "recipe_revision", "game_build"))
+    applied = fields(install, ("build", "engine", "archive", "proxy", "installed_at", "verification_since", "recipe", "recipe_revision", "game_build", "helix_release"))
     applied["options"] = fields(install.get("options"), REQUEST_KEYS)
+    if "game_config_profile" in install:
+        applied["game_config_profile"] = copy.deepcopy(fields(install["game_config_profile"], ("state", "before", "managed")))
     applied["solution"] = solution(install.get("solution"))
     applied["fg_plan"] = solution({"fg_plan": install.get("fg_plan")})["fg_plan"]
     applied["components"] = [{**item, "sha256": "-".join(item["sha256"][index:index + 4] for index in range(0, 64, 4))}
@@ -375,21 +386,27 @@ def ini_drift(install: dict, path: Path) -> dict:
             "modified_at": modified, "keys": dict(list(changed.items())[:24])}
 
 
-def _manifest_check(target: Path) -> dict:
+def _manifest_check(target: Path, deadline: float | None = None) -> dict:
+    """Skip hashes past the deadline so slow storage can still report file presence."""
     try:
         import json
         manifest = json.loads((target / games.MANIFEST_DIR / "manifest.json").read_text())
     except (OSError, ValueError):
         return {"present": False}
-    missing, changed = [], []
+    missing, changed, unverified = [], [], []
     for relative, digest in manifest.get("files", {}).items():
         path = target / relative
         if not path.is_file():
             missing.append(relative)
+        elif digest and deadline is not None and time.monotonic() > deadline:
+            unverified.append(relative)
         elif digest and sha256(path) != digest:
             changed.append(relative)
-    return {"present": True, "files": len(manifest.get("files", {})), "missing": missing, "changed": changed,
-            "backups": manifest.get("backups", [])}
+    result = {"present": True, "files": len(manifest.get("files", {})), "missing": missing, "changed": changed,
+              "backups": manifest.get("backups", [])}
+    if unverified:
+        result["unverified"] = unverified
+    return result
 
 
 def _chunk(path: Path, size: int, head: bool = False) -> list[str]:
@@ -632,13 +649,13 @@ def _report_install(install):
     if not isinstance(install, dict):
         return None
     result = fields(install, ('build', 'engine', 'archive', 'proxy', 'installed_at', 'verification_since',
-                             'recipe', 'recipe_revision', 'game_build'))
+                             'recipe', 'recipe_revision', 'game_build', 'helix_release'))
     result['options'] = fields(install.get('options'), tuple(key for key in REQUEST_KEYS if key not in ('key', 'value')))
     result['components'] = components(install.get('components'))
     result['solution'] = solution(install.get('solution'))
     result['recipe_dependencies'] = [verb for verb in install.get('recipe_dependencies', [])[:16]
                                      if isinstance(verb, str) and re.fullmatch(r'[a-z0-9-]{1,80}', verb)]
-    result['game_config'] = [fields(entry, ('tag', 'value', 'before', 'state')) for entry in install.get('game_config', [])[:4]
+    result['game_config'] = [fields(entry, ('tag', 'attribute', 'value', 'before', 'state')) for entry in install.get('game_config', [])[:4]
                              if isinstance(entry, dict)]
     result['native_dlls'] = [name for name in install.get('native_dlls', [])[:16]
                              if isinstance(name, str) and name.lower().removesuffix('.dll') in _LAUNCH_DLLS]
@@ -660,8 +677,13 @@ def _report_history(history):
 
 def recorded_state(appid: str, entry: dict) -> dict:
     """Panel's own record of a game, read from memory only: no folder, log or Steam file is touched."""
+    removal = copy.deepcopy(entry.get("last_removal"))
+    if isinstance(removal, dict) and isinstance(profile := removal.get("game_config_profile"), dict):
+        if profile.pop("pending_receipt", None):
+            profile["pending"] = True
     return {"appid": appid, "scanned": False, "actions": report_actions(entry.get("actions")),
             "previous": copy.deepcopy(entry.get("previous")), "install": _report_install(entry.get("install")),
+            "last_removal": removal,
             "history": _report_history(entry.get("history")), "failed_builds": failed_builds(entry.get("failed_builds"))}
 
 
@@ -685,11 +707,12 @@ def failed_builds(value) -> list[dict]:
     return result
 
 
-def game_report(home: str, appid: str, entry: dict, installed=None) -> dict:
+def game_report(home: str, appid: str, entry: dict, installed=None, deadline: float | None = None) -> dict:
     install = entry.get("install") if isinstance(entry.get("install"), dict) else None
     installed = installed or games.find_installed(home, appid)
-    report: dict = {
-        "appid": appid,
+    report = recorded_state(appid, entry)
+    del report["scanned"]
+    report.update({
         "name": installed.name if installed else None,
         "state_flags": installed.state_flags if installed else None,
         "build_id": installed.build_id if installed else None,
@@ -701,14 +724,9 @@ def game_report(home: str, appid: str, entry: dict, installed=None) -> dict:
         "manual_game_location": bool(entry.get("manual_root")),
         "identity": fields(entry.get("identity"), ("steam_appid", "name", "source")),
         "launcher": list(installed.launcher) if installed and installed.launcher else None,
-        "actions": report_actions(entry.get("actions")),
-        "previous": entry.get("previous"),
         "current": snapshot(install),
-        "install": _report_install(install),
-        "history": _report_history(entry.get("history")),
-        "failed_builds": failed_builds(entry.get("failed_builds")),
         "steam": _steam_config(home, appid),
-    }
+    })
     if install and install.get("engine") == "helixsr":
         facts = helixsr.read_install_log(install)
         report.update({
@@ -718,7 +736,7 @@ def game_report(home: str, appid: str, entry: dict, installed=None) -> dict:
             "log_excerpt": _tail(Path(facts["path"])) if facts.get("path") else [],
         })
     elif install and install.get("engine") == "dll":
-        report.update({"manifest": _manifest_check(Path(install.get("target", ""))),
+        report.update({"manifest": _manifest_check(Path(install.get("target", "")), deadline),
                        "dll_targets": install.get("dll_targets", []), "log_verdict": "unverifiable"})
     elif install and install.get("engine") == "proton":
         report["log_verdict"] = "unverifiable"
@@ -728,7 +746,7 @@ def game_report(home: str, appid: str, entry: dict, installed=None) -> dict:
         if fallen := logread.fallback(install, facts):
             facts["fallback"] = fallen
         report.update({
-            "manifest": _manifest_check(target),
+            "manifest": _manifest_check(target, deadline),
             "ini": ini_values(target / "OptiScaler.ini"),
             "log_verdict": logread.verdict(facts),
             "log_facts": facts,
@@ -750,9 +768,10 @@ def _anr_log(target: Path) -> dict:
     except OSError:
         logs = []
     provider = folder / "nvngx_dlssg.dll"
+    latest = logs[-1][1] if logs else None
     return {"provider": provider.is_file() and not provider.is_symlink(), "logs": len(logs),
-            "newest_at": logs[-1][0] if logs else None, "head": _anr_head(logs[-1][1]) if logs else [],
-            "tail": _tail(logs[-1][1]) if logs else []}
+            "newest_at": logs[-1][0] if logs else None, "head": _anr_head(latest) if latest else [],
+            "tail": _tail(latest) if latest else [], **logread.anr_activity(latest)}
 
 
 # ANR's start-up says what it generates for (output size, format, GPU path); its pacing lines soon fill the tail.

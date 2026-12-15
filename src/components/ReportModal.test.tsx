@@ -283,7 +283,7 @@ describe("ReportModal request type", () => {
       ["hud"],
       "No aparece el HUD",
       expect.objectContaining({
-        hud: { steam_overlay: mocks.steamOverlay },
+        hud: { steam_overlay: mocks.steamOverlay, v2: { runtime: false } },
       }),
     ));
   });

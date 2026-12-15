@@ -6,22 +6,30 @@ import {
   LuArrowUpLeft, LuArrowUpRight, LuArrowDownLeft, LuArrowDownRight,
   LuChevronUp, LuChevronDown, LuChevronRight, LuX, LuRotateCcw, LuRefreshCw,
   LuMinus, LuPlus, LuMoveVertical, LuCheck, LuPalette, LuSlidersHorizontal,
-  LuSettings2, LuTriangleAlert, LuType,
+  LuSettings2, LuTriangleAlert, LuType, LuFlag,
 } from "react-icons/lu";
 
 import { useI18n } from "../i18n";
 import { theme, themed } from "../theme";
-import { useHud, useHudValues } from "../mangohud/useHud";
+import { useHud, useHudValues, type HudController } from "../mangohud/useHud";
+import { canDrawOverGames } from "../platform/overGameComposition";
+import type { HudSettings } from "../hud/core/types";
 import { HudPreview } from "../components/HudPreview";
 import { HudDisclosure } from "../components/HudDisclosure";
 import { HudSliderRow } from "../components/HudSliderRow";
+import { NoticeRow } from "../components/NoticeRow";
 import { QamAction } from "../components/QamAction";
 import { ColorPicker } from "../components/ColorPicker";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { openReportModal } from "../components/ReportModal";
+import { OutlineAction } from "../components/OutlineAction";
 import { ProfileSelector } from "../components/ProfileSelector";
 import { ExperimentalBadge } from "../components/ExperimentalBadge";
 import { segmentGroupStyle, segmentItemStyle } from "../components/segmented";
 import { hasLocalEditor } from "../mangohud/editorUi";
+import { switchHudMode } from "../hud/steam/modeSwitch";
+import { HudShortcutRow, HudV2Block } from "../hud/ui/HudV2Block";
+import { useHudRuntime, useHudView } from "../hud/ui/useHudRuntime";
 import { steamOverlay } from "../mangohud/steamOverlay";
 import {
   BlockGroup, COLOR_KEYS, ColorKey, GROUPS, HudItem, HudLayout, HudLocale, HudModel,
@@ -57,7 +65,7 @@ const Pill: FC<{ label: string; onClick: () => void }> = ({ label, onClick }) =>
   <QamAction
     onPress={onClick}
     style={{
-      padding: "5px 10px", borderRadius: 999, fontSize: theme.font.caption, cursor: "pointer",
+      padding: "5px 10px", borderRadius: theme.shape.control, fontSize: theme.font.caption, cursor: "pointer",
       background: "transparent",
       color: theme.color.textPrimary,
       boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,
@@ -79,7 +87,7 @@ const OutlineBtn: FC<{
     expanded={expanded}
     style={{
       flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 5,
-      padding: "7px 8px", borderRadius: theme.radius.sm, cursor: "pointer",
+      padding: "7px 8px", borderRadius: theme.shape.control, cursor: "pointer",
       fontSize: theme.font.caption, color: theme.color.accent,
       boxShadow: `inset 0 0 0 1px ${theme.color.hairline}`,
     }}
@@ -126,7 +134,7 @@ const BlockMetricOption: FC<{
           style={{
             flexShrink: 0,
             padding: "2px 6px",
-            borderRadius: 999,
+            borderRadius: theme.shape.chip,
             background: `rgba(${theme.color.accentRgb},0.12)`,
             color: theme.color.accent,
             fontSize: theme.font.caption,
@@ -146,7 +154,7 @@ const BlockMetricOption: FC<{
     minWidth: 0,
     boxSizing: "border-box",
     padding: "6px 8px",
-    borderRadius: theme.radius.sm,
+    borderRadius: theme.shape.control,
   } as const;
 
   if (required) {
@@ -210,7 +218,7 @@ const RowAction: FC<{
       width: 28,
       height: 28,
       flexShrink: 0,
-      borderRadius: theme.radius.sm,
+      borderRadius: theme.shape.control,
       color: disabled ? theme.color.textMuted : theme.color.textPrimary,
       opacity: disabled ? 0.3 : 1,
       cursor: disabled ? "default" : "pointer",
@@ -224,23 +232,15 @@ const RowAction: FC<{
 // Steam fills its performance settings a moment after the QAM page mounts.
 const STEAM_SETTING_RETRIES = 10;
 const STEAM_SETTING_RETRY_MS = 1_000;
-export const HudSection: FC = () => {
-  const { t } = useI18n();
-  const {
-    state,
-    scope,
-    game,
-    onScope,
-    setModel,
-    setEnabled,
-    reload,
-    reloadStatus,
-    saveStatus,
-    reset,
-    resolveConflict,
-  } = useHud();
-  const [selected, setSelected] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+interface SteamMaster {
+  steamMasterEnabled: boolean | null;
+  setSteamMasterEnabled: (enabled: boolean | null) => void;
+  activate: () => void;
+  hide: () => void;
+}
+
+/** Steam's own overlay switch, which is what makes MangoHud draw; it fills in a moment after the QAM page mounts. */
+function useSteamMaster(): SteamMaster {
   const overlayRequestRef = useRef(0);
   const [steamMasterEnabled, setSteamMasterEnabled] = useState<boolean | null>(
     () => steamOverlay.diagnostics().master_enabled,
@@ -258,6 +258,37 @@ export const HudSection: FC = () => {
     }, STEAM_SETTING_RETRY_MS);
     return () => window.clearInterval(timer);
   }, [steamMasterEnabled]);
+  const follow = (request: Promise<{ master_enabled: boolean | null }>) => {
+    const ticket = ++overlayRequestRef.current;
+    void request.then((result) => {
+      if (ticket === overlayRequestRef.current) setSteamMasterEnabled(result.master_enabled);
+    });
+  };
+  return {
+    steamMasterEnabled,
+    setSteamMasterEnabled,
+    activate: () => follow(steamOverlay.ensureFullHudVisible()),
+    hide: () => follow(steamOverlay.ensureHudHidden()),
+  };
+}
+
+const ClassicHudSection: FC<{ hud: HudController; steam: SteamMaster }> = ({ hud, steam }) => {
+  const { t } = useI18n();
+  const {
+    state,
+    scope,
+    game,
+    onScope,
+    setModel,
+    reload,
+    reloadStatus,
+    saveStatus,
+    reset,
+    resolveConflict,
+  } = hud;
+  const { steamMasterEnabled, activate: activateSteamOverlay, hide: hideSteamOverlay } = steam;
+  const [selected, setSelected] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
 
   if (!state) {
     return (
@@ -268,23 +299,6 @@ export const HudSection: FC = () => {
   }
 
   const m = state.model;
-  const followSteamOverlay = (request: Promise<{ master_enabled: boolean | null }>) => {
-    const ticket = ++overlayRequestRef.current;
-    void request.then((result) => {
-      if (ticket === overlayRequestRef.current) setSteamMasterEnabled(result.master_enabled);
-    });
-  };
-  const activateSteamOverlay = () => followSteamOverlay(steamOverlay.ensureFullHudVisible());
-  const hideSteamOverlay = () => followSteamOverlay(steamOverlay.ensureHudHidden());
-  const setHudEnabled = (enabled: boolean) => {
-    setEnabled(enabled);
-    if (enabled) {
-      setSteamMasterEnabled(true);
-      activateSteamOverlay();
-    } else {
-      hideSteamOverlay();
-    }
-  };
   const resetHud = () => {
     const wasEnabled = m.enabled;
     reset((remote) => {
@@ -515,7 +529,7 @@ export const HudSection: FC = () => {
               aria-live="polite"
               style={{
                 padding: "3px 7px",
-                borderRadius: 999,
+                borderRadius: theme.shape.chip,
                 fontSize: theme.font.caption,
                 color: state.applyStatus === "failed"
                     || state.applyStatus === "unavailable"
@@ -532,7 +546,6 @@ export const HudSection: FC = () => {
               {t(`hud.status.${state.applyStatus}`)}
             </span>
           </div>
-          <ToggleField label={t("hud.show")} checked={m.enabled} onChange={setHudEnabled} bottomSeparator="none" />
           {m.enabled && steamMasterEnabled === false && (
             <div
               style={{
@@ -541,8 +554,8 @@ export const HudSection: FC = () => {
                 gap: theme.space.sm,
                 padding: theme.space.sm,
                 minWidth: 0,
-                borderRadius: theme.radius.sm,
-                background: "rgba(255,180,84,0.08)",
+                borderRadius: theme.shape.container,
+                background: `${theme.color.warn}14`,
                 boxShadow: `inset 0 0 0 1px ${theme.color.warn}55`,
               }}
             >
@@ -587,7 +600,7 @@ export const HudSection: FC = () => {
                 gap: theme.space.sm,
                 padding: theme.space.sm,
                 minWidth: 0,
-                borderRadius: theme.radius.sm,
+                borderRadius: theme.shape.container,
                 background: "rgba(255,92,92,0.08)",
                 boxShadow: `inset 0 0 0 1px ${theme.color.danger}55`,
               }}
@@ -618,7 +631,7 @@ export const HudSection: FC = () => {
                     minWidth: 0,
                     textAlign: "center",
                     padding: "6px 4px",
-                    borderRadius: theme.radius.sm,
+                    borderRadius: theme.shape.control,
                     fontSize: theme.font.caption,
                     cursor: "pointer",
                     color: active ? theme.color.onAccent : theme.color.textPrimary,
@@ -692,7 +705,7 @@ export const HudSection: FC = () => {
                 style={{
                   display: "flex", flexDirection: "column", gap: theme.space.xs,
                   ...(isBlock
-                    ? { padding: theme.space.xs, borderRadius: theme.radius.sm, background: "rgba(255,255,255,0.03)", boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }
+                    ? { padding: theme.space.xs, borderRadius: theme.shape.container, background: "rgba(255,255,255,0.03)", boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }
                     : {}),
                 }}
               >
@@ -704,7 +717,7 @@ export const HudSection: FC = () => {
                       expanded={isSel}
                       style={{
                         flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 6, cursor: "pointer",
-                        padding: "4px 6px", borderRadius: theme.radius.sm,
+                        padding: "4px 6px", borderRadius: theme.shape.control,
                         background: isSel ? "rgba(255,255,255,0.05)" : "transparent",
                       }}
                     >
@@ -729,7 +742,7 @@ export const HudSection: FC = () => {
                   <RowAction label={t("hud.remove")} onPress={() => { patchItems(removeRow(m.items, i)); if (isSel) setSelected(null); }}><LuX size={13} /></RowAction>
                 </RemovableRow>
                 {editable && isSel && (
-                  <div style={{ padding: theme.space.sm, borderRadius: theme.radius.sm, ...(isBlock ? {} : { boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }) }}>
+                  <div style={{ padding: theme.space.sm, borderRadius: theme.shape.inset, ...(isBlock ? {} : { boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }) }}>
                     {renderEditor(r)}
                   </div>
                 )}
@@ -742,7 +755,7 @@ export const HudSection: FC = () => {
             {adding ? t("hud.close") : t("hud.add")}
           </OutlineBtn>
           {adding && (
-            <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, padding: theme.space.sm, borderRadius: theme.radius.sm, boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, padding: theme.space.sm, borderRadius: theme.shape.container, boxShadow: `inset 0 0 0 1px ${theme.color.hairline}` }}>
               {GROUPS.map((g) => {
                 const entries = addEntries(g.key, g.ids);
                 if (entries.length === 0) return null;
@@ -804,7 +817,7 @@ export const HudSection: FC = () => {
                     pressed={active}
                     style={{
                       display: "flex", alignItems: "center", justifyContent: "center", height: 32,
-                      borderRadius: theme.radius.sm, cursor: "pointer",
+                      borderRadius: theme.shape.control, cursor: "pointer",
                       color: active ? theme.color.onAccent : theme.color.textPrimary,
                       background: active ? theme.color.accent : "transparent",
                       boxShadow: active ? "none" : `inset 0 0 0 1px ${theme.color.hairline}`,
@@ -894,11 +907,114 @@ export const HudSection: FC = () => {
 
         <QamAction
           onPress={openReset}
-          style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "8px 0", borderRadius: theme.radius.sm, cursor: "pointer", color: theme.color.textMuted, fontSize: theme.font.caption }}
+          style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "8px 0", borderRadius: theme.shape.control, cursor: "pointer", color: theme.color.textMuted, fontSize: theme.font.caption }}
         >
           <LuRotateCcw size={13} /> {t("hud.reset")}
         </QamAction>
       </div>
     </PanelSectionRow>
+  );
+};
+
+const HudLoadFailed: FC<{ onRetry: () => void }> = ({ onRetry }) => {
+  const { t } = useI18n();
+  return (
+    <PanelSectionRow>
+      <NoticeRow tone="danger" action={{ label: t("hud2.retry"), onPress: onRetry }}>{t("hud2.loadError")}</NoticeRow>
+    </PanelSectionRow>
+  );
+};
+
+export const HudSection: FC = () => {
+  const { t } = useI18n();
+  const runtime = useHudRuntime();
+  const view = useHudView(runtime);
+  const hud = useHud();
+  const steam = useSteamMaster();
+  const [switching, setSwitching] = useState<HudSettings["mode"] | null>(null);
+  const settings = view.state?.settings;
+
+  const classicEnabled = hud.state?.model.enabled;
+  const setClassicMaster = (enabled: boolean) => {
+    hud.setEnabled(enabled);
+    if (enabled) {
+      steam.setSteamMasterEnabled(true);
+      steam.activate();
+    } else {
+      steam.hide();
+    }
+  };
+  const classic = (
+    <>
+      <PanelSectionRow>
+        <ToggleField label={t("hud.show")} checked={classicEnabled === true} disabled={classicEnabled === undefined} onChange={setClassicMaster} bottomSeparator="none" />
+      </PanelSectionRow>
+      <ClassicHudSection hud={hud} steam={steam} />
+    </>
+  );
+  if (!runtime) return classic;
+  if (!settings) {
+    return view.loadFailed
+      ? (
+        <>
+          <HudLoadFailed onRetry={() => void runtime.reload()} />
+          {classic}
+        </>
+      )
+      : (
+        <PanelSectionRow>
+          <Note>{t("hud.loading")}</Note>
+        </PanelSectionRow>
+      );
+  }
+
+  const v2 = settings.mode === "v2";
+  const setMaster = (enabled: boolean) => {
+    if (v2) void runtime.save({ ...settings, enabled });
+    else setClassicMaster(enabled);
+  };
+  const changeMode = (to: HudSettings["mode"]) => {
+    if (switching) return;
+    setSwitching(to);
+    void switchHudMode(to, {
+      overlay: steamOverlay,
+      settings,
+      classicEnabled: classicEnabled ?? settings.enabled,
+      setClassicEnabled: hud.setEnabled,
+      save: (next) => runtime.save(next),
+    }).finally(() => {
+      steam.setSteamMasterEnabled(steamOverlay.diagnostics().master_enabled);
+      setSwitching(null);
+    });
+  };
+  const shownMode = switching ?? settings.mode;
+  return (
+    <>
+      <PanelSectionRow>
+        <ToggleField
+          label={t("hud.show")}
+          checked={v2 ? settings.enabled : classicEnabled === true}
+          disabled={v2 ? !settings.enabled && !canDrawOverGames() : classicEnabled === undefined}
+          onChange={setMaster}
+          bottomSeparator="none"
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ToggleField
+          label={t("hud2.switch")}
+          description={t("hud2.switch.desc")}
+          checked={shownMode === "v2"}
+          disabled={switching !== null}
+          onChange={(on) => changeMode(on ? "v2" : "classic")}
+        />
+      </PanelSectionRow>
+      {v2
+        ? <HudV2Block runtime={runtime} onUseClassic={() => changeMode("classic")} />
+        : <ClassicHudSection hud={hud} steam={steam} />}
+      <PanelSectionRow style={v2 ? { paddingTop: theme.space.sm } : undefined}>
+        <OutlineAction onPress={() => openReportModal(["hud"])} label={t("hud2.report")} icon={<LuFlag aria-hidden />} />
+      </PanelSectionRow>
+      {v2 && <HudShortcutRow runtime={runtime} shortcut={settings.shortcut} />}
+    </>
   );
 };

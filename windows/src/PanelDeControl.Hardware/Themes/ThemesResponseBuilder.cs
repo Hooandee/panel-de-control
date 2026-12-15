@@ -69,6 +69,13 @@ public static class ThemesResponseBuilder
             Themes = entries.ToArray(),
             RuntimeErrors = engine.Host.Errors.Count == 0 ? null : engine.Host.Errors.ToArray(),
             GameRunning = engine.Host.GameRunning,
+            SteamBundler = engine.Build.Bundler,
+            SteamClstamp = engine.Build.Clstamp,
+            ClassMapStableClstamp = engine.Build.MapStableClstamp,
+            ClassMapBetaClstamp = engine.Build.MapBetaClstamp,
+            SteamClassesSeen = engine.Coverage.Seen,
+            SteamClassesKnown = engine.Coverage.Known,
+            ClassMapCoversSteam = engine.Coverage.CoversSteam,
         };
     }
 

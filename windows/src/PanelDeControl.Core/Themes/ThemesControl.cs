@@ -322,7 +322,6 @@ public sealed class ThemeEntry
     [DataMember(Name = "keyboard", Order = 15, EmitDefaultValue = false)]
     public bool Keyboard { get; set; }
 
-
     public bool Installed => InstalledVersion is not null;
 
     public bool UpdateAvailable =>
@@ -372,6 +371,33 @@ public sealed class ThemesResponse
     /// <summary>Steam runs a game behind its UI; the widget then offers Steam's Home.</summary>
     [DataMember(Name = "game_running", Order = 7, EmitDefaultValue = false)]
     public bool GameRunning { get; set; }
+
+    /// <summary>"webpack" (stable Steam), "vite" (Steam client beta) or "unknown".</summary>
+    [DataMember(Name = "steam_bundler", Order = 8, EmitDefaultValue = false)]
+    public string? SteamBundler { get; set; }
+
+    [DataMember(Name = "steam_clstamp", Order = 9, EmitDefaultValue = false)]
+    public string? SteamClstamp { get; set; }
+
+    [DataMember(Name = "class_map_stable_clstamp", Order = 10, EmitDefaultValue = false)]
+    public string? ClassMapStableClstamp { get; set; }
+
+    [DataMember(Name = "class_map_beta_clstamp", Order = 11, EmitDefaultValue = false)]
+    public string? ClassMapBetaClstamp { get; set; }
+
+    /// <summary>Hashed Steam class tokens sampled from the pages, and how many of them the class map knows.</summary>
+    [DataMember(Name = "steam_classes_seen", Order = 12, EmitDefaultValue = false)]
+    public int SteamClassesSeen { get; set; }
+
+    [DataMember(Name = "steam_classes_known", Order = 13, EmitDefaultValue = false)]
+    public int SteamClassesKnown { get; set; }
+
+    /// <summary>False when most sampled Steam classes are unknown to the map: Steam changed them and the map is stale.</summary>
+    [DataMember(Name = "class_map_covers_steam", Order = 14)]
+    public bool ClassMapCoversSteam { get; set; } = true;
+
+    [OnDeserializing]
+    private void DefaultsBeforeRead(StreamingContext context) => ClassMapCoversSteam = true;
 
     internal void Validate()
     {

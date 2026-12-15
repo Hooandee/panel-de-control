@@ -1,5 +1,434 @@
 # Changelog
 
+## [0.109.2](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.109.1...panel-de-control-v0.109.2) (2026-12-14)
+
+
+### Español
+
+* Duo ya no desaparece de Inicio si CSS Loader deja de responder un instante.
+* Si Steam no consigue abrir el editor de carátulas, puedes volver a intentarlo sin salir de Duo.
+* Si las carátulas de Cromo cambian sin deslizarse o los menús de Duo no se animan, abre el escudo de Temas para comprobar si Steam detecta movimiento reducido.
+* El HUD v2 se oculta cuando Steam te pregunta si quieres salir del juego y vuelve a aparecer si cancelas.
+* Si Cromo devuelve el control a Steam por un fallo gráfico, Ambiente puede volver a reproducir la música y los tráileres del juego que selecciones en Inicio.
+* Los informes de Temas indican si Cromo está visible y cuántas veces ha intentado recuperarse de un fallo gráfico.
+
+### English
+
+* Duo no longer disappears from Home if CSS Loader briefly stops responding.
+* If Steam fails to open the cover editor, you can try again without leaving Duo.
+* If Cromo’s covers change without sliding or Duo’s menus don’t animate, open the shield in Themes to check whether Steam reports reduced motion.
+* HUD v2 hides when Steam asks if you want to exit a game and comes back if you cancel.
+* If Cromo returns control to Steam after a graphics error, Ambient can resume playing music and trailers for the game you select on Steam’s Home screen.
+* Theme reports now show whether Cromo was visible on screen and how many times it tried to recover from a graphics error.
+
+### Italiano
+
+* Duo non scompare più dalla schermata iniziale se CSS Loader smette di rispondere per un attimo.
+* Se Steam non riesce ad aprire l’editor delle copertine, puoi riprovare senza uscire da Duo.
+* Se le copertine di Cromo cambiano senza scorrere o i menu di Duo non si animano, apri lo scudo nella sezione Temi per verificare se Steam segnala che la riduzione del movimento è attiva.
+* L’HUD v2 si nasconde quando Steam ti chiede se vuoi uscire dal gioco e ricompare se annulli.
+* Se Cromo restituisce il controllo a Steam per un errore grafico, Ambiente può tornare a riprodurre la musica e i trailer del gioco che selezioni nella schermata iniziale di Steam.
+* I rapporti sui temi indicano se Cromo era visibile sullo schermo e quanti tentativi ha fatto per riprendersi da un errore grafico.
+
+### Deutsch
+
+* Duo verschwindet nicht mehr vom Startbildschirm, wenn CSS Loader kurz nicht reagiert.
+* Wenn Steam den Cover-Editor nicht öffnen kann, kannst du es erneut versuchen, ohne Duo zu verlassen.
+* Wenn die Cover in Cromo ohne Übergang wechseln oder die Menüs in Duo nicht animiert sind, kannst du unter Themes über das Schildsymbol prüfen, ob Steam eine reduzierte Bewegung meldet.
+* Das HUD v2 wird ausgeblendet, wenn Steam dich fragt, ob du das Spiel beenden möchtest. Brichst du ab, erscheint es wieder.
+* Wenn Cromo nach einem Grafikfehler die Steuerung an Steam zurückgibt, kann Ambiente wieder Musik und Trailer zum ausgewählten Spiel auf dem Steam-Startbildschirm abspielen.
+* Die Theme-Berichte zeigen, ob Cromo auf dem Bildschirm sichtbar war und wie oft es nach einem Grafikfehler versucht hat, die Anzeige wiederherzustellen.
+
+### Português (Brasil)
+
+* O Duo não desaparece mais da tela inicial quando o CSS Loader para de responder por um instante.
+* Se o Steam não conseguir abrir o editor de capas, você pode tentar de novo sem sair do Duo.
+* Se as capas do Cromo mudarem sem deslizar ou os menus do Duo ficarem sem animação, abra o escudo em Temas para verificar se o Steam indica que a redução de movimento está ativa.
+* O HUD v2 fica oculto quando o Steam pergunta se você quer sair do jogo e reaparece se você cancelar.
+* Se o Cromo devolver o controle ao Steam após uma falha gráfica, o Ambiente pode voltar a reproduzir as músicas e os trailers do jogo que você selecionar na tela inicial do Steam.
+* Os relatórios de Temas mostram se o Cromo apareceu na tela e quantas vezes tentou se recuperar de uma falha gráfica.
+
+### Français
+
+* Duo ne disparaît plus de l’accueil si CSS Loader cesse de répondre un instant.
+* Si Steam ne parvient pas à ouvrir l’éditeur de jaquettes, vous pouvez réessayer sans quitter Duo.
+* Si les jaquettes de Cromo changent sans défiler ou si les menus de Duo ne s’animent pas, ouvrez le bouclier dans Thèmes pour vérifier si Steam signale que la réduction des mouvements est activée.
+* Le HUD v2 se masque quand Steam vous demande si vous voulez quitter le jeu et réapparaît si vous annulez.
+* Si Cromo rend la main à Steam après un problème graphique, Ambiance peut à nouveau lire la musique et les bandes-annonces du jeu sélectionné sur l’écran d’accueil de Steam.
+* Les rapports de la section Thèmes indiquent si Cromo était visible à l’écran et combien de tentatives de récupération ont suivi un problème graphique.
+
+## [0.109.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.109.0...panel-de-control-v0.109.1) (2026-12-13)
+
+
+### Español
+
+* Si al instalar Cromo te salía el error artifact_too_large, ya puedes volver a probar. Si el archivo de un tema llega vacío, Panel de Control lo vuelve a descargar automáticamente.
+* Temas podía avisarte de que no tenías conexión a Internet cuando el servidor no indicaba cuánto ocupaba el catálogo. Ahora se carga igualmente.
+
+### English
+
+* If you got the artifact_too_large error when installing Cromo, give it another try. If a theme download comes back empty, Panel de Control now tries again automatically.
+* Themes could say you were offline even when everything else worked. The catalog now loads even if the server leaves out the file size.
+
+### Italiano
+
+* Se ti compariva l’errore artifact_too_large quando provavi a installare Cromo, ora puoi riprovare. Se il file di un tema arriva vuoto, Panel de Control lo scarica di nuovo in automatico.
+* Nella sezione Temi poteva comparire un avviso di connessione assente anche se Internet funzionava. Ora il catalogo si carica anche quando il server non indica le dimensioni del file.
+
+### Deutsch
+
+* Wenn bei der Installation von Cromo der Fehler artifact_too_large aufgetreten ist, versuch es noch einmal. Liefert der Server für ein Theme eine leere Datei, startet Panel de Control den Download automatisch neu.
+* Unter Themes konnte die Meldung erscheinen, dass du offline bist, obwohl deine Internetverbindung funktionierte. Der Katalog lädt jetzt auch dann, wenn der Server keine Dateigröße angibt.
+
+### Português (Brasil)
+
+* Se apareceu o erro artifact_too_large ao instalar o Cromo, pode tentar de novo. Se o arquivo de um tema vier vazio, o Panel de Control repete o download automaticamente.
+* A seção Temas podia avisar que você estava sem internet mesmo com a conexão funcionando. Agora o catálogo carrega mesmo quando o servidor não informa o tamanho do arquivo.
+
+### Français
+
+* Si l’erreur artifact_too_large s’affichait à l’installation de Cromo, vous pouvez réessayer. Si le fichier d’un thème arrive vide, Panel de Control relance automatiquement le téléchargement.
+* La section Thèmes pouvait indiquer que vous étiez hors ligne alors que votre connexion fonctionnait. Le catalogue se charge désormais même si le serveur ne précise pas la taille du fichier.
+
+## [0.109.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.108.0...panel-de-control-v0.109.0) (2026-12-13)
+
+
+### Español
+
+* Cuando Cromo llegue al catálogo, su ficha mostrará el carrusel de Inicio y sus atajos. A sirve para jugar o instalar y X para ver los detalles del juego.
+* En Windows con Cromo, pulsa Xbox una vez para abrir Game Bar. Dos pulsaciones seguidas abren el menú de Steam en Big Picture o el menú de pausa durante una partida.
+* Puedes mostrar u ocultar el HUD v2 con el mismo atajo de mando o teclado en todos los juegos. Si lo ocultas durante una partida, volverá a aparecer en la siguiente.
+* El HUD v2 puede mostrar los FPS junto a la temperatura de la CPU, la GPU o la batería si hay un sensor compatible. Si falta una lectura, el HUD vuelve a intentarlo y ya no muestra un porcentaje de uso en su lugar.
+* En Fondo de prueba, las opciones Automático, Escena oscura y Escena clara aparecen en la primera fila, con una vista previa de cada una.
+* Al abrir el menú de acceso rápido, las pestañas aparecen desde el principio en el orden que guardaste. Si cambias rápido de pestaña, la de Decky ya no se queda en blanco.
+* Los botones y las tarjetas de Panel de Control se adaptan al tema activo. Al mover el foco con el mando, el contorno sigue la forma de cada botón.
+* El tema y las indicaciones de los botones ya no desaparecen al configurar el mando en Steam Input.
+* Con Ambiente activo, hay menos tirones al pasar de una pantalla de Steam a otra.
+* Los informes de diagnóstico conservan la última lectura de la batería tras un apagado inesperado y registran cuánto duró la suspensión y si hubo fallos.
+
+### English
+
+* Once Cromo is available in the catalog, its preview will show the Home carousel and shortcuts. Press A to play or install and X for game details.
+* On Windows with Cromo active, press Xbox once for Game Bar. A double press opens the Steam menu in Big Picture or the pause menu during a game.
+* Use the same controller or keyboard shortcut to show or hide HUD v2 in any game. If you hide it during a session, it returns the next time you play.
+* HUD v2 can show FPS alongside CPU, GPU or battery temperature on devices with a compatible sensor. If a reading is missing, the HUD checks again and no longer shows a usage percentage in its place.
+* The first row of Test background now shows previews for Automatic, Dark scene and Bright scene.
+* Quick Access loads your saved tab layout as soon as it opens. The Decky tab no longer goes blank when you switch tabs quickly.
+* Buttons and cards in Panel de Control follow the active theme. As you navigate with a controller, the focus ring follows each button’s shape.
+* The theme and button prompts stay visible while you configure your controller in Steam Input.
+* Switching between Steam screens is smoother with Ambient enabled.
+* Diagnostic reports retain the last battery reading after an unexpected shutdown and record sleep duration and failed attempts to enter sleep.
+
+### Italiano
+
+* Quando Cromo arriverà nel catalogo, la sua scheda mostrerà il carosello della schermata iniziale e le scorciatoie. Premi A per giocare o installare e X per i dettagli del gioco.
+* Su Windows con Cromo attivo, premi Xbox una volta per aprire Game Bar. Due pressioni consecutive aprono il menu di Steam in Big Picture o il menu di pausa durante una partita.
+* Puoi usare la stessa scorciatoia da controller o tastiera per mostrare o nascondere l’HUD v2 in tutti i giochi. Se lo nascondi durante una partita, ricompare alla successiva.
+* L’HUD v2 può mostrare gli FPS accanto alla temperatura della CPU, della GPU o della batteria se il dispositivo ha un sensore compatibile. Se manca una lettura, l’HUD riprova e non mostra più una percentuale di utilizzo al suo posto.
+* Nella prima riga di Sfondo di prova trovi le anteprime di Automatico, Scena scura e Scena chiara.
+* Il menu di accesso rapido carica subito la disposizione salvata delle schede. Risolto anche un problema che poteva lasciare vuota la scheda di Decky passando rapidamente da una scheda all’altra.
+* I pulsanti e le schede di Panel de Control si adattano al tema attivo. Quando usi il controller, il contorno di selezione segue la forma di ogni pulsante.
+* Il tema e le indicazioni dei pulsanti restano visibili mentre configuri il controller in Steam Input.
+* Con Atmosfera attiva, il passaggio da una schermata di Steam all’altra è più fluido.
+* I rapporti di diagnostica conservano l’ultima lettura della batteria dopo uno spegnimento imprevisto e registrano la durata della sospensione e gli eventuali tentativi di sospensione non riusciti.
+
+### Deutsch
+
+* Sobald Cromo im Katalog verfügbar ist, zeigt die Vorschau das Spielekarussell der Startseite. Mit A kannst du ein Spiel starten oder installieren, mit X die Spieldetails aufrufen.
+* Unter Windows öffnet ein Druck auf die Xbox-Taste bei aktivem Cromo die Game Bar. Drückst du zweimal kurz hintereinander, öffnet sich in Big Picture das Steam-Menü und im Spiel das Pausenmenü.
+* Mit derselben Tastenkombination auf dem Controller oder der Tastatur kannst du das HUD v2 in allen Spielen ein- und ausblenden. Blendest du es aus, erscheint es beim nächsten Spielstart wieder.
+* Bei passenden Sensoren kann das HUD v2 neben den FPS die CPU-, GPU- oder Akkutemperatur anzeigen. Fehlt ein Messwert, fragt das HUD ihn erneut ab und zeigt an seiner Stelle keinen Auslastungswert mehr an.
+* Unter Testhintergrund siehst du in der ersten Reihe eine Vorschau für Automatisch, Dunkle Szene und Helle Szene.
+* Der Schnellzugriff lädt die gespeicherte Anordnung der Tabs direkt beim Öffnen. Der Decky-Tab bleibt beim schnellen Wechseln zwischen Tabs nicht mehr leer.
+* Schaltflächen und Karten in Panel de Control passen sich dem aktiven Design an. Beim Navigieren mit dem Controller folgt die Markierung der Form der jeweiligen Schaltfläche.
+* Wenn du deinen Controller in Steam Input konfigurierst, bleiben das Design und die Tastenhinweise sichtbar.
+* Mit aktiviertem Ambiente läuft der Wechsel zwischen Steam-Seiten flüssiger.
+* Diagnoseberichte enthalten auch nach einem unerwarteten Ausschalten den letzten Akkumesswert. Sie zeigen außerdem, wie lange das Gerät im Standby war und ob der Wechsel in den Standby fehlgeschlagen ist.
+
+### Português (Brasil)
+
+* Quando o Cromo chegar ao catálogo, a prévia vai mostrar o carrossel da tela inicial e seus atalhos. Pressione A para jogar ou instalar e X para ver os detalhes do jogo.
+* No Windows, com o Cromo ativo, pressione o botão Xbox uma vez para abrir a Game Bar. Dois toques seguidos abrem o menu do Steam no Big Picture ou o menu de pausa durante uma partida.
+* Use o mesmo atalho no controle ou no teclado para mostrar ou ocultar o HUD v2 em todos os jogos. Se você ocultar o HUD durante uma partida, ele volta a aparecer na próxima.
+* Com um sensor compatível, o HUD v2 pode exibir os FPS ao lado da temperatura da CPU, da GPU ou da bateria. Se faltar uma leitura, o HUD tenta de novo e não exibe mais um percentual de uso no lugar da temperatura.
+* Em Fundo de teste, a primeira linha mostra as prévias de Automático, Cena escura e Cena clara.
+* O menu de acesso rápido carrega a disposição salva das abas assim que você o abre. A aba do Decky não fica mais em branco quando você alterna rapidamente entre as abas.
+* Os botões e cartões do Panel de Control se adaptam ao tema ativo. Ao navegar com o controle, o contorno de seleção acompanha o formato de cada botão.
+* O tema e as indicações dos botões continuam visíveis enquanto você configura o controle no Steam Input.
+* Com o Ambiente ativo, a troca de telas no Steam ficou mais fluida.
+* Os relatórios de diagnóstico mantêm a última leitura da bateria após um desligamento inesperado e registram a duração da suspensão e as falhas ao entrar nesse modo.
+
+### Français
+
+* Quand Cromo sera disponible dans le catalogue, sa fiche présentera le carrousel de l’accueil et ses raccourcis. Appuyez sur A pour jouer ou installer un jeu et sur X pour consulter ses détails.
+* Sous Windows, avec Cromo, appuyez une fois sur la touche Xbox pour ouvrir la Game Bar. Un double appui ouvre le menu Steam dans Big Picture ou le menu de pause en pleine partie.
+* Un même raccourci à la manette ou au clavier permet d’afficher ou de masquer le HUD v2 dans tous vos jeux. Si vous le masquez pendant une partie, il réapparaît à la suivante.
+* Avec un capteur compatible, le HUD v2 peut afficher les FPS à côté de la température du processeur, du GPU ou de la batterie. Si une valeur manque, le HUD interroge à nouveau le capteur et n’affiche plus de pourcentage d’utilisation à sa place.
+* La première ligne d’Arrière-plan de test affiche un aperçu des options Automatique, Scène sombre et Scène claire.
+* Le menu d’accès rapide reprend la disposition enregistrée des onglets dès son ouverture. L’onglet Decky ne reste plus vide quand vous passez rapidement d’un onglet à l’autre.
+* Les boutons et les cartes de Panel de Control s’adaptent au thème actif. Quand vous naviguez à la manette, le contour de sélection épouse la forme de chaque bouton.
+* Le thème et les indications des touches restent visibles pendant la configuration de la manette dans Steam Input.
+* Avec Ambiance, le passage d’un écran Steam à l’autre est plus fluide.
+* Les rapports de diagnostic conservent le dernier relevé de la batterie après un arrêt inattendu et indiquent la durée de la veille ainsi que les éventuels échecs de mise en veille.
+
+## [0.108.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.107.1...panel-de-control-v0.108.0) (2026-12-11)
+
+
+### Español
+
+El HUD v2 estrena dos plantillas y nuevas piezas que puedes combinar en el editor para crear tu propio diseño.
+
+* Con la plantilla Autonomía del HUD v2 puedes ver de un vistazo cuánta batería te queda, para cuánto tiempo de juego da y cuántos vatios estás gastando. Al enchufar el cargador, el estado de carga ocupa el lugar del tiempo restante.
+* La plantilla Sesión reúne la hora, cuánto llevas jugando esta vez y el tiempo total que Steam registra para ese juego.
+* Si estás ajustando un juego para que dure más la batería, puedes añadir FPS/W desde el editor. Mientras juegas con batería, te muestra cuántos fotogramas por segundo consigues por cada vatio.
+* También puedes elegir un objetivo de 30, 40 o 60 FPS y ver el margen del último fotograma en milisegundos. Si el valor es negativo, ese fotograma ha tardado más de lo que permite tu objetivo.
+
+### English
+
+HUD v2 adds two templates and new pieces you can combine in the editor to build your own layout.
+
+* The Battery life template in HUD v2 shows your charge, estimated playtime left and power draw at a glance. Plug in the charger and the remaining time gives way to the charging status.
+* The Session template shows the clock, how long you've been playing this session and your total Steam playtime for that game.
+* When tuning a game for longer battery life, add FPS/W in the editor to see how many frames per second you get for each watt drawn from the battery.
+* Pick a target of 30, 40 or 60 FPS to see how much time the last frame had to spare, in milliseconds. A negative value means the frame took longer than your target allows.
+
+### Italiano
+
+Nell’HUD v2 trovi due nuovi modelli e nuovi elementi da combinare nell’editor per creare il tuo layout.
+
+* Il modello Autonomia dell'HUD v2 mostra a colpo d'occhio la carica, il tempo di gioco rimasto e il consumo in watt. Quando colleghi il caricatore, al posto del tempo rimasto compare lo stato di carica.
+* Il modello Sessione riunisce l'ora, il tempo trascorso nella partita in corso e il tempo totale registrato da Steam per quel gioco.
+* Se stai regolando un gioco per far durare di più la batteria, puoi aggiungere FPS/W dall'editor. Quando giochi a batteria, vedi quanti fotogrammi al secondo ottieni per ogni watt consumato.
+* Puoi scegliere un obiettivo di 30, 40 o 60 FPS e vedere il margine dell'ultimo fotogramma in millisecondi. Un valore negativo indica che quel fotogramma ha richiesto più tempo del previsto.
+
+### Deutsch
+
+Das HUD v2 hat zwei neue Vorlagen und neue Elemente, die du im Editor zu deinem eigenen Layout kombinieren kannst.
+
+* Die Vorlage Akkulaufzeit im HUD v2 zeigt dir auf einen Blick den Ladestand, die geschätzte restliche Spielzeit und den Verbrauch in Watt. Schließt du das Ladegerät an, siehst du statt der Restzeit den Ladestatus.
+* Die Vorlage Sitzung zeigt die Uhrzeit, die Dauer deiner aktuellen Partie und die gesamte Spielzeit, die Steam für dieses Spiel erfasst hat.
+* Wenn du ein Spiel auf längere Akkulaufzeit abstimmst, kannst du im Editor FPS/W hinzufügen. Im Akkubetrieb siehst du dann, wie viele Bilder pro Sekunde du pro Watt bekommst.
+* Für ein Ziel von 30, 40 oder 60 FPS kannst du dir anzeigen lassen, wie viele Millisekunden beim letzten Bild übrig waren. Ein negativer Wert bedeutet, dass das Bild länger gebraucht hat, als dein Ziel erlaubt.
+
+### Português (Brasil)
+
+O HUD v2 ganhou dois modelos e novas peças que você pode combinar no editor para montar seu próprio layout.
+
+* O modelo Autonomia do HUD v2 mostra a carga da bateria, quanto tempo de jogo ainda resta e o consumo em watts. Ao conectar o carregador, o estado da carga aparece no lugar do tempo restante.
+* O modelo Sessão mostra a hora, há quanto tempo você está jogando nesta sessão e o tempo total que a Steam registrou nesse jogo.
+* Se estiver ajustando um jogo para a bateria durar mais, adicione FPS/W pelo editor. Ao jogar na bateria, você vê quantos quadros por segundo consegue por watt consumido.
+* Escolha uma meta de 30, 40 ou 60 FPS para ver a margem do último quadro em milissegundos. Se o valor for negativo, aquele quadro demorou mais do que a meta permite.
+
+### Français
+
+Le HUD v2 propose deux nouveaux modèles et de nouveaux éléments à combiner dans l’éditeur pour créer votre propre affichage.
+
+* Le modèle Autonomie du HUD v2 affiche le niveau de la batterie, le temps de jeu restant estimé et la consommation en watts. Quand vous branchez le chargeur, l'état de charge remplace le temps restant.
+* Le modèle Session affiche l'heure, la durée de la partie en cours et le temps de jeu total enregistré par Steam pour ce jeu.
+* Pour régler un jeu de façon à économiser la batterie, ajoutez FPS/W dans l'éditeur. Sur batterie, vous verrez combien d'images par seconde vous obtenez pour chaque watt consommé.
+* Choisissez une cible de 30, 40 ou 60 FPS pour voir la marge de la dernière image en millisecondes. Une valeur négative signifie que l'image a pris plus de temps que ne le permet votre cible.
+
+## [0.107.1](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.107.0...panel-de-control-v0.107.1) (2026-12-11)
+
+
+### Español
+
+* El HUD v2 ya se ve sobre los juegos con la versión beta (Preview) de Steam. Antes no aparecía y su interruptor salía desactivado.
+* En Bazzite, el HUD de siempre ya no desaparece al salir de un juego.
+* Red Dead Redemption 2 activa también el FSR 2 del propio juego al poner el escalador, porque sin él no había nada que escalar. Si ya lo tenías instalado, se aplica la próxima vez que abras el juego.
+* En The Witcher 3 con gráfica AMD, la escena ya no se queda en negro: el juego se queda en AMD FSR y la generación de frames la hace Mako. Al quitarlo vuelven tus ajustes del juego tal como estaban.
+* En Darktide, el escalador se instala junto al juego y no junto al compilador de shaders. Reparar arregla las instalaciones que ya tenías.
+* Los accesos directos que no son de Steam aparecen en Escaladores en un segundo, aunque tengas bibliotecas con cientos de ellos.
+* Si borras a mano las opciones de lanzamiento que pone Panel de Control para Mako, vuelven al guardar la generación de frames, sin tocar las tuyas.
+* Escaladores avisa cuando una biblioteca de Steam está en una tarjeta SD o un disco sin montar, en vez de dejar sus juegos fuera sin explicación.
+* Al pulsar Reiniciar Decky tras una actualización, el botón cambia al momento a Reiniciando Decky. Si el reinicio no llega a hacerse, puedes volver a pulsarlo.
+* El fondo de Ambient ya no mezcla las imágenes de dos juegos a la vez cuando rota imágenes de tu biblioteca.
+* Si el tráiler de un juego no se puede reproducir, Inicio vuelve a su fondo de siempre en lugar de quedarse en negro.
+
+### English
+
+* HUD v2 now shows over games on the Steam beta (Preview). Before, it never appeared and its switch was disabled.
+* On Bazzite, the classic HUD no longer disappears after you leave a game.
+* Red Dead Redemption 2 also turns on the game's own FSR 2 when you set up the upscaler, since without it there was nothing to upscale. If you already had it installed, it is applied the next time you open the game.
+* In The Witcher 3 with an AMD graphics card, the scene no longer goes black: the game stays on AMD FSR and Mako handles frame generation. Removing it puts your game settings back exactly as they were.
+* In Darktide, the upscaler is installed next to the game instead of next to the shader compiler. Repair fixes installs you already had.
+* Non-Steam shortcuts show up in Upscalers within a second, even with libraries holding hundreds of them.
+* If you delete by hand the launch options Panel de Control sets for Mako, they come back when you save frame generation, without touching your own.
+* Upscalers tells you when a Steam library is on an SD card or drive that is not mounted, instead of leaving its games out with no explanation.
+* When you press Restart Decky after an update, the button changes to Restarting Decky right away. If the restart does not happen, you can press it again.
+* The Ambient background no longer blends pictures of two games at once when it rotates images from your library.
+* If a game's trailer cannot play, Home goes back to its usual background instead of staying black.
+
+### Italiano
+
+* L'HUD v2 ora si vede sopra i giochi con la versione beta (Preview) di Steam. Prima non compariva e il suo interruttore era disattivato.
+* Su Bazzite, l'HUD di sempre non sparisce più quando esci da un gioco.
+* Red Dead Redemption 2 attiva anche l'FSR 2 del gioco quando imposti lo scaler, perché senza non c'era niente da scalare. Se lo avevi già installato, si applica la prossima volta che apri il gioco.
+* In The Witcher 3 con scheda grafica AMD, la scena non diventa più nera: il gioco resta su AMD FSR e la generazione di frame la fa Mako. Togliendolo tornano le impostazioni del gioco esattamente com'erano.
+* In Darktide, lo scaler si installa accanto al gioco e non accanto al compilatore degli shader. Ripara sistema le installazioni che avevi già.
+* Le scorciatoie non di Steam compaiono in Upscaler in un secondo, anche con librerie che ne contengono centinaia.
+* Se cancelli a mano le opzioni di avvio che Panel de Control imposta per Mako, tornano quando salvi la generazione di frame, senza toccare le tue.
+* Upscaler ti avvisa quando una libreria di Steam è su una scheda SD o un disco non montato, invece di lasciare fuori i suoi giochi senza spiegazione.
+* Quando premi Riavvia Decky dopo un aggiornamento, il pulsante passa subito a Riavvio di Decky. Se il riavvio non avviene, puoi premerlo di nuovo.
+* Lo sfondo di Ambient non mescola più le immagini di due giochi insieme quando ruota le immagini della tua libreria.
+* Se il trailer di un gioco non si può riprodurre, la Home torna al suo sfondo di sempre invece di restare nera.
+
+### Deutsch
+
+* Das HUD v2 erscheint jetzt auch mit der Beta-Version (Preview) von Steam über Spielen. Vorher tauchte es nie auf und sein Schalter war deaktiviert.
+* Unter Bazzite verschwindet das gewohnte HUD nicht mehr, wenn du ein Spiel verlässt.
+* Red Dead Redemption 2 schaltet beim Einrichten des Upscalers auch das spieleigene FSR 2 ein, denn ohne gab es nichts zu skalieren. Hattest du es schon installiert, greift es beim nächsten Start des Spiels.
+* In The Witcher 3 mit AMD-Grafikkarte wird die Szene nicht mehr schwarz: Das Spiel bleibt auf AMD FSR und die Frame-Generierung übernimmt Mako. Beim Entfernen kommen deine Spieleinstellungen genau so zurück, wie sie waren.
+* In Darktide wird der Upscaler neben dem Spiel installiert statt neben dem Shader-Compiler. Reparieren richtet bestehende Installationen.
+* Nicht-Steam-Verknüpfungen erscheinen in Upscaler innerhalb einer Sekunde, auch bei Bibliotheken mit Hunderten davon.
+* Löschst du die Startoptionen, die Panel de Control für Mako setzt, von Hand, kommen sie beim Speichern der Frame-Generierung zurück, ohne deine eigenen anzutasten.
+* Upscaler sagt dir, wenn eine Steam-Bibliothek auf einer SD-Karte oder einem Laufwerk liegt, das nicht eingehängt ist, statt ihre Spiele ohne Erklärung wegzulassen.
+* Wenn du nach einem Update auf Decky neu starten drückst, wechselt der Knopf sofort zu Decky wird neu gestartet. Klappt der Neustart nicht, kannst du ihn noch einmal drücken.
+* Der Ambient-Hintergrund mischt nicht mehr die Bilder von zwei Spielen gleichzeitig, wenn er Bilder aus deiner Bibliothek wechselt.
+* Kann der Trailer eines Spiels nicht abgespielt werden, kehrt die Startseite zu ihrem gewohnten Hintergrund zurück, statt schwarz zu bleiben.
+
+### Português (Brasil)
+
+* O HUD v2 agora aparece sobre os jogos na versão beta (Preview) da Steam. Antes ele não aparecia e o seu botão ficava desativado.
+* No Bazzite, o HUD de sempre não some mais quando você sai de um jogo.
+* Red Dead Redemption 2 também ativa o FSR 2 do próprio jogo quando você configura o escalador, porque sem ele não havia nada para escalar. Se você já tinha instalado, isso é aplicado na próxima vez que abrir o jogo.
+* Em The Witcher 3 com placa de vídeo AMD, a cena não fica mais preta: o jogo continua no AMD FSR e a geração de quadros fica com o Mako. Ao remover, as configurações do jogo voltam exatamente como estavam.
+* Em Darktide, o escalador é instalado junto ao jogo e não junto ao compilador de shaders. Reparar corrige as instalações que você já tinha.
+* Os atalhos que não são da Steam aparecem no Upscalers em um segundo, mesmo com bibliotecas que têm centenas deles.
+* Se você apagar à mão as opções de inicialização que o Panel de Control coloca para o Mako, elas voltam quando você salva a geração de quadros, sem mexer nas suas.
+* O Upscalers avisa quando uma biblioteca da Steam está num cartão SD ou disco não montado, em vez de deixar os jogos dela de fora sem explicação.
+* Ao tocar em Reiniciar o Decky depois de uma atualização, o botão muda na hora para Reiniciando o Decky. Se o reinício não acontecer, você pode tocar de novo.
+* O fundo do Ambient não mistura mais as imagens de dois jogos ao mesmo tempo quando alterna imagens da sua biblioteca.
+* Se o trailer de um jogo não puder ser reproduzido, o Início volta ao fundo de sempre em vez de ficar preto.
+
+### Français
+
+* Le HUD v2 s'affiche maintenant par-dessus les jeux avec la version bêta (Preview) de Steam. Avant, il n'apparaissait jamais et son interrupteur était désactivé.
+* Sous Bazzite, le HUD habituel ne disparaît plus quand vous quittez un jeu.
+* Red Dead Redemption 2 active aussi le FSR 2 du jeu quand vous configurez l'upscaler, car sans lui il n'y avait rien à mettre à l'échelle. Si vous l'aviez déjà installé, c'est appliqué la prochaine fois que vous lancez le jeu.
+* Dans The Witcher 3 avec une carte graphique AMD, la scène ne devient plus noire : le jeu reste sur AMD FSR et la génération d'images est faite par Mako. En le retirant, vos réglages du jeu reviennent exactement comme avant.
+* Dans Darktide, l'upscaler s'installe à côté du jeu et plus à côté du compilateur de shaders. Réparer corrige les installations que vous aviez déjà.
+* Les raccourcis qui ne viennent pas de Steam apparaissent dans Upscalers en une seconde, même avec des bibliothèques qui en contiennent des centaines.
+* Si vous supprimez à la main les options de lancement que Panel de Control met pour Mako, elles reviennent quand vous enregistrez la génération d'images, sans toucher aux vôtres.
+* Upscalers vous prévient quand une bibliothèque Steam se trouve sur une carte SD ou un disque non monté, au lieu de laisser ses jeux de côté sans explication.
+* Quand vous appuyez sur Redémarrer Decky après une mise à jour, le bouton passe tout de suite à Redémarrage de Decky. Si le redémarrage ne se fait pas, vous pouvez appuyer de nouveau.
+* Le fond Ambient ne mélange plus les images de deux jeux à la fois quand il fait défiler les images de votre bibliothèque.
+* Si la bande-annonce d'un jeu ne peut pas être lue, l'Accueil revient à son fond habituel au lieu de rester noir.
+
+## [0.107.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.106.0...panel-de-control-v0.107.0) (2026-12-10)
+
+
+### Español
+
+* Llega el HUD v2, un HUD de rendimiento nuevo que dibuja Panel de Control. Se activa en la sección HUD y el HUD de siempre se apaga solo, así que nunca salen los dos a la vez. Es experimental.
+* 9 plantillas que eligen qué datos se ven y dónde, colocadas en los huecos que suelen dejar los juegos, y 34 estilos que cambian el aspecto de toda la plantilla sin mover nada de sitio: velocímetro, widgets, cristal, tubos Nixie, pantalla LCD y muchos más. Los colores de aviso se mantienen en todos.
+* El HUD se sigue viendo sobre el juego con el menú de acceso rápido abierto, así que al cambiar de plantilla o de estilo ves el resultado al momento.
+* Editor a pantalla completa para crear tus propios diseños con el mando: piezas, formas, fuentes, colores que cambian según el valor, capas, deshacer y rehacer. Usa de fondo tus capturas de Steam y puedes compartir tus diseños con un código.
+* Si tu equipo no tiene un sensor, como la batería en un PC de sobremesa, esas piezas se ocultan y la plantilla se recoloca para que siga equilibrada.
+* La sección HUD tiene Reportar un problema con la categoría del HUD ya elegida.
+* Los diálogos de confirmación de Panel de Control se ven como los de Steam con el tema que tengas activo.
+* En el editor, el nombre de una opción ya no se parte a mitad de palabra cuando el tema usa letra grande: el valor de al lado se acorta con puntos suspensivos.
+
+### English
+
+* HUD v2 is here: a new performance HUD drawn by Panel de Control. Turn it on in the HUD section and the classic HUD switches off by itself, so the two never show at once. It is experimental.
+* 9 templates that choose what you see and where, placed in the spots games usually leave free, and 34 styles that change the look of the whole template without moving anything: speedometer, widgets, glass, Nixie tubes, LCD screen and many more. Warning colors are kept in all of them.
+* The HUD stays visible over the game while the quick access menu is open, so you see a template or style change right away.
+* Full-screen editor to build your own designs with the controller: pieces, shapes, fonts, colors that change with the value, layers, undo and redo. It uses your Steam screenshots as the background, and you can share your designs with a code.
+* If your device lacks a sensor, like the battery on a desktop PC, those pieces are hidden and the template rearranges itself to stay balanced.
+* The HUD section has Report a problem with the HUD category already picked.
+* Panel de Control's confirmation dialogs look like Steam's with whatever theme you have active.
+* In the editor, an option's name no longer breaks mid-word when the theme uses a large font: the value next to it is shortened with an ellipsis instead.
+
+### Italiano
+
+* Arriva l'HUD v2, un nuovo HUD delle prestazioni disegnato da Panel de Control. Si attiva nella sezione HUD e l'HUD di sempre si spegne da solo, così non compaiono mai tutti e due insieme. È sperimentale.
+* 9 modelli che scelgono quali dati vedere e dove, sistemati negli spazi che i giochi di solito lasciano liberi, e 34 stili che cambiano l'aspetto di tutto il modello senza spostare nulla: tachimetro, widget, vetro, tubi Nixie, schermo LCD e molti altri. I colori di avviso restano in tutti.
+* L'HUD resta visibile sopra il gioco con il menu di accesso rapido aperto, così vedi subito il cambio di modello o di stile.
+* Editor a schermo intero per creare i tuoi design con il controller: elementi, forme, caratteri, colori che cambiano in base al valore, livelli, annulla e ripeti. Usa come sfondo i tuoi screenshot di Steam e puoi condividere i tuoi design con un codice.
+* Se il tuo dispositivo non ha un sensore, come la batteria su un PC fisso, quegli elementi si nascondono e il modello si risistema per restare equilibrato.
+* La sezione HUD ha Segnala un problema con la categoria dell'HUD già scelta.
+* Le finestre di conferma di Panel de Control si vedono come quelle di Steam con il tema che hai attivo.
+* Nell'editor, il nome di un'opzione non si spezza più a metà parola quando il tema usa caratteri grandi: il valore accanto si accorcia con i puntini di sospensione.
+
+### Deutsch
+
+* Das HUD v2 ist da: ein neues Leistungs-HUD, das Panel de Control selbst zeichnet. Du schaltest es im Bereich HUD ein, und das gewohnte HUD geht von selbst aus, sodass nie beide gleichzeitig erscheinen. Es ist experimentell.
+* 9 Vorlagen, die festlegen, welche Daten du wo siehst, platziert in den Lücken, die Spiele meist frei lassen, und 34 Stile, die das Aussehen der ganzen Vorlage ändern, ohne etwas zu verschieben: Tacho, Widgets, Glas, Nixie-Röhren, LCD-Anzeige und viele mehr. Die Warnfarben bleiben in allen erhalten.
+* Das HUD bleibt über dem Spiel sichtbar, während das Schnellzugriffsmenü offen ist, sodass du einen Wechsel von Vorlage oder Stil sofort siehst.
+* Vollbild-Editor, um mit dem Controller eigene Designs zu bauen: Elemente, Formen, Schriften, Farben, die sich je nach Wert ändern, Ebenen, Rückgängig und Wiederholen. Als Hintergrund dienen deine Steam-Screenshots, und du kannst deine Designs per Code teilen.
+* Fehlt deinem Gerät ein Sensor, etwa der Akku bei einem Desktop-PC, werden diese Elemente ausgeblendet und die Vorlage ordnet sich neu, damit sie ausgewogen bleibt.
+* Der Bereich HUD hat Problem melden mit der bereits gewählten HUD-Kategorie.
+* Die Bestätigungsdialoge von Panel de Control sehen mit deinem aktiven Theme aus wie die von Steam.
+* Im Editor wird der Name einer Option nicht mehr mitten im Wort umbrochen, wenn das Theme eine große Schrift nutzt: Stattdessen wird der Wert daneben mit Auslassungspunkten gekürzt.
+
+### Português (Brasil)
+
+* Chegou o HUD v2, um HUD de desempenho novo desenhado pelo Panel de Control. Ele é ativado na seção HUD e o HUD de sempre se desliga sozinho, então os dois nunca aparecem ao mesmo tempo. É experimental.
+* 9 modelos que escolhem quais dados aparecem e onde, colocados nos espaços que os jogos costumam deixar livres, e 34 estilos que mudam o visual do modelo inteiro sem tirar nada do lugar: velocímetro, widgets, vidro, tubos Nixie, tela LCD e muito mais. As cores de alerta continuam em todos.
+* O HUD continua aparecendo sobre o jogo com o menu de acesso rápido aberto, então você vê na hora a troca de modelo ou de estilo.
+* Editor em tela cheia para criar seus próprios designs com o controle: peças, formas, fontes, cores que mudam conforme o valor, camadas, desfazer e refazer. Ele usa suas capturas da Steam como fundo e você pode compartilhar seus designs com um código.
+* Se o seu aparelho não tem um sensor, como a bateria em um PC de mesa, essas peças são ocultadas e o modelo se reorganiza para continuar equilibrado.
+* A seção HUD tem Relatar um problema com a categoria do HUD já escolhida.
+* As janelas de confirmação do Panel de Control aparecem como as da Steam com o tema que você tiver ativo.
+* No editor, o nome de uma opção não quebra mais no meio da palavra quando o tema usa letra grande: o valor ao lado é encurtado com reticências.
+
+### Français
+
+* Voici le HUD v2, un nouveau HUD de performances dessiné par Panel de Control. Il s'active dans la section HUD et le HUD habituel se coupe tout seul, donc les deux ne s'affichent jamais en même temps. Il est expérimental.
+* 9 modèles qui choisissent quelles données s'affichent et où, placés dans les zones que les jeux laissent souvent libres, et 34 styles qui changent l'apparence de tout le modèle sans rien déplacer : compteur de vitesse, widgets, verre, tubes Nixie, écran LCD et bien d'autres. Les couleurs d'alerte restent dans tous.
+* Le HUD reste visible par-dessus le jeu quand le menu d'accès rapide est ouvert, donc un changement de modèle ou de style se voit tout de suite.
+* Éditeur plein écran pour créer vos propres designs à la manette : éléments, formes, polices, couleurs qui changent selon la valeur, calques, annuler et rétablir. Il utilise vos captures Steam en arrière-plan et vous pouvez partager vos designs avec un code.
+* Si votre appareil n'a pas un capteur, comme la batterie sur un PC fixe, ces éléments sont masqués et le modèle se réorganise pour rester équilibré.
+* La section HUD propose Signaler un problème avec la catégorie HUD déjà choisie.
+* Les fenêtres de confirmation de Panel de Control ressemblent à celles de Steam avec le thème que vous avez activé.
+* Dans l'éditeur, le nom d'une option ne se coupe plus au milieu d'un mot quand le thème utilise une grande police : la valeur à côté est raccourcie avec des points de suspension.
+
+## [0.106.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.105.0...panel-de-control-v0.106.0) (2026-12-08)
+
+
+### Español
+
+* Los temas ya funcionan en la beta de Steam igual que en la versión estable, en Linux y en Windows. Steam ha cambiado por dentro los nombres de casi todos los elementos de su interfaz, y Panel de Control los traduce para que cada tema se vea como siempre en las dos versiones. Para verlos completos en la beta hay que actualizar también los temas. En Linux, la beta de Steam necesita Decky 4, que aún está en pruebas (se instala eligiendo la opción Prerelease en el instalador de Decky del modo escritorio).
+* Los temas de teclado se ven igual en la beta de Steam sin tener que actualizarlos.
+* Con Decky 4, la pestaña de Panel de Control vuelve a salir en el menú rápido, y las pestañas de Steam que ocultas o reordenas se quedan como las dejaste.
+* En Windows, si una versión nueva de Steam aún no es compatible del todo con los temas, la página de Temas te avisa de que pueden verse incompletos hasta la próxima actualización de Panel de Control.
+
+### English
+
+* Themes now work on the Steam beta just like on the stable version, on Linux and Windows. Steam renamed almost every element of its interface under the hood, and Panel de Control translates those names so each theme looks the same as always on both versions. To see them complete on the beta, update your themes too. On Linux, the Steam beta needs Decky 4, which is still in testing (install it by choosing the Prerelease option in the Decky installer in desktop mode).
+* Keyboard themes look the same on the Steam beta without needing an update.
+* With Decky 4, the Panel de Control tab shows up again in the quick access menu, and the Steam tabs you hide or reorder stay the way you left them.
+* On Windows, if a new Steam version is not fully compatible with themes yet, the Themes page tells you they may look incomplete until the next Panel de Control update.
+
+### Italiano
+
+* Ora i temi funzionano nella beta di Steam proprio come nella versione stabile, su Linux e su Windows. Steam ha cambiato dietro le quinte i nomi di quasi tutti gli elementi della sua interfaccia, e Panel de Control li traduce perché ogni tema si veda come sempre in entrambe le versioni. Per vederli completi nella beta bisogna aggiornare anche i temi. Su Linux, la beta di Steam richiede Decky 4, che è ancora in prova (si installa scegliendo l'opzione Prerelease nell'installer di Decky in modalità desktop).
+* I temi della tastiera si vedono uguali nella beta di Steam senza doverli aggiornare.
+* Con Decky 4, la scheda di Panel de Control torna a comparire nel menu di accesso rapido, e le schede di Steam che nascondi o riordini restano come le hai lasciate.
+* Su Windows, se una nuova versione di Steam non è ancora del tutto compatibile con i temi, la pagina Temi ti avvisa che potrebbero vedersi incompleti fino al prossimo aggiornamento di Panel de Control.
+
+### Deutsch
+
+* Themes funktionieren jetzt in der Steam-Beta genauso wie in der stabilen Version, unter Linux und Windows. Steam hat intern die Namen fast aller Elemente seiner Oberfläche geändert, und Panel de Control übersetzt sie, damit jedes Theme in beiden Versionen aussieht wie immer. Damit sie in der Beta vollständig erscheinen, müssen auch die Themes aktualisiert werden. Unter Linux braucht die Steam-Beta Decky 4, das noch in der Testphase ist (du installierst es, indem du im Decky-Installer im Desktopmodus die Option Prerelease wählst).
+* Tastatur-Themes sehen in der Steam-Beta gleich aus, ohne dass du sie aktualisieren musst.
+* Mit Decky 4 erscheint der Tab von Panel de Control wieder im Schnellzugriffsmenü, und die Steam-Tabs, die du ausblendest oder umsortierst, bleiben so, wie du sie eingestellt hast.
+* Unter Windows weist dich die Seite Themes darauf hin, wenn eine neue Steam-Version noch nicht vollständig mit Themes kompatibel ist. Sie können dann bis zum nächsten Update von Panel de Control unvollständig aussehen.
+
+### Português (Brasil)
+
+* Os temas agora funcionam na beta da Steam do mesmo jeito que na versão estável, no Linux e no Windows. A Steam mudou por dentro os nomes de quase todos os elementos da interface, e o Panel de Control traduz esses nomes para que cada tema apareça como sempre nas duas versões. Para vê-los completos na beta, atualize também os temas. No Linux, a beta da Steam precisa do Decky 4, que ainda está em testes (ele é instalado escolhendo a opção Prerelease no instalador do Decky no modo desktop).
+* Os temas de teclado aparecem iguais na beta da Steam sem precisar atualizá-los.
+* Com o Decky 4, a aba do Panel de Control volta a aparecer no menu de acesso rápido, e as abas da Steam que você esconde ou reordena ficam do jeito que você deixou.
+* No Windows, se uma versão nova da Steam ainda não for totalmente compatível com os temas, a página Temas avisa que eles podem aparecer incompletos até a próxima atualização do Panel de Control.
+
+### Français
+
+* Les thèmes fonctionnent maintenant dans la bêta de Steam comme dans la version stable, sous Linux et sous Windows. Steam a changé en interne les noms de presque tous les éléments de son interface, et Panel de Control les traduit pour que chaque thème s'affiche comme toujours dans les deux versions. Pour les voir complets dans la bêta, mettez aussi vos thèmes à jour. Sous Linux, la bêta de Steam a besoin de Decky 4, qui est encore en test (il s'installe en choisissant l'option Prerelease dans l'installateur de Decky en mode bureau).
+* Les thèmes de clavier s'affichent pareil dans la bêta de Steam sans avoir à les mettre à jour.
+* Avec Decky 4, l'onglet de Panel de Control réapparaît dans le menu d'accès rapide, et les onglets de Steam que vous masquez ou réorganisez restent comme vous les avez laissés.
+* Sous Windows, si une nouvelle version de Steam n'est pas encore entièrement compatible avec les thèmes, la page Thèmes vous prévient qu'ils peuvent paraître incomplets jusqu'à la prochaine mise à jour de Panel de Control.
+
 ## [0.105.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.104.0...panel-de-control-v0.105.0) (2026-12-07)
 
 

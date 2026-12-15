@@ -102,6 +102,18 @@ public sealed class ThemesContractTests
     }
 
     [Fact]
+    public void TheClassMapCoverageSurvivesTheWire()
+    {
+        var response = new ThemesResponse { SteamClassesSeen = 120, SteamClassesKnown = 12, ClassMapCoversSteam = false };
+
+        var read = ThemesWireCodec.DeserializeResponse(ThemesWireCodec.SerializeResponse(response));
+
+        Assert.Equal(120, read.SteamClassesSeen);
+        Assert.Equal(12, read.SteamClassesKnown);
+        Assert.False(read.ClassMapCoversSteam);
+    }
+
+    [Fact]
     public void AFailedResponseMustCarryItsReason()
     {
         var response = new ThemesResponse { Status = ThemesResponseStatus.Rejected };

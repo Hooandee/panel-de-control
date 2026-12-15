@@ -30,6 +30,7 @@ public sealed class ThemesView : UserControl
     private readonly TextBlock connectionDetail = new();
     private readonly Button connectionAction = new();
     private readonly Border connectionCard;
+    private readonly TextBlock classMapWarning = new();
     private readonly StackPanel themeList = new() { Spacing = 10 };
     private readonly TextBlock emptyText = new();
     private readonly Dictionary<string, ThemeCard> cards = new(StringComparer.Ordinal);
@@ -56,9 +57,14 @@ public sealed class ThemesView : UserControl
             Style = Components.Style("PdcCardStyle"),
             Child = new StackPanel { Children = { connectionTitle, connectionDetail, connectionAction } },
         };
+        classMapWarning.Style = Components.Style("PdcWarnTextStyle");
+        classMapWarning.TextWrapping = TextWrapping.WrapWholeWords;
+        classMapWarning.Text = Localized("ThemesClassMapStale");
+        classMapWarning.Visibility = Visibility.Collapsed;
         emptyText.Style = Components.Style("PdcMutedStyle");
         emptyText.TextWrapping = TextWrapping.WrapWholeWords;
         root.Children.Add(connectionCard);
+        root.Children.Add(classMapWarning);
         root.Children.Add(themeList);
         root.Children.Add(emptyText);
         Content = root;
@@ -93,6 +99,7 @@ public sealed class ThemesView : UserControl
         {
             last = response;
             ApplyConnection(response, operationError);
+            classMapWarning.Visibility = response.ClassMapCoversSteam ? Visibility.Collapsed : Visibility.Visible;
             // Home and system themes first, then the on-screen keyboard themes under their own heading.
             var installed = response.Themes
                 .Where(theme => theme.Installed || theme.PublishedVersion is not null || theme.EarlyVersion is not null)

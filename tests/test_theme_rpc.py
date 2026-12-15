@@ -45,7 +45,8 @@ def test_remote_service_uses_the_fixed_pages_channel_and_dedicated_cache(
     captured = {}
 
     class Transport:
-        def __init__(self, pages_base_url):
+        def __init__(self, pages_base_url, *, logger):
+            assert logger is fake.logger
             captured["transport_url"] = pages_base_url
 
     class Service:

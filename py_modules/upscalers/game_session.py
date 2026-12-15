@@ -9,10 +9,13 @@ import time
 
 SHORT_SESSION_S = 90
 PROBE_DELAYS_S = (5, 20)
+LAST_PROBE_EVERY_S = 30
 MAX_PROCESS_NAMES = 10
 _QUIET = frozenset({"reaper", "bwrap", "pv-adverb", "pressure-vessel", "wineserver", "services.exe", "winedevice.exe",
                     "plugplay.exe", "svchost.exe", "rpcss.exe", "conhost.exe", "explorer.exe", "tabtip.exe", "steam.exe",
-                    "steamwebhelper.exe", "start.exe", "wine", "wine64", "wine-preloader", "wine64-preloader"})
+                    "steamwebhelper.exe", "start.exe", "wine", "wine64", "wine-preloader", "wine64-preloader",
+                    # Launcher browser processes can otherwise crowd out the game's executable.
+                    "crbrowsermain", "crgpumain", "crrenderermain", "crutilitymain", "network.crutili"})
 
 
 def process_summary(table, appid, game_tree):
@@ -33,7 +36,7 @@ def process_summary(table, appid, game_tree):
 
 class GameSessions:
     def __init__(self, *, injections, runtime, probe, emit, submit, submit_later,
-                 on_start=None, clock=time.monotonic, wall=time.time):
+                 on_start=None, on_launch=None, log_cursor=None, log_window=None, clock=time.monotonic, wall=time.time):
         self._injections = injections
         self._runtime = runtime
         self._probe = probe
@@ -41,6 +44,9 @@ class GameSessions:
         self._submit = submit
         self._submit_later = submit_later
         self._on_start = on_start
+        self._on_launch = on_launch
+        self._log_cursor = log_cursor
+        self._log_window = log_window
         self._clock = clock
         self._wall = wall
         self._lock = threading.Lock()
@@ -50,14 +56,17 @@ class GameSessions:
         if previous == current:
             return
         now = self._clock()
+        cursor = self._cursor()
         with self._lock:
             ended, self._session = self._session, None
             started = None
             if current is not None:
                 started = self._session = {
                     "appid": str(current), "started": now, "start": "launch" if launch else "attached",
-                    "injections": None, "reason": "not_captured", "probes": [], "timers": []}
+                    "injections": None, "reason": "not_captured", "probes": [], "timers": [],
+                    "log_start": cursor}
         if ended is not None:
+            ended["log_end"] = cursor
             self._cancel(ended)
             ended["ended"], ended["ended_by"] = now, "game_stopped" if current is None else "context_change"
             self._submit(lambda: self._finish(ended))
@@ -67,10 +76,18 @@ class GameSessions:
                     self._on_start(started["appid"])
                 except Exception:  # noqa: BLE001 — a restart hint never breaks tracking
                     pass
+            if launch and self._on_launch is not None:
+                self._submit(lambda: self._launch(started))
             self._submit(lambda: self._capture(started))
             for delay in PROBE_DELAYS_S:
                 timer = self._submit_later(delay, lambda delay=delay: self._sample(started, delay))
                 started["timers"].append(timer)
+
+    def _launch(self, session):
+        with self._lock:
+            if self._session is not session:
+                return
+        self._on_launch(session["appid"])
 
     def close(self):
         """Emit the open session without blocking: plugin unload must not lose it nor wait for probes."""
@@ -84,10 +101,16 @@ class GameSessions:
 
     @staticmethod
     def _cancel(session):
-        for timer in session["timers"]:
+        for timer in (*session["timers"], session.get("last_timer")):
             cancel = getattr(timer, "cancel", None)
             if cancel is not None:
                 cancel()
+
+    def _cursor(self):
+        try:
+            return self._log_cursor() if self._log_cursor is not None else None
+        except Exception:  # noqa: BLE001 — logging cannot interrupt a session
+            return None
 
     def _capture(self, session):
         try:
@@ -100,22 +123,36 @@ class GameSessions:
         else:
             session["injections"], session["reason"] = found, None
 
-    def _probe_once(self, session, label):
+    def _probe_at(self, session, label):
         try:
             sample = self._probe(session["appid"])
         except Exception as error:  # noqa: BLE001
             sample = {"error": type(error).__name__}
-        session["probes"].append({"at": label} | sample)
+        return {"at": label} | sample
 
     def _sample(self, session, delay):
         with self._lock:
             if self._session is not session:
                 return
-        self._probe_once(session, delay)
+        session["probes"].append(self._probe_at(session, delay))
+        if delay == PROBE_DELAYS_S[-1]:
+            self._schedule_last(session)
+
+    def _schedule_last(self, session):
+        with self._lock:
+            if self._session is session:
+                session["last_timer"] = self._submit_later(LAST_PROBE_EVERY_S, lambda: self._sample_last(session))
+
+    def _sample_last(self, session):
+        with self._lock:
+            if self._session is not session:
+                return
+        session["last"] = self._probe_at(session, round(self._clock() - session["started"]))
+        self._schedule_last(session)
 
     def _finish(self, session):
         if not session["probes"]:
-            self._probe_once(session, "finish")
+            session["probes"].append(self._probe_at(session, "finish"))
         try:
             runtime = self._runtime(session["appid"])
         except Exception as error:  # noqa: BLE001
@@ -130,8 +167,18 @@ class GameSessions:
             "injections": session["injections"], "process": session["probes"] or "not_sampled",
             "mako_runtime": runtime,
         }
+        if session.get("last"):
+            record["process_last"] = session["last"]
         if session["injections"] is None:
             record["injections_reason"] = session["reason"]
+        if self._log_window is not None:
+            try:
+                record["lsfg_log"] = (
+                    {"status": "not_collected_on_unload"} if session["ended_by"] == "plugin_unload"
+                    else self._log_window(session["appid"], session["log_start"], session["log_end"])
+                )
+            except Exception as error:  # noqa: BLE001
+                record["lsfg_log"] = {"status": "error:" + type(error).__name__}
         if session["start"] == "launch":
             record["outcome"] = "short" if seconds < SHORT_SESSION_S else "normal"
         return record

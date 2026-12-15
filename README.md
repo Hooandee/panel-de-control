@@ -56,8 +56,19 @@ separadas para altavoz y auriculares, realce de graves y nivelado de volumen.
 exactos, y un Modo Descarga para dejar el equipo bajando juegos gastando lo mínimo, con la
 pantalla apagada hasta que lo tocas.
 
-📊 **HUD.** Monta tu propio overlay de MangoHud y ve cómo queda al momento. Eliges qué métricas
-salen, dónde y con qué colores.
+📊 **HUD.** Elige entre MangoHud o el HUD propio del panel, con 11 plantillas, 34 estilos y un editor
+completo con mando: qué métricas salen, dónde, con qué forma y colores, probado sobre tus propias
+capturas de Steam. Para ver solo dos cifras, añade FPS y elige una temperatura de CPU, GPU o batería
+en **Añadir → Temperaturas**. Cada temperatura depende del sensor de tu dispositivo y se puede
+mostrar sin el porcentaje de carga. **Autonomía** reúne porcentaje, tiempo restante y potencia de batería;
+**Sesión** muestra la hora, la duración de la partida y el total jugado. La píldora compacta de batería
+cambia la autonomía por el estado al cargar. Desde el editor puedes añadir FPS/W (solo en descarga)
+y el margen respecto a 30, 40 o 60 FPS: un valor negativo indica que el último fotograma llegó tarde.
+En **Fondo de prueba**, elige Automático, Escena oscura o Escena clara en la primera fila, o usa una captura o una imagen de la biblioteca.
+En **HUD v2 → Atajo del HUD**, pulsa y suelta uno o varios botones del mando o teclas para alternar el
+HUD activo sin abrir el menú. El atajo sirve para todos los juegos y cada partida empieza con el
+HUD visible si está activado. Elige una combinación que el juego y Steam no utilicen.
+El HUD v2 se oculta mientras Steam te pide confirmar la salida del juego.
 
 🚀 **Parámetros.** Las opciones de lanzamiento de cada juego convertidas en interruptores con su
 explicación. FSR4, HDR, escalado y compañía, pero solo lo que tu versión de Proton soporta.
@@ -90,8 +101,10 @@ espacio en un momento.
 tele que sigue sonando mientras juegas. Más abajo te lo cuento.
 
 ✨ **Temas.** Cambia la cara de Steam por completo con temas que se instalan y se actualizan desde
-el propio Panel. Los que están en acceso anticipado salen con la etiqueta Early y se instalan
+el propio Panel. La ficha de Cromo muestra el carrusel de carátulas y los atajos para jugar y ver
+los detalles de cada juego. Los que están en acceso anticipado salen con la etiqueta Early y se instalan
 desde su zip. Los temas compatibles pueden mostrar tu modelo de portátil en pantalla.
+Si las carátulas de Cromo cambian sin deslizarse o Duo no anima los menús o la pantalla de carga, abre el escudo de Temas para comprobar si Steam detecta movimiento reducido.
 
 🎮 **Mandos.** Remapeo de botones que se entiende con Handheld Daemon e InputPlumber. Todavía en
 beta.
@@ -142,6 +155,12 @@ se ajustan desde el propio Panel. El resto de secciones enseña lo que lee tu eq
 poco a poco. En Temas eliges el aspecto del propio Panel: Cristal, Instrumento o Editorial. Si algo
 no funciona como esperabas, desde Ajustes puedes mandarme un reporte.
 
+En **Ajustes → Actualizaciones** puedes consultar las novedades e instalar la última versión sin
+perder tus ajustes. La búsqueda diaria es opcional. Tú decides cuándo instalar.
+
+Con Cromo en Big Picture, pulsa el botón Xbox una vez para abrir Game Bar o dos veces seguidas
+para abrir el menú de Steam. Dentro de un juego, la doble pulsación abre el menú de pausa.
+
 ## 🕹️ Equipos
 
 Lo pruebo todo en las máquinas que tengo en casa: **Steam Deck LCD y OLED, ROG Ally, ROG Ally X,
@@ -172,8 +191,8 @@ Con [Decky Loader](https://decky.xyz/) instalado:
 1. Descarga `Panel de Control.zip` de la [última versión](https://github.com/Hooandee/panel-de-control/releases/latest).
 2. En Decky, entra en **Modo desarrollador → Instalar plugin desde ZIP** y elige el archivo.
 
-Y listo. A partir de ahí se actualiza solo, y cuando sale una versión nueva te aparece un aviso en
-el menú rápido.
+Cuando haya una versión nueva, verás un aviso en el menú rápido. Si eliges **Más tarde**, el aviso
+no volverá a aparecer hasta que salga otra versión. Puedes actualizar desde **Ajustes** cuando quieras.
 
 ## 💬 Errores e ideas
 

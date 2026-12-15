@@ -6,7 +6,9 @@ import {
   parseThemeExtensionPayload,
   type ThemeExtensionPayload,
 } from "../themes/themeExtensionClient";
+import { installSteamClassBridge } from "../themes/classTranslation/bridge";
 import { installHostClassMaps } from "./classMaps";
+import { STEAM_CLASS_MAP } from "./classMapData";
 import { installHostGameAudio } from "./gameAudio";
 import { installHostGamePause } from "./gamePause";
 import { applyQamGeometry, measureQamGeometry, type QamGeometry } from "./qamGeometry";
@@ -20,7 +22,7 @@ import {
   type WindowsStorageWrite,
 } from "./storage";
 
-export const WINDOWS_THEME_HOST_VERSION = 14;
+export const WINDOWS_THEME_HOST_VERSION = 17;
 
 export interface WindowsThemeHostState {
   revision: number;
@@ -56,7 +58,8 @@ export interface WindowsThemeHost {
   storageSettle(settlement: WindowsStorageSettlement): WindowsStorageStatus;
   /** The Xbox button Game Bar kept from Steam (the companion calls these); see steamButton.ts. */
   gameBarShown(foregroundWasSteam: boolean): string;
-  gameHome(): string;
+  steamMenu(): string;
+  gameHome(explicitHome?: boolean): string;
   dispose(): void;
 }
 
@@ -166,6 +169,7 @@ export function createWindowsThemeHost(scope: typeof globalThis = globalThis): W
   const gameAudio = installHostGameAudio(scope);
   const gamePause = installHostGamePause(scope);
   const releaseClassMaps = installHostClassMaps(scope);
+  const releaseClassBridge = installSteamClassBridge(scope, STEAM_CLASS_MAP);
 
   let qamGeometry: QamGeometry | null = null;
   let geometryDocument: Document | null = null;
@@ -189,6 +193,7 @@ export function createWindowsThemeHost(scope: typeof globalThis = globalThis): W
   const geometryTimer = setInterval(syncQamGeometry, QAM_GEOMETRY_POLL_MS);
   syncQamGeometry();
 
+  const cromoMounted = () => [...mounted].some(key => key.startsWith("hooandee-cromo@"));
   const stopSteamButton = installSteamButtonHome(scope, () => mounted.size > 0, recordError, globalThis, gamePause.thawForRaise);
   const stopToastPosition = installOverlayToastPosition(scope, () => mounted.size > 0);
 
@@ -273,8 +278,12 @@ export function createWindowsThemeHost(scope: typeof globalThis = globalThis): W
     status,
     storageTake: storage.take,
     storageSettle: storage.settle,
-    gameBarShown: (foregroundWasSteam: boolean) => stopSteamButton.gameBarShown(foregroundWasSteam === true),
-    gameHome: () => stopSteamButton.gameHome(),
+    gameBarShown: (foregroundWasSteam: boolean) => {
+      const answer = stopSteamButton.gameBarShown(foregroundWasSteam === true);
+      return answer === "none" && foregroundWasSteam === true && cromoMounted() ? "steam_menu" : answer;
+    },
+    steamMenu: () => cromoMounted() ? stopSteamButton.steamMenu(cromoMounted) : "inactive",
+    gameHome: stopSteamButton.gameHome,
     dispose() {
       stopRuntime();
       storage.dispose();
@@ -283,6 +292,7 @@ export function createWindowsThemeHost(scope: typeof globalThis = globalThis): W
       stopSteamButton();
       stopToastPosition();
       releaseClassMaps();
+      releaseClassBridge();
       clearInterval(geometryTimer);
       watchedQam?.removeEventListener("visibilitychange", syncQamGeometry);
       if (geometryDocument) applyQamGeometry(geometryDocument, null);

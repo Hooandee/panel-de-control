@@ -46,7 +46,7 @@ const buttonStyle = {
   boxSizing: "border-box",
   minHeight: 38,
   padding: "8px 12px",
-  borderRadius: theme.radius.sm,
+  get borderRadius() { return theme.shape.control; },
   fontSize: theme.font.caption,
   fontWeight: 700,
   whiteSpace: "nowrap",

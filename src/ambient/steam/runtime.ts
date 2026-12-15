@@ -99,6 +99,7 @@ const GAME_VOLUME_TICK_MS = 4000;
 const SELECTION_TICK_MS = 400;
 const TRAILER_MAX_HEIGHT = 360;
 const CLAIM_CHECK_MS = 30000;
+const TRAILER_RETRY_AFTER_MS = 10 * 60_000;
 const POSITION_SAVE_MS = 15000;
 const AUDIBLE_CHECK_MS = 8000;
 const RESUME_TICK_MS = 2000;
@@ -177,6 +178,8 @@ export class AmbientRuntime {
   private themeSilencedFor: string | null = null;
   private lastSelectedAppId: string | null = null;
   private heroReported = new Set<string>();
+  /** Trailer pages that failed every attempt, and when; Home shows the usual background until they may be tried again. */
+  private readonly failedTrailers = new Map<string, number>();
   private libraryViews = 0;
   private floatingMounts = 0;
   private videoPage: string | null = null;
@@ -222,6 +225,7 @@ export class AmbientRuntime {
   private claimChangedAt = Date.now();
   private pendingPainter: { id: string; since: number } | null = null;
   private signalTimer: ReturnType<typeof setTimeout> | null = null;
+  private signalIdle: (() => void) | null = null;
 
   constructor(
     private readonly ports: AmbientPorts,
@@ -233,6 +237,10 @@ export class AmbientRuntime {
       (url, _w, height) => this.maybeOptimize(url, height),
       (detail) => void rpc.recordAmbientEvent("playback_error", detail).catch(() => undefined),
       (url) => this.decodeFallback(url),
+      (url) => {
+        this.failedTrailers.set(url, Date.now());
+        void this.render();
+      },
     );
     this.channel.setFrameSource(() => this.layer.activeMedia());
     this.musicActivity = new MusicActivity((playing) => this.channel.setMusicPlaying(playing));
@@ -312,7 +320,7 @@ export class AmbientRuntime {
       const returnedHome = surface === "home" && this.snapshot.surface !== "home";
       this.patch({ surface });
       if (returnedHome && this.settings()?.background.onReturnHome) this.advanceRotation();
-      this.checkSignals();
+      this.checkSignalsWhenIdle();
       this.render();
     }));
     const rotationTimer = setInterval(() => this.tickRotation(), ROTATION_TICK_MS);
@@ -386,6 +394,7 @@ export class AmbientRuntime {
     if (this.backendRetryTimer !== null) clearTimeout(this.backendRetryTimer);
     if (this.queueSaveTimer !== null) clearTimeout(this.queueSaveTimer);
     if (this.signalTimer !== null) clearTimeout(this.signalTimer);
+    this.signalIdle?.();
     this.layer.dispose();
     this.musicActivity.dispose();
     this.channel.reset();
@@ -883,7 +892,7 @@ export class AmbientRuntime {
     if (trailer && owns) {
       const page = await this.trailerPage(trailer.url, trailerSound ? Math.round(settings.music.volume * 100) : 0);
       if (this.stopped || generation !== this.renderGeneration) return;
-      if (page && this.layer.apply({ url: page, kind: "page" }, { transition: "fade", nativeArt: "hide", motion, visible: true, filters: settings.background.filters })) {
+      if (page && !this.trailerFailedRecently(page) && this.layer.apply({ url: page, kind: "page" }, { transition: "fade", nativeArt: "hide", motion, visible: true, filters: settings.background.filters })) {
         doc?.documentElement.setAttribute("data-pdc-ambient-background", "panel");
         return;
       }
@@ -987,6 +996,14 @@ export class AmbientRuntime {
     return trailerSound;
   }
 
+  private trailerFailedRecently(page: string): boolean {
+    const failedAt = this.failedTrailers.get(page);
+    if (failedAt === undefined) return false;
+    if (Date.now() - failedAt < TRAILER_RETRY_AFTER_MS) return true;
+    this.failedTrailers.delete(page);
+    return false;
+  }
+
   private async trailerPage(stream: string, volume: number): Promise<string | null> {
     this.videoPage ??= await rpc.getAmbientVideoPage().catch(() => null);
     if (!this.videoPage) return null;
@@ -1018,6 +1035,35 @@ export class AmbientRuntime {
       : conflict.kind === "music" ? t("ambient.toast.music") : t("ambient.toast.other");
     this.ports.notify(title, t("ambient.toast.body"));
     void rpc.recordAmbientEvent("conflict", key).catch(() => undefined);
+  }
+
+  /**
+   * A surface change is a Steam navigation: reading styles and the CSSOM in that task held Steam's thread for
+   * 80-160 ms in the middle of its own transition. A painter only counts once it has persisted, so the check waits
+   * for an idle moment and renders again only if it changed something.
+   */
+  private checkSignalsWhenIdle(): void {
+    if (this.signalIdle) return;
+    const run = () => {
+      this.signalIdle?.();
+      if (this.stopped) return;
+      const before = this.signalKey();
+      this.checkSignals();
+      if (this.signalKey() !== before) void this.render();
+    };
+    // A window closed meanwhile never runs its idle callback: the timer still runs the check.
+    const view = spDocument()?.defaultView;
+    const idle = view?.requestIdleCallback ? view.requestIdleCallback(() => run(), { timeout: 1000 }) : null;
+    const timer = setTimeout(() => run(), idle === null ? 200 : 1500);
+    this.signalIdle = () => {
+      if (idle !== null) view?.cancelIdleCallback(idle);
+      clearTimeout(timer);
+      this.signalIdle = null;
+    };
+  }
+
+  private signalKey(): string {
+    return [this.themeClaim?.id ?? "", this.themeClaim?.name ?? "", this.thirdParty.confidence, this.thirdParty.id ?? "", ...(this.thirdParty.candidates ?? [])].join("|");
   }
 
   private checkSignals(): void {

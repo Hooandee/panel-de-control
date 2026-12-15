@@ -57,8 +57,20 @@ and headphones, bass boost and volume leveling.
 Download Mode that keeps your device grabbing games while using as little power as possible, with
 the screen off until you touch it.
 
-📊 **HUD.** Build your own MangoHud overlay and see how it looks right away. You choose which
-metrics show up, where and in what colors.
+📊 **HUD.** Pick MangoHud or the panel's own HUD, with 11 templates, 34 styles and a full gamepad
+editor: which metrics show up, where, in what shape and colors, previewed over your own Steam
+screenshots. For just two numbers, add FPS and choose a CPU, GPU or battery temperature under
+**Add → Temperatures**. Each temperature depends on the sensors your device exposes and can be
+shown without a load or charge percentage. **Battery life** shows charge, estimated runtime and
+battery power. **Session** shows the clock, current session duration and total playtime. The compact
+battery pill switches from runtime to charging status when plugged in. Add FPS/W (while discharging)
+or frame headroom for 30, 40 or 60 FPS in the editor. A negative margin means the last frame missed
+the target.
+In **Test background**, choose Automatic, Dark scene or Bright scene in the first row, or use a screenshot or library image.
+HUD v2 hides while Steam asks you to confirm quitting a game.
+Under **HUD v2 → HUD shortcut**, press and release controller buttons or keyboard keys to toggle the HUD
+without opening the menu. The shortcut works across games. Each session starts with the HUD visible
+if enabled. Choose a shortcut that neither Steam nor the game uses.
 
 🚀 **Launch options.** Each game's launch options turned into toggles with a plain explanation.
 FSR4, HDR, scaling and more, but only what your Proton version supports.
@@ -91,7 +103,9 @@ a moment.
 that keeps going while you play. More on it below.
 
 ✨ **Themes.** Change how Steam looks from top to bottom with themes you install and update right
-from Panel. Themes in early access show an Early label and install from their zip. Compatible themes can show your handheld model on screen.
+from Panel. The Cromo card shows the cover carousel and explains how to play a game or open its
+details. Themes in early access show an Early label and install from their zip. Compatible themes can show your handheld model on screen.
+If Cromo's covers change without sliding or Duo's menus or loading screen appear static, open the shield in Themes to check whether Steam detects reduced motion.
 
 🎮 **Controllers.** Button remapping that works with Handheld Daemon and InputPlumber. Still
 in beta.
@@ -142,6 +156,12 @@ Panel itself. The other sections show what your device reports and will open up 
 Themes you pick the look of Panel itself: Glass, Instrument or Editorial. If something doesn't work as
 you expected, you can send me a report from Settings.
 
+In **Settings → Updates**, you can read the release notes and install the latest version without
+losing your settings. Daily checks are optional. You decide when to install.
+
+With Cromo in Big Picture, press the Xbox button once for Game Bar or twice in quick succession
+for the Steam menu. During a game, a double press opens the pause menu.
+
 ## 🕹️ Devices
 
 I test everything on the machines I have at home: **Steam Deck LCD and OLED, ROG Ally, ROG Ally X,
@@ -170,8 +190,8 @@ With [Decky Loader](https://decky.xyz/) installed:
 1. Download `Panel de Control.zip` from the [latest release](https://github.com/Hooandee/panel-de-control/releases/latest).
 2. In Decky, go to **Developer Mode → Install Plugin from ZIP** and pick the file.
 
-That's it. From then on it updates itself, and when a new version is out you'll see a notice in the
-quick access menu.
+When a new version is available, you'll see a notice in the quick access menu. Choose **Later** to
+hide it until the next release. You can still update from **Settings** at any time.
 
 ## 💬 Bugs and ideas
 

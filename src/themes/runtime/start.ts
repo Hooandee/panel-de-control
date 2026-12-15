@@ -1,3 +1,4 @@
+import { detectBundler, installSteamClassBridge, type ClassMapData } from "../classTranslation/bridge";
 import type { ThemeGroupsAccess } from "../../groups/groupsClient";
 import type { ThemeArtworkAccess, ThemeArtworkStore } from "../artwork";
 import type { CssLoaderSnapshot } from "../cssLoaderTypes";
@@ -38,6 +39,7 @@ export interface SteamRuntimeBridge {
 
 // CSS Loader never announces option changes; one moment's burst of signals becomes a single read.
 const REFRESH_MOMENT_SETTLE_MS = 250;
+const CLASS_MAP_TIMEOUT_MS = 5000;
 
 function nodeTouchesCssLoaderStyle(node: Node): boolean {
   if (node.nodeType === node.ELEMENT_NODE) {
@@ -179,6 +181,11 @@ interface ThemesRuntimeOptions {
   actions?: ThemeActionsProvider;
   /** Turns a theme off in CSS Loader; omitted where Panel cannot (Windows). */
   retireTheme?(cssLoaderName: string, keep: string): Promise<boolean>;
+  /**
+   * Installs the Steam class bridge before any theme runtime is evaluated (runtimes compute selectors when they
+   * load). Windows installs its own bridge and omits this.
+   */
+  loadClassMap?(): Promise<ClassMapData | null>;
   evaluate?(source: string): ThemeExtensionExport;
   log?(code: string): void;
   createManager?(
@@ -210,7 +217,10 @@ export function startThemesRuntime({
   groups,
   actions,
   retireTheme,
+  loadClassMap,
 }: ThemesRuntimeOptions): () => void {
+  let releaseClassBridge: () => void = () => {};
+  let classBridgeReady = !loadClassMap;
   const qam = getQamDocument && subscribeQamDocument
     ? Object.freeze({
       getDocument: getQamDocument,
@@ -239,14 +249,42 @@ export function startThemesRuntime({
     }),
     () => { void client.refresh(); },
   );
+  let duoEnabled = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  const clearRetry = () => {
+    clearTimeout(retry);
+    clearTimeout(deadline);
+    retry = deadline = undefined;
+  };
   const reconcile = () => {
+    if (!classBridgeReady) return;
     const { snapshot, runtimeInstallHold } = client.getSnapshot();
+    // Closing Quick Access triggers a fresh read. A failed read is not a request to unload Duo.
+    if (duoEnabled && !runtimeInstallHold && bridge.hasRuntimes() && snapshot.status === "error"
+      && (snapshot.error?.code === "transport" || snapshot.error?.code === "timeout")) {
+      if (deadline === undefined) {
+        log?.("duo_loader_retry");
+        retry = setTimeout(() => { void client.refresh().catch(() => {}); }, REFRESH_MOMENT_SETTLE_MS);
+        deadline = setTimeout(() => {
+          duoEnabled = false;
+          reconcile();
+        }, 2000);
+      }
+      return;
+    }
+    if (deadline !== undefined) {
+      clearRetry();
+      log?.(snapshot.status === "ready" ? "duo_loader_ready" : "duo_loader_unavailable");
+    }
+    duoEnabled = snapshot.status === "ready" && snapshot.themes.some(t => t.enabled && t.name === "Hooandee Duo");
     bridge.reconcile(snapshot, runtimeInstallHold ?? undefined);
   };
   const unsubscribe = client.subscribe(reconcile, 30_000);
   const stopPackageWatch = subscribePackageChanges?.(() => bridge.refreshDescriptors());
   let stopped = false;
   let momentTimer: ReturnType<typeof setTimeout> | undefined;
+  let classMapTimer: ReturnType<typeof setTimeout> | undefined;
   const stopMoments = subscribeRefreshMoments?.(() => {
     if (stopped || momentTimer !== undefined || !bridge.hasRuntimes()) return;
     momentTimer = setTimeout(() => {
@@ -254,15 +292,34 @@ export function startThemesRuntime({
       if (!stopped) void client.refresh();
     }, REFRESH_MOMENT_SETTLE_MS);
   });
+  if (loadClassMap) {
+    let settled = false;
+    const settle = (data: ClassMapData | null) => {
+      if (stopped || settled) return;
+      settled = true;
+      if (classMapTimer !== undefined) clearTimeout(classMapTimer);
+      releaseClassBridge = installSteamClassBridge(globalThis, data);
+      classBridgeReady = true;
+      reconcile();
+    };
+    if (detectBundler(globalThis) === "webpack") settle(null);
+    else {
+      classMapTimer = setTimeout(() => settle(null), CLASS_MAP_TIMEOUT_MS);
+      void loadClassMap().then(settle, () => settle(null));
+    }
+  }
   reconcile();
 
   return () => {
     if (stopped) return;
     stopped = true;
+    clearRetry();
     unsubscribe();
     stopPackageWatch?.();
     stopMoments?.();
     if (momentTimer !== undefined) clearTimeout(momentTimer);
+    if (classMapTimer !== undefined) clearTimeout(classMapTimer);
     bridge.dispose();
+    releaseClassBridge();
   };
 }
