@@ -142,7 +142,8 @@ class EInkService:
         address = stored.get("address")
         self._address: str | None = address if isinstance(address, str) and address else None
         governor = stored.get("governor")
-        self._governor = Governor(clock, governor if isinstance(governor, dict) else None, LIMITS)
+        self._governor = Governor(clock, governor if isinstance(governor, dict) else None, LIMITS,
+                                  battery=lambda: self._battery)
         self._battery_log = _battery_log(stored.get("battery_log"))
         self._sleep_frame: bytes | None = self._read_sleep_frame()
         self._bluetooth = "unknown"
@@ -261,6 +262,9 @@ class EInkService:
         if frame is None or not self._enabled:
             return "none"
         if not in_time:
+            # Connecting from scratch does not fit in what logind waits: the UI keeps a page that
+            # does not go stale on the panel while nobody is around, so this is not a frozen clock.
+            self._log("INFO", "eink_sleep_frame", outcome="no_time")
             return "no_time"
         request = self.push(frame, "restore", "sleep")
         if wait_s > 0 and request.done.wait(wait_s):
@@ -535,8 +539,12 @@ class EInkService:
             self._note_battery(sent.info.battery, "panel")
             self._last_push = {"at": self._clock(), "ok": True, "kind": request.kind, "scene": request.scene,
                                "seconds": seconds, "packets": sent.packets, "fast": sent.fast}
-            # Keeping the link past the vendor's lock would lock its app out for that long.
-            self._link_until = self._monotonic() + (_LINGER_S if request.kind == "user" and linger else 0.0)
+            # The link stays open a little after every frame. Measured on a Steam Machine: writing a
+            # frame over an open link takes ~3.1 s, which fits the 5 s logind gives a delay inhibitor,
+            # while finding and connecting to the panel first takes 4.7 to 7.9 s, which does not. So a
+            # suspend in the seconds after a refresh still leaves its picture up. Keeping the link
+            # past the vendor's lock would lock that app out for as long.
+            self._link_until = self._monotonic() + (_LINGER_S if linger else 0.0)
         self._log("INFO", "eink_push", kind=request.kind, scene=request.scene, seconds=seconds,
                   packets=sent.packets, fast=sent.fast, battery=sent.info.battery)
         self._finish(request, "shown")

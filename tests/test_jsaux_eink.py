@@ -7,6 +7,7 @@ from jeepney.low_level import HeaderFields
 import pytest
 
 from accessories.jsaux_eink import bluez, protocol
+from accessories.jsaux_eink.prefs import Prefs
 from accessories.jsaux_eink.runtime import Runtime
 from accessories.jsaux_eink.service import EInkService, frame_digest
 from accessories.jsaux_eink.session import LinkError, Session
@@ -639,6 +640,20 @@ def test_suspend_only_sends_what_can_finish_before_the_machine_sleeps(tmp_path):
     assert request.outcome == "shown"
 
 
+def test_the_link_waits_a_while_after_any_frame_so_a_suspend_can_still_draw(tmp_path):
+    """Connecting takes longer than logind waits; a link already open does not."""
+    radio = FakeRadio()
+    svc, clock, _ = make(tmp_path, radio)
+    svc.set_sleep_frame(frame(7))
+    svc.push(frame(1), "scheduled")
+    svc.tick()
+    assert svc.state()["last_push"]["ok"]
+    assert svc.suspend(0.0) == "queued", "the picture for the night goes out over the open link"
+
+    svc._close_link()
+    assert svc.suspend(0.0) == "no_time", "and is not even started when there is no link to use"
+
+
 def test_a_failed_transfer_makes_the_panel_content_unknown_so_it_is_drawn_again(tmp_path):
     radio = FakeRadio()
     svc, clock, _ = make(tmp_path, radio)
@@ -917,3 +932,26 @@ def test_prefs_only_keep_a_design_id_the_store_could_have_written(tmp_path):
     assert prefs.update({"design": "../etc/passwd"})["design"] is None
     assert prefs.update({"design": "a1b2c3d4", "mode": "composer", "rotation": ["composer"]})["mode"] == "composer"
     assert prefs.get()["rotation"] == ["composer"]
+
+
+def test_a_machine_without_a_faceplate_is_left_untouched(tmp_path):
+    """Nothing of the faceplate exists on a handheld that cannot have one: no file, no tree."""
+    off = Runtime(settings_dir=tmp_path, device_key="rog_ally", log=lambda *a, **k: None, sleep_delay=None)
+    assert off.state()["supported"] is False
+    assert not (tmp_path / "accessories" / "jsaux_eink_prefs.json").exists()
+    assert off.prefs.get()["bonsai"]["seed"] is None
+    for call in (lambda: off.set_prefs({"enabled": False}),
+                 lambda: off.save_design({"name": "x", "blocks": []}),
+                 lambda: off.delete_design("a1b2c3d4")):
+        with pytest.raises(ValueError):
+            call()
+    assert not (tmp_path / "accessories" / "jsaux_eink_prefs.json").exists()
+
+
+def test_a_setting_that_could_not_be_written_is_an_error_not_a_shrug(tmp_path):
+    prefs = Prefs(tmp_path / "prefs.json", clock=lambda: 1000.0, seed=lambda: 7)
+    prefs.update({"enabled": False})
+    (tmp_path / "prefs.json").unlink()
+    tmp_path.joinpath("prefs.json").mkdir()
+    with pytest.raises(ValueError):
+        prefs.update({"enabled": True})

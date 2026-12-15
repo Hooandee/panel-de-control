@@ -28,7 +28,7 @@ class Runtime:
                  weather: WeatherSource | None = None):
         self.supported = device_key in SUPPORTED_DEVICES
         self._log = log
-        self.prefs = Prefs(Path(settings_dir) / "accessories" / "jsaux_eink_prefs.json")
+        self.prefs = Prefs(Path(settings_dir) / "accessories" / "jsaux_eink_prefs.json", plant=self.supported)
         self.designs = Designs(Path(settings_dir) / "accessories" / "jsaux_eink_designs.json")
         self._weather = weather or WeatherSource()
         uid = uid if uid is not None else _uid_of(user)
@@ -78,6 +78,7 @@ class Runtime:
         return state
 
     def set_prefs(self, changes: dict) -> dict:
+        self._only_here()
         self.prefs.update(changes)
         return self.state()
 
@@ -85,12 +86,19 @@ class Runtime:
         return {"designs": self.designs.list()}
 
     def save_design(self, design: dict) -> dict:
+        self._only_here()
         return {"id": self.designs.save(design)}
 
     def delete_design(self, design_id: str) -> dict:
+        self._only_here()
         removed = self.designs.delete(design_id)
         self._settle_design()
         return {"removed": removed}
+
+    def _only_here(self) -> None:
+        """Nothing is written for a faceplate this machine cannot have."""
+        if not self.supported:
+            raise ValueError("the e-ink faceplate is not supported on this device")
 
     def _settle_design(self) -> None:
         """A design the user threw away must not stay chosen, and the faceplate must never be left

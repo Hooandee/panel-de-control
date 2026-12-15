@@ -90,7 +90,7 @@ def _clean(value: dict) -> dict:
 
 
 class Prefs:
-    def __init__(self, path: Path, clock=time.time, seed=lambda: random.getrandbits(32)):
+    def __init__(self, path: Path, clock=time.time, seed=lambda: random.getrandbits(32), plant: bool = True):
         self._path, self._clock, self._seed = Path(path), clock, seed
         self._lock = threading.Lock()
         try:
@@ -98,19 +98,26 @@ class Prefs:
         except (OSError, ValueError):
             stored = {}
         self._value = _clean(stored if isinstance(stored, dict) else {})
-        # Every machine grows its own tree, planted the first time the faceplate is set up.
+        # Every machine grows its own tree, planted the first time the faceplate is set up. A machine
+        # that cannot have one is left alone: no tree, and no file written on it.
         bonsai = self._value["bonsai"]
-        if bonsai["seed"] is None or bonsai["planted_at"] is None:
+        if plant and (bonsai["seed"] is None or bonsai["planted_at"] is None):
             self._value["bonsai"] = {**bonsai, "seed": bonsai["seed"] if bonsai["seed"] is not None else self._seed(),
                                      "planted_at": bonsai["planted_at"] or self._clock()}
-            self._write(self._value)
+            try:
+                self._write(self._value)
+            except ValueError:
+                # A read-only moment at startup must not stop the plugin: it is written on the next change.
+                pass
 
     def _write(self, value: dict) -> None:
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             atomic_json_save(str(self._path), value)
-        except OSError:
-            pass
+        except OSError as error:
+            # A choice that did not reach the disk comes back at the next start: say so instead of
+            # letting the menu show a setting the faceplate will not keep.
+            raise ValueError("the faceplate settings could not be written to disk") from error
 
     def get(self) -> dict:
         with self._lock:
