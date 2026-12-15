@@ -144,7 +144,9 @@ function dashboard(s: Surface, c: InkContext): void {
     hero(s, `${Math.round(c.weather.temp)}°`, { ...right, h: right.h - 30 }, ROUND, { align: "center", max: 110, min: 40 });
     caps(s, c.t(`eink.weather.${weatherGroup(c.weather.code)}`), right.x + right.w / 2, right.y + right.h, SOFT(15), right.w, "center", 1);
   } else {
-    hero(s, String(c.now.getDate()), right, ROUND, { align: "center", max: 110, min: 40 });
+    // Without a city the second card is the date: the day alone reads as a stray number.
+    hero(s, String(c.now.getDate()), { ...right, h: right.h - 30 }, ROUND, { align: "center", max: 110, min: 40 });
+    caps(s, dateLine(c, { month: "long" }), right.x + right.w / 2, right.y + right.h, SOFT(15), right.w, "center", 1);
   }
   const wide = card(s, box(M, 258, W - 2 * M, 192));
   if (shown) {
