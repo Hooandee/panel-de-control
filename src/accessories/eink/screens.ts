@@ -73,23 +73,26 @@ export function dateLine(c: InkContext, options: Intl.DateTimeFormatOptions): st
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-/**
- * Steam's own choice of clock, where the client says what it is; otherwise the language decides,
- * as it did before. The names differ between clients, so the first one that answers is taken.
- */
-const CLOCK_SETTINGS = ["b24HourClock", "bUse24HourClock", "is24HourClock", "display_24hour_clock"];
+// Steam's own 12/24 h choice, from its friends settings; until it answers, the language decides.
+let steamClock24: boolean | undefined;
+let listening = false;
 
 export function steamHourCycle(): "h23" | "h12" | undefined {
-  try {
-    const store = (globalThis as unknown as {
-      settingsStore?: { clientSettings?: Record<string, unknown>; GetClientSetting?: (name: string) => unknown[] };
-    }).settingsStore;
-    for (const name of CLOCK_SETTINGS) {
-      const value = store?.clientSettings?.[name] ?? store?.GetClientSetting?.(name)?.[0];
-      if (typeof value === "boolean") return value ? "h23" : "h12";
-    }
-  } catch { /* not this client */ }
-  return undefined;
+  if (!listening) {
+    listening = true;
+    try {
+      const friends = (globalThis as unknown as {
+        SteamClient?: { FriendSettings?: { RegisterForSettingsChanges?: (callback: (settings: string) => void) => void } };
+      }).SteamClient?.FriendSettings;
+      friends?.RegisterForSettingsChanges?.((settings) => {
+        try {
+          const value = (JSON.parse(settings) as { b24HourClock?: unknown }).b24HourClock;
+          steamClock24 = typeof value === "boolean" ? value : undefined;
+        } catch { /* keep the last answer */ }
+      });
+    } catch { /* not a Steam client */ }
+  }
+  return steamClock24 === undefined ? undefined : steamClock24 ? "h23" : "h12";
 }
 
 export function clockText(c: InkContext): string {
