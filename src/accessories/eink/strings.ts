@@ -235,6 +235,8 @@ const es: Strings = {
   "eink.ui.category.images": "Imágenes",
   "eink.ach.all": "Ya los tienes todos.",
   "eink.ui.screens": "Pantallas",
+  "eink.ui.saveFailed": "No se ha podido guardar el ajuste",
+  "eink.design.deleteFailed": "No se ha podido quitar el diseño",
 };
 
 const en: Strings = {
@@ -471,6 +473,8 @@ const en: Strings = {
   "eink.ui.category.images": "Images",
   "eink.ach.all": "You have them all.",
   "eink.ui.screens": "Screens",
+  "eink.ui.saveFailed": "The setting could not be saved",
+  "eink.design.deleteFailed": "The design could not be removed",
 };
 
 const fr: Strings = {
@@ -700,6 +704,8 @@ const fr: Strings = {
   "eink.ui.category.images": "Images",
   "eink.ach.all": "Tu les as tous.",
   "eink.ui.screens": "Écrans",
+  "eink.ui.saveFailed": "Le réglage n'a pas pu être enregistré",
+  "eink.design.deleteFailed": "La création n'a pas pu être supprimée",
 };
 
 const it: Strings = {
@@ -929,6 +935,8 @@ const it: Strings = {
   "eink.ui.category.images": "Immagini",
   "eink.ach.all": "Li hai tutti.",
   "eink.ui.screens": "Schermate",
+  "eink.ui.saveFailed": "Non è stato possibile salvare l'impostazione",
+  "eink.design.deleteFailed": "Non è stato possibile rimuovere il layout",
 };
 
 const de: Strings = {
@@ -1162,6 +1170,8 @@ const de: Strings = {
   "eink.ui.category.images": "Bilder",
   "eink.ach.all": "Du hast alle.",
   "eink.ui.screens": "Ansichten",
+  "eink.ui.saveFailed": "Die Einstellung konnte nicht gespeichert werden",
+  "eink.design.deleteFailed": "Der Entwurf konnte nicht entfernt werden",
 };
 
 const ptBR: Strings = {
@@ -1391,6 +1401,8 @@ const ptBR: Strings = {
   "eink.ui.category.images": "Imagens",
   "eink.ach.all": "Você tem todas.",
   "eink.ui.screens": "Telas",
+  "eink.ui.saveFailed": "Não foi possível salvar a configuração",
+  "eink.design.deleteFailed": "Não foi possível remover o layout",
 };
 
 export const EINK_STRINGS = { es, en, fr, it, de, "pt-BR": ptBR } as const;

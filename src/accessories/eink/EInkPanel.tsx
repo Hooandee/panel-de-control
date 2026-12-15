@@ -82,14 +82,17 @@ function drawnWith(prefs: EInkPrefs, design: EInkDesign | null, style?: EInkStyl
 }
 
 function thumbnail(slot: string, screen: EInkScreen, prefs: EInkPrefs, design: EInkDesign | null,
-  style?: EInkStyle): Promise<Uint8Array> {
+  style: EInkStyle | undefined, wanted: () => boolean): Promise<Uint8Array | null> {
   const key = `${slot}|${Math.floor(Date.now() / THUMB_TTL_MS)}|${drawnWith(prefs, design, style)}`;
   const cached = thumbs.get(slot);
   if (cached?.key === key) return Promise.resolve(cached.bits);
   const job = queue.then(() => new Promise((r) => setTimeout(r, THUMB_GAP_MS)))
-    .then(() => renderScreen(screen, prefs, Date.now(), THUMB_SCALE, design, style)).then(({ bits }) => {
-    thumbs.set(slot, { key, bits });
-    return bits;
+    // The tile that asked may be gone by now: the menu closed, or the gallery turned to another
+    // kind. Drawing a page nobody is looking at costs the renderer a turn for nothing.
+    .then(() => (wanted() ? renderScreen(screen, prefs, Date.now(), THUMB_SCALE, design, style) : null)).then((drawn) => {
+    if (!drawn) return null;
+    thumbs.set(slot, { key, bits: drawn.bits });
+    return drawn.bits;
   });
   queue = job.catch(() => undefined);
   return job;
@@ -105,7 +108,9 @@ const InkTile: FC<{ slot?: string; screen: EInkScreen; prefs: EInkPrefs; label: 
   const id = slot ?? screen;
   useEffect(() => {
     let live = true;
-    void thumbnail(id, screen, prefs, design, style).then((value) => { if (live) setBits(value); }).catch(() => undefined);
+    void thumbnail(id, screen, prefs, design, style, () => live)
+      .then((value) => { if (live && value) setBits(value); })
+      .catch(() => undefined);
     return () => { live = false; };
   }, [id, style, drawnWith(prefs, design)]);
   return (
@@ -195,6 +200,8 @@ export const EInkPanel: FC = () => {
   const [category, setCategoryState] = useState<string | null>(lastCategory);
   const setCategory = (id: string) => { lastCategory = id; setCategoryState(id); };
   const [failed, setFailed] = useState(false);
+  // What went wrong with the last thing the user asked for, said under the preview.
+  const [warning, setWarning] = useState<string | null>(null);
   const [designs, setDesigns] = useState<EInkDesign[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
   // Tried on in the menu: none of it reaches the panel or the settings until «Mostrar en la placa».
@@ -203,9 +210,17 @@ export const EInkPanel: FC = () => {
   const [forAll, setForAllState] = useState(lastForAll);
   const setForAll = (on: boolean) => { lastForAll = on; setForAllState(on); };
   const settled = useRef<Promise<unknown>>(Promise.resolve());
+  // A poll that started before a setting was written answers after it: whatever is older than the
+  // last write is dropped, or the menu would show the setting as it was for the next few seconds.
+  const written = useRef(0);
   const refresh = () => {
-    void getEInkState().then((value) => { setState(value); setFailed(false); }).catch(() => setFailed(true));
-      void einkDesigns().then(setDesigns).catch(() => undefined);
+    const at = written.current;
+    void getEInkState().then((value) => {
+      if (written.current !== at) return;
+      setState(value);
+      setFailed(false);
+    }).catch(() => setFailed(true));
+    void einkDesigns().then(setDesigns).catch(() => undefined);
   };
 
   useEffect(() => {
@@ -266,7 +281,13 @@ export const EInkPanel: FC = () => {
   const isOnPanel = (screen: EInkScreen, design: EInkDesign | null = null) => !!state.last_push?.ok
     && screenOfScene(scene) === screen && (screen !== "composer" || designOfScene(scene) === (design?.id ?? null));
   const update = (changes: Parameters<typeof setEInkPrefs>[0]) => {
-    const job = setEInkPrefs(changes).then((r) => { if (r.ok) setState(r as unknown as EInkState); }).catch(() => undefined);
+    written.current += 1;
+    const job = setEInkPrefs(changes).then((r) => {
+      // A setting the backend could not write is a setting that will be back as it was: say so
+      // rather than show it as taken.
+      if (r.ok) setState(r as unknown as EInkState);
+      else setWarning(t("eink.ui.saveFailed"));
+    }).catch(() => setWarning(t("eink.ui.saveFailed")));
     settled.current = job;
     return job;
   };
@@ -338,12 +359,14 @@ export const EInkPanel: FC = () => {
         const at = designs.findIndex((entry) => entry.id === design.id);
         const neighbour = designs[at + 1] ?? designs[at - 1];
         focusSoon(neighbour ? tileKey("design", neighbour.id) : t("eink.design.new"));
-        void deleteEInkDesign(design.id).then(() => {
+        void deleteEInkDesign(design.id).then((result) => {
+          if (!result?.ok) throw new Error("kept");
           forgetEInkDesigns();
           if (picked === design.id) setPicked(null);
+          setWarning(null);
           repaintEInk();
           refresh();
-        });
+        }).catch(() => setWarning(t("eink.design.deleteFailed")));
       }} />);
   };
 
@@ -373,8 +396,9 @@ export const EInkPanel: FC = () => {
             send={{ label: t("eink.ui.show"), sending: t("eink.ui.sending"), done: t("eink.ui.shown"), can: canShow,
               busy: status === "sending", onShow: show }}
             footer={(
-              <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, textAlign: "center", lineHeight: 1.35 }}>
-                {state.remembered ? t("eink.ui.refreshes", { n: state.writes.last_day }) : t("eink.ui.firstUse")}
+              <span style={{ fontSize: theme.font.caption, color: warning ? theme.color.warn : theme.color.textMuted,
+                textAlign: "center", lineHeight: 1.35 }}>
+                {warning ?? (state.remembered ? t("eink.ui.refreshes", { n: state.writes.last_day }) : t("eink.ui.firstUse"))}
               </span>
             )}
           />

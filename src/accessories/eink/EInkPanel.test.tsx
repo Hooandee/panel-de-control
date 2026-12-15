@@ -7,6 +7,7 @@ import type { EInkDesign, EInkPrefs, EInkState } from "../../api";
 const api = vi.hoisted(() => ({
   state: vi.fn(), setPrefs: vi.fn(), list: vi.fn(), remove: vi.fn(), search: vi.fn(), pause: vi.fn(),
 }));
+const modal = vi.hoisted(() => ({ last: null as unknown }));
 const engine = vi.hoisted(() => ({
   render: vi.fn(), show: vi.fn(async () => "queued"), repaint: vi.fn(),
   // The real one resolves Surprise by the day; here a look that does not move with the clock.
@@ -18,7 +19,13 @@ const engine = vi.hoisted(() => ({
 
 vi.mock("@decky/ui", () => ({
   DialogButton: ({ children, onClick, style, "aria-label": label }: any) => <button style={style} aria-label={label} onClick={onClick}>{children}</button>,
-  Focusable: ({ children, onClick, style, "aria-label": label }: any) => <div style={style} aria-label={label} onClick={onClick}>{children}</div>,
+  // The gamepad's options button is what throws a design away: a button of its own here.
+  Focusable: ({ children, onClick, style, "aria-label": label, onOptionsButton }: any) => (
+    <div style={style} aria-label={label} onClick={onClick}>
+      {children}
+      {onOptionsButton && <button aria-label={`options:${label}`} onClick={onOptionsButton} />}
+    </div>
+  ),
   PanelSectionRow: ({ children }: any) => <div>{children}</div>,
   ToggleField: ({ label, checked, onChange }: any) => <button aria-label={label} aria-pressed={checked} onClick={() => onChange(!checked)} />,
   NavEntryPositionPreferences: { MAINTAIN_X: 2 },
@@ -52,7 +59,7 @@ vi.mock("../parts", () => ({
 }));
 vi.mock("../CityModal", () => ({ openCityModal: vi.fn() }));
 vi.mock("../editorRoute", () => ({ openEditor: vi.fn() }));
-vi.mock("../../navigation/showModal", () => ({ showModal: vi.fn() }));
+vi.mock("../../navigation/showModal", () => ({ showModal: (element: unknown) => { modal.last = element; } }));
 vi.mock("../../navigation/refocusWhenRemoved", () => ({ useRefocusWhenRemoved: () => undefined, focusControl: () => false }));
 
 import { forgetEInkDesigns, sceneOf } from "./designs";
@@ -185,6 +192,30 @@ describe("the looks offered under the gallery", () => {
     expect(screen.queryByText("eink.style.swiss")).toBeNull();
   });
 
+  it("does not let an older answer put a setting back as it was", async () => {
+    vi.useFakeTimers();
+    try {
+      // The poll that is already on its way when the user turns something on answers afterwards.
+      let answer = (value: EInkState) => { void value; };
+      render(<EInkPanel />);
+      await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+      api.state.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+
+      api.setPrefs.mockResolvedValueOnce({ ok: true, ...state({ prefs: prefs({ notebook: false }) }) });
+      fireEvent.click(screen.getByLabelText("eink.ui.notebook"));
+      await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+      expect(screen.getByLabelText("eink.ui.notebook").getAttribute("aria-pressed")).toBe("false");
+
+      answer(state({ prefs: prefs({ notebook: true }) }));
+      await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+      expect(screen.getByLabelText("eink.ui.notebook").getAttribute("aria-pressed"),
+        "the poll from before the change is dropped").toBe("false");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("asks the panel what Surprise would wear, not what the page is wearing now", async () => {
     api.state.mockResolvedValue(state({ prefs: prefs({ style: "poster", styles: { clock: "retro" } }) }));
     await open("eink.screen.clock", "eink.ui.category.info");
@@ -256,6 +287,16 @@ describe("the designs row of the quick access menu", () => {
     const dots = screen.getAllByLabelText("eink.ui.badge.onPanel");
     expect(dots, "the dot stays with Alpha, the one that was sent").toHaveLength(1);
     expect(dots[0].parentElement?.textContent).toBe("Alpha");
+  });
+
+  it("says so when a design could not be thrown away, and keeps it", async () => {
+    api.remove.mockResolvedValue({ ok: false, error: "disk" });
+    await openDesigns();
+    fireEvent.click(screen.getByLabelText("options:design:aaaaaaaa"));
+    await act(async () => { await (modal.last as { props: { onConfirm: () => void } }).props.onConfirm(); });
+    await settle();
+    expect(screen.getByText("eink.design.deleteFailed")).toBeTruthy();
+    expect(screen.getAllByText("Alpha").length, "the design is still in the list").toBeGreaterThan(0);
   });
 
   it("waits for the design it just chose to be stored before sending it", async () => {

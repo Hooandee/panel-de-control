@@ -79,6 +79,21 @@ describe("the design editor", () => {
     expect(screen.getByText("eink.design.pieceOf")).toBeTruthy();
   });
 
+  it("leaves a panel that chooses for itself choosing", async () => {
+    render(<DesignBody initial={design} prefs={{ ...prefs, mode: "auto" } as EInkPrefs} onSaved={() => undefined} />);
+    addPiece("time", "clock");
+    await act(async () => { fireEvent.click(screen.getByText("eink.ui.show")); });
+    expect(api.prefs).toHaveBeenCalledWith({ design: "a1b2c3d4" });
+    expect(api.prefs, "the rotation is not pinned to the design").not.toHaveBeenCalledWith(expect.objectContaining({ mode: "composer" }));
+  });
+
+  it("pins the panel to the design when it was already pinned to a page", async () => {
+    render(<DesignBody initial={design} prefs={{ ...prefs, mode: "clock" } as unknown as EInkPrefs} onSaved={() => undefined} />);
+    addPiece("time", "clock");
+    await act(async () => { fireEvent.click(screen.getByText("eink.ui.show")); });
+    expect(api.prefs).toHaveBeenCalledWith({ mode: "composer", design: "a1b2c3d4" });
+  });
+
   it("stays open when the faceplate cannot be set, and sends again when asked", async () => {
     const close = vi.fn();
     api.prefs.mockResolvedValueOnce({ ok: false, error: "nope" } as never);

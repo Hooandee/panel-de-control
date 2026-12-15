@@ -178,10 +178,13 @@ export const DesignBody: FC<{ initial: EInkDesign; prefs: EInkPrefs; onSaved: (i
     try {
       const saved = await save();
       if (saved === null) return;
-      const stored = await setEInkPrefs({ mode: "composer", design: saved });
+      // Showing a design is not pinning the panel to it: a panel left to choose for itself keeps
+      // choosing, and the design holds its turn like any other page the user puts up by hand.
+      const mode = prefs.mode === "auto" ? "auto" : "composer";
+      const stored = await setEInkPrefs(mode === "auto" ? { design: saved } : { mode, design: saved });
       // Nothing of this is worth losing the editor over: the design is saved and can be sent again.
       if (!stored?.ok) return setWarning(t("eink.design.showFailed"));
-      const outcome = await showOnPanel("composer", { ...prefs, mode: "composer", design: saved }, "user",
+      const outcome = await showOnPanel("composer", { ...prefs, mode, design: saved }, "user",
         { id: saved, name, blocks });
       if (outcome === "failed" || outcome === "unsupported") return setWarning(t("eink.design.showFailed"));
       close();
