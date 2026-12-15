@@ -50,6 +50,9 @@ _ADVERT_BATTERY_S = 3600.0
 _BATTERY_FRESH_S = 3600.0
 # BlueZ drops an unpaired device ~30 s after it stops listening; the panel is still there.
 _SEEN_S = 900.0
+# What BlueZ answers once it has dropped the device object the advert points at, which it does for
+# an unpaired panel while the machine sleeps. The panel is there; the path to it is not.
+_GONE_MARKS = ("unknownobject", "does not exist")
 _BATTERY_LOG_GAP_S = 3600.0
 _BATTERY_LOG_SPAN_S = 14 * 24 * 3600.0
 
@@ -175,6 +178,9 @@ class EInkService:
         self._retry_at = 0.0
         self._failures = 0
         self._not_found = 0
+        # Whether the path to the panel was already thrown away and looked up again since the last
+        # frame that went out: it is worth doing once, not over and over.
+        self._rediscovered = False
         self._safe_left = 0
         self._last_push: dict | None = None
         self._wake: Callable[[], None] = lambda: None
@@ -582,6 +588,7 @@ class EInkService:
         with self._lock:
             self._governor.record(request.digest, ok=True, kind=request.kind)
             self._failures = self._not_found = 0
+            self._rediscovered = False
             self._safe_left = max(0, self._safe_left - 1)
             self._probe = "ready"
             if generation == self._generation:
@@ -613,12 +620,23 @@ class EInkService:
 
     def _failed(self, request: Request, error: Exception, fast: bool) -> None:
         stage = getattr(error, "stage", None) or type(error).__name__
+        # A device object that is no longer there is not a panel that is no longer there: BlueZ
+        # forgets an unpaired device while the machine sleeps, and the advert in hand points at
+        # nothing. Waiting out a backoff only keeps the panel blank for longer; looking for it again
+        # takes a second. Once per frame, so a panel that really is gone still backs off.
+        vanished = any(mark in str(error).lower() for mark in _GONE_MARKS)
         self._close_link()
         with self._lock:
-            wait = _RETRY_S[min(self._failures, len(_RETRY_S) - 1)]
+            lost_path = vanished and not self._rediscovered
+            wait = 0.0 if lost_path else _RETRY_S[min(self._failures, len(_RETRY_S) - 1)]
             self._failures += 1
             if stage in _SAFE_AFTER:
                 self._safe_left = _SAFE_TRANSFERS
+            if lost_path:
+                self._rediscovered = True
+                self._advert, self._live, self._seen_at = None, False, float("-inf")
+                self._scanned_at = float("-inf")
+                self._search = True
             if self._pending is request:
                 self._retry_at = self._monotonic() + wait
             self._probe = "failed"
@@ -628,7 +646,10 @@ class EInkService:
         with self._lock:
             self._governor.forget_shown()
         self._log("WARNING", "eink_push_failed", stage=stage, error=scrub(error), kind=request.kind,
-                  fast=fast, failures=self._failures, retry_s=wait)
+                  fast=fast, failures=self._failures, retry_s=wait, rediscover=lost_path)
+        if lost_path:
+            # The next tick looks for the panel again instead of waiting for the next round.
+            self._wake()
         if request.kind == "restore":
             # The machine is going to sleep: a retry would land after it wakes up.
             self._finish(request, "failed")

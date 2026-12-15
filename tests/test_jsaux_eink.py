@@ -172,7 +172,7 @@ class FakeRadio:
         self.link_battery = link_battery
         self.on_query = on_query
         self.links: list[FakeGatt] = []
-        self.scans = 0
+        self.scans = self.opens = 0
 
     def snapshot(self):
         return bluez.Snapshot("/org/bluez/hci0", self.powered, tuple(self.adverts))
@@ -185,8 +185,10 @@ class FakeRadio:
         return self.snapshot()
 
     def open(self, advert):
+        self.opens += 1
         if self.fail:
-            raise LinkError(self.fail)
+            # A stage on its own, or a stage with what D-Bus said about it.
+            raise LinkError(*(self.fail if isinstance(self.fail, tuple) else (self.fail,)))
         link = FakeGatt(info=info_reply(self.link_battery), on_query=self.on_query)
         link.close = lambda: None
         self.links.append(link)
@@ -1101,3 +1103,50 @@ def test_a_frame_dropped_while_the_panel_was_being_asked_about_itself_is_never_w
     assert automatic.outcome == "superseded"
     assert svc.state()["shown"] == frame_digest(shown), "what the user asked for is still up"
     assert not [w for w, _ in radio.links[-1].writes if w[1] == protocol.CMD_SEND_DATA], "no packet was written"
+
+
+def test_a_panel_bluez_forgot_while_asleep_is_looked_up_again_without_waiting(tmp_path):
+    """BlueZ drops the object of an unpaired device while the machine sleeps: the path, not the panel."""
+    radio = FakeRadio()
+    svc, _, logs = make(tmp_path, radio)
+    svc.push(frame(1), "user")
+    svc.tick()
+    assert svc.state()["last_push"]["ok"]
+    svc._close_link()
+
+    # Back from sleep: the advert in hand points at an object that is gone, and connecting says so.
+    radio.adverts = []
+    radio.found = [_advert()]
+    radio.fail = ("connect", 'org.freedesktop.DBus.Error.UnknownObject: Method "Connect" ...')
+    request = svc.push(frame(2), "scheduled")
+    svc.tick()
+    assert svc.state()["last_push"]["ok"] is False
+    assert any(fields.get("rediscover") for _, fields in logs), "it says it is looking again"
+
+    # The object is back once BlueZ has seen the panel advertise again. No clock moved: the next
+    # tick looks for it and sends, instead of waiting out the ten seconds a failure usually costs.
+    radio.fail = None
+    svc.tick()
+    assert radio.scans == 1, "it looked for the panel again"
+    assert request.outcome == "shown"
+    assert svc.state()["last_push"]["ok"]
+
+
+def test_a_panel_that_is_really_gone_still_backs_off(tmp_path):
+    radio = FakeRadio(fail=("connect", "org.freedesktop.DBus.Error.UnknownObject: nothing there"))
+    svc, clock, _ = make(tmp_path, radio)
+    svc.push(frame(1), "user")
+    svc.tick()
+    assert svc.state()["last_push"]["ok"] is False
+
+    # It looks again once, at once. That attempt fails too, and from there it waits as usual: a
+    # panel that is really gone is not worth a scan every second.
+    attempts = radio.opens
+    svc.tick()
+    assert radio.opens == attempts + 1, "the one look it is worth"
+    svc.tick()
+    svc.tick()
+    assert radio.opens == attempts + 1, "and then it waits"
+    clock.t += 301
+    svc.tick()
+    assert radio.opens > attempts + 1, "the usual backoff, once the free look is spent"
