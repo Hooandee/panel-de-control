@@ -7,7 +7,15 @@ import type { EInkDesign, EInkPrefs, EInkState } from "../../api";
 const api = vi.hoisted(() => ({
   state: vi.fn(), setPrefs: vi.fn(), list: vi.fn(), remove: vi.fn(), search: vi.fn(), pause: vi.fn(),
 }));
-const engine = vi.hoisted(() => ({ render: vi.fn(), show: vi.fn(async () => "queued"), repaint: vi.fn() }));
+const engine = vi.hoisted(() => ({
+  render: vi.fn(), show: vi.fn(async () => "queued"), repaint: vi.fn(),
+  strip: vi.fn(async () => []),
+  // The real one resolves Surprise by the day; here a look that does not move with the clock.
+  styleFor: vi.fn((screen: string, settings: EInkPrefs) => {
+    const chosen = settings.styles?.[screen as keyof typeof settings.styles] ?? settings.style ?? "surprise";
+    return chosen === "surprise" ? "editorial" : chosen;
+  }),
+}));
 
 vi.mock("@decky/ui", () => ({
   DialogButton: ({ children, onClick, style, "aria-label": label }: any) => <button style={style} aria-label={label} onClick={onClick}>{children}</button>,
@@ -22,7 +30,10 @@ vi.mock("../../api", () => ({
   getEInkState: api.state, setEInkPrefs: api.setPrefs, listEInkDesigns: api.list, deleteEInkDesign: api.remove,
   searchEInk: api.search, pauseJsauxEInkApp: api.pause,
 }));
-vi.mock("./engine", () => ({ renderScreen: engine.render, showOnPanel: engine.show, repaintEInk: engine.repaint }));
+vi.mock("./engine", () => ({
+  renderScreen: engine.render, renderStyles: engine.strip, showOnPanel: engine.show,
+  repaintEInk: engine.repaint, styleFor: engine.styleFor,
+}));
 vi.mock("./frame", async (original) => ({
   ...(await original<Record<string, unknown>>()),
   digest: vi.fn(async () => "digest"),
@@ -72,49 +83,78 @@ afterEach(cleanup);
 
 const settle = async () => { await act(async () => { await Promise.resolve(); await Promise.resolve(); }); };
 
-async function open() {
+async function open(page = "eink.screen.composer") {
   render(<EInkPanel />);
   await settle();
-  fireEvent.click(screen.getByText("eink.screen.composer"));
+  fireEvent.click(screen.getByText(page));
   await settle();
 }
 
+const sendIt = async () => {
+  fireEvent.click(screen.getByText("eink.ui.show"));
+  await settle();
+};
+
 describe("the strip of looks under the preview", () => {
-  it("keeps the look the user taps for every page, and drops what that page had of its own", async () => {
-    api.state.mockResolvedValue(state({ prefs: prefs({ styles: { composer: "retro" } }) }));
-    await open();
+  it("only tries a look on until the user shows it on the panel", async () => {
+    await open("eink.screen.clock");
     fireEvent.click(screen.getByText("eink.style.swiss"));
     await settle();
+    expect(api.setPrefs, "nothing is kept and nothing is sent by looking").not.toHaveBeenCalled();
+    expect(engine.show).not.toHaveBeenCalled();
+    // The page on screen is already wearing it, though.
+    expect(engine.render.mock.calls[engine.render.mock.calls.length - 1]?.[5]).toBe("swiss");
+    await sendIt();
+    expect(api.setPrefs).toHaveBeenCalledWith({ style: "swiss", styles: {} });
+    expect(engine.show).toHaveBeenCalledWith("clock", expect.anything(), "user", null, "swiss");
+  });
+
+  it("lets go of every page when the look is for all of them", async () => {
+    api.state.mockResolvedValue(state({ prefs: prefs({ styles: { clock: "retro", weather: "poster" } }) }));
+    await open("eink.screen.clock");
+    fireEvent.click(screen.getByText("eink.style.swiss"));
+    await sendIt();
     expect(api.setPrefs).toHaveBeenCalledWith({ style: "swiss", styles: {} });
   });
 
-  it("keeps it for this page alone when the user says so", async () => {
-    await open();
+  it("keeps it for this page alone when the user says so, leaving the rest as they were", async () => {
+    api.state.mockResolvedValue(state({ prefs: prefs({ style: "poster", styles: { weather: "negative" } }) }));
+    await open("eink.screen.clock");
     fireEvent.click(screen.getByLabelText("eink.ui.style.all"));
     await settle();
     fireEvent.click(screen.getByText("eink.style.retro"));
-    await settle();
-    expect(api.setPrefs).toHaveBeenCalledWith({ styles: { composer: "retro" } });
+    await sendIt();
+    expect(api.setPrefs).toHaveBeenCalledWith({ styles: { weather: "negative", clock: "retro" } });
+    expect(api.setPrefs, "the look chosen for everything is not touched")
+      .not.toHaveBeenCalledWith(expect.objectContaining({ style: expect.anything() }));
   });
 
   it("hands every page back to the panel when the user asks to be surprised", async () => {
-    api.state.mockResolvedValue(state({ prefs: prefs({ style: "swiss", styles: { composer: "retro" } }) }));
-    await open();
+    api.state.mockResolvedValue(state({ prefs: prefs({ style: "swiss", styles: { clock: "retro" } }) }));
+    await open("eink.screen.clock");
     fireEvent.click(screen.getByLabelText("eink.ui.style.all"));
     await settle();
     fireEvent.click(screen.getByText("eink.style.surprise"));
-    await settle();
+    await sendIt();
     expect(api.setPrefs).toHaveBeenCalledWith({ style: "surprise", styles: {} });
   });
 
-  it("offers the clock faces only while the Standby look is the one on show", async () => {
-    await open();
+  it("offers the clock faces only while the Standby look is the one on show, and tries them on too", async () => {
+    await open("eink.screen.clock");
     expect(screen.queryByText("eink.face.segments")).toBeNull();
     fireEvent.click(screen.getByText("eink.style.standby"));
     await settle();
     fireEvent.click(screen.getByText("eink.face.segments"));
     await settle();
+    expect(api.setPrefs).not.toHaveBeenCalled();
+    expect(engine.render.mock.calls[engine.render.mock.calls.length - 1]?.[1]).toMatchObject({ standby_face: "segments" });
+    await sendIt();
     expect(api.setPrefs).toHaveBeenCalledWith({ standby_face: "segments" });
+  });
+
+  it("leaves the user's own designs out of it: their pieces carry their own faces", async () => {
+    await open();
+    expect(screen.queryByText("eink.style.swiss")).toBeNull();
   });
 });
 

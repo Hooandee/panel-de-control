@@ -21,11 +21,11 @@ import { SectionLabel, SettingDropdown, StatusPill, type StatusTone } from "../p
 import { OnPanelDot, TileRows, tileStyle } from "../tiles";
 import { MAX_BLOCKS } from "./designGrid";
 import { chosenDesign, designRevision, einkDesigns, forgetEInkDesigns, sceneOf, screenOfScene, TEMPLATES, templateDesign } from "./designs";
-import { ROTATABLE, rotationSlot } from "./director";
-import { renderScreen, repaintEInk, showOnPanel } from "./engine";
+import { ROTATABLE } from "./director";
+import { renderScreen, renderStyles, repaintEInk, showOnPanel, styleFor } from "./engine";
 import { EINK_HEIGHT, EINK_WIDTH, digest } from "./frame";
 import { InkPreview } from "./InkPreview";
-import { surpriseStyle } from "./styles/choose";
+import { lookTag } from "./styles";
 import { STANDBY_FACES, STYLE_IDS } from "./styles/types";
 
 const POLL_MS = 3000;
@@ -58,13 +58,19 @@ const THUMB_TTL_MS = 10 * 60_000;
 const THUMB_GAP_MS = 80;
 const thumbs = new Map<string, { key: string; bits: Uint8Array }>();
 let queue: Promise<unknown> = Promise.resolve();
+
+/**
+ * What a drawing of a page depends on. Only the settings that reach the paper are in it, so turning
+ * a page off the rotation, or pinning one, does not send a dozen pages back through the renderer.
+ */
+function drawnWith(prefs: EInkPrefs, design: EInkDesign | null, style?: EInkStyle, face?: EInkStandbyFace): string {
+  return [style ?? "", face ?? prefs.standby_face ?? "", prefs.city?.name ?? "", prefs.rotate_minutes,
+    JSON.stringify(prefs.bonsai), design ? JSON.stringify(design.blocks) : ""].join("|");
+}
+
 function thumbnail(slot: string, screen: EInkScreen, prefs: EInkPrefs, design: EInkDesign | null,
   style?: EInkStyle): Promise<Uint8Array> {
-  // A picture drawn in a look it was handed does not change when another look is chosen: the strip
-  // of looks keeps its thumbnails instead of drawing all eight again on every tap.
-  const { style: _global, styles: _perScreen, ...rest } = prefs;
-  const settings = JSON.stringify(style ? rest : prefs);
-  const key = `${slot}|${Math.floor(Date.now() / THUMB_TTL_MS)}|${settings}|${design ? JSON.stringify(design.blocks) : ""}|${style ?? ""}`;
+  const key = `${slot}|${Math.floor(Date.now() / THUMB_TTL_MS)}|${drawnWith(prefs, design, style)}`;
   const cached = thumbs.get(slot);
   if (cached?.key === key) return Promise.resolve(cached.bits);
   const job = queue.then(() => new Promise((r) => setTimeout(r, THUMB_GAP_MS)))
@@ -76,10 +82,28 @@ function thumbnail(slot: string, screen: EInkScreen, prefs: EInkPrefs, design: E
   return job;
 }
 
+/** The whole strip of looks from one gathering of the page's content, queued behind the gallery. */
+function styleThumbnails(screen: EInkScreen, prefs: EInkPrefs, design: EInkDesign | null,
+  styles: readonly EInkStyle[]): Promise<Record<string, Uint8Array>> {
+  const key = `${screen}|${Math.floor(Date.now() / THUMB_TTL_MS)}|${drawnWith(prefs, design)}`;
+  const cached = stripCache;
+  if (cached?.key === key) return Promise.resolve(cached.bits);
+  const job = queue.then(() => new Promise((r) => setTimeout(r, THUMB_GAP_MS)))
+    .then(() => renderStyles(screen, prefs, styles, Date.now(), THUMB_SCALE, design))
+    .then((drawn) => {
+      const bits = Object.fromEntries(drawn.map(({ style, bits: picture }) => [style, picture]));
+      stripCache = { key, bits };
+      return bits;
+    });
+  queue = job.catch(() => undefined);
+  return job;
+}
+let stripCache: { key: string; bits: Record<string, Uint8Array> } | null = null;
+
 /** A page in the gallery: its real picture over its name. A design also opens its editor with Y. */
 const Tile: FC<{ slot?: string; screen: EInkScreen; prefs: EInkPrefs; label: string; design?: EInkDesign | null;
-  selected: boolean; onPanel: boolean; onPick: () => void; onEdit?: () => void }> = ({
-  slot, screen, prefs, label, design = null, selected, onPanel, onPick, onEdit,
+  style?: EInkStyle; selected: boolean; onPanel: boolean; onPick: () => void; onEdit?: () => void }> = ({
+  slot, screen, prefs, label, design = null, style, selected, onPanel, onPick, onEdit,
 }) => {
   const { t } = useI18n();
   const [bits, setBits] = useState<Uint8Array | null>(null);
@@ -87,9 +111,10 @@ const Tile: FC<{ slot?: string; screen: EInkScreen; prefs: EInkPrefs; label: str
   const id = slot ?? screen;
   useEffect(() => {
     let live = true;
-    void thumbnail(id, screen, prefs, design).then((value) => { if (live) setBits(value); }).catch(() => undefined);
+    void thumbnail(id, screen, prefs, design, style).then((value) => { if (live) setBits(value); }).catch(() => undefined);
     return () => { live = false; };
-  }, [id, JSON.stringify(prefs), design ? JSON.stringify(design.blocks) : ""]);
+    // Only what reaches the paper: the look this page wears, and the few settings it is drawn from.
+  }, [id, style, drawnWith(prefs, design)]);
   const pick = useLive(onPick);
   const edit = useLive(() => onEdit?.());
   return (
@@ -113,20 +138,12 @@ const STYLE_CHOICES: StyleChoice[] = ["surprise", ...STYLE_IDS];
 const CHIP_W = 84;
 
 /** One look, with the page as it is now painted in it. Tapping it shows it in the big preview. */
-const StyleChip: FC<{ choice: StyleChoice; style: EInkStyle; screen: EInkScreen; prefs: EInkPrefs;
-  design: EInkDesign | null; active: boolean; onPick: () => void }> = ({ choice, style, screen, prefs, design, active, onPick }) => {
+const StyleChip: FC<{ choice: StyleChoice; bits: Uint8Array | null; active: boolean; onPick: () => void }> = ({
+  choice, bits, active, onPick,
+}) => {
   const { t } = useI18n();
-  const [bits, setBits] = useState<Uint8Array | null>(null);
   const [focused, setFocused] = useState(false);
   const chip = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    let live = true;
-    void thumbnail(`style:${choice}:${screen}`, screen, prefs, design, style)
-      .then((value) => { if (live) setBits(value); }).catch(() => undefined);
-    return () => { live = false; };
-    // Not the chosen look: this chip paints the one it is named after, whatever the settings say.
-  }, [choice, style, screen, prefs.city?.name, prefs.standby_face, prefs.rotate_minutes,
-    design ? JSON.stringify(design.blocks) : ""]);
   const pick = useLive(onPick);
   return (
     <Focusable ref={chip} onActivate={pick} onClick={pick}
@@ -147,34 +164,57 @@ const StyleChip: FC<{ choice: StyleChoice; style: EInkStyle; screen: EInkScreen;
   );
 };
 
+/** The four clock faces of the Standby look. Its own component so that the row going away, when
+ *  another look is chosen, hands the gamepad focus on instead of dropping it. */
+const FaceRow: FC<{ face: EInkStandbyFace; onFace: (face: EInkStandbyFace) => void }> = ({ face, onFace }) => {
+  const { t } = useI18n();
+  const row = useRef<HTMLDivElement>(null);
+  useRefocusWhenRemoved(row);
+  return (
+    <>
+      <SectionLabel>{t("eink.ui.face")}</SectionLabel>
+      <Focusable ref={row} flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X}
+        style={{ display: "flex", gap: theme.space.xs }}>
+        {STANDBY_FACES.map((value) => (
+          <DialogButton key={value} onClick={() => onFace(value)}
+            style={{ ...rowChipStyle(value === face), flex: 1, minWidth: 0, justifyContent: "center", padding: "5px 6px",
+              fontSize: 11, fontWeight: 700 }}>
+            {t(`eink.face.${value}`)}
+          </DialogButton>
+        ))}
+      </Focusable>
+    </>
+  );
+};
+
 /** The row of looks under the preview, and the clock face when the look on show is the Standby one. */
 const StylePicker: FC<{ screen: EInkScreen; prefs: EInkPrefs; design: EInkDesign | null; choice: StyleChoice;
-  style: EInkStyle; forAll: boolean; onChoose: (choice: StyleChoice) => void; onForAll: (on: boolean) => void;
-  onFace: (face: EInkStandbyFace) => void }> = ({ screen, prefs, design, choice, style, forAll, onChoose, onForAll, onFace }) => {
+  style: EInkStyle; face: EInkStandbyFace; forAll: boolean; onChoose: (choice: StyleChoice) => void;
+  onForAll: (on: boolean) => void; onFace: (face: EInkStandbyFace) => void }> = ({
+  screen, prefs, design, choice, style, face, forAll, onChoose, onForAll, onFace,
+}) => {
   const { t } = useI18n();
-  const face = prefs.standby_face ?? "round";
+  const [strip, setStrip] = useState<Record<string, Uint8Array>>({});
+  useEffect(() => {
+    let live = true;
+    setStrip({});
+    void styleThumbnails(screen, prefs, design, STYLE_IDS)
+      .then((value) => { if (live) setStrip(value); }).catch(() => undefined);
+    return () => { live = false; };
+    // One gathering of the page for the whole strip; the chosen look is not part of what it draws.
+  }, [screen, drawnWith(prefs, design, undefined, face)]);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>
       <SectionLabel>{t("eink.ui.style")}</SectionLabel>
       <Focusable flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X}
         style={{ display: "flex", gap: theme.space.xs, overflowX: "auto", scrollbarWidth: "none", paddingBottom: 2 }}>
         {STYLE_CHOICES.map((value) => (
-          <StyleChip key={value} choice={value} style={value === "surprise" ? style : value} screen={screen} prefs={prefs}
-            design={design} active={value === choice} onPick={() => onChoose(value)} />
+          <StyleChip key={value} choice={value} bits={strip[value === "surprise" ? style : value] ?? null}
+            active={value === choice} onPick={() => onChoose(value)} />
         ))}
       </Focusable>
-      {style === "standby" && (
-        <Focusable flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X}
-          style={{ display: "flex", gap: theme.space.xs }}>
-          {STANDBY_FACES.map((value) => (
-            <DialogButton key={value} onClick={() => onFace(value)}
-              style={{ ...rowChipStyle(value === face), flex: 1, minWidth: 0, justifyContent: "center", padding: "5px 6px",
-                fontSize: 11, fontWeight: 700 }}>
-              {t(`eink.face.${value}`)}
-            </DialogButton>
-          ))}
-        </Focusable>
-      )}
+      <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.35 }}>{t("eink.ui.style.desc")}</span>
+      {style === "standby" && <FaceRow face={face} onFace={onFace} />}
       <ToggleField label={t("eink.ui.style.all")} description={t("eink.ui.style.all.desc")} checked={forAll}
         onChange={onForAll} />
     </div>
@@ -261,8 +301,10 @@ export const EInkPanel: FC = () => {
   const [failed, setFailed] = useState(false);
   const [designs, setDesigns] = useState<EInkDesign[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
-  // The look the user just tapped, before the backend has heard about it.
+  // What the user is trying on: nothing of this reaches the panel, or the settings, until they say
+  // «Mostrar en la placa».
   const [styleDraft, setStyleDraft] = useState<{ screen: EInkScreen; choice: StyleChoice } | null>(null);
+  const [faceDraft, setFaceDraft] = useState<EInkStandbyFace | null>(null);
   const [forAll, setForAllState] = useState(lastForAll);
   const setForAll = (on: boolean) => { lastForAll = on; setForAllState(on); };
   // The last change sent to the backend: what is shown waits for it.
@@ -296,24 +338,26 @@ export const EInkPanel: FC = () => {
   const mine = prefs ? chosenDesign(designs, { design: picked ?? prefs.design }) : null;
   const page = current === "composer" ? mine : null;
 
-  // The look on show: what the user just tapped, else what was chosen for this page, else the global
-  // one. Surprise resolves to the look the panel would be wearing right now.
-  const choice: StyleChoice = (styleDraft?.screen === current ? styleDraft.choice : null)
-    ?? (prefs ? prefs.styles?.[current] ?? prefs.style ?? "surprise" : "surprise");
-  const look = prefs && choice === "surprise"
-    ? surpriseStyle(rotationSlot(Date.now(), prefs.rotate_minutes))
-    : choice === "surprise" ? "editorial" : choice;
+  // What was chosen for this page, and what the user is trying on over it. The look Surprise wears
+  // is the one the panel would be wearing for this page today: it does not move under the hand.
+  const saved: StyleChoice = prefs ? prefs.styles?.[current] ?? prefs.style ?? "surprise" : "surprise";
+  const choice: StyleChoice = (styleDraft?.screen === current ? styleDraft.choice : null) ?? saved;
+  const face = faceDraft ?? prefs?.standby_face ?? "round";
+  const look: EInkStyle = !prefs || current === "composer" ? "editorial"
+    : choice === "surprise" ? styleFor(current, prefs, Date.now()) : choice;
+  // The page is drawn with the clothes being tried on, not with the ones on disk.
+  const shownPrefs = prefs ? { ...prefs, standby_face: face } : null;
 
   useEffect(() => {
-    if (!prefs) return undefined;
+    if (!shownPrefs) return undefined;
     let live = true;
-    void renderScreen(current, prefs, Date.now(), 1, page, look).then(async ({ bits, frame }) => {
+    void renderScreen(current, shownPrefs, Date.now(), 1, page, look).then(async ({ bits, frame }) => {
       const sum = await digest(frame);
       if (live) setPreview({ bits, sum });
     }).catch(() => undefined);
     return () => { live = false; };
     // The design's own pieces are part of what is drawn: editing one has to redraw the preview.
-  }, [current, look, JSON.stringify(prefs), page ? designRevision(page) : "", Math.floor(Date.now() / 60_000)]);
+  }, [current, look, face, JSON.stringify(prefs), page ? designRevision(page) : "", Math.floor(Date.now() / 60_000)]);
 
   if (!state || !prefs) {
     return failed
@@ -326,12 +370,27 @@ export const EInkPanel: FC = () => {
   // Live pages (a clock, friends online) redraw slightly differently every minute: what is on the panel
   // is the page that was last sent, not a pixel-identical copy of this preview. Two designs are both
   // the "composer" screen, so the frame is named after the very design that was sent.
-  const onPanel = (!!preview && preview.sum === state.shown) || (!!state.last_push?.ok && scene === sceneOf(current, page, look));
+  const onPanel = (!!preview && preview.sum === state.shown)
+    || (!!state.last_push?.ok && scene === sceneOf(current, page, lookTag(look, face)));
   const update = (changes: Parameters<typeof setEInkPrefs>[0]) => {
     const job = setEInkPrefs(changes).then((r) => { if (r.ok) setState(r as unknown as EInkState); }).catch(() => undefined);
     settled.current = job;
     return job;
   };
+  /**
+   * The look being tried on becomes the chosen one: for every page, or for this one alone. «Para
+   * todas» lets go of what any page had of its own, since a page would go on wearing that instead;
+   * with it off, the look chosen for everything is left exactly as it was.
+   */
+  const keepStyle = async () => {
+    const value = styleDraft?.screen === current ? styleDraft.choice : null;
+    if (faceDraft && faceDraft !== prefs.standby_face) await update({ standby_face: faceDraft });
+    if (!value || value === saved) return;
+    // Surprise is the panel choosing for itself: it always lets go of every page, not just this one.
+    if (forAll || value === "surprise") await update({ style: value, styles: {} });
+    else await update({ styles: { ...(prefs.styles ?? {}), [current]: value } });
+  };
+
   const show = async () => {
     if (sending || onPanel) return;
     setSending(true);
@@ -340,9 +399,12 @@ export const EInkPanel: FC = () => {
       await settled.current;
       if (prefs.mode !== "auto") await update({ mode: current, ...(page ? { design: page.id } : {}) });
       else if (page && prefs.design !== page.id) await update({ design: page.id });
-      await showOnPanel(current, { ...prefs, mode: prefs.mode === "auto" ? "auto" : current, design: page?.id ?? prefs.design },
-        "user", page, look);
+      await keepStyle();
+      await showOnPanel(current, { ...prefs, standby_face: face, mode: prefs.mode === "auto" ? "auto" : current,
+        design: page?.id ?? prefs.design }, "user", page, look);
       setDraft(null);
+      setStyleDraft(null);
+      setFaceDraft(null);
       refresh();
     } finally {
       setSending(false);
@@ -354,19 +416,6 @@ export const EInkPanel: FC = () => {
   const toggleRotation = (screen: EInkScreen) => {
     const next = rotation.has(screen) ? prefs.rotation.filter((s) => s !== screen) : [...prefs.rotation, screen];
     if (next.length) update({ rotation: next });
-  };
-
-  /**
-   * A look is kept the moment it is tapped: for every page, or for this one alone. Choosing it for
-   * all also clears what this page had of its own, or the page would go on wearing that instead.
-   */
-  const chooseStyle = (value: StyleChoice) => {
-    setStyleDraft({ screen: current, choice: value });
-    const rest = { ...(prefs.styles ?? {}) };
-    delete rest[current];
-    // Surprise is the panel choosing for itself: it always lets go of every page, not just this one.
-    const global = forAll || value === "surprise";
-    void update(global ? { style: value, styles: rest } : { styles: { ...rest, [current]: value } }).then(repaintEInk);
   };
 
   const openDesign = (design: EInkDesign) => openEditor({
@@ -429,9 +478,11 @@ export const EInkPanel: FC = () => {
                 {currentName}{pinned === current ? ` · ${t("eink.ui.pinned")}` : ""}
               </span>
             </div>
-            <StylePicker screen={current} prefs={prefs} design={page} choice={choice} style={look} forAll={forAll}
-              onChoose={chooseStyle} onForAll={setForAll}
-              onFace={(face) => void update({ standby_face: face }).then(repaintEInk)} />
+            {current !== "composer" && (
+              <StylePicker screen={current} prefs={prefs} design={page} choice={choice} style={look} face={face}
+                forAll={forAll} onChoose={(value) => setStyleDraft({ screen: current, choice: value })}
+                onForAll={setForAll} onFace={setFaceDraft} />
+            )}
             <DialogButton onClick={() => void show()} aria-disabled={!canShow || onPanel}
               style={{ opacity: canShow ? 1 : 0.5, width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, fontWeight: 750,
                 background: onPanel ? theme.color.hairline : theme.color.accent, color: onPanel ? theme.color.textMuted : theme.color.onAccent }}>
@@ -456,6 +507,7 @@ export const EInkPanel: FC = () => {
             {SCREENS.map((screen) => (
               <Tile key={screen} screen={screen} prefs={prefs} label={t(`eink.screen.${screen}`)}
                 design={screen === "composer" ? mine ?? templateDesign(TEMPLATES[0], t("eink.design.template.cover")) : null}
+                style={styleFor(screen, prefs, Date.now())}
                 selected={screen === current} onPanel={onPanel && screen === current} onPick={() => setDraft(screen)} />
             ))}
           </TileRows>
