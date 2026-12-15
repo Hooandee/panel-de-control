@@ -48,7 +48,7 @@
           "maxLength": 512
         },
         "format": {
-          "const": "zip"
+          "enum": ["zip", "7z"]
         }
       },
       "required": [
