@@ -54,6 +54,7 @@ export interface InkFriends {
 }
 
 const NEWS_TTL_MS = 60 * 60_000;
+const NEWS_TIMEOUT_MS = 5000;
 const NEWS_URL = "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?count=3&maxlength=1&feeds=steam_community_announcements&appid=";
 
 export function recentGames(limit = 6, now = Date.now()): InkGame[] {
@@ -205,21 +206,28 @@ export function friends(): InkFriends {
 
 const newsCache = new Map<string, { at: number; items: InkNews[] }>();
 
-/** Official announcements only: third-party feeds arrive in any language and are mostly noise. */
-export async function news(games: InkGame[], now = Date.now()): Promise<InkNews[]> {
+/**
+ * Official announcements only: third-party feeds arrive in any language and are mostly noise. Says
+ * how many of the games it could not ask about, so a paper missing its news can be drawn again.
+ */
+export async function news(games: InkGame[], now = Date.now()): Promise<{ items: InkNews[]; missing: number }> {
   const lists = await Promise.all(games.map(async (game) => {
     const cached = newsCache.get(game.appid);
-    if (cached && now - cached.at < NEWS_TTL_MS) return cached.items;
+    if (cached && now - cached.at < NEWS_TTL_MS) return { items: cached.items, ok: true };
     try {
-      const response = await fetch(NEWS_URL + encodeURIComponent(game.appid));
+      // A request that never answers would hold the engine's tick: the page goes up without the news.
+      const response = await fetch(NEWS_URL + encodeURIComponent(game.appid), { signal: AbortSignal.timeout(NEWS_TIMEOUT_MS) });
       const items: Loose[] = response.ok ? (await response.json())?.appnews?.newsitems ?? [] : [];
       const shaped = items.map((item) => ({ appid: game.appid, game: game.name, title: String(item.title ?? "").trim(), date: (Number(item.date) || 0) * 1000 }))
         .filter((item) => item.title);
       newsCache.set(game.appid, { at: now, items: shaped });
-      return shaped;
+      return { items: shaped, ok: response.ok };
     } catch {
-      return cached?.items ?? [];
+      return { items: cached?.items ?? [], ok: false };
     }
   }));
-  return lists.flat().sort((a, b) => b.date - a.date);
+  return {
+    items: lists.flatMap((list) => list.items).sort((a, b) => b.date - a.date),
+    missing: lists.filter((list) => !list.ok).length,
+  };
 }

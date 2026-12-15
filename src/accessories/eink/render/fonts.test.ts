@@ -53,6 +53,12 @@ describe("the faces a page writes with", () => {
 
   it("is happy on a renderer with no font list at all", async () => {
     const doc = document.implementation.createHTMLDocument("bare");
-    await expect(inkFontsReady(["vt323"], doc)).resolves.toBeUndefined();
+    await expect(inkFontsReady(["vt323"], doc)).resolves.toBe(true);
+  });
+
+  it("says a face did not arrive, so the page can be drawn again instead of in the wrong type", async () => {
+    const doc = withFonts(vi.fn(async () => { throw new Error("no"); }));
+    expect(await inkFontsReady(["fredoka"], doc)).toBe(false);
+    expect(await inkFontsReady(["fredoka"], withFonts(vi.fn(async () => [{}])))).toBe(true);
   });
 });

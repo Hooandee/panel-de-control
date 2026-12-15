@@ -104,8 +104,10 @@ function loadFamily(key: FontKey, doc: Document): Promise<void> {
 /**
  * A canvas does not wait for a web font, so every face a page writes with is decoded before it is
  * drawn — but never at the cost of the page: a face that fails or hangs leaves the page to be drawn
- * in the fallback of its family, and is tried again the next time something asks for it.
+ * in the fallback of its family, and is tried again the next time something asks for it. Says
+ * whether every face arrived, so a page drawn in the wrong type can be drawn again.
  */
-export function inkFontsReady(keys: readonly FontKey[] = EDITORIAL_FONTS, doc: Document = document): Promise<void> {
-  return Promise.allSettled(keys.map((key) => loadFamily(key, doc))).then(() => undefined);
+export function inkFontsReady(keys: readonly FontKey[] = EDITORIAL_FONTS, doc: Document = document): Promise<boolean> {
+  return Promise.allSettled(keys.map((key) => loadFamily(key, doc)))
+    .then((results) => results.every((result) => result.status === "fulfilled"));
 }
