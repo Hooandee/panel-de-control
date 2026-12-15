@@ -997,7 +997,7 @@ class UpscalerService:
                 cached = (stamp, {"native": installed.native,
                                   "inputs": [] if installed.native else games.shipped_upscalers(installed.root)})
                 self._compat[installed.appid] = cached
-            recipe = recipes.recipe_for(installed.appid, game_build=installed.build_id)
+            recipe = self._config_target(recipes.recipe_for(installed.appid, game_build=installed.build_id), installed)
             refused = False
             try:
                 automatic = auto_recipes.plan(recipe, installed)
@@ -1224,7 +1224,7 @@ class UpscalerService:
             hidden.add("tested_release")
         return {**{k: v for k, v in status.items() if k not in hidden}, "applied": applied}
 
-    def _mod_target(self, appid: str) -> tuple[games.Installed, str, set[str], set[str]]:
+    def _mod_target(self, appid: str) -> tuple[Path, Path]:
         installed = self._find(appid)
         if installed is None:
             raise UpscalerError("not_installed")
@@ -1233,17 +1233,7 @@ class UpscalerService:
         analysis = games.analyze(installed.root, entry.get("exe"), recipe.exe if recipe else installed.exe)
         if not analysis["target"]:
             raise UpscalerError("no_exe")
-        target = Path(analysis["target"])
-        def folders(path: Path) -> set[str]:
-            try:
-                return {child.name for child in path.iterdir() if child.is_dir()}
-            except OSError:
-                return set()
-        try:
-            existing = {child.name for child in target.iterdir()}
-        except OSError:
-            existing = set()
-        return installed, target.relative_to(installed.root).as_posix(), existing, folders(installed.root)
+        return installed.root, Path(analysis["target"])
 
     def mod_candidates(self, appid: str) -> dict:
         home = Path(self.home)
@@ -1255,16 +1245,21 @@ class UpscalerService:
         if password is not None and len(password) > 256:
             raise UpscalerError("mod_password_wrong")
         resolved = self._local_mod_file(path)
-        self._idle()
-        _, target, existing, root_dirs = self._mod_target(appid)
-        try:
-            self.user_mods.adopt(appid, resolved, target, existing, root_dirs, password)
-        except user_mods.ModError as error:
-            raise UpscalerError(f"mod_{error.code}") from None
+        with self._manual_scaler_change(appid):
+            self._idle()
+            root, target = self._mod_target(appid)
+            try:
+                self.user_mods.adopt(appid, resolved, root, target, password)
+            except user_mods.ModError as error:
+                raise UpscalerError(f"mod_{error.code}") from None
+            except OSError:
+                raise UpscalerError("mod_unreadable") from None
         return self.game(appid)
 
     def _local_mod_file(self, path: str) -> Path:
         chosen = Path(str(path))
+        if chosen.is_symlink():
+            raise UpscalerError("mod_unreadable")
         allowed = (Path(self.home).resolve(), Path("/run/media"))
         try:
             resolved = chosen.resolve(strict=True)
@@ -1297,8 +1292,9 @@ class UpscalerService:
         return self.game(appid)
 
     def remove_mod(self, appid: str) -> dict:
-        self._idle()
-        self.user_mods.remove(appid)
+        with self._manual_scaler_change(appid):
+            self._idle()
+            self.user_mods.remove(appid)
         return self.game(appid)
 
     # ---- files only the user can download ---------------------------------
@@ -1772,6 +1768,52 @@ class UpscalerService:
                     self._restore_automatic(appid, checkpoint)
             raise
 
+    def _prepare_components(self, appid, installed, entry, verbs, *, mandatory) -> str | None:
+        if not verbs:
+            return None
+        self._update_job(phase="dependencies")
+        checkpoint = self.scaler_transitions.pending(appid)
+        if checkpoint is not None:
+            checkpoint["recipe_dependencies"] = True
+            self.scaler_transitions._save(checkpoint)
+        attempts: list[dict] = []
+        report = {}
+        try:
+            receipt = prefix_dependencies.prepare(self.home, installed, verbs, self.logger, self.proc, attempts,
+                                                  cancelled=self._cancel.is_set)
+        except (prefix_dependencies.DependencyError, OSError) as error:
+            code = getattr(error, "code", type(error).__name__)
+            report["error"] = code
+            if getattr(error, "detail", ""):
+                report["detail"] = str(error.detail)[:300]
+            if code in ("running", "cancelled"):
+                raise UpscalerError(code) from None
+            prefix_dependencies.abandon(self.home, installed, self.proc)
+            if checkpoint is not None:
+                checkpoint["recipe_dependencies"] = False
+                self.scaler_transitions._save(checkpoint)
+            if mandatory:
+                raise UpscalerError(code) from None
+            return code
+        finally:
+            entry["windows_components"] = report
+            report.update(at=time.time(), attempts=attempts[-8:])
+
+        if not receipt:
+            return None
+        if receipt.get("msvcp140"):
+            report["msvcp140"] = str(receipt["msvcp140"])[:40]
+        if checkpoint is not None:
+            checkpoint["recipe_prefix"] = receipt
+            self.scaler_transitions._save(checkpoint)
+        try:
+            prefix_dependencies.publish(receipt, installed.root, self.proc)
+            if checkpoint is None:
+                prefix_dependencies.finish(receipt, self.proc)
+        except prefix_dependencies.DependencyError as error:
+            raise UpscalerError(error.code) from None
+        return None
+
     def _install(self, appid: str, choice: dict, automatic_operation: dict | None = None) -> dict:
         correction = None
         if ticket := choice.get("auto_correction_ticket"):
@@ -1932,7 +1974,8 @@ class UpscalerService:
 
         # Everything is downloaded before the current install comes out: a failed or cancelled download leaves
         # the game exactly as it was.
-        self._recover_orphan(target, preserve_proxies=skyrim_upscaling)
+        unlocker = bool(automatic and "hzd-dlss-unlocker" in automatic.dependencies)
+        self._recover_orphan(target, preserve_proxies=skyrim_upscaling or unlocker)
         if wants_helix_fg:
             _guard_helix_fg_files(target, previous)
         # A signed-only recipe is validated against the catalog's own files: a newer OptiScaler fails to hook the signed FSR 4.
@@ -1953,14 +1996,17 @@ class UpscalerService:
                 _anr_sources(paths[catalog.ANR_FG], "")
         try:
             dependency_sources = auto_recipes.sources(automatic, paths, self.user_files)
-        except auto_recipes.RecipeError:
-            pinned_only |= {asset.id for asset in auto_recipes.assets(automatic)}
-            paths, chosen = self._fetch_assets(needed(effective_build, recipe), pinned_only)
-            if skyrim_upscaling:
-                try:
-                    dependency_sources = auto_recipes.sources(automatic, paths, self.user_files)
-                except auto_recipes.RecipeError as error:
-                    raise UpscalerError(error.code) from None
+        except auto_recipes.RecipeError as failure:
+            if isinstance(failure, auto_recipes.MissingRecipeFiles):
+                for asset_id, members in failure.members.items():
+                    self.cache.repair_missing_members(chosen[asset_id], members, self._cancel.is_set)
+            else:
+                pinned_only.update(asset.id for asset in auto_recipes.assets(automatic))
+                paths, chosen = self._fetch_assets(needed(effective_build, recipe), pinned_only)
+            try:
+                dependency_sources = auto_recipes.sources(automatic, paths, self.user_files)
+            except auto_recipes.RecipeError as error:
+                raise UpscalerError(error.code) from None
         provider_payload = {}
         if wants_helix_fg:
             try:
@@ -1982,12 +2028,12 @@ class UpscalerService:
                 live_hudless = ini.read(text, helixsr_fg.HUDLESS)
             except image_settings.SettingsError:
                 pass
+        requested_proxy = str(choice.get("proxy") or _recipe_proxy(recipe) or "dxgi.dll")
+        mod_sources = self.user_mods.sources(appid)
         if skyrim_upscaling:
             _validate_skyrim_sources(target, dependency_sources)
             if not skyrim.can_enable(installed, _skyrim_available(target, dependency_sources)):
                 raise UpscalerError("skyrim_dependencies")
-            requested_proxy = str(choice.get("proxy") or _recipe_proxy(recipe) or "dxgi.dll")
-            mod_sources = self.user_mods.sources(appid)
             mod_settings = {key: value for key, value in (recipe.mod_settings if recipe and mod_sources else {}).items()
                             if key != skyrim.SETTINGS}
             release_asset = catalog.ASSETS[effective_build.archive]
@@ -2011,24 +2057,20 @@ class UpscalerService:
             installed.root, previous.get("skyrim_lighting"),
             section_name=skyrim.LIGHTING_SECTION, defaults=skyrim.LIGHTING_SETTINGS,
         ) if skyrim_lighting else ()
+        if not skyrim_upscaling:
+            occupied = _occupied_proxies(target, previous.get("target") == str(target)) if unlocker else set()
+            proxy = _mod_proxy(requested_proxy, mod_sources, occupied, unlocker)
+        if unlocker:
+            self._prepare_components(appid, installed, entry, auto_recipes.verbs(automatic), mandatory=True)
         left = self._replace(appid, entry, installed, auto_repair_buildid)
         # Files the game replaced since (an update) stayed behind with stale backups: those copies go, the game's stay.
-        self._recover_orphan(target, preserve_proxies=skyrim_upscaling)
+        self._recover_orphan(target, preserve_proxies=skyrim_upscaling or unlocker)
         if left is not None:
             analysis = games.analyze(installed.root, entry.get("exe"), analysis["exe"])
         if analysis["foreign"]:
             raise UpscalerError("foreign")
 
         recipe = self._recipe(appid, entry.get("identity"), installed)
-        if not skyrim_upscaling:
-            proxy = str(choice.get("proxy") or _recipe_proxy(recipe) or "dxgi.dll")
-            mod_sources = self.user_mods.sources(appid)
-            mod_names = {name.casefold() for name in mod_sources}
-            if proxy.casefold() in mod_names:
-                # The mod brings its own loader under OptiScaler's usual name (ERSS-FG's dxgi.dll): OptiScaler takes another.
-                proxy = next((name for name in games.PROXY_NAMES if name.casefold() not in mod_names and name != "d3d12.dll"), None)
-                if proxy is None:
-                    raise UpscalerError("mod_conflict")
         build = (catalog.for_game(build, analysis["inputs"], self.gpu, recipe, require_signed=required)
                  if required or (release == "recommended" and not wants_xefg_v10) else effective_build)
         assets = needed(build, recipe)
@@ -2067,15 +2109,8 @@ class UpscalerService:
             extra.update(_anr_sources(paths[catalog.ANR_FG], prefix))
             sources.update(extra)
 
-        if skyrim_upscaling:
-            recipe_files = dependency_sources
-        else:
-            try:
-                recipe_files = auto_recipes.sources(automatic, paths, self.user_files)
-            except auto_recipes.RecipeError as error:
-                raise UpscalerError(error.code) from None
-        extra.update(recipe_files)
-        sources = {**recipe_files, **sources}
+        extra.update(dependency_sources)
+        sources = {**dependency_sources, **sources}
         if skyrim_upscaling:
             proxy = _skyrim_proxy(target, requested_proxy, (*sources, *mod_settings), mod_sources)
             sources[proxy] = injector
@@ -2116,52 +2151,12 @@ class UpscalerService:
             overrides.update(image_overrides)
         else:
             entry.pop("image_settings", None)
-        # Only recipes with Proton prerequisites (Luma's runtimes) and mods built against a recent Visual C++ runtime
-        # touch the prefix; game files alone don't.
         components_error = None
-        recipe_verbs = skyrim.proton_dependencies(target) if skyrim_upscaling else auto_recipes.verbs(automatic)
-        windows_verbs = tuple(dict.fromkeys((*recipe_verbs,
-                                             *((mod or {}).get("verbs", []) if mod_sources else ()))))
-        if windows_verbs:
-            self._update_job(phase="dependencies")
-            try:
-                # A recipe's install always runs in a scaler transition; a user's mod may not, and then there is no
-                # checkpoint to roll the prefix back with.
-                checkpoint = self.scaler_transitions.pending(appid)
-                transitional = checkpoint is not None
-                save = self.scaler_transitions._save if transitional else (lambda _checkpoint: None)
-                checkpoint = checkpoint if transitional else {}
-                checkpoint["recipe_dependencies"] = True
-                save(checkpoint)
-                attempts: list[dict] = []
-                try:
-                    try:
-                        receipt = prefix_dependencies.prepare(self.home, installed, windows_verbs, self.logger, self.proc, attempts,
-                                                              cancelled=self._cancel.is_set)
-                    finally:
-                        entry["windows_components"] = {"at": time.time(), "attempts": attempts[-8:]}
-                except (prefix_dependencies.DependencyError, OSError) as error:
-                    components_error = getattr(error, "code", type(error).__name__)
-                    entry["windows_components"]["error"] = components_error
-                    if getattr(error, "detail", ""):
-                        entry["windows_components"]["detail"] = str(error.detail)[:300]
-                    if skyrim_upscaling or components_error in ("running", "cancelled"):
-                        raise
-                    # The game files still go in: the game page says what is missing and offers to try again.
-                    receipt = None
-                    prefix_dependencies.abandon(self.home, installed, self.proc)
-                    checkpoint["recipe_dependencies"] = False
-                    save(checkpoint)
-                if receipt:
-                    if receipt.get("msvcp140"):
-                        entry["windows_components"]["msvcp140"] = str(receipt["msvcp140"])[:40]
-                    checkpoint["recipe_prefix"] = receipt
-                    save(checkpoint)
-                    prefix_dependencies.publish(receipt, installed.root, self.proc)
-                    if not transitional:
-                        prefix_dependencies.finish(receipt, self.proc)
-            except prefix_dependencies.DependencyError as error:
-                raise UpscalerError(error.code) from None
+        if not unlocker:
+            recipe_verbs = skyrim.proton_dependencies(target) if skyrim_upscaling else auto_recipes.verbs(automatic)
+            mod_verbs = mod["verbs"] if mod and mod_sources else ()
+            windows_verbs = tuple(dict.fromkeys((*recipe_verbs, *mod_verbs)))
+            components_error = self._prepare_components(appid, installed, entry, windows_verbs, mandatory=skyrim_upscaling)
         self._update_job(phase="copy")
         with tempfile.TemporaryDirectory(prefix="recipe-", dir=self.cache.root) as prepared:
             try:
@@ -2214,9 +2209,20 @@ class UpscalerService:
                                                                         skyrim.LIGHTING_SETTINGS, self._record_skyrim_lighting,
                                                                         section_name=skyrim.LIGHTING_SECTION)
                     fg_settings = self._set_skyrim_fg(installed, _skyrim_fg_enabled(choice))
+                if mod_sources and mod and mod["filename"].lower().endswith(".dll"):
+                    name = next(iter(mod_sources))
+                    try:
+                        if user_mods.dll_target(target, name) != name:
+                            raise UpscalerError("dll_conflict", name)
+                    except user_mods.ModError:
+                        raise UpscalerError("dll_conflict", name) from None
+                if unlocker:
+                    conflicts = _occupied_proxies(target, False) & {"winmm.dll", proxy}
+                    if conflicts:
+                        raise UpscalerError("dll_conflict", ", ".join(sorted(conflicts)))
                 manifest = self._apply(target, sources, ini.apply(base_ini, overrides),
                                        getattr(automatic, "configuration", {}) if automatic else {}, owned=owned,
-                                       protect=bool(recipe and recipe.protect_dlls), preserve_proxies=skyrim_upscaling)
+                                       protect=bool(recipe and recipe.protect_dlls), preserve_proxies=skyrim_upscaling or unlocker)
             except BaseException:
                 if fg_settings:
                     self._restore_skyrim_fg(installed, fg_settings)
@@ -4733,10 +4739,7 @@ def _validate_skyrim_sources(target: Path, sources: dict[str, Path]) -> None:
         raise UpscalerError("recipe_files_invalid") from None
 
 
-def _skyrim_proxy(target: Path, requested: str, package: Iterable[str], mods: Iterable[str],
-                  replacing: bool = False) -> str:
-    mod_names = {name.casefold() for name in mods}
-    payload = {name.casefold() for name in package} | mod_names
+def _occupied_proxies(target: Path, replacing: bool) -> set[str]:
     manifest = (_managed_manifest(target) or {}) if replacing else {}
     # A previous install may still be covering the game's DLL, which will return when it is removed.
     occupied = {name.casefold() for name in manifest.get("backups", [])}
@@ -4753,6 +4756,28 @@ def _skyrim_proxy(target: Path, requested: str, package: Iterable[str], mods: It
             pass
         occupied.add(name)
 
+    return occupied
+
+
+def _mod_proxy(requested: str, mods: Iterable[str], occupied: set[str], unlocker: bool) -> str:
+    unavailable = occupied | {name.casefold() for name in mods}
+    if unlocker:
+        if "winmm.dll" in unavailable:
+            raise UpscalerError("dll_conflict", "winmm.dll")
+        unavailable.update(("winmm.dll", "d3d12.dll"))
+    if requested.casefold() not in unavailable:
+        return requested
+    for name in games.PROXY_NAMES:
+        if name != "d3d12.dll" and name not in unavailable:
+            return name
+    raise UpscalerError("mod_conflict")
+
+
+def _skyrim_proxy(target: Path, requested: str, package: Iterable[str], mods: Iterable[str],
+                  replacing: bool = False) -> str:
+    mod_names = {name.casefold() for name in mods}
+    payload = {name.casefold() for name in package} | mod_names
+    occupied = _occupied_proxies(target, replacing)
     graphics = _GRAPHICS_PROXIES & occupied
     conflicts = _SKYRIM_PROTECTED_PROXIES & occupied & payload
     if conflicts:

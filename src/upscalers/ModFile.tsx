@@ -128,7 +128,7 @@ export const ModFile: FC<{
   const pick = async () => {
     // A download still being watched would replace the archive picked here once it lands.
     if (watchingFor(appid, MOD_WATCH)) cancelUserFileWatch();
-    const path = await pickUserFile(folder);
+    const path = await pickUserFile(folder, true);
     if (path) {
       setLocked(null);
       await adopt(path);

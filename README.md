@@ -74,9 +74,10 @@ El HUD v2 se oculta mientras Steam te pide confirmar la salida del juego.
 explicación. FSR4, HDR, escalado y compañía, pero solo lo que tu versión de Proton soporta.
 
 🎮 **Escaladores.** Elige un juego instalado para configurar su escalado y la generación de frames.
-En juegos con ficha de Eclipse, puedes descargar el mod desde Nexus o Steam Deck Base y activarlo debajo de FSR. Panel verifica los paquetes de Steam Deck Base y selecciona los archivos de la edición Steam. Al desactivar Eclipse se recuperan los originales, respetando las actualizaciones de Steam.
+En juegos con ficha de Eclipse, puedes descargar el mod desde Nexus o Steam Deck Base y activarlo debajo de FSR. Panel de Control verifica los paquetes de Steam Deck Base y selecciona los archivos de la edición Steam. Al desactivar Eclipse se recuperan los originales, respetando las actualizaciones de Steam.
 Una estrella marca el modo y el modelo probados para ese juego y equipo, aunque elijas otros. Por ejemplo, en Steam Deck LCD marca OptiScaler en Deep Rock Galactic y DLL en Resident Evil Requiem.
 Cuando aplica, la ficha indica qué elegir en el juego justo encima de Activar.
+En Linux, «Añadir un mod» permite elegir una DLL suelta o un archivo ZIP, 7z o RAR para ese juego.
 La píldora distingue el perfil configurado del escalador que confirma el registro. La versión aparece
 cuando OptiScaler registra su inicialización o confirma la creación del contexto DX12 del controlador.
 Si el registro omite la variante, consulta la marca de agua de OptiScaler para identificar FSR4-i8
@@ -156,6 +157,9 @@ se ajustan desde el propio Panel. El resto de secciones enseña lo que lee tu eq
 poco a poco. En Temas eliges el aspecto del propio Panel: Cristal, Instrumento o Editorial. Si algo
 no funciona como esperabas, desde Ajustes puedes mandarme un reporte.
 
+En **Ajustes → Actualizaciones** puedes consultar las novedades e instalar la última versión sin
+perder tus ajustes. La búsqueda diaria es opcional. Tú decides cuándo instalar.
+
 Con Cromo en Big Picture, pulsa el botón Xbox una vez para abrir Game Bar o dos veces seguidas
 para abrir el menú de Steam. Dentro de un juego, la doble pulsación abre el menú de pausa.
 
@@ -189,8 +193,8 @@ Con [Decky Loader](https://decky.xyz/) instalado:
 1. Descarga `Panel de Control.zip` de la [última versión](https://github.com/Hooandee/panel-de-control/releases/latest).
 2. En Decky, entra en **Modo desarrollador → Instalar plugin desde ZIP** y elige el archivo.
 
-Y listo. A partir de ahí se actualiza solo, y cuando sale una versión nueva te aparece un aviso en
-el menú rápido.
+Cuando haya una versión nueva, verás un aviso en el menú rápido. Si eliges **Más tarde**, el aviso
+no volverá a aparecer hasta que salga otra versión. Puedes actualizar desde **Ajustes** cuando quieras.
 
 ## 💬 Errores e ideas
 

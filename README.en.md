@@ -76,7 +76,8 @@ if enabled. Choose a shortcut that neither Steam nor the game uses.
 FSR4, HDR, scaling and more, but only what your Proton version supports.
 
 🎮 **Upscalers.** A star marks the tested mode and model for that game and device, even when you select others. On Steam Deck LCD, for example, it marks OptiScaler for Deep Rock Galactic and DLL for Resident Evil Requiem.
-For games with an Eclipse profile, download the mod from Nexus or Steam Deck Base and enable it below FSR. Panel verifies Steam Deck Base packages and selects the files for the Steam edition. Turning Eclipse off restores the original files while keeping Steam updates.
+For games with an Eclipse profile, download the mod from Nexus or Steam Deck Base and enable it below FSR. Panel de Control verifies Steam Deck Base packages and selects the files for the Steam edition. Turning Eclipse off restores the original files while keeping Steam updates.
+On Linux, use “Add a mod” to choose a loose DLL or a ZIP, 7z or RAR archive for that game.
 When applicable, the game-menu hint appears above Activate.
 The badge distinguishes the configured profile from the upscaler confirmed by the log. It shows the
 version when OptiScaler logs its initialization or confirms that the DX12 driver context was created.
@@ -157,6 +158,9 @@ Panel itself. The other sections show what your device reports and will open up 
 Themes you pick the look of Panel itself: Glass, Instrument or Editorial. If something doesn't work as
 you expected, you can send me a report from Settings.
 
+In **Settings → Updates**, you can read the release notes and install the latest version without
+losing your settings. Daily checks are optional. You decide when to install.
+
 With Cromo in Big Picture, press the Xbox button once for Game Bar or twice in quick succession
 for the Steam menu. During a game, a double press opens the pause menu.
 
@@ -188,8 +192,8 @@ With [Decky Loader](https://decky.xyz/) installed:
 1. Download `Panel de Control.zip` from the [latest release](https://github.com/Hooandee/panel-de-control/releases/latest).
 2. In Decky, go to **Developer Mode → Install Plugin from ZIP** and pick the file.
 
-That's it. From then on it updates itself, and when a new version is out you'll see a notice in the
-quick access menu.
+When a new version is available, you'll see a notice in the quick access menu. Choose **Later** to
+hide it until the next release. You can still update from **Settings** at any time.
 
 ## 💬 Bugs and ideas
 

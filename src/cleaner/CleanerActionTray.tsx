@@ -1,11 +1,9 @@
 import { FC, ReactNode, useRef } from "react";
-import { useFloatingTrayClaim } from "../components/useFloatingTrayClaim";
 import { stickyTrayStyle, useStickyTray } from "../components/useStickyTray";
 import { theme } from "../theme";
 
 export const CleanerActionTray: FC<{ children: ReactNode }> = ({ children }) => {
   const trayRef = useRef<HTMLDivElement>(null);
-  useFloatingTrayClaim(true);
   useStickyTray(trayRef);
 
   return (

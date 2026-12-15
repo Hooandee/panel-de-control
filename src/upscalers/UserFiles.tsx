@@ -9,7 +9,6 @@ import { ListCard, ListRow, Note } from "./parts";
 import type { GameDetail, UserFile, UserFileCandidate } from "./types";
 import { cancelUserFileWatch, downloadUserFile, forgetWatchFailure, onUserFileWatch, watchFailure, watchingFor } from "./userFileWatch";
 
-const EXTENSIONS = ["zip", "7z", "rar", "dll"];
 
 const shortPage = (url: string) => url.replace(/^https:\/\/(www\.)?/, "");
 
@@ -71,7 +70,7 @@ const UserFileCard: FC<{ appid: string; file: UserFile; disabled: boolean; onDet
   };
   const adopt = (path: string) => run(() => addUpscalerUserFile(appid, file.id, path));
   const pick = async () => {
-    const path = await pickUserFile(folder, EXTENSIONS);
+    const path = await pickUserFile(folder, true);
     if (path) await adopt(path);
   };
 
