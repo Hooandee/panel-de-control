@@ -5,14 +5,14 @@
 import { bonsaiStage, drawBonsai } from "../render/bonsai";
 import type { FontAt, Surface } from "../render/surface";
 import {
-  bonsaiDay, clockText, dateLine, duration, fortnight, gameNameOf, hours, monthGrid, monthsSince,
-  noAchievements, playedMinutes, sessionMs, shownGame, weatherGlyph, weatherGroup, type InkContext
+  bonsaiDay, clockText, dateLine, daysWord, duration, fortnight, gameNameOf, hours, monthGrid, monthsSince,
+  monthsWord, noAchievements, onlineWord, playedMinutes, playingWord, sessionMs, shownGame, weatherGlyph,
+  weatherGroup, type InkContext,
 } from "../screens";
 import {
   art, artFill, at, BLACK, block, box, type Box, caps, fill, gauge, H, hero, line, note, onArt,
   outline, overArtLine, page, pen, rule, W, WHITE, whole,
 } from "./kit";
-import { countKey } from "../strings";
 import type { InkStyle, PageId, Painter } from "./types";
 
 const M = 30;
@@ -76,7 +76,7 @@ function bonsai(s: Surface, c: InkContext): void {
   const day = bonsaiDay(c);
   page(s);
   drawBonsai(s, { seed: c.bonsai.seed, stage, month: c.now.getMonth(), x: 60, y: -28, w: 528, h: 470 });
-  band(s, box(0, H - 168, W, 168), `${day} ${c.t(countKey("eink.bonsai.days", bonsaiDay(c)))}`, c.t("eink.bonsai.title"),
+  band(s, box(0, H - 168, W, 168), `${day} ${daysWord(c)}`, c.t("eink.bonsai.title"),
     c.t(`eink.bonsai.stage.${stage}`), TITLE, c.t("eink.hours", { h: Math.floor(c.bonsai.hours) }));
 }
 
@@ -161,8 +161,8 @@ function dashboard(s: Surface, c: InkContext): void {
       W - M, 356, QUOTE(46), 220, "right");
   }
   rule(s, M, 412, W - 2 * M, 2);
-  caps(s, `${c.friends.online} ${c.t(countKey("eink.steam.online", c.friends.online))}`, M, 452, LABEL(15), (W - 2 * M) * 0.5);
-  caps(s, `${c.friends.playing} ${c.t(countKey("eink.steam.playing", c.friends.playing))}`, W - M, 452, LABEL(15), (W - 2 * M) * 0.45, "right");
+  caps(s, `${c.friends.online} ${onlineWord(c)}`, M, 452, LABEL(15), (W - 2 * M) * 0.5);
+  caps(s, `${c.friends.playing} ${playingWord(c)}`, W - M, 452, LABEL(15), (W - 2 * M) * 0.45, "right");
 }
 
 function game(s: Surface, c: InkContext): void {
@@ -240,7 +240,7 @@ function steam(s: Surface, c: InkContext): void {
   caps(s, clockText(c), W - M, 54, LABEL(14), 160, "right");
   rule(s, M, 66, W - 2 * M, 4);
   hero(s, String(c.friends.online), box(M, 76, 320, 210), TITLE, { align: "left", max: 230, min: 80 });
-  line(s, c.t(countKey("eink.steam.online", c.friends.online)), M + 4, 330, QUOTE(46), 330);
+  line(s, onlineWord(c), M + 4, 330, QUOTE(46), 330);
   const rx = 376;
   const rw = W - M - rx;
   caps(s, c.t("eink.steam.games"), rx, 110, LABEL(13), rw);
@@ -252,14 +252,14 @@ function steam(s: Surface, c: InkContext): void {
     gauge(s, box(rx, y + 24, rw, 8), g.count / most, { weight: 2 });
   });
   rule(s, M, 368, W - 2 * M, 4);
-  caps(s, `${c.friends.playing} ${c.t(countKey("eink.steam.playing", c.friends.playing))}`, W - M, 452, LABEL(18), 400, "right");
+  caps(s, `${c.friends.playing} ${playingWord(c)}`, W - M, 452, LABEL(18), 400, "right");
 }
 
 function forgotten(s: Surface, c: InkContext): void {
   const lost = c.forgotten;
   if (!lost) return bonsai(s, c);
   const months = monthsSince(c, lost.lastPlayed);
-  const foot = lost.never ? c.t("eink.forgotten.never") : `${months} ${c.t(countKey("eink.forgotten.months", months))}`;
+  const foot = lost.never ? c.t("eink.forgotten.never") : `${months} ${monthsWord(c, months)}`;
   const picture = c.images.hero ?? c.images.forgotten ?? c.images.cover;
   page(s);
   if (picture) {
@@ -276,7 +276,7 @@ function sleep(s: Surface, c: InkContext): void {
   page(s);
   drawBonsai(s, { seed: c.bonsai.seed, stage, month: c.now.getMonth(), x: 70, y: -40, w: 510, h: 450 });
   const last = c.lastGame?.name;
-  band(s, box(0, H - 164, W, 164), `${bonsaiDay(c)} ${c.t(countKey("eink.bonsai.days", bonsaiDay(c)))}`, c.t("eink.sleep.title"),
+  band(s, box(0, H - 164, W, 164), `${bonsaiDay(c)} ${daysWord(c)}`, c.t("eink.sleep.title"),
     last ? c.t("eink.sleep.last", { game: last }) : c.t(`eink.bonsai.stage.${stage}`));
 }
 

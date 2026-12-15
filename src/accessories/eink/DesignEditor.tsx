@@ -22,6 +22,7 @@ import { CATEGORIES, CATEGORY_BLOCKS, forgetEInkDesigns, newBlock, type BlockCat
 import { renderScreen, repaintEInk, showOnPanel } from "./engine";
 import { EINK_HEIGHT, EINK_WIDTH } from "./frame";
 import { InkPreview } from "./InkPreview";
+import { chunk } from "../parts";
 
 // The panel draws a whole page from scratch, so the preview waits for the user to stop moving.
 const PREVIEW_MS = 150;
@@ -37,8 +38,6 @@ const ICONS: Record<BlockType, ReactNode> = {
   fortnight: <LuChartColumn />, forgotten: <LuSparkles />, line: <LuMinus />, frame: <LuFrame />,
 };
 
-const chunk = <T,>(list: readonly T[], size: number): T[][] =>
-  Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
 
 /**
  * A theme (or Steam itself) gives the text field its own width, which escaped the inspector column
@@ -76,8 +75,7 @@ export const DesignBody: FC<{ initial: EInkDesign; prefs: EInkPrefs; onSaved: (i
   const area = useRef<HTMLDivElement>(null);
   const size = useElementSize(area);
   const toast = useToast();
-  // Undoing the piece that was being edited leaves fewer of them than there were: the chosen one is
-  // whatever is still there, never a hole with an inspector full of dead buttons.
+  // After an undo the chosen piece is whatever is still there, never a hole with a dead inspector.
   const selected = blocks.length ? Math.min(chosen, blocks.length - 1) : -1;
   const current = blocks[selected];
 
@@ -200,8 +198,7 @@ export const DesignBody: FC<{ initial: EInkDesign; prefs: EInkPrefs; onSaved: (i
     if (!picked || !delta || !current) return;
     event.preventDefault();
     event.stopPropagation();
-    // A whole drag is one undo step. It opens here, on the first press, and not when the piece is
-    // merely held: undo has to work on a piece that was just added and has not moved yet.
+    // A whole drag is one undo step, opened on the first press rather than when the piece is held.
     history.begin();
     edit({ name, blocks: blocks.map((block, i) => (i === selected
       ? (sizing ? resizeBlock(block, delta[0], delta[1]) : moveBlock(block, delta[0], delta[1]))
@@ -231,9 +228,8 @@ export const DesignBody: FC<{ initial: EInkDesign; prefs: EInkPrefs; onSaved: (i
   };
 
   const renderStage = () => {
-    // The page is drawn at the largest size that fits the measured area, never bigger: a stage that
-    // overflowed the dialog would spill the editor over Steam's own page behind it. The frame around
-    // the chosen piece is placed in shares of the page, so it follows whatever size that turns out to be.
+    // The page is drawn at the largest size that fits the measured area, never bigger, and the frame
+    // around the chosen piece is placed in shares of it so it follows that size.
     const { width, height } = fitPage(size);
     const share = current ? { left: `${(current.x / COLUMNS) * 100}%`, top: `${(current.y / ROWS) * 100}%`,
       width: `${(current.w / COLUMNS) * 100}%`, height: `${(current.h / ROWS) * 100}%` } : null;

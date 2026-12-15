@@ -9,7 +9,7 @@ import { text, type Surface } from "./render/surface";
 import type { StandbyFace, StyleId } from "./styles/types";
 import { countKey } from "./strings";
 
-export type Img = HTMLImageElement | HTMLCanvasElement;
+type Img = HTMLImageElement | HTMLCanvasElement;
 
 export interface Weather {
   temp: number;
@@ -228,6 +228,19 @@ export function paperHeadline(c: InkContext): string {
     ? c.t(countKey("eink.paper.lead.played", Math.round(lead.minutesTwoWeeks / 60)), { game: lead.name, h: Math.round(lead.minutesTwoWeeks / 60) })
     : c.t("eink.paper.lead.idle");
 }
+
+/** The counted words every look prints, each already in the wording its number calls for. */
+export const daysWord = (c: InkContext): string => c.t(countKey("eink.bonsai.days", bonsaiDay(c)));
+export const monthsWord = (c: InkContext, months: number): string => c.t(countKey("eink.forgotten.months", months));
+export const onlineWord = (c: InkContext): string => c.t(countKey("eink.steam.online", c.friends.online));
+export const playingWord = (c: InkContext): string => c.t(countKey("eink.steam.playing", c.friends.playing));
+export const fortnightUnit = (c: InkContext): string => c.t(countKey("eink.paper.weekUnit", fortnight(c).hours));
+export const friendsLine = (c: InkContext): string =>
+  c.t(countKey("eink.paper.friends", c.friends.playing), { n: c.friends.playing });
+/** How long a game has been left alone, with the hours on it when there is room for them. */
+export const lostLine = (c: InkContext, months: number, minutes: number, short: boolean): string =>
+  short ? c.t(countKey("eink.forgotten.sinceShort", months), { n: months })
+    : c.t(countKey("eink.forgotten.since", months), { n: months, h: hours(c, minutes) });
 
 /**
  * Why the achievements page has nothing to list. Having them all is worth saying; a game that keeps

@@ -3,7 +3,7 @@ import { FC, type ReactNode, useEffect, useState } from "react";
 import { LuPlug, LuSun } from "react-icons/lu";
 
 import { AccessoryEmpty, AccessoryHero, VanishingAction } from "../accessories/Hero";
-import { SectionLabel, Segmented, SettingDropdown, StatusPill } from "../accessories/parts";
+import { AccessoryLoading, SectionLabel, Segmented, SettingDropdown, StatusPill } from "../accessories/parts";
 import { PixelPreview } from "../accessories/PixelPreview";
 import { DecodedFrames } from "../accessories/pixelFrames";
 import { SceneGallery } from "../accessories/SceneGallery";
@@ -13,7 +13,6 @@ import { forgetPreviews, loadPreview, setSceneDraft, useAccessories, usePreviewE
 import { getEInkState, pauseJsauxApp, retryAccessoryProbe, setAccessoryLanguage, type AccessoriesState } from "../api";
 import { EInkPanel } from "../accessories/eink/EInkPanel";
 import { FocusReturningDropdown } from "../components/FocusReturningDropdown";
-import { Loading } from "../components/Loading";
 import { ValueBar } from "../components/ValueBar";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
@@ -125,11 +124,7 @@ const PixelPanel: FC = () => {
   }, [lang]);
   const { draft } = useSceneDraft();
   const setDraft = setSceneDraft;
-  if (!state) {
-    return failed
-      ? <PanelSectionRow><span style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{t("accessories.loadFailed")}</span></PanelSectionRow>
-      : <PanelSectionRow><Loading /></PanelSectionRow>;
-  }
+  if (!state) return <AccessoryLoading failed={failed} />;
   const ready = !state.present && state.probe === "idle_no_scene" && !state.busy_by;
   const status: Status = state.present ? "connected" : ready ? "detected" : state.busy_by ? "busy" : "searching";
   const current: Draft | null = draft ?? (state.scene ? { id: state.scene, options: state.options } : null);

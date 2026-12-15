@@ -5,10 +5,10 @@ import { LuBluetoothOff, LuPencil, LuSearch, LuTrash2 } from "react-icons/lu";
 import {
   deleteEInkDesign, getEInkState, pauseJsauxEInkApp, searchEInk, setEInkPrefs,
   type EInkDesign, type EInkPrefs, type EInkScreen, type EInkStandbyFace, type EInkState, type EInkStyle,
+  type WeatherCity,
 } from "../../api";
 import { BatteryGlyph } from "../../components/BatteryGlyph";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
-import { Loading } from "../../components/Loading";
 import { useI18n } from "../../i18n";
 import { showModal } from "../../navigation/showModal";
 import { useRefocusWhenRemoved } from "../../navigation/refocusWhenRemoved";
@@ -37,7 +37,6 @@ const POLL_MS = 3000;
 const EVERY = [15, 30, 45, 60, 120];
 // The same ceiling the store keeps: beyond it the backend refuses to write another design.
 const MAX_DESIGNS = 12;
-// The kinds of page, in the order they are offered. A design of your own is the last kind.
 const CATEGORIES: { id: string; labelKey: string; screens: EInkScreen[] }[] = [
   { id: "info", labelKey: "eink.ui.category.info", screens: ["newspaper", "clock", "weather", "calendar", "dashboard", "steam"] },
   { id: "game", labelKey: "eink.ui.category.game", screens: ["game", "achievements", "notebook", "forgotten"] },
@@ -62,8 +61,8 @@ function statusOf(state: EInkState): Status {
 
 const TONE: Record<Status, StatusTone> = { ready: "ok", sending: "live", searching: "muted", off: "warn", notFound: "muted", busy: "warn" };
 
-// A tile's thumbnail and the hero preview come from the same renderer; drawn one at a time so
-// opening the section never stacks a dozen canvases in a single frame.
+// Thumbnails and the hero preview share one renderer, drawn one at a time so opening the section
+// never stacks a dozen canvases in a single frame.
 const THUMB_SCALE = 1 / 3;
 const THUMB_W = Math.round(EINK_WIDTH * THUMB_SCALE);
 const THUMB_H = Math.round(EINK_HEIGHT * THUMB_SCALE);
@@ -108,7 +107,6 @@ const InkTile: FC<{ slot?: string; screen: EInkScreen; prefs: EInkPrefs; label: 
     let live = true;
     void thumbnail(id, screen, prefs, design, style).then((value) => { if (live) setBits(value); }).catch(() => undefined);
     return () => { live = false; };
-    // Only what reaches the paper: the look this page wears, and the few settings it is drawn from.
   }, [id, style, drawnWith(prefs, design)]);
   return (
     <AccessoryTile label={label} focusKey={slot} okLabel={t("accessories.action.preview")} selected={selected}
@@ -199,18 +197,15 @@ export const EInkPanel: FC = () => {
   const [failed, setFailed] = useState(false);
   const [designs, setDesigns] = useState<EInkDesign[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
-  // What the user is trying on: nothing of this reaches the panel, or the settings, until they say
-  // «Mostrar en la placa».
+  // Tried on in the menu: none of it reaches the panel or the settings until «Mostrar en la placa».
   const [styleDraft, setStyleDraft] = useState<{ screen: EInkScreen; choice: StyleChoice } | null>(null);
   const [faceDraft, setFaceDraft] = useState<EInkStandbyFace | null>(null);
   const [forAll, setForAllState] = useState(lastForAll);
   const setForAll = (on: boolean) => { lastForAll = on; setForAllState(on); };
-  // The last change sent to the backend: what is shown waits for it.
   const settled = useRef<Promise<unknown>>(Promise.resolve());
   const refresh = () => {
     void getEInkState().then((value) => { setState(value); setFailed(false); }).catch(() => setFailed(true));
-    // Cheap: the list is kept for a while and only fetched again after an edit.
-    void einkDesigns().then(setDesigns).catch(() => undefined);
+      void einkDesigns().then(setDesigns).catch(() => undefined);
   };
 
   useEffect(() => {
@@ -231,23 +226,18 @@ export const EInkPanel: FC = () => {
   const scene = state?.last_push?.ok ? state.last_push.scene ?? "" : "";
   const lastScene = SCREENS.includes(screenOfScene(scene) as EInkScreen) ? screenOfScene(scene) as EInkScreen : null;
   const current: EInkScreen = draft ?? pinned ?? lastScene ?? "newspaper";
-  // What the user just picked counts at once: the backend hears about it, but the page on screen
-  // (and the one "Show" would send) must not wait for the round trip.
+  // The pick counts before the backend answers: the page on screen must not wait for the round trip.
   const mine = prefs ? chosenDesign(designs, { design: picked ?? prefs.design }) : null;
   const page = current === "composer" ? mine : null;
 
-  // What was chosen for this page, and what the user is trying on over it. The look Surprise wears
-  // is the one the panel would be wearing for this page today: it does not move under the hand, and
-  // it is worked out from what is being tried on, not from what is still on disk.
+  // Surprise shows the look the panel would wear for this page today, so it is steady under the hand.
   const saved: StyleChoice = prefs ? prefs.styles?.[current] ?? prefs.style ?? "surprise" : "surprise";
   const choice: StyleChoice = (styleDraft?.screen === current ? styleDraft.choice : null) ?? saved;
   const face = faceDraft ?? prefs?.standby_face ?? "round";
   const look: EInkStyle = !prefs || current === "composer" ? "editorial"
     : choice === "surprise" ? styleFor(current, { ...prefs, style: "surprise", styles: {} }, Date.now()) : choice;
-  // Something is being tried on that the panel has not been told about yet.
   const dirty = !!prefs && ((choice !== saved) || (!!faceDraft && faceDraft !== prefs.standby_face)
     || (!!picked && picked !== prefs.design));
-  // The page is drawn with the clothes being tried on, not with the ones on disk.
   const shownPrefs = prefs ? { ...prefs, standby_face: face } : null;
 
   useEffect(() => {
@@ -307,7 +297,6 @@ export const EInkPanel: FC = () => {
       await keepStyle();
       const outcome = await showOnPanel(current, { ...prefs, standby_face: face, mode: prefs.mode === "auto" ? "auto" : current,
         design: page?.id ?? prefs.design }, "user", page, look);
-      // What was being tried on is only let go of once the plate has taken it.
       if (outcome !== "failed") {
         setDraft(null);
         setStyleDraft(null);
@@ -332,12 +321,11 @@ export const EInkPanel: FC = () => {
     prefs,
     onSaved: (saved) => {
       forgetEInkDesigns();
-      // A design made from nothing (or from a template) becomes the chosen one.
       if (!design.id) void setEInkPrefs({ design: saved });
       repaintEInk();
     },
   });
-  // Looking at a design is only looking: it is written down, and sent, by «Mostrar en la placa».
+  // Looking is only looking: «Mostrar en la placa» is what writes the design down and sends it.
   const pickDesign = (design: EInkDesign) => {
     setPicked(design.id);
     setDraft("composer");

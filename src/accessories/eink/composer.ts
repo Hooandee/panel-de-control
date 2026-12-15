@@ -8,10 +8,9 @@ import { bonsaiStage, drawBonsai } from "./render/bonsai";
 import { INK_FAMILY, type FontKey } from "./render/fonts";
 import { cover, ellipsize, fitSize, text, wrap, type FontAt, type Surface } from "./render/surface";
 import {
-  bar, clockText, dateLine, display, duration, fortnight, hours, label, sans, serif, weatherGlyph,
-  weatherGroup, type InkContext,
+  bar, clockText, dateLine, display, duration, fortnightUnit, hours, label, onlineWord,
+  playingWord, sans, serif, weatherGlyph, weatherGroup, type InkContext,
 } from "./screens";
-import { countKey } from "./strings";
 
 const PAD = 6;
 const MIN_SIZE = 11;
@@ -27,7 +26,7 @@ function inset(r: Rect, pad = PAD): Rect {
  * The faces a piece of text can take: the three of the paper look and the signature face of each
  * of the other looks, so a page of your own can be set in any of them.
  */
-export type TextFace = NonNullable<EInkBlock["font"]>;
+type TextFace = NonNullable<EInkBlock["font"]>;
 
 const FACES: Record<Exclude<TextFace, "serif" | "display" | "sans">, { key: FontKey; weight: number }> = {
   round: { key: "unbounded", weight: 700 },
@@ -175,7 +174,7 @@ function paintFriends(s: Surface, c: InkContext, r: Rect): void {
   ctx.font = display(size);
   const countWidth = ctx.measureText(count).width;
   const small = Math.max(MIN_SIZE, Math.min(18, Math.round(box.h * 0.16)));
-  const word = c.t(countKey("eink.steam.online", c.friends.online));
+  const word = onlineWord(c);
   ctx.font = serif(small, 400, true);
   // In a narrow piece the word goes under the number rather than being cut down to "co…".
   const beside = countWidth + 10 + ctx.measureText(word).width <= box.w;
@@ -188,7 +187,7 @@ function paintFriends(s: Surface, c: InkContext, r: Rect): void {
     y = baseline + small * 1.2;
     text(ctx, ellipsize(ctx, word, box.w), box.x, y, serif(small, 400, true), "left");
   }
-  const line = `${c.friends.playing} ${c.t(countKey("eink.steam.playing", c.friends.playing))}`;
+  const line = `${c.friends.playing} ${playingWord(c)}`;
   ctx.font = sans(small, 500);
   text(ctx, ellipsize(ctx, line, box.w), box.x, Math.min(box.y + box.h - 2, y + small * 1.6), sans(small, 500), "left");
 }
@@ -205,7 +204,7 @@ function paintFortnight(s: Surface, c: InkContext, r: Rect): void {
   const unit = Math.max(MIN_SIZE, Math.min(16, Math.round(box.h * 0.13)));
   ctx.font = serif(unit, 400, true);
   const rest = { ...box, y: top + size + 2, h: Math.max(unit, box.y + box.h - (top + size + 2)) };
-  wrap(ctx, c.t(countKey("eink.paper.weekUnit", fortnight(c).hours)), rest.w, Math.max(1, Math.floor(rest.h / (unit * 1.2))))
+  wrap(ctx, fortnightUnit(c), rest.w, Math.max(1, Math.floor(rest.h / (unit * 1.2))))
     .forEach((line, i) => text(ctx, line, rest.x, rest.y + unit + i * unit * 1.2, serif(unit, 400, true), "left"));
 }
 
@@ -273,8 +272,7 @@ export function paintDesign(s: Surface, c: InkContext, design: EInkDesign | null
   if (!design?.blocks.length) return note(s, c, { x: 0, y: 180, w: EINK_WIDTH, h: 120 }, "eink.design.empty");
   for (const block of design.blocks) {
     const r = rectOf(block);
-    // Both layers are clipped to the piece's own cells: text that grew, a cover that crops and the
-    // bonsai's foliage all stop at its edge instead of writing over its neighbours.
+    // Both layers are clipped to the piece's own cells, so nothing writes over its neighbours.
     for (const layer of [s.ink, s.art]) {
       layer.save();
       layer.beginPath();

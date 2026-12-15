@@ -5,6 +5,7 @@ import { Chip, ChipRow, useLive } from "../components/editor";
 import { useI18n } from "../i18n";
 import { useRefocusWhenRemoved } from "../navigation/refocusWhenRemoved";
 import { theme } from "../theme";
+import { chunk } from "./parts";
 
 /** The lit dot beside the name of the page the plate is showing; it reads aloud as the badge does. */
 const OnPanelDot: FC<{ label: string }> = ({ label }) => (
@@ -43,8 +44,6 @@ export const ActionArt: FC<{ icon: ReactNode; width?: number; height?: number; r
 );
 
 const CATEGORIES_PER_ROW = 3;
-const chunk = <T,>(list: readonly T[], size: number): T[][] =>
-  Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
 
 /**
  * The gallery of a faceplate: its kinds of page across the top and the chosen kind underneath.

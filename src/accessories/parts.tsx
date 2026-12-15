@@ -1,15 +1,30 @@
-import { DialogButton, Focusable, type SingleDropdownOption } from "@decky/ui";
+import { DialogButton, Focusable, PanelSectionRow, type SingleDropdownOption } from "@decky/ui";
 import { CSSProperties, FC, useState } from "react";
-
 import { LuMapPin } from "react-icons/lu";
 
 import type { WeatherCity } from "../api";
 import { useLive } from "../components/editor";
+import { FocusReturningDropdown } from "../components/FocusReturningDropdown";
+import { Loading } from "../components/Loading";
 import { useI18n } from "../i18n";
+import { theme } from "../theme";
 import { openCityModal } from "./CityModal";
 
-import { FocusReturningDropdown } from "../components/FocusReturningDropdown";
-import { theme } from "../theme";
+/** A list cut into rows of `size`, for the chips and buttons laid out as equal rows. */
+export const chunk = <T,>(list: readonly T[], size: number): T[][] =>
+  Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
+
+/** While the backend has not answered: the spinner, or the one line that says it did not. */
+export const AccessoryLoading: FC<{ failed: boolean }> = ({ failed }) => {
+  const { t } = useI18n();
+  return (
+    <PanelSectionRow>
+      {failed
+        ? <span style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{t("accessories.loadFailed")}</span>
+        : <Loading />}
+    </PanelSectionRow>
+  );
+};
 
 /** A setting whose explanation sits under its name and whose choices open full width below both,
  *  so long labels and options are never squeezed side by side in the quick access menu. */
