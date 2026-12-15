@@ -94,9 +94,12 @@ def _mhw_events(handle, stat, header: bytes) -> bytes | None:
             dispatched = True
         elif b"CreateDLSSContext context created:" in line:
             dispatched = False
-        events.extend(line)
-        if len(events) > HEAD_BYTES:
-            return None
+        if len(events) + len(line) > HEAD_BYTES:
+            # Keep advancing, but never join a probe to a dispatch across discarded events.
+            events = bytearray(b"[log gap]\n")
+            dispatched = False
+        if len(events) + len(line) <= HEAD_BYTES:
+            events.extend(line)
     result = bytes(events)
     _mhw_cursor = identity, start + end, data[max(0, end - 128):end], result, dispatched
     return result if len(data) == remaining else None

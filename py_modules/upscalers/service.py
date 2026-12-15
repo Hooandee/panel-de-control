@@ -2093,6 +2093,9 @@ class UpscalerService:
             proxy = "dinput8.dll" if mhw else _mod_proxy(requested_proxy, mod_sources, occupied, unlocker)
         if unlocker:
             self._prepare_components(appid, installed, entry, auto_recipes.verbs(automatic), mandatory=True)
+        digimon_mode = None
+        if digimon and "digimon-dlss" in (previous.get("recipe_dependencies") or ()):
+            digimon_mode = ini.read(_small_text(target / "ReShade.ini"), "DigimonDLSS.Mode")
         left = self._replace(appid, entry, installed, auto_repair_buildid)
         # Files the game replaced since (an update) stayed behind with stale backups: those copies go, the game's stay.
         self._recover_orphan(target, preserve_proxies=skyrim_upscaling or unlocker)
@@ -2196,6 +2199,10 @@ class UpscalerService:
         with tempfile.TemporaryDirectory(prefix="recipe-", dir=self.cache.root) as prepared:
             try:
                 sources.update(auto_recipes.configured_sources(automatic, target, Path(prepared)))
+                if digimon_mode in ("2", "3"):
+                    seed = sources["ReShade.ini"]
+                    seed.write_text(ini.apply(seed.read_text(encoding="utf-8"), {"DigimonDLSS.Mode": digimon_mode}),
+                                    encoding="utf-8")
             except auto_recipes.RecipeError as error:
                 raise UpscalerError(error.code) from None
             existing = target / REFRAMEWORK_CONFIG

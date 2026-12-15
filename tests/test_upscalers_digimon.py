@@ -45,6 +45,11 @@ def test_digimon_reshade_and_optiscaler_have_separate_proxies(steam, fake_catalo
     config = (root / 'ReShade.ini').read_text()
     assert ini.read(config, 'DigimonDLSS.Upscaler') == '2'
     assert ini.read(config, 'DigimonDLSS.Mode') == '1'
+    _write(root / 'ReShade.ini', ini.apply(config, {'DigimonDLSS.Mode': '2'}))
+    checkpoint = service.begin_scaler_transition(appid)
+    service.install(appid, choice)
+    service.finish_scaler_transition(appid, checkpoint['token'])
+    assert ini.read((root / 'ReShade.ini').read_text(), 'DigimonDLSS.Mode') == '2'
     _write(root / 'DigimonDLSS.log', 'FSR dispatch 2 returned: ok')
     checkpoint = service.begin_scaler_transition(appid)
     service.uninstall(appid)

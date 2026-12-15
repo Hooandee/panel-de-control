@@ -49,7 +49,7 @@ def test_world_installs_bridge_and_restores_only_owned_settings(world):
     assert (root / 'dinput8.dll').read_text() == 'dinput8.dll'
     assert not (root / 'dxgi.dll').exists()
     assert not (root / 're2_fw_config.txt').exists()
-    assert ini.read((root / 'OptiScaler.ini').read_text(), 'Log.LogLevel') == '1'
+    assert ini.read((root / 'OptiScaler.ini').read_text(), 'Log.LogLevel') == '2'
     assert ini.read((root / 'OptiScaler.ini').read_text(), 'Plugins.LoadAsiPlugins') == 'true'
     plugin = root / 'OptiScaler/plugins/MHW-FSR.ini'
     assert plugin.with_suffix('.asi').is_file()

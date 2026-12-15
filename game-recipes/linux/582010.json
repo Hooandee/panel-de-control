@@ -8,7 +8,7 @@
     "conditions": {"engine": ["optiscaler"], "arch": ["x86_64"], "game_builds": ["15539686"]},
     "exe": "MonsterHunterWorld.exe",
     "args": [],
-    "ini": {"Plugins.LoadAsiPlugins": "true", "Log.LogLevel": "1"},
+    "ini": {"Plugins.LoadAsiPlugins": "true"},
     "dependencies": ["mhw-fsr", "ual-1013", "vcrun2022", "d3dcompiler47"],
     "native_dlls": ["d3dcompiler_47"],
     "configuration": {
