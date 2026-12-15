@@ -40,11 +40,10 @@ function datum(s: Surface, label: string, value: string, x: number, y: number, w
 }
 
 function newspaper(s: Surface, c: InkContext): void {
-  const { top, hours: fortnightHours } = fortnight(c);
+  const { top, hours: fortnightHours, lead } = fortnight(c);
   page(s);
   head(s, c, "01", c.persona ? c.t("eink.paper.masthead", { name: c.persona }) : c.t("eink.paper.mastheadPlain"));
-  const lead = top[0];
-  const headline = lead && lead.minutesTwoWeeks >= 60
+  const headline = lead
     ? c.t("eink.paper.lead.played", { game: lead.name, h: Math.round(lead.minutesTwoWeeks / 60) })
     : c.t("eink.paper.lead.idle");
   block(s, headline, box(col(0), 92, span(8), 168), DISPLAY, { align: "left", anchor: "top", max: 52, min: 22, maxLines: 3 });

@@ -39,12 +39,11 @@ function head(s: Surface, left: string, right: string): void {
 }
 
 function newspaper(s: Surface, c: InkContext): void {
-  const { top, hours: fortnightHours } = fortnight(c);
+  const { hours: fortnightHours, lead } = fortnight(c);
   page(s, BLACK);
   head(s, c.persona ? c.t("eink.paper.masthead", { name: c.persona }) : c.t("eink.paper.mastheadPlain"),
     c.edition === "morning" ? c.t("eink.paper.morning") : c.edition === "evening" ? c.t("eink.paper.evening") : c.t("eink.paper.special"));
-  const lead = top[0];
-  const headline = lead && lead.minutesTwoWeeks >= 60
+  const headline = lead
     ? c.t("eink.paper.lead.played", { game: lead.name, h: Math.round(lead.minutesTwoWeeks / 60) })
     : c.t("eink.paper.lead.idle");
   block(s, headline, box(M, 84, W - 2 * M, 212), HEAVY, { align: "left", anchor: "top", max: 62, min: 22, maxLines: 4 });

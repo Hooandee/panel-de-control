@@ -27,5 +27,10 @@ export interface InkStyle {
   id: StyleId;
   /** The families its pages write with, for the face in use: only these are decoded before drawing. */
   fonts: (face: StandbyFace) => readonly FontKey[];
+  /**
+   * Pages this look paints over a picture that their content alone would not ask for. The engine
+   * only fetches that art for the looks that use it, so the paper costs nothing in the others.
+   */
+  needsArt?: readonly PageId[];
   pages: Record<PageId, Painter>;
 }

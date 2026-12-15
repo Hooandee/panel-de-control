@@ -22,6 +22,11 @@ export function styleFonts(id: StyleId, face: StandbyFace): readonly FontKey[] {
   return styleOf(id).fonts(face);
 }
 
+/** Whether this look paints that page over a picture the page's own content would not ask for. */
+export function styleNeedsArt(id: StyleId, page: PageId): boolean {
+  return (styleOf(id).needsArt ?? []).includes(page);
+}
+
 /** Paints a page in the look its context carries. */
 export function paintPage(s: Surface, c: InkContext, page: PageId): void {
   styleOf(c.style).pages[page](s, c);

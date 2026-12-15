@@ -46,9 +46,8 @@ function sheet(s: Surface, kicker: string, title: string, foot: string): void {
 }
 
 function newspaper(s: Surface, c: InkContext): void {
-  const { top, hours: fortnightHours } = fortnight(c);
-  const lead = top[0];
-  const headline = lead && lead.minutesTwoWeeks >= 60 ? lead.name : c.t("eink.paper.lead.idle");
+  const { hours: fortnightHours, lead } = fortnight(c);
+  const headline = lead ? lead.name : c.t("eink.paper.lead.idle");
   const picture = c.images.hero ?? c.images.cover;
   page(s);
   if (picture) {
@@ -284,5 +283,7 @@ const PAGES: Record<PageId, Painter> = {
 export const poster: InkStyle = {
   id: "poster",
   fonts: () => ["shoulders", "instrument", "inter"],
+  // The paper is a poster here: it wants the art of the very game its headline is about.
+  needsArt: ["newspaper"],
   pages: PAGES,
 };

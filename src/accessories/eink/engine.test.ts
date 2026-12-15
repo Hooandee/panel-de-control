@@ -5,7 +5,7 @@ import type { EInkBlock, EInkDesign, EInkPrefs } from "../../api";
 
 const api = vi.hoisted(() => ({ weather: vi.fn(async () => ({ reading: null, pending: false })) }));
 const steam = vi.hoisted(() => ({
-  recentGames: vi.fn(() => []),
+  recentGames: vi.fn((): { appid: string; name: string; minutes: number; minutesTwoWeeks: number; lastPlayed: number }[] => []),
   totalMinutes: vi.fn(() => 1200),
   friends: vi.fn(() => ({ online: 0, playing: 0, games: [] })),
   lastScreenshot: vi.fn(async () => ({ appid: "1", url: "last.jpg", createdAt: 0, width: 16, height: 9 })),
@@ -24,7 +24,8 @@ vi.mock("../../i18n", () => ({
   getCurrentLanguage: () => "es", registerCatalog: () => undefined, translateForLang: (_l: string, key: string) => key,
 }));
 vi.mock("../../system/uiDiagnostics", () => ({ recordUiDiagnostic: vi.fn() }));
-vi.mock("../../ambient/steam/librarySources", () => ({ artCandidates: () => [{ url: "art.jpg" }] }));
+// The url says which game's art was asked for, and in which shape.
+vi.mock("../../ambient/steam/librarySources", () => ({ artCandidates: (appid: string, kind: string) => [{ url: `${appid}-${kind}.jpg` }] }));
 vi.mock("./data", () => steam);
 vi.mock("./render/surface", async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -81,6 +82,23 @@ describe("what the engine gathers for a design", () => {
     await buildContext("composer", prefs, Date.now(), design([{ type: "photo", x: 0, y: 0, w: 12, h: 10, source: "rotate" }]));
     expect(steam.lastScreenshot).not.toHaveBeenCalled();
     expect(steam.screenshots).toHaveBeenCalled();
+  });
+
+  it("fetches the art of the game the headline is about, and only for a look that prints it", async () => {
+    steam.recentGames.mockReturnValue([
+      { appid: "7", name: "Lead", minutes: 900, minutesTwoWeeks: 300, lastPlayed: 0 },
+      { appid: "9", name: "Other", minutes: 100, minutesTwoWeeks: 20, lastPlayed: 0 },
+    ]);
+    const poster = await buildContext("newspaper", prefs, Date.now(), null, "poster");
+    expect(poster.images.hero, "the fortnight's lead, not the last game played").toMatchObject({ url: "7-hero.jpg" });
+    const paper = await buildContext("newspaper", prefs, Date.now(), null, "editorial");
+    expect(paper.images.hero).toBeUndefined();
+  });
+
+  it("leaves the paper without a picture when no game was played enough to be the headline", async () => {
+    steam.recentGames.mockReturnValue([{ appid: "7", name: "Lead", minutes: 900, minutesTwoWeeks: 12, lastPlayed: 0 }]);
+    const poster = await buildContext("newspaper", prefs, Date.now(), null, "poster");
+    expect(poster.images.hero).toBeUndefined();
   });
 
   it("still gathers everything for the pages that are not a design", async () => {

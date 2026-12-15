@@ -15,8 +15,8 @@ import { choose, edition, rotationSlot, type DirectorPrefs, type Moment, type Sc
 import { digest, pack, toBase64 } from "./frame";
 import { createSurface, loadImage, surfaceBits } from "./render/surface";
 import { inkFontsReady } from "./render/fonts";
-import { type InkContext, type Weather } from "./screens";
-import { paintPage, styleFonts } from "./styles";
+import { leadGame, type InkContext, type Weather } from "./screens";
+import { paintPage, styleFonts, styleNeedsArt } from "./styles";
 import { effectiveStyle } from "./styles/choose";
 import type { PageId, StandbyFace, StyleId } from "./styles/types";
 import { EINK_STRINGS } from "./strings";
@@ -152,6 +152,7 @@ export async function buildContext(screen: ScreenId | "sleep", prefs: EInkPrefs,
   design: EInkDesign | null = null, style?: StyleId): Promise<InkContext & { complete: boolean }> {
   const lang = getCurrentLanguage();
   const needs = (...ids: (ScreenId | "sleep")[]) => ids.includes(screen);
+  const look = style ?? styleFor(screen, prefs, now);
   // A design asks only for what its pieces show: a clock and a line cost nothing to draw, and
   // walking the library of a big account is not free on Steam's own thread.
   const page = screen === "composer" ? design ?? chosenDesign(await einkDesigns(now), prefs) : null;
@@ -182,6 +183,15 @@ export async function buildContext(screen: ScreenId | "sleep", prefs: EInkPrefs,
     if (page) images.forgotten = art;
     else if (hero) images.hero = hero;
     else images.cover = art;
+  }
+  // The paper's headline is about the game of the fortnight: a look that prints a picture behind it
+  // prints that game's own art, not whatever happened to be played last.
+  if (needs("newspaper") && styleNeedsArt(look, "newspaper")) {
+    const lead = leadGame(recent);
+    if (lead) {
+      images.hero = await firstImage(artCandidates(lead.appid, "hero").map((c) => c.url))
+        ?? await firstImage(artCandidates(lead.appid, "header").map((c) => c.url));
+    }
   }
   if (needs("notebook", "photos") && screenshot) images.screenshot = await firstImage([screenshot.url]);
   if (sources.size) {
@@ -220,7 +230,7 @@ export async function buildContext(screen: ScreenId | "sleep", prefs: EInkPrefs,
     bonsai: { seed: prefs.bonsai.seed, plantedAt: prefs.bonsai.planted_at * 1000, hours: Math.max(0, total - base) / 60 },
     edition: edition(new Date(now).getHours()),
     design: page,
-    style: style ?? styleFor(screen, prefs, now),
+    style: look,
     face: stylePrefs(prefs).face,
   };
 }

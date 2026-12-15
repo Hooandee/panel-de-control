@@ -210,10 +210,24 @@ export function sessionMs(c: InkContext): number | null {
   return c.game ? c.now.getTime() - c.game.startedAt : null;
 }
 
-/** The games of the fortnight, most played first, and the hours they add up to. */
-export function fortnight(c: InkContext): { top: InkGame[]; hours: number } {
+/**
+ * The game the paper's headline is about: the most played of the fortnight, and only if it was
+ * played long enough to be news. Both the pages and the engine ask for it, so that a look which
+ * prints a picture behind the headline prints that game's picture.
+ */
+export function leadGame(recent: InkGame[]): InkGame | null {
+  const first = [...recent].sort((a, b) => b.minutesTwoWeeks - a.minutesTwoWeeks)[0];
+  return first && first.minutesTwoWeeks >= 60 ? first : null;
+}
+
+/** The games of the fortnight, most played first, the hours they add up to, and the headline's one. */
+export function fortnight(c: InkContext): { top: InkGame[]; hours: number; lead: InkGame | null } {
   const top = [...c.recent].sort((a, b) => b.minutesTwoWeeks - a.minutesTwoWeeks).filter((g) => g.minutesTwoWeeks > 0);
-  return { top, hours: Math.round(c.recent.reduce((sum, g) => sum + g.minutesTwoWeeks, 0) / 60) };
+  return {
+    top,
+    hours: Math.round(c.recent.reduce((sum, g) => sum + g.minutesTwoWeeks, 0) / 60),
+    lead: leadGame(c.recent),
+  };
 }
 
 export type { InkGame };

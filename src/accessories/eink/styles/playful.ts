@@ -51,11 +51,10 @@ function title(s: Surface, c: InkContext, left: string, right?: string): void {
 }
 
 function newspaper(s: Surface, c: InkContext): void {
-  const { top, hours: fortnightHours } = fortnight(c);
+  const { top, hours: fortnightHours, lead } = fortnight(c);
   page(s);
   title(s, c, c.persona ? c.t("eink.paper.masthead", { name: c.persona }) : c.t("eink.paper.mastheadPlain"));
-  const lead = top[0];
-  const headline = lead && lead.minutesTwoWeeks >= 60
+  const headline = lead
     ? c.t("eink.paper.lead.played", { game: lead.name, h: Math.round(lead.minutesTwoWeeks / 60) })
     : c.t("eink.paper.lead.idle");
   const head = card(s, box(M, 70, W - 2 * M, 200));
