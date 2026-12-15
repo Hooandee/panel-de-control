@@ -1,0 +1,27 @@
+{
+  "name": "Zenless Zone Zero",
+  "anti_cheat": true,
+  "signed_only": true,
+  "linux": {
+    "status": "tested",
+    "revision": 2,
+    "conditions": {
+      "engine": ["dll"],
+      "arch": ["x86_64"]
+    },
+    "exe": "games/ZenlessZoneZero Game/ZenlessZoneZero.exe",
+    "args": ["-use-d3d12"],
+    "ini": {},
+    "dependencies": [],
+    "effective_api": "d3d12",
+    "quality_owner": "game",
+    "recommended_build": "fsr-4.1.2-lite-dll",
+    "tested_game_builds": ["26722404"],
+    "tested_at": "2026-12-15",
+    "source_urls": [
+      "https://github.com/optiscaler/OptiScaler/wiki/Zenless-Zone-Zero",
+      "https://github.com/zgauthier2000/fsr4-shader-performance-overrides"
+    ]
+  },
+  "windows": { "status": "unknown" }
+}

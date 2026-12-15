@@ -1,9 +1,8 @@
 import { getUpscalerLaunchReceipt, setUpscalerLaunchReceipt } from "../api";
-import { SKYRIM_STEAM_APP_ID, SKSE_WRAPPER } from "../launch/compose";
 import { readAppDetails, writeLaunchOptions } from "../launch/steamApi";
 import { withUpscalerRpcDeadline } from "./rpcDeadline";
 import { recordUiEvent } from "../system/uiEvents";
-import { GE_OVERLAP_KEYS, geLaunchOverlay, planLaunchOverlay, type GeLaunchPlan, type LaunchOverlay, type LaunchOverlayPlan, type LaunchReceipt } from "./launchOwnership";
+import { GE_OVERLAP_KEYS, geLaunchOverlay, planLaunchOverlay, requiresLauncher, type GeLaunchPlan, type LaunchOverlay, type LaunchOverlayPlan, type LaunchReceipt } from "./launchOwnership";
 
 export interface ManagedLaunchResult {
   ok: boolean;
@@ -57,10 +56,8 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
     pending = !!receipt?.pending;
     const nonSteam = options.isNonSteam ?? (appid.startsWith("ns:") || liveAppid > 0x7fffffff);
     const launchAppid = nonSteam ? undefined : appid;
-    const skse = launchAppid === SKYRIM_STEAM_APP_ID && (desired.wrappers?.includes(SKSE_WRAPPER)
-      || receipt?.wrappers.added.includes(SKSE_WRAPPER) || desired.env?.PDC_LAUNCH_EXE
-      || receipt?.env.some(({ name }) => name === "PDC_LAUNCH_EXE"));
-    const requireKnown = options.gePlan || options.rollbackGe || skse || (options.restoreMissing && receipt);
+    const requireKnown = options.gePlan || options.rollbackGe || (options.restoreMissing && receipt)
+      || requiresLauncher(launchAppid, desired.env, desired.wrappers, receipt);
     if (options.rollbackGe?.launchUnchanged && !options.rollbackGe.prior.length
       && !receipt?.env.length && !receipt?.wrappers.added.length && !pending) return finish(true, "unchanged");
     if (!details || (requireKnown && details.launchKnown === false)) return finish(false, "unreadable");

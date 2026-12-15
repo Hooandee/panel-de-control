@@ -446,6 +446,19 @@
       }
     }
   },
+  "4162040": {
+    "name": "Zenless Zone Zero",
+    "menuEngine": "dll",
+    "menuName": "Super Resolution → FSR",
+    "requiresManagedLaunch": true,
+    "profiles": {
+      "steam_deck_lcd": {
+        "gpu": "rdna2",
+        "build": "fsr-4.1.2-lite-dll",
+        "model": "lite"
+      }
+    }
+  },
   "4732690": {
     "name": "Arknights: Endfield",
     "input": "dlss",

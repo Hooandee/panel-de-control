@@ -21,6 +21,7 @@ from pathlib import Path
 from json_store import atomic_json_save
 
 from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, game_config, games, helixsr, helixsr_fg, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, skyrim, user_deps, user_mods, wiki
+from . import zenless
 from .assets import AssetCache, AssetError, sha256
 
 HISTORY_LIMIT = 20
@@ -1155,6 +1156,9 @@ class UpscalerService:
             except auto_recipes.RecipeError:
                 recipe_info["automatic"] = []
                 recipe_info["blocked"] = True
+        dll_profile = zenless.profile(installed, entry.get("exe"), self.gpu, self.device)
+        if dll_profile and recipe_info:
+            recipe_info.setdefault("automatic_builds", []).append(dll_profile.recommended_build)
         required, prefer = _signing(recipe, analysis)
         failed = _failed_builds(entry)
         solutions = {}
@@ -1489,7 +1493,7 @@ class UpscalerService:
                 raise UpscalerError("foreign")
             restore = {"overrides": _overrides(install) if install.get("engine") != "dll" else [],
                        "args": list(install.get("args", [])), "env": {}} if install else None
-            if restore is not None and skyrim.applies_to(installed):
+            if restore is not None and (skyrim.applies_to(installed) or appid == zenless.APPID):
                 restore.update(_launch_result(install))
             try:
                 launch_receipt = self.get_launch_receipt(appid, "upscaler")
@@ -1529,10 +1533,10 @@ class UpscalerService:
                     prior = pending.get("restore")
                     removed = {"removed_overrides": list(current.get("added_overrides", [])),
                                "removed_args": list(current.get("added_args", [])), "env": _owned_env(current)}
-                    skse_added = skyrim.applies_to(installed) and bool(_launch_result(current))
+                    launcher_added = (skyrim.applies_to(installed) or appid == zenless.APPID) and bool(_launch_result(current))
                     pending["rollback_result"] = ({"overrides": [], "args": [], **removed, **(prior or {}),
                                                    "env": {**removed["env"], **(prior or {}).get("env", {})}}
-                                                  if prior or any(removed.values()) or skse_added else None)
+                                                  if prior or any(removed.values()) or launcher_added else None)
                     self.scaler_transitions._save(pending)
                 receipt = pending.get("recipe_prefix")
                 if pending.get("recipe_dependencies"):
@@ -2643,13 +2647,21 @@ class UpscalerService:
         legacy = "amd_fidelityfx_dx12.dll"
         if name not in build.replace or set(build.replace) - {name, loader, framegen}:
             raise UpscalerError("dll_unsupported")
+        entry = self._game_state(appid)
+        profile = zenless.profile(installed, entry.get("exe"), self.gpu, self.device)
+        if profile and profile.recommended_build != build.id:
+            profile = None
         targets = analysis.get("dll_targets", [])
+        if profile:
+            if not self.scaler_transitions.pending(appid):
+                raise UpscalerError("recipe_transaction_required")
+            targets = [Path(profile.exe).with_name(name).as_posix()]
+            analysis = {**analysis, "exe": profile.exe}
         has_legacy = any(Path(path).name.lower() == legacy for path in targets)
         if set(build.legacy_replace) - {loader, framegen}:
             raise UpscalerError("dll_unsupported")
-        entry = self._game_state(appid)
         replacements = dict(build.replace)
-        if has_legacy or isinstance(entry.get("install"), dict):
+        if not profile and (has_legacy or isinstance(entry.get("install"), dict)):
             replacements.update(build.legacy_replace)
         assets = {}
         for destination, asset_id in replacements.items():
@@ -2659,7 +2671,7 @@ class UpscalerService:
             assets[destination] = asset
         if not targets:
             raise UpscalerError("dll_no_target")
-        if any(Path(path).name.lower() == legacy for path in targets) and not {loader, framegen} <= assets.keys():
+        if has_legacy and not {loader, framegen} <= assets.keys():
             raise UpscalerError("dll_unsupported")
         provider_dirs = {Path(path).parent for path in targets if Path(path).name.lower() in {name, legacy}}
         if loader not in build.replace and any(Path(path).name.lower() == loader and Path(path).parent not in provider_dirs for path in targets):
@@ -2677,12 +2689,21 @@ class UpscalerService:
             raise UpscalerError("foreign")
         fetched, _chosen = self._fetch_assets(list(assets.values()))
         downloaded = {destination: fetched[asset.id] for destination, asset in assets.items()}
+        launch = None
+        args = []
+        if profile:
+            if zenless.profile(installed, entry.get("exe"), self.gpu, self.device) != profile:
+                raise UpscalerError("dll_no_target")
+            try:
+                launch = zenless.launch(Path(self.home), profile)
+            except OSError:
+                raise UpscalerError("unsafe_folder") from None
+            args = list(profile.args)
         left = self._replace(appid, entry, installed, choice.get("auto_repair_buildid"))
-        root = installed.root
         self._recover_orphan(root)
         if (root / games.MANIFEST_DIR).exists():
             raise UpscalerError("dll_conflict")
-        if left is not None:
+        if left is not None and not profile:
             recipe = self._recipe(appid, self._identity(installed, entry), installed)
             analysis = _dll_route(games.analyze(root, entry.get("exe"), analysis["exe"]), recipe)
             targets = analysis.get("dll_targets", [])
@@ -2706,6 +2727,8 @@ class UpscalerService:
                 sources[relative] = downloaded[lower]
             else:
                 raise UpscalerError("dll_unsupported")
+            if lower == name:
+                continue
             siblings = {p.name.lower(): p for p in path.parent.iterdir()}
             provider = siblings.get(name, path.parent / name)
             sources[provider.relative_to(root).as_posix()] = downloaded[name]
@@ -2726,13 +2749,15 @@ class UpscalerService:
             "target": str(root), "exe": analysis["exe"], "dll_targets": targets, "game_build": installed.build_id,
             "installed_at": now, "options": _clean_options({"fg": "off"}),
             **({"automatic": _auto_operation(choice)} if repair_buildid is not None else {}),
-            "native_dlls": [], "fg_plan": None, "args": [], "added_args": [],
+            "native_dlls": [], "fg_plan": None, "args": args,
+            "added_args": [arg for arg in args if left and arg in left["args"]],
+            **({"launch": launch} if launch else {}),
             "anti_cheat_accepted": _anti_cheat_accepted(analysis, choice, build.engine),
         }
         entry["history"].append({"build": build.id, "proxy": None, "at": now, "result": "not_run", "exe": analysis["exe"]})
         entry["history"] = entry["history"][-HISTORY_LIMIT:]
         self._save()
-        return _with_leftovers({"files": len(sources), "overrides": [], "args": []}, left)
+        return _with_leftovers({"files": len(sources), "overrides": [], "args": args, **_launch_result(entry["install"])}, left)
 
     def _install_helix(self, appid: str, build: catalog.Build, choice: dict) -> dict:
         installed, analysis, target = self._guard(appid, bool(choice.get("confirm_anti_cheat")), build.engine)
