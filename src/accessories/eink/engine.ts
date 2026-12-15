@@ -16,8 +16,8 @@ import { digest, pack, toBase64 } from "./frame";
 import { createSurface, loadImage, surfaceBits } from "./render/surface";
 import { inkFontsReady } from "./render/fonts";
 import { leadGame, type InkContext, type Weather } from "./screens";
-import { paintPage, styleFonts, styleNeedsArt } from "./styles";
-import { effectiveStyle } from "./styles/choose";
+import { lookTag, paintPage, styleFonts, styleNeedsArt } from "./styles";
+import { effectiveStyle, type StylePrefs } from "./styles/choose";
 import type { PageId, StandbyFace, StyleId } from "./styles/types";
 import { EINK_STRINGS } from "./strings";
 import { recordUiDiagnostic } from "../../system/uiDiagnostics";
@@ -25,6 +25,10 @@ import { recordUiDiagnostic } from "../../system/uiDiagnostics";
 registerCatalog(EINK_STRINGS);
 
 const TICK_MS = 30_000;
+// A page that does not change gets a look for the day, so Surprise never costs a refresh by itself.
+const DAY_MS = 86_400_000;
+// A breath between the drawings of the strip of looks: they share the thread that draws Steam.
+const STRIP_GAP_MS = 16;
 const SLEEP_FRAME_MS = 60 * 60_000;
 const ACHIEVEMENTS_TTL_MS = 5 * 60_000;
 // Art candidates are tried in turn; together they never hold a tick longer than this.
@@ -61,7 +65,8 @@ interface Live {
   lastInputAt: number;
   editionShownAt: number | null;
   editionKey: string | null;
-  manual: { screen: ScreenId; until: number } | null;
+  /** A page the user put up by hand, in the very clothes they chose for it, until its turn is over. */
+  manual: { screen: ScreenId; until: number; style: StyleId } | null;
 }
 
 const live: Live = {
@@ -114,13 +119,20 @@ function persona(): string | null {
 }
 
 /** What the user chose about looks, with what an older settings file does not carry filled in. */
-export function stylePrefs(prefs: EInkPrefs): { style: EInkPrefs["style"]; styles: EInkPrefs["styles"]; face: StandbyFace } {
+export function stylePrefs(prefs: EInkPrefs): StylePrefs & { face: StandbyFace } {
   return { style: prefs.style ?? "surprise", styles: prefs.styles ?? {}, face: prefs.standby_face ?? "round" };
 }
 
-/** The look a page goes up in: the user's choice, or the one Surprise wears in this rotation slot. */
-export function styleFor(screen: ScreenId | "sleep", prefs: EInkPrefs, now: number): StyleId {
-  return effectiveStyle(stylePrefs(prefs), screen, rotationSlot(now, prefs.rotate_minutes));
+/**
+ * The look a page goes up in: the user's choice, or the one Surprise wears. Surprise changes
+ * clothes when the page itself changes, not on a clock of its own: a page that is pinned, or the
+ * picture left for the night, would otherwise cost a refresh every rotation for the same content.
+ */
+export function styleFor(screen: ScreenId | "sleep", prefs: EInkPrefs, now: number, rotating = false): StyleId {
+  // A design of the user's own is not dressed by a look: its pieces carry the faces they were given.
+  if (screen === "composer") return "editorial";
+  const slot = rotating ? rotationSlot(now, prefs.rotate_minutes) : Math.floor(now / DAY_MS);
+  return effectiveStyle(stylePrefs(prefs), screen, slot);
 }
 
 export function directorPrefs(prefs: EInkPrefs, design: EInkDesign | null = null): DirectorPrefs {
@@ -243,7 +255,8 @@ async function pickPhoto(now: number, prefs: EInkPrefs): Promise<data.InkScreens
 }
 
 export async function renderScreen(screen: ScreenId | "sleep", prefs: EInkPrefs, now = Date.now(), scale = 1,
-  design: EInkDesign | null = null, style?: StyleId): Promise<{ bits: Uint8Array; frame: Uint8Array; complete: boolean; design: EInkDesign | null; style: StyleId }> {
+  design: EInkDesign | null = null, style?: StyleId): Promise<{ bits: Uint8Array; frame: Uint8Array; complete: boolean;
+    design: EInkDesign | null; style: StyleId; face: StandbyFace }> {
   // The sleep picture is one of the pages, drawn in the look of the moment.
   const page: PageId | "composer" = screen !== "sleep" ? screen
     : prefs.sleep === "newspaper" ? "newspaper" : prefs.sleep === "game" ? "game" : "sleep";
@@ -254,9 +267,40 @@ export async function renderScreen(screen: ScreenId | "sleep", prefs: EInkPrefs,
   if (page === "composer") paintDesign(surface, context);
   else paintPage(surface, context, page);
   const bits = surfaceBits(surface);
-  // Which design was actually drawn: the caller names the frame after it, so the panel can tell one
-  // design from another instead of calling every one of them "composer".
-  return { bits, frame: scale === 1 ? pack(bits) : new Uint8Array(0), complete: context.complete, design: context.design, style: context.style };
+  // Which design and which clothes were actually drawn: the caller names the frame after them, so
+  // the panel can tell one design, and one look, from another.
+  return {
+    bits,
+    frame: scale === 1 ? pack(bits) : new Uint8Array(0),
+    complete: context.complete,
+    design: context.design,
+    style: context.style,
+    face: context.face,
+  };
+}
+
+/**
+ * The same page in several looks, from one gathering of its content. The strip of looks in the menu
+ * would otherwise ask Steam for the library, the friends and the screenshots once per look, on the
+ * thread that draws its interface; it is also paced, so eight drawings never land in one frame.
+ */
+export async function renderStyles(screen: ScreenId, prefs: EInkPrefs, styles: readonly StyleId[],
+  now = Date.now(), scale = 1, design: EInkDesign | null = null): Promise<{ style: StyleId; bits: Uint8Array }[]> {
+  // Gathered for the look that asks for the most: the others simply ignore what they do not use.
+  const page = screen as PageId;
+  const base = await buildContext(screen, prefs, now, design,
+    styles.find((id) => styleNeedsArt(id, page)) ?? styles[0]);
+  const drawn: { style: StyleId; bits: Uint8Array }[] = [];
+  for (const style of styles) {
+    await inkFontsReady(screen === "composer" ? designFonts(base.design) : styleFonts(style, base.face));
+    const surface = createSurface(document, scale);
+    const context = { ...base, style };
+    if (screen === "composer") paintDesign(surface, context);
+    else paintPage(surface, context, page);
+    drawn.push({ style, bits: surfaceBits(surface) });
+    await new Promise((resolve) => setTimeout(resolve, STRIP_GAP_MS));
+  }
+  return drawn;
 }
 
 /** Forgets what the engine believes is on the panel, so the next tick draws the page again. */
@@ -268,9 +312,10 @@ export function repaintEInk(): void {
 export async function showOnPanel(screen: ScreenId, prefs: EInkPrefs, kind: EInkKind = "user",
   design: EInkDesign | null = null, style?: StyleId): Promise<string> {
   const page = await renderScreen(screen, prefs, Date.now(), 1, design, style);
-  const result = await pushEInkFrame(toBase64(page.frame), kind, sceneOf(screen, page.design, page.style));
-  // In automatic mode the user's pick stays for a rotation slot before the director chooses again.
-  if (prefs.mode === "auto") live.manual = { screen, until: Date.now() + prefs.rotate_minutes * 60_000 };
+  const result = await pushEInkFrame(toBase64(page.frame), kind, sceneOf(screen, page.design, lookTag(page.style, page.face)));
+  // In automatic mode the user's pick stays for a rotation slot before the director chooses again,
+  // and it stays in the clothes they were shown: the look is part of what they chose.
+  if (prefs.mode === "auto") live.manual = { screen, until: Date.now() + prefs.rotate_minutes * 60_000, style: page.style };
   wake?.();
   return result.ok ? result.outcome : "failed";
 }
@@ -337,19 +382,23 @@ export function startEInkEngine(): () => void {
         ? { screen: "sleep" as const, reason: "presleep", refreshS: 3600 }
         : choose(directorPrefs(prefs, chosen), moment(now));
       const slot = Math.floor(now / (pick.refreshS * 1000));
-      // Surprise changes the look with the rotation, so what is drawn depends on it as much as on
-      // the page. The generation goes in the key too: a design saved while this frame was being
-      // drawn would otherwise leave the old page settled and never be shown.
-      const look = styleFor(pick.screen, prefs, now);
+      // What is drawn depends on the clothes as much as on the page, so they go in the key. Surprise
+      // only changes them when the page itself turns, a page put up by hand keeps the ones it was
+      // shown in, and the picture for the night keeps one all day. The generation goes in too: a
+      // design saved while this frame was being drawn would otherwise never be shown.
+      const sleepLook = styleFor("sleep", prefs, now);
+      const look = pick.reason === "presleep" ? sleepLook
+        : pick.reason === "manual" && live.manual ? live.manual.style
+          : styleFor(pick.screen, prefs, now, pick.reason === "rotation");
       const key = [pick.screen, pick.reason, slot, look, live.game?.appid, live.screenshotAt, live.achievementAt,
         designGeneration(), JSON.stringify(prefs)].join("|");
       if (key !== lastKey) {
-        const { frame, complete, design, style } = await renderScreen(pick.screen, prefs, now, 1, null, look);
+        const { frame, complete, design, style, face } = await renderScreen(pick.screen, prefs, now, 1, null, look);
         if (!alive || !complete) return;
         const sum = await digest(frame);
         let settled = sum === state.shown;
         if (!settled) {
-          const result = await pushEInkFrame(toBase64(frame), "scheduled", sceneOf(pick.screen, design, style));
+          const result = await pushEInkFrame(toBase64(frame), "scheduled", sceneOf(pick.screen, design, lookTag(style, face)));
           settled = result.ok && (result.outcome === "queued" || result.outcome === "duplicate");
         }
         if (settled) {
@@ -358,7 +407,9 @@ export function startEInkEngine(): () => void {
           if (pick.reason === "edition" && live.editionShownAt === null) live.editionShownAt = now;
         }
       }
-      const sleepPref = `${prefs.sleep}|${prefs.city?.name ?? ""}`;
+      // The clothes of the stored picture are part of what it is: a look chosen now replaces it
+      // right away instead of waiting out the hour, and the hourly turn finds nothing to change.
+      const sleepPref = `${prefs.sleep}|${prefs.city?.name ?? ""}|${sleepLook}|${stylePrefs(prefs).face}`;
       if (now - sleepAt >= SLEEP_FRAME_MS || sleepPref !== lastSleepPref || (prefs.sleep === "off") !== !state.sleep_frame) {
         sleepAt = now;
         lastSleepPref = sleepPref;
@@ -366,7 +417,7 @@ export function startEInkEngine(): () => void {
           if (state.sleep_frame) await setEInkSleepFrame(null);
           sleepDigest = null;
         } else {
-          const { frame } = await renderScreen("sleep", prefs, now);
+          const { frame } = await renderScreen("sleep", prefs, now, 1, null, sleepLook);
           const sum = await digest(frame);
           if (sum !== sleepDigest || !state.sleep_frame) {
             const result = await setEInkSleepFrame(toBase64(frame));

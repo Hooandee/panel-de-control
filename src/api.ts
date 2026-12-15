@@ -1595,12 +1595,16 @@ export interface EInkPrefs {
   city: WeatherCity | null;
   /** The design the composer screen shows. */
   design: string | null;
-  /** The look every page wears: "surprise" lets the panel change it as often as it changes page. */
-  style: "surprise" | EInkStyle;
+  /**
+   * The look every page wears: "surprise" lets the panel change it as often as it changes page.
+   * These three are missing from a settings file written before looks existed, so everything that
+   * reads them falls back; they are optional here for the same reason.
+   */
+  style?: "surprise" | EInkStyle;
   /** A look fixed for one page only, which wins over the one above. */
-  styles: Partial<Record<EInkScreen, EInkStyle>>;
+  styles?: Partial<Record<EInkScreen, EInkStyle>>;
   /** The clock face the Standby look wears. */
-  standby_face: EInkStandbyFace;
+  standby_face?: EInkStandbyFace;
   bonsai: { seed: number; planted_at: number; base_minutes: number | null };
 }
 

@@ -22,6 +22,12 @@ export function styleFonts(id: StyleId, face: StandbyFace): readonly FontKey[] {
   return styleOf(id).fonts(face);
 }
 
+/**
+ * How a look is named when a frame is filed. The Standby look is a different page on each of its
+ * clock faces, so the face belongs to its name: without it the panel would call two drawings one.
+ */
+export const lookTag = (id: StyleId, face: StandbyFace): string => (id === "standby" ? `${id}-${face}` : id);
+
 /** Whether this look paints that page over a picture the page's own content would not ask for. */
 export function styleNeedsArt(id: StyleId, page: PageId): boolean {
   return (styleOf(id).needsArt ?? []).includes(page);

@@ -33,7 +33,7 @@ vi.mock("./render/surface", async (original) => ({
   loadImage: vi.fn(async (url: string) => ({ url, width: 16, height: 9 })),
 }));
 
-import { buildContext, directorPrefs } from "./engine";
+import { buildContext, directorPrefs, styleFor } from "./engine";
 
 const prefs = {
   enabled: true, mode: "auto", rotation: ["composer", "weather", "bonsai"], rotate_minutes: 45,
@@ -105,6 +105,41 @@ describe("what the engine gathers for a design", () => {
     await buildContext("newspaper", prefs);
     expect(steam.recentGames).toHaveBeenCalled();
     expect(steam.totalMinutes).toHaveBeenCalled();
+  });
+});
+
+describe("the clothes a page goes up in", () => {
+  // Noon, so that the hours tried below stay inside the same day.
+  const noon = new Date(2026, 11, 14, 12, 0).getTime();
+  const surprised = { ...prefs, style: "surprise" as const, styles: {}, rotate_minutes: 45 };
+
+  it("does not change them on a page that is not changing", () => {
+    const first = styleFor("newspaper", surprised, noon);
+    for (let turn = 1; turn <= 8; turn++) {
+      expect(styleFor("newspaper", surprised, noon + turn * 45 * 60_000), "a pinned page costs no refresh")
+        .toBe(first);
+    }
+  });
+
+  it("changes them when the page itself turns", () => {
+    const slots = [0, 1, 2, 3].map((turn) => styleFor("bonsai", surprised, noon + turn * 45 * 60_000, true));
+    expect(new Set(slots).size, "a new page, a new look").toBeGreaterThan(1);
+    slots.forEach((look, i) => { if (i) expect(look).not.toBe(slots[i - 1]); });
+  });
+
+  it("keeps the picture of the night in the same clothes all day", () => {
+    const hours = [0, 1, 2, 5, 9].map((hour) => styleFor("sleep", surprised, noon + hour * 3600_000));
+    expect(new Set(hours).size, "a stored picture rewritten hourly would be a write for nothing").toBe(1);
+  });
+
+  it("leaves the user's own designs undressed, whatever the hour", () => {
+    expect(styleFor("composer", surprised, noon)).toBe("editorial");
+    expect(styleFor("composer", surprised, noon + 3 * 45 * 60_000, true)).toBe("editorial");
+  });
+
+  it("still lets a page keep the look it was given, and the one fixed for everything", () => {
+    expect(styleFor("clock", { ...surprised, styles: { clock: "retro" } }, noon)).toBe("retro");
+    expect(styleFor("clock", { ...surprised, style: "swiss" }, noon, true)).toBe("swiss");
   });
 });
 
