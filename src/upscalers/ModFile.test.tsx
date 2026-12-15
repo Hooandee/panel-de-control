@@ -35,7 +35,7 @@ import { cancelUserFileWatch, MOD_WATCH, takePendingReinstall, watchingFor } fro
 
 afterEach(() => { cancelUserFileWatch(); cleanup(); vi.useRealTimers(); });
 
-const PATREON = "https://www.patreon.com/huutaiii/posts/erss-fg-free-v4-125972766";
+const PATREON = "https://www.patreon.com/huutaiii/posts/erss-v6-free-for-125972766";
 
 it("offers Eclipse on a newer build and adopts its download without reinstalling FSR", async () => {
   vi.useFakeTimers();

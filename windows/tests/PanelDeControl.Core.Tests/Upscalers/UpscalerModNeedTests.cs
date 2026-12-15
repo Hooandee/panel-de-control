@@ -13,7 +13,7 @@ public sealed class UpscalerModNeedTests
         var expected = shared.ToDictionary(item => item.Key, item => item.Value!.GetValue<string>());
 
         Assert.Equal(expected.OrderBy(item => item.Key), UserMods.Downloads.OrderBy(item => item.Key));
-        Assert.Equal("https://www.patreon.com/huutaiii/posts/erss-fg-free-v4-125972766", UserMods.Downloads["1245620"]);
+        Assert.Equal("https://www.patreon.com/huutaiii/posts/erss-v6-free-for-125972766", UserMods.Downloads["1245620"]);
     }
 
     [Theory]
@@ -37,7 +37,7 @@ public sealed class UpscalerModNeedTests
         Assert.False(UpscalerModNeed.Missing(Detail(new[] { "mod" }, new UpscalerModStatus { Filename = "a.zip" })));
         Assert.False(UpscalerModNeed.Missing(Detail(new[] { "luma" }, null)));
         Assert.False(UpscalerModNeed.Missing(Detail(null, null)));
-        Assert.Equal("https://www.patreon.com/huutaiii/posts/erss-fg-free-v4-125972766", UpscalerModNeed.Download(Detail(null, null)));
+        Assert.Equal("https://www.patreon.com/huutaiii/posts/erss-v6-free-for-125972766", UpscalerModNeed.Download(Detail(null, null)));
         Assert.Equal("ERSS-FG", UpscalerModNeed.Name(Detail(new[] { "mod" }, null)));
     }
 

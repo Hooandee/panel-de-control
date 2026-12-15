@@ -25,7 +25,7 @@ public sealed class UpscalerPagesTests
     {
         var allowed = UpscalerPages.Allowed(Detail()).Select(page => page.AbsoluteUri).ToArray();
 
-        Assert.Equal(new[] { "https://www.nexusmods.com/game/mods/1", "https://www.patreon.com/huutaiii/posts/erss-fg-free-v4-125972766" }, allowed);
+        Assert.Equal(new[] { "https://www.nexusmods.com/game/mods/1", "https://www.patreon.com/huutaiii/posts/erss-v6-free-for-125972766" }, allowed);
         Assert.Empty(UpscalerPages.Allowed(null));
         Assert.Empty(UpscalerPages.Allowed(new UpscalerGameDetail()));
     }
