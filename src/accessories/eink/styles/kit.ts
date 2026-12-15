@@ -18,8 +18,6 @@ export const inset = (r: Box, p: number, py = p): Box => ({ x: r.x + p, y: r.y +
 
 /** A face at a weight, as the `(size) => font` the fitting helpers take. */
 export const at = (key: FontKey, weight: number): FontAt => (size) => `${weight} ${Math.max(1, Math.round(size))}px ${INK_FAMILY[key]}`;
-export const italicAt = (key: FontKey, weight: number): FontAt => (size) => `italic ${weight} ${Math.max(1, Math.round(size))}px ${INK_FAMILY[key]}`;
-
 /** Paints the whole page and leaves the pen in the opposite colour: a style starts by choosing one. */
 export function page(s: Surface, paper: string = WHITE): void {
   const ink = paper === BLACK ? WHITE : BLACK;
@@ -34,11 +32,9 @@ export function page(s: Surface, paper: string = WHITE): void {
  * The colour the pen is writing with, as one of the two the panel has. A canvas gives back what it
  * was given in its own words ("#000000"), so the answer is normalised rather than compared raw.
  */
-export const penOf = (s: Surface): string => (String(s.ink.fillStyle).toLowerCase().startsWith("#f") ? WHITE : BLACK);
+const penOf = (s: Surface): string => (String(s.ink.fillStyle).toLowerCase().startsWith("#f") ? WHITE : BLACK);
 
 /** The colour behind the pen. */
-export const paperOf = (s: Surface): string => (penOf(s) === WHITE ? BLACK : WHITE);
-
 export function pen(s: Surface, colour: string): void {
   s.ink.fillStyle = colour;
   s.ink.strokeStyle = colour;
@@ -141,11 +137,6 @@ function metrics(ctx: CanvasRenderingContext2D, value: string, font: string): Me
 export const metricsOf = (ctx: CanvasRenderingContext2D, value: string, font: string): { ascent: number; descent: number } =>
   metrics(ctx, value, font);
 
-export const inkWidth = (ctx: CanvasRenderingContext2D, value: string, font: string): number => {
-  ctx.font = font;
-  return ctx.measureText(value).width;
-};
-
 /** The biggest size at which one line of `value` fits the box both ways. */
 export function fitOne(ctx: CanvasRenderingContext2D, value: string, font: FontAt, r: Box, max: number, min: number): number {
   for (let size = Math.round(max); size > min; size -= Math.max(1, Math.round(size / 40))) {
@@ -213,7 +204,7 @@ export function digitRuns(value: string): { text: string; digits: boolean; apart
  */
 export interface MixedFont { digits: FontAt; rest: FontAt; ratio?: number }
 
-export interface Laid {
+interface Laid {
   size: number;
   restSize: number;
   baseline: number;
@@ -377,7 +368,7 @@ export function note(s: Surface, value: string, font: FontAt, max = 30): void {
 
 // Data -------------------------------------------------------------------------------------------
 
-export interface BarOptions { style?: "solid" | "blocks" | "rounded"; weight?: number; segments?: number }
+interface BarOptions { style?: "solid" | "blocks" | "rounded"; weight?: number; segments?: number }
 
 /** A proportion, as a filled track: solid with a frame, in blocks, or a rounded pill. */
 export function gauge(s: Surface, r: Box, ratio: number, options: BarOptions = {}): void {
@@ -512,7 +503,7 @@ export function artFill(s: Surface, r: Box, colour: string): void {
 }
 
 /** Clears a box of the art layer, so a plate drawn on it reads as paper rather than as photo. */
-export const clearArt = (s: Surface, r: Box): void => artFill(s, r, WHITE);
+const clearArt = (s: Surface, r: Box): void => artFill(s, r, WHITE);
 
 /** Keeps every mark a painter makes inside `r`: a title that grew never writes over its neighbour. */
 export function within(s: Surface, r: Box, draw: () => void): void {

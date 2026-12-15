@@ -388,12 +388,20 @@ def test_bluetooth_coming_back_clears_the_off_state(tmp_path):
 
 def test_an_unexpected_error_while_opening_backs_off_instead_of_retrying_every_second(tmp_path):
     radio = FakeRadio()
-    radio.open = lambda advert: (_ for _ in ()).throw(RuntimeError("dbus went away"))
+    attempts = []
+
+    def explode(advert):
+        attempts.append(advert)
+        raise RuntimeError("dbus went away")
+
+    radio.open = explode
     svc, clock, _ = make(tmp_path, radio)
     svc.push(frame(1), "user")
     svc.tick()
     assert svc.state()["probe"] == "failed" and svc.state()["last_push"]["stage"] == "RuntimeError"
-    assert svc._retry_at > clock.t
+    clock.t += 1.0
+    svc.tick()
+    assert len(attempts) == 1, "a second attempt waits out the backoff"
 
 
 def test_a_corrupt_store_does_not_stop_the_service(tmp_path):

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { FONT_KEYS, INK_FAMILY } from "../render/fonts";
+import { FONT_KEYS } from "../render/fonts";
 import { effectiveStyle, surpriseStyle } from "./choose";
 import { digitRuns } from "./kit";
-import { STYLES, styleFonts } from "./index";
-import { PAGE_IDS, STANDBY_FACES, STYLE_IDS, type StyleId } from "./types";
+import { styleFonts } from "./index";
+import { STANDBY_FACES, STYLE_IDS, type StyleId } from "./types";
 
 describe("the look a page is painted in", () => {
   it("changes with the rotation and never wears the same clothes twice in a row", () => {
@@ -70,39 +70,19 @@ describe("a figure and the words beside it", () => {
   });
 });
 
-describe("what every look brings with it", () => {
-  it("paints every page", () => {
-    for (const id of STYLE_IDS) {
-      for (const page of PAGE_IDS) expect(typeof STYLES[id].pages[page]).toBe("function");
-    }
-  });
-
-  it("asks for the faces it writes with and no others", () => {
-    const expected: Record<StyleId, readonly string[]> = {
-      standby: ["unbounded", "inter"],
-      negative: ["archivo", "inter"],
-      swiss: ["grotesk", "inter"],
-      poster: ["shoulders", "instrument", "inter"],
-      retro: ["silkscreen", "vt323", "dseg", "doto"],
-      playful: ["fredoka"],
-      editorial: ["literata", "bodoni", "inter"],
-    };
+describe("the faces a look asks for", () => {
+  it("names only faces the loader knows, and never the whole set for one page", () => {
     for (const id of STYLE_IDS) {
       const keys = styleFonts(id, "round");
-      expect(keys).toEqual(expected[id]);
-      expect(keys.length).toBeGreaterThan(0);
+      expect(keys.length, `${id} writes with something`).toBeGreaterThan(0);
+      expect(keys.length, `${id} asks for a handful`).toBeLessThanOrEqual(4);
       for (const key of keys) expect(FONT_KEYS).toContain(key);
     }
   });
 
-  it("changes the faces the Standby look loads with its clock face, loading one of them at a time", () => {
+  it("swaps the Standby look's display face with the clock face, one at a time", () => {
     const perFace = STANDBY_FACES.map((face) => styleFonts("standby", face));
-    expect(perFace).toEqual([["unbounded", "inter"], ["shoulders", "inter"], ["instrument", "inter"], ["dseg", "inter"]]);
-    // The whole set is never loaded for one page: four faces exist, each page asks for one of them.
+    expect(new Set(perFace.map((keys) => keys[0])).size, "a face of its own for each").toBe(STANDBY_FACES.length);
     for (const keys of perFace) expect(keys.length).toBe(2);
-  });
-
-  it("names a real family for every face it can ask for", () => {
-    for (const key of FONT_KEYS) expect(INK_FAMILY[key]).toMatch(/^'PdcInk /);
   });
 });

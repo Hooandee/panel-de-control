@@ -4,7 +4,7 @@
 
 export const EINK_WIDTH = 648;
 export const EINK_HEIGHT = 480;
-export const EINK_STRIDE = EINK_WIDTH / 8;
+const EINK_STRIDE = EINK_WIDTH / 8;
 export const EINK_FRAME_BYTES = EINK_STRIDE * EINK_HEIGHT;
 
 export type Dither = "atkinson" | "floyd" | "threshold";

@@ -39,6 +39,8 @@ vi.mock("./frame", async (original) => ({
 }));
 vi.mock("./InkPreview", () => ({ InkPreview: () => <div data-testid="preview" /> }));
 vi.mock("../parts", () => ({
+  chunk: <T,>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size)),
+  AccessoryLoading: ({ failed }: any) => <div>{failed ? "accessories.loadFailed" : "loading"}</div>,
   SettingDropdown: ({ label }: any) => <div>{label}</div>,
   SectionLabel: ({ children }: any) => <div>{children}</div>,
   StatusPill: ({ label }: any) => <div>{label}</div>,
@@ -110,6 +112,12 @@ async function openDesigns() {
   await pick("eink.design.mine");
 }
 
+/** The big preview of the page on show: the gallery draws its thumbnails of the same page smaller. */
+const preview = (): unknown[] | undefined => {
+  const drawn = engine.render.mock.calls.filter((call) => call[3] === 1);
+  return drawn[drawn.length - 1];
+};
+
 const sendIt = async () => {
   fireEvent.click(screen.getByText("eink.ui.show"));
   await settle();
@@ -123,7 +131,7 @@ describe("the looks offered under the gallery", () => {
     expect(api.setPrefs, "nothing is kept and nothing is sent by looking").not.toHaveBeenCalled();
     expect(engine.show).not.toHaveBeenCalled();
     // The page on screen is already wearing it, though.
-    expect(engine.render.mock.calls[engine.render.mock.calls.length - 1]?.[5]).toBe("swiss");
+    expect(preview()?.[5]).toBe("swiss");
     await sendIt();
     expect(api.setPrefs).toHaveBeenCalledWith({ style: "swiss", styles: {} });
     expect(engine.show).toHaveBeenCalledWith("clock", expect.anything(), "user", null, "swiss");
@@ -167,7 +175,7 @@ describe("the looks offered under the gallery", () => {
     fireEvent.click(screen.getByText("eink.face.segments"));
     await settle();
     expect(api.setPrefs).not.toHaveBeenCalled();
-    expect(engine.render.mock.calls[engine.render.mock.calls.length - 1]?.[1]).toMatchObject({ standby_face: "segments" });
+    expect(preview()?.[1]).toMatchObject({ standby_face: "segments" });
     await sendIt();
     expect(api.setPrefs).toHaveBeenCalledWith({ standby_face: "segments" });
   });
@@ -180,11 +188,11 @@ describe("the looks offered under the gallery", () => {
   it("asks the panel what Surprise would wear, not what the page is wearing now", async () => {
     api.state.mockResolvedValue(state({ prefs: prefs({ style: "poster", styles: { clock: "retro" } }) }));
     await open("eink.screen.clock", "eink.ui.category.info");
-    expect(engine.render.mock.calls[engine.render.mock.calls.length - 1]?.[5]).toBe("retro");
+    expect(preview()?.[5]).toBe("retro");
     fireEvent.click(screen.getByText("eink.style.surprise"));
     await settle();
     // The look it had kept for this page has just been let go of: the panel chooses again.
-    expect(engine.render.mock.calls[engine.render.mock.calls.length - 1]?.[5]).toBe("editorial");
+    expect(preview()?.[5]).toBe("editorial");
   });
 
   it("offers to show the page again once a different look is tried on it", async () => {
@@ -217,7 +225,7 @@ describe("the looks offered under the gallery", () => {
     fireEvent.click(screen.getByText("eink.style.swiss"));
     await sendIt();
     expect(screen.getByText("eink.ui.show"), "the page is not on the plate").toBeTruthy();
-    expect(engine.render.mock.calls[engine.render.mock.calls.length - 1]?.[5], "and still wears the look that was chosen").toBe("swiss");
+    expect(preview()?.[5], "and still wears the look that was chosen").toBe("swiss");
   });
 });
 

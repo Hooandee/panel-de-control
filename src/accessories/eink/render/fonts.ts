@@ -68,7 +68,7 @@ export const INK_FONT = {
 } as const;
 
 /** Everything the paper look needs: the default, so a caller that names nothing still draws. */
-export const EDITORIAL_FONTS: readonly FontKey[] = ["literata", "bodoni", "inter"];
+const EDITORIAL_FONTS: readonly FontKey[] = ["literata", "bodoni", "inter"];
 
 const loaded = new Map<FontKey, Promise<void>>();
 

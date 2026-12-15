@@ -32,8 +32,8 @@ const ACHIEVEMENTS_TTL_MS = 5 * 60_000;
 // Art candidates are tried in turn; together they never hold a tick longer than this.
 const IMAGE_BUDGET_MS = 3000;
 const REPORT_GAP_MS = 10 * 60_000;
-// Steam warns ~60 ms before sleeping and logind waits 5 s at most, less than connecting and sending
-// take: before Steam's own idle suspend, the sleep picture goes up this long ahead.
+// Steam warns ~60 ms before sleeping and logind waits 5 s at most, less than a connection and a
+// send take, so the sleep picture goes up this long before Steam's own idle suspend.
 const PRESLEEP_S = 120;
 
 function idleSuspendSeconds(): number {
@@ -117,7 +117,7 @@ function persona(): string | null {
 }
 
 /** What the user chose about looks, with what an older settings file does not carry filled in. */
-export function stylePrefs(prefs: EInkPrefs): StylePrefs & { face: StandbyFace } {
+function stylePrefs(prefs: EInkPrefs): StylePrefs & { face: StandbyFace } {
   return { style: prefs.style ?? "surprise", styles: prefs.styles ?? {}, face: prefs.standby_face ?? "round" };
 }
 
@@ -134,8 +134,7 @@ export function styleFor(screen: ScreenId | "sleep", prefs: EInkPrefs, now: numb
 }
 
 export function directorPrefs(prefs: EInkPrefs, design: EInkDesign | null = null): DirectorPrefs {
-  // A page with nothing to say waits out of the rotation and cannot stay pinned: the weather without
-  // a city, the user's design before there is one or after it was thrown away.
+  // A page with nothing to say waits out of the rotation and cannot stay pinned.
   const rotation = prefs.rotation.filter((screen) =>
     (screen !== "weather" || !!prefs.city) && (screen !== "composer" || !!design));
   return {
@@ -163,8 +162,7 @@ export async function buildContext(screen: ScreenId | "sleep", prefs: EInkPrefs,
   const lang = getCurrentLanguage();
   const needs = (...ids: (ScreenId | "sleep")[]) => ids.includes(screen);
   const look = style ?? styleFor(screen, prefs, now);
-  // A design asks only for what its pieces show: a clock and a line cost nothing to draw, and
-  // walking the library of a big account is not free on Steam's own thread.
+  // A design asks only for what its pieces show: walking a big library is not free on Steam's thread.
   const page = screen === "composer" ? design ?? chosenDesign(await einkDesigns(now), prefs) : null;
   const pieces = new Set((page?.blocks ?? []).map((block) => block.type));
   const uses = (...types: EInkBlock["type"][]) => types.some((type) => pieces.has(type));
@@ -194,8 +192,7 @@ export async function buildContext(screen: ScreenId | "sleep", prefs: EInkPrefs,
     else if (hero) images.hero = hero;
     else images.cover = art;
   }
-  // The paper's headline is about the game of the fortnight: a look that prints a picture behind it
-  // prints that game's own art, not whatever happened to be played last.
+  // The headline is about the game of the fortnight, so the picture behind it is that game's.
   if (needs("newspaper") && styleNeedsArt(look, "newspaper")) {
     const lead = leadGame(recent);
     if (lead) {
@@ -265,8 +262,7 @@ export async function renderScreen(screen: ScreenId | "sleep", prefs: EInkPrefs,
   if (page === "composer") paintDesign(surface, context);
   else paintPage(surface, context, page);
   const bits = surfaceBits(surface);
-  // Which design and which clothes were actually drawn: the caller names the frame after them, so
-  // the panel can tell one design, and one look, from another.
+  // The caller names the frame after what was drawn, to tell one design, and one look, from another.
   return {
     bits,
     frame: scale === 1 ? pack(bits) : new Uint8Array(0),
@@ -287,8 +283,7 @@ export async function showOnPanel(screen: ScreenId, prefs: EInkPrefs, kind: EInk
   design: EInkDesign | null = null, style?: StyleId): Promise<string> {
   const page = await renderScreen(screen, prefs, Date.now(), 1, design, style);
   const result = await pushEInkFrame(toBase64(page.frame), kind, sceneOf(screen, page.design, lookTag(page.style, page.face)));
-  // In automatic mode the user's pick stays for a rotation slot before the director chooses again,
-  // and it stays in the clothes they were shown: the look is part of what they chose.
+  // An automatic pick holds for a rotation slot, in the look it was shown in.
   if (prefs.mode === "auto") live.manual = { screen, until: Date.now() + prefs.rotate_minutes * 60_000, style: page.style };
   wake?.();
   return result.ok ? result.outcome : "failed";
@@ -330,8 +325,7 @@ export function startEInkEngine(): () => void {
         // Planted once the library has loaded: a base of zero would grow the tree all at once.
         void setEInkPrefs({ bonsai: { base_minutes: libraryMinutes } }).catch(() => undefined);
       }
-      // Nothing goes to a panel until the user has shown something on it once; with it turned off,
-      // not even the sleep picture.
+      // Nothing goes to a panel until the user has shown something on it once.
       const active = prefs.enabled && state.remembered;
       if (!active) {
         if (state.sleep_frame) await setEInkSleepFrame(null);
@@ -356,10 +350,8 @@ export function startEInkEngine(): () => void {
         ? { screen: "sleep" as const, reason: "presleep", refreshS: 3600 }
         : choose(directorPrefs(prefs, chosen), moment(now));
       const slot = Math.floor(now / (pick.refreshS * 1000));
-      // What is drawn depends on the clothes as much as on the page, so they go in the key. Surprise
-      // only changes them when the page itself turns, a page put up by hand keeps the ones it was
-      // shown in, and the picture for the night keeps one all day. The generation goes in too: a
-      // design saved while this frame was being drawn would otherwise never be shown.
+      // The look is part of what is drawn, so it joins the key; so does the generation, or a design
+      // saved while this frame was drawn would never be shown.
       const sleepLook = styleFor("sleep", prefs, now);
       const look = pick.reason === "presleep" ? sleepLook
         : pick.reason === "manual" && live.manual ? live.manual.style
@@ -381,8 +373,7 @@ export function startEInkEngine(): () => void {
           if (pick.reason === "edition" && live.editionShownAt === null) live.editionShownAt = now;
         }
       }
-      // The clothes of the stored picture are part of what it is: a look chosen now replaces it
-      // right away instead of waiting out the hour, and the hourly turn finds nothing to change.
+      // The look is part of the stored picture: choosing another replaces it without waiting the hour.
       const sleepPref = `${prefs.sleep}|${prefs.city?.name ?? ""}|${sleepLook}|${stylePrefs(prefs).face}`;
       if (now - sleepAt >= SLEEP_FRAME_MS || sleepPref !== lastSleepPref || (prefs.sleep === "off") !== !state.sleep_frame) {
         sleepAt = now;
@@ -400,7 +391,7 @@ export function startEInkEngine(): () => void {
         }
       }
     } catch (error) {
-      // The backend may be restarting; a drawing bug would repeat every tick, so it is reported now and then.
+      // A failure that repeats every tick is reported now and then, not on each one.
       if (Date.now() - reportedAt >= REPORT_GAP_MS) {
         reportedAt = Date.now();
         recordUiDiagnostic("frontend", "eink_engine_failed", String(error).slice(0, 160));

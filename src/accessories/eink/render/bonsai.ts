@@ -3,7 +3,7 @@
 
 import type { Surface } from "./surface";
 
-export const STAGE_HOURS = [0, 3, 15, 60, 200];
+const STAGE_HOURS = [0, 3, 15, 60, 200];
 
 export function bonsaiStage(hours: number): number {
   let stage = 0;
@@ -12,7 +12,7 @@ export function bonsaiStage(hours: number): number {
 }
 
 /** mulberry32: small, fast and stable across engines, so a tree never changes between renders. */
-export function rng(seed: number): () => number {
+function rng(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -25,7 +25,7 @@ export function rng(seed: number): () => number {
 
 type Season = "winter" | "spring" | "summer" | "autumn";
 
-export function season(month: number): Season {
+function season(month: number): Season {
   if (month === 11 || month <= 1) return "winter";
   if (month <= 4) return "spring";
   if (month <= 7) return "summer";

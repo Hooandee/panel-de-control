@@ -40,7 +40,7 @@ export function newBlock(type: BlockType, blocks: EInkBlock[], text?: string): E
   return { type, ...spot, w, h, ...options, ...(text !== undefined && type === "text" ? { text } : {}) };
 }
 
-export interface DesignTemplate {
+interface DesignTemplate {
   key: "cover" | "minimal" | "station";
   blocks: EInkBlock[];
 }
@@ -78,8 +78,7 @@ export const TEMPLATES: readonly DesignTemplate[] = [
 export const templateDesign = (template: DesignTemplate, name: string): EInkDesign =>
   ({ id: "", name, blocks: template.blocks.map((block) => ({ ...block })) });
 
-// The list only changes when the user edits a design, and every edit says so: it can be kept for a
-// good while instead of asking the backend on every tick of the engine.
+// Every edit says so, so the list can be kept a good while instead of fetched on every engine tick.
 const TTL_MS = 5 * 60_000;
 let cache: { at: number; designs: EInkDesign[] } | null = null;
 let generation = 0;

@@ -1,4 +1,4 @@
-import { EINK_HEIGHT, EINK_WIDTH, compose, grayFromRgba, pack, type Dither } from "../frame";
+import { EINK_HEIGHT, EINK_WIDTH, compose, grayFromRgba, type Dither } from "../frame";
 
 /** Two grayscale layers the screens paint on: `ink` is thresholded, `art` is dithered. */
 export interface Surface {
@@ -35,10 +35,6 @@ export function createSurface(doc: Document = document, scale = 1): Surface {
 export function surfaceBits(surface: Surface, dither: Dither = "atkinson"): Uint8Array {
   const read = (ctx: CanvasRenderingContext2D) => grayFromRgba(ctx.getImageData(0, 0, surface.width, surface.height).data);
   return compose(read(surface.ink), surface.usesArt ? read(surface.art) : null, dither, surface.width, surface.height);
-}
-
-export function surfaceFrame(surface: Surface, dither: Dither = "atkinson"): Uint8Array {
-  return pack(surfaceBits(surface, dither));
 }
 
 // Text --------------------------------------------------------------------------------------------

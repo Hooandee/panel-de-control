@@ -15,7 +15,7 @@ import { STYLE_IDS, type InkStyle, type PageId, type StandbyFace, type StyleId }
 
 export const STYLES: Record<StyleId, InkStyle> = { standby, negative, swiss, poster, retro, playful, editorial };
 
-export const styleOf = (id: StyleId): InkStyle => STYLES[id] ?? editorial;
+const styleOf = (id: StyleId): InkStyle => STYLES[id] ?? editorial;
 
 /** The families a page about to be painted writes with, and nothing else. */
 export function styleFonts(id: StyleId, face: StandbyFace): readonly FontKey[] {

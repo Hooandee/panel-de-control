@@ -29,7 +29,6 @@ from .session import Session
 
 # The sleep picture beats what the user asked for, which beats what the UI schedules.
 PRIORITY = {"scheduled": 0, "user": 1, "restore": 2}
-KINDS = tuple(PRIORITY)
 # Every refresh drains the panel's battery (the vendor rates it at 22 days at one per minute), so the
 # budget caps automatic refreshes near that rate; the UI decides when a refresh is worth it.
 LIMITS = Limits(min_gap={"scheduled": 50.0, "live": 50.0, "alert": 20.0}, automatic_per_hour=70,

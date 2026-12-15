@@ -22,7 +22,7 @@ export function surpriseStyle(slot: number): StyleId {
   return STYLE_IDS[(index * STEP) % n];
 }
 
-export function isStyleId(value: unknown): value is StyleId {
+function isStyleId(value: unknown): value is StyleId {
   return typeof value === "string" && STYLE_IDS.includes(value as StyleId);
 }
 
