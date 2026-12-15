@@ -32,6 +32,17 @@ const ACHIEVEMENTS_TTL_MS = 5 * 60_000;
 // Art candidates are tried in turn; together they never hold a tick longer than this.
 const IMAGE_BUDGET_MS = 3000;
 const REPORT_GAP_MS = 10 * 60_000;
+// The backend may still be starting when the plugin loads: ask again until it answers.
+const BEGIN_ATTEMPTS = 10;
+const BEGIN_RETRY_MS = 3000;
+// A tick that is still going after this is given up on: an RPC or a fetch can hang for ever.
+const TICK_TIMEOUT_MS = 60_000;
+// How many turns a page gets to wait for what it is missing before it goes up without it.
+const INCOMPLETE_TRIES = 3;
+// With nobody around for this long, the panel is left holding a page that does not go stale.
+const REST_S = 15 * 60;
+/** Pages that are wrong a few minutes later, so the panel must not be left holding one. */
+const EXPIRING: readonly ScreenId[] = ["clock", "weather", "dashboard", "notebook"];
 // Steam warns ~60 ms before sleeping and logind waits 5 s at most, less than a connection and a
 // send take, so the sleep picture goes up this long before Steam's own idle suspend.
 const PRESLEEP_S = 120;
@@ -73,6 +84,12 @@ const live: Live = {
 };
 const achievementsCache = new Map<string, { at: number; value: data.InkAchievements | null }>();
 let wake: (() => void) | null = null;
+/**
+ * Bumped whenever what is on the panel changes from outside a tick: the user showing a page, a wake,
+ * or a tick that took so long it was given up on. A tick that started before the bump drops what it
+ * drew instead of sending a page that is already out of date and claiming the panel holds it.
+ */
+let generation = 0;
 
 function trackGame(now: number): void {
   const id = steam().SteamUIStore?.MainRunningAppID ?? 0;
@@ -173,7 +190,7 @@ export async function buildContext(screen: ScreenId | "sleep", prefs: EInkPrefs,
   const sources = photoSources(page);
   const [weather, news, achievements, latest, rotating] = await Promise.all([
     (needs(...WEATHER_SCREENS) || uses("weather")) && prefs.city ? getEInkWeather().catch(() => null) : null,
-    needs("newspaper") ? data.news(recent.slice(0, 4), now) : [],
+    needs("newspaper") ? data.news(recent.slice(0, 4), now) : { items: [], missing: 0 },
     needs("game", "achievements") || uses("stats") ? achievementsFor(shown, now) : null,
     needs("notebook") || sources.has("last") ? data.lastScreenshot() : null,
     needs("photos") || sources.has("rotate") ? pickPhoto(now, prefs) : null,
@@ -183,7 +200,12 @@ export async function buildContext(screen: ScreenId | "sleep", prefs: EInkPrefs,
   const lost = needs("forgotten") || uses("forgotten") ? data.forgottenGame(now) : null;
   const unlocked = live.achievementAt && now - live.achievementAt < 10 * 60_000 ? achievements?.recent[0] ?? null : null;
   const images: InkContext["images"] = {};
-  if ((needs("game") || uses("cover")) && shown) images.cover = await firstImage(artCandidates(shown, "portrait").map((c) => c.url));
+  // What the page asked for and did not get: it is drawn all the same, and drawn again next turn.
+  const missing: string[] = news.missing ? ["news"] : [];
+  if ((needs("game") || uses("cover")) && shown) {
+    images.cover = await firstImage(artCandidates(shown, "portrait").map((c) => c.url));
+    if (!images.cover) missing.push("cover");
+  }
   if (lost) {
     const hero = await firstImage(artCandidates(lost.appid, "hero").map((c) => c.url));
     const art = hero ?? await firstImage(artCandidates(lost.appid, "header").map((c) => c.url));
@@ -198,6 +220,7 @@ export async function buildContext(screen: ScreenId | "sleep", prefs: EInkPrefs,
     if (lead) {
       images.hero = await firstImage(artCandidates(lead.appid, "hero").map((c) => c.url))
         ?? await firstImage(artCandidates(lead.appid, "header").map((c) => c.url));
+      if (!images.hero) missing.push("hero");
     }
   }
   if (needs("notebook", "photos") && screenshot) images.screenshot = await firstImage([screenshot.url]);
@@ -215,8 +238,9 @@ export async function buildContext(screen: ScreenId | "sleep", prefs: EInkPrefs,
   const base = prefs.bonsai.base_minutes ?? total;
   const reading = weather?.reading ?? null;
   return {
-    // The forecast is still on its way: draw it again next tick rather than keep a page without it.
-    complete: !(weather && !weather.reading && weather.pending),
+    // The forecast on its way, the news that did not answer, the art that did not decode: the page
+    // is drawn without them, and drawn again next turn rather than left like this on the panel.
+    complete: !(weather && !weather.reading && weather.pending) && !missing.length,
     now: new Date(now),
     locale: lang,
     t: (key, params) => translateForLang(lang, key, params),
@@ -227,7 +251,7 @@ export async function buildContext(screen: ScreenId | "sleep", prefs: EInkPrefs,
     game: live.game,
     lastGame,
     recent,
-    news,
+    news: news.items,
     friends: needs("newspaper", "dashboard", "steam") || uses("friends") ? data.friends() : { online: 0, playing: 0, games: [] },
     achievements,
     unlocked,
@@ -256,8 +280,9 @@ export async function renderScreen(screen: ScreenId | "sleep", prefs: EInkPrefs,
   const page: PageId | "composer" = screen !== "sleep" ? screen
     : prefs.sleep === "newspaper" ? "newspaper" : prefs.sleep === "game" ? "game" : "sleep";
   const context = await buildContext(page, prefs, now, design, style);
-  // Only the faces this page writes with are decoded; a canvas does not wait for a web font.
-  await inkFontsReady(page === "composer" ? designFonts(context.design) : styleFonts(context.style, context.face));
+  // Only the faces this page writes with are decoded; a canvas does not wait for a web font. A page
+  // drawn in the fallback type is not the page: it is drawn again rather than sent like that.
+  const fonts = await inkFontsReady(page === "composer" ? designFonts(context.design) : styleFonts(context.style, context.face));
   const surface = createSurface(document, scale);
   if (page === "composer") paintDesign(surface, context);
   else paintPage(surface, context, page);
@@ -266,7 +291,7 @@ export async function renderScreen(screen: ScreenId | "sleep", prefs: EInkPrefs,
   return {
     bits,
     frame: scale === 1 ? pack(bits) : new Uint8Array(0),
-    complete: context.complete,
+    complete: context.complete && fonts,
     design: context.design,
     style: context.style,
     face: context.face,
@@ -275,16 +300,20 @@ export async function renderScreen(screen: ScreenId | "sleep", prefs: EInkPrefs,
 
 /** Forgets what the engine believes is on the panel, so the next tick draws the page again. */
 export function repaintEInk(): void {
+  generation += 1;
   wake?.();
 }
 
 /** Draws a screen now and sends it as the user's choice; resolves to the backend's outcome. */
 export async function showOnPanel(screen: ScreenId, prefs: EInkPrefs, kind: EInkKind = "user",
   design: EInkDesign | null = null, style?: StyleId): Promise<string> {
+  generation += 1;
   const page = await renderScreen(screen, prefs, Date.now(), 1, design, style);
   const result = await pushEInkFrame(toBase64(page.frame), kind, sceneOf(screen, page.design, lookTag(page.style, page.face)));
-  // An automatic pick holds for a rotation slot, in the look it was shown in.
-  if (prefs.mode === "auto") live.manual = { screen, until: Date.now() + prefs.rotate_minutes * 60_000, style: page.style };
+  // The pick holds for a rotation slot, in the look it was shown in, whatever the panel is set to:
+  // a page pinned, or a game running, must not take the panel back a second later.
+  live.manual = { screen, until: Date.now() + prefs.rotate_minutes * 60_000, style: page.style };
+  generation += 1;
   wake?.();
   return result.ok ? result.outcome : "failed";
 }
@@ -301,6 +330,20 @@ export function startEInkEngine(): () => void {
   const registrations: Loose[] = [];
   let soonPending = false;
   let reportedAt = 0;
+  let waited = 0;
+  let released = true;
+
+  /** Lets the next tick run and lines it up. The tick that was given up on does not line up a second. */
+  const release = () => {
+    if (released) return;
+    released = true;
+    running = false;
+    if (!alive) return;
+    clearTimeout(timer);
+    // A screenshot or an achievement that arrived during this tick still gets its quick turn.
+    timer = setTimeout(() => void tick(), soonPending ? 1500 : TICK_MS);
+    soonPending = false;
+  };
 
   const register = (target: Record<string, (cb: (...args: unknown[]) => void) => Loose> | undefined, name: string,
     cb: (...args: unknown[]) => void) => {
@@ -313,6 +356,15 @@ export function startEInkEngine(): () => void {
   const tick = async () => {
     if (!alive || running) return;
     running = true;
+    const mark = generation;
+    // One await that never answers would stop the engine for good: the tick is given up on and the
+    // next one runs, while the generation makes sure the lost one can no longer touch the panel.
+    const watchdog = setTimeout(() => {
+      generation += 1;
+      release();
+      recordUiDiagnostic("frontend", "eink_engine_stuck", `tick over ${TICK_TIMEOUT_MS} ms`);
+    }, TICK_TIMEOUT_MS);
+    released = false;
     try {
       const state: EInkState = await getEInkState();
       if (!state.supported) alive = false;
@@ -320,11 +372,6 @@ export function startEInkEngine(): () => void {
       const prefs = state.prefs;
       const now = Date.now();
       trackGame(now);
-      const libraryMinutes = data.totalMinutes();
-      if (prefs.bonsai.base_minutes === null && libraryMinutes > 0) {
-        // Planted once the library has loaded: a base of zero would grow the tree all at once.
-        void setEInkPrefs({ bonsai: { base_minutes: libraryMinutes } }).catch(() => undefined);
-      }
       // Nothing goes to a panel until the user has shown something on it once.
       const active = prefs.enabled && state.remembered;
       if (!active) {
@@ -333,6 +380,13 @@ export function startEInkEngine(): () => void {
         return;
       }
       if (state.official_active) return;
+      // Walking the whole library is only worth it for a panel that is being used; the tree is
+      // planted the first time it is, so it does not start growing while the plate sits in its box.
+      if (prefs.bonsai.base_minutes === null) {
+        const libraryMinutes = data.totalMinutes();
+        // Planted once the library has loaded: a base of zero would grow the tree all at once.
+        if (libraryMinutes > 0) void setEInkPrefs({ bonsai: { base_minutes: libraryMinutes } }).catch(() => undefined);
+      }
       // Somebody else changed the panel (the sleep picture, the vendor app): put the page back.
       if (sentDigest && !state.pending && state.shown !== sentDigest) lastKey = "";
       const date = new Date(now);
@@ -342,13 +396,24 @@ export function startEInkEngine(): () => void {
         live.editionShownAt = null;
       }
       const suspendS = idleSuspendSeconds();
-      const nearSleep = suspendS > 0 && prefs.sleep !== "off" && !live.game && (now - live.lastInputAt) / 1000 >= suspendS - PRESLEEP_S;
+      const idleS = (now - live.lastInputAt) / 1000;
+      // The picture for the night goes up in the minutes around Steam's own idle suspend. If the
+      // machine does not sleep after all (a download, music), the window closes and the page comes
+      // back rather than the panel keeping the tree all evening.
+      const nearSleep = suspendS > 0 && prefs.sleep !== "off" && !live.game
+        && idleS >= suspendS - PRESLEEP_S && idleS <= suspendS + PRESLEEP_S;
+      // Nobody is around: a page that goes stale (a clock, the weather) must not be what the panel
+      // is left holding, since a suspend from here rarely has time to replace it. Measured on a
+      // Steam Machine: a send over an open link takes ~3 s, which fits logind's 5 s, but finding
+      // and connecting to the panel first takes 4.7 to 7.9 s, which does not.
+      const resting = !live.game && prefs.sleep !== "off" && idleS >= REST_S;
       const chosen = chosenDesign(await einkDesigns(now), prefs);
       // The design the user put up by hand may have been thrown away since.
       if (live.manual?.screen === "composer" && !chosen) live.manual = null;
-      const pick = nearSleep
+      const asked = choose(directorPrefs(prefs, chosen), moment(now));
+      const pick = nearSleep || (resting && EXPIRING.includes(asked.screen))
         ? { screen: "sleep" as const, reason: "presleep", refreshS: 3600 }
-        : choose(directorPrefs(prefs, chosen), moment(now));
+        : asked;
       const slot = Math.floor(now / (pick.refreshS * 1000));
       // The look is part of what is drawn, so it joins the key; so does the generation, or a design
       // saved while this frame was drawn would never be shown.
@@ -360,14 +425,21 @@ export function startEInkEngine(): () => void {
         designGeneration(), JSON.stringify(prefs)].join("|");
       if (key !== lastKey) {
         const { frame, complete, design, style, face } = await renderScreen(pick.screen, prefs, now, 1, null, look);
-        if (!alive || !complete) return;
+        // A page drawn without its weather, its news or the face it writes with is drawn again next
+        // tick instead of being frozen on the panel until the slot turns; a source that never
+        // answers still gets its page up after a few tries.
+        if (complete) waited = 0;
+        else if (++waited <= INCOMPLETE_TRIES) return;
+        if (!alive || generation !== mark) return;
         const sum = await digest(frame);
         let settled = sum === state.shown;
         if (!settled) {
           const result = await pushEInkFrame(toBase64(frame), "scheduled", sceneOf(pick.screen, design, lookTag(style, face)));
           settled = result.ok && (result.outcome === "queued" || result.outcome === "duplicate");
         }
-        if (settled) {
+        // A page the user showed, or a wake, landed while this one was being drawn: what went up is
+        // theirs, and this tick must not claim the panel holds anything else.
+        if (settled && generation === mark) {
           sentDigest = sum;
           lastKey = key;
           if (pick.reason === "edition" && live.editionShownAt === null) live.editionShownAt = now;
@@ -397,13 +469,8 @@ export function startEInkEngine(): () => void {
         recordUiDiagnostic("frontend", "eink_engine_failed", String(error).slice(0, 160));
       }
     } finally {
-      running = false;
-      if (alive) {
-        clearTimeout(timer);
-        // A screenshot or an achievement that arrived during this tick still gets its quick turn.
-        timer = setTimeout(() => void tick(), soonPending ? 1500 : TICK_MS);
-        soonPending = false;
-      }
+      clearTimeout(watchdog);
+      release();
     }
   };
 
@@ -421,36 +488,61 @@ export function startEInkEngine(): () => void {
   };
   const input = () => { live.lastInputAt = Date.now(); };
 
-  const sessions = steam().SteamClient?.GameSessions;
-  register(sessions, "RegisterForScreenshotNotification", () => { live.screenshotAt = Date.now(); soon(); });
-  register(sessions, "RegisterForAchievementNotification", (notification) => {
-    // Progress updates arrive here too; only an unlock counts.
-    const achievement = (notification as { achievement?: { bAchieved?: boolean } } | undefined)?.achievement;
-    if (!achievement || achievement.bAchieved === false) return;
-    live.achievementAt = Date.now();
-    soon();
-  });
-  register(sessions, "RegisterForAppLifetimeNotifications", () => { trackGame(Date.now()); soon(); });
-  register(steam().SteamClient?.Input, "RegisterForControllerInputMessages", input);
-  // Back from sleep: put the page up again now rather than at the next tick.
-  register(steam().SteamClient?.User, "RegisterForResumeSuspendedGamesProgress", () => { live.lastInputAt = Date.now(); wake?.(); });
-  // Keyboard and mouse land in Steam's main window, not in the plugin's context.
-  const windows = [window, steam().SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance?.BrowserWindow]
-    .filter((w, i, all): w is Window => !!w && all.indexOf(w) === i);
   const events = ["keydown", "pointerdown", "wheel"] as const;
-  windows.forEach((w) => events.forEach((name) => w.addEventListener(name, input, { passive: true, capture: true })));
+  let windows: Window[] = [];
 
-  timer = setTimeout(() => void tick(), 5000);
-  return () => {
-    alive = false;
-    wake = null;
-    clearTimeout(timer);
+  /** Everything the engine listens to. Only a machine that can have a faceplate hears any of it. */
+  const listen = () => {
+    const sessions = steam().SteamClient?.GameSessions;
+    register(sessions, "RegisterForScreenshotNotification", () => { live.screenshotAt = Date.now(); soon(); });
+    register(sessions, "RegisterForAchievementNotification", (notification) => {
+      // Progress updates arrive here too; only an unlock counts.
+      const achievement = (notification as { achievement?: { bAchieved?: boolean } } | undefined)?.achievement;
+      if (!achievement || achievement.bAchieved === false) return;
+      live.achievementAt = Date.now();
+      soon();
+    });
+    register(sessions, "RegisterForAppLifetimeNotifications", () => { trackGame(Date.now()); soon(); });
+    register(steam().SteamClient?.Input, "RegisterForControllerInputMessages", input);
+    // Back from sleep: put the page up again now rather than at the next tick.
+    register(steam().SteamClient?.User, "RegisterForResumeSuspendedGamesProgress", () => { live.lastInputAt = Date.now(); wake?.(); });
+    // Keyboard and mouse land in Steam's main window, not in the plugin's context.
+    windows = [window, steam().SteamUIStore?.WindowStore?.GamepadUIMainWindowInstance?.BrowserWindow]
+      .filter((w, i, all): w is Window => !!w && all.indexOf(w) === i);
+    windows.forEach((w) => events.forEach((name) => w.addEventListener(name, input, { passive: true, capture: true })));
+  };
+
+  const forget = () => {
     windows.forEach((w) => events.forEach((name) => w.removeEventListener(name, input, { capture: true })));
+    windows = [];
     registrations.forEach((registration) => {
       try {
         registration.unregister?.();
       } catch { /* already gone */ }
     });
+    registrations.length = 0;
+  };
+
+  // The backend may still be starting; a machine that is not a Steam Machine answers once and the
+  // engine goes away without having listened to anything.
+  const begin = (attempt: number) => void getEInkState().then((state) => {
+    if (!alive) return;
+    if (!state?.supported) {
+      alive = false;
+      return;
+    }
+    listen();
+    timer = setTimeout(() => void tick(), 5000);
+  }).catch(() => {
+    if (alive && attempt < BEGIN_ATTEMPTS) timer = setTimeout(() => begin(attempt + 1), BEGIN_RETRY_MS);
+  });
+  begin(1);
+
+  return () => {
+    alive = false;
+    wake = null;
+    clearTimeout(timer);
+    forget();
   };
 }
 

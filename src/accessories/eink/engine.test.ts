@@ -11,7 +11,7 @@ const steam = vi.hoisted(() => ({
   lastScreenshot: vi.fn(async () => ({ appid: "1", url: "last.jpg", createdAt: 0, width: 16, height: 9 })),
   screenshots: vi.fn(async () => [{ appid: "1", url: "rotate.jpg", createdAt: 0, width: 16, height: 9 }]),
   achievements: vi.fn(async () => null),
-  news: vi.fn(async () => []),
+  news: vi.fn(async () => ({ items: [], missing: 0 })),
   forgottenGame: vi.fn(() => null),
   gameName: vi.fn(() => ""),
 }));
