@@ -1,0 +1,671 @@
+import base64
+from contextlib import contextmanager
+
+from jeepney.low_level import HeaderFields
+
+import pytest
+
+from accessories.jsaux_eink import bluez, protocol
+from accessories.jsaux_eink.runtime import Runtime
+from accessories.jsaux_eink.service import EInkService, frame_digest
+from accessories.jsaux_eink.session import LinkError, Session
+
+# Captured from the panel on a Steam Machine.
+ADVERT = bytes.fromhex("710720 38c1a4 91000100028801e0006c5a19".replace(" ", ""))
+INFO_REPLY = bytes.fromhex("91000100028801e0006c5a19")
+DEVICE = "/org/bluez/hci0/dev_A4_C1_38_20_07_71"
+FRAME = bytes(protocol.FRAME_BYTES)
+
+
+def test_the_advert_carries_geometry_and_battery_without_connecting():
+    info = protocol.info_from_advert(ADVERT)
+    assert (info.width, info.height, info.packet_size, info.battery, info.dual) == (648, 480, 108, 90, False)
+    assert info.is_panel()
+
+
+@pytest.mark.parametrize("frame", [
+    bytes([0xAC, 0x04, 0x00, 0xCA]),          # chip firmware OTA
+    bytes([0xAC, 0x01, 0xCA]),
+    bytes([0x00, 0x02, 0x00, 0xCA]),
+    bytes([0xAC, 0x00, 0x02, 0x00]),
+])
+def test_only_the_two_documented_commands_reach_the_radio(frame):
+    with pytest.raises(protocol.ProtocolError):
+        protocol.check_outgoing(frame)
+
+
+class FakeGatt:
+    def __init__(self, info=INFO_REPLY, acks=None):
+        self.writes: list[tuple[bytes, bool]] = []
+        self.queue: list[bytes] = []
+        self.info, self.acks = info, acks
+
+    def write(self, data, response):
+        self.writes.append((bytes(data), response))
+        if data[1] == protocol.CMD_QUERY_INFO and self.info is not None:
+            self.queue.append(self.info)
+        elif data[1] == protocol.CMD_SEND_DATA and self.acks is not None:
+            self.queue.append(self.acks)
+
+    def notification(self, timeout):
+        return self.queue.pop(0) if self.queue else None
+
+    def drain(self):
+        self.queue.clear()
+
+
+def test_fast_transfer_queries_first_then_syncs_every_twenty_packets():
+    gatt = FakeGatt()
+    sent = Session(gatt, clock=lambda: 0.0).send_frame(FRAME, fast=True)
+    assert gatt.writes[0] == (protocol.query_info_command(), True)
+    data = gatt.writes[1:]
+    assert sent.packets == len(data) == 360
+    assert [i for i, (_, response) in enumerate(data) if response] == [*range(19, 360, 20)]
+    assert all(len(packet) == 4 + 108 + 1 and packet[2:4] == bytes([i >> 8, i & 0xFF]) for i, (packet, _) in enumerate(data))
+
+
+def test_safe_transfer_falls_back_to_write_responses_when_the_panel_sends_no_acks():
+    gatt = FakeGatt()
+    Session(gatt, clock=lambda: 0.0).send_frame(FRAME, fast=False)
+    assert all(response for _, response in gatt.writes)
+
+
+def test_a_rejected_packet_stops_the_transfer():
+    gatt = FakeGatt(acks=bytes([0x91, 0x02, 0x01, 0x19]))
+    with pytest.raises(LinkError) as error:
+        Session(gatt).send_frame(FRAME, fast=False)
+    assert error.value.stage == "rejected"
+
+
+def test_another_jsaux_product_is_never_drawn_on():
+    gatt = FakeGatt(info=bytes.fromhex("9100010001900190006c5a19"))  # 400x400
+    with pytest.raises(LinkError) as error:
+        Session(gatt).send_frame(FRAME)
+    assert error.value.stage == "geometry"
+    assert len(gatt.writes) == 1
+
+
+def _gatt_tree():
+    nus, ota = DEVICE + "/service000f", DEVICE + "/service0017"
+    char = lambda uuid: {"org.bluez.GattCharacteristic1": {"UUID": ("s", uuid)}}  # noqa: E731
+    return {
+        DEVICE: {"org.bluez.Device1": {"Name": ("s", "JSAUX E-INK"), "Address": ("s", "A4:C1:38:20:07:71")}},
+        ota: {"org.bluez.GattService1": {"UUID": ("s", "00010203-0405-0607-0809-0a0b0c0d1919")}},
+        ota + "/char0018": char("00010203-0405-0607-0809-0a0b0c0d2b12"),
+        nus: {"org.bluez.GattService1": {"UUID": ("s", protocol.SERVICE_UUID.upper())}},
+        nus + "/char0010": char(protocol.NOTIFY_UUID),
+        nus + "/char0014": char(protocol.WRITE_UUID),
+    }
+
+
+class FakeBus:
+    def __init__(self):
+        self.calls = []
+        self.conn = type("Conn", (), {"close": lambda self: None})()
+
+    def call(self, path, interface, method, signature=None, body=(), timeout=None):
+        self.calls.append((path, method))
+        if method == "AcquireNotify":
+            return (type("Fd", (), {"to_raw_fd": lambda self: -1})(), 247)
+        return ()
+
+    def objects(self):
+        return _gatt_tree()
+
+    def prop(self, path, interface, name):
+        return True
+
+
+def test_the_link_writes_only_to_the_uart_rx_characteristic_never_the_telink_ota_one():
+    bus = FakeBus()
+    link = bluez.GattLink(bus, DEVICE, sleep=lambda s: None, clock=lambda: 0.0)
+    link.write(protocol.query_info_command(), True)
+    with pytest.raises(protocol.ProtocolError):
+        link.write(bytes([0xAC, 0x04, 0x00, 0xCA]), True)
+    writes = [path for path, method in bus.calls if method == "WriteValue"]
+    assert writes == [DEVICE + "/service000f/char0014"]
+
+
+def test_bluez_snapshot_reads_battery_from_the_cached_advert():
+    objects = {
+        "/org/bluez/hci0": {"org.bluez.Adapter1": {"Powered": ("b", True)}},
+        DEVICE: {"org.bluez.Device1": {
+            "Name": ("s", "JSAUX E-INK"), "Address": ("s", "A4:C1:38:20:07:71"), "RSSI": ("n", -45),
+            "ManufacturerData": ("a{qv}", {protocol.MANUFACTURER_ID: ("ay", ADVERT)})}},
+        "/org/bluez/hci0/dev_DC_23": {"org.bluez.Device1": {"Name": ("s", "MX Master 4"), "Address": ("s", "DC:23")}},
+    }
+    snap = bluez._snapshot(objects)
+    assert snap.powered and [a.address for a in snap.adverts] == ["A4:C1:38:20:07:71"]
+    assert snap.adverts[0].info.battery == 90 and snap.adverts[0].rssi == -45
+
+
+# Service ---------------------------------------------------------------------------------------
+
+
+def _advert(address="A4:C1:38:20:07:71", connected=False, battery=90):
+    raw = bytearray(ADVERT)
+    raw[-2] = battery
+    return bluez.Advert(address=address, path=DEVICE, name="JSAUX E-INK", rssi=-45, connected=connected,
+                        info=protocol.info_from_advert(bytes(raw)))
+
+
+class FakeRadio:
+    def __init__(self, adverts=None, powered=True, fail=None):
+        self.adverts = [_advert()] if adverts is None else adverts
+        self.powered, self.fail = powered, fail
+        self.links: list[FakeGatt] = []
+        self.scans = 0
+
+    def snapshot(self):
+        return bluez.Snapshot("/org/bluez/hci0", self.powered, tuple(self.adverts))
+
+    def discover(self, seconds, done):
+        self.scans += 1
+        return self.snapshot()
+
+    def open(self, advert):
+        if self.fail:
+            raise LinkError(self.fail)
+        link = FakeGatt(info=bytes.fromhex("91000100028801e0006c4b19"))  # 75 %
+        link.close = lambda: None
+        self.links.append(link)
+        return link
+
+
+class Clock:
+    def __init__(self):
+        self.t = 1_000_000.0
+
+    def __call__(self):
+        return self.t
+
+
+@contextmanager
+def free_lease():
+    yield "absent"
+
+
+def make(tmp_path, radio=None, official=False, lease=free_lease):
+    clock = Clock()
+    logs = []
+    svc = EInkService(store_path=tmp_path / "jsaux_eink.json", radio=radio or FakeRadio(), log=lambda *a, **k: logs.append((a, k)),
+                      official_active=lambda: official, lease=lease, clock=clock, monotonic=clock)
+    return svc, clock, logs
+
+
+def frame(n):
+    return bytes([n]) * protocol.FRAME_BYTES
+
+
+def test_a_user_frame_is_shown_and_the_panel_battery_and_address_are_remembered(tmp_path):
+    radio = FakeRadio()
+    svc, clock, _ = make(tmp_path, radio)
+    assert svc.push(frame(1), "user", "clock").outcome == "queued"
+    svc.tick()
+    state = svc.state()
+    assert state["last_push"]["ok"] and state["battery"] == 75 and state["battery_source"] == "panel"
+    assert state["remembered"] and state["pending"] is None and len(radio.links) == 1
+    assert svc.push(frame(1), "scheduled").outcome == "duplicate"
+    again, _, _ = make(tmp_path, FakeRadio(adverts=[_advert(address="11:22:33:44:55:66")]))
+    again.tick()
+    assert again.state()["detected"] is False, "a neighbour's panel is never picked once one is remembered"
+
+
+def test_scheduled_frames_wait_for_the_battery_budget_and_only_the_latest_is_kept(tmp_path):
+    radio = FakeRadio()
+    svc, clock, _ = make(tmp_path, radio)
+    svc.push(frame(1), "scheduled")
+    svc.tick()
+    svc.push(frame(2), "scheduled")
+    first = svc.push(frame(2), "scheduled")
+    svc.push(frame(3), "scheduled")
+    clock.t += 5
+    svc.tick()
+    assert len(radio.links) == 1 and first.outcome == "superseded"
+    clock.t += 60
+    svc.tick()
+    assert len(radio.links) == 2 and svc.state()["pending"] is None
+
+
+def test_a_scheduled_frame_never_replaces_one_the_user_asked_for(tmp_path):
+    svc, _, _ = make(tmp_path, FakeRadio(adverts=[]))
+    svc.push(frame(1), "user")
+    assert svc.push(frame(2), "scheduled").outcome == "superseded"
+    assert svc.state()["pending"] == "user"
+
+
+def test_a_failed_transfer_backs_off_and_retries_in_safe_mode(tmp_path):
+    radio = FakeRadio(fail="write")
+    svc, clock, logs = make(tmp_path, radio)
+    svc.push(frame(1), "user")
+    svc.tick()
+    assert svc.state()["probe"] == "failed" and svc.state()["pending"] == "user"
+    radio.fail = None
+    clock.t += 5
+    svc.tick()
+    assert not radio.links, "waits out the backoff"
+    clock.t += 10
+    svc.tick()
+    assert svc.state()["last_push"]["ok"] and svc.state()["last_push"]["fast"] is False
+    assert any(a[1] == "eink_push_failed" for a, _ in logs)
+
+
+@pytest.mark.parametrize("setup", ["official", "lease", "connected_elsewhere"])
+def test_never_competes_with_the_vendor_app_or_another_connection(tmp_path, setup):
+    @contextmanager
+    def held():
+        yield "busy"
+
+    radio = FakeRadio(adverts=[_advert(connected=setup == "connected_elsewhere")])
+    svc, _, _ = make(tmp_path, radio, official=setup == "official", lease=held if setup == "lease" else free_lease)
+    svc.push(frame(1), "user")
+    svc.tick()
+    assert not radio.links
+    assert svc.state()["probe"] == "busy" and svc.state()["pending"] == "user"
+
+
+def test_bluetooth_off_is_reported_and_nothing_is_scanned(tmp_path):
+    radio = FakeRadio(powered=False)
+    svc, _, _ = make(tmp_path, radio)
+    svc.tick()
+    assert svc.state()["bluetooth"] == "off" and svc.state()["probe"] == "bluetooth_off"
+    assert radio.scans == 0
+
+
+def test_the_sleep_picture_survives_a_restart_and_goes_up_on_suspend(tmp_path):
+    svc, _, _ = make(tmp_path)
+    svc.set_sleep_frame(frame(7))
+    radio = FakeRadio()
+    svc, _, _ = make(tmp_path, radio)
+    assert svc.state()["sleep_frame"]
+    pending = svc.push(frame(7), "restore", "sleep")
+    svc.tick()
+    assert pending.outcome == "shown" and radio.links
+
+
+def test_runtime_rejects_malformed_frames_and_stays_off_elsewhere(tmp_path):
+    rt = Runtime(settings_dir=tmp_path, device_key="steam_machine", log=lambda *a, **k: None, radio=FakeRadio(),
+                 run=lambda argv, env: 3, sleep_delay=None)
+    with pytest.raises(ValueError):
+        rt.push(base64.b64encode(b"short").decode(), "user", None)
+    assert rt.push(base64.b64encode(frame(1)).decode(), "user", "clock") == {"outcome": "queued"}
+    off = Runtime(settings_dir=tmp_path, device_key="rog_ally", log=lambda *a, **k: None, sleep_delay=None)
+    assert off.push(base64.b64encode(frame(1)).decode(), "user", None) == {"outcome": "unsupported"}
+    assert off.state()["supported"] is False
+
+
+# Review findings -------------------------------------------------------------------------------
+
+
+def test_the_sleep_signal_is_caught_although_logind_sends_it_from_its_unique_name():
+    from jeepney import DBusAddress, new_signal
+    from jeepney.low_level import HeaderFields
+
+    from accessories.core.sleep_delay import BUS_RULE, LOCAL_RULE
+
+    signal = new_signal(DBusAddress("/org/freedesktop/login1", interface="org.freedesktop.login1.Manager"),
+                        "PrepareForSleep", "b", (True,))
+    signal.header.fields[HeaderFields.sender] = ":1.42"
+    assert LOCAL_RULE.matches(signal)
+    assert not BUS_RULE.matches(signal), "kept only for AddMatch, where the bus resolves the name"
+
+
+def test_asking_for_the_frame_already_shown_drops_what_was_queued_behind_it(tmp_path):
+    svc, _, _ = make(tmp_path, FakeRadio(adverts=[]))
+    shown = frame(1)
+    svc._governor.record(frame_digest(shown), ok=True, kind="user")
+    queued = svc.push(frame(2), "scheduled")
+    assert svc.push(shown, "user").outcome == "duplicate"
+    assert queued.outcome == "superseded" and svc.state()["pending"] is None
+
+
+def test_push_returns_its_request_even_if_the_worker_settles_it_at_once(tmp_path):
+    svc, _, _ = make(tmp_path)
+    svc.bind_wake(svc.tick)
+    request = svc.push(frame(1), "user")
+    assert request is not None and request.outcome == "shown"
+
+
+def test_a_scheduled_request_for_the_queued_user_frame_does_not_downgrade_it(tmp_path):
+    svc, _, _ = make(tmp_path, FakeRadio(adverts=[]))
+    first = svc.push(frame(1), "scheduled")
+    assert svc.push(frame(1), "user") is first and first.kind == "user"
+
+
+def test_a_sleep_picture_that_missed_the_suspend_is_dropped_on_wake(tmp_path):
+    svc, _, _ = make(tmp_path, FakeRadio(adverts=[]))
+    request = svc.push(frame(7), "restore", "sleep")
+    svc.resume()
+    assert request.outcome == "expired" and svc.state()["pending"] is None
+
+
+def test_a_frame_replaced_while_connecting_is_never_written(tmp_path):
+    radio = FakeRadio()
+    svc, _, _ = make(tmp_path, radio)
+    old = svc.push(frame(1), "user")
+    real_open = radio.open
+
+    def open_and_get_overtaken(advert):
+        link = real_open(advert)
+        svc.push(frame(2), "user")
+        return link
+
+    radio.open = open_and_get_overtaken
+    svc.tick()
+    assert old.outcome == "superseded"
+    assert not [w for w, _ in radio.links[0].writes if w[1] == protocol.CMD_SEND_DATA]
+    radio.open = real_open
+    svc.tick()
+    assert svc.state()["last_push"]["ok"] and len(radio.links) == 1, "the new frame reuses the open link"
+
+
+def test_only_a_device_named_like_the_faceplate_is_picked_and_the_closest_wins(tmp_path):
+    generic = bluez.Advert("00:11", DEVICE, "Nordic_UART", -30, False, None)
+    far = bluez.Advert("AA:AA", DEVICE, "JSAUX E-INK", -80, False, None)
+    near = bluez.Advert("BB:BB", DEVICE, "JSAUX_E-INK", -40, False, None)
+    svc, _, _ = make(tmp_path, FakeRadio(adverts=[generic, far, near]))
+    svc.tick()
+    assert svc.state()["rssi"] == -40
+
+
+def test_forgetting_the_panel_cancels_what_was_on_its_way(tmp_path):
+    svc, _, _ = make(tmp_path, FakeRadio(adverts=[]))
+    request = svc.push(frame(1), "user")
+    svc.forget()
+    assert request.outcome == "forgotten" and svc.state()["pending"] is None
+
+
+def test_bluetooth_coming_back_clears_the_off_state(tmp_path):
+    radio = FakeRadio(powered=False)
+    svc, clock, _ = make(tmp_path, radio)
+    svc.tick()
+    radio.powered = True
+    clock.t += 31
+    svc.tick()
+    assert svc.state()["bluetooth"] == "on" and svc.state()["probe"] == "ready"
+
+
+def test_an_unexpected_error_while_opening_backs_off_instead_of_retrying_every_second(tmp_path):
+    radio = FakeRadio()
+    radio.open = lambda advert: (_ for _ in ()).throw(RuntimeError("dbus went away"))
+    svc, clock, _ = make(tmp_path, radio)
+    svc.push(frame(1), "user")
+    svc.tick()
+    assert svc.state()["probe"] == "failed" and svc.state()["last_push"]["stage"] == "RuntimeError"
+    assert svc._retry_at > clock.t
+
+
+def test_a_corrupt_store_does_not_stop_the_service(tmp_path):
+    (tmp_path / "jsaux_eink.json").write_text('{"battery_log": [1, [2], [3, "x"], [4, 50]], "address": 5}')
+    svc, _, _ = make(tmp_path)
+    assert svc.state()["remembered"] is False
+
+
+class FakeLogind:
+    """Just enough of a jeepney connection: replies to AddMatch/Inhibit and plays back signals."""
+
+    def __init__(self, signals, events):
+        from collections import deque
+        from types import SimpleNamespace
+
+        from jeepney.low_level import MessageType
+
+        self.signals, self.events, self.deque = list(signals), events, deque
+        self.reply = lambda body: SimpleNamespace(header=SimpleNamespace(message_type=MessageType.method_return), body=body)
+
+    def send_and_get_reply(self, message, timeout=None):
+        if message.header.fields.get(HeaderFields.member) == "Inhibit":
+            self.events.append("inhibit")
+            return self.reply((type("Fd", (), {"close": lambda _: self.events.append("release")})(),))
+        return self.reply(())
+
+    @contextmanager
+    def filter(self, rule):
+        queue = self.deque()
+        self.rule = rule
+        yield queue
+
+    def recv_until_filtered(self, queue, timeout=None):
+        while self.signals:
+            signal = self.signals.pop(0)
+            if self.rule.matches(signal):
+                return signal
+        self.stop.set()
+        raise TimeoutError
+
+    def close(self):
+        self.events.append("closed")
+
+
+def _sleep_signal(going_to_sleep: bool):
+    from jeepney import DBusAddress, new_signal
+    from jeepney.low_level import HeaderFields
+
+    signal = new_signal(DBusAddress("/org/freedesktop/login1", interface="org.freedesktop.login1.Manager"),
+                        "PrepareForSleep", "b", (going_to_sleep,))
+    signal.header.fields[HeaderFields.sender] = ":1.7"
+    return signal
+
+
+def test_the_sleep_delay_writes_before_sleeping_releases_logind_and_rearms_on_wake():
+    from accessories.core.sleep_delay import SleepDelay
+
+    events: list[str] = []
+    bus = FakeLogind([_sleep_signal(True), _sleep_signal(False)], events)
+    delay = SleepDelay("Panel", "test", before_sleep=lambda: events.append("picture"),
+                       after_wake=lambda: events.append("woke"), log=lambda *a, **k: None, bus_factory=lambda: bus)
+    bus.stop = delay._stop
+    delay._run()
+    assert events == ["inhibit", "picture", "release", "inhibit", "woke", "release", "closed"]
+
+
+def test_a_transfer_that_drags_on_is_cut_by_the_overall_deadline():
+    ticks = iter(range(0, 10_000, 1))
+    gatt = FakeGatt()
+    with pytest.raises(LinkError) as error:
+        Session(gatt, clock=lambda: next(ticks) * 0.5).send_frame(FRAME)
+    assert error.value.stage == "timeout"
+
+
+def test_stopping_settles_the_queue(tmp_path):
+    svc, _, _ = make(tmp_path, FakeRadio(adverts=[]))
+    waiting = svc.push(frame(2), "user")
+    svc.stop()
+    assert waiting.outcome == "stopped"
+
+
+def test_errors_reaching_the_journal_never_carry_the_panel_mac():
+    from accessories.core.scrub import scrub
+
+    assert "A4" not in scrub("org.bluez.Error.Failed: /org/bluez/hci0/dev_A4_C1_38_20_07_71 gone (a4:c1:38:20:07:71)")
+
+
+def test_the_panel_stays_detected_after_bluez_forgets_it_and_is_looked_up_again_to_send(tmp_path):
+    radio = FakeRadio()
+    svc, clock, logs = make(tmp_path, radio)
+    svc.tick()
+    radio.adverts = []
+    clock.t += 31
+    svc.tick()
+    assert svc.state()["detected"], "an unpaired device leaves BlueZ's cache ~30 s after the last scan"
+    assert not any(a[1] == "eink_lost" for a, _ in logs)
+    svc.push(frame(1), "user")
+    svc.tick()
+    assert radio.scans == 1 and not radio.links, "a stale advert is never connected to"
+    radio.adverts = [_advert()]
+    clock.t += 31
+    svc.tick()
+    assert svc.state()["last_push"]["ok"]
+    radio.adverts = []
+    clock.t += 901
+    svc.tick()
+    assert not svc.state()["detected"]
+
+
+def test_asking_for_the_shown_frame_while_another_is_on_its_way_puts_it_back_afterwards(tmp_path):
+    radio = FakeRadio()
+    svc, clock, _ = make(tmp_path, radio)
+    svc.push(frame(1), "user")
+    svc.tick()
+    real_open = radio.open
+
+    def open_and_ask_for_the_old_one(advert):
+        link = real_open(advert)
+        original = link.write
+
+        def write(data, response):
+            if data[1] == protocol.CMD_SEND_DATA and data[2:4] == b"\x00\x05" and not getattr(link, "asked", False):
+                link.asked = True
+                assert svc.push(frame(1), "user").outcome == "queued"
+            original(data, response)
+
+        link.write = write
+        return link
+
+    radio.open = open_and_ask_for_the_old_one
+    clock.t += 30
+    svc.push(frame(2), "user")
+    svc.tick()
+    assert svc.state()["pending"] == "user"
+    svc.tick()
+    assert svc.state()["shown"] == frame_digest(frame(1))
+
+
+def test_forgetting_during_a_transfer_does_not_bring_the_old_panel_back(tmp_path):
+    radio = FakeRadio()
+    svc, _, _ = make(tmp_path, radio)
+    real_open = radio.open
+
+    def open_then_forget(advert):
+        link = real_open(advert)
+        svc.forget()
+        svc.push(frame(1), "user")
+        return link
+
+    radio.open = open_then_forget
+    svc.push(frame(1), "user")
+    svc.tick()
+    assert svc.state()["remembered"] is False
+
+
+def test_a_link_to_one_panel_is_never_reused_for_another(tmp_path):
+    a, b = _advert("AA:AA:AA:AA:AA:AA"), _advert("BB:BB:BB:BB:BB:BB")
+    radio = FakeRadio(adverts=[a])
+    svc, clock, _ = make(tmp_path, radio)
+    svc.push(frame(1), "user")
+    svc.tick()
+    svc.forget()
+    radio.adverts = [b]
+    svc.push(frame(2), "user")
+    svc.tick()
+    assert len(radio.links) == 2
+
+
+def test_stopping_while_a_link_lingers_closes_it_at_once(tmp_path):
+    radio = FakeRadio()
+    svc, _, _ = make(tmp_path, radio)
+    svc.push(frame(1), "user")
+    svc.tick()
+    closed = []
+    svc._link.close = lambda: closed.append(True)
+    svc.stop()
+    assert closed
+
+
+def test_an_explicit_search_that_finds_nothing_says_so(tmp_path):
+    radio = FakeRadio()
+    svc, clock, _ = make(tmp_path, radio)
+    svc.tick()
+    radio.adverts = []
+    svc.search()
+    svc.tick()
+    assert svc.state()["detected"] is False and svc.state()["probe"] == "not_found"
+
+
+def test_a_request_replaced_meanwhile_does_not_impose_its_wait_on_the_new_one(tmp_path):
+    radio = FakeRadio()
+    svc, clock, _ = make(tmp_path, radio)
+    svc.push(frame(1), "scheduled")
+    svc.tick()
+    clock.t += 5
+    stale = svc.push(frame(2), "scheduled")
+    real_snapshot = radio.snapshot
+
+    def snapshot_and_get_overtaken():
+        svc.push(frame(3), "user")
+        return real_snapshot()
+
+    radio.snapshot = snapshot_and_get_overtaken
+    svc._next_look = 0
+    svc.tick()
+    assert stale.outcome == "superseded"
+    radio.snapshot = real_snapshot
+    svc.tick()
+    assert svc.state()["shown"] == frame_digest(frame(3))
+
+
+def test_a_link_too_slow_for_fast_mode_is_not_retried_in_the_slower_safe_mode(tmp_path):
+    radio = FakeRadio(fail="timeout")
+    svc, clock, _ = make(tmp_path, radio)
+    svc.push(frame(1), "user")
+    svc.tick()
+    radio.fail = None
+    clock.t += 11
+    svc.tick()
+    assert svc.state()["last_push"]["ok"] and svc.state()["last_push"]["fast"] is True
+
+
+def test_suspend_does_not_hold_the_machine_for_a_panel_that_is_gone(tmp_path):
+    svc, _, _ = make(tmp_path, FakeRadio(adverts=[]))
+    svc.set_sleep_frame(frame(7))
+    assert svc.suspend(4.0) == "unreachable"
+    assert svc.state()["pending"] is None
+
+
+def test_steams_early_notice_always_queues_the_sleep_picture_even_before_the_panel_is_seen(tmp_path):
+    radio = FakeRadio(adverts=[])
+    svc, _, _ = make(tmp_path, radio)
+    svc._address = "A4:C1:38:20:07:71"
+    svc._bluetooth = "on"
+    svc.set_sleep_frame(frame(7))
+    assert svc.suspend(0.0) == "queued"
+    radio.adverts = [_advert()]
+    svc.tick()
+    assert svc.state()["last_push"]["scene"] == "sleep"
+
+
+def test_the_service_works_again_after_a_plugin_reload(tmp_path):
+    radio = FakeRadio()
+    svc, _, _ = make(tmp_path, radio)
+    svc.stop()
+    svc.start()
+    svc.push(frame(1), "user")
+    svc.tick()
+    assert svc.state()["last_push"]["ok"]
+
+
+def test_the_link_is_not_kept_while_we_hold_the_vendor_apps_lock(tmp_path):
+    @contextmanager
+    def held_by_us():
+        yield "held"
+
+    radio = FakeRadio()
+    svc, _, _ = make(tmp_path, radio, lease=held_by_us)
+    svc.push(frame(1), "user")
+    svc.tick()
+    assert svc.state()["last_push"]["ok"] and svc._link is None
+
+
+def test_a_lock_file_planted_by_another_account_is_ignored(tmp_path):
+    import os
+
+    from accessories.jsaux_eink.service import vendor_lease
+
+    path = tmp_path / "jsaux-ble-adapter.lock"
+    path.write_text("")
+    with vendor_lease(path, owners=frozenset({os.getuid()})) as mine:
+        assert mine == "held"
+    with vendor_lease(path, owners=frozenset({os.getuid() + 12345})) as planted:
+        assert planted == "absent"
+    with vendor_lease(tmp_path / "missing.lock") as none:
+        assert none == "absent"

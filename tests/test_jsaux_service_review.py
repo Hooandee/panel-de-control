@@ -2,7 +2,7 @@
 
 
 from accessories.jsaux_pixel import codec, service
-from accessories.jsaux_pixel.governor import _AUTOMATIC_PER_HOUR, Decision, Governor
+from accessories.core.governor import Decision, Governor, Limits
 from accessories.jsaux_pixel.render.canvas import Canvas
 from accessories.jsaux_pixel.scenes.base import SceneContext, Segment
 from test_jsaux_service import FakeLink, FakePanel, Firmware, Hourly, Steady
@@ -329,7 +329,7 @@ def test_an_achievement_burst_coalesces_and_the_scene_always_comes_back(tmp_path
         svc.tick()
     assert len(panel.commands(codec.Cmd.GIF_END)) <= 1 + 4
     assert svc.state()["showing"] == "banner"
-    for n in range(_AUTOMATIC_PER_HOUR):
+    for n in range(Limits().automatic_per_hour):
         svc._governor.record(f"filler{n}", ok=True, kind="scheduled")
     for _ in range(25):
         clock.t += 1

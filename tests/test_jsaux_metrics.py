@@ -1,4 +1,4 @@
-from accessories.jsaux_pixel import metrics
+from accessories.core import metrics
 
 
 def _write(root, rel, text):

@@ -1,20 +1,27 @@
-"""Write budget for the panel: every GIF the panel accepts is stored in its flash."""
+"""Refresh budget for a faceplate: what each write costs (flash wear, battery) sets its limits."""
 
 import time
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from enum import Enum
 
 _HOUR = 3600.0
 _DAY = 24 * _HOUR
-_MIN_GAP = {"scheduled": 20.0, "live": 60.0, "alert": 20.0}
-_AUTOMATIC_PER_HOUR = 60
-_AUTOMATIC_PER_DAY = 600
-_USER_PER_HOUR = 240
-_BOUNDARY_GAP = 60.0
-_BOUNDARY_PER_HOUR = 30
-_RESTORE_PER_HOUR = 60
 _OWN_BUDGET = ("user", "boundary", "restore")
-DAILY_CEILING = 1500
+
+
+@dataclass(frozen=True)
+class Limits:
+    """Defaults are the JSAUX PIXEL's: every GIF it accepts is stored in its flash."""
+    min_gap: dict = field(default_factory=lambda: {"scheduled": 20.0, "live": 60.0, "alert": 20.0})
+    automatic_per_hour: int = 60
+    automatic_per_day: int = 600
+    user_per_hour: int = 240
+    boundary_gap: float = 60.0
+    boundary_per_hour: int = 30
+    restore_per_hour: int = 60
+    daily_ceiling: int = 1500
+
 
 
 class Decision(Enum):
@@ -25,8 +32,10 @@ class Decision(Enum):
 
 
 class Governor:
-    def __init__(self, clock: Callable[[], float] = time.time, snapshot: dict | None = None):
+    def __init__(self, clock: Callable[[], float] = time.time, snapshot: dict | None = None,
+                 limits: Limits | None = None):
         self._clock = clock
+        self._limits = limits or Limits()
         self._uploads: list[tuple[float, str, str | None]] = []
         self._last_hash: str | None = None
         self._restore(snapshot or {})
@@ -36,31 +45,31 @@ class Governor:
             return Decision.DUPLICATE
         now = self._clock()
         self._prune(now)
-        if len(self._uploads) >= DAILY_CEILING:
+        if len(self._uploads) >= self._limits.daily_ceiling:
             return Decision.BUDGET
         if kind == "user":
             recent = sum(1 for t, k, _ in self._uploads if k == "user" and now - t < _HOUR)
-            return Decision.BUDGET if recent >= _USER_PER_HOUR else Decision.ALLOW
+            return Decision.BUDGET if recent >= self._limits.user_per_hour else Decision.ALLOW
         if kind == "boundary":
             # A precomputed window runs out: without this upload a clock would loop back. It skips the
             # automatic budget but keeps its own, so a scene with a wrong expiry cannot hammer the flash.
             boundaries = [t for t, k, _ in self._uploads if k == "boundary" and now - t < _HOUR]
-            if len(boundaries) >= _BOUNDARY_PER_HOUR:
+            if len(boundaries) >= self._limits.boundary_per_hour:
                 return Decision.BUDGET
-            if boundaries and now - max(boundaries) < _BOUNDARY_GAP:
+            if boundaries and now - max(boundaries) < self._limits.boundary_gap:
                 return Decision.TOO_SOON
             return Decision.ALLOW
         if kind == "restore":
             # Putting the scene back after an alert or a resume: blocking it would leave the alert
             # (or a stale frame) up for an hour.
             restores = sum(1 for t, k, _ in self._uploads if k == "restore" and now - t < _HOUR)
-            return Decision.BUDGET if restores >= _RESTORE_PER_HOUR else Decision.ALLOW
+            return Decision.BUDGET if restores >= self._limits.restore_per_hour else Decision.ALLOW
         automatic = [(t, k, m) for t, k, m in self._uploads if k not in _OWN_BUDGET]
-        if sum(1 for t, _, _ in automatic if now - t < _HOUR) >= _AUTOMATIC_PER_HOUR:
+        if sum(1 for t, _, _ in automatic if now - t < _HOUR) >= self._limits.automatic_per_hour:
             return Decision.BUDGET
-        if len(automatic) >= _AUTOMATIC_PER_DAY:
+        if len(automatic) >= self._limits.automatic_per_day:
             return Decision.BUDGET
-        gap = _MIN_GAP.get(kind, _MIN_GAP["scheduled"])
+        gap = self._limits.min_gap.get(kind, self._limits.min_gap["scheduled"])
         relevant = self._relevant(kind, metric, automatic)
         if relevant and now - max(relevant) < gap:
             return Decision.TOO_SOON
@@ -70,13 +79,13 @@ class Governor:
         now = self._clock()
         self._prune(now)
         automatic = [(t, k, m) for t, k, m in self._uploads if k not in _OWN_BUDGET]
-        gap = _MIN_GAP.get(kind, _MIN_GAP["scheduled"])
+        gap = self._limits.min_gap.get(kind, self._limits.min_gap["scheduled"])
         if kind == "boundary":
-            gap, relevant = _BOUNDARY_GAP, [t for t, k, _ in self._uploads if k == "boundary"]
+            gap, relevant = self._limits.boundary_gap, [t for t, k, _ in self._uploads if k == "boundary"]
         else:
             relevant = self._relevant(kind, metric, automatic)
         wait = gap - (now - max(relevant)) if relevant else 0.0
-        if decision is Decision.BUDGET or sum(1 for t, _, _ in automatic if now - t < _HOUR) >= _AUTOMATIC_PER_HOUR:
+        if decision is Decision.BUDGET or sum(1 for t, _, _ in automatic if now - t < _HOUR) >= self._limits.automatic_per_hour:
             wait = max(wait, 60.0)
         return max(1.0, wait)
 

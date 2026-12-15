@@ -4,16 +4,14 @@ import base64
 import time
 import json
 import os
-import pwd
-import subprocess
 from collections.abc import Callable
 from datetime import datetime, tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pathlib import Path
 
-from controllers.detect import clean_env
-
-from . import detect, metrics, transport, weather
+from ..core import metrics
+from ..core.official import OfficialApp, run as _run, uid_of as _uid_of
+from . import detect, transport, weather
 from .library import Library
 from .render.canvas import quantize
 from .scenes import catalog
@@ -21,7 +19,8 @@ from .render import stickers
 from .scenes.base import SceneContext
 from .scenes.composed import layout_info, place_free, validate_layout
 from .scenes.pet_mind import Mind, genre_for
-from .service import PixelService, Worker
+from .service import PixelService
+from ..core.worker import Worker
 
 SUPPORTED_DEVICES = frozenset({"steam_machine"})
 PREVIEW_MAX_FRAMES = 64
@@ -31,24 +30,9 @@ _PORTRAIT_BYTES = 36 * 54 * 3
 _IMAGE_TYPES = {".png": "image/png", ".gif": "image/gif", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 _IMAGE_LIMIT = 4 * 1024 * 1024
 _OFFICIAL_SERVICE = "jsaux-matrix-hub.service"
-_OFFICIAL_RECHECK_S = 60.0
 _PET_BEDTIME = frozenset({23, 0, 1, 2, 3, 4, 5, 6})
 _MAX_TAGS = 20
 _CARE_REWRITE_S = 30.0
-
-
-def _uid_of(user: str) -> int:
-    try:
-        return pwd.getpwnam(user).pw_uid
-    except KeyError:
-        return 1000
-
-
-def _run(argv: list[str], env: dict) -> int:
-    try:
-        return subprocess.run(argv, env=env, timeout=15, capture_output=True).returncode
-    except (OSError, subprocess.TimeoutExpired):
-        return -1
 
 
 class Runtime:
@@ -68,12 +52,10 @@ class Runtime:
         self._home = Path(user_home).resolve()
         self.mind = Mind(Path(settings_dir) / "accessories" / "pet.json")
         self._entries = catalog.build(self._library, self.mind)
-        self._run = run or _run
-        self._user, self._uid = user, uid if uid is not None else _uid_of(user)
-        self._monotonic = monotonic
+        self._official_app = OfficialApp(_OFFICIAL_SERVICE, user=user, uid=uid if uid is not None else _uid_of(user),
+                                         run=run or _run, monotonic=monotonic)
         self._localtime = Path(localtime)
         self._zone: tuple[str, tzinfo] | None = None
-        self._official: tuple[float, bool] | None = None
         self._log = log
         self._context_source = context_source or (lambda: {})
         self._system_metrics = system_metrics or metrics.SystemMetrics().sample
@@ -200,24 +182,15 @@ class Runtime:
                 extras["ledbar"] = colors
         return extras
 
-    def _user_systemctl(self, *args: str) -> int:
-        env = {**clean_env(), "XDG_RUNTIME_DIR": f"/run/user/{self._uid}",
-               "DBUS_SESSION_BUS_ADDRESS": f"unix:path=/run/user/{self._uid}/bus"}
-        return self._run(["runuser", "-u", self._user, "--", "systemctl", "--user", *args], env)
-
     def official_active(self) -> bool:
-        now = self._monotonic()
-        if self._official is None or now - self._official[0] >= _OFFICIAL_RECHECK_S:
-            self._official = (now, self._user_systemctl("is-active", _OFFICIAL_SERVICE) == 0)
-        return self._official[1]
+        return self._official_app.active()
 
     def pause_official_app(self) -> dict:
         if not self.supported:
             return {"ok": False}
-        code = self._user_systemctl("disable", "--now", _OFFICIAL_SERVICE)
+        code = self._official_app.pause()
         self._log("INFO" if code == 0 else "WARNING", "official_app_paused", code=code)
         if code == 0:
-            self._official = (self._monotonic(), False)
             self.service.forget_shown()
             self.service.release_busy()
         return {"ok": code == 0}
