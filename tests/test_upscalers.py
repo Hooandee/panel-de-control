@@ -2569,38 +2569,42 @@ def test_a_loose_mod_dll_is_installed_and_the_original_is_restored(steam, fake_c
     assert dll.read_bytes() == b"replacement"
 
 
-def test_loose_mod_dll_refuses_multiple_casefold_aliases(tmp_path):
-    from upscalers import user_mods
+def test_loose_mod_dll_rechecks_destination_before_install(steam, fake_catalog, proc):
+    home, game = steam
+    service = _service(steam, fake_catalog, proc)
+    service.add_mod(APPID, str(_write(home / "Downloads/custom.dll")))
+    protected = _write(home / "protected.dll", b"original")
+    link = game / "bin/x64_dx12/CUSTOM.dll"
+    link.symlink_to(protected)
+    with pytest.raises(UpscalerError, match="dll_conflict"):
+        service.install(APPID, {"build": "fsr-test"})
+    assert link.is_symlink() and protected.read_bytes() == b"original"
 
-    dll = _write(tmp_path / "d3d12.dll")
-    store = user_mods.Store(tmp_path / "store")
-    with pytest.raises(user_mods.ModError, match="^ambiguous_files$"):
-        store.adopt(APPID, dll, ".", {"D3D12.dll", "d3d12.dll"}, set())
-    assert store.status(APPID) is None
 
-
-def test_failed_mod_publication_preserves_the_previous_mod(tmp_path, monkeypatch):
+@pytest.mark.parametrize("failure", [OSError, SystemExit])
+def test_failed_mod_publication_preserves_the_previous_mod(tmp_path, monkeypatch, failure):
     from upscalers import user_mods
 
     first = _write(tmp_path / "first.dll", b"first")
     second = _write(tmp_path / "second.dll", b"second")
     store = user_mods.Store(tmp_path / "store")
-    previous = store.adopt(APPID, first, ".", set(), set())
+    previous = store.adopt(APPID, first, tmp_path, tmp_path)
     replace = os.replace
 
     def fail_publication(source, destination):
         if destination == store.root / APPID:
             monkeypatch.setattr(os, "replace", replace)
-            raise OSError("publication failed")
+            raise failure("publication failed")
         replace(source, destination)
 
     monkeypatch.setattr(os, "replace", fail_publication)
-    with pytest.raises(user_mods.ModError, match="^unreadable$"):
-        store.adopt(APPID, second, ".", set(), set())
-
+    with pytest.raises(user_mods.ModError if failure is OSError else SystemExit):
+        store.adopt(APPID, second, tmp_path, tmp_path)
+    if failure is SystemExit:
+        store = user_mods.Store(store.root)
     assert store.status(APPID) == previous
     assert store.sources(APPID)["first.dll"].read_bytes() == b"first"
-    assert store.adopt(APPID, second, ".", set(), set())["filename"] == "second.dll"
+    assert store.adopt(APPID, second, tmp_path, tmp_path)["filename"] == "second.dll"
 
 
 def test_loose_mod_dll_refuses_a_destination_symlink(steam, fake_catalog, proc):
@@ -2634,16 +2638,15 @@ def test_loose_mod_dll_refuses_a_source_symlink(steam, fake_catalog, proc):
 @pytest.mark.parametrize(("change", "code"), [
     ("grow", "too_large"),
     ("symlink", "unreadable"),
+    ("parent_link", "unreadable"),
     ("fifo", "unreadable"),
     ("backslash", "unsafe_archive"),
 ])
 def test_loose_mod_dll_checks_the_source_before_copying(tmp_path, monkeypatch, change, code):
     from upscalers import user_mods
 
-    dll = tmp_path / (r"folder\custom.dll" if change == "backslash" else "custom.dll")
-    dll.write_bytes(b"initial")
-    replacement = tmp_path / "replacement.dll"
-    replacement.write_bytes(b"outside selection")
+    dll = _write(tmp_path / "input" / (r"folder\custom.dll" if change == "backslash" else "custom.dll"), b"initial")
+    replacement = _write(tmp_path / "outside" / "custom.dll", b"secret")
     monkeypatch.setattr(user_mods.user_deps, "MAX_MEMBER", len(b"initial"))
     extract = user_mods._extract_all
 
@@ -2654,6 +2657,9 @@ def test_loose_mod_dll_checks_the_source_before_copying(tmp_path, monkeypatch, c
         elif change == "symlink":
             path.unlink()
             path.symlink_to(replacement)
+        elif change == "parent_link":
+            path.parent.rename(tmp_path / "original")
+            path.parent.symlink_to(replacement.parent)
         elif change == "fifo":
             path.unlink()
             os.mkfifo(path)
@@ -2666,7 +2672,7 @@ def test_loose_mod_dll_checks_the_source_before_copying(tmp_path, monkeypatch, c
     monkeypatch.setattr(user_mods, "_extract_all", change_source)
     store = user_mods.Store(tmp_path / "store")
     with pytest.raises(user_mods.ModError, match=f"^{code}$"):
-        store.adopt(APPID, dll, ".", set(), set())
+        store.adopt(APPID, dll, tmp_path, tmp_path)
     assert store.status(APPID) is None
 
 
@@ -2737,11 +2743,13 @@ def test_a_password_protected_mod_asks_for_its_password(tmp_path, monkeypatch):
     monkeypatch.setattr(user_mods, "_seven_zip", lambda: True)
     monkeypatch.setattr(user_mods.user_deps, "run_archiver", run)
     store = user_mods.Store(tmp_path / "store")
+    game = tmp_path / "Game"
+    game.mkdir()
     with pytest.raises(user_mods.ModError, match="^password$"):
-        store.adopt("1245620", archive, "Game", set(), {"Game"})
+        store.adopt("1245620", archive, tmp_path, game)
     with pytest.raises(user_mods.ModError, match="password_wrong"):
-        store.adopt("1245620", archive, "Game", set(), {"Game"}, "nope")
-    assert store.adopt("1245620", archive, "Game", set(), {"Game"}, "free")["count"] == 2
+        store.adopt("1245620", archive, tmp_path, game, "nope")
+    assert store.adopt("1245620", archive, tmp_path, game, "free")["count"] == 2
     assert all(command[0] == "7z" for command in commands)
 
 

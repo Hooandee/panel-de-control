@@ -151,6 +151,11 @@
     "menuName": "NVIDIA DLSS",
     "dependency": "hzd-dlss-unlocker",
     "profiles": {
+      "legion_go_s": {
+        "gpu": "rdna3",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite"
+      },
       "steam_deck_lcd": {
         "gpu": "rdna2",
         "build": "fsr-4.1.2-beta",
@@ -344,6 +349,11 @@
     "input": "fsr31",
     "menuName": "AMD FSR 3",
     "profiles": {
+      "rog_ally": {
+        "gpu": "rdna3",
+        "build": "fsr-4.1.2-beta",
+        "model": "lite"
+      },
       "steam_deck_lcd": {
         "gpu": "rdna2",
         "build": "fsr-4.1.2-beta",

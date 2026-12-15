@@ -85,10 +85,10 @@ def sources(selected, paths: dict[str, Path], store=None) -> dict[str, Path]:
             continue
         if dependency.kind != "game_files":
             continue
-        try:
-            root = paths[dependency.asset].resolve(strict=True)
-        except OSError:
-            raise RecipeError("recipe_files_invalid") from None
+        root = paths[dependency.asset]
+        if root.is_symlink() or not root.is_dir():
+            raise RecipeError("recipe_files_invalid")
+        root = root.resolve()
         for destination, member in dependency.files.items():
             if destination in result:
                 raise RecipeError("recipe_files_invalid")

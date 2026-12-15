@@ -1,6 +1,4 @@
-"""A mod the user brings for one game (an archive from Nexus or Patreon). Panel keeps a copy and installs its files
-beside the game's exe together with OptiScaler, through the same manifest, so turning the upscaler off takes them out.
-Nothing in the archive is ever run."""
+"""User archives and standalone DLLs installed through OptiScaler's game manifest."""
 
 import fnmatch
 from functools import lru_cache
@@ -19,6 +17,7 @@ from pathlib import Path, PurePosixPath
 
 from . import games, pe, user_deps
 from .assets import sha256
+from .safe_files import open_parent
 
 
 def _shared(name: str) -> dict:
@@ -297,11 +296,29 @@ def _readable(path: Path, password: str | None = None) -> list[str]:
     return members
 
 
+def dll_target(directory: Path, name: str) -> str:
+    """Proton resolves DLL names case-insensitively, including on Linux filesystems."""
+    try:
+        matches = [p for p in directory.iterdir() if p.name.casefold() == name.casefold()]
+        if not matches:
+            return name
+        if len(matches) > 1:
+            raise ModError("ambiguous_files")
+        if not stat.S_ISREG(matches[0].lstat().st_mode):
+            raise ModError("unsafe_archive")
+        return matches[0].name
+    except OSError:
+        raise ModError("unsafe_archive") from None
+
+
 def _copy_loose_dll(path: Path, destination: Path) -> None:
     remaining = min(user_deps.MAX_ARCHIVE, user_deps.MAX_MEMBER, MAX_TOTAL)
     try:
-        # O_NONBLOCK keeps a substituted FIFO from blocking before fstat can reject it.
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        parent = open_parent(Path("/"), path.relative_to("/"))
+        try:
+            fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+        finally:
+            os.close(parent)
         with os.fdopen(fd, "rb") as source:
             if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
                 raise ModError("unreadable")
@@ -318,10 +335,8 @@ def _copy_loose_dll(path: Path, destination: Path) -> None:
 def _extract_all(path: Path, wanted: dict[str, str], destination: Path, password: str | None = None) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     if path.suffix.lower() == ".dll":
-        for target in wanted:
-            out = destination / target
-            out.parent.mkdir(parents=True, exist_ok=True)
-            _copy_loose_dll(path, out)
+        target, = wanted
+        _copy_loose_dll(path, destination / target)
         return
     if path.suffix.lower() == ".zip":
         with zipfile.ZipFile(path) as archive:
@@ -405,6 +420,15 @@ class Store:
 
     def __init__(self, root: Path):
         self.root = Path(root)
+        for backup in self.root.glob(".*-previous"):
+            appid = backup.name[1:-len("-previous")]
+            if not appid.isalnum() or backup.is_symlink() or not backup.is_dir():
+                continue
+            current = self._folder(appid)
+            if current.exists():
+                shutil.rmtree(backup, ignore_errors=True)
+            else:
+                os.replace(backup, current)
 
     def _folder(self, appid: str) -> Path:
         if not str(appid).isalnum():
@@ -437,49 +461,37 @@ class Store:
         folder = self._folder(appid) / "files"
         return {name: folder / name for name in self._meta(appid)["files"]}
 
-    def adopt(self, appid: str, path: Path, target: str, existing: set[str], root_dirs: set[str],
-              password: str | None = None, *, target_dir: Path | None = None) -> dict:
+    def adopt(self, appid: str, path: Path, root: Path, target: Path, password: str | None = None) -> dict:
         path = Path(path)
-        self._folder(appid)
+        old = self._folder(appid)
         members = _readable(path, password)
-        wanted = layout(members, target, existing, root_dirs)
+        relative = target.relative_to(root).as_posix()
+        if path.suffix.lower() == ".dll":
+            wanted = {dll_target(target, path.name): path.name}
+        else:
+            existing = {child.name for child in target.iterdir()}
+            root_dirs = {child.name for child in root.iterdir() if child.is_dir()}
+            wanted = layout(members, relative, existing, root_dirs)
         if replaces_optiscaler(wanted):
             raise ModError("conflict")
-        if path.suffix.lower() == ".dll":
-            matches = [name for name in existing if name.casefold() == path.name.casefold()]
-            if len(matches) > 1:
-                raise ModError("ambiguous_files")
-            if matches:
-                name = matches[0]
-                if target_dir is not None:
-                    try:
-                        mode = (target_dir / name).lstat().st_mode
-                    except OSError:
-                        raise ModError("unsafe_archive") from None
-                    if not stat.S_ISREG(mode):
-                        raise ModError("unsafe_archive")
-                wanted = {name: path.name}
         self.root.mkdir(parents=True, exist_ok=True)
         staging = Path(tempfile.mkdtemp(dir=self.root, prefix=f".{appid}-"))
         try:
             _extract_all(path, wanted, staging / "files", password)
             (staging / "meta.json").write_text(json.dumps({
-                "filename": path.name, "files": sorted(wanted), "target": target, "id": f"{path.name}@{time.time_ns()}",
+                "filename": path.name, "files": sorted(wanted), "target": relative, "id": f"{path.name}@{time.time_ns()}",
                 "verbs": prefix_verbs(staging / "files", wanted),
             }))
-            old = self._folder(appid)
-            trash = None
+            trash = self.root / f".{appid}-previous"
             if old.exists():
-                trash = self.root / f".{appid}-old-{time.time_ns()}"
                 os.replace(old, trash)
             try:
                 os.replace(staging, old)
             except OSError:
-                if trash is not None:
+                if trash.exists():
                     os.replace(trash, old)
                 raise
-            if trash:
-                shutil.rmtree(trash, ignore_errors=True)
+            shutil.rmtree(trash, ignore_errors=True)
         except OSError:
             raise ModError("unreadable") from None
         finally:

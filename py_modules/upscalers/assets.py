@@ -20,6 +20,7 @@ from pdc_platform.host_env import clean_env, resolve_bin
 
 from . import cab
 from .catalog import Asset
+from .safe_files import open_parent
 
 CHUNK = 256 * 1024
 TIMEOUT_S = 30
@@ -112,6 +113,8 @@ class AssetCache:
             return self._ensure(asset, progress, cancelled)
 
     def _ensure(self, asset: Asset, progress: Progress, cancelled: Callable[[], bool]) -> Path:
+        if self.file(asset).parent.is_symlink() or (asset.archive and self.unpacked(asset).is_symlink()):
+            raise AssetError("unsafe_archive")
         if not self.ready(asset):
             self._download(asset, progress, cancelled)
             if asset.archive:
@@ -158,13 +161,14 @@ class AssetCache:
                 if cancelled():
                     raise AssetError("cancelled")
                 for relative in missing:
-                    target = root / relative
-                    target.parent.mkdir(parents=True, exist_ok=True)
                     try:
-                        os.link(extracted / relative, target)
-                    except FileExistsError:
-                        if target.is_symlink() or not target.is_file():
-                            raise AssetError("unsafe_archive") from None
+                        parent = open_parent(self.root, (root / relative).relative_to(self.root), create=True)
+                        try:
+                            os.link(extracted / relative, relative.name, dst_dir_fd=parent)
+                        finally:
+                            os.close(parent)
+                    except OSError:
+                        raise AssetError("unsafe_archive") from None
 
     def _extract_member(self, asset: Asset) -> None:
         """Resolve one catalog member from a verified ZIP or the existing safe 7z unpacker."""

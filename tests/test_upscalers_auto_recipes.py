@@ -6,6 +6,7 @@ import pytest
 
 from test_upscalers import steam as steam, fake_catalog as fake_catalog, dll_catalog as dll_catalog, proc as proc, _service, APPID
 from upscalers import auto_recipes, prefix_dependencies, recipes
+from upscalers.assets import AssetError
 from upscalers.service import UpscalerError
 
 
@@ -318,8 +319,6 @@ def test_an_abandoned_staging_is_removed_and_one_in_use_is_left(tmp_path, monkey
 
 @pytest.mark.parametrize("gpu,proton", [("intel", True), ("rdna3", False), ("unknown", True)])
 def test_horizon_unlocker_only_applies_to_amd_steam_proton(gpu, proton):
-    from upscalers import recipes
-
     recipe = recipes.recipe_for("1151640", platform="linux", arch="x86_64")
     targeted = recipes.for_config_target(recipe, gpu, steam_proton=proton)
     assert not targeted.dependencies and not targeted.native_dlls
@@ -328,8 +327,6 @@ def test_horizon_unlocker_only_applies_to_amd_steam_proton(gpu, proton):
 
 
 def test_forbidden_west_uses_native_fsr_without_zero_dawn_loader():
-    from upscalers import recipes
-
     recipe = recipes.recipe_for("2420110", platform="linux", arch="x86_64")
     assert recipe.exe == "HorizonForbiddenWest.exe"
     assert recipe.recommended_input == "fsr31" and recipe.effective_api == "d3d12"
@@ -400,6 +397,18 @@ def test_horizon_refuses_existing_winmm_before_install(horizon_unlocker):
         service.install(appid, {'build': 'fsr-test'})
     assert previous.read_bytes() == b'user winmm'
     assert not calls
+    assert not (game / 'dxgi.dll').exists()
+
+
+def test_horizon_preserves_a_loader_added_while_preparing_the_prefix(horizon_unlocker, monkeypatch):
+    service, appid, game, _ = horizon_unlocker
+    foreign = game / 'WinMM.dll'
+    monkeypatch.setattr(prefix_dependencies, 'publish', lambda *_: foreign.write_bytes(b'other'))
+    checkpoint = service.begin_scaler_transition(appid)
+    with pytest.raises(UpscalerError, match='dll_conflict'):
+        service.install(appid, {'build': 'fsr-test'})
+    service.finish_scaler_transition(appid, checkpoint['token'], True)
+    assert foreign.read_bytes() == b'other'
     assert not (game / 'dxgi.dll').exists()
 
 
@@ -481,6 +490,21 @@ def test_horizon_rejects_two_spellings_before_touching_game(horizon_unlocker):
         service.install(appid, {'build': 'fsr-test'})
     assert files(game) == before
     assert not calls
+
+
+def test_horizon_refuses_a_linked_cache_with_a_valid_marker(horizon_unlocker):
+    service, appid, game, calls = horizon_unlocker
+    selected = auto_recipes.plan(service._recipe(appid, None, service._find(appid)), service._find(appid))
+    asset, = auto_recipes.assets(selected)
+    payload = service.cache.unpacked(asset)
+    outside = payload.rename(payload.with_name('outside'))
+    payload.symlink_to(outside)
+    with pytest.raises(auto_recipes.RecipeError, match='recipe_files_invalid'):
+        auto_recipes.sources(selected, {asset.id: payload})
+    service.begin_scaler_transition(appid)
+    with pytest.raises(AssetError, match='unsafe_archive'):
+        service.install(appid, {'build': 'fsr-test'})
+    assert not calls and not (game / 'winmm.dll').exists()
 
 
 def test_horizon_repairs_only_the_asset_with_a_missing_recipe_member(horizon_unlocker, monkeypatch):
