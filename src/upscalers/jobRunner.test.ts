@@ -26,6 +26,32 @@ import type { UpscalerChoice, UpscalerJob } from "./types";
 const game = { appid: "1", liveAppid: 1, isNonSteam: false };
 beforeEach(() => { state.receipt = null; });
 
+it("preserves a custom DXVK profile and restores the original launch after Zenless", async () => {
+  vi.useFakeTimers();
+  const target = { appid: "4162040", liveAppid: 4162040, isNonSteam: false };
+  const env = { PDC_ZZZ_EXE: "'games/ZenlessZoneZero Game/ZenlessZoneZero.exe'", DXVK_CONFIG_FILE: "'/player home/zenless.conf'" };
+  const wrappers = ["'/player home/pdc-zenless'"];
+  const result = { overrides: [], args: ["-use-d3d12"], env, wrappers };
+  const original = "gamemoderun %command% -user";
+  const conflicting = `DXVK_CONFIG_FILE=custom.conf ${original}`;
+  const run = async (id: string, kind: string, change: object) => {
+    state.job = { id, appid: target.appid, kind, state: "done", result: change };
+    trackJob(state.job as UpscalerJob, target);
+    await vi.advanceTimersByTimeAsync(300);
+  };
+  state.launch = conflicting;
+  await run("zenless-conflict", "install", result);
+  expect(takeJobNotice(target.appid)?.key).toBe("up.error.mod_launch_conflict");
+  expect(state.launch).toBe(conflicting);
+  state.launch = original;
+  await run("zenless-install", "install", result);
+  expect(state.launch).toContain(`gamemoderun ${wrappers[0]} %command% -user -use-d3d12`);
+  expect(state.launch).toContain(`DXVK_CONFIG_FILE=${env.DXVK_CONFIG_FILE}`);
+  await run("zenless-remove", "uninstall", { overrides: [], args: result.args });
+  expect(state.launch).toBe(original);
+  vi.useRealTimers();
+});
+
 it.each(["download_failed", "cancelled"])("restores the prior generator only after the installation reports %s", async (error) => {
   vi.useFakeTimers();
   const id = `fg-transition-${error}`;

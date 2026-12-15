@@ -707,6 +707,7 @@ export const de: Record<string, string> = {
   "up.error.no_exe": "Ausführbare Datei nicht gefunden. Wähle sie manuell",
   "up.error.skyrim_dependencies": "Installiere die fehlenden Mods und aktiviere FSR erneut.",
   "up.error.mod_launch_conflict": "Prüfe die Startoptionen in Steam und aktiviere den Upscaler erneut.",
+  "up.error.launch_removal_pending": "Stelle die Startoptionen in Steam wieder her, um den Upscaler vollständig zu entfernen.",
   "up.userFile.download": "Herunterladen",
   "up.userFile.waiting": "Warte auf den Download",
   "up.userFile.waitingCaption": "Wird installiert, sobald sie in Downloads liegt",

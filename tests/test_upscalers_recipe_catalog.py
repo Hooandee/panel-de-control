@@ -448,12 +448,13 @@ def test_every_recipe_has_a_block_per_os_and_matches_its_status():
     assert catalog.schema_version == 2
     for appid, game in catalog.games.items():
         assert set(game.statuses) == {'linux', 'windows'}, appid
-        linux = catalog.match(appid, 'optiscaler', 'linux', 'x86_64')
-        assert (linux is not None) == (game.statuses['linux'] in ('tested', 'untested')), appid
-        if linux is not None:
-            assert linux.platform == 'linux'
-        windows = catalog.match(appid, 'optiscaler', 'windows', 'x86_64')
-        assert (windows is not None) == (game.statuses['windows'] in ('tested', 'untested')), appid
+        for platform, status in game.statuses.items():
+            recipe = game.recipes.get(platform)
+            assert (recipe is not None) == (status in ('tested', 'untested')), appid
+            engines = recipe.conditions['engine'] if recipe else ()
+            for engine in ('optiscaler', 'dll', 'helixsr', 'proton', 'mako'):
+                match = catalog.match(appid, engine, platform, 'x86_64')
+                assert match == (recipe if engine in engines else None), appid
 
 
 def test_each_os_gets_only_its_own_block(catalog_dir):

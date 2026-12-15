@@ -5,8 +5,8 @@ import { saveMakoProfile } from "./makoProfile";
 import { launchAfterJob } from "./model";
 import { applyManagedLaunch } from "./managedLaunch";
 import { readAppDetails } from "../launch/steamApi";
-import { parse, SKYRIM_STEAM_APP_ID, SKSE_WRAPPER } from "../launch/compose";
-import { geOverlaps, geUpgradesFor, planLaunchOverlay, readableGeLaunch, type GeLaunchPlan, type GeUpgrade } from "./launchOwnership";
+import { parse, SKYRIM_STEAM_APP_ID } from "../launch/compose";
+import { geOverlaps, geUpgradesFor, planLaunchOverlay, readableGeLaunch, requiresLauncher, type GeLaunchPlan, type GeUpgrade } from "./launchOwnership";
 import { upscalerErrorCode } from "./errorCode";
 import { withUpscalerRpcDeadline } from "./rpcDeadline";
 import type { UpscalerChoice, UpscalerJob } from "./types";
@@ -280,14 +280,14 @@ async function applyLaunch(job: UpscalerJob, game: JobGame, gePlan?: GeLaunchPla
   const env = kind === "install" ? Object.fromEntries(Object.entries(result.env ?? {}).filter((pair): pair is [string, string] => pair[1] !== null)) : {};
   // Anything else (an uninstall, an install without them) takes Panel's wrappers out again through the receipt.
   const wrappers = kind === "install" && job.state === "done" ? result.wrappers ?? [] : [];
-  const managedSkyrim = isSkyrim && (!!env.PDC_LAUNCH_EXE || wrappers.includes(SKSE_WRAPPER));
+  const managedLauncher = requiresLauncher(appid, env, wrappers);
   let added: string[] = [];
   let addedOverrides: string[] = [];
   const managed = await applyManagedLaunch(game.appid, game.liveAppid, "upscaler", { env, wrappers }, {
     isNonSteam: game.isNonSteam,
     ...(kind === "install" && job.state === "done" ? { gePlan } : {}),
     boundedRpc: !!job.automatic,
-    ...(managedSkyrim ? { requireComplete: true } : {}),
+    ...(managedLauncher ? { requireComplete: true } : {}),
     ...(kind === "install" && job.state === "done" && transitions.has(job.id)
       ? { beforeApply: () => {
         const recording = recordUpscalerArgs(game.appid, added, addedOverrides, []);
@@ -304,7 +304,7 @@ async function applyLaunch(job: UpscalerJob, game: JobGame, gePlan?: GeLaunchPla
   if (!managed.ok) {
     if (kind === "install" && job.state === "done") {
       const overrides = result.overrides ?? [];
-      if (managedSkyrim) return { key: "up.error.mod_launch_conflict", params: {} };
+      if (managedLauncher) return { key: "up.error.mod_launch_conflict", params: {} };
       const value = `WINEDLLOVERRIDES="${overrides.map((o) => o.split("=")[0]).join(",")}=n,b" %command% ${(result.args ?? []).join(" ")}`;
       return { key: "up.launch.failed", params: { value: value.trim() } };
     }

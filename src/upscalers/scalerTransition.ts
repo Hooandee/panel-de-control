@@ -1,6 +1,5 @@
 import { beginScalerTransition, finishScalerTransition, getMakoStatus, type MakoProfile } from "../api";
-import { SKYRIM_STEAM_APP_ID, SKSE_WRAPPER } from "../launch/compose";
-import { GE_OVERLAP_KEYS, type LaunchReceipt } from "./launchOwnership";
+import { GE_OVERLAP_KEYS, requiresLauncher, type LaunchReceipt } from "./launchOwnership";
 import { applyManagedLaunch } from "./managedLaunch";
 import { saveMakoProfile } from "./makoProfile";
 import { launchAfterJob } from "./model";
@@ -39,7 +38,7 @@ export async function prepareScalerTransition(game: JobGame, direction: "mako" |
       const env = Object.fromEntries(Object.entries(restore?.env ?? {}).filter((pair): pair is [string, string] => pair[1] !== null
         && !GE_OVERLAP_KEYS.some((key) => key === pair[0])));
       const appid = game.isNonSteam ? undefined : game.appid;
-      const modLaunch = appid === SKYRIM_STEAM_APP_ID && (env.PDC_LAUNCH_EXE || restore?.wrappers?.includes(SKSE_WRAPPER));
+      const modLaunch = requiresLauncher(appid, env, restore?.wrappers);
       const launch = await applyManagedLaunch(game.appid, game.liveAppid, "upscaler", {
         env, ...(modLaunch ? { wrappers: restore?.wrappers } : {}),
       }, {

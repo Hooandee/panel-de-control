@@ -36,6 +36,13 @@ function withoutOwnedWrappers(current: string[], added: string[]): { wrappers: s
   return { wrappers, customized, missing };
 }
 
+export function requiresLauncher(appid: string | undefined, env: Record<string, string> = {}, wrappers: string[] = [], receipt?: LaunchReceipt | null): boolean {
+  const uses = (name: string) => !!env[name] || !!receipt?.env.some(entry => entry.name === name);
+  if (appid === "4162040") return uses("PDC_ZZZ_EXE");
+  return appid === SKYRIM_STEAM_APP_ID && (uses("PDC_LAUNCH_EXE") || wrappers.includes(SKSE_WRAPPER)
+    || !!receipt?.wrappers.added.includes(SKSE_WRAPPER));
+}
+
 function wrapperFamily(token: string, appid?: string): string {
   if (appid === SKYRIM_STEAM_APP_ID && token === SKSE_WRAPPER) return token;
   const parts = token.replace(/^(["'])(.*)\1$/, "$2").split("/");
@@ -115,7 +122,7 @@ export function planLaunchOverlay(launch: string, desired: LaunchOverlay, previo
   let parsed = parse(launch, appid);
   if (parsed.malformed || new Set(parsed.envs.map((e) => e.name)).size !== parsed.envs.length) return null;
   // Executable replacement needs its environment before %command%. Unifideck places it after the game ID.
-  if (appid === SKYRIM_STEAM_APP_ID && parsed.envAfter && (desired.env?.PDC_LAUNCH_EXE || desired.wrappers?.includes(SKSE_WRAPPER))) return null;
+  if (parsed.envAfter && requiresLauncher(appid, desired.env ?? {}, desired.wrappers)) return null;
   if (Object.entries(desired.env ?? {}).some(([name, value]) => !validEnv(name, value)) || (desired.wrappers ?? []).some((token) => !validWrapper(token, appid))) return null;
   const preserved: LaunchOverlayPlan["preserved"] = { env: [], wrappers: [] };
   let restoredMissing = 0;

@@ -77,6 +77,7 @@ explicación. FSR4, HDR, escalado y compañía, pero solo lo que tu versión de 
 Una estrella marca el modo y el modelo probados para ese juego y equipo, aunque elijas otros. Por ejemplo, en Steam Deck LCD marca OptiScaler en Deep Rock Galactic y DLL en Resident Evil Requiem.
 Cuando aplica, la ficha indica qué elegir en el juego justo encima de Activar.
 En Linux, «Añadir un mod» permite elegir una DLL suelta o un archivo ZIP, 7z o RAR para ese juego.
+En Zenless Zone Zero para Steam Deck LCD, elige la DLL FSR 4.1.2 Lite tras revisar el aviso de antitrampas. Panel inicia el juego en DX12 con un perfil Radeon de DXVK. En Gráficos, selecciona «Super Resolution → FSR» y deja el trazado de rayos desactivado.
 La píldora distingue el perfil configurado del escalador que confirma el registro. La versión aparece
 cuando OptiScaler registra su inicialización o confirma la creación del contexto DX12 del controlador.
 Si el registro omite la variante, consulta la marca de agua de OptiScaler para identificar FSR4-i8

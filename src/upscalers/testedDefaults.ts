@@ -17,6 +17,7 @@ interface Route {
   fixedQuality?: boolean;
   requiresTemporalInput?: boolean;
   requiresSkyrimUpscaling?: boolean;
+  requiresManagedLaunch?: boolean;
   proxy?: string;
   api?: string;
   exe?: string;
@@ -52,6 +53,7 @@ function hasInput(guide: GameGuidance, detail: GameDetail, build: BuildInfo): bo
   const plan = detail.solutions?.[build.id];
   const inputs: Record<string, string[] | undefined> = plan?.inputs ?? detail.analysis.inputs;
   if (guide.requiresSkyrimUpscaling && !detail.skyrim_upscaling?.install_ready) return false;
+  if (guide.requiresManagedLaunch && !detail.recipe_info?.automatic_builds?.includes(build.id)) return false;
   if (guide.dependency && (!plan?.input_reconciled || !plan.dependencies.includes(guide.dependency))) return false;
   if (guide.requiresTemporalInput && !["dlss", "fsr31", "fsr2", "xess"].some(key => inputs[key]?.length)) return false;
   return !guide.input || !!inputs[guide.input]?.length;

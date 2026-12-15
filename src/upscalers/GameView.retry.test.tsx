@@ -25,6 +25,10 @@ vi.mock("../api", () => ({
   }),
   setUpscalersExe: vi.fn(),
   getUpscalersJob: vi.fn(async () => state.job),
+  uninstallUpscaler: vi.fn(async (appid: string) => {
+    state.job = { id: `ui-remove-${++state.nextId}`, appid, kind: "uninstall", state: "running" };
+    return state.job;
+  }),
   installUpscaler: vi.fn(async () => {
     state.job = { id: `ui-retry-${++state.nextId}`, appid: "777", kind: "install", state: "running", phase: "download", done: 0, total: 100 };
     return state.job;
@@ -94,6 +98,22 @@ const overview = { preferred: "fsr-4.1.1", gpu: "rdna2", display: [1920, 1200], 
 const game = { liveAppid: 777, name: "Stellar Blade", isNonSteam: false, coverUrls: [] } as unknown as GameEntry;
 const props = { game, overview, onBack: vi.fn(), onChanged: vi.fn() };
 afterEach(() => { state.running = null; state.advancedRows = false; state.t = (key) => key; cleanup(); releasePage(); vi.clearAllMocks(); vi.useRealTimers(); });
+
+it("offers launch cleanup instead of installing over an interrupted removal", async () => {
+  vi.useFakeTimers();
+  state.job = null;
+  const clean = { analysis: { target: "/game", inputs: {}, candidates: [] }, history: [], install: null };
+  state.detail = { ...clean, launch_removal_pending: true };
+  await act(async () => { render(<GameView {...props} />); });
+  expect(screen.queryByTestId("selected-build")).toBeNull();
+  await act(async () => { fireEvent.click(screen.getByText("up.retry")); });
+  expect(state.job).toMatchObject({ appid: "777", kind: "uninstall" });
+  state.detail = clean;
+  state.job = { id: `ui-remove-${state.nextId}`, appid: "777", kind: "uninstall", state: "done", result: { overrides: [], args: [] } };
+  await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+  expect(screen.queryByText("up.retry")).toBeNull();
+  expect(screen.getByTestId("selected-build")).toBeTruthy();
+});
 
 it.each([true, false])("retries 402 after remount and download failure (installation removed: %s)", async (removed) => {
   vi.useFakeTimers();
