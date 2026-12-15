@@ -72,6 +72,9 @@ export const EDITORIAL_FONTS: readonly FontKey[] = ["literata", "bodoni", "inter
 
 const loaded = new Map<FontKey, Promise<void>>();
 
+/** How long a face gets to decode before the page is drawn without it. The panel waits for nobody. */
+const LOAD_MS = 4000;
+
 function loadFamily(key: FontKey, doc: Document): Promise<void> {
   const cached = loaded.get(key);
   if (cached) return cached;
@@ -80,14 +83,29 @@ function loadFamily(key: FontKey, doc: Document): Promise<void> {
     .map((f) => `@font-face{font-family:'${family}';src:url(${f.src}) format('woff2');font-weight:${f.weight};font-style:${f.style ?? "normal"};font-display:block;}`)
     .join("");
   ensureDocumentStyle(doc, `pdc-eink-font-${key}`, css);
-  const job = Promise.all(faces.map((f) => doc.fonts.load(`${f.style ?? "normal"} ${f.weight} 16px '${family}'`)))
+  const fonts = doc.fonts;
+  if (!fonts?.load) return Promise.resolve();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const job = Promise.race([
+    Promise.all(faces.map((f) => fonts.load(`${f.style ?? "normal"} ${f.weight} 16px '${family}'`))).then((matched) => {
+      // load() keeps its word even when it matched nothing: an empty list is a face that is not there.
+      if (matched.some((list) => !list?.length)) throw new Error(`no face decoded for ${key}`);
+    }),
+    new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`font ${key} timed out`)), LOAD_MS); }),
+  ])
     .then(() => undefined)
-    .catch((error) => { loaded.delete(key); throw error; });
+    // A face that failed or hung is not remembered as loaded: the next page tries it again.
+    .catch((error) => { loaded.delete(key); throw error; })
+    .finally(() => clearTimeout(timer));
   loaded.set(key, job);
   return job;
 }
 
-/** A canvas does not wait for a web font: every face a page writes with is loaded before it is drawn. */
+/**
+ * A canvas does not wait for a web font, so every face a page writes with is decoded before it is
+ * drawn — but never at the cost of the page: a face that fails or hangs leaves the page to be drawn
+ * in the fallback of its family, and is tried again the next time something asks for it.
+ */
 export function inkFontsReady(keys: readonly FontKey[] = EDITORIAL_FONTS, doc: Document = document): Promise<void> {
-  return Promise.all(keys.map((key) => loadFamily(key, doc))).then(() => undefined);
+  return Promise.allSettled(keys.map((key) => loadFamily(key, doc))).then(() => undefined);
 }
