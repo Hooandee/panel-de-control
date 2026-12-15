@@ -707,6 +707,7 @@ export const ptBR: Record<string, string> = {
   "up.error.no_exe": "Executável não encontrado. Escolha manualmente",
   "up.error.skyrim_dependencies": "Instale os mods que faltam e tente ativar o FSR novamente.",
   "up.error.mod_launch_conflict": "Confira as opções de inicialização no Steam e tente ativar o upscaler novamente.",
+  "up.error.launch_removal_pending": "Restaure as opções de inicialização no Steam para concluir a remoção do upscaler.",
   "up.userFile.download": "Baixar",
   "up.userFile.waiting": "Aguardando o download",
   "up.userFile.waitingCaption": "Instala sozinho assim que chegar em Downloads",

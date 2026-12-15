@@ -707,6 +707,7 @@ export const it: Record<string, string> = {
   "up.error.no_exe": "Eseguibile non trovato. Sceglilo a mano",
   "up.error.skyrim_dependencies": "Installa le mod mancanti e riprova ad attivare FSR.",
   "up.error.mod_launch_conflict": "Verifica le opzioni di avvio in Steam e riprova ad attivare l’upscaler.",
+  "up.error.launch_removal_pending": "Ripristina le opzioni di avvio di Steam per completare la rimozione dell’upscaler.",
   "up.userFile.download": "Scarica",
   "up.userFile.waiting": "In attesa del download",
   "up.userFile.waitingCaption": "Si installa da solo appena arriva in Download",
