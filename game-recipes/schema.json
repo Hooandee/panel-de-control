@@ -430,6 +430,15 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "graphics_option.ini": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["GraphicsOption.DirectX12Enable", "GraphicsOption.NVIDIA DLSS"],
+              "properties": {
+                "GraphicsOption.DirectX12Enable": {"const": "On"},
+                "GraphicsOption.NVIDIA DLSS": {"const": "On"}
+              }
+            },
             "ReShade.ini": {
               "type": "object",
               "additionalProperties": false,

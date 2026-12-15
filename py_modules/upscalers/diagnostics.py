@@ -315,6 +315,12 @@ def _snapshot(install, excerpt: bool = False) -> dict:
         applied["advanced"] = [ini_request(path, key, value) for key, value in list(install.get("edited", {}).items())[:40]]
     applied["recipe_dependencies"] = [value for value in install.get("recipe_dependencies", [])[:16]
                                       if isinstance(value, str) and re.fullmatch(r"[a-z0-9-]{1,80}", value)]
+    if "mhw-fsr" in applied["recipe_dependencies"] and install.get("target"):
+        graphics = Path(install["target"]) / "graphics_option.ini"
+        keys = ("GraphicsOption.DirectX12Enable", "GraphicsOption.NVIDIA DLSS",
+                "GraphicsOption.ResolutionScaling", "GraphicsOption.FidelityFX CAS")
+        if not graphics.is_symlink() and graphics.is_file() and graphics.stat().st_size <= 1024 * 1024:
+            applied["mhw_graphics"] = fields(ini_values(graphics, keys), keys)
     applied["native_dlls"] = [str(value)[:80] for value in install.get("native_dlls", [])[:16]]
     engine = install.get("engine", "optiscaler")
     if engine == "helixsr":

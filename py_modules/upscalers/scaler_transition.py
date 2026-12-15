@@ -28,7 +28,8 @@ VOLATILE = frozenset({
 
 
 def _volatile(relative):
-    return Path(relative).name.lower() in VOLATILE
+    return Path(relative).name.lower() in VOLATILE or Path(relative).as_posix().lower() in (
+        "optiscaler/plugins/mhw-fsr.ini", "optiscaler/plugins/mhw-fsr.log")
 
 
 class Checkpoints:

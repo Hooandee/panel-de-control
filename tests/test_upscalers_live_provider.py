@@ -53,6 +53,22 @@ def test_sdk_drops_old_model_when_backend_switch_is_outside_read_window(tmp_path
     assert service.live('582010')['provider_model'] is None
 
 
+def test_mhw_quality_reload_keeps_sdk_version_but_rechecks_model(tmp_path):
+    service, install = make_service(tmp_path, MHW_LOG, appid='582010')
+    path = Path(install['target']) / 'OptiScaler.log'
+    frame = '[22:24:31.502108] [D] FFXFeatureDx12::EvaluateInternal Dispatch!!\n'
+    with path.open('a') as stream:
+        stream.write(frame * 87000)
+    assert service.live('582010')['provider_model'] == 'Lite'
+    # OptiScaler reports VersionDx12 once per DLL, not on the second context.
+    with path.open('a') as stream:
+        stream.write('\n'.join(line.replace('1EE8', '1EE9').replace('INT8: false', 'INT8: true')
+                               for line in MHW_LOG.splitlines()[2:] if 'VersionDx12' not in line) + '\n')
+    assert service.live('582010')['provider_model'] == 'INT8'
+    path.write_text('Creating new fsr31 upscaler\n')
+    assert service.live('582010')['provider_model'] is None
+
+
 @pytest.mark.parametrize(('probe', 'model'), [('FP8', 'FP8'), ('INT8', 'INT8'), ('INT8 RDNA2', 'INT8 RDNA2')])
 def test_sdk_prefers_first_supported_model_on_last_probe(tmp_path, probe, model):
     text = MHW_LOG.replace('4.1.2', '4.1.3').replace(f'{probe}: false', f'{probe}: true')

@@ -59,13 +59,60 @@ _ERROR = re.compile(r"\[(?:E|C)\]\s\s*(?:(?:`anonymous-namespace'::)?([A-Za-z_][
 ERROR_SOURCES = 6
 
 
+# The MHW bridge needs debug-level SDK selection. Retain the session's transitions, not
+# the repeated per-frame trace. The cursor is disposable on rotation, gaps or truncation.
+_mhw_cursor = None
+_FRAME_DEBUG = re.compile(rb"\[D\] (?:FFXFeatureDx12::EvaluateInternal |NVSDK_NGX_D3D12_EvaluateFeature |"
+                          rb"ColorClamp_Dx12::Dispatch |AE_Dx12::Dispatch |ffxDispatch_Dx12 context:)")
+
+
+def _mhw_events(handle, stat, header: bytes) -> bytes | None:
+    global _mhw_cursor
+    identity = (stat.st_dev, stat.st_ino, header[:256])
+    start, previous, dispatched = 0, b"", False
+    cursor = _mhw_cursor
+    if cursor and cursor[0] == identity and cursor[1] <= stat.st_size:
+        _, position, anchor, saved, last_dispatch = cursor
+        handle.seek(position - len(anchor))
+        if handle.read(len(anchor)) == anchor:
+            start, previous, dispatched = position, saved, last_dispatch
+    if stat.st_size - start > 2 * (HEAD_BYTES + MAX_BYTES):
+        return None
+    handle.seek(start)
+    data = handle.read(stat.st_size - start)
+    end = data.rfind(b"\n") + 1
+    if not end:
+        return previous
+    events = bytearray(previous)
+    for line in data[:end].splitlines(keepends=True):
+        if _FRAME_DEBUG.search(line) or b"[I] lfx2::ImplicitContext::enqueue LFX2: Reset" in line:
+            continue
+        if b"ffxDispatch_Dx12 handle:" in line:
+            if dispatched:
+                continue
+            dispatched = True
+        elif b"CreateDLSSContext context created:" in line:
+            dispatched = False
+        events.extend(line)
+        if len(events) > HEAD_BYTES:
+            return None
+    result = bytes(events)
+    _mhw_cursor = identity, start + end, data[max(0, end - 128):end], result, dispatched
+    return result
+
+
 def read(target: Path, since: float | None = None) -> dict:
     """Facts from the newest log; `stale` when it predates `since` (the install)."""
     path = target / LOG_NAME
     try:
         stat = path.stat()
         with open(path, "rb") as handle:
-            if stat.st_size > MAX_BYTES + HEAD_BYTES:
+            header = handle.read(min(16384, HEAD_BYTES))
+            events = _mhw_events(handle, stat, header) if b"MHW-FSR.asi" in header else None
+            handle.seek(0)
+            if events is not None:
+                text = events.decode("utf-8", "replace")
+            elif stat.st_size > MAX_BYTES + HEAD_BYTES:
                 # A chatty game buries the startup lines (version, upscaler, resolution) far from the tail.
                 head = handle.read(HEAD_BYTES)
                 head = head[:head.rfind(b"\n") + 1]
@@ -106,7 +153,9 @@ def read(target: Path, since: float | None = None) -> dict:
         # FFX probes models before creation too. Only the first positive check in the final
         # SDK creation pass counts, after the same input context is linked and dispatched.
         if line == "[log gap]" or "ffxCreateContext_Dx12 context created" in line:
-            sdk_version = sdk_phase = sdk_model = None
+            if line == "[log gap]":
+                sdk_version = None
+            sdk_phase = sdk_model = None
             ffx_input_context = None
             facts.pop("sdk_ready", None)
         elif "FfxApiProxy::VersionDx12" in line:

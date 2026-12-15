@@ -1,4 +1,20 @@
 {
+  "mhw-fsr": {
+    "kind": "game_files",
+    "asset": "mhw-fsr-151",
+    "files": {
+      "OptiScaler/plugins/MHW-FSR.asi": "nativePC/plugins/MHW-FSR.dll",
+      "OptiScaler/plugins/MHW-FSR.ini": "nativePC/plugins/MHW-FSR.ini",
+      "OptiScaler/plugins/MHW-FSR/amd_fidelityfx_loader_dx12.dll": "nativePC/plugins/MHW-FSR/amd_fidelityfx_loader_dx12.dll",
+      "OptiScaler/plugins/MHW-FSR/amd_fidelityfx_upscaler_dx12.dll": "nativePC/plugins/MHW-FSR/amd_fidelityfx_upscaler_dx12.dll",
+      "OptiScaler/plugins/MHW-FSR-LICENSE.txt": "MHW-FSR-LICENSE.txt"
+    }
+  },
+  "ual-1013": {
+    "kind": "game_files",
+    "asset": "ual-1013",
+    "files": {"dinput8.dll": "dinput8.dll"}
+  },
   "d3dcompiler47": {
     "kind": "game_files",
     "asset": "d3dcompiler-47-10-0-28000-2705",

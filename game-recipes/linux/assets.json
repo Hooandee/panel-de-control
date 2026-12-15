@@ -1,4 +1,20 @@
 {
+  "mhw-fsr-151": {
+    "url": "https://github.com/Gabzk/MHW-FSR/releases/download/v1.5.1/MHW-FSR-1.5.1.zip",
+    "source_url": "https://github.com/Gabzk/MHW-FSR/releases/tag/v1.5.1",
+    "sha256": "7938d893832767fc285f8c7832e6336f9819a27c3b6c6d8ffbf30bacd8f3ca3c",
+    "size": 17254011,
+    "filename": "MHW-FSR-1.5.1.zip",
+    "format": "zip"
+  },
+  "ual-1013": {
+    "url": "https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/download/v10.1.3/Ultimate-ASI-Loader-NoPDB_x64.zip",
+    "source_url": "https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.3",
+    "sha256": "97b80af427e39ddcebeafdbc476493ffd64b07217be74d165eb85cb524ba11f1",
+    "size": 958880,
+    "filename": "Ultimate-ASI-Loader-NoPDB_x64.zip",
+    "format": "zip"
+  },
   "skyrim-community-shaders-203": {
     "url": "https://github.com/community-shaders/skyrim-community-shaders/releases/download/v2.0.3/CommunityShaders-2026-12-04T10-32Z.zip",
     "source_url": "https://github.com/community-shaders/skyrim-community-shaders/releases/tag/v2.0.3",
