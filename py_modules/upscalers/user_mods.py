@@ -215,11 +215,6 @@ def native_dlls(destinations) -> list[str]:
                    if "/" not in d and d.lower().endswith(".dll") and PurePosixPath(d).stem.lower() in SYSTEM_DLLS})
 
 
-def _seven_zip() -> bool:
-    """7z reads every 7-Zip method and password-protected archives (Patreon mods often are); bsdtar doesn't."""
-    return bool(shutil.which("7z")) or os.path.isabs(user_deps.resolve_bin("7z"))
-
-
 def _entries(path: Path, password: str | None = None) -> tuple[list[tuple[str, int]], bool]:
     """List sizes and encryption before copying files. Archive links are refused."""
     if path.suffix.lower() == ".dll":
@@ -238,7 +233,7 @@ def _entries(path: Path, password: str | None = None) -> tuple[list[tuple[str, i
                 encrypted |= bool(info.flag_bits & 0x1)
                 entries.append((info.filename, info.file_size))
             return entries, encrypted
-    if _seven_zip():
+    if user_deps.has_archiver("7z"):
         # -p always: an archive with encrypted names otherwise waits for a password on stdin.
         result = user_deps.run_archiver(["7z", "l", "-slt", "-ba", f"-p{password or ''}", str(path.resolve())], 60)
         if result.returncode != 0:
@@ -273,7 +268,7 @@ def _entries(path: Path, password: str | None = None) -> tuple[list[tuple[str, i
     return entries, False
 
 
-def _readable(path: Path, password: str | None = None) -> list[str]:
+def _readable(path: Path, password: str | None = None, *, max_member: int = user_deps.MAX_MEMBER) -> list[str]:
     if path.is_symlink() or not path.is_file() or path.suffix.lower() not in (*user_deps.ARCHIVES, ".dll"):
         raise ModError("unreadable")
     if path.stat().st_size > user_deps.MAX_ARCHIVE:
@@ -289,7 +284,7 @@ def _readable(path: Path, password: str | None = None) -> list[str]:
         raise ModError("unsafe_archive")
     if len(members) > MAX_FILES:
         raise ModError("too_many_files")
-    if any(size > user_deps.MAX_MEMBER for _, size in entries) or sum(size for _, size in entries) > MAX_TOTAL:
+    if any(size > max_member for _, size in entries) or sum(size for _, size in entries) > MAX_TOTAL:
         raise ModError("too_large")
     if encrypted and not password:
         raise ModError("password")
@@ -353,7 +348,7 @@ def _extract_all(path: Path, wanted: dict[str, str], destination: Path, password
         return
     staging = Path(tempfile.mkdtemp(dir=destination.parent, prefix=".unpack-"))
     try:
-        if _seven_zip():
+        if user_deps.has_archiver("7z"):
             command = ["7z", "x", "-y", f"-p{password or ''}", f"-o{staging}", str(path.resolve())]
         else:
             command = ["bsdtar", "-xf", str(path.resolve()), "-C", str(staging)]
@@ -409,10 +404,11 @@ def candidates(folders, limit: int = 6) -> list[dict]:
             for entry in os.scandir(folder):
                 if entry.is_file(follow_symlinks=False) and entry.name.lower().endswith(user_deps.ARCHIVES):
                     info = entry.stat()
-                    found.append((info.st_mtime, entry.path, info.st_size))
+                    found.append((info.st_mtime_ns, entry.path, info.st_size))
         except OSError:
             continue
-    return [{"path": path, "filename": Path(path).name, "size": size} for _, path, size in sorted(found, reverse=True)[:limit]]
+    return [{"path": path, "filename": Path(path).name, "size": size, "modified": str(mtime)}
+            for mtime, path, size in sorted(found, reverse=True)[:limit]]
 
 
 class Store:

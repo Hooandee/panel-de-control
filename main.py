@@ -1467,7 +1467,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         loop = asyncio.get_running_loop()
         service = await loop.run_in_executor(None, self._upscalers)
         actions = {"configure", "set_identity", "set_exe", "record_added_args", "refresh_wiki", "set_ini",
-                   "verify", "capture_frame", "add_mod", "remove_mod", "lsfg_install", "lsfg_adopt_foreign", "lsfg_restore_foreign",
+                   "verify", "capture_frame", "add_mod", "remove_mod", "set_eclipse", "lsfg_install", "lsfg_adopt_foreign", "lsfg_restore_foreign",
                    "adopt_foreign", "restore_foreign", "lsfg_uninstall", "lsfg_game", "mako_install", "mako5_install", "mako_game", "press_key", "set_image_settings", "restore_image_settings", "begin_scaler_transition", "finish_scaler_transition"}
         tracked = method in actions
         appid = str(args[0]) if args and args[0] is not None else "global"
@@ -1604,6 +1604,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     async def get_upscaler_mod_candidates(self, appid: str) -> dict:
         return await self._upscalers_call("mod_candidates", str(appid))
+
+    async def set_upscaler_eclipse_mod(self, appid: str, path: str | None) -> dict:
+        return await self._upscalers_call("set_eclipse", str(appid), path)
 
     async def add_upscaler_mod(self, appid: str, path: str, password: str | None = None) -> dict:
         result = await self._upscalers_call("add_mod", str(appid), str(path), str(password) if password else None)

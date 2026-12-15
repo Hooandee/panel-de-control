@@ -44,6 +44,7 @@ import { cancelPendingInstall, holdForRestart, onPendingInstalls, pendingInstall
 import { showModal } from "../navigation/showModal";
 import type { GeUpgrade } from "./launchOwnership";
 import { holdPage, onDraft, showGame, writeDraft, type PageDraft } from "./pageMemory";
+import { pendingGamePicks } from "./pickUserFile";
 import { configuredLaunchTools } from "./launchTools";
 import { JobProgress } from "./JobProgress";
 import { FrameGenRow } from "./FrameGenRow";
@@ -52,6 +53,7 @@ import { ModelPicker } from "./ModelPicker";
 import { detectedGameInput, gameUpscalerGuidance, initialBuild, needsManualGameConfig, skyrimInitialBuild, testedDefault } from "./testedDefaults";
 import { ModFile, modDownload, wikiModName } from "./ModFile";
 import { UserFiles } from "./UserFiles";
+import { EclipseMod } from "./EclipseMod";
 import { markPendingReinstall, takePendingReinstall } from "./userFileWatch";
 import { replaceForeignInstallation } from "./foreignReplacement";
 import {
@@ -65,7 +67,6 @@ const INPUT_NAMES: Record<string, string> = { dlss: "DLSS", fsr31: "FSR 3.1", fs
 
 // Games whose saved changes wait for the next launch; kept across leaving the page until the game closes.
 const savedForNextLaunch = new Set<string>();
-const pendingExePicks = new Map<string, Promise<GameDetail | null>>();
 const RETRYABLE = new Set(["download_failed", "hash_mismatch", "size_mismatch", "no_space", "helixsr_failed"]);
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
@@ -271,7 +272,7 @@ export const GameView: FC<{
     try {
       let picked: GameDetail | null = null;
       try {
-        picked = await pendingExePicks.get(appid) ?? null;
+        picked = await pendingGamePicks.get(appid) ?? null;
       } catch (error) {
         if (mounted.current) setMessage(errorText(t, upscalerErrorCode(error)));
       }
@@ -654,7 +655,7 @@ export const GameView: FC<{
   };
 
   const pickExe = async () => {
-    if (pendingExePicks.has(appid)) return;
+    if (pendingGamePicks.has(appid)) return;
     holdPage();
     const selection = openFilePicker(0 as never, detail?.analysis.target ?? "/home", true, true, undefined, ["exe"])
       .catch(() => null)
@@ -662,7 +663,7 @@ export const GameView: FC<{
         if (!picked?.realpath) return null;
         return setUpscalersExe(appid, picked.path?.startsWith("/") ? picked.path : picked.realpath);
       });
-    pendingExePicks.set(appid, selection);
+    pendingGamePicks.set(appid, selection);
     try {
       const next = await selection;
       if (next && mounted.current) {
@@ -673,7 +674,7 @@ export const GameView: FC<{
     } catch (error) {
       if (mounted.current) setMessage(errorText(t, upscalerErrorCode(error)));
     } finally {
-      pendingExePicks.delete(appid);
+      pendingGamePicks.delete(appid);
     }
   };
 
@@ -837,6 +838,8 @@ export const GameView: FC<{
           {install && status !== "broken" && detail.auto_repair_attempt?.result === "success" && <Note>{t("up.autoRepair.success")}</Note>}
           {!detail.native && !externalHelix && <ModelPicker onPendingChoice={setPendingModel} gpu={overview.gpu} duo={duo} appid={appid} spatial={spatial} onSpatial={selectSpatial} builds={builds} choice={choice} inputs={inputs} protonEnv={protonEnv} dllTargets={detail.analysis.dll_targets}
             disabled={running || foreignBusy} onChange={changeChoice} testedDefault={tested} />}
+          {detail.eclipse && <EclipseMod key={appid} appid={appid} mod={detail.eclipse} onDetail={setDetail}
+            disabled={running || foreignBusy || gameRunning || !!detail.updating} />}
           {!detail.native && !spatial && selectedEngine === "optiscaler" && !!detail.recipe_info?.user_files?.length && (
             <UserFiles appid={appid} files={detail.recipe_info.user_files} disabled={running || foreignBusy}
               onDetail={(next) => { if (next.install) markPendingReinstall(appid); setDetail(next); }} />

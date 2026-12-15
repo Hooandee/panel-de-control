@@ -20,7 +20,7 @@ from pathlib import Path
 
 from json_store import atomic_json_save
 
-from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, game_config, games, helixsr, helixsr_fg, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, skyrim, user_deps, user_mods, wiki
+from . import solution_plan, auto_recipes, prefix_dependencies, engine_updates, capture, catalog, diagnostics, eclipse, game_config, games, helixsr, helixsr_fg, identify, image_settings, ini, keys, latest, launchers, launch_state, logread, lsfg, luma, mako, ownership, pe_sign, recipe_catalog, recipes, scaler_transition, skyrim, user_deps, user_mods, wiki
 from .assets import AssetCache, AssetError, sha256
 
 HISTORY_LIMIT = 20
@@ -286,6 +286,8 @@ class UpscalerService:
         self.wiki = wiki.WikiCache(Path(state_dir))
         self.user_files = user_deps.Store(Path(state_dir) / "user-files")
         self.user_mods = user_mods.Store(Path(state_dir) / "user-mods")
+        self.eclipse = eclipse.Store(Path(home) / ".local/share/panel-de-control/eclipse")
+        self._eclipse_busy = False
         self._lock = threading.Lock()
         self._compat: dict[str, tuple[float, bool]] = {}
         self._job: dict | None = None
@@ -1203,6 +1205,7 @@ class UpscalerService:
             "fg_plan": None if installed.native else selected["fg_plan"],
             "mod": self._mod_status(appid, install, Path(analysis["target"]).relative_to(installed.root).as_posix() if analysis["target"] else None),
             "mod_download": user_mods.DOWNLOADS.get(str(appid)),
+            "eclipse": self.eclipse.status(installed),
         }
 
     # ---- a mod the user brings for one game --------------------------------
@@ -1241,6 +1244,19 @@ class UpscalerService:
     def add_mod(self, appid: str, path: str, password: str | None = None) -> dict:
         if password is not None and len(password) > 256:
             raise UpscalerError("mod_password_wrong")
+        resolved = self._local_mod_file(path)
+        with self._manual_scaler_change(appid):
+            self._idle()
+            root, target = self._mod_target(appid)
+            try:
+                self.user_mods.adopt(appid, resolved, root, target, password)
+            except user_mods.ModError as error:
+                raise UpscalerError(f"mod_{error.code}") from None
+            except OSError:
+                raise UpscalerError("mod_unreadable") from None
+        return self.game(appid)
+
+    def _local_mod_file(self, path: str) -> Path:
         chosen = Path(str(path))
         if chosen.is_symlink():
             raise UpscalerError("mod_unreadable")
@@ -1251,15 +1267,28 @@ class UpscalerService:
             raise UpscalerError("mod_unreadable") from None
         if not any(resolved.is_relative_to(root) for root in allowed):
             raise UpscalerError("mod_unreadable")
-        with self._manual_scaler_change(appid):
-            self._idle()
-            root, target = self._mod_target(appid)
-            try:
-                self.user_mods.adopt(appid, resolved, root, target, password)
-            except user_mods.ModError as error:
-                raise UpscalerError(f"mod_{error.code}") from None
-            except OSError:
-                raise UpscalerError("mod_unreadable") from None
+        return resolved
+
+    def set_eclipse(self, appid: str, path: str | None) -> dict:
+        with self._lock:
+            self._require_idle_locked()
+            self._eclipse_busy = True
+        try:
+            installed = self._find(appid)
+            if not installed or installed.native or installed.shortcut or appid not in eclipse.CATALOG:
+                raise UpscalerError("not_installed")
+            if games.update_state(installed.state_flags):
+                raise UpscalerError("updating")
+            if games.running_under(installed.root, self.proc):
+                raise UpscalerError("game_running")
+            self.eclipse.change(installed, self._local_mod_file(path) if path is not None else None, self.home)
+        except user_mods.ModError as error:
+            if error.code in ("game_running", "updating"):
+                raise UpscalerError(error.code) from None
+            raise UpscalerError(f"mod_{error.code}") from None
+        finally:
+            with self._lock:
+                self._eclipse_busy = False
         return self.game(appid)
 
     def remove_mod(self, appid: str) -> dict:
@@ -1373,19 +1402,21 @@ class UpscalerService:
         finally:
             self._image_lock.release()
 
+    def _require_idle_locked(self) -> None:
+        if self._eclipse_busy or (self._job and self._job.get("state") == "running"):
+            raise UpscalerError("busy")
+
     def _idle(self) -> None:
         """A running install reads the stored user files: they can't change under it."""
         with self._lock:
-            if self._job and self._job.get("state") == "running":
-                raise UpscalerError("busy")
+            self._require_idle_locked()
 
     def _begin(self, kind: str, appid: str, choice: dict | None = None) -> str:
         automatic = _auto_operation(choice)
         checkpoint = self._auto_checkpoint(appid, allow_corrupt=not automatic and kind == "uninstall", strict=True)
         self._guard_auto_checkpoint(appid, checkpoint, automatic)
         with self._lock:
-            if self._job and self._job.get("state") == "running":
-                raise UpscalerError("busy")
+            self._require_idle_locked()
             if self._job and self._job.get("ge_transition"):
                 raise UpscalerError("transition_pending")
             self._cancel.clear()

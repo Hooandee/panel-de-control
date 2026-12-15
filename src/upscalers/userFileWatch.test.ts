@@ -35,6 +35,15 @@ it("opens the exact file page and adopts only the archive that arrives afterward
   expect(takePendingReinstall("2050650")).toBe(false);
 });
 
+it("does not adopt an old archive when the initial scan fails", async () => {
+  api.getUpscalerUserFileCandidates.mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValue({ folder: "/d", candidates: [old] });
+  await downloadUserFile("2050650", file);
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(api.addUpscalerUserFile).not.toHaveBeenCalled();
+  expect(watchingFor("2050650", file.id)).toBe(false);
+});
+
 it("gives up after a while and can be cancelled", async () => {
   api.getUpscalerUserFileCandidates.mockResolvedValue({ folder: "/d", candidates: [] });
   const events: string[] = [];
