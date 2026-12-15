@@ -12259,6 +12259,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def get_eink_weather(self) -> dict:
         return await asyncio.to_thread(self._eink_runtime().weather)
 
+    async def list_eink_designs(self) -> dict:
+        return await asyncio.to_thread(self._eink_runtime().list_designs)
+
+    async def save_eink_design(self, design) -> dict:
+        return await self._accessory_call(self._eink_runtime().save_design, dict(design or {}))
+
+    async def delete_eink_design(self, design_id) -> dict:
+        return await self._accessory_call(self._eink_runtime().delete_design, str(design_id or ""))
+
     async def pause_jsaux_eink_app(self) -> dict:
         return await asyncio.to_thread(self._eink_runtime().pause_official_app)
 
@@ -17298,6 +17307,8 @@ journal.trace_calls(
         "commit_theme_install", "rollback_theme_install", "acknowledge_theme_install_rollback",
         "begin_theme_activation", "settle_theme_activation", "acknowledge_theme_activation",
         "save_accessory_drawing", "accessory_event", "set_eink_sleep_frame", "set_eink_prefs",
+        # A design carries whatever the user typed into it.
+        "save_eink_design",
         # Weather options carry the user's city.
         "set_accessory_scene", "set_accessory_game_scene", "search_accessory_cities",
     }),

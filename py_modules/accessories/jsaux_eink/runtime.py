@@ -9,6 +9,7 @@ from ..core.official import OfficialApp, run as _run, uid_of as _uid_of
 from ..core.weather import WeatherSource
 from ..core.sleep_delay import SleepDelay
 from ..core.worker import Worker
+from .designs import Designs
 from .prefs import Prefs
 from .service import EInkService, Radio, decode_frame, vendor_lease
 
@@ -28,6 +29,7 @@ class Runtime:
         self.supported = device_key in SUPPORTED_DEVICES
         self._log = log
         self.prefs = Prefs(Path(settings_dir) / "accessories" / "jsaux_eink_prefs.json")
+        self.designs = Designs(Path(settings_dir) / "accessories" / "jsaux_eink_designs.json")
         self._weather = weather or WeatherSource()
         uid = uid if uid is not None else _uid_of(user)
         self._official = OfficialApp(OFFICIAL_UNIT, user=user, uid=uid, run=run or _run, monotonic=monotonic)
@@ -78,6 +80,22 @@ class Runtime:
     def set_prefs(self, changes: dict) -> dict:
         self.prefs.update(changes)
         return self.state()
+
+    def list_designs(self) -> dict:
+        return {"designs": self.designs.list()}
+
+    def save_design(self, design: dict) -> dict:
+        return {"id": self.designs.save(design)}
+
+    def delete_design(self, design_id: str) -> dict:
+        removed = self.designs.delete(design_id)
+        # A design the user threw away must not stay chosen for the faceplate.
+        if removed and self.prefs.get()["design"] == design_id:
+            changes: dict = {"design": None}
+            if self.prefs.get()["mode"] == "composer":
+                changes["mode"] = "auto"
+            self.prefs.update(changes)
+        return {"removed": removed}
 
     def weather(self) -> dict:
         city = self.prefs.get()["city"]

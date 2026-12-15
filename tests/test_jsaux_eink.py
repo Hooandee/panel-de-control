@@ -1,4 +1,5 @@
 import base64
+import json
 from contextlib import contextmanager
 
 from jeepney.low_level import HeaderFields
@@ -726,3 +727,100 @@ def test_a_disabled_faceplate_gets_nothing_on_suspend(tmp_path):
     rt.set_prefs({"enabled": False})
     rt.suspend()
     assert rt.service.state()["pending"] is None
+
+
+def designs_store(tmp_path, **kwargs):
+    from accessories.jsaux_eink.designs import Designs
+
+    return Designs(tmp_path / "designs.json", **kwargs)
+
+
+@pytest.mark.parametrize("block", [
+    {"type": "hologram", "x": 0, "y": 0, "w": 2, "h": 2},
+    {"type": "text", "x": 0, "y": 0, "w": 2, "h": 2, "colour": "red"},
+    {"type": "clock", "x": 0, "y": 0, "w": 2, "h": 2, "size": "l"},
+    {"type": "text", "x": True, "y": 0, "w": 2, "h": 2},
+    {"type": "text", "x": float("inf"), "y": 0, "w": 2, "h": 2},
+    {"type": "text", "x": "2", "y": 0, "w": 2, "h": 2},
+    {"type": "text", "x": 0, "y": 0, "w": 2, "h": 2, "italic": "yes"},
+    {"type": "text", "x": 0, "y": 0, "w": 2, "h": 2, "font": "comic"},
+    {"type": "date", "x": 0, "y": 0, "w": 2, "h": 2, "format": "iso"},
+    {"type": "photo", "x": 0, "y": 0, "w": 2, "h": 2, "source": "webcam"},
+    {"type": "text", "x": 0, "y": 0, "w": 2, "h": 2, "text": 7},
+])
+def test_a_block_the_renderer_could_not_draw_is_refused(block):
+    from accessories.jsaux_eink.designs import clean_block
+
+    with pytest.raises(ValueError):
+        clean_block(block)
+
+
+def test_a_block_is_pulled_back_onto_the_grid_and_gets_its_defaults():
+    from accessories.jsaux_eink.designs import clean_block
+
+    wide = clean_block({"type": "cover", "x": 40, "y": -3, "w": 99, "h": 0})
+    assert wide == {"type": "cover", "x": 0, "y": 0, "w": 24, "h": 1}
+    small = clean_block({"type": "text", "x": 23, "y": 19, "w": 4, "h": 4})
+    assert (small["x"], small["y"]) == (20, 16), "a piece never hangs off the panel"
+    assert small["font"] == "serif" and small["size"] == "m" and small["align"] == "left"
+    assert small["italic"] is False and small["text"] == ""
+    assert clean_block({"type": "line", "x": 2.0, "y": 3.0, "w": 6.0, "h": 1.0})["x"] == 2
+
+
+def test_long_names_and_texts_are_cut_and_the_design_keeps_its_place(tmp_path):
+    store = designs_store(tmp_path, new_id=lambda: "a1b2c3d4")
+    design_id = store.save({"name": "n" * 60, "blocks": [{"type": "text", "x": 1, "y": 1, "w": 8, "h": 3, "text": "t" * 300}]})
+    saved = store.get(design_id)
+    assert design_id == "a1b2c3d4" and len(saved["name"]) == 40 and len(saved["blocks"][0]["text"]) == 120
+    assert designs_store(tmp_path).list() == [saved], "what is on disk is what comes back"
+
+
+def test_there_is_room_for_twelve_designs_of_twenty_four_pieces(tmp_path):
+    ids = iter(f"{n:08x}" for n in range(1, 40))
+    store = designs_store(tmp_path, new_id=lambda: next(ids))
+    for _ in range(12):
+        store.save({"name": "one", "blocks": []})
+    with pytest.raises(ValueError):
+        store.save({"name": "thirteen", "blocks": []})
+    assert len(store.list()) == 12
+    crowded = [{"type": "frame", "x": 0, "y": 0, "w": 1, "h": 1}] * 25
+    with pytest.raises(ValueError):
+        store.save({"id": store.list()[0]["id"], "name": "one", "blocks": crowded})
+    with pytest.raises(ValueError):
+        store.save({"id": "ffffffff", "name": "gone", "blocks": []})
+    assert store.save({"id": store.list()[0]["id"], "name": "renamed", "blocks": []}) == store.list()[0]["id"]
+    assert store.get(store.list()[0]["id"])["name"] == "renamed", "saving over one does not take a new slot"
+
+
+def test_a_file_written_by_another_panel_loses_only_the_entries_it_cannot_draw(tmp_path):
+    (tmp_path / "designs.json").write_text(json.dumps([
+        {"id": "00000001", "name": "good", "blocks": [{"type": "clock", "x": 0, "y": 0, "w": 6, "h": 3}]},
+        {"id": "00000002", "name": "future", "blocks": [{"type": "lava lamp", "x": 0, "y": 0, "w": 2, "h": 2}]},
+        {"id": "nope", "name": "bad id", "blocks": []},
+        "not a design",
+    ]))
+    assert [item["id"] for item in designs_store(tmp_path).list()] == ["00000001"]
+
+
+def test_deleting_the_chosen_design_takes_it_off_the_faceplate(tmp_path):
+    rt = Runtime(settings_dir=tmp_path, device_key="steam_machine", log=lambda *a, **k: None, radio=FakeRadio(),
+                 run=lambda argv, env: 3, sleep_delay=None)
+    design_id = rt.save_design({"name": "mine", "blocks": [{"type": "bonsai", "x": 0, "y": 0, "w": 12, "h": 20}]})["id"]
+    rt.set_prefs({"design": design_id, "mode": "composer"})
+    assert rt.list_designs()["designs"][0]["name"] == "mine"
+    assert rt.state()["prefs"]["design"] == design_id
+    assert rt.delete_design("00000000") == {"removed": False}
+    assert rt.state()["prefs"]["design"] == design_id, "another design going away changes nothing"
+    assert rt.delete_design(design_id) == {"removed": True}
+    assert rt.state()["prefs"]["design"] is None and rt.state()["prefs"]["mode"] == "auto"
+    assert rt.list_designs()["designs"] == []
+
+
+def test_prefs_only_keep_a_design_id_the_store_could_have_written(tmp_path):
+    from accessories.jsaux_eink.prefs import Prefs
+
+    prefs = Prefs(tmp_path / "p.json")
+    assert prefs.update({"design": "a1b2c3d4"})["design"] == "a1b2c3d4"
+    assert prefs.update({"design": "../etc/passwd"})["design"] is None
+    assert prefs.update({"design": "a1b2c3d4", "mode": "composer", "rotation": ["composer"]})["mode"] == "composer"
+    assert prefs.get()["rotation"] == ["composer"]

@@ -3,6 +3,7 @@
 import json
 import math
 import random
+import re
 import threading
 import time
 from pathlib import Path
@@ -10,9 +11,11 @@ from pathlib import Path
 from json_store import atomic_json_save
 
 SCREENS = ("newspaper", "bonsai", "clock", "weather", "calendar", "dashboard", "game", "achievements",
-           "photos", "notebook", "steam", "forgotten")
-ROTATABLE = ("newspaper", "bonsai", "clock", "weather", "calendar", "dashboard", "photos", "steam", "forgotten")
+           "photos", "notebook", "steam", "forgotten", "composer")
+ROTATABLE = ("newspaper", "bonsai", "clock", "weather", "calendar", "dashboard", "photos", "steam",
+             "forgotten", "composer")
 SLEEP = ("off", "bonsai", "newspaper", "game")
+_DESIGN_ID = re.compile(r"^[a-f0-9]{8}$")
 DEFAULTS = {
     "enabled": True,
     "mode": "auto",
@@ -22,6 +25,7 @@ DEFAULTS = {
     "notebook": True,
     "sleep": "bonsai",
     "city": None,
+    "design": None,
 }
 
 
@@ -59,6 +63,8 @@ def _clean(value: dict) -> dict:
     if value.get("sleep") in SLEEP:
         out["sleep"] = value["sleep"]
     out["city"] = _city(value.get("city"))
+    design = value.get("design")
+    out["design"] = design if isinstance(design, str) and _DESIGN_ID.match(design) else None
     bonsai = value.get("bonsai") if isinstance(value.get("bonsai"), dict) else {}
     seed, planted, base = bonsai.get("seed"), bonsai.get("planted_at"), bonsai.get("base_minutes")
     planted, base = _number(planted), _number(base)
