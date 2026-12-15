@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from upscalers import diagnostics
+from upscalers import diagnostics, logread
 from upscalers.service import UpscalerService
 
 
@@ -38,13 +38,22 @@ def test_mhw_lite_from_linked_sdk_context(tmp_path):
     MHW_LOG.replace('CreateDLSSContext context created: 1EE8', 'CreateDLSSContext context created: 42'),
     MHW_LOG + '\nCreating new fsr31 upscaler\n',
     MHW_LOG + '\nFFXFeatureDx12::InitFFX _createContext!\n',
+    MHW_LOG + '\nffxCreateContext_Dx12 context created: 2ABC\n',
 ])
 def test_mhw_rejects_unconfirmed_or_replaced_lite_context(tmp_path, text):
     service, _ = make_service(tmp_path, text, appid='582010')
     assert service.live('582010')['provider_model'] is None
 
 
-@pytest.mark.parametrize(('probe', 'model'), [('FP8', 'FP8'), ('INT8', 'INT8')])
+def test_sdk_drops_old_model_when_backend_switch_is_outside_read_window(tmp_path, monkeypatch):
+    monkeypatch.setattr(logread, 'HEAD_BYTES', len(MHW_LOG.encode()) + 1)
+    monkeypatch.setattr(logread, 'MAX_BYTES', 128)
+    text = MHW_LOG + '\nCreating new fsr31 upscaler\n' + 'frame\n' * 100
+    service, _ = make_service(tmp_path, text, appid='582010')
+    assert service.live('582010')['provider_model'] is None
+
+
+@pytest.mark.parametrize(('probe', 'model'), [('FP8', 'FP8'), ('INT8', 'INT8'), ('INT8 RDNA2', 'INT8 RDNA2')])
 def test_sdk_prefers_first_supported_model_on_last_probe(tmp_path, probe, model):
     text = MHW_LOG.replace('4.1.2', '4.1.3').replace(f'{probe}: false', f'{probe}: true')
     service, _ = make_service(tmp_path, text, appid='582010')

@@ -47,9 +47,9 @@ _FFX_DX12_CREATED = re.compile(r"\bCreateDLSSContext context created: ([0-9A-Fa-
 _SDK_VERSION = re.compile(r"FfxApiProxy::VersionDx12 FfxApi Dx12 version: (4\.\d+\.\d+)$")
 _SDK_CREATED = re.compile(r"FfxApiProxy::D3D12_CreateContext Created with upscaling_dx12: (?:0x)?([0-9A-Fa-f]{1,16})$")
 _SDK_CHECK = re.compile(r"::hkIsSupported (.{1,40}): (true|false)$")
-_SDK_MODELS = {"INT8 Lite": "Lite", "INT8": "INT8", "FP8": "FP8"}
+_SDK_MODELS = {"INT8 Lite": "Lite", "INT8": "INT8", "INT8 RDNA2": "INT8 RDNA2", "FP8": "FP8"}
 _READY_FSR3 = re.compile(r"FSR (3\.[0-9]+(?:\.[0-9]+)?)", re.I)
-_READY_FSR4 = re.compile(r"FSR (4\.\d+\.\d+)(?: (Lite|INT8|FP8))?", re.I)
+_READY_FSR4 = re.compile(r"FSR (4\.\d+\.\d+)(?: (Lite|INT8(?: RDNA2)?|FP8))?", re.I)
 # OptiScaler cannot hand a Vulkan game's textures to FSR 4 (D3D12 only) and drops to an older FSR.
 _TEXTURE_FAILURE = re.compile(r"CreateSharedTexture Failed to get memory Win32 handle|Can't process Vulkan textures")
 _CLOCK = re.compile(r"\[(\d{2}):(\d{2}):(\d{2})\.\d+\]")
@@ -107,6 +107,8 @@ def read(target: Path, since: float | None = None) -> dict:
         # SDK creation pass counts, after the same input context is linked and dispatched.
         if line == "[log gap]" or "ffxCreateContext_Dx12 context created" in line:
             sdk_version = sdk_phase = sdk_model = None
+            ffx_input_context = None
+            facts.pop("sdk_ready", None)
         elif "FfxApiProxy::VersionDx12" in line:
             version = _SDK_VERSION.search(line)
             sdk_version = version[1] if version else None
@@ -116,8 +118,9 @@ def read(target: Path, since: float | None = None) -> dict:
             sdk_phase = "init" if sdk_version and ffx_input_context else None
             sdk_model = None
             facts.pop("sdk_ready", None)
-        elif sdk_phase == "init" and line.endswith("FfxApiProxy::D3D12_CreateContext Creating with upscaling_dx12"):
+        elif sdk_phase in ("init", "probing") and line.endswith("FfxApiProxy::D3D12_CreateContext Creating with upscaling_dx12"):
             sdk_phase = "probing"
+            sdk_model = None
         elif sdk_phase == "probing" and (check := _SDK_CHECK.search(line)):
             if check[1] == "FP8":
                 sdk_model = None
