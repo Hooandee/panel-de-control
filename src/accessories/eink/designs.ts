@@ -128,11 +128,17 @@ export function designRevision(design: EInkDesign): string {
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
-/** What a frame is called in the panel's journal and in "what is on the panel now". */
-export function sceneOf(screen: string, design: EInkDesign | null): string {
-  if (screen !== "composer") return screen;
-  return design ? `composer:${design.id}:${designRevision(design)}` : "composer";
+/**
+ * What a frame is called in the panel's journal and in "what is on the panel now": the page, the
+ * design it draws if it is one, and the look it was painted in, which the page alone cannot tell.
+ */
+export function sceneOf(screen: string, design: EInkDesign | null, style?: string): string {
+  const page = screen !== "composer" ? screen : design ? `composer:${design.id}:${designRevision(design)}` : "composer";
+  return style ? `${page}@${style}` : page;
 }
+
+/** The page a scene names, without the design or the look that follow it. */
+export const screenOfScene = (scene: string): string => scene.split("@")[0].split(":")[0];
 
 /** How often a design is worth redrawing: only a clock or a running session change by the minute. */
 export function designRefreshS(design: EInkDesign | null): number {

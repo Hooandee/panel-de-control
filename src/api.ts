@@ -1556,6 +1556,9 @@ export type EInkScreen =
   | "newspaper" | "bonsai" | "clock" | "weather" | "calendar" | "dashboard"
   | "game" | "achievements" | "photos" | "notebook" | "steam" | "forgotten" | "composer";
 
+export type EInkStyle = "standby" | "negative" | "swiss" | "poster" | "retro" | "playful" | "editorial";
+export type EInkStandbyFace = "round" | "condensed" | "serif" | "segments";
+
 /** A piece of a design: where it sits on the 24x20 grid and the options of its kind. */
 export interface EInkBlock {
   type: "text" | "clock" | "date" | "weather" | "cover" | "title" | "stats" | "photo"
@@ -1565,7 +1568,8 @@ export interface EInkBlock {
   w: number;
   h: number;
   text?: string;
-  font?: "serif" | "display" | "sans";
+  /** The three faces of the paper look, then the signature face of each of the other looks. */
+  font?: "serif" | "display" | "sans" | "round" | "heavy" | "grotesk" | "condensed" | "elegant" | "pixel" | "terminal" | "soft";
   size?: "s" | "m" | "l" | "xl" | "fit";
   align?: "left" | "center" | "right";
   italic?: boolean;
@@ -1591,6 +1595,12 @@ export interface EInkPrefs {
   city: WeatherCity | null;
   /** The design the composer screen shows. */
   design: string | null;
+  /** The look every page wears: "surprise" lets the panel change it as often as it changes page. */
+  style: "surprise" | EInkStyle;
+  /** A look fixed for one page only, which wins over the one above. */
+  styles: Partial<Record<EInkScreen, EInkStyle>>;
+  /** The clock face the Standby look wears. */
+  standby_face: EInkStandbyFace;
   bonsai: { seed: number; planted_at: number; base_minutes: number | null };
 }
 

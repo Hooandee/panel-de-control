@@ -104,8 +104,15 @@ export function choose(prefs: DirectorPrefs, m: Moment): Pick {
   if (paper && (m.editionShownAt === null || m.now - m.editionShownAt < 45 * MIN)) return pick("newspaper", "edition");
   const pool = prefs.rotation.filter((id) => ROTATABLE.includes(id));
   if (!pool.length) return pick("bonsai", "rotation");
-  const slot = Math.floor(m.now / (Math.max(5, prefs.rotateMinutes) * MIN));
-  return pick(pool[slot % pool.length], "rotation");
+  return pick(pool[rotationSlot(m.now, prefs.rotateMinutes) % pool.length], "rotation");
+}
+
+/**
+ * The rotation slot a moment falls in. The page and the look both change with it, so a page keeps
+ * the clothes it went up in instead of changing them at the next tick.
+ */
+export function rotationSlot(now: number, rotateMinutes: number): number {
+  return Math.floor(now / (Math.max(5, rotateMinutes) * MIN));
 }
 
 /** When the next frame is due for a screen that stays up, aligned so a clock flips on the minute. */

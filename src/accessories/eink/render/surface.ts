@@ -109,14 +109,17 @@ export function cover(surface: Surface, image: CanvasImageSource & { width: numb
   surface.usesArt = true;
 }
 
-/** Paints `image` whole inside the box, centred, leaving paper around it. */
+/** Paints `image` whole inside the box, centred, leaving paper around it; returns where it landed. */
 export function contain(surface: Surface, image: CanvasImageSource & { width: number; height: number },
-  x: number, y: number, w: number, h: number): void {
+  x: number, y: number, w: number, h: number): { x: number; y: number; w: number; h: number } {
   const scale = Math.min(w / image.width, h / image.height);
   const dw = image.width * scale;
   const dh = image.height * scale;
-  surface.art.drawImage(image, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+  const dx = x + (w - dw) / 2;
+  const dy = y + (h - dh) / 2;
+  surface.art.drawImage(image, dx, dy, dw, dh);
   surface.usesArt = true;
+  return { x: dx, y: dy, w: dw, h: dh };
 }
 
 export function loadImage(src: string, doc: Document = document, timeoutMs = 5000): Promise<HTMLImageElement> {

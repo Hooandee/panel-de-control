@@ -56,6 +56,8 @@ const full: InkContext = {
   bonsai: { seed: 7, plantedAt: Date.now() - 86_400_000, hours: 40 },
   edition: "evening",
   design: null,
+  style: "editorial",
+  face: "round",
 };
 
 const bare: InkContext = {

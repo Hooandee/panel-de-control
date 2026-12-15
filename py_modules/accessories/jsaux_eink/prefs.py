@@ -15,6 +15,9 @@ SCREENS = ("newspaper", "bonsai", "clock", "weather", "calendar", "dashboard", "
 ROTATABLE = ("newspaper", "bonsai", "clock", "weather", "calendar", "dashboard", "photos", "steam",
              "forgotten", "composer")
 SLEEP = ("off", "bonsai", "newspaper", "game")
+# How a page is dressed. "surprise" lets the panel change the look as often as it changes the page.
+STYLES = ("standby", "negative", "swiss", "poster", "retro", "playful", "editorial")
+STANDBY_FACES = ("round", "condensed", "serif", "segments")
 _DESIGN_ID = re.compile(r"^[a-f0-9]{8}$")
 DEFAULTS = {
     "enabled": True,
@@ -26,6 +29,9 @@ DEFAULTS = {
     "sleep": "bonsai",
     "city": None,
     "design": None,
+    "style": "surprise",
+    "styles": {},
+    "standby_face": "round",
 }
 
 
@@ -65,6 +71,13 @@ def _clean(value: dict) -> dict:
     out["city"] = _city(value.get("city"))
     design = value.get("design")
     out["design"] = design if isinstance(design, str) and _DESIGN_ID.match(design) else None
+    if value.get("style") == "surprise" or value.get("style") in STYLES:
+        out["style"] = value["style"]
+    styles = value.get("styles") if isinstance(value.get("styles"), dict) else {}
+    # A look fixed for one page only; anything else named here is not a page this Panel draws.
+    out["styles"] = {screen: styles[screen] for screen in SCREENS if styles.get(screen) in STYLES}
+    if value.get("standby_face") in STANDBY_FACES:
+        out["standby_face"] = value["standby_face"]
     bonsai = value.get("bonsai") if isinstance(value.get("bonsai"), dict) else {}
     seed, planted, base = bonsai.get("seed"), bonsai.get("planted_at"), bonsai.get("base_minutes")
     planted, base = _number(planted), _number(base)

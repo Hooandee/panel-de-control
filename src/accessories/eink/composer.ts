@@ -5,6 +5,7 @@ import type { EInkBlock, EInkDesign } from "../../api";
 import { rectOf, type Rect } from "./designGrid";
 import { EINK_WIDTH } from "./frame";
 import { bonsaiStage, drawBonsai } from "./render/bonsai";
+import { INK_FAMILY, type FontKey } from "./render/fonts";
 import { cover, ellipsize, fitSize, text, wrap, type FontAt, type Surface } from "./render/surface";
 import {
   bar, clockText, dateLine, display, duration, hours, label, sans, serif, weatherGlyph, weatherGroup,
@@ -21,11 +22,42 @@ function inset(r: Rect, pad = PAD): Rect {
   return { x: r.x + pad, y: r.y + pad, w: Math.max(6, r.w - 2 * pad), h: Math.max(6, r.h - 2 * pad) };
 }
 
+/**
+ * The faces a piece of text can take: the three of the paper look and the signature face of each
+ * of the other looks, so a page of your own can be set in any of them.
+ */
+export type TextFace = NonNullable<EInkBlock["font"]>;
+
+const FACES: Record<Exclude<TextFace, "serif" | "display" | "sans">, { key: FontKey; weight: number }> = {
+  round: { key: "unbounded", weight: 700 },
+  heavy: { key: "archivo", weight: 400 },
+  grotesk: { key: "grotesk", weight: 700 },
+  condensed: { key: "shoulders", weight: 800 },
+  elegant: { key: "instrument", weight: 400 },
+  pixel: { key: "silkscreen", weight: 400 },
+  terminal: { key: "vt323", weight: 400 },
+  soft: { key: "fredoka", weight: 600 },
+};
+
+export const TEXT_FACES: readonly TextFace[] = ["serif", "display", "sans", ...Object.keys(FACES) as Exclude<TextFace, "serif" | "display" | "sans">[]];
+
 /** Literata is the only face in the ink set with a true italic, so only the serif slants. */
 function fontOf(block: Pick<EInkBlock, "font" | "italic">): FontAt {
   if (block.font === "display") return (size) => display(size);
   if (block.font === "sans") return (size) => sans(size, 700);
+  const face = block.font && block.font !== "serif" ? FACES[block.font] : null;
+  if (face) return (size) => `${face.weight} ${size}px ${INK_FAMILY[face.key]}`;
   return (size) => serif(size, 400, block.italic === true);
+}
+
+/** The families a design writes with: the paper three, plus whatever face its own pieces chose. */
+export function designFonts(design: EInkDesign | null): readonly FontKey[] {
+  const keys = new Set<FontKey>(["literata", "bodoni", "inter"]);
+  for (const block of design?.blocks ?? []) {
+    const face = block.font && block.font !== "serif" && block.font !== "display" && block.font !== "sans" ? FACES[block.font] : null;
+    if (face) keys.add(face.key);
+  }
+  return [...keys];
 }
 
 interface Lines {

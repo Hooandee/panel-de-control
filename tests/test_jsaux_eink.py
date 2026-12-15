@@ -697,6 +697,21 @@ def test_prefs_keep_one_tree_per_machine_and_reject_what_the_ui_cannot_mean(tmp_
     assert prefs.update({"city": {"lat": 999, "lon": 0}})["city"] is None
 
 
+def test_prefs_keep_the_look_of_every_page_and_refuse_one_that_cannot_be_painted(tmp_path):
+    from accessories.jsaux_eink.prefs import Prefs
+
+    prefs = Prefs(tmp_path / "p.json")
+    assert prefs.get()["style"] == "surprise" and prefs.get()["styles"] == {} and prefs.get()["standby_face"] == "round"
+    value = prefs.update({"style": "swiss", "standby_face": "segments",
+                          "styles": {"clock": "retro", "weather": "nope", "nothing": "retro"}})
+    assert value["style"] == "swiss" and value["standby_face"] == "segments"
+    assert value["styles"] == {"clock": "retro"}, "only a page this Panel draws, in a look it knows"
+    assert Prefs(tmp_path / "p.json").get()["style"] == "swiss", "and it survives a restart"
+    # As with every other setting here, what the UI cannot have meant falls back to the default.
+    back = prefs.update({"style": "nope", "standby_face": 7, "styles": "no"})
+    assert back["style"] == "surprise" and back["standby_face"] == "round" and back["styles"] == {}
+
+
 def test_weather_follows_the_city_chosen_for_the_faceplate(tmp_path):
     class Source:
         def current(self, city):

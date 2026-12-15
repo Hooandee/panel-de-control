@@ -50,7 +50,8 @@ The built plugin (`dist/index.js`) bundles the following runtime packages:
 
 ### Bundled fonts
 
-The custom HUD embeds the Latin subset of these fonts, from the `@fontsource` packages:
+The custom HUD and the styles of the JSAUX E-INK faceplate embed the Latin subset of these fonts,
+from the `@fontsource` packages:
 
 | Font | License |
 | --- | --- |
@@ -71,6 +72,10 @@ The custom HUD embeds the Latin subset of these fonts, from the `@fontsource` pa
 | [Big Shoulders Display](https://github.com/xotypeco/big_shoulders) | SIL Open Font License 1.1 |
 | [Saira Stencil One](https://github.com/Omnibus-Type/Saira) | SIL Open Font License 1.1 |
 | [Nixie One](https://fonts.google.com/specimen/Nixie+One) | SIL Open Font License 1.1 |
+| [Literata](https://github.com/googlefonts/literata) | SIL Open Font License 1.1 |
+| [Unbounded](https://github.com/StefanHuber/Unbounded) | SIL Open Font License 1.1 |
+| [Instrument Serif](https://github.com/Instrument/instrument-serif) | SIL Open Font License 1.1 |
+| [Archivo Black](https://github.com/Omnibus-Type/Archivo) | SIL Open Font License 1.1 |
 
 ### Bundled with the backend
 

@@ -8,14 +8,17 @@ import {
 } from "../../api";
 import { getCurrentLanguage, registerCatalog, translateForLang } from "../../i18n";
 import { artCandidates } from "../../ambient/steam/librarySources";
-import { paintDesign } from "./composer";
+import { designFonts, paintDesign } from "./composer";
 import * as data from "./data";
 import { chosenDesign, designGeneration, designRefreshS, einkDesigns, photoSources, sceneOf } from "./designs";
-import { choose, edition, type DirectorPrefs, type Moment, type ScreenId } from "./director";
+import { choose, edition, rotationSlot, type DirectorPrefs, type Moment, type ScreenId } from "./director";
 import { digest, pack, toBase64 } from "./frame";
-import { createSurface, loadImage, surfaceBits, type Surface } from "./render/surface";
+import { createSurface, loadImage, surfaceBits } from "./render/surface";
 import { inkFontsReady } from "./render/fonts";
-import { PAINTERS, sleepPage, type InkContext, type Weather } from "./screens";
+import { type InkContext, type Weather } from "./screens";
+import { paintPage, styleFonts } from "./styles";
+import { effectiveStyle } from "./styles/choose";
+import type { PageId, StandbyFace, StyleId } from "./styles/types";
 import { EINK_STRINGS } from "./strings";
 import { recordUiDiagnostic } from "../../system/uiDiagnostics";
 
@@ -110,8 +113,15 @@ function persona(): string | null {
   }
 }
 
-/** Every screen that can be painted, the user's own design included. */
-const PAINT: Record<ScreenId, (s: Surface, c: InkContext) => void> = { ...PAINTERS, composer: paintDesign };
+/** What the user chose about looks, with what an older settings file does not carry filled in. */
+export function stylePrefs(prefs: EInkPrefs): { style: EInkPrefs["style"]; styles: EInkPrefs["styles"]; face: StandbyFace } {
+  return { style: prefs.style ?? "surprise", styles: prefs.styles ?? {}, face: prefs.standby_face ?? "round" };
+}
+
+/** The look a page goes up in: the user's choice, or the one Surprise wears in this rotation slot. */
+export function styleFor(screen: ScreenId | "sleep", prefs: EInkPrefs, now: number): StyleId {
+  return effectiveStyle(stylePrefs(prefs), screen, rotationSlot(now, prefs.rotate_minutes));
+}
 
 export function directorPrefs(prefs: EInkPrefs, design: EInkDesign | null = null): DirectorPrefs {
   // A page with nothing to say waits out of the rotation and cannot stay pinned: the weather without
@@ -138,10 +148,10 @@ function moment(now: number): Moment {
 }
 
 /** Everything a screen may read, with the images it needs already decoded. */
-export async function buildContext(screen: ScreenId, prefs: EInkPrefs, now = Date.now(),
-  design: EInkDesign | null = null): Promise<InkContext & { complete: boolean }> {
+export async function buildContext(screen: ScreenId | "sleep", prefs: EInkPrefs, now = Date.now(),
+  design: EInkDesign | null = null, style?: StyleId): Promise<InkContext & { complete: boolean }> {
   const lang = getCurrentLanguage();
-  const needs = (...ids: ScreenId[]) => ids.includes(screen);
+  const needs = (...ids: (ScreenId | "sleep")[]) => ids.includes(screen);
   // A design asks only for what its pieces show: a clock and a line cost nothing to draw, and
   // walking the library of a big account is not free on Steam's own thread.
   const page = screen === "composer" ? design ?? chosenDesign(await einkDesigns(now), prefs) : null;
@@ -210,6 +220,8 @@ export async function buildContext(screen: ScreenId, prefs: EInkPrefs, now = Dat
     bonsai: { seed: prefs.bonsai.seed, plantedAt: prefs.bonsai.planted_at * 1000, hours: Math.max(0, total - base) / 60 },
     edition: edition(new Date(now).getHours()),
     design: page,
+    style: style ?? styleFor(screen, prefs, now),
+    face: stylePrefs(prefs).face,
   };
 }
 
@@ -221,27 +233,20 @@ async function pickPhoto(now: number, prefs: EInkPrefs): Promise<data.InkScreens
 }
 
 export async function renderScreen(screen: ScreenId | "sleep", prefs: EInkPrefs, now = Date.now(), scale = 1,
-  design: EInkDesign | null = null): Promise<{ bits: Uint8Array; frame: Uint8Array; complete: boolean; design: EInkDesign | null }> {
-  await inkFontsReady();
+  design: EInkDesign | null = null, style?: StyleId): Promise<{ bits: Uint8Array; frame: Uint8Array; complete: boolean; design: EInkDesign | null; style: StyleId }> {
+  // The sleep picture is one of the pages, drawn in the look of the moment.
+  const page: PageId | "composer" = screen !== "sleep" ? screen
+    : prefs.sleep === "newspaper" ? "newspaper" : prefs.sleep === "game" ? "game" : "sleep";
+  const context = await buildContext(page, prefs, now, design, style);
+  // Only the faces this page writes with are decoded; a canvas does not wait for a web font.
+  await inkFontsReady(page === "composer" ? designFonts(context.design) : styleFonts(context.style, context.face));
   const surface = createSurface(document, scale);
-  let complete = true;
+  if (page === "composer") paintDesign(surface, context);
+  else paintPage(surface, context, page);
+  const bits = surfaceBits(surface);
   // Which design was actually drawn: the caller names the frame after it, so the panel can tell one
   // design from another instead of calling every one of them "composer".
-  let drawn: EInkDesign | null = null;
-  if (screen === "sleep") {
-    const target = prefs.sleep === "newspaper" ? "newspaper" : prefs.sleep === "game" ? "game" : "bonsai";
-    const context = await buildContext(target, prefs, now);
-    complete = context.complete;
-    if (prefs.sleep === "bonsai") sleepPage(surface, context);
-    else PAINTERS[target](surface, context);
-  } else {
-    const context = await buildContext(screen, prefs, now, design);
-    complete = context.complete;
-    drawn = context.design;
-    PAINT[screen](surface, context);
-  }
-  const bits = surfaceBits(surface);
-  return { bits, frame: scale === 1 ? pack(bits) : new Uint8Array(0), complete, design: drawn };
+  return { bits, frame: scale === 1 ? pack(bits) : new Uint8Array(0), complete: context.complete, design: context.design, style: context.style };
 }
 
 /** Forgets what the engine believes is on the panel, so the next tick draws the page again. */
@@ -251,9 +256,9 @@ export function repaintEInk(): void {
 
 /** Draws a screen now and sends it as the user's choice; resolves to the backend's outcome. */
 export async function showOnPanel(screen: ScreenId, prefs: EInkPrefs, kind: EInkKind = "user",
-  design: EInkDesign | null = null): Promise<string> {
-  const page = await renderScreen(screen, prefs, Date.now(), 1, design);
-  const result = await pushEInkFrame(toBase64(page.frame), kind, sceneOf(screen, page.design));
+  design: EInkDesign | null = null, style?: StyleId): Promise<string> {
+  const page = await renderScreen(screen, prefs, Date.now(), 1, design, style);
+  const result = await pushEInkFrame(toBase64(page.frame), kind, sceneOf(screen, page.design, page.style));
   // In automatic mode the user's pick stays for a rotation slot before the director chooses again.
   if (prefs.mode === "auto") live.manual = { screen, until: Date.now() + prefs.rotate_minutes * 60_000 };
   wake?.();
@@ -322,18 +327,19 @@ export function startEInkEngine(): () => void {
         ? { screen: "sleep" as const, reason: "presleep", refreshS: 3600 }
         : choose(directorPrefs(prefs, chosen), moment(now));
       const slot = Math.floor(now / (pick.refreshS * 1000));
-      // The generation goes in the key: a design saved while this frame was being drawn would
-      // otherwise leave the old page settled and never be shown.
-      const key = [pick.screen, pick.reason, slot, live.game?.appid, live.screenshotAt, live.achievementAt,
+      // Surprise changes the look with the rotation, so what is drawn depends on it as much as on
+      // the page. The generation goes in the key too: a design saved while this frame was being
+      // drawn would otherwise leave the old page settled and never be shown.
+      const look = styleFor(pick.screen, prefs, now);
+      const key = [pick.screen, pick.reason, slot, look, live.game?.appid, live.screenshotAt, live.achievementAt,
         designGeneration(), JSON.stringify(prefs)].join("|");
       if (key !== lastKey) {
-        const { frame, complete, design } = await renderScreen(pick.screen, prefs, now);
+        const { frame, complete, design, style } = await renderScreen(pick.screen, prefs, now, 1, null, look);
         if (!alive || !complete) return;
         const sum = await digest(frame);
         let settled = sum === state.shown;
         if (!settled) {
-          const result = await pushEInkFrame(toBase64(frame), "scheduled",
-            pick.screen === "sleep" ? "sleep" : sceneOf(pick.screen, design));
+          const result = await pushEInkFrame(toBase64(frame), "scheduled", sceneOf(pick.screen, design, style));
           settled = result.ok && (result.outcome === "queued" || result.outcome === "duplicate");
         }
         if (settled) {

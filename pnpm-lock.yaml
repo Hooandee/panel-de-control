@@ -11,6 +11,9 @@ importers:
       '@decky/api':
         specifier: ^1.2.0
         version: 1.2.0
+      '@fontsource/archivo-black':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@fontsource/b612-mono':
         specifier: ^5.3.1
         version: 5.3.1
@@ -33,6 +36,9 @@ importers:
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/fredoka':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/instrument-serif':
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/inter':
@@ -60,6 +66,9 @@ importers:
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/space-grotesk':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource/unbounded':
         specifier: ^5.3.1
         version: 5.3.1
       '@fontsource/vt323':
@@ -141,6 +150,9 @@ packages:
   '@decky/ui@5.0.4':
     resolution: {integrity: sha512-DAqNvxRCJRVymSIjSXoods3JO/H0d2o8+Xe9FP8GWvlXaoOUrkHs7mI2tpa5/tmrwTMIEnw5hFTNpzUMc2trgQ==}
 
+  '@fontsource/archivo-black@5.3.1':
+    resolution: {integrity: sha512-SdfQ0o8JjtIANNWe9IO360wqAGlCBvNuEiQaUhL+N/34YqmEeh1jOdCkdS/Q5JGOVo7uyeRzj2Qc3j2jh6X5aA==}
+
   '@fontsource/b612-mono@5.3.1':
     resolution: {integrity: sha512-p2HeU6635VTmoCntMHDGeGHLiP5b0Mv7NSNDYy5aN1sKWmwhmOiou8EPI4qRyjpGCuVvJFUZLf5/EmuHNxa2Ag==}
 
@@ -164,6 +176,9 @@ packages:
 
   '@fontsource/fredoka@5.3.1':
     resolution: {integrity: sha512-SlxQ/5ycMIup/ydXYrXJylo2b1Mw9h4efFKtbJQc2HsKtJDz0229qr5wY7McOiwIxpY5xJKBk6y+sLyOAf1E+g==}
+
+  '@fontsource/instrument-serif@5.3.1':
+    resolution: {integrity: sha512-Z1xRLMeqGfl774ebhwMG7LeOjheQVb/y8vonL7stYirkT/tKA506JJr2Pa0gwHBaiYMMf6CN+cw9bpPhBKdhHQ==}
 
   '@fontsource/inter@5.3.1':
     resolution: {integrity: sha512-RaUCOltVCcHt10SO6RK5+93r+TfQkvgqZNetztdxEfEwb/+nLNGrDryDKg3giaDv5w5b9jL3WGFh4PIBUHhRHw==}
@@ -191,6 +206,9 @@ packages:
 
   '@fontsource/space-grotesk@5.3.1':
     resolution: {integrity: sha512-z5zh+8Ik923J2wJy51NxiDVcGEV5PAkYCXKJ4PMle6m6A6p4nIYKdTcN+MWxxRvsQG25/8Cg3FzY7gn0V9Xsnw==}
+
+  '@fontsource/unbounded@5.3.1':
+    resolution: {integrity: sha512-X1xvgcIEPHZ3CdsDlp/s7F8LNNg6IzuIuGKqd8QU6MHcrD9J2+AL3kcb/KO8M+4mS4aS9fEnKrEGWDt4sSK0Ew==}
 
   '@fontsource/vt323@5.3.1':
     resolution: {integrity: sha512-UM/neITYKqD6cuuc12as+f0EMMWmBSGkMJJKkqvdknrV/GMccu7fgb/2oxKJbK5N/HV9Euln7FM1X65dPeAH0Q==}
@@ -1760,6 +1778,8 @@ snapshots:
 
   '@decky/ui@5.0.4': {}
 
+  '@fontsource/archivo-black@5.3.1': {}
+
   '@fontsource/b612-mono@5.3.1': {}
 
   '@fontsource/barlow-condensed@5.3.1': {}
@@ -1775,6 +1795,8 @@ snapshots:
   '@fontsource/dseg7-classic@5.3.1': {}
 
   '@fontsource/fredoka@5.3.1': {}
+
+  '@fontsource/instrument-serif@5.3.1': {}
 
   '@fontsource/inter@5.3.1': {}
 
@@ -1793,6 +1815,8 @@ snapshots:
   '@fontsource/silkscreen@5.3.1': {}
 
   '@fontsource/space-grotesk@5.3.1': {}
+
+  '@fontsource/unbounded@5.3.1': {}
 
   '@fontsource/vt323@5.3.1': {}
 

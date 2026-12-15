@@ -27,7 +27,9 @@ MAX_FOREIGN = 12
 
 _ID = re.compile(r"^[a-f0-9]{8}$")
 
-FONTS = ("serif", "display", "sans")
+# The three faces of the paper look, then the signature face of each of the other looks.
+FONTS = ("serif", "display", "sans", "round", "heavy", "grotesk", "condensed", "elegant", "pixel",
+         "terminal", "soft")
 SIZES = ("s", "m", "l", "xl", "fit")
 ALIGNS = ("left", "center", "right")
 DATE_FORMATS = ("long", "short")
