@@ -44,11 +44,10 @@ const chunk = <T,>(list: readonly T[], size: number): T[][] =>
  * A theme (or Steam itself) gives the text field its own width, which escaped the inspector column
  * and landed under the stage: the wrapper owns the width and clips whatever the field insists on.
  */
+// Decky's TextField wraps its input: in a column it fills the width, in a row it shrinks to nothing.
 const Field: FC<{ value: string; max: number; onChange: (value: string) => void }> = ({ value, max, onChange }) => (
-  <div style={{ position: "relative", display: "flex", width: "100%", minWidth: 0, maxWidth: "100%",
-    boxSizing: "border-box", overflow: "hidden" }}>
-    <TextField value={value} style={{ flex: "1 1 0", minWidth: 0, maxWidth: "100%", boxSizing: "border-box" }}
-      onChange={(event) => onChange(event.target.value.slice(0, max))} />
+  <div style={{ display: "flex", flexDirection: "column", width: "100%", minWidth: 0, overflow: "hidden" }}>
+    <TextField value={value} onChange={(event) => onChange(event.target.value.slice(0, max))} />
   </div>
 );
 
