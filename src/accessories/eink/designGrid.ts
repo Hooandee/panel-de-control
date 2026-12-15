@@ -70,6 +70,16 @@ export function freeSpot(blocks: Cells[], w: number, h: number): { x: number; y:
   return { x: Math.floor((COLUMNS - size.w) / 2), y: Math.floor((ROWS - size.h) / 2) };
 }
 
+/**
+ * The biggest page that fits a box, keeping the panel's shape. A page drawn larger than the box it
+ * sits in would spill out of the editor's dialog and over what Steam paints behind it; an unmeasured
+ * box (the first frame) gets the panel's own size.
+ */
+export function fitPage(area: { width: number; height: number }): { width: number; height: number } {
+  const scale = Math.min((area.width || EINK_WIDTH) / EINK_WIDTH, (area.height || EINK_HEIGHT) / EINK_HEIGHT);
+  return { width: Math.max(1, Math.floor(EINK_WIDTH * scale)), height: Math.max(1, Math.floor(EINK_HEIGHT * scale)) };
+}
+
 /** Moves a piece one place along the painting order; the result says where it ended up. */
 export function reorder<T>(blocks: T[], index: number, step: number): { blocks: T[]; index: number } {
   const target = index + step;

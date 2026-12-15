@@ -10,7 +10,7 @@ import { getCurrentLanguage, registerCatalog, translateForLang } from "../../i18
 import { artCandidates } from "../../ambient/steam/librarySources";
 import { paintDesign } from "./composer";
 import * as data from "./data";
-import { chosenDesign, einkDesigns } from "./designs";
+import { chosenDesign, designGeneration, designRefreshS, einkDesigns, photoSources, sceneOf } from "./designs";
 import { choose, edition, type DirectorPrefs, type Moment, type ScreenId } from "./director";
 import { digest, pack, toBase64 } from "./frame";
 import { createSurface, loadImage, surfaceBits, type Surface } from "./render/surface";
@@ -113,12 +113,16 @@ function persona(): string | null {
 /** Every screen that can be painted, the user's own design included. */
 const PAINT: Record<ScreenId, (s: Surface, c: InkContext) => void> = { ...PAINTERS, composer: paintDesign };
 
-export function directorPrefs(prefs: EInkPrefs): DirectorPrefs {
-  // A page with nothing to say waits out of the rotation: the weather without a city, the user's
-  // design before there is one.
+export function directorPrefs(prefs: EInkPrefs, design: EInkDesign | null = null): DirectorPrefs {
+  // A page with nothing to say waits out of the rotation and cannot stay pinned: the weather without
+  // a city, the user's design before there is one or after it was thrown away.
   const rotation = prefs.rotation.filter((screen) =>
-    (screen !== "weather" || !!prefs.city) && (screen !== "composer" || !!prefs.design));
-  return { mode: prefs.mode, rotation, rotateMinutes: prefs.rotate_minutes, followGame: prefs.follow_game, notebook: prefs.notebook };
+    (screen !== "weather" || !!prefs.city) && (screen !== "composer" || !!design));
+  return {
+    mode: prefs.mode === "composer" && !design ? "auto" : prefs.mode,
+    rotation, rotateMinutes: prefs.rotate_minutes, followGame: prefs.follow_game, notebook: prefs.notebook,
+    composerRefreshS: designRefreshS(design),
+  };
 }
 
 function moment(now: number): Moment {
@@ -137,22 +141,26 @@ function moment(now: number): Moment {
 export async function buildContext(screen: ScreenId, prefs: EInkPrefs, now = Date.now(),
   design: EInkDesign | null = null): Promise<InkContext & { complete: boolean }> {
   const lang = getCurrentLanguage();
-  const recent = data.recentGames(6, now);
-  const lastGame = recent.find((g) => g.appid !== live.game?.appid) ?? recent[0] ?? null;
-  const shown = live.game?.appid ?? lastGame?.appid;
   const needs = (...ids: ScreenId[]) => ids.includes(screen);
-  // A design asks only for what its pieces show: a clock and a line cost nothing to draw.
+  // A design asks only for what its pieces show: a clock and a line cost nothing to draw, and
+  // walking the library of a big account is not free on Steam's own thread.
   const page = screen === "composer" ? design ?? chosenDesign(await einkDesigns(now), prefs) : null;
   const pieces = new Set((page?.blocks ?? []).map((block) => block.type));
   const uses = (...types: EInkBlock["type"][]) => types.some((type) => pieces.has(type));
-  const photo = page?.blocks.find((block) => block.type === "photo");
-  const [weather, news, achievements, screenshot] = await Promise.all([
+  const wants = (...types: EInkBlock["type"][]) => !page || uses(...types);
+  const recent = wants("cover", "title", "stats", "fortnight") ? data.recentGames(6, now) : [];
+  const lastGame = recent.find((g) => g.appid !== live.game?.appid) ?? recent[0] ?? null;
+  const shown = live.game?.appid ?? lastGame?.appid;
+  const sources = photoSources(page);
+  const [weather, news, achievements, latest, rotating] = await Promise.all([
     (needs("newspaper", "weather", "clock", "dashboard") || uses("weather")) && prefs.city ? getEInkWeather().catch(() => null) : null,
     needs("newspaper") ? data.news(recent.slice(0, 4), now) : [],
     needs("game", "achievements") || uses("stats") ? achievementsFor(shown, now) : null,
-    needs("notebook") || (photo && photo.source !== "rotate") ? data.lastScreenshot()
-      : needs("photos") || photo ? pickPhoto(now, prefs) : null,
+    needs("notebook") || sources.has("last") ? data.lastScreenshot() : null,
+    needs("photos") || sources.has("rotate") ? pickPhoto(now, prefs) : null,
   ]);
+  // Each piece shows the picture its own source points at, even with both kinds on the same page.
+  const screenshot = needs("photos") ? rotating : latest ?? rotating;
   const lost = needs("forgotten") || uses("forgotten") ? data.forgottenGame(now) : null;
   const unlocked = live.achievementAt && now - live.achievementAt < 10 * 60_000 ? achievements?.recent[0] ?? null : null;
   const images: InkContext["images"] = {};
@@ -165,12 +173,18 @@ export async function buildContext(screen: ScreenId, prefs: EInkPrefs, now = Dat
     else if (hero) images.hero = hero;
     else images.cover = art;
   }
-  if ((needs("notebook", "photos") || uses("photo")) && screenshot) images.screenshot = await firstImage([screenshot.url]);
+  if (needs("notebook", "photos") && screenshot) images.screenshot = await firstImage([screenshot.url]);
+  if (sources.size) {
+    const shots = { last: latest, rotate: rotating } as const;
+    const loaded = await Promise.all([...sources].map(async (source) =>
+      [source, shots[source]?.url ? await firstImage([shots[source]!.url]) : undefined] as const));
+    images.photos = Object.fromEntries(loaded.filter(([, image]) => image));
+  }
   if (needs("achievements")) {
     const icons = unlocked ? [unlocked.icon] : (achievements?.next.slice(0, 3) ?? []).map((a) => a.icon);
     images.icons = (await Promise.all(icons.map((url) => (url ? firstImage([url]) : undefined)))) as HTMLImageElement[];
   }
-  const total = data.totalMinutes();
+  const total = wants("bonsai") ? data.totalMinutes() : 0;
   const base = prefs.bonsai.base_minutes ?? total;
   const reading = weather?.reading ?? null;
   return {
@@ -207,10 +221,13 @@ async function pickPhoto(now: number, prefs: EInkPrefs): Promise<data.InkScreens
 }
 
 export async function renderScreen(screen: ScreenId | "sleep", prefs: EInkPrefs, now = Date.now(), scale = 1,
-  design: EInkDesign | null = null): Promise<{ bits: Uint8Array; frame: Uint8Array; complete: boolean }> {
+  design: EInkDesign | null = null): Promise<{ bits: Uint8Array; frame: Uint8Array; complete: boolean; design: EInkDesign | null }> {
   await inkFontsReady();
   const surface = createSurface(document, scale);
   let complete = true;
+  // Which design was actually drawn: the caller names the frame after it, so the panel can tell one
+  // design from another instead of calling every one of them "composer".
+  let drawn: EInkDesign | null = null;
   if (screen === "sleep") {
     const target = prefs.sleep === "newspaper" ? "newspaper" : prefs.sleep === "game" ? "game" : "bonsai";
     const context = await buildContext(target, prefs, now);
@@ -220,10 +237,11 @@ export async function renderScreen(screen: ScreenId | "sleep", prefs: EInkPrefs,
   } else {
     const context = await buildContext(screen, prefs, now, design);
     complete = context.complete;
+    drawn = context.design;
     PAINT[screen](surface, context);
   }
   const bits = surfaceBits(surface);
-  return { bits, frame: scale === 1 ? pack(bits) : new Uint8Array(0), complete };
+  return { bits, frame: scale === 1 ? pack(bits) : new Uint8Array(0), complete, design: drawn };
 }
 
 /** Forgets what the engine believes is on the panel, so the next tick draws the page again. */
@@ -234,8 +252,8 @@ export function repaintEInk(): void {
 /** Draws a screen now and sends it as the user's choice; resolves to the backend's outcome. */
 export async function showOnPanel(screen: ScreenId, prefs: EInkPrefs, kind: EInkKind = "user",
   design: EInkDesign | null = null): Promise<string> {
-  const { frame } = await renderScreen(screen, prefs, Date.now(), 1, design);
-  const result = await pushEInkFrame(toBase64(frame), kind, screen);
+  const page = await renderScreen(screen, prefs, Date.now(), 1, design);
+  const result = await pushEInkFrame(toBase64(page.frame), kind, sceneOf(screen, page.design));
   // In automatic mode the user's pick stays for a rotation slot before the director chooses again.
   if (prefs.mode === "auto") live.manual = { screen, until: Date.now() + prefs.rotate_minutes * 60_000 };
   wake?.();
@@ -297,17 +315,25 @@ export function startEInkEngine(): () => void {
       }
       const suspendS = idleSuspendSeconds();
       const nearSleep = suspendS > 0 && prefs.sleep !== "off" && !live.game && (now - live.lastInputAt) / 1000 >= suspendS - PRESLEEP_S;
-      const chosen = choose(directorPrefs(prefs), moment(now));
-      const pick = nearSleep ? { screen: "sleep" as const, reason: "presleep", refreshS: 3600 } : chosen;
+      const chosen = chosenDesign(await einkDesigns(now), prefs);
+      // The design the user put up by hand may have been thrown away since.
+      if (live.manual?.screen === "composer" && !chosen) live.manual = null;
+      const pick = nearSleep
+        ? { screen: "sleep" as const, reason: "presleep", refreshS: 3600 }
+        : choose(directorPrefs(prefs, chosen), moment(now));
       const slot = Math.floor(now / (pick.refreshS * 1000));
-      const key = [pick.screen, pick.reason, slot, live.game?.appid, live.screenshotAt, live.achievementAt, JSON.stringify(prefs)].join("|");
+      // The generation goes in the key: a design saved while this frame was being drawn would
+      // otherwise leave the old page settled and never be shown.
+      const key = [pick.screen, pick.reason, slot, live.game?.appid, live.screenshotAt, live.achievementAt,
+        designGeneration(), JSON.stringify(prefs)].join("|");
       if (key !== lastKey) {
-        const { frame, complete } = await renderScreen(pick.screen, prefs, now);
+        const { frame, complete, design } = await renderScreen(pick.screen, prefs, now);
         if (!alive || !complete) return;
         const sum = await digest(frame);
         let settled = sum === state.shown;
         if (!settled) {
-          const result = await pushEInkFrame(toBase64(frame), "scheduled", pick.screen === "sleep" ? "sleep" : pick.screen);
+          const result = await pushEInkFrame(toBase64(frame), "scheduled",
+            pick.screen === "sleep" ? "sleep" : sceneOf(pick.screen, design));
           settled = result.ok && (result.outcome === "queued" || result.outcome === "duplicate");
         }
         if (settled) {

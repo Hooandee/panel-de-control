@@ -19,9 +19,9 @@ import { openEditor } from "../editorRoute";
 import { SectionLabel, SettingDropdown, StatusPill, type StatusTone } from "../parts";
 import { OnPanelDot, TileRows, tileStyle } from "../tiles";
 import { MAX_BLOCKS } from "./designGrid";
-import { chosenDesign, einkDesigns, forgetEInkDesigns, TEMPLATES, templateDesign } from "./designs";
+import { chosenDesign, designRevision, einkDesigns, forgetEInkDesigns, sceneOf, TEMPLATES, templateDesign } from "./designs";
 import { ROTATABLE } from "./director";
-import { renderScreen, showOnPanel } from "./engine";
+import { renderScreen, repaintEInk, showOnPanel } from "./engine";
 import { EINK_HEIGHT, EINK_WIDTH, digest } from "./frame";
 import { InkPreview } from "./InkPreview";
 
@@ -99,6 +99,27 @@ const Tile: FC<{ slot?: string; screen: EInkScreen; prefs: EInkPrefs; label: str
   );
 };
 
+/**
+ * What can be done to the chosen design. Its own component so that removing the last one, which
+ * takes this row away with it, hands the gamepad focus on instead of dropping it.
+ */
+const DesignActions: FC<{ onEdit: () => void; onRemove: () => void }> = ({ onEdit, onRemove }) => {
+  const { t } = useI18n();
+  const row = useRef<HTMLDivElement>(null);
+  useRefocusWhenRemoved(row);
+  return (
+    <Focusable ref={row} flow-children="row" style={{ display: "flex", gap: theme.space.sm }}>
+      <DialogButton onClick={onEdit} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
+        <LuPencil /> {t("eink.design.edit")}
+      </DialogButton>
+      <DialogButton onClick={onRemove} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", justifyContent: "center",
+        gap: 6, color: theme.color.danger }}>
+        <LuTrash2 /> {t("eink.design.remove")}
+      </DialogButton>
+    </Focusable>
+  );
+};
+
 /** The card that starts a design from nothing: the same shape as a page, with an empty sheet on it. */
 const NewTile: FC<{ label: string; onPick: () => void }> = ({ label, onPick }) => {
   const [focused, setFocused] = useState(false);
@@ -154,6 +175,9 @@ export const EInkPanel: FC = () => {
   const setDraft = (screen: EInkScreen | null) => { lastDraft = screen; setDraftState(screen); };
   const [failed, setFailed] = useState(false);
   const [designs, setDesigns] = useState<EInkDesign[]>([]);
+  const [picked, setPicked] = useState<string | null>(null);
+  // The last change sent to the backend: what is shown waits for it.
+  const settled = useRef<Promise<unknown>>(Promise.resolve());
   const refresh = () => {
     void getEInkState().then((value) => { setState(value); setFailed(false); }).catch(() => setFailed(true));
     // Cheap: the list is kept for a while and only fetched again after an edit.
@@ -175,18 +199,24 @@ export const EInkPanel: FC = () => {
 
   const prefs = state?.prefs ?? null;
   const pinned = prefs && prefs.mode !== "auto" ? prefs.mode : null;
-  const lastScene = state?.last_push?.ok && SCREENS.includes(state.last_push.scene as EInkScreen) ? state.last_push.scene as EInkScreen : null;
+  const scene = state?.last_push?.ok ? state.last_push.scene ?? "" : "";
+  const lastScene = SCREENS.includes(scene.split(":")[0] as EInkScreen) ? scene.split(":")[0] as EInkScreen : null;
   const current: EInkScreen = draft ?? pinned ?? lastScene ?? "newspaper";
+  // What the user just picked counts at once: the backend hears about it, but the page on screen
+  // (and the one "Show" would send) must not wait for the round trip.
+  const mine = prefs ? chosenDesign(designs, { design: picked ?? prefs.design }) : null;
+  const page = current === "composer" ? mine : null;
 
   useEffect(() => {
     if (!prefs) return undefined;
     let live = true;
-    void renderScreen(current, prefs).then(async ({ bits, frame }) => {
+    void renderScreen(current, prefs, Date.now(), 1, page).then(async ({ bits, frame }) => {
       const sum = await digest(frame);
       if (live) setPreview({ bits, sum });
     }).catch(() => undefined);
     return () => { live = false; };
-  }, [current, JSON.stringify(prefs), Math.floor(Date.now() / 60_000)]);
+    // The design's own pieces are part of what is drawn: editing one has to redraw the preview.
+  }, [current, JSON.stringify(prefs), page ? designRevision(page) : "", Math.floor(Date.now() / 60_000)]);
 
   if (!state || !prefs) {
     return failed
@@ -194,19 +224,26 @@ export const EInkPanel: FC = () => {
       : <PanelSectionRow><Loading /></PanelSectionRow>;
   }
   const status = statusOf(state);
-  const mine = chosenDesign(designs, prefs);
   const full = designs.length >= MAX_DESIGNS;
   const currentName = current === "composer" ? mine?.name || t("eink.screen.composer") : t(`eink.screen.${current}`);
   // Live pages (a clock, friends online) redraw slightly differently every minute: what is on the panel
-  // is the page that was last sent, not a pixel-identical copy of this preview.
-  const onPanel = (!!preview && preview.sum === state.shown) || (!!state.last_push?.ok && state.last_push.scene === current);
-  const update = (changes: Parameters<typeof setEInkPrefs>[0]) => void setEInkPrefs(changes).then((r) => { if (r.ok) setState(r as unknown as EInkState); });
+  // is the page that was last sent, not a pixel-identical copy of this preview. Two designs are both
+  // the "composer" screen, so the frame is named after the very design that was sent.
+  const onPanel = (!!preview && preview.sum === state.shown) || (!!state.last_push?.ok && scene === sceneOf(current, page));
+  const update = (changes: Parameters<typeof setEInkPrefs>[0]) => {
+    const job = setEInkPrefs(changes).then((r) => { if (r.ok) setState(r as unknown as EInkState); }).catch(() => undefined);
+    settled.current = job;
+    return job;
+  };
   const show = async () => {
     if (sending || onPanel) return;
     setSending(true);
     try {
-      if (prefs.mode !== "auto") await setEInkPrefs({ mode: current });
-      await showOnPanel(current, { ...prefs, mode: prefs.mode === "auto" ? "auto" : current });
+      // A design chosen a moment ago may still be on its way to the backend: send what the user sees.
+      await settled.current;
+      if (prefs.mode !== "auto") await update({ mode: current, ...(page ? { design: page.id } : {}) });
+      else if (page && prefs.design !== page.id) await update({ design: page.id });
+      await showOnPanel(current, { ...prefs, mode: prefs.mode === "auto" ? "auto" : current, design: page?.id ?? prefs.design }, "user", page);
       setDraft(null);
       refresh();
     } finally {
@@ -229,17 +266,23 @@ export const EInkPanel: FC = () => {
       forgetEInkDesigns();
       // A design made from nothing (or from a template) becomes the chosen one.
       if (!design.id) void setEInkPrefs({ design: saved });
+      repaintEInk();
     },
   });
   const pickDesign = (design: EInkDesign) => {
-    update({ design: design.id });
+    setPicked(design.id);
+    void update({ design: design.id }).then(repaintEInk);
     setDraft("composer");
   };
   const askDelete = () => {
     if (!mine) return;
     showModal(<ConfirmDialog title={t("eink.design.deleteTitle")} desc={t("eink.design.deleteDesc", { name: mine.name || t("eink.design.untitled") })}
       confirmLabel={t("eink.design.remove")} cancelLabel={t("accessories.editor.back")} destructive icon={<LuTrash2 />}
-      onConfirm={() => void deleteEInkDesign(mine.id).then(() => { forgetEInkDesigns(); refresh(); })} />);
+      onConfirm={() => void deleteEInkDesign(mine.id).then(() => {
+        forgetEInkDesigns();
+        repaintEInk();
+        refresh();
+      })} />);
   };
 
   return (
@@ -316,18 +359,7 @@ export const EInkPanel: FC = () => {
               ))}
               {!full && <NewTile label={t("eink.design.new")} onPick={() => openDesign({ id: "", name: "", blocks: [] })} />}
             </TileRows>
-            {mine && (
-              <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.sm }}>
-                <DialogButton onClick={() => openDesign(mine)} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center",
-                  justifyContent: "center", gap: 6 }}>
-                  <LuPencil /> {t("eink.design.edit")}
-                </DialogButton>
-                <DialogButton onClick={askDelete} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center",
-                  justifyContent: "center", gap: 6, color: theme.color.danger }}>
-                  <LuTrash2 /> {t("eink.design.remove")}
-                </DialogButton>
-              </Focusable>
-            )}
+            {mine && <DesignActions onEdit={() => openDesign(mine)} onRemove={askDelete} />}
             {full ? (
               <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.35 }}>
                 {t("eink.design.limit", { n: MAX_DESIGNS })}

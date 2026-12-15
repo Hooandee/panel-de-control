@@ -38,8 +38,12 @@ export interface InkContext {
   unlocked: InkAchievement | null;
   screenshot: InkScreenshot | null;
   forgotten: InkForgotten | null;
-  /** The art of the game of the day, kept apart so a design can show it beside the game's own cover. */
-  images: { cover?: Img; hero?: Img; logo?: Img; screenshot?: Img; forgotten?: Img; icons?: Img[] };
+  /**
+   * The art of the game of the day is kept apart so a design can show it beside the game's own
+   * cover, and screenshots are kept by source: a page may hold the latest one and a rotating one.
+   */
+  images: { cover?: Img; hero?: Img; logo?: Img; screenshot?: Img; forgotten?: Img; icons?: Img[];
+    photos?: Partial<Record<"last" | "rotate", Img>> };
   bonsai: { seed: number; plantedAt: number; hours: number };
   edition: "morning" | "evening" | null;
   /** The design the composer screen paints; null on every other screen. */

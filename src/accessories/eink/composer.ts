@@ -133,26 +133,31 @@ function paintStats(s: Surface, c: InkContext, r: Rect): void {
   bar(s, box.x, y + Math.min(22, height * 0.42), box.w, Math.max(8, Math.min(16, height * 0.28)), achievements.done / achievements.total);
 }
 
-/** A count in display type with its word beside it. Returns the baseline both sit on. */
-function countAndWord(s: Surface, box: Rect, count: string, word: string): number {
-  const ctx = s.ink;
-  const size = fitSize(ctx, count, display, box.w * 0.7, Math.round(box.h * 0.62), 16);
-  const baseline = box.y + size * 0.85;
-  const width = text(ctx, count, box.x, baseline, display(size), "left");
-  const small = Math.max(MIN_SIZE, Math.min(22, Math.round(size * 0.34)));
-  ctx.font = serif(small, 400, true);
-  text(ctx, ellipsize(ctx, word, Math.max(10, box.w - width - 10)), box.x + width + 10, baseline, serif(small, 400, true), "left");
-  return baseline;
-}
-
 function paintFriends(s: Surface, c: InkContext, r: Rect): void {
   if (c.friends.online === 0) return note(s, c, r, "eink.steam.quiet");
+  const ctx = s.ink;
   const box = inset(r);
-  const baseline = countAndWord(s, box, String(c.friends.online), c.t("eink.steam.online"));
-  const line = `${c.friends.playing} ${c.t("eink.steam.playing")}`;
+  const count = String(c.friends.online);
+  const size = fitSize(ctx, count, display, box.w, Math.round(box.h * 0.5), 16);
+  ctx.font = display(size);
+  const countWidth = ctx.measureText(count).width;
   const small = Math.max(MIN_SIZE, Math.min(18, Math.round(box.h * 0.16)));
-  s.ink.font = sans(small, 500);
-  text(s.ink, ellipsize(s.ink, line, box.w), box.x, Math.min(box.y + box.h - 2, baseline + small * 2), sans(small, 500), "left");
+  const word = c.t("eink.steam.online");
+  ctx.font = serif(small, 400, true);
+  // In a narrow piece the word goes under the number rather than being cut down to "co…".
+  const beside = countWidth + 10 + ctx.measureText(word).width <= box.w;
+  const baseline = box.y + size * 0.85;
+  text(ctx, count, box.x, baseline, display(size), "left");
+  let y = baseline;
+  if (beside) {
+    text(ctx, word, box.x + countWidth + 10, baseline, serif(small, 400, true), "left");
+  } else {
+    y = baseline + small * 1.2;
+    text(ctx, ellipsize(ctx, word, box.w), box.x, y, serif(small, 400, true), "left");
+  }
+  const line = `${c.friends.playing} ${c.t("eink.steam.playing")}`;
+  ctx.font = sans(small, 500);
+  text(ctx, ellipsize(ctx, line, box.w), box.x, Math.min(box.y + box.h - 2, y + small * 1.6), sans(small, 500), "left");
 }
 
 function paintFortnight(s: Surface, c: InkContext, r: Rect): void {
@@ -211,8 +216,10 @@ function paintBlock(s: Surface, c: InkContext, r: Rect, block: EInkBlock): void 
       return game ? write(s, r, game.name, { font: "display", size: "fit", align: "left" }) : note(s, c, r, "eink.game.none");
     case "stats":
       return paintStats(s, c, r);
-    case "photo":
-      return c.images.screenshot ? paintArt(s, c.images.screenshot, r, [0.5, 0.5]) : note(s, c, r, "eink.notebook.title");
+    case "photo": {
+      const picture = c.images.photos?.[block.source === "rotate" ? "rotate" : "last"] ?? c.images.screenshot;
+      return picture ? paintArt(s, picture, r, [0.5, 0.5]) : note(s, c, r, "eink.notebook.title");
+    }
     case "bonsai":
       return drawBonsai(s, { seed: c.bonsai.seed, stage: bonsaiStage(c.bonsai.hours), month: c.now.getMonth(), ...r });
     case "friends":
@@ -233,12 +240,14 @@ export function paintDesign(s: Surface, c: InkContext, design: EInkDesign | null
   if (!design?.blocks.length) return note(s, c, { x: 0, y: 180, w: EINK_WIDTH, h: 120 }, "eink.design.empty");
   for (const block of design.blocks) {
     const r = rectOf(block);
-    s.ink.save();
-    s.art.save();
-    // Clipped to its own cells: a piece whose content grew never writes over its neighbours.
-    s.ink.beginPath();
-    s.ink.rect(r.x, r.y, r.w, r.h);
-    s.ink.clip();
+    // Both layers are clipped to the piece's own cells: text that grew, a cover that crops and the
+    // bonsai's foliage all stop at its edge instead of writing over its neighbours.
+    for (const layer of [s.ink, s.art]) {
+      layer.save();
+      layer.beginPath();
+      layer.rect(r.x, r.y, r.w, r.h);
+      layer.clip();
+    }
     try {
       paintBlock(s, c, r, block);
     } finally {

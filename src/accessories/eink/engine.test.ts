@@ -1,0 +1,111 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { EInkBlock, EInkDesign, EInkPrefs } from "../../api";
+
+const api = vi.hoisted(() => ({ weather: vi.fn(async () => ({ reading: null, pending: false })) }));
+const steam = vi.hoisted(() => ({
+  recentGames: vi.fn(() => []),
+  totalMinutes: vi.fn(() => 1200),
+  friends: vi.fn(() => ({ online: 0, playing: 0, games: [] })),
+  lastScreenshot: vi.fn(async () => ({ appid: "1", url: "last.jpg", createdAt: 0, width: 16, height: 9 })),
+  screenshots: vi.fn(async () => [{ appid: "1", url: "rotate.jpg", createdAt: 0, width: 16, height: 9 }]),
+  achievements: vi.fn(async () => null),
+  news: vi.fn(async () => []),
+  forgottenGame: vi.fn(() => null),
+  gameName: vi.fn(() => ""),
+}));
+
+vi.mock("../../api", () => ({
+  getEInkState: vi.fn(), getEInkWeather: api.weather, pushEInkFrame: vi.fn(), setEInkPrefs: vi.fn(),
+  setEInkSleepFrame: vi.fn(), listEInkDesigns: vi.fn(async () => ({ designs: [] })),
+}));
+vi.mock("../../i18n", () => ({
+  getCurrentLanguage: () => "es", registerCatalog: () => undefined, translateForLang: (_l: string, key: string) => key,
+}));
+vi.mock("../../system/uiDiagnostics", () => ({ recordUiDiagnostic: vi.fn() }));
+vi.mock("../../ambient/steam/librarySources", () => ({ artCandidates: () => [{ url: "art.jpg" }] }));
+vi.mock("./data", () => steam);
+vi.mock("./render/surface", async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  // Loading real pictures needs a renderer; what matters here is which one each piece was given.
+  loadImage: vi.fn(async (url: string) => ({ url, width: 16, height: 9 })),
+}));
+
+import { buildContext, directorPrefs } from "./engine";
+
+const prefs = {
+  enabled: true, mode: "auto", rotation: ["composer", "weather", "bonsai"], rotate_minutes: 45,
+  follow_game: true, notebook: true, sleep: "bonsai", city: { name: "Madrid", lat: 40, lon: -3 },
+  design: "a1b2c3d4", bonsai: { seed: 1, planted_at: 1000, base_minutes: 600 },
+} as unknown as EInkPrefs;
+
+const design = (blocks: EInkBlock[]): EInkDesign => ({ id: "a1b2c3d4", name: "mine", blocks });
+
+beforeEach(() => vi.clearAllMocks());
+
+describe("what the engine gathers for a design", () => {
+  it("leaves the library alone when no piece on the page is about a game", async () => {
+    await buildContext("composer", prefs, Date.now(), design([
+      { type: "clock", x: 0, y: 0, w: 8, h: 4 }, { type: "line", x: 0, y: 5, w: 8, h: 1 },
+    ]));
+    expect(steam.recentGames).not.toHaveBeenCalled();
+    expect(steam.totalMinutes).not.toHaveBeenCalled();
+    expect(steam.friends).not.toHaveBeenCalled();
+    expect(api.weather).not.toHaveBeenCalled();
+  });
+
+  it("walks it when a piece needs it, and only then", async () => {
+    await buildContext("composer", prefs, Date.now(), design([
+      { type: "fortnight", x: 0, y: 0, w: 8, h: 4 }, { type: "bonsai", x: 8, y: 0, w: 8, h: 10 },
+      { type: "weather", x: 0, y: 10, w: 8, h: 5 }, { type: "friends", x: 8, y: 10, w: 8, h: 5 },
+    ]));
+    expect(steam.recentGames).toHaveBeenCalled();
+    expect(steam.totalMinutes).toHaveBeenCalled();
+    expect(steam.friends).toHaveBeenCalled();
+    expect(api.weather).toHaveBeenCalled();
+  });
+
+  it("gives each screenshot piece its own picture when the page asks for both", async () => {
+    const context = await buildContext("composer", prefs, Date.now(), design([
+      { type: "photo", x: 0, y: 0, w: 12, h: 10, source: "last" },
+      { type: "photo", x: 12, y: 0, w: 12, h: 10, source: "rotate" },
+    ]));
+    expect(steam.lastScreenshot).toHaveBeenCalled();
+    expect(steam.screenshots).toHaveBeenCalled();
+    expect(context.images.photos?.last).toMatchObject({ url: "last.jpg" });
+    expect(context.images.photos?.rotate).toMatchObject({ url: "rotate.jpg" });
+  });
+
+  it("asks for one picture only when the page asks for one source", async () => {
+    await buildContext("composer", prefs, Date.now(), design([{ type: "photo", x: 0, y: 0, w: 12, h: 10, source: "rotate" }]));
+    expect(steam.lastScreenshot).not.toHaveBeenCalled();
+    expect(steam.screenshots).toHaveBeenCalled();
+  });
+
+  it("still gathers everything for the pages that are not a design", async () => {
+    await buildContext("newspaper", prefs);
+    expect(steam.recentGames).toHaveBeenCalled();
+    expect(steam.totalMinutes).toHaveBeenCalled();
+  });
+});
+
+describe("what the director is told about designs", () => {
+  it("drops the design page while there is none to draw", () => {
+    const without = directorPrefs({ ...prefs, mode: "composer" }, null);
+    expect(without.mode).toBe("auto");
+    expect(without.rotation).not.toContain("composer");
+    const with_ = directorPrefs({ ...prefs, mode: "composer" }, design([{ type: "cover", x: 0, y: 0, w: 8, h: 8 }]));
+    expect(with_.mode).toBe("composer");
+    expect(with_.rotation).toContain("composer");
+  });
+
+  it("asks for a new frame by the minute only when the design has a clock or a session on it", () => {
+    expect(directorPrefs(prefs, design([{ type: "cover", x: 0, y: 0, w: 8, h: 8 }])).composerRefreshS).toBe(3600);
+    expect(directorPrefs(prefs, design([{ type: "clock", x: 0, y: 0, w: 8, h: 4 }])).composerRefreshS).toBe(60);
+  });
+
+  it("keeps the weather out of the rotation while no city is chosen", () => {
+    expect(directorPrefs({ ...prefs, city: null }, design([])).rotation).not.toContain("weather");
+  });
+});

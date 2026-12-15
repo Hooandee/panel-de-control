@@ -9,17 +9,18 @@ import type { InkContext } from "./screens";
 interface Call {
   fn: string;
   args: unknown[];
+  layer?: "ink" | "art";
 }
 
 // Canvas has no renderer under the test DOM: this records what each piece asks the context to draw.
-function recorder(calls: Call[]): CanvasRenderingContext2D {
+function recorder(calls: Call[], layer: "ink" | "art" = "ink"): CanvasRenderingContext2D {
   const state: Record<string, unknown> = {
     canvas: { width: 648, height: 480 }, font: "", fillStyle: "", strokeStyle: "", lineWidth: 1,
     textAlign: "left", textBaseline: "alphabetic", lineCap: "butt",
   };
   return new Proxy(state, {
     get: (target, key) => (key in target ? target[key as string] : (...args: unknown[]) => {
-      calls.push({ fn: String(key), args });
+      calls.push({ fn: String(key), args, layer });
       if (key === "measureText") return { width: String(args[0] ?? "").length * 7 };
       if (String(key).startsWith("create")) return { addColorStop: () => undefined };
       return undefined;
@@ -29,7 +30,7 @@ function recorder(calls: Call[]): CanvasRenderingContext2D {
 }
 
 function surface(calls: Call[]): Surface {
-  return { ink: recorder(calls), art: recorder(calls), usesArt: false, width: 648, height: 480 };
+  return { ink: recorder(calls, "ink"), art: recorder(calls, "art"), usesArt: false, width: 648, height: 480 };
 }
 
 const image = { width: 600, height: 900 } as unknown as HTMLImageElement;
@@ -81,11 +82,27 @@ describe("a design on the faceplate", () => {
     expect(paint(draw(bare, [block])).length).toBeGreaterThan(0);
   });
 
-  it("asks for a clip of its own cells before every piece", () => {
-    const calls = draw(full, [{ type: "clock", x: 3, y: 4, w: 6, h: 3 }]);
-    const rect = calls.find((call) => call.fn === "rect");
-    expect(rect?.args).toEqual([3 * CELL_W, 4 * CELL_H, 6 * CELL_W, 3 * CELL_H]);
-    expect(calls.filter((call) => call.fn === "clip")).toHaveLength(1);
+  it("clips both layers to the piece's own cells, and leaves neither of them open", () => {
+    // The bonsai shades on the art layer and draws well outside the box it is given.
+    const calls = draw(full, [{ type: "bonsai", x: 3, y: 4, w: 6, h: 3 }, { type: "clock", x: 0, y: 0, w: 4, h: 2 }]);
+    for (const layer of ["ink", "art"] as const) {
+      const mine = calls.filter((call) => call.layer === layer);
+      expect(mine.filter((call) => call.fn === "clip")).toHaveLength(2);
+      expect(mine.filter((call) => call.fn === "save")).toHaveLength(2);
+      expect(mine.filter((call) => call.fn === "restore")).toHaveLength(2);
+      expect(mine.find((call) => call.fn === "rect")?.args).toEqual([3 * CELL_W, 4 * CELL_H, 6 * CELL_W, 3 * CELL_H]);
+    }
+  });
+
+  it("gives each screenshot piece the picture its own source points at", () => {
+    const latest = { width: 16, height: 9 } as unknown as HTMLImageElement;
+    const rotating = { width: 16, height: 9 } as unknown as HTMLImageElement;
+    const calls = draw({ ...full, images: { photos: { last: latest, rotate: rotating } } }, [
+      { type: "photo", x: 0, y: 0, w: 12, h: 10, source: "last" },
+      { type: "photo", x: 12, y: 0, w: 12, h: 10, source: "rotate" },
+    ]);
+    const drawn = calls.filter((call) => call.fn === "drawImage").map((call) => call.args[0]);
+    expect(drawn).toEqual([latest, rotating]);
   });
 
   it("draws a line along the piece: flat when it is wide, upright when it is tall", () => {
@@ -103,6 +120,20 @@ describe("a design on the faceplate", () => {
     expect(at("left")[1]).toBe(4 * CELL_W + 6);
     expect(at("center")[1]).toBe(4 * CELL_W + (10 * CELL_W) / 2);
     expect(at("right")[1]).toBe(14 * CELL_W - 6);
+  });
+
+  it("puts the word under the number of friends when it does not fit beside it", () => {
+    const words = (blocks: EInkBlock[]) => draw(full, blocks)
+      .filter((call) => call.fn === "fillText")
+      .map((call) => call.args as [string, number, number]);
+    const wide = words([{ type: "friends", x: 0, y: 0, w: 14, h: 5 }]);
+    const narrow = words([{ type: "friends", x: 0, y: 0, w: 4, h: 5 }]);
+    expect(wide[1][1]).toBeGreaterThan(wide[0][1]);
+    expect(wide[1][2]).toBe(wide[0][2]);
+    expect(narrow[1][1]).toBe(narrow[0][1]);
+    expect(narrow[1][2]).toBeGreaterThan(narrow[0][2]);
+    // Whatever the shape, nothing is written past the piece.
+    for (const [, x] of narrow) expect(x).toBeLessThan(4 * CELL_W);
   });
 
   it("says so on an empty page instead of leaving the panel blank", () => {

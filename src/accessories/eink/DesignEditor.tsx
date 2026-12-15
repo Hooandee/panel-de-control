@@ -9,14 +9,14 @@ import {
 
 import { saveEInkDesign, setEInkPrefs, type EInkBlock, type EInkDesign, type EInkPrefs } from "../../api";
 import {
-  ActionButton, Chip, ChipRow, EditorShell, IconButton, InspectorGroup, Segmented, useEditHistory,
-  useEditorControls, useLive,
+  ActionButton, Chip, ChipRow, EditorShell, IconButton, InspectorGroup, Segmented, Toast, useEditHistory,
+  useEditorControls, useElementSize, useLive, useToast,
 } from "../../components/editor";
 import { useI18n } from "../../i18n";
 import { focusControl } from "../../navigation/refocusWhenRemoved";
 import { theme } from "../../theme";
 import { DIRECTIONS } from "../DrawEditor";
-import { COLUMNS, MAX_BLOCKS, moveBlock, reorder, resizeBlock, ROWS } from "./designGrid";
+import { COLUMNS, fitPage, MAX_BLOCKS, moveBlock, reorder, resizeBlock, ROWS } from "./designGrid";
 import { CATEGORIES, CATEGORY_BLOCKS, forgetEInkDesigns, newBlock, type BlockCategory, type BlockType } from "./designs";
 import { renderScreen, repaintEInk, showOnPanel } from "./engine";
 import { EINK_HEIGHT, EINK_WIDTH } from "./frame";
@@ -38,6 +38,18 @@ const ICONS: Record<BlockType, ReactNode> = {
 const chunk = <T,>(list: readonly T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
 
+/**
+ * A theme (or Steam itself) gives the text field its own width, which escaped the inspector column
+ * and landed under the stage: the wrapper owns the width and clips whatever the field insists on.
+ */
+const Field: FC<{ value: string; max: number; onChange: (value: string) => void }> = ({ value, max, onChange }) => (
+  <div style={{ position: "relative", display: "flex", width: "100%", minWidth: 0, maxWidth: "100%",
+    boxSizing: "border-box", overflow: "hidden" }}>
+    <TextField value={value} style={{ flex: "1 1 0", minWidth: 0, maxWidth: "100%", boxSizing: "border-box" }}
+      onChange={(event) => onChange(event.target.value.slice(0, max))} />
+  </div>
+);
+
 interface Draft {
   name: string;
   blocks: EInkBlock[];
@@ -50,7 +62,7 @@ export const DesignBody: FC<{ initial: EInkDesign; prefs: EInkPrefs; onSaved: (i
   const { name, blocks } = history.present;
   // The id lives outside the history: undoing an edit must not forget where the design is kept.
   const [id, setId] = useState(initial.id);
-  const [selected, setSelected] = useState(0);
+  const [chosen, setSelected] = useState(0);
   const [picked, setPicked] = useState(false);
   const [sizing, setSizing] = useState(false);
   const [tab, setTab] = useState<"pieces" | "edit">(initial.blocks.length ? "edit" : "pieces");
@@ -60,6 +72,12 @@ export const DesignBody: FC<{ initial: EInkDesign; prefs: EInkPrefs; onSaved: (i
   const [warning, setWarning] = useState<string | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const tabs = useRef<HTMLDivElement>(null);
+  const area = useRef<HTMLDivElement>(null);
+  const size = useElementSize(area);
+  const toast = useToast();
+  // Undoing the piece that was being edited leaves fewer of them than there were: the chosen one is
+  // whatever is still there, never a hole with an inspector full of dead buttons.
+  const selected = blocks.length ? Math.min(chosen, blocks.length - 1) : -1;
   const current = blocks[selected];
 
   useEffect(() => {
@@ -81,9 +99,12 @@ export const DesignBody: FC<{ initial: EInkDesign; prefs: EInkPrefs; onSaved: (i
     if (current) edit({ name, blocks: blocks.map((block, i) => (i === selected ? { ...block, ...patch } : block)) });
   };
   const focusTabs = () => focusControl(tabs.current?.querySelector<HTMLElement>(".Focusable, .DialogButton, button") ?? tabs.current);
+  /** Closes a drag in progress (a chip can be pressed with the mouse mid-drag) so the next change is its own step. */
+  const settle = () => { if (picked) hold(false); };
 
   const add = (type: BlockType) => {
     if (blocks.length >= MAX_BLOCKS) return setWarning(t("eink.design.full", { n: MAX_BLOCKS }));
+    settle();
     edit({ name, blocks: [...blocks, newBlock(type, blocks, t("eink.design.sample"))] });
     setSelected(blocks.length);
     // The new piece arrives held on the page, ready for the d-pad.
@@ -94,23 +115,25 @@ export const DesignBody: FC<{ initial: EInkDesign; prefs: EInkPrefs; onSaved: (i
   };
   const remove = () => {
     if (!current) return;
+    settle();
     const left = blocks.filter((_, i) => i !== selected);
     // The chips of the Edit tab go away with the last piece: the focus has to leave first.
     if (!left.length) focusTabs();
     edit({ name, blocks: left });
     setSelected(Math.max(0, Math.min(selected, left.length - 1)));
-    setPicked(false);
     if (!left.length) setTab("pieces");
   };
   const duplicate = () => {
     if (!current) return;
     if (blocks.length >= MAX_BLOCKS) return setWarning(t("eink.design.full", { n: MAX_BLOCKS }));
+    settle();
     edit({ name, blocks: [...blocks, moveBlock(current, 1, 1)] });
     setSelected(blocks.length);
   };
   const layer = (step: number) => {
     const moved = reorder(blocks, selected, step);
     if (moved.index === selected) return;
+    settle();
     edit({ name, blocks: moved.blocks });
     setSelected(moved.index);
   };
@@ -138,6 +161,7 @@ export const DesignBody: FC<{ initial: EInkDesign; prefs: EInkPrefs; onSaved: (i
       repaintEInk();
       markDirty(false);
       onSaved(result.id);
+      toast.show(t("eink.design.saved"));
       return result.id;
     } catch {
       setWarning(t("eink.design.saveFailed"));
@@ -147,16 +171,27 @@ export const DesignBody: FC<{ initial: EInkDesign; prefs: EInkPrefs; onSaved: (i
       setBusy(false);
     }
   };
-  const sent = useRef(false);
+  const sending = useRef(false);
   const show = async () => {
-    if (sent.current) return;
-    const saved = await save();
-    if (saved === null) return;
-    sent.current = true;
-    const chosen: EInkPrefs = { ...prefs, mode: "composer", design: saved };
-    await setEInkPrefs({ mode: "composer", design: saved }).catch(() => undefined);
-    await showOnPanel("composer", chosen, "user", { id: saved, name, blocks }).catch(() => undefined);
-    close();
+    if (sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    try {
+      const saved = await save();
+      if (saved === null) return;
+      const stored = await setEInkPrefs({ mode: "composer", design: saved });
+      // Nothing of this is worth losing the editor over: the design is saved and can be sent again.
+      if (!stored?.ok) return setWarning(t("eink.design.showFailed"));
+      const outcome = await showOnPanel("composer", { ...prefs, mode: "composer", design: saved }, "user",
+        { id: saved, name, blocks });
+      if (outcome === "failed" || outcome === "unsupported") return setWarning(t("eink.design.showFailed"));
+      close();
+    } catch {
+      setWarning(t("eink.design.showFailed"));
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
   };
 
   const move = (event: GamepadEvent) => {
@@ -164,6 +199,9 @@ export const DesignBody: FC<{ initial: EInkDesign; prefs: EInkPrefs; onSaved: (i
     if (!picked || !delta || !current) return;
     event.preventDefault();
     event.stopPropagation();
+    // A whole drag is one undo step. It opens here, on the first press, and not when the piece is
+    // merely held: undo has to work on a piece that was just added and has not moved yet.
+    history.begin();
     edit({ name, blocks: blocks.map((block, i) => (i === selected
       ? (sizing ? resizeBlock(block, delta[0], delta[1]) : moveBlock(block, delta[0], delta[1]))
       : block)) });
@@ -176,11 +214,11 @@ export const DesignBody: FC<{ initial: EInkDesign; prefs: EInkPrefs; onSaved: (i
     pick(button === GamepadButton.BUMPER_RIGHT ? 1 : -1);
   };
   const hold = (on: boolean) => {
-    // A whole drag is one undo step: holding opens the transaction, dropping closes it.
-    if (on) history.begin();
-    else history.commit();
+    if (!on) history.commit();
     setPicked(on);
   };
+  const undo = () => { settle(); history.undo(); };
+  const redo = () => { settle(); history.redo(); };
 
   const pad = {
     toggle: useLive(() => { if (current) hold(!picked); }),
@@ -192,11 +230,15 @@ export const DesignBody: FC<{ initial: EInkDesign; prefs: EInkPrefs; onSaved: (i
   };
 
   const renderStage = () => {
-    // The page is shown at its own size when it fits and shrinks with the window; the frame around the
-    // chosen piece is placed in shares of the page, so it follows whatever size the stage ends up at.
+    // The page is drawn at the largest size that fits the measured area, never bigger: a stage that
+    // overflowed the dialog would spill the editor over Steam's own page behind it. The frame around
+    // the chosen piece is placed in shares of the page, so it follows whatever size that turns out to be.
+    const { width, height } = fitPage(size);
     const share = current ? { left: `${(current.x / COLUMNS) * 100}%`, top: `${(current.y / ROWS) * 100}%`,
       width: `${(current.w / COLUMNS) * 100}%`, height: `${(current.h / ROWS) * 100}%` } : null;
     return (
+      <div ref={area} style={{ width: "100%", height: "100%", minWidth: 0, minHeight: 0, display: "flex",
+        alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
       <Focusable ref={stage} data-pdc-editor-canvas onActivate={pad.toggle} onClick={pad.toggle}
         onGamepadDirection={picked ? pad.move : undefined} onButtonDown={picked ? pad.bumper : undefined}
         onGamepadBlur={pad.blur}
@@ -204,10 +246,9 @@ export const DesignBody: FC<{ initial: EInkDesign; prefs: EInkPrefs; onSaved: (i
         onSecondaryActionDescription={picked ? t(sizing ? "eink.design.toMove" : "eink.design.toSize") : undefined}
         onCancelButton={picked ? pad.drop : undefined} onCancelActionDescription={picked ? t("eink.design.drop") : undefined}
         onOKActionDescription={t(picked ? "eink.design.drop" : "eink.design.grab")}
-        style={{ position: "relative", width: EINK_WIDTH, maxWidth: "100%", maxHeight: "100%",
-          aspectRatio: `${EINK_WIDTH} / ${EINK_HEIGHT}`, flex: "0 1 auto", borderRadius: theme.radius.sm }}>
+        style={{ position: "relative", width, height, flex: "0 0 auto", borderRadius: theme.radius.sm }}>
         <InkPreview bits={bits} label={t("eink.design.preview")} width={EINK_WIDTH} height={EINK_HEIGHT}
-          style={{ padding: 0, width: "100%", height: "100%", boxShadow: "none", borderRadius: theme.radius.sm }} />
+          style={{ padding: 0, width, height, boxShadow: "none", borderRadius: theme.radius.sm }} />
         {share && (
           <div style={{ position: "absolute", ...share,
             boxSizing: "border-box", pointerEvents: "none", borderRadius: theme.radius.sm,
@@ -216,6 +257,7 @@ export const DesignBody: FC<{ initial: EInkDesign; prefs: EInkPrefs; onSaved: (i
             transition: "left 70ms ease, top 70ms ease, width 90ms ease, height 90ms ease" }} />
         )}
       </Focusable>
+      </div>
     );
   };
 
@@ -237,8 +279,8 @@ export const DesignBody: FC<{ initial: EInkDesign; prefs: EInkPrefs; onSaved: (i
           </span>}
         </span>
         <IconButton label={t("eink.design.next")} onPress={() => pick(1)} disabled={blocks.length < 2}><LuChevronRight /></IconButton>
-        <IconButton label={t("eink.design.undo")} onPress={history.undo} disabled={!history.canUndo}><LuUndo2 /></IconButton>
-        <IconButton label={t("eink.design.redo")} onPress={history.redo} disabled={!history.canRedo}><LuRedo2 /></IconButton>
+        <IconButton label={t("eink.design.undo")} onPress={undo} disabled={!history.canUndo}><LuUndo2 /></IconButton>
+        <IconButton label={t("eink.design.redo")} onPress={redo} disabled={!history.canRedo}><LuRedo2 /></IconButton>
         <ActionButton label={t("eink.design.save")} icon={<LuSave />} onPress={() => void save()} disabled={busy} />
       </Focusable>
       <span style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space.xs, fontSize: theme.ev.fontCaption,
@@ -278,7 +320,7 @@ export const DesignBody: FC<{ initial: EInkDesign; prefs: EInkPrefs; onSaved: (i
     if (current.type === "text") {
       return (
         <InspectorGroup label={t("eink.design.lookText")}>
-          <TextField value={current.text ?? ""} onChange={(event) => update({ text: event.target.value.slice(0, 120) })} />
+          <Field value={current.text ?? ""} max={120} onChange={(text) => update({ text })} />
           <Segmented options={(["serif", "display", "sans"] as const).map((value) => ({ value, label: t(`eink.design.font.${value}`) }))}
             value={current.font ?? "serif"} onChange={(value) => update({ font: value })} />
           <Segmented options={(["s", "m", "l", "xl", "fit"] as const).map((value) => ({ value, label: t(`eink.design.size.${value}`) }))}
@@ -350,15 +392,19 @@ export const DesignBody: FC<{ initial: EInkDesign; prefs: EInkPrefs; onSaved: (i
       </Focusable>
       {tab === "pieces" ? piecesPanel : editPanel}
       <InspectorGroup label={t("eink.design.name")}>
-        <TextField value={name} onChange={(event) => { markDirty(); history.replace({ name: event.target.value.slice(0, 40), blocks }); }} />
+        <Field value={name} max={40} onChange={(next) => { markDirty(); history.replace({ name: next, blocks }); }} />
       </InspectorGroup>
     </>
   );
 
   return (
-    <EditorShell icon={<LuLayoutGrid size={22} />} title={t("eink.design.title")} subtitle="JSAUX E-INK" fit={FIT}
-      stage={renderStage} stageFooter={footer} inspector={inspector} backLabel={t("accessories.editor.back")}
-      primaryLabel={t("eink.ui.show")} primaryIcon={<LuSend />} primaryBusy={busy} onPrimary={() => void show()}
-      onClose={leave} notice={warning} />
+    // The toast floats over the editor, so the box it is placed in has to be the editor's own.
+    <div style={{ position: "relative", display: "flex" }}>
+      <EditorShell icon={<LuLayoutGrid size={22} />} title={t("eink.design.title")} subtitle="JSAUX E-INK" fit={FIT}
+        stage={renderStage} stageFooter={footer} inspector={inspector} backLabel={t("accessories.editor.back")}
+        primaryLabel={t("eink.ui.show")} primaryIcon={<LuSend />} primaryBusy={busy} onPrimary={() => void show()}
+        onClose={leave} notice={warning} />
+      <Toast text={toast.text} />
+    </div>
   );
 };

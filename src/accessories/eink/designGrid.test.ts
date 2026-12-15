@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { EInkBlock } from "../../api";
-import { CELL_H, CELL_W, COLUMNS, ROWS, clampCells, freeSpot, moveBlock, overlap, rectOf, reorder, resizeBlock } from "./designGrid";
+import { CELL_H, CELL_W, COLUMNS, ROWS, clampCells, fitPage, freeSpot, moveBlock, overlap, rectOf, reorder, resizeBlock } from "./designGrid";
 
 const block = (over: Partial<EInkBlock> = {}): EInkBlock => ({ type: "clock", x: 0, y: 0, w: 4, h: 2, ...over });
 
@@ -31,6 +31,18 @@ describe("the grid a design is laid out on", () => {
     expect(freeSpot([{ x: 0, y: 0, w: COLUMNS, h: 4 }], 6, 3)).toEqual({ x: 0, y: 4 });
     // A full page still accepts a piece: in the middle, where it can be seen and moved.
     expect(freeSpot([{ x: 0, y: 0, w: COLUMNS, h: ROWS }], 6, 2)).toEqual({ x: 9, y: 9 });
+  });
+
+  it("never draws the page bigger than the room it was given", () => {
+    const panel = { width: 648, height: 480 };
+    expect(fitPage(panel)).toEqual(panel);
+    expect(fitPage({ width: 0, height: 0 })).toEqual(panel);
+    for (const area of [{ width: 400, height: 900 }, { width: 2000, height: 300 }, { width: 700, height: 460 }]) {
+      const page = fitPage(area);
+      expect(page.width).toBeLessThanOrEqual(area.width);
+      expect(page.height).toBeLessThanOrEqual(area.height);
+      expect(page.width / page.height).toBeCloseTo(648 / 480, 1);
+    }
   });
 
   it("knows when two pieces share paper", () => {

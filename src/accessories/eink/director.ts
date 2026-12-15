@@ -23,6 +23,8 @@ export interface DirectorPrefs {
   followGame: boolean;
   /** A screenshot taken in game goes to the notebook page for this long. */
   notebook: boolean;
+  /** What the user's own design costs: only a clock or a live session need every minute. */
+  composerRefreshS?: number;
 }
 
 export const DEFAULT_PREFS: DirectorPrefs = {
@@ -68,7 +70,9 @@ const IDLE_REFRESH_S = 15 * 60;
 /** Content that only changes once a minute (a clock) slows down when nobody is looking. */
 const ACTIVE_REFRESH_S: Record<ScreenId, number> = {
   newspaper: 6 * 3600, bonsai: 3600, clock: 60, weather: 30 * 60, calendar: 3600, dashboard: 60,
-  game: 5 * 60, achievements: 10 * 60, photos: 3600, notebook: 3600, steam: 5 * 60, forgotten: 6 * 3600, composer: 60,
+  game: 5 * 60, achievements: 10 * 60, photos: 3600, notebook: 3600, steam: 5 * 60, forgotten: 6 * 3600,
+  // A design made of a cover and a few words is as still as a poster; its pieces say otherwise.
+  composer: 3600,
 };
 
 export function edition(hour: number): "morning" | "evening" | null {
@@ -77,13 +81,13 @@ export function edition(hour: number): "morning" | "evening" | null {
   return null;
 }
 
-function refresh(screen: ScreenId, idleMinutes: number): number {
-  const base = ACTIVE_REFRESH_S[screen];
+function refresh(prefs: DirectorPrefs, screen: ScreenId, idleMinutes: number): number {
+  const base = screen === "composer" ? prefs.composerRefreshS ?? ACTIVE_REFRESH_S.composer : ACTIVE_REFRESH_S[screen];
   return idleMinutes >= IDLE_MINUTES ? Math.max(base, IDLE_REFRESH_S) : base;
 }
 
 export function choose(prefs: DirectorPrefs, m: Moment): Pick {
-  const pick = (screen: ScreenId, reason: Pick["reason"]): Pick => ({ screen, reason, refreshS: refresh(screen, m.idleMinutes) });
+  const pick = (screen: ScreenId, reason: Pick["reason"]): Pick => ({ screen, reason, refreshS: refresh(prefs, screen, m.idleMinutes) });
   if (m.manual && m.now < m.manual.until) return pick(m.manual.screen, "manual");
   if (prefs.mode !== "auto") {
     const followsGame = prefs.followGame && m.game && prefs.mode !== "game" && prefs.mode !== "notebook";

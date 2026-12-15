@@ -23,10 +23,17 @@ vi.mock("./engine", () => ({
 }));
 vi.mock("../../api", () => ({ saveEInkDesign: api.save, setEInkPrefs: api.prefs }));
 
+import { EditorContext } from "../../components/editor";
 import { DesignBody } from "./DesignEditor";
 
 const prefs = { design: null, city: null } as unknown as EInkPrefs;
 const design: EInkDesign = { id: "", name: "", blocks: [] };
+
+const addPiece = (category: string, piece: string) => {
+  fireEvent.click(screen.getByLabelText("eink.design.tab.pieces"));
+  fireEvent.click(screen.getByLabelText(`eink.design.cat.${category}`));
+  fireEvent.click(screen.getByLabelText(`eink.design.block.${piece}`));
+};
 
 afterEach(cleanup);
 
@@ -45,5 +52,46 @@ describe("the design editor", () => {
     expect(saved.blocks[0]).toMatchObject({ type: "clock", x: 0, y: 0 });
     expect(onSaved).toHaveBeenCalledWith("a1b2c3d4");
     vi.useRealTimers();
+  });
+
+  it("keeps a piece chosen after undoing the one that was being edited", () => {
+    render(<DesignBody initial={design} prefs={prefs} onSaved={() => undefined} />);
+    addPiece("time", "clock");
+    addPiece("shape", "line");
+    expect(screen.getByText("eink.design.pieceOf")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("eink.design.undo"));
+    // The piece that is gone cannot stay chosen: the inspector would be a row of dead buttons.
+    expect(screen.getByLabelText("eink.design.remove")).toBeTruthy();
+    expect(screen.queryByText("eink.design.empty")).toBeNull();
+    fireEvent.click(screen.getByLabelText("eink.design.undo"));
+    expect(screen.getAllByText("eink.design.empty").length).toBeGreaterThan(0);
+    expect(screen.queryByText("eink.design.pieceOf")).toBeNull();
+  });
+
+  it("undoes a piece removed with the pointer, which never finished its move", () => {
+    render(<DesignBody initial={design} prefs={prefs} onSaved={() => undefined} />);
+    addPiece("time", "clock");
+    addPiece("shape", "line");
+    fireEvent.click(screen.getByLabelText("eink.design.remove"));
+    expect(screen.getByText("eink.design.pieceOf")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("eink.design.undo"));
+    expect(screen.getAllByLabelText("eink.design.remove").length).toBeGreaterThan(0);
+    expect(screen.getByText("eink.design.pieceOf")).toBeTruthy();
+  });
+
+  it("stays open when the faceplate cannot be set, and sends again when asked", async () => {
+    const close = vi.fn();
+    api.prefs.mockResolvedValueOnce({ ok: false, error: "nope" } as never);
+    render(
+      <EditorContext.Provider value={{ close, leave: () => undefined, markDirty: () => undefined }}>
+        <DesignBody initial={design} prefs={prefs} onSaved={() => undefined} />
+      </EditorContext.Provider>,
+    );
+    addPiece("time", "clock");
+    await act(async () => { fireEvent.click(screen.getByText("eink.ui.show")); });
+    expect(close).not.toHaveBeenCalled();
+    expect(screen.getByText("eink.design.showFailed")).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByText("eink.ui.show")); });
+    expect(close).toHaveBeenCalled();
   });
 });

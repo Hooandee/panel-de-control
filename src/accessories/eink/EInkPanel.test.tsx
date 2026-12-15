@@ -1,0 +1,129 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { EInkDesign, EInkPrefs, EInkState } from "../../api";
+
+const api = vi.hoisted(() => ({
+  state: vi.fn(), setPrefs: vi.fn(), list: vi.fn(), remove: vi.fn(), search: vi.fn(), pause: vi.fn(),
+}));
+const engine = vi.hoisted(() => ({ render: vi.fn(), show: vi.fn(async () => "queued"), repaint: vi.fn() }));
+
+vi.mock("@decky/ui", () => ({
+  DialogButton: ({ children, onClick, style, "aria-label": label }: any) => <button style={style} aria-label={label} onClick={onClick}>{children}</button>,
+  Focusable: ({ children, onClick, style, "aria-label": label }: any) => <div style={style} aria-label={label} onClick={onClick}>{children}</div>,
+  PanelSectionRow: ({ children }: any) => <div>{children}</div>,
+  ToggleField: ({ label, checked, onChange }: any) => <button aria-label={label} aria-pressed={checked} onClick={() => onChange(!checked)} />,
+  NavEntryPositionPreferences: { MAINTAIN_X: 2 },
+  Spinner: () => <div />,
+}));
+vi.mock("../../i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
+vi.mock("../../api", () => ({
+  getEInkState: api.state, setEInkPrefs: api.setPrefs, listEInkDesigns: api.list, deleteEInkDesign: api.remove,
+  searchEInk: api.search, pauseJsauxEInkApp: api.pause,
+}));
+vi.mock("./engine", () => ({ renderScreen: engine.render, showOnPanel: engine.show, repaintEInk: engine.repaint }));
+vi.mock("./frame", async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  digest: vi.fn(async () => "digest"),
+}));
+vi.mock("./InkPreview", () => ({ InkPreview: () => <div data-testid="preview" /> }));
+vi.mock("../parts", () => ({
+  SettingDropdown: ({ label }: any) => <div>{label}</div>,
+  SectionLabel: ({ children }: any) => <div>{children}</div>,
+  StatusPill: ({ label }: any) => <div>{label}</div>,
+}));
+vi.mock("../CityModal", () => ({ openCityModal: vi.fn() }));
+vi.mock("../editorRoute", () => ({ openEditor: vi.fn() }));
+vi.mock("../../navigation/showModal", () => ({ showModal: vi.fn() }));
+vi.mock("../../navigation/refocusWhenRemoved", () => ({ useRefocusWhenRemoved: () => undefined, focusControl: () => false }));
+
+import { forgetEInkDesigns, sceneOf } from "./designs";
+import { EInkPanel } from "./EInkPanel";
+
+const alpha: EInkDesign = { id: "aaaaaaaa", name: "Alpha", blocks: [{ type: "clock", x: 0, y: 0, w: 8, h: 4 }] };
+const beta: EInkDesign = { id: "bbbbbbbb", name: "Beta", blocks: [{ type: "cover", x: 0, y: 0, w: 8, h: 16 }] };
+
+const prefs = (over: Partial<EInkPrefs> = {}): EInkPrefs => ({
+  enabled: true, mode: "auto", rotation: ["bonsai"], rotate_minutes: 45, follow_game: true, notebook: true,
+  sleep: "bonsai", city: null, design: "aaaaaaaa", bonsai: { seed: 1, planted_at: 1, base_minutes: 10 }, ...over,
+});
+
+const state = (over: Partial<EInkState> = {}): EInkState => ({
+  supported: true, bluetooth: "on", detected: true, remembered: true, rssi: -50, battery: 80, battery_at: 0,
+  battery_source: "panel", battery_log: [], probe: "ready", busy_by: null, pending: null,
+  last_push: { at: 1, ok: true, kind: "user", scene: sceneOf("composer", alpha), fast: true },
+  writes: { last_hour: 1, last_day: 1 }, sleep_frame: false, shown: null, official_active: false,
+  prefs: prefs(), ...over,
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  forgetEInkDesigns();
+  api.state.mockResolvedValue(state());
+  api.list.mockResolvedValue({ designs: [alpha, beta] });
+  engine.render.mockImplementation(async (_screen: string, _prefs: EInkPrefs, _now: number, _scale: number, design: EInkDesign | null) =>
+    ({ bits: new Uint8Array(0), frame: new Uint8Array(0), complete: true, design: design ?? null }));
+  api.setPrefs.mockImplementation(async (changes: Partial<EInkPrefs>) => ({ ok: true, ...state({ prefs: prefs(changes) }) }));
+});
+afterEach(cleanup);
+
+const settle = async () => { await act(async () => { await Promise.resolve(); await Promise.resolve(); }); };
+
+async function open() {
+  render(<EInkPanel />);
+  await settle();
+  fireEvent.click(screen.getByText("eink.screen.composer"));
+  await settle();
+}
+
+describe("the designs row of the quick access menu", () => {
+  it("knows that another design is not the one on the faceplate", async () => {
+    await open();
+    expect(screen.getByText("eink.ui.shown")).toBeTruthy();
+    fireEvent.click(screen.getByText("Beta"));
+    await settle();
+    // Both designs are the "composer" screen: only the frame's own name tells them apart.
+    expect(screen.queryByText("eink.ui.shown")).toBeNull();
+    expect(screen.getByText("eink.ui.show")).toBeTruthy();
+  });
+
+  it("waits for the design it just chose to be stored before sending it", async () => {
+    await open();
+    let store = (value: unknown) => { void value; };
+    api.setPrefs.mockImplementationOnce(() => new Promise((resolve) => { store = resolve; }));
+    fireEvent.click(screen.getByText("Beta"));
+    await settle();
+    fireEvent.click(screen.getByText("eink.ui.show"));
+    await settle();
+    expect(engine.show).not.toHaveBeenCalled();
+    store({ ok: true, ...state({ prefs: prefs({ design: beta.id }) }) });
+    await settle();
+    expect(api.setPrefs).toHaveBeenCalledWith({ design: beta.id });
+    expect(engine.show).toHaveBeenCalledWith("composer", expect.objectContaining({ design: beta.id }), "user",
+      expect.objectContaining({ id: beta.id }));
+  });
+
+  it("draws the preview again when the design itself changed", async () => {
+    vi.useFakeTimers();
+    try {
+      await open();
+      // Only the big preview: the gallery draws its thumbnails of the same page at a third of the size.
+      const previews = () => engine.render.mock.calls.filter((call) => call[0] === "composer" && call[3] === 1);
+      const drawn = () => previews().length;
+      const before = drawn();
+      // The same design, edited elsewhere: the minute has not changed and neither have the settings.
+      api.list.mockResolvedValue({ designs: [{ ...alpha, blocks: [...alpha.blocks, { type: "line", x: 0, y: 6, w: 8, h: 1 }] }, beta] });
+      forgetEInkDesigns();
+      // A few turns of the poll: the list is fetched, the row re-renders and the page is drawn again.
+      for (let turn = 0; turn < 5 && drawn() <= before; turn++) {
+        await act(async () => { await vi.advanceTimersByTimeAsync(3500); });
+        await settle();
+      }
+      expect(drawn()).toBeGreaterThan(before);
+      expect(previews()[drawn() - 1][4]).toMatchObject({ blocks: [{ type: "clock" }, { type: "line" }] });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
