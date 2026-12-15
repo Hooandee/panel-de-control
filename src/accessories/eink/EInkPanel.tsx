@@ -3,7 +3,7 @@ import { CSSProperties, FC, useEffect, useRef, useState } from "react";
 import { LuBluetoothOff, LuPencil, LuSearch, LuTrash2 } from "react-icons/lu";
 
 import {
-  deleteEInkDesign, getEInkState, pauseJsauxEInkApp, searchEInk, setEInkPrefs,
+  deleteEInkDesign, pauseJsauxEInkApp, searchEInk,
   type EInkDesign, type EInkPrefs, type EInkScreen, type EInkStandbyFace, type EInkState, type EInkStyle,
   type WeatherCity,
 } from "../../api";
@@ -23,7 +23,7 @@ import {
 import { AccessoryGallery, AccessoryTile, ActionArt, TileRows } from "../tiles";
 import { MAX_BLOCKS } from "./designGrid";
 import {
-  chosenDesign, designOfScene, designRevision, einkDesigns, forgetEInkDesigns, sceneOf, screenOfScene,
+  chosenDesign, designOfScene, designRevision, forgetEInkDesigns, sceneOf, screenOfScene,
   TEMPLATES, templateDesign,
 } from "./designs";
 import { ROTATABLE, WEATHER_SCREENS } from "./director";
@@ -31,10 +31,9 @@ import { renderScreen, repaintEInk, showOnPanel, styleFor } from "./engine";
 import { EINK_HEIGHT, EINK_WIDTH, digest } from "./frame";
 import { InkPreview } from "./InkPreview";
 import { lookTag } from "./styles";
-import { writePrefs, writesAsked, writesSettled } from "./writes";
+import { useEInkState } from "./state";
 import { STANDBY_FACES, STYLE_IDS } from "./styles/types";
 
-const POLL_MS = 3000;
 const EVERY = [15, 30, 45, 60, 120];
 // The same ceiling the store keeps: beyond it the backend refuses to write another design.
 const MAX_DESIGNS = 12;
@@ -192,7 +191,7 @@ export function forgetEInkMenu(): void {
 
 export const EInkPanel: FC = () => {
   const { t } = useI18n();
-  const [state, setState] = useState<EInkState | null>(null);
+  const { state, designs, failed, writeFailed, refresh, update, settled } = useEInkState();
   const [draft, setDraftState] = useState<EInkScreen | null>(lastDraft);
   const [preview, setPreview] = useState<{ bits: Uint8Array; sum: string } | null>(null);
   const [sending, setSending] = useState(false);
@@ -200,42 +199,14 @@ export const EInkPanel: FC = () => {
   const setDraft = (screen: EInkScreen | null) => { lastDraft = screen; setDraftState(screen); };
   const [category, setCategoryState] = useState<string | null>(lastCategory);
   const setCategory = (id: string) => { lastCategory = id; setCategoryState(id); };
-  const [failed, setFailed] = useState(false);
-  // What went wrong with the last thing the user asked for, said under the preview.
-  const [warning, setWarning] = useState<string | null>(null);
-  const [designs, setDesigns] = useState<EInkDesign[]>([]);
+  // A design the user threw away that is still there, said under the preview.
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   // Tried on in the menu: none of it reaches the panel or the settings until «Mostrar en la placa».
   const [styleDraft, setStyleDraft] = useState<{ screen: EInkScreen; choice: StyleChoice } | null>(null);
   const [faceDraft, setFaceDraft] = useState<EInkStandbyFace | null>(null);
   const [forAll, setForAllState] = useState(lastForAll);
   const setForAll = (on: boolean) => { lastForAll = on; setForAllState(on); };
-  const settled = useRef<Promise<unknown>>(Promise.resolve());
-  // Polls are numbered, and the newest answer heard is the one the menu holds.
-  const polled = useRef(0);
-  const heard = useRef(0);
-  const refresh = () => {
-    // What the menu shows is the answer to the last thing it asked for. A poll is worth listening
-    // to only if it left while nothing was being written and nothing has been written since
-    // (anything else is the settings as they were before the user's last change), and only if no
-    // newer poll has already been heard: two of them can answer the wrong way round.
-    const quiet = writesSettled();
-    const at = writesAsked();
-    const id = (polled.current += 1);
-    void getEInkState().then((value) => {
-      if (!quiet || writesAsked() !== at || !writesSettled() || id <= heard.current) return;
-      heard.current = id;
-      setState(value);
-      setFailed(false);
-    }).catch(() => setFailed(true));
-    void einkDesigns().then(setDesigns).catch(() => undefined);
-  };
-
-  useEffect(() => {
-    refresh();
-    const timer = setInterval(refresh, POLL_MS);
-    return () => clearInterval(timer);
-  }, []);
   // Opening the section is the moment to look for a panel BlueZ has not seen lately.
   useEffect(() => {
     if (state && !searched.current && state.bluetooth === "on" && !state.detected && !state.official_active) {
@@ -281,6 +252,7 @@ export const EInkPanel: FC = () => {
   const kind = category ?? CATEGORIES.find((entry) => entry.screens.includes(current))?.id ?? CATEGORIES[0].id;
   const active = CATEGORIES.find((entry) => entry.id === kind) ?? CATEGORIES[0];
   const showOptions = current !== "composer" && active.id !== "mine";
+  const warning = deleteFailed ? t("eink.design.deleteFailed") : writeFailed ? t("eink.ui.saveFailed") : null;
   // A live page redraws every minute, so the frame that was sent names the page, the design and the
   // look rather than matching pixels; with something tried on, only the picture itself can match.
   const onPanel = (!!preview && preview.sum === state.shown)
@@ -288,23 +260,6 @@ export const EInkPanel: FC = () => {
   /** Whether a page of the gallery is the one the plate is showing, whatever is being tried on here. */
   const isOnPanel = (screen: EInkScreen, design: EInkDesign | null = null) => !!state.last_push?.ok
     && screenOfScene(scene) === screen && (screen !== "composer" || designOfScene(scene) === (design?.id ?? null));
-  const update = (changes: Parameters<typeof setEInkPrefs>[0]) => {
-    const job = writePrefs(changes).then(({ result }) => {
-      // A setting the backend could not write is a setting that will be back as it was: say so
-      // rather than show it as taken, and stop saying it once one does get through.
-      if (result.ok) {
-        // Newer than every poll sent so far, so none of their late answers may undo it.
-        heard.current = polled.current;
-        setState(result as unknown as EInkState);
-        setWarning(null);
-      } else {
-        setWarning(t("eink.ui.saveFailed"));
-      }
-    }).catch(() => setWarning(t("eink.ui.saveFailed")));
-    settled.current = job;
-    return job;
-  };
-
   /**
    * The look being tried on becomes the chosen one: for every page, or for this one alone. «Para
    * todas» lets go of what any page had of its own, since a page would go on wearing that instead;
@@ -377,10 +332,10 @@ export const EInkPanel: FC = () => {
           if (!result?.ok) throw new Error("kept");
           forgetEInkDesigns();
           if (picked === design.id) setPicked(null);
-          setWarning(null);
+          setDeleteFailed(false);
           repaintEInk();
           refresh();
-        }).catch(() => setWarning(t("eink.design.deleteFailed")));
+        }).catch(() => setDeleteFailed(true));
       }} />);
   };
 

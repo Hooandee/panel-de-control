@@ -26,7 +26,7 @@ import { lookTag, paintPage, styleFonts, styleNeedsArt } from "./styles";
 import { effectiveStyle, type StylePrefs } from "./styles/choose";
 import type { PageId, StandbyFace, StyleId } from "./styles/types";
 import { EINK_STRINGS } from "./strings";
-import { writePrefs } from "./writes";
+import { writePrefs } from "./state";
 import { recordUiDiagnostic } from "../../system/uiDiagnostics";
 
 registerCatalog(EINK_STRINGS);

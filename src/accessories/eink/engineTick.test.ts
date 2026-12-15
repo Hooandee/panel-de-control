@@ -52,7 +52,7 @@ vi.mock("./composer", () => ({ paintDesign: paint.design, designFonts: () => [] 
 
 type Engine = typeof import("./engine");
 let engine: Engine;
-let writes: typeof import("./writes");
+let writes: typeof import("./state");
 
 const prefs = (over: Partial<EInkPrefs> = {}): EInkPrefs => ({
   enabled: true, mode: "auto", rotation: ["clock"], rotate_minutes: 45, follow_game: true, notebook: true,
@@ -100,7 +100,7 @@ beforeEach(async () => {
   // long as the module does: every test starts with one of its own.
   vi.resetModules();
   engine = await import("./engine");
-  writes = await import("./writes");
+  writes = await import("./state");
 });
 
 afterEach(() => {
