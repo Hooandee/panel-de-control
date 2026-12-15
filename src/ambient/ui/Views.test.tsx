@@ -137,9 +137,14 @@ it("only offers jingles when game music can play and defaults older settings to 
   const toggle = screen.getByLabelText<HTMLInputElement>("ambient.jingles.community");
   expect(toggle.checked).toBe(true);
   expect(screen.getByText("ambient.jingles.preparing")).toBeTruthy();
+  props.snapshot.jingleStatus = [{ slug: COMMUNITY_PACK, name: "", count: 0, updated: 0, error: null }];
+  rerender(<SoundView {...props} />);
+  expect(screen.getByText("ambient.jingles.preparing")).toBeTruthy();
+  expect(screen.queryByText(/ambient\.jingles\.count/)).toBeNull();
   props.snapshot.jingleStatus = [{ slug: COMMUNITY_PACK, name: "Community", count: 22, updated: 1, error: null }];
   rerender(<SoundView {...props} />);
   expect(screen.queryByText("ambient.jingles.preparing")).toBeNull();
+  expect(screen.getByText(/ambient\.jingles\.count/)).toBeTruthy();
   const end = screen.getByLabelText<HTMLSelectElement>("ambient.jingles.end");
   expect(end.value).toBe("music");
   fireEvent.change(end, { target: { value: "loop" } });
@@ -147,6 +152,7 @@ it("only offers jingles when game music can play and defaults older settings to 
   expect(state.settings.background).toMatchObject({ jingleEnd: "loop", jinglePacks: [{ slug: COMMUNITY_PACK, enabled: false }] });
   rerender(<SoundView {...props} />);
   expect(screen.queryByLabelText("ambient.jingles.end")).toBeNull();
+  expect(screen.queryByText("ambient.jingles.resume")).toBeNull();
   state.settings.background.gameAudio = "trailerOnly";
   rerender(<SoundView {...props} />);
   expect(screen.queryByLabelText("ambient.jingles.community")).toBeNull();

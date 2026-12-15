@@ -10,8 +10,8 @@ describe("GameMediaDirector", () => {
 
   it("waits for the selection to settle and drops answers for games already left", async () => {
     const lookup = vi.fn(async () => MEDIA);
-    const changed = vi.fn();
-    const director = new GameMediaDirector(lookup, changed);
+    const seen: (string | undefined)[] = [];
+    const director = new GameMediaDirector(lookup, () => { seen.push(director.current()?.appid); });
     director.select("1");
     await vi.advanceTimersByTimeAsync(SETTLE_MS / 2);
     director.select("2");
@@ -23,7 +23,24 @@ describe("GameMediaDirector", () => {
     director.select(null);
     expect(director.current()).toBeNull();
     expect(director.pending()).toBe(false);
-    expect(changed).toHaveBeenCalledTimes(2);
+    expect(seen).not.toContain("1");
+    expect(seen).toContain("2");
+    expect(seen[seen.length - 1]).toBeUndefined();
+  });
+
+  it("expires a stalled soundtrack and ignores its late answer", async () => {
+    let finish!: (media: GameMedia) => void;
+    const director = new GameMediaDirector(async (_, kind) => kind === "trailer" ? MEDIA :
+      new Promise<GameMedia>((resolve) => { finish = resolve; }), () => undefined);
+    director.select("1");
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    const selection = director.current()!;
+    director.requestTheme(selection);
+    await vi.advanceTimersByTimeAsync(5100);
+    expect(selection.themeState).toBe("ready");
+    finish({ trailer: null, theme: { url: "late", title: "", artist: "" } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(selection.media).toEqual(MEDIA);
   });
 
   it("remembers what each game had", async () => {

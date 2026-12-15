@@ -10,6 +10,7 @@ import urllib.error
 import urllib.parse
 import zlib
 from typing import Any, Optional
+from weakref import WeakValueDictionary
 
 from json_store import atomic_json_save
 
@@ -107,18 +108,24 @@ class JingleCatalog:
         self._packs: dict[str, _Pack] = {}
         self._meta: dict[str, dict[str, Any]] = {}
         self._errors: dict[str, Optional[str]] = {}
-        self._slug_locks = [threading.Lock() for _ in range(16)]
+        self._slug_locks: WeakValueDictionary = WeakValueDictionary()
+
+    def preload(self, slugs: list[str]) -> None:
+        for slug in slugs:
+            with self._lock:
+                if slug.lower() in self._meta:
+                    continue
+            self._load_cache(slug)
 
     def refresh(self, slug: str) -> dict[str, Any]:
         canonical = parse_slug(slug)
         if canonical is None:
             return self.status(slug)
         key = canonical.lower()
-        with self._slug_locks[hash(key) % len(self._slug_locks)]:
-            with self._lock:
-                loaded = key in self._meta
-            if not loaded:
-                self._load_cache(canonical)
+        with self._lock:
+            lock = self._slug_locks.setdefault(key, threading.Lock())
+        with lock:
+            self.preload([canonical])
             with self._lock:
                 meta = dict(self._meta.get(key) or {})
             fresh = meta and self._clock() - meta["fetched"] < FRESH_SEC
@@ -201,6 +208,8 @@ class JingleCatalog:
         except (OSError, ValueError, AttributeError, RecursionError, _Fail):
             return
         with self._lock:
+            if slug.lower() in self._meta:
+                return
             self._packs[slug.lower()], self._meta[slug.lower()] = pack, meta
 
     def _store(self, slug: str, meta: dict[str, Any], pack: Optional[_Pack] = None, raw: Any = None) -> None:

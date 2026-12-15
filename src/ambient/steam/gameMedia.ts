@@ -27,6 +27,7 @@ export interface GameSelection {
   appid: string;
   media: GameMedia;
   jingle: Jingle | null;
+  themeState?: "pending" | "ready";
 }
 
 /** Resting on a game this long starts its trailer and music; skimming past games stays quiet. */
@@ -42,7 +43,7 @@ export class GameMediaDirector {
   private readonly cache = new Map<string, Promise<GameMedia>>();
 
   constructor(
-    private readonly lookup: (appid: string) => Promise<GameMedia>,
+    private readonly lookup: (appid: string, kind: keyof GameMedia) => Promise<GameMedia>,
     private readonly onChange: () => void,
     private readonly neighbors: () => string[] = () => [],
     private readonly onRequest: (appid: string) => void = () => undefined,
@@ -54,7 +55,7 @@ export class GameMediaDirector {
       if (packs === this.packs) return;
       this.packs = packs;
       if (this.settled?.jingle && !packs.split(",").includes(this.settled.jingle.pack)) {
-        this.settled = { ...this.settled, jingle: null };
+        this.settled.jingle = null;
       }
       this.catalogReady();
       return;
@@ -100,34 +101,47 @@ export class GameMediaDirector {
     this.settled = null;
   }
 
-  private mediaFor(appid: string): Promise<GameMedia> {
-    const cached = this.cache.get(appid);
+  requestTheme(selection: GameSelection): void {
+    if (selection.themeState) return;
+    selection.themeState = "pending";
+    void this.mediaFor(selection.appid, "theme").then(({ theme }) => {
+      if (selection !== this.settled) return;
+      selection.media.theme = theme;
+      selection.themeState = "ready";
+      this.onChange();
+    });
+  }
+
+  private mediaFor(appid: string, kind: keyof GameMedia): Promise<GameMedia> {
+    const key = `${kind}:${appid}`;
+    const cached = this.cache.get(key);
     if (cached) return cached;
-    const pending = this.lookup(appid).catch(() => {
-      this.cache.delete(appid);
+    const pending = new Promise<GameMedia>((resolve, reject) => {
+      const timeout = setTimeout(reject, 5000);
+      void this.lookup(appid, kind).then(resolve, reject).finally(() => clearTimeout(timeout));
+    }).catch(() => {
+      this.cache.delete(key);
       return { trailer: null, theme: null };
     });
-    this.cache.set(appid, pending);
+    this.cache.set(key, pending);
     return pending;
   }
 
   private async resolve(appid: string): Promise<void> {
     const generation = this.generation;
-    if (!this.cache.has(appid)) {
+    if (!this.cache.has(`trailer:${appid}`)) {
       try { this.onRequest(appid); } catch {}
     }
-    const pending = this.mediaFor(appid);
-    // The local catalogue can answer before either store. Never cache its answer across selections.
+    const pending = this.mediaFor(appid, "trailer");
     const jingle = this.packs && this.jingle ? await this.jingle(appid).catch(() => null) : null;
     if (generation !== this.generation) return;
-    if (jingle && this.pending()) {
-      this.settled = { appid, jingle, media: { trailer: null, theme: null } };
-      this.onChange();
-    }
-    const media = await pending;
+    this.settled ??= { appid, jingle, media: { trailer: null, theme: null } };
+    this.settled.jingle = jingle;
+    this.onChange();
+    const { trailer } = await pending;
     if (generation !== this.generation) return;
     this.resolved = appid;
-    this.settled = media.trailer || media.theme || jingle ? { appid, media, jingle } : null;
+    this.settled.media.trailer = trailer;
     this.onChange();
     void this.prefetch(generation);
   }
@@ -135,16 +149,7 @@ export class GameMediaDirector {
   private async prefetch(generation: number): Promise<void> {
     for (const appid of this.neighbors()) {
       if (generation !== this.generation) return;
-      if (this.packs && this.jingle && typeof Audio === "function") {
-        const clip = await this.jingle(appid).catch(() => null);
-        if (generation !== this.generation) return;
-        if (clip) {
-          const audio = new Audio();
-          audio.preload = "auto";
-          audio.src = clip.url;
-        }
-      }
-      await this.mediaFor(appid);
+      await this.mediaFor(appid, "trailer");
     }
   }
 }

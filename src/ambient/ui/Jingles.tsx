@@ -83,7 +83,7 @@ export function JinglePacks({ background, runtime, statuses }: Props) {
       <Caption>{t("ambient.jingles.packs")}</Caption>
       {packs.map(({ slug, enabled }) => {
         const status = statuses?.find((s) => samePack(s.slug, slug));
-        const detail = status?.error ? t(errorKey(status.error)) : status?.count ? t("ambient.jingles.count", { n: status.count }) : undefined;
+        const detail = status?.error ? t(errorKey(status.error)) : status?.updated ? t("ambient.jingles.count", { n: status.count }) : undefined;
         if (samePack(slug, COMMUNITY_PACK)) return detail && <Hint key={slug}>Cocoon Community Jingles ({detail})</Hint>;
         return (
           <Focusable key={slug} flow-children="row" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", overflowWrap: "anywhere" }}>

@@ -614,16 +614,26 @@ class AmbientService:
                 try:
                     with open(self._game_media_path, encoding="utf-8") as handle:
                         loaded = json.load(handle)
-                    self._game_media = loaded if isinstance(loaded, dict) else {}
+                    self._game_media = {k: v for k, v in loaded.items() if isinstance(v, dict)} if isinstance(loaded, dict) else {}
                 except (OSError, ValueError):
                     self._game_media = {}
-            cached = self._game_media.get(appid)
-        if isinstance(cached, dict) and now - cached.get("at", 0) < (_GAME_MEDIA_TTL_S if cached.get("trailer") or cached.get("theme") else _GAME_MEDIA_MISS_TTL_S):
-            return {"trailer": cached.get("trailer"), "theme": cached.get("theme")}
-        # A non-Steam shortcut has no store page; only its name can find a soundtrack.
-        entry = {"trailer": game_trailer(appid) if store else None, "theme": game_theme(name), "at": now}
+            cached = self._game_media.get(appid) or {}
+        result = {"trailer": None, "theme": None}
+        updates = {}
+        for kind, query, lookup in (("trailer", appid if store else "", game_trailer), ("theme", name, game_theme)):
+            if not query:
+                continue
+            value = cached.get(kind)
+            ttl = _GAME_MEDIA_TTL_S if value else _GAME_MEDIA_MISS_TTL_S
+            timestamp = kind + "_at"
+            if timestamp not in cached or now - cached[timestamp] >= ttl:
+                value = lookup(query)
+                updates.update({kind: value, timestamp: now})
+            result[kind] = value
+        if not updates:
+            return result
         with self._lock:
-            self._game_media[appid] = entry
+            self._game_media[appid] = {**self._game_media.get(appid, {}), **updates, "at": now}
             if len(self._game_media) > _GAME_MEDIA_MAX:
                 oldest = sorted(self._game_media, key=lambda k: self._game_media[k].get("at", 0))
                 for key in oldest[: len(self._game_media) - _GAME_MEDIA_MAX]:
@@ -633,7 +643,7 @@ class AmbientService:
                 atomic_json_save(self._game_media_path, self._game_media)
             except OSError:
                 pass
-        return {"trailer": entry["trailer"], "theme": entry["theme"]}
+        return result
 
     def set_game_volume(self, percent: int) -> dict[str, Any]:
         return self._game_audio.set_level(percent)

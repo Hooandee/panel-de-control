@@ -124,15 +124,16 @@ class AmbientRpc:
         return await self._ambient_call(lambda s: s.jingles.lookup(s.jingle_packs(), appid, name[:MAX_TITLE], store is not False))
 
     async def refresh_ambient_jingle_packs(self) -> list[dict[str, Any]]:
-        def refresh(service: AmbientService) -> list[dict[str, Any]]:
-            for slug in service.jingle_packs():
-                if self._ambient_closed:
-                    return []
-                if slug in service.jingle_packs():
-                    service.jingles.refresh(slug)
-            return [service.jingles.status(slug) for slug in service.jingle_packs(False)]
+        def preload(service: AmbientService) -> list[str]:
+            slugs = service.jingle_packs()
+            service.jingles.preload(slugs)
+            return slugs
 
-        return await self._ambient_call(refresh, pool="network")
+        slugs = await self._ambient_call(preload, pool="network")
+        await asyncio.gather(*(self._ambient_call(
+            lambda s, slug=slug: s.jingles.refresh(slug) if slug in s.jingle_packs() else None, pool="network"
+        ) for slug in slugs))
+        return await self._ambient_call(lambda s: [s.jingles.status(slug) for slug in s.jingle_packs(False)])
 
     async def check_ambient_jingle_pack(self, value: str) -> dict[str, Any]:
         slug = parse_slug(value)

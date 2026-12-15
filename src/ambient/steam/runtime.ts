@@ -156,7 +156,10 @@ export class AmbientRuntime {
   private gameVolumeBusy = false;
   private gameVolumeLowered = false;
   private readonly gameMedia = new GameMediaDirector(
-    (appid) => rpc.getAmbientGameMedia(appid, gameName(appid), isStoreApp(appid)),
+    (appid, kind) => {
+      if (kind === "theme") return rpc.getAmbientGameMedia(appid, gameName(appid), false);
+      return isStoreApp(appid) ? rpc.getAmbientGameMedia(appid, "", true) : Promise.resolve({ trailer: null, theme: null });
+    },
     () => void this.render(),
     () => {
       const container = steamClass("RecentGamesContainer");
@@ -177,6 +180,7 @@ export class AmbientRuntime {
   private refreshKey = "";
   private nextRefresh = 0;
   private gamePhase: GamePhase = "initial";
+  private audioMode = "";
   private trailerSound = false;
   private readonly themeAudio = new ThemeAudio(() => (typeof Audio === "function" ? new Audio() : null));
   private themePausedMusic = false;
@@ -900,16 +904,36 @@ export class AmbientRuntime {
     }
     this.gameMedia.select(wantsGameMedia && surface === "home" && !this.inGame && motion === "play" ? selectedAppId : null, packs);
     const settled = this.gameMedia.current();
-    if (!settled) this.gamePhase = "initial";
-    this.trailerSound = this.syncGameTheme(settled && settled.appid !== this.themeSilencedFor ? settled : null, settings);
-    const trailer = wantsTrailers ? settled?.media.trailer ?? null : null;
-    if (trailer && owns) {
-      const page = await this.trailerPage(trailer.url, this.trailerSound ? Math.round(settings.music.volume * 100) : 0);
+    const mode = `${settings.background.gameAudio}:${settings.background.jingleEnd}:${packs}`;
+    if (!settled || mode !== this.audioMode) this.gamePhase = "initial";
+    this.audioMode = mode;
+    const wanted = settings.background.gameThemes && !this.librarySession && this.gamePhase !== "finished" &&
+      settled && settled.appid !== this.themeSilencedFor ? settled : null;
+    const trailer = wantsTrailers && owns ? settled?.media.trailer : null;
+    const source = settings.background.gameAudio;
+    const clip = this.gamePhase === "initial" ? wanted?.jingle : null;
+    const theme = clip?.url ?? wanted?.media.theme?.url;
+    const waitForTrailer = source === "trailerFirst" && wantsTrailers && owns && this.gameMedia.pending();
+    const choose = (available: boolean) => pickGameAudio(source, {
+      theme: !!wanted && !waitForTrailer && this.gamePhase !== "trailer" && (!!theme || wanted.themeState !== "ready"),
+      trailer: !!wanted && available && this.gamePhase !== "soundtrack",
+    });
+    let pick = choose(!!trailer);
+    let shownTrailer = false;
+    if (trailer) {
+      const page = await this.trailerPage(trailer.url, pick === "trailer" ? Math.round(settings.music.volume * 100) : 0);
       if (this.stopped || generation !== this.renderGeneration) return;
-      if (page && !this.trailerFailedRecently(page) && this.layer.apply({ url: page, kind: "page" }, { transition: "fade", nativeArt: "hide", motion, visible: true, filters: settings.background.filters })) {
-        doc?.documentElement.setAttribute("data-pdc-ambient-background", "panel");
-        return;
-      }
+      shownTrailer = !!page && !this.trailerFailedRecently(page) && this.layer.apply({ url: page, kind: "page" }, {
+        transition: "fade", nativeArt: "hide", motion, visible: true, filters: settings.background.filters,
+      });
+      if (!shownTrailer) pick = choose(false);
+    }
+    if (pick === "theme" && wanted && (!clip || settings.background.jingleEnd === "soundtrack")) this.gameMedia.requestTheme(wanted);
+    this.trailerSound = pick === "trailer";
+    this.syncGameTheme(pick === "theme" ? theme : null, clip, pick === "theme" && !theme, settings);
+    if (shownTrailer) {
+      doc?.documentElement.setAttribute("data-pdc-ambient-background", "panel");
+      return;
     }
     // Until the trailer is ready the selected game shows its own background, or Steam's art for it.
     const artMode = wantsTrailers && this.gameMedia.pending() ? "game" : settings.background.gameArt;
@@ -993,21 +1017,12 @@ export class AmbientRuntime {
     if (jingleStatus.some((pack) => pack.error === "network")) this.nextRefresh = Date.now() + 60000;
   }
 
-  private syncGameTheme(selection: GameSelection | null, settings: AmbientSettings): boolean {
+  private syncGameTheme(url: string | null | undefined, jingle: GameSelection["jingle"] | undefined, pending: boolean, settings: AmbientSettings): void {
     if (this.librarySession) {
       this.themeAudio.stop();
-      return false;
+      return;
     }
-    const wanted = settings.background.gameThemes && this.gamePhase !== "finished" ? selection : null;
-    const jingle = this.gamePhase === "initial" ? wanted?.jingle : null;
-    const theme = wanted?.media.theme;
-    const waitForTrailer = settings.background.gameAudio === "trailerFirst" && settings.background.enabled && settings.background.gameTrailers && this.gameMedia.pending();
-    const pick = pickGameAudio(settings.background.gameAudio, {
-      theme: !waitForTrailer && !!(jingle || theme),
-      trailer: this.gamePhase !== "soundtrack" && !!wanted?.media.trailer && settings.background.enabled && settings.background.gameTrailers,
-    });
-    const url = pick === "theme" ? jingle?.url ?? theme?.url : null;
-    let sounding = pick === "trailer";
+    let sounding = this.trailerSound;
     if (url) {
       sounding = this.themeAudio.play(url, settings.music.volume, jingle ? {
         loop: settings.background.jingleEnd === "loop",
@@ -1017,7 +1032,7 @@ export class AmbientRuntime {
           void this.render();
         },
       } : undefined, (failed) => {
-        if (failed) this.gamePhase = "finished";
+        if (failed) this.gamePhase = this.gamePhase === "soundtrack" ? "finished" : "trailer";
         else if (jingle) void rpc.recordAmbientEvent("jingle", `playing:${jingle.tier}`).catch(() => undefined);
         void this.render();
       });
@@ -1025,11 +1040,10 @@ export class AmbientRuntime {
     if (sounding && !this.themePausedMusic && this.player.isPlaying) {
       this.themePausedMusic = true;
       this.player.pause();
-    } else if (!sounding && !url && this.themePausedMusic) {
+    } else if (!sounding && !url && !pending && this.themePausedMusic) {
       this.themePausedMusic = false;
       if (this.snapshot.decision.music === "panel" && planForGameState(this.inGame, settings.music.inGameMediaLevel).playing) this.player.resume();
     }
-    return pick === "trailer";
   }
 
   private trailerFailedRecently(page: string): boolean {

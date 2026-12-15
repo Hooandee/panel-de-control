@@ -59,6 +59,17 @@ def test_jingle_catalog_only_refreshes_active_music_and_persists_choices(host, m
         restored.close()
 
 
+def test_slow_pack_does_not_block_other_catalogues(host, monkeypatch):
+    import threading
+
+    service = host._ambient_get_service()
+    packs = [{"slug": slug, "enabled": True} for slug in ("one/demo", "two/demo")]
+    run(host.save_ambient_settings({"version": 1, "background": {"gameThemes": True, "jinglePacks": packs}}))
+    both = threading.Barrier(2, timeout=2)
+    monkeypatch.setattr(service.jingles, "_download", lambda *_: both.wait())
+    assert len(run(host.refresh_ambient_jingle_packs())) == 2
+
+
 def test_jingle_lookup_keeps_long_titles_and_uses_the_same_pack_after_refresh(host, monkeypatch):
     import io
     import json
