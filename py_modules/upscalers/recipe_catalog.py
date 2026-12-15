@@ -561,7 +561,7 @@ def _assets(items) -> dict[str, AssetSpec]:
     for identifier, item in items.items():
         _identifier(identifier)
         item = _object(item, ('url', 'source_url', 'sha256', 'size', 'filename', 'format'))
-        if not isinstance(item['sha256'], str) or not _HASH.fullmatch(item['sha256']) or item['format'] not in ('zip', 'cab'):
+        if not isinstance(item['sha256'], str) or not _HASH.fullmatch(item['sha256']) or item['format'] not in ('zip', 'cab', '7z'):
             raise CatalogError('invalid_asset')
         filename = _path(item['filename'])
         if '/' in filename or not filename.endswith('.' + item['format']):

@@ -198,6 +198,10 @@ def recipe_for(appid: str, live: Recipe | None = None, *, local_appid: str | Non
 
 
 def for_config_target(recipe: Recipe | None, gpu: str, *, steam_proton: bool) -> Recipe | None:
+    if recipe and "hzd-dlss-unlocker" in recipe.dependencies:
+        if not steam_proton or gpu not in ("rdna2", "rdna3", "rdna35", "rdna4"):
+            return replace(recipe, dependencies=(), recommended_input=None)
+        return replace(recipe, ini={**recipe.ini, "Spoofing.Dxgi": "false"}, native_dlls=("winmm",))
     if recipe and (profile := recipe.game_config_profile) and not (steam_proton and gpu in profile.gpus):
         return replace(recipe, game_config=(), game_config_profile=None, recommended_input=profile.fallback_input,
                        quality_owner="panel", optiscaler_fg=True)
