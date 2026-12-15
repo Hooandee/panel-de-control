@@ -1,12 +1,13 @@
-import { DialogButton, Focusable, PanelSectionRow, ToggleField } from "@decky/ui";
+import { DialogButton, Focusable, NavEntryPositionPreferences, PanelSectionRow, ToggleField } from "@decky/ui";
 import { FC, useEffect, useRef, useState } from "react";
 import { LuBluetoothOff, LuCheck, LuPencil, LuPlus, LuSearch, LuSend, LuTrash2 } from "react-icons/lu";
 
 import {
   deleteEInkDesign, getEInkState, pauseJsauxEInkApp, searchEInk, setEInkPrefs,
-  type EInkDesign, type EInkPrefs, type EInkScreen, type EInkState,
+  type EInkDesign, type EInkPrefs, type EInkScreen, type EInkStandbyFace, type EInkState, type EInkStyle,
 } from "../../api";
 import { BatteryGlyph } from "../../components/BatteryGlyph";
+import { rowChipStyle } from "../../components/chipStyle";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useLive } from "../../components/editor";
 import { Loading } from "../../components/Loading";
@@ -19,11 +20,13 @@ import { openEditor } from "../editorRoute";
 import { SectionLabel, SettingDropdown, StatusPill, type StatusTone } from "../parts";
 import { OnPanelDot, TileRows, tileStyle } from "../tiles";
 import { MAX_BLOCKS } from "./designGrid";
-import { chosenDesign, designRevision, einkDesigns, forgetEInkDesigns, sceneOf, TEMPLATES, templateDesign } from "./designs";
-import { ROTATABLE } from "./director";
+import { chosenDesign, designRevision, einkDesigns, forgetEInkDesigns, sceneOf, screenOfScene, TEMPLATES, templateDesign } from "./designs";
+import { ROTATABLE, rotationSlot } from "./director";
 import { renderScreen, repaintEInk, showOnPanel } from "./engine";
 import { EINK_HEIGHT, EINK_WIDTH, digest } from "./frame";
 import { InkPreview } from "./InkPreview";
+import { surpriseStyle } from "./styles/choose";
+import { STANDBY_FACES, STYLE_IDS } from "./styles/types";
 
 const POLL_MS = 3000;
 const SCREENS: EInkScreen[] = ["composer", "newspaper", "bonsai", "forgotten", "clock", "weather", "calendar", "dashboard", "game", "achievements", "photos", "notebook", "steam"];
@@ -55,12 +58,17 @@ const THUMB_TTL_MS = 10 * 60_000;
 const THUMB_GAP_MS = 80;
 const thumbs = new Map<string, { key: string; bits: Uint8Array }>();
 let queue: Promise<unknown> = Promise.resolve();
-function thumbnail(slot: string, screen: EInkScreen, prefs: EInkPrefs, design: EInkDesign | null): Promise<Uint8Array> {
-  const key = `${slot}|${Math.floor(Date.now() / THUMB_TTL_MS)}|${JSON.stringify(prefs)}|${design ? JSON.stringify(design.blocks) : ""}`;
+function thumbnail(slot: string, screen: EInkScreen, prefs: EInkPrefs, design: EInkDesign | null,
+  style?: EInkStyle): Promise<Uint8Array> {
+  // A picture drawn in a look it was handed does not change when another look is chosen: the strip
+  // of looks keeps its thumbnails instead of drawing all eight again on every tap.
+  const { style: _global, styles: _perScreen, ...rest } = prefs;
+  const settings = JSON.stringify(style ? rest : prefs);
+  const key = `${slot}|${Math.floor(Date.now() / THUMB_TTL_MS)}|${settings}|${design ? JSON.stringify(design.blocks) : ""}|${style ?? ""}`;
   const cached = thumbs.get(slot);
   if (cached?.key === key) return Promise.resolve(cached.bits);
   const job = queue.then(() => new Promise((r) => setTimeout(r, THUMB_GAP_MS)))
-    .then(() => renderScreen(screen, prefs, Date.now(), THUMB_SCALE, design)).then(({ bits }) => {
+    .then(() => renderScreen(screen, prefs, Date.now(), THUMB_SCALE, design, style)).then(({ bits }) => {
     thumbs.set(slot, { key, bits });
     return bits;
   });
@@ -96,6 +104,80 @@ const Tile: FC<{ slot?: string; screen: EInkScreen; prefs: EInkPrefs; label: str
           whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}</span>
       </div>
     </Focusable>
+  );
+};
+
+// The looks, with Surprise at the head: it is the default and the one that keeps the panel alive.
+type StyleChoice = "surprise" | EInkStyle;
+const STYLE_CHOICES: StyleChoice[] = ["surprise", ...STYLE_IDS];
+const CHIP_W = 84;
+
+/** One look, with the page as it is now painted in it. Tapping it shows it in the big preview. */
+const StyleChip: FC<{ choice: StyleChoice; style: EInkStyle; screen: EInkScreen; prefs: EInkPrefs;
+  design: EInkDesign | null; active: boolean; onPick: () => void }> = ({ choice, style, screen, prefs, design, active, onPick }) => {
+  const { t } = useI18n();
+  const [bits, setBits] = useState<Uint8Array | null>(null);
+  const [focused, setFocused] = useState(false);
+  const chip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let live = true;
+    void thumbnail(`style:${choice}:${screen}`, screen, prefs, design, style)
+      .then((value) => { if (live) setBits(value); }).catch(() => undefined);
+    return () => { live = false; };
+    // Not the chosen look: this chip paints the one it is named after, whatever the settings say.
+  }, [choice, style, screen, prefs.city?.name, prefs.standby_face, prefs.rotate_minutes,
+    design ? JSON.stringify(design.blocks) : ""]);
+  const pick = useLive(onPick);
+  return (
+    <Focusable ref={chip} onActivate={pick} onClick={pick}
+      onGamepadFocus={() => {
+        setFocused(true);
+        // The strip is wider than the menu: the look being looked at is brought into view.
+        chip.current?.scrollIntoView({ block: "nearest", inline: "center" });
+      }}
+      onGamepadBlur={() => setFocused(false)} onOKActionDescription={t("accessories.action.preview")}
+      style={{ ...tileStyle(focused, active), width: CHIP_W, flex: "0 0 auto", padding: theme.space.xs, gap: 2 }}>
+      <InkPreview bits={bits} label={t(`eink.style.${choice}`)} width={THUMB_W} height={THUMB_H}
+        style={{ padding: 2, boxShadow: "none" }} />
+      <span style={{ fontSize: 10, fontWeight: 750, letterSpacing: 0.2, maxWidth: "100%", whiteSpace: "nowrap", overflow: "hidden",
+        textOverflow: "ellipsis", color: active || focused ? theme.color.textPrimary : theme.color.textMuted }}>
+        {t(`eink.style.${choice}`)}
+      </span>
+    </Focusable>
+  );
+};
+
+/** The row of looks under the preview, and the clock face when the look on show is the Standby one. */
+const StylePicker: FC<{ screen: EInkScreen; prefs: EInkPrefs; design: EInkDesign | null; choice: StyleChoice;
+  style: EInkStyle; forAll: boolean; onChoose: (choice: StyleChoice) => void; onForAll: (on: boolean) => void;
+  onFace: (face: EInkStandbyFace) => void }> = ({ screen, prefs, design, choice, style, forAll, onChoose, onForAll, onFace }) => {
+  const { t } = useI18n();
+  const face = prefs.standby_face ?? "round";
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: theme.space.xs }}>
+      <SectionLabel>{t("eink.ui.style")}</SectionLabel>
+      <Focusable flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X}
+        style={{ display: "flex", gap: theme.space.xs, overflowX: "auto", scrollbarWidth: "none", paddingBottom: 2 }}>
+        {STYLE_CHOICES.map((value) => (
+          <StyleChip key={value} choice={value} style={value === "surprise" ? style : value} screen={screen} prefs={prefs}
+            design={design} active={value === choice} onPick={() => onChoose(value)} />
+        ))}
+      </Focusable>
+      {style === "standby" && (
+        <Focusable flow-children="row" navEntryPreferPosition={NavEntryPositionPreferences.MAINTAIN_X}
+          style={{ display: "flex", gap: theme.space.xs }}>
+          {STANDBY_FACES.map((value) => (
+            <DialogButton key={value} onClick={() => onFace(value)}
+              style={{ ...rowChipStyle(value === face), flex: 1, minWidth: 0, justifyContent: "center", padding: "5px 6px",
+                fontSize: 11, fontWeight: 700 }}>
+              {t(`eink.face.${value}`)}
+            </DialogButton>
+          ))}
+        </Focusable>
+      )}
+      <ToggleField label={t("eink.ui.style.all")} description={t("eink.ui.style.all.desc")} checked={forAll}
+        onChange={onForAll} />
+    </div>
   );
 };
 
@@ -164,6 +246,9 @@ const Empty: FC<{ status: Status; onDone: () => void }> = ({ status, onDone }) =
 };
 
 let lastDraft: EInkScreen | null = null;
+// Whether a look the user picks is meant for every page or only for the one on show. A choice about
+// how to choose, not a setting: it is remembered while the menu is open, not written to disk.
+let lastForAll = true;
 
 export const EInkPanel: FC = () => {
   const { t } = useI18n();
@@ -176,6 +261,10 @@ export const EInkPanel: FC = () => {
   const [failed, setFailed] = useState(false);
   const [designs, setDesigns] = useState<EInkDesign[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
+  // The look the user just tapped, before the backend has heard about it.
+  const [styleDraft, setStyleDraft] = useState<{ screen: EInkScreen; choice: StyleChoice } | null>(null);
+  const [forAll, setForAllState] = useState(lastForAll);
+  const setForAll = (on: boolean) => { lastForAll = on; setForAllState(on); };
   // The last change sent to the backend: what is shown waits for it.
   const settled = useRef<Promise<unknown>>(Promise.resolve());
   const refresh = () => {
@@ -200,23 +289,31 @@ export const EInkPanel: FC = () => {
   const prefs = state?.prefs ?? null;
   const pinned = prefs && prefs.mode !== "auto" ? prefs.mode : null;
   const scene = state?.last_push?.ok ? state.last_push.scene ?? "" : "";
-  const lastScene = SCREENS.includes(scene.split(":")[0] as EInkScreen) ? scene.split(":")[0] as EInkScreen : null;
+  const lastScene = SCREENS.includes(screenOfScene(scene) as EInkScreen) ? screenOfScene(scene) as EInkScreen : null;
   const current: EInkScreen = draft ?? pinned ?? lastScene ?? "newspaper";
   // What the user just picked counts at once: the backend hears about it, but the page on screen
   // (and the one "Show" would send) must not wait for the round trip.
   const mine = prefs ? chosenDesign(designs, { design: picked ?? prefs.design }) : null;
   const page = current === "composer" ? mine : null;
 
+  // The look on show: what the user just tapped, else what was chosen for this page, else the global
+  // one. Surprise resolves to the look the panel would be wearing right now.
+  const choice: StyleChoice = (styleDraft?.screen === current ? styleDraft.choice : null)
+    ?? (prefs ? prefs.styles?.[current] ?? prefs.style ?? "surprise" : "surprise");
+  const look = prefs && choice === "surprise"
+    ? surpriseStyle(rotationSlot(Date.now(), prefs.rotate_minutes))
+    : choice === "surprise" ? "editorial" : choice;
+
   useEffect(() => {
     if (!prefs) return undefined;
     let live = true;
-    void renderScreen(current, prefs, Date.now(), 1, page).then(async ({ bits, frame }) => {
+    void renderScreen(current, prefs, Date.now(), 1, page, look).then(async ({ bits, frame }) => {
       const sum = await digest(frame);
       if (live) setPreview({ bits, sum });
     }).catch(() => undefined);
     return () => { live = false; };
     // The design's own pieces are part of what is drawn: editing one has to redraw the preview.
-  }, [current, JSON.stringify(prefs), page ? designRevision(page) : "", Math.floor(Date.now() / 60_000)]);
+  }, [current, look, JSON.stringify(prefs), page ? designRevision(page) : "", Math.floor(Date.now() / 60_000)]);
 
   if (!state || !prefs) {
     return failed
@@ -229,7 +326,7 @@ export const EInkPanel: FC = () => {
   // Live pages (a clock, friends online) redraw slightly differently every minute: what is on the panel
   // is the page that was last sent, not a pixel-identical copy of this preview. Two designs are both
   // the "composer" screen, so the frame is named after the very design that was sent.
-  const onPanel = (!!preview && preview.sum === state.shown) || (!!state.last_push?.ok && scene === sceneOf(current, page));
+  const onPanel = (!!preview && preview.sum === state.shown) || (!!state.last_push?.ok && scene === sceneOf(current, page, look));
   const update = (changes: Parameters<typeof setEInkPrefs>[0]) => {
     const job = setEInkPrefs(changes).then((r) => { if (r.ok) setState(r as unknown as EInkState); }).catch(() => undefined);
     settled.current = job;
@@ -243,7 +340,8 @@ export const EInkPanel: FC = () => {
       await settled.current;
       if (prefs.mode !== "auto") await update({ mode: current, ...(page ? { design: page.id } : {}) });
       else if (page && prefs.design !== page.id) await update({ design: page.id });
-      await showOnPanel(current, { ...prefs, mode: prefs.mode === "auto" ? "auto" : current, design: page?.id ?? prefs.design }, "user", page);
+      await showOnPanel(current, { ...prefs, mode: prefs.mode === "auto" ? "auto" : current, design: page?.id ?? prefs.design },
+        "user", page, look);
       setDraft(null);
       refresh();
     } finally {
@@ -256,6 +354,19 @@ export const EInkPanel: FC = () => {
   const toggleRotation = (screen: EInkScreen) => {
     const next = rotation.has(screen) ? prefs.rotation.filter((s) => s !== screen) : [...prefs.rotation, screen];
     if (next.length) update({ rotation: next });
+  };
+
+  /**
+   * A look is kept the moment it is tapped: for every page, or for this one alone. Choosing it for
+   * all also clears what this page had of its own, or the page would go on wearing that instead.
+   */
+  const chooseStyle = (value: StyleChoice) => {
+    setStyleDraft({ screen: current, choice: value });
+    const rest = { ...(prefs.styles ?? {}) };
+    delete rest[current];
+    // Surprise is the panel choosing for itself: it always lets go of every page, not just this one.
+    const global = forAll || value === "surprise";
+    void update(global ? { style: value, styles: rest } : { styles: { ...rest, [current]: value } }).then(repaintEInk);
   };
 
   const openDesign = (design: EInkDesign) => openEditor({
@@ -318,6 +429,9 @@ export const EInkPanel: FC = () => {
                 {currentName}{pinned === current ? ` · ${t("eink.ui.pinned")}` : ""}
               </span>
             </div>
+            <StylePicker screen={current} prefs={prefs} design={page} choice={choice} style={look} forAll={forAll}
+              onChoose={chooseStyle} onForAll={setForAll}
+              onFace={(face) => void update({ standby_face: face }).then(repaintEInk)} />
             <DialogButton onClick={() => void show()} aria-disabled={!canShow || onPanel}
               style={{ opacity: canShow ? 1 : 0.5, width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, fontWeight: 750,
                 background: onPanel ? theme.color.hairline : theme.color.accent, color: onPanel ? theme.color.textMuted : theme.color.onAccent }}>

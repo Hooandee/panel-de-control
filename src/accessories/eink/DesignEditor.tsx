@@ -16,6 +16,7 @@ import { useI18n } from "../../i18n";
 import { focusControl } from "../../navigation/refocusWhenRemoved";
 import { theme } from "../../theme";
 import { DIRECTIONS } from "../DrawEditor";
+import { TEXT_FACES } from "./composer";
 import { COLUMNS, fitPage, MAX_BLOCKS, moveBlock, reorder, resizeBlock, ROWS } from "./designGrid";
 import { CATEGORIES, CATEGORY_BLOCKS, forgetEInkDesigns, newBlock, type BlockCategory, type BlockType } from "./designs";
 import { renderScreen, repaintEInk, showOnPanel } from "./engine";
@@ -26,6 +27,7 @@ import { InkPreview } from "./InkPreview";
 const PREVIEW_MS = 150;
 const CATEGORIES_PER_ROW = 3;
 const PIECES_PER_ROW = 2;
+const FONTS_PER_ROW = 3;
 // The page is drawn once at panel size and scaled by CSS, so the stage needs no whole scale of its own.
 const FIT = { width: EINK_WIDTH, height: EINK_HEIGHT, min: 1, max: 1, initial: 1 };
 
@@ -321,8 +323,16 @@ export const DesignBody: FC<{ initial: EInkDesign; prefs: EInkPrefs; onSaved: (i
       return (
         <InspectorGroup label={t("eink.design.lookText")}>
           <Field value={current.text ?? ""} max={120} onChange={(text) => update({ text })} />
-          <Segmented options={(["serif", "display", "sans"] as const).map((value) => ({ value, label: t(`eink.design.font.${value}`) }))}
-            value={current.font ?? "serif"} onChange={(value) => update({ font: value })} />
+          {/* Eleven faces: the three of the paper look and the signature face of each other look. */}
+          {chunk(TEXT_FACES, FONTS_PER_ROW).map((row, r) => (
+            <ChipRow key={r}>
+              {row.map((value) => (
+                <Chip key={value} active={(current.font ?? "serif") === value} label={t(`eink.design.font.${value}`)}
+                  onPick={() => update({ font: value })} />
+              ))}
+              {row.length < FONTS_PER_ROW && <div style={{ flex: FONTS_PER_ROW - row.length }} />}
+            </ChipRow>
+          ))}
           <Segmented options={(["s", "m", "l", "xl", "fit"] as const).map((value) => ({ value, label: t(`eink.design.size.${value}`) }))}
             value={current.size ?? "m"} onChange={(value) => update({ size: value })} />
           <Segmented options={[

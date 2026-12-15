@@ -46,13 +46,15 @@ const beta: EInkDesign = { id: "bbbbbbbb", name: "Beta", blocks: [{ type: "cover
 
 const prefs = (over: Partial<EInkPrefs> = {}): EInkPrefs => ({
   enabled: true, mode: "auto", rotation: ["bonsai"], rotate_minutes: 45, follow_game: true, notebook: true,
-  sleep: "bonsai", city: null, design: "aaaaaaaa", bonsai: { seed: 1, planted_at: 1, base_minutes: 10 }, ...over,
+  // A look of its own, not Surprise: what is on the panel must not depend on the hour of the test.
+  sleep: "bonsai", city: null, design: "aaaaaaaa", style: "editorial", styles: {}, standby_face: "round",
+  bonsai: { seed: 1, planted_at: 1, base_minutes: 10 }, ...over,
 });
 
 const state = (over: Partial<EInkState> = {}): EInkState => ({
   supported: true, bluetooth: "on", detected: true, remembered: true, rssi: -50, battery: 80, battery_at: 0,
   battery_source: "panel", battery_log: [], probe: "ready", busy_by: null, pending: null,
-  last_push: { at: 1, ok: true, kind: "user", scene: sceneOf("composer", alpha), fast: true },
+  last_push: { at: 1, ok: true, kind: "user", scene: sceneOf("composer", alpha, "editorial"), fast: true },
   writes: { last_hour: 1, last_day: 1 }, sleep_frame: false, shown: null, official_active: false,
   prefs: prefs(), ...over,
 });
@@ -76,6 +78,45 @@ async function open() {
   fireEvent.click(screen.getByText("eink.screen.composer"));
   await settle();
 }
+
+describe("the strip of looks under the preview", () => {
+  it("keeps the look the user taps for every page, and drops what that page had of its own", async () => {
+    api.state.mockResolvedValue(state({ prefs: prefs({ styles: { composer: "retro" } }) }));
+    await open();
+    fireEvent.click(screen.getByText("eink.style.swiss"));
+    await settle();
+    expect(api.setPrefs).toHaveBeenCalledWith({ style: "swiss", styles: {} });
+  });
+
+  it("keeps it for this page alone when the user says so", async () => {
+    await open();
+    fireEvent.click(screen.getByLabelText("eink.ui.style.all"));
+    await settle();
+    fireEvent.click(screen.getByText("eink.style.retro"));
+    await settle();
+    expect(api.setPrefs).toHaveBeenCalledWith({ styles: { composer: "retro" } });
+  });
+
+  it("hands every page back to the panel when the user asks to be surprised", async () => {
+    api.state.mockResolvedValue(state({ prefs: prefs({ style: "swiss", styles: { composer: "retro" } }) }));
+    await open();
+    fireEvent.click(screen.getByLabelText("eink.ui.style.all"));
+    await settle();
+    fireEvent.click(screen.getByText("eink.style.surprise"));
+    await settle();
+    expect(api.setPrefs).toHaveBeenCalledWith({ style: "surprise", styles: {} });
+  });
+
+  it("offers the clock faces only while the Standby look is the one on show", async () => {
+    await open();
+    expect(screen.queryByText("eink.face.segments")).toBeNull();
+    fireEvent.click(screen.getByText("eink.style.standby"));
+    await settle();
+    fireEvent.click(screen.getByText("eink.face.segments"));
+    await settle();
+    expect(api.setPrefs).toHaveBeenCalledWith({ standby_face: "segments" });
+  });
+});
 
 describe("the designs row of the quick access menu", () => {
   it("knows that another design is not the one on the faceplate", async () => {
@@ -101,7 +142,7 @@ describe("the designs row of the quick access menu", () => {
     await settle();
     expect(api.setPrefs).toHaveBeenCalledWith({ design: beta.id });
     expect(engine.show).toHaveBeenCalledWith("composer", expect.objectContaining({ design: beta.id }), "user",
-      expect.objectContaining({ id: beta.id }));
+      expect.objectContaining({ id: beta.id }), "editorial");
   });
 
   it("draws the preview again when the design itself changed", async () => {
