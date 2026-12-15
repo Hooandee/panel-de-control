@@ -60,6 +60,20 @@ def test_steam_lite_profile_requires_the_game_provider(zenless, service):
     assert BUILD not in service.game(APPID)["recipe_info"]["automatic_builds"]
 
 
+def test_missing_provider_never_redirects_lite_to_another_folder(zenless, service, tmp_path, monkeypatch):
+    _, game = zenless
+    provider = _write((game / EXE).with_name(PROVIDER), "original")
+    other = _write(game / "another-folder" / PROVIDER, "unrelated")
+    monkeypatch.setattr(service.cache, "ensure", lambda *_: _write(tmp_path / PROVIDER, "lite"))
+    assert BUILD in service.game(APPID)["recipe_info"]["automatic_builds"]
+    checkpoint = service.begin_scaler_transition(APPID)
+    provider.unlink()
+    with pytest.raises(UpscalerError, match="dll_no_target"):
+        service.install(APPID, {"build": BUILD, "confirm_anti_cheat": True})
+    assert other.read_text() == "unrelated"
+    service.finish_scaler_transition(APPID, checkpoint["token"], rollback=True)
+
+
 def test_managed_lite_install_changes_only_the_game_provider_and_launch_argv(zenless, service, tmp_path, monkeypatch):
     _, game = zenless
     target = game / EXE
@@ -126,14 +140,30 @@ def test_managed_lite_install_changes_only_the_game_provider_and_launch_argv(zen
     assert provider.read_text() == "original provider"
     assert all(path.read_text() == data for path, data in files.items())
 
+    restarted = _service(zenless, tmp_path / "state", service.proc)
+    assert restarted.game(APPID)["launch_removal_pending"]
+    provider.write_text("updated by Steam")
+    assert restarted.uninstall(APPID)["args"] == ["-use-d3d12"]
+    assert provider.read_text() == "updated by Steam"
+    empty = {"version": 1, "env": [], "wrappers": {"before": [], "applied": [], "added": []}}
+    restarted.set_launch_receipt(APPID, "upscaler", {**empty, "pending": True})
+    assert restarted.game(APPID)["launch_removal_pending"]
+    restarted.set_launch_receipt(APPID, "upscaler", empty)
+    assert not restarted.game(APPID).get("launch_removal_pending")
+    with pytest.raises(UpscalerError, match="not_patched"):
+        restarted.uninstall(APPID)
 
-def test_explicit_executable_selection_stays_on_the_generic_dll_path(zenless, service, tmp_path, monkeypatch):
+
+def test_explicit_launcher_keeps_steam_options_and_only_changes_the_game_provider(zenless, service, tmp_path, monkeypatch):
     _, game = zenless
-    _write((game / EXE).with_name(PROVIDER))
+    provider = _write((game / EXE).with_name(PROVIDER), "original")
+    other = _write(game / "another-folder" / PROVIDER, "unrelated")
     asset_id = catalog.BUILDS[BUILD].replace[PROVIDER]
-    payload = _write(tmp_path / "download" / PROVIDER)
+    payload = _write(tmp_path / "download" / PROVIDER, "lite")
     monkeypatch.setattr(service.cache, "ensure", lambda asset, *_: {asset_id: payload}[asset.id])
     service.set_exe(APPID, "HYP.exe")
     result = service.install(APPID, {"build": BUILD, "confirm_anti_cheat": True})
     assert not result.get("wrappers")
+    assert provider.read_text() == "lite"
+    assert other.read_text() == "unrelated"
     assert service.game(APPID)["install"]["exe"] == "HYP.exe"

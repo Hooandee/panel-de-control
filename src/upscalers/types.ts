@@ -178,6 +178,7 @@ export interface FailedBuild {
 }
 
 export interface GameDetail {
+  launch_removal_pending?: boolean;
   skyrim_upscaling?: { install_ready: boolean };
   auto_repair_attempt?: AutoRepairAttempt;
   auto_correction?: AutoCorrection;

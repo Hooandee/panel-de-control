@@ -1156,8 +1156,9 @@ class UpscalerService:
             except auto_recipes.RecipeError:
                 recipe_info["automatic"] = []
                 recipe_info["blocked"] = True
-        dll_profile = zenless.profile(installed, entry.get("exe"), self.gpu, self.device)
-        if dll_profile and recipe_info:
+        dll_profile = zenless.profile(installed, self.gpu, self.device)
+        if (dll_profile and recipe_info and entry.get("exe") in (None, dll_profile.exe)
+                and zenless.ready(installed.root, dll_profile)):
             recipe_info.setdefault("automatic_builds", []).append(dll_profile.recommended_build)
         required, prefer = _signing(recipe, analysis)
         failed = _failed_builds(entry)
@@ -1182,6 +1183,7 @@ class UpscalerService:
                 selected = solutions.get((install or {}).get("build")) or skyrim.offer_fg(selected)
         return {
             **({"skyrim_upscaling": upscaling} if upscaling is not None else {}),
+            **({"launch_removal_pending": True} if "pending_launch_args" in entry else {}),
             "solution": selected, "solutions": solutions,
             "preferred": catalog.preferred_build(self.gpu, _recommending(recipe, automatic, bool(recipe_info and recipe_info.get("blocked"))),
                                                  self.device, require_signed=required, prefer_signed=prefer, failed=frozenset(failed)),
@@ -1788,6 +1790,8 @@ class UpscalerService:
         return None
 
     def _install(self, appid: str, choice: dict, automatic_operation: dict | None = None) -> dict:
+        if "pending_launch_args" in self.state["games"].get(appid, {}):
+            raise UpscalerError("launch_removal_pending")
         correction = None
         if ticket := choice.get("auto_correction_ticket"):
             entry = self.state["games"].get(appid, {})
@@ -2648,15 +2652,19 @@ class UpscalerService:
         if name not in build.replace or set(build.replace) - {name, loader, framegen}:
             raise UpscalerError("dll_unsupported")
         entry = self._game_state(appid)
-        profile = zenless.profile(installed, entry.get("exe"), self.gpu, self.device)
+        profile = zenless.profile(installed, self.gpu, self.device)
         if profile and profile.recommended_build != build.id:
             profile = None
         targets = analysis.get("dll_targets", [])
+        chosen_exe = entry.get("exe")
+        managed_launch = profile and chosen_exe in (None, profile.exe)
         if profile:
-            if not self.scaler_transitions.pending(appid):
+            if not zenless.ready(installed.root, profile):
+                raise UpscalerError("dll_no_target")
+            if managed_launch and not self.scaler_transitions.pending(appid):
                 raise UpscalerError("recipe_transaction_required")
             targets = [Path(profile.exe).with_name(name).as_posix()]
-            analysis = {**analysis, "exe": profile.exe}
+            analysis = {**analysis, "exe": chosen_exe or profile.exe}
         has_legacy = any(Path(path).name.lower() == legacy for path in targets)
         if set(build.legacy_replace) - {loader, framegen}:
             raise UpscalerError("dll_unsupported")
@@ -2691,9 +2699,9 @@ class UpscalerService:
         downloaded = {destination: fetched[asset.id] for destination, asset in assets.items()}
         launch = None
         args = []
-        if profile:
-            if zenless.profile(installed, entry.get("exe"), self.gpu, self.device) != profile:
-                raise UpscalerError("dll_no_target")
+        if profile and (entry.get("exe") != chosen_exe or not zenless.ready(root, profile)):
+            raise UpscalerError("dll_no_target")
+        if managed_launch:
             try:
                 launch = zenless.launch(Path(self.home), profile)
             except OSError:
@@ -3633,11 +3641,13 @@ class UpscalerService:
     def _uninstall(self, appid: str) -> dict:
         entry = self._game_state(appid)
         install = entry.get("install")
-        if not isinstance(install, dict):
-            raise UpscalerError("not_patched")
         installed = self._find(appid)
         if installed and games.running_under(installed.root, self.proc):
             raise UpscalerError("running")
+        if not isinstance(install, dict):
+            if "pending_launch_args" in entry:
+                return {"overrides": [], "args": entry["pending_launch_args"]}
+            raise UpscalerError("not_patched")
         self._update_job(phase="restore")
         if _is_helix(install) and installed is None:
             raise UpscalerError("not_installed")
@@ -3677,6 +3687,8 @@ class UpscalerService:
             except Exception as error:  # noqa: BLE001 — observation must not interrupt removal
                 removal["observation_error"] = type(error).__name__
         entry["last_removal"] = removal
+        if appid == zenless.APPID and _launch_result(install).get("env", {}).get("PDC_ZZZ_EXE"):
+            entry["pending_launch_args"] = result["args"]
         entry["install"] = None
         self._save()
         return result
@@ -4282,9 +4294,16 @@ class UpscalerService:
 
     def set_launch_receipt(self, appid: str, owner: str, receipt: dict | None) -> bool:
         try:
-            return self.launch_receipts.set(self._launch_owner(appid), owner, receipt)
+            saved = self.launch_receipts.set(self._launch_owner(appid), owner, receipt)
         except ValueError as error:
             raise UpscalerError(str(error)) from None
+        if (saved and appid == zenless.APPID and owner == "upscaler" and receipt and not receipt.get("pending")
+                and not receipt["env"] and not receipt["wrappers"]["added"]):
+            with self._state_lock:
+                entry = self.state["games"].get(appid, {})
+                if entry.pop("pending_launch_args", None) is not None:
+                    self._save()
+        return saved
 
     def press_key(self, appid: str, action: str) -> dict:
         """OptiScaler hotkeys for devices without a keyboard; only while the game runs."""

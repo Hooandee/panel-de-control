@@ -30,25 +30,28 @@ exec "${command[@]}"
 """
 
 
-def profile(installed, chosen_exe, gpu, device):
+def profile(installed, gpu, device):
     if (installed.appid != APPID or installed.native or installed.shortcut or installed.launcher
             or installed.manual_location or device not in ("steam_deck_lcd", "steam_deck_oled")):
         return None
     recipe = recipe_catalog.bundled().match(APPID, "dll", game_build=installed.build_id)
-    if not recipe or not recipe.exe or (chosen_exe and chosen_exe != recipe.exe):
+    if not recipe or not recipe.exe:
         return None
     build = catalog.BUILDS.get(recipe.recommended_build)
     if not build or not build.available or not catalog.build_supported(build, gpu, device):
         return None
-    root = installed.root
+    return recipe
+
+
+def ready(root: Path, recipe) -> bool:
     try:
         for rel in (Path("HYP.exe"), Path(recipe.exe), Path(recipe.exe).with_name(PROVIDER)):
             path = root / rel
             if not path.is_file() or path.resolve() != root.resolve() / rel:
-                return None
+                return False
     except (OSError, RuntimeError):
-        return None
-    return recipe
+        return False
+    return True
 
 
 def launch(home: Path, recipe) -> dict:

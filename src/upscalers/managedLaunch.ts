@@ -25,7 +25,8 @@ const writing = new Set<string>();
 async function confirmed(liveAppid: number, value: string): Promise<boolean> {
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await new Promise((resolve) => setTimeout(resolve, 120));
-    if ((await readAppDetails(liveAppid, 400).catch(() => null))?.launch === value) return true;
+    const details = await readAppDetails(liveAppid, 400).catch(() => null);
+    if (details?.launch === value && details.launchKnown !== false) return true;
   }
   return false;
 }
@@ -57,6 +58,7 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
     const nonSteam = options.isNonSteam ?? (appid.startsWith("ns:") || liveAppid > 0x7fffffff);
     const launchAppid = nonSteam ? undefined : appid;
     const requireKnown = options.gePlan || options.rollbackGe || (options.restoreMissing && receipt)
+      || (owner === "upscaler" && launchAppid === "4162040")
       || requiresLauncher(launchAppid, desired.env, desired.wrappers, receipt);
     if (options.rollbackGe?.launchUnchanged && !options.rollbackGe.prior.length
       && !receipt?.env.length && !receipt?.wrappers.added.length && !pending) return finish(true, "unchanged");

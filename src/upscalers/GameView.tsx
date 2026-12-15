@@ -762,16 +762,15 @@ export const GameView: FC<{
     modelChanged && !!installedBuild?.models?.length && !!selectedModels?.length && t("up.change.model", { from: t(`up.model.${install.options.model ?? installedBuild.models[0]}`), to: t(`up.model.${choice.model ?? selectedModels?.[0] ?? "lite"}`) }),
   ].filter((line): line is string => !!line);
 
-  const subtitle = !detail ? null
-    : detail.native ? null
+  const subtitle = !detail || detail.launch_removal_pending || detail.native ? null
     : playing ? t("up.sub.playing")
     : install ? (fallback?.observed ?? runs)
     : detail.analysis.foreign ? externalHelix ? "" : t("up.sub.foreign")
     : uses.length ? t(preferredBuild ? "up.sub.usesBetter" : "up.sub.uses", { name: uses.join(", ") })
     : null;
 
-  return (
-    <Focusable style={{ display: "flex", flexDirection: "column", gap: theme.space.sm }}>
+  const header = (
+    <>
       {!borrowedBack && <Row><CompactBackAction onBack={onBack} label={t("up.back")} /></Row>}
 
       <div style={{ display: "flex", gap: theme.space.md, alignItems: "center", animation: "pdc-up-in 200ms ease" }} data-pdc-up-motion>
@@ -781,7 +780,23 @@ export const GameView: FC<{
           {subtitle && <span style={{ fontSize: theme.font.caption + 1, color: theme.color.textMuted }}>{subtitle}</span>}
         </div>
       </div>
-
+    </>
+  );
+  const layout = { display: "flex", flexDirection: "column", gap: theme.space.sm } as const;
+  if (detail?.launch_removal_pending) {
+    return (
+      <Focusable style={layout}>
+        {header}
+        <Notice icon={<LuTriangleAlert size={16} />} tone="warn">{t("up.error.launch_removal_pending")}</Notice>
+        {message && <Note tone="warn">{message}</Note>}
+        <Row><ActionButton primary label={t("up.retry")} disabled={running || gameRunning}
+          onPress={() => start(() => uninstallUpscaler(appid))} /></Row>
+      </Focusable>
+    );
+  }
+  return (
+    <Focusable style={layout}>
+      {header}
       {detail ? (
         <div style={{ ...theme.card, padding: `${theme.space.md}px`, display: "flex", flexDirection: "column", gap: 6 }}>
           {spatialInstalled && (spatial || !install) ? (

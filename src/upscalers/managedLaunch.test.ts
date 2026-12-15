@@ -53,6 +53,18 @@ describe("managed launch receipt", () => {
     expect(state.launch).toBe("%command% -dx12");
   });
 
+  it("does not mistake an unavailable Steam readback for confirmed empty options", async () => {
+    state.launch = "";
+    const remove = () => applyManagedLaunch("4162040", 4162040, "upscaler", {});
+    await applyManagedLaunch("4162040", 4162040, "upscaler", { env: { PDC_ZZZ_EXE: "game.exe" }, wrappers: ["pdc-zenless"] });
+    vi.mocked(writeLaunchOptions).mockImplementationOnce(() => { state.launchKnown = false; return true; });
+    expect((await remove()).ok).toBe(false);
+    expect(state.receipt?.pending).toBe(true);
+    state.launchKnown = true;
+    expect((await remove()).ok).toBe(true);
+    expect(state.launch).toBe("");
+  });
+
   it("does not write launch options when ownership preparation fails", async () => {
     const beforeApply = vi.fn(async () => { throw new Error("record_failed"); });
     const result = await applyManagedLaunch("1", 1, "upscaler", { env: { TEST: "1" } }, { beforeApply });
