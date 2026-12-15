@@ -45,6 +45,9 @@ _SAFE_TRANSFERS = 3
 _SAFE_AFTER = frozenset({"write", "rejected", "invalid", "ack", "disconnected", "notify"})
 _RESCAN_S = 10.0
 _ADVERT_BATTERY_S = 3600.0
+# How long a charge reading still says anything about the panel. Older than this it is unknown: the
+# plate may have been charged since, and a budget held down by a stale 3 % would never let go.
+_BATTERY_FRESH_S = 3600.0
 # BlueZ drops an unpaired device ~30 s after it stops listening; the panel is still there.
 _SEEN_S = 900.0
 _BATTERY_LOG_GAP_S = 3600.0
@@ -143,7 +146,7 @@ class EInkService:
         self._address: str | None = address if isinstance(address, str) and address else None
         governor = stored.get("governor")
         self._governor = Governor(clock, governor if isinstance(governor, dict) else None, LIMITS,
-                                  battery=lambda: self._battery)
+                                  battery=self._fresh_battery)
         self._battery_log = _battery_log(stored.get("battery_log"))
         self._sleep_frame: bytes | None = self._read_sleep_frame()
         self._bluetooth = "unknown"
@@ -447,6 +450,16 @@ class EInkService:
         if changed:
             self._log("WARNING" if value == "error" else "INFO", "eink_bluetooth", state=value, detail=detail)
 
+    def _fresh_battery(self) -> int | None:
+        """What the panel last said about its charge, while that is recent enough to mean anything.
+
+        Read without the lock: the budget asks for it from inside it.
+        """
+        percent, at = self._battery, self._battery_at
+        if percent is None or at is None or self._clock() - at >= _BATTERY_FRESH_S:
+            return None
+        return percent
+
     def _note_battery(self, percent: int, source: str) -> None:
         now = self._clock()
         self._battery, self._battery_at, self._battery_source = percent, now, source
@@ -482,6 +495,18 @@ class EInkService:
             return
         if advert.connected and self._link is None:
             self._hold("other")
+            return
+        # Looking for the panel may have brought a fresher charge with it: what the budget allowed a
+        # moment ago, with an older reading, is worth asking again before spending it.
+        with self._lock:
+            if self._pending is not request:
+                return
+            decision = self._governor.decide(request.digest, request.kind)
+            if decision not in (Decision.ALLOW, Decision.DUPLICATE):
+                self._retry_at = self._monotonic() + self._governor.retry_in(request.kind, None, decision)
+        if decision is Decision.DUPLICATE:
+            self._finish(request, "duplicate")
+        if decision is not Decision.ALLOW:
             return
         with self._lease() as lease:
             if lease == "busy":

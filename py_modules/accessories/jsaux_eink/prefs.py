@@ -102,13 +102,16 @@ class Prefs:
         # that cannot have one is left alone: no tree, and no file written on it.
         bonsai = self._value["bonsai"]
         if plant and (bonsai["seed"] is None or bonsai["planted_at"] is None):
-            self._value["bonsai"] = {**bonsai, "seed": bonsai["seed"] if bonsai["seed"] is not None else self._seed(),
-                                     "planted_at": bonsai["planted_at"] or self._clock()}
+            planted = {**self._value,
+                       "bonsai": {**bonsai, "seed": bonsai["seed"] if bonsai["seed"] is not None else self._seed(),
+                                  "planted_at": bonsai["planted_at"] or self._clock()}}
             try:
-                self._write(self._value)
+                self._write(planted)
             except ValueError:
-                # A read-only moment at startup must not stop the plugin: it is written on the next change.
-                pass
+                # A read-only moment at startup must not stop the plugin: the tree is planted at the
+                # next change, with a seed that will be the one on disk.
+                return
+            self._value = planted
 
     def _write(self, value: dict) -> None:
         try:
@@ -134,8 +137,11 @@ class Prefs:
                 merged["bonsai"] = {**self._value["bonsai"], "base_minutes": bonsai.get("base_minutes")}
             else:
                 merged["bonsai"] = self._value["bonsai"]
-            self._value = _clean(merged)
-            value = json.loads(json.dumps(self._value))
+            candidate = _clean(merged)
+            value = json.loads(json.dumps(candidate))
+            # On disk first: a change that could not be written is not a change, or the menu would
+            # show it as kept and the faceplate would act on it until the next start.
             # Written under the lock: two updates racing must not leave the older one on disk.
             self._write(value)
+            self._value = candidate
         return value

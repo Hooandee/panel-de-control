@@ -948,10 +948,52 @@ def test_a_machine_without_a_faceplate_is_left_untouched(tmp_path):
     assert not (tmp_path / "accessories" / "jsaux_eink_prefs.json").exists()
 
 
-def test_a_setting_that_could_not_be_written_is_an_error_not_a_shrug(tmp_path):
+def test_a_setting_that_could_not_be_written_is_an_error_and_changes_nothing(tmp_path):
     prefs = Prefs(tmp_path / "prefs.json", clock=lambda: 1000.0, seed=lambda: 7)
     prefs.update({"enabled": False})
     (tmp_path / "prefs.json").unlink()
     tmp_path.joinpath("prefs.json").mkdir()
     with pytest.raises(ValueError):
         prefs.update({"enabled": True})
+    assert prefs.get()["enabled"] is False, "what could not be written is not what the UI is told"
+
+
+def test_a_tree_that_could_not_be_planted_is_not_remembered_as_planted(tmp_path):
+    (tmp_path / "jsaux_eink_prefs.json").mkdir(parents=True)
+    prefs = Prefs(tmp_path / "jsaux_eink_prefs.json", clock=lambda: 1000.0, seed=lambda: 7)
+    assert prefs.get()["bonsai"]["seed"] is None
+
+
+def test_an_old_charge_reading_no_longer_holds_the_budget_down(tmp_path):
+    """A panel that said 3 % an hour ago may be on its charger now: the budget stops assuming."""
+    radio = FakeRadio(adverts=[_advert(battery=3)])
+    svc, clock, _ = make(tmp_path, radio)
+    svc.tick()
+    assert svc.state()["battery"] == 3
+    svc.push(frame(1), "scheduled")
+    svc.tick()
+    assert svc.state()["last_push"] is None, "nothing automatic goes out on an almost empty panel"
+
+    # An hour later, with nothing newer said about the charge, the reading means nothing and the
+    # usual budget is back.
+    radio.adverts = [bluez.Advert(address="A4:C1:38:20:07:71", path=DEVICE, name="JSAUX E-INK",
+                                  rssi=-45, connected=False, info=None)]
+    clock.t += 3700
+    svc.push(frame(2), "scheduled")
+    svc.tick()
+    assert svc.state()["last_push"] is not None and svc.state()["last_push"]["ok"]
+
+
+def test_a_charge_found_while_looking_is_taken_into_account_before_sending(tmp_path):
+    """The budget said yes with no reading at all; the scan brought back a panel at 3 %."""
+    radio = FakeRadio(adverts=[])
+    svc, _, _ = make(tmp_path, radio)
+    svc.tick()
+    assert svc.state()["battery"] is None
+
+    radio.adverts = [_advert(battery=3)]
+    svc.push(frame(1), "scheduled")
+    svc.tick()
+    assert svc.state()["battery"] == 3
+    assert svc.state()["last_push"] is None, "what the scan found is honoured before the transfer"
+    assert not radio.links, "no link was even opened"
