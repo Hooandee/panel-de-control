@@ -4,11 +4,13 @@ import { describe, expect, it } from "vitest";
 // side, or on their own line, and a value that is not there shows nothing at all.
 const SEPARATORS = ["·", "—", "–"];
 
-// Every source of the faceplate, read as it is written. The bundler hands them over; nothing here
-// touches the file system, which the plugin's own build has no types for.
-const SOURCES = (import.meta as unknown as {
-  glob: (pattern: string, options: Record<string, unknown>) => Record<string, string>;
-}).glob("./**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true });
+// Every source of the two faceplates and the words they say, read as written. The bundler hands
+// them over; nothing here touches the file system, which the plugin's own build has no types for.
+type Globber = { glob: (pattern: string, options: Record<string, unknown>) => Record<string, string> };
+const SOURCES: Record<string, string> = {
+  ...(import.meta as unknown as Globber).glob("./**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }),
+  ...(import.meta as unknown as Globber).glob("../i18n/accessories.ts", { query: "?raw", import: "default", eager: true }),
+};
 
 const sources = (): [string, string][] =>
   Object.entries(SOURCES).filter(([path]) => !/\.test\.tsx?$/.test(path));
@@ -53,7 +55,7 @@ function literals(source: string): { line: number; text: string }[] {
   return found;
 }
 
-describe("the words the faceplate prints and the menu shows", () => {
+describe("the words the faceplates print and the menu shows", () => {
   it("never joins two things with a dot or a dash", () => {
     const guilty: string[] = [];
     for (const [path, source] of sources()) {
@@ -64,11 +66,14 @@ describe("the words the faceplate prints and the menu shows", () => {
     expect(guilty).toEqual([]);
   });
 
-  it("reads the real sources, the six catalogues among them", () => {
+  it("reads the real sources, both catalogues among them", () => {
     const paths = sources().map(([path]) => path);
-    expect(paths).toContain("./strings.ts");
-    expect(paths.filter((path) => path.startsWith("./styles/")).length).toBeGreaterThan(6);
-    const strings = SOURCES["./strings.ts"];
-    for (const lang of ["es", "en", "fr", "it", "de", "ptBR"]) expect(strings).toContain(`const ${lang}: Strings`);
+    expect(paths).toContain("./eink/strings.ts");
+    expect(paths).toContain("../i18n/accessories.ts");
+    expect(paths).toContain("./PetCare.tsx");
+    expect(paths.filter((path) => path.startsWith("./eink/styles/")).length).toBeGreaterThan(6);
+    for (const file of ["./eink/strings.ts", "../i18n/accessories.ts"]) {
+      for (const lang of ["es", "en", "fr", "it", "de", "ptBR"]) expect(SOURCES[file]).toContain(`const ${lang}: Strings`);
+    }
   });
 });

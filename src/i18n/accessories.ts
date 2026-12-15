@@ -330,7 +330,7 @@ const en: Strings = {
   "accessories.city.title": "Find a city",
   "accessories.city.pick": "Choose city",
   "accessories.city.none": "No results",
-  "accessories.pet.usual": "Usually waits for you {from}–{to}",
+  "accessories.pet.usual": "Usually waits for you from {from} to {to}",
   "accessories.compose.tab.pieces": "Pieces",
   "accessories.compose.tab.edit": "Edit",
   "accessories.compose.cat.text": "Text",

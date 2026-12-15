@@ -1,5 +1,5 @@
 import { PanelSectionRow, ToggleField } from "@decky/ui";
-import { FC, useEffect, useState } from "react";
+import { FC, type ReactNode, useEffect, useState } from "react";
 import { LuPlug, LuSun } from "react-icons/lu";
 
 import { AccessoryEmpty, AccessoryHero, VanishingAction } from "../accessories/Hero";
@@ -141,10 +141,20 @@ const PixelPanel: FC = () => {
     && (!state.showing || (state.showing === state.scene
       && (!lit || !state.shown_options || sameOptions(state.shown_options, state.options))));
   const gameScenes = state.catalog.filter((scene) => scene.category === "game" || scene.id === "pet");
-  const gameOptions = [{ data: "", label: t("accessories.gameScene.none") },
-    ...gameScenes.flatMap((scene) => scene.id === "game_cover"
-      ? [{ data: "game_cover|full", label: `${t(scene.labelKey)} · ${t("accessories.layout.full")}` },
-        { data: "game_cover|side", label: `${t(scene.labelKey)} · ${t("accessories.layout.side")}` }]
+  // The cover has two layouts: the name of the scene and the name of the layout are two things on
+  // the line, one at each end, and not one string joined by a character.
+  const layoutOption = (labelKey: string, layout: "full" | "side"): { data: string; label: ReactNode } => ({
+    data: `game_cover|${layout}`,
+    label: (
+      <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: theme.space.sm }}>
+        <span>{t(labelKey)}</span>
+        <span style={{ color: theme.color.textMuted }}>{t(`accessories.layout.${layout}`)}</span>
+      </span>
+    ),
+  });
+  const gameOptions: { data: string; label: ReactNode }[] = [{ data: "", label: t("accessories.gameScene.none") },
+    ...gameScenes.flatMap((scene): { data: string; label: ReactNode }[] => scene.id === "game_cover"
+      ? [layoutOption(scene.labelKey, "full"), layoutOption(scene.labelKey, "side")]
       : [{ data: scene.id, label: t(scene.labelKey) }])];
   const gameSelected = state.game_scene === "game_cover"
     ? `game_cover|${state.game_options?.layout === "side" ? "side" : "full"}` : state.game_scene ?? "";

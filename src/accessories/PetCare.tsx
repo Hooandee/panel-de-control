@@ -105,11 +105,13 @@ export const PetCare: FC = () => {
         <span style={{ fontSize: theme.font.body, fontWeight: 800, color: theme.color.textPrimary }}>{pet.name}</span>
         <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{age}</span>
       </div>
+      {/* Each thing about the pet is its own word on the line; nothing joins them. */}
       {(traits.length > 0 || pet.favourite) && (
-        <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, display: "flex", alignItems: "center", gap: 6 }}>
+        <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, display: "flex", alignItems: "center",
+          flexWrap: "wrap", gap: 6, rowGap: 2 }}>
           <LuSmile size={13} />
           {[...traits, pet.favourite ? t("accessories.pet.favourite", { genre: t(`accessories.pet.genre.${pet.favourite}`) }) : null]
-            .filter(Boolean).join(" · ")}
+            .filter(Boolean).map((trait) => <span key={String(trait)}>{trait}</span>)}
         </span>
       )}
       {pet.usual_hours && (
