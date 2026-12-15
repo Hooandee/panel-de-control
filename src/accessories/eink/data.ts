@@ -217,11 +217,14 @@ export async function news(games: InkGame[], now = Date.now()): Promise<{ items:
     try {
       // A request that never answers would hold the engine's tick: the page goes up without the news.
       const response = await fetch(NEWS_URL + encodeURIComponent(game.appid), { signal: AbortSignal.timeout(NEWS_TIMEOUT_MS) });
-      const items: Loose[] = response.ok ? (await response.json())?.appnews?.newsitems ?? [] : [];
+      // Steam busy or broken (429, 500) is not "this game has no announcements": only an answer is
+      // worth keeping for the hour, and until one comes the last good one is what the paper prints.
+      if (!response.ok) return { items: cached?.items ?? [], ok: false };
+      const items: Loose[] = (await response.json())?.appnews?.newsitems ?? [];
       const shaped = items.map((item) => ({ appid: game.appid, game: game.name, title: String(item.title ?? "").trim(), date: (Number(item.date) || 0) * 1000 }))
         .filter((item) => item.title);
       newsCache.set(game.appid, { at: now, items: shaped });
-      return { items: shaped, ok: response.ok };
+      return { items: shaped, ok: true };
     } catch {
       return { items: cached?.items ?? [], ok: false };
     }
