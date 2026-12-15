@@ -95,7 +95,14 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const settle = async () => { await act(async () => { await Promise.resolve(); await Promise.resolve(); }); };
+const settle = async () => { await act(async () => { for (let turn = 0; turn < 4; turn++) await Promise.resolve(); }); };
+
+/** A promise this test settles by hand, to hold a write exactly where it waits for the backend. */
+function defer<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve = (value: T) => { void value; };
+  const promise = new Promise<T>((settle_) => { resolve = settle_; });
+  return { promise, resolve };
+}
 
 /** The gallery's own tile: the page on show wears the same name up in the card above it. */
 const pick = async (label: string) => {
@@ -190,6 +197,48 @@ describe("the looks offered under the gallery", () => {
   it("leaves the user's own designs out of it: their pieces carry their own faces", async () => {
     await openDesigns();
     expect(screen.queryByText("eink.style.swiss")).toBeNull();
+  });
+
+  it("keeps two settings written at once in the order they were asked for", async () => {
+    // Both switches are turned off in a row; the first write answers last.
+    const first = defer<unknown>();
+    const second = defer<unknown>();
+    api.setPrefs.mockImplementationOnce(() => first.promise as Promise<never>);
+    api.setPrefs.mockImplementationOnce(() => second.promise as Promise<never>);
+    render(<EInkPanel />);
+    await settle();
+
+    fireEvent.click(screen.getByLabelText("eink.ui.notebook"));
+    await settle();
+    fireEvent.click(screen.getByLabelText("eink.ui.followGame"));
+    await settle();
+    expect(api.setPrefs, "the second write waits for the first").toHaveBeenCalledTimes(1);
+
+    first.resolve({ ok: true, ...state({ prefs: prefs({ notebook: false }) }) });
+    await settle();
+    expect(api.setPrefs).toHaveBeenCalledTimes(2);
+    second.resolve({ ok: true, ...state({ prefs: prefs({ notebook: false, follow_game: false }) }) });
+    await settle();
+
+    expect(screen.getByLabelText("eink.ui.notebook").getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByLabelText("eink.ui.followGame").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("drops the answer to a write that an older one outlived", async () => {
+    const slow = defer<unknown>();
+    api.setPrefs.mockImplementationOnce(() => slow.promise as Promise<never>);
+    render(<EInkPanel />);
+    await settle();
+    fireEvent.click(screen.getByLabelText("eink.ui.notebook"));
+    await settle();
+
+    // A poll that left while the write was in flight answers with the settings as they were.
+    api.state.mockResolvedValueOnce(state({ prefs: prefs({ notebook: true }) }));
+    await settle();
+    slow.resolve({ ok: true, ...state({ prefs: prefs({ notebook: false }) }) });
+    await settle();
+    expect(screen.getByLabelText("eink.ui.notebook").getAttribute("aria-pressed"),
+      "what the user asked for is what the menu shows").toBe("false");
   });
 
   it("does not let an older answer put a setting back as it was", async () => {

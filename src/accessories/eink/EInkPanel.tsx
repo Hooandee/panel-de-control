@@ -210,13 +210,18 @@ export const EInkPanel: FC = () => {
   const [forAll, setForAllState] = useState(lastForAll);
   const setForAll = (on: boolean) => { lastForAll = on; setForAllState(on); };
   const settled = useRef<Promise<unknown>>(Promise.resolve());
-  // A poll that started before a setting was written answers after it: whatever is older than the
-  // last write is dropped, or the menu would show the setting as it was for the next few seconds.
-  const written = useRef(0);
+  /**
+   * What the menu shows is the answer to the last thing it asked for. Writes go one after another,
+   * each numbered; a poll's answer counts only while no write was asked for or answered since it
+   * left, or the menu would show a setting as it was for the next few seconds.
+   */
+  const asked = useRef(0);
+  const answered = useRef(0);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const refresh = () => {
-    const at = written.current;
+    const at = asked.current;
     void getEInkState().then((value) => {
-      if (written.current !== at) return;
+      if (asked.current !== at || answered.current !== at) return;
       setState(value);
       setFailed(false);
     }).catch(() => setFailed(true));
@@ -281,13 +286,21 @@ export const EInkPanel: FC = () => {
   const isOnPanel = (screen: EInkScreen, design: EInkDesign | null = null) => !!state.last_push?.ok
     && screenOfScene(scene) === screen && (screen !== "composer" || designOfScene(scene) === (design?.id ?? null));
   const update = (changes: Parameters<typeof setEInkPrefs>[0]) => {
-    written.current += 1;
-    const job = setEInkPrefs(changes).then((r) => {
+    const at = (asked.current += 1);
+    // One write at a time: two crossing each other would answer in any order, and the second
+    // answer, whichever it was, would be what the menu believed.
+    const job = queue.current.then(() => setEInkPrefs(changes)).then((r) => {
+      if (at <= answered.current) return;
+      answered.current = at;
       // A setting the backend could not write is a setting that will be back as it was: say so
       // rather than show it as taken.
       if (r.ok) setState(r as unknown as EInkState);
       else setWarning(t("eink.ui.saveFailed"));
-    }).catch(() => setWarning(t("eink.ui.saveFailed")));
+    }).catch(() => {
+      if (at > answered.current) answered.current = at;
+      setWarning(t("eink.ui.saveFailed"));
+    });
+    queue.current = job;
     settled.current = job;
     return job;
   };
