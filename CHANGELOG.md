@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.110.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.109.2...panel-de-control-v0.110.0) (2026-12-15)
+
+
+### Features
+
+* add reversible Eclipse performance mods below FSR ([#1690](https://github.com/Hooandee/panel-de-control/issues/1690)) ([dced78c](https://github.com/Hooandee/panel-de-control/commit/dced78c7bc0012362360be20a33ebe7f23e69080))
+* **upscalers:** guide Horizon upscaling and accept standalone mod DLLs ([#1526](https://github.com/Hooandee/panel-de-control/issues/1526)) ([831dd95](https://github.com/Hooandee/panel-de-control/commit/831dd95df67deb5b05959f2369f4b0767c06aa61))
+* **windows:** in-app updates from Settings ([#1678](https://github.com/Hooandee/panel-de-control/issues/1678)) ([db37e16](https://github.com/Hooandee/panel-de-control/commit/db37e1618159ce842a964266d9128f4b47288c4f))
+
+
+### Bug Fixes
+
+* **ui:** keep the update notice in the panel flow and recover hidden entry focus ([#1646](https://github.com/Hooandee/panel-de-control/issues/1646)) ([c7d7d0d](https://github.com/Hooandee/panel-de-control/commit/c7d7d0dc7016858981f9cf12e1a2b25b521dd00b))
+
 ## [0.109.2](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.109.1...panel-de-control-v0.109.2) (2026-12-14)
 
 
