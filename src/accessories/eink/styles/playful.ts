@@ -4,11 +4,11 @@
 import { bonsaiStage, drawBonsai } from "../render/bonsai";
 import type { Surface } from "../render/surface";
 import {
-  clockText, dateLine, duration, fortnight, gameNameOf, hours, monthGrid, playedMinutes, sessionMs,
-  shownGame, weatherGlyph, weatherGroup, type InkContext,
+  bonsaiDay, clockText, dateLine, duration, fortnight, gameNameOf, hours, monthGrid, monthsSince,
+  paperHeadline, playedMinutes, sessionMs, shownGame, weatherGlyph, weatherGroup, type InkContext,
 } from "../screens";
 import {
-  artRounded, at, BLACK, block, box, type Box, caps, gauge, H, hero, line, note, onArt, outline,
+  artRounded, at, BLACK, block, box, type Box, caps, gauge, H, hero, line, note, onArt, outline, star,
   page, pen, rounded, W, WHITE, whole,
 } from "./kit";
 import type { InkStyle, PageId, Painter } from "./types";
@@ -51,12 +51,10 @@ function title(s: Surface, c: InkContext, left: string, right?: string): void {
 }
 
 function newspaper(s: Surface, c: InkContext): void {
-  const { top, hours: fortnightHours, lead } = fortnight(c);
+  const { top, hours: fortnightHours } = fortnight(c);
   page(s);
   title(s, c, c.persona ? c.t("eink.paper.masthead", { name: c.persona }) : c.t("eink.paper.mastheadPlain"));
-  const headline = lead
-    ? c.t("eink.paper.lead.played", { game: lead.name, h: Math.round(lead.minutesTwoWeeks / 60) })
-    : c.t("eink.paper.lead.idle");
+  const headline = paperHeadline(c);
   const head = card(s, box(M, 70, W - 2 * M, 200));
   block(s, headline, head, ROUND, { align: "left", anchor: "center", max: 52, min: 22, maxLines: 3 });
   const half = (W - 2 * M - 20) / 2;
@@ -76,7 +74,7 @@ function newspaper(s: Surface, c: InkContext): void {
 
 function bonsai(s: Surface, c: InkContext): void {
   const stage = bonsaiStage(c.bonsai.hours);
-  const day = Math.max(1, Math.floor((c.now.getTime() - c.bonsai.plantedAt) / 86_400_000) + 1);
+  const day = bonsaiDay(c);
   page(s);
   title(s, c, c.t("eink.bonsai.title"));
   drawBonsai(s, { seed: c.bonsai.seed, stage, month: c.now.getMonth(), x: 0, y: 62, w: 340, h: H - 62 });
@@ -189,7 +187,15 @@ function achievements(s: Surface, c: InkContext): void {
     title(s, c, c.t("eink.ach.new"));
     const icon = c.images.icons?.[0];
     if (icon) artRounded(s, icon, box(M, 86, 176, 176), R, { frame: 3 });
-    else blob(s, M + 88, 174, 88, "★", 90);
+    else {
+      const a = onArt(s);
+      pen(a, BLACK);
+      a.ink.beginPath();
+      a.ink.arc(M + 88, 174, 88, 0, Math.PI * 2);
+      a.ink.fill();
+      pen(a, WHITE);
+      star(a, M + 88, 174, 52);
+    }
     const rx = M + 206;
     const rw = W - M - rx;
     block(s, c.unlocked.name, box(rx, 92, rw, 160), ROUND, { align: "left", anchor: "center", max: 52, min: 22, maxLines: 3 });
@@ -256,7 +262,7 @@ function forgotten(s: Surface, c: InkContext): void {
   title(s, c, c.t("eink.forgotten.label"));
   const picture = c.images.hero ?? c.images.forgotten ?? c.images.cover;
   if (picture) artRounded(s, picture, box(M, 70, W - 2 * M, 212), R, { focus: [0.5, 0.35], frame: 3 });
-  const months = Math.max(1, Math.round((c.now.getTime() - lost.lastPlayed) / (30 * 86_400_000)));
+  const months = monthsSince(c, lost.lastPlayed);
   const wide = lost.never ? W - 2 * M : W - 2 * M - 150;
   block(s, lost.name, box(M, 304, wide, 76), ROUND, { align: "left", anchor: "center", max: 46, min: 20, maxLines: 2 });
   if (!lost.never) blob(s, W - M - 66, 342, 66, String(months), 62);
@@ -264,13 +270,15 @@ function forgotten(s: Surface, c: InkContext): void {
 }
 
 function sleep(s: Surface, c: InkContext): void {
+  const stage = bonsaiStage(c.bonsai.hours);
   page(s);
-  title(s, c, c.t("eink.sleep.title"));
-  const inner = card(s, box(M, 76, W - 2 * M, 250));
-  hero(s, clockText(c), inner, ROUND, { align: "center", max: 200, min: 70 });
+  title(s, c, c.t("eink.sleep.title"), c.t(`eink.bonsai.stage.${stage}`));
+  drawBonsai(s, { seed: c.bonsai.seed, stage, month: c.now.getMonth(), x: 0, y: 62, w: 340, h: H - 130 });
+  const inner = card(s, box(354, 86, W - M - 354, 230));
+  caps(s, c.t("eink.bonsai.days"), inner.x, inner.y + 22, SOFT(14), inner.w, "left", 1);
+  hero(s, String(bonsaiDay(c)), box(inner.x, inner.y + 34, inner.w, 130), ROUND, { align: "center", max: 130, min: 48 });
   const last = c.lastGame?.name;
-  if (last) sticker(s, box(M + 30, 352, W - 2 * M - 60, 54), last, 22);
-  caps(s, dateLine(c, { weekday: "long", day: "numeric", month: "long" }), W / 2, 442, SOFT(18), W - 2 * M, "center", 1);
+  if (last) sticker(s, box(M, 376, W - 2 * M, 54), c.t("eink.sleep.last", { game: last }), 20);
 }
 
 const PAGES: Record<PageId, Painter> = {

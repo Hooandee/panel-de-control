@@ -5,11 +5,11 @@
 import { bonsaiStage, drawBonsai } from "../render/bonsai";
 import type { Surface } from "../render/surface";
 import {
-  clockText, dateLine, duration, fortnight, gameNameOf, hours, monthGrid, playedMinutes, sessionMs,
-  shownGame, weatherGlyph, weatherGroup, type InkContext,
+  bonsaiDay, clockText, dateLine, duration, fortnight, gameNameOf, hours, monthGrid, monthsSince,
+  paperHeadline, playedMinutes, sessionMs, shownGame, weatherGlyph, weatherGroup, type InkContext,
 } from "../screens";
 import {
-  art, at, BLACK, block, box, type Box, caps, fill, gauge, H, hero, line, note, page, pen, plate,
+  art, at, BLACK, block, box, caps, fill, gauge, H, hero, line, note, page, pen, plate, reversed,
   rule, W, WHITE, whole,
 } from "./kit";
 import type { InkStyle, PageId, Painter } from "./types";
@@ -19,18 +19,6 @@ const HEAVY = at("archivo", 400);
 const LABEL = at("inter", 700);
 const BODY = at("inter", 500);
 
-/** A strip of the other colour: white paper with black letters, on a page that is otherwise ink. */
-function strip(s: Surface, r: Box, draw: () => void): void {
-  pen(s, WHITE);
-  fill(s, r);
-  pen(s, BLACK);
-  try {
-    draw();
-  } finally {
-    pen(s, WHITE);
-  }
-}
-
 /** The head of a page: a tracked label on the left, another on the right, and a thick white rule. */
 function head(s: Surface, left: string, right: string): void {
   caps(s, left, M, 48, LABEL(13), (W - 2 * M) * 0.56);
@@ -39,20 +27,18 @@ function head(s: Surface, left: string, right: string): void {
 }
 
 function newspaper(s: Surface, c: InkContext): void {
-  const { hours: fortnightHours, lead } = fortnight(c);
+  const { hours: fortnightHours } = fortnight(c);
   page(s, BLACK);
   head(s, c.persona ? c.t("eink.paper.masthead", { name: c.persona }) : c.t("eink.paper.mastheadPlain"),
     c.edition === "morning" ? c.t("eink.paper.morning") : c.edition === "evening" ? c.t("eink.paper.evening") : c.t("eink.paper.special"));
-  const headline = lead
-    ? c.t("eink.paper.lead.played", { game: lead.name, h: Math.round(lead.minutesTwoWeeks / 60) })
-    : c.t("eink.paper.lead.idle");
+  const headline = paperHeadline(c);
   block(s, headline, box(M, 84, W - 2 * M, 212), HEAVY, { align: "left", anchor: "top", max: 62, min: 22, maxLines: 4 });
   const news = c.news[0];
   if (news) {
     caps(s, news.game, M, 330, LABEL(12), W - 2 * M);
     block(s, news.title, box(M, 342, W - 2 * M, 54), BODY, { align: "left", anchor: "top", max: 21, min: 18, maxLines: 2 });
   }
-  strip(s, box(0, H - 76, W, 76), () => {
+  reversed(s, box(0, H - 76, W, 76), () => {
     caps(s, c.t("eink.paper.week"), M, H - 44, LABEL(12), 196);
     hero(s, c.t("eink.hours", { h: fortnightHours }), box(M + 206, H - 64, 120, 50), HEAVY, { align: "left", max: 42, min: 20 });
     if (c.friends.playing > 0) caps(s, c.t("eink.paper.friends", { n: c.friends.playing }), W - M, H - 36, LABEL(12), 268, "right");
@@ -72,7 +58,7 @@ function bonsai(s: Surface, c: InkContext): void {
   const rx = 390;
   const rw = W - M - rx;
   caps(s, c.t("eink.bonsai.title"), rx, 92, LABEL(13), rw);
-  const day = Math.max(1, Math.floor((c.now.getTime() - c.bonsai.plantedAt) / 86_400_000) + 1);
+  const day = bonsaiDay(c);
   hero(s, String(day), box(rx, 108, rw, 150), HEAVY, { align: "left", max: 150, min: 56 });
   caps(s, c.t("eink.bonsai.days"), rx, 292, LABEL(14), rw);
   rule(s, rx, 312, rw, 4);
@@ -84,7 +70,7 @@ function clock(s: Surface, c: InkContext): void {
   page(s, BLACK);
   head(s, c.city ?? c.t("eink.screen.clock"), c.weather ? `${Math.round(c.weather.temp)}°  ${c.t(`eink.weather.${weatherGroup(c.weather.code)}`)}` : "");
   hero(s, clockText(c), box(M, 92, W - 2 * M, 212), HEAVY, { align: "center", max: 230, min: 80 });
-  strip(s, box(0, H - 112, W, 112), () => {
+  reversed(s, box(0, H - 112, W, 112), () => {
     block(s, dateLine(c, { weekday: "long", day: "numeric", month: "long" }), box(M, H - 96, W - 2 * M, 60), HEAVY,
       { align: "center", anchor: "center", max: 46, min: 20, maxLines: 1 });
     if (c.idle) caps(s, c.t("eink.clock.slow"), W / 2, H - 20, LABEL(12), W - 2 * M, "center");
@@ -99,7 +85,7 @@ function weather(s: Surface, c: InkContext): void {
   weatherGlyph(s, group, 150, 240, 96, c.weather.day, BLACK);
   hero(s, `${Math.round(c.weather.temp)}°`, box(282, 110, W - M - 282, 190), HEAVY, { align: "right", max: 190, min: 60 });
   caps(s, c.t(`eink.weather.${group}`), W - M, 346, LABEL(22), W - M - 282, "right");
-  strip(s, box(0, H - 86, W, 86), () => {
+  reversed(s, box(0, H - 86, W, 86), () => {
     caps(s, c.t("eink.weather.range", { high: Math.round(c.weather!.high), low: Math.round(c.weather!.low) }), M, H - 36, LABEL(22), W - 2 * M);
   });
 }
@@ -143,7 +129,7 @@ function dashboard(s: Surface, c: InkContext): void {
     const session = sessionMs(c);
     caps(s, session === null ? c.t("eink.hours", { h: hours(c, playedMinutes(c)) }) : duration(c, session), M, 410, LABEL(20), 340);
   }
-  strip(s, box(392, 262, W - M - 392, 158), () => {
+  reversed(s, box(392, 262, W - M - 392, 158), () => {
     caps(s, c.t("eink.screen.steam"), 414, 296, LABEL(13), W - M - 414);
     hero(s, String(c.friends.online), box(414, 306, W - M - 414 - 10, 70), HEAVY, { align: "left", max: 70, min: 26 });
     caps(s, `${c.friends.playing} ${c.t("eink.steam.playing")}`, 414, 404, LABEL(13), W - M - 414);
@@ -164,7 +150,7 @@ function game(s: Surface, c: InkContext): void {
   hero(s, session === null ? c.t("eink.hours", { h: hours(c, playedMinutes(c)) }) : duration(c, session),
     box(rx, 244, rw, 84), HEAVY, { align: "left", max: 84, min: 28 });
   const a = c.achievements;
-  strip(s, box(0, H - 110, W, 110), () => {
+  reversed(s, box(0, H - 110, W, 110), () => {
     if (a && a.total > 0) {
       caps(s, c.t("eink.game.achievements"), M, H - 74, LABEL(13), 300);
       caps(s, `${a.done}/${a.total}`, W - M, H - 74, LABEL(17), 180, "right");
@@ -185,7 +171,7 @@ function achievements(s: Surface, c: InkContext): void {
     const rx = M + 196;
     const rw = W - M - rx;
     block(s, c.unlocked.name, box(rx, 110, rw, 166), HEAVY, { align: "left", anchor: "center", max: 54, min: 22, maxLines: 3 });
-    strip(s, box(0, H - 112, W, 112), () => {
+    reversed(s, box(0, H - 112, W, 112), () => {
       block(s, c.unlocked!.description, box(M, H - 96, W - 2 * M, 54), BODY, { align: "left", anchor: "top", max: 22, min: 18, maxLines: 2 });
       if (c.unlocked!.rarity > 0) caps(s, c.t("eink.ach.rarity", { p: Math.round(c.unlocked!.rarity * 10) / 10 }), M, H - 22, LABEL(13), W - 2 * M);
     });
@@ -243,7 +229,7 @@ function steam(s: Surface, c: InkContext): void {
     caps(s, String(g.count), W - M, y + 18, LABEL(19), 48, "right");
     gauge(s, box(rx, y + 26, rw, 10), g.count / most, { weight: 2, style: "blocks", segments: 14 });
   });
-  strip(s, box(0, H - 76, W, 76), () => {
+  reversed(s, box(0, H - 76, W, 76), () => {
     caps(s, `${c.friends.playing} ${c.t("eink.steam.playing")}`, M, H - 32, LABEL(22), W - 2 * M);
   });
 }
@@ -264,19 +250,30 @@ function forgotten(s: Surface, c: InkContext): void {
     caps(s, c.t("eink.forgotten.label"), M, 100, LABEL(14), W - 2 * M);
   }
   block(s, lost.name, box(M, 296, W - 2 * M, 100), HEAVY, { align: "left", anchor: "top", max: 54, min: 20, maxLines: 2 });
-  const months = Math.max(1, Math.round((c.now.getTime() - lost.lastPlayed) / (30 * 86_400_000)));
+  const months = monthsSince(c, lost.lastPlayed);
   const foot = lost.never ? c.t("eink.forgotten.never") : c.t("eink.forgotten.sinceShort", { n: months });
   block(s, foot, box(M, 404, W - 2 * M, 54), BODY, { align: "left", anchor: "top", max: 22, min: 18, maxLines: 2 });
 }
 
+/** What the panel keeps while the machine sleeps: the tree, not an hour that will be wrong by then. */
 function sleep(s: Surface, c: InkContext): void {
+  const stage = bonsaiStage(c.bonsai.hours);
   page(s, BLACK);
-  caps(s, c.t("eink.sleep.title"), M, 72, LABEL(14), W - 2 * M);
-  hero(s, clockText(c), box(M, 96, W - 2 * M, 190), HEAVY, { align: "left", max: 200, min: 70 });
-  rule(s, M, 318, W - 2 * M, 4);
-  caps(s, dateLine(c, { weekday: "long", day: "numeric", month: "long" }), M, 366, LABEL(18), W - 2 * M);
+  const pot = box(0, 0, 332, H);
+  pen(s, WHITE);
+  fill(s, pot);
+  pen(s, BLACK);
+  drawBonsai(s, { seed: c.bonsai.seed, stage, month: c.now.getMonth(), x: -20, y: 16, w: 372, h: H - 32 });
+  pen(s, WHITE);
+  const rx = 372;
+  const rw = W - M - rx;
+  caps(s, c.t("eink.sleep.title"), rx, 104, LABEL(14), rw);
+  hero(s, String(bonsaiDay(c)), box(rx, 120, rw, 136), HEAVY, { align: "left", max: 136, min: 50 });
+  caps(s, c.t("eink.bonsai.days"), rx, 288, LABEL(14), rw);
+  rule(s, rx, 308, rw, 4);
+  caps(s, c.t(`eink.bonsai.stage.${stage}`), rx, 346, LABEL(16), rw);
   const last = c.lastGame?.name;
-  if (last) line(s, c.t("eink.sleep.last", { game: last }), M, 420, BODY(20), W - 2 * M);
+  if (last) block(s, c.t("eink.sleep.last", { game: last }), box(rx, 372, rw, 70), BODY, { align: "left", anchor: "top", max: 20, min: 18, maxLines: 3 });
 }
 
 const PAGES: Record<PageId, Painter> = {

@@ -5,8 +5,8 @@
 import { bonsaiStage, drawBonsai } from "../render/bonsai";
 import type { Surface } from "../render/surface";
 import {
-  clockText, dateLine, duration, fortnight, gameNameOf, hours, monthGrid, playedMinutes, sessionMs,
-  shownGame, weatherGroup, type InkContext,
+  bonsaiDay, clockText, dateLine, duration, fortnight, gameNameOf, hours, monthGrid, monthsSince,
+  paperHeadline, playedMinutes, sessionMs, shownGame, weatherGroup, type InkContext,
 } from "../screens";
 import {
   art, at, BLACK, block, box, type Box, caps, dots, fill, gauge, H, hero, layoutMixed, line,
@@ -116,11 +116,9 @@ function blockWeather(s: Surface, group: string, x: number, y: number, size: num
 }
 
 function newspaper(s: Surface, c: InkContext): void {
-  const { top, hours: fortnightHours, lead } = fortnight(c);
+  const { top, hours: fortnightHours } = fortnight(c);
   const inner = shell(s, c.t("eink.paper.news"), c.edition === "morning" ? c.t("eink.paper.morning") : c.t("eink.paper.evening"));
-  const headline = lead
-    ? c.t("eink.paper.lead.played", { game: lead.name, h: Math.round(lead.minutesTwoWeeks / 60) })
-    : c.t("eink.paper.lead.idle");
+  const headline = paperHeadline(c);
   block(s, headline, box(inner.x, inner.y + 6, inner.w, 132), TERM, { align: "left", anchor: "top", max: 56, min: 26, maxLines: 3 });
   dots(s, inner.x, inner.y + 150, inner.w, 4, 6);
   tag(s, c.t("eink.paper.week"), inner.x, inner.y + 194, 300);
@@ -144,7 +142,7 @@ function bonsai(s: Surface, c: InkContext): void {
   const rx = inner.x + 320;
   const rw = inner.x + inner.w - rx;
   tag(s, c.t("eink.bonsai.days"), rx, inner.y + 40, rw);
-  const day = Math.max(1, Math.floor((c.now.getTime() - c.bonsai.plantedAt) / 86_400_000) + 1);
+  const day = bonsaiDay(c);
   readout(s, String(day), box(rx, inner.y + 56, rw, 110), 110);
   dots(s, rx, inner.y + 194, rw, 4, 6);
   tag(s, c.t("eink.game.total"), rx, inner.y + 240, rw);
@@ -325,7 +323,7 @@ function forgotten(s: Surface, c: InkContext): void {
   const picture = c.images.hero ?? c.images.forgotten ?? c.images.cover;
   if (picture) art(s, picture, box(inner.x, inner.y, inner.w, 174), { focus: [0.5, 0.35], frame: 3 });
   block(s, lost.name, box(inner.x, inner.y + 190, inner.w, 74), TERM, { align: "left", anchor: "top", max: 44, min: 24, maxLines: 2 });
-  const months = Math.max(1, Math.round((c.now.getTime() - lost.lastPlayed) / (30 * 86_400_000)));
+  const months = monthsSince(c, lost.lastPlayed);
   if (!lost.never) {
     readout(s, String(months), box(inner.x, inner.y + 272, 130, 68), 68);
     caps(s, c.t("eink.forgotten.months"), inner.x + 146, inner.y + 324, PIXEL_BOLD(14), inner.w - 146, "left", 1);
@@ -334,13 +332,18 @@ function forgotten(s: Surface, c: InkContext): void {
   }
 }
 
+/** The console asleep: the tree on the left, the days on the readout, no hour to go stale. */
 function sleep(s: Surface, c: InkContext): void {
-  const inner = shell(s, c.t("eink.sleep.title"), dateLine(c, { day: "numeric", month: "short" }));
-  readout(s, clockText(c), box(inner.x, inner.y + 46, inner.w, 180), 180);
-  dots(s, inner.x, inner.y + 268, inner.w, 4, 6);
+  const stage = bonsaiStage(c.bonsai.hours);
+  const inner = shell(s, c.t("eink.sleep.title"), c.t(`eink.bonsai.stage.${stage}`));
+  drawBonsai(s, { seed: c.bonsai.seed, stage, month: c.now.getMonth(), x: inner.x - 10, y: inner.y, w: 320, h: inner.h - 40 });
+  const rx = inner.x + 320;
+  const rw = inner.x + inner.w - rx;
+  tag(s, c.t("eink.bonsai.days"), rx, inner.y + 60, rw);
+  readout(s, String(bonsaiDay(c)), box(rx, inner.y + 76, rw, 120), 120);
+  dots(s, inner.x, inner.y + inner.h - 70, inner.w, 4, 6);
   const last = c.lastGame?.name;
-  if (last) line(s, c.t("eink.sleep.last", { game: last }), inner.x, inner.y + 324, TERM(30), inner.w);
-  caps(s, dateLine(c, { weekday: "long", day: "numeric", month: "long" }), inner.x, inner.y + 376, PIXEL(13), inner.w, "left", 1);
+  if (last) line(s, c.t("eink.sleep.last", { game: last }), inner.x, inner.y + inner.h - 24, TERM(28), inner.w);
 }
 
 const PAGES: Record<PageId, Painter> = {

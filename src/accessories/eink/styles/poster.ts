@@ -5,8 +5,8 @@
 import { bonsaiStage, drawBonsai } from "../render/bonsai";
 import type { FontAt, Surface } from "../render/surface";
 import {
-  clockText, dateLine, duration, fortnight, gameNameOf, hours, monthGrid, playedMinutes, sessionMs,
-  shownGame, weatherGlyph, weatherGroup, type InkContext,
+  bonsaiDay, clockText, dateLine, duration, fortnight, gameNameOf, hours, monthGrid, monthsSince,
+  playedMinutes, sessionMs, shownGame, weatherGlyph, weatherGroup, type InkContext,
 } from "../screens";
 import {
   art, artFill, at, BLACK, block, box, type Box, caps, fill, gauge, H, hero, line, note, onArt,
@@ -69,7 +69,7 @@ function coverArt(s: Surface, image: NonNullable<InkContext["images"]["cover"]>,
 
 function bonsai(s: Surface, c: InkContext): void {
   const stage = bonsaiStage(c.bonsai.hours);
-  const day = Math.max(1, Math.floor((c.now.getTime() - c.bonsai.plantedAt) / 86_400_000) + 1);
+  const day = bonsaiDay(c);
   page(s);
   drawBonsai(s, { seed: c.bonsai.seed, stage, month: c.now.getMonth(), x: 60, y: -28, w: 528, h: 470 });
   band(s, box(0, H - 168, W, 168), `${day} ${c.t("eink.bonsai.days")}`, c.t("eink.bonsai.title"),
@@ -253,7 +253,7 @@ function steam(s: Surface, c: InkContext): void {
 function forgotten(s: Surface, c: InkContext): void {
   const lost = c.forgotten;
   if (!lost) return bonsai(s, c);
-  const months = Math.max(1, Math.round((c.now.getTime() - lost.lastPlayed) / (30 * 86_400_000)));
+  const months = monthsSince(c, lost.lastPlayed);
   const foot = lost.never ? c.t("eink.forgotten.never") : `${months} ${c.t("eink.forgotten.months")}`;
   const picture = c.images.hero ?? c.images.forgotten ?? c.images.cover;
   page(s);
@@ -265,15 +265,14 @@ function forgotten(s: Surface, c: InkContext): void {
   sheet(s, c.t("eink.forgotten.label"), lost.name, foot);
 }
 
+/** The sleeping poster: the tree bled to the edges, with its age in the band. */
 function sleep(s: Surface, c: InkContext): void {
+  const stage = bonsaiStage(c.bonsai.hours);
   page(s);
-  caps(s, c.t("eink.sleep.title"), M, 54, LABEL(14), W - 2 * M - 220);
-  caps(s, dateLine(c, { weekday: "long", day: "numeric", month: "long" }), W - M, 54, LABEL(14), 300, "right");
-  rule(s, M, 66, W - 2 * M, 4);
-  hero(s, clockText(c), box(M, 92, W - 2 * M, 240), TITLE, { align: "center", max: 280, min: 90 });
-  rule(s, M, 356, W - 2 * M, 4);
+  drawBonsai(s, { seed: c.bonsai.seed, stage, month: c.now.getMonth(), x: 70, y: -40, w: 510, h: 450 });
   const last = c.lastGame?.name;
-  if (last) line(s, c.t("eink.sleep.last", { game: last }), M, 432, QUOTE(38), W - 2 * M);
+  band(s, box(0, H - 164, W, 164), `${bonsaiDay(c)} ${c.t("eink.bonsai.days")}`, c.t("eink.sleep.title"),
+    last ? c.t("eink.sleep.last", { game: last }) : c.t(`eink.bonsai.stage.${stage}`));
 }
 
 const PAGES: Record<PageId, Painter> = {

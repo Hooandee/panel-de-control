@@ -6,12 +6,13 @@ import type { FontKey } from "../render/fonts";
 import { bonsaiStage, drawBonsai } from "../render/bonsai";
 import type { FontAt, Surface } from "../render/surface";
 import {
-  clockText, dateLine, duration, fortnight, gameNameOf, hours, monthGrid, playedMinutes, sessionMs,
-  shownGame, weatherGlyph, weatherGroup, type InkContext,
+  bonsaiDay, clockText, dateLine, duration, fortnight, gameNameOf, hours, monthGrid, monthsSince,
+  paperHeadline, playedMinutes, sessionMs, shownGame, weatherGlyph, weatherGroup, type InkContext,
 } from "../screens";
 import {
   art, artFill, at, bigClock, block, box, type Box, caps, dial, fill, gauge, H, hero,
-  type HeroOptions, inset, line, mixed, note, outline, overArt, overArtLine, page, rule, W, whole,
+  type HeroOptions, inset, line, mixed, type MixedFont, note, outline, overArt, overArtLine, page,
+  rule, star, W, whole,
   within,
 } from "./kit";
 import type { InkStyle, PageId, Painter, StandbyFace } from "./types";
@@ -48,8 +49,11 @@ const faceOf = (c: InkContext): Face => FACES[c.face] ?? FACES.round;
  */
 function figure(s: Surface, value: string, r: Box, f: Face, options: HeroOptions = {}): number {
   if (!f.segmented) return hero(s, value, r, f.big, options).bottom;
-  return mixed(s, value, r, { digits: f.big, rest: f.word, ratio: 0.36 }, options).baseline;
+  return mixed(s, value, r, faceFont(f), options).baseline;
 }
+
+/** The pair of faces a figure is set in: the same one twice unless the display only knows digits. */
+const faceFont = (f: Face): MixedFont => ({ digits: f.big, rest: f.segmented ? f.word : f.big, ratio: 0.36 });
 
 /** The strip of capitals along the top: where you are on the left, what this page is on the right. */
 function top(s: Surface, left: string, right: string): void {
@@ -71,7 +75,7 @@ function clock(s: Surface, c: InkContext): void {
   const f = faceOf(c);
   page(s);
   top(s, c.city ?? c.t("eink.screen.clock"), c.weather ? `${temp(c)}  ${c.t(`eink.weather.${weatherGroup(c.weather.code)}`)}` : "");
-  bigClock(s, clockText(c), box(20, 68, W - 40, 306), f.big, { align: "center" });
+  bigClock(s, clockText(c), box(20, 68, W - 40, 306), faceFont(f), { align: "center" });
   rule(s, M, 392, W - 2 * M, 2);
   block(s, dateLine(c, { weekday: "long", day: "numeric", month: "long" }), box(M, 406, W - 2 * M, 48), f.word,
     { align: "center", anchor: "top", max: 40, min: 20, maxLines: 1 });
@@ -194,7 +198,7 @@ function achievements(s: Surface, c: InkContext): void {
     if (icon) whole(s, icon, box(M, 128, 200, 200), 3);
     else {
       outline(s, box(M, 128, 200, 200), 3);
-      figure(s, "★", box(M, 128, 200, 200), f, { align: "center", max: 120, min: 40 });
+      star(s, M + 100, 228, 62);
     }
     const rx = M + 230;
     const rw = W - M - rx;
@@ -247,9 +251,7 @@ function newspaper(s: Surface, c: InkContext): void {
   page(s);
   top(s, c.persona ? c.t("eink.paper.masthead", { name: c.persona }) : c.t("eink.paper.mastheadPlain"),
     c.edition === "morning" ? c.t("eink.paper.morning") : c.edition === "evening" ? c.t("eink.paper.evening") : c.t("eink.paper.special"));
-  const headline = lead
-    ? c.t("eink.paper.lead.played", { game: lead.name, h: Math.round(lead.minutesTwoWeeks / 60) })
-    : c.t("eink.paper.lead.idle");
+  const headline = paperHeadline(c);
   block(s, headline, box(M, 84, W - 2 * M, 236), f.word, { align: "left", anchor: "center", max: 76, min: 26, maxLines: 4 });
   rule(s, M, 340, W - 2 * M, 3);
   caps(s, c.t("eink.paper.week"), M, 374, LABEL(13), 240);
@@ -268,7 +270,7 @@ function bonsai(s: Surface, c: InkContext): void {
   const rx = 372;
   const rw = W - M - rx;
   caps(s, c.t("eink.bonsai.title"), rx, 96, LABEL(13), rw);
-  const day = Math.max(1, Math.floor((c.now.getTime() - c.bonsai.plantedAt) / 86_400_000) + 1);
+  const day = bonsaiDay(c);
   figure(s, String(day), box(rx, 112, rw, 164), f, { align: "left", max: 164, min: 60 });
   caps(s, c.t("eink.bonsai.days"), rx, 306, LABEL(15), rw);
   rule(s, rx, 328, rw, 3);
@@ -318,7 +320,7 @@ function forgotten(s: Surface, c: InkContext): void {
   s.ink.fillStyle = "#fff";
   s.ink.strokeStyle = "#fff";
   caps(s, c.t("eink.forgotten.label"), M, 326, LABEL(13), W - 2 * M - 160);
-  const months = Math.max(1, Math.round((c.now.getTime() - lost.lastPlayed) / (30 * 86_400_000)));
+  const months = monthsSince(c, lost.lastPlayed);
   const wide = lost.never ? W - 2 * M : W - 2 * M - 170;
   block(s, lost.name, box(M, 338, wide, 110), f.word, { align: "left", anchor: "top", max: 52, min: 20, maxLines: 2 });
   if (!lost.never) {
@@ -329,16 +331,25 @@ function forgotten(s: Surface, c: InkContext): void {
   s.ink.strokeStyle = "#000";
 }
 
+/**
+ * The picture left on the panel while the machine sleeps. It stays there for hours, so it carries
+ * the one thing that does not go stale: the tree, and how long it has been growing.
+ */
 function sleep(s: Surface, c: InkContext): void {
   const f = faceOf(c);
+  const stage = bonsaiStage(c.bonsai.hours);
   page(s);
   outline(s, box(M, M, W - 2 * M, H - 2 * M), 2, 30);
-  caps(s, c.t("eink.sleep.title"), W / 2, 104, LABEL(14), W - 4 * M, "center");
-  figure(s, clockText(c), box(2 * M, 128, W - 4 * M, 200), f, { align: "center", max: 220, min: 80 });
+  drawBonsai(s, { seed: c.bonsai.seed, stage, month: c.now.getMonth(), x: 44, y: 44, w: 320, h: H - 118 });
+  const rx = 392;
+  const rw = W - M - 24 - rx;
+  caps(s, c.t("eink.sleep.title"), rx, 118, LABEL(14), rw);
+  figure(s, String(bonsaiDay(c)), box(rx, 132, rw, 136), f, { align: "left", max: 136, min: 50 });
+  caps(s, c.t("eink.bonsai.days"), rx, 296, LABEL(14), rw);
+  rule(s, rx, 316, rw, 2);
+  caps(s, c.t(`eink.bonsai.stage.${stage}`), rx, 350, LABEL(15), rw);
   const last = c.lastGame?.name;
-  rule(s, 2 * M, 356, W - 4 * M, 2);
-  caps(s, dateLine(c, { weekday: "long", day: "numeric", month: "long" }), W / 2, 394, LABEL(14), W - 4 * M, "center");
-  if (last) line(s, c.t("eink.sleep.last", { game: last }), W / 2, 430, SMALL(19), W - 4 * M - 20, "center");
+  if (last) line(s, c.t("eink.sleep.last", { game: last }), 2 * M, H - M - 26, SMALL(18), W - 4 * M);
 }
 
 const PAGES: Record<PageId, Painter> = {
