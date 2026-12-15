@@ -20,6 +20,10 @@ MAX_DESIGNS = 12
 MAX_BLOCKS = 24
 MAX_NAME = 40
 MAX_TEXT = 120
+# What this Panel writes into every design. A file may also hold designs written by a newer Panel
+# (a higher version, or shapes this one cannot read): those are kept exactly as they are.
+VERSION = 1
+MAX_FOREIGN = 12
 
 _ID = re.compile(r"^[a-f0-9]{8}$")
 
@@ -55,8 +59,10 @@ BLOCKS: dict[str, dict[str, tuple[object, object]]] = {
 
 
 def _whole(value, field: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        raise ValueError(f"{field} must be a whole number")
+    # Whole numbers only: the UI decides how a half cell rounds, and rounding again here would move
+    # a piece one cell away from where the user left it.
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value != int(value):
+        raise ValueError(f"{field} must be a whole number of cells")
     return int(value)
 
 
@@ -82,6 +88,8 @@ def clean_block(value) -> dict:
     if spec is None:
         raise ValueError(f"unknown block type: {kind!r}")
     unknown = sorted(set(value) - {"type", "x", "y", "w", "h"} - set(spec))
+    # A block of a kind this Panel knows must not carry options it does not: the design would be
+    # drawn without them and saved back without them, losing what another Panel put there.
     if unknown:
         raise ValueError(f"a {kind} block has no option {unknown[0]!r}")
     # The size is settled first: it decides how far the top left corner can go and still fit.
@@ -102,6 +110,9 @@ def clean_block(value) -> dict:
 def clean_design(value, design_id: str) -> dict:
     if not isinstance(value, dict):
         raise ValueError("a design must be an object")
+    version = value.get("v", VERSION)
+    if not isinstance(version, int) or isinstance(version, bool) or version > VERSION:
+        raise ValueError("that design was written by a newer Panel de Control")
     blocks = value.get("blocks")
     if not isinstance(blocks, list):
         raise ValueError("a design needs a list of blocks")
@@ -115,39 +126,51 @@ def clean_design(value, design_id: str) -> dict:
 
 
 class Designs:
-    """The user's designs, all in one small file: a dozen of them at most."""
+    """The user's designs, all in one small file: a dozen of them at most.
+
+    Nothing is held in memory until it is on disk: a design the user was told was saved has to be
+    there after a reboot, so a failed write is an error the UI hears about, not a silent loss.
+    """
 
     def __init__(self, path: Path, new_id=lambda: uuid.uuid4().hex[:8]):
         self._path = Path(path)
         self._new_id = new_id
         self._lock = threading.Lock()
-        self._items = self._read()
+        self._items, self._foreign = self._read()
 
-    def _read(self) -> list[dict]:
+    def _read(self) -> tuple[list[dict], list]:
         try:
             stored = json.loads(self._path.read_text())
         except (OSError, ValueError):
-            return []
+            return [], []
         items: list[dict] = []
+        raw: list = []
+        foreign: list = []
         seen: set[str] = set()
         for entry in stored if isinstance(stored, list) else []:
             design_id = entry.get("id") if isinstance(entry, dict) else None
             if not isinstance(design_id, str) or not _ID.match(design_id) or design_id in seen:
-                continue
-            try:
-                items.append(clean_design(entry, design_id))
-            except ValueError:
-                # Written by another version of Panel: leave that one out rather than lose them all.
+                # Not something this Panel could have written: kept as it is, out of sight.
+                foreign.append(entry)
                 continue
             seen.add(design_id)
-        return items[:MAX_DESIGNS]
+            try:
+                items.append(clean_design(entry, design_id))
+                raw.append(entry)
+            except ValueError:
+                foreign.append(entry)
+        # More designs than this Panel shows: the rest wait on disk instead of being thrown away.
+        foreign = raw[MAX_DESIGNS:] + foreign
+        return items[:MAX_DESIGNS], foreign[:MAX_FOREIGN]
 
-    def _write(self) -> None:
+    def _write(self, items: list[dict]) -> None:
+        """Writes the whole file, keeping what a newer Panel left in it untouched."""
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
-            atomic_json_save(str(self._path), self._items)
-        except OSError:
-            pass
+            atomic_json_save(str(self._path), [{**item, "v": VERSION} for item in items] + self._foreign)
+        except OSError as error:
+            # The only channel the RPC has back to the user, and losing a design quietly is worse.
+            raise ValueError("the designs could not be written to disk") from error
 
     def _copy(self, value):
         return json.loads(json.dumps(value))
@@ -172,15 +195,20 @@ class Designs:
                 at = next((i for i, item in enumerate(self._items) if item["id"] == given), None)
                 if at is None:
                     raise ValueError("that design is no longer there")
-                self._items[at] = clean_design(design, given)
+                items = [*self._items]
+                items[at] = clean_design(design, given)
             else:
                 if len(self._items) >= MAX_DESIGNS:
                     raise ValueError(f"there is room for {MAX_DESIGNS} designs")
-                given = self._new_id()
-                while any(item["id"] == given for item in self._items):
-                    given = self._new_id()
-                self._items.append(clean_design(design, given))
-            self._write()
+                taken = {item["id"] for item in self._items}
+                # A handful of tries, never forever: a generator that cannot give a free id is a bug,
+                # not something to spin on while the UI waits.
+                given = next((candidate for candidate in (self._new_id() for _ in range(8)) if candidate not in taken), None)
+                if given is None:
+                    raise ValueError("could not name the new design")
+                items = [*self._items, clean_design(design, given)]
+            self._write(items)
+            self._items = items
         return given
 
     def delete(self, design_id: str) -> bool:
@@ -188,6 +216,6 @@ class Designs:
             left = [item for item in self._items if item["id"] != design_id]
             if len(left) == len(self._items):
                 return False
+            self._write(left)
             self._items = left
-            self._write()
         return True

@@ -792,14 +792,68 @@ def test_there_is_room_for_twelve_designs_of_twenty_four_pieces(tmp_path):
     assert store.get(store.list()[0]["id"])["name"] == "renamed", "saving over one does not take a new slot"
 
 
-def test_a_file_written_by_another_panel_loses_only_the_entries_it_cannot_draw(tmp_path):
-    (tmp_path / "designs.json").write_text(json.dumps([
-        {"id": "00000001", "name": "good", "blocks": [{"type": "clock", "x": 0, "y": 0, "w": 6, "h": 3}]},
-        {"id": "00000002", "name": "future", "blocks": [{"type": "lava lamp", "x": 0, "y": 0, "w": 2, "h": 2}]},
+def test_a_file_written_by_another_panel_keeps_what_this_one_cannot_draw(tmp_path):
+    strangers = [
+        {"id": "00000002", "v": 9, "name": "future", "blocks": []},
+        {"id": "00000003", "name": "unknown piece", "blocks": [{"type": "lava lamp", "x": 0, "y": 0, "w": 2, "h": 2}]},
         {"id": "nope", "name": "bad id", "blocks": []},
         "not a design",
+    ]
+    path = tmp_path / "designs.json"
+    path.write_text(json.dumps([
+        {"id": "00000001", "name": "good", "blocks": [{"type": "clock", "x": 0, "y": 0, "w": 6, "h": 3}]},
+        *strangers,
     ]))
-    assert [item["id"] for item in designs_store(tmp_path).list()] == ["00000001"]
+    store = designs_store(tmp_path, new_id=lambda: "a1b2c3d4")
+    assert [item["id"] for item in store.list()] == ["00000001"], "only what it can draw is shown"
+    store.save({"name": "mine", "blocks": []})
+    kept = json.loads(path.read_text())
+    assert kept[len(kept) - len(strangers):] == strangers, "a newer Panel keeps its designs"
+    assert [entry["id"] for entry in kept[:2]] == ["00000001", "a1b2c3d4"]
+    assert all(entry["v"] == 1 for entry in kept[:2]), "every design says which Panel wrote it"
+
+
+def test_a_design_that_fails_to_reach_the_disk_is_not_reported_as_saved(tmp_path):
+    ids = iter(f"{n:08x}" for n in range(1, 9))
+    store = designs_store(tmp_path, new_id=lambda: next(ids))
+    first = store.save({"name": "first", "blocks": []})
+    # The settings directory can be read-only or full; nothing of that is the user's fault to guess.
+    (tmp_path / "designs.json").chmod(0o400)
+    tmp_path.chmod(0o500)
+    try:
+        with pytest.raises(ValueError):
+            store.save({"name": "second", "blocks": []})
+        with pytest.raises(ValueError):
+            store.delete(first)
+    finally:
+        tmp_path.chmod(0o700)
+    assert [item["name"] for item in store.list()] == ["first"], "memory never got ahead of the disk"
+    assert [item["name"] for item in designs_store(tmp_path).list()] == ["first"]
+
+
+def test_what_the_editor_can_save_comes_back_exactly_as_it_went_in(tmp_path):
+    from accessories.jsaux_eink.designs import ALIGNS, BLOCKS, DATE_FORMATS, FONTS, PHOTO_SOURCES, SIZES, clean_design
+
+    options = {"text": "Hola", "font": FONTS[-1], "size": SIZES[-1], "align": ALIGNS[-1], "italic": True,
+               "format": DATE_FORMATS[-1], "source": PHOTO_SOURCES[-1]}
+    blocks = [{"type": kind, "x": i % 20, "y": i % 18, "w": 3, "h": 2,
+               **{name: options[name] for name in spec}} for i, (kind, spec) in enumerate(BLOCKS.items())]
+    store = designs_store(tmp_path, new_id=lambda: "a1b2c3d4")
+    design_id = store.save({"name": "every piece", "blocks": blocks})
+    saved = store.get(design_id)
+    assert [block["type"] for block in saved["blocks"]] == list(BLOCKS)
+    assert saved["blocks"] == blocks or saved["blocks"] == [{**block} for block in blocks]
+    assert clean_design(saved, design_id) == saved, "validating again changes nothing"
+    assert store.save(saved) == design_id
+    assert designs_store(tmp_path).list() == [saved], "a restart finds the same design"
+
+
+@pytest.mark.parametrize("value", [1.9, 0.5, -0.5, 2.0001])
+def test_half_cells_are_refused_so_a_piece_never_moves_on_its_own(value):
+    from accessories.jsaux_eink.designs import clean_block
+
+    with pytest.raises(ValueError):
+        clean_block({"type": "frame", "x": value, "y": 0, "w": 2, "h": 2})
 
 
 def test_deleting_the_chosen_design_takes_it_off_the_faceplate(tmp_path):
@@ -814,6 +868,22 @@ def test_deleting_the_chosen_design_takes_it_off_the_faceplate(tmp_path):
     assert rt.delete_design(design_id) == {"removed": True}
     assert rt.state()["prefs"]["design"] is None and rt.state()["prefs"]["mode"] == "auto"
     assert rt.list_designs()["designs"] == []
+
+
+def test_the_faceplate_is_never_left_pinned_to_a_page_with_nothing_to_draw(tmp_path):
+    rt = Runtime(settings_dir=tmp_path, device_key="steam_machine", log=lambda *a, **k: None, radio=FakeRadio(),
+                 run=lambda argv, env: 3, sleep_delay=None)
+    kept = rt.save_design({"name": "kept", "blocks": []})["id"]
+    other = rt.save_design({"name": "other", "blocks": []})["id"]
+    # Pinned to the composer without having chosen one of them.
+    rt.set_prefs({"mode": "composer", "design": None})
+    rt.delete_design(other)
+    assert rt.state()["prefs"]["mode"] == "auto", "nothing was chosen, so nothing was pinned"
+    rt.set_prefs({"mode": "composer", "design": kept})
+    rt.delete_design("00000000")
+    assert rt.state()["prefs"]["mode"] == "composer", "a design that is still there stays up"
+    rt.delete_design(kept)
+    assert (rt.state()["prefs"]["mode"], rt.state()["prefs"]["design"]) == ("auto", None)
 
 
 def test_prefs_only_keep_a_design_id_the_store_could_have_written(tmp_path):

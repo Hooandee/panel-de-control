@@ -89,13 +89,22 @@ class Runtime:
 
     def delete_design(self, design_id: str) -> dict:
         removed = self.designs.delete(design_id)
-        # A design the user threw away must not stay chosen for the faceplate.
-        if removed and self.prefs.get()["design"] == design_id:
-            changes: dict = {"design": None}
-            if self.prefs.get()["mode"] == "composer":
-                changes["mode"] = "auto"
-            self.prefs.update(changes)
+        self._settle_design()
         return {"removed": removed}
+
+    def _settle_design(self) -> None:
+        """A design the user threw away must not stay chosen, and the faceplate must never be left
+        pinned to a page with nothing to draw."""
+        prefs = self.prefs.get()
+        left = {item["id"] for item in self.designs.list()}
+        changes: dict = {}
+        if prefs["design"] is not None and prefs["design"] not in left:
+            changes["design"] = None
+        chosen = changes.get("design", prefs["design"])
+        if prefs["mode"] == "composer" and (chosen is None or not left):
+            changes["mode"] = "auto"
+        if changes:
+            self.prefs.update(changes)
 
     def weather(self) -> dict:
         city = self.prefs.get()["city"]
