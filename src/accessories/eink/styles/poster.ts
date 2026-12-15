@@ -21,7 +21,7 @@ const QUOTE = at("instrument", 400);
 const LABEL = at("inter", 700);
 
 /** The band a poster carries its title in: black over the picture, with the words knocked out. */
-function band(s: Surface, r: Box, title: string, kicker: string, foot: string, font: FontAt = TITLE): void {
+function band(s: Surface, r: Box, title: string, kicker: string, foot: string, font: FontAt = TITLE, footRight = ""): void {
   // Painted on the art layer: that is where the words can be white and the bed black.
   const a = onArt(s);
   pen(a, BLACK);
@@ -32,7 +32,10 @@ function band(s: Surface, r: Box, title: string, kicker: string, foot: string, f
   const titleTop = inner.y + (kicker ? 22 : 0);
   const titleHeight = inner.h - (kicker ? 22 : 0) - (foot ? 30 : 0);
   block(a, title, { x: inner.x, y: titleTop, w: inner.w, h: titleHeight }, font, { align: "left", anchor: "center", max: 86, min: 24, maxLines: 2 });
-  if (foot) caps(a, foot, inner.x, r.y + r.h - 18, LABEL(13), inner.w);
+  // Two things at the foot of a band sit at its two ends; nothing joins them.
+  const footWidth = footRight ? inner.w * 0.55 : inner.w;
+  if (foot) caps(a, foot, inner.x, r.y + r.h - 18, LABEL(13), footWidth);
+  if (footRight) caps(a, footRight, inner.x + inner.w, r.y + r.h - 18, LABEL(13), inner.w - footWidth - 12, "right");
 }
 
 /** A sheet with no picture on it: the words themselves are the poster. */
@@ -55,7 +58,7 @@ function newspaper(s: Surface, c: InkContext): void {
     coverArt(s, picture, box(0, 0, W, H));
     band(s, box(0, H - 196, W, 196), headline,
       c.persona ? c.t("eink.paper.masthead", { name: c.persona }) : c.t("eink.paper.mastheadPlain"),
-      `${c.t("eink.paper.week")}  ·  ${c.t("eink.hours", { h: fortnightHours })}`);
+      c.t("eink.paper.week"), TITLE, c.t("eink.hours", { h: fortnightHours }));
     return;
   }
   sheet(s, c.persona ? c.t("eink.paper.masthead", { name: c.persona }) : c.t("eink.paper.mastheadPlain"), headline,
@@ -73,7 +76,7 @@ function bonsai(s: Surface, c: InkContext): void {
   page(s);
   drawBonsai(s, { seed: c.bonsai.seed, stage, month: c.now.getMonth(), x: 60, y: -28, w: 528, h: 470 });
   band(s, box(0, H - 168, W, 168), `${day} ${c.t("eink.bonsai.days")}`, c.t("eink.bonsai.title"),
-    `${c.t(`eink.bonsai.stage.${stage}`)}  ·  ${c.t("eink.hours", { h: Math.floor(c.bonsai.hours) })}`);
+    c.t(`eink.bonsai.stage.${stage}`), TITLE, c.t("eink.hours", { h: Math.floor(c.bonsai.hours) }));
 }
 
 function clock(s: Surface, c: InkContext): void {
@@ -157,7 +160,8 @@ function dashboard(s: Surface, c: InkContext): void {
       W - M, 356, QUOTE(46), 220, "right");
   }
   rule(s, M, 412, W - 2 * M, 2);
-  caps(s, `${c.friends.online} ${c.t("eink.steam.online")}  ·  ${c.friends.playing} ${c.t("eink.steam.playing")}`, M, 452, LABEL(15), W - 2 * M);
+  caps(s, `${c.friends.online} ${c.t("eink.steam.online")}`, M, 452, LABEL(15), (W - 2 * M) * 0.5);
+  caps(s, `${c.friends.playing} ${c.t("eink.steam.playing")}`, W - M, 452, LABEL(15), (W - 2 * M) * 0.45, "right");
 }
 
 function game(s: Surface, c: InkContext): void {
@@ -170,7 +174,7 @@ function game(s: Surface, c: InkContext): void {
   if (picture) {
     coverArt(s, picture, box(0, 0, W, H), [0.5, 0.28]);
     band(s, box(0, H - 208, W, 208), shown.name, c.game ? c.t("eink.game.playing") : c.t("eink.game.lastSession"),
-      `${session === null ? c.t("eink.game.total") : c.t("eink.game.session")}  ·  ${value}`);
+      session === null ? c.t("eink.game.total") : c.t("eink.game.session"), TITLE, value);
     return;
   }
   sheet(s, c.game ? c.t("eink.game.playing") : c.t("eink.game.lastSession"), shown.name, value);

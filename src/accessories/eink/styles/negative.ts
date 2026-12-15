@@ -242,9 +242,9 @@ function forgotten(s: Surface, c: InkContext): void {
   if (picture) {
     art(s, picture, box(0, 0, W, 268), { focus: [0.5, 0.35] });
     // A white bar across the picture carries the label, as a sticker would.
-    plate(s, box(0, 212, 300, 56));
+    plate(s, box(0, 212, 430, 56));
     pen(s, BLACK);
-    caps(s, c.t("eink.forgotten.label"), M, 248, LABEL(14), 300 - M - 10);
+    caps(s, c.t("eink.forgotten.label"), M, 248, LABEL(14), 430 - M - 12);
     pen(s, WHITE);
   } else {
     caps(s, c.t("eink.forgotten.label"), M, 100, LABEL(14), W - 2 * M);

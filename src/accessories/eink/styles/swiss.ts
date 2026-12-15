@@ -183,7 +183,8 @@ function achievements(s: Surface, c: InkContext): void {
   a.next.slice(0, 3).forEach((item, i) => {
     const y = 96 + i * 120;
     caps(s, String(i + 1).padStart(2, "0"), M, y + 10, LABEL(13), span(2));
-    hero(s, item.rarity > 0 ? `${Math.round(item.rarity)}%` : "·", box(M, y + 18, span(2), 60), DISPLAY, { align: "left", max: 58, min: 22, anchor: "top" });
+    // Steam has no global stats for some games: an empty share shows nothing at all.
+    if (item.rarity > 0) hero(s, `${Math.round(item.rarity)}%`, box(M, y + 18, span(2), 60), DISPLAY, { align: "left", max: 58, min: 22, anchor: "top" });
     block(s, item.name, box(col(2), y, span(10), 54), TEXT, { align: "left", anchor: "top", max: 32, min: 20, maxLines: 1 });
     line(s, item.description, col(2), y + 84, BODY(19), span(10));
     rule(s, M, y + 100, W - 2 * M, i === 0 ? 3 : 2);
