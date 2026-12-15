@@ -94,6 +94,10 @@ Pick an installed game to configure upscaling and frame generation. The list
 also recognizes games installed in other Steam library folders.
 On Linux, if the game folder can't be found, select **Choose .exe manually** and pick the game's executable inside its Steam library.
 If part of the Lossless Scaling installation is missing, Repair keeps the game's profile.
+If you switch back to another tool's configuration, Panel saves your Lossless Scaling settings and restores them as you reactivate each game.
+
+On Steam with x86-64 Proton, Panel sets up FSR 4.1.2 for supported builds of Monster Hunter: World and Digimon Story Time Stranger. In Digimon, change quality with **Home → DigimonDLSS → Mode**. In Elden Ring, import the [ERSS 6.2.0 archive](https://www.patreon.com/huutaiii/posts/erss-v6-free-for-125972766) to use FSR and frame generation offline. Press **F1** to open its settings.
+
 On Linux, if another app already has a Mako configuration for the game, Panel de Control keeps its own configuration separate. On Windows, when you choose an executable in another folder, Panel de Control verifies the new OptiScaler installation before removing the previous one. In DLL mode, choosing an executable keeps the installed libraries in place.
 
 With XeFG on Linux, the in-game view shows the limit reported by the runtime when it is below the selected multiplier. Killer Instinct on Windows retains its built-in FSR 2. Panel de Control leaves replacement selection to the player. Diagnostics identify rejected textures and missing motion vectors.

@@ -92,6 +92,10 @@ sustituyó, siempre que no los hayas editado después.
 La lista también reconoce juegos instalados en otras bibliotecas de Steam.
 Si en Linux no se encuentra la carpeta del juego, usa «Elegir .exe a mano» y selecciona su ejecutable dentro de la biblioteca de Steam.
 Si falta parte de la instalación de Lossless Scaling, «Reparar» conserva el perfil del juego.
+Si vuelves a la configuración de otra herramienta, Panel guarda tus ajustes de Lossless Scaling. Los recuperas al reactivar cada juego.
+
+En Steam con Proton x86-64, Panel prepara Monster Hunter: World y Digimon Story Time Stranger para FSR 4.1.2 en las versiones compatibles. En Digimon, cambia la calidad con **Inicio → DigimonDLSS → Mode**. En Elden Ring, importa el archivo de [ERSS 6.2.0](https://www.patreon.com/huutaiii/posts/erss-v6-free-for-125972766) para usar FSR y generación de frames sin conexión. Abre sus ajustes con **F1**.
+
 En Linux, si otro programa ya tiene una configuración de Mako para el juego, Panel de Control guarda la suya por separado. En Windows, si eliges un ejecutable de otra carpeta, Panel de Control comprueba la nueva instalación de OptiScaler antes de retirar la anterior. En modo DLL, la elección conserva las bibliotecas ya instaladas.
 
 Con XeFG en Linux, la vista en partida muestra el límite que comunica el motor cuando es inferior al multiplicador elegido. Killer Instinct para Windows conserva su FSR 2 integrado. Panel de Control deja la selección de un reemplazo en modo manual. El diagnóstico indica cuándo el juego rechaza texturas o no entrega vectores de movimiento.
