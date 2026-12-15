@@ -3,14 +3,15 @@
 // send, and what it does when something else changes the panel while it is drawing.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { EInkPrefs, EInkState } from "../../api";
+import type { EInkDesign, EInkPrefs, EInkState } from "../../api";
 
 const api = vi.hoisted(() => ({
   state: vi.fn(), push: vi.fn(async () => ({ ok: true, outcome: "queued" })), setPrefs: vi.fn(async () => ({ ok: true })),
-  sleepFrame: vi.fn(async () => ({ ok: true })), designs: vi.fn(async () => ({ designs: [] })),
+  sleepFrame: vi.fn(async () => ({ ok: true })), designs: vi.fn(async (): Promise<{ designs: unknown[] }> => ({ designs: [] })),
   weather: vi.fn(async () => ({ reading: { temp: 8, code: 2, day: false, high: 12, low: 3 }, pending: false })),
 }));
 const fonts = vi.hoisted(() => ({ ready: vi.fn(async () => true) }));
+const sums = vi.hoisted(() => ({ digest: vi.fn(async (frame: Uint8Array) => `sum-${frame.length}`) }));
 const paint = vi.hoisted(() => ({ page: vi.fn(), design: vi.fn() }));
 
 vi.mock("../../api", () => ({
@@ -36,7 +37,7 @@ vi.mock("./render/surface", () => ({
 }));
 vi.mock("./frame", async (original) => ({
   ...(await original<Record<string, unknown>>()),
-  digest: vi.fn(async (frame: Uint8Array) => `sum-${frame.length}`),
+  digest: sums.digest,
   pack: (bits: Uint8Array) => bits,
   toBase64: () => "frame",
 }));
@@ -46,7 +47,8 @@ vi.mock("./styles", async (original) => ({
 }));
 vi.mock("./composer", () => ({ paintDesign: paint.design, designFonts: () => [] }));
 
-import { repaintEInk, showOnPanel, startEInkEngine } from "./engine";
+type Engine = typeof import("./engine");
+let engine: Engine;
 
 const prefs = (over: Partial<EInkPrefs> = {}): EInkPrefs => ({
   enabled: true, mode: "auto", rotation: ["clock"], rotate_minutes: 45, follow_game: true, notebook: true,
@@ -64,6 +66,13 @@ const state = (over: Partial<EInkState> = {}): EInkState => ({
 const START = new Date(2026, 11, 14, 12, 0, 0).getTime();
 let stop: (() => void) | undefined;
 
+/** A promise this test settles by hand, to hold a turn exactly where it waits. */
+function defer<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve = (value: T) => { void value; };
+  const promise = new Promise<T>((settle) => { resolve = settle; });
+  return { promise, resolve };
+}
+
 /** Lets the engine run its next turn, with every promise it waits on settled. */
 const turn = async (ms = 31_000) => {
   await vi.advanceTimersByTimeAsync(ms);
@@ -75,12 +84,17 @@ const last = () => scenes()[scenes().length - 1] ?? "";
 /** The engine counts idleness from the last key, pad or pointer; this is somebody being there. */
 const touch = () => window.dispatchEvent(new Event("pointerdown"));
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
   vi.useFakeTimers();
   vi.setSystemTime(START);
   api.state.mockResolvedValue(state());
   fonts.ready.mockResolvedValue(true);
+  sums.digest.mockImplementation(async (frame: Uint8Array) => `sum-${frame.length}`);
+  // What the engine remembers of a session (a page put up by hand, the last key pressed) lives as
+  // long as the module does: every test starts with one of its own.
+  vi.resetModules();
+  engine = await import("./engine");
 });
 
 afterEach(() => {
@@ -90,45 +104,67 @@ afterEach(() => {
 });
 
 describe("a turn of the engine while something else is changing the panel", () => {
-  it("drops the page it was drawing when the user shows one of their own", async () => {
-    let release = (value: { ok: boolean; outcome: string }) => { void value; };
-    api.push.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
-    stop = startEInkEngine();
+  it("never sends the page it was drawing once the user has shown one of their own", async () => {
+    // The turn is held after it has drawn its page and before it would send it.
+    const held = defer<string>();
+    sums.digest.mockImplementationOnce(() => held.promise);
+    stop = engine.startEInkEngine();
     await turn(6000);
-    expect(api.push, "the first turn sends the page it chose").toHaveBeenCalledTimes(1);
+    expect(api.push, "it has drawn, and is about to send").not.toHaveBeenCalled();
 
-    // While that frame is on its way, something else takes the panel.
-    repaintEInk();
-    release({ ok: true, outcome: "queued" });
+    // The user shows a page of their own while that one is still in the engine's hands.
+    await engine.showOnPanel("steam", prefs());
+    expect(api.push).toHaveBeenCalledTimes(1);
+    expect(last()).toContain("steam");
+
+    // The turn that was overtaken finishes: nothing of it reaches the panel, and it does not store
+    // a picture for the night on the way out either.
+    held.resolve("sum-8");
     await turn(0);
-
-    // The page it was holding was never recorded as the one up there, so the next turn sends again.
-    await turn();
-    expect(api.push.mock.calls.length, "the lost turn did not claim the panel").toBeGreaterThan(1);
+    expect(api.push.mock.calls.length, "only what the user asked for went up").toBe(1);
+    expect(api.sleepFrame, "and the rest of that turn was dropped too").not.toHaveBeenCalled();
   });
 
-  it("gives up on a turn that never ends and runs the next one", async () => {
-    let release = (value: EInkState) => { void value; };
-    // The first answer tells the engine the machine has a faceplate; the turn after it never comes.
+  it("gives up on a turn that never ends, and that turn no longer owns anything", async () => {
+    // The first answer says the machine has a faceplate; the turn after it never comes back.
+    const stuck = defer<EInkState>();
     api.state.mockResolvedValueOnce(state());
-    api.state.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
-    stop = startEInkEngine();
+    api.state.mockImplementationOnce(() => stuck.promise);
+    stop = engine.startEInkEngine();
     await turn(6000);
-    expect(api.push, "the turn is stuck on its first answer").not.toHaveBeenCalled();
+    expect(api.state, "the turn is stuck on its first answer").toHaveBeenCalledTimes(2);
+    expect(api.push).not.toHaveBeenCalled();
 
-    // The turn is given up on, and the next one is lined up as usual.
+    // It is given up on and the next turn takes over, while the stuck one is still running.
     await turn(61_000);
     await turn();
-    expect(api.state.mock.calls.length, "another turn is running").toBeGreaterThan(1);
-    expect(api.push, "and it reaches the panel").toHaveBeenCalled();
-    release(state());
+    expect(api.push, "the turn that took over reaches the panel").toHaveBeenCalled();
+    const sent = api.push.mock.calls.length;
+    const turns = api.state.mock.calls.length;
+
+    // The one that was given up on finishes at last: it must not send, and must not line up a turn
+    // of its own on top of the one that is already running.
+    const held = defer<EInkState>();
+    api.state.mockImplementationOnce(() => held.promise);
+    await turn();
+    stuck.resolve(state());
+    await turn(0);
+    expect(api.push.mock.calls.length, "nothing of the lost turn reached the panel").toBe(sent);
+
+    // While a turn is held, the lost one finishing does not start another.
+    const asked = api.state.mock.calls.length;
+    await turn();
+    expect(api.state.mock.calls.length, "one turn at a time").toBe(asked);
+    expect(api.state.mock.calls.length).toBeGreaterThan(turns);
+    held.resolve(state());
+    await turn(0);
   });
 });
 
 describe("a page that was drawn without everything it needs", () => {
   it("waits a few turns for what is missing before it goes up anyway", async () => {
     fonts.ready.mockResolvedValue(false);
-    stop = startEInkEngine();
+    stop = engine.startEInkEngine();
     await turn(6000);
     expect(api.push, "not with the wrong type on it").not.toHaveBeenCalled();
     await turn();
@@ -140,16 +176,30 @@ describe("a page that was drawn without everything it needs", () => {
   });
 
   it("sends it at once when everything arrived", async () => {
-    stop = startEInkEngine();
+    stop = engine.startEInkEngine();
     await turn(6000);
     expect(api.push).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts the tries of the page it is drawing, not of the engine", async () => {
+    // A clock turns its minute every turn, so its key changes while the page itself does not. The
+    // count has to follow the page, or a source that keeps failing would never time out.
+    fonts.ready.mockResolvedValue(false);
+    api.state.mockResolvedValue(state({ prefs: prefs({ mode: "clock" }) }));
+    stop = engine.startEInkEngine();
+    await turn(6000);
+    for (let minute = 1; minute <= 3; minute++) {
+      vi.setSystemTime(START + minute * 61_000);
+      await turn();
+    }
+    expect(api.push, "the fourth try goes up although every turn fell in a new minute").toHaveBeenCalled();
   });
 });
 
 describe("the page the panel is left holding", () => {
   it("is the picture for the night once nobody has touched the machine for a while", async () => {
     api.state.mockResolvedValue(state({ prefs: prefs({ mode: "clock" }) }));
-    stop = startEInkEngine();
+    stop = engine.startEInkEngine();
     await turn(6000);
     touch();
     expect(last(), "the clock while somebody is there").toContain("clock");
@@ -159,13 +209,62 @@ describe("the page the panel is left holding", () => {
     expect(last(), "and the tree once nobody is").toContain("sleep");
   });
 
+  it("stays as it is while the user's own page still has its turn", async () => {
+    api.state.mockResolvedValue(state({ prefs: prefs({ mode: "clock" }) }));
+    stop = engine.startEInkEngine();
+    await turn(6000);
+    touch();
+    await engine.showOnPanel("clock", prefs({ mode: "clock" }));
+
+    // Nobody around, but the page they asked for still holds its turn: it is not taken from them.
+    vi.setSystemTime(START + 16 * 60_000);
+    await turn();
+    expect(last(), "no picture for the night over their page").toContain("clock");
+  });
+
+  it("stays as it is while something is playing", async () => {
+    api.state.mockResolvedValue(state({ prefs: prefs({ mode: "clock" }) }));
+    stop = engine.startEInkEngine();
+    await turn(6000);
+    touch();
+    // Steam's own music, or Panel's: a media element that is sounding is somebody being there.
+    const song = window.document.createElement("audio");
+    Object.defineProperties(song, {
+      paused: { value: false }, ended: { value: false }, readyState: { value: 4 },
+    });
+    window.document.body.appendChild(song);
+
+    vi.setSystemTime(START + 16 * 60_000);
+    await turn();
+    expect(last(), "the clock, not the tree").toContain("clock");
+    song.remove();
+
+    vi.setSystemTime(START + 32 * 60_000);
+    await turn();
+    expect(last(), "and the tree once the music stops").toContain("sleep");
+  });
+
+  it("counts a design with an hour on it as a page that goes stale", async () => {
+    const design = { id: "a1b2c3d4", name: "mine", blocks: [{ type: "clock", x: 0, y: 0, w: 8, h: 4 }] } as unknown as EInkDesign;
+    api.designs.mockResolvedValue({ designs: [design] });
+    api.state.mockResolvedValue(state({ prefs: prefs({ mode: "composer", design: design.id }) }));
+    stop = engine.startEInkEngine();
+    await turn(6000);
+    touch();
+    expect(last()).toContain("composer");
+
+    vi.setSystemTime(START + 16 * 60_000);
+    await turn();
+    expect(last(), "a design that tells the time is not left on the panel either").toContain("sleep");
+  });
+
   it("goes back to the page when the machine turned out not to be sleeping", async () => {
     (globalThis as unknown as { settingsStore?: unknown }).settingsStore = {
       clientSettings: { system_idle_suspend_ac_sec: 300 },
     };
     // A page that does not go stale, so what comes back is the page itself.
     api.state.mockResolvedValue(state({ prefs: prefs({ mode: "bonsai" }) }));
-    stop = startEInkEngine();
+    stop = engine.startEInkEngine();
     await turn(6000);
     touch();
     expect(last()).toContain("bonsai");
@@ -188,12 +287,41 @@ describe("a machine that cannot have a faceplate", () => {
   it("is never listened to and never draws", async () => {
     api.state.mockResolvedValue(state({ supported: false }));
     const added = vi.spyOn(window, "addEventListener");
-    stop = startEInkEngine();
+    stop = engine.startEInkEngine();
     await turn(60_000);
     expect(api.state, "asked once, and that was all").toHaveBeenCalledTimes(1);
     expect(api.push).not.toHaveBeenCalled();
     expect(added.mock.calls.map(([name]) => name)).not.toContain("keydown");
     added.mockRestore();
+  });
+
+  it("keeps asking while the backend has not answered, and starts when it does", async () => {
+    // The first question never comes back, the second fails, the third says yes.
+    api.state.mockImplementationOnce(() => defer<EInkState>().promise);
+    api.state.mockRejectedValueOnce(new Error("backend starting"));
+    stop = engine.startEInkEngine();
+    await turn(1000);
+    expect(api.state, "one question in flight, bounded").toHaveBeenCalledTimes(1);
+
+    await turn(20_000);
+    expect(api.state.mock.calls.length, "it asks again instead of waiting for ever").toBeGreaterThan(1);
+    await turn(70_000);
+    expect(api.push, "and once the answer is yes the panel is drawn").toHaveBeenCalled();
+  });
+
+  it("stops listening if the faceplate stops being supported", async () => {
+    const removed = vi.spyOn(window, "removeEventListener");
+    stop = engine.startEInkEngine();
+    await turn(6000);
+    expect(api.push).toHaveBeenCalled();
+
+    api.state.mockResolvedValue(state({ supported: false }));
+    await turn();
+    expect(removed.mock.calls.map(([name]) => name), "the keyboard is let go of too").toContain("keydown");
+    const asked = api.state.mock.calls.length;
+    await turn(120_000);
+    expect(api.state.mock.calls.length, "and no turn runs after that").toBe(asked);
+    removed.mockRestore();
   });
 });
 
@@ -202,11 +330,11 @@ describe("a page the user puts up by hand", () => {
     // A game running takes the panel over, pinned page or not, unless the user just chose one.
     (globalThis as unknown as { SteamUIStore?: unknown }).SteamUIStore = { MainRunningAppID: 7 };
     api.state.mockResolvedValue(state({ prefs: prefs({ mode: "clock", follow_game: true }) }));
-    stop = startEInkEngine();
+    stop = engine.startEInkEngine();
     await turn(6000);
     expect(last(), "the game is what the panel shows by itself").toContain("game");
 
-    await showOnPanel("steam", prefs({ mode: "clock" }));
+    await engine.showOnPanel("steam", prefs({ mode: "clock" }));
     await turn();
     expect(last(), "and the page the user asked for stays up").toContain("steam");
     delete (globalThis as unknown as { SteamUIStore?: unknown }).SteamUIStore;

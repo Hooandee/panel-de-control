@@ -32,9 +32,11 @@ const ACHIEVEMENTS_TTL_MS = 5 * 60_000;
 // Art candidates are tried in turn; together they never hold a tick longer than this.
 const IMAGE_BUDGET_MS = 3000;
 const REPORT_GAP_MS = 10 * 60_000;
-// The backend may still be starting when the plugin loads: ask again until it answers.
-const BEGIN_ATTEMPTS = 10;
+// The backend may still be starting when the plugin loads: ask again until it answers, each
+// question bounded so one that never comes back does not leave the engine waiting for ever.
 const BEGIN_RETRY_MS = 3000;
+const BEGIN_TIMEOUT_MS = 15_000;
+const BEGIN_MAX_MS = 60_000;
 // A tick that is still going after this is given up on: an RPC or a fetch can hang for ever.
 const TICK_TIMEOUT_MS = 60_000;
 // How many turns a page gets to wait for what it is missing before it goes up without it.
@@ -43,9 +45,23 @@ const INCOMPLETE_TRIES = 3;
 const REST_S = 15 * 60;
 /** Pages that are wrong a few minutes later, so the panel must not be left holding one. */
 const EXPIRING: readonly ScreenId[] = ["clock", "weather", "dashboard", "notebook"];
+// A design of the user's own is one of those when its pieces ask to be drawn again this often.
+const EXPIRING_S = 300;
 // Steam warns ~60 ms before sleeping and logind waits 5 s at most, less than a connection and a
 // send take, so the sleep picture goes up this long before Steam's own idle suspend.
 const PRESLEEP_S = 120;
+
+/** Whether anything is sounding or playing in Steam's windows: somebody is there after all. */
+function mediaPlaying(windows: readonly Window[]): boolean {
+  return windows.some((w) => {
+    try {
+      return [...w.document.querySelectorAll<HTMLMediaElement>("audio,video")]
+        .some((element) => !element.paused && !element.ended && element.readyState > 2);
+    } catch {
+      return false;
+    }
+  });
+}
 
 function idleSuspendSeconds(): number {
   try {
@@ -328,19 +344,27 @@ export function startEInkEngine(): () => void {
   let sentDigest: string | null = null;
   let lastSleepPref = "";
   const registrations: Loose[] = [];
+  // The windows whose keyboard, pointer and wheel say somebody is there, and what is sounding in them.
+  const events = ["keydown", "pointerdown", "wheel"] as const;
+  let windows: Window[] = [];
   let soonPending = false;
   let reportedAt = 0;
-  let waited = 0;
-  let released = true;
+  /** How many turns in a row a page has been drawn without everything it is made of. */
+  let waiting: { of: string; tries: number } | null = null;
+  // Whose turn it is. A turn that was given up on keeps running, but it no longer owns anything:
+  // it cannot hand the turn on to a third one, and it cannot touch the panel.
+  let turn = 0;
+  let turnId = 0;
+  const watchdogs = new Set<ReturnType<typeof setTimeout>>();
 
-  /** Lets the next tick run and lines it up. The tick that was given up on does not line up a second. */
-  const release = () => {
-    if (released) return;
-    released = true;
+  /** Lines up the next turn. Only the turn that still owns this one may do it. */
+  const hand = (id: number) => {
+    if (turn !== id) return;
+    turn = 0;
     running = false;
     if (!alive) return;
     clearTimeout(timer);
-    // A screenshot or an achievement that arrived during this tick still gets its quick turn.
+    // A screenshot or an achievement that arrived during this turn still gets its quick turn.
     timer = setTimeout(() => void tick(), soonPending ? 1500 : TICK_MS);
     soonPending = false;
   };
@@ -356,27 +380,37 @@ export function startEInkEngine(): () => void {
   const tick = async () => {
     if (!alive || running) return;
     running = true;
+    const id = ++turnId;
+    turn = id;
     const mark = generation;
-    // One await that never answers would stop the engine for good: the tick is given up on and the
+    /** Whether this turn still speaks for the panel: it may have been given up on, or overtaken. */
+    const mine = () => alive && turn === id && generation === mark;
+    // One await that never answers would stop the engine for good: the turn is given up on and the
     // next one runs, while the generation makes sure the lost one can no longer touch the panel.
     const watchdog = setTimeout(() => {
+      watchdogs.delete(watchdog);
+      if (!alive || turn !== id) return;
       generation += 1;
-      release();
+      hand(id);
       recordUiDiagnostic("frontend", "eink_engine_stuck", `tick over ${TICK_TIMEOUT_MS} ms`);
     }, TICK_TIMEOUT_MS);
-    released = false;
+    watchdogs.add(watchdog);
     try {
       const state: EInkState = await getEInkState();
-      if (!state.supported) alive = false;
-      if (!alive) return;
+      if (!state.supported) {
+        alive = false;
+        // Nothing to listen to on a machine that turned out not to have a faceplate.
+        forget();
+      }
+      if (!mine()) return;
       const prefs = state.prefs;
       const now = Date.now();
       trackGame(now);
       // Nothing goes to a panel until the user has shown something on it once.
       const active = prefs.enabled && state.remembered;
       if (!active) {
-        if (state.sleep_frame) await setEInkSleepFrame(null);
-        sleepDigest = null;
+        if (state.sleep_frame && mine()) await setEInkSleepFrame(null);
+        if (mine()) sleepDigest = null;
         return;
       }
       if (state.official_active) return;
@@ -402,16 +436,21 @@ export function startEInkEngine(): () => void {
       // back rather than the panel keeping the tree all evening.
       const nearSleep = suspendS > 0 && prefs.sleep !== "off" && !live.game
         && idleS >= suspendS - PRESLEEP_S && idleS <= suspendS + PRESLEEP_S;
-      // Nobody is around: a page that goes stale (a clock, the weather) must not be what the panel
-      // is left holding, since a suspend from here rarely has time to replace it. Measured on a
-      // Steam Machine: a send over an open link takes ~3 s, which fits logind's 5 s, but finding
-      // and connecting to the panel first takes 4.7 to 7.9 s, which does not.
-      const resting = !live.game && prefs.sleep !== "off" && idleS >= REST_S;
       const chosen = chosenDesign(await einkDesigns(now), prefs);
+      if (!mine()) return;
       // The design the user put up by hand may have been thrown away since.
       if (live.manual?.screen === "composer" && !chosen) live.manual = null;
+      // Nobody is around: a page that goes stale (a clock, the weather, a design with an hour on
+      // it) must not be what the panel is left holding, since a suspend from here rarely has time
+      // to replace it. Measured on a Steam Machine: a send over an open link takes ~3 s, which fits
+      // logind's 5 s, but finding and connecting to the panel first takes 4.7 to 7.9 s, which does
+      // not. Somebody listening to music, watching something, or who just asked for a page by hand,
+      // is somebody around: the panel is left as it is.
+      const resting = !live.game && prefs.sleep !== "off" && idleS >= REST_S
+        && !(live.manual && now < live.manual.until) && !mediaPlaying(windows);
       const asked = choose(directorPrefs(prefs, chosen), moment(now));
-      const pick = nearSleep || (resting && EXPIRING.includes(asked.screen))
+      const stale = asked.screen === "composer" ? designRefreshS(chosen) <= EXPIRING_S : EXPIRING.includes(asked.screen);
+      const pick = nearSleep || (resting && stale)
         ? { screen: "sleep" as const, reason: "presleep", refreshS: 3600 }
         : asked;
       const slot = Math.floor(now / (pick.refreshS * 1000));
@@ -425,21 +464,29 @@ export function startEInkEngine(): () => void {
         designGeneration(), JSON.stringify(prefs)].join("|");
       if (key !== lastKey) {
         const { frame, complete, design, style, face } = await renderScreen(pick.screen, prefs, now, 1, null, look);
+        // A turn that was overtaken or given up on leaves no trace: not on the panel, and not in
+        // what the engine remembers about it either.
+        if (!mine()) return;
         // A page drawn without its weather, its news or the face it writes with is drawn again next
-        // tick instead of being frozen on the panel until the slot turns; a source that never
-        // answers still gets its page up after a few tries.
-        if (complete) waited = 0;
-        else if (++waited <= INCOMPLETE_TRIES) return;
-        if (!alive || generation !== mark) return;
+        // turn instead of being frozen on the panel until the slot turns; a source that never
+        // answers still gets its page up after a few tries. The count belongs to the page being
+        // drawn, not to the engine: the clock turning its minute must not start it over.
+        const of = [pick.screen, look, design?.id ?? "", live.game?.appid ?? ""].join("|");
+        if (complete) waiting = null;
+        else {
+          waiting = waiting?.of === of ? { of, tries: waiting.tries + 1 } : { of, tries: 1 };
+          if (waiting.tries <= INCOMPLETE_TRIES) return;
+        }
         const sum = await digest(frame);
+        if (!mine()) return;
         let settled = sum === state.shown;
         if (!settled) {
           const result = await pushEInkFrame(toBase64(frame), "scheduled", sceneOf(pick.screen, design, lookTag(style, face)));
           settled = result.ok && (result.outcome === "queued" || result.outcome === "duplicate");
         }
         // A page the user showed, or a wake, landed while this one was being drawn: what went up is
-        // theirs, and this tick must not claim the panel holds anything else.
-        if (settled && generation === mark) {
+        // theirs, and this turn must not claim the panel holds anything else.
+        if (settled && mine()) {
           sentDigest = sum;
           lastKey = key;
           if (pick.reason === "edition" && live.editionShownAt === null) live.editionShownAt = now;
@@ -448,17 +495,28 @@ export function startEInkEngine(): () => void {
       // The look is part of the stored picture: choosing another replaces it without waiting the hour.
       const sleepPref = `${prefs.sleep}|${prefs.city?.name ?? ""}|${sleepLook}|${stylePrefs(prefs).face}`;
       if (now - sleepAt >= SLEEP_FRAME_MS || sleepPref !== lastSleepPref || (prefs.sleep === "off") !== !state.sleep_frame) {
-        sleepAt = now;
-        lastSleepPref = sleepPref;
+        // What was stored is only written down once it is stored, so a turn that was given up on
+        // halfway does not leave the engine believing the panel has a picture for the night.
+        const kept = () => { sleepAt = now; lastSleepPref = sleepPref; };
         if (prefs.sleep === "off") {
-          if (state.sleep_frame) await setEInkSleepFrame(null);
+          if (state.sleep_frame) {
+            const cleared = await setEInkSleepFrame(null);
+            if (!mine() || !cleared.ok) return;
+          }
           sleepDigest = null;
+          kept();
         } else {
           const { frame } = await renderScreen("sleep", prefs, now, 1, null, sleepLook);
+          if (!mine()) return;
           const sum = await digest(frame);
-          if (sum !== sleepDigest || !state.sleep_frame) {
+          if (!mine()) return;
+          if (sum === sleepDigest && state.sleep_frame) {
+            kept();
+          } else {
             const result = await setEInkSleepFrame(toBase64(frame));
-            if (result.ok) sleepDigest = sum;
+            if (!mine() || !result.ok) return;
+            sleepDigest = sum;
+            kept();
           }
         }
       }
@@ -470,7 +528,8 @@ export function startEInkEngine(): () => void {
       }
     } finally {
       clearTimeout(watchdog);
-      release();
+      watchdogs.delete(watchdog);
+      hand(id);
     }
   };
 
@@ -487,9 +546,6 @@ export function startEInkEngine(): () => void {
     soon();
   };
   const input = () => { live.lastInputAt = Date.now(); };
-
-  const events = ["keydown", "pointerdown", "wheel"] as const;
-  let windows: Window[] = [];
 
   /** Everything the engine listens to. Only a machine that can have a faceplate hears any of it. */
   const listen = () => {
@@ -523,25 +579,47 @@ export function startEInkEngine(): () => void {
     registrations.length = 0;
   };
 
-  // The backend may still be starting; a machine that is not a Steam Machine answers once and the
-  // engine goes away without having listened to anything.
-  const begin = (attempt: number) => void getEInkState().then((state) => {
-    if (!alive) return;
-    if (!state?.supported) {
-      alive = false;
-      return;
-    }
-    listen();
-    timer = setTimeout(() => void tick(), 5000);
-  }).catch(() => {
-    if (alive && attempt < BEGIN_ATTEMPTS) timer = setTimeout(() => begin(attempt + 1), BEGIN_RETRY_MS);
-  });
-  begin(1);
+  /**
+   * The engine listens to nothing until the backend says this machine can have a faceplate. The
+   * answer may take a while, or never come: each question is given a bound of its own and asked
+   * again, further apart each time, for as long as the section is loaded.
+   */
+  const begin = (wait: number) => {
+    let asking = true;
+    const bound = setTimeout(() => {
+      if (!asking || !alive) return;
+      asking = false;
+      begin(Math.min(wait * 2, BEGIN_MAX_MS));
+    }, BEGIN_TIMEOUT_MS);
+    watchdogs.add(bound);
+    void getEInkState().then((state) => {
+      if (!asking || !alive) return;
+      asking = false;
+      clearTimeout(bound);
+      watchdogs.delete(bound);
+      if (!state?.supported) {
+        alive = false;
+        return;
+      }
+      listen();
+      timer = setTimeout(() => void tick(), 5000);
+    }).catch(() => {
+      if (!asking || !alive) return;
+      asking = false;
+      clearTimeout(bound);
+      watchdogs.delete(bound);
+      timer = setTimeout(() => begin(Math.min(wait * 2, BEGIN_MAX_MS)), wait);
+    });
+  };
+  begin(BEGIN_RETRY_MS);
 
   return () => {
     alive = false;
     wake = null;
     clearTimeout(timer);
+    // A watchdog of this engine must not outlive it: it would count out a turn of the next one.
+    watchdogs.forEach((pending) => clearTimeout(pending));
+    watchdogs.clear();
     forget();
   };
 }
