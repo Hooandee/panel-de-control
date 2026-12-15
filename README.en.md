@@ -156,6 +156,9 @@ Panel itself. The other sections show what your device reports and will open up 
 Themes you pick the look of Panel itself: Glass, Instrument or Editorial. If something doesn't work as
 you expected, you can send me a report from Settings.
 
+In **Settings → Updates**, you can read the release notes and install the latest version without
+losing your settings. Daily checks are optional. You decide when to install.
+
 With Cromo in Big Picture, press the Xbox button once for Game Bar or twice in quick succession
 for the Steam menu. During a game, a double press opens the pause menu.
 
