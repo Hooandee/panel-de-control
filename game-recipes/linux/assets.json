@@ -1,4 +1,20 @@
 {
+  "digimon-dlss-105": {
+    "url": "https://github.com/GreatDanish1026/DigimonDLSS/releases/download/v1.0.5/DigimonDLSS-1.0.5.zip",
+    "source_url": "https://github.com/GreatDanish1026/DigimonDLSS/releases/tag/v1.0.5",
+    "sha256": "47900d442fa4d711de974ba726cf5c093852975285abdcbcf84ebfbb2c9b5c10",
+    "size": 65333696,
+    "filename": "DigimonDLSS-1.0.5.zip",
+    "format": "zip"
+  },
+  "reshade-addon-690": {
+    "url": "https://reshade.me/downloads/ReShade_Setup_6.9.0_Addon.exe",
+    "source_url": "https://reshade.me/",
+    "sha256": "838cff900d7a3f43825ec53bdeb48cf16db0583096005b05d144f0336312bddc",
+    "size": 4436008,
+    "filename": "ReShade-6.9.0-Addon.zip",
+    "format": "zip"
+  },
   "mhw-fsr-151": {
     "url": "https://github.com/Gabzk/MHW-FSR/releases/download/v1.5.1/MHW-FSR-1.5.1.zip",
     "source_url": "https://github.com/Gabzk/MHW-FSR/releases/tag/v1.5.1",

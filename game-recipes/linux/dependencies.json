@@ -1,4 +1,24 @@
 {
+  "digimon-dlss": {
+    "kind": "game_files",
+    "asset": "digimon-dlss-105",
+    "files": {
+      "DigimonDLSS.addon64": "DigimonDLSS/DigimonDLSS.addon64",
+      "amd_fidelityfx_loader_dx12.dll": "DigimonDLSS/amd_fidelityfx_loader_dx12.dll",
+      "amd_fidelityfx_upscaler_dx12.dll": "DigimonDLSS/amd_fidelityfx_upscaler_dx12.dll",
+      "nvngx_dlss.dll": "DigimonDLSS/nvngx_dlss.dll",
+      "DigimonDLSS-THIRD_PARTY_NOTICES.txt": "DigimonDLSS/DigimonDLSS-THIRD_PARTY_NOTICES.txt",
+      "DigimonDLSS-licenses/AMD-FSR-LICENSE.txt": "DigimonDLSS/DigimonDLSS-licenses/AMD-FSR-LICENSE.txt",
+      "DigimonDLSS-licenses/DigimonDLSS-LICENSE.txt": "DigimonDLSS/DigimonDLSS-licenses/DigimonDLSS-LICENSE.txt",
+      "DigimonDLSS-licenses/NVIDIA-DLSS-LICENSE.txt": "DigimonDLSS/DigimonDLSS-licenses/NVIDIA-DLSS-LICENSE.txt",
+      "DigimonDLSS-licenses/ReShade-LICENSE.md": "DigimonDLSS/DigimonDLSS-licenses/ReShade-LICENSE.md"
+    }
+  },
+  "reshade-addon-690": {
+    "kind": "game_files",
+    "asset": "reshade-addon-690",
+    "files": {"dxgi.dll": "ReShade64.dll"}
+  },
   "mhw-fsr": {
     "kind": "game_files",
     "asset": "mhw-fsr-151",

@@ -1149,8 +1149,8 @@ class UpscalerService:
                 automatic = auto_recipes.plan(recipe, installed)
                 recipe_info["automatic"] = ["Luma"] if automatic and any(d.startswith("luma") for d in getattr(automatic, "dependencies", ("luma",))) else []
                 recipe_info["automatic_builds"] = [b.id for b in catalog.BUILDS.values() if b.engine == "optiscaler"] if automatic else []
-                if automatic and "mhw-fsr" in automatic.dependencies:
-                    recipe_info["automatic"] = ["MHW-FSR"]
+                if automatic and {"mhw-fsr", "digimon-dlss"}.intersection(automatic.dependencies):
+                    recipe_info["automatic"] = ["MHW-FSR"] if "mhw-fsr" in automatic.dependencies else ["DigimonDLSS", "ReShade"]
                     recipe_info["automatic_builds"] = [automatic.recommended_build]
                 recipe_info["user_files"] = auto_recipes.user_files(automatic, self.user_files)
                 verbs = skyrim.proton_dependencies(installed.root) if skyrim.applies_to(installed) else auto_recipes.verbs(automatic)
@@ -1952,11 +1952,18 @@ class UpscalerService:
         if automatic and not self.scaler_transitions.pending(appid):
             raise UpscalerError("recipe_transaction_required")
         mhw = bool(automatic and "mhw-fsr" in automatic.dependencies)
+        digimon = bool(automatic and "digimon-dlss" in automatic.dependencies)
         if not mhw and choice.get("proxy") == "dinput8.dll":
             raise UpscalerError("invalid_proxy")
-        if mhw:
+        if mhw or digimon:
             if effective_build.id != "fsr-4.1.2-beta" or effective_build.archive != catalog.OPTISCALER_BETA:
                 raise UpscalerError("recipe_unsupported")
+        if digimon:
+            _guard_bridge_files(target, previous, ("winmm.dll", "dxgi.dll", "digimondlss.addon64",
+                                                   "amd_fidelityfx_loader_dx12.dll", "amd_fidelityfx_upscaler_dx12.dll",
+                                                   "nvngx_dlss.dll"))
+            choice = {**choice, "proxy": "winmm.dll", "quality": None}
+        if mhw:
             _guard_mhw(target, previous)
             choice = _mhw_choice(choice)
         if wants_xefg_v10 and (required or release == "stable"):
@@ -4774,6 +4781,8 @@ def _validate_skyrim_sources(target: Path, sources: dict[str, Path]) -> None:
 
 
 def _generated(files):
+    if "DigimonDLSS.addon64" in files:
+        return (*_GENERATED, "DigimonDLSS.log")
     return (*_GENERATED, "OptiScaler/plugins/MHW-FSR.log") if _MHW_INI in files else _GENERATED
 
 
@@ -4781,9 +4790,13 @@ def _guard_mhw(target: Path, previous: dict) -> None:
     graphics = _small_text(target / "graphics_option.ini").lstrip("\ufeff")
     if any(ini.read(graphics, key) is None for key in ("GraphicsOption.DirectX12Enable", "GraphicsOption.NVIDIA DLSS")):
         raise UpscalerError("prefix_unavailable")
+    _guard_bridge_files(target, previous, ("dinput8.dll", "dinput8.ini", "optiscaler.asi"))
+
+
+def _guard_bridge_files(target: Path, previous: dict, names: tuple[str, ...]) -> None:
     manifest = (_managed_manifest(target) or {}) if previous.get("target") == str(target) else {}
     for path in target.iterdir():
-        if path.name.casefold() not in ("dinput8.dll", "dinput8.ini", "optiscaler.asi"):
+        if path.name.casefold() not in names:
             continue
         digest = manifest.get("files", {}).get(path.name)
         if not digest or path.is_symlink() or not path.is_file() or sha256(path) != digest:

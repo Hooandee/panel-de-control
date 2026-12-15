@@ -36,7 +36,8 @@ _NEEDS = ('reframework', 'nvngx_dlss', 'anti_cheat_off', 'luma', 'mod')
 _VERSION = re.compile(r'[0-9]+(?:\.[0-9]+){0,3}\Z')
 # TutorialProgress=4 marks ReShade's tutorial done: otherwise its splash stays over the game until Home is pressed.
 _CONFIGURATION = {
-    'ReShade.ini': {'Luma.SRUserType': {'2'}, 'Luma.SkipAPICompatibilityCheck': {'1'}, 'OVERLAY.TutorialProgress': {'4'}},
+    'ReShade.ini': {'Luma.SRUserType': {'2'}, 'Luma.SkipAPICompatibilityCheck': {'1'}, 'OVERLAY.TutorialProgress': {'4'},
+                    'DigimonDLSS.Enabled': {'1'}, 'DigimonDLSS.Upscaler': {'2'}, 'DigimonDLSS.Mode': {'1'}},
     'graphics_option.ini': {'GraphicsOption.DirectX12Enable': {'On'}, 'GraphicsOption.NVIDIA DLSS': {'On'}},
 }
 
@@ -252,6 +253,9 @@ def _path(value):
 
 def _url(value, asset=False):
     value = _text(value, 2048)
+    # Read the embedded ZIP of this pinned release; never execute the installer.
+    if value == ('https://reshade.me/downloads/ReShade_Setup_6.9.0_Addon.exe' if asset else 'https://reshade.me/'):
+        return value
     try:
         parsed = urlsplit(value)
         port = parsed.port
@@ -464,6 +468,9 @@ def _recipe(appid: str, name: str, platform: str, item, dependencies) -> GameRec
         if filename == 'graphics_option.ini' and (appid != '582010' or platform != 'linux' or 'mhw-fsr' not in ids):
             raise CatalogError('unsupported_configuration')
         if not isinstance(changes, dict) or not changes or changes.keys() - _CONFIGURATION[filename].keys():
+            raise CatalogError('unsupported_configuration')
+        if any(key.startswith('DigimonDLSS.') for key in changes) and (
+                appid != '1984270' or platform != 'linux' or 'digimon-dlss' not in ids):
             raise CatalogError('unsupported_configuration')
         if any(not isinstance(value, str) or value not in _CONFIGURATION[filename][key] for key, value in changes.items()):
             raise CatalogError('unsupported_configuration')
@@ -698,6 +705,6 @@ def skyrim_linux() -> Catalog:
 
 
 def for_game(appid: str | None, platform: str | None = None) -> Catalog:
-    if str(appid) in ("489830", "582010") and (platform or host_platform.system()).lower() == "linux":
+    if str(appid) in ("489830", "582010", "1984270") and (platform or host_platform.system()).lower() == "linux":
         return _linux_recipe(str(appid))
     return bundled()
