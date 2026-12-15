@@ -8,14 +8,48 @@ from upscalers import diagnostics
 from upscalers.service import UpscalerService
 
 
-def make_service(tmp_path, log_text, engine='optiscaler'):
+def make_service(tmp_path, log_text, engine='optiscaler', appid='292030'):
     target = tmp_path / 'game'
     target.mkdir()
     (target / 'OptiScaler.log').write_text(log_text)
     service = UpscalerService(str(tmp_path), str(tmp_path / 'state'), 'rdna2')
     install = {'engine': engine, 'target': str(target), 'build': 'fsr-4.1.1', 'installed_at': 1}
-    service._game_state('292030')['install'] = install
+    service._game_state(appid)['install'] = install
     return service, install
+
+
+MHW_LOG = (Path(__file__).parent / 'fixtures/upscalers/mhw_fsr_lite.txt').read_text()
+
+
+def test_mhw_lite_from_linked_sdk_context(tmp_path):
+    service, install = make_service(tmp_path, MHW_LOG, appid='582010')
+    live = service.live('582010')
+    assert (live['provider_version'], live['provider_model']) == ('4.1.2', 'Lite')
+    assert diagnostics.snapshot(install)['observed']['provider_model'] == 'Lite'
+
+
+@pytest.mark.parametrize('text', [
+    MHW_LOG.partition('FFXFeatureDx12::InitFFX')[0],
+    MHW_LOG.replace('INT8 Lite: true', 'INT8 Lite: false'),
+    MHW_LOG.replace('Created with upscaling_dx12: DE0F840', 'Created with upscaling_dx12: 0000000'),
+    MHW_LOG.replace('::hkIsSupported FP8', '\n[log gap]\n::hkIsSupported FP8'),
+    '\n'.join(line for line in MHW_LOG.splitlines() if '[D]' not in line),
+    MHW_LOG.replace('Created with upscaling_dx12: DE0F840', 'Failed to create context'),
+    MHW_LOG.replace('CreateDLSSContext context created: 1EE8', 'CreateDLSSContext context created: 42'),
+    MHW_LOG + '\nCreating new fsr31 upscaler\n',
+    MHW_LOG + '\nFFXFeatureDx12::InitFFX _createContext!\n',
+])
+def test_mhw_rejects_unconfirmed_or_replaced_lite_context(tmp_path, text):
+    service, _ = make_service(tmp_path, text, appid='582010')
+    assert service.live('582010')['provider_model'] is None
+
+
+@pytest.mark.parametrize(('probe', 'model'), [('FP8', 'FP8'), ('INT8', 'INT8')])
+def test_sdk_prefers_first_supported_model_on_last_probe(tmp_path, probe, model):
+    text = MHW_LOG.replace('4.1.2', '4.1.3').replace(f'{probe}: false', f'{probe}: true')
+    service, _ = make_service(tmp_path, text, appid='582010')
+    live = service.live('582010')
+    assert (live['provider_version'], live['provider_model']) == ('4.1.3', model)
 
 
 def test_live_reports_observed_fsr_family_without_installed_version(tmp_path):

@@ -1,0 +1,16 @@
+[21:31:41.956410] [I] LoadAsiPlugins Loaded: S:\steamapps\common\Monster Hunter World\OptiScaler\plugins\MHW-FSR.asi
+[21:31:43.023144] [D] `anonymous-namespace'::hkIsSupported INT8 Lite: true
+[21:32:11.513205] [I] ffxCreateContext_Dx12 context created: 1EE8
+[21:32:11.513504] [I] FfxApiProxy::VersionDx12 FfxApi Dx12 version: 4.1.2
+[21:32:11.513760] [I] TryCreateOptiFeature Creating FSR 3.X upscaler feature
+[21:32:11.514237] [D] `anonymous-namespace'::hkIsSupported INT8 Lite: true
+[21:32:11.514566] [D] FFXFeatureDx12::InitFFX _createContext!
+[21:32:11.514573] [D] FfxApiProxy::D3D12_CreateContext Creating with upscaling_dx12
+[21:32:11.514587] [D] AmdExtFfxApi::UpdateFfxApiProvider Not giving the driver upscaler to Opti's FFX module
+[21:32:11.514615] [D] `anonymous-namespace'::hkIsSupported FP8: false
+[21:32:11.514622] [D] `anonymous-namespace'::hkIsSupported INT8: false
+[21:32:11.514629] [D] `anonymous-namespace'::hkIsSupported INT8 RDNA2: false
+[21:32:11.514638] [D] `anonymous-namespace'::hkIsSupported INT8 Lite: true
+[21:32:11.527303] [D] FfxApiProxy::D3D12_CreateContext Created with upscaling_dx12: DE0F840
+[21:32:11.528111] [I] CreateDLSSContext context created: 1EE8
+[21:32:11.528126] [D] ffxDispatch_Dx12 handle: F4240, internalResolution: 1280x720

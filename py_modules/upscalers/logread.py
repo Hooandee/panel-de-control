@@ -44,6 +44,10 @@ _DRIVER_DX12_RESULT = "FSR4DriverProviderDx12::CreateContext Created driver upsc
 _FFX_DX12_CONTEXT = "FFXFeatureDx12::InitFFX _createContext!"
 _FFX_OTHER_CONTEXT = re.compile(r"\bffxCreateContext_Dx12\b|\bCreating with (?:upscaling|main)_dx12\b")
 _FFX_DX12_CREATED = re.compile(r"\bCreateDLSSContext context created: ([0-9A-Fa-f]+)$")
+_SDK_VERSION = re.compile(r"FfxApiProxy::VersionDx12 FfxApi Dx12 version: (4\.\d+\.\d+)$")
+_SDK_CREATED = re.compile(r"FfxApiProxy::D3D12_CreateContext Created with upscaling_dx12: (?:0x)?([0-9A-Fa-f]{1,16})$")
+_SDK_CHECK = re.compile(r"::hkIsSupported (.{1,40}): (true|false)$")
+_SDK_MODELS = {"INT8 Lite": "Lite", "INT8": "INT8", "FP8": "FP8"}
 _READY_FSR3 = re.compile(r"FSR (3\.[0-9]+(?:\.[0-9]+)?)", re.I)
 _READY_FSR4 = re.compile(r"FSR (4\.\d+\.\d+)(?: (Lite|INT8|FP8))?", re.I)
 # OptiScaler cannot hand a Vulkan game's textures to FSR 4 (D3D12 only) and drops to an older FSR.
@@ -66,7 +70,7 @@ def read(target: Path, since: float | None = None) -> dict:
                 head = handle.read(HEAD_BYTES)
                 head = head[:head.rfind(b"\n") + 1]
                 handle.seek(stat.st_size - MAX_BYTES)
-                text = head.decode("utf-8", "replace") + handle.read().decode("utf-8", "replace")
+                text = head.decode("utf-8", "replace") + "\n[log gap]\n" + handle.read().decode("utf-8", "replace")
             else:
                 text = handle.read().decode("utf-8", "replace")
     except OSError:
@@ -97,7 +101,35 @@ def read(target: Path, since: float | None = None) -> dict:
     ffx_sdk_backend = False
     ffx_sdk_loaded = False
     driver_unavailable = False
+    sdk_version = sdk_phase = sdk_model = None
     for line in text.splitlines():
+        # FFX probes models before creation too. Only the first positive check in the final
+        # SDK creation pass counts, after the same input context is linked and dispatched.
+        if line == "[log gap]" or "ffxCreateContext_Dx12 context created" in line:
+            sdk_version = sdk_phase = sdk_model = None
+        elif "FfxApiProxy::VersionDx12" in line:
+            version = _SDK_VERSION.search(line)
+            sdk_version = version[1] if version else None
+        elif "upscaler feature" in line or "Creating new " in line or _DRIVER_DX12_RESULT in line:
+            sdk_phase = None
+        elif _FFX_DX12_CONTEXT in line:
+            sdk_phase = "init" if sdk_version and ffx_input_context else None
+            sdk_model = None
+            facts.pop("sdk_ready", None)
+        elif sdk_phase == "init" and line.endswith("FfxApiProxy::D3D12_CreateContext Creating with upscaling_dx12"):
+            sdk_phase = "probing"
+        elif sdk_phase == "probing" and (check := _SDK_CHECK.search(line)):
+            if check[1] == "FP8":
+                sdk_model = None
+            if check[2] == "true" and sdk_model is None:
+                sdk_model = check[1]
+        elif sdk_phase == "probing" and (created := _SDK_CREATED.search(line)):
+            sdk_phase = "created" if int(created[1], 16) and sdk_model in _SDK_MODELS else None
+        elif sdk_phase == "created" and (linked := _FFX_DX12_CREATED.search(line)):
+            sdk_phase = "linked" if linked[1] == ffx_input_context else None
+        elif sdk_phase == "linked" and "ffxDispatch_Dx12 handle:" in line:
+            facts["sdk_ready"] = f"FSR {sdk_version} {_SDK_MODELS[sdk_model]}"
+            sdk_phase = None
         if match := _DRIVER_DX12_VERSION.search(line):
             driver_version = match[1]
             driver_unavailable = False
@@ -129,6 +161,7 @@ def read(target: Path, since: float | None = None) -> dict:
             elif key == "fsr_input":
                 facts["input"] = "FSR" + match.group(1)
             elif key in ("upscaler", "d3d11_upscaler", "upscaler_ready"):
+                facts.pop("sdk_ready", None)
                 selected = match[1].strip()[:120]
                 ffx_sdk_backend = False
                 facts.pop("fsr3_sdk_selected", None)
@@ -180,6 +213,9 @@ def read(target: Path, since: float | None = None) -> dict:
     if context and facts.pop("fg_input", "").lower() == "upscaler":
         facts.setdefault("fg", context)
     facts.pop("fg_input", None)
+    sdk_ready = facts.pop("sdk_ready", None)
+    if sdk_ready and facts.get("upscaler") == "FSR 3.X" and not facts.get("fsr4_provider"):
+        facts["upscaler_ready"] = sdk_ready
     facts["resolution_source"] = "initialization_only" if "initial_resolution" in facts else "unavailable"
     facts["errors"] = errors
     if sources:
