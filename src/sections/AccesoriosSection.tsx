@@ -1,8 +1,9 @@
-import { DialogButton, Focusable, PanelSectionRow, ToggleField } from "@decky/ui";
-import { FC, useEffect, useRef, useState } from "react";
-import { LuCheck, LuGrid3X3, LuNewspaper, LuPlug, LuSend, LuSun } from "react-icons/lu";
+import { PanelSectionRow, ToggleField } from "@decky/ui";
+import { FC, useEffect, useState } from "react";
+import { LuPlug, LuSun } from "react-icons/lu";
 
-import { SectionLabel, SettingDropdown, StatusPill } from "../accessories/parts";
+import { AccessoryEmpty, AccessoryHero, VanishingAction } from "../accessories/Hero";
+import { SectionLabel, Segmented, SettingDropdown, StatusPill } from "../accessories/parts";
 import { PixelPreview } from "../accessories/PixelPreview";
 import { DecodedFrames } from "../accessories/pixelFrames";
 import { SceneGallery } from "../accessories/SceneGallery";
@@ -11,9 +12,7 @@ import type { Block } from "../accessories/ComposerEditor";
 import { forgetPreviews, loadPreview, setSceneDraft, useAccessories, usePreviewEpoch, useSceneDraft } from "../accessories/useAccessories";
 import { getEInkState, pauseJsauxApp, retryAccessoryProbe, setAccessoryLanguage, type AccessoriesState } from "../api";
 import { EInkPanel } from "../accessories/eink/EInkPanel";
-import { iconChipStyle } from "../components/chipStyle";
 import { FocusReturningDropdown } from "../components/FocusReturningDropdown";
-import { useRefocusWhenRemoved } from "../navigation/refocusWhenRemoved";
 import { Loading } from "../components/Loading";
 import { ValueBar } from "../components/ValueBar";
 import { useI18n } from "../i18n";
@@ -46,7 +45,6 @@ const Hero: FC<{
 }> = ({ status, sceneId, options, labelKey, power, onPanel, canShow, onShow }) => {
   const { t } = useI18n();
   const [decoded, setDecoded] = useState<DecodedFrames | null>(null);
-  const [sending, setSending] = useState(false);
   const epoch = usePreviewEpoch();
   useEffect(() => {
     let live = true;
@@ -58,87 +56,25 @@ const Hero: FC<{
     return () => { live = false; };
   }, [sceneId, JSON.stringify(options), epoch]);
   const title = labelKey ? t(labelKey) : t("accessories.pick");
-  const badge = !sceneId ? null : onPanel ? t("accessories.badge.onPanel") : t("accessories.badge.preview");
-  const show = () => {
-    if (onPanel || !canShow || sending) return;
-    setSending(true);
-    Promise.resolve(onShow()).finally(() => setSending(false));
-  };
   return (
-    <div style={{ ...theme.card, padding: theme.space.md, display: "flex", flexDirection: "column", alignItems: "center",
-      gap: theme.space.sm, background: `radial-gradient(120% 80% at 50% 0%, rgba(${theme.color.accentRgb},0.14), ${theme.color.surfaceRaised} 60%)` }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-          <span style={{ fontSize: theme.font.body, fontWeight: 750, color: theme.color.textPrimary, letterSpacing: 0.2 }}>JSAUX PIXEL</span>
-          <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted }}>{t("accessories.device.subtitle")}</span>
-        </div>
-        <PixelStatus status={status} />
-      </div>
-      <PixelPreview decoded={decoded} pitch={HERO_PITCH} animate label={title}
-        style={{ marginTop: theme.space.xs, opacity: power || !onPanel ? 1 : 0.45, transition: "opacity 240ms ease" }} />
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space.sm, maxWidth: "100%" }}>
-        {badge && (
-          <span style={{ flex: "0 0 auto", whiteSpace: "nowrap", padding: "2px 8px", borderRadius: theme.shape.chip, fontSize: 10, fontWeight: 750,
-            letterSpacing: 0.4, textTransform: "uppercase", background: onPanel ? "rgba(126,224,160,0.92)" : `rgba(${theme.color.accentRgb},0.92)`,
-            color: "#08110c" }}>
-            {badge}
-          </span>
-        )}
-        <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: theme.font.body, fontWeight: 700, color: theme.color.textPrimary }}>
-          {onPanel && !power ? t("accessories.power.off") : title}
-        </span>
-      </div>
-      {/* Stays mounted while the panel is briefly away: an unmounted focused button strands the gamepad. */}
-      {sceneId && (
-        <DialogButton onClick={show} aria-disabled={!canShow}
-          style={{ opacity: canShow ? 1 : 0.5, width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, fontWeight: 750,
-            background: onPanel ? "rgba(255,255,255,0.06)" : theme.color.accent, color: onPanel ? theme.color.textMuted : theme.color.onAccent }}>
-          {onPanel ? <LuCheck /> : <LuSend />}
-          {onPanel ? t("accessories.show.done") : sending ? t("accessories.show.sending") : t("accessories.show")}
-        </DialogButton>
+    <AccessoryHero
+      title="JSAUX PIXEL"
+      subtitle={t("accessories.device.subtitle")}
+      status={<PixelStatus status={status} />}
+      preview={(
+        <PixelPreview decoded={decoded} pitch={HERO_PITCH} animate label={title}
+          style={{ marginTop: theme.space.xs, opacity: power || !onPanel ? 1 : 0.45, transition: "opacity 240ms ease" }} />
       )}
-    </div>
-  );
-};
-
-// Goes away as soon as the JSAUX app lets go, before the panel answers; Steam would be left
-// with no focus, so it hands focus on when it unmounts.
-const TakeOverButton: FC<{ onDone: (ok: boolean) => void }> = ({ onDone }) => {
-  const { t } = useI18n();
-  const root = useRef<HTMLDivElement>(null);
-  useRefocusWhenRemoved(root);
-  return (
-    <div ref={root} style={{ marginTop: theme.space.xs }}>
-      <DialogButton onClick={() => void pauseJsauxApp().then((r) => onDone(!!r?.ok)).catch(() => onDone(false))}>
-        {t("accessories.busy.takeOver")}
-      </DialogButton>
-    </div>
+      badge={!sceneId ? null : onPanel ? t("accessories.badge.onPanel") : t("accessories.badge.preview")}
+      onPanel={onPanel}
+      name={onPanel && !power ? t("accessories.power.off") : title}
+      send={sceneId ? { label: t("accessories.show"), sending: t("accessories.show.sending"), done: t("accessories.show.done"),
+        can: canShow, onShow } : null}
+    />
   );
 };
 
 const RETRY_ACK_MS = 1500;
-
-// The press stays visibly acknowledged for a moment even when the probe answers at once.
-const RetryButton: FC<{ onDone: () => void }> = ({ onDone }) => {
-  const { t } = useI18n();
-  const root = useRef<HTMLDivElement>(null);
-  useRefocusWhenRemoved(root);
-  const [retrying, setRetrying] = useState(false);
-  const retry = () => {
-    if (retrying) return;
-    setRetrying(true);
-    const wait = new Promise<void>((resolve) => setTimeout(resolve, RETRY_ACK_MS));
-    void Promise.all([retryAccessoryProbe().catch(() => undefined), wait]).then(() => { setRetrying(false); onDone(); });
-  };
-  return (
-    <div ref={root} style={{ marginTop: theme.space.xs }}>
-      <DialogButton onClick={retry} aria-disabled={retrying} style={{ opacity: retrying ? 0.5 : 1 }}>
-        {t(retrying ? "accessories.stuck.retrying" : "accessories.stuck.retry")}
-      </DialogButton>
-    </div>
-  );
-};
-
 const STUCK_PROBES: ReadonlyArray<AccessoriesState["probe"]> = ["no_tty", "not_a_panel", "open_failed"];
 
 const EmptyState: FC<{ busyBy: string | null; probe: AccessoriesState["probe"]; onTakeOver: () => void }> = ({ busyBy, probe, onTakeOver }) => {
@@ -147,19 +83,22 @@ const EmptyState: FC<{ busyBy: string | null; probe: AccessoriesState["probe"]; 
   const stuck = !busy && STUCK_PROBES.includes(probe);
   const official = !!busyBy && busyBy.startsWith("jsaux");
   const [failed, setFailed] = useState(false);
+  // The press stays visibly acknowledged for a moment even when the probe answers at once.
+  const retry = () => Promise.all([retryAccessoryProbe().catch(() => undefined),
+    new Promise<void>((resolve) => setTimeout(resolve, RETRY_ACK_MS))]).then(() => onTakeOver());
   return (
-    <div style={{ ...theme.card, padding: theme.space.lg, display: "flex", flexDirection: "column", alignItems: "center", gap: theme.space.sm, textAlign: "center" }}>
-      <LuPlug size={28} color={busy || stuck ? theme.color.warn : theme.color.accent} />
-      <span style={{ fontSize: theme.font.body, fontWeight: 700, color: theme.color.textPrimary }}>
-        {t(stuck ? "accessories.stuck.title" : !busy ? "accessories.empty.title" : official ? "accessories.busy.title" : "accessories.busy.other.title")}
-      </span>
-      <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.45 }}>
-        {stuck ? t("accessories.stuck.body") : !busy ? t("accessories.empty.body") : official ? t("accessories.busy.body") : t("accessories.busy.other.body", { name: busyBy ?? "" })}
-      </span>
-      {stuck && <RetryButton onDone={onTakeOver} />}
-      {official && <TakeOverButton onDone={(ok) => { setFailed(!ok); if (ok) onTakeOver(); }} />}
+    <AccessoryEmpty
+      icon={<LuPlug size={28} color={busy || stuck ? theme.color.warn : theme.color.accent} />}
+      title={t(stuck ? "accessories.stuck.title" : !busy ? "accessories.empty.title" : official ? "accessories.busy.title" : "accessories.busy.other.title")}
+      body={stuck ? t("accessories.stuck.body") : !busy ? t("accessories.empty.body") : official ? t("accessories.busy.body") : t("accessories.busy.other.body", { name: busyBy ?? "" })}
+    >
+      {stuck && <VanishingAction label={t("accessories.stuck.retry")} busyLabel={t("accessories.stuck.retrying")} onPick={retry} />}
+      {official && (
+        <VanishingAction label={t("accessories.busy.takeOver")}
+          onPick={() => pauseJsauxApp().then((r) => { setFailed(!r?.ok); if (r?.ok) onTakeOver(); }).catch(() => setFailed(true))} />
+      )}
       {failed && <span style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{t("accessories.busy.failed")}</span>}
-    </div>
+    </AccessoryEmpty>
   );
 };
 
@@ -295,12 +234,12 @@ const PixelPanel: FC = () => {
   );
 };
 
-type Device = "pixel" | "eink";
+const DEVICES = ["pixel", "eink"] as const;
+type Device = (typeof DEVICES)[number];
 let chosenDevice: Device | null = null;
 
 /** Both JSAUX faceplates fit the Steam Machine; each has its own page under one section. */
 export const AccesoriosSection: FC = () => {
-  const { t } = useI18n();
   const [device, setDevice] = useState<Device | null>(chosenDevice);
   useEffect(() => {
     if (device) return undefined;
@@ -317,16 +256,9 @@ export const AccesoriosSection: FC = () => {
   return (
     <>
       <PanelSectionRow>
-        <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.sm, marginTop: theme.space.sm }}>
-          {([["pixel", LuGrid3X3], ["eink", LuNewspaper]] as const).map(([id, Icon]) => (
-            <Focusable key={id} onActivate={() => pick(id)} onClick={() => pick(id)} aria-pressed={device === id}
-              style={{ ...iconChipStyle(device === id), flexDirection: "row", justifyContent: "center", gap: theme.space.sm, padding: "8px 6px",
-                fontSize: theme.font.body, fontWeight: 700 }}>
-              <Icon size={16} />
-              {t(`eink.ui.device.${id}`)}
-            </Focusable>
-          ))}
-        </Focusable>
+        <div style={{ marginTop: theme.space.sm }}>
+          <Segmented values={DEVICES} current={device ?? "pixel"} labelPrefix="eink.ui.device" onPick={(id) => pick(id as Device)} />
+        </div>
       </PanelSectionRow>
       {device === "eink" ? <EInkPanel /> : device === "pixel" ? <PixelPanel /> : null}
     </>

@@ -1,11 +1,11 @@
 import { DialogButton, Focusable, ToggleField } from "@decky/ui";
 import { LuMapPin, LuPause, LuPlay, LuRotateCcw } from "react-icons/lu";
-import { FC, useState } from "react";
+import { FC } from "react";
 
 import { accessoryEvent } from "../api";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
-import { useLive } from "../components/editor";
+import { OptionSwatch, Segmented } from "./parts";
 import { openCityModal } from "./CityModal";
 import { PetCare } from "./PetCare";
 
@@ -16,52 +16,6 @@ export const SCENE_THEMES: { id: string; from: string; to: string }[] = [
   { id: "mono", from: "#ebe8fa", to: "#c8c4e1" },
   { id: "ledbar", from: "#ff71ce", to: "#01cdfe" },
 ];
-
-const Swatch: FC<{ id: string; from: string; to: string; selected: boolean; onPick: () => void }> = ({ id, from, to, selected, onPick }) => {
-  const { t } = useI18n();
-  const [focused, setFocused] = useState(false);
-  const pick = useLive(onPick);
-  return (
-    <Focusable
-      onActivate={pick}
-      onClick={pick}
-      onGamepadFocus={() => setFocused(true)}
-      onGamepadBlur={() => setFocused(false)}
-      aria-label={t(`accessories.theme.${id}`)}
-      style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 5, flex: "1 1 0", minWidth: 0, padding: "6px 0", borderRadius: theme.shape.container,
-        background: focused ? "rgba(255,255,255,0.08)" : "transparent" }}
-    >
-      <span style={{
-        width: 26, height: 26, borderRadius: theme.shape.round, background: `linear-gradient(135deg, ${from}, ${to})`,
-        boxShadow: selected ? `0 0 0 2px ${theme.color.surfaceRaised}, 0 0 0 4px ${theme.color.accent}, 0 0 12px ${from}88` : `0 0 8px ${from}44`,
-        transform: focused ? "scale(1.1)" : "scale(1)", transition: "transform 120ms ease, box-shadow 160ms ease",
-      }} />
-      <span style={{ fontSize: 10, fontWeight: 650, lineHeight: 1.15, textAlign: "center", color: selected ? theme.color.textPrimary : theme.color.textMuted }}>
-        {t(`accessories.theme.${id}`)}
-      </span>
-    </Focusable>
-  );
-};
-
-const Segmented: FC<{ values: string[]; current: string; labelPrefix: string; onPick: (value: string) => void }> = ({ values, current, labelPrefix, onPick }) => {
-  const { t } = useI18n();
-  return (
-    <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.xs }}>
-      {values.map((value) => {
-        const selected = current === value;
-        const choose = () => onPick(value);
-        return (
-          <DialogButton key={value} onClick={choose}
-            style={{ flex: 1, minWidth: 0, padding: "8px 4px", fontWeight: 700, whiteSpace: "normal", lineHeight: 1.2,
-              background: selected ? theme.color.accent : "rgba(255,255,255,0.06)",
-              color: selected ? theme.color.onAccent : theme.color.textPrimary }}>
-            {t(`${labelPrefix}.${value}`)}
-          </DialogButton>
-        );
-      })}
-    </Focusable>
-  );
-};
 
 const SpeedrunControls: FC<{ paused: boolean; onChanged?: () => void }> = ({ paused, onChanged }) => {
   const { t } = useI18n();
@@ -97,7 +51,8 @@ export const SceneOptions: FC<{
       {options.includes("theme") && (
         <Focusable flow-children="row" style={{ display: "flex", gap: 4 }}>
           {SCENE_THEMES.map((swatch) => (
-            <Swatch key={swatch.id} {...swatch} selected={current === swatch.id}
+            <OptionSwatch key={swatch.id} label={t(`accessories.theme.${swatch.id}`)} selected={current === swatch.id}
+              mark={{ background: `linear-gradient(135deg, ${swatch.from}, ${swatch.to})` }} glow={swatch.from}
               onPick={() => onChange({ ...values, theme: swatch.id })} />
           ))}
         </Focusable>
