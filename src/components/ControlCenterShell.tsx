@@ -163,8 +163,13 @@ export function ControlCenterShell({
     // Entering from the sidebar can focus Decky's hidden back button long after mount.
     const deckyPanel = surface.closest(".pdc-root")?.parentElement?.closest(".Focusable");
     const back = deckyPanel?.querySelector(":scope > .Focusable > button.DialogButton");
+    let sidebarFallback: number | undefined;
     const observer = back && new view.MutationObserver(() => {
-      if (back.classList.contains("gpfocus")) recoverEntry(false);
+      view.clearTimeout(sidebarFallback);
+      // Give a closing modal the same chance to restore its opener as on initial entry.
+      if (back.classList.contains("gpfocus")) {
+        sidebarFallback = view.setTimeout(() => recoverEntry(false), ENTRY_FOCUS_FALLBACK_MS[0]);
+      }
     });
     if (back && observer) observer.observe(back, { attributes: true, attributeFilter: ["class"] });
     // Early checks leave a missing focus to Steam, which may still assign it.
@@ -177,6 +182,7 @@ export function ControlCenterShell({
     return () => {
       cancelled = true;
       observer?.disconnect();
+      view.clearTimeout(sidebarFallback);
       view.cancelAnimationFrame(frame);
       fallbacks.forEach((timer) => view.clearTimeout(timer));
     };

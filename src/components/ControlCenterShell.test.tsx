@@ -392,7 +392,7 @@ describe("ControlCenterShell", () => {
       vi.useRealTimers();
       expect(focusNavigation.focus).not.toHaveBeenCalled();
       back.classList.add("gpfocus");
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await new Promise((resolve) => setTimeout(resolve, 100));
       expect(document.activeElement).toBe(screen.getByRole("button", { name: /Potencia/ }));
       view.unmount();
       panel.remove();
