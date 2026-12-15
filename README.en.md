@@ -119,8 +119,10 @@ gets touched. Experimental.
 🟪 **E-ink.** With the JSAUX E-INK faceplate, Panel makes it something worth looking at: a newspaper
 with your name and news from your games in morning and evening editions, a bonsai that grows with
 your hours of play and follows the seasons, the cover and achievements of what you're playing, a
-notebook that puts the screenshot you just took on the panel, a calendar, a clock, the weather and
-your friends. It picks what to show by the moment, refreshes only when something changes to save
+game from your library you haven't played in a while, a notebook that puts the screenshot you just
+took on the panel, a calendar, a clock, the weather and your friends. Seven looks with their own
+type, or "Surprise" to let them change, and an editor to build your own screens with the controller.
+It picks what to show by the moment, refreshes only when something changes to save
 the panel's battery and leaves a picture up when the machine sleeps. It works over Bluetooth with
 no pairing. Experimental.
 

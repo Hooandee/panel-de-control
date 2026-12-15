@@ -118,9 +118,11 @@ apenas se toca. Experimental.
 🟪 **Tinta electrónica.** Con la carcasa JSAUX E-INK, Panel la convierte en algo que apetece mirar:
 un periódico con tu nombre y las noticias de tus juegos en ediciones de mañana y tarde, un bonsái
 que crece con tus horas de juego y cambia con las estaciones, la portada y los logros de lo que
-juegas, un cuaderno que deja en la placa la captura que acabas de hacer, calendario, reloj, tiempo
-y tus amigos. Elige sola qué mostrar según el momento, solo refresca cuando algo cambia para cuidar
-la batería y deja una imagen puesta al suspender. Va por Bluetooth y no hay que emparejarla.
+juegas, un juego de tu biblioteca al que hace tiempo que no juegas, un cuaderno que deja en la
+placa la captura que acabas de hacer, calendario, reloj, tiempo y tus amigos. Siete estilos con
+tipografías propias, o «Sorpresa» para que vayan cambiando, y un editor para crear tus propias
+pantallas con el mando. Elige sola qué mostrar según el momento, solo refresca cuando algo cambia
+para cuidar la batería y deja una imagen puesta al suspender. Va por Bluetooth y no hay que emparejarla.
 Experimental.
 
 🧩 **A tu manera.** Ordena y oculta pestañas, crea tus propias vistas y elige el color de acento.
