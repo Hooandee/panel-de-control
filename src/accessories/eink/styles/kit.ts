@@ -30,19 +30,26 @@ export function page(s: Surface, paper: string = WHITE): void {
   s.ink.lineWidth = 2;
 }
 
-/** The colour the pen is writing with, and the one behind it. */
-export const penOf = (s: Surface): string => String(s.ink.fillStyle);
-export const paperOf = (s: Surface): string => (String(s.ink.fillStyle) === WHITE ? BLACK : WHITE);
+/**
+ * The colour the pen is writing with, as one of the two the panel has. A canvas gives back what it
+ * was given in its own words ("#000000"), so the answer is normalised rather than compared raw.
+ */
+export const penOf = (s: Surface): string => (String(s.ink.fillStyle).toLowerCase().startsWith("#f") ? WHITE : BLACK);
+
+/** The colour behind the pen. */
+export const paperOf = (s: Surface): string => (penOf(s) === WHITE ? BLACK : WHITE);
 
 export function pen(s: Surface, colour: string): void {
   s.ink.fillStyle = colour;
   s.ink.strokeStyle = colour;
 }
 
-/** Runs `draw` with the colours swapped, then puts the pen back: an island on a page of the other tone. */
+/**
+ * A plate of the colour the pen holds, with whatever is drawn on it in the other one: the strip of
+ * paper on a page of ink, or the black band on a white page. The pen is left as it was found.
+ */
 export function reversed(s: Surface, r: Box, draw: () => void, radius = 0): void {
   const before = penOf(s);
-  pen(s, before);
   fill(s, r, radius);
   pen(s, before === WHITE ? BLACK : WHITE);
   try {
@@ -94,6 +101,22 @@ export function rule(s: Surface, x: number, y: number, w: number, weight = 2): v
 
 export function column(s: Surface, x: number, y: number, h: number, weight = 2): void {
   s.ink.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(weight)), Math.round(h));
+}
+
+/** A five-pointed star, drawn as a path: no face this panel ships carries the glyph. */
+export function star(s: Surface, cx: number, cy: number, radius: number): void {
+  const ctx = s.ink;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const angle = -Math.PI / 2 + (i * Math.PI) / 5;
+    const reach = i % 2 === 0 ? radius : radius * 0.42;
+    const x = cx + Math.cos(angle) * reach;
+    const y = cy + Math.sin(angle) * reach;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fill();
 }
 
 export function dots(s: Surface, x: number, y: number, w: number, size = 3, gap = 5): void {
@@ -159,8 +182,13 @@ export function hero(s: Surface, value: string, r: Box, font: FontAt, options: H
 
 // Figures with a unit --------------------------------------------------------------------------
 
-/** What a seven-segment face can honestly draw: the ten digits and the marks between them. */
-const SEGMENTABLE = /^[0-9:.,]+$/;
+/**
+ * What a seven-segment face can honestly draw. Checked against the DSEG7 Classic file this plugin
+ * ships: it carries the ten digits, the colon, the point and the dash, and has no comma, per cent
+ * or slash — a character it lacks is drawn by the fallback family in the middle of the figure.
+ */
+const SEGMENTABLE = /^[0-9:.-]+$/;
+const SEGMENT_TOKEN = /([0-9][0-9:.,-]*)/;
 
 /**
  * Splits a value into runs of figures and runs of everything else ("68,8 h" → "68,8" and "h").
@@ -168,13 +196,14 @@ const SEGMENTABLE = /^[0-9:.,]+$/;
  * breathe, "8°" is not.
  */
 export function digitRuns(value: string): { text: string; digits: boolean; apart: boolean }[] {
-  const parts = value.split(/([0-9][0-9:.,]*)/).filter((part) => part !== "");
+  const parts = value.split(SEGMENT_TOKEN).filter((part) => part !== "");
   return parts
-    .map((part, i) => ({
-      text: SEGMENTABLE.test(part) ? part : part.trim(),
-      digits: SEGMENTABLE.test(part),
-      apart: /^\s/.test(part) || /\s$/.test(parts[i - 1] ?? ""),
-    }))
+    .map((part, i) => {
+      // A decimal comma would break the figure in two: on a readout the point is the separator.
+      const figure = part.replace(/,/g, ".");
+      const digits = SEGMENTABLE.test(figure);
+      return { text: digits ? figure : part.trim(), digits, apart: /^\s/.test(part) || /\s$/.test(parts[i - 1] ?? "") };
+    })
     .filter((run) => run.text !== "");
 }
 
@@ -261,19 +290,25 @@ export function mixed(s: Surface, value: string, r: Box, font: MixedFont, option
  * The hour as the whole page. It is set as large as the width allows; a face too wide to reach
  * `least` of the height on one line puts the minutes under the hours rather than shrinking.
  */
-export function bigClock(s: Surface, time: string, r: Box, font: FontAt,
+export function bigClock(s: Surface, time: string, r: Box, font: MixedFont,
   options: { align?: CanvasTextAlign; least?: number; max?: number; min?: number; gap?: number } = {}): void {
   const { align = "center", least = H * 0.4, max = 320, min = 90, gap = 22 } = options;
-  const single = fitOne(s.ink, time, font, r, max, min);
-  const parts = time.split(":");
-  if (parts.length !== 2 || metricsOf(s.ink, time, font(single)).ascent >= least) {
-    hero(s, time, r, font, { align, max: single, min });
+  // In English the minutes bring "PM" along, which is a word, not a figure: it goes beside them in
+  // the same face but a third of the size, even where both faces of the pair are the same one.
+  const paired: MixedFont = font.rest === font.digits
+    ? { digits: font.digits, rest: (size) => font.digits(size), ratio: font.ratio ?? 0.34 }
+    : font;
+  const at = time.indexOf(":");
+  const parts = at > 0 ? [time.slice(0, at), time.slice(at + 1)] : [];
+  const single = layoutMixed(s.ink, time, r, paired, { align, max, min });
+  if (!parts.length || metricsOf(s.ink, "0", paired.digits(single.size)).ascent >= least) {
+    paintMixed(s, single, paired);
     return;
   }
   const tall = (r.h - gap) / 2;
-  const widest = parts[0].length >= parts[1].length ? parts[0] : parts[1];
-  const size = fitOne(s.ink, widest, font, { ...r, h: tall }, max + 20, min);
-  parts.forEach((part, i) => hero(s, part, { ...r, y: r.y + i * (tall + gap), h: tall }, font, { align, max: size, min: size }));
+  const boxes = parts.map((_, i) => ({ ...r, y: r.y + i * (tall + gap), h: tall }));
+  const size = Math.min(...parts.map((part, i) => layoutMixed(s.ink, part, boxes[i], paired, { align, max: max + 20, min }).size));
+  parts.forEach((part, i) => mixed(s, part, boxes[i], paired, { align, max: size, min: size }));
 }
 
 /** Several lines that fill their box: the size comes down until every word is inside it. */
@@ -361,7 +396,8 @@ export function gauge(s: Surface, r: Box, ratio: number, options: BarOptions = {
   }
   const radius = style === "rounded" ? r.h / 2 : 0;
   outline(s, r, weight, radius);
-  const inner = inset(r, weight + 2);
+  // A thin bar still has to show what it holds: the margin never eats the whole track.
+  const inner = inset(r, Math.max(1, Math.min(weight + 2, Math.floor((Math.min(r.h, r.w) - 2) / 2))));
   if (inner.w <= 0 || inner.h <= 0) return;
   const filled = { ...inner, w: Math.max(0, inner.w * value) };
   if (filled.w > 0) fill(s, filled, style === "rounded" ? filled.h / 2 : 0);

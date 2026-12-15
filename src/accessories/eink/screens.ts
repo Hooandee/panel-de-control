@@ -220,6 +220,24 @@ export function leadGame(recent: InkGame[]): InkGame | null {
   return first && first.minutesTwoWeeks >= 60 ? first : null;
 }
 
+/** What the paper's headline says, whichever look prints it. */
+export function paperHeadline(c: InkContext): string {
+  const lead = leadGame(c.recent);
+  return lead
+    ? c.t("eink.paper.lead.played", { game: lead.name, h: Math.round(lead.minutesTwoWeeks / 60) })
+    : c.t("eink.paper.lead.idle");
+}
+
+/** How long the tree has been growing, counting the day it was planted as the first. */
+export function bonsaiDay(c: InkContext): number {
+  return Math.max(1, Math.floor((c.now.getTime() - c.bonsai.plantedAt) / 86_400_000) + 1);
+}
+
+/** Whole months since a moment, never fewer than one: how long a game has been left alone. */
+export function monthsSince(c: InkContext, at: number): number {
+  return Math.max(1, Math.round((c.now.getTime() - at) / (30 * 86_400_000)));
+}
+
 /** The games of the fortnight, most played first, the hours they add up to, and the headline's one. */
 export function fortnight(c: InkContext): { top: InkGame[]; hours: number; lead: InkGame | null } {
   const top = [...c.recent].sort((a, b) => b.minutesTwoWeeks - a.minutesTwoWeeks).filter((g) => g.minutesTwoWeeks > 0);

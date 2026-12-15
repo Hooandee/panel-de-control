@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { FONT_KEYS, INK_FAMILY } from "../render/fonts";
 import { effectiveStyle, surpriseStyle } from "./choose";
+import { digitRuns } from "./kit";
 import { STYLES, styleFonts } from "./index";
 import { PAGE_IDS, STANDBY_FACES, STYLE_IDS, type StyleId } from "./types";
 
@@ -36,6 +37,36 @@ describe("the look a page is painted in", () => {
   it("ignores a look that is not one, however it got into the settings", () => {
     const prefs = { style: "nope", styles: { clock: "also nope" } } as unknown as Parameters<typeof effectiveStyle>[0];
     expect(effectiveStyle(prefs, "clock", 5)).toBe(surpriseStyle(5));
+  });
+});
+
+describe("a figure and the words beside it", () => {
+  const show = (value: string) => digitRuns(value).map((run) => `${run.digits ? "#" : "·"}${run.text}`).join(" ");
+
+  it("gives the seven-segment face the figures and nobody else the rest", () => {
+    expect(show("68,8 h"), "a decimal comma is a point on a readout, not a hole in the number").toBe("#68.8 ·h");
+    expect(show("74 h")).toBe("#74 ·h");
+    expect(show("8°")).toBe("#8 ·°");
+    expect(show("20:47")).toBe("#20:47");
+    expect(show("1 h 23 min")).toBe("#1 ·h #23 ·min");
+    expect(show("02:35 PM")).toBe("#02:35 ·PM");
+    expect(show("45%")).toBe("#45 ·%");
+    expect(show("Día 24")).toBe("·Día #24");
+  });
+
+  it("never hands the segments a mark the shipped face cannot draw", () => {
+    // Checked against the file itself: DSEG7 Classic draws 0-9 : . - and falls back for , + / %.
+    const drawable = /^[0-9:.-]+$/;
+    for (const value of ["68,8 h", "1.234,5", "45%", "3/78", "20:47", "-4°", "12° 3°"]) {
+      for (const run of digitRuns(value)) {
+        if (run.digits) expect(run.text, `${value} → ${run.text}`).toMatch(drawable);
+      }
+    }
+  });
+
+  it("says whether the words were written apart from the figure, so a degree hugs and a unit breathes", () => {
+    expect(digitRuns("8°").map((run) => run.apart)).toEqual([false, false]);
+    expect(digitRuns("74 h").map((run) => run.apart)).toEqual([false, true]);
   });
 });
 

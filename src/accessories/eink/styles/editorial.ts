@@ -5,8 +5,8 @@ import { EINK_HEIGHT as H, EINK_WIDTH as W } from "../frame";
 import { bonsaiStage, drawBonsai } from "../render/bonsai";
 import { contain, cover, ellipsize, fitSize, rule, text, wrap, type Surface } from "../render/surface";
 import {
-  bar, clockText, dateLine, display, duration, gameNameOf, hours, label, sans, serif, weatherGlyph,
-  weatherGroup, type InkContext,
+  bar, bonsaiDay, clockText, dateLine, display, duration, gameNameOf, hours, label, monthsSince,
+  sans, serif, weatherGlyph, weatherGroup, type InkContext,
 } from "../screens";
 import type { InkStyle, PageId, Painter } from "./types";
 
@@ -105,7 +105,7 @@ function bonsai(s: Surface, c: InkContext): void {
   text(ctx, c.t("eink.bonsai.title"), rx, 86, display(36));
   text(ctx, c.t(`eink.bonsai.stage.${stage}`).toUpperCase(), rx, 112, sans(12));
   rule(ctx, rx, 128, W - M);
-  const day = Math.max(1, Math.floor((c.now.getTime() - c.bonsai.plantedAt) / 86_400_000) + 1);
+  const day = bonsaiDay(c);
   text(ctx, c.t("eink.bonsai.day", { n: day }), rx, 178, display(44));
   ctx.font = serif(15, 400, true);
   lines(s, wrap(ctx, c.t("eink.bonsai.care", { h: Math.floor(c.bonsai.hours) }), rw, 3), rx, 210, serif(15, 400, true), 20);
@@ -372,7 +372,7 @@ function forgotten(s: Surface, c: InkContext): void {
   const size = fitSize(ctx, game.name, display, W - 2 * M, 44, 24);
   ctx.font = display(size);
   const y = lines(s, wrap(ctx, game.name, W - 2 * M, 2), M, 334 + size, display(size), size * 1.05);
-  const months = Math.max(1, Math.round((c.now.getTime() - game.lastPlayed) / (30 * 86_400_000)));
+  const months = monthsSince(c, game.lastPlayed);
   const line = game.never
     ? c.t("eink.forgotten.never")
     : game.minutes >= 60
