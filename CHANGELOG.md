@@ -5,51 +5,99 @@
 
 ### Español
 
-* En Escaladores de Decky, debajo de FSR, puedes descargar y activar el mod de Eclipse en 15 juegos sin cambiar FSR ni la generación de frames. Al desactivarlo se recuperan los archivos originales y se conservan las actualizaciones de Steam.
-* En Linux, Escaladores te indica qué opción elegir en Horizon Zero Dawn y Horizon Forbidden West para usar FSR.
-* En Linux, Añadir un mod también acepta una DLL suelta, sin tener que comprimirla.
-* En Windows puedes consultar las novedades e instalar actualizaciones desde Ajustes.
-* El aviso de actualización ya no tapa los controles. Al cerrarlo puedes seguir navegando con el mando.
+* En Decky puedes activar el mod de rendimiento de Eclipse en 15 juegos desde Escaladores, debajo de FSR. Puedes usarlo con o sin escalado y generación de frames.
+* Descargar abre el archivo de Eclipse que corresponde a tu juego en Nexus Mods o Steam Deck Base. Panel de Control detecta la descarga y aplica el mod. Si ya lo tienes, usa Elegir archivo.
+* Si el mod es para una versión anterior del juego, verás un aviso y podrás probarlo igualmente. Para instalarlo o quitarlo, cierra el juego primero.
+* Antes de sustituir archivos, Panel de Control comprueba las copias de seguridad. Al quitar Eclipse recuperas los originales sin perder los cambios de las actualizaciones de Steam.
+* En las versiones compatibles de Mafia: El Viejo Continente y Cronos: The New Dawn se instalan solo los paquetes de Eclipse para conservar el ejecutable de Steam.
+* En Linux, Horizon Zero Dawn Complete Edition ya puede usar FSR 4 a través de la opción DLSS en equipos AMD compatibles con Proton. Panel de Control prepara los componentes necesarios sin sobrescribir otros mods que usen winmm.dll.
+* En Horizon Forbidden West Complete Edition, Escaladores te indica que elijas AMD FSR 3 en el juego para usar FSR 4 con OptiScaler.
+* En Linux, Añadir un mod acepta una DLL suelta. Si se interrumpe la importación, se conserva el mod anterior.
+* El aviso de actualización se desplaza con el contenido del menú rápido y ya no tapa los controles. Si eliges Más tarde, no volverás a verlo hasta que haya otra versión.
+* Al cerrar el aviso recuperas el control con el mando. También puedes volver a navegar si el tema oculta el botón Atrás de Decky.
+* En Windows, Ajustes > Actualizaciones muestra la versión instalada y las novedades en tu idioma. Puedes buscar actualizaciones a mano o dejar que se comprueben a diario. Un punto en Ajustes te avisa cuando hay una disponible.
+* Puedes actualizar desde Windows sin perder el aspecto elegido ni los ajustes de los escaladores. Panel de Control verifica la descarga, vuelve a abrirse al terminar y te indica si se completó la instalación.
+* En el escritorio de Windows, la barra de título se adapta al tema y el contenido queda centrado al ensanchar o maximizar la ventana.
 
 ### English
 
-* In Decky, open Upscalers and look below FSR to download and enable the Eclipse mod for 15 games without changing FSR or frame generation. Turning it off restores the original files and keeps Steam updates.
-* On Linux, Upscalers shows which in-game option to select to use FSR in Horizon Zero Dawn and Horizon Forbidden West.
-* On Linux, Add a mod now accepts a standalone DLL without having to zip it first.
-* On Windows you can read the release notes and install updates from Settings.
-* The update notice no longer covers controls. You can keep navigating with your controller after dismissing it.
+* In Decky, you can enable the Eclipse performance mod for 15 games under FSR in Upscalers. It works independently of upscaling and frame generation.
+* Download opens the Eclipse file for your game on Nexus Mods or Steam Deck Base. Panel de Control detects the download and applies the mod. If you already have it, use Choose file.
+* If the mod was built for an older version of the game, you’ll see a warning but can still try it. Close the game before installing or removing the mod.
+* Panel de Control checks backups before replacing files. Removing Eclipse restores the originals while keeping changes made by Steam updates.
+* On supported versions of Mafia: The Old Country and Cronos: The New Dawn, only the Eclipse packs are installed, keeping the Steam executable intact.
+* On Linux, Horizon Zero Dawn Complete Edition can now use FSR 4 through the DLSS option on supported AMD systems running Proton. Panel de Control sets up the required components without overwriting other mods that use winmm.dll.
+* For Horizon Forbidden West Complete Edition, Upscalers tells you to select AMD FSR 3 in the game to use FSR 4 with OptiScaler.
+* On Linux, Add a mod accepts a standalone DLL. If the import is interrupted, your previous mod stays in place.
+* The update notice scrolls with the Quick Access menu instead of covering controls. Choose Later to hide it until the next version.
+* Dismissing the notice returns focus to the controls. Controller navigation also works when a theme hides Decky’s Back button.
+* On Windows, Settings > Updates shows the installed version and release notes in your language. Check manually or let the app check daily. A dot on Settings indicates an available update.
+* Updating on Windows keeps your appearance and upscaler settings. Panel de Control verifies the download, reopens after installation and tells you whether the update completed.
+* On the Windows desktop, the title bar matches your theme and the content stays centred when you widen or maximise the window.
 
 ### Italiano
 
-* Nella sezione degli upscaler di Decky, sotto FSR, puoi scaricare e attivare la mod di Eclipse per 15 giochi senza cambiare FSR o la generazione dei fotogrammi. Disattivandola ripristini i file originali e mantieni gli aggiornamenti di Steam.
-* Su Linux la sezione degli upscaler ti indica quale opzione scegliere in Horizon Zero Dawn e Horizon Forbidden West per usare FSR.
-* Su Linux puoi aggiungere una mod anche come singolo file DLL, senza doverlo comprimere.
-* Su Windows puoi leggere le novità e installare gli aggiornamenti dalle Impostazioni.
-* L’avviso di aggiornamento non copre più i comandi. Dopo averlo chiuso puoi continuare a navigare con il controller.
+* Nella sezione degli upscaler di Decky, sotto FSR, puoi attivare la mod di Eclipse per migliorare le prestazioni in 15 giochi. Puoi usarla indipendentemente dall’upscaling e dalla generazione dei fotogrammi.
+* Il pulsante di download apre il file di Eclipse per il tuo gioco su Nexus Mods o Steam Deck Base. Panel de Control rileva il download e applica la mod. Se hai già il file, puoi selezionarlo manualmente.
+* Se la mod è per una versione precedente del gioco, vedrai un avviso ma potrai comunque provarla. Chiudi il gioco prima di installarla o rimuoverla.
+* Panel de Control verifica le copie di sicurezza prima di sostituire i file. Rimuovendo Eclipse ripristini gli originali senza perdere le modifiche degli aggiornamenti di Steam.
+* Per le versioni compatibili di Mafia: Terra Madre e Cronos: The New Dawn vengono installati solo i pacchetti di Eclipse, mantenendo l’eseguibile di Steam.
+* Su Linux, Horizon Zero Dawn Complete Edition può usare FSR 4 tramite l’opzione DLSS sui sistemi AMD compatibili con Proton. Panel de Control prepara i componenti necessari senza sovrascrivere altre mod che usano winmm.dll.
+* Per Horizon Forbidden West Complete Edition, la sezione degli upscaler ti indica di scegliere AMD FSR 3 nel gioco per usare FSR 4 con OptiScaler.
+* Su Linux puoi aggiungere una mod come singolo file DLL. Se l’importazione si interrompe, la mod precedente rimane al suo posto.
+* L’avviso di aggiornamento scorre con il contenuto del menu rapido e non copre più i comandi. Se scegli Più tardi, non ricomparirà fino alla prossima versione.
+* Quando chiudi l’avviso puoi riprendere la navigazione con il controller. Puoi farlo anche se il tema nasconde il pulsante Indietro di Decky.
+* Su Windows, Impostazioni > Aggiornamenti mostra la versione installata e le novità nella tua lingua. Puoi cercare gli aggiornamenti a mano o attivare il controllo giornaliero. Un punto su Impostazioni segnala un aggiornamento disponibile.
+* Su Windows gli aggiornamenti mantengono l’aspetto scelto e le impostazioni degli upscaler. Panel de Control verifica il download, si riapre dopo l’installazione e ti comunica l’esito.
+* Sul desktop di Windows la barra del titolo segue il tema e il contenuto rimane centrato quando allarghi la finestra o la ingrandisci a tutto schermo.
 
 ### Deutsch
 
-* In Decky kannst du im Bereich Upscaler unterhalb von FSR die Eclipse-Mod für 15 Spiele herunterladen und aktivieren, ohne FSR oder die Frame-Generierung zu ändern. Beim Deaktivieren werden die Originaldateien wiederhergestellt und Steam-Updates bleiben erhalten.
-* Unter Linux zeigt dir der Bereich Upscaler, welche Option du in Horizon Zero Dawn und Horizon Forbidden West für FSR auswählen musst.
-* Unter Linux kannst du jetzt auch eine einzelne DLL als Mod hinzufügen, ohne sie vorher zu packen.
-* Unter Windows kannst du in den Einstellungen die Neuerungen nachlesen und Updates installieren.
-* Der Update-Hinweis verdeckt keine Bedienelemente mehr. Nach dem Schließen kannst du mit dem Controller weiternavigieren.
+* In Decky kannst du im Bereich Upscaler unter FSR die Eclipse-Mod für 15 Spiele aktivieren. Sie funktioniert unabhängig von Upscaling und Frame-Generierung.
+* Die Download-Schaltfläche öffnet die passende Eclipse-Datei auf Nexus Mods oder Steam Deck Base. Panel de Control erkennt den Download und installiert die Mod. Hast du die Datei schon, kannst du sie direkt auswählen.
+* Ist die Mod für eine ältere Spielversion gedacht, erscheint ein Hinweis. Du kannst sie trotzdem ausprobieren. Schließe das Spiel vor der Installation oder dem Entfernen der Mod.
+* Panel de Control prüft die Sicherungskopien, bevor es Dateien ersetzt. Beim Entfernen von Eclipse werden die Originale wiederhergestellt. Änderungen durch Steam-Updates bleiben erhalten.
+* Bei unterstützten Versionen von Mafia: The Old Country und Cronos: The New Dawn werden nur die Eclipse-Pakete installiert. Die ausführbare Datei von Steam bleibt erhalten.
+* Unter Linux kannst du in Horizon Zero Dawn Complete Edition auf unterstützten AMD-Systemen mit Proton über die DLSS-Option FSR 4 nutzen. Panel de Control richtet die nötigen Komponenten ein, ohne andere Mods zu überschreiben, die winmm.dll verwenden.
+* Für Horizon Forbidden West Complete Edition zeigt dir der Bereich Upscaler, dass du im Spiel AMD FSR 3 auswählen musst, um FSR 4 mit OptiScaler zu nutzen.
+* Unter Linux kannst du eine einzelne DLL als Mod hinzufügen. Wird der Import unterbrochen, bleibt die bisherige Mod erhalten.
+* Der Update-Hinweis scrollt im Schnellzugriffsmenü mit und verdeckt keine Bedienelemente mehr. Wenn du Später wählst, erscheint der Hinweis erst bei der nächsten Version wieder.
+* Nach dem Schließen des Hinweises kannst du mit dem Controller weiternavigieren. Das funktioniert auch, wenn ein Design die Zurück-Taste von Decky ausblendet.
+* Unter Windows siehst du unter Einstellungen > Updates die installierte Version und die Neuerungen in deiner Sprache. Du kannst manuell oder täglich automatisch nach Updates suchen. Ein Punkt bei Einstellungen zeigt ein verfügbares Update an.
+* Bei Windows-Updates der App bleiben dein Design und deine Upscaler-Einstellungen erhalten. Panel de Control prüft den Download, öffnet sich nach der Installation erneut und zeigt an, ob das Update erfolgreich war.
+* Auf dem Windows-Desktop passt sich die Titelleiste dem Design an. Der Inhalt bleibt beim Verbreitern oder Maximieren des Fensters zentriert.
 
 ### Português (Brasil)
 
-* Na seção de upscalers do Decky, logo abaixo do FSR, você pode baixar e ativar o mod do Eclipse em 15 jogos sem alterar o FSR nem a geração de quadros. Ao desativá-lo, os arquivos originais são restaurados e as atualizações do Steam são mantidas.
-* No Linux, a seção de upscalers indica qual opção escolher em Horizon Zero Dawn e Horizon Forbidden West para usar o FSR.
-* No Linux, você também pode adicionar um mod como um único arquivo DLL, sem precisar compactá-lo.
-* No Windows, você pode conferir as novidades e instalar atualizações nas Configurações.
-* O aviso de atualização não cobre mais os controles. Depois de fechá-lo, você pode continuar navegando com o controle.
+* Na seção de upscalers do Decky, abaixo do FSR, você pode ativar o mod de desempenho do Eclipse em 15 jogos. Ele funciona independentemente do upscaling e da geração de quadros.
+* O botão de download abre o arquivo do Eclipse para o seu jogo no Nexus Mods ou no Steam Deck Base. O Panel de Control detecta o download e aplica o mod. Se já tiver o arquivo, você pode selecioná-lo manualmente.
+* Se o mod for para uma versão anterior do jogo, você verá um aviso e ainda poderá testá-lo. Feche o jogo antes de instalar ou remover o mod.
+* O Panel de Control verifica as cópias de segurança antes de substituir os arquivos. Ao remover o Eclipse, os originais são restaurados sem perder as alterações das atualizações do Steam.
+* Nas versões compatíveis de Mafia: The Old Country e Cronos: The New Dawn, só os pacotes do Eclipse são instalados. O executável do Steam é mantido.
+* No Linux, Horizon Zero Dawn Complete Edition permite usar o FSR 4 pela opção DLSS em sistemas AMD compatíveis com Proton. O Panel de Control prepara os componentes necessários sem sobrescrever outros mods que usam winmm.dll.
+* Para Horizon Forbidden West Complete Edition, a seção de upscalers indica que você deve selecionar AMD FSR 3 no jogo para usar o FSR 4 com o OptiScaler.
+* No Linux, você pode adicionar um mod como um único arquivo DLL. Se a importação for interrompida, o mod anterior será mantido.
+* O aviso de atualização acompanha a rolagem do menu rápido e não cobre mais os controles. Se você escolher Mais tarde, o aviso só voltará na próxima versão.
+* Ao fechar o aviso, você pode continuar navegando com o controle. A navegação também funciona quando o tema oculta o botão Voltar do Decky.
+* No Windows, Configurações > Atualizações mostra a versão instalada e as novidades no seu idioma. Você pode buscar atualizações manualmente ou ativar a verificação diária. Um ponto em Configurações indica que há uma atualização disponível.
+* No Windows, as atualizações mantêm a aparência escolhida e as configurações dos upscalers. O Panel de Control verifica o download, abre novamente após a instalação e informa se a atualização foi concluída.
+* Na área de trabalho do Windows, a barra de título acompanha o tema e o conteúdo fica centralizado ao alargar ou maximizar a janela.
 
 ### Français
 
-* Dans la section des upscalers de Decky, sous FSR, vous pouvez télécharger et activer le mod Eclipse pour 15 jeux sans modifier le FSR ni la génération d’images. La désactivation restaure les fichiers d’origine et conserve les mises à jour de Steam.
-* Sous Linux, la section des upscalers indique quelle option choisir dans Horizon Zero Dawn et Horizon Forbidden West pour utiliser le FSR.
-* Sous Linux, vous pouvez aussi ajouter un mod sous forme de fichier DLL sans avoir à le compresser.
-* Sous Windows, vous pouvez consulter les nouveautés et installer les mises à jour depuis les paramètres.
-* L’avis de mise à jour ne masque plus les commandes. Une fois l’avis fermé, vous pouvez continuer à naviguer avec la manette.
+* Dans la section des upscalers de Decky, sous FSR, vous pouvez activer le mod de performance Eclipse pour 15 jeux. Il fonctionne indépendamment de la mise à l’échelle et de la génération d’images.
+* Le bouton de téléchargement ouvre le fichier Eclipse de votre jeu sur Nexus Mods ou Steam Deck Base. Panel de Control détecte le téléchargement et applique le mod. Si vous avez déjà le fichier, vous pouvez le sélectionner manuellement.
+* Si le mod est prévu pour une ancienne version du jeu, un avertissement s’affiche mais vous pouvez quand même l’essayer. Fermez le jeu avant d’installer ou de retirer le mod.
+* Panel de Control vérifie les sauvegardes avant de remplacer les fichiers. Retirer Eclipse restaure les originaux sans annuler les modifications des mises à jour de Steam.
+* Pour les versions compatibles de Mafia: The Old Country et de Cronos: The New Dawn, seuls les packs Eclipse sont installés afin de conserver l’exécutable de Steam.
+* Sous Linux, Horizon Zero Dawn Complete Edition permet d’utiliser FSR 4 via l’option DLSS sur les systèmes AMD compatibles avec Proton. Panel de Control prépare les composants nécessaires sans écraser les autres mods qui utilisent winmm.dll.
+* Pour Horizon Forbidden West Complete Edition, la section des upscalers indique de choisir AMD FSR 3 dans le jeu pour utiliser FSR 4 avec OptiScaler.
+* Sous Linux, vous pouvez ajouter un mod sous forme de fichier DLL seul. Si l’importation est interrompue, le mod précédent est conservé.
+* L’avis de mise à jour défile avec le contenu du menu rapide et ne masque plus les commandes. Si vous choisissez Plus tard, il ne réapparaîtra qu’à la prochaine version.
+* Après avoir fermé l’avis, vous pouvez reprendre la navigation à la manette. Elle fonctionne aussi quand le thème masque le bouton Retour de Decky.
+* Sous Windows, Paramètres > Mises à jour affiche la version installée et les nouveautés dans votre langue. Vous pouvez lancer la recherche manuellement ou activer la vérification quotidienne. Un point sur Paramètres signale une mise à jour disponible.
+* Sous Windows, les mises à jour conservent le thème et les réglages des upscalers. Panel de Control vérifie le téléchargement, se rouvre après l’installation et indique si la mise à jour a abouti.
+* Sur le bureau Windows, la barre de titre s’adapte au thème et le contenu reste centré quand vous élargissez ou maximisez la fenêtre.
 
 ## [0.109.2](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.109.1...panel-de-control-v0.109.2) (2026-12-14)
 
