@@ -473,20 +473,24 @@ class EInkService:
             self._battery_log.append([now, percent])
             self._battery_log = [item for item in self._battery_log if now - item[0] < _BATTERY_LOG_SPAN_S]
 
-    def _deliver(self, request: Request) -> None:
+    def _allowed(self, request: Request) -> bool:
+        """Whether the budget lets this frame out now, asked again after anything that may have
+        brought a fresher charge with it. A duplicate is settled here and goes no further."""
         with self._lock:
-            if self._pending is not request:
-                return
+            if self._pending is not request or self._stopping:
+                return False
             decision = self._governor.decide(request.digest, request.kind)
             if decision not in (Decision.ALLOW, Decision.DUPLICATE):
                 self._retry_at = self._monotonic() + self._governor.retry_in(request.kind, None, decision)
         if decision is Decision.DUPLICATE:
             self._finish(request, "duplicate")
-        if decision is not Decision.ALLOW:
+        return decision is Decision.ALLOW
+
+    def _deliver(self, request: Request) -> None:
+        if not self._allowed(request):
             return
         if self._official_active():
-            self._hold("jsaux")
-            return
+            return self._hold("jsaux")
         if not self._live:
             self._scan()
         with self._lock:
@@ -500,24 +504,13 @@ class EInkService:
                     self._not_found += 1
             return
         if advert.connected and self._link is None:
-            self._hold("other")
-            return
-        # Looking for the panel may have brought a fresher charge with it: what the budget allowed a
-        # moment ago, with an older reading, is worth asking again before spending it.
-        with self._lock:
-            if self._pending is not request:
-                return
-            decision = self._governor.decide(request.digest, request.kind)
-            if decision not in (Decision.ALLOW, Decision.DUPLICATE):
-                self._retry_at = self._monotonic() + self._governor.retry_in(request.kind, None, decision)
-        if decision is Decision.DUPLICATE:
-            self._finish(request, "duplicate")
-        if decision is not Decision.ALLOW:
+            return self._hold("other")
+        # Looking for the panel may have brought a fresher charge with it.
+        if not self._allowed(request):
             return
         with self._lease() as lease:
             if lease == "busy":
-                self._hold("jsaux")
-                return
+                return self._hold("jsaux")
             self._transfer(request, advert, linger=lease == "absent")
 
     def _hold(self, by: str) -> None:
@@ -528,6 +521,12 @@ class EInkService:
                 self._retry_at = self._monotonic() + _BUSY_S
         if changed:
             self._log("INFO", "eink_busy", by=by)
+
+    def _rest(self, linger: bool) -> None:
+        """Nothing more to send on this link for now: ready, and open for as long as it is worth."""
+        with self._lock:
+            self._probe = "ready"
+            self._link_until = self._monotonic() + self._linger_s(linger)
 
     def _transfer(self, request: Request, advert: Advert, linger: bool = True) -> None:
         # The sleep picture has a few seconds before the machine sleeps: never the slow mode for it.
@@ -545,34 +544,28 @@ class EInkService:
                     self._link, self._link_address = link, advert.address
             if not self._current(request):
                 # Superseded while connecting: the newer frame goes out on the next tick, same link.
-                with self._lock:
-                    self._probe = "ready"
-                    self._link_until = self._monotonic() + (_LINGER_S if linger else 0.0)
+                self._rest(linger)
                 return
-            # The panel says what it has left in the same breath as its geometry. That is the only
-            # charge that is certainly current, so the budget hears it before 360 packets go out.
+            # The panel says what it has left in the same breath as its geometry: the only charge
+            # that is certainly current, heard before 360 packets go out.
             session = Session(self._link, self._monotonic)
             info = session.query_info()
             with self._lock:
                 self._note_battery(info.battery, "panel")
-                # Asking the panel about itself takes a moment, and anything may have happened in
-                # it: the user putting the picture that is up there back, which drops this frame.
-                # The check and the flag that stops it being dropped again go under one lock.
-                superseded = self._pending is not request or self._stopping
-                decision = Decision.ALLOW if superseded else self._governor.decide(request.digest, request.kind)
-                if superseded or decision is not Decision.ALLOW:
-                    self._probe = "ready"
-                    self._link_until = self._monotonic() + self._linger_s(linger)
-                    if not superseded and self._pending is request:
-                        self._retry_at = self._monotonic() + self._governor.retry_in(request.kind, None, decision)
-                else:
+                # Anything may have happened while the panel was answering, the user putting the
+                # picture that is up there back among it. The check and the flag that keeps this
+                # frame from being dropped twice go under one lock.
+                claimed = self._pending is request and not self._stopping
+                decision = self._governor.decide(request.digest, request.kind) if claimed else None
+                if decision is Decision.ALLOW:
                     self._in_flight = request
-            if superseded:
-                return
+                elif claimed and decision is not Decision.DUPLICATE:
+                    self._retry_at = self._monotonic() + self._governor.retry_in(request.kind, None, decision)
             if decision is not Decision.ALLOW:
+                self._rest(linger)
                 if decision is Decision.DUPLICATE:
                     self._finish(request, "duplicate")
-                else:
+                elif claimed:
                     self._log("INFO", "eink_push_held", kind=request.kind, battery=info.battery,
                               decision=decision.value)
                 return
