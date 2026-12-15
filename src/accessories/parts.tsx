@@ -1,8 +1,12 @@
 import { DialogButton, Focusable, type SingleDropdownOption } from "@decky/ui";
 import { CSSProperties, FC, useState } from "react";
 
+import { LuMapPin } from "react-icons/lu";
+
+import type { WeatherCity } from "../api";
 import { useLive } from "../components/editor";
 import { useI18n } from "../i18n";
+import { openCityModal } from "./CityModal";
 
 import { FocusReturningDropdown } from "../components/FocusReturningDropdown";
 import { theme } from "../theme";
@@ -55,8 +59,8 @@ export const Segmented: FC<{ values: readonly string[]; current: string; labelPr
         const selected = current === value;
         const choose = () => onPick(value);
         return (
-          <DialogButton key={value} onClick={choose}
-            style={{ flex: 1, minWidth: 0, padding: "8px 4px", fontWeight: 700, whiteSpace: "normal", lineHeight: 1.2,
+          <DialogButton key={value} onClick={choose} aria-pressed={selected}
+            style={{ flex: 1, minWidth: 0, padding: "8px 4px", fontSize: theme.font.body, fontWeight: 700, whiteSpace: "normal", lineHeight: 1.2,
               background: selected ? theme.color.accent : theme.accessory.done,
               color: selected ? theme.color.onAccent : theme.color.textPrimary }}>
             {t(`${labelPrefix}.${value}`)}
@@ -97,6 +101,21 @@ export const OptionSwatch: FC<{ label: string; mark: CSSProperties; selected: bo
         {label}
       </span>
     </Focusable>
+  );
+};
+
+/**
+ * The city a page takes its weather from. A fixed label: the text turns into the city's name while
+ * the dialog is open, and focus comes back to this button by that label.
+ */
+export const CityButton: FC<{ city: string | null; onPick: (city: WeatherCity) => void }> = ({ city, onPick }) => {
+  const { t } = useI18n();
+  return (
+    <DialogButton onClick={() => openCityModal(onPick)} aria-label={t("accessories.city.pick")}
+      style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space.sm }}>
+      <LuMapPin size={15} />
+      {city ?? t("accessories.city.pick")}
+    </DialogButton>
   );
 };
 

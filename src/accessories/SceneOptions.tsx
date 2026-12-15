@@ -1,12 +1,11 @@
 import { DialogButton, Focusable, ToggleField } from "@decky/ui";
-import { LuMapPin, LuPause, LuPlay, LuRotateCcw } from "react-icons/lu";
+import { LuPause, LuPlay, LuRotateCcw } from "react-icons/lu";
 import { FC } from "react";
 
 import { accessoryEvent } from "../api";
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
-import { OptionSwatch, Segmented } from "./parts";
-import { openCityModal } from "./CityModal";
+import { CityButton, OptionSwatch, Segmented } from "./parts";
 import { PetCare } from "./PetCare";
 
 export const SCENE_THEMES: { id: string; from: string; to: string }[] = [
@@ -58,15 +57,8 @@ export const SceneOptions: FC<{
         </Focusable>
       )}
       {options.includes("city") && (
-        // A fixed label: the text turns into the city's name while the dialog is open, and focus
-        // comes back to this button by its label.
-        <DialogButton onClick={() => openCityModal((city) => onChange({ ...values, city }))} aria-label={t("accessories.city.pick")}
-          style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space.sm }}>
-          <LuMapPin size={15} />
-          {typeof (values.city as { name?: string } | undefined)?.name === "string"
-            ? (values.city as { name: string }).name
-            : t("accessories.city.pick")}
-        </DialogButton>
+        <CityButton city={(values.city as { name?: string } | undefined)?.name ?? null}
+          onPick={(city) => onChange({ ...values, city })} />
       )}
       {options.includes("style") && (
         <Segmented values={["icon", "sky"]} current={values.style === "sky" ? "sky" : "icon"} labelPrefix="accessories.style"

@@ -13,8 +13,7 @@ import { importImage } from "./imageImport";
 import { decodeFrames, DecodedFrames } from "./pixelFrames";
 import { PixelPreview } from "./PixelPreview";
 import { forgetPreviews, setSceneDraft, usePreviewEpoch } from "./useAccessories";
-import { getQamDocument } from "../qamDocument";
-import { createThemeNavigationAccess } from "../themes/runtime/navigationAccess";
+import { focusSoon, tileKey } from "./focusNeighbour";
 import { AccessoryTile, ActionArt, TileRows } from "./tiles";
 
 const TILE_PITCH = 1.75;
@@ -75,25 +74,7 @@ function useImportFailed(): boolean {
   return failed;
 }
 
-const drawingKey = (id: string) => `drawing:${id}`;
-const focusNav = createThemeNavigationAccess({ allowInactiveContext: true });
-
-// The deleted tile was the dialog's opener, so Steam would drop focus on the QAM tabs: put it on
-// its neighbour once the reopened menu has drawn it.
-function focusSoon(label: string): void {
-  const deadline = Date.now() + 2000;
-  const attempt = () => {
-    const doc = getQamDocument();
-    const target = Array.from(doc?.querySelectorAll<HTMLElement>(".pdc-root .Focusable") ?? [])
-      .find((element) => (element.getAttribute("aria-label") || element.textContent || "").trim() === label);
-    if (target) {
-      focusNav.focus(target);
-      if (target.classList.contains("gpfocus")) return;
-    }
-    if (Date.now() < deadline) window.setTimeout(attempt, 50);
-  };
-  window.setTimeout(attempt, 0);
-}
+const drawingTile = (id: string) => tileKey("drawing", id);
 
 export const MyCreations: FC<{
   selectedDrawing: string | null;
@@ -130,7 +111,7 @@ export const MyCreations: FC<{
       onConfirm: () => {
         const at = drawings.findIndex((drawing) => drawing.id === summary.id);
         const neighbour = drawings[at + 1] ?? drawings[at - 1];
-        focusSoon(neighbour ? drawingKey(neighbour.id) : t("accessories.draw.new"));
+        focusSoon(neighbour ? drawingTile(neighbour.id) : t("accessories.draw.new"));
         void deleteAccessoryDrawing(summary.id).catch(() => undefined).then(() => {
         forgetPreviews();
         refresh();
@@ -179,7 +160,7 @@ export const MyCreations: FC<{
       </AccessoryTile>
       {drawings.map((drawing) => (
         <AccessoryTile key={drawing.id} selected={drawing.id === selectedDrawing} onPanel={drawing.id === panelDrawing}
-          label={drawing.name || t("accessories.draw.untitled")} focusKey={drawingKey(drawing.id)}
+          label={drawing.name || t("accessories.draw.untitled")} focusKey={drawingTile(drawing.id)}
           onChoose={() => onPick(drawing.id)} onEdit={() => void edit(drawing)} onDelete={() => remove(drawing)}>
           <PixelPreview decoded={cachedThumb(drawing.thumb)} pitch={TILE_PITCH} animate={false} />
         </AccessoryTile>

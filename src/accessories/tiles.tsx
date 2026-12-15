@@ -1,15 +1,18 @@
 import { Focusable, NavEntryPositionPreferences } from "@decky/ui";
-import { Children, FC, ReactNode, useState } from "react";
+import { Children, FC, ReactNode, useRef, useState } from "react";
 
 import { Chip, ChipRow, useLive } from "../components/editor";
 import { useI18n } from "../i18n";
+import { useRefocusWhenRemoved } from "../navigation/refocusWhenRemoved";
 import { theme } from "../theme";
 
-export const OnPanelDot: FC = () => (
-  <span style={{ width: 7, height: 7, borderRadius: theme.shape.round, background: theme.color.ok, flex: "0 0 auto", boxShadow: `0 0 6px ${theme.color.ok}` }} />
+/** The lit dot beside the name of the page the plate is showing; it reads aloud as the badge does. */
+const OnPanelDot: FC<{ label: string }> = ({ label }) => (
+  <span role="img" aria-label={label}
+    style={{ width: 7, height: 7, borderRadius: theme.shape.round, background: theme.color.ok, flex: "0 0 auto", boxShadow: `0 0 6px ${theme.color.ok}` }} />
 );
 
-export const tileStyle = (focused: boolean, selected: boolean) => ({
+const tileStyle = (focused: boolean, selected: boolean) => ({
   borderRadius: theme.shape.container,
   padding: theme.space.sm,
   display: "flex",
@@ -26,9 +29,14 @@ export const tileStyle = (focused: boolean, selected: boolean) => ({
 });
 
 
-/** The picture of a tile that does something instead of showing a page: draw, import, compose, new. */
-export const ActionArt: FC<{ icon: ReactNode; width: number; height: number }> = ({ icon, width, height }) => (
-  <div style={{ width, height, borderRadius: theme.radius.sm - 2, display: "flex", alignItems: "center", justifyContent: "center",
+/**
+ * The picture of a tile that does something instead of showing a page: draw, import, compose, new.
+ * A plate whose pixels are square gives it a size; one whose page is wider than the tile gives it a
+ * shape instead, and it takes the width of its cell.
+ */
+export const ActionArt: FC<{ icon: ReactNode; width?: number; height?: number; ratio?: string }> = ({ icon, width, height, ratio }) => (
+  <div style={{ width: width ?? "100%", height, aspectRatio: height ? undefined : ratio, boxSizing: "border-box",
+    borderRadius: theme.radius.sm - 2, display: "flex", alignItems: "center", justifyContent: "center",
     background: `radial-gradient(circle at 50% 40%, rgba(${theme.color.accentRgb},0.25), ${theme.accessory.actionArt} 70%)`, color: theme.color.accent }}>
     {icon}
   </div>
@@ -76,26 +84,32 @@ export const AccessoryTile: FC<{
   okLabel?: string;
   selected: boolean;
   onPanel?: boolean;
+  /** What the lit dot says when read aloud: each plate has its own word for its screen. */
+  onPanelLabel?: string;
   onChoose: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
+  /** A tile that can disappear under the hand (the last free slot, a page that was thrown away). */
+  vanishing?: boolean;
   /** The picture. A preview that moves while it is looked at is given the tile's own focus. */
   children: ReactNode | ((focused: boolean) => ReactNode);
-}> = ({ label, focusKey, okLabel, selected, onPanel, onChoose, onEdit, onDelete, children }) => {
+}> = ({ label, focusKey, okLabel, selected, onPanel, onPanelLabel, onChoose, onEdit, onDelete, vanishing, children }) => {
   const { t } = useI18n();
   const [focused, setFocused] = useState(false);
+  const tile = useRef<HTMLDivElement>(null);
+  useRefocusWhenRemoved(vanishing ? tile : { current: null });
   const choose = useLive(onChoose);
   const edit = useLive(() => onEdit?.());
   const remove = useLive(() => onDelete?.());
   return (
-    <Focusable onActivate={choose} onClick={choose} aria-label={focusKey}
+    <Focusable ref={tile} onActivate={choose} onClick={choose} aria-label={focusKey}
       onOKActionDescription={okLabel}
       onSecondaryButton={onEdit ? edit : undefined} onSecondaryActionDescription={onEdit ? t("accessories.draw.edit") : undefined}
       onOptionsButton={onDelete ? remove : undefined} onOptionsActionDescription={onDelete ? t("accessories.draw.delete") : undefined}
       onGamepadFocus={() => setFocused(true)} onGamepadBlur={() => setFocused(false)} style={tileStyle(focused, selected)}>
       {typeof children === "function" ? children(focused) : children}
       <div style={{ display: "flex", alignItems: "center", gap: 5, maxWidth: "100%", justifyContent: "center", minWidth: 0 }}>
-        {onPanel && <OnPanelDot />}
+        {onPanel && <OnPanelDot label={onPanelLabel ?? t("accessories.badge.onPanel")} />}
         <span style={{ fontSize: theme.font.caption, fontWeight: 650, color: selected || focused ? theme.color.textPrimary : theme.color.textMuted,
           whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}</span>
       </div>

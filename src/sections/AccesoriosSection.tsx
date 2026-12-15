@@ -255,11 +255,14 @@ export const AccesoriosSection: FC = () => {
   };
   return (
     <>
-      <PanelSectionRow>
-        <div style={{ marginTop: theme.space.sm }}>
-          <Segmented values={DEVICES} current={device ?? "pixel"} labelPrefix="eink.ui.device" onPick={(id) => pick(id as Device)} />
-        </div>
-      </PanelSectionRow>
+      {/* Not drawn until it is known which plate is there: a switch that corrects itself flickers. */}
+      {device && (
+        <PanelSectionRow>
+          <div style={{ ...theme.card, padding: `${theme.space.sm}px ${theme.space.md}px`, marginTop: theme.space.sm }}>
+            <Segmented values={DEVICES} current={device} labelPrefix="eink.ui.device" onPick={(id) => pick(id as Device)} />
+          </div>
+        </PanelSectionRow>
+      )}
       {device === "eink" ? <EInkPanel /> : device === "pixel" ? <PixelPanel /> : null}
     </>
   );
