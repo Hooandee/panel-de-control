@@ -138,6 +138,11 @@ class Prefs:
             raise ValueError("prefs must be an object")
         with self._lock:
             merged = {**self._value, **{key: value for key, value in changes.items() if key != "bonsai"}}
+            # A look chosen for one page is a change to that page, not to the whole map: two of them
+            # in a row must not lose the first. An empty map is what lets go of every page.
+            given = changes.get("styles")
+            if isinstance(given, dict) and given:
+                merged["styles"] = {**self._value["styles"], **given}
             bonsai = changes.get("bonsai")
             # The UI may only record how many minutes the library had when the tree was planted, once.
             if isinstance(bonsai, dict) and self._value["bonsai"]["base_minutes"] is None:

@@ -243,6 +243,54 @@ describe("an answer the engine is no longer waiting for", () => {
     expect(api.push.mock.calls.length, "the late drawing is dropped").toBe(sent);
   });
 
+  it("is still theirs after the plugin is loaded again", async () => {
+    // The engine starts with no memory of the session; the backend remembers what it last sent.
+    api.state.mockResolvedValue(state({
+      prefs: prefs({ mode: "auto", rotation: ["clock"] }),
+      last_push: { at: (START - 60_000) / 1000, ok: true, kind: "user", fast: true, scene: "steam@swiss" },
+    }));
+    stop = engine.startEInkEngine();
+    await turn(6000);
+    expect(last(), "the page they put up holds the rest of its turn").toContain("steam");
+  });
+
+  it("is not cancelled by the engine forgetting what is on the panel", async () => {
+    // Throwing a design away while a page of theirs is still being drawn: the engine forgets what
+    // it believes is up there, which is not a reason to drop what the user asked for.
+    const drawing = defer<boolean>();
+    stop = engine.startEInkEngine();
+    await turn(6000);
+    const sent = api.push.mock.calls.length;
+    fonts.ready.mockImplementationOnce(() => drawing.promise);
+    const showing = engine.showOnPanel("steam", prefs());
+    await turn(0);
+
+    engine.repaintEInk();
+    drawing.resolve(true);
+    expect(await showing, "the page they asked for was not given up on").toBe("queued");
+    expect(api.push.mock.calls.length, "and it reached the panel").toBe(sent + 1);
+
+    // And it still holds its turn: the engine does not take the panel back.
+    await turn();
+    expect(last()).toContain("steam");
+  });
+
+  it("stays on the panel when the answer comes back after its bound", async () => {
+    const slow = defer<{ ok: boolean; outcome: string }>();
+    stop = engine.startEInkEngine();
+    await turn(6000);
+    api.push.mockImplementationOnce(() => slow.promise);
+    const showing = engine.showOnPanel("steam", prefs());
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(await showing, "nothing is promised about a frame still in flight").toBe("failed");
+
+    // The backend took it after all: it is on the panel, so it is theirs for its turn.
+    slow.resolve({ ok: true, outcome: "queued" });
+    await turn(0);
+    await turn();
+    expect(last(), "the engine does not draw over it").toContain("steam");
+  });
+
   it("holds the engine back while a page the user asked for is on its way", async () => {
     const theirs = defer<{ ok: boolean; outcome: string }>();
     stop = engine.startEInkEngine();
@@ -317,6 +365,25 @@ describe("a page that was drawn without everything it needs", () => {
     await turn();
     await turn();
     expect(api.push).toHaveBeenCalled();
+  });
+
+  it("draws it again later instead of leaving it standing until its slot turns", async () => {
+    // The backend answers with the frame it was given, as it does on the machine.
+    let shown: string | null = null;
+    api.push.mockImplementation(async () => { shown = "sum-8"; return { ok: true, outcome: "queued" }; });
+    api.state.mockImplementation(async () => state({ prefs: prefs({ mode: "newspaper" }), shown }));
+    fonts.ready.mockResolvedValue(false);
+    stop = engine.startEInkEngine();
+    for (let tries = 0; tries < 4; tries++) await turn(tries ? 31_000 : 6000);
+    expect(api.push, "it goes up short of what it is made of").toHaveBeenCalledTimes(1);
+
+    // The paper is pinned, so its slot lasts six hours: what gets it drawn again is that it was
+    // never settled. It is left alone for a few minutes first.
+    const drawn = paint.page.mock.calls.length;
+    await turn(31_000);
+    expect(paint.page.mock.calls.length, "and is left alone in the meantime").toBe(drawn);
+    await turn(6 * 60_000);
+    expect(paint.page.mock.calls.length, "the paper does not stand there until the evening").toBeGreaterThan(drawn);
   });
 
   it("counts the tries of the page it is drawing, not of the engine", async () => {

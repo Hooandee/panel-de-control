@@ -1150,3 +1150,14 @@ def test_a_panel_that_is_really_gone_still_backs_off(tmp_path):
     clock.t += 301
     svc.tick()
     assert radio.opens > attempts + 1, "the usual backoff, once the free look is spent"
+
+
+def test_a_look_chosen_for_one_page_does_not_lose_the_one_chosen_for_another(tmp_path):
+    prefs = Prefs(tmp_path / "prefs.json", clock=lambda: 1000.0, seed=lambda: 7)
+    prefs.update({"styles": {"clock": "retro"}})
+    # The menu may still be holding the settings as they were before the first choice.
+    kept = prefs.update({"styles": {"weather": "poster"}})
+    assert kept["styles"] == {"clock": "retro", "weather": "poster"}
+
+    # «Para todas las pantallas» is the one thing that lets go of them all.
+    assert prefs.update({"style": "swiss", "styles": {}})["styles"] == {}

@@ -13,9 +13,10 @@ import { designFonts, paintDesign } from "./composer";
 import * as data from "./data";
 import {
   chosenDesign, designGeneration, designRefreshS, designRevision, einkDesigns, photoSources, sceneOf,
+  screenOfScene,
 } from "./designs";
 import {
-  edition, plan, rotationSlot, WEATHER_SCREENS,
+  edition, plan, rotationSlot, SCREENS, WEATHER_SCREENS,
   type DirectorPrefs, type Moment, type Plan, type ScreenId,
 } from "./director";
 import { digest, pack, toBase64 } from "./frame";
@@ -24,7 +25,7 @@ import { inkFontsReady } from "./render/fonts";
 import { leadGame, type InkContext, type Weather } from "./screens";
 import { lookTag, paintPage, styleFonts, styleNeedsArt } from "./styles";
 import { effectiveStyle, type StylePrefs } from "./styles/choose";
-import type { PageId, StandbyFace, StyleId } from "./styles/types";
+import { STYLE_IDS, type PageId, type StandbyFace, type StyleId } from "./styles/types";
 import { EINK_STRINGS } from "./strings";
 import { writePrefs } from "./state";
 import { recordUiDiagnostic } from "../../system/uiDiagnostics";
@@ -50,8 +51,10 @@ const SHOW_TIMEOUT_MS = 30_000;
 const SOON_MS = 1500;
 // Steam is still settling when the plugin loads.
 const FIRST_TURN_MS = 5000;
-// How many turns a page gets to wait for what it is missing before it goes up without it.
+// How many turns a page gets to wait for what it is missing before it goes up without it, and how
+// long it then waits before being drawn again in case what was missing has arrived.
 const INCOMPLETE_TRIES = 3;
+const INCOMPLETE_RETRY_MS = 5 * 60_000;
 
 /** Whether anything is sounding or playing in Steam's windows: somebody is there after all. */
 function mediaPlaying(windows: readonly Window[]): boolean {
@@ -109,14 +112,17 @@ let wake: (() => void) | null = null;
  * one call that never answers cannot stop the engine: from then on `signal.aborted` is what tells
  * the job it no longer speaks for the panel.
  */
-let job: { abort: AbortController; done: Promise<void> } | null = null;
+let job: { abort: AbortController; done: Promise<void>; user: boolean } | null = null;
+/** How many pages the user has asked for: an older one no longer speaks for them. */
+let shows = 0;
 
-function run(work: (signal: AbortSignal) => Promise<void>, timeoutMs: number, preempt = false): Promise<void> {
+function run(work: (signal: AbortSignal) => Promise<void>, timeoutMs: number,
+  { user = false, preempt = false } = {}): Promise<void> {
   if (job && !preempt) return job.done;
   job?.abort.abort();
   const abort = new AbortController();
   let settle = () => undefined as void;
-  const mine = { abort, done: new Promise<void>((resolve) => { settle = resolve; }) };
+  const mine = { abort, user, done: new Promise<void>((resolve) => { settle = resolve; }) };
   // A job that is given up on frees the panel at once; whatever it is still waiting for is lost.
   const free = () => {
     if (job === mine) job = null;
@@ -341,25 +347,39 @@ export async function renderScreen(screen: ScreenId | "sleep", prefs: EInkPrefs,
 
 /** Forgets what the engine believes is on the panel, so the next tick draws the page again. */
 export function repaintEInk(): void {
-  job?.abort.abort();
+  // A page the user is showing is not the engine's to cancel.
+  if (!job?.user) job?.abort.abort();
   wake?.();
 }
 
 /** Draws a screen now and sends it as the user's choice; resolves to the backend's outcome. */
 export async function showOnPanel(screen: ScreenId, prefs: EInkPrefs, kind: EInkKind = "user",
   design: EInkDesign | null = null, style?: StyleId): Promise<string> {
+  const mine = ++shows;
   let outcome = "failed";
   await run(async (signal) => {
     const page = await renderScreen(screen, prefs, Date.now(), 1, design, style);
     if (signal.aborted) return;
     const result = await pushEInkFrame(toBase64(page.frame), kind, sceneOf(screen, page.design, lookTag(page.style, page.face)));
-    if (signal.aborted) return;
+    // A frame the backend took is on the panel even if this job was given up on waiting for the
+    // answer; only a newer page of theirs speaks for them instead.
+    if (!result.ok || shows !== mine) return;
     // Theirs for a rotation slot, in the look they saw, whatever the panel is otherwise set to.
     live.manual = { screen, until: Date.now() + prefs.rotate_minutes * 60_000, style: page.style };
-    outcome = result.ok ? result.outcome : "failed";
-  }, SHOW_TIMEOUT_MS, true);
+    outcome = result.outcome;
+  }, SHOW_TIMEOUT_MS, { user: true, preempt: true });
   wake?.();
   return outcome;
+}
+
+/** The page the user last put up by hand, read back from what the backend remembers of it. */
+export function manualFrom(push: EInkState["last_push"], rotateMinutes: number, now: number): Live["manual"] {
+  if (!push?.ok || push.kind !== "user" || !push.scene) return null;
+  const screen = screenOfScene(push.scene) as ScreenId;
+  const style = push.scene.split("@")[1]?.split("-")[0] as StyleId | undefined;
+  const until = push.at * 1000 + rotateMinutes * 60_000;
+  if (now >= until || !SCREENS.includes(screen) || !style || !STYLE_IDS.includes(style)) return null;
+  return { screen, until, style };
 }
 
 export function startEInkEngine(): () => void {
@@ -376,8 +396,9 @@ export function startEInkEngine(): () => void {
   let windows: Window[] = [];
   let soon = false;
   let reportedAt = 0;
-  /** How many turns in a row a page has been drawn without everything it is made of. */
-  let waiting: { of: string; tries: number } | null = null;
+  /** A page drawn without everything it is made of: how often it has been, and when to try again. */
+  let waiting: { of: string; tries: number; nextAt: number } | null = null;
+  let restored = false;
 
   const schedule = (ms: number, what: () => void = () => void cycle()) => {
     clearTimeout(timer);
@@ -414,8 +435,9 @@ export function startEInkEngine(): () => void {
       prefs.city?.name ?? "", prefs.sleep, stylePrefs(prefs).face].join("|");
     if (complete) waiting = null;
     else {
-      waiting = waiting?.of === of ? { of, tries: waiting.tries + 1 } : { of, tries: 1 };
-      if (waiting.tries <= INCOMPLETE_TRIES) return false;
+      const tries = waiting?.of === of ? waiting.tries + 1 : 1;
+      waiting = { of, tries, nextAt: tries <= INCOMPLETE_TRIES ? 0 : now + INCOMPLETE_RETRY_MS };
+      if (tries <= INCOMPLETE_TRIES) return false;
     }
     const sum = await digest(frame);
     if (!mine()) return false;
@@ -428,7 +450,9 @@ export function startEInkEngine(): () => void {
     }
     if (settled) {
       sentDigest = sum;
-      lastKey = key;
+      // A page that went up short of what it is made of is not settled: it is drawn again later,
+      // and only sent if the picture changed, instead of standing until its slot turns.
+      if (complete) lastKey = key;
       if (pick.reason === "edition" && live.editionShownAt === null) live.editionShownAt = now;
     }
     return true;
@@ -502,6 +526,11 @@ export function startEInkEngine(): () => void {
       const idleS = (now - live.lastInputAt) / 1000;
       const chosen = chosenDesign(await einkDesigns(now), prefs);
       if (!mine()) return;
+      // The page the user put up by hand outlives a reload of the plugin: the panel is holding it.
+      if (!restored) {
+        restored = true;
+        live.manual ??= manualFrom(state.last_push, prefs.rotate_minutes, now);
+      }
       // The design the user put up by hand may have been thrown away since.
       if (live.manual?.screen === "composer" && !chosen) live.manual = null;
       // Somebody is there: a game, something playing, or a page they asked for that has its turn.
@@ -518,7 +547,8 @@ export function startEInkEngine(): () => void {
           : styleFor(pick.screen, prefs, now, pick.reason === "rotation");
       const key = [pick.screen, pick.reason, slot, look, live.game?.appid, live.screenshotAt, live.achievementAt,
         designGeneration(), JSON.stringify(prefs)].join("|");
-      if (key !== lastKey && !await draw(state, prefs, now, pick, look, key, mine)) return;
+      const holdOff = !!waiting && now < waiting.nextAt;
+      if (key !== lastKey && !holdOff && !await draw(state, prefs, now, pick, look, key, mine)) return;
       if (!await keepSleepFrame(state, prefs, now, sleepLook, mine)) return;
     } catch (error) {
       // A failure that repeats every tick is reported now and then, not on each one.

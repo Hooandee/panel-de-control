@@ -9,7 +9,7 @@ _HOUR = 3600.0
 _DAY = 24 * _HOUR
 _OWN_BUDGET = ("user", "boundary", "restore")
 # The budget tightens as the panel empties: below LOW_BATTERY_PCT the gaps stretch and a live page
-# settles down, below _CRITICAL_PCT only the user's own frames are worth the charge that is left.
+# settles down, below _CRITICAL_PCT only what the user asked for and the picture for the night.
 LOW_BATTERY_PCT = 20
 _LOW_FACTOR = 5.0
 _LOW_LIVE_S = 15 * 60.0

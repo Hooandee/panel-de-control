@@ -73,8 +73,28 @@ export function dateLine(c: InkContext, options: Intl.DateTimeFormatOptions): st
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
+/**
+ * Steam's own choice of clock, where the client says what it is; otherwise the language decides,
+ * as it did before. The names differ between clients, so the first one that answers is taken.
+ */
+const CLOCK_SETTINGS = ["b24HourClock", "bUse24HourClock", "is24HourClock", "display_24hour_clock"];
+
+export function steamHourCycle(): "h23" | "h12" | undefined {
+  try {
+    const store = (globalThis as unknown as {
+      settingsStore?: { clientSettings?: Record<string, unknown>; GetClientSetting?: (name: string) => unknown[] };
+    }).settingsStore;
+    for (const name of CLOCK_SETTINGS) {
+      const value = store?.clientSettings?.[name] ?? store?.GetClientSetting?.(name)?.[0];
+      if (typeof value === "boolean") return value ? "h23" : "h12";
+    }
+  } catch { /* not this client */ }
+  return undefined;
+}
+
 export function clockText(c: InkContext): string {
-  return new Intl.DateTimeFormat(c.locale, { hour: "2-digit", minute: "2-digit" }).format(c.now);
+  return new Intl.DateTimeFormat(c.locale, { hour: "2-digit", minute: "2-digit", hourCycle: steamHourCycle() })
+    .format(c.now);
 }
 
 export function label(s: Surface, value: string, x: number, y: number, align: CanvasTextAlign = "left", size = 11): void {
