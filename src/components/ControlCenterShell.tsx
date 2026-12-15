@@ -153,20 +153,30 @@ export function ControlCenterShell({
     });
     // Steam assigns entry focus itself; opening straight into a remembered section can
     // leave it with none, and then the section takes it.
-    const lastFallbackMs = ENTRY_FOCUS_FALLBACK_MS[ENTRY_FOCUS_FALLBACK_MS.length - 1];
+    const recoverEntry = (allowMissing: boolean) => {
+      if (cancelled || !surface.isConnected || doc.visibilityState === "hidden") return;
+      const state = focusState(doc);
+      if (state === "ghost" || (allowMissing && sectionViewKey && state === "none")) {
+        focusShellDestination(surface, resolved.mode, dashboardOrigin);
+      }
+    };
+    // Entering from the sidebar can focus Decky's hidden back button long after mount.
+    const deckyPanel = surface.closest(".pdc-root")?.parentElement?.closest(".Focusable");
+    const back = deckyPanel?.querySelector(":scope > .Focusable > button.DialogButton");
+    const observer = back && new view.MutationObserver(() => {
+      if (back.classList.contains("gpfocus")) recoverEntry(false);
+    });
+    if (back && observer) observer.observe(back, { attributes: true, attributeFilter: ["class"] });
     // Early checks leave a missing focus to Steam, which may still assign it.
     const fallbacks: number[] = [];
     if (!request) {
-      ENTRY_FOCUS_FALLBACK_MS.forEach((delay) => fallbacks.push(view.setTimeout(() => {
-        if (cancelled || !surface.isConnected || doc.visibilityState === "hidden") return;
-        const state = focusState(doc);
-        if (state === "ghost" || (sectionViewKey && delay === lastFallbackMs && state === "none")) {
-          focusShellDestination(surface, resolved.mode, dashboardOrigin);
-        }
-      }, delay)));
+      ENTRY_FOCUS_FALLBACK_MS.forEach((delay, index) => {
+        fallbacks.push(view.setTimeout(() => recoverEntry(index === ENTRY_FOCUS_FALLBACK_MS.length - 1), delay));
+      });
     }
     return () => {
       cancelled = true;
+      observer?.disconnect();
       view.cancelAnimationFrame(frame);
       fallbacks.forEach((timer) => view.clearTimeout(timer));
     };

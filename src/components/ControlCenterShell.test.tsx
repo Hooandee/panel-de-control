@@ -138,7 +138,7 @@ const activeLearning: LearningStatus = {
   fan_supported: true,
 };
 
-function renderShell(overrides: Partial<ControlCenterShellProps> = {}) {
+function renderShell(overrides: Partial<ControlCenterShellProps> = {}, container?: HTMLElement) {
   return render(
     <ControlCenterShell
       device={testDevice}
@@ -152,6 +152,7 @@ function renderShell(overrides: Partial<ControlCenterShellProps> = {}) {
       onSelectSection={vi.fn()}
       {...overrides}
     />,
+    { container },
   );
 }
 
@@ -374,6 +375,27 @@ describe("ControlCenterShell", () => {
       expect(focusNavigation.focus).toHaveBeenCalled();
       ghost.remove();
       vi.useRealTimers();
+    });
+
+    it("recovers a hidden Decky back button on late entry from the sidebar", async () => {
+      const panel = document.createElement("div");
+      panel.className = "Focusable";
+      panel.innerHTML = '<div class="Focusable"><button class="DialogButton"></button></div>';
+      const container = document.createElement("div");
+      panel.append(container);
+      document.body.append(panel);
+      const back = panel.querySelector("button")!;
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const view = renderShell({}, container);
+      flushFrames();
+      act(() => { vi.advanceTimersByTime(1000); });
+      vi.useRealTimers();
+      expect(focusNavigation.focus).not.toHaveBeenCalled();
+      back.classList.add("gpfocus");
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: /Potencia/ }));
+      view.unmount();
+      panel.remove();
     });
 
     it("leaves a missing focus to Steam on Home", () => {
