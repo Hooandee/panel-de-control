@@ -45,11 +45,18 @@ def test_digimon_reshade_and_optiscaler_have_separate_proxies(steam, fake_catalo
     config = (root / 'ReShade.ini').read_text()
     assert ini.read(config, 'DigimonDLSS.Upscaler') == '2'
     assert ini.read(config, 'DigimonDLSS.Mode') == '1'
-    _write(root / 'ReShade.ini', ini.apply(config, {'DigimonDLSS.Mode': '2'}))
+    _write(root / 'ReShade.ini', ini.apply(config, {'DigimonDLSS.Mode': '2', 'INPUT.KeyOverlay': '36,0,0,0'}))
     checkpoint = service.begin_scaler_transition(appid)
     service.install(appid, choice)
     service.finish_scaler_transition(appid, checkpoint['token'])
     assert ini.read((root / 'ReShade.ini').read_text(), 'DigimonDLSS.Mode') == '2'
+    assert ini.read((root / 'ReShade.ini').read_text(), 'INPUT.KeyOverlay') == '36,0,0,0'
+    manifest = root.parents[1] / f'appmanifest_{appid}.acf'
+    manifest.write_text(manifest.read_text().replace('23514637', '23514638'))
+    with pytest.raises(UpscalerError, match='recipe_unsupported'):
+        service.install(appid, choice)
+    assert (root / 'DigimonDLSS.addon64').is_file()
+    manifest.write_text(manifest.read_text().replace('23514638', '23514637'))
     _write(root / 'DigimonDLSS.log', 'FSR dispatch 2 returned: ok')
     checkpoint = service.begin_scaler_transition(appid)
     service.uninstall(appid)

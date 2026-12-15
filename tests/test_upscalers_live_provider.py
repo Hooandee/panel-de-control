@@ -69,7 +69,8 @@ def test_mhw_late_first_read_catches_up_without_claiming_unread_frames(tmp_path,
 def test_mhw_recovers_after_noisy_debug_session(tmp_path, monkeypatch):
     monkeypatch.setattr(logread, 'HEAD_BYTES', 4096)
     monkeypatch.setattr(logread, 'MAX_BYTES', 128)
-    service, _ = make_service(tmp_path, MHW_LOG + '[I] noise\n' * 900 + MHW_LOG, appid='582010')
+    reload = ''.join(line for line in MHW_LOG.splitlines(keepends=True) if 'VersionDx12' not in line)
+    service, _ = make_service(tmp_path, MHW_LOG + '[I] noise\n' * 900 + reload, appid='582010')
     assert service.live('582010')['provider_model'] is None
     assert service.live('582010')['provider_model'] == 'Lite'
 

@@ -201,6 +201,9 @@ def test_restore_and_readopt_keep_settings_dormant_by_game(installed):
     engine.config_path.write_bytes(b'version = 2\n# External configuration\n')
     engine.adopt_foreign()
     engine.install(new, 'new')
+    with patch.object(engine, 'restore_foreign', side_effect=OSError('disk error')):
+        with pytest.raises(OSError):
+            engine.switch_to_foreign()
     restored = engine.switch_to_foreign()
     assert restored['cleared'] == ['10', '11', '12']
     assert restored['profiles'] == {}

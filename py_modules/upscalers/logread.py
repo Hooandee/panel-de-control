@@ -95,8 +95,12 @@ def _mhw_events(handle, stat, header: bytes) -> bytes | None:
         elif b"CreateDLSSContext context created:" in line:
             dispatched = False
         if len(events) + len(line) > HEAD_BYTES:
-            # Keep advancing, but never join a probe to a dispatch across discarded events.
-            events = bytearray(b"[log gap]\n")
+            # VersionDx12 is logged once per DLL. Keep it and the startup facts, but
+            # require a fresh creation sequence after the gap to identify the model.
+            head = events[:events.rfind(b"\n", 0, HEAD_BYTES // 4) + 1]
+            cut = events.find(b"\n", len(events) // 2) + 1
+            version = next((row for row in reversed(events[:cut].splitlines()) if b"FfxApiProxy::VersionDx12" in row), b"")
+            events = head + b"[log gap]\n" + version[:256] + b"\n" + events[cut:]
             dispatched = False
         if len(events) + len(line) <= HEAD_BYTES:
             events.extend(line)

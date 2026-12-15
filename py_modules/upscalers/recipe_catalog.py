@@ -677,7 +677,7 @@ def bundled() -> Catalog:
         return Catalog(2, 0, {}, {}, {})
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=3)
 def _linux_recipe(appid: str) -> Catalog:
     """Load Decky-only recipes on demand, outside the cross-platform catalog."""
     catalog = bundled()

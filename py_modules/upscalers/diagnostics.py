@@ -360,7 +360,7 @@ def ini_values(path: Path, extra=None) -> dict:
     """Panel's reported OptiScaler.ini keys (plus the user's own edited ones) as they stand in the file."""
     keys = {*INI_KEYS, *(k for k in (extra or {}) if isinstance(k, str))}
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = path.read_text(encoding="utf-8-sig", errors="replace")
     except OSError:
         return {"missing": True}
     values, section = {}, ""

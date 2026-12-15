@@ -457,6 +457,7 @@ class Lsfg:
             if preserve_profiles:
                 # Steam launch options are cleared. Keep preferences separate from active profiles.
                 remaining["saved_profiles"] = {**data.get("saved_profiles", {}), **data["profiles"]}
+                remaining["pending_clear"] = sorted({*data["profiles"], *data.get("paused", [])})
             self._save(remaining)
             # Games whose launch options still ask for a Panel profile that no longer exists.
             return {**self.status(), "cleared": sorted({*data["profiles"], *data.get("paused", [])})}
@@ -487,7 +488,8 @@ class Lsfg:
         with self._lock:
             if not self._manifest().get("foreign_backup"):
                 raise LsfgError("lsfg_no_backup")
-            cleared = self.uninstall(preserve_profiles=True).get("cleared", [])
+            self.uninstall(preserve_profiles=True)
+            cleared = self._manifest().get("pending_clear", [])
             return {**self.restore_foreign(), "cleared": cleared}
 
     def restore_foreign(self) -> dict:
@@ -515,6 +517,7 @@ class Lsfg:
             else:
                 shutil.rmtree(backup, ignore_errors=True)
                 data.pop("foreign_backup", None)
+                data.pop("pending_clear", None)
             self._save(data)
             return self.status()
 

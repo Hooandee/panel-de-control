@@ -1959,6 +1959,8 @@ class UpscalerService:
             raise UpscalerError("recipe_transaction_required")
         mhw = bool(automatic and "mhw-fsr" in automatic.dependencies)
         digimon = bool(automatic and "digimon-dlss" in automatic.dependencies)
+        if not (mhw or digimon) and {"mhw-fsr", "digimon-dlss"}.intersection(previous.get("recipe_dependencies") or ()):
+            raise UpscalerError("recipe_unsupported")
         if not mhw and choice.get("proxy") == "dinput8.dll":
             raise UpscalerError("invalid_proxy")
         if mhw or digimon:
@@ -4857,7 +4859,11 @@ def _write_options(path: Path, text: str, changes: dict, mhw_choice: dict | None
     path.write_text(ini.apply(text, changes), encoding="utf-8")
     if settings is not None:
         try:
-            plugin.write_text(settings, encoding="utf-8")
+            with tempfile.TemporaryDirectory(dir=plugin.parent) as temp:
+                staged = Path(temp) / plugin.name
+                staged.write_text(settings, encoding="utf-8")
+                ownership.own_like(path.parent, [staged])
+                os.replace(staged, plugin)
         except OSError:
             path.write_text(text, encoding="utf-8")
             raise UpscalerError("broken") from None

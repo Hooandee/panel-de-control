@@ -36,8 +36,11 @@ def world(steam, fake_catalog, proc, monkeypatch):
     return service, root, verbs
 
 
-def test_world_installs_bridge_and_restores_only_owned_settings(world):
+@pytest.mark.parametrize("bom", [b"", b"\xef\xbb\xbf"])
+def test_world_installs_bridge_and_restores_only_owned_settings(world, bom):
     service, root, verbs = world
+    graphics = root / 'graphics_option.ini'
+    graphics.write_bytes(bom + graphics.read_bytes())
     checkpoint = service.begin_scaler_transition('582010')
     choice = {'build': 'fsr-4.1.2-beta', 'quality': 'quality', 'model': 'lite'}
     result = service.install('582010', choice)
@@ -55,7 +58,7 @@ def test_world_installs_bridge_and_restores_only_owned_settings(world):
     assert plugin.with_suffix('.asi').is_file()
     assert ini.read(plugin.read_text(), 'FSR.QualityPreset') == 'Quality'
     assert ini.read(plugin.read_text(), 'FSR.Fsr4Model') == 'Lite'
-    graphics = root / 'graphics_option.ini'
+    assert graphics.read_text().count('[GraphicsOption]') == 1
     assert 'NVIDIA DLSS=On' in graphics.read_text() and 'DirectX12Enable=On' in graphics.read_text()
     graphics.write_bytes(graphics.read_bytes().replace(b'1920x1080', b'1280x720'))
     assert diagnostics.snapshot(service._game_state('582010')['install'])['applied']['mhw_graphics']['GraphicsOption.NVIDIA DLSS'] == 'On'
@@ -72,7 +75,7 @@ def test_world_installs_bridge_and_restores_only_owned_settings(world):
     assert not (root / 'dinput8.ini').exists() and not (root / 'd3dcompiler_47.dll').exists()
     assert not (plugin.parent / 'MHW-FSR-LICENSE.txt').exists()
     assert not plugin.exists() and not (root / 'dinput8.dll').exists() and not (root / 'OptiScaler.asi').exists()
-    assert graphics.read_bytes() == b'[GraphicsOption]\r\nResolution=1280x720\r\nNVIDIA DLSS=Off\r\nDirectX12Enable=Off\r\n'
+    assert graphics.read_bytes() == bom + b'[GraphicsOption]\r\nResolution=1280x720\r\nNVIDIA DLSS=Off\r\nDirectX12Enable=Off\r\n'
 
 
 def test_world_preserves_existing_loader(world):
