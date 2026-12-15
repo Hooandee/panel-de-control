@@ -191,8 +191,8 @@ Con [Decky Loader](https://decky.xyz/) instalado:
 1. Descarga `Panel de Control.zip` de la [última versión](https://github.com/Hooandee/panel-de-control/releases/latest).
 2. En Decky, entra en **Modo desarrollador → Instalar plugin desde ZIP** y elige el archivo.
 
-Y listo. A partir de ahí se actualiza solo, y cuando sale una versión nueva te aparece un aviso en
-el menú rápido.
+Cuando haya una versión nueva, verás un aviso en el menú rápido. Si eliges **Más tarde**, el aviso
+no volverá a aparecer hasta que salga otra versión. Puedes actualizar desde **Ajustes** cuando quieras.
 
 ## 💬 Errores e ideas
 

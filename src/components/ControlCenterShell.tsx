@@ -7,12 +7,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DeviceInfo, LearningStatus, UpdateInfo } from "../api";
 import { PINNED_TAB } from "../customize/manifest";
 import { useI18n } from "../i18n";
+import { focusState } from "../navigation/refocusWhenRemoved";
 import { resolveShellState } from "../sections/shellNavigation";
 import { setShellMode, type ShellMode, useShellMode } from "../sections/shellMode";
 import type { SectionDef } from "../sections/types";
 import { useShoulderNav } from "../sections/useShoulderNav";
 import { theme } from "../theme";
-import { UpdateFloatingTray } from "../updater/UpdateFloatingTray";
+import { UpdateNotice } from "../updater/UpdateNotice";
 import type { UpdateStatus } from "../updater/useUpdate";
 import { AlertDot } from "../updater/AlertDot";
 import { Dashboard } from "./Dashboard";
@@ -58,7 +59,7 @@ function resetNearestVerticalScroller(element: HTMLElement | null): void {
 }
 
 const gamepadNavigation = createThemeNavigationAccess();
-const ENTRY_FOCUS_FALLBACK_MS = 400;
+const ENTRY_FOCUS_FALLBACK_MS = [60, 160, 400] as const;
 
 function focusShellDestination(surface: HTMLElement, mode: ShellMode, activeId: string | null): void {
   const controls = 'button,input,select,textarea,[role="button"],[tabindex="0"]';
@@ -130,7 +131,6 @@ export function ControlCenterShell({
     const mounting = !shellMounted.current;
     shellMounted.current = true;
     const request = pendingFocus.current?.mode === resolved.mode ? pendingFocus.current : null;
-    if (!sectionViewKey && !request) return;
     pendingFocus.current = null;
     const surface = shellSurface.current;
     const doc = surface?.ownerDocument;
@@ -153,14 +153,38 @@ export function ControlCenterShell({
     });
     // Steam assigns entry focus itself; opening straight into a remembered section can
     // leave it with none, and then the section takes it.
-    const fallback = request ? undefined : view.setTimeout(() => {
+    const recoverEntry = (allowMissing: boolean) => {
       if (cancelled || !surface.isConnected || doc.visibilityState === "hidden") return;
-      if (!doc.querySelector(".gpfocus")) focusShellDestination(surface, resolved.mode, dashboardOrigin);
-    }, ENTRY_FOCUS_FALLBACK_MS);
+      const state = focusState(doc);
+      if (state === "ghost" || (allowMissing && sectionViewKey && state === "none")) {
+        focusShellDestination(surface, resolved.mode, dashboardOrigin);
+      }
+    };
+    // Entering from the sidebar can focus Decky's hidden back button long after mount.
+    const deckyPanel = surface.closest(".pdc-root")?.parentElement?.closest(".Focusable");
+    const back = deckyPanel?.querySelector(":scope > .Focusable > button.DialogButton");
+    let sidebarFallback: number | undefined;
+    const observer = back && new view.MutationObserver(() => {
+      view.clearTimeout(sidebarFallback);
+      // Give a closing modal the same chance to restore its opener as on initial entry.
+      if (back.classList.contains("gpfocus")) {
+        sidebarFallback = view.setTimeout(() => recoverEntry(false), ENTRY_FOCUS_FALLBACK_MS[0]);
+      }
+    });
+    if (back && observer) observer.observe(back, { attributes: true, attributeFilter: ["class"] });
+    // Early checks leave a missing focus to Steam, which may still assign it.
+    const fallbacks: number[] = [];
+    if (!request) {
+      ENTRY_FOCUS_FALLBACK_MS.forEach((delay, index) => {
+        fallbacks.push(view.setTimeout(() => recoverEntry(index === ENTRY_FOCUS_FALLBACK_MS.length - 1), delay));
+      });
+    }
     return () => {
       cancelled = true;
+      observer?.disconnect();
+      view.clearTimeout(sidebarFallback);
       view.cancelAnimationFrame(frame);
-      if (fallback !== undefined) view.clearTimeout(fallback);
+      fallbacks.forEach((timer) => view.clearTimeout(timer));
     };
   }, [sectionViewKey, resolved.mode, resolved.activeId]);
 
@@ -245,6 +269,7 @@ export function ControlCenterShell({
                 onOpenSettings={openSettings}
                 scope={learningScope}
               />
+              {resolved.mode !== "home" ? <UpdateNotice lang={lang} info={updateInfo} status={updateStatus} /> : null}
               {resolved.mode === "home" ? (
                 <div data-testid="dashboard">
                   <Dashboard
@@ -255,6 +280,7 @@ export function ControlCenterShell({
                   />
                 </div>
               ) : null}
+              {resolved.mode === "home" ? <UpdateNotice lang={lang} info={updateInfo} status={updateStatus} /> : null}
             </div>
           </PanelSectionRow>
           {resolved.mode !== "home" && active && Active ? (
@@ -270,7 +296,6 @@ export function ControlCenterShell({
               </ReportingBoundary>
             </ErrorBoundary>
           ) : null}
-          <UpdateFloatingTray lang={lang} info={updateInfo} status={updateStatus} />
         </Focusable>
       </FocusRoot>
     </PanelSection>

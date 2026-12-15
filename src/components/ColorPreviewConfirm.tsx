@@ -2,7 +2,6 @@ import { FC, useRef } from "react";
 
 import { useI18n } from "../i18n";
 import { theme } from "../theme";
-import { useFloatingTrayClaim } from "./useFloatingTrayClaim";
 import { stickyTrayStyle, useStickyTray } from "./useStickyTray";
 
 interface Props {
@@ -31,7 +30,6 @@ export const ColorPreviewConfirm: FC<Props> = ({ seconds, saving, onSave, onDisc
   const { t } = useI18n();
   const trayRef = useRef<HTMLDivElement>(null);
   const locked = useRef(false);
-  useFloatingTrayClaim(true);
   useStickyTray(trayRef);
 
   const actionStyle = {
