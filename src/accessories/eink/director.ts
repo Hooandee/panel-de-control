@@ -89,6 +89,50 @@ function refresh(prefs: DirectorPrefs, screen: ScreenId, idleMinutes: number): n
   return idleMinutes >= IDLE_MINUTES ? Math.max(base, IDLE_REFRESH_S) : base;
 }
 
+/** What the machine is doing while the director chooses, beyond the moment itself. */
+export interface Quiet {
+  /** Seconds since the last key, pad or pointer. */
+  idleS: number;
+  /** Steam's own idle suspend, or 0 where it never sleeps by itself. */
+  suspendS: number;
+  /** A game, something playing, or a page the user asked for that still has its turn. */
+  busy: boolean;
+  /** Whether a picture for the night is wanted at all. */
+  sleeps: boolean;
+}
+
+/** Pages that are wrong a few minutes later, so the panel must not be left holding one. */
+const EXPIRING: readonly ScreenId[] = ["clock", "weather", "dashboard", "notebook"];
+// A design of the user's own is one of those when its pieces ask to be drawn again this often.
+const EXPIRING_S = 300;
+// The picture for the night goes up in the minutes around Steam's own idle suspend.
+const PRESLEEP_S = 120;
+// With nobody around for this long, the panel is left holding a page that does not go stale.
+const REST_S = 15 * 60;
+
+const SLEEP: Plan = { screen: "sleep", reason: "presleep", refreshS: 3600 };
+
+/** Whether a page is wrong a few minutes after it is drawn. */
+const expires = (screen: ScreenId, composerRefreshS: number): boolean =>
+  (screen === "composer" ? composerRefreshS <= EXPIRING_S : EXPIRING.includes(screen));
+
+export type Plan = Pick | { screen: "sleep"; reason: "presleep"; refreshS: number };
+
+/**
+ * What the panel shows, counting what the machine is doing: the picture for the night goes up
+ * around Steam's own idle suspend, and with nobody around a page that goes stale is replaced by it
+ * rather than left on the panel, which a suspend from there has no time to do. A machine that never
+ * sleeps by itself, and a page the user pinned by hand, are left as they are.
+ */
+export function plan(prefs: DirectorPrefs, m: Moment, quiet: Quiet): Plan {
+  const asked = choose(prefs, m);
+  if (!quiet.sleeps || quiet.busy || quiet.suspendS <= 0) return asked;
+  const refreshS = prefs.composerRefreshS ?? ACTIVE_REFRESH_S.composer;
+  if (quiet.idleS >= quiet.suspendS - PRESLEEP_S && quiet.idleS <= quiet.suspendS + PRESLEEP_S) return SLEEP;
+  const pinned = prefs.mode !== "auto" && expires(prefs.mode, refreshS);
+  return quiet.idleS >= REST_S && !pinned && expires(asked.screen, refreshS) ? SLEEP : asked;
+}
+
 export function choose(prefs: DirectorPrefs, m: Moment): Pick {
   const pick = (screen: ScreenId, reason: Pick["reason"]): Pick => ({ screen, reason, refreshS: refresh(prefs, screen, m.idleMinutes) });
   if (m.manual && m.now < m.manual.until) return pick(m.manual.screen, "manual");
