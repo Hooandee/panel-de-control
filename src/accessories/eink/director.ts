@@ -14,6 +14,9 @@ export const SCREENS: readonly ScreenId[] = [
 /** Screens the rotation can use; game-only screens need a game. */
 export const ROTATABLE: readonly ScreenId[] = ["newspaper", "bonsai", "clock", "weather", "calendar", "dashboard", "photos", "steam", "forgotten", "composer"];
 
+/** Screens that paint the weather, so they need a city and the reading is fetched for them. */
+export const WEATHER_SCREENS: readonly ScreenId[] = ["newspaper", "weather", "clock", "dashboard"];
+
 export interface DirectorPrefs {
   /** "auto" lets the director choose; any screen id pins it. */
   mode: "auto" | ScreenId;

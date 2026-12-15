@@ -16,14 +16,17 @@ import { theme } from "../../theme";
 import { openEditor } from "../editorRoute";
 import { focusSoon, tileKey } from "../focusNeighbour";
 import { AccessoryEmpty, AccessoryHero, VanishingAction } from "../Hero";
-import { CityButton, OptionSwatch, SectionLabel, Segmented, SettingDropdown, StatusPill, type StatusTone } from "../parts";
+import {
+  AccessoryLoading, chunk, CityButton, OptionSwatch, SectionLabel, Segmented, SettingDropdown, StatusPill,
+  type StatusTone,
+} from "../parts";
 import { AccessoryGallery, AccessoryTile, ActionArt, TileRows } from "../tiles";
 import { MAX_BLOCKS } from "./designGrid";
 import {
   chosenDesign, designOfScene, designRevision, einkDesigns, forgetEInkDesigns, sceneOf, screenOfScene,
   TEMPLATES, templateDesign,
 } from "./designs";
-import { ROTATABLE } from "./director";
+import { ROTATABLE, WEATHER_SCREENS } from "./director";
 import { renderScreen, repaintEInk, showOnPanel, styleFor } from "./engine";
 import { EINK_HEIGHT, EINK_WIDTH, digest } from "./frame";
 import { InkPreview } from "./InkPreview";
@@ -134,17 +137,14 @@ const MARK: Record<string, CSSProperties> = {
   editorial: { background: `repeating-linear-gradient(90deg, ${INK} 0 2px, ${PAPER} 2px 6px)` },
 };
 
-const chunk = <T,>(list: readonly T[], size: number): T[][] =>
-  Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
-
-/** What can be chosen about the page that is selected: its look, and how that look is worn. */
-const InkOptions: FC<{ choice: StyleChoice; style: EInkStyle; face: EInkStandbyFace; forAll: boolean;
-  onChoose: (choice: StyleChoice) => void; onFace: (face: EInkStandbyFace) => void; onForAll: (on: boolean) => void }> = ({
-  choice, style, face, forAll, onChoose, onFace, onForAll,
+/** What can be chosen about the page that is selected: its look, and what that look is drawn from. */
+const InkOptions: FC<{ choice: StyleChoice; style: EInkStyle; face: EInkStandbyFace;
+  city: { name: string | null; onPick: (city: WeatherCity) => void } | null;
+  onChoose: (choice: StyleChoice) => void; onFace: (face: EInkStandbyFace) => void }> = ({
+  choice, style, face, city, onChoose, onFace,
 }) => {
   const { t } = useI18n();
-  // The card goes away when the gallery turns to the user's own designs, which have no look, and
-  // the clock faces go with any look that is not Reposo: whoever was on them is given a neighbour.
+  // Both can vanish under the gamepad: a design has no look, and the faces belong to Reposo alone.
   const card = useRef<HTMLDivElement>(null);
   const faces = useRef<HTMLDivElement>(null);
   useRefocusWhenRemoved(card);
@@ -168,18 +168,15 @@ const InkOptions: FC<{ choice: StyleChoice; style: EInkStyle; face: EInkStandbyF
           ))}
         </div>
       )}
-      <ToggleField label={t("eink.ui.style.all")} description={t("eink.ui.style.all.desc")} checked={forAll}
-        onChange={onForAll} bottomSeparator="none" />
+      {city && <CityButton city={city.name} onPick={city.onPick} />}
     </div>
   );
 };
 
-// What the menu remembers between the remounts Steam gives it: the page being looked at and the
-// kind it was found under. It lives as long as the plugin does.
+// Kept across the remounts Steam gives the menu: the page being looked at and its kind.
 let lastDraft: EInkScreen | null = null;
 let lastCategory: string | null = null;
-// Whether a look the user picks is meant for every page or only for the one on show. A choice about
-// how to choose, not a setting: it is remembered while the menu is open, not written to disk.
+// Whether a look is meant for every page: a choice about choosing, never written to disk.
 let lastForAll = true;
 
 /** Forgets all of that, as if the menu were being opened for the first time. */
@@ -264,20 +261,15 @@ export const EInkPanel: FC = () => {
     // The design's own pieces are part of what is drawn: editing one has to redraw the preview.
   }, [current, look, face, JSON.stringify(prefs), page ? designRevision(page) : "", Math.floor(Date.now() / 60_000)]);
 
-  if (!state || !prefs) {
-    return failed
-      ? <PanelSectionRow><span style={{ fontSize: theme.font.caption, color: theme.color.warn }}>{t("accessories.loadFailed")}</span></PanelSectionRow>
-      : <PanelSectionRow><Loading /></PanelSectionRow>;
-  }
+  if (!state || !prefs) return <AccessoryLoading failed={failed} />;
   const status = statusOf(state);
   const full = designs.length >= MAX_DESIGNS;
   const currentName = current === "composer" ? mine?.name || t("eink.screen.composer") : t(`eink.screen.${current}`);
   const kind = category ?? CATEGORIES.find((entry) => entry.screens.includes(current))?.id ?? CATEGORIES[0].id;
   const active = CATEGORIES.find((entry) => entry.id === kind) ?? CATEGORIES[0];
-  // Live pages (a clock, friends online) redraw slightly differently every minute: what is on the panel
-  // is the page that was last sent, not a pixel-identical copy of this preview. Two designs are both
-  // the "composer" screen, so the frame is named after the very design that was sent. While something
-  // is being tried on, only the picture itself can say it is already up there.
+  const showOptions = current !== "composer" && active.id !== "mine";
+  // A live page redraws every minute, so the frame that was sent names the page, the design and the
+  // look rather than matching pixels; with something tried on, only the picture itself can match.
   const onPanel = (!!preview && preview.sum === state.shown)
     || (!dirty && !!state.last_push?.ok && scene === sceneOf(current, page, lookTag(look, face)));
   /** Whether a page of the gallery is the one the plate is showing, whatever is being tried on here. */
@@ -450,13 +442,22 @@ export const EInkPanel: FC = () => {
                 ))}
               </TileRows>
             )}
-            {current !== "composer" && active.id !== "mine" && (
-              <InkOptions choice={choice} style={look} face={face} forAll={forAll}
-                onChoose={(value) => setStyleDraft({ screen: current, choice: value })}
-                onFace={setFaceDraft} onForAll={setForAll} />
+            {showOptions && (
+              <InkOptions choice={choice} style={look} face={face}
+                city={WEATHER_SCREENS.includes(current) ? { name: prefs.city?.name ?? null, onPick: (city) => update({ city }) } : null}
+                onChoose={(value) => setStyleDraft({ screen: current, choice: value })} onFace={setFaceDraft} />
             )}
           </AccessoryGallery>
         </div>
+      </PanelSectionRow>
+      {showOptions && (
+        <PanelSectionRow>
+          <ToggleField label={t("eink.ui.style.all")} description={t("eink.ui.style.all.desc")} checked={forAll}
+            onChange={setForAll} />
+        </PanelSectionRow>
+      )}
+      <PanelSectionRow>
+        <ToggleField label={t("eink.ui.enabled")} checked={prefs.enabled} onChange={(on) => update({ enabled: on })} />
       </PanelSectionRow>
       <PanelSectionRow>
         <ToggleField label={t("eink.ui.auto")} description={t("eink.ui.auto.desc")} checked={prefs.mode === "auto"}
@@ -482,9 +483,6 @@ export const EInkPanel: FC = () => {
         </PanelSectionRow>
       )}
       <PanelSectionRow>
-        <CityButton city={prefs.city?.name ?? null} onPick={(city) => update({ city })} />
-      </PanelSectionRow>
-      <PanelSectionRow>
         <ToggleField label={t("eink.ui.followGame")} description={t("eink.ui.followGame.desc")} checked={prefs.follow_game}
           onChange={(on) => update({ follow_game: on })} />
       </PanelSectionRow>
@@ -496,9 +494,6 @@ export const EInkPanel: FC = () => {
         <SettingDropdown id="eink-sleep" label={t("eink.ui.sleep")} description={t("eink.ui.sleep.desc")}
           options={(["bonsai", "newspaper", "game", "off"] as const).map((value) => ({ data: value, label: t(`eink.ui.sleep.${value}`) }))}
           selected={prefs.sleep} onChange={(option) => update({ sleep: option.data as EInkPrefs["sleep"] })} />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ToggleField label={t("eink.ui.enabled")} checked={prefs.enabled} onChange={(on) => update({ enabled: on })} />
       </PanelSectionRow>
     </>
   );

@@ -11,7 +11,7 @@ import { artCandidates } from "../../ambient/steam/librarySources";
 import { designFonts, paintDesign } from "./composer";
 import * as data from "./data";
 import { chosenDesign, designGeneration, designRefreshS, einkDesigns, photoSources, sceneOf } from "./designs";
-import { choose, edition, rotationSlot, type DirectorPrefs, type Moment, type ScreenId } from "./director";
+import { choose, edition, rotationSlot, WEATHER_SCREENS, type DirectorPrefs, type Moment, type ScreenId } from "./director";
 import { digest, pack, toBase64 } from "./frame";
 import { createSurface, loadImage, surfaceBits } from "./render/surface";
 import { inkFontsReady } from "./render/fonts";
@@ -174,7 +174,7 @@ export async function buildContext(screen: ScreenId | "sleep", prefs: EInkPrefs,
   const shown = live.game?.appid ?? lastGame?.appid;
   const sources = photoSources(page);
   const [weather, news, achievements, latest, rotating] = await Promise.all([
-    (needs("newspaper", "weather", "clock", "dashboard") || uses("weather")) && prefs.city ? getEInkWeather().catch(() => null) : null,
+    (needs(...WEATHER_SCREENS) || uses("weather")) && prefs.city ? getEInkWeather().catch(() => null) : null,
     needs("newspaper") ? data.news(recent.slice(0, 4), now) : [],
     needs("game", "achievements") || uses("stats") ? achievementsFor(shown, now) : null,
     needs("notebook") || sources.has("last") ? data.lastScreenshot() : null,
