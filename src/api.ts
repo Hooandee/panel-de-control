@@ -1554,7 +1554,31 @@ export interface EInkState {
 
 export type EInkScreen =
   | "newspaper" | "bonsai" | "clock" | "weather" | "calendar" | "dashboard"
-  | "game" | "achievements" | "photos" | "notebook" | "steam" | "forgotten";
+  | "game" | "achievements" | "photos" | "notebook" | "steam" | "forgotten" | "composer";
+
+/** A piece of a design: where it sits on the 24x20 grid and the options of its kind. */
+export interface EInkBlock {
+  type: "text" | "clock" | "date" | "weather" | "cover" | "title" | "stats" | "photo"
+    | "bonsai" | "friends" | "fortnight" | "forgotten" | "line" | "frame";
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  text?: string;
+  font?: "serif" | "display" | "sans";
+  size?: "s" | "m" | "l" | "xl" | "fit";
+  align?: "left" | "center" | "right";
+  italic?: boolean;
+  format?: "long" | "short";
+  source?: "last" | "rotate";
+}
+
+export interface EInkDesign {
+  /** Empty while the design has never been saved. */
+  id: string;
+  name: string;
+  blocks: EInkBlock[];
+}
 
 export interface EInkPrefs {
   enabled: boolean;
@@ -1565,6 +1589,8 @@ export interface EInkPrefs {
   notebook: boolean;
   sleep: "off" | "bonsai" | "newspaper" | "game";
   city: WeatherCity | null;
+  /** The design the composer screen shows. */
+  design: string | null;
   bonsai: { seed: number; planted_at: number; base_minutes: number | null };
 }
 
@@ -1583,6 +1609,9 @@ export const setEInkSleepFrame = callable<[frame: string | null], EInkResult<EIn
 export const pauseJsauxEInkApp = callable<[], { ok: boolean }>("pause_jsaux_eink_app");
 export const setEInkPrefs = callable<[changes: Partial<Omit<EInkPrefs, "bonsai">> & { bonsai?: { base_minutes: number } }], EInkResult<EInkState>>("set_eink_prefs");
 export const getEInkWeather = callable<[], EInkWeather>("get_eink_weather");
+export const listEInkDesigns = callable<[], { designs: EInkDesign[] }>("list_eink_designs");
+export const saveEInkDesign = callable<[design: EInkDesign], EInkResult<{ id: string }>>("save_eink_design");
+export const deleteEInkDesign = callable<[id: string], EInkResult<{ removed: boolean }>>("delete_eink_design");
 export const getDuoArtwork = callable<[], Record<string, import("./themes/artwork").GameArtwork>>("get_duo_artwork");
 export const getThemeGroups = callable<[account: string], unknown[]>("get_theme_groups");
 export const setThemeGroups = callable<[account: string, groups: unknown[]], { ok: boolean; error?: string; groups?: unknown[] }>("set_theme_groups");

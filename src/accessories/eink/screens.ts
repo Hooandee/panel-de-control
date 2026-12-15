@@ -1,6 +1,7 @@
 // The e-ink screens. Each one paints a whole 648x480 page on a Surface from an InkContext that
 // already holds every value and image it needs, so painting is synchronous and cannot fail halfway.
 
+import type { EInkDesign } from "../../api";
 import type { InkAchievement, InkAchievements, InkForgotten, InkFriends, InkGame, InkNews, InkScreenshot } from "./data";
 import type { ScreenId } from "./director";
 import { EINK_HEIGHT as H, EINK_WIDTH as W } from "./frame";
@@ -8,7 +9,7 @@ import { drawBonsai, bonsaiStage } from "./render/bonsai";
 import { INK_FONT } from "./render/fonts";
 import { contain, cover, ellipsize, fitSize, rule, text, wrap, type Surface } from "./render/surface";
 
-type Img = HTMLImageElement | HTMLCanvasElement;
+export type Img = HTMLImageElement | HTMLCanvasElement;
 
 export interface Weather {
   temp: number;
@@ -37,33 +38,36 @@ export interface InkContext {
   unlocked: InkAchievement | null;
   screenshot: InkScreenshot | null;
   forgotten: InkForgotten | null;
-  images: { cover?: Img; hero?: Img; logo?: Img; screenshot?: Img; icons?: Img[] };
+  /** The art of the game of the day, kept apart so a design can show it beside the game's own cover. */
+  images: { cover?: Img; hero?: Img; logo?: Img; screenshot?: Img; forgotten?: Img; icons?: Img[] };
   bonsai: { seed: number; plantedAt: number; hours: number };
   edition: "morning" | "evening" | null;
+  /** The design the composer screen paints; null on every other screen. */
+  design: EInkDesign | null;
 }
 
 const M = 22;
-const serif = (size: number, weight = 400, italic = false) => `${italic ? "italic " : ""}${weight} ${size}px ${INK_FONT.serif}`;
-const display = (size: number) => `800 ${size}px ${INK_FONT.display}`;
-const sans = (size: number, weight = 700) => `${weight} ${size}px ${INK_FONT.sans}`;
+export const serif = (size: number, weight = 400, italic = false) => `${italic ? "italic " : ""}${weight} ${size}px ${INK_FONT.serif}`;
+export const display = (size: number) => `800 ${size}px ${INK_FONT.display}`;
+export const sans = (size: number, weight = 700) => `${weight} ${size}px ${INK_FONT.sans}`;
 
-function hours(c: InkContext, minutes: number): string {
+export function hours(c: InkContext, minutes: number): string {
   return new Intl.NumberFormat(c.locale, { maximumFractionDigits: minutes >= 6000 ? 0 : 1 }).format(minutes / 60);
 }
 
-function duration(c: InkContext, ms: number): string {
+export function duration(c: InkContext, ms: number): string {
   const minutes = Math.max(0, Math.round(ms / 60_000));
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return h ? (m ? c.t("eink.hoursMinutes", { h, m }) : c.t("eink.hours", { h })) : c.t("eink.minutes", { m });
 }
 
-function dateLine(c: InkContext, options: Intl.DateTimeFormatOptions): string {
+export function dateLine(c: InkContext, options: Intl.DateTimeFormatOptions): string {
   const value = new Intl.DateTimeFormat(c.locale, options).format(c.now);
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-function clockText(c: InkContext): string {
+export function clockText(c: InkContext): string {
   return new Intl.DateTimeFormat(c.locale, { hour: "2-digit", minute: "2-digit" }).format(c.now);
 }
 
@@ -77,8 +81,8 @@ function folio(s: Surface, c: InkContext, right: string): void {
   rule(ctx, M, 36, W - M);
 }
 
-function label(s: Surface, value: string, x: number, y: number, align: CanvasTextAlign = "left"): void {
-  text(s.ink, value.toUpperCase(), x, y, sans(11), align);
+export function label(s: Surface, value: string, x: number, y: number, align: CanvasTextAlign = "left", size = 11): void {
+  text(s.ink, value.toUpperCase(), x, y, sans(size), align);
 }
 
 function lines(s: Surface, rows: string[], x: number, y: number, font: string, leading: number, align: CanvasTextAlign = "left"): number {
@@ -86,7 +90,7 @@ function lines(s: Surface, rows: string[], x: number, y: number, font: string, l
   return y + rows.length * leading;
 }
 
-function bar(s: Surface, x: number, y: number, w: number, h: number, ratio: number): void {
+export function bar(s: Surface, x: number, y: number, w: number, h: number, ratio: number): void {
   const ctx = s.ink;
   ctx.lineWidth = 1.5;
   ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
@@ -94,7 +98,7 @@ function bar(s: Surface, x: number, y: number, w: number, h: number, ratio: numb
 }
 
 // Weather glyphs, drawn as strokes so they stay crisp at 1 bit.
-function weatherGlyph(s: Surface, group: string, x: number, y: number, r: number, day: boolean): void {
+export function weatherGlyph(s: Surface, group: string, x: number, y: number, r: number, day: boolean): void {
   const ctx = s.ink;
   ctx.lineWidth = Math.max(2, r / 9);
   ctx.lineCap = "round";

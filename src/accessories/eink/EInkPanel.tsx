@@ -1,28 +1,35 @@
 import { DialogButton, Focusable, PanelSectionRow, ToggleField } from "@decky/ui";
 import { FC, useEffect, useRef, useState } from "react";
-import { LuBluetoothOff, LuCheck, LuSearch, LuSend } from "react-icons/lu";
+import { LuBluetoothOff, LuCheck, LuPencil, LuPlus, LuSearch, LuSend, LuTrash2 } from "react-icons/lu";
 
 import {
-  getEInkState, pauseJsauxEInkApp, searchEInk, setEInkPrefs,
-  type EInkPrefs, type EInkScreen, type EInkState,
+  deleteEInkDesign, getEInkState, pauseJsauxEInkApp, searchEInk, setEInkPrefs,
+  type EInkDesign, type EInkPrefs, type EInkScreen, type EInkState,
 } from "../../api";
 import { BatteryGlyph } from "../../components/BatteryGlyph";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useLive } from "../../components/editor";
 import { Loading } from "../../components/Loading";
 import { useI18n } from "../../i18n";
+import { showModal } from "../../navigation/showModal";
 import { useRefocusWhenRemoved } from "../../navigation/refocusWhenRemoved";
 import { theme } from "../../theme";
 import { openCityModal } from "../CityModal";
+import { openEditor } from "../editorRoute";
 import { SectionLabel, SettingDropdown, StatusPill, type StatusTone } from "../parts";
 import { OnPanelDot, TileRows, tileStyle } from "../tiles";
+import { MAX_BLOCKS } from "./designGrid";
+import { chosenDesign, einkDesigns, forgetEInkDesigns, TEMPLATES, templateDesign } from "./designs";
 import { ROTATABLE } from "./director";
 import { renderScreen, showOnPanel } from "./engine";
 import { EINK_HEIGHT, EINK_WIDTH, digest } from "./frame";
 import { InkPreview } from "./InkPreview";
 
 const POLL_MS = 3000;
-const SCREENS: EInkScreen[] = ["newspaper", "bonsai", "forgotten", "clock", "weather", "calendar", "dashboard", "game", "achievements", "photos", "notebook", "steam"];
+const SCREENS: EInkScreen[] = ["composer", "newspaper", "bonsai", "forgotten", "clock", "weather", "calendar", "dashboard", "game", "achievements", "photos", "notebook", "steam"];
 const EVERY = [15, 30, 45, 60, 120];
+// The same ceiling the store keeps: beyond it the backend refuses to write another design.
+const MAX_DESIGNS = 12;
 
 type Status = "ready" | "searching" | "sending" | "off" | "notFound" | "busy";
 
@@ -46,41 +53,65 @@ const THUMB_H = Math.round(EINK_HEIGHT * THUMB_SCALE);
 const THUMB_TTL_MS = 10 * 60_000;
 // The renderer shares the thread that draws Steam's UI: a pause between thumbnails lets it breathe.
 const THUMB_GAP_MS = 80;
-const thumbs = new Map<EInkScreen, { key: string; bits: Uint8Array }>();
+const thumbs = new Map<string, { key: string; bits: Uint8Array }>();
 let queue: Promise<unknown> = Promise.resolve();
-function thumbnail(screen: EInkScreen, prefs: EInkPrefs): Promise<Uint8Array> {
-  const key = `${screen}|${Math.floor(Date.now() / THUMB_TTL_MS)}|${JSON.stringify(prefs)}`;
-  const cached = thumbs.get(screen);
+function thumbnail(slot: string, screen: EInkScreen, prefs: EInkPrefs, design: EInkDesign | null): Promise<Uint8Array> {
+  const key = `${slot}|${Math.floor(Date.now() / THUMB_TTL_MS)}|${JSON.stringify(prefs)}|${design ? JSON.stringify(design.blocks) : ""}`;
+  const cached = thumbs.get(slot);
   if (cached?.key === key) return Promise.resolve(cached.bits);
   const job = queue.then(() => new Promise((r) => setTimeout(r, THUMB_GAP_MS)))
-    .then(() => renderScreen(screen, prefs, Date.now(), THUMB_SCALE)).then(({ bits }) => {
-    thumbs.set(screen, { key, bits });
+    .then(() => renderScreen(screen, prefs, Date.now(), THUMB_SCALE, design)).then(({ bits }) => {
+    thumbs.set(slot, { key, bits });
     return bits;
   });
   queue = job.catch(() => undefined);
   return job;
 }
 
-const ScreenTile: FC<{ screen: EInkScreen; prefs: EInkPrefs; selected: boolean; onPanel: boolean; onPick: () => void }> = ({ screen, prefs, selected, onPanel, onPick }) => {
+/** A page in the gallery: its real picture over its name. A design also opens its editor with Y. */
+const Tile: FC<{ slot?: string; screen: EInkScreen; prefs: EInkPrefs; label: string; design?: EInkDesign | null;
+  selected: boolean; onPanel: boolean; onPick: () => void; onEdit?: () => void }> = ({
+  slot, screen, prefs, label, design = null, selected, onPanel, onPick, onEdit,
+}) => {
   const { t } = useI18n();
   const [bits, setBits] = useState<Uint8Array | null>(null);
   const [focused, setFocused] = useState(false);
+  const id = slot ?? screen;
   useEffect(() => {
     let live = true;
-    void thumbnail(screen, prefs).then((value) => { if (live) setBits(value); }).catch(() => undefined);
+    void thumbnail(id, screen, prefs, design).then((value) => { if (live) setBits(value); }).catch(() => undefined);
     return () => { live = false; };
-  }, [screen, JSON.stringify(prefs)]);
+  }, [id, JSON.stringify(prefs), design ? JSON.stringify(design.blocks) : ""]);
   const pick = useLive(onPick);
-  const label = t(`eink.screen.${screen}`);
+  const edit = useLive(() => onEdit?.());
   return (
     <Focusable onActivate={pick} onClick={pick} onGamepadFocus={() => setFocused(true)} onGamepadBlur={() => setFocused(false)}
-      onOKActionDescription={t("accessories.action.preview")} style={tileStyle(focused, selected)}>
+      onOKActionDescription={t("accessories.action.preview")}
+      onSecondaryButton={onEdit ? edit : undefined} onSecondaryActionDescription={onEdit ? t("eink.design.edit") : undefined}
+      style={tileStyle(focused, selected)}>
       <InkPreview bits={bits} label={label} width={THUMB_W} height={THUMB_H} style={{ padding: 3, boxShadow: "none" }} />
       <div style={{ display: "flex", alignItems: "center", gap: 5, width: "100%", justifyContent: "center", minWidth: 0 }}>
         {onPanel && <OnPanelDot />}
         <span style={{ fontSize: theme.font.caption, fontWeight: 650, color: selected || focused ? theme.color.textPrimary : theme.color.textMuted,
           whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}</span>
       </div>
+    </Focusable>
+  );
+};
+
+/** The card that starts a design from nothing: the same shape as a page, with an empty sheet on it. */
+const NewTile: FC<{ label: string; onPick: () => void }> = ({ label, onPick }) => {
+  const [focused, setFocused] = useState(false);
+  const pick = useLive(onPick);
+  return (
+    <Focusable onActivate={pick} onClick={pick} onGamepadFocus={() => setFocused(true)} onGamepadBlur={() => setFocused(false)}
+      aria-label={label} style={tileStyle(focused, false)}>
+      <div style={{ width: "100%", height: THUMB_H + 6, borderRadius: theme.radius.sm, display: "flex", alignItems: "center",
+        justifyContent: "center", background: theme.eink.bezel, color: theme.color.accent }}>
+        <LuPlus size={26} />
+      </div>
+      <span style={{ fontSize: theme.font.caption, fontWeight: 650, color: focused ? theme.color.textPrimary : theme.color.textMuted,
+        whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{label}</span>
     </Focusable>
   );
 };
@@ -122,7 +153,12 @@ export const EInkPanel: FC = () => {
   const searched = useRef(false);
   const setDraft = (screen: EInkScreen | null) => { lastDraft = screen; setDraftState(screen); };
   const [failed, setFailed] = useState(false);
-  const refresh = () => void getEInkState().then((value) => { setState(value); setFailed(false); }).catch(() => setFailed(true));
+  const [designs, setDesigns] = useState<EInkDesign[]>([]);
+  const refresh = () => {
+    void getEInkState().then((value) => { setState(value); setFailed(false); }).catch(() => setFailed(true));
+    // Cheap: the list is kept for a while and only fetched again after an edit.
+    void einkDesigns().then(setDesigns).catch(() => undefined);
+  };
 
   useEffect(() => {
     refresh();
@@ -158,6 +194,9 @@ export const EInkPanel: FC = () => {
       : <PanelSectionRow><Loading /></PanelSectionRow>;
   }
   const status = statusOf(state);
+  const mine = chosenDesign(designs, prefs);
+  const full = designs.length >= MAX_DESIGNS;
+  const currentName = current === "composer" ? mine?.name || t("eink.screen.composer") : t(`eink.screen.${current}`);
   // Live pages (a clock, friends online) redraw slightly differently every minute: what is on the panel
   // is the page that was last sent, not a pixel-identical copy of this preview.
   const onPanel = (!!preview && preview.sum === state.shown) || (!!state.last_push?.ok && state.last_push.scene === current);
@@ -174,11 +213,33 @@ export const EInkPanel: FC = () => {
       setSending(false);
     }
   };
-  const canShow = status === "ready" || status === "notFound" || status === "searching";
+  // Nothing to send while the gallery shows the design tile and there is no design yet.
+  const canShow = (status === "ready" || status === "notFound" || status === "searching") && !(current === "composer" && !mine);
   const rotation = new Set(prefs.rotation);
   const toggleRotation = (screen: EInkScreen) => {
     const next = rotation.has(screen) ? prefs.rotation.filter((s) => s !== screen) : [...prefs.rotation, screen];
     if (next.length) update({ rotation: next });
+  };
+
+  const openDesign = (design: EInkDesign) => openEditor({
+    kind: "design",
+    design,
+    prefs,
+    onSaved: (saved) => {
+      forgetEInkDesigns();
+      // A design made from nothing (or from a template) becomes the chosen one.
+      if (!design.id) void setEInkPrefs({ design: saved });
+    },
+  });
+  const pickDesign = (design: EInkDesign) => {
+    update({ design: design.id });
+    setDraft("composer");
+  };
+  const askDelete = () => {
+    if (!mine) return;
+    showModal(<ConfirmDialog title={t("eink.design.deleteTitle")} desc={t("eink.design.deleteDesc", { name: mine.name || t("eink.design.untitled") })}
+      confirmLabel={t("eink.design.remove")} cancelLabel={t("accessories.editor.back")} destructive icon={<LuTrash2 />}
+      onConfirm={() => void deleteEInkDesign(mine.id).then(() => { forgetEInkDesigns(); refresh(); })} />);
   };
 
   return (
@@ -203,7 +264,7 @@ export const EInkPanel: FC = () => {
               </div>
               <StatusPill tone={TONE[status]} label={t(`eink.ui.status.${status}`)} />
             </div>
-            <InkPreview bits={preview?.bits ?? null} label={t(`eink.screen.${current}`)} />
+            <InkPreview bits={preview?.bits ?? null} label={currentName} />
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: theme.space.sm, minWidth: 0 }}>
               <span style={{ flex: "0 0 auto", padding: "2px 8px", borderRadius: theme.shape.chip, fontSize: 10, fontWeight: 750, letterSpacing: 0.4,
                 textTransform: "uppercase", background: onPanel ? theme.color.ok : `rgba(${theme.color.accentRgb},0.92)`, color: theme.color.onAccent }}>
@@ -211,7 +272,7 @@ export const EInkPanel: FC = () => {
               </span>
               <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: theme.font.body, fontWeight: 700,
                 color: theme.color.textPrimary }}>
-                {t(`eink.screen.${current}`)}{pinned === current ? ` · ${t("eink.ui.pinned")}` : ""}
+                {currentName}{pinned === current ? ` · ${t("eink.ui.pinned")}` : ""}
               </span>
             </div>
             <DialogButton onClick={() => void show()} aria-disabled={!canShow || onPanel}
@@ -236,12 +297,61 @@ export const EInkPanel: FC = () => {
           <SectionLabel>{t("eink.ui.screens")}</SectionLabel>
           <TileRows>
             {SCREENS.map((screen) => (
-              <ScreenTile key={screen} screen={screen} prefs={prefs} selected={screen === current} onPanel={onPanel && screen === current}
-                onPick={() => setDraft(screen)} />
+              <Tile key={screen} screen={screen} prefs={prefs} label={t(`eink.screen.${screen}`)}
+                design={screen === "composer" ? mine ?? templateDesign(TEMPLATES[0], t("eink.design.template.cover")) : null}
+                selected={screen === current} onPanel={onPanel && screen === current} onPick={() => setDraft(screen)} />
             ))}
           </TileRows>
         </div>
       </PanelSectionRow>
+      {current === "composer" && (
+        <PanelSectionRow>
+          <div style={{ display: "flex", flexDirection: "column", gap: theme.space.sm, marginTop: theme.space.sm }}>
+            <SectionLabel>{t("eink.design.mine")}</SectionLabel>
+            <TileRows>
+              {designs.map((design) => (
+                <Tile key={design.id} slot={`design:${design.id}`} screen="composer" prefs={prefs} design={design}
+                  label={design.name || t("eink.design.untitled")} selected={design.id === mine?.id}
+                  onPanel={onPanel && design.id === mine?.id} onPick={() => pickDesign(design)} onEdit={() => openDesign(design)} />
+              ))}
+              {!full && <NewTile label={t("eink.design.new")} onPick={() => openDesign({ id: "", name: "", blocks: [] })} />}
+            </TileRows>
+            {mine && (
+              <Focusable flow-children="row" style={{ display: "flex", gap: theme.space.sm }}>
+                <DialogButton onClick={() => openDesign(mine)} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center",
+                  justifyContent: "center", gap: 6 }}>
+                  <LuPencil /> {t("eink.design.edit")}
+                </DialogButton>
+                <DialogButton onClick={askDelete} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center",
+                  justifyContent: "center", gap: 6, color: theme.color.danger }}>
+                  <LuTrash2 /> {t("eink.design.remove")}
+                </DialogButton>
+              </Focusable>
+            )}
+            {full ? (
+              <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.35 }}>
+                {t("eink.design.limit", { n: MAX_DESIGNS })}
+              </span>
+            ) : (
+              <>
+                <SectionLabel>{t("eink.design.templates")}</SectionLabel>
+                <span style={{ fontSize: theme.font.caption, color: theme.color.textMuted, lineHeight: 1.35 }}>
+                  {t("eink.design.templates.desc", { n: MAX_BLOCKS })}
+                </span>
+                <TileRows>
+                  {TEMPLATES.map((template) => {
+                    const design = templateDesign(template, t(`eink.design.template.${template.key}`));
+                    return (
+                      <Tile key={template.key} slot={`template:${template.key}`} screen="composer" prefs={prefs} design={design}
+                        label={design.name} selected={false} onPanel={false} onPick={() => openDesign(design)} />
+                    );
+                  })}
+                </TileRows>
+              </>
+            )}
+          </div>
+        </PanelSectionRow>
+      )}
       {prefs.mode === "auto" && (
         <PanelSectionRow>
           <Focusable flow-children="column" style={{ display: "flex", flexDirection: "column", gap: theme.space.xs, marginTop: theme.space.sm }}>
