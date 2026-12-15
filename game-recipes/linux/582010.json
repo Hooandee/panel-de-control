@@ -1,7 +1,9 @@
 {
   "name": "Monster Hunter: World",
   "linux": {
-    "status": "untested",
+    "status": "tested",
+    "tested_game_builds": ["15539686"],
+    "tested_at": "2026-12-15",
     "revision": 1,
     "conditions": {"engine": ["optiscaler"], "arch": ["x86_64"], "game_builds": ["15539686"]},
     "exe": "MonsterHunterWorld.exe",
