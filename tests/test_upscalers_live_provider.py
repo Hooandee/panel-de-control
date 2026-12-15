@@ -53,6 +53,19 @@ def test_sdk_drops_old_model_when_backend_switch_is_outside_read_window(tmp_path
     assert service.live('582010')['provider_model'] is None
 
 
+def test_mhw_late_first_read_catches_up_without_claiming_unread_frames(tmp_path, monkeypatch):
+    monkeypatch.setattr(logread, 'HEAD_BYTES', 4096)
+    monkeypatch.setattr(logread, 'MAX_BYTES', 128)
+    frame = '[22:24:31.502108] [D] FFXFeatureDx12::EvaluateInternal Dispatch!!\n'
+    service, install = make_service(tmp_path, MHW_LOG + frame * 300, appid='582010')
+    for _ in range(4):
+        state = service.live('582010')
+    assert state['provider_model'] == 'Lite'
+    with (Path(install['target']) / 'OptiScaler.log').open('a') as stream:
+        stream.write(frame * 300 + 'Creating new fsr31 upscaler\n')
+    assert service.live('582010')['provider_model'] is None
+
+
 def test_mhw_quality_reload_keeps_sdk_version_but_rechecks_model(tmp_path):
     service, install = make_service(tmp_path, MHW_LOG, appid='582010')
     path = Path(install['target']) / 'OptiScaler.log'

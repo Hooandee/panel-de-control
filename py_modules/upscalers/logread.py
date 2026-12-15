@@ -76,13 +76,14 @@ def _mhw_events(handle, stat, header: bytes) -> bytes | None:
         handle.seek(position - len(anchor))
         if handle.read(len(anchor)) == anchor:
             start, previous, dispatched = position, saved, last_dispatch
-    if stat.st_size - start > 2 * (HEAD_BYTES + MAX_BYTES):
-        return None
+    # A late first poll can be minutes behind. Make bounded progress on each
+    # poll, but never publish a model until all later backend changes are read.
+    remaining = stat.st_size - start
     handle.seek(start)
-    data = handle.read(stat.st_size - start)
+    data = handle.read(min(remaining, 2 * (HEAD_BYTES + MAX_BYTES)))
     end = data.rfind(b"\n") + 1
     if not end:
-        return previous
+        return previous if len(data) == remaining else None
     events = bytearray(previous)
     for line in data[:end].splitlines(keepends=True):
         if _FRAME_DEBUG.search(line) or b"[I] lfx2::ImplicitContext::enqueue LFX2: Reset" in line:
@@ -98,7 +99,7 @@ def _mhw_events(handle, stat, header: bytes) -> bytes | None:
             return None
     result = bytes(events)
     _mhw_cursor = identity, start + end, data[max(0, end - 128):end], result, dispatched
-    return result
+    return result if len(data) == remaining else None
 
 
 def read(target: Path, since: float | None = None) -> dict:
@@ -108,6 +109,8 @@ def read(target: Path, since: float | None = None) -> dict:
         stat = path.stat()
         with open(path, "rb") as handle:
             header = handle.read(min(16384, HEAD_BYTES))
+            if b"MHW-FSR.asi" not in header and (target / "OptiScaler/plugins/MHW-FSR.asi").is_file():
+                header += handle.read(max(0, HEAD_BYTES - len(header)))
             events = _mhw_events(handle, stat, header) if b"MHW-FSR.asi" in header else None
             handle.seek(0)
             if events is not None:

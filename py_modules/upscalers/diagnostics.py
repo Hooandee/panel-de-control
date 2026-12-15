@@ -319,8 +319,11 @@ def _snapshot(install, excerpt: bool = False) -> dict:
         graphics = Path(install["target"]) / "graphics_option.ini"
         keys = ("GraphicsOption.DirectX12Enable", "GraphicsOption.NVIDIA DLSS",
                 "GraphicsOption.ResolutionScaling", "GraphicsOption.FidelityFX CAS")
-        if not graphics.is_symlink() and graphics.is_file() and graphics.stat().st_size <= 1024 * 1024:
-            applied["mhw_graphics"] = fields(ini_values(graphics, keys), keys)
+        try:
+            if not graphics.is_symlink() and graphics.is_file() and graphics.stat().st_size <= 1024 * 1024:
+                applied["mhw_graphics"] = fields(ini_values(graphics, keys), keys)
+        except OSError:
+            applied["mhw_graphics"] = None
     applied["native_dlls"] = [str(value)[:80] for value in install.get("native_dlls", [])[:16]]
     engine = install.get("engine", "optiscaler")
     if engine == "helixsr":
