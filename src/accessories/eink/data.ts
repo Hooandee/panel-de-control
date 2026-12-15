@@ -147,17 +147,19 @@ export async function achievements(appid: string): Promise<InkAchievements | nul
   }
 }
 
+/** A screenshot as Steam keeps it, with the local address a canvas can draw from. */
+const shotOf = (shot: Loose): InkScreenshot => ({
+  appid: String(shot.nAppID),
+  url: `https://steamloopback.host/${String(shot.strUrl).replace(/^\//, "")}`,
+  createdAt: (Number(shot.nCreated) || 0) * 1000,
+  width: Number(shot.nWidth) || 0,
+  height: Number(shot.nHeight) || 0,
+});
+
 export async function lastScreenshot(): Promise<InkScreenshot | null> {
   try {
     const shot = await steam().SteamClient?.Screenshots.GetLastScreenshotTaken();
-    if (!shot?.strUrl) return null;
-    return {
-      appid: String(shot.nAppID),
-      url: `https://steamloopback.host/${String(shot.strUrl).replace(/^\//, "")}`,
-      createdAt: (Number(shot.nCreated) || 0) * 1000,
-      width: Number(shot.nWidth) || 0,
-      height: Number(shot.nHeight) || 0,
-    };
+    return shot?.strUrl ? shotOf(shot) : null;
   } catch {
     return null;
   }
@@ -170,13 +172,7 @@ export async function screenshots(limit = 40): Promise<InkScreenshot[]> {
       .filter((shot) => shot?.strUrl && !shot.bSpoilers)
       .sort((a, b) => b.nCreated - a.nCreated)
       .slice(0, limit)
-      .map((shot) => ({
-        appid: String(shot.nAppID),
-        url: `https://steamloopback.host/${String(shot.strUrl).replace(/^\//, "")}`,
-        createdAt: (Number(shot.nCreated) || 0) * 1000,
-        width: Number(shot.nWidth) || 0,
-        height: Number(shot.nHeight) || 0,
-      }));
+      .map(shotOf);
   } catch {
     return [];
   }

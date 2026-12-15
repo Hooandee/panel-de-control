@@ -39,18 +39,16 @@ const ACHIEVEMENTS_TTL_MS = 5 * 60_000;
 // Art candidates are tried in turn; together they never hold a tick longer than this.
 const IMAGE_BUDGET_MS = 3000;
 const REPORT_GAP_MS = 10 * 60_000;
-// The backend may still be starting when the plugin loads: ask again until it answers, each
-// question bounded so one that never comes back does not leave the engine waiting for ever.
+// The backend may still be starting when the plugin loads; each question is bounded.
 const BEGIN_RETRY_MS = 3000;
 const BEGIN_TIMEOUT_MS = 15_000;
 const BEGIN_MAX_MS = 60_000;
-// A tick that is still going after this is given up on: an RPC or a fetch can hang for ever.
+// A job still going after this is given up on: an RPC or a fetch can hang for ever.
 const TICK_TIMEOUT_MS = 60_000;
-// The same for a page the user asked for: the engine waits for it, so it cannot wait for ever.
 const SHOW_TIMEOUT_MS = 30_000;
 // A turn asked for by something that just happened: a screenshot, an achievement, a page shown.
 const SOON_MS = 1500;
-// Steam is still settling when the plugin loads; the first page can wait a moment.
+// Steam is still settling when the plugin loads.
 const FIRST_TURN_MS = 5000;
 // How many turns a page gets to wait for what it is missing before it goes up without it.
 const INCOMPLETE_TRIES = 3;
@@ -245,7 +243,7 @@ export async function buildContext(screen: ScreenId | "sleep", prefs: EInkPrefs,
   const lost = needs("forgotten") || uses("forgotten") ? data.forgottenGame(now) : null;
   const unlocked = live.achievementAt && now - live.achievementAt < 10 * 60_000 ? achievements?.recent[0] ?? null : null;
   const images: InkContext["images"] = {};
-  // What the page asked for and did not get: it is drawn all the same, and drawn again next turn.
+  // What the page asked for and did not get.
   const missing: string[] = news.missing ? ["news"] : [];
   if ((needs("game") || uses("cover")) && shown) {
     images.cover = await firstImage(artCandidates(shown, "portrait").map((c) => c.url));
@@ -283,8 +281,7 @@ export async function buildContext(screen: ScreenId | "sleep", prefs: EInkPrefs,
   const base = prefs.bonsai.base_minutes ?? total;
   const reading = weather?.reading ?? null;
   return {
-    // The forecast on its way, the news that did not answer, the art that did not decode: the page
-    // is drawn without them, and drawn again next turn rather than left like this on the panel.
+    // Drawn without what did not arrive, and drawn again next turn rather than left like this.
     complete: !(weather && !weather.reading && weather.pending) && !missing.length,
     now: new Date(now),
     locale: lang,
@@ -325,8 +322,7 @@ export async function renderScreen(screen: ScreenId | "sleep", prefs: EInkPrefs,
   const page: PageId | "composer" = screen !== "sleep" ? screen
     : prefs.sleep === "newspaper" ? "newspaper" : prefs.sleep === "game" ? "game" : "sleep";
   const context = await buildContext(page, prefs, now, design, style);
-  // Only the faces this page writes with are decoded; a canvas does not wait for a web font. A page
-  // drawn in the fallback type is not the page: it is drawn again rather than sent like that.
+  // A canvas does not wait for a web font, and a page in the fallback type is not the page.
   const fonts = await inkFontsReady(page === "composer" ? designFonts(context.design) : styleFonts(context.style, context.face));
   const surface = createSurface(document, scale);
   if (page === "composer") paintDesign(surface, context);
@@ -358,8 +354,7 @@ export async function showOnPanel(screen: ScreenId, prefs: EInkPrefs, kind: EInk
     if (signal.aborted) return;
     const result = await pushEInkFrame(toBase64(page.frame), kind, sceneOf(screen, page.design, lookTag(page.style, page.face)));
     if (signal.aborted) return;
-    // The pick holds for a rotation slot, in the look it was shown in, whatever the panel is set
-    // to: a page pinned, or a game running, must not take the panel back a second later.
+    // Theirs for a rotation slot, in the look they saw, whatever the panel is otherwise set to.
     live.manual = { screen, until: Date.now() + prefs.rotate_minutes * 60_000, style: page.style };
     outcome = result.ok ? result.outcome : "failed";
   }, SHOW_TIMEOUT_MS, true);
@@ -427,8 +422,7 @@ export function startEInkEngine(): () => void {
     let settled = sum === state.shown;
     if (!settled) {
       const result = await pushEInkFrame(toBase64(frame), "scheduled", sceneOf(pick.screen, design, lookTag(style, face)));
-      // A page the user showed landed while this one was on its way: what is up there is theirs,
-      // and so is the picture for the night this turn was about to store.
+      // A page the user showed landed meanwhile: the panel, and the night's picture, are theirs.
       if (!mine()) return false;
       settled = result.ok && (result.outcome === "queued" || result.outcome === "duplicate");
     }
@@ -471,8 +465,7 @@ export function startEInkEngine(): () => void {
     const mine = () => alive && !signal.aborted;
     try {
       const state: EInkState = await getEInkState();
-      // An answer this turn is no longer owed cannot close the engine down: a turn that was given
-      // up on may come back long after, with a backend that was restarting when it was asked.
+      // An answer no longer owed cannot close the engine down: it may be minutes out of date.
       if (!mine()) return;
       if (!state.supported) {
         alive = false;
@@ -491,11 +484,10 @@ export function startEInkEngine(): () => void {
         return;
       }
       if (state.official_active) return;
-      // Walking the whole library is only worth it for a panel that is being used; the tree is
-      // planted the first time it is, so it does not start growing while the plate sits in its box.
+      // The tree is planted the first time the panel is used, once the library has loaded: a base
+      // of zero would grow it all at once.
       if (prefs.bonsai.base_minutes === null) {
         const libraryMinutes = data.totalMinutes();
-        // Planted once the library has loaded: a base of zero would grow the tree all at once.
         if (libraryMinutes > 0) void writePrefs({ bonsai: { base_minutes: libraryMinutes } }).catch(() => undefined);
       }
       // Somebody else changed the panel (the sleep picture, the vendor app): put the page back.
@@ -512,8 +504,7 @@ export function startEInkEngine(): () => void {
       if (!mine()) return;
       // The design the user put up by hand may have been thrown away since.
       if (live.manual?.screen === "composer" && !chosen) live.manual = null;
-      // Somebody is there after all: a game, music or a video playing, or a page they asked for
-      // that still has its turn. The panel is not left to the picture for the night over them.
+      // Somebody is there: a game, something playing, or a page they asked for that has its turn.
       const busy = !!live.game || mediaPlaying(windows) || ambientPlaying()
         || !!(live.manual && now < live.manual.until);
       const pick = plan(directorPrefs(prefs, chosen), moment(now),

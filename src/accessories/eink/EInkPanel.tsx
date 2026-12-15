@@ -182,13 +182,6 @@ let lastCategory: string | null = null;
 // Whether a look is meant for every page: a choice about choosing, never written to disk.
 let lastForAll = true;
 
-/** Forgets all of that, as if the menu were being opened for the first time. */
-export function forgetEInkMenu(): void {
-  lastDraft = null;
-  lastCategory = null;
-  lastForAll = true;
-}
-
 export const EInkPanel: FC = () => {
   const { t } = useI18n();
   const { state, designs, failed, writeFailed, refresh, update, settled } = useEInkState();

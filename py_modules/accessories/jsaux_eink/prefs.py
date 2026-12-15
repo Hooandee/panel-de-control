@@ -148,9 +148,8 @@ class Prefs:
             # A tree that could not be planted at startup is planted now, with this write.
             candidate = self._planted(candidate) or candidate
             value = json.loads(json.dumps(candidate))
-            # On disk first: a change that could not be written is not a change, or the menu would
-            # show it as kept and the faceplate would act on it until the next start.
-            # Written under the lock: two updates racing must not leave the older one on disk.
+            # On disk first, under the lock: what was not written is not a change, and two updates
+            # racing must not leave the older one on disk.
             self._write(value)
             self._value = candidate
         return value

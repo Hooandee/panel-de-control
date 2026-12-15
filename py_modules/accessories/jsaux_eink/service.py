@@ -263,9 +263,8 @@ class EInkService:
         """Leave the sleep picture on the panel before the machine sleeps; e-ink keeps it unpowered."""
         with self._lock:
             frame = self._sleep_frame
-            # Steam warns ~60 ms before logind, which then waits at most 5 s. Connecting alone takes
-            # ~3 s (BlueZ forgets an unpaired panel), so only an open link can finish in time; a
-            # transfer cut by the sleep would leave the panel half drawn.
+            # logind waits 5 s at most: only a link already open can finish in time (a send takes
+            # ~3 s, finding and connecting 4.7 to 7.9 s).
             in_time = self._bluetooth == "on" and (self._link is not None or
                                                    (self._in_flight is not None and self._in_flight.kind == "restore"))
         if frame is None or not self._enabled:
@@ -552,9 +551,8 @@ class EInkService:
             info = session.query_info()
             with self._lock:
                 self._note_battery(info.battery, "panel")
-                # Anything may have happened while the panel was answering, the user putting the
-                # picture that is up there back among it. The check and the flag that keeps this
-                # frame from being dropped twice go under one lock.
+                # The user may have put the picture that is up there back while the panel answered:
+                # the check and the claim that stops this frame being dropped twice share a lock.
                 claimed = self._pending is request and not self._stopping
                 decision = self._governor.decide(request.digest, request.kind) if claimed else None
                 if decision is Decision.ALLOW:
@@ -598,13 +596,9 @@ class EInkService:
     def _linger_s(self, allowed: bool) -> float:
         """How long the link waits after a frame, with nothing else to send.
 
-        Measured on a Steam Machine: writing a frame over an open link takes ~3.1 s, which fits the
-        5 s logind gives a delay inhibitor, while finding and connecting to the panel first takes
-        4.7 to 7.9 s, which does not. Waiting a little after every frame is what lets a suspend soon
-        after a refresh leave its picture up. An open link costs the panel more than advertising
-        does, so a panel running low is let go of at once; the backend does not know how close the
-        machine is to sleeping, and asking the UI for that would cost a round trip on every frame.
-        Keeping the link past the vendor's lock would lock that app out for as long.
+        A suspend has 5 s: enough to write over an open link (~3 s), not to find and connect first
+        (4.7 to 7.9 s). An open link costs the panel more than advertising, so one running low is
+        let go of at once, and holding the vendor's lock would lock its app out for as long.
         """
         charge = self._fresh_battery()
         if not allowed or (charge is not None and charge < LOW_BATTERY_PCT):
@@ -613,10 +607,8 @@ class EInkService:
 
     def _failed(self, request: Request, error: Exception, fast: bool) -> None:
         stage = getattr(error, "stage", None) or type(error).__name__
-        # A device object that is no longer there is not a panel that is no longer there: BlueZ
-        # forgets an unpaired device while the machine sleeps, and the advert in hand points at
-        # nothing. Waiting out a backoff only keeps the panel blank for longer; looking for it again
-        # takes a second. Once per frame, so a panel that really is gone still backs off.
+        # BlueZ forgets an unpaired device while the machine sleeps: the path is stale, not the
+        # panel. Look again at once, once per frame, so one that is really gone still backs off.
         vanished = any(mark in str(error).lower() for mark in _GONE_MARKS)
         self._close_link()
         with self._lock:
