@@ -972,6 +972,33 @@ def _entries(folder: Path, limit: int) -> list[Path]:
         return []
 
 
+def rockstar_launcher(user: Path | None) -> dict | None:
+    """Keep only the last launch milestone. The raw log contains account and launch credentials."""
+    if user is None:
+        return None
+    log = user / "Documents/Rockstar Games/Launcher/launcher.log"
+    try:
+        if not log.is_file() or log.is_symlink() or not log.resolve().is_relative_to(user.resolve()):
+            return None
+        with log.open("rb") as stream:
+            stat = os.fstat(stream.fileno())
+            stream.seek(max(0, stat.st_size - 65536))
+            lines = stream.read(65536).splitlines()
+    except (OSError, RuntimeError):
+        return None
+    stages = {
+        b"Game launch thread: started": "starting",
+        b"Phase One: Setup": "setup",
+        b"Phase Two: Launch Executable": "launching",
+        b"Phase Three: Find Game Window": "waiting_for_window",
+        b"Phase Four: Game Window Active": "window_active",
+    }
+    for line in reversed(lines):
+        if stage := stages.get(line.partition(b"[gamelaunch] ")[2]):
+            return {"stage": stage, "modified": stat.st_mtime}
+    return {"stage": "unknown", "modified": stat.st_mtime}
+
+
 def game_crash(home: str, appid: str) -> dict | None:
     """The newest crash Unreal recorded in the game's prefix: when, its message and the modules on top of the stack.
 

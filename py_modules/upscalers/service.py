@@ -4405,6 +4405,9 @@ class UpscalerService:
                 report["game_files"] = diagnostics.game_files(installed, analysis, owned)
                 progress["reading_step"] = "proton_prefix"
                 report["proton_prefix"] = diagnostics.proton_prefix(self.home, appid)
+                if appid in ("1174180", "12210"):
+                    progress["reading_step"] = "rockstar_launcher"
+                    report["rockstar_launcher"] = diagnostics.rockstar_launcher(games.prefix_user(self.home, installed))
                 progress["reading_step"] = "game_crash"
                 report["game_crash"] = diagnostics.game_crash(self.home, appid)
         progress["reading_step"] = "recipe"

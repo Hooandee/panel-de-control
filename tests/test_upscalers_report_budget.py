@@ -68,6 +68,32 @@ def test_cold_sd_card_install_still_reaches_the_bundle_within_the_wait(tmp_path,
     assert set(manifest["unverified"]) < set(FIXTURE["files"])
 
 
+def test_rdr2_loaded_without_upscaling_distinguishes_launcher_from_game(tmp_path):
+    # #1683: the injector reached swapchain creation, but reported no provider.
+    _, game = _rdr2_on_sd(tmp_path)
+    service = _service_with_report_install(tmp_path, game)
+    service.state["games"]["1174180"]["install"].update(
+        build="fsr-4.1.2-beta", proxy="winmm.dll", game_build="13773296",
+        options={"model": "lite", "quality": "balanced", "fg": "off"})
+    _write(game / "OptiScaler.log",
+           "[22:55:28.535801] [W] OptiScaler v10.0.0-dev ([serial]) (20261124_143457) loaded\n"
+           "[22:55:48.869521] [W] FGHooks::CreateSwapChainForHwnd Can't init FG Feature or invalid FGOutput setting!\n")
+    folder = tmp_path / "sd/steamapps/compatdata/1174180/pfx/drive_c/users/steamuser/Documents/Rockstar Games"
+    log = folder / "Launcher/launcher.log"
+    prefix = "[2026-12-15 23:01:35.914] [DISPLAY] [ 2228] [gamelaunch] "
+    _write(log, prefix + "Game launch thread: started\n" + prefix + "Phase Three: Find Game Window\n"
+           + prefix + " Command Line: private-data\n")
+    report = service.report(None, REPORT_BUDGET_S)["games"][0]
+    assert report["rockstar_launcher"]["stage"] == "waiting_for_window"
+    assert "private-data" not in json.dumps(report)
+    with log.open("a") as stream:
+        stream.write(prefix + "Phase Four: Game Window Active\n")
+    assert service.report(None, REPORT_BUDGET_S)["games"][0]["rockstar_launcher"]["stage"] == "window_active"
+    with log.open("a") as stream:
+        stream.write(prefix + "Game launch thread: started\n")
+    assert service.report(None, REPORT_BUDGET_S)["games"][0]["rockstar_launcher"]["stage"] == "starting"
+
+
 def test_manifest_hashes_everything_without_a_deadline(tmp_path, monkeypatch):
     _, game = _rdr2_on_sd(tmp_path)
     _cold_sd(monkeypatch, game)
