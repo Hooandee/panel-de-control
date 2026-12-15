@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DeviceInfo, LearningStatus, UpdateInfo } from "../api";
 import { PINNED_TAB } from "../customize/manifest";
 import { useI18n } from "../i18n";
+import { focusState } from "../navigation/refocusWhenRemoved";
 import { resolveShellState } from "../sections/shellNavigation";
 import { setShellMode, type ShellMode, useShellMode } from "../sections/shellMode";
 import type { SectionDef } from "../sections/types";
@@ -59,19 +60,6 @@ function resetNearestVerticalScroller(element: HTMLElement | null): void {
 
 const gamepadNavigation = createThemeNavigationAccess();
 const ENTRY_FOCUS_FALLBACK_MS = [60, 160, 400] as const;
-
-type FocusState = "none" | "ghost" | "visible";
-
-function focusState(doc: Document): FocusState {
-  const focused = Array.from(doc.querySelectorAll(".gpfocus"));
-  if (!focused.length) return "none";
-  const shown = focused.some((element) => {
-    if (element.getClientRects().length === 0) return false;
-    const { width, height } = element.getBoundingClientRect();
-    return width > 0 && height > 0;
-  });
-  return shown ? "visible" : "ghost";
-}
 
 function focusShellDestination(surface: HTMLElement, mode: ShellMode, activeId: string | null): void {
   const controls = 'button,input,select,textarea,[role="button"],[tabindex="0"]';
@@ -172,10 +160,6 @@ export function ControlCenterShell({
       ENTRY_FOCUS_FALLBACK_MS.forEach((delay) => fallbacks.push(view.setTimeout(() => {
         if (cancelled || !surface.isConnected || doc.visibilityState === "hidden") return;
         const state = focusState(doc);
-        if (state === "visible") {
-          fallbacks.forEach((timer) => view.clearTimeout(timer));
-          return;
-        }
         if (state === "ghost" || (sectionViewKey && delay === lastFallbackMs && state === "none")) {
           focusShellDestination(surface, resolved.mode, dashboardOrigin);
         }

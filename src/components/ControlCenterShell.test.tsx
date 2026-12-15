@@ -405,6 +405,23 @@ describe("ControlCenterShell", () => {
       vi.useRealTimers();
     });
 
+    it("recovers section focus if Steam removes the previous view after the early checks", () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const previous = document.createElement("button");
+      previous.className = "gpfocus";
+      vi.spyOn(previous, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 30));
+      document.body.append(previous);
+      act(() => setShellMode("detail"));
+      renderShell();
+      flushFrames();
+      act(() => { vi.advanceTimersByTime(160); });
+      expect(focusNavigation.focus).not.toHaveBeenCalled();
+      previous.remove();
+      act(() => { vi.advanceTimersByTime(240); });
+      expect(focusNavigation.focus).toHaveBeenCalledOnce();
+      vi.useRealTimers();
+    });
+
     it("leaves a missing focus to Steam until the last check", () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       act(() => setShellMode("detail"));

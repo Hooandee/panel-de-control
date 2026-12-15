@@ -11,6 +11,16 @@ const WATCH_WINDOW_MS = 2000;
 // Cancel in a destructive confirmation.
 export const PREFERRED_FOCUS = "data-preferred-focus";
 
+export function focusState(scope: Document | Element): "none" | "ghost" | "visible" {
+  const focused = scope.querySelectorAll(".gpfocus");
+  if (!focused.length) return "none";
+  for (const element of focused) {
+    const { width, height } = element.getBoundingClientRect();
+    if (width > 0 && height > 0) return "visible";
+  }
+  return "ghost";
+}
+
 /** Moves the gamepad focus to a control that is on screen. */
 export function focusControl(element: HTMLElement | null | undefined): boolean {
   return !!element && visible(element) && gamepadNavigation.focus(element);
@@ -52,6 +62,7 @@ export function refocusWhenRemoved(block: HTMLElement | null, towardsContent = f
       return;
     }
     if (!root.isConnected) return;
+    if (towardsContent && (root.ownerDocument.visibilityState === "hidden" || focusState(root.ownerDocument) === "visible")) return;
     const fresh = (scope: Element | undefined) => scope
       ? Array.from(scope.querySelectorAll<HTMLElement>(".Focusable")).filter((element) => !known.has(element) && visible(element))
       : [];
@@ -64,14 +75,14 @@ export function refocusWhenRemoved(block: HTMLElement | null, towardsContent = f
       if (!place?.querySelector(".gpfocus")) focusFirst(replacements);
       return;
     }
-    if (!root.querySelector(".gpfocus")) focusFirst(fallbacks);
+    if (towardsContent || !root.querySelector(".gpfocus")) focusFirst(fallbacks);
   };
   view.setTimeout(watch, WATCH_RETRY_MS);
 }
 
-export function useRefocusWhenRemoved(ref: RefObject<HTMLElement | null>): void {
+export function useRefocusWhenRemoved(ref: RefObject<HTMLElement | null>, towardsContent = false): void {
   useLayoutEffect(() => {
     const element = ref.current;
-    return () => refocusWhenRemoved(element);
-  }, [ref]);
+    return () => refocusWhenRemoved(element, towardsContent);
+  }, [ref, towardsContent]);
 }

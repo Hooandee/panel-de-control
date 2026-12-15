@@ -5,7 +5,7 @@ import { LuDownload } from "react-icons/lu";
 import type { UpdateInfo } from "../api";
 import { QamAction } from "../components/QamAction";
 import type { Lang } from "../i18n";
-import { refocusWhenRemoved } from "../navigation/refocusWhenRemoved";
+import { useRefocusWhenRemoved } from "../navigation/refocusWhenRemoved";
 import { showModal } from "../navigation/showModal";
 import { onPrefsHealed, readString, writeString } from "../system/pdcStorage";
 import { theme } from "../theme";
@@ -56,11 +56,8 @@ const buttonStyle = {
 const VisibleUpdateNotice: FC<{ lang: Lang; info: UpdateInfo }> = ({ lang, info }) => {
   const t = getUpdaterStrings(lang).floating;
   const cardRef = useRef<HTMLDivElement>(null);
+  useRefocusWhenRemoved(cardRef, true);
   const update = () => { showModal(<UpdateModal lang={lang} latest={info.latest} notes={info.notes} />); };
-  const later = () => {
-    refocusWhenRemoved(cardRef.current, true);
-    dismiss(info.latest);
-  };
 
   return (
     <div
@@ -91,7 +88,7 @@ const VisibleUpdateNotice: FC<{ lang: Lang; info: UpdateInfo }> = ({ lang, info 
         <QamAction
           label={t.later}
           part="update-notice-later"
-          onPress={later}
+          onPress={() => dismiss(info.latest)}
           style={{
             ...buttonStyle,
             flex: "0 0 auto",

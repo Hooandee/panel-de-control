@@ -72,6 +72,8 @@ describe("refocusWhenRemoved", () => {
 
   it("returns to the last dashboard card when the notice follows all content", async () => {
     const root = panel();
+    const ghost = element(root, "Atrás", true);
+    vi.spyOn(ghost, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 0, 0));
     const dashboard = element(root, "Inicio");
     element(dashboard, "Potencia");
     const settings = element(dashboard, "Ajustes");
