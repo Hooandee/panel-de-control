@@ -14,6 +14,18 @@ export function ambientRuntime(): AmbientRuntime | null {
   return active;
 }
 
+/**
+ * Whether Panel's own player is sounding. Its audio element is built with `new Audio()` and never
+ * joins the document, so nothing in the page can see it: this is the only way to ask.
+ */
+export function ambientPlaying(): boolean {
+  try {
+    return active?.getSnapshot().player.status === "playing";
+  } catch {
+    return false;
+  }
+}
+
 function subscribe(listener: () => void): () => void {
   hostListeners.add(listener);
   const off = active?.subscribe(() => listener());

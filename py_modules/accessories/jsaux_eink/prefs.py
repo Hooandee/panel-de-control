@@ -97,21 +97,28 @@ class Prefs:
             stored = json.loads(self._path.read_text())
         except (OSError, ValueError):
             stored = {}
+        self._plant = plant
         self._value = _clean(stored if isinstance(stored, dict) else {})
         # Every machine grows its own tree, planted the first time the faceplate is set up. A machine
         # that cannot have one is left alone: no tree, and no file written on it.
-        bonsai = self._value["bonsai"]
-        if plant and (bonsai["seed"] is None or bonsai["planted_at"] is None):
-            planted = {**self._value,
-                       "bonsai": {**bonsai, "seed": bonsai["seed"] if bonsai["seed"] is not None else self._seed(),
-                                  "planted_at": bonsai["planted_at"] or self._clock()}}
+        planted = self._planted(self._value)
+        if planted is not None:
             try:
                 self._write(planted)
             except ValueError:
-                # A read-only moment at startup must not stop the plugin: the tree is planted at the
-                # next change, with a seed that will be the one on disk.
+                # A read-only moment at startup must not stop the plugin: the tree is planted with
+                # the next change that does reach the disk.
                 return
             self._value = planted
+
+    def _planted(self, value: dict) -> dict | None:
+        """The same settings with a tree in them, or None when there is one already (or must not be)."""
+        bonsai = value["bonsai"]
+        if not self._plant or (bonsai["seed"] is not None and bonsai["planted_at"] is not None):
+            return None
+        return {**value,
+                "bonsai": {**bonsai, "seed": bonsai["seed"] if bonsai["seed"] is not None else self._seed(),
+                           "planted_at": bonsai["planted_at"] or self._clock()}}
 
     def _write(self, value: dict) -> None:
         try:
@@ -138,6 +145,8 @@ class Prefs:
             else:
                 merged["bonsai"] = self._value["bonsai"]
             candidate = _clean(merged)
+            # A tree that could not be planted at startup is planted now, with this write.
+            candidate = self._planted(candidate) or candidate
             value = json.loads(json.dumps(candidate))
             # On disk first: a change that could not be written is not a change, or the menu would
             # show it as kept and the faceplate would act on it until the next start.

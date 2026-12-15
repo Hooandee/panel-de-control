@@ -21,7 +21,7 @@ from typing import Protocol
 
 from json_store import atomic_json_save
 
-from ..core.governor import Decision, Governor, Limits
+from ..core.governor import LOW_BATTERY_PCT, Decision, Governor, Limits
 from ..core.scrub import scrub
 from . import protocol
 from .bluez import Advert, Snapshot
@@ -543,10 +543,29 @@ class EInkService:
                     self._probe = "ready"
                     self._link_until = self._monotonic() + (_LINGER_S if linger else 0.0)
                 return
+            # The panel says what it has left in the same breath as its geometry. That is the only
+            # charge that is certainly current, so the budget hears it before 360 packets go out.
+            session = Session(self._link, self._monotonic)
+            info = session.query_info()
+            with self._lock:
+                self._note_battery(info.battery, "panel")
+                decision = self._governor.decide(request.digest, request.kind)
+                if decision is not Decision.ALLOW:
+                    self._probe = "ready"
+                    self._link_until = self._monotonic() + self._linger_s(linger)
+                    if self._pending is request:
+                        self._retry_at = self._monotonic() + self._governor.retry_in(request.kind, None, decision)
+            if decision is not Decision.ALLOW:
+                if decision is Decision.DUPLICATE:
+                    self._finish(request, "duplicate")
+                else:
+                    self._log("INFO", "eink_push_held", kind=request.kind, battery=info.battery,
+                              decision=decision.value)
+                return
             with self._lock:
                 self._in_flight = request
             try:
-                sent = Session(self._link, self._monotonic).send_frame(request.frame, fast=fast)
+                sent = session.send_frame(request.frame, fast=fast, info=info)
             finally:
                 with self._lock:
                     self._in_flight = None
@@ -564,16 +583,27 @@ class EInkService:
             self._note_battery(sent.info.battery, "panel")
             self._last_push = {"at": self._clock(), "ok": True, "kind": request.kind, "scene": request.scene,
                                "seconds": seconds, "packets": sent.packets, "fast": sent.fast}
-            # The link stays open a little after every frame. Measured on a Steam Machine: writing a
-            # frame over an open link takes ~3.1 s, which fits the 5 s logind gives a delay inhibitor,
-            # while finding and connecting to the panel first takes 4.7 to 7.9 s, which does not. So a
-            # suspend in the seconds after a refresh still leaves its picture up. Keeping the link
-            # past the vendor's lock would lock that app out for as long.
-            self._link_until = self._monotonic() + (_LINGER_S if linger else 0.0)
+            self._link_until = self._monotonic() + self._linger_s(linger)
         self._log("INFO", "eink_push", kind=request.kind, scene=request.scene, seconds=seconds,
                   packets=sent.packets, fast=sent.fast, battery=sent.info.battery)
         self._finish(request, "shown")
         self._save()
+
+    def _linger_s(self, allowed: bool) -> float:
+        """How long the link waits after a frame, with nothing else to send.
+
+        Measured on a Steam Machine: writing a frame over an open link takes ~3.1 s, which fits the
+        5 s logind gives a delay inhibitor, while finding and connecting to the panel first takes
+        4.7 to 7.9 s, which does not. Waiting a little after every frame is what lets a suspend soon
+        after a refresh leave its picture up. An open link costs the panel more than advertising
+        does, so a panel running low is let go of at once; the backend does not know how close the
+        machine is to sleeping, and asking the UI for that would cost a round trip on every frame.
+        Keeping the link past the vendor's lock would lock that app out for as long.
+        """
+        charge = self._fresh_battery()
+        if not allowed or (charge is not None and charge < LOW_BATTERY_PCT):
+            return 0.0
+        return _LINGER_S
 
     def _failed(self, request: Request, error: Exception, fast: bool) -> None:
         stage = getattr(error, "stage", None) or type(error).__name__

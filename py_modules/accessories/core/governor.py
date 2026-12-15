@@ -9,9 +9,9 @@ _HOUR = 3600.0
 _DAY = 24 * _HOUR
 _OWN_BUDGET = ("user", "boundary", "restore")
 # A faceplate with its own battery spends it on every refresh, so the budget tightens as it empties:
-# below _LOW_PCT the gaps stretch and a live page settles down, below _CRITICAL_PCT only what the
+# below LOW_BATTERY_PCT the gaps stretch and a live page settles down, below _CRITICAL_PCT only what the
 # user asked for, and the picture left for the night, are worth the charge that is left.
-_LOW_PCT = 20
+LOW_BATTERY_PCT = 20
 _LOW_FACTOR = 5.0
 _LOW_LIVE_S = 15 * 60.0
 _CRITICAL_PCT = 5
@@ -135,7 +135,7 @@ class Governor:
         """How long after the last write of its kind another is worth it, given the charge left."""
         gap = self._limits.min_gap.get(kind, self._limits.min_gap["scheduled"])
         charge = self._charge()
-        if charge is None or charge >= _LOW_PCT:
+        if charge is None or charge >= LOW_BATTERY_PCT:
             return gap
         return max(gap * _LOW_FACTOR, _LOW_LIVE_S if kind == "live" else 0.0)
 

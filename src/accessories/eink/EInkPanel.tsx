@@ -31,6 +31,7 @@ import { renderScreen, repaintEInk, showOnPanel, styleFor } from "./engine";
 import { EINK_HEIGHT, EINK_WIDTH, digest } from "./frame";
 import { InkPreview } from "./InkPreview";
 import { lookTag } from "./styles";
+import { writePrefs, writesAsked, writesSettled } from "./writes";
 import { STANDBY_FACES, STYLE_IDS } from "./styles/types";
 
 const POLL_MS = 3000;
@@ -210,18 +211,14 @@ export const EInkPanel: FC = () => {
   const [forAll, setForAllState] = useState(lastForAll);
   const setForAll = (on: boolean) => { lastForAll = on; setForAllState(on); };
   const settled = useRef<Promise<unknown>>(Promise.resolve());
-  /**
-   * What the menu shows is the answer to the last thing it asked for. Writes go one after another,
-   * each numbered; a poll's answer counts only while no write was asked for or answered since it
-   * left, or the menu would show a setting as it was for the next few seconds.
-   */
-  const asked = useRef(0);
-  const answered = useRef(0);
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const refresh = () => {
-    const at = asked.current;
+    // What the menu shows is the answer to the last thing it asked for. A poll is worth listening
+    // to only if it left while nothing was being written and nothing has been written since:
+    // anything else is the settings as they were before the user's last change.
+    const quiet = writesSettled();
+    const at = writesAsked();
     void getEInkState().then((value) => {
-      if (asked.current !== at || answered.current !== at) return;
+      if (!quiet || writesAsked() !== at || !writesSettled()) return;
       setState(value);
       setFailed(false);
     }).catch(() => setFailed(true));
@@ -286,21 +283,16 @@ export const EInkPanel: FC = () => {
   const isOnPanel = (screen: EInkScreen, design: EInkDesign | null = null) => !!state.last_push?.ok
     && screenOfScene(scene) === screen && (screen !== "composer" || designOfScene(scene) === (design?.id ?? null));
   const update = (changes: Parameters<typeof setEInkPrefs>[0]) => {
-    const at = (asked.current += 1);
-    // One write at a time: two crossing each other would answer in any order, and the second
-    // answer, whichever it was, would be what the menu believed.
-    const job = queue.current.then(() => setEInkPrefs(changes)).then((r) => {
-      if (at <= answered.current) return;
-      answered.current = at;
+    const job = writePrefs(changes).then(({ result }) => {
       // A setting the backend could not write is a setting that will be back as it was: say so
-      // rather than show it as taken.
-      if (r.ok) setState(r as unknown as EInkState);
-      else setWarning(t("eink.ui.saveFailed"));
-    }).catch(() => {
-      if (at > answered.current) answered.current = at;
-      setWarning(t("eink.ui.saveFailed"));
-    });
-    queue.current = job;
+      // rather than show it as taken, and stop saying it once one does get through.
+      if (result.ok) {
+        setState(result as unknown as EInkState);
+        setWarning(null);
+      } else {
+        setWarning(t("eink.ui.saveFailed"));
+      }
+    }).catch(() => setWarning(t("eink.ui.saveFailed")));
     settled.current = job;
     return job;
   };
@@ -355,7 +347,8 @@ export const EInkPanel: FC = () => {
     prefs,
     onSaved: (saved) => {
       forgetEInkDesigns();
-      if (!design.id) void setEInkPrefs({ design: saved });
+      // Through the same queue as every other write, so it cannot cross one of them.
+      if (!design.id) void update({ design: saved });
       repaintEInk();
     },
   });

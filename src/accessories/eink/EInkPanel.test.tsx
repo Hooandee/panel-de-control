@@ -62,8 +62,14 @@ vi.mock("../editorRoute", () => ({ openEditor: vi.fn() }));
 vi.mock("../../navigation/showModal", () => ({ showModal: (element: unknown) => { modal.last = element; } }));
 vi.mock("../../navigation/refocusWhenRemoved", () => ({ useRefocusWhenRemoved: () => undefined, focusControl: () => false }));
 
-import { forgetEInkDesigns, sceneOf } from "./designs";
-import { EInkPanel, forgetEInkMenu } from "./EInkPanel";
+import { sceneOf } from "./designs";
+
+// The list of designs is kept inside the module the menu reads it from, so the test has to forget
+// it through that very copy.
+let forgetEInkDesigns: typeof import("./designs").forgetEInkDesigns;
+// The menu and the queue its writes go through keep what they remember for as long as the module
+// does: every test gets one of its own.
+let EInkPanel: typeof import("./EInkPanel").EInkPanel;
 
 const alpha: EInkDesign = { id: "aaaaaaaa", name: "Alpha", blocks: [{ type: "clock", x: 0, y: 0, w: 8, h: 4 }] };
 const beta: EInkDesign = { id: "bbbbbbbb", name: "Beta", blocks: [{ type: "cover", x: 0, y: 0, w: 8, h: 16 }] };
@@ -83,10 +89,12 @@ const state = (over: Partial<EInkState> = {}): EInkState => ({
   prefs: prefs(), ...over,
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.clearAllMocks();
+  vi.resetModules();
+  ({ EInkPanel } = await import("./EInkPanel"));
+  ({ forgetEInkDesigns } = await import("./designs"));
   forgetEInkDesigns();
-  forgetEInkMenu();
   api.state.mockResolvedValue(state());
   api.list.mockResolvedValue({ designs: [alpha, beta] });
   engine.render.mockImplementation(async (_screen: string, _prefs: EInkPrefs, _now: number, _scale: number, design: EInkDesign | null) =>
@@ -224,21 +232,45 @@ describe("the looks offered under the gallery", () => {
     expect(screen.getByLabelText("eink.ui.followGame").getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("drops the answer to a write that an older one outlived", async () => {
-    const slow = defer<unknown>();
-    api.setPrefs.mockImplementationOnce(() => slow.promise as Promise<never>);
+  it("stops saying a setting could not be kept once one is", async () => {
+    api.setPrefs.mockResolvedValueOnce({ ok: false, error: "read-only" });
     render(<EInkPanel />);
     await settle();
     fireEvent.click(screen.getByLabelText("eink.ui.notebook"));
     await settle();
+    expect(screen.getByText("eink.ui.saveFailed")).toBeTruthy();
 
-    // A poll that left while the write was in flight answers with the settings as they were.
-    api.state.mockResolvedValueOnce(state({ prefs: prefs({ notebook: true }) }));
+    fireEvent.click(screen.getByLabelText("eink.ui.notebook"));
     await settle();
-    slow.resolve({ ok: true, ...state({ prefs: prefs({ notebook: false }) }) });
-    await settle();
-    expect(screen.getByLabelText("eink.ui.notebook").getAttribute("aria-pressed"),
-      "what the user asked for is what the menu shows").toBe("false");
+    expect(screen.queryByText("eink.ui.saveFailed"), "the warning belongs to that one write").toBeNull();
+  });
+
+  it("drops a poll that left while a setting was being written", async () => {
+    vi.useFakeTimers();
+    try {
+      const write = defer<unknown>();
+      const poll = defer<EInkState>();
+      render(<EInkPanel />);
+      await settle();
+
+      // The user turns a switch off and the backend takes its time.
+      api.setPrefs.mockImplementationOnce(() => write.promise as Promise<never>);
+      fireEvent.click(screen.getByLabelText("eink.ui.notebook"));
+      await settle();
+
+      // The menu's own poll leaves while that write is still in flight, and answers after it.
+      api.state.mockImplementationOnce(() => poll.promise);
+      await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+      write.resolve({ ok: true, ...state({ prefs: prefs({ notebook: false }) }) });
+      await settle();
+      poll.resolve(state({ prefs: prefs({ notebook: true }) }));
+      await settle();
+
+      expect(screen.getByLabelText("eink.ui.notebook").getAttribute("aria-pressed"),
+        "what the user asked for is what the menu shows").toBe("false");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not let an older answer put a setting back as it was", async () => {

@@ -92,7 +92,12 @@ class Runtime:
     def delete_design(self, design_id: str) -> dict:
         self._only_here()
         removed = self.designs.delete(design_id)
-        self._settle_design()
+        try:
+            self._settle_design()
+        except ValueError as error:
+            # The design is gone, whatever happened to the settings that pointed at it: saying the
+            # delete failed would leave the menu showing a design that is no longer there.
+            self._log("WARNING", "eink_settle_failed", error=str(error)[:160])
         return {"removed": removed}
 
     def _only_here(self) -> None:

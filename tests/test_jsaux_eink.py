@@ -15,6 +15,13 @@ from accessories.jsaux_eink.session import LinkError, Session
 # Captured from the panel on a Steam Machine.
 ADVERT = bytes.fromhex("710720 38c1a4 91000100028801e0006c5a19".replace(" ", ""))
 INFO_REPLY = bytes.fromhex("91000100028801e0006c5a19")
+
+
+def info_reply(battery: int = 90) -> bytes:
+    """The answer to an info query, with the charge the panel claims over the link."""
+    raw = bytearray(INFO_REPLY)
+    raw[-2] = battery
+    return bytes(raw)
 DEVICE = "/org/bluez/hci0/dev_A4_C1_38_20_07_71"
 FRAME = bytes(protocol.FRAME_BYTES)
 
@@ -152,9 +159,13 @@ def _advert(address="A4:C1:38:20:07:71", connected=False, battery=90):
 
 
 class FakeRadio:
-    def __init__(self, adverts=None, powered=True, fail=None):
+    """BlueZ's cache and a scan are two different answers: `found` is what only a scan turns up."""
+
+    def __init__(self, adverts=None, powered=True, fail=None, found=None, link_battery=75):
         self.adverts = [_advert()] if adverts is None else adverts
+        self.found = list(found or [])
         self.powered, self.fail = powered, fail
+        self.link_battery = link_battery
         self.links: list[FakeGatt] = []
         self.scans = 0
 
@@ -163,12 +174,15 @@ class FakeRadio:
 
     def discover(self, seconds, done):
         self.scans += 1
+        # What a scan turns up is in BlueZ's cache from then on, as it is on the machine.
+        self.adverts = list(self.adverts) + self.found
+        self.found = []
         return self.snapshot()
 
     def open(self, advert):
         if self.fail:
             raise LinkError(self.fail)
-        link = FakeGatt(info=bytes.fromhex("91000100028801e0006c4b19"))  # 75 %
+        link = FakeGatt(info=info_reply(self.link_battery))
         link.close = lambda: None
         self.links.append(link)
         return link
@@ -985,15 +999,73 @@ def test_an_old_charge_reading_no_longer_holds_the_budget_down(tmp_path):
 
 
 def test_a_charge_found_while_looking_is_taken_into_account_before_sending(tmp_path):
-    """The budget said yes with no reading at all; the scan brought back a panel at 3 %."""
-    radio = FakeRadio(adverts=[])
+    """The budget said yes with nothing known about the charge; the scan found a panel at 3 %."""
+    radio = FakeRadio(adverts=[], found=[_advert(battery=3)])
     svc, _, _ = make(tmp_path, radio)
-    svc.tick()
-    assert svc.state()["battery"] is None
-
-    radio.adverts = [_advert(battery=3)]
     svc.push(frame(1), "scheduled")
     svc.tick()
+    assert radio.scans == 1, "the panel was not in the cache: the charge arrives with the scan"
     assert svc.state()["battery"] == 3
     assert svc.state()["last_push"] is None, "what the scan found is honoured before the transfer"
     assert not radio.links, "no link was even opened"
+
+
+def test_the_charge_the_panel_gives_over_the_link_is_heard_before_the_packets(tmp_path):
+    """The advert said 90 %, but the panel itself says 3 % when asked: that is what counts."""
+    radio = FakeRadio(adverts=[_advert(battery=90)], link_battery=3)
+    svc, _, _ = make(tmp_path, radio)
+    svc.push(frame(1), "scheduled")
+    svc.tick()
+    assert svc.state()["battery"] == 3, "the link's answer is the charge that is current"
+    assert svc.state()["last_push"] is None, "and no automatic frame goes out on it"
+    assert radio.links, "the link was opened to ask"
+    assert not [w for w, _ in radio.links[0].writes if w[1] == protocol.CMD_SEND_DATA], "no packet was written"
+
+    # What the user asks for still goes out: it is their charge to spend.
+    request = svc.push(frame(2), "user")
+    svc.tick()
+    assert request.outcome == "shown"
+
+
+def test_a_tree_that_could_not_be_planted_at_startup_is_planted_with_the_next_change(tmp_path):
+    path = tmp_path / "prefs.json"
+    path.mkdir()
+    prefs = Prefs(path, clock=lambda: 1000.0, seed=lambda: 7)
+    assert prefs.get()["bonsai"]["seed"] is None
+
+    path.rmdir()
+    kept = prefs.update({"enabled": False})
+    assert (kept["bonsai"]["seed"], kept["bonsai"]["planted_at"]) == (7, 1000.0)
+    assert json.loads(path.read_text())["bonsai"]["seed"] == 7
+
+
+def test_a_design_that_was_deleted_is_reported_as_deleted_even_if_the_settings_do_not_follow(tmp_path):
+    logs = []
+    rt = Runtime(settings_dir=tmp_path, device_key="steam_machine", log=lambda *a, **k: logs.append((a, k)),
+                 radio=FakeRadio(), sleep_delay=None)
+    design_id = rt.save_design({"name": "mine", "blocks": [{"type": "clock", "x": 0, "y": 0, "w": 8, "h": 4}]})["id"]
+    rt.set_prefs({"mode": "composer", "design": design_id})
+
+    # The settings cannot be written any more, but the design itself is gone from disk.
+    (tmp_path / "accessories" / "jsaux_eink_prefs.json").unlink()
+    (tmp_path / "accessories" / "jsaux_eink_prefs.json").mkdir()
+    assert rt.delete_design(design_id) == {"removed": True}
+    assert rt.list_designs()["designs"] == []
+    assert any(args[1] == "eink_settle_failed" for args, _ in logs)
+
+
+def test_a_panel_running_low_is_let_go_of_as_soon_as_its_frame_is_drawn(tmp_path):
+    """An open link costs the panel more than advertising: it is only kept while there is charge."""
+    radio = FakeRadio(link_battery=90)
+    svc, _, _ = make(tmp_path, radio)
+    svc.push(frame(1), "user")
+    svc.tick()
+    assert svc._link is not None, "a panel with charge keeps its link warm for a suspend"
+
+    radio.link_battery = 15
+    svc._close_link()
+    svc.push(frame(2), "user")
+    svc.tick()
+    assert svc.state()["last_push"]["ok"]
+    svc.tick()
+    assert svc._link is None, "and one running low does not"

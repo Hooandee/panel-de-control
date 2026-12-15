@@ -7,7 +7,7 @@ import {
   LuTrash2, LuTrophy, LuType, LuUndo2, LuUsers,
 } from "react-icons/lu";
 
-import { saveEInkDesign, setEInkPrefs, type EInkBlock, type EInkDesign, type EInkPrefs } from "../../api";
+import { saveEInkDesign, type EInkBlock, type EInkDesign, type EInkPrefs } from "../../api";
 import {
   ActionButton, Chip, ChipRow, EditorShell, IconButton, InspectorGroup, Segmented, Toast, useEditHistory,
   useEditorControls, useElementSize, useLive, useToast,
@@ -23,6 +23,7 @@ import { renderScreen, repaintEInk, showOnPanel } from "./engine";
 import { EINK_HEIGHT, EINK_WIDTH } from "./frame";
 import { InkPreview } from "./InkPreview";
 import { chunk } from "../parts";
+import { writePrefs } from "./writes";
 
 // The panel draws a whole page from scratch, so the preview waits for the user to stop moving.
 const PREVIEW_MS = 150;
@@ -181,7 +182,8 @@ export const DesignBody: FC<{ initial: EInkDesign; prefs: EInkPrefs; onSaved: (i
       // Showing a design is not pinning the panel to it: a panel left to choose for itself keeps
       // choosing, and the design holds its turn like any other page the user puts up by hand.
       const mode = prefs.mode === "auto" ? "auto" : "composer";
-      const stored = await setEInkPrefs(mode === "auto" ? { design: saved } : { mode, design: saved });
+      // The same queue the menu writes through: these two must not cross each other.
+      const { result: stored } = await writePrefs(mode === "auto" ? { design: saved } : { mode, design: saved });
       // Nothing of this is worth losing the editor over: the design is saved and can be sent again.
       if (!stored?.ok) return setWarning(t("eink.design.showFailed"));
       const outcome = await showOnPanel("composer", { ...prefs, mode, design: saved }, "user",
