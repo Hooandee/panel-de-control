@@ -137,6 +137,31 @@ class AutoTdpLearningStore:
             ),
         }
 
+    def resume(self, appid, target_fps, on_ac, min_w, max_w):
+        """Most recent stable setpoint, even with a single sample.
+
+        The learned seed needs a dozen samples to be trusted as a median, which
+        a fresh game may take many sessions to collect. Resuming from the last
+        stable point avoids starting a new session at the initial watts and
+        climbing for minutes.
+        """
+        if appid is None:
+            return None
+        profile = self._data["profiles"].get(
+            self._key(appid, target_fps, on_ac)
+        )
+        samples = profile.get("samples", []) if isinstance(profile, dict) else []
+        if not samples:
+            return None
+        minimum = int(min_w)
+        maximum = max(minimum, int(max_w))
+        watts = int(samples[-1]["watts"])
+        return {
+            "watts": max(minimum, min(watts, maximum)),
+            "samples": len(samples),
+            "confidence": 0.0,
+        }
+
     def reset(self):
         self._data = {"version": 2, "profiles": {}}
         atomic_json_save(self._path, self._data)
