@@ -2039,8 +2039,16 @@ class UpscalerService:
         mod = self.user_mods.status(appid)
         if mod and mod.get("target") != Path(analysis["target"]).relative_to(installed.root).as_posix():
             raise UpscalerError("mod_moved")
+        mod_sources = self.user_mods.sources(appid)
+        settings = recipe.mod_settings if mod_sources and recipe else {}
+        erss6 = "ERSS2/ERSS-FG.toml" in settings and {
+            "DXGI.dll", "ERSS.dll", "ERSS/bin/amd_fidelityfx_loader_dx12.dll"
+        } <= mod_sources.keys()
+        if erss6:
+            # ERSS 6 reserves DXGI and uses different enums: 0 is native AA, 2 is Quality.
+            settings = {"ERSS/ERSS.toml": {"Upscale.Provider": "2", "Upscale.Quality": "2", "FrameGen.Provider": "2"}}
         # The mod's settings as the user left them: the old install takes those files away with it.
-        kept_settings = {relative: _small_text(target / relative) for relative in (recipe.mod_settings if mod and recipe else {})}
+        kept_settings = {relative: _small_text(target / relative) for relative in settings}
         helix_backbuffer = wants_helix_fg and helixsr_fg.needs_backbuffer(recipe)
         hudless_before = previous.get("helix_hudless_before")
         live_hudless = None
@@ -2051,7 +2059,8 @@ class UpscalerService:
             except image_settings.SettingsError:
                 pass
         requested_proxy = str(choice.get("proxy") or _recipe_proxy(recipe) or "dxgi.dll")
-        mod_sources = self.user_mods.sources(appid)
+        if erss6:
+            requested_proxy = "winmm.dll"
         if skyrim_upscaling:
             _validate_skyrim_sources(target, dependency_sources)
             if not skyrim.can_enable(installed, _skyrim_available(target, dependency_sources)):
@@ -2210,10 +2219,12 @@ class UpscalerService:
                 loader = Path(prepared) / "dinput8.ini"
                 loader.write_text("[GlobalSets]\nDontLoadFromDllMain=0\n", encoding="utf-8")
                 sources[loader.name] = loader
-            for relative, changes in (recipe.mod_settings.items() if mod_sources and recipe else ()):
+            for relative, changes in settings.items():
                 if skyrim_upscaling and relative == skyrim.SETTINGS:
                     continue
                 text = kept_settings.get(relative) or _small_text(target / relative)
+                if erss6 and ini.read(text, "Upscale.Quality") in ("2", "3", "4", "5"):
+                    changes = {key: value for key, value in changes.items() if key != "Upscale.Quality"}
                 seed = Path(prepared) / "mod-settings" / relative
                 seed.parent.mkdir(parents=True, exist_ok=True)
                 seed.write_text(ini.apply(text, changes), encoding="utf-8")

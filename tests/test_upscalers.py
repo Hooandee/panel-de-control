@@ -2791,6 +2791,29 @@ def test_a_password_protected_mod_asks_for_its_password(tmp_path, monkeypatch):
     assert all(command[0] == "7z" for command in commands)
 
 
+def test_erss6_uses_its_own_settings_and_keeps_dxgi(steam, fake_catalog, proc, monkeypatch):
+    from upscalers import recipes
+    home, game = steam
+    target = game / "bin/x64_dx12"
+    monkeypatch.setitem(recipes.RECIPES, APPID, recipes.Recipe(
+        APPID, mod_settings={"ERSS2/ERSS-FG.toml": {"Renderer.ScalingMode": '"FSR3U"'}},
+        mod_frame_generation="ERSS-FG"))
+    archive = _mod_zip(home / "Downloads/renamed.zip", {
+        "DXGI.dll": b"loader", "ERSS.dll": b"mod", "ERSS/bin/amd_fidelityfx_loader_dx12.dll": b"ffx"})
+    service = _service(steam, fake_catalog, proc)
+    service.add_mod(APPID, str(archive))
+    result = service.install(APPID, {"build": "fsr-test", "proxy": "dxgi.dll"})
+    assert set(result["overrides"]) == {"winmm=n,b", "dxgi=n,b"}
+    assert (target / "DXGI.dll").read_bytes() == b"loader"
+    assert not (target / "ERSS2").exists()
+    import tomllib
+    config = tomllib.loads((target / "ERSS/ERSS.toml").read_text())
+    assert config["Upscale"] == {"Provider": 2, "Quality": 2}
+    assert config["FrameGen"]["Provider"] == 2
+    service.uninstall(APPID)
+    assert not (target / "ERSS").exists()
+
+
 def test_a_recipe_prepares_the_mod_it_needs_without_the_user(steam, fake_catalog, proc, monkeypatch):
     # Elden Ring + ERSS-FG: VC++ runtime in the prefix, anti-cheat launcher swapped, FSR and FSR-FG on in its settings.
     from upscalers import prefix_dependencies, recipes, service as service_module, user_mods
