@@ -3,16 +3,53 @@
 ## [0.110.0](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.109.2...panel-de-control-v0.110.0) (2026-12-15)
 
 
-### Features
+### Español
 
-* add reversible Eclipse performance mods below FSR ([#1690](https://github.com/Hooandee/panel-de-control/issues/1690)) ([dced78c](https://github.com/Hooandee/panel-de-control/commit/dced78c7bc0012362360be20a33ebe7f23e69080))
-* **upscalers:** guide Horizon upscaling and accept standalone mod DLLs ([#1526](https://github.com/Hooandee/panel-de-control/issues/1526)) ([831dd95](https://github.com/Hooandee/panel-de-control/commit/831dd95df67deb5b05959f2369f4b0767c06aa61))
-* **windows:** in-app updates from Settings ([#1678](https://github.com/Hooandee/panel-de-control/issues/1678)) ([db37e16](https://github.com/Hooandee/panel-de-control/commit/db37e1618159ce842a964266d9128f4b47288c4f))
+* En Escaladores de Decky, debajo de FSR, puedes descargar y activar el mod de Eclipse en 15 juegos sin cambiar FSR ni la generación de frames. Al desactivarlo se recuperan los archivos originales y se conservan las actualizaciones de Steam.
+* En Linux, Escaladores te indica qué opción elegir en Horizon Zero Dawn y Horizon Forbidden West para usar FSR.
+* En Linux, Añadir un mod también acepta una DLL suelta, sin tener que comprimirla.
+* En Windows puedes consultar las novedades e instalar actualizaciones desde Ajustes.
+* El aviso de actualización ya no tapa los controles. Al cerrarlo puedes seguir navegando con el mando.
 
+### English
 
-### Bug Fixes
+* In Decky, open Upscalers and look below FSR to download and enable the Eclipse mod for 15 games without changing FSR or frame generation. Turning it off restores the original files and keeps Steam updates.
+* On Linux, Upscalers shows which in-game option to select to use FSR in Horizon Zero Dawn and Horizon Forbidden West.
+* On Linux, Add a mod now accepts a standalone DLL without having to zip it first.
+* On Windows you can read the release notes and install updates from Settings.
+* The update notice no longer covers controls. You can keep navigating with your controller after dismissing it.
 
-* **ui:** keep the update notice in the panel flow and recover hidden entry focus ([#1646](https://github.com/Hooandee/panel-de-control/issues/1646)) ([c7d7d0d](https://github.com/Hooandee/panel-de-control/commit/c7d7d0dc7016858981f9cf12e1a2b25b521dd00b))
+### Italiano
+
+* Nella sezione degli upscaler di Decky, sotto FSR, puoi scaricare e attivare la mod di Eclipse per 15 giochi senza cambiare FSR o la generazione dei fotogrammi. Disattivandola ripristini i file originali e mantieni gli aggiornamenti di Steam.
+* Su Linux la sezione degli upscaler ti indica quale opzione scegliere in Horizon Zero Dawn e Horizon Forbidden West per usare FSR.
+* Su Linux puoi aggiungere una mod anche come singolo file DLL, senza doverlo comprimere.
+* Su Windows puoi leggere le novità e installare gli aggiornamenti dalle Impostazioni.
+* L’avviso di aggiornamento non copre più i comandi. Dopo averlo chiuso puoi continuare a navigare con il controller.
+
+### Deutsch
+
+* In Decky kannst du im Bereich Upscaler unterhalb von FSR die Eclipse-Mod für 15 Spiele herunterladen und aktivieren, ohne FSR oder die Frame-Generierung zu ändern. Beim Deaktivieren werden die Originaldateien wiederhergestellt und Steam-Updates bleiben erhalten.
+* Unter Linux zeigt dir der Bereich Upscaler, welche Option du in Horizon Zero Dawn und Horizon Forbidden West für FSR auswählen musst.
+* Unter Linux kannst du jetzt auch eine einzelne DLL als Mod hinzufügen, ohne sie vorher zu packen.
+* Unter Windows kannst du in den Einstellungen die Neuerungen nachlesen und Updates installieren.
+* Der Update-Hinweis verdeckt keine Bedienelemente mehr. Nach dem Schließen kannst du mit dem Controller weiternavigieren.
+
+### Português (Brasil)
+
+* Na seção de upscalers do Decky, logo abaixo do FSR, você pode baixar e ativar o mod do Eclipse em 15 jogos sem alterar o FSR nem a geração de quadros. Ao desativá-lo, os arquivos originais são restaurados e as atualizações do Steam são mantidas.
+* No Linux, a seção de upscalers indica qual opção escolher em Horizon Zero Dawn e Horizon Forbidden West para usar o FSR.
+* No Linux, você também pode adicionar um mod como um único arquivo DLL, sem precisar compactá-lo.
+* No Windows, você pode conferir as novidades e instalar atualizações nas Configurações.
+* O aviso de atualização não cobre mais os controles. Depois de fechá-lo, você pode continuar navegando com o controle.
+
+### Français
+
+* Dans la section des upscalers de Decky, sous FSR, vous pouvez télécharger et activer le mod Eclipse pour 15 jeux sans modifier le FSR ni la génération d’images. La désactivation restaure les fichiers d’origine et conserve les mises à jour de Steam.
+* Sous Linux, la section des upscalers indique quelle option choisir dans Horizon Zero Dawn et Horizon Forbidden West pour utiliser le FSR.
+* Sous Linux, vous pouvez aussi ajouter un mod sous forme de fichier DLL sans avoir à le compresser.
+* Sous Windows, vous pouvez consulter les nouveautés et installer les mises à jour depuis les paramètres.
+* L’avis de mise à jour ne masque plus les commandes. Une fois l’avis fermé, vous pouvez continuer à naviguer avec la manette.
 
 ## [0.109.2](https://github.com/Hooandee/panel-de-control/compare/panel-de-control-v0.109.1...panel-de-control-v0.109.2) (2026-12-14)
 
