@@ -226,6 +226,23 @@ describe("an answer the engine is no longer waiting for", () => {
     expect(api.push.mock.calls.length).toBe(after);
   });
 
+  it("never sends a page of the user's whose drawing outlasted its bound", async () => {
+    const slow = defer<boolean>();
+    stop = engine.startEInkEngine();
+    await turn(6000);
+
+    fonts.ready.mockImplementationOnce(() => slow.promise);
+    const showing = engine.showOnPanel("steam", prefs());
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(await showing).toBe("failed");
+    await turn();
+
+    const sent = api.push.mock.calls.length;
+    slow.resolve(true);
+    await turn(0);
+    expect(api.push.mock.calls.length, "the late drawing is dropped").toBe(sent);
+  });
+
   it("holds the engine back while a page the user asked for is on its way", async () => {
     const theirs = defer<{ ok: boolean; outcome: string }>();
     stop = engine.startEInkEngine();

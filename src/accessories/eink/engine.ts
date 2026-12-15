@@ -347,6 +347,7 @@ export async function showOnPanel(screen: ScreenId, prefs: EInkPrefs, kind: EInk
   const timeout = new Promise<null>((resolve) => { bound = setTimeout(() => resolve(null), SHOW_TIMEOUT_MS); });
   const sending = (async () => {
     const page = await renderScreen(screen, prefs, Date.now(), 1, design, style);
+    if (!waiting) return null;
     const result = await pushEInkFrame(toBase64(page.frame), kind, sceneOf(screen, page.design, lookTag(page.style, page.face)));
     return { page, result };
   })();
