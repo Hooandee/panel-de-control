@@ -21,33 +21,39 @@ def test_recovers_interrupted_identity_without_following_symlinks(tmp_path):
         analytics._identity(tmp_path)
 
 
-def test_export_contract_and_install_identity(tmp_path):
+def test_export_contract(tmp_path):
     send = AsyncMock()
-    identities = []
-    sessions = []
-    for _ in range(2):
-        client = analytics.Analytics(tmp_path, send)
-        asyncio.run(client.deliver([
-            ["section_viewed", "view:private", 0], ["theme_viewed", "hooandee-private", 0],
-            ["theme_viewed", "hooandee-duo", "private"], ["private", "home", 0], [None, {}],
-            ["section_viewed", "themes", 2000], ["theme_viewed", "hooandee-duo", 1000],
-        ], 1700000000))
-        batch = send.await_args.args[0]
-        assert [event["event"] for event in batch] == ["section_viewed", "theme_viewed"]
-        assert "private" not in json.dumps(batch)
-        assert len({event["uuid"] for event in batch}) == 2
-        assert batch[0]["timestamp"] < batch[1]["timestamp"]
-        first, second = [event["properties"] for event in batch]
-        assert first["distinct_id"] == second["distinct_id"]
-        assert first["$session_id"] == second["$session_id"]
-        assert first["$process_person_profile"] is False
-        assert first["$geoip_disable"] is True
-        identities.append(uuid.UUID(first["distinct_id"]))
-        sessions.append(uuid.UUID(first["$session_id"]))
-        asyncio.run(client.deliver([["section_viewed", "power", 0]], 1700001800))
-        assert send.await_args.args[0][0]["properties"]["$session_id"] != first["$session_id"]
-    assert identities[0] == identities[1] and identities[0].version == 4
-    assert sessions[0] != sessions[1] and sessions[0].version == 7
+    client = analytics.Analytics(tmp_path, send)
+    asyncio.run(client.deliver([
+        ["section_viewed", "view:private", 0], ["theme_viewed", "hooandee-private", 0],
+        ["theme_viewed", "hooandee-duo", "private"], ["private", "home", 0], [None, {}],
+        ["theme_viewed", "power", 0], ["section_viewed", "hooandee-duo", 0],
+        ["section_viewed", "themes", 2000], ["theme_viewed", "hooandee-duo", 1000],
+    ], 1700000000))
+    batch = send.await_args.args[0]
+    assert [event["event"] for event in batch] == ["section_viewed", "theme_viewed"]
+    assert "private" not in json.dumps(batch)
+    assert batch[0]["uuid"] != batch[1]["uuid"]
+    assert batch[0]["timestamp"] < batch[1]["timestamp"]
+    first, second = [event["properties"] for event in batch]
+    assert first["section"] == "themes" and second["theme"] == "hooandee-duo"
+    assert first["distinct_id"] == second["distinct_id"]
+    assert first["$session_id"] == second["$session_id"]
+    assert first["$process_person_profile"] is False
+    assert first["$geoip_disable"] is True
+
+
+def test_installation_survives_idle_and_restart_but_sessions_rotate(tmp_path):
+    send = AsyncMock()
+    client = analytics.Analytics(tmp_path, send)
+    events = [["section_viewed", "power", 0]]
+    asyncio.run(client.deliver(events, 1700000000))
+    asyncio.run(client.deliver(events, 1700001800))
+    asyncio.run(analytics.Analytics(tmp_path, send).deliver(events, 1700001801))
+    properties = [call.args[0][0]["properties"] for call in send.await_args_list]
+    assert len({item["distinct_id"] for item in properties}) == 1
+    sessions = {uuid.UUID(item["$session_id"]) for item in properties}
+    assert len(sessions) == 3 and all(session.version == 7 for session in sessions)
 
 
 def test_transport_posts_json_to_eu_and_rejects_redirects(monkeypatch, tmp_path):

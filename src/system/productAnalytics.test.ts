@@ -1,7 +1,31 @@
 import { afterEach, expect, it, vi } from "vitest";
+import contract from "../../shared/contracts/analytics/v1.json";
+import { TABS } from "../customize/manifest";
 import { startProductAnalytics, trackProductEvent } from "./productAnalytics";
 
 afterEach(() => vi.useRealTimers());
+
+it("covers the panel's registered tabs and every event category", () => {
+  expect(contract.values.section).toEqual(expect.arrayContaining(TABS.map((tab) => tab.id)));
+  expect(Object.keys(contract.values)).toEqual(expect.arrayContaining(Object.values(contract.events)));
+});
+
+it("recovers on new activity without replaying a failed batch or polling", async () => {
+  vi.useFakeTimers();
+  const send = vi.fn(async () => "queued" as const).mockRejectedValueOnce(new Error("offline"));
+  const stop = startProductAnalytics(async () => true, send);
+  try {
+    trackProductEvent("section_viewed", "home");
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(send).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+    trackProductEvent("section_viewed", "themes");
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(send).toHaveBeenLastCalledWith([["section_viewed", "themes", 15000]]);
+  } finally {
+    stop();
+  }
+});
 
 it("ignores an earlier mount's late permission check and cleanup", async () => {
   vi.useFakeTimers();

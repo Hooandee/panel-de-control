@@ -683,6 +683,10 @@ DEFAULTS = {
 
 
 class Plugin(AmbientRpc, HudV2Rpc):
+    _analytics_disabled = False
+    _analytics_task: asyncio.Task | None = None
+    _product_analytics = None
+
     # Re-fit + re-apply the learned fan curve every this-many collected in-game
     # samples. The sampler ticks every 5 s only while in-game, so 360 × 5 s ≈ 30 min
     # of ACTUAL play — matching the telemetry histogram's ~30 min decay half-life so
@@ -2512,7 +2516,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return [{key: entry[key] for key in ("area", "code", "count")} for entry in self._ui_diagnostics()]
 
     def _analytics_token(self) -> str | None:
-        if getattr(self, "_analytics_disabled", False) or os.getenv("PDC_ANALYTICS_OPT_IN") != "1":
+        if self._analytics_disabled or os.getenv("PDC_ANALYTICS_OPT_IN") != "1":
             return None
         token = os.getenv("PDC_POSTHOG_PROJECT_TOKEN", "")
         return token if re.fullmatch(r"phc_[a-zA-Z0-9_-]+", token) else None
@@ -2524,7 +2528,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         token = self._analytics_token()
         if not token or not isinstance(events, list) or not 0 < len(events) <= 32:
             return "disabled"
-        if getattr(self, "_analytics_task", None) is not None:
+        if self._analytics_task is not None:
             return "busy"
         self._analytics_task = asyncio.create_task(self._deliver_product_events(token, events, time.time()))
         return "queued"
@@ -2535,11 +2539,11 @@ class Plugin(AmbientRpc, HudV2Rpc):
             return start(decky.DECKY_PLUGIN_SETTINGS_DIR, token)
 
         try:
-            if getattr(self, "_product_analytics", None) is None:
+            if self._product_analytics is None:
                 self._product_analytics = await asyncio.to_thread(load)
             await self._product_analytics.deliver(events, now)
         except Exception:
-            if getattr(self, "_product_analytics", None) is None:
+            if self._product_analytics is None:
                 self._analytics_disabled = True
         finally:
             self._analytics_task = None
@@ -16838,9 +16842,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def _unload(self) -> None:
         started = time.monotonic()
         self._analytics_disabled = True
-        task = getattr(self, "_analytics_task", None)
-        if task is not None:
-            task.cancel()
+        if self._analytics_task is not None:
+            self._analytics_task.cancel()
         self._product_analytics = None
 
         def stage(name):

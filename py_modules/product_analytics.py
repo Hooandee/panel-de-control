@@ -40,18 +40,24 @@ def _session_id(now: float) -> str:
 
 class Analytics:
     def __init__(self, directory: Path, send):
-        self._contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
-        self._keys = {name: key for key in ("section", "theme") for name in self._contract["events"][key]}
-        self._identity = _identity(directory)
-        self._version = read_version()
+        contract = json.loads(CONTRACT.read_text(encoding="utf-8"))
+        self._keys = contract["events"]
+        self._values = {key: frozenset(values) for key, values in contract["values"].items()}
+        self._idle = contract["session_idle_seconds"]
+        self._max_age = contract["session_max_seconds"]
+        self._properties = {
+            "distinct_id": _identity(directory), "app_version": read_version(),
+            "product": "panel_de_control", "platform": "linux", "surface": "decky",
+            "schema_version": contract["schema_version"],
+            "$process_person_profile": False, "$geoip_disable": True, "$ip": None,
+        }
         self._send = send
         self._session = None
         self._last = self._session_start = 0
 
     def _session_at(self, now: float) -> str:
-        if (not self._session or now < self._last
-                or now - self._last >= self._contract["session_idle_seconds"]
-                or now - self._session_start >= self._contract["session_max_seconds"]):
+        if (not self._session or now < self._last or now - self._last >= self._idle
+                or now - self._session_start >= self._max_age):
             self._session = _session_id(now)
             self._session_start = now
         self._last = now
@@ -59,7 +65,6 @@ class Analytics:
 
     async def deliver(self, items: list, received_at: float) -> None:
         batch = []
-        contract = self._contract
         for item in items:
             if not isinstance(item, list) or len(item) != 3:
                 continue
@@ -68,19 +73,14 @@ class Analytics:
                 continue
             if type(age_ms) is not int or not 0 <= age_ms <= 120000:
                 continue
-            now = received_at - age_ms / 1000
             key = self._keys.get(name)
-            if key is None or value not in contract[key + "s"]:
+            if key is None or value not in self._values[key]:
                 continue
+            now = received_at - age_ms / 1000
             batch.append({
                 "event": name, "uuid": str(uuid.uuid4()),
                 "timestamp": datetime.fromtimestamp(now, timezone.utc).isoformat(),
-                "properties": {
-                    "distinct_id": self._identity, "$session_id": self._session_at(now),
-                    "$process_person_profile": False, "$geoip_disable": True, "$ip": None,
-                    "product": "panel_de_control", "platform": "linux", "surface": "decky",
-                    "schema_version": contract["schema_version"], "app_version": self._version, key: value,
-                },
+                "properties": {**self._properties, "$session_id": self._session_at(now), key: value},
             })
         if batch:
             await self._send(batch)
