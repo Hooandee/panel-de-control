@@ -107,13 +107,14 @@ public sealed class IniDiagnosticsTests : IDisposable
         var diagnose = Back(UpscalersRequest.Diagnose("100"));
         Assert.Equal((UpscalersOperation.Diagnose, "100", null), (diagnose.Operation, diagnose.AppId, diagnose.Appids));
         Assert.Equal(new[] { "1", "22" }, Back(UpscalersRequest.Compat(new[] { "1", "22" })).Appids);
-        var fullest = Enumerable.Range(1_000_000_000, UpscalersRequest.MaximumCompatAppids).Select(id => id.ToString()).ToArray();
+        Assert.Equal("5000000000000000000", Back(UpscalersRequest.Compat(new[] { "5000000000000000000" })).Appids!.Single());
+        var fullest = Enumerable.Range(0, UpscalersRequest.MaximumCompatAppids).Select(id => id.ToString("D20")).ToArray();
         Assert.Equal(UpscalersRequest.MaximumCompatAppids, Back(UpscalersRequest.Compat(fullest)).Appids!.Length);
         Assert.True(UpscalersWireCodec.SerializeRequest(UpscalersRequest.Compat(fullest)).Length <= UpscalersWireCodec.MaximumRequestLength);
 
         Assert.Throws<InvalidDataException>(() => UpscalersWireCodec.SerializeRequest(UpscalersRequest.Compat(Array.Empty<string>())));
         Assert.Throws<InvalidDataException>(() => UpscalersWireCodec.SerializeRequest(UpscalersRequest.Compat(new[] { "12a" })));
-        Assert.Throws<InvalidDataException>(() => UpscalersWireCodec.SerializeRequest(UpscalersRequest.Compat(new[] { "12345678901" })));
+        Assert.Throws<InvalidDataException>(() => UpscalersWireCodec.SerializeRequest(UpscalersRequest.Compat(new[] { "123456789012345678901" })));
         Assert.Throws<InvalidDataException>(() => UpscalersWireCodec.SerializeRequest(UpscalersRequest.Compat(Enumerable.Range(1, UpscalersRequest.MaximumCompatAppids + 1).Select(id => id.ToString()).ToArray())));
         foreach (var payload in new[]
         {

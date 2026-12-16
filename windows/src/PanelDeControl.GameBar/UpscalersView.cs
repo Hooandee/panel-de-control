@@ -364,7 +364,7 @@ public sealed partial class UpscalersView : UserControl
         }
 
         UpdateInGameChips();
-        statusText.Text = !overview.SteamFound
+        statusText.Text = !overview.SteamFound && games.Length == 0
             ? Localized("UpscalersNoSteam")
             : games.Length == 0 ? Localized("UpscalersNoGames") : string.Empty;
         if (selectedAppId is not null && games.All(game => game.AppId != selectedAppId))
@@ -437,6 +437,9 @@ public sealed partial class UpscalersView : UserControl
                 break;
             case UpscalerGameStates.PanelUnknown:
                 parts.Add(Localized("UpscalersStateInstalledUnknown"));
+                break;
+            case UpscalerGameStates.Protected:
+                parts.Add(Localized("UpscalersErrProtectedFolder"));
                 break;
         }
 

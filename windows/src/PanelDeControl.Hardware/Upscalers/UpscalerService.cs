@@ -113,6 +113,11 @@ public sealed partial class UpscalerService : IUpscalersController
     {
         try
         {
+            if (request.AppId is { } appId && MutatesGame(request.Operation) && steam.Find(appId)?.IsProtected == true)
+            {
+                return UpscalersResponse.Rejected("protected_folder", jobs.Snapshot());
+            }
+
             switch (request.Operation)
             {
                 case UpscalersOperation.Overview:
@@ -208,6 +213,13 @@ public sealed partial class UpscalerService : IUpscalersController
         }
     }
 
+    private static bool MutatesGame(UpscalersOperation operation) => operation is
+        UpscalersOperation.Install or UpscalersOperation.Uninstall or UpscalersOperation.Configure
+        or UpscalersOperation.SetIni or UpscalersOperation.SetImage or UpscalersOperation.RestoreImage
+        or UpscalersOperation.SetExe or UpscalersOperation.AdoptForeign or UpscalersOperation.RestoreForeign
+        or UpscalersOperation.PickFile or UpscalersOperation.AddMod or UpscalersOperation.RemoveMod
+        or UpscalersOperation.AddUserFile or UpscalersOperation.RemoveUserFile;
+
     public UpscalersOverview Overview()
     {
         var result = Gpu;
@@ -225,11 +237,22 @@ public sealed partial class UpscalerService : IUpscalersController
         var rows = new List<UpscalerGameSummary>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var shortcutCount = 0;
+        var xboxCount = 0;
+        var protectedCount = 0;
         foreach (var app in steam.All())
         {
             if (app.IsShortcut)
             {
                 shortcutCount++;
+            }
+
+            if (app.IsXbox)
+            {
+                xboxCount++;
+                if (app.IsProtected)
+                {
+                    protectedCount++;
+                }
             }
 
             seen.Add(app.AppId);
@@ -276,7 +299,7 @@ public sealed partial class UpscalerService : IUpscalersController
             });
         }
 
-        log("upscalers.inventory", $"steam_libraries={libraries.Count} steam_games={seen.Count - shortcutCount} shortcuts={shortcutCount} missing_records={rows.Count - seen.Count}");
+        log("upscalers.inventory", $"steam_libraries={libraries.Count} steam_games={seen.Count - shortcutCount - xboxCount} shortcuts={shortcutCount} xbox_games={xboxCount} xbox_protected={protectedCount} missing_records={rows.Count - seen.Count}");
 
         return new UpscalersOverview
         {
@@ -293,6 +316,10 @@ public sealed partial class UpscalerService : IUpscalersController
     public UpscalerGameDetail Game(string appId)
     {
         var app = steam.Find(appId) ?? throw new UpscalerException("not_installed");
+        if (app.IsProtected)
+        {
+            return new UpscalerGameDetail { Game = Summary(app, null) };
+        }
         if (launchOptions is not null && store.AppsWithStrandedArgs.Count > 0 && Interlocked.CompareExchange(ref retrying, 1, 0) == 0)
         {
             _ = Task.Run(async () =>
@@ -838,6 +865,16 @@ public sealed partial class UpscalerService : IUpscalersController
     /// </summary>
     private async Task ApplyLaunchArgsAsync(string appId, InstalledUpscaler install)
     {
+        if (XboxGameInventory.IsSyntheticAppId(appId))
+        {
+            if (install.Args.Count > 0 || install.Wrappers.Count > 0)
+            {
+                log("upscalers.launch", $"appid={appId} source=xbox result=missing reason=no_steam_launch_options");
+            }
+
+            return;
+        }
+
         var stranded = store.StrandedArgs(appId);
         if (stranded.Count > 0)
         {
@@ -897,7 +934,7 @@ public sealed partial class UpscalerService : IUpscalersController
     /// </summary>
     private IReadOnlyList<string> LaunchWrappers(SteamApp app, InstalledUpscaler install, ResolvedRecipe? recipe)
     {
-        if (install.Mod is null || recipe?.ModLaunchExe is not { } swap || swap.Key != Path.GetFileName(swap.Key) || swap.Value != Path.GetFileName(swap.Value))
+        if (app.IsXbox || install.Mod is null || recipe?.ModLaunchExe is not { } swap || swap.Key != Path.GetFileName(swap.Key) || swap.Value != Path.GetFileName(swap.Value))
         {
             return Array.Empty<string>();
         }
@@ -933,7 +970,7 @@ public sealed partial class UpscalerService : IUpscalersController
         var olds = moved.Select(pair => pair.Old).ToList();
         var news = moved.Select(pair => pair.Now).ToList();
         var added = install.AddedArgs.ToList();
-        if (olds.Any(added.Contains) && launchOptions is not null && long.TryParse(appId, out var id))
+        if (olds.Any(added.Contains) && !XboxGameInventory.IsSyntheticAppId(appId) && launchOptions is not null && long.TryParse(appId, out var id))
         {
             var read = await launchOptions.ReadAsync(id, CancellationToken.None).ConfigureAwait(false);
             var current = read.Value ?? "";
@@ -981,7 +1018,7 @@ public sealed partial class UpscalerService : IUpscalersController
 
     private async Task<bool> RevertLaunchArgsAsync(string appId, IReadOnlyList<string> added)
     {
-        if (launchOptions is null || !long.TryParse(appId, out var id))
+        if (XboxGameInventory.IsSyntheticAppId(appId) || launchOptions is null || !long.TryParse(appId, out var id))
         {
             return false;
         }
@@ -1492,9 +1529,15 @@ public sealed partial class UpscalerService : IUpscalersController
         {
             AppId = app.AppId,
             Name = app.Name,
+            Source = app.IsXbox ? "xbox" : app.IsShortcut ? "steam_shortcut" : "steam_manifest",
             Updating = app.UpdateState is not null,
             Running = images is null ? null : GameGuards.IsRunningUnder(app.Root, images),
         };
+        if (app.IsProtected)
+        {
+            row.State = UpscalerGameStates.Protected;
+            return row;
+        }
         if (store.Install(app.AppId) is { } stored)
         {
             row.State = IsInstalled(stored.Install) ? UpscalerGameStates.Installed : UpscalerGameStates.Missing;

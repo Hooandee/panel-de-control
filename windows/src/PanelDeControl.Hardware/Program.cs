@@ -99,13 +99,15 @@ public static class Program
             var steamRoots = new SteamRootSource(steam);
             Func<IReadOnlyList<string>> steamRootList = steamRoots.Roots;
             Func<IReadOnlyList<string>> runningImages = RunningImages.Read;
+            var xboxInventory = new XboxGameInventory(PhysicalFileSystem.Instance);
+            var upscalerGames = new SteamGames(PhysicalFileSystem.Instance, steamRootList, xboxInventory.All);
             var upscalerIdentity = new DeviceIdentityReader(DeviceCatalogResource.TryLoad());
             var upscalerService = new UpscalerService(
                 upscalerData,
                 upscalerStore,
                 new AssetCache(UpscalerPaths.CacheRoot, UpscalerPaths.Tar),
                 PhysicalFileSystem.Instance,
-                new SteamGames(PhysicalFileSystem.Instance, steamRootList),
+                upscalerGames,
                 runningImages,
                 () => GpuFamilyReader.Read(upscalerData.GpuRules),
                 () => upscalerIdentity.Read().Profile?.Key,
@@ -133,7 +135,6 @@ public static class Program
                 upscalerService,
                 PackageNamedPipeServerFactory.CreateConcurrentControl);
 
-            var upscalerGames = new SteamGames(PhysicalFileSystem.Instance, steamRootList);
             using var inGameOverlay = new InGameOverlayWindow();
             var inGameBadge = new InGameBadgeService(
                 upscalerStore,

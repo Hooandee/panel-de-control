@@ -186,21 +186,25 @@ public sealed class SteamGames
 
     private readonly IReadOnlyFileSystem fileSystem;
     private readonly Func<IReadOnlyList<string>> roots;
+    private readonly Func<IReadOnlyList<SteamApp>> xbox;
     private readonly Dictionary<string, string> types = new(StringComparer.Ordinal);
     private readonly object typesLock = new();
 
-    public SteamGames(IReadOnlyFileSystem fileSystem, Func<IReadOnlyList<string>> roots)
+    public SteamGames(IReadOnlyFileSystem fileSystem, Func<IReadOnlyList<string>> roots, Func<IReadOnlyList<SteamApp>>? xbox = null)
     {
         this.fileSystem = fileSystem;
         this.roots = roots;
+        this.xbox = xbox ?? (() => Array.Empty<SteamApp>());
     }
 
     public IReadOnlyList<string> Libraries() => SteamLibrary.LibraryPaths(fileSystem, roots());
 
     public IReadOnlyList<string> Roots() => roots();
 
-    public SteamApp? Find(string appId) => SteamLibrary.FindInstalled(fileSystem, Libraries(), appId)
-        ?? Shortcuts().FirstOrDefault(app => app.AppId == appId);
+    public SteamApp? Find(string appId) => XboxGameInventory.IsSyntheticAppId(appId)
+        ? xbox().FirstOrDefault(app => app.AppId == appId)
+        : SteamLibrary.FindInstalled(fileSystem, Libraries(), appId)
+          ?? (uint.TryParse(appId, out var id) && id >= 0x80000000 ? Shortcuts().FirstOrDefault(app => app.AppId == appId) : null);
 
     /// <summary>Installed games only, as on Linux: whatever Steam files as a tool (runtimes, redistributables) is left out.</summary>
     public IReadOnlyList<SteamApp> All()
@@ -214,6 +218,14 @@ public sealed class SteamGames
             if (seen.Add(shortcut.AppId) && result.Count < MaximumGames)
             {
                 result.Add(shortcut);
+            }
+        }
+
+        foreach (var game in xbox())
+        {
+            if (seen.Add(game.AppId) && result.Count < MaximumGames)
+            {
+                result.Add(game);
             }
         }
 

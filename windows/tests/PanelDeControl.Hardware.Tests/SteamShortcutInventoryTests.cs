@@ -21,6 +21,44 @@ public sealed class SteamShortcutInventoryTests
         Assert.True(row.IsShortcut);
     }
 
+    [Fact]
+    public void XboxInventoryUsesRegisteredIdentityAndRejectsDigitalExtras()
+    {
+        var files = new MemoryWindowsFiles();
+        files.Add(@"C:\XboxGames\Game\Content\MicrosoftGame.config", Encoding.UTF8.GetBytes("<Game configVersion=\"1\"><Identity Name=\"Publisher.Game\"/><ExecutableList><Executable Name=\"game.exe\"/></ExecutableList><ShellVisuals DefaultDisplayName=\"Juego Xbox\"/></Game>"));
+        files.Add(@"C:\XboxGames\Game\Content\game.exe", new byte[] { 1 });
+        files.Add(@"C:\XboxGames\Halo Art\Content\MicrosoftGame.config", Encoding.UTF8.GetBytes("<Game configVersion=\"1\"><Identity Name=\"Microsoft.ProjectMeteoriteDigitalExtras\"/><ExecutableList><Executable Name=\"HCEDigitalExtrasApp.exe\"/></ExecutableList><ShellVisuals DefaultDisplayName=\"Halo: Campaign Evolved - Digital Story &amp; Art Collection\"/></Game>"));
+        files.Add(@"C:\XboxGames\Halo Art\Content\HCEDigitalExtrasApp.exe", new byte[] { 1 });
+        var packages = new[]
+        {
+            new XboxRegisteredPackage("Publisher.Game", @"C:\Program Files\WindowsApps\Publisher.Game_1", false, false),
+            new XboxRegisteredPackage("Microsoft.ProjectMeteoriteDigitalExtras", @"C:\Program Files\WindowsApps\Microsoft.ProjectMeteoriteDigitalExtras_1", false, false),
+        };
+
+        var reasons = new List<string>();
+        var rows = XboxGameInventory.Discover(files, new[] { @"C:\" }, packages, reasons.Add);
+
+        var game = Assert.Single(rows);
+        Assert.Equal("Juego Xbox", game.Name);
+        Assert.Equal(@"C:\XboxGames\Game\Content", game.Root);
+        Assert.True(game.IsXbox);
+        Assert.False(game.IsProtected);
+        Assert.Contains("flat_supplement", reasons);
+    }
+
+    [Fact]
+    public void RegisteredPackageInWindowsAppsIsVisibleButProtected()
+    {
+        var files = new MemoryWindowsFiles();
+        var location = @"C:\Program Files\WindowsApps\Publisher.Game_1";
+        files.Add(location + @"\MicrosoftGame.config", Encoding.UTF8.GetBytes("<Game><Identity Name=\"Publisher.Game\"/><ExecutableList><Executable Name=\"game.exe\"/></ExecutableList><ShellVisuals DefaultDisplayName=\"Juego Xbox\"/></Game>"));
+
+        var game = Assert.Single(XboxGameInventory.Discover(files, new[] { @"C:\" }, new[] { new XboxRegisteredPackage("Publisher.Game", location, false, false) }));
+
+        Assert.True(game.IsProtected);
+        Assert.Equal(location, game.Root);
+    }
+
     private static byte[] Shortcut(uint id, string name, string exe)
     {
         using var buffer = new MemoryStream();
