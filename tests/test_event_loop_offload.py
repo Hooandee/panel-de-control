@@ -515,7 +515,7 @@ def test_unload_deadline_handoffs_now_and_again_behind_a_blocked_worker(
 
     def blocked_write():
         started.set()
-        release.wait(timeout=1)
+        release.wait()
         events.append("late-write")
 
     p._apply_executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
@@ -540,25 +540,26 @@ def test_unload_deadline_handoffs_now_and_again_behind_a_blocked_worker(
 
         def wait(timeout=None):
             waits.append(timeout)
-            return result(timeout=timeout)
+            return result(timeout=0.03 if timeout is None else timeout)
 
         future.result = wait
         return future
 
     monkeypatch.setattr(executor, "submit", tracked_submit)
-    asyncio.run(p._unload())
-    assert waits == [0.03]
-    assert not release.is_set()
-    assert events == [
-        "fans-handoff",
-        "color-handoff",
-        "audio-handoff",
-        "cpu-handoff",
-        "gpu-handoff",
-        "power-handoff",
-    ]
-    release.set()
-    executor.shutdown(wait=True)
+    try:
+        asyncio.run(p._unload())
+        assert waits == [0.03]
+        assert events == [
+            "fans-handoff",
+            "color-handoff",
+            "audio-handoff",
+            "cpu-handoff",
+            "gpu-handoff",
+            "power-handoff",
+        ]
+    finally:
+        release.set()
+        executor.shutdown(wait=True)
     assert events == [
         "fans-handoff",
         "color-handoff",
