@@ -172,6 +172,7 @@ from controllers import detect as controller_detect
 from controllers import hhd as controller_hhd
 from controllers import conflict as controller_conflict
 from controllers import factory as controller_factory
+from controllers import legion_boot
 from controllers.store import RemapStore
 from controllers.dbus import IpDbus
 from sysfs import read_int, read_str
@@ -275,7 +276,7 @@ _SUPPORT_SECTIONS: dict[str, tuple[tuple[str, tuple[str, ...] | None], ...]] = {
         ("get_audio_state", ("enabled", "preset", "route", "bass", "loudness", "balance", "has_game_profile")),
     ),
     "mandos": (
-        ("_safe_controller_config", ("manager", "manager_version", "buttons", "has_game_profile")),
+        ("_safe_controller_config", ("manager", "manager_version", "buttons", "has_game_profile", "boot_recovery")),
     ),
     "hud": (
         ("get_hud_state", (
@@ -3734,9 +3735,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     def _safe_controller_config(self) -> dict:
         try:
-            return self._controller_backend.get_config()
+            config = self._controller_backend.get_config()
         except Exception:  # noqa: BLE001
-            return {}
+            config = {}
+        if getattr(self, "_controller_boot_result", None):
+            return {**config, "boot_recovery": self._controller_boot_result}
+        return config
 
     def _run_capture(self, cmd) -> str | None:
         """Run a diagnostic command and return its stdout (or None). Root + a clean
@@ -3964,6 +3968,35 @@ class Plugin(AmbientRpc, HudV2Rpc):
         except Exception:
             decky.logger.exception("Could not reconcile Deck shortcuts")
         return backend.get_config(self._current_appid)
+
+    def _start_legion_controller_recovery(self):
+        if (
+            self._device.key == "legion_go_2" and self._os_id == "steamos"
+            and isinstance(self._controller_backend, controller_factory.IpBackend)
+            and self._module_enabled("mandos") and self._support_clock() < 90
+        ):
+            self._controller_boot_task = asyncio.create_task(self._recover_legion_controller())
+
+    async def _recover_legion_controller(self) -> None:
+        def allowed():
+            return (
+                not self._shutting_down and self._current_appid is None
+                and self._module_enabled("mandos") and self._support_clock() < 90
+            )
+
+        try:
+            await asyncio.sleep(max(0, 30 - self._support_clock()))
+            result = await legion_boot.recover(allowed)
+            if result == "composite_returned" and not self._shutting_down:
+                self._last_controller_overrides = None
+                self._reapply_controller()
+        except Exception as error:  # noqa: BLE001
+            result = type(error).__name__
+        self._controller_boot_result = result
+        self._log_controller_event({
+            "operation": "boot_recovery", "result": result,
+            "ok": result in ("present", "skipped", "composite_returned"),
+        })
 
     def _reapply_controller(self) -> None:
         """On a game change, load the effective InputPlumber profile for the running
@@ -16702,6 +16735,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._start_auto_loop()
             self._start_audio_loop()
             self._start_support_watch()
+            self._start_legion_controller_recovery()
             self._start_engine_updates()
             # Built off the loop: it reads the catalog, the library and the pet from disk.
             await asyncio.to_thread(self._pixel_runtime)
@@ -17170,6 +17204,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         self._cancel_charge_limit_reconcile("shutdown")
         self._stop_charge_limit_full_once_monitor()
         self._shutting_down = True
+        if task := getattr(self, "_controller_boot_task", None):
+            task.cancel()
         if not getattr(self, "_hud_shutdown", False):
             self._hud_shutdown = True
             self._hud_generation = int(getattr(self, "_hud_generation", 0)) + 1
