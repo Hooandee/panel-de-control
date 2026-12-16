@@ -70,6 +70,12 @@ def test_gta_iv_needs_current_helper_and_healthy_injections(tmp_path, monkeypatc
     assert live['result'] == 'active' and live['provider_version'] == '4.1.2'
     assert live['resolution'] == {'render': [2227, 1253], 'output': [3840, 2160]}
     assert not live.get('provider_model')
+    with path.open('a') as stream:
+        stream.write('  resolve off')
+    assert service.live('12210')['result'] == 'not_patched'
+    with path.open('a') as stream:
+        stream.write('\n  resolve on\n' + healthy)
+    assert service.live('12210')['result'] == 'active'
     for stop in ('  host: FSR dispatch failed 1', '  resolve off', healthy.replace('300 this period', '0 this period')):
         path.write_text(context + healthy + padding + stop + '\n' + padding)
         assert service.live('12210')['result'] == 'not_patched'

@@ -29,6 +29,28 @@ it("confirms a per-game override and restores automatic only while Panel owns it
   } finally { vi.unstubAllGlobals(); }
 });
 
+it("stops claiming a pending change when Steam reports another manual choice", async () => {
+  vi.useFakeTimers();
+  const tool = "proton_experimental";
+  const choices = ["proton_11", "GE-Proton", tool];
+  vi.stubGlobal("SteamClient", { Apps: {
+    RegisterForAppDetails: (_id: number, callback: (d: object) => void) => {
+      const name = choices.shift() ?? tool;
+      callback({ strCompatToolName: name, nCompatToolPriority: name === "proton_11" ? 85 : 250 });
+    },
+    SpecifyCompatTool: vi.fn(),
+  } });
+  try {
+    const change = changeTestedProton(2050650, tool, false);
+    await vi.runAllTimersAsync();
+    expect(await change).toBeNull();
+    expect(assignedProton(2050650)).toBeFalsy();
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("never authorizes a Proton change from cached Steam details", async () => {
   vi.useFakeTimers();
   const specify = vi.fn();

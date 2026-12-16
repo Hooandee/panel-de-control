@@ -49,6 +49,9 @@ def _provider_log(path, pattern, since):
         if pattern is _GTA_EVENTS and not header.startswith(b"DLSS-IV build "):
             return ""
         previous, data, checkpoint, current = _log_chunk(stream, stat, header, pattern)
+        # A final stop/error may be visible before its newline. Re-read it on the next poll.
+        stream.seek(checkpoint[1])
+        tail = stream.read(min(4096, stat.st_size - checkpoint[1])) if current else b""
     events = dict(previous or {})
     for line in data.splitlines():
         if match := pattern.match(line):
@@ -58,7 +61,7 @@ def _provider_log(path, pattern, since):
             events[match.lastindex] = line[:4096]
     if data:
         _cursors[pattern] = (*checkpoint, events)
-    return b"\n".join(events.values()).decode("utf-8", "replace") if current else ""
+    return b"\n".join((*events.values(), tail)).decode("utf-8", "replace") if current else ""
 
 
 def dlss_iv_live(root: Path, since: float) -> dict | None:

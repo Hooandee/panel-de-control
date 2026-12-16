@@ -481,7 +481,9 @@ class Lsfg:
             items = [path.relative_to(self.home).as_posix() for path in paths if path.is_file()]
             retained = {name: digest for name, digest in data["files"].items()
                         if (Path(".local") / name).as_posix() not in items}
-            self._save({**data, "files": retained, "foreign_backup": {"dir": str(backup), "items": items}})
+            pending = {**data, "files": retained, "foreign_backup": {"dir": str(backup), "items": items}}
+            pending.pop("native", None)
+            self._save(pending)
             try:
                 for relative in items:
                     target = backup / relative

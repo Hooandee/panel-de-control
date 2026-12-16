@@ -306,6 +306,7 @@ export async function changeTestedProton(appid: number, tool: string, reset: boo
   for (const delay of [100, 400, 800, 1200]) {
     await new Promise(resolve => setTimeout(resolve, delay));
     const after = await readAppDetails(appid, 1200, false);
+    if (after?.compatPriority === 250 && after.compatName && after.compatName !== tool) return null;
     if (after?.compatPriority != null && (reset ? after.compatPriority < 250
       : after.compatName === tool && after.compatPriority === 250)) {
       rememberProton(appid, reset ? "" : tool);
