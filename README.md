@@ -53,6 +53,8 @@ APU fría y la curva al 50 % o menos, Panel devuelve el control al firmware.
 En Steam Deck, Panel comprueba que el ventilador gire tras reiniciarlo si la curva pide
 al menos 3000 RPM o la APU alcanza 85 °C. Si sigue a cero, devuelve el control al sistema.
 La curva personalizada de cada perfil se conserva al cambiar de modo y se recupera al volver a Personalizado.
+Al arrastrar un punto solo se mueve ese punto. Si hay varios superpuestos en la esquina
+superior derecha, arrástralos hacia la izquierda de uno en uno.
 
 🎨 **Pantalla.** Colores de un toque (Nativo, Cine, Vivo, Cómodo) o ajuste fino si te gusta
 trastear, aspecto OLED para pantallas LCD, modo nocturno con horario y HDR donde el panel lo

@@ -55,6 +55,8 @@ for at least a minute with a cool APU and the curve at 50% or less.
 On Steam Deck, Panel checks for fan rotation after a reset when the curve requests at
 least 3,000 RPM or the APU reaches 85 °C. If the fan stays at zero, Panel returns control to the system.
 Each profile keeps its custom curve when you switch modes and restores it when you return to Custom.
+Dragging one point leaves its neighbors in place. If several points overlap in the upper-right
+corner, drag them to the left one at a time.
 
 🎨 **Display.** One-tap color modes (Native, Cinema, Vivid, Comfort) or fine tuning if you like to
 tinker, an OLED look for LCD screens, scheduled night mode and HDR where the panel supports it.
