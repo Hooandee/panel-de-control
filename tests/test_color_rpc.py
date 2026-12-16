@@ -601,6 +601,41 @@ def test_missing_gamescope_baseline_keeps_game_hdr_off(tmp_path, monkeypatch):
     assert not p._color.hdr("ns:pragmata")
 
 
+def test_switching_to_global_during_hdr_confirmation_wins(tmp_path, monkeypatch):
+    p, _ = _make_plugin(tmp_path, monkeypatch)
+    p._init()
+    p._device = dataclasses.replace(p._device, hdr=True)
+    game = "ns:pragmata"
+    started, release = threading.Event(), threading.Event()
+    output = []
+
+    def run(args):
+        if args[0] == "hdr_enabled":
+            output.append(args[1])
+            if args[1] == "1":
+                started.set()
+                assert release.wait(timeout=2)
+        return 0, ""
+
+    monkeypatch.setattr(p._hdr_backend, "_run", run)
+    monkeypatch.setattr(p._hdr_backend, "feedback", lambda: (192615, output[-1:] == ["1"]))
+
+    async def exercise():
+        await p.set_current_game(game)
+        await p.set_color_follow_global(False, game)
+        enable = asyncio.create_task(p.set_hdr({"enabled": True}, "game", game))
+        assert await asyncio.to_thread(started.wait, 1)
+        switch = asyncio.create_task(p.set_color_follow_global(True, game))
+        await asyncio.sleep(0)
+        release.set()
+        await asyncio.gather(enable, switch)
+        await p._drain_offloaded()
+
+    asyncio.run(exercise())
+    assert p._color.is_following_global(game)
+    assert output == ["1", "0"]
+
+
 def test_failed_game_toggle_cancels_late_hdr_output(tmp_path, monkeypatch):
     p, _ = _make_plugin(tmp_path, monkeypatch)
     p._init()

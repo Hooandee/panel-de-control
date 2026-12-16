@@ -77,12 +77,10 @@ class HdrBackend:
             ok = after == (before[0], enabled)
             if ok and enabled and temporary and not before[1]:
                 self._owner_pid = before[0]
-            elif enabled and temporary and not before[1] and after is None:
-                # The write succeeded but the output disappeared during the mode switch.
-                self._pending_pid = before[0]
-            elif enabled and temporary and not before[1] and after == before:
-                # Cancel an unconfirmed request before a later scanout can pick it up.
-                self.set_enabled(False)
+            elif enabled and temporary and not before[1]:
+                # Retain the session until a pending enable is confirmed or cancelled.
+                if after is None or (after == before and not self.set_enabled(False)):
+                    self._pending_pid = before[0]
                 self._owner_pid = None
         if ok and (not enabled or not temporary):
             self._owner_pid = None

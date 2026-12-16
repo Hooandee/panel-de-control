@@ -327,7 +327,7 @@ _PROFILE_REASSERT_BACKENDS = frozenset(("firmware-attr:asus-armoury",))
 _LOW_BATTERY_WATCH_S = 60.0
 _AUDIO_RETRY_MAX_S = 60
 _NIGHT_TICK_S = 30  # how often the night-mode clock checks for a schedule-edge crossing
-_SHUTDOWN_DRAIN_TIMEOUT_S = 12.0
+_SHUTDOWN_DRAIN_TIMEOUT_S = 0.4  # Leave most of Decky's five-second grace for hardware handoff.
 _DECKY_SOCKET_GUARD = decky_socket_guard.install(log=decky.logger)
 _RPC_CONTEXT_UNSET = object()
 _monotonic = time.monotonic
@@ -4124,6 +4124,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         for store in self._scoped_stores():
             if isinstance(store, controller_factory.DeckBackend):
                 await self._offload_controller_action_call(lambda store=store: store.forget_game(appid))
+            elif store is self._color:
+                await self._offload_call(lambda: self._color.forget_game(appid))
             else:
                 store.forget_game(appid)
         if appid == self._current_appid:
@@ -8173,12 +8175,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _drain_offloaded_sync(self, timeout_s=None) -> bool:
         ex = getattr(self, "_apply_executor", None)
         if ex is None:
-            self._release_game_hdr()
             return True
         try:
-            # Decky can stop the loop at the first yield. Release HDR on the
-            # single worker as the shutdown barrier, behind the last apply.
-            ex.submit(self._release_game_hdr).result(timeout=timeout_s)
+            ex.submit(lambda: None).result(timeout=timeout_s)
             return True
         except FutureTimeoutError:
             return False
@@ -14118,9 +14117,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
         if appid is not None:
             appid = str(appid)
             self._set_current_appid(appid)
-            if not follow and not self._color.has_game(appid):
-                self._color.create_game_from_global(appid)
-            self._color.set_follow_global(appid, bool(follow))
+
+            def select_profile():
+                if not follow and not self._color.has_game(appid):
+                    self._color.create_game_from_global(appid)
+                else:
+                    self._color.set_follow_global(appid, bool(follow))
+
+            # Serialize profile ownership with the HDR confirmation that can activate it.
+            await self._offload_call(select_profile)
             self._reapply_hdr()
             self._reapply_color()
         return await self._offload_call(self._color_state)
@@ -17295,6 +17300,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             f"Shutdown stage {stage}:power-handoff status=%s",
             power_status,
         )
+
+        # HDR readback may stall when Gamescope is exiting. Restore cooling and power first.
+        if not preserve_recovery:
+            self._release_game_hdr()
 
     def _defer_shutdown_handoff(self, stage: str, remove_fan_conf: bool = False) -> bool:
         executor = getattr(self, "_apply_executor", None)

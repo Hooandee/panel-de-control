@@ -74,6 +74,25 @@ def test_transient_feedback_loss_during_activation_still_restores_sdr(monkeypatc
     assert ["hdr_enabled", "0"] in runner.calls
 
 
+def test_failed_rollback_retains_the_pending_session(monkeypatch):
+    runner = _Runner()
+    backend = HdrBackend(runner)
+    monkeypatch.setattr("display.hdr.time.sleep", lambda _: None)
+
+    def delayed():
+        runner.ok = not runner.calls
+        return 123, False
+
+    monkeypatch.setattr(backend, "feedback", delayed)
+    assert backend.reconcile(True, temporary=True) is False
+    assert runner.calls[-1] == ["hdr_enabled", "0"]
+    runner.ok = True
+    samples = iter([(123, True), (123, False)])
+    monkeypatch.setattr(backend, "feedback", lambda: next(samples))
+    assert backend.reconcile(False)
+    assert not backend.restore_pending
+
+
 def test_unconfirmed_enable_does_not_claim_steam_hdr(monkeypatch):
     runner = _Runner()
     backend = HdrBackend(runner)

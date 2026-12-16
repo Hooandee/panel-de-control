@@ -556,6 +556,7 @@ def test_unload_deadline_handoffs_now_and_again_behind_a_blocked_worker(
     p._release_cpu_controls_sync = lambda _trigger, **_kwargs: events.append("cpu-handoff") or True
     p._release_gpu_clock_sync = lambda _trigger, **_kwargs: events.append("gpu-handoff") or True
     p._restore_power_handoff = lambda **_kwargs: events.append("power-handoff") or True
+    p._release_game_hdr = lambda: events.append("hdr-handoff")
 
     # Measure the wait requested of the blocked queue, not host scheduling
     # delays or teardown of unrelated services in asyncio.run().
@@ -602,6 +603,7 @@ def test_unload_deadline_handoffs_now_and_again_behind_a_blocked_worker(
         "cpu-handoff",
         "gpu-handoff",
         "power-handoff",
+        "hdr-handoff",
     ]
     p._offload(lambda: events.append("post-unload-write"))
     assert "post-unload-write" not in events
