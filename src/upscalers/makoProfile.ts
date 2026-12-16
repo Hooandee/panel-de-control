@@ -6,6 +6,7 @@ import { adoptedMakoReceipt, hasMakoLeftover, isMakoWrapper } from "./makoLeftov
 import { applyManagedLaunch } from "./managedLaunch";
 import { planLaunchOverlay, type LaunchOverlay } from "./launchOwnership";
 import { recordUiEvent } from "../system/uiEvents";
+import { upscalerErrorCode } from "./errorCode";
 
 const writing = new Set<string>();
 const EMPTY_RECEIPT: LaunchReceipt = { version: 1, env: [], wrappers: { before: [], applied: [], added: [] } };
@@ -44,11 +45,13 @@ export async function saveMakoProfile(appid: string, liveAppid: number, config: 
   if (writing.has(appid)) throw new Error("mako_busy");
   writing.add(appid);
   const steamAppid = isNonSteam ? undefined : String(liveAppid);
+  let stage = "status";
   try {
     const status = await getMakoStatus(appid);
     const previous = status?.profiles[appid] ?? null;
     let dropped: LaunchReceipt | null = null;
     if (config) {
+      stage = isNonSteam ? "shortcut" : "steam";
       const [details, receipt] = await Promise.all([readAppDetails(liveAppid), getUpscalerLaunchReceipt(appid, "mako")]);
       if (!details && !previous) throw new Error("launch_failed");
       if (details && !previous && hasMakoLeftover(details.launch, receipt, steamAppid)) throw new Error("mako_foreign");
@@ -60,7 +63,9 @@ export async function saveMakoProfile(appid: string, liveAppid: number, config: 
       }
     }
     const patch = config?.scaling_enabled && !previous ? { enabled: false, ...config } : config;
+    stage = "profile";
     const result = await setMakoGame(appid, patch);
+    stage = "launch";
     let pending = false;
     try {
       const desired = launchOverlay(result);
@@ -75,12 +80,20 @@ export async function saveMakoProfile(appid: string, liveAppid: number, config: 
       if (!applied.ok) throw new Error("launch_failed");
     } catch (error) {
       if (!pending || config === null || result.profile === null || (config.enabled === false && !previous?.scaling_enabled)) {
+        stage = "rollback";
         await setMakoGame(appid, previous);
         if (dropped) await setUpscalerLaunchReceipt(appid, "mako", dropped).catch(() => false);
+        stage = "launch";
       }
       throw error;
     }
     return result.profile;
+  } catch (error) {
+    const reason = upscalerErrorCode(error);
+    const code = ["launch_failed", "mako_foreign", "mako_identity_ambiguous", "mako_conflict", "mako_options",
+      "mako_missing", "mako_dll_missing", "mako_dll_incompatible", "engine_network"].includes(reason) ? reason : "unknown";
+    recordUiEvent("upscalers", "mako_save", { appid: liveAppid, nonSteam: isNonSteam, engine: config?.engine, stage, code }, false);
+    throw error;
   } finally {
     writing.delete(appid);
     window.dispatchEvent(new Event("pdc-mako-changed"));
