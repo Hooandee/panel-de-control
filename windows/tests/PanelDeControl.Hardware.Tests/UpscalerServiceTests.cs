@@ -71,8 +71,10 @@ public sealed partial class UpscalerServiceTests : IDisposable
         Assert.Equal((UpscalersResponseStatus.Rejected, "protected_folder"), (install.Status, install.ErrorCode));
     }
 
-    [Fact]
-    public async Task ProtectedXboxInventoryDoesNotHideTheOriginalInstallOrRelocateItIntoWindowsApps()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ProtectedXboxInventoryDoesNotHideTheOriginalInstallOrRelocateItIntoWindowsApps(bool openedAfterRequest)
     {
         var target = Path.Combine(root, "XboxGames", "Game", "Content");
         Directory.CreateDirectory(target);
@@ -83,8 +85,9 @@ public sealed partial class UpscalerServiceTests : IDisposable
         Assert.NotNull(detail.Game!.Install);
         var removed = await service.HandleAsync(UpscalersRequest.Uninstall(game.AppId, true), CancellationToken.None);
         Assert.Null(removed.ErrorCode);
+        if (openedAfterRequest) running.Add(Path.Combine(game.Root, "Game.exe"));
         await RunDeferredAsync();
-        Assert.False(File.Exists(Path.Combine(target, GameManifest.Folder, GameManifest.FileName)));
+        Assert.Equal(openedAfterRequest, File.Exists(Path.Combine(target, GameManifest.Folder, GameManifest.FileName)));
     }
 
     [Fact]

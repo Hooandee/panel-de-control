@@ -61,6 +61,11 @@ def test_digimon_reshade_and_optiscaler_have_separate_proxies(steam, fake_catalo
     _write(root / 'DigimonDLSS.log', 'FSR dispatch 2 returned: ok')
     with (root / 'ReShade.ini').open('a') as stream:
         stream.write('\n[GENERAL]\nNoDebugInfo=1\n')
+    edited = (root / 'ReShade.ini').read_bytes()
+    checkpoint = service.begin_scaler_transition(appid)
+    service.uninstall(appid)
+    service.finish_scaler_transition(appid, checkpoint['token'], rollback=True)
+    assert (root / 'ReShade.ini').read_bytes() == edited
     checkpoint = service.begin_scaler_transition(appid)
     service.uninstall(appid)
     service.finish_scaler_transition(appid, checkpoint['token'])

@@ -220,13 +220,18 @@ def _mhw_evaluation(target: Path, facts: dict, since: float | None) -> None:
             log = stream.read(HEAD_BYTES).decode("utf-8", "replace")
     except (OSError, RuntimeError):
         return
-    _, _, context = log.rpartition("FSR upscale context created: ")
+    session = re.split(r"(?m)^.*?\[INF\] \[\s*\d+\] MHW-FSR [\d.]+ loaded from ", log)[-1]
+    _, _, context = session.rpartition("FSR upscale context created: ")
     size = re.match(r"([1-9]\d{0,4})x([1-9]\d{0,4}) -> ([1-9]\d{0,4})x([1-9]\d{0,4}), flags ", context)
     if not size or re.search(r"\[ERR\]|active state -> OFF|context destroyed|evaluate .*failed", context):
+        for key in ("upscaler", "upscaler_ready", "fsr4_provider"):
+            facts.pop(key, None)
         return
     if re.search(r"\[INF\] \[\s*\d+\] FSR\(TAA\) evaluate #[1-9]\d* ok\b", context):
         w, h, ow, oh = map(int, size.groups())
         facts.update(resolution={"render": [w, h], "output": [ow, oh]}, resolution_source="dispatch")
+    elif not facts.get("upscaler_ready"):
+        facts.pop("upscaler", None)
 
 
 def read(target: Path, since: float | None = None) -> dict:

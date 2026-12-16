@@ -85,9 +85,11 @@ def test_mhw_normal_log_requires_success_after_last_context_and_does_not_infer_l
     live = service.live('582010')
     assert live['resolution'] == {'render': [1280, 720], 'output': [1920, 1080]}
     assert live['provider_model'] is None
-    for stop in (context, 'game: DLSS/FSR active state -> OFF', '[ERR] evaluate failed'):
+    for stop in (context, 'game: DLSS/FSR active state -> OFF', '[ERR] evaluate failed',
+                 '22:11:12.123 [INF] [  360] MHW-FSR 1.5.1 loaded from S:\\game\\MHW-FSR.asi'):
         path.write_text(context + ok + stop)
         assert service.live('582010')['resolution'] is None
+        assert service.live('582010')['result'] != 'active'
     path.write_text(context + ok)
     os.utime(path, (1, 1))
     assert service.live('582010')['resolution'] is None

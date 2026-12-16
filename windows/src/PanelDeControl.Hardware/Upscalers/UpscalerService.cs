@@ -852,12 +852,13 @@ public sealed partial class UpscalerService : IUpscalersController
             jobs.Stage("restore");
             cancel.ThrowIfCancellationRequested();
             var moved = steam.Find(appId);
+            var runningRoot = moved?.Root;
             if (moved?.IsProtected == true)
             {
                 if (OriginalInstall(moved) is null) throw new UpscalerException("protected_folder");
                 moved = null;
             }
-            EnsureRemovalSafe(moved?.Root, stored.Install.Target);
+            EnsureRemovalSafe(runningRoot, stored.Install.Target);
             if (moved is not null)
             {
                 var wrappers = stored.Install.Wrappers;
@@ -866,7 +867,7 @@ public sealed partial class UpscalerService : IUpscalersController
                 await RelocateWrappersAsync(appId, stored.Install, wrappers, stored.InstalledAt).ConfigureAwait(false);
             }
 
-            EnsureRemovalSafe(moved?.Root, stored.Install.Target);
+            EnsureRemovalSafe(runningRoot, stored.Install.Target);
             var kept = await RemoveInstallAsync(moved?.Root, stored.Install, true).ConfigureAwait(false);
             if (stored.Install.Engine == "helixsr" ? HelixSr.HasMarker(stored.Install.Target) : ManifestCheck.Presence(stored.Install.Target).Present)
             {
