@@ -8,6 +8,7 @@ import math
 import os
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 import tarfile
@@ -89,6 +90,33 @@ def _renderer_version(value):
 
 def line_version(status, line):
     return (status.get('v5') or {}).get('version') if line == 5 else status.get('version')
+
+
+def _heroic_launcher(prefix, profile):
+    """Grant only the direct Heroic Flatpak invocation access, never a global override."""
+    return f'''#!/bin/bash
+engine={shlex.quote(str(prefix))}
+profile={shlex.quote(str(profile))}
+if [[ $1 == "$HOME/.local/share/flatpak/exports/bin/com.heroicgameslauncher.hgl" || \
+      $1 == /var/lib/flatpak/exports/bin/com.heroicgameslauncher.hgl ]]; then
+    set -- /usr/bin/flatpak run --branch=stable --arch=x86_64 com.heroicgameslauncher.hgl "${{@:2}}"
+fi
+if [[ ($1 == /usr/bin/flatpak || $1 == flatpak) && $2 == run ]]; then
+    value=0
+    for arg in "${{@:3}}"; do
+        if ((value)); then value=0; continue; fi
+        case "$arg" in
+            --branch|--arch|--command|--env|--filesystem|--installation) value=1; continue ;;
+            --*=*|--file-forwarding|--user|--system|--devel|-d|--die-with-parent) continue ;;
+            com.heroicgameslauncher.hgl)
+                set -- "$1" run "--filesystem=$engine:ro" "--filesystem=$profile:ro" \\
+                    "--filesystem=$profile/runtime-state:create" "${{@:3}}" ;;
+        esac
+        break
+    done
+fi
+exec "$engine/bin/mako-launch" "$@"
+'''
 
 
 class MakoError(Exception):
@@ -236,6 +264,8 @@ class Mako:
         try:
             with os.fdopen(fd, 'w') as handle:
                 handle.write(content)
+                if path.name == 'mako-launch':
+                    os.fchmod(handle.fileno(), 0o700)
             os.replace(temp, path)
             if self.home in path.parents:
                 ownership.own_with_parents(self.home, path)
@@ -674,15 +704,16 @@ class Mako:
             if result.returncode != 0:
                 raise MakoError('mako_config_invalid')
 
-    def _launch_overlay(self, appid, path, engine, shaders):
+    def _launch_overlay(self, appid, path, engine, shaders, heroic=False):
         prefix = self.prefix5 if engine == 5 else self.prefix
         env = {'MAKO_CONFIG': str(path), 'MAKO_PROFILE': 'pdc-' + appid,
                'MAKO_LAUNCH_CONFIG': str(path.with_name('launcher.conf'))}
         if shaders:
             env.update(ENABLE_VKBASALT='1', VKBASALT_CONFIG_FILE=str(path.with_name('vkBasalt.conf')), VKBASALT_CONFIG_RELOAD='1')
-        return {'env': env, 'wrappers': [str(prefix / 'bin/mako-launch')]}
+        wrapper = path.with_name('mako-launch') if heroic else prefix / 'bin/mako-launch'
+        return {'env': env, 'wrappers': [str(wrapper)]}
 
-    def set_game(self, appid, name, config, exe=None):
+    def set_game(self, appid, name, config, exe=None, *, heroic=False):
         appid = _appid(appid)
         self.runtime(appid)  # records what the running process launched with before this edit changes conf.toml
         screen_hdr = self._display_hdr(fresh=True) if config is not None else False
@@ -722,6 +753,14 @@ class Mako:
                 if options and not options['enabled'] and not options['scaling_enabled'] and not options['shaders_enabled']:
                     options = None
                 managed_files = [(path, 'hash'), (launcher_config, 'launcher_hash')]
+                bridge = path.with_name('mako-launch')
+                use_bridge = bool(heroic and options and options['engine'] == 5)
+                # Steam can still reference the paused wrapper while its launch options
+                # are being restored. Keep it, like launcher.conf, and verify ownership.
+                if use_bridge or previous.get('bridge_hash'):
+                    self._safe(bridge)
+                    self._safe(path.parent / 'runtime-state')
+                    managed_files.append((bridge, 'bridge_hash'))
                 if options and options['shaders_enabled']:
                     self._safe(shader_config)
                     managed_files.append((shader_config, 'shader_hash'))
@@ -736,7 +775,8 @@ class Mako:
                 result = {}
                 if previous.get('hash') or previous.get('launcher_hash'):
                     result['previous_launch'] = self._launch_overlay(appid, path, self._engine_of(appid, previous),
-                                                                     previous.get('shaders_enabled', False))
+                                                                     previous.get('shaders_enabled', False),
+                                                                     previous.get('heroic', False))
                 if options is None:
                     changes = {}
                     if path.exists():
@@ -745,6 +785,8 @@ class Mako:
                     if changes or launcher_config.exists() or previous.get('shader_hash'):
                         paused[appid] = {
                             'shader_hash': previous.get('shader_hash'),
+                            'bridge_hash': previous.get('bridge_hash'),
+                            'heroic': previous.get('heroic', False),
                             'hash': hashlib.sha256(changes[path].encode()).hexdigest() if changes else previous.get('hash'),
                             'launcher_hash': previous.get('launcher_hash'),
                             'slot': previous.get('slot'),
@@ -788,6 +830,10 @@ class Mako:
                 self._validate(content, prefix=prefix)
                 launcher_content = LAUNCHER_HDR if options['hdr'] else LAUNCHER
                 changes = {path: content, launcher_config: launcher_content}
+                bridge_hash = previous.get('bridge_hash')
+                if use_bridge:
+                    changes[bridge] = _heroic_launcher(prefix, path.parent)
+                    bridge_hash = hashlib.sha256(changes[bridge].encode()).hexdigest()
                 shader_hash = previous.get('shader_hash')
                 if options['shaders_enabled']:
                     shader_name, shader_file = SHADER_EFFECTS[options['shader_effect']]
@@ -798,13 +844,14 @@ class Mako:
                     changes[shader_config] = shader_content
                     shader_hash = hashlib.sha256(shader_content.encode()).hexdigest()
                 state['profiles'][appid] = options | {'screen_hdr': screen_hdr, 'hash': hashlib.sha256(content.encode()).hexdigest(),
+                                                     'heroic': use_bridge, 'bridge_hash': bridge_hash,
                                                      'launcher_hash': hashlib.sha256(launcher_content.encode()).hexdigest(),
                                                      'slot': previous.get('slot'), 'shader_hash': shader_hash}
                 paused.pop(appid, None)
                 state['paused'] = paused
                 self._event(state, 'configure', appid)
                 self._persist_files(changes, state)
-                return {**result, **self._launch_overlay(appid, path, line, options['shaders_enabled']), 'profile': options}
+                return {**result, **self._launch_overlay(appid, path, line, options['shaders_enabled'], use_bridge), 'profile': options}
             except (OSError, MakoError) as error:
                 code = error.code if isinstance(error, MakoError) else 'mako_write_failed'
                 state = self._state()

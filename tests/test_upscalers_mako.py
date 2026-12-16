@@ -515,6 +515,35 @@ def test_namespace_scan_limit_fails_closed(setup, monkeypatch):
     assert not manager._process_matches(3714, 898084)
 
 
+def test_heroic_flatpak_only_exposes_this_profile_and_engine(setup, tmp_path, monkeypatch):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    with tarfile.open(tmp_path / 'mako5.tar.xz', 'w:xz') as archive:
+        for name in mako.PAYLOAD5:
+            data = b'#!/bin/sh\nprintf "%s\\n" "$@"\n' if name.endswith('mako-launch') else b'#!/bin/sh\nexit 0\n'
+            info = tarfile.TarInfo('./' + name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+    from unittest.mock import patch
+    payload = tmp_path / 'mako5.tar.xz'
+    with patch.object(mako, 'ASSET5', SimpleNamespace(sha256=hashlib.sha256(payload.read_bytes()).hexdigest())):
+        manager.install(SimpleNamespace(ensure=lambda *args: payload), line=5)
+        result = manager.set_game('2627674104', 'GTA V', {'engine': 5}, heroic=True)
+    profile = Path(result['env']['MAKO_CONFIG']).parent
+    monkeypatch.undo()
+    command = ['/usr/bin/flatpak', 'run', '--branch=stable', 'com.heroicgameslauncher.hgl', 'heroic://launch/game name']
+    def arguments(args):
+        return subprocess.check_output(result['wrappers'] + args, text=True).splitlines()
+    assert arguments(command) == command[:2] + [
+        f'--filesystem={manager.prefix5}:ro', f'--filesystem={profile}:ro',
+        f'--filesystem={profile}/runtime-state:create', *command[2:]]
+    assert arguments(command[:2] + ['--branch', 'stable'] + command[3:])[2:5] == arguments(command)[2:5]
+    assert arguments(['/var/lib/flatpak/exports/bin/com.heroicgameslauncher.hgl', 'game'])[2:5] == arguments(command)[2:5]
+    for args in (['/opt/Heroic', 'game'], ['flatpak', 'run', 'org.other.App', 'com.heroicgameslauncher.hgl']):
+        assert arguments(args) == args
+    assert manager.set_game('2627674104', 'GTA V', None)['previous_launch']['wrappers'] == result['wrappers']
+
+
 def test_mako5_installs_beside_mako4_and_needs_no_dll(setup, monkeypatch, tmp_path):
     manager, cache, dll, calls = setup
     manager.install(cache)

@@ -17,7 +17,8 @@ class FakeMako:
     def install(self, cache):
         return self.status()
 
-    def set_game(self, appid, name, config, exe=None):
+    def set_game(self, appid, name, config, exe=None, *, heroic=False):
+        self.heroic = heroic
         return {"env": {"MAKO": "private-command"}, "wrappers": ["private-wrapper"], "profile": config}
 
     def profile_line(self, appid):
@@ -74,7 +75,7 @@ def test_spatial_only_mako5_profile_reports_line_five(steam, fake_catalog, proc)
 def test_mako_errors_are_stable_without_details(steam, fake_catalog, proc):
     service = _service(steam, fake_catalog, proc)
     class Failed(FakeMako):
-        def set_game(self, *args):
+        def set_game(self, *args, **kwargs):
             raise mako.MakoError("mako_dll_incompatible")
     service.mako = Failed()
     with pytest.raises(UpscalerError, match="mako_dll_incompatible"):
@@ -147,7 +148,7 @@ class StoredMako(FakeMako):
         self.profiles = {}
     def status(self):
         return {"profiles": dict(self.profiles)}
-    def set_game(self, appid, name, config, exe=None):
+    def set_game(self, appid, name, config, exe=None, *, heroic=False):
         self.profiles[appid] = config
         return {"profile": config}
     def runtime(self, appid):

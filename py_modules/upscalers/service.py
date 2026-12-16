@@ -4351,7 +4351,8 @@ class UpscalerService:
             recipe = self._recipe(appid, self._identity(installed, entry), installed)
             exe = games.analyze(installed.root, entry.get("exe"), recipe.exe if recipe else installed.exe)["exe"]
         try:
-            return self.mako.set_game(self._launch_owner(appid, mako_profile=True), installed.name, config, exe)
+            heroic = bool(installed.launcher and installed.launcher[0] == "heroic")
+            return self.mako.set_game(self._launch_owner(appid, mako_profile=True), installed.name, config, exe, heroic=heroic)
         except mako.MakoError as error:
             raise UpscalerError(error.code) from None
 
