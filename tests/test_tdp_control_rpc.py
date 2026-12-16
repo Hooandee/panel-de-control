@@ -1536,13 +1536,14 @@ def test_onexplayer_unreadable_ryzenadj_hands_over_to_unconfirmed_writes(
     assert [item["candidate"] for item in transition["selection_trace"]] == trace
 
 
-def _measured_plugin(Plugin, tmp_path, monkeypatch, *, key="onexplayer_apex", amdgpu=1):
+def _measured_plugin(Plugin, tmp_path, monkeypatch, *, key="onexplayer_apex", amdgpu=1,
+                     os_id="cachyos", info="exit 255"):
     import main as main_mod
     from tdp import factory as factory_mod
 
     binary = tmp_path / "ryzenadj"
     binary.write_text(
-        "#!/bin/sh\nif [ \"$1\" = \"-i\" ]; then exit 255; fi\n", encoding="utf-8",
+        f'#!/bin/sh\nif [ "$1" = "-i" ]; then {info}; fi\n', encoding="utf-8",
     )
     binary.chmod(0o755)
     (tmp_path / "proc/acpi").mkdir(parents=True)
@@ -1564,12 +1565,12 @@ def _measured_plugin(Plugin, tmp_path, monkeypatch, *, key="onexplayer_apex", am
         "mark_route_not_honored",
         lambda device, name, detail: real_mark(device, name, detail, root=str(tmp_path)),
     )
-    select(device).probe()
     plugin = Plugin()
     plugin._init()
     plugin._device = device
-    plugin._os_id = "cachyos"
-    plugin._tdp_backend = select(device, os_id="cachyos")
+    plugin._os_id = os_id
+    plugin._tdp_backend = select(device, os_id=os_id)
+    assert asyncio.run(plugin._probe_tdp_backend(force=True))
     watts = {"value": 70.0}
     plugin._power_reader = types.SimpleNamespace(
         read=lambda: {"watts": watts["value"], "gpu_busy": 90},
@@ -1578,6 +1579,33 @@ def _measured_plugin(Plugin, tmp_path, monkeypatch, *, key="onexplayer_apex", am
     )
     plugin._measured_power_source = None
     return plugin, watts
+
+
+def test_f1pro_auto_leaves_starting_watts_when_ryzenadj_cannot_read_limits(Plugin, tmp_path, monkeypatch):
+    from gamescope_stats import GamescopeStats
+
+    p, watts = _measured_plugin(
+        Plugin, tmp_path, monkeypatch, key="onexplayer_f1pro", os_id="anatase",
+        info="echo 'CPU Family: Strix Point'; echo 'SMU BIOS Interface Version: 20'; exit 251",
+    )
+    watts["value"] = 5.0
+    assert p._tdp_backend.manual_write_max_ac == 40
+    assert p._tdp_backend.get_limits().max_ac_w == 30
+    p._current_appid = "123"
+    p._tdp_profiles.set_auto_tdp("game", True, appid="123")
+    p._tdp_profiles.set_auto_config("game", 60, 5, appid="123")
+    stats = GamescopeStats(clock=lambda: 100.0)
+    stats._apply_line("fps=32.442955")
+    stats._apply_line("focus=123")
+    stats.start = lambda: None
+    p._gamescope_stats = stats
+    status = asyncio.run(p._auto_tick())
+    assert status["reason"] == "fps_below_target"
+    assert p._auto_setpoint > 5
+    assert p._measured_route_active()
+    p._measured_power_source = None
+    p._power_reader.apu_power_source = lambda: False
+    assert not p._auto_tdp_supported()
 
 
 def test_measured_route_offers_auto_tdp_only_with_a_single_apu_source(

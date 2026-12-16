@@ -143,6 +143,7 @@ export function ControlCenterShell({
     // without forcing a layout in the middle of that work.
     if (!mounting) reset();
     let cancelled = false;
+    let entryFocus: Element | null = null;
     const frame = view.requestAnimationFrame(() => {
       if (cancelled || !surface.isConnected) return;
       reset();
@@ -174,13 +175,34 @@ export function ControlCenterShell({
     if (back && observer) observer.observe(back, { attributes: true, attributeFilter: ["class"] });
     // Early checks leave a missing focus to Steam, which may still assign it.
     const fallbacks: number[] = [];
-    if (!request) {
+    // Late cards can push the initial slider below the QAM without a focus change.
+    const viewport = sectionViewKey && surface.closest<HTMLElement>("[id^='quickaccess_content_']");
+    const checkLayout = () => {
+      if (!viewport || cancelled || doc.visibilityState === "hidden") return;
+      const current = doc.querySelector(".gpfocus");
+      if (!entryFocus && current && surface.contains(current)) entryFocus = current;
+      if (!entryFocus || current !== entryFocus || viewport.scrollTop) return;
+      const bounds = viewport.getBoundingClientRect();
+      if (bounds.height && entryFocus.getBoundingClientRect().top >= bounds.bottom) {
+        focusShellDestination(surface, resolved.mode, dashboardOrigin);
+      }
+    };
+    const resize = viewport && view.ResizeObserver ? new view.ResizeObserver(checkLayout) : null;
+    if (resize) {
+      resize.observe(surface);
+      fallbacks.push(view.setTimeout(() => resize.disconnect(), 2000));
+    }
+    if (viewport || !request) {
       ENTRY_FOCUS_FALLBACK_MS.forEach((delay, index) => {
-        fallbacks.push(view.setTimeout(() => recoverEntry(index === ENTRY_FOCUS_FALLBACK_MS.length - 1), delay));
+        fallbacks.push(view.setTimeout(() => {
+          if (!request) recoverEntry(index === ENTRY_FOCUS_FALLBACK_MS.length - 1);
+          checkLayout();
+        }, delay));
       });
     }
     return () => {
       cancelled = true;
+      resize?.disconnect();
       observer?.disconnect();
       view.clearTimeout(sidebarFallback);
       view.cancelAnimationFrame(frame);

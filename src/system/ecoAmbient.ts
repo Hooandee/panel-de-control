@@ -204,7 +204,14 @@ function onSteamActivity(next: boolean): void {
   debounce = setTimeout(() => setActive(next), next ? WAKE_DEBOUNCE_MS : 0);
 }
 
-// A brightness the user picks while lit is the level to wake back to.
+// Steam may echo intermediate dimming values. A direct slider change is unambiguous.
+export function noteManualBrightness(pct: number): void {
+  if (!enabled || !active || panel || !Number.isFinite(pct)) return;
+  wakePct = toPercent(fromPercent(pct));
+  drivenAt = Date.now();
+  recordUiEvent("system", "eco_brightness", { wakePct, source: "slider" });
+}
+
 function onBrightness(fraction: number): void {
   if (enabled && active && !panel && Date.now() - drivenAt > 2000) wakePct = toPercent(fraction);
 }
@@ -235,6 +242,7 @@ function enable(wake: number, screenOff: boolean): void {
 }
 
 function disable(): void {
+  const dark = !active && !cancelCountdown;
   resetActivity();
   exitPending = false;
   enabled = false;
@@ -249,7 +257,7 @@ function disable(): void {
   stopCountdown();
   hideBlackout();
   if (panel) setEcoScreen(false).catch(() => {});
-  else setBrightness(wakePct);
+  else if (dark) setBrightness(wakePct);
 }
 
 // The backend wins over whatever this controller believes, whatever event was missed.

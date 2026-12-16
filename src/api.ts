@@ -147,6 +147,7 @@ export const resetUiModules = callable<[], { disabled: string[] }>("reset_module
 
 export interface DeviceInfo {
   key: string;
+  selective_paddles?: boolean;
   display_name: string;
   chip: string;
   vendor: string;
@@ -571,6 +572,7 @@ export const applyPowerPreset =
   callable<[watts: number, scope: TdpScope, appid: string | null, boost: PowerPresetBoost | null, contextAppid: string | null], TdpApplyResult>("apply_power_preset");
 
 export interface PowerDraw {
+  game_peak?: { appid: string; watts: number; pl1: number };
   watts: number | null;
   gpu_busy: number | null;
   auto_tdp: boolean;
@@ -876,6 +878,7 @@ export interface BatteryInfo {
 }
 
 export interface ChargeLimit {
+  limit_unconfirmed?: boolean;
   backend: string;
   supported: boolean;
   // false = firmware-controlled on/off cap (no slider — e.g. Lenovo conservation)
@@ -1178,6 +1181,8 @@ export interface RemapButton {
 export interface ControllerConfig {
   // Which resident daemon owns the gamepad (we cooperate with it, never grab).
   manager: "hhd" | "inputplumber" | "none";
+  selective?: boolean;
+  apply_failed?: boolean;
   manager_version: string | null;
   supported: boolean;
   // "remap" = per-button editor (InputPlumber); "settings" = mode/paddles (HHD).

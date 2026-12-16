@@ -31,7 +31,7 @@ interface RuntimeManagerLike {
 }
 
 export interface SteamRuntimeBridge {
-  reconcile(snapshot: CssLoaderSnapshot, runtimeInstallHold?: string): void;
+  reconcile(snapshot: CssLoaderSnapshot, runtimeInstallHold?: string): boolean;
   refreshDescriptors(): void;
   hasRuntimes(): boolean;
   dispose(): void;
@@ -119,7 +119,7 @@ export function createSteamRuntimeBridge(
         nextDocument = getSteamDocument();
       } catch {
         release();
-        return;
+        return false;
       }
       if (nextDocument !== currentDocument) {
         release();
@@ -143,6 +143,7 @@ export function createSteamRuntimeBridge(
       if (runtimeInstallHold === undefined) manager?.reconcile(snapshot);
       else manager?.reconcile(snapshot, runtimeInstallHold);
       if (inventoryChanged) void manager?.refreshDescriptors?.();
+      return manager !== null;
     },
     refreshDescriptors() {
       void manager?.refreshDescriptors?.();
@@ -250,6 +251,8 @@ export function startThemesRuntime({
     () => { void client.refresh(); },
   );
   let duoEnabled = false;
+  let windowRetry: ReturnType<typeof setTimeout> | undefined;
+  let windowAttempts = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let deadline: ReturnType<typeof setTimeout> | undefined;
   const clearRetry = () => {
@@ -278,7 +281,21 @@ export function startThemesRuntime({
       log?.(snapshot.status === "ready" ? "duo_loader_ready" : "duo_loader_unavailable");
     }
     duoEnabled = snapshot.status === "ready" && snapshot.themes.some(t => t.enabled && t.name === "Hooandee Duo");
-    bridge.reconcile(snapshot, runtimeInstallHold ?? undefined);
+    const connected = bridge.reconcile(snapshot, runtimeInstallHold ?? undefined);
+    if (connected || !duoEnabled || runtimeInstallHold) {
+      if (connected && duoEnabled && windowAttempts) log?.("duo_window_restored");
+      clearTimeout(windowRetry);
+      windowRetry = undefined;
+      windowAttempts = 0;
+    } else if (windowRetry === undefined) {
+      if (!windowAttempts) log?.("duo_window_missing");
+      const delay = REFRESH_MOMENT_SETTLE_MS * 2 ** Math.min(windowAttempts, 3);
+      windowAttempts++;
+      windowRetry = setTimeout(() => {
+        windowRetry = undefined;
+        reconcile();
+      }, delay);
+    }
   };
   const unsubscribe = client.subscribe(reconcile, 30_000);
   const stopPackageWatch = subscribePackageChanges?.(() => bridge.refreshDescriptors());
@@ -314,6 +331,7 @@ export function startThemesRuntime({
     if (stopped) return;
     stopped = true;
     clearRetry();
+    clearTimeout(windowRetry);
     unsubscribe();
     stopPackageWatch?.();
     stopMoments?.();

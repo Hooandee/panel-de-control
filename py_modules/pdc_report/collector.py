@@ -182,7 +182,7 @@ def tail_logs(
 
 
 _PLUGIN_LOAD_ERROR = re.compile(r"Error loading plugin\b", re.I)
-_CEF_CLOCK = re.compile(r"^\[(\d{2})(\d{2})/(\d{2})(\d{2})(\d{2})\.\d{3,6}:")
+_CEF_CLOCK = re.compile(r"^\[(?:\d+:\d+:)?(\d{2})(\d{2})/(\d{2})(\d{2})(\d{2})\.\d{3,6}:")
 _PLUGIN_LOAD_EXCEPTION = re.compile(
     r"Error loading plugin\s+(?P<name>.+?)\s+\([^)\r\n]{1,80}\)\s+"
     r"(?P<error>TypeError|ReferenceError|SyntaxError|Error)\b",
@@ -401,6 +401,12 @@ def decky_plugins(plugins_dir: str | None) -> dict:
 
 
 def _frontend_signal(line: str) -> tuple[str | None, bool]:
+    if "Minified React error #31;" in line and _STEAM_UI_ORIGIN.search(line):
+        return "react_invalid_child", False
+    if re.match(r"^\[[^]]+:bad_message\.cc\(\d+\)\] Terminating renderer for bad IPC message", line):
+        return "renderer_bad_ipc", True
+    if re.match(r"^\[[^]]+:sad_tab\.cc\(\d+\)\] Tab Killed:", line):
+        return "tab_killed", True
     if _PLUGIN_LOAD_ERROR.search(line):
         return "plugin_load_error", False
     if "SP died after loading plugin" in line:
@@ -636,7 +642,9 @@ def frontend_crash_diagnostics(
 # Decky stopping, killing and reloading plugins, and earlyoom kills: a reinstall that hangs
 # Panel's unload ends in SIGKILL, a reload burst and possibly a frozen, force-rebooted device.
 _LOADER_LIFECYCLE_GREP = (
-    "(?i)still alive|SIGKILL|has been stopped in|already loaded|Shutting down|"
+    r"(?i)CEF has disconnected|\[CSS_Loader\] Connected to tab: SharedJSContext$|"
+    r"\[CSS_Loader\] Disconnected from tab: (?:SharedJSContext|QuickAccess_uid\d+|MainMenu_uid\d+)$|"
+    "still alive|SIGKILL|has been stopped in|already loaded|Shutting down|"
     "Loaded Panel|Failed to (start|unload)|Loop exited|socket_guard|"
     "Setting the executable flag with chcon returned [0-9]+|"
     "Updated loader installation|Restarting loader for update|"
@@ -694,6 +702,12 @@ _SLEEP_KERNEL_GREP = (
     "(?i)PM: (suspend|resume)|PM: Triggering wakeup|wakeup (irq|source)|waking up|"
     "ACPI: PM:|amd_pmc|Last suspend"
 )
+
+_SESSION_CRASH_ARGS = [
+    "-t", "systemd-coredump", "-t", "kernel",
+    "--grep", r"(?i)\((steam\w*|gamescope\S*)\) of user \d+ dumped core|(steam\w*|gamescope\S*)\[\d+\]:? (segfault|general protection fault)",
+    "-n", "40", "--no-pager",
+]
 
 _KERNEL_CMDS = {
     "dmesg": ["/usr/bin/dmesg", "--ctime", "--level=err,warn"],
@@ -756,11 +770,8 @@ _KERNEL_CMDS = {
         "-n", "80", "--no-pager",
     ],
     # A Steam/gamescope crash shows in the plugin log only as "CEF has disconnected".
-    "session_crashes": [
-        "/usr/bin/journalctl", "-b", "-t", "systemd-coredump", "-t", "kernel",
-        "--grep", r"(?i)\((steam\w*|gamescope\S*)\) of user \d+ dumped core|(steam\w*|gamescope\S*)\[\d+\]:? (segfault|general protection fault)",
-        "-n", "40", "--no-pager",
-    ],
+    "session_crashes": ["/usr/bin/journalctl", "-b", *_SESSION_CRASH_ARGS],
+    "previous_boot_session_crashes": ["/usr/bin/journalctl", "-b", "-1", *_SESSION_CRASH_ARGS],
     "earlyoom": ["/usr/bin/journalctl", "-b", "-t", "earlyoom", "-n", "30", "--no-pager"],
     "previous_boot_earlyoom": [
         "/usr/bin/journalctl", "-b", "-1", "-t", "earlyoom", "-n", "30", "--no-pager",
@@ -968,6 +979,13 @@ def _snap_hwmon(root: str) -> list[dict]:
             }
             if entry["name"] == "steamdeck_hwmon":
                 entry["battery_temp_c"] = deck_battery_temp_c(chip)
+            if entry["name"] == "amdgpu":
+                entry["temperatures_mc"] = {
+                    label: _read_int(os.path.join(chip, f"temp{n}_input"))
+                    for n in (1, 2, 3)
+                    if (label := read_str(os.path.join(chip, f"temp{n}_label")))
+                    in ("edge", "junction", "mem")
+                }
             ppt_nodes = _hwmon_ppt_nodes(chip)
             if ppt_nodes:
                 entry["ppt_nodes"] = ppt_nodes
@@ -1246,6 +1264,18 @@ def _snap_ps5(root: str) -> dict:
     }
 
 
+def _snap_backlight(root: str) -> list[dict]:
+    result = []
+    for device in sorted(_glob(root, "sys/class/backlight/*"))[:_SNAP_MAX_CHIPS]:
+        panel = {"name": os.path.basename(device)}
+        for node in ("brightness", "actual_brightness", "max_brightness"):
+            value = read_str(os.path.join(device, node))
+            if value and value.isdecimal():
+                panel[node] = value
+        result.append(panel)
+    return result
+
+
 def _snap_arm(root: str) -> dict:
     if not device_tree.is_arm(root):
         return {"arch": "x86"}
@@ -1253,14 +1283,6 @@ def _snap_arm(root: str) -> dict:
     soc = os.path.join(root, "sys/devices/soc0")
     cpuinfo = read_str(os.path.join(root, "proc/cpuinfo"))
     devfreq = _snap_devfreq(root)
-    backlight = [
-        {
-            "name": os.path.basename(device),
-            "brightness": read_str(os.path.join(device, "brightness")),
-            "max_brightness": read_str(os.path.join(device, "max_brightness")),
-        }
-        for device in sorted(_glob(root, "sys/class/backlight/*"))[:_SNAP_MAX_CHIPS]
-    ]
     return {
         "arch": "arm",
         "midr_el1": read_str(
@@ -1274,7 +1296,7 @@ def _snap_arm(root: str) -> dict:
         },
         "x86_emulated": bool(re.search(r"GenuineIntel|AuthenticAMD", cpuinfo or "")),
         "devfreq": devfreq,
-        "backlight": backlight,
+        "backlight": _snap_backlight(root),
         "power_supplies": _snap_arm_supplies(root),
         "pwm_fans": _snap_arm_pwm_fans(root),
     }
@@ -1564,6 +1586,10 @@ def sysfs_snapshot(
         pass
     try:
         snap["arm"] = _snap_arm(root)
+        if snap["arm"].get("arch") == "x86":
+            panels = _snap_backlight(root)
+            if panels:
+                snap["backlight"] = panels
     except Exception:  # noqa: BLE001
         pass
     try:

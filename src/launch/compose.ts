@@ -38,6 +38,7 @@ const COMMAND = "%command%";
 export const SKYRIM_STEAM_APP_ID = "489830";
 export const SKSE_WRAPPER = 'bash -c \'exec "${@/SkyrimSELauncher.exe/skse64_loader.exe}"\' --';
 const ENV_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
+const ENV_COMMAND = /^(?:\/(?:usr\/)?bin\/)?env$/;
 // From Unifideck's launch options guide: `<id> VAR=value` works, `VAR=value %command% <id>` can lose the variable,
 // and a bare `%command% <id>` does not launch.
 const UNIFIDECK_ID_RE = /^(?:epic|gog|amazon|ubisoft|battlenet|microsoft|gamevault|itch):[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -149,8 +150,20 @@ export function serialize(p: Parsed): string {
     parts.push(...p.suffix.slice(0, at + 1), ...p.envs.map((e) => envToken(e.name, e.value)), ...p.suffix.slice(at + 1));
     return parts.join(" ");
   }
-  for (const e of p.envs) parts.push(envToken(e.name, e.value));
-  parts.push(...p.wrappers);
+  const assignments = p.envs.map((e) => envToken(e.name, e.value));
+  const env = p.wrappers.findIndex(word => ENV_COMMAND.test(word));
+  if (env >= 0) {
+    // Wrappers can be added or removed before env, but assignments must stay on their original side.
+    const original = tokenize(p.raw).tokens;
+    for (const token of original.slice(0, original.indexOf(p.wrappers[env]))) {
+      const index = assignments.indexOf(token);
+      if (index >= 0) parts.push(...assignments.splice(index, 1));
+    }
+    const at = envAssignmentIndex(p.wrappers, env + 1);
+    parts.push(...p.wrappers.slice(0, at), ...assignments, ...p.wrappers.slice(at));
+  } else {
+    parts.push(...assignments, ...p.wrappers);
+  }
   // Emit the token when anything must run before the game, or the source had it.
   if (p.hasCommand || p.envs.length > 0 || p.wrappers.length > 0) parts.push(COMMAND);
   parts.push(...p.suffix);
@@ -198,8 +211,33 @@ export function addWrapper(p: Parsed, token: string): Parsed {
   return { ...p, wrappers: [...others.slice(0, at), token, ...others.slice(at)] };
 }
 
+// env stops parsing options at the first assignment.
+function envAssignmentIndex(words: string[], i: number): number {
+  while (words[i]?.startsWith("-")) {
+    const option = words[i++];
+    if (option === "--") break;
+    if (["-u", "--unset", "-C", "--chdir", "-S", "--split-string", "-a", "--argv0"].includes(option)) i++;
+  }
+  return i;
+}
+
+function wrapperToken(token: string, word: string, previous: string | undefined): boolean {
+  return word === token || (token === "mangohud" && previous === token && word === "--dlsym");
+}
+
+/** Leave assignments inside launchers such as `env -i` in their original position. */
+export function withoutMangoHud(p: Parsed): string {
+  const { tokens } = tokenize(p.raw);
+  const command = tokens.indexOf(COMMAND);
+  const kept = tokens.filter((word, i) => i >= command ||
+    (word !== "MANGOHUD=1" && !wrapperToken("mangohud", word, tokens[i - 1])));
+  if (kept.length === 1 && kept[0] === COMMAND) return "";
+  return kept.join(" ");
+}
+
 export function removeWrapper(p: Parsed, token: string): Parsed {
-  return { ...p, wrappers: p.wrappers.filter((w) => w !== token) };
+  const wrappers = p.wrappers.filter((w, i, all) => !wrapperToken(token, w, all[i - 1]));
+  return { ...p, wrappers };
 }
 
 export function hasArg(p: Parsed, flag: string): boolean {
