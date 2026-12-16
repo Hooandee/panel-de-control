@@ -10,7 +10,7 @@ from . import games
 # Local Steam game builds verified in play. A moving Steam channel is not a version pin.
 _STABLE = ("proton_11", "Proton 11.0", "proton-11.0-3-x86_64", "Proton 11.0-3")
 _EXPERIMENTAL = ("proton_experimental", "Proton - Experimental", "experimental-11.0-20261209-x86_64",
-                 "Proton Experimental · 2026-12-09")
+                 "Proton Experimental")
 _TESTED = {
     ("1174180", "13773296"): _EXPERIMENTAL,
     ("2050650", "22377325"): _EXPERIMENTAL,

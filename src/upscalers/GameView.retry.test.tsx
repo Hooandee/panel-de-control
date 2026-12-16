@@ -499,7 +499,7 @@ it("keeps the DX12 instruction without repeating RDR2's game menu option", async
 
 it("shows the tested Proton on RDR2 but respects a manual selection", async () => {
   state.detail = { analysis: { target: "/game", inputs: {}, candidates: [] }, history: [], install: null,
-    tested_proton: { label: "Proton Experimental · 2026-12-09", tool: "proton_experimental", available: true } };
+    tested_proton: { label: "Proton Experimental", tool: "proton_experimental", available: true } };
   vi.mocked(readAppDetails).mockResolvedValue({ launch: "", compatName: "GE-Proton", compatDisplay: "GE-Proton", compatPriority: 250 });
   try {
     await act(async () => { render(<GameView {...props} game={{ ...game, liveAppid: 1174180 }} />); });
