@@ -48,6 +48,8 @@ how hot each game runs and suggests a curve made for it.
 Fans that report only a percentage show that reading instead of RPM.
 In handheld mode, when Panel can distinguish the APU from an AMD eGPU with its own fan,
 the monitor and fan curve use the handheld's sensors.
+On the original Legion Go, Panel hands control back to firmware if the fan stays at 8,500–10,000 RPM
+for at least a minute with a cool APU and the curve at 50% or less.
 Each profile keeps its custom curve when you switch modes and restores it when you return to Custom.
 
 🎨 **Display.** One-tap color modes (Native, Cinema, Vivid, Comfort) or fine tuning if you like to

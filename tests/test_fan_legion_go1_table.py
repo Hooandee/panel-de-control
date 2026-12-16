@@ -177,6 +177,55 @@ def test_read_state_reports_rpm_and_manual_mode(tmp_path):
     assert fan["enable"] == 1
 
 
+def test_sustained_full_speed_with_cool_apu_returns_to_firmware(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    events = []
+    monkeypatch.setattr("fans.legion_ec.journal.active", SimpleNamespace(
+        write=lambda *args, **fields: events.append((args, fields))))
+    _dmi(str(tmp_path))
+    mem = FakeMem()
+    mem.mem[GO1_RPM], mem.mem[GO1_RPM + 1] = divmod(8625, 256)[::-1]
+    backend = _backend(tmp_path, mem, temp=40.8)
+    points = [(34, 119), (48, 123), (57, 125), (68, 125), (75, 195), (100, 255)]
+    assert backend.apply_curve_all(points)["ok"]
+    assert mem.table()[:5] == [47] * 5
+    for tick in range(39):
+        backend._temp_fn.value = 48 if tick % 2 else 40.8
+        backend._apply_once()
+    assert mem.mem[GO1_SFNT] == 1
+    mem.ignore.add(GO1_SFNT)
+    backend._apply_once()
+    assert mem.mem[GO1_SFNT] == 1
+    mem.ignore.clear()
+    backend._temp_fn.value = 48
+    backend._apply_once()
+    assert mem.mem[GO1_SFNT] == 0
+    assert backend.read_state()["fans"][0]["enable"] == 2
+    assert backend.diagnostics()["overspeed"]["rpm"] == 8625
+    writes = len(mem.writes)
+    backend._apply_once()
+    assert len(mem.writes) == writes
+    assert backend.apply_curve_all(CURVE)["ok"]
+    assert mem.mem[GO1_SFNT] == 1
+    assert [fields["released"] for args, fields in events if args[-1] == "overspeed_release"] == [False, True]
+
+
+def test_high_speed_during_cooldown_does_not_disable_curve(tmp_path):
+    _dmi(str(tmp_path))
+    mem = FakeMem()
+    mem.mem[GO1_RPM], mem.mem[GO1_RPM + 1] = divmod(8625, 256)[::-1]
+    backend = _backend(tmp_path, mem, temp=40.8)
+    backend.apply_curve_all(CURVE)
+    for temp in (40.8, 92, 40.8, None, 40.8):
+        backend._temp_fn.value = temp
+        for _ in range(25):
+            backend._apply_once()
+        assert mem.mem[GO1_SFNT] == 1
+        if temp is None or temp == 92:
+            assert mem.table() == [100] * GO1_STEPS
+
+
 def test_failed_readback_is_not_manual(tmp_path):
     _dmi(str(tmp_path))
     mem = FakeMem()
