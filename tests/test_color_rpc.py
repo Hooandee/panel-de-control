@@ -533,6 +533,29 @@ def test_night_state_persists(tmp_path, monkeypatch):
     assert st["schedule_enabled"] is True and st["start"] == 1320 and st["warmth"] == 30
 
 
+def test_pragmata_exit_releases_only_hdr_enabled_by_panel(tmp_path, monkeypatch):
+    p, _ = _make_plugin(tmp_path, monkeypatch)
+    p._init()
+    p._device = dataclasses.replace(p._device, hdr=True)
+    p._color.set_hdr("global", False)
+    p._color.set_hdr("game", True, appid="ns:pragmata")
+    output = {"hdr": False}
+
+    def run(args):
+        if args[0] == "hdr_enabled":
+            output["hdr"] = args[1] == "1"
+        return 0, ""
+
+    monkeypatch.setattr(p._hdr_backend, "_run", run)
+    monkeypatch.setattr(p._hdr_backend, "feedback", lambda: (192615, output["hdr"]))
+    for initial in (False, True):
+        output["hdr"] = initial
+        asyncio.run(p.set_current_game("ns:pragmata"))
+        assert output["hdr"]
+        asyncio.run(p.set_current_game(None))
+        assert output["hdr"] is initial
+
+
 def test_hdr_state_shape_and_gating(tmp_path, monkeypatch):
     p, _ = _make_plugin(tmp_path, monkeypatch)
     st = asyncio.run(p.get_hdr_state())

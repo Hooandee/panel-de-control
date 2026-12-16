@@ -994,6 +994,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # HDR output on/off (gamescope). State lives in settings (hdr_enabled); gated to
         # HDR-capable panels with gamescope.
         self._hdr_backend = HdrBackend(run_gamescopectl)
+        self._hdr_lock = threading.Lock()
         self._screen_sleep = ScreenSleep()
         self._input_wake = InputWake()
         self._screen_lease_at = 0.0
@@ -3649,6 +3650,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
                     },
                 }
         screen = self._screen_sleep
+        hdr = getattr(getattr(self, "_hdr_backend", None), "last_transition", None)
+        if hdr:
+            backend = {**backend, "hdr": hdr}
         return {"backend": backend, "frontend": frontend,
                 "screen_off": {"supported": screen.supported, "asleep": screen.asleep,
                                "detail": screen.detail, "gamescope": screen.version}}
@@ -14032,6 +14036,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             if not follow and not self._color.has_game(appid):
                 self._color.create_game_from_global(appid)
             self._color.set_follow_global(appid, bool(follow))
+            self._reapply_hdr()
             self._reapply_color()
         return await self._offload_call(self._color_state)
 
@@ -14253,18 +14258,22 @@ class Plugin(AmbientRpc, HudV2Rpc):
         }
 
     def _reapply_hdr(self) -> None:
-        # Gate on the effective per-game HDR (skips a no-op executor hop on the common
-        # path); the supported probe (may spawn gamescopectl) runs off-loop below.
-        if self._color.hdr(self._current_appid):
+        if self._device.hdr:
             self._offload(self._reapply_hdr_sync)
 
-    def _reapply_hdr_sync(self) -> None:
-        """Re-assert HDR ON (never force a supported panel OUT of an HDR mode set
-        elsewhere, e.g. Steam's own toggle)."""
+    def _reapply_hdr_sync(self, explicit_appid=_RPC_CONTEXT_UNSET) -> None:
         try:
-            if self._hdr_supported() and self._color.hdr(self._current_appid):
-                ok = self._hdr_backend.set_enabled(True)
-                self._log_display_transition("hdr", ok=ok is not False, enabled=True)
+            with self._hdr_lock:
+                if not self._hdr_supported():
+                    return
+                current = self._current_appid
+                enabled = self._color.hdr(current)
+                ok = self._hdr_backend.reconcile(
+                    enabled, explicit=explicit_appid == current,
+                    temporary=current is not None and not self._color.hdr(None),
+                )
+                if ok is not None:
+                    self._log_display_transition("hdr", ok=ok, enabled=enabled)
         except Exception as error:  # noqa: BLE001
             self._log_display_transition("hdr", ok=False, error=type(error).__name__)
 
@@ -14277,11 +14286,13 @@ class Plugin(AmbientRpc, HudV2Rpc):
         states, unlike the resume re-assert which only re-asserts ON)."""
         self._init()
         p = patch if isinstance(patch, dict) else {}
-        if "enabled" in p:
-            self._color.set_hdr(scope, bool(p["enabled"]), appid=appid)
-        enabled = self._color.hdr(self._current_appid)
-        # Off-loop: set_enabled spawns gamescopectl (a no-op when gamescope is absent).
-        self._offload(lambda: self._hdr_backend.set_enabled(enabled))
+        current = self._current_appid
+        if "enabled" not in p:
+            return await self._offload_call(self._hdr_state)
+        self._color.set_hdr(scope, bool(p["enabled"]), appid=appid)
+        if scope == "game" and str(appid) != current:
+            return await self._offload_call(self._hdr_state)
+        await self._offload_call(lambda: self._reapply_hdr_sync(current))
         # Then re-assert the color look — gamescope can drop the loaded LUT on a mode switch.
         self._reapply_color()
         return await self._offload_call(self._hdr_state)
@@ -17136,6 +17147,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._restore_fans_safe() if self._fans_owned_by_panel() else True
         )
         desktop_power_released = self._restore_desktop_power_safe()
+        hdr = getattr(self, "_hdr_backend", None)
+        if hdr is not None:
+            try:
+                hdr.reconcile(False)
+            except Exception:
+                decky.logger.warning("Could not release game HDR")
         self._restore_color_safe()
         self._restore_audio_safe()
         decky.logger.info("Shutdown stage %s:peripheral-handoff-attempted", stage)

@@ -2,6 +2,12 @@
 main (device.hdr AND the color backend's gamescope probe). On/off is all we expose:
 HDR content scans out directly, so its color can't be tuned from here. Never raises."""
 
+import re
+import subprocess
+import time
+
+from pdc_platform.user_session import find_session, session_command
+
 
 class HdrBackend:
     """Toggles gamescope HDR. `runner(args) -> (rc, stdout)` is the shared gamescopectl
@@ -9,6 +15,62 @@ class HdrBackend:
 
     def __init__(self, runner):
         self._run = runner
+        self._owner_pid = None
+        self.last_transition = None
+
+    @staticmethod
+    def feedback():
+        cmd, env, identity = session_command(find_session(), [
+            "xprop", "-display", ":0", "-root", "GAMESCOPE_PID", "GAMESCOPE_HDR_OUTPUT_FEEDBACK",
+        ])
+        if not cmd:
+            return None
+        try:
+            result = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=1, **identity)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        pid = re.search(r"^GAMESCOPE_PID\(CARDINAL\) = ([1-9]\d*)$", result.stdout, re.M)
+        hdr = re.search(r"^GAMESCOPE_HDR_OUTPUT_FEEDBACK\(CARDINAL\) = ([01])$", result.stdout, re.M)
+        if result.returncode == 0 and pid and hdr:
+            return int(pid[1]), hdr[1] == "1"
+        return None
+
+    def reconcile(self, enabled, *, explicit=False, temporary=False):
+        """Only undo an automatic switch in the same Gamescope session."""
+        if not enabled and not explicit and self._owner_pid is None:
+            return None
+        before = self.feedback()
+        if enabled and temporary and not before:
+            self.last_transition = {"requested": True, "result": "baseline_unavailable"}
+            return False
+        if before and before[0] != self._owner_pid:
+            self._owner_pid = None
+        if not enabled and not explicit and (not before or self._owner_pid is None):
+            self.last_transition = {"requested": False, "result": "session_unconfirmed",
+                                    "observed": before and before[1]}
+            return None
+        ok = self.set_enabled(enabled)
+        after = None
+        if ok and before:
+            self._run(["debug_force_repaint"])
+            for attempt in range(5):
+                after = self.feedback()
+                if after is None or after[0] != before[0] or after[1] == enabled:
+                    break
+                if attempt < 4:
+                    time.sleep(0.05)
+            ok = after == (before[0], enabled)
+            if ok and enabled and temporary and not before[1]:
+                self._owner_pid = before[0]
+            elif enabled and temporary and not before[1] and after == before:
+                # Cancel an unconfirmed request before a later scanout can pick it up.
+                self.set_enabled(False)
+                self._owner_pid = None
+        if ok and (not enabled or not temporary):
+            self._owner_pid = None
+        self.last_transition = {"requested": enabled, "ok": ok, "observed": after and after[1],
+                                "previous": before and before[1], "owned": self._owner_pid is not None}
+        return ok
 
     def set_enabled(self, on):
         rc, _ = self._run(["hdr_enabled", "1" if on else "0"])

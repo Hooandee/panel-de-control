@@ -49,7 +49,8 @@ La curva personalizada de cada perfil se conserva al cambiar de modo y se recupe
 
 🎨 **Pantalla.** Colores de un toque (Nativo, Cine, Vivo, Cómodo) o ajuste fino si te gusta
 trastear, aspecto OLED para pantallas LCD, modo nocturno con horario y HDR donde el panel lo
-permite.
+permite. Si Panel activa el HDR para un juego y confirma el cambio, al salir vuelve a SDR
+cuando el perfil global lo pide.
 
 🎧 **Sonido.** Un ecualizador de verdad para todo el sistema, con presets, diez bandas, curvas
 separadas para altavoz y auriculares, realce de graves y nivelado de volumen.

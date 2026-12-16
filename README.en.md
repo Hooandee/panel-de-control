@@ -51,6 +51,8 @@ Each profile keeps its custom curve when you switch modes and restores it when y
 
 🎨 **Display.** One-tap color modes (Native, Cinema, Vivid, Comfort) or fine tuning if you like to
 tinker, an OLED look for LCD screens, scheduled night mode and HDR where the panel supports it.
+If Panel enables HDR for a game and confirms the switch, it restores SDR on exit
+when the global profile calls for it.
 
 🎧 **Sound.** A real system-wide equalizer with presets, ten bands, separate curves for speakers
 and headphones, bass boost and volume leveling.

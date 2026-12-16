@@ -22,3 +22,28 @@ def test_backend_toggles_hdr():
 
 def test_backend_reports_failure():
     assert HdrBackend(_Runner(ok=False)).set_enabled(True) is False
+
+
+def test_temporary_hdr_requires_baseline_and_same_session(monkeypatch):
+    runner = _Runner()
+    backend = HdrBackend(runner)
+    samples = iter([None, (123, False), (123, True), (456, True)])
+    monkeypatch.setattr(backend, "feedback", lambda: next(samples))
+    assert backend.reconcile(True, temporary=True) is False
+    assert not runner.calls
+    assert backend.reconcile(True, temporary=True)
+    backend.reconcile(False)
+    assert ["hdr_enabled", "0"] not in runner.calls
+
+
+def test_unconfirmed_enable_does_not_claim_steam_hdr(monkeypatch):
+    runner = _Runner()
+    backend = HdrBackend(runner)
+    monkeypatch.setattr("display.hdr.time.sleep", lambda _: None)
+    monkeypatch.setattr(backend, "feedback", lambda: (123, False))
+    assert backend.reconcile(True, temporary=True) is False
+    assert runner.calls[-1] == ["hdr_enabled", "0"]
+    runner.calls.clear()
+    monkeypatch.setattr(backend, "feedback", lambda: (123, True))
+    backend.reconcile(False)
+    assert not runner.calls
