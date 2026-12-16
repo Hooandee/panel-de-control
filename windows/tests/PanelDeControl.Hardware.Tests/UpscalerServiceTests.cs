@@ -720,7 +720,8 @@ public sealed partial class UpscalerServiceTests : IDisposable
         var service = Service(prepare: PrepareCache, launchOptions: steam);
         await Send(service, UpscalersRequest.AddMod("1245620", ModZip(Downloads), null, true));
 
-        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true));
+        Assert.True((await Send(service, UpscalersRequest.Game("1245620"))).Game!.AntiCheat);
+        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true, confirmAntiCheat: true));
         await RunDeferredAsync();
 
         Assert.Equal(UpscalerJobStates.Done, service.Job!.State);
@@ -742,7 +743,7 @@ public sealed partial class UpscalerServiceTests : IDisposable
         var game = AddEldenRing();
         var service = Service(prepare: PrepareCache, launchOptions: steam);
         await Send(service, UpscalersRequest.AddMod("1245620", ModZip(Downloads), null, true));
-        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true));
+        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true, confirmAntiCheat: true));
         await RunDeferredAsync();
         Assert.Equal(UpscalerJobStates.Done, service.Job!.State);
 
@@ -763,7 +764,7 @@ public sealed partial class UpscalerServiceTests : IDisposable
         Assert.Equal(old + " %command% -novid", steam.Value);
 
         var service = Service(launchOptions: steam);
-        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true));
+        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true, confirmAntiCheat: true));
         await RunDeferredAsync();
 
         Assert.Equal(moved + " %command% -novid", steam.Value);
@@ -781,7 +782,7 @@ public sealed partial class UpscalerServiceTests : IDisposable
         await steam.WriteAsync(1245620, "-novid", false, CancellationToken.None);
 
         var service = Service(launchOptions: steam);
-        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true));
+        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true, confirmAntiCheat: true));
         await RunDeferredAsync();
 
         Assert.Equal("-novid", steam.Value);
@@ -798,7 +799,7 @@ public sealed partial class UpscalerServiceTests : IDisposable
         var steam = new FakeLaunchOptions("-novid");
         var service = Service(prepare: PrepareCache, launchOptions: steam);
 
-        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true));
+        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true, confirmAntiCheat: true));
         await RunDeferredAsync();
 
         Assert.Equal(UpscalerJobStates.Done, service.Job!.State);
@@ -814,7 +815,7 @@ public sealed partial class UpscalerServiceTests : IDisposable
         var service = Service(prepare: PrepareCache, launchOptions: steam);
         await Send(service, UpscalersRequest.AddMod("1245620", ModZip(Downloads), null, true));
 
-        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true));
+        await Send(service, UpscalersRequest.Install("1245620", "fsr-3.1", null, null, true, confirmAntiCheat: true));
         await RunDeferredAsync();
 
         var wrapper = "\"" + Path.Combine(Target(game), "eldenring.exe") + "\"";
