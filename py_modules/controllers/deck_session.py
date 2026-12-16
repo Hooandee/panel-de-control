@@ -21,15 +21,16 @@ def available():
 
 
 def controller_present():
-    return any("28de:1205" in os.path.realpath(node).lower()
-               and ":1.2/" in os.path.realpath(node)
-               for node in glob.glob("/sys/class/hidraw/hidraw*"))
+    paths = map(os.path.realpath, glob.glob("/sys/class/hidraw/hidraw*"))
+    return any("28de:1205" in path.lower() and ":1.2/" in path for path in paths)
 
 
-def manager_free():
+def manager_free() -> bool | None:
     states = detect._run(["systemctl", "is-active", "inputplumber.service", "hhd.service",
                           "hhd@*.service", "hhd_local@*.service"], timeout=0.5).splitlines()
-    return bool(states) and all(state in ("inactive", "failed", "unknown") for state in states)
+    if not states:
+        return None
+    return all(state in ("inactive", "failed", "unknown") for state in states)
 
 
 def valid(overrides):
@@ -84,14 +85,15 @@ class PaddleSession:
     def apply(self, overrides):
         if self.closed or not valid(overrides):
             return False
-        if overrides and not manager_free():
-            self.stop()
-            self.status = "manager_unavailable"
-            return False
-        if self.running() and self.applied == overrides:
+        free = manager_free() if overrides else True
+        # A systemctl timeout can keep an unchanged worker, never start one.
+        if free is not False and overrides and self.running() and self.applied == overrides:
             return True
         self.stop()
         if self.status == "stop_failed":
+            return False
+        if not free:
+            self.status = "manager_unavailable"
             return False
         if not overrides:
             return True

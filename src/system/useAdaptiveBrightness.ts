@@ -1,5 +1,5 @@
 import { findModuleChild } from "@decky/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { recordUiEvent } from "./uiEvents";
 
 type Store = {
@@ -25,63 +25,60 @@ function displayStore(): Store | undefined {
 }
 
 export function useAdaptiveBrightness(watch = true) {
-  const requested = useRef<boolean | null>(null);
-  const [control, setControl] = useState<{ store: Store; available: boolean; enabled?: boolean } | null>(null);
+  const [control, setControl] = useState<{ available: boolean; enabled?: boolean; setEnabled(value: boolean): void }>();
   useEffect(() => {
-    if (!watch) return undefined;
+    if (!watch) return;
     let active = true;
-    try {
-      let store = displayStore();
-      let confirmation: ReturnType<typeof setTimeout> | undefined;
-      const refresh = (final = false) => {
-        if (!active) return;
-        if (!store) {
-          try { store = displayStore(); } catch { return; }
-        }
-        if (!store) return;
-        const settings = store.msgSettings;
-        const enabled = settings?.display_adaptive_brightness_enabled;
-        const available = settings?.is_adaptive_brightness_available;
-        if (requested.current !== null && typeof enabled === "boolean" && (final || enabled === requested.current)) {
-          recordUiEvent("display", "adaptive_readback", { requested: requested.current, enabled }, enabled === requested.current);
-          requested.current = null;
-        }
-        setControl(typeof available === "boolean" ? { store, available, enabled } : null);
-      };
-      const system = SteamClient.System as unknown as {
-        RegisterForSettingsChanges(cb: () => void): { unregister?(): void } | undefined;
-      };
-      // Steam can dispatch the notification before its own store consumes it.
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const subscription = system.RegisterForSettingsChanges(() => {
-        clearTimeout(timer);
-        timer = setTimeout(() => refresh(), 0);
-        if (requested.current !== null) {
-          clearTimeout(confirmation);
-          confirmation = setTimeout(() => refresh(true), 500);
-        }
-      });
-      refresh();
-      return () => {
-        active = false;
-        clearTimeout(timer);
+    let store: Store | undefined;
+    let requested: boolean | undefined;
+    let confirmation: ReturnType<typeof setTimeout> | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let subscription: { unregister?(): void } | undefined;
+
+    function refresh(final = false) {
+      if (!active) return;
+      try { store ??= displayStore(); } catch { return; }
+      const available = store?.msgSettings?.is_adaptive_brightness_available;
+      const enabled = store?.msgSettings?.display_adaptive_brightness_enabled;
+      if (requested !== undefined && (final || enabled === requested)) {
         clearTimeout(confirmation);
-        subscription?.unregister?.();
-      };
-    } catch {
-      return undefined;
+        recordUiEvent("display", "adaptive_readback", { requested, enabled }, enabled === requested);
+        requested = undefined;
+      }
+      setControl(typeof available === "boolean" ? { available, enabled, setEnabled } : undefined);
     }
-  }, [watch]);
-  function setEnabled(enabled: boolean) {
-    if (!control?.available) return;
+
+    function setEnabled(enabled: boolean) {
+      if (!active || !store?.msgSettings?.is_adaptive_brightness_available) return;
+      clearTimeout(confirmation);
+      try {
+        store.SetDisplayAdaptiveBrightnessEnabled(enabled);
+        requested = enabled;
+        confirmation = setTimeout(() => refresh(true), 500);
+        recordUiEvent("display", "adaptive_requested", { enabled });
+      } catch {
+        requested = undefined;
+        recordUiEvent("display", "adaptive_requested", { enabled }, false);
+      }
+    }
+
+    refresh();
     try {
-      requested.current = enabled;
-      control.store.SetDisplayAdaptiveBrightnessEnabled(enabled);
-      recordUiEvent("display", "adaptive_requested", { enabled });
-    } catch {
-      requested.current = null;
-      recordUiEvent("display", "adaptive_requested", { enabled }, false);
-    }
-  }
-  return { available: control?.available, enabled: control?.enabled, setEnabled };
+      const system = SteamClient.System as unknown as {
+        RegisterForSettingsChanges(cb: () => void): typeof subscription;
+      };
+      subscription = system.RegisterForSettingsChanges(() => {
+        // Steam can notify before its store consumes the new settings.
+        clearTimeout(timer);
+        timer = setTimeout(refresh, 0);
+      });
+    } catch { /* Older clients only support direct readback. */ }
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      clearTimeout(confirmation);
+      subscription?.unregister?.();
+    };
+  }, [watch]);
+  return watch && control ? control : { available: undefined, enabled: undefined, setEnabled: (_: boolean) => {} };
 }

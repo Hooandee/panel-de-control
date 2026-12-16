@@ -158,7 +158,8 @@ export function serialize(p: Parsed): string {
       const index = inner.indexOf(token);
       if (index >= 0) parts.push(...inner.splice(index, 1));
     }
-    parts.push("env", "-i", ...inner, ...p.wrappers.slice(2));
+    const at = envAssignmentIndex(p.wrappers);
+    parts.push(...p.wrappers.slice(0, at), ...inner, ...p.wrappers.slice(at));
   } else {
     parts.push(...assignments, ...p.wrappers);
   }
@@ -207,6 +208,17 @@ export function addWrapper(p: Parsed, token: string): Parsed {
   const others = p.wrappers.filter((w) => w !== token);
   const at = innerLauncherIndex(others);
   return { ...p, wrappers: [...others.slice(0, at), token, ...others.slice(at)] };
+}
+
+// env stops parsing options at the first assignment.
+function envAssignmentIndex(words: string[]): number {
+  let i = 2;
+  while (words[i]?.startsWith("-")) {
+    const option = words[i++];
+    if (option === "--") break;
+    if (["-u", "--unset", "-C", "--chdir", "-S", "--split-string", "-a", "--argv0"].includes(option)) i++;
+  }
+  return i;
 }
 
 function wrapperToken(token: string, word: string, previous: string | undefined): boolean {

@@ -38,6 +38,16 @@ it("includes Steam's adaptive mode in a report without opening the brightness ca
   expect(h.set).not.toHaveBeenCalled();
 });
 
+it("reads back the setting even when Steam sends no change notification", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("SteamClient", { System: { RegisterForSettingsChanges: () => undefined } });
+  const { result } = renderHook(() => useAdaptiveBrightness());
+  act(() => result.current.setEnabled(false));
+  h.settings.display_adaptive_brightness_enabled = false;
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  expect(result.current.enabled).toBe(false);
+});
+
 it("lets the Go S use its saved brightness and follows Steam's confirmation", async () => {
   vi.useFakeTimers();
   vi.stubGlobal("SteamClient", { System: { RegisterForSettingsChanges(cb: () => void) {

@@ -19,9 +19,9 @@ const TOOLS: LaunchTools = {
   distro: "bazzite", locale_reliable: true,
 };
 
-it("keeps the clean environment when removing MangoHud and adding a game flag together", () => {
-  const baseline = parse("OUTER=1 env -i FOO=bar mangohud --dlsym %command%");
-  expect(buildLaunchOptions(baseline, { noVideo: true })).toBe("OUTER=1 env -i FOO=bar %command% -novid");
+it.each(["env -i", "env -i -u DISPLAY", "env -i --unset=DISPLAY --"])("preserves %s when removing MangoHud and adding a flag", env => {
+  const baseline = parse(`OUTER=1 ${env} FOO=bar mangohud --dlsym %command%`);
+  expect(buildLaunchOptions(baseline, { noVideo: true })).toBe(`OUTER=1 ${env} FOO=bar %command% -novid`);
 });
 
 describe("detectSelections", () => {

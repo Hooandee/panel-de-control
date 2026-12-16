@@ -245,18 +245,19 @@ class DeckBackend(ProfileBackend):
             "follows_global": self.is_following_global(appid), "has_game_profile": self.has_game(appid),
         })
 
-    def edit(self, current, scope, appid, source=None, targets=None):
+    def edit(self, current, scope, appid, source=None, targets=None, *, reset=False):
         from controllers.deck_paddles import PADDLES
         from controllers.deck_session import valid
 
         if scope == "game" and (current is None or str(current) != str(appid)):
             return self.get_config(current)
-        if source is not None and (source not in PADDLES or (targets != [] and not valid({source: targets}))):
+        if not reset and (not isinstance(source, str) or source not in PADDLES
+                          or (targets != [] and not valid({source: targets}))):
             return self.get_config(current)
         with self._lock:
             previous = self.effective_overrides(current)
             updated = self._store.overrides_for(scope, appid)
-            if source is None:
+            if reset:
                 updated.clear()
             elif targets:
                 updated[source] = targets

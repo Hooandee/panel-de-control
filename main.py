@@ -3870,12 +3870,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
 
     async def set_controller_button(self, source: str, targets: list,
                                     scope: str = "global", appid=None) -> dict:
-        """Remap one extra button in a scope (global / a game; InputPlumber only,
-        no-op on others). Editing tracks the applied set so the game-change re-apply
-        can tell whether anything changed."""
+        """Remap one extra button in the global or current game profile."""
         self._init()
         if isinstance(self._controller_backend, controller_factory.DeckBackend):
-            return await self._edit_deck_paddles(scope, appid, source, targets)
+            return await self._edit_deck_paddles(scope, appid, source=source, targets=targets)
         scope = self._resolve_scope(scope, appid)  # game+no-appid → global; pins _current_appid
         if scope is None:
             return await self._offload_call(
@@ -3886,10 +3884,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._current_appid)
         return cfg
 
-    async def _edit_deck_paddles(self, scope, appid, source=None, targets=None):
+    async def _edit_deck_paddles(self, scope, appid, **edit):
         backend = self._controller_backend
         return await self._offload_controller_action_call(
-            lambda: backend.edit(self._current_appid, scope, appid, source, targets)
+            lambda: backend.edit(self._current_appid, scope, appid, **edit)
             if self._module_enabled("mandos") and scope in ("global", "game")
             else backend.get_config(self._current_appid))
 
@@ -3947,10 +3945,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._controller_action_inflight = False
 
     async def reset_controller(self, scope: str = "global", appid=None) -> dict:
-        """Reset a scope's remap to the device default (InputPlumber; no-op on others)."""
+        """Reset a scope's remap to the device default."""
         self._init()
         if isinstance(self._controller_backend, controller_factory.DeckBackend):
-            return await self._edit_deck_paddles(scope, appid)
+            return await self._edit_deck_paddles(scope, appid, reset=True)
         scope = self._resolve_scope(scope, appid)
         if scope is None:
             return await self._offload_call(
@@ -14354,8 +14352,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 self._reapply_hdr(retries - 1)
 
         def done():
-            transition = self._hdr_backend.last_transition or {}
-            if retries and transition.get("result") == "session_unconfirmed" and transition.get("observed") is None:
+            if retries and self._hdr_backend.restore_pending and not self._color.hdr(current):
                 asyncio.get_running_loop().call_later(2, retry)
 
         self._offload(self._reapply_hdr_sync, done)
@@ -14381,8 +14378,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         return await self._offload_call(self._hdr_state)
 
     async def set_hdr(self, patch: dict, scope: str = "global", appid=None) -> dict:
-        """Turn HDR on/off for a scope and apply at once (an explicit toggle applies both
-        states, unlike the resume re-assert which only re-asserts ON)."""
+        """Apply an explicit HDR choice, even when Panel did not enable HDR."""
         self._init()
         p = patch if isinstance(patch, dict) else {}
         current = self._current_appid

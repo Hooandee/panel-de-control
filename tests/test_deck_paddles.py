@@ -45,6 +45,22 @@ def test_saved_shortcuts_recover_when_hidraw_appears_after_boot_retries(tmp_path
     assert not pending
 
 
+def test_manager_timeout_keeps_only_an_already_running_profile(monkeypatch):
+    from controllers import deck_session
+
+    session = deck_session.PaddleSession(None)
+    capture = {"LeftPaddle1": [{"gamepad": "Screenshot"}]}
+    monkeypatch.setattr(deck_session.detect, "_run", lambda *args, **kwargs: "")
+    assert not session.apply(capture)
+    session.proc = SimpleNamespace(poll=lambda: None, stdin=SimpleNamespace(close=lambda: None), wait=lambda **kw: 0)
+    session.applied = capture
+    assert session.apply(capture)
+    assert session.running()
+    monkeypatch.setattr(deck_session.detect, "_run", lambda *args, **kwargs: "inactive\nactive\n")
+    assert not session.apply(capture)
+    assert not session.running()
+
+
 def test_game_profile_survives_global_reset_and_rejected_switch(tmp_path, monkeypatch):
     store = RemapStore(str(tmp_path / "remap.json"))
     backend = factory.DeckBackend(store, "steam_deck_oled")
@@ -52,8 +68,10 @@ def test_game_profile_survives_global_reset_and_rejected_switch(tmp_path, monkey
     monkeypatch.setattr(backend.session, "apply", lambda data: applied.append(data) or True)
     capture = [{"gamepad": "Screenshot"}]
     backend.edit(None, "global", None, "LeftPaddle1", capture)
+    backend.edit(None, "global", None, None, [])
+    assert store.effective_overrides(None) == {"LeftPaddle1": capture}
     backend.follow("588650", False)
-    backend.edit("588650", "global", None)
+    backend.edit("588650", "global", None, reset=True)
     assert applied[-1] == {"LeftPaddle1": capture}
     assert not store.effective_overrides(None)
     backend.edit("588650", "game", "999", "LeftPaddle1", [])

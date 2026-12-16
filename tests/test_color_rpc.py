@@ -562,23 +562,32 @@ def test_exit_rechecks_gamescope_after_transient_loss(tmp_path, monkeypatch):
     p._device = dataclasses.replace(p._device, hdr=True)
     p._color.set_hdr("global", False)
     writes = []
-    monkeypatch.setattr(p._hdr_backend, "_run", lambda args: (writes.append(args) or 0, ""))
+
+    def run(args):
+        writes.append(args)
+        if fail_write and args == ["hdr_enabled", "0"] and writes.count(args) == 1:
+            return 1, ""
+        return 0, ""
+
+    monkeypatch.setattr(p._hdr_backend, "_run", run)
     monkeypatch.setattr(p, "_offload", lambda fn, done: (fn(), done()))
 
     async def exit_game():
         pending = []
         monkeypatch.setattr(asyncio.get_running_loop(), "call_later", lambda delay, fn: pending.append(fn))
         p._reapply_hdr()
-        assert ["hdr_enabled", "0"] not in writes
+        assert writes.count(["hdr_enabled", "0"]) == int(fail_write)
         pending.pop()()
+        assert not pending
 
-    for pid in (192615, 456):
+    for pid, fail_write in ((192615, False), (456, False), (192615, True), (456, True)):
         writes.clear()
-        samples = iter([(192615, False), (192615, True), None, (pid, True), (pid, False)])
+        before = (192615, True) if fail_write else None
+        samples = iter([(192615, False), (192615, True), before, (pid, True), (pid, False)])
         monkeypatch.setattr(p._hdr_backend, "feedback", lambda: next(samples))
         assert p._hdr_backend.reconcile(True, temporary=True)
         asyncio.run(exit_game())
-        assert (["hdr_enabled", "0"] in writes) == (pid == 192615)
+        assert writes.count(["hdr_enabled", "0"]) == int(fail_write) + int(pid == 192615)
 
 
 def test_missing_gamescope_baseline_keeps_game_hdr_off(tmp_path, monkeypatch):

@@ -36,9 +36,13 @@ class HdrBackend:
             return int(pid[1]), hdr[1] == "1"
         return None
 
+    @property
+    def restore_pending(self):
+        return self._owner_pid is not None or self._pending_pid is not None
+
     def reconcile(self, enabled, *, explicit=False, temporary=False):
         """Only undo an automatic switch in the same Gamescope session."""
-        if not enabled and not explicit and self._owner_pid is None and self._pending_pid is None:
+        if not enabled and not explicit and not self.restore_pending:
             return None
         before = self.feedback()
         if enabled and temporary and not before:

@@ -470,10 +470,8 @@ function freezeTheme(theme: CssLoaderTheme): Readonly<CssLoaderTheme> {
   return Object.freeze({ ...theme, patches: Object.freeze(theme.patches.map(freezePatch)) });
 }
 
-// Duo's dropdown discovery reads contextType on unrelated Steam components.
-// On React 19 this arms Decky's FCTrampoline: the next notification can replace
-// React.createElement with a stub and tear down Big Picture (React #31).
-// Complete the paired read synchronously, before React renders again.
+// Duo's contextType probe arms Decky's React 19 trampoline. Complete the paired
+// read before a notification can replace React.createElement with a stub.
 function finishDuoProbe(): void {
   const host = globalThis as {
     SP_REACTDOM?: { version?: string };
@@ -781,8 +779,7 @@ export class ThemeExtensionRuntimeHost {
       if (matches.length !== 1) continue;
       const [descriptor] = matches;
       const key = descriptorKey(descriptor);
-      // Duo 0.9.0 reads live CSS variables rather than context.theme.patches.
-      // Rebuilding Home for a cosmetic change also tears down its input and focus.
+      // Duo 0.9.0 reads cosmetic options from live CSS variables.
       const signature = descriptor.catalogId === "hooandee-duo" && descriptor.version === "0.9.0"
         ? runtimeStructure(theme) : themeFingerprint(theme);
       selections.push({ descriptor, theme, key, fingerprint: `${key}\0${signature}` });
