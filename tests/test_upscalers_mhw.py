@@ -78,6 +78,20 @@ def test_world_installs_bridge_and_restores_only_owned_settings(world, bom):
     assert graphics.read_bytes() == bom + b'[GraphicsOption]\r\nResolution=1280x720\r\nNVIDIA DLSS=Off\r\nDirectX12Enable=Off\r\n'
 
 
+def test_world_repair_keeps_custom_plugin_settings(world):
+    service, root, _ = world
+    choice = {'build': 'fsr-4.1.2-beta', 'quality': 'quality', 'model': 'lite'}
+    plugin = root / 'OptiScaler/plugins/MHW-FSR.ini'
+    for quality in ('quality', 'balanced'):
+        checkpoint = service.begin_scaler_transition('582010')
+        service.install('582010', {**choice, 'quality': quality})
+        service.finish_scaler_transition('582010', checkpoint['token'])
+        if quality == 'quality':
+            plugin.write_text(plugin.read_text() + '\n[Keys]\nToggle=F10\n')
+    assert ini.read(plugin.read_text(), 'Keys.Toggle') == 'F10'
+    assert ini.read(plugin.read_text(), 'FSR.QualityPreset') == 'Balanced'
+
+
 def test_world_preserves_existing_loader(world):
     service, root, verbs = world
     loader = _write(root / 'DINPUT8.dll', b'other loader')

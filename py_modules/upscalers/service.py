@@ -2057,6 +2057,10 @@ class UpscalerService:
             settings = {"ERSS/ERSS.toml": {"Upscale.Provider": "2", "Upscale.Quality": "2", "FrameGen.Provider": "2"}}
         # The mod's settings as the user left them: the old install takes those files away with it.
         kept_settings = {relative: _small_text(target / relative) for relative in settings}
+        mhw_seed = None
+        if (mhw and "mhw-fsr" in (previous.get("recipe_dependencies") or ())
+                and previous.get("target") == str(target) and (target / _MHW_INI).exists()):
+            mhw_seed = _mhw_settings(target / _MHW_INI, choice)
         helix_backbuffer = wants_helix_fg and helixsr_fg.needs_backbuffer(recipe)
         hudless_before = previous.get("helix_hudless_before")
         live_hudless = None
@@ -2228,7 +2232,7 @@ class UpscalerService:
             owned = set(mod_sources)
             if mhw:
                 seed = Path(prepared) / "MHW-FSR.ini"
-                seed.write_text(_mhw_settings(sources[_MHW_INI], choice), encoding="utf-8")
+                seed.write_text(mhw_seed or _mhw_settings(sources[_MHW_INI], choice), encoding="utf-8")
                 sources[_MHW_INI] = seed
                 owned.add(_MHW_INI)
                 loader = Path(prepared) / "dinput8.ini"
