@@ -1110,6 +1110,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             else None
         )
         self._current_appid = None
+        self._game_power_peak = {}
         self._current_game_name = None  # display name of the running game (for the HUD)
         # HUD (MangoHud) plugin-state metrics: the presets.conf path + the shown pdc
         # ids, cached by _apply_hud so the auto loop can re-bake fresh values each tick
@@ -7379,8 +7380,10 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 if primary_reading is not None
                 else None
             )
+        peak = self._game_power_peak.get("sample")
         return {
             "watts": pr["watts"],
+            **({"game_peak": peak} if peak else {}),
             "gpu_busy": pr["gpu_busy"],
             "auto_tdp": auto,
             "setpoint": setpoint,
@@ -9431,7 +9434,28 @@ class Plugin(AmbientRpc, HudV2Rpc):
         eligible = self._overshoot_eligible(command, hold, outcome.status)
         if eligible:
             reader = getattr(self, "_power_reader", None)
+            # A game switch replaces the container, so an in-flight sample
+            # cannot leak into the next session (even for the same appid).
+            session = self._game_power_peak
+            game = self._current_appid
+            menu = self._tdp_menu_context()
             watts = reader.read_watts() if reader is not None else None
+            # Reuse the guard's paired readback even when the QAM is closed.
+            pl1 = observation.surfaces.get(command.backend.name, {}).get("pl1")
+            source = getattr(reader, "apu_power_source", None)
+            if (
+                not menu and not self._tdp_menu_context() and command.primary_rail == "pl1"
+                and pl1 and pl1.applied_w is not None and pl1.applied_w > 0
+                and isinstance(watts, (int, float)) and math.isfinite(watts)
+                and watts > session.get("sample", {}).get("watts", 0)
+                and command.generation == self._tdp_generation
+                and callable(source)
+            ):
+                try:
+                    if source():
+                        session["sample"] = {"appid": game, "watts": watts, "pl1": pl1.applied_w}
+                except OSError:
+                    pass  # A disappearing sensor must not interrupt TDP reconciliation.
         method = monitor.observe(
             now,
             self._current_appid,
@@ -12613,6 +12637,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 ownership.set_context(current)
             self._advance_tdp_generation()
         previous = getattr(self, "_current_appid", None)
+        self._game_power_peak = {}
         self._current_appid = current
         self._current_appid_at = time.monotonic()
         self._track_game_session(previous, current, launch)

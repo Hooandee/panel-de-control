@@ -2,7 +2,7 @@ import { CSSProperties, FC, useState } from "react";
 import { Focusable, SliderField } from "@decky/ui";
 import { LuChevronDown, LuChevronRight } from "react-icons/lu";
 
-import { Levels, LevelBound, BoostMode, SteamDeckPptState } from "../api";
+import { Levels, LevelBound, BoostMode, PowerDraw, SteamDeckPptState } from "../api";
 import { useI18n } from "../i18n";
 import { offsetOf } from "../tdp/logic";
 import { MarqueeText } from "./MarqueeText";
@@ -10,6 +10,7 @@ import { segmentGroupStyle, segmentItemStyle } from "./segmented";
 import { theme } from "../theme";
 
 interface AdvancedBoostProps {
+  gamePeak?: PowerDraw["game_peak"];
   levels: Levels;
   mode: BoostMode;
   bounds: { pl2?: LevelBound; pl3?: LevelBound };
@@ -22,6 +23,7 @@ interface AdvancedBoostProps {
 const MODES: BoostMode[] = ["estable", "auto", "custom"];
 
 export const AdvancedBoost: FC<AdvancedBoostProps> = ({
+  gamePeak,
   levels,
   mode,
   bounds,
@@ -117,6 +119,11 @@ export const AdvancedBoost: FC<AdvancedBoostProps> = ({
         <>
           <div style={{ fontSize: "var(--pdc-boost-caption, 12px)", color: theme.color.textMuted, marginTop: theme.space.sm }}>
             {isDeckPpt ? t("tdp.deckPpt.hint") : t(`tdp.boost.hint.${mode}`)}
+            {!isDeckPpt && gamePeak && (
+              <div style={{ marginTop: theme.space.xs }}>
+                {t("tdp.boost.gamePeak", { watts: gamePeak.watts, pl1: gamePeak.pl1 })}
+              </div>
+            )}
           </div>
 
           <Focusable data-pdc-part="boost-modes" flow-children="row" style={{ ...segmentGroupStyle, gap: theme.space.sm, marginTop: theme.space.sm }}>

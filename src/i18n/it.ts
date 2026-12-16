@@ -1515,6 +1515,7 @@ export const it: Record<string, string> = {
   "tdp.fwmode.active": "In questa modalità, il firmware controlla la potenza, e la ventola finché Ventole è su Auto. Sposta il cursore per personalizzarle.",
   "tdp.fwmode.custom": "Modalità personalizzata: regola la potenza con il cursore.",
   "tdp.boost.title": "Boost",
+  "tdp.boost.gamePeak": "Picco misurato in questa partita: {watts} W. Limite di potenza sostenuta in quel momento: {pl1} W.",
   "tdp.boost.mode.estable": "Stabile",
   "tdp.boost.mode.auto": "Auto",
   "tdp.boost.mode.custom": "Personalizzato",

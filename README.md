@@ -38,7 +38,8 @@ portugués de Brasil y francés.
 
 ⚡ **Potencia.** El TDP con el rango real de tu equipo, presets a tu gusto y un perfil distinto
 para cada juego. El Auto-TDP sube o baja los vatios según lo que pida el juego, así tienes los FPS
-que necesitas sin gastar batería de más.
+que necesitas sin gastar batería de más. Con TDP manual y una APU compatible, abre Boost para ver
+el pico medido en la partida y el límite sostenido que había en ese momento.
 
 🌀 **Ventiladores.** Temperaturas y RPM en directo, y curvas que dibujas con el dedo. Con el uso
 aprende cómo se calienta cada juego y te propone una curva pensada para él.

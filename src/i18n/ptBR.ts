@@ -1651,6 +1651,7 @@ export const ptBR: Record<string, string> = {
   "tdp.fwmode.active": "O firmware controla a energia neste modo, e a ventoinha enquanto Ventoinhas estiver em Auto. Mova o controle deslizante para personalizar.",
   "tdp.fwmode.custom": "Modo personalizado: ajuste a energia com o controle deslizante.",
   "tdp.boost.title": "Boost",
+  "tdp.boost.gamePeak": "Pico medido nesta partida: {watts} W. Limite de potência sustentada naquele momento: {pl1} W.",
   "tdp.boost.mode.estable": "Estável",
   "tdp.boost.mode.auto": "Auto",
   "tdp.boost.mode.custom": "Personalizado",

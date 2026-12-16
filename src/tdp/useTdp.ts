@@ -164,10 +164,14 @@ export function useTdp(): TdpControl {
 
   // Re-fetch TDP on a charger flip so the ceiling (battery vs charger) updates.
   const lastAc = useRef<boolean | null>(null);
+  const appid = game?.appid;
   useEffect(() => {
+    let active = true;
+    setPower(null);
     const tick = () =>
       getPowerDraw()
         .then((p) => {
+          if (!active) return;
           setPower(p);
           setTdp((current) =>
             current ? { ...current, ownership: p.ownership } : current
@@ -178,10 +182,12 @@ export function useTdp(): TdpControl {
         .catch(() => {});
     tick();
     const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [refresh]);
+    return () => {
+      active = false;
+      clearInterval(id);
+    };
+  }, [refresh, appid]);
 
-  const appid = game?.appid;
   useEffect(() => {
     let alive = true;
     const unsubscribe = subscribePowerOwnershipChanged((owner) => {

@@ -572,6 +572,7 @@ export const applyPowerPreset =
   callable<[watts: number, scope: TdpScope, appid: string | null, boost: PowerPresetBoost | null, contextAppid: string | null], TdpApplyResult>("apply_power_preset");
 
 export interface PowerDraw {
+  game_peak?: { appid: string; watts: number; pl1: number };
   watts: number | null;
   gpu_busy: number | null;
   auto_tdp: boolean;
