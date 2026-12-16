@@ -1136,6 +1136,8 @@ export const it: Record<string, string> = {
   "mandos.inherit": "Questo gioco usa la configurazione globale finché non modifichi un pulsante.",
   "mandos.remap.reset": "Ripristina valori predefiniti",
   "mandos.remap.default": "Predefinito",
+  "mandos.desc.selective": "Aggiungi scorciatoie ai pulsanti posteriori. Se un pulsante ha già un’azione in Steam Input, potrebbero essere eseguite entrambe.",
+  "mandos.remap.failed": "Impossibile applicare la scorciatoia. Verifica che InputPlumber sia installato e riprova.",
   "mandos.settings.title": "Impostazioni controller",
   "mandos.settings.note": "Per rimappare i pulsanti posteriori per ogni gioco, seleziona «Steam Input» e configurali in Steam.",
   "mandos.targets.buttons": "Pulsanti",

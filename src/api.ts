@@ -147,6 +147,7 @@ export const resetUiModules = callable<[], { disabled: string[] }>("reset_module
 
 export interface DeviceInfo {
   key: string;
+  selective_paddles?: boolean;
   display_name: string;
   chip: string;
   vendor: string;
@@ -1178,6 +1179,8 @@ export interface RemapButton {
 export interface ControllerConfig {
   // Which resident daemon owns the gamepad (we cooperate with it, never grab).
   manager: "hhd" | "inputplumber" | "none";
+  selective?: boolean;
+  apply_failed?: boolean;
   manager_version: string | null;
   supported: boolean;
   // "remap" = per-button editor (InputPlumber); "settings" = mode/paddles (HHD).

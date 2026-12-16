@@ -1267,6 +1267,8 @@ export const ptBR: Record<string, string> = {
   "mandos.inherit": "Este jogo usa a configuração global até que você altere um botão.",
   "mandos.remap.reset": "Redefinir para os padrões",
   "mandos.remap.default": "Padrão",
+  "mandos.desc.selective": "Adicione atalhos aos botões traseiros. Se um botão já tiver uma ação no Steam Input, as duas ações poderão ser executadas.",
+  "mandos.remap.failed": "Não foi possível aplicar o atalho. Verifique se o InputPlumber está instalado e tente novamente.",
   "mandos.settings.title": "Configurações do controle",
   "mandos.settings.note": "Para remapear os botões traseiros por jogo, selecione “Steam Input” e configure-os no Steam.",
   "mandos.targets.buttons": "Botões",

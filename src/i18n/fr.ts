@@ -1267,6 +1267,8 @@ export const fr: Record<string, string> = {
   "mandos.inherit": "Ce jeu utilise la configuration globale tant que vous ne modifiez aucun bouton.",
   "mandos.remap.reset": "Rétablir les valeurs par défaut",
   "mandos.remap.default": "Par défaut",
+  "mandos.desc.selective": "Ajoutez des raccourcis aux boutons arrière. Si un bouton a déjà une action dans Steam Input, les deux actions peuvent se déclencher.",
+  "mandos.remap.failed": "Impossible d’appliquer le raccourci. Vérifiez qu’InputPlumber est installé et réessayez.",
   "mandos.settings.title": "Paramètres de la manette",
   "mandos.settings.note": "Pour remapper les boutons arrière par jeu, choisissez « Steam Input » et configurez-les dans Steam.",
   "mandos.targets.buttons": "Boutons",

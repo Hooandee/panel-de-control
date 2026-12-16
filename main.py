@@ -895,7 +895,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # touch the daemon when the effective profile actually changes.
         self._controller_backend = controller_factory.select_controller_backend(
             self._controller,
-            RemapStore(os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "controller_remap.json")),
+            RemapStore(os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR,
+                                    "deck_paddles.json" if self._device.key in ("steam_deck_oled", "steam_deck_lcd")
+                                    else "controller_remap.json")),
             IpDbus(event_cb=self._log_controller_event),
             self._device,
         )
@@ -3038,6 +3040,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def get_device(self) -> dict:
         self._init()
         d = asdict(self._device)
+        if isinstance(getattr(self, "_controller_backend", None), controller_factory.DeckBackend):
+            d["selective_paddles"] = True
         # Show the REAL silicon name (cached in _init) rather than the hardcoded table
         # value, which can drift per unit/variant (e.g. Legion Go 2 = "Ryzen Z2
         # Extreme", not the Ally X's "Ryzen AI Z2 Extreme"). Falls back to the table
@@ -3834,6 +3838,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "color": _rj("color.json"),
             "audio": _rj("audio.json"),
             "controller_remap": _rj("controller_remap.json"),
+            "deck_paddles": _rj("deck_paddles.json"),
             "telemetry": _rj("telemetry.json"),
         }
 
@@ -3846,6 +3851,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
     # daemon re-grabs the pad would freeze the QAM). All offloaded via _offload_call.
     async def get_controller_config(self) -> dict:
         self._init()
+        if isinstance(self._controller_backend, controller_factory.DeckBackend):
+            return await self._offload_controller_action_call(self._sync_deck_paddles)
         return await self._offload_call(
             lambda: self._controller_backend.get_config(self._current_appid))
 
@@ -3855,6 +3862,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         no-op on others). Editing tracks the applied set so the game-change re-apply
         can tell whether anything changed."""
         self._init()
+        if isinstance(self._controller_backend, controller_factory.DeckBackend):
+            return await self._edit_deck_paddles(scope, appid, source, targets)
         scope = self._resolve_scope(scope, appid)  # game+no-appid → global; pins _current_appid
         if scope is None:
             return await self._offload_call(
@@ -3865,11 +3874,23 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._current_appid)
         return cfg
 
+    async def _edit_deck_paddles(self, scope, appid, source=None, targets=None):
+        backend = self._controller_backend
+        return await self._offload_controller_action_call(
+            lambda: backend.edit(self._current_appid, scope, appid, source, targets)
+            if self._module_enabled("mandos") and scope in ("global", "game")
+            else backend.get_config(self._current_appid))
+
     async def set_controller_follow_global(self, follow: bool, appid) -> dict:
         """Toggle a game between its own remap and following the global one, keeping
         its stored overrides (never deletes). Seeds from global on "use own" if it has
         none, then re-applies the now-effective profile (InputPlumber only)."""
         self._init()
+        if isinstance(self._controller_backend, controller_factory.DeckBackend):
+            return await self._offload_controller_action_call(
+                lambda: self._controller_backend.follow(str(appid), bool(follow))
+                if self._module_enabled("mandos") and appid is not None and str(appid) == self._current_appid
+                else self._controller_backend.get_config(self._current_appid))
         if appid is not None:
             appid = str(appid)
             self._set_current_appid(appid)
@@ -3916,6 +3937,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
     async def reset_controller(self, scope: str = "global", appid=None) -> dict:
         """Reset a scope's remap to the device default (InputPlumber; no-op on others)."""
         self._init()
+        if isinstance(self._controller_backend, controller_factory.DeckBackend):
+            return await self._edit_deck_paddles(scope, appid)
         scope = self._resolve_scope(scope, appid)
         if scope is None:
             return await self._offload_call(
@@ -3926,12 +3949,25 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._current_appid)
         return cfg
 
+    def _sync_deck_paddles(self):
+        backend = self._controller_backend
+        try:
+            backend.sync(self._current_appid, self._module_enabled("mandos") and not self._shutting_down)
+        except Exception:
+            decky.logger.exception("Could not reconcile Deck shortcuts")
+        return backend.get_config(self._current_appid)
+
     def _reapply_controller(self) -> None:
         """On a game change, load the effective InputPlumber profile for the running
         game — but only when it DIFFERS from what's already loaded, so the common case
         (following global, or the same profile) never touches the daemon and can't
         race its own re-grab on game launch. Offloaded (dbus + YAML subprocess). No-op
         on HHD/none (effective_overrides returns None)."""
+        backend = self._controller_backend
+        if isinstance(backend, controller_factory.DeckBackend):
+            if not self._shutting_down:
+                self._submit_offloaded(self._ensure_controller_action_executor(), self._sync_deck_paddles)
+            return
         if not self._module_enabled("mandos"):
             return
         ov = self._controller_backend.effective_overrides(self._current_appid)
@@ -16612,6 +16648,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
         # A frozen game never outlives Panel.
         if getattr(self, "_freezer", None) is not None:
             self._freezer.resume()
+        backend = getattr(self, "_controller_backend", None)
+        if isinstance(backend, controller_factory.DeckBackend):
+            try:
+                await asyncio.wait_for(asyncio.to_thread(backend.close), timeout=1.5)
+            except Exception:
+                decky.logger.exception("Failed to stop Deck shortcuts")
         if getattr(self, "_screen_sleep", None) is not None:
             if self._eco_watch_task is not None:
                 self._eco_watch_task.cancel()

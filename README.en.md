@@ -109,8 +109,9 @@ from Panel. The Cromo card shows the cover carousel and explains how to play a g
 details. Themes in early access show an Early label and install from their zip. Compatible themes can show your handheld model on screen.
 If Cromo's covers change without sliding or Duo's menus or loading screen appear static, open the shield in Themes to check whether Steam detects reduced motion.
 
-🎮 **Controllers.** Button remapping that works with Handheld Daemon and InputPlumber. Still
-in beta.
+🎮 **Controllers (beta).** Button remapping with Handheld Daemon and InputPlumber. On Steam Deck
+with InputPlumber installed but inactive, assign screenshots or keys to L4, L5, R4 and R5
+globally or per game. If Steam Input already uses a button, both actions may run.
 
 🟪 **Accessories.** If your Steam Machine wears the JSAUX PIXEL faceplate, Panel runs it with
 nothing else to install: clocks, animated art, the cover and stats of the game you're playing,

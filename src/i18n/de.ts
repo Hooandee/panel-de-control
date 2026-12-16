@@ -1267,6 +1267,8 @@ export const de: Record<string, string> = {
   "mandos.inherit": "Dieses Spiel verwendet die globale Konfiguration, bis du eine Taste änderst.",
   "mandos.remap.reset": "Standardwerte wiederherstellen",
   "mandos.remap.default": "Standard",
+  "mandos.desc.selective": "Füge den Rücktasten Kurzbefehle hinzu. Ist eine Taste bereits in Steam Input belegt, können beide Aktionen ausgelöst werden.",
+  "mandos.remap.failed": "Kurzbefehl konnte nicht angewendet werden. Prüfe, ob InputPlumber installiert ist, und versuche es erneut.",
   "mandos.settings.title": "Controller-Einstellungen",
   "mandos.settings.note": "Wähle Steam Input aus und konfiguriere die Rücktasten in Steam, um sie je Spiel neu zu belegen.",
   "mandos.targets.buttons": "Tasten",

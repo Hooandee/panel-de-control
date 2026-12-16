@@ -108,8 +108,9 @@ los detalles de cada juego. Los que están en acceso anticipado salen con la eti
 desde su zip. Los temas compatibles pueden mostrar tu modelo de portátil en pantalla.
 Si las carátulas de Cromo cambian sin deslizarse o Duo no anima los menús o la pantalla de carga, abre el escudo de Temas para comprobar si Steam detecta movimiento reducido.
 
-🎮 **Mandos.** Remapeo de botones que se entiende con Handheld Daemon e InputPlumber. Todavía en
-beta.
+🎮 **Mandos (beta).** Remapeo con Handheld Daemon e InputPlumber. En Steam Deck con
+InputPlumber instalado pero inactivo, puedes añadir capturas o teclas a L4, L5, R4 y R5
+para todos los juegos o para uno solo. Si Steam Input ya usa ese botón, pueden ejecutarse ambas acciones.
 
 🟪 **Accesorios.** Si llevas la carcasa JSAUX PIXEL en la Steam Machine, Panel la controla sin
 instalar nada más: relojes, arte animado, la carátula y los datos del juego al que estás jugando,
