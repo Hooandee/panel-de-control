@@ -321,7 +321,7 @@ public sealed class RecipeInstallTests : IDisposable
 
         var second = await InstallWith(Resolve("1245620"), null, previous: first, mod: mod);
 
-        Assert.Equal("[Renderer]\nScalingMode=\"FSR3U\"\n[Other]\nKeep = 2\n[FrameGeneration]\nFrameGenMode=1\n", File.ReadAllText(Path.Combine(Target, "ERSS2", "ERSS-FG.toml")));
+        Assert.Equal("[Renderer]\nScalingMode = \"FSR3U\"\n[Other]\nKeep = 2\n[FrameGeneration]\nFrameGenMode=1\n", File.ReadAllText(Path.Combine(Target, "ERSS2", "ERSS-FG.toml")));
         Assert.Empty(OptiScalerInstaller.Uninstall(second));
         Assert.False(Directory.Exists(Path.Combine(Target, "ERSS2")));
     }
