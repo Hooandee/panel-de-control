@@ -556,6 +556,31 @@ def test_pragmata_exit_releases_only_hdr_enabled_by_panel(tmp_path, monkeypatch)
         assert output["hdr"] is initial
 
 
+def test_missing_gamescope_baseline_keeps_game_hdr_off(tmp_path, monkeypatch):
+    p, _ = _make_plugin(tmp_path, monkeypatch)
+    p._init()
+    p._device = dataclasses.replace(p._device, hdr=True)
+    asyncio.run(p.set_current_game("ns:pragmata"))
+    monkeypatch.setattr(p._hdr_backend, "feedback", lambda: None)
+    state = asyncio.run(p.set_hdr({"enabled": True}, "game", "ns:pragmata"))
+    assert not state["enabled"]
+    assert not p._color.hdr("ns:pragmata")
+
+
+def test_failed_game_toggle_cancels_late_hdr_output(tmp_path, monkeypatch):
+    p, _ = _make_plugin(tmp_path, monkeypatch)
+    p._init()
+    p._device = dataclasses.replace(p._device, hdr=True)
+    asyncio.run(p.set_current_game("ns:pragmata"))
+    samples = iter([(123, False), *([None] * 5), (123, True), (123, False)])
+    writes = []
+    monkeypatch.setattr(p._hdr_backend, "feedback", lambda: next(samples))
+    monkeypatch.setattr(p._hdr_backend, "_run", lambda args: (writes.append(args) or 0, ""))
+    state = asyncio.run(p.set_hdr({"enabled": True}, "game", "ns:pragmata"))
+    assert not state["enabled"]
+    assert [args[1] for args in writes if args[0] == "hdr_enabled"] == ["1", "0"]
+
+
 def test_hdr_state_shape_and_gating(tmp_path, monkeypatch):
     p, _ = _make_plugin(tmp_path, monkeypatch)
     st = asyncio.run(p.get_hdr_state())

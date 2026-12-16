@@ -16,6 +16,7 @@ class HdrBackend:
     def __init__(self, runner):
         self._run = runner
         self._owner_pid = None
+        self._pending_pid = None
         self.last_transition = None
 
     @staticmethod
@@ -37,7 +38,7 @@ class HdrBackend:
 
     def reconcile(self, enabled, *, explicit=False, temporary=False):
         """Only undo an automatic switch in the same Gamescope session."""
-        if not enabled and not explicit and self._owner_pid is None:
+        if not enabled and not explicit and self._owner_pid is None and self._pending_pid is None:
             return None
         before = self.feedback()
         if enabled and temporary and not before:
@@ -45,6 +46,11 @@ class HdrBackend:
             return False
         if before and before[0] != self._owner_pid:
             self._owner_pid = None
+        if before and self._pending_pid is not None:
+            # On exit, cancel the pending write even if scanout is still SDR.
+            if before[0] == self._pending_pid and (before[1] or not enabled):
+                self._owner_pid = self._pending_pid
+            self._pending_pid = None
         if not enabled and not explicit and (not before or self._owner_pid is None):
             self.last_transition = {"requested": False, "result": "session_unconfirmed",
                                     "observed": before and before[1]}
@@ -62,14 +68,19 @@ class HdrBackend:
             ok = after == (before[0], enabled)
             if ok and enabled and temporary and not before[1]:
                 self._owner_pid = before[0]
+            elif enabled and temporary and not before[1] and after is None:
+                # The write succeeded but the output disappeared during the mode switch.
+                self._pending_pid = before[0]
             elif enabled and temporary and not before[1] and after == before:
                 # Cancel an unconfirmed request before a later scanout can pick it up.
                 self.set_enabled(False)
                 self._owner_pid = None
         if ok and (not enabled or not temporary):
             self._owner_pid = None
+            self._pending_pid = None
         self.last_transition = {"requested": enabled, "ok": ok, "observed": after and after[1],
-                                "previous": before and before[1], "owned": self._owner_pid is not None}
+                                "previous": before and before[1], "owned": self._owner_pid is not None,
+                                "pending": self._pending_pid is not None}
         return ok
 
     def set_enabled(self, on):

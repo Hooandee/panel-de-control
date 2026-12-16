@@ -24,6 +24,18 @@ def test_backend_reports_failure():
     assert HdrBackend(_Runner(ok=False)).set_enabled(True) is False
 
 
+def test_missing_feedback_after_write_rechecked_on_exit(monkeypatch):
+    monkeypatch.setattr("display.hdr.time.sleep", lambda _: None)
+    for pid, observed in ((123, True), (123, False), (456, True)):
+        runner = _Runner()
+        backend = HdrBackend(runner)
+        samples = iter([(123, False), *([None] * 5), (pid, observed), (pid, False)])
+        monkeypatch.setattr(backend, "feedback", lambda: next(samples))
+        assert backend.reconcile(True, temporary=True) is False
+        backend.reconcile(False)
+        assert (["hdr_enabled", "0"] in runner.calls) == (pid == 123)
+
+
 def test_temporary_hdr_requires_baseline_and_same_session(monkeypatch):
     runner = _Runner()
     backend = HdrBackend(runner)

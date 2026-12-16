@@ -8128,9 +8128,12 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _drain_offloaded_sync(self, timeout_s=None) -> bool:
         ex = getattr(self, "_apply_executor", None)
         if ex is None:
+            self._release_game_hdr()
             return True
         try:
-            ex.submit(lambda: None).result(timeout=timeout_s)
+            # Decky can stop the loop at the first yield. Release HDR on the
+            # single worker as the shutdown barrier, behind the last apply.
+            ex.submit(self._release_game_hdr).result(timeout=timeout_s)
             return True
         except FutureTimeoutError:
             return False
@@ -14292,10 +14295,28 @@ class Plugin(AmbientRpc, HudV2Rpc):
         current = self._current_appid
         if "enabled" not in p:
             return await self._offload_call(self._hdr_state)
-        self._color.set_hdr(scope, bool(p["enabled"]), appid=appid)
-        if scope == "game" and str(appid) != current:
-            return await self._offload_call(self._hdr_state)
-        await self._offload_call(lambda: self._reapply_hdr_sync(current))
+        enabled = bool(p["enabled"])
+
+        def persist_and_apply():
+            if scope == "game" and current is not None and str(appid) == current and enabled:
+                with self._hdr_lock:
+                    if self._current_appid != current or not self._hdr_supported():
+                        return
+                    ok = self._hdr_backend.reconcile(
+                        True, explicit=True, temporary=not self._color.hdr(None),
+                    )
+                    self._log_display_transition("hdr", ok=ok, enabled=True)
+                    if ok:
+                        self._color.set_hdr(scope, True, appid=appid)
+                    elif not self._color.hdr(current):
+                        # The toggle stays off. Cancel a write whose scanout was lost.
+                        self._hdr_backend.reconcile(False)
+                return
+            self._color.set_hdr(scope, enabled, appid=appid)
+            if scope != "game" or str(appid) == self._current_appid:
+                self._reapply_hdr_sync(current)
+
+        await self._offload_call(persist_and_apply)
         # Then re-assert the color look — gamescope can drop the loaded LUT on a mode switch.
         self._reapply_color()
         return await self._offload_call(self._hdr_state)
@@ -16012,10 +16033,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         except Exception:  # noqa: BLE001
             pass
 
-    def _restore_color_safe(self) -> None:
-        """Clear any applied color LUT (back to the panel's native look) so a
-        disabled/uninstalled plugin leaves no lingering color. Guarded."""
-        # A timed-out worker gets a second handoff after it drains.
+    def _release_game_hdr(self) -> None:
         lock = getattr(self, "_hdr_lock", None)
         if lock is not None and lock.acquire(blocking=False):
             try:
@@ -16024,6 +16042,9 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 decky.logger.warning("Could not release game HDR")
             finally:
                 lock.release()
+
+    def _restore_color_safe(self) -> None:
+        """Clear any applied color LUT when Panel is disabled or uninstalled."""
         try:
             cb = getattr(self, "_color_backend", None)
             if cb is not None and cb.supported:
