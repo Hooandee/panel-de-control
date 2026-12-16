@@ -36,6 +36,17 @@ def test_temporary_hdr_requires_baseline_and_same_session(monkeypatch):
     assert ["hdr_enabled", "0"] not in runner.calls
 
 
+def test_transient_feedback_loss_during_activation_still_restores_sdr(monkeypatch):
+    runner = _Runner()
+    backend = HdrBackend(runner)
+    samples = iter([(123, False), None, (123, True), (123, True), (123, False)])
+    monkeypatch.setattr("display.hdr.time.sleep", lambda _: None)
+    monkeypatch.setattr(backend, "feedback", lambda: next(samples))
+    assert backend.reconcile(True, temporary=True)
+    assert backend.reconcile(False)
+    assert ["hdr_enabled", "0"] in runner.calls
+
+
 def test_unconfirmed_enable_does_not_claim_steam_hdr(monkeypatch):
     runner = _Runner()
     backend = HdrBackend(runner)

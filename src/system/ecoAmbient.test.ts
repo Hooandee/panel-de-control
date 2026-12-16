@@ -141,7 +141,7 @@ describe("download mode screen", () => {
     expect(h.setEco).toHaveBeenCalledExactlyOnceWith(false, 40);
     expect(h.toast).toHaveBeenCalledTimes(1);
     expect(h.recordUiEvent).toHaveBeenCalledWith("system", "eco_auto_exit", { reason: "sustained_activity", source: "wake_input", duration_ms: 10000, input_count: 4, max_gap_ms: 3000 }, true);
-    if (!panel) expect(h.setBrightness).toHaveBeenLastCalledWith(0.4);
+    if (!panel) expect(h.setBrightness).not.toHaveBeenCalled();
     await tick(15000);
     expect(h.setEco).toHaveBeenCalledTimes(1);
   });
@@ -342,8 +342,19 @@ describe("download mode screen", () => {
     h.brightness(0);
     h.brightness(0.08);
     h.brightness(0.04);
-    setEcoActiveHint(false, 8, false);
+    await goIdle();
+    h.raw();
     expect(h.setBrightness).toHaveBeenLastCalledWith(pct / 100);
+  });
+
+  it("does not overwrite Steam's slider when leaving download mode just after wake", async () => {
+    enable(false);
+    await goIdle();
+    h.raw();
+    h.brightness(0.52);
+    h.setBrightness.mockClear();
+    setEcoActiveHint(false, 40, false);
+    expect(h.setBrightness).not.toHaveBeenCalled();
   });
 
   it("switches to panel power once it becomes available", async () => {

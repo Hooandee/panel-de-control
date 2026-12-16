@@ -55,7 +55,7 @@ class HdrBackend:
             self._run(["debug_force_repaint"])
             for attempt in range(5):
                 after = self.feedback()
-                if after is None or after[0] != before[0] or after[1] == enabled:
+                if after and (after[0] != before[0] or after[1] == enabled):
                     break
                 if attempt < 4:
                     time.sleep(0.05)

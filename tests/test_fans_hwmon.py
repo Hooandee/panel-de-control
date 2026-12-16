@@ -1,5 +1,7 @@
 import os
 
+import pytest
+
 from fans.hwmon import FanReader, curate_fans, curate_temps, extract_apu_shared_temps, extract_cpu_gpu_temps
 
 
@@ -14,7 +16,8 @@ def _mk_chip(root, idx, name, files):
     return d
 
 
-def test_go2_external_gpu_does_not_drive_handheld_fans(tmp_path):
+@pytest.mark.parametrize("tachometer", [True, False])
+def test_go2_external_gpu_does_not_drive_handheld_fans(tmp_path, tachometer):
     # PDC-ZPX2: one AMD sensor plus a second chip with three sensors and its own fan.
     # Steam showed 48/53; the report only retained the collapsed 76, not its channel.
     _mk_chip(tmp_path, 8, "k10temp", {"temp1_input": "51200"})
@@ -25,7 +28,7 @@ def test_go2_external_gpu_does_not_drive_handheld_fans(tmp_path):
         "temp1_label": "edge", "temp1_input": "53000",
         "temp2_label": "junction", "temp2_input": "76000",
         "temp3_label": "mem", "temp3_input": "72000",
-        "fan1_input": "951", "pwm1": "51",
+        **({"fan1_input": "951", "pwm1": "51"} if tachometer else {}),
     })
     assert extract_cpu_gpu_temps(reader.read()) == (51.2, 48)
     assert reader.driving_temps() == (51.2, 48)

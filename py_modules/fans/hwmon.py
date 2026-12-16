@@ -243,7 +243,7 @@ class FanReader:
             apus = [row for row in layout if row[0] == "amdgpu" and not row[1]
                     and len(row[2]) == 1 and row[2][0][1].lower() == "edge"]
             if len(apus) == 1:
-                layout = [row for row in layout if row[0] != "amdgpu" or not row[1]]
+                layout = [row for row in layout if row[0] != "amdgpu" or row is apus[0]]
         return layout
 
     def driving_temps(self) -> tuple[float | None, float | None] | None:

@@ -149,8 +149,19 @@ export function serialize(p: Parsed): string {
     parts.push(...p.suffix.slice(0, at + 1), ...p.envs.map((e) => envToken(e.name, e.value)), ...p.suffix.slice(at + 1));
     return parts.join(" ");
   }
-  for (const e of p.envs) parts.push(envToken(e.name, e.value));
-  parts.push(...p.wrappers);
+  const assignments = p.envs.map((e) => envToken(e.name, e.value));
+  if (p.wrappers[0] === "env" && p.wrappers[1] === "-i") {
+    // Keep outer assignments outside the clean environment, even across combined edits.
+    const original = tokenize(p.raw).tokens;
+    const inner = [...assignments];
+    for (const token of original.slice(0, original.indexOf("env"))) {
+      const index = inner.indexOf(token);
+      if (index >= 0) parts.push(...inner.splice(index, 1));
+    }
+    parts.push("env", "-i", ...inner, ...p.wrappers.slice(2));
+  } else {
+    parts.push(...assignments, ...p.wrappers);
+  }
   // Emit the token when anything must run before the game, or the source had it.
   if (p.hasCommand || p.envs.length > 0 || p.wrappers.length > 0) parts.push(COMMAND);
   parts.push(...p.suffix);

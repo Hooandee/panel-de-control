@@ -242,6 +242,7 @@ function enable(wake: number, screenOff: boolean): void {
 }
 
 function disable(): void {
+  const dark = !active && !cancelCountdown;
   resetActivity();
   exitPending = false;
   enabled = false;
@@ -256,7 +257,7 @@ function disable(): void {
   stopCountdown();
   hideBlackout();
   if (panel) setEcoScreen(false).catch(() => {});
-  else setBrightness(wakePct);
+  else if (dark) setBrightness(wakePct);
 }
 
 // The backend wins over whatever this controller believes, whatever event was missed.
