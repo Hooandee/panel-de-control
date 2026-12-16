@@ -16012,6 +16012,15 @@ class Plugin(AmbientRpc, HudV2Rpc):
     def _restore_color_safe(self) -> None:
         """Clear any applied color LUT (back to the panel's native look) so a
         disabled/uninstalled plugin leaves no lingering color. Guarded."""
+        # A timed-out worker gets a second handoff after it drains.
+        lock = getattr(self, "_hdr_lock", None)
+        if lock is not None and lock.acquire(blocking=False):
+            try:
+                self._hdr_backend.reconcile(False)
+            except Exception:
+                decky.logger.warning("Could not release game HDR")
+            finally:
+                lock.release()
         try:
             cb = getattr(self, "_color_backend", None)
             if cb is not None and cb.supported:
@@ -17147,12 +17156,6 @@ class Plugin(AmbientRpc, HudV2Rpc):
             self._restore_fans_safe() if self._fans_owned_by_panel() else True
         )
         desktop_power_released = self._restore_desktop_power_safe()
-        hdr = getattr(self, "_hdr_backend", None)
-        if hdr is not None:
-            try:
-                hdr.reconcile(False)
-            except Exception:
-                decky.logger.warning("Could not release game HDR")
         self._restore_color_safe()
         self._restore_audio_safe()
         decky.logger.info("Shutdown stage %s:peripheral-handoff-attempted", stage)
