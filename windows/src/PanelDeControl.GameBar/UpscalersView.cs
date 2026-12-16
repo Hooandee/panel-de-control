@@ -675,7 +675,7 @@ public sealed partial class UpscalersView : UserControl
         }
 
         RenderStatus();
-        var choosing = detail is not null && detail.Install is null;
+        var choosing = detail is not null && detail.Install is null && !UpscalerModNeed.Sparking(detail);
         var choice = choosing ? Visibility.Visible : Visibility.Collapsed;
         pickerPanel.Visibility = choice;
         qualityPanel.Visibility = choosing || OptiScalerInstalled ? Visibility.Visible : Visibility.Collapsed;
@@ -1148,15 +1148,17 @@ public sealed partial class UpscalersView : UserControl
         }
 
         antiCheatPanel.Visibility = detail is { AntiCheat: true, Install: null } ? Visibility.Visible : Visibility.Collapsed;
-        actionButton.Visibility = detail is not null ? Visibility.Visible : Visibility.Collapsed;
+        var standalone = UpscalerModNeed.Sparking(detail) && detail?.Install is null;
+        actionButton.Visibility = detail is not null && !standalone ? Visibility.Visible : Visibility.Collapsed;
         noticeText.Text = detail is not null && UpscalerNotices.NoticeFor(detail) is { } notice ? Localized(NoticeResource(notice)) : string.Empty;
         gameSettingsText.Text = detail is null
             ? string.Empty
             : string.Join("\n", UpscalerNotices.GameSettingsFor(detail, detail.Builds.FirstOrDefault(entry => entry.Id == selectedBuild) is { } chosen ? chosen.Engine ?? "optiscaler" : null)
                 .Select(entry => string.Format(Localized("UpscalersGameSetting"), entry.Setting, entry.Value)));
         injectText.Text = detail?.Recipe?.Inject is { Length: > 0 } ? Localized("UpscalersInject") : string.Empty;
-        inputHintText.Text = ActivationHint();
-        hintText.Text = !jobRunning && reason is not null and not "anti_cheat_unconfirmed" ? ErrorMessage(reason) : string.Empty;
+        inputHintText.Text = standalone ? string.Empty : ActivationHint();
+        hintText.Text = !jobRunning && reason is not null and not "anti_cheat_unconfirmed"
+            && (!standalone || reason is "running" or "updating") ? ErrorMessage(reason) : string.Empty;
         if (!jobRunning && reason == "user_file_required")
         {
             hintText.Text = $"UpscalerBasePlugin · {hintText.Text}";

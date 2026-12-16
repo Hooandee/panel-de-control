@@ -12,6 +12,52 @@ public sealed partial class UpscalerServiceTests
 
     private string Desktop => Path.Combine(root, "profile", "Desktop");
 
+    [Fact]
+    public async Task SparkingRejectsUnverifiedModInsteadOfQueuingItForOptiScaler()
+    {
+        var game = SparkingGame();
+        var before = Snapshot(game);
+        var result = await Send(Service(), UpscalersRequest.AddMod("1790600", ModZip(Downloads), null, true));
+        Assert.Equal("mod_layout", result.ErrorCode);
+        Assert.Equal(before, Snapshot(game));
+        Assert.Empty(ModFolders());
+    }
+
+    private string SparkingGame()
+    {
+        var game = AddGame("1790600", "Sparking");
+        Write(game, "SparkingZERO/Binaries/Win64/SparkingZERO-Win64-Shipping.exe", "game");
+        var manifest = Path.Combine(library, "steamapps", "appmanifest_1790600.acf");
+        File.WriteAllText(manifest, File.ReadAllText(manifest).Replace("\"1\"", "\"26908194\""));
+        return game;
+    }
+
+    [Fact]
+    public async Task SparkingRemovalProtectsChangedLibrariesAndKeepsSettings()
+    {
+        var game = SparkingGame();
+        var before = Snapshot(game);
+        var target = Path.Combine(game, "SparkingZERO", "Binaries", "Win64");
+        const string ini = "Upscaler/Upscaler.ini";
+        Write(Downloads, "seed", "original");
+        GameFiles.Apply(target, new[] { ini, "dxgi.dll" }.Select(name =>
+            new KeyValuePair<string, string>(name, Path.Combine(Downloads, "seed"))).ToList(), null, owned: new[] { ini });
+        var service = Service();
+        Assert.True(UpscalerModNeed.Sparking((await Send(service, UpscalersRequest.Game("1790600"))).Game));
+        Write(target, ini, "EnableFrameGen=1");
+        Write(target, "Upscaler/Upscaler.log", "log");
+        Write(target, "dxgi.dll", "external");
+        var changed = Snapshot(game);
+        Assert.Equal("dll_conflict", (await Send(service, UpscalersRequest.RemoveMod("1790600", true))).ErrorCode);
+        Assert.Equal(changed, Snapshot(game));
+        Write(target, "dxgi.dll", "original");
+        var removed = await Send(service, UpscalersRequest.RemoveMod("1790600", true));
+        Assert.Null(removed.ErrorCode);
+        Assert.Null(removed.Game!.Mod);
+        Assert.Equal(before, Snapshot(game));
+        Assert.Equal("EnableFrameGen=1", File.ReadAllText(Path.Combine(root, "state", "dbsz-settings.ini")));
+    }
+
     private static string Zip(string folder, string name, params (string Entry, string Content)[] files)
     {
         Directory.CreateDirectory(folder);

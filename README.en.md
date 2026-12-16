@@ -107,6 +107,8 @@ On Steam with x86-64 Proton, Panel sets up FSR 4.1.2 for supported builds of Mon
 
 Save your Steam launch options. If empty, enter `WINEDLLOVERRIDES="dxgi=n,b" %command% -dx12`. Set anti-aliasing to High or higher. The first install selects FSR 4 INT8. Adjust resolution scale in the game and use **F5 → Enable Frame Generation** for the mod's own frame generation. To uninstall, close the game, turn off DBSZ in Panel and restore your Steam launch options. Panel keeps your F5 settings for the next install.
 
+**Sparking! ZERO on Windows**. On the same Steam build, close the game and select the main ZIP in the **DBSZ Upscaler 1.4.0** card. Add `-dx12` to Steam's launch options. Press **F5** in game to enable frame generation. To uninstall, close the game, remove the mod from the card and restore your launch options.
+
 **Rogue Trader on Proton**. Launch the game once and close it. On build 27392449, choose **Turn on EnhancedGraphics 2.2** and import the [mod ZIP](https://github.com/BradyBrenot/RogueTrader_DLSS/releases/tag/v2.2). Panel installs the mod in UnityModManager and downloads [NVIDIA's DLL](https://github.com/NVIDIA/DLSS/blob/9981c6350dc58c0ce21f024fd65e31e851c31689/lib/Windows_x86_64/rel/nvngx_dlss.dll). The prefix must be in the game's Steam library. Turn on FSR 4.1.2 Lite in Panel and adjust quality under **Ctrl+F10 → EnhancedGraphics → DLSS**. To uninstall, turn off the upscaler and the mod separately.
 
 On Radeon RX 9000, Panel prioritizes FSR 4.1.2 FP8. If it fails, you can select INT8. To use **DittoSR 0.7.1**, select its OptiScaler entry. Panel waits for DittoSR to confirm it processed a frame before reporting it as active.

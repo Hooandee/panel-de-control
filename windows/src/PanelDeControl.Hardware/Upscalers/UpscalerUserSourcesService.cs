@@ -120,6 +120,10 @@ public sealed partial class UpscalerService
         }
 
         var chosen = Chosen(path, "mod_unreadable");
+        if (appId == SparkingId)
+        {
+            return ChangeSparking(chosen);
+        }
         string relative;
         IReadOnlyList<string> existing;
         IReadOnlyList<string> rootFolders;
@@ -180,6 +184,10 @@ public sealed partial class UpscalerService
 
     private UpscalersResponse RemoveMod(string appId)
     {
+        if (appId == SparkingId && userMods.Status(appId) is null)
+        {
+            return ChangeSparking(null);
+        }
         lock (settingsLock)
         {
             EnsureNoJob(null);

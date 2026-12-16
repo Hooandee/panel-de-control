@@ -105,6 +105,8 @@ En Steam con Proton x86-64, Panel prepara Monster Hunter: World y Digimon Story 
 
 Guarda tus parámetros de lanzamiento de Steam. Si están vacíos, escribe `WINEDLLOVERRIDES="dxgi=n,b" %command% -dx12`. Pon el antialiasing en Alto o superior. La primera instalación selecciona FSR 4 INT8. Ajusta la escala de resolución en el juego y usa **F5 → Enable Frame Generation** para la generación propia del mod. Para retirarlo, cierra el juego, desactiva DBSZ en Panel y restaura tus parámetros de Steam. Panel conserva los ajustes de F5 para la siguiente instalación.
 
+**Sparking! ZERO en Windows**. En el mismo build de Steam, con el juego cerrado, selecciona el ZIP principal en la tarjeta **DBSZ Upscaler 1.4.0**. Añade `-dx12` a los parámetros de Steam. Pulsa **F5** en el juego para activar la generación de frames. Para retirarlo, cierra el juego, quita el mod desde la tarjeta y restaura tus parámetros.
+
 **Rogue Trader en Proton**. Arranca el juego una vez y ciérralo. En el build 27392449, elige **Activar EnhancedGraphics 2.2** e importa el [ZIP del mod](https://github.com/BradyBrenot/RogueTrader_DLSS/releases/tag/v2.2). Panel instala el mod en UnityModManager y descarga [la DLL de NVIDIA](https://github.com/NVIDIA/DLSS/blob/9981c6350dc58c0ce21f024fd65e31e851c31689/lib/Windows_x86_64/rel/nvngx_dlss.dll). El prefijo debe estar en la biblioteca del juego. Activa FSR 4.1.2 Lite en Panel y ajusta la calidad en **Ctrl+F10 → EnhancedGraphics → DLSS**. Para retirarlo, desactiva el escalador y el mod por separado.
 
 En Radeon RX 9000, Panel da prioridad a FSR 4.1.2 FP8. Si falla, puedes elegir INT8. Para usar **DittoSR 0.7.1**, selecciona su entrada de OptiScaler. Panel espera a que DittoSR confirme que procesó un fotograma antes de marcarlo como activo.

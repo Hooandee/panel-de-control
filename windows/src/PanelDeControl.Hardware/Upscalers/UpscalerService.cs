@@ -411,6 +411,7 @@ public sealed partial class UpscalerService : IUpscalersController
             }
         }
 
+        var sparking = SparkingManifest(app);
         var history = store.History(appId)
             .Select(item => new UpscalerHistoryEntry
             {
@@ -461,8 +462,13 @@ public sealed partial class UpscalerService : IUpscalersController
                     ? new UpscalerInstallEntry { Proxy = "", Status = UpscalerGameStates.Installed }
                     : null,
             ForeignBackup = ForeignBackupReport(app, analysis.Target),
-            Mod = ModStatus(appId, stored?.Install),
-            ModDownload = UserMods.Downloads.TryGetValue(appId, out var download) ? download : null,
+            Mod = sparking is null ? ModStatus(appId, stored?.Install) : new UpscalerModStatus
+            {
+                Filename = "DBSZ Upscaler 1.4.0", Count = sparking.Files.Count,
+                Applied = !sparking.Incomplete && sparking.Files.All(file => File.Exists(Path.Combine(SparkingTarget(app), file.Key))),
+            },
+            ModDownload = appId == SparkingId && (sparking is not null || app.BuildId == SparkingRecipe.Value.GetProperty("build").ToString())
+                ? UpscalerModNeed.SparkingDownload : UserMods.Downloads.TryGetValue(appId, out var download) ? download : null,
         };
     }
 
@@ -528,6 +534,10 @@ public sealed partial class UpscalerService : IUpscalersController
         CancellationTokenSource cancel;
         lock (settingsLock)
         {
+            if (SparkingManifest(app) is not null)
+            {
+                throw new UpscalerException("dll_conflict");
+            }
             if (automatic?.Recipe.ReframeworkUpscaler == true && UpscalerModNeed.NeedsUpscalerBase(Dependencies(automatic.Recipe)))
             {
                 throw new UpscalerException("user_file_required");

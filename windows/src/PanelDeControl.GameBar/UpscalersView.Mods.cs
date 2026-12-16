@@ -48,7 +48,12 @@ public sealed partial class UpscalersView
         var mod = detail?.Mod;
         var blocked = mod is { Blocked: true };
         var present = mod is { Removed: not true, Blocked: not true } ? mod : null;
-        var needed = UpscalerModNeed.Known(detail) && detail!.Recipe?.Needs?.Contains("mod") == true;
+        var sparking = UpscalerModNeed.Sparking(detail);
+        if (sparking)
+        {
+            idle = idle && detail!.Game.Running != true && !detail.Game.Updating && detail.Install is null;
+        }
+        var needed = sparking || UpscalerModNeed.Known(detail) && detail!.Recipe?.Needs?.Contains("mod") == true;
         var modGame = UpscalerModNeed.Known(detail) || mod is not null;
         var card = needed || mod is not null;
         var modParent = card ? modHost : sourcesPanel;
@@ -97,6 +102,14 @@ public sealed partial class UpscalersView
             caption = lockedFile is { } file ? ShortName(file.Filename) : null;
         }
 
+        if (sparking)
+        {
+            caption = $"-dx12   F5: FSR 4 INT8 / {Localized("UpscalersFrameGen")}";
+            if (present is not null)
+            {
+                state = Localized(present.Applied ? "UpscalersStateInstalled" : "UpscalersStatusBroken");
+            }
+        }
         var (border, rows) = BuildCard(modName is null ? Localized("UpscalersModTitle") : string.Format(Localized("UpscalersModNamed"), modName), state, caption);
         if (locked)
         {
@@ -138,7 +151,10 @@ public sealed partial class UpscalersView
 
         var browse = new Button { IsEnabled = idle };
         PrepareText(browse, Localized(present is null ? "UpscalersBrowse" : "UpscalersUserFileChange"), (_, _) => Browse(ModKey));
-        rows.Children.Add(browse);
+        if (!sparking || present is null)
+        {
+            rows.Children.Add(browse);
+        }
         if (present is not null)
         {
             var remove = new Button { IsEnabled = idle };
