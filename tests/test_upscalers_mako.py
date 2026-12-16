@@ -937,3 +937,7 @@ def test_existing_mako5_install_gains_shaders_without_losing_profile(setup, tmp_
     assert manager.status()['v5']['shaders_ready'] is True
     assert manager.status()['profiles']['7']['multiplier'] == 3
     assert manager.set_game('7', 'Game', {'shaders_enabled': True})['env']['ENABLE_VKBASALT'] == '1'
+    shader = manager.prefix5 / next(iter(mako.SHADER_PAYLOAD))
+    shader.unlink()
+    manager.install(SimpleNamespace(ensure=lambda *args: new_archive), asset=asset, line=5)
+    assert shader.is_file() and manager.status()['profiles']['7']['multiplier'] == 3

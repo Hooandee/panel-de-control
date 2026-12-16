@@ -129,7 +129,7 @@ def _mhw_events(handle, stat, header: bytes) -> bytes | None:
     for line in data[:end].splitlines(keepends=True):
         if _FRAME_DEBUG.search(line) or b"[I] lfx2::ImplicitContext::enqueue LFX2: Reset" in line:
             continue
-        if b"ffxDispatch_Dx12 handle:" in line:
+        if b"[D] ffxDispatch_Dx12 handle:" in line:
             if dispatched:
                 continue
             dispatched = True
@@ -204,6 +204,29 @@ def _ditto(target, text, facts, since):
             return
         if 0 < w <= ow <= 32768 and 0 < h <= oh <= 32768:
             facts.update(resolution={"render": [w, h], "output": [ow, oh]}, resolution_source="dispatch")
+
+
+def _mhw_evaluation(target: Path, facts: dict, since: float | None) -> None:
+    # Info logs prove the bridge evaluated this context, but not which SDK model won.
+    path = target / "OptiScaler/plugins/MHW-FSR.log"
+    try:
+        if not path.is_file() or path.resolve() != target.resolve() / path.relative_to(target):
+            return
+        stat = path.stat()
+        if stat.st_mtime < max(since or 0, facts.get("started", 0)):
+            return
+        with path.open("rb") as stream:
+            stream.seek(max(0, stat.st_size - HEAD_BYTES))
+            log = stream.read(HEAD_BYTES).decode("utf-8", "replace")
+    except (OSError, RuntimeError):
+        return
+    _, _, context = log.rpartition("FSR upscale context created: ")
+    size = re.match(r"([1-9]\d{0,4})x([1-9]\d{0,4}) -> ([1-9]\d{0,4})x([1-9]\d{0,4}), flags ", context)
+    if not size or re.search(r"\[ERR\]|active state -> OFF|context destroyed|evaluate .*failed", context):
+        return
+    if re.search(r"\[INF\] \[\s*\d+\] FSR\(TAA\) evaluate #[1-9]\d* ok\b", context):
+        w, h, ow, oh = map(int, size.groups())
+        facts.update(resolution={"render": [w, h], "output": [ow, oh]}, resolution_source="dispatch")
 
 
 def read(target: Path, since: float | None = None) -> dict:
@@ -286,8 +309,13 @@ def read(target: Path, since: float | None = None) -> dict:
             sdk_phase = "created" if int(created[1], 16) and sdk_model in _SDK_MODELS else None
         elif sdk_phase == "created" and (linked := _FFX_DX12_CREATED.search(line)):
             sdk_phase = "linked" if linked[1] == ffx_input_context else None
+        elif _ERROR.search(line) and ("ffxdispatch" in line.lower() or "EvaluateInternal" in line):
+            facts.pop("sdk_ready", None)
+            sdk_phase = None
         elif sdk_phase == "linked" and "ffxDispatch_Dx12 handle:" in line:
-            facts["sdk_ready"] = f"FSR {sdk_version} {_SDK_MODELS[sdk_model]}"
+            handle = re.search(r"ffxDispatch_Dx12 handle: ([0-9A-Fa-f]{1,16}), internalResolution: [1-9]\d*x[1-9]\d*", line)
+            if handle and int(handle[1], 16):
+                facts["sdk_ready"] = f"FSR {sdk_version} {_SDK_MODELS[sdk_model]}"
             sdk_phase = None
         if match := _DRIVER_DX12_VERSION.search(line):
             driver_version = match[1]
@@ -314,7 +342,7 @@ def read(target: Path, since: float | None = None) -> dict:
                 continue
             if key == "ffx_input":
                 facts["input"] = "FSR3"
-                ffx_input_context = match[1]
+                ffx_input_context = match[1] if (match[1] or "").strip("0") else None
             elif key == "xess_input":
                 facts["input"] = "XeSS"
             elif key == "fsr_input":
@@ -378,6 +406,8 @@ def read(target: Path, since: float | None = None) -> dict:
     facts["resolution_source"] = "initialization_only" if "initial_resolution" in facts else "unavailable"
     if "Loaded custom DittoSR" in text:
         _ditto(target, text, facts, since)
+    elif "MHW-FSR.asi" in text and facts.get("upscaler") == "FSR 3.X" and ffx_input_context:
+        _mhw_evaluation(target, facts, since)
     facts["errors"] = errors
     if sources:
         facts["error_sources"] = dict(sorted(sources.items(), key=lambda item: -item[1])[:ERROR_SOURCES])

@@ -74,16 +74,41 @@ def test_gta_iv_needs_current_helper_and_healthy_injections(tmp_path, monkeypatc
         assert service.live('12210')['result'] == 'not_patched'
 
 
+def test_mhw_normal_log_requires_success_after_last_context_and_does_not_infer_lite(tmp_path):
+    info = '\n'.join(line for line in MHW_LOG.splitlines() if '[I]' in line)
+    service, install = make_service(tmp_path, info, appid='582010')
+    path = Path(install['target']) / 'OptiScaler/plugins/MHW-FSR.log'
+    path.parent.mkdir(parents=True)
+    context = '21:32:11.513 [INF] [  556] FSR upscale context created: 1280x720 -> 1920x1080, flags 0x29 (HDR: ON), version 0xf5a5ca1e01001002 (FSR 4.1.2)\n'
+    ok = '21:32:25.123 [INF] [  556] FSR(TAA) evaluate #512 ok (0 resets since #256)\n'
+    path.write_text(context + ok)
+    live = service.live('582010')
+    assert live['resolution'] == {'render': [1280, 720], 'output': [1920, 1080]}
+    assert live['provider_model'] is None
+    for stop in (context, 'game: DLSS/FSR active state -> OFF', '[ERR] evaluate failed'):
+        path.write_text(context + ok + stop)
+        assert service.live('582010')['resolution'] is None
+    path.write_text(context + ok)
+    os.utime(path, (1, 1))
+    assert service.live('582010')['resolution'] is None
+
+
 def test_mhw_lite_from_linked_sdk_context(tmp_path):
     service, install = make_service(tmp_path, MHW_LOG, appid='582010')
     live = service.live('582010')
     assert (live['provider_version'], live['provider_model']) == ('4.1.2', 'Lite')
     assert diagnostics.snapshot(install)['observed']['provider_model'] == 'Lite'
+    os.utime(Path(install['target']) / 'OptiScaler.log', (1, 1))
+    service.session_started('582010', runtime=False)
+    assert service.live('582010')['provider_model'] is None
 
 
 @pytest.mark.parametrize('text', [
     MHW_LOG.partition('FFXFeatureDx12::InitFFX')[0],
     MHW_LOG.replace('INT8 Lite: true', 'INT8 Lite: false'),
+    MHW_LOG.replace('1EE8', '0000'),
+    MHW_LOG.replace('handle: F4240', 'handle: 000000'),
+    MHW_LOG + '\n[E] ffxDispatch_Dx12 failed\n',
     MHW_LOG.replace('Created with upscaling_dx12: DE0F840', 'Created with upscaling_dx12: 0000000'),
     MHW_LOG.replace('::hkIsSupported FP8', '\n[log gap]\n::hkIsSupported FP8'),
     '\n'.join(line for line in MHW_LOG.splitlines() if '[D]' not in line),

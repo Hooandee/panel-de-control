@@ -319,13 +319,15 @@ class Mako:
         except (OSError, UnicodeError):
             return 4
 
-    def _installed(self, state, line=4):
+    def _installed(self, state, line=4, *, allow_missing_shaders=False):
         record, prefix, payload, _ = self._line(state, line)
         files = record.get('files', {})
         if line == 5 and isinstance(files, dict) and set(files) == set(PAYLOAD5_LEGACY):
             payload = PAYLOAD5_LEGACY
         return isinstance(files, dict) and bool(files) and all(
-            (prefix / name).is_file() and not (prefix / name).is_symlink() for name in payload) and set(files) == set(payload)
+            not (prefix / name).is_symlink() and ((prefix / name).is_file() or
+                (allow_missing_shaders and line == 5 and name in SHADER_PAYLOAD and not (prefix / name).exists()))
+            for name in payload) and set(files) == set(payload)
 
     def _shaders_installed(self, state):
         files = state.get('v5', {}).get('files', {})
@@ -503,11 +505,11 @@ class Mako:
         with self._lock:
             state = self._state()
             record, prefix, payload, default_version = self._line(state, line)
-            upgrading = self._installed(state, line)
+            upgrading = self._installed(state, line, allow_missing_shaders=True)
             if require_installed and not upgrading:
                 raise MakoError('mako_not_installed')
             if upgrading:
-                self._verify_install(state, line)
+                self._verify_install(state, line, allow_missing_shaders=True)
                 # Only a named version replaces an installed line: a plain install racing an update never downgrades it.
                 if satisfied(state, record, default_version):
                     return self.status()
@@ -625,14 +627,16 @@ class Mako:
         except OSError:
             LOG.warning('MAKO action=prepare_fg code=spawn_failed')
 
-    def _verify_install(self, state, line=4):
-        if not self._installed(state, line):
+    def _verify_install(self, state, line=4, *, allow_missing_shaders=False):
+        if not self._installed(state, line, allow_missing_shaders=allow_missing_shaders):
             raise MakoError('mako_not_installed')
         record, prefix, payload, _ = self._line(state, line)
         if line == 5 and set(record['files']) == set(PAYLOAD5_LEGACY):
             payload = PAYLOAD5_LEGACY
         for name in payload:
             self._safe(prefix / name)
+            if allow_missing_shaders and line == 5 and name in SHADER_PAYLOAD and not (prefix / name).exists():
+                continue
             if sha256(prefix / name) != record['files'][name]:
                 raise MakoError('mako_conflict')
 

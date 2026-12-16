@@ -98,7 +98,11 @@ En Steam con Proton x86-64, Panel prepara Monster Hunter: World y Digimon Story 
 
 **GTA IV: The Complete Edition en Proton**. Instala [FusionFix 5.1.2](https://github.com/ThirteenAG/GTAIV.EFLC.FusionFix/releases/tag/v5.1.2) y después [DLSS-IV para FusionFix 1.3.0](https://github.com/itaskaev2/DLSS-IV-FusionFix/releases/tag/v1.3.0) junto a `GTAIV.exe`. En Steam usa `WINEDLLOVERRIDES="dinput8,d3d9=n,b" %command%` si las opciones están vacías. Selecciona Vulkan y desactiva el antialiasing en FusionFix. En `plugins/DLSS-IV.cfg`, usa `upscaler = 1` para FSR y `quality = 1` para Calidad o `2` para Equilibrado. Reinicia el juego. Panel muestra la versión y la resolución cuando DLSS-IV confirma que está procesando la escena. Puedes activar Mako por separado.
 
-Con Mako 5.5 en Linux puedes elegir por juego Vibrancia, Claridad, Sepia o Blanco y negro. Cierra el juego antes de activar los efectos por primera vez.
+**Rogue Trader en Proton**. Arranca el juego una vez y ciérralo. Extrae [EnhancedGraphics 2.2](https://github.com/BradyBrenot/RogueTrader_DLSS/releases/tag/v2.2) en `AppData/LocalLow/Owlcat Games/Warhammer 40000 Rogue Trader/UnityModManager/EnhancedGraphics` dentro del perfil de Steam del prefijo `2186680`. Coloca [nvngx_dlss.dll de NVIDIA](https://github.com/NVIDIA/DLSS/blob/9981c6350dc58c0ce21f024fd65e31e851c31689/lib/Windows_x86_64/rel/nvngx_dlss.dll) en esa carpeta y una copia llamada `nvngx.dll` junto al ejecutable del juego. En Panel elige FSR 4.1.2 Lite. En el juego pulsa **Ctrl+F10**, abre EnhancedGraphics y selecciona DLSS y la calidad.
+
+En Radeon RX 9000, Panel da prioridad a FSR 4.1.2 FP8. Si falla, puedes elegir INT8. Para usar **DittoSR 0.7.1**, selecciona su entrada de OptiScaler. Panel espera a que DittoSR confirme que procesó un fotograma antes de marcarlo como activo.
+
+Con Mako 5.5 en Linux puedes elegir por juego Vibrancia, Claridad, Sepia o Blanco y negro. Cierra el juego antes de cambiar los efectos.
 
 En Linux, si otro programa ya tiene una configuración de Mako para el juego, Panel de Control guarda la suya por separado. En Windows, si eliges un ejecutable de otra carpeta, Panel de Control comprueba la nueva instalación de OptiScaler antes de retirar la anterior. En modo DLL, la elección conserva las bibliotecas ya instaladas.
 

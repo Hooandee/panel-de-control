@@ -153,6 +153,7 @@ class Lsfg:
                 "profiles": data["profiles"],
                 "saved_profiles": data.get("saved_profiles", {}),
                 "foreign_backup": bool(data.get("foreign_backup")),
+                "pending_clear": data.get("pending_clear", []),
             }
 
     def _watch_log(self):
@@ -457,7 +458,7 @@ class Lsfg:
             if preserve_profiles:
                 # Steam launch options are cleared. Keep preferences separate from active profiles.
                 remaining["saved_profiles"] = {**data.get("saved_profiles", {}), **data["profiles"]}
-                remaining["pending_clear"] = sorted({*data["profiles"], *data.get("paused", [])})
+                remaining["pending_clear"] = sorted({*data["profiles"], *data.get("paused", []), *data.get("pending_clear", [])})
             self._save(remaining)
             # Games whose launch options still ask for a Panel profile that no longer exists.
             return {**self.status(), "cleared": sorted({*data["profiles"], *data.get("paused", [])})}
@@ -468,7 +469,12 @@ class Lsfg:
         with self._lock:
             if not self._foreign():
                 raise LsfgError("lsfg_not_foreign")
+            data = self._manifest()
+            if data.get("foreign_backup"):
+                raise LsfgError("lsfg_conflict")
             backup = self.manifest_path.parent / "lsfg-foreign"
+            if backup.exists() and any(backup.iterdir()):
+                raise LsfgError("lsfg_conflict")
             backup.mkdir(parents=True, exist_ok=True)
             moved = []
             for path in [*(() if self.arm else (self.local / f for f in LAYER_FILES)), self.config_path]:
@@ -477,7 +483,6 @@ class Lsfg:
                     (backup / relative).parent.mkdir(parents=True, exist_ok=True)
                     shutil.move(str(path), str(backup / relative))
                     moved.append(relative)
-            data = self._manifest()
             data["foreign_backup"] = {"dir": str(backup), "items": moved}
             data["files"] = {name: digest for name, digest in data["files"].items()
                              if (Path(".local") / name).as_posix() not in moved}
@@ -486,11 +491,21 @@ class Lsfg:
 
     def switch_to_foreign(self) -> dict:
         with self._lock:
-            if not self._manifest().get("foreign_backup"):
+            data = self._manifest()
+            if not data.get("foreign_backup"):
+                if data.get("pending_clear"):
+                    return {**self.status(), "cleared": data["pending_clear"]}
                 raise LsfgError("lsfg_no_backup")
             self.uninstall(preserve_profiles=True)
             cleared = self._manifest().get("pending_clear", [])
             return {**self.restore_foreign(), "cleared": cleared}
+
+    def confirm_clear(self, appid: str) -> None:
+        with self._lock:
+            data = self._manifest()
+            if appid in data.get("pending_clear", []):
+                data["pending_clear"].remove(appid)
+                self._save(data)
 
     def restore_foreign(self) -> dict:
         with self._lock:
@@ -517,7 +532,6 @@ class Lsfg:
             else:
                 shutil.rmtree(backup, ignore_errors=True)
                 data.pop("foreign_backup", None)
-                data.pop("pending_clear", None)
             self._save(data)
             return self.status()
 
@@ -551,6 +565,8 @@ class Lsfg:
                 }
                 if appid in data.get("saved_profiles", {}):
                     data["saved_profiles"][appid] = data["profiles"][appid]
+                if appid in data.get("pending_clear", []):
+                    data["pending_clear"].remove(appid)
             data["paused"] = paused[-PAUSED_LIMIT:]
             self._save(data)
             self._write_config(data)

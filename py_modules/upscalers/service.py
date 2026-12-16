@@ -2242,8 +2242,10 @@ class UpscalerService:
                 if skyrim_upscaling and relative == skyrim.SETTINGS:
                     continue
                 text = kept_settings.get(relative) or _small_text(target / relative)
-                if erss6 and ini.read(text, "Upscale.Quality") in ("2", "3", "4", "5"):
-                    changes = {key: value for key, value in changes.items() if key != "Upscale.Quality"}
+                if erss6:
+                    repair = mod and (previous.get("mod") or {}).get("id") == mod.get("id")
+                    changes = {key: value for key, value in changes.items()
+                               if not ((repair or key == "Upscale.Quality") and ini.read(text, key) is not None)}
                 seed = Path(prepared) / "mod-settings" / relative
                 seed.parent.mkdir(parents=True, exist_ok=True)
                 seed.write_text(ini.apply(text, changes), encoding="utf-8")
@@ -3955,8 +3957,9 @@ class UpscalerService:
 
     def live(self, appid: str) -> dict:
         """Read-only look at the log while the game runs; never touches history."""
-        if appid == "12210" and (starts := self._session_wall.get(appid)):
-            since = starts[-1]
+        starts = self._session_wall.get(appid)
+        since = starts[-1] if starts else None
+        if appid == "12210" and since is not None:
             game = self._find(appid)
             if game and not (game.shortcut or game.native or game.launcher):
                 if observed := logread.dlss_iv_live(game.root, since):
@@ -3966,7 +3969,7 @@ class UpscalerService:
             return {"result": "not_patched"}
         if install.get("engine") == "dll":
             return {"result": self._status(install, self._game_state(appid)), "resolution": None, "fg": None, "fg_toggle": False}
-        facts = _facts(install)
+        facts = _facts(install, since)
         blind = bool(facts.get("fg_blind"))
         generating: bool | None = None
         if not blind and "fg_state" in facts:
@@ -4210,6 +4213,10 @@ class UpscalerService:
             return self.lsfg.switch_to_foreign()
         except lsfg.LsfgError as error:
             raise UpscalerError(error.code) from None
+
+    def lsfg_confirm_clear(self, appid: str) -> bool:
+        self.lsfg.confirm_clear(appid)
+        return True
 
     def lsfg_uninstall(self) -> dict:
         return self.lsfg.uninstall()
@@ -5090,12 +5097,15 @@ def _quality_check(install: dict, facts: dict) -> dict | None:
             "input": facts.get("input"), "ratio": round(observed, 2)}
 
 
-def _facts(install: dict) -> dict:
+def _facts(install: dict, session_start: float | None = None) -> dict:
     if install.get("engine") in ("proton", "dll"):
         return {"present": False, "unverifiable": True}
     if _is_helix(install):
         return helixsr.read_install_log(install)
-    facts = logread.read(Path(install["target"]), since=diagnostics.verification_since(install))
+    since = diagnostics.verification_since(install)
+    if session_start is not None:
+        since = max(session_start, since or 0)
+    facts = logread.read(Path(install["target"]), since=since)
     if fallen := logread.fallback(install, facts):
         facts["fallback"] = fallen
     return facts

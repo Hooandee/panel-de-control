@@ -2884,6 +2884,15 @@ def test_erss6_uses_its_own_settings_and_keeps_dxgi(steam, fake_catalog, proc, m
     config = tomllib.loads((target / "ERSS/ERSS.toml").read_text())
     assert config["Upscale"] == {"Provider": 2, "Quality": 2}
     assert config["FrameGen"]["Provider"] == 2
+    settings = target / "ERSS/ERSS.toml"
+    settings.write_text("[Upscale]\nProvider=2\nQuality=3\n")
+    token = service.begin_scaler_transition(APPID)["token"]
+    service.uninstall(APPID)
+    service.finish_scaler_transition(APPID, token, rollback=True)
+    assert tomllib.loads(settings.read_text())["Upscale"]["Quality"] == 3
+    settings.write_text("[Upscale]\nProvider=1\nQuality=0\n[FrameGen]\nProvider=0\n")
+    service.install(APPID, {"build": "fsr-test"})
+    assert tomllib.loads(settings.read_text()) == {"Upscale": {"Provider": 1, "Quality": 0}, "FrameGen": {"Provider": 0}}
     service.uninstall(APPID)
     assert not (target / "ERSS").exists()
 

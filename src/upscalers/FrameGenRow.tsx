@@ -3,7 +3,7 @@ import { GiPlasticDuck, GiSharkFin } from "react-icons/gi";
 import { LuArrowLeftRight, LuLayers, LuSparkles, LuTriangleAlert } from "react-icons/lu";
 
 import {
-  refreshFrameGenEngine, type EngineUpdate, adoptForeignLsfg, getLsfgStatus, installLsfg, restoreForeignLsfg, setLsfgGame, type LsfgProfile, type LsfgStatus,
+  refreshFrameGenEngine, type EngineUpdate, adoptForeignLsfg, confirmLsfgClear, getLsfgStatus, installLsfg, restoreForeignLsfg, setLsfgGame, type LsfgProfile, type LsfgStatus,
   dismissMakoNotice, getMakoRuntime, getMakoStatus, installMako, type MakoProfile, type MakoStatus,
 } from "../api";
 import { ExperimentalBadge } from "../components/ExperimentalBadge";
@@ -412,7 +412,7 @@ export const FrameGenRow: FC<{
   const makoCanStart = !!mako?.supported && (startEngine === 5 || !!mako.dll) && mako.reason !== "mako_identity_ambiguous" && (!!makoProfile || !installedRoute || !!onApplyOptiscaler);
   const lsfgUnavailable = current === "lsfg" && !!status?.unavailable;
   const needBranch = current === "lsfg" && !!status && !status.arm && status.lossless && !status.dll;
-  const foreignBackup = !!status && !status.foreign && !!status.foreign_backup;
+  const foreignBackup = !!status?.foreign_backup || !!status?.pending_clear?.length;
   const showControls = !!mako || !!offer.own || !!installedRoute || offer.options.length > 0 || !!profile || !!status?.foreign || foreignBackup || needBranch || lsfgUnavailable;
 
   const optionLabel = (label: string, icon?: ReactNode) => (
@@ -527,7 +527,7 @@ export const FrameGenRow: FC<{
         {current === "lsfg" && status?.foreign && (
           <>
             <Notice icon={<LuArrowLeftRight size={16} />}>{t("up.lsfg.foreign")}</Notice>
-            <Row><ActionButton label={t("up.lsfg.adopt")} busy={busy} disabled={disabled || !status.dll} onPress={() => void run(async () => { const adopted = await adoptForeignLsfg(); setStatus(adopted); })} /></Row>
+            {!status.foreign_backup && <Row><ActionButton label={t("up.lsfg.adopt")} busy={busy} disabled={disabled || !status.dll} onPress={() => void run(async () => { const adopted = await adoptForeignLsfg(); setStatus(adopted); })} /></Row>}
           </>
         )}
         {showUpdate && (
@@ -562,9 +562,15 @@ export const FrameGenRow: FC<{
 };
 
 async function clearLsfgLaunch(appids: string[]) {
+  let failed = false;
   for (const id of appids) {
     const live = Number(id);
-    const result = await applyManagedLaunch(id, live, "lsfg", {}, { isNonSteam: live > 0x7fffffff });
-    if (!result.ok) throw new Error("launch_failed");
+    try {
+      const result = await applyManagedLaunch(id, live, "lsfg", {}, { isNonSteam: live > 0x7fffffff });
+      if (!result.ok || result.pending || !await confirmLsfgClear(id)) failed = true;
+    } catch {
+      failed = true;
+    }
   }
+  if (failed) throw new Error("launch_failed");
 }

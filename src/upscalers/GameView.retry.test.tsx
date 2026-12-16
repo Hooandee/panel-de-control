@@ -306,6 +306,15 @@ it("allows applying a selected build despite an unresolved recipe warning", asyn
 });
 
 
+it.each(["MHW-FSR", "DigimonDLSS"])("does not ask for the internal FSR 3.1 input of %s in the game menu", async (bridge) => {
+  state.job = null;
+  state.detail = { analysis: { target: "/game", inputs: { dlss: ["nvngx_dlss.dll"] }, candidates: [] }, history: [],
+    recipe_info: { automatic: [bridge], needs: [] }, install: null,
+    solutions: { [overview.preferred]: { recommended_input: "fsr31", dependencies: [], quality: { owner: "panel" } } } };
+  await act(async () => { render(<GameView {...props} />); });
+  expect(screen.queryByText("up.input.recommended")).toBeNull();
+});
+
 it.each(["optiscaler", "dll", "helixsr", "proton"])("only shows the game input recommendation for OptiScaler (%s)", async (engine) => {
   state.job = null;
   state.detail = { analysis: { target: "/game", inputs: { xess: ["libxess.dll"] }, candidates: [] }, history: [],

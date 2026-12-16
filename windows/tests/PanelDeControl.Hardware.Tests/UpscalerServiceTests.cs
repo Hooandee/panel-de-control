@@ -72,6 +72,22 @@ public sealed partial class UpscalerServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ProtectedXboxInventoryDoesNotHideTheOriginalInstallOrRelocateItIntoWindowsApps()
+    {
+        var target = Path.Combine(root, "XboxGames", "Game", "Content");
+        Directory.CreateDirectory(target);
+        WriteManifest(target);
+        var game = new SteamApp("5000000000000000000", "Xbox", @"C:\Program Files\WindowsApps\Publisher.Game", 4, null, isXbox: true, isProtected: true);
+        var service = Service(store => store.SetInstall(game.AppId, Install("fsr-3.1", target), 1), xbox: () => new[] { game });
+        var detail = await service.HandleAsync(UpscalersRequest.Game(game.AppId), CancellationToken.None);
+        Assert.NotNull(detail.Game!.Install);
+        var removed = await service.HandleAsync(UpscalersRequest.Uninstall(game.AppId, true), CancellationToken.None);
+        Assert.Null(removed.ErrorCode);
+        await RunDeferredAsync();
+        Assert.False(File.Exists(Path.Combine(target, GameManifest.Folder, GameManifest.FileName)));
+    }
+
+    [Fact]
     public async Task ReadableXboxGameOpensAndAcceptsASelectedExecutable()
     {
         var folder = Path.Combine(root, "xbox", "Content");
@@ -354,6 +370,18 @@ public sealed partial class UpscalerServiceTests : IDisposable
         Assert.Equal(UpscalersResponseStatus.Ok, overview.Status);
         Assert.Equal(UpscalersResponseStatus.Ok, job.Status);
         Assert.Null(job.Job);
+    }
+
+    [Fact]
+    public async Task RunningStoredTargetBlocksUninstallBeforeInventoryIsAvailable()
+    {
+        var target = Target(AddGame("100", "Open"));
+        WriteManifest(target);
+        var service = Service(store => store.SetInstall("999", Install("fsr-3.1", target), 1));
+        running.Add(Path.Combine(target, "Game.exe"));
+        var result = await service.HandleAsync(UpscalersRequest.Uninstall("999", true), CancellationToken.None);
+        Assert.Equal("running", result.ErrorCode);
+        Assert.Null(service.Job);
     }
 
     [Fact]

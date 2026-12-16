@@ -191,6 +191,22 @@ def test_adopting_foreign_config_over_owned_install_can_reinstall(installed):
     assert {path: path.read_bytes() for path in original} == original
 
 
+def test_partial_restore_never_overwrites_the_users_backup(installed):
+    engine, new = installed
+    original = b'version = 2\n# External configuration\n'
+    engine.config_path.write_bytes(original)
+    engine.adopt_foreign()
+    engine.install(new, 'new')
+    engine.uninstall(preserve_profiles=True)
+    engine.config_path.write_bytes(b'version = 2\n# New external configuration\n')
+    assert engine.restore_foreign()['foreign_backup']
+    with pytest.raises(lsfg.LsfgError, match='lsfg_conflict'):
+        engine.adopt_foreign()
+    engine.config_path.unlink()
+    engine.switch_to_foreign()
+    assert engine.config_path.read_bytes() == original
+
+
 def test_restore_and_readopt_keep_settings_dormant_by_game(installed):
     # 48YT: lsfg_restore_foreign followed by lsfg_adopt_foreign, then a fresh config.
     engine, new = installed
@@ -207,6 +223,10 @@ def test_restore_and_readopt_keep_settings_dormant_by_game(installed):
     restored = engine.switch_to_foreign()
     assert restored['cleared'] == ['10', '11', '12']
     assert restored['profiles'] == {}
+    engine.confirm_clear('10')
+    assert engine.switch_to_foreign()['cleared'] == ['11', '12']
+    for appid in ('11', '12'):
+        engine.confirm_clear(appid)
     engine.adopt_foreign()
     result = engine.install(new, 'new')
     assert result['profiles'] == {}

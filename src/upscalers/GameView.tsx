@@ -739,11 +739,12 @@ export const GameView: FC<{
   const scalerSeenWorking = sameBuild && (status === "active" || (playing && live.active));
   // Locked quality already names the input to pick, right under the selector.
   const inputHintShown = !scalerSeenWorking && qualityMode.mode !== "locked";
-  // Luma hands OptiScaler its DLSS input itself; these games have no such option in their menus.
-  const lumaInput = !!detail?.recipe_info?.luma_detected || !!detail?.recipe_info?.automatic?.includes("Luma");
+  // Bridges supply an internal input that isn't selectable in the game's menu.
+  const bridgeInput = !!detail?.recipe_info?.luma_detected || detail?.recipe_info?.automatic?.some(
+    name => name === "Luma" || name === "MHW-FSR" || name === "DigimonDLSS");
   const activationInput = guidance && detail && selected && !install && !running && !spatial && !pendingModel && !externalHelix && inputHintShown && !gameFsrMako
     ? detectedGameInput(guidance, detail, selected) : null;
-  const recommendedInput = !guidance?.menuName && optiscalerRecipe && !detail?.native && recommendedInputKey && inputHintShown && !lumaInput && !gameFsrMako
+  const recommendedInput = !guidance?.menuName && optiscalerRecipe && !detail?.native && recommendedInputKey && inputHintShown && !bridgeInput && !gameFsrMako
     ? INPUT_NAMES[recommendedInputKey] : null;
   const notice = detail && !detail.native && needsManualGameConfig(detail) ? gameNotice(detail.identity?.steam_appid ?? appid) : null;
   const strain = detail && !detail.native && !spatial ? steamMachineStrain(overview.device, gameOutputHeight(detail?.history ?? [], overview.display), selected, choice.quality) : null;

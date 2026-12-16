@@ -490,8 +490,9 @@ public sealed class OptiScalerInstaller
                     : SmallText(Path.Combine(target, settings.Key.Replace('/', Path.DirectorySeparatorChar)));
                 var seed = Path.Combine(seeds, "mod-settings", settings.Key.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(seed)!);
-                var preserveQuality = erss6 && IniText.Read(text, "Upscale.Quality") is "2" or "3" or "4" or "5";
-                var changes = preserveQuality ? settings.Value.Where(pair => pair.Key != "Upscale.Quality") : settings.Value;
+                var repair = previous?.Mod is { } prior && prior.Value == mod?.Id;
+                var changes = erss6 ? settings.Value.Where(pair =>
+                    (!repair && pair.Key != "Upscale.Quality") || IniText.Read(text, pair.Key) is null) : settings.Value;
                 File.WriteAllText(seed, IniText.Apply(text, changes), new UTF8Encoding(false));
                 Put(ordered, settings.Key, seed);
                 owned.Add(settings.Key);

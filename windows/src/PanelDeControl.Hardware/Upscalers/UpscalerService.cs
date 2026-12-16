@@ -113,7 +113,8 @@ public sealed partial class UpscalerService : IUpscalersController
     {
         try
         {
-            if (request.AppId is { } appId && MutatesGame(request.Operation) && steam.Find(appId)?.IsProtected == true)
+            if (request.AppId is { } appId && MutatesGame(request.Operation) && steam.Find(appId) is { IsProtected: true } protectedApp
+                && (request.Operation != UpscalersOperation.Uninstall || OriginalInstall(protectedApp) is null))
             {
                 return UpscalersResponse.Rejected("protected_folder", jobs.Snapshot());
             }
@@ -318,7 +319,7 @@ public sealed partial class UpscalerService : IUpscalersController
         var app = steam.Find(appId) ?? throw new UpscalerException("not_installed");
         if (app.IsProtected)
         {
-            return new UpscalerGameDetail { Game = Summary(app, null) };
+            return new UpscalerGameDetail { Game = Summary(app, null), Install = OriginalInstall(app) is { } original ? InstallEntry(original, null) : null };
         }
         if (launchOptions is not null && store.AppsWithStrandedArgs.Count > 0 && Interlocked.CompareExchange(ref retrying, 1, 0) == 0)
         {
@@ -560,14 +561,32 @@ public sealed partial class UpscalerService : IUpscalersController
         return Ok(job: job);
     }
 
+    private StoredUpscaler? OriginalInstall(SteamApp app)
+    {
+        var stored = store.Install(app.AppId);
+        if (!app.IsXbox || stored is null || !IsInstalled(stored.Install)) return null;
+        var target = Path.GetFullPath(stored.Install.Target).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var blocked = Path.GetFullPath(app.Root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        if (target.Split('\\', '/').Contains("WindowsApps", StringComparer.OrdinalIgnoreCase)
+            || target.StartsWith(blocked, StringComparison.OrdinalIgnoreCase)
+            || blocked.StartsWith(target, StringComparison.OrdinalIgnoreCase)) return null;
+        return stored;
+    }
+
+    private void EnsureRemovalSafe(string? root, string target)
+    {
+        var images = runningImages();
+        if (GameGuards.IsRunningUnder(target, images) || (root is not null && GameGuards.IsRunningUnder(root, images)))
+        {
+            throw new UpscalerException("running");
+        }
+    }
+
     private UpscalersResponse BeginUninstall(string appId)
     {
         var app = steam.Find(appId);
         var stored = store.Install(appId) ?? FromManifest(app) ?? throw new UpscalerException("not_patched");
-        if (app is not null)
-        {
-            GameGuards.EnsureClosed(app, runningImages());
-        }
+        EnsureRemovalSafe(app?.Root, stored.Install.Target);
 
         UpscalerJobStatus job;
         CancellationTokenSource cancel;
@@ -832,7 +851,14 @@ public sealed partial class UpscalerService : IUpscalersController
         {
             jobs.Stage("restore");
             cancel.ThrowIfCancellationRequested();
-            if (steam.Find(appId) is { } moved)
+            var moved = steam.Find(appId);
+            if (moved?.IsProtected == true)
+            {
+                if (OriginalInstall(moved) is null) throw new UpscalerException("protected_folder");
+                moved = null;
+            }
+            EnsureRemovalSafe(moved?.Root, stored.Install.Target);
+            if (moved is not null)
             {
                 var wrappers = stored.Install.Wrappers;
                 InstallRelocation.Apply(stored.Install, moved.Root);
@@ -840,7 +866,8 @@ public sealed partial class UpscalerService : IUpscalersController
                 await RelocateWrappersAsync(appId, stored.Install, wrappers, stored.InstalledAt).ConfigureAwait(false);
             }
 
-            var kept = await RemoveInstallAsync(steam.Find(appId)?.Root, stored.Install, true).ConfigureAwait(false);
+            EnsureRemovalSafe(moved?.Root, stored.Install.Target);
+            var kept = await RemoveInstallAsync(moved?.Root, stored.Install, true).ConfigureAwait(false);
             if (stored.Install.Engine == "helixsr" ? HelixSr.HasMarker(stored.Install.Target) : ManifestCheck.Presence(stored.Install.Target).Present)
             {
                 throw new UpscalerException("files_kept", kept.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));

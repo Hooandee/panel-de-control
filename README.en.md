@@ -100,7 +100,11 @@ On Steam with x86-64 Proton, Panel sets up FSR 4.1.2 for supported builds of Mon
 
 **GTA IV: The Complete Edition on Proton**. Install [FusionFix 5.1.2](https://github.com/ThirteenAG/GTAIV.EFLC.FusionFix/releases/tag/v5.1.2), then [DLSS-IV for FusionFix 1.3.0](https://github.com/itaskaev2/DLSS-IV-FusionFix/releases/tag/v1.3.0) beside `GTAIV.exe`. If Steam's launch options are empty, use `WINEDLLOVERRIDES="dinput8,d3d9=n,b" %command%`. Select Vulkan and turn off anti-aliasing in FusionFix. In `plugins/DLSS-IV.cfg`, set `upscaler = 1` for FSR and `quality = 1` for Quality or `2` for Balanced. Restart the game. Panel shows the version and resolution once DLSS-IV confirms scene processing. Enable Mako separately for frame generation.
 
-With Mako 5.5 on Linux, choose Vibrance, Clarity, Sepia or Black and white for each game. Close the game before enabling effects for the first time.
+**Rogue Trader on Proton**. Launch the game once and close it. Extract [EnhancedGraphics 2.2](https://github.com/BradyBrenot/RogueTrader_DLSS/releases/tag/v2.2) to `AppData/LocalLow/Owlcat Games/Warhammer 40000 Rogue Trader/UnityModManager/EnhancedGraphics` under the Steam user profile in prefix `2186680`. Place [NVIDIA's nvngx_dlss.dll](https://github.com/NVIDIA/DLSS/blob/9981c6350dc58c0ce21f024fd65e31e851c31689/lib/Windows_x86_64/rel/nvngx_dlss.dll) in that folder and a copy named `nvngx.dll` next to the game executable. Select FSR 4.1.2 Lite in Panel. In the game press **Ctrl+F10**, open EnhancedGraphics and select DLSS and the quality preset.
+
+On Radeon RX 9000, Panel prioritizes FSR 4.1.2 FP8. If it fails, you can select INT8. To use **DittoSR 0.7.1**, select its OptiScaler entry. Panel waits for DittoSR to confirm it processed a frame before reporting it as active.
+
+With Mako 5.5 on Linux, choose Vibrance, Clarity, Sepia or Black and white for each game. Close the game before changing effects.
 
 On Linux, if another app already has a Mako configuration for the game, Panel de Control keeps its own configuration separate. On Windows, when you choose an executable in another folder, Panel de Control verifies the new OptiScaler installation before removing the previous one. In DLL mode, choosing an executable keeps the installed libraries in place.
 
