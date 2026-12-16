@@ -7,19 +7,19 @@
 
 #### Cinco juegos con soporte nuevo en Escaladores
 
-* Monster Hunter: World ya admite FSR 4.1.2 con Proton. Puedes reparar una instalación anterior sin perder tus ajustes.
-* Digimon Story Time Stranger ya admite FSR 4.1.2 con Proton y permite ajustar la calidad en partida.
-* En Grand Theft Auto IV: The Complete Edition puedes usar FSR 4.1.2 con Vulkan y Proton.
-* Warhammer 40,000: Rogue Trader ya admite FSR 4.1.2 Lite con Proton.
-* En DRAGON BALL: Sparking! ZERO puedes usar FSR 4 y generación de frames tanto en Proton como en Windows.
+* Monster Hunter: World ya admite FSR 4.1.2. Puedes reparar una instalación anterior sin perder tus ajustes.
+* Digimon Story Time Stranger ya admite FSR 4.1.2 y permite ajustar la calidad en partida.
+* En Grand Theft Auto IV: The Complete Edition puedes usar FSR 4.1.2 con Vulkan.
+* Warhammer 40,000: Rogue Trader ya admite FSR 4.1.2 Lite.
+* En DRAGON BALL: Sparking! ZERO puedes usar FSR 4 y generación de frames.
 * En GTA IV y Sparking! ZERO, Panel de Control añade y retira los parámetros de Steam automáticamente sin tocar los tuyos.
 
 #### Cuatro juegos revisados en partida
 
 * En Elden Ring se probaron FSR 4.1.2 Lite y la generación de frames ×2 en modo sin conexión.
-* Red Dead Redemption 2 ya no combina FSR 2 con Vulkan al reinstalar. Se probó FSR 4.1.2 Lite con Proton Experimental y Mako ×2.
-* Se probó el escalado de Resident Evil 4 Remake en Proton y Windows. En Windows verás un aviso si faltan archivos.
-* En Horizon Zero Dawn Complete Edition se probó DittoSR 0.7.1 con Proton, sin generación de frames.
+* Red Dead Redemption 2 ya no combina FSR 2 con Vulkan al reinstalar. Se probó FSR 4.1.2 Lite con Mako ×2.
+* Se probó el escalado de Resident Evil 4 Remake. En Windows verás un aviso si faltan archivos.
+* En Horizon Zero Dawn Complete Edition se probó DittoSR 0.7.1, sin generación de frames.
 
 #### Escaladores y biblioteca
 
@@ -70,19 +70,19 @@
 
 #### Five games added to Upscalers
 
-* Monster Hunter: World now supports FSR 4.1.2 with Proton. You can repair an older install without losing your settings.
-* Digimon Story Time Stranger now supports FSR 4.1.2 with Proton and in-game quality settings.
-* Grand Theft Auto IV: The Complete Edition now supports FSR 4.1.2 with Vulkan and Proton.
-* Warhammer 40,000: Rogue Trader now supports FSR 4.1.2 Lite with Proton.
-* DRAGON BALL: Sparking! ZERO supports FSR 4 and frame generation on both Proton and Windows.
+* Monster Hunter: World now supports FSR 4.1.2. You can repair an older install without losing your settings.
+* Digimon Story Time Stranger now supports FSR 4.1.2 and in-game quality settings.
+* Grand Theft Auto IV: The Complete Edition now supports FSR 4.1.2 with Vulkan.
+* Warhammer 40,000: Rogue Trader now supports FSR 4.1.2 Lite.
+* DRAGON BALL: Sparking! ZERO supports FSR 4 and frame generation.
 * For GTA IV and Sparking! ZERO, Panel de Control automatically adds and removes the Steam launch options it needs without changing yours.
 
 #### Four games retested in gameplay
 
 * Elden Ring was tested offline with FSR 4.1.2 Lite and ×2 frame generation.
-* After a reinstall, Panel de Control no longer enables FSR 2 over Vulkan in Red Dead Redemption 2. FSR 4.1.2 Lite was tested with Proton Experimental and Mako ×2.
-* Resident Evil 4 Remake upscaling was tested on Proton and Windows. On Windows, Panel de Control flags missing files.
-* Horizon Zero Dawn Complete Edition was tested with DittoSR 0.7.1 on Proton without frame generation.
+* After a reinstall, Panel de Control no longer enables FSR 2 over Vulkan in Red Dead Redemption 2. FSR 4.1.2 Lite was tested with Mako ×2.
+* Resident Evil 4 Remake upscaling was tested. On Windows, Panel de Control flags missing files.
+* Horizon Zero Dawn Complete Edition was tested with DittoSR 0.7.1 without frame generation.
 
 #### Upscalers and Library
 
@@ -133,19 +133,19 @@
 
 #### Cinque nuovi giochi nella sezione degli upscaler
 
-* Monster Hunter: World supporta FSR 4.1.2 con Proton. Puoi riparare una vecchia installazione senza perdere le impostazioni.
-* Digimon Story Time Stranger supporta FSR 4.1.2 con Proton e permette di regolare la qualità in partita.
-* In Grand Theft Auto IV: The Complete Edition puoi usare FSR 4.1.2 con Vulkan e Proton.
-* Warhammer 40,000: Rogue Trader supporta FSR 4.1.2 Lite con Proton.
-* In DRAGON BALL: Sparking! ZERO puoi usare FSR 4 e la generazione dei fotogrammi sia con Proton che su Windows.
+* Monster Hunter: World supporta FSR 4.1.2. Puoi riparare una vecchia installazione senza perdere le impostazioni.
+* Digimon Story Time Stranger supporta FSR 4.1.2 e permette di regolare la qualità in partita.
+* In Grand Theft Auto IV: The Complete Edition puoi usare FSR 4.1.2 con Vulkan.
+* Warhammer 40,000: Rogue Trader supporta FSR 4.1.2 Lite.
+* In DRAGON BALL: Sparking! ZERO puoi usare FSR 4 e la generazione dei fotogrammi.
 * Per GTA IV e Sparking! ZERO, Panel de Control aggiunge e rimuove automaticamente le opzioni di avvio di Steam senza toccare le tue.
 
 #### Quattro giochi riprovati durante una partita
 
 * In Elden Ring sono stati provati FSR 4.1.2 Lite e la generazione dei fotogrammi ×2 offline.
-* Dopo una reinstallazione di Red Dead Redemption 2, Panel de Control non attiva più FSR 2 con Vulkan. FSR 4.1.2 Lite è stato provato con Proton Experimental e Mako ×2.
-* L’upscaling di Resident Evil 4 Remake è stato provato su Proton e Windows. Su Windows un avviso segnala eventuali file mancanti.
-* Horizon Zero Dawn Complete Edition è stato provato con DittoSR 0.7.1 su Proton senza generazione dei fotogrammi.
+* Dopo una reinstallazione di Red Dead Redemption 2, Panel de Control non attiva più FSR 2 con Vulkan. FSR 4.1.2 Lite è stato provato con Mako ×2.
+* L’upscaling di Resident Evil 4 Remake è stato provato. Su Windows un avviso segnala eventuali file mancanti.
+* Horizon Zero Dawn Complete Edition è stato provato con DittoSR 0.7.1 senza generazione dei fotogrammi.
 
 #### Upscaler e libreria
 
@@ -196,19 +196,19 @@
 
 #### Fünf neue Spiele für Upscaler
 
-* Monster Hunter: World unterstützt FSR 4.1.2 mit Proton. Bei einer Reparatur bleiben deine Einstellungen erhalten.
-* Digimon Story Time Stranger unterstützt FSR 4.1.2 mit Proton. Die Qualität lässt sich im Spiel ändern.
-* In Grand Theft Auto IV: The Complete Edition kannst du FSR 4.1.2 mit Vulkan und Proton nutzen.
-* Warhammer 40,000: Rogue Trader unterstützt jetzt FSR 4.1.2 Lite mit Proton.
-* DRAGON BALL: Sparking! ZERO unterstützt FSR 4 und Frame-Generierung unter Proton und Windows.
+* Monster Hunter: World unterstützt FSR 4.1.2. Bei einer Reparatur bleiben deine Einstellungen erhalten.
+* Digimon Story Time Stranger unterstützt FSR 4.1.2. Die Qualität lässt sich im Spiel ändern.
+* In Grand Theft Auto IV: The Complete Edition kannst du FSR 4.1.2 mit Vulkan nutzen.
+* Warhammer 40,000: Rogue Trader unterstützt jetzt FSR 4.1.2 Lite.
+* DRAGON BALL: Sparking! ZERO unterstützt FSR 4 und Frame-Generierung.
 * Für GTA IV und Sparking! ZERO fügt Panel de Control die nötigen Steam-Startoptionen automatisch hinzu und entfernt sie wieder. Deine eigenen bleiben erhalten.
 
 #### Vier Spiele erneut im Spielbetrieb getestet
 
 * Elden Ring wurde offline mit FSR 4.1.2 Lite und zweifacher Frame-Generierung getestet.
-* Nach einer Neuinstallation von Red Dead Redemption 2 aktiviert Panel de Control FSR 2 nicht mehr unter Vulkan. Getestet wurde FSR 4.1.2 Lite mit Proton Experimental und Mako ×2.
-* Das Upscaling in Resident Evil 4 Remake wurde unter Proton und Windows getestet. Unter Windows erscheint ein Hinweis, wenn Dateien fehlen.
-* Horizon Zero Dawn Complete Edition wurde mit DittoSR 0.7.1 unter Proton ohne Frame-Generierung getestet.
+* Nach einer Neuinstallation von Red Dead Redemption 2 aktiviert Panel de Control FSR 2 nicht mehr unter Vulkan. Getestet wurde FSR 4.1.2 Lite mit Mako ×2.
+* Das Upscaling in Resident Evil 4 Remake wurde getestet. Unter Windows erscheint ein Hinweis, wenn Dateien fehlen.
+* Horizon Zero Dawn Complete Edition wurde mit DittoSR 0.7.1 ohne Frame-Generierung getestet.
 
 #### Upscaler und Bibliothek
 
@@ -259,25 +259,25 @@
 
 #### Cinco novos jogos com suporte a escalonamento
 
-* Monster Hunter: World já aceita FSR 4.1.2 com Proton. Você pode reparar uma instalação antiga sem perder os ajustes.
-* Digimon Story Time Stranger já aceita FSR 4.1.2 com Proton e ajustes de qualidade durante a partida.
-* Em Grand Theft Auto IV: The Complete Edition, você pode usar FSR 4.1.2 com Vulkan e Proton.
-* Warhammer 40,000: Rogue Trader agora aceita FSR 4.1.2 Lite com Proton.
-* Em DRAGON BALL: Sparking! ZERO, você pode usar FSR 4 e geração de quadros no Proton e no Windows.
+* Monster Hunter: World já aceita FSR 4.1.2. Você pode reparar uma instalação antiga sem perder os ajustes.
+* Digimon Story Time Stranger já aceita FSR 4.1.2 e ajustes de qualidade durante a partida.
+* Em Grand Theft Auto IV: The Complete Edition, você pode usar FSR 4.1.2 com Vulkan.
+* Warhammer 40,000: Rogue Trader agora aceita FSR 4.1.2 Lite.
+* Em DRAGON BALL: Sparking! ZERO, você pode usar FSR 4 e geração de quadros.
 * Em GTA IV e Sparking! ZERO, o Panel de Control adiciona e remove automaticamente as opções de inicialização do Steam sem alterar as suas.
 
 #### Quatro jogos testados novamente em partida
 
 * Elden Ring foi testado offline com FSR 4.1.2 Lite e geração de quadros ×2.
-* Após reinstalar Red Dead Redemption 2, o Panel de Control não ativa mais o FSR 2 com Vulkan. O FSR 4.1.2 Lite foi testado com Proton Experimental e Mako ×2.
-* O escalonamento de Resident Evil 4 Remake foi testado no Proton e no Windows. No Windows, um aviso indica se faltam arquivos.
-* Horizon Zero Dawn Complete Edition foi testado com DittoSR 0.7.1 no Proton, sem geração de quadros.
+* Após reinstalar Red Dead Redemption 2, o Panel de Control não ativa mais o FSR 2 com Vulkan. O FSR 4.1.2 Lite foi testado com Mako ×2.
+* O escalonamento de Resident Evil 4 Remake foi testado. No Windows, um aviso indica se faltam arquivos.
+* Horizon Zero Dawn Complete Edition foi testado com DittoSR 0.7.1, sem geração de quadros.
 
 #### Escalonamento e biblioteca
 
 * No Decky, oito mods de desempenho e escalonamento podem ser instalados direto na seção de escalonamento.
 * O menu do jogo no Steam dá acesso ao escalonamento e às opções de inicialização mesmo sem o botão Jogar.
-* No SteamOS, você pode escolher a versão do Proton testada com o jogo e volte à seleção automática mesmo após uma atualização.
+* No SteamOS, você pode escolher a versão do Proton testada com o jogo e voltar à seleção automática mesmo após uma atualização.
 * O DittoSR 0.7.1 está disponível no OptiScaler. O indicador não o confunde mais com FSR.
 * O indicador mostra o escalonador em uso e não exibe mais o modelo da partida anterior.
 * Nas Radeon RX 9000, o FSR 4.1.2 FP8 tem prioridade. Você também pode escolher INT8.
@@ -322,19 +322,19 @@
 
 #### Cinq nouveaux jeux compatibles avec la mise à l’échelle
 
-* Monster Hunter: World prend en charge FSR 4.1.2 avec Proton. Vous pouvez réparer une ancienne installation sans perdre vos réglages.
-* Digimon Story Time Stranger prend en charge FSR 4.1.2 avec Proton et permet de régler la qualité en jeu.
-* Grand Theft Auto IV: The Complete Edition prend en charge FSR 4.1.2 avec Vulkan et Proton.
-* Warhammer 40,000: Rogue Trader prend désormais en charge FSR 4.1.2 Lite avec Proton.
-* DRAGON BALL: Sparking! ZERO prend en charge FSR 4 et la génération d’images sous Proton et Windows.
+* Monster Hunter: World prend en charge FSR 4.1.2. Vous pouvez réparer une ancienne installation sans perdre vos réglages.
+* Digimon Story Time Stranger prend en charge FSR 4.1.2 et permet de régler la qualité en jeu.
+* Grand Theft Auto IV: The Complete Edition prend en charge FSR 4.1.2 avec Vulkan.
+* Warhammer 40,000: Rogue Trader prend désormais en charge FSR 4.1.2 Lite.
+* DRAGON BALL: Sparking! ZERO prend en charge FSR 4 et la génération d’images.
 * Pour GTA IV et Sparking! ZERO, Panel de Control ajoute et retire automatiquement les options de lancement Steam sans toucher aux vôtres.
 
 #### Quatre jeux testés à nouveau en pleine partie
 
 * Elden Ring a été testé hors ligne avec FSR 4.1.2 Lite et la génération d’images ×2.
-* Après réinstallation de Red Dead Redemption 2, Panel de Control n’active plus FSR 2 avec Vulkan. FSR 4.1.2 Lite a été testé avec Proton Experimental et Mako ×2.
-* La mise à l’échelle de Resident Evil 4 Remake a été testée sous Proton et Windows. Sous Windows, un message signale les fichiers manquants.
-* Horizon Zero Dawn Complete Edition a été testé avec DittoSR 0.7.1 sous Proton, sans génération d’images.
+* Après réinstallation de Red Dead Redemption 2, Panel de Control n’active plus FSR 2 avec Vulkan. FSR 4.1.2 Lite a été testé avec Mako ×2.
+* La mise à l’échelle de Resident Evil 4 Remake a été testée. Sous Windows, un message signale les fichiers manquants.
+* Horizon Zero Dawn Complete Edition a été testé avec DittoSR 0.7.1, sans génération d’images.
 
 #### Mise à l’échelle et bibliothèque
 
