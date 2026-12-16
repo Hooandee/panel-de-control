@@ -190,6 +190,8 @@ recuperar el primer plano de Game Bar. No cuenta cada cambio de pestaña.
 Solo admite los identificadores de `shared/contracts/analytics/v1.json`.
 Los envíos se agrupan en memoria y pueden perderse al cerrar, sin conexión o con la cola llena.
 El identificador aleatorio se guarda en `%LOCALAPPDATA%\PanelDeControl\analytics-id`.
+El perfil de PostHog muestra el modelo del catálogo cuando está disponible, un código corto,
+la referencia de soporte, el entorno, la versión y los temas oficiales instalados y activos.
 Los reportes incluyen `environment.support_ref` cuando su hash ya está disponible.
 
 ## Validación física pendiente

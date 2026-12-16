@@ -86,7 +86,14 @@ public sealed class ProductAnalyticsTests
             Assert.Equal(expected, analytics.SupportRef);
             Assert.Equal(expected, props.GetProperty("support_ref").GetString());
             Assert.Equal('7', props.GetProperty("$session_id").GetString()![14]);
-            Assert.False(props.GetProperty("$process_person_profile").GetBoolean());
+            Assert.True(props.GetProperty("$process_person_profile").GetBoolean());
+            var profile = events[^1].GetProperty("properties").GetProperty("$set");
+            Assert.False(profile.TryGetProperty("name", out _));
+            Assert.False(profile.TryGetProperty("device_profile", out _));
+            var initial = events[^1].GetProperty("properties").GetProperty("$set_once");
+            Assert.Equal($"Windows · {expected[4..12]}", initial.GetProperty("name").GetString());
+            Assert.Equal(expected, profile.GetProperty("support_ref").GetString());
+            Assert.Equal(0, profile.GetProperty("installed_themes").GetArrayLength());
             Assert.True(props.GetProperty("$geoip_disable").GetBoolean());
             Assert.Equal(JsonValueKind.Null, props.GetProperty("$ip").ValueKind);
         }

@@ -102,6 +102,7 @@ def test_health_during_send_is_bounded_and_keeps_navigation_session(Plugin, monk
         assert [len(batch) for batch in batches] == [1, 1, 1]
         assert batches[1][0]["properties"]["signal"] == "tdp_rejected"
         assert batches[1][0]["properties"]["device_profile"] == "legion_go_s"
+        assert batches[1][0]["properties"]["$set"]["name"].startswith("Legion Go S · ")
         assert len({batch[0]["properties"]["$session_id"] for batch in batches}) == 1
 
     asyncio.run(exercise())

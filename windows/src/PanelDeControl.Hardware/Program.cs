@@ -89,7 +89,7 @@ public static class Program
                 readProfileKey: () => localCollector.ProfileKey,
                 clock: clock);
             var focusReturner = new GameBarFocusReturner(themeEngine);
-            var analytics = ProductAnalytics.FromEnvironment(Path.GetDirectoryName(ThemeLibrary.DefaultRoot)!);
+            var analytics = ProductAnalytics.FromEnvironment(Path.GetDirectoryName(ThemeLibrary.DefaultRoot)!, () => localCollector.CachedProfile);
             var themesServer = new ThemesPipeServer(
                 ThemesPipeServer.PackagedPipeName,
                 new ThemesController(themeService, themeEngine, focusReturner),

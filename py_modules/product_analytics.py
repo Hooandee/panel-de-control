@@ -102,6 +102,8 @@ class Analytics:
         with _identity_lock:
             identity = _identity(directory)
         self.support_ref = _support_ref(identity)
+        profile = next((p for p in (*DEVICE_TABLE, *ARM_DEVICE_TABLE) if p.key == device), None)
+        self._name = f"{profile.display_name if profile else 'Linux'} · {self.support_ref[4:12]}"
         self._themes = themes
         self._theme_properties = {}
         self._refresh_at = 0
@@ -109,9 +111,9 @@ class Analytics:
             "distinct_id": identity, "support_ref": self.support_ref, "app_version": read_version(),
             "environment": "test" if os.getenv("PDC_ANALYTICS_TEST") == "1" else "production",
             "product": "panel_de_control", "platform": "linux", "surface": "decky",
-            "device_profile": device if any(p.key == device for p in (*DEVICE_TABLE, *ARM_DEVICE_TABLE)) else "other",
+            "device_profile": profile.key if profile else "other",
             "schema_version": contract["schema_version"],
-            "$process_person_profile": False, "$geoip_disable": True, "$ip": None,
+            "$process_person_profile": True, "$geoip_disable": True, "$ip": None,
         }
         self._send = send
         self._session = None
@@ -153,6 +155,10 @@ class Analytics:
             if self._themes:
                 for event in batch:
                     event["properties"].update(self._theme_properties)
+            fields = ("support_ref", "product", "platform", "device_profile", "environment", "app_version")
+            batch[-1]["properties"]["$set"] = {
+                "name": self._name, **{k: self._properties[k] for k in fields}, **self._theme_properties,
+            }
             await self._send(batch)
 
 

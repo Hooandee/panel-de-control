@@ -73,7 +73,10 @@ def test_export_contract(tmp_path):
     assert first["section"] == "themes" and second["theme"] == "hooandee-duo"
     assert first["distinct_id"] == second["distinct_id"]
     assert first["$session_id"] == second["$session_id"]
-    assert first["$process_person_profile"] is False
+    assert first["$process_person_profile"] is True
+    assert second["$set"]["support_ref"] == client.support_ref
+    assert second["$set"]["name"] == f"Linux · {client.support_ref[4:12]}"
+    assert "section" not in second["$set"]
     assert first["$geoip_disable"] is True
 
 

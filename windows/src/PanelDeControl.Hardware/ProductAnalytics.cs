@@ -3,11 +3,13 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using PanelDeControl.Core.Devices;
 using PanelDeControl.Core.Themes;
 
 namespace PanelDeControl.Hardware;
 
-internal sealed class ProductAnalytics(string directory, bool test, Func<List<object>, Task> send)
+internal sealed class ProductAnalytics(string directory, bool test, Func<List<object>, Task> send,
+    Func<DeviceProfile?>? cachedProfile = null)
 {
     private sealed record Item(DateTimeOffset Time, string Event, string Value, ThemeEntry[] Themes);
     private readonly ConcurrentQueue<Item> pending = new();
@@ -22,7 +24,7 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
 
     public string? SupportRef => supportRef;
 
-    public static ProductAnalytics? FromEnvironment(string directory)
+    public static ProductAnalytics? FromEnvironment(string directory, Func<DeviceProfile?>? cachedProfile = null)
     {
         if (Environment.GetEnvironmentVariable("PDC_ANALYTICS_OPT_IN") != "1")
         {
@@ -44,7 +46,7 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
             };
             using var response = await http.PostAsJsonAsync("https://eu.i.posthog.com/batch/", new { api_key = token, batch }).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
-        });
+        }, cachedProfile);
         // Prepare the report reference off the startup path even before the first widget opening.
         client.Schedule();
         return client;
@@ -111,6 +113,8 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
             }
 
             var batch = new List<object>();
+            var device = cachedProfile?.Invoke();
+            Dictionary<string, object?>? latest = null;
             for (var i = 0; i < 32 && pending.TryDequeue(out var item); i++)
             {
                 if (!contract.GetProperty("events").TryGetProperty(item.Event, out var key) ||
@@ -125,17 +129,33 @@ internal sealed class ProductAnalytics(string directory, bool test, Func<List<ob
                     ["distinct_id"] = identity, ["support_ref"] = supportRef, ["app_version"] = version,
                     ["environment"] = test ? "test" : "production", ["product"] = "panel_de_control",
                     ["platform"] = "windows", ["surface"] = "game_bar", ["schema_version"] = contract.GetProperty("schema_version"),
-                    ["$process_person_profile"] = false, ["$geoip_disable"] = true, ["$ip"] = null,
+                    ["device_profile"] = device?.Key ?? "other",
+                    ["$process_person_profile"] = true, ["$geoip_disable"] = true, ["$ip"] = null,
                     ["$session_id"] = SessionAt(item.Time), [key.GetString()!] = item.Value,
                     ["themes_observed_at"] = item.Time,
                     ["installed_themes"] = installed.Select(t => t.OfficialId).Distinct().Order(StringComparer.Ordinal).ToArray(),
                     ["active_themes"] = installed.Where(t => t.Enabled).Select(t => t.OfficialId).Distinct().Order(StringComparer.Ordinal).ToArray(),
                 };
                 batch.Add(new { @event = item.Event, uuid = Guid.NewGuid(), timestamp = item.Time, properties });
+                latest = properties;
             }
 
-            if (batch.Count > 0)
+            if (latest is not null)
             {
+                string[] fields = ["support_ref", "product", "platform", "environment",
+                    "app_version", "themes_observed_at", "installed_themes", "active_themes"];
+                var profile = fields.ToDictionary(key => key, key => latest[key]);
+                var name = $"{device?.DisplayName ?? "Windows"} · {supportRef![4..12]}";
+                if (device is null)
+                {
+                    latest["$set_once"] = new { name };
+                }
+                else
+                {
+                    profile["name"] = name;
+                    profile["device_profile"] = device.Key;
+                }
+                latest["$set"] = profile;
                 await send(batch).ConfigureAwait(false);
             }
         }
