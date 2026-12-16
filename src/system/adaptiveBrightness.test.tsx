@@ -22,6 +22,7 @@ vi.mock("../i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   h.settings.is_adaptive_brightness_available = true;
@@ -38,6 +39,7 @@ it("includes Steam's adaptive mode in a report without opening the brightness ca
 });
 
 it("lets the Go S use its saved brightness and follows Steam's confirmation", async () => {
+  vi.useFakeTimers();
   vi.stubGlobal("SteamClient", { System: { RegisterForSettingsChanges(cb: () => void) {
     h.notify = cb;
     return { unregister: h.unregister };
@@ -49,13 +51,16 @@ it("lets the Go S use its saved brightness and follows Steam's confirmation", as
   expect(h.set).toHaveBeenCalledWith(false);
   expect(toggle.getAttribute("aria-pressed")).toBe("true");
   await act(async () => {
-    h.settings.display_adaptive_brightness_enabled = false;
     h.notify();
+    await Promise.resolve();
+    h.settings.display_adaptive_brightness_enabled = false;
+    await vi.runOnlyPendingTimersAsync();
   });
   expect(toggle.getAttribute("aria-pressed")).toBe("false");
   await act(async () => {
     h.settings.is_adaptive_brightness_available = false;
     h.notify();
+    await vi.runOnlyPendingTimersAsync();
   });
   expect(screen.queryByRole("button")).toBeNull();
   view.unmount();

@@ -32,7 +32,8 @@ export function useAdaptiveBrightness(watch = true) {
     let active = true;
     try {
       let store = displayStore();
-      const refresh = () => {
+      let confirmation: ReturnType<typeof setTimeout> | undefined;
+      const refresh = (final = false) => {
         if (!active) return;
         if (!store) {
           try { store = displayStore(); } catch { return; }
@@ -41,7 +42,7 @@ export function useAdaptiveBrightness(watch = true) {
         const settings = store.msgSettings;
         const enabled = settings?.display_adaptive_brightness_enabled;
         const available = settings?.is_adaptive_brightness_available;
-        if (requested.current !== null && typeof enabled === "boolean") {
+        if (requested.current !== null && typeof enabled === "boolean" && (final || enabled === requested.current)) {
           recordUiEvent("display", "adaptive_readback", { requested: requested.current, enabled }, enabled === requested.current);
           requested.current = null;
         }
@@ -50,10 +51,21 @@ export function useAdaptiveBrightness(watch = true) {
       const system = SteamClient.System as unknown as {
         RegisterForSettingsChanges(cb: () => void): { unregister?(): void } | undefined;
       };
-      const subscription = system.RegisterForSettingsChanges(() => queueMicrotask(refresh));
+      // Steam can dispatch the notification before its own store consumes it.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const subscription = system.RegisterForSettingsChanges(() => {
+        clearTimeout(timer);
+        timer = setTimeout(() => refresh(), 0);
+        if (requested.current !== null) {
+          clearTimeout(confirmation);
+          confirmation = setTimeout(() => refresh(true), 500);
+        }
+      });
       refresh();
       return () => {
         active = false;
+        clearTimeout(timer);
+        clearTimeout(confirmation);
         subscription?.unregister?.();
       };
     } catch {
