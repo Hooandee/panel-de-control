@@ -151,7 +151,7 @@ class SoftwareLoopBackend:
     def set_curve(self, fan_key, points: list) -> dict:
         return self.apply_curve_all(points)
 
-    def set_auto(self, fan_key: Optional[str] = None) -> dict:
+    def set_auto(self, fan_key: Optional[str] = None, *, resetting=False) -> dict:
         if not self.supported and not self.release_without_support:
             return {"ok": False, "detail": f"{self.name} not found"}
         # Stop the periodic loop (cancels the task; a tick already mid-write holds
@@ -160,6 +160,8 @@ class SoftwareLoopBackend:
         # Clear + release + handback under the lock, mutually exclusive with
         # apply_curve_all so the two can never leave a torn state.
         with self._io_lock:
+            if not resetting:
+                self._zero_since = None
             self._points = None
             self._drive_ok = False
             self._prev_target = None
@@ -394,6 +396,9 @@ class SteamDeckFanBackend(SoftwareLoopBackend):
         return {"target": _read_int(os.path.join(self._dir, "fan1_target")),
                 "rpm": self._read_rpm(), "owns_jupiter": self.owns_jupiter,
                 "stall": self._stall}
+
+    def release_for_reset(self) -> dict:
+        return self.set_auto(resetting=True)
 
     def reset_confirmed(self) -> bool:
         with self._io_lock:

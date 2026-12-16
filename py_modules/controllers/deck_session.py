@@ -17,10 +17,13 @@ def available():
     return (all(os.access("/usr/bin/" + tool, os.X_OK)
                 for tool in ("dbus-run-session", "inputplumber", "bwrap", "python3"))
             and all(glob.glob(f"/usr/lib/python3.*/site-packages/{module}/__init__.py")
-                    for module in ("dbus", "gi"))
-            and any("28de:1205" in os.path.realpath(node).lower()
-                    and ":1.2/" in os.path.realpath(node)
-                    for node in glob.glob("/sys/class/hidraw/hidraw*")))
+                    for module in ("dbus", "gi")))
+
+
+def controller_present():
+    return any("28de:1205" in os.path.realpath(node).lower()
+               and ":1.2/" in os.path.realpath(node)
+               for node in glob.glob("/sys/class/hidraw/hidraw*"))
 
 
 def manager_free():
@@ -92,6 +95,9 @@ class PaddleSession:
             return False
         if not overrides:
             return True
+        if not controller_present():
+            self.status = "controller_unavailable"
+            return False
         session = find_session()
         if not session or not session[0] or self.closed:
             self.status = "session_unavailable"

@@ -6241,7 +6241,8 @@ class Plugin(AmbientRpc, HudV2Rpc):
         failed response is not success."""
         self._init()
         try:
-            res = await self._offload_call(self._fan_ctrl.restore_auto)
+            ctrl = self._fan_ctrl
+            res = await self._offload_call(getattr(ctrl, "release_for_reset", ctrl.restore_auto))
             released = bool(res.get("ok")) if isinstance(res, dict) else False
         except Exception:  # noqa: BLE001
             released = False
@@ -14343,9 +14344,21 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "follows_global": self._color.is_following_global(self._current_appid),
         }
 
-    def _reapply_hdr(self) -> None:
-        if self._device.hdr:
-            self._offload(self._reapply_hdr_sync)
+    def _reapply_hdr(self, retries=2) -> None:
+        if not self._device.hdr:
+            return
+        current = self._current_appid
+
+        def retry():
+            if current == self._current_appid and not self._color.hdr(current):
+                self._reapply_hdr(retries - 1)
+
+        def done():
+            transition = self._hdr_backend.last_transition or {}
+            if retries and transition.get("result") == "session_unconfirmed" and transition.get("observed") is None:
+                asyncio.get_running_loop().call_later(2, retry)
+
+        self._offload(self._reapply_hdr_sync, done)
 
     def _reapply_hdr_sync(self, explicit_appid=_RPC_CONTEXT_UNSET) -> None:
         try:

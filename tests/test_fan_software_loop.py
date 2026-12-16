@@ -53,6 +53,18 @@ def _backend(root, temp=70.0):
 
 
 class TestSteamDeckBackend:
+    def test_auto_time_does_not_count_towards_a_new_spinup(self, tmp_path, monkeypatch):
+        chip = _make_deck_chip(str(tmp_path))
+        clock = [0.0]
+        monkeypatch.setattr("fans.software_loop.monotonic", lambda: clock[0])
+        _w(chip, "fan1_input", 0)
+        backend = _backend(tmp_path, temp=90)
+        assert backend.apply_curve_all(CURVE)["ok"]
+        assert backend.restore_auto()["ok"]
+        clock[0] = 60
+        assert backend.apply_curve_all(CURVE)["ok"]
+        assert backend.owns_jupiter
+
     def test_hot_deck_resets_neither_shorten_nor_extend_spinup(self, tmp_path, monkeypatch):
         chip = _make_deck_chip(str(tmp_path))
         clock = [0.0]
@@ -62,7 +74,7 @@ class TestSteamDeckBackend:
         low_curve = [(40, 0), (100, 30)]
         for now in (0, 0.1, 0.2, 0.3, 0.4, 5.9):
             clock[0] = now
-            backend.restore_auto()
+            backend.release_for_reset()
             assert backend.apply_curve_all(low_curve)["ok"]
             assert not backend.reset_confirmed()
         clock[0] = 6.1

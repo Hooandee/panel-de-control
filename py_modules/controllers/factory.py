@@ -198,7 +198,9 @@ class DeckBackend(ProfileBackend):
 
     def _retry_later(self, overrides):
         delays = (2, 8, 30)
-        if self.session.closed or not overrides or self._attempts >= len(delays):
+        if self.session.closed or not overrides:
+            return
+        if self._attempts >= len(delays) and self.session.status != "controller_unavailable":
             return
 
         def retry():
@@ -209,7 +211,7 @@ class DeckBackend(ProfileBackend):
                 if self._failed:
                     self._retry_later(overrides)
 
-        timer = threading.Timer(delays[self._attempts], retry)
+        timer = threading.Timer(delays[min(self._attempts, len(delays) - 1)], retry)
         self._attempts += 1
         self._retry = timer
         timer.daemon = True
