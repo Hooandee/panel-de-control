@@ -1559,6 +1559,8 @@ export const ptBR: Record<string, string> = {
   "system.battery.capacity": "Capacidade",
   "system.battery.limit": "Limite de carga",
   "system.battery.limit.desc": "Protege a bateria limitando a carga máxima.",
+  "system.battery.limit.unconfirmed": "O dispositivo não confirmou o limite de {percent}%. A carga pode continuar além desse limite.",
+  "system.battery.limit.forget": "Apagar limite salvo",
   "system.battery.limit.fixed": "Limita o carregamento a {percent}% (definido pelo firmware).",
   "system.battery.fullOnce.title": "Carga total temporária",
   "system.battery.fullOnce.ready": "Ignora temporariamente o limite de {percent}% até carregar completamente ou por até 24 horas.",

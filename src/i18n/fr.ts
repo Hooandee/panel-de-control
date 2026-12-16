@@ -1559,6 +1559,8 @@ export const fr: Record<string, string> = {
   "system.battery.capacity": "Capacité",
   "system.battery.limit": "Limiter la charge",
   "system.battery.limit.desc": "Préserve la batterie en plafonnant la charge maximale.",
+  "system.battery.limit.unconfirmed": "L’appareil n’a pas confirmé la limite de {percent} %. La charge pourrait se poursuivre au-delà.",
+  "system.battery.limit.forget": "Effacer la limite enregistrée",
   "system.battery.limit.fixed": "Charge limitée à {percent} % (limite fixée par le firmware).",
   "system.battery.fullOnce.title": "Charge complète temporaire",
   "system.battery.fullOnce.ready": "Ignore temporairement la limite de {percent} % jusqu'à la charge complète (24 h maximum).",

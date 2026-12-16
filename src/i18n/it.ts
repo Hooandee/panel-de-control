@@ -1426,6 +1426,8 @@ export const it: Record<string, string> = {
   "system.battery.capacity": "Capacità",
   "system.battery.limit": "Limite di carica",
   "system.battery.limit.desc": "Protegge la batteria limitando la carica massima.",
+  "system.battery.limit.unconfirmed": "Il dispositivo non ha confermato il limite del {percent}%. La ricarica potrebbe continuare oltre il limite.",
+  "system.battery.limit.forget": "Cancella il limite salvato",
   "system.battery.limit.fixed": "Limita la carica al {percent}% come stabilito dal firmware.",
   "system.battery.fullOnce.title": "Carica completa temporanea",
   "system.battery.fullOnce.ready": "Ignora temporaneamente il limite del {percent}% fino alla carica completa o per un massimo di 24 ore.",

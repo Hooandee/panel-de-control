@@ -878,6 +878,7 @@ export interface BatteryInfo {
 }
 
 export interface ChargeLimit {
+  limit_unconfirmed?: boolean;
   backend: string;
   supported: boolean;
   // false = firmware-controlled on/off cap (no slider — e.g. Lenovo conservation)

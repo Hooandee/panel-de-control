@@ -1559,6 +1559,8 @@ export const de: Record<string, string> = {
   "system.battery.capacity": "Kapazität",
   "system.battery.limit": "Ladelimit",
   "system.battery.limit.desc": "Schützt den Akku, indem der maximale Ladestand begrenzt wird.",
+  "system.battery.limit.unconfirmed": "Das Gerät hat die Ladegrenze von {percent} % nicht bestätigt. Der Akku lädt möglicherweise weiter.",
+  "system.battery.limit.forget": "Gespeicherte Ladegrenze löschen",
   "system.battery.limit.fixed": "Begrenzt den Ladestand auf {percent} %, durch die Firmware vorgegeben.",
   "system.battery.fullOnce.title": "Temporäre Vollladung",
   "system.battery.fullOnce.ready": "Das Limit von {percent}% vorübergehend bis zur Vollladung oder für höchstens 24 Stunden aussetzen.",

@@ -10535,7 +10535,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             "history": list(getattr(self, "_charge_limit_history", ())),
         }
 
-    def _publish_charge_limit_handoff(self, generation) -> None:
+    def _publish_charge_limit_handoff(self, generation, reason="module_disabled") -> None:
         self._charge_limit_candidate = None
         self._publish_charge_limit_reconciliation(
             generation,
@@ -10544,7 +10544,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
             0,
             0,
             None,
-            "module_disabled",
+            reason,
         )
 
     async def _drain_charge_limit_writes(self) -> None:
@@ -10814,6 +10814,16 @@ class Plugin(AmbientRpc, HudV2Rpc):
                 reason,
             )
 
+    def _charge_limit_unconfirmed(self) -> bool:
+        last = getattr(self, "_charge_limit_last_apply", None) or {}
+        return (
+            not self._charge_limit.supported
+            and getattr(self._charge_limit, "name", None) == "qcom-battmgr"
+            and bool(self._settings.get("charge_limit_enabled"))
+            and last.get("action") == "set" and last.get("ok") is False
+            and last.get("requested") == self._settings.get("charge_limit_percent")
+        )
+
     def _charge_limit_state(self) -> dict:
         lo, hi = self._charge_limit.range()
         supported = bool(self._charge_limit.supported)
@@ -10829,6 +10839,7 @@ class Plugin(AmbientRpc, HudV2Rpc):
         firmware_mode = getattr(self._charge_limit, "active", None)
         return {
             "backend": getattr(self._charge_limit, "name", "unsupported"),
+            "limit_unconfirmed": self._charge_limit_unconfirmed() and self._module_enabled("chargeLimit"),
             "firmware_mode": firmware_mode() if callable(firmware_mode) else None,
             "supported": supported,
             "adjustable": self._charge_limit.adjustable,
@@ -13806,19 +13817,20 @@ class Plugin(AmbientRpc, HudV2Rpc):
         """Enable/disable the charge cap and set its threshold. Persists, applies via
         readback, and returns the resulting charge_limit block."""
         self._init()
+        forget = not enabled and self._charge_limit_unconfirmed()
         self._clear_charge_limit_full_once()
         generation = self._cancel_charge_limit_reconcile(
             "new_intent",
-            preserve_candidate=not getattr(self, "_shutting_down", False),
+            preserve_candidate=not forget and not getattr(self, "_shutting_down", False),
         )
         lo, hi = self._charge_limit.range()
         percent = max(lo, min(hi, int(percent)))
         self._settings["charge_limit_enabled"] = bool(enabled)
         self._settings["charge_limit_percent"] = percent
-        self._settings["charge_limit_chosen"] = True
+        self._settings["charge_limit_chosen"] = not forget
         self._save()
-        if not self._module_enabled("chargeLimit"):
-            self._publish_charge_limit_handoff(generation)
+        if forget or not self._module_enabled("chargeLimit"):
+            self._publish_charge_limit_handoff(generation, "limit_forgotten" if forget else "module_disabled")
             return self._charge_limit_state()
         apply_task = asyncio.create_task(
             self._apply_charge_limit_intent(generation)
