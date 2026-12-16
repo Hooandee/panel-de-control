@@ -207,6 +207,22 @@ def test_partial_restore_never_overwrites_the_users_backup(installed):
     assert engine.config_path.read_bytes() == original
 
 
+def test_restore_after_restart_between_adoption_and_install(installed):
+    engine, _ = installed
+    profiles = engine.status()['profiles']
+    engine.config_path.write_bytes(b'version = 2\n# external\n')
+    engine.adopt_foreign()
+    reopened = lsfg.Lsfg(str(engine.home), engine.manifest_path.parent, arm=False)
+    try:
+        restored = reopened.switch_to_foreign()
+        assert restored['profiles'] == {}
+        assert restored['saved_profiles'] == profiles
+        assert restored['cleared'] == ['10', '11']
+        assert reopened.config_path.read_bytes() == b'version = 2\n# external\n'
+    finally:
+        reopened.close()
+
+
 def test_failed_foreign_adoption_restores_originals_and_allows_retry(installed):
     engine, _ = installed
     engine.config_path.write_bytes(b'version = 2\n# External configuration\n')

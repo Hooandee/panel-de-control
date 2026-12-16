@@ -445,14 +445,15 @@ class Lsfg:
     def uninstall(self, *, preserve_profiles=False) -> dict:
         with self._lock:
             data = self._manifest()
-            if not data["files"] and not data.get("native"):
+            installed = bool(data["files"] or data.get("native"))
+            if not installed and not (preserve_profiles and (data["profiles"] or data.get("paused"))):
                 return self.status()
             kept = data.get("foreign_backup")
             for relative, digest in data["files"].items():
                 path = self.local / relative
                 if path.is_file() and (not digest or sha256(path) == digest):
                     path.unlink()
-            if self.config_path.is_file() and not self._foreign():
+            if installed and self.config_path.is_file() and not self._foreign():
                 self.config_path.unlink()
             remaining = {"files": {}, "profiles": {}, **({"foreign_backup": kept} if kept else {})}
             if preserve_profiles:

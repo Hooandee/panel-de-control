@@ -346,22 +346,16 @@ class Store:
                 self.disable(game)
                 raise
 
-    def _save_settings(self, path, name):
-        if not path.is_file():
-            return None
+    def _save_settings(self, root, relative, name, files):
+        relative = Path(relative).as_posix()
+        path = _safe(root, relative)
+        if relative not in files or not path.is_file():
+            return
         saved = _safe(self.directory, name)
         saved.parent.mkdir(exist_ok=True)
         digest = sha256(path)
         _replace(path, saved, digest, sha256(saved) if saved.exists() else None)
-        return digest
-
-    def _remove_loader(self, loader, settings, name):
-        digest = self._save_settings(settings, name)
-        loader.unlink()
-        if digest and settings.is_file() and sha256(settings) == digest:
-            settings.unlink()
-            return True
-        return False
+        files[relative].update(mod=digest, stamp=_stamp(path))
 
     def disable(self, game):
         folder = _safe(self.directory, game.appid)
@@ -385,34 +379,39 @@ class Store:
         if moved and any(location(name) == root and (previous_root / name).is_file() for name in data["files"]):
             raise user_mods.ModError("conflict")
         files = data["files"]
+        loader = None
         if game.appid == GTA_IV and data["complete"]:
             plugin = _safe(root, "GTAIV/plugins/DLSS-IV.asi")
             if plugin.is_file() and sha256(plugin) == files["GTAIV/plugins/DLSS-IV.asi"]["mod"]:
                 for name in _GTA_SETTINGS:
-                    settings = _safe(root, name)
-                    if digest := self._save_settings(settings, "gta-iv-settings/" + settings.name):
-                        files[name]["mod"] = digest
+                    self._save_settings(root, name, "gta-iv-settings/" + Path(name).name, files)
                 for name in _GTA_LOGS:
                     _safe(root, name).unlink(missing_ok=True)
+                loader = "GTAIV/plugins/DLSS-IV.asi"
         if game.appid == ROGUE and data["complete"]:
             dll = _safe(prefix_root, _ENHANCED / "EnhancedGraphics.dll")
             digest = files[(_ENHANCED / "EnhancedGraphics.dll").as_posix()]["mod"]
             if dll.is_file() and sha256(dll) == digest:
-                settings = _safe(prefix_root, _ENHANCED / "Settings.xml")
-                self._remove_loader(dll, settings, "rogue-settings.xml")
+                self._save_settings(prefix_root, _ENHANCED / "Settings.xml", "rogue-settings.xml", files)
                 for cache in dll.parent.glob("EnhancedGraphics.dll.*.cache"):
                     if not cache.is_symlink() and cache.is_file() and sha256(cache) == digest:
                         cache.unlink()
+                loader = (_ENHANCED / "EnhancedGraphics.dll").as_posix()
         if game.appid == DBSZ and data["complete"]:
             directory = Path(CATALOG[DBSZ]["anchor"]).parent
             proxy_name = (directory / "dxgi.dll").as_posix()
             proxy = _safe(root, proxy_name)
             if proxy.exists() and sha256(proxy) != files.get(proxy_name, {}).get("mod"):
                 raise user_mods.ModError("conflict")
-            settings = _safe(root, directory / _DBSZ_INI)
-            if proxy.is_file() and self._remove_loader(proxy, settings, "dbsz-settings.ini"):
+            if proxy.is_file():
+                self._save_settings(root, directory / _DBSZ_INI, "dbsz-settings.ini", files)
                 for name in ("Upscaler/Upscaler.log", "Upscaler/nvsdk_ngx.log"):
                     _safe(root, directory / name).unlink(missing_ok=True)
+                loader = proxy_name
+        if loader:
+            # A retry after removing the loader needs the hashes of the user's saved settings.
+            atomic_json_save(receipt, data)
+            files = {loader: files[loader], **files}
         for relative, item in files.items():
             target = _safe(location(relative), relative)
             current = sha256(target) if target.is_file() else None

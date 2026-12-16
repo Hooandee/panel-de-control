@@ -41,6 +41,28 @@ describe("managed launch receipt", () => {
     state.keys = [];
   });
 
+  it("allows activation and removal when Steam explicitly reports empty options", async () => {
+    state.launch = "";
+    const desired = { env: { LSFGVK_PROFILE: "pdc-1" } };
+    expect((await applyManagedLaunch("1", 1, "lsfg", desired)).ok).toBe(true);
+    expect(state.launch).toContain("LSFGVK_PROFILE=pdc-1");
+    expect((await applyManagedLaunch("1", 1, "lsfg", {})).ok).toBe(true);
+    expect(state.launch).toBe("");
+  });
+
+  it("preserves launch options and ownership if Steam omits the launch field", async () => {
+    const desired = { env: { LSFGVK_PROFILE: "pdc-1" } };
+    state.launchKnown = false;
+    expect((await applyManagedLaunch("1", 1, "lsfg", desired)).ok).toBe(false);
+    expect(state.launch).toBe("%command% -dx12");
+    state.launchKnown = true;
+    expect((await applyManagedLaunch("1", 1, "lsfg", desired)).ok).toBe(true);
+    const receipt = state.receipt;
+    state.launchKnown = false;
+    expect((await applyManagedLaunch("1", 1, "lsfg", {})).ok).toBe(false);
+    expect(state.receipt).toEqual(receipt);
+  });
+
   it("does not write launch options when ownership preparation fails", async () => {
     const beforeApply = vi.fn(async () => { throw new Error("record_failed"); });
     const result = await applyManagedLaunch("1", 1, "upscaler", { env: { TEST: "1" } }, { beforeApply });

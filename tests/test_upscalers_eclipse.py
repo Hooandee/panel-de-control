@@ -1,8 +1,24 @@
 import zipfile
+from pathlib import Path
 
 import pytest
 
 from upscalers import eclipse, games, user_mods
+
+
+def retry_removal(store, game, settings, monkeypatch):
+    unlink = Path.unlink
+
+    def interrupt(path, *args, **kwargs):
+        if path == settings:
+            raise OSError("interrupted removal")
+        return unlink(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", interrupt)
+        with pytest.raises(OSError, match="interrupted removal"):
+            store.disable(game)
+    eclipse.Store(store.directory).disable(game)
 
 
 def test_gta_iv_pairs_pinned_archives_and_restores_quality(tmp_path, monkeypatch):
@@ -36,7 +52,8 @@ def test_gta_iv_pairs_pinned_archives_and_restores_quality(tmp_path, monkeypatch
     settings.write_bytes(settings.read_bytes().replace(b"quality = 1", b"quality = 2"))
     (target / "DLSS-IV.log").write_text("running")
     assert store.status(game)["state"] == "active"
-    store.disable(game)
+    (target / "d3d9.cfg").write_text("API=1\n# custom")
+    retry_removal(store, game, target / "d3d9.cfg", monkeypatch)
     assert list(target.iterdir()) == [target / "GTAIV.exe"]
     store.enable(game, mod)
     assert b"quality = 2" in settings.read_bytes()
@@ -80,7 +97,7 @@ def test_rogue_trader_requires_initialized_prefix_and_keeps_user_mod_settings(tm
     (mod / "Settings.xml").write_bytes(b"balanced")
     (mod / "EnhancedGraphics.dll.8179.cache").write_bytes(b"mod")
     assert store.status(game)["state"] == "active"
-    store.disable(game)
+    retry_removal(store, game, mod / "Settings.xml", monkeypatch)
     assert not mod.exists() and not (root / "nvngx.dll").exists()
     store.enable(game, archive)
     assert (mod / "Settings.xml").read_bytes() == b"balanced"
@@ -127,7 +144,8 @@ def test_dbsz_standalone_refuses_existing_proxy_and_preserves_user_files(tmp_pat
     assert store.status(game)["state"] == "active"
     extra = settings.with_name("custom.ini")
     extra.write_bytes(b"personal")
-    store.disable(game)
+    settings.with_name("Upscaler.log").write_text("runtime")
+    retry_removal(store, game, settings, monkeypatch)
     assert not (target / "dxgi.dll").exists()
     assert list(extra.parent.iterdir()) == [extra]
     assert extra.read_bytes() == b"personal"
