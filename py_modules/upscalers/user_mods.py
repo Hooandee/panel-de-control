@@ -111,6 +111,13 @@ def prefix_verbs(folder: Path, destinations) -> list[str]:
 
 
 _ERSS_DLL = "erss-fg.dll"
+_ERSS_620 = {
+    "erss.dll": "6f043e275d49342b950ba46a2321b086d8bbc115ca8030358c16b7965b074a9b",
+    "dxgi.dll": "e5a266290175f1c24b774d6d8eccb0a96cc79993603e1f0a98fab2085535162a",
+    "erss/bin/amd_fidelityfx_loader_dx12.dll": "e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb",
+    "erss/bin/amd_fidelityfx_upscaler_dx12.dll": "aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace",
+    "erss/bin/amd_fidelityfx_framegeneration_dx12.dll": "e6843252f58b0341a0d80f6a20bc0d840643ee95bc48c22cac08745344577bb6",
+}
 _ERSS_SETTINGS = "ERSS2/ERSS-FG.toml"
 _ERSS_HEADER = b"# Version: 4.14.1-0 (86498e0) Release"
 _ERSS_VERSION = frozenset({"4.14.1", "4.14.1.0", "4.14.1-0"})
@@ -183,9 +190,19 @@ def _erss_runtime(dll: Path, relative: str, stamp: tuple[int, ...], install: dic
 
 def _tested_release(folder: Path, files: list[str], meta: dict, install: dict | None) -> str | None:
     by_name = {name.casefold(): name for name in files}
-    if meta.get("target") != "Game" or not meta.get("id") or not _ERSS_FILES.keys() <= by_name.keys():
+    if meta.get("target") != "Game" or not meta.get("id") or len(by_name) != len(files):
         return None
     try:
+        if "erss.dll" in by_name:
+            if _ERSS_DLL in by_name or not _ERSS_620.keys() <= by_name.keys():
+                return None
+            for name, digest in _ERSS_620.items():
+                path = folder / by_name[name]
+                if _mod_digest(path, _file_stamp(path)) != digest:
+                    return None
+            return "erss-6.2.0"
+        if not _ERSS_FILES.keys() <= by_name.keys():
+            return None
         if any(_file_stamp(folder / by_name[name])[2] != size for name, size in _ERSS_FILES.items()):
             return None
         relative = by_name[_ERSS_DLL]

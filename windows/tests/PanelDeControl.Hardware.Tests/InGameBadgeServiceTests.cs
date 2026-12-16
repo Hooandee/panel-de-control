@@ -257,6 +257,25 @@ public sealed class InGameBadgeServiceTests : IDisposable
     }
 
     [Fact]
+    public void BadgeFollowsDittoFramesEvenWhenOptiScalerStopsWriting()
+    {
+        Log("[01:32:10.707724] [I] TryCreateOptiFeature Creating FSR 3.X upscaler feature\n"
+            + @"[01:32:10.719936] [I] CustomProviders::Load Loaded custom DittoSR from S:\game\OptiScaler\custom\DittoSR\ffx\amd_fidelityfx_dx12.dll" + "\n");
+        var dir = Directory.CreateDirectory(Path.Combine(game, "OptiScaler", "custom", "DittoSR", "ffx"));
+        var own = Path.Combine(dir.FullName, "dittosr.log");
+        File.WriteAllText(own, "01:32:10.718 DittoSR 0.7.1 loaded from S:\\game\n");
+        var reader = new InGameFactsReader(_ => true, "anr");
+        var stored = new StoredUpscaler(new InstalledUpscaler { Build = "dittosr-0.7.1", Engine = "optiscaler", Target = game }, 1);
+        Assert.False(reader.Read(stored, null, Start)!.Active);
+        File.AppendAllText(own, "01:33:12.568 DittoSR ran (frame 1)\n");
+        var active = reader.Read(stored, null, Start)!;
+        Assert.True(active.Active);
+        Assert.Equal("DittoSR 0.7.1", InGameContent.ObservedProvider(active));
+        File.Delete(own);
+        Assert.False(reader.Read(stored, null, Start)!.Active);
+    }
+
+    [Fact]
     public void ALogFromAnEarlierSessionSaysNothingAboutTheGameRunningNow()
     {
         Log("[12:00:00.000] Creating new FSR 3.1 upscaler\n");

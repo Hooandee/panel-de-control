@@ -10,6 +10,25 @@ const detail = { analysis: { target: "/game", inputs: { fsr31: ["amd_fidelityfx_
   dll_targets: ["amd_fidelityfx_upscaler_dx12.dll"] }, history: [], install: null } as unknown as GameDetail;
 
 describe("historical profiles", () => {
+  it("limits the RDR2 Lite recommendation to OLED with the DX12 configuration applied", () => {
+    const oled = { ...hardware, device: "steam_deck_oled" };
+    const rdr = { ...detail, analysis: { ...detail.analysis, inputs: { fsr2: ["ffx_fsr2_api_dx12_x64.dll"] } },
+      recipe_info: { game_config_matches: true } } as GameDetail;
+    expect(testedDefault(rdr, "1174180", oled)).toEqual({ mode: "optiscaler", build: lite.id, model: "lite" });
+    expect(testedDefault(rdr, "1174180", hardware)).toBeUndefined();
+    expect(testedDefault({ ...rdr, recipe_info: null }, "1174180", oled)).toBeUndefined();
+    expect(testedDefault({ ...rdr, shortcut: true }, "1174180", oled)).toBeUndefined();
+  });
+  it("keeps ERSS 6 on Legion and legacy ERSS-FG on Steam Machine tied to their tested packages", () => {
+    const legion = { ...hardware, device: "legion_go_s", gpu: "rdna3" };
+    const machine = { ...legion, device: "steam_machine" };
+    const mod = (tested_release: string) => ({ ...detail, mod: { tested_release } } as GameDetail);
+    const tested = { mode: "optiscaler", build: lite.id, model: "lite" };
+    expect(testedDefault(mod("erss-6.2.0"), "1245620", legion)).toEqual(tested);
+    expect(testedDefault(mod("erss-fg-4.14.1"), "1245620", machine)).toEqual(tested);
+    expect(testedDefault(mod("erss-6.2.0"), "1245620", machine)).toBeUndefined();
+    expect(testedDefault(mod("erss-fg-4.14.1"), "1245620", legion)).toBeUndefined();
+  });
   it("does not override the Witcher XeSS recommendation with conflicting FSR guidance", () => {
     const claw = gameUpscalerGuidance(detail, "292030", "msi_claw_8_ai_plus")!;
     expect(detectedGameInput(claw, detail, lite)).toBeNull();

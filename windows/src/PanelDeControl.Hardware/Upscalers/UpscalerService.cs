@@ -113,6 +113,12 @@ public sealed partial class UpscalerService : IUpscalersController
     {
         try
         {
+            if (request.AppId is { } appId && MutatesGame(request.Operation) && steam.Find(appId) is { IsProtected: true } protectedApp
+                && (request.Operation != UpscalersOperation.Uninstall || OriginalInstall(protectedApp) is null))
+            {
+                return UpscalersResponse.Rejected("protected_folder", jobs.Snapshot());
+            }
+
             switch (request.Operation)
             {
                 case UpscalersOperation.Overview:
@@ -208,6 +214,13 @@ public sealed partial class UpscalerService : IUpscalersController
         }
     }
 
+    private static bool MutatesGame(UpscalersOperation operation) => operation is
+        UpscalersOperation.Install or UpscalersOperation.Uninstall or UpscalersOperation.Configure
+        or UpscalersOperation.SetIni or UpscalersOperation.SetImage or UpscalersOperation.RestoreImage
+        or UpscalersOperation.SetExe or UpscalersOperation.AdoptForeign or UpscalersOperation.RestoreForeign
+        or UpscalersOperation.PickFile or UpscalersOperation.AddMod or UpscalersOperation.RemoveMod
+        or UpscalersOperation.AddUserFile or UpscalersOperation.RemoveUserFile;
+
     public UpscalersOverview Overview()
     {
         var result = Gpu;
@@ -224,8 +237,25 @@ public sealed partial class UpscalerService : IUpscalersController
         var clockWatch = Stopwatch.StartNew();
         var rows = new List<UpscalerGameSummary>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var shortcutCount = 0;
+        var xboxCount = 0;
+        var protectedCount = 0;
         foreach (var app in steam.All())
         {
+            if (app.IsShortcut)
+            {
+                shortcutCount++;
+            }
+
+            if (app.IsXbox)
+            {
+                xboxCount++;
+                if (app.IsProtected)
+                {
+                    protectedCount++;
+                }
+            }
+
             seen.Add(app.AppId);
             var row = Summary(app, images);
             if (row.State == UpscalerGameStates.None)
@@ -270,6 +300,8 @@ public sealed partial class UpscalerService : IUpscalersController
             });
         }
 
+        log("upscalers.inventory", $"steam_libraries={libraries.Count} steam_games={seen.Count - shortcutCount - xboxCount} shortcuts={shortcutCount} xbox_games={xboxCount} xbox_protected={protectedCount} missing_records={rows.Count - seen.Count}");
+
         return new UpscalersOverview
         {
             Gpu = result.Generation,
@@ -285,6 +317,10 @@ public sealed partial class UpscalerService : IUpscalersController
     public UpscalerGameDetail Game(string appId)
     {
         var app = steam.Find(appId) ?? throw new UpscalerException("not_installed");
+        if (app.IsProtected)
+        {
+            return new UpscalerGameDetail { Game = Summary(app, null), Install = OriginalInstall(app) is { } original ? InstallEntry(original, null) : null };
+        }
         if (launchOptions is not null && store.AppsWithStrandedArgs.Count > 0 && Interlocked.CompareExchange(ref retrying, 1, 0) == 0)
         {
             _ = Task.Run(async () =>
@@ -375,6 +411,7 @@ public sealed partial class UpscalerService : IUpscalersController
             }
         }
 
+        var sparking = SparkingManifest(app);
         var history = store.History(appId)
             .Select(item => new UpscalerHistoryEntry
             {
@@ -425,8 +462,13 @@ public sealed partial class UpscalerService : IUpscalersController
                     ? new UpscalerInstallEntry { Proxy = "", Status = UpscalerGameStates.Installed }
                     : null,
             ForeignBackup = ForeignBackupReport(app, analysis.Target),
-            Mod = ModStatus(appId, stored?.Install),
-            ModDownload = UserMods.Downloads.TryGetValue(appId, out var download) ? download : null,
+            Mod = sparking is null ? ModStatus(appId, stored?.Install) : new UpscalerModStatus
+            {
+                Filename = "DBSZ Upscaler 1.4.0", Count = sparking.Files.Count,
+                Applied = !sparking.Incomplete && SparkingFilesMatch(SparkingTarget(app), sparking),
+            },
+            ModDownload = appId == SparkingId && (sparking is not null || app.BuildId == SparkingRecipe.Value.GetProperty("build").ToString())
+                ? UpscalerModNeed.SparkingDownload : UserMods.Downloads.TryGetValue(appId, out var download) ? download : null,
         };
     }
 
@@ -477,6 +519,10 @@ public sealed partial class UpscalerService : IUpscalersController
         var recipe = Recipe(app);
         var automatic = build.Engine == "optiscaler" ? AutomaticRecipe.Plan(data.Recipes, recipe) : null;
         var resolved = Resolved(app, build.Engine);
+        if (app.IsXbox && (resolved?.Args.Count > 0 || resolved?.ModLaunchExe is not null))
+        {
+            throw new UpscalerException("engine_unsupported");
+        }
         if (build.Engine == "helixsr" && !OffersHelix(changeExe ? Analyze(app, recipe?.Exe, selectedExe) : Scan(app, recipe)))
         {
             throw new UpscalerException("helixsr_no_fsr");
@@ -488,6 +534,15 @@ public sealed partial class UpscalerService : IUpscalersController
         CancellationTokenSource cancel;
         lock (settingsLock)
         {
+            if (SparkingManifest(app) is not null)
+            {
+                throw new UpscalerException("dll_conflict");
+            }
+            if (automatic?.Recipe.ReframeworkUpscaler == true && UpscalerModNeed.NeedsUpscalerBase(Dependencies(automatic.Recipe)))
+            {
+                throw new UpscalerException("user_file_required");
+            }
+
             if (!changeExe)
             {
                 selectedExe = store.Exe(appId);
@@ -521,14 +576,32 @@ public sealed partial class UpscalerService : IUpscalersController
         return Ok(job: job);
     }
 
+    private StoredUpscaler? OriginalInstall(SteamApp app)
+    {
+        var stored = store.Install(app.AppId);
+        if (!app.IsXbox || stored is null || !IsInstalled(stored.Install)) return null;
+        var target = Path.GetFullPath(stored.Install.Target).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var blocked = Path.GetFullPath(app.Root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        if (target.Split('\\', '/').Contains("WindowsApps", StringComparer.OrdinalIgnoreCase)
+            || target.StartsWith(blocked, StringComparison.OrdinalIgnoreCase)
+            || blocked.StartsWith(target, StringComparison.OrdinalIgnoreCase)) return null;
+        return stored;
+    }
+
+    private void EnsureRemovalSafe(string? root, string target)
+    {
+        var images = runningImages();
+        if (GameGuards.IsRunningUnder(target, images) || (root is not null && GameGuards.IsRunningUnder(root, images)))
+        {
+            throw new UpscalerException("running");
+        }
+    }
+
     private UpscalersResponse BeginUninstall(string appId)
     {
         var app = steam.Find(appId);
         var stored = store.Install(appId) ?? FromManifest(app) ?? throw new UpscalerException("not_patched");
-        if (app is not null)
-        {
-            GameGuards.EnsureClosed(app, runningImages());
-        }
+        EnsureRemovalSafe(app?.Root, stored.Install.Target);
 
         UpscalerJobStatus job;
         CancellationTokenSource cancel;
@@ -564,6 +637,11 @@ public sealed partial class UpscalerService : IUpscalersController
             var plan = catalog.Build(buildId)!;
             var previous = store.Install(appId);
             GameAnalysis AnalyzeSelection() => Analyze(app, recipe?.Exe, selectedExe);
+            if (app.IsShortcut && AnalyzeSelection().Target is { } shortcutTarget
+                && store.InstalledAppIds.Any(other => other != appId && SamePath(store.Install(other)?.Install.Target, shortcutTarget)))
+            {
+                throw new UpscalerException("foreign");
+            }
             var effective = plan;
             var requireSigned = false;
             if (plan.Engine == "optiscaler" && previous is not null)
@@ -788,7 +866,15 @@ public sealed partial class UpscalerService : IUpscalersController
         {
             jobs.Stage("restore");
             cancel.ThrowIfCancellationRequested();
-            if (steam.Find(appId) is { } moved)
+            var moved = steam.Find(appId);
+            var runningRoot = moved?.Root;
+            if (moved?.IsProtected == true)
+            {
+                if (OriginalInstall(moved) is null) throw new UpscalerException("protected_folder");
+                moved = null;
+            }
+            EnsureRemovalSafe(runningRoot, stored.Install.Target);
+            if (moved is not null)
             {
                 var wrappers = stored.Install.Wrappers;
                 InstallRelocation.Apply(stored.Install, moved.Root);
@@ -796,7 +882,8 @@ public sealed partial class UpscalerService : IUpscalersController
                 await RelocateWrappersAsync(appId, stored.Install, wrappers, stored.InstalledAt).ConfigureAwait(false);
             }
 
-            var kept = await RemoveInstallAsync(steam.Find(appId)?.Root, stored.Install, true).ConfigureAwait(false);
+            EnsureRemovalSafe(runningRoot, stored.Install.Target);
+            var kept = await RemoveInstallAsync(moved?.Root, stored.Install, true).ConfigureAwait(false);
             if (stored.Install.Engine == "helixsr" ? HelixSr.HasMarker(stored.Install.Target) : ManifestCheck.Presence(stored.Install.Target).Present)
             {
                 throw new UpscalerException("files_kept", kept.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -830,6 +917,16 @@ public sealed partial class UpscalerService : IUpscalersController
     /// </summary>
     private async Task ApplyLaunchArgsAsync(string appId, InstalledUpscaler install)
     {
+        if (XboxGameInventory.IsSyntheticAppId(appId))
+        {
+            if (install.Args.Count > 0 || install.Wrappers.Count > 0)
+            {
+                log("upscalers.launch", $"appid={appId} source=xbox result=missing reason=no_steam_launch_options");
+            }
+
+            return;
+        }
+
         var stranded = store.StrandedArgs(appId);
         if (stranded.Count > 0)
         {
@@ -863,7 +960,7 @@ public sealed partial class UpscalerService : IUpscalersController
             // Saved before Steam is touched: if the companion dies mid-write, a later removal still takes them out.
             install.AddedArgs = before.Union(plan.Added, StringComparer.Ordinal).ToList();
             store.SetInstall(appId, install, installedAt);
-            var written = await launchOptions.WriteAsync(id, plan.Value, false, CancellationToken.None).ConfigureAwait(false);
+            var written = await launchOptions.WriteAsync(id, plan.Value, steam.Find(appId)?.IsShortcut == true, CancellationToken.None).ConfigureAwait(false);
             if (written.Outcome != SteamLaunchOptionsOutcome.Written)
             {
                 // Unconfirmed may still have reached Steam: the union stays recorded so removal can take it out.
@@ -889,7 +986,7 @@ public sealed partial class UpscalerService : IUpscalersController
     /// </summary>
     private IReadOnlyList<string> LaunchWrappers(SteamApp app, InstalledUpscaler install, ResolvedRecipe? recipe)
     {
-        if (install.Mod is null || recipe?.ModLaunchExe is not { } swap || swap.Key != Path.GetFileName(swap.Key) || swap.Value != Path.GetFileName(swap.Value))
+        if (app.IsXbox || install.Mod is null || recipe?.ModLaunchExe is not { } swap || swap.Key != Path.GetFileName(swap.Key) || swap.Value != Path.GetFileName(swap.Value))
         {
             return Array.Empty<string>();
         }
@@ -925,7 +1022,7 @@ public sealed partial class UpscalerService : IUpscalersController
         var olds = moved.Select(pair => pair.Old).ToList();
         var news = moved.Select(pair => pair.Now).ToList();
         var added = install.AddedArgs.ToList();
-        if (olds.Any(added.Contains) && launchOptions is not null && long.TryParse(appId, out var id))
+        if (olds.Any(added.Contains) && !XboxGameInventory.IsSyntheticAppId(appId) && launchOptions is not null && long.TryParse(appId, out var id))
         {
             var read = await launchOptions.ReadAsync(id, CancellationToken.None).ConfigureAwait(false);
             var current = read.Value ?? "";
@@ -935,7 +1032,7 @@ public sealed partial class UpscalerService : IUpscalersController
                 // Saved with both tokens before Steam is touched, so a failed write still lets a later removal find the old one.
                 install.AddedArgs = added.Union(news, StringComparer.Ordinal).ToList();
                 store.SetInstall(appId, install, installedAt);
-                var written = await launchOptions.WriteAsync(id, plan.Value, false, CancellationToken.None).ConfigureAwait(false);
+                var written = await launchOptions.WriteAsync(id, plan.Value, steam.Find(appId)?.IsShortcut == true, CancellationToken.None).ConfigureAwait(false);
                 if (written.Outcome == SteamLaunchOptionsOutcome.Written)
                 {
                     install.AddedArgs = added.Where(arg => !olds.Contains(arg)).Union(news, StringComparer.Ordinal).ToList();
@@ -973,7 +1070,7 @@ public sealed partial class UpscalerService : IUpscalersController
 
     private async Task<bool> RevertLaunchArgsAsync(string appId, IReadOnlyList<string> added)
     {
-        if (launchOptions is null || !long.TryParse(appId, out var id))
+        if (XboxGameInventory.IsSyntheticAppId(appId) || launchOptions is null || !long.TryParse(appId, out var id))
         {
             return false;
         }
@@ -986,7 +1083,7 @@ public sealed partial class UpscalerService : IUpscalersController
         }
 
         return value == current
-            || (await launchOptions.WriteAsync(id, value, false, CancellationToken.None).ConfigureAwait(false)).Outcome == SteamLaunchOptionsOutcome.Written;
+            || (await launchOptions.WriteAsync(id, value, steam.Find(appId)?.IsShortcut == true, CancellationToken.None).ConfigureAwait(false)).Outcome == SteamLaunchOptionsOutcome.Written;
     }
 
     private UpscalerDependencyStatus[]? Dependencies(GameRecipe recipe)
@@ -1484,9 +1581,15 @@ public sealed partial class UpscalerService : IUpscalersController
         {
             AppId = app.AppId,
             Name = app.Name,
+            Source = app.IsXbox ? "xbox" : app.IsShortcut ? "steam_shortcut" : "steam_manifest",
             Updating = app.UpdateState is not null,
             Running = images is null ? null : GameGuards.IsRunningUnder(app.Root, images),
         };
+        if (app.IsProtected)
+        {
+            row.State = UpscalerGameStates.Protected;
+            return row;
+        }
         if (store.Install(app.AppId) is { } stored)
         {
             row.State = IsInstalled(stored.Install) ? UpscalerGameStates.Installed : UpscalerGameStates.Missing;
@@ -1644,14 +1747,14 @@ public sealed partial class UpscalerService : IUpscalersController
 
     private GameAnalysis Analyze(SteamApp app, string? exe, string? selectedExe)
     {
-        var analysis = GameFolder.Analyze(fileSystem, app.Root, selectedExe, exe);
+        var analysis = GameFolder.Analyze(fileSystem, app.Root, selectedExe, app.ShortcutExe ?? exe);
         return Resolved(app, "optiscaler")?.AntiCheat == true ? analysis.WithRecipeAntiCheat() : analysis;
     }
 
     // The scan reads executables: it is kept per game until the folder or Steam's state changes.
     private GameAnalysis Scan(SteamApp app, GameRecipe? recipe, bool force = false)
     {
-        var stamp = Stamp(app) ^ (store.Exe(app.AppId) is { } chosen ? StringComparer.OrdinalIgnoreCase.GetHashCode(chosen) : 0);
+        var stamp = Stamp(app) ^ ((store.Exe(app.AppId) ?? app.ShortcutExe) is { } chosen ? StringComparer.OrdinalIgnoreCase.GetHashCode(chosen) : 0);
         lock (scanLock)
         {
             if (!force && scans.TryGetValue(app.AppId, out var cached) && cached.Stamp == stamp)

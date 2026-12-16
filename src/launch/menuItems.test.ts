@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { replaceMenuItem } from "./menuItems";
+import { replaceMenuItem, singleMenuApp } from "./menuItems";
+
+it("identifies one game across menu sections and rejects ambiguous selections", () => {
+  const section = (...ids: number[]) => ({ props: { rgApps: ids.map(appid => ({ appid })) } });
+  expect(singleMenuApp([false, section(12210), undefined, section(12210)])).toBe(12210);
+  expect(singleMenuApp([section(12210), section(1174180)])).toBeUndefined();
+  expect(singleMenuApp([section(12210, 1174180)])).toBeUndefined();
+  expect(singleMenuApp([section(12210), section()])).toBeUndefined();
+  expect(singleMenuApp([null, false, {}])).toBeUndefined();
+});
 
 describe("replaceMenuItem", () => {
   it("ignores a non-array menu shape", () => {

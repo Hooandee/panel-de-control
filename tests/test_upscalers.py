@@ -433,6 +433,12 @@ def test_analyze_picks_the_unity_player_over_anti_cheat_and_helper_exes(tmp_path
     assert "AntiCheatExpert/ACE-Service64.exe" not in [c["exe"] for c in result["candidates"]]
 
 
+def test_halo_protected_bootstrap_alone_is_not_a_graphics_target(tmp_path):
+    _write(tmp_path / "start_protected_game.exe", "MZ")
+    result = games.analyze(tmp_path)
+    assert result["anti_cheat"] and not result["target"]
+
+
 def test_analyze_breaks_a_tie_for_the_exe_that_creates_the_device(tmp_path, monkeypatch):
     # Elden Ring ships Unity extras (guide, artbook) whose _Data folder scores as much as the game exe.
     for extra in ("AdvGuide/ELDEN RING Adventure Guide", "ArtbookOST/ELDEN RING Digital Artbook & Soundtrack"):
@@ -764,6 +770,80 @@ def test_rdna2_411_uses_nightly_with_valve_provider_and_ffx_codes(api, expected)
         assert catalog.BUILDS[legacy_id].ini[key] == ("fsr31" if api == "Dx12" else "fsr31_12")
 
 
+def test_dittosr_uses_official_zip_and_optiscaler_10_custom_provider():
+    build = catalog.BUILDS["dittosr-0.7.1"]
+    assert build.archive == catalog.OPTISCALER_BETA
+    assert build.extra_dir == "OptiScaler"
+    assert build.ini == {f"Upscalers.{api}Upscaler": "DittoSR" for api in ("Dx12", "Dx11", "Vulkan")}
+    expected = {
+        "custom/DittoSR/ffx/amd_fidelityfx_dx12.dll": "DittoSR/build/amd_fidelityfx_dx12.dll",
+        "custom/DittoSR/ffx_vk/amd_fidelityfx_vk.dll": "DittoSR/build/amd_fidelityfx_vk.dll",
+        "custom/DittoSR/dlss/nvngx.dll": "DittoSR/build/nvngx.dll",
+    }
+    for destination, member in expected.items():
+        asset = catalog.ASSETS[build.replace[destination]]
+        assert asset.member == member
+        assert asset.sha256 == "bcae6a9dfb095b5c3a081d7eed49c80cc336a80bcab0cc16aa1fa32f28b3cee2"
+    assert "custom/DittoSR/LICENSE" in build.replace
+    assert "custom/DittoSR/THIRD-PARTY-NOTICES.md" in build.replace
+    assert catalog.BUILDS["fsr-3.1"].archive == catalog.OPTISCALER_ARCHIVE
+
+
+def test_dittosr_install_selects_provider_and_removes_only_its_files(steam, fake_catalog, proc, monkeypatch):
+    _, game = steam
+    target = game / "bin/x64_dx12"
+    beta = Asset(catalog.OPTISCALER_BETA, "opti10.7z", hashlib.sha256(b"v10").hexdigest(), 3,
+                 ("http://invalid",), archive=True, generation=10)
+    monkeypatch.setitem(catalog.ASSETS, beta.id, beta)
+    unpacked = fake_catalog / "cache" / beta.sha256 / "unpacked"
+    _write(unpacked / "OptiScaler.dll", b"v10 injector")
+    _write(unpacked / "OptiScaler.ini", "[Upscalers]\nDx12Upscaler=auto\nDx11Upscaler=auto\nVulkanUpscaler=auto\n")
+    _write(unpacked / "OptiScaler/stock.dll", b"stock")
+    _write(unpacked / ".complete", beta.sha256)
+    members = {
+        "dx12": ("custom/DittoSR/ffx/amd_fidelityfx_dx12.dll", "DittoSR/build/amd_fidelityfx_dx12.dll"),
+        "vulkan": ("custom/DittoSR/ffx_vk/amd_fidelityfx_vk.dll", "DittoSR/build/amd_fidelityfx_vk.dll"),
+        "dx11": ("custom/DittoSR/dlss/nvngx.dll", "DittoSR/build/nvngx.dll"),
+        "license": ("custom/DittoSR/LICENSE", "DittoSR/LICENSE"),
+        "notices": ("custom/DittoSR/THIRD-PARTY-NOTICES.md", "DittoSR/THIRD-PARTY-NOTICES.md"),
+    }
+    archive_path = fake_catalog / "dittosr.zip"
+    with zipfile.ZipFile(archive_path, "w") as archive:
+        for key, (_, member) in members.items():
+            archive.writestr(member, key)
+    payload = archive_path.read_bytes()
+    replace = {}
+    for key, (destination, member) in members.items():
+        aid = "dittosr-test-" + key
+        asset = Asset(aid, "dittosr.zip", hashlib.sha256(payload).hexdigest(), len(payload),
+                      ("http://invalid",), member=member, generation=10)
+        monkeypatch.setitem(catalog.ASSETS, aid, asset)
+        _write(fake_catalog / "cache" / asset.sha256 / asset.filename, payload)
+        replace[destination] = aid
+    monkeypatch.setitem(catalog.BUILDS, "dittosr-test", Build(
+        "dittosr-test", "dittosr", "0.7.1", ("rdna2",), 2, 1, archive=beta.id,
+        extra_dir="OptiScaler", replace=replace, ini={
+            "Upscalers.Dx12Upscaler": "DittoSR", "Upscalers.Dx11Upscaler": "DittoSR",
+            "Upscalers.VulkanUpscaler": "DittoSR"}))
+    foreign = _write(target / "OptiScaler/custom/Other/ffx/other.dll", b"foreign")
+    service = _service(steam, fake_catalog, proc)
+    service.install(APPID, {"build": "dittosr-test"})
+    for key, (destination, _) in members.items():
+        assert (target / "OptiScaler" / destination).read_text() == key
+    installed_ini = (target / "OptiScaler.ini").read_text()
+    for api in ("Dx12", "Dx11", "Vulkan"):
+        assert ini.read(installed_ini, f"Upscalers.{api}Upscaler") == "DittoSR"
+    runtime_log = _write(target / "OptiScaler/custom/DittoSR/ffx/dittosr.log", b"DittoSR ran (frame 1)")
+    assert foreign.read_bytes() == b"foreign"
+    token = service.begin_scaler_transition(APPID)["token"]
+    service.uninstall(APPID)
+    service.finish_scaler_transition(APPID, token)
+    assert not runtime_log.exists()
+    assert foreign.read_bytes() == b"foreign"
+    for destination, _ in members.values():
+        assert not (target / "OptiScaler" / destination).exists()
+
+
 def test_fsr315_selects_first_provider_without_driver_update():
     build = catalog.BUILDS["fsr-3.1"]
     assert build.version == "3.1.5"
@@ -872,10 +952,15 @@ def test_report_explains_an_install_from_the_bundle_alone(steam, fake_catalog, p
     future = time.time() + 5
     os.utime(log, (future, future))
     (target / "amdxcffx64.dll").write_bytes(b"tampered")
+    prefix = root / "steamapps/compatdata" / APPID
+    _write(prefix / "version", "11.0-100")
+    _write(prefix / "config_info", "11.0-100\n" + str(root / "steamapps/common/Proton 11.0/files/share/fonts") + "/\n")
+    _write(root / "steamapps/common/Proton 11.0/version", "1795447021 proton-11.0-3-x86_64\n")
 
     report = service.report()
     game_report = report["games"][0]
     assert game_report["steam"]["compat_tool"] == "proton_experimental"
+    assert game_report["proton_prefix"]["runtime"] == {"tool": "Proton 11.0", "build": "proton-11.0-3-x86_64"}
     assert "launch_options" not in game_report["steam"]
     assert game_report["steam"]["launch_diagnostics"]["command_placeholder"] is True
     assert game_report["steam"]["launch_diagnostics"]["dll_overrides"] == [{"name": "dxgi", "mode": "n,b"}]
@@ -2789,6 +2874,38 @@ def test_a_password_protected_mod_asks_for_its_password(tmp_path, monkeypatch):
         store.adopt("1245620", archive, tmp_path, game, "nope")
     assert store.adopt("1245620", archive, tmp_path, game, "free")["count"] == 2
     assert all(command[0] == "7z" for command in commands)
+
+
+def test_erss6_uses_its_own_settings_and_keeps_dxgi(steam, fake_catalog, proc, monkeypatch):
+    from upscalers import recipes
+    home, game = steam
+    target = game / "bin/x64_dx12"
+    monkeypatch.setitem(recipes.RECIPES, APPID, recipes.Recipe(
+        APPID, mod_settings={"ERSS2/ERSS-FG.toml": {"Renderer.ScalingMode": '"FSR3U"'}},
+        mod_frame_generation="ERSS-FG"))
+    archive = _mod_zip(home / "Downloads/renamed.zip", {
+        "DXGI.dll": b"loader", "ERSS.dll": b"mod", "ERSS/bin/amd_fidelityfx_loader_dx12.dll": b"ffx"})
+    service = _service(steam, fake_catalog, proc)
+    service.add_mod(APPID, str(archive))
+    result = service.install(APPID, {"build": "fsr-test", "proxy": "dxgi.dll"})
+    assert set(result["overrides"]) == {"winmm=n,b", "dxgi=n,b"}
+    assert (target / "DXGI.dll").read_bytes() == b"loader"
+    assert not (target / "ERSS2").exists()
+    import tomllib
+    config = tomllib.loads((target / "ERSS/ERSS.toml").read_text())
+    assert config["Upscale"] == {"Provider": 2, "Quality": 2}
+    assert config["FrameGen"]["Provider"] == 2
+    settings = target / "ERSS/ERSS.toml"
+    settings.write_text("[Upscale]\nProvider=2\nQuality=3\n")
+    token = service.begin_scaler_transition(APPID)["token"]
+    service.uninstall(APPID)
+    service.finish_scaler_transition(APPID, token, rollback=True)
+    assert tomllib.loads(settings.read_text())["Upscale"]["Quality"] == 3
+    settings.write_text("[Upscale]\nProvider=1\nQuality=0\n[FrameGen]\nProvider=0\n")
+    service.install(APPID, {"build": "fsr-test"})
+    assert tomllib.loads(settings.read_text()) == {"Upscale": {"Provider": 1, "Quality": 0}, "FrameGen": {"Provider": 0}}
+    service.uninstall(APPID)
+    assert not (target / "ERSS").exists()
 
 
 def test_a_recipe_prepares_the_mod_it_needs_without_the_user(steam, fake_catalog, proc, monkeypatch):

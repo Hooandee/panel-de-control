@@ -1,8 +1,162 @@
 import zipfile
+from pathlib import Path
 
 import pytest
 
 from upscalers import eclipse, games, user_mods
+
+
+def retry_removal(store, game, settings, monkeypatch):
+    unlink = Path.unlink
+
+    def interrupt(path, *args, **kwargs):
+        if path == settings:
+            raise OSError("interrupted removal")
+        return unlink(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", interrupt)
+        with pytest.raises(OSError, match="interrupted removal"):
+            store.disable(game)
+    eclipse.Store(store.directory).disable(game)
+
+
+def test_gta_iv_pairs_pinned_archives_and_restores_quality(tmp_path, monkeypatch):
+    root = tmp_path / "game"
+    target = root / "GTAIV"
+    target.mkdir(parents=True)
+    (target / "GTAIV.exe").write_bytes(b"steam")
+    game = games.Installed("12210", "", root, 4, build_id="14009960")
+    store = eclipse.Store(tmp_path / "state")
+    mod = tmp_path / "mod.zip"
+    fusion = tmp_path / "fusion.zip"
+    with zipfile.ZipFile(mod, "w") as out:
+        out.writestr(r"plugins\DLSS-IV.cfg", b"[UPSCALING]\r\nupscaler = -1\r\nquality = 1\r\n")
+        out.writestr(r"plugins\DLSS-IV.asi", b"mod")
+    with zipfile.ZipFile(fusion, "w") as out:
+        out.writestr("plugins/GTAIV.EFLC.FusionFix.asi", b"fusion")
+        out.writestr("dinput8.dll", b"loader")
+        out.writestr("update/texture", b"texture")
+    monkeypatch.setitem(eclipse.CATALOG[game.appid], "sha256", eclipse.sha256(mod))
+    monkeypatch.setattr(eclipse, "_verified_asset", lambda directory, asset: fusion)
+    other = target / "Plugins"
+    other.mkdir()
+    with pytest.raises(user_mods.ModError, match="conflict"):
+        store.enable(game, mod)
+    other.rmdir()
+    store.enable(game, mod)
+    settings = target / "plugins/DLSS-IV.cfg"
+    assert b"upscaler = 1\r\n" in settings.read_bytes()
+    assert (target / "d3d9.cfg").read_text().splitlines() == ["[MAIN]", "API=1"]
+    assert (target / "update/texture").read_bytes() == b"texture"
+    settings.write_bytes(settings.read_bytes().replace(b"quality = 1", b"quality = 2"))
+    (target / "DLSS-IV.log").write_text("running")
+    assert store.status(game)["state"] == "active"
+    (target / "d3d9.cfg").write_text("API=1\n# custom")
+    retry_removal(store, game, target / "d3d9.cfg", monkeypatch)
+    assert list(target.iterdir()) == [target / "GTAIV.exe"]
+    store.enable(game, mod)
+    assert b"quality = 2" in settings.read_bytes()
+    (target / "dinput8.dll").write_bytes(b"other loader")
+    (target / "DLSS-IV.prev.log").write_bytes(b"log")
+    (target / "plugins/custom.asi").write_bytes(b"external")
+    store.disable(game)
+    assert (target / "plugins/custom.asi").read_bytes() == b"external"
+    assert (target / "dinput8.dll").read_bytes() == b"other loader"
+    assert not (target / "DLSS-IV.prev.log").exists()
+
+
+def test_rogue_trader_requires_initialized_prefix_and_keeps_user_mod_settings(tmp_path, monkeypatch):
+    root = tmp_path / "steamapps/common/Warhammer 40,000 Rogue Trader"
+    root.mkdir(parents=True)
+    (root / "WH40KRT.exe").write_bytes(b"steam")
+    game = games.Installed("2186680", "", root, 4, build_id="27392449")
+    store = eclipse.Store(tmp_path / "state")
+    archive = tmp_path / "EnhancedGraphics.zip"
+    with zipfile.ZipFile(archive, "w") as out:
+        for member in ("Info.json", "EnhancedGraphics.dll", "EnhancedGraphics_Native.dll"):
+            out.writestr("EnhancedGraphics/" + member, b"mod")
+    monkeypatch.setitem(eclipse.CATALOG[game.appid], "sha256", eclipse.sha256(archive))
+    dll = tmp_path / "nvngx_dlss.dll"
+    dll.write_bytes(b"nvidia")
+    monkeypatch.setattr(eclipse, "_rogue_dlss", lambda directory: dll)
+    with pytest.raises(user_mods.ModError, match="layout"):
+        store.enable(game, archive)
+    manager = tmp_path / ("steamapps/compatdata/2186680/pfx/drive_c/users/steamuser/AppData/LocalLow/"
+                          "Owlcat Games/Warhammer 40000 Rogue Trader/UnityModManager")
+    manager.mkdir(parents=True)
+    (manager / "UnityModManager.dll").write_bytes(b"game")
+    mod = manager / "EnhancedGraphics"
+    mod.mkdir()
+    with pytest.raises(user_mods.ModError, match="conflict"):
+        store.enable(game, archive)
+    mod.rmdir()
+    store.enable(game, archive)
+    assert (mod / "nvngx_dlss.dll").read_bytes() == (root / "nvngx.dll").read_bytes() == b"nvidia"
+    assert (mod / "EnhancedGraphics.dll").read_bytes() == b"mod"
+    (mod / "Settings.xml").write_bytes(b"balanced")
+    (mod / "EnhancedGraphics.dll.8179.cache").write_bytes(b"mod")
+    assert store.status(game)["state"] == "active"
+    retry_removal(store, game, mod / "Settings.xml", monkeypatch)
+    assert not mod.exists() and not (root / "nvngx.dll").exists()
+    store.enable(game, archive)
+    assert (mod / "Settings.xml").read_bytes() == b"balanced"
+    moved = tmp_path / "sd/steamapps/common" / root.name
+    moved.parent.mkdir(parents=True)
+    root.rename(moved)
+    store.disable(games.Installed("2186680", "", moved, 4, build_id=game.build_id))
+    assert not (moved / "nvngx.dll").exists() and not mod.exists()
+    moved.rename(root)
+    store.enable(game, archive)
+    (mod / "EnhancedGraphics.dll").write_bytes(b"user update")
+    store.disable(game)
+    assert (mod / "EnhancedGraphics.dll").read_bytes() == b"user update"
+
+
+def test_dbsz_standalone_refuses_existing_proxy_and_preserves_user_files(tmp_path, monkeypatch):
+    root = tmp_path / "game"
+    target = root / "SparkingZERO/Binaries/Win64"
+    target.mkdir(parents=True)
+    (target / "SparkingZERO-Win64-Shipping.exe").write_bytes(b"steam")
+    game = games.Installed("1790600", "", root, 4, build_id="26908194")
+    store = eclipse.Store(tmp_path / "state")
+    archive = tmp_path / "dbsz.zip"
+    recipe = eclipse.CATALOG[game.appid]
+    with zipfile.ZipFile(archive, "w") as out:
+        for member in recipe["files"]:
+            out.writestr(member, b"mod")
+    with pytest.raises(user_mods.ModError, match="layout"):
+        store.enable(game, archive)
+    monkeypatch.setitem(recipe, "sha256", eclipse.sha256(archive))
+    for name in ("DXGI.dll", "upSCALER", "winmm.dll"):
+        other = target / name
+        other.write_bytes(b"external")
+        with pytest.raises(user_mods.ModError, match="conflict"):
+            store.enable(game, archive)
+        assert other.read_bytes() == b"external"
+        other.unlink()
+    store.enable(game, archive)
+    assert (target / "dxgi.dll").read_bytes() == b"mod"
+    assert (target / "Upscaler/amd_fidelityfx_upscaler_dx12.dll").read_bytes() == b"mod"
+    settings = target / "Upscaler/Upscaler.ini"
+    assert "Fsr4ForceInt8=1" in settings.read_text()
+    settings.write_text("[Upscaler]\nEnableFrameGen=1\n")
+    assert store.status(game)["state"] == "active"
+    extra = settings.with_name("custom.ini")
+    extra.write_bytes(b"personal")
+    settings.with_name("Upscaler.log").write_text("runtime")
+    retry_removal(store, game, settings, monkeypatch)
+    assert not (target / "dxgi.dll").exists()
+    assert list(extra.parent.iterdir()) == [extra]
+    assert extra.read_bytes() == b"personal"
+    extra.unlink()
+    extra.parent.rmdir()
+    store.enable(game, archive)
+    assert "EnableFrameGen=1" in settings.read_text()
+    updated = games.Installed("1790600", "", root, 4, build_id="26908195")
+    store.disable(updated)
+    assert not settings.parent.exists()
+    assert store.status(updated) is None
 
 
 @pytest.mark.parametrize("appid,files", [

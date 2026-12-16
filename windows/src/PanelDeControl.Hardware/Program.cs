@@ -99,13 +99,16 @@ public static class Program
             var steamRoots = new SteamRootSource(steam);
             Func<IReadOnlyList<string>> steamRootList = steamRoots.Roots;
             Func<IReadOnlyList<string>> runningImages = RunningImages.Read;
+            var xboxInventory = new XboxGameInventory(PhysicalFileSystem.Instance);
+            _ = xboxInventory.WarmUp();
+            var upscalerGames = new SteamGames(PhysicalFileSystem.Instance, steamRootList, xboxInventory.All, steamRoots.ActiveProfile);
             var upscalerIdentity = new DeviceIdentityReader(DeviceCatalogResource.TryLoad());
             var upscalerService = new UpscalerService(
                 upscalerData,
                 upscalerStore,
                 new AssetCache(UpscalerPaths.CacheRoot, UpscalerPaths.Tar),
                 PhysicalFileSystem.Instance,
-                new SteamGames(PhysicalFileSystem.Instance, steamRootList),
+                upscalerGames,
                 runningImages,
                 () => GpuFamilyReader.Read(upscalerData.GpuRules),
                 () => upscalerIdentity.Read().Profile?.Key,
@@ -133,13 +136,13 @@ public static class Program
                 upscalerService,
                 PackageNamedPipeServerFactory.CreateConcurrentControl);
 
-            var upscalerGames = new SteamGames(PhysicalFileSystem.Instance, steamRootList);
             using var inGameOverlay = new InGameOverlayWindow();
             var inGameBadge = new InGameBadgeService(
                 upscalerStore,
                 upscalerData,
                 () => upscalerStore.InstalledAppIds
-                    .Select(appId => (AppId: appId, Root: upscalerGames.Find(appId)?.Root))
+                    .Select(appId => (AppId: appId, Root: XboxGameInventory.IsSyntheticAppId(appId)
+                        ? upscalerStore.Install(appId)?.Install.Target : upscalerGames.Find(appId)?.Root))
                     .Where(game => game.Root is not null)
                     .ToDictionary(game => game.AppId, game => game.Root!, StringComparer.Ordinal),
                 inGameOverlay,

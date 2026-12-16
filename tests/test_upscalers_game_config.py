@@ -62,9 +62,45 @@ def test_a_setting_the_user_changed_since_stays_theirs(rdr2_steam, fake_catalog,
     service.install(APPID, {'build': 'fsr-test'})
     changed = path.read_bytes().replace(b'kSettingAPI_DX12', b'kSettingAPI_Vulkan').replace(b'<fsr2Index value="1" />', b'<fsr2Index value="0" />')
     path.write_bytes(changed)
+    service.session_launch_config(APPID)
+    assert path.read_bytes() == changed
     assert service.game(APPID)["recipe_info"]["game_config_matches"] is False
     service.uninstall(APPID)
     assert path.read_bytes() == changed
+
+
+@pytest.mark.parametrize("rebuilt", [False, True])
+def test_rdr2_first_settings_after_install_enable_dx12_before_fsr(rdr2_steam, fake_catalog, proc, rebuilt):
+    service = _service(rdr2_steam, fake_catalog, proc)
+    original = SYSTEM_XML.read_bytes()
+    if rebuilt:
+        path = _prefix_settings(rdr2_steam, original)
+    service.install(APPID, {'build': 'fsr-test'})
+    if rebuilt:
+        path.unlink()
+        service.session_launch_config(APPID)
+        path.write_bytes(original)
+    else:
+        path = _prefix_settings(rdr2_steam, original)
+    service.session_launch_config(APPID)
+    assert b'<API>kSettingAPI_DX12</API>' in path.read_bytes()
+    assert b'<fsr2Index value="1" />' in path.read_bytes()
+    service.uninstall(APPID)
+    assert path.read_bytes() == original
+
+
+def test_switch_to_vulkan_undoes_only_panels_fsr2(rdr2_steam, fake_catalog, proc):
+    original = SYSTEM_XML.read_bytes()
+    path = _prefix_settings(rdr2_steam, original)
+    service = _service(rdr2_steam, fake_catalog, proc)
+    service.install(APPID, {'build': 'fsr-test'})
+    path.write_bytes(path.read_bytes().replace(b'kSettingAPI_DX12', b'kSettingAPI_Vulkan'))
+    service.session_launch_config(APPID)
+    assert path.read_bytes() == original
+    manual = original.replace(b'kSettingAPI_Vulkan', b'kSettingAPI_DX12').replace(b'fsr2Index value="0"', b'fsr2Index value="1"')
+    path.write_bytes(manual)
+    service.uninstall(APPID)
+    assert path.read_bytes() == manual
 
 
 def test_without_the_games_settings_yet_nothing_is_written(rdr2_steam, fake_catalog, proc):

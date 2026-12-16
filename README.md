@@ -88,7 +88,10 @@ El HUD v2 se oculta mientras Steam te pide confirmar la salida del juego.
 
 🚀 **Parámetros.** Las opciones de lanzamiento de cada juego convertidas en interruptores con su
 explicación. FSR4, HDR, escalado y compañía, pero solo lo que tu versión de Proton soporta.
+En la biblioteca de Steam, abre el menú de un juego para acceder directamente a **Parámetros de lanzamiento** o **Escaladores**.
 Si ves dos HUD, puedes quitar MangoHud de los parámetros de ese juego y volver a abrirlo.
+
+En SteamOS, la ficha indica la versión de Proton probada con tu compilación del juego. Si está instalada y Steam elige Proton automáticamente, puedes seleccionarla desde Panel. **Volver al Proton automático** sigue disponible aunque el juego se actualice.
 
 🎮 **Escaladores.** Elige un juego instalado para configurar su escalado y la generación de frames.
 En juegos con ficha de Eclipse, puedes descargar el mod desde Nexus o Steam Deck Base y activarlo debajo de FSR. Panel de Control verifica los paquetes de Steam Deck Base y selecciona los archivos de la edición Steam. Al desactivar Eclipse se recuperan los originales, respetando las actualizaciones de Steam.
@@ -109,6 +112,26 @@ sustituyó, siempre que no los hayas editado después.
 La lista también reconoce juegos instalados en otras bibliotecas de Steam.
 Si en Linux no se encuentra la carpeta del juego, usa «Elegir .exe a mano» y selecciona su ejecutable dentro de la biblioteca de Steam.
 Si falta parte de la instalación de Lossless Scaling, «Reparar» conserva el perfil del juego.
+Si vuelves a la configuración de otra herramienta, Panel guarda tus ajustes de Lossless Scaling. Los recuperas al reactivar cada juego.
+
+En Steam con Proton x86-64, Panel prepara Monster Hunter: World y Digimon Story Time Stranger para FSR 4.1.2 en las versiones compatibles. En Digimon, cambia la calidad con **Inicio → DigimonDLSS → Mode**. En Elden Ring, importa el archivo de [ERSS 6.2.0](https://www.patreon.com/huutaiii/posts/erss-v6-free-for-125972766) para usar FSR y generación de frames sin conexión. Abre sus ajustes con **F1**.
+
+**Resident Evil 4 Remake en Windows**. Con el juego cerrado, selecciona el ZIP de [UpscalerBasePlugin 1.1.2](https://www.nexusmods.com/site/mods/502?tab=files&file_id=2293) en la ficha antes de activar el escalador. Desactiva FSR 2 en el juego. Para cambiar la calidad, cierra el juego, elige el ajuste en Panel y vuelve a abrirlo.
+
+**GTA IV: The Complete Edition en Proton**. Con el juego cerrado (build 14009960), importa el ZIP de [DLSS-IV para FusionFix 1.3.0](https://github.com/itaskaev2/DLSS-IV-FusionFix/releases/tag/v1.3.0) en Escaladores. Panel descarga [FusionFix 5.1.2](https://github.com/ThirteenAG/GTAIV.EFLC.FusionFix/releases/tag/v5.1.2) e instala ambos en una carpeta de juego sin mods previos. Si los parámetros de Steam están vacíos, escribe `WINEDLLOVERRIDES="dinput8,d3d9=n,b" %command%`. Usa Vulkan y desactiva el antialiasing en FusionFix. Panel selecciona FSR en la primera instalación. En `plugins/DLSS-IV.cfg`, elige `quality = 1` para Calidad o `2` para Equilibrado y reinicia. Puedes activar Mako por separado. Al desactivar el mod, restaura tus parámetros de Steam.
+
+**Sparking! ZERO en Proton**. Probado en Steam Machine con Proton 11.0-3, build 26908194. Con el juego cerrado, desactiva otros inyectores y elige **Activar DBSZ Upscaler 1.4.0** en Escaladores. Selecciona el [ZIP principal](https://www.nexusmods.com/dragonballsparkingzero/mods/1551?tab=files&file_id=3903) sin descomprimirlo. Panel verifica el archivo e instala el mod independiente.
+
+Guarda tus parámetros de lanzamiento de Steam. Si están vacíos, escribe `WINEDLLOVERRIDES="dxgi=n,b" %command% -dx12`. Pon el antialiasing en Alto o superior. La primera instalación selecciona FSR 4 INT8. Ajusta la escala de resolución en el juego y usa **F5 → Enable Frame Generation** para la generación propia del mod. Para retirarlo, cierra el juego, desactiva DBSZ en Panel y restaura tus parámetros de Steam. Panel conserva los ajustes de F5 para la siguiente instalación.
+
+**Sparking! ZERO en Windows**. En el mismo build de Steam, con el juego cerrado, selecciona el ZIP principal en la tarjeta **DBSZ Upscaler 1.4.0**. Añade `-dx12` a los parámetros de Steam. Pulsa **F5** en el juego para activar la generación de frames. Para retirarlo, cierra el juego, quita el mod desde la tarjeta y restaura tus parámetros.
+
+**Rogue Trader en Proton**. Arranca el juego una vez y ciérralo. En el build 27392449, elige **Activar EnhancedGraphics 2.2** e importa el [ZIP del mod](https://github.com/BradyBrenot/RogueTrader_DLSS/releases/tag/v2.2). Panel instala el mod en UnityModManager y descarga [la DLL de NVIDIA](https://github.com/NVIDIA/DLSS/blob/9981c6350dc58c0ce21f024fd65e31e851c31689/lib/Windows_x86_64/rel/nvngx_dlss.dll). El prefijo debe estar en la biblioteca del juego. Activa FSR 4.1.2 Lite en Panel y ajusta la calidad en **Ctrl+F10 → EnhancedGraphics → DLSS**. Para retirarlo, desactiva el escalador y el mod por separado.
+
+En Radeon RX 9000, Panel da prioridad a FSR 4.1.2 FP8. Si falla, puedes elegir INT8. Para usar **DittoSR 0.7.1**, selecciona su entrada de OptiScaler. Panel espera a que DittoSR confirme que procesó un fotograma antes de marcarlo como activo.
+
+Con Mako 5.5 en Linux puedes elegir por juego Vibrancia, Claridad, Sepia o Blanco y negro. Cierra el juego antes de cambiar los efectos.
+
 En Linux, si otro programa ya tiene una configuración de Mako para el juego, Panel de Control guarda la suya por separado. En Windows, si eliges un ejecutable de otra carpeta, Panel de Control comprueba la nueva instalación de OptiScaler antes de retirar la anterior. En modo DLL, la elección conserva las bibliotecas ya instaladas.
 
 Con XeFG en Linux, la vista en partida muestra el límite que comunica el motor cuando es inferior al multiplicador elegido. Killer Instinct para Windows conserva su FSR 2 integrado. Panel de Control deja la selección de un reemplazo en modo manual. El diagnóstico indica cuándo el juego rechaza texturas o no entrega vectores de movimiento.

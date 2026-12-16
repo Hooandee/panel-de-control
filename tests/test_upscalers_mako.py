@@ -66,7 +66,7 @@ def test_install_private_and_apply_preserve_foreign_configuration(setup):
     assert not (manager.home / '.local/share/vulkan/implicit_layer.d').exists()
 
 
-@pytest.mark.parametrize('foreign_name', ['conf.toml', 'launcher.conf'])
+@pytest.mark.parametrize('foreign_name', ['conf.toml', 'launcher.conf', 'vkBasalt.conf'])
 @pytest.mark.parametrize('line', [4, 5])
 @pytest.mark.parametrize(('appid', 'title'), [('2050650', 'Resident Evil 4'), ('637650', 'Final Fantasy XV')])
 def test_private_slot_when_default_profile_is_foreign(setup, monkeypatch, caplog, foreign_name, line, appid, title):
@@ -515,6 +515,35 @@ def test_namespace_scan_limit_fails_closed(setup, monkeypatch):
     assert not manager._process_matches(3714, 898084)
 
 
+def test_heroic_flatpak_only_exposes_this_profile_and_engine(setup, tmp_path, monkeypatch):
+    manager, cache, _, _ = setup
+    manager.install(cache)
+    with tarfile.open(tmp_path / 'mako5.tar.xz', 'w:xz') as archive:
+        for name in mako.PAYLOAD5:
+            data = b'#!/bin/sh\nprintf "%s\\n" "$@"\n' if name.endswith('mako-launch') else b'#!/bin/sh\nexit 0\n'
+            info = tarfile.TarInfo('./' + name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+    from unittest.mock import patch
+    payload = tmp_path / 'mako5.tar.xz'
+    with patch.object(mako, 'ASSET5', SimpleNamespace(sha256=hashlib.sha256(payload.read_bytes()).hexdigest())):
+        manager.install(SimpleNamespace(ensure=lambda *args: payload), line=5)
+        result = manager.set_game('2627674104', 'GTA V', {'engine': 5}, heroic=True)
+    profile = Path(result['env']['MAKO_CONFIG']).parent
+    monkeypatch.undo()
+    command = ['/usr/bin/flatpak', 'run', '--branch=stable', 'com.heroicgameslauncher.hgl', 'heroic://launch/game name']
+    def arguments(args):
+        return subprocess.check_output(result['wrappers'] + args, text=True).splitlines()
+    assert arguments(command) == command[:2] + [
+        f'--filesystem={manager.prefix5}:ro', f'--filesystem={profile}:ro',
+        f'--filesystem={profile}/runtime-state:create', *command[2:]]
+    assert arguments(command[:2] + ['--branch', 'stable'] + command[3:])[2:5] == arguments(command)[2:5]
+    assert arguments(['/var/lib/flatpak/exports/bin/com.heroicgameslauncher.hgl', 'game'])[2:5] == arguments(command)[2:5]
+    for args in (['/opt/Heroic', 'game'], ['flatpak', 'run', 'org.other.App', 'com.heroicgameslauncher.hgl']):
+        assert arguments(args) == args
+    assert manager.set_game('2627674104', 'GTA V', None)['previous_launch']['wrappers'] == result['wrappers']
+
+
 def test_mako5_installs_beside_mako4_and_needs_no_dll(setup, monkeypatch, tmp_path):
     manager, cache, dll, calls = setup
     manager.install(cache)
@@ -529,7 +558,8 @@ def test_mako5_installs_beside_mako4_and_needs_no_dll(setup, monkeypatch, tmp_pa
     manager.install(SimpleNamespace(ensure=lambda *args: archive), line=5)
     dll.unlink()
     status = manager.status()
-    assert status['installed'] and status['v5'] == {'installed': True, 'ready': True, 'reason': None, 'version': mako.VERSION5}
+    assert status['installed'] and status['v5'] == {'installed': True, 'ready': True, 'shaders_ready': True,
+                                                   'reason': None, 'version': mako.VERSION5}
     assert (manager.prefix5 / 'lib/mako-fg/mako-fg-host').stat().st_mode & 0o111
     result = manager.set_game('7', 'Game', {'engine': 5, 'fg_mode': 'performance', 'flow': 'manual', 'flow_scale': 0.6})
     config = Path(result['env']['MAKO_CONFIG']).read_text()
@@ -579,6 +609,18 @@ def test_mako5_install_falls_back_to_pinned_release_when_the_newest_has_another_
     monkeypatch.setattr(engine_updates, 'prepare', lambda *args: object())
     assert UpscalerService.mako_install(service, 5) == 'installed'
     assert installs[-1] == {'line': 5}
+
+
+def test_mako5_install_repairs_existing_renderer_without_visual_shader_payload(monkeypatch):
+    from upscalers import engine_updates
+    from upscalers.service import UpscalerService
+    installs = []
+    manager = SimpleNamespace(status=lambda: {'installed': True, 'v5': {'installed': True, 'version': '5.5.0', 'shaders_ready': False}},
+                              install=lambda cache, **kwargs: installs.append(kwargs) or 'repaired')
+    service = SimpleNamespace(mako=manager, cache=object(), logger=None, record_action=lambda *args: None)
+    monkeypatch.setattr(engine_updates, 'discover', lambda *args: None)
+    assert UpscalerService.mako_install(service, 5) == 'repaired'
+    assert installs == [{'line': 5}]
 
 
 def test_status_answers_while_the_archive_downloads(setup):
@@ -864,3 +906,67 @@ def test_process_start_is_boot_time_plus_ticks(monkeypatch):
     assert mako.Mako._process_start_unix(2500) is None
     monkeypatch.setattr(mako.Path, 'read_text', lambda self, *args, **kwargs: (_ for _ in ()).throw(OSError()))
     assert mako.Mako._process_start_unix(2500) is None
+
+
+def test_reported_mako_visual_shaders_are_isolated_from_fg_cache(setup, monkeypatch, tmp_path):
+    manager, _, _, _ = setup
+    archive = tmp_path / 'mako5.tar.xz'
+    with tarfile.open(archive, 'w:xz') as handle:
+        for name in mako.PAYLOAD5:
+            data = b'#!/bin/sh\nexit 0\n' if name.startswith('bin/') else b'payload'
+            info = tarfile.TarInfo('./' + name)
+            info.size = len(data)
+            handle.addfile(info, io.BytesIO(data))
+    asset = SimpleNamespace(sha256=hashlib.sha256(archive.read_bytes()).hexdigest())
+    manager.install(SimpleNamespace(ensure=lambda *args: archive), asset=asset, line=5)
+    result = manager.set_game('990080', 'Game', {'engine': 5, 'enabled': False,
+                                                'shaders_enabled': True, 'shader_effect': 'vibrance'})
+    assert result['env']['ENABLE_VKBASALT'] == '1'
+    assert manager.set_game('990080', 'Game', {'multiplier': 3})['previous_launch']['env'] == result['env']
+    shader_config = Path(result['env']['VKBASALT_CONFIG_FILE'])
+    assert shader_config.read_text().splitlines()[-1].endswith('Vibrance.fx"')
+    assert 'effects = makoVibrance' in shader_config.read_text()
+    assert 'frame_generation_enabled = false' in Path(result['env']['MAKO_CONFIG']).read_text()
+    assert manager.status()['profiles']['990080']['shaders_enabled'] is True
+    removed = manager.set_game('990080', 'Game', {'shaders_enabled': False})
+    assert removed['env'].get('ENABLE_VKBASALT') is None
+    assert removed['previous_launch']['env'] == result['env']
+    manager.set_game('990080', 'Game', {'engine': 5, 'enabled': True, 'shaders_enabled': True})
+    manager.set_game('990080', 'Game', None)
+    resumed = manager.set_game('990080', 'Game', {'engine': 5, 'shaders_enabled': True})
+    assert resumed['env'] == result['env']
+
+
+def test_existing_mako5_install_gains_shaders_without_losing_profile(setup, tmp_path):
+    manager, _, _, _ = setup
+    def archive_for(names, filename):
+        archive = tmp_path / filename
+        with tarfile.open(archive, 'w:xz') as handle:
+            for name in names:
+                data = b'#!/bin/sh\nexit 0\n' if name.startswith('bin/') else b'payload'
+                info = tarfile.TarInfo('./' + name)
+                info.size = len(data)
+                handle.addfile(info, io.BytesIO(data))
+        return archive
+    old_archive = archive_for(mako.PAYLOAD5_LEGACY, 'old.tar.xz')
+    new_archive = archive_for(mako.PAYLOAD5, 'new.tar.xz')
+    for archive in (old_archive, new_archive):
+        asset = SimpleNamespace(sha256=hashlib.sha256(archive.read_bytes()).hexdigest())
+        if archive == old_archive:
+            original = mako.PAYLOAD5
+            mako.PAYLOAD5 = mako.PAYLOAD5_LEGACY
+            try:
+                manager.install(SimpleNamespace(ensure=lambda *args: archive), asset=asset, line=5)
+            finally:
+                mako.PAYLOAD5 = original
+            manager.set_game('7', 'Game', {'engine': 5, 'multiplier': 3})
+            assert manager.status()['v5']['shaders_ready'] is False
+        else:
+            manager.install(SimpleNamespace(ensure=lambda *args: archive), asset=asset, line=5)
+    assert manager.status()['v5']['shaders_ready'] is True
+    assert manager.status()['profiles']['7']['multiplier'] == 3
+    assert manager.set_game('7', 'Game', {'shaders_enabled': True})['env']['ENABLE_VKBASALT'] == '1'
+    shader = manager.prefix5 / next(iter(mako.SHADER_PAYLOAD))
+    shader.unlink()
+    manager.install(SimpleNamespace(ensure=lambda *args: new_archive), asset=asset, line=5)
+    assert shader.is_file() and manager.status()['profiles']['7']['multiplier'] == 3

@@ -136,6 +136,7 @@ public static class UpscalerGameStates
 
     /// <summary>Panel's files are there (complete manifest) but the record of which build was lost.</summary>
     public const string PanelUnknown = "panel_unknown";
+    public const string Protected = "protected_folder";
 }
 
 [DataContract]
@@ -246,7 +247,7 @@ public sealed class UpscalersRequest
     public const int MaximumUrlLength = 2048;
 
     public const int MaximumCompatAppids = 100;
-    public const int MaximumCompatAppIdLength = 10;
+    public const int MaximumCompatAppIdLength = MaximumAppIdLength;
     public const int MaximumIniKeyLength = 128;
     public const int MaximumExeLength = 512;
     public const int MaximumPathLength = 520;
@@ -454,6 +455,9 @@ public sealed class UpscalerGameSummary
 
     [DataMember(Name = "auto_correction", Order = 10, EmitDefaultValue = false)]
     public UpscalerAutoCorrection? AutoCorrection { get; set; }
+
+    [DataMember(Name = "source", Order = 11, EmitDefaultValue = false)]
+    public string? Source { get; set; }
 }
 
 [DataContract]
@@ -1228,7 +1232,13 @@ public static class UpscalersWireCodec
     public static string SerializeRequest(UpscalersRequest request)
     {
         request.Validate();
-        return Write(RequestSerializer, request);
+        var payload = Write(RequestSerializer, request);
+        if (request.Operation == UpscalersOperation.Compat && payload.Length > MaximumRequestLength)
+        {
+            throw new InvalidDataException("Compatibility query exceeds the pipe request limit.");
+        }
+
+        return payload;
     }
 
     public static UpscalersRequest DeserializeRequest(string payload)

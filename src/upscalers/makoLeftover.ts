@@ -44,7 +44,8 @@ export function adoptedMakoReceipt(launch: string, appid: string, desired: Launc
   const [, home, id, slot = ""] = match;
   if (!home.startsWith("/") || home.split("/").slice(1).some((part) => !part || part === "." || part === "..")) return null;
   const profile = `pdc-${id}`;
-  const launcher = `${home}/.config/panel-de-control/mako/${id}${slot}/launcher.conf`;
+  const profileDir = `${home}/.config/panel-de-control/mako/${id}${slot}`;
+  const launcher = `${profileDir}/launcher.conf`;
   if (Object.keys(desired.env ?? {}).length && (!desired.env?.MAKO_CONFIG || !desired.env.MAKO_PROFILE)) return null;
   if (!desired.env?.MAKO_PROFILE && id !== appid) return null;
   if (desired.env?.MAKO_CONFIG && unquote(desired.env.MAKO_CONFIG) !== config ||
@@ -53,13 +54,23 @@ export function adoptedMakoReceipt(launch: string, appid: string, desired: Launc
   const added = parsed.wrappers.filter(isMakoWrapper);
   const wrapperPrefix = `${home}/.local/share/panel-de-control/mako/`;
   const wrapper = added.length === 1 ? unquote(added[0]) : "";
-  if (!wrapper.startsWith(wrapperPrefix) || !["4.6.0/bin/mako-launch", "5/bin/mako-launch"].includes(wrapper.slice(wrapperPrefix.length))) return null;
+  const bridge = wrapper === `${profileDir}/mako-launch` && desired.wrappers?.length === 1;
+  if (!bridge && ![`${wrapperPrefix}4.6.0/bin/mako-launch`, `${wrapperPrefix}5/bin/mako-launch`].includes(wrapper)) return null;
   if (desired.wrappers?.length && !desired.wrappers.some((expected) => unquote(expected) === wrapper)) return null;
   const at = parsed.wrappers.indexOf(added[0]);
   if (parsed.wrappers[at + 1]?.startsWith("-")) return null;
   if (unquote(env.find((entry) => entry.name === "MAKO_PROFILE")?.value ?? "") !== profile ||
       !env.every((entry) => entry.name === "MAKO_CONFIG" || entry.name === "MAKO_PROFILE" ||
         entry.name === "MAKO_LAUNCH_CONFIG" && unquote(entry.value) === launcher)) return null;
+  if (desired.env?.VKBASALT_CONFIG_FILE) {
+    const shader = `${profileDir}/vkBasalt.conf`;
+    if (unquote(desired.env.VKBASALT_CONFIG_FILE) !== shader) return null;
+    for (const name of ["ENABLE_VKBASALT", "VKBASALT_CONFIG_FILE", "VKBASALT_CONFIG_RELOAD"]) {
+      const entries = parsed.envs.filter(entry => entry.name === name);
+      if (entries.length !== 1 || unquote(entries[0].value) !== (name === "VKBASALT_CONFIG_FILE" ? shader : "1")) return null;
+      env.push(entries[0]);
+    }
+  }
   return {
     version: 1,
     env: env.map((entry) => ({ name: entry.name, before: null, applied: entry.value })),

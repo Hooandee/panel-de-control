@@ -11,7 +11,7 @@ from pathlib import Path
 
 from steam_cleaner import vdf
 
-from . import catalog, games, helixsr, helixsr_fg, ini, logread, pe
+from . import catalog, games, helixsr, helixsr_fg, ini, logread, pe, proton_runtime
 from .assets import sha256
 
 INI_KEYS = (
@@ -175,7 +175,9 @@ _OWNERSHIP = ((1, "subscribed"), (2, "free_license"), (4, "region_restricted"), 
 def steam_facts(facts: dict) -> dict:
     """What Steam said live about one game; launch options keep only their technical parts."""
     flags = facts.get("ownership_flags")
+    priority = facts.get("compat_priority")
     result = {
+        **({"compat_priority": priority} if type(priority) is int and 0 <= priority <= 255 else {}),
         "ownership": [name for bit, name in _OWNERSHIP if isinstance(flags, int) and not isinstance(flags, bool) and flags & bit],
         "owned_by_user": facts.get("owned_by_user") if isinstance(facts.get("owned_by_user"), bool) else None,
         "free": facts.get("free") if isinstance(facts.get("free"), bool) else None,
@@ -315,6 +317,15 @@ def _snapshot(install, excerpt: bool = False) -> dict:
         applied["advanced"] = [ini_request(path, key, value) for key, value in list(install.get("edited", {}).items())[:40]]
     applied["recipe_dependencies"] = [value for value in install.get("recipe_dependencies", [])[:16]
                                       if isinstance(value, str) and re.fullmatch(r"[a-z0-9-]{1,80}", value)]
+    if "mhw-fsr" in applied["recipe_dependencies"] and install.get("target"):
+        graphics = Path(install["target"]) / "graphics_option.ini"
+        keys = ("GraphicsOption.DirectX12Enable", "GraphicsOption.NVIDIA DLSS",
+                "GraphicsOption.ResolutionScaling", "GraphicsOption.FidelityFX CAS")
+        try:
+            if not graphics.is_symlink() and graphics.is_file() and graphics.stat().st_size <= 1024 * 1024:
+                applied["mhw_graphics"] = fields(ini_values(graphics, keys), keys)
+        except OSError:
+            applied["mhw_graphics"] = None
     applied["native_dlls"] = [str(value)[:80] for value in install.get("native_dlls", [])[:16]]
     engine = install.get("engine", "optiscaler")
     if engine == "helixsr":
@@ -351,7 +362,7 @@ def ini_values(path: Path, extra=None) -> dict:
     """Panel's reported OptiScaler.ini keys (plus the user's own edited ones) as they stand in the file."""
     keys = {*INI_KEYS, *(k for k in (extra or {}) if isinstance(k, str))}
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = path.read_text(encoding="utf-8-sig", errors="replace")
     except OSError:
         return {"missing": True}
     values, section = {}, ""
@@ -463,6 +474,7 @@ _LAUNCH_FG_ENV = {
     'ENABLE_GAMESCOPE_WSI': 'switch', 'DISABLE_LSFGVK': 'switch',
     'LSFGVK_PROFILE': 'profile', 'MAKO_PROFILE': 'profile',
     'LSFGVK_CONFIG': 'path', 'MAKO_CONFIG': 'path', 'MAKO_LAUNCH_CONFIG': 'path',
+    'ENABLE_VKBASALT': 'switch', 'VKBASALT_CONFIG_FILE': 'path', 'VKBASALT_CONFIG_RELOAD': 'switch',
 }
 
 
@@ -923,14 +935,17 @@ def game_files(installed, analysis: dict, owned: list[str]) -> dict:
 
 
 def proton_prefix(home: str, appid: str) -> dict:
-    """The Proton that last ran this game's prefix, as the prefix itself records it."""
+    """Prefix format plus the currently installed runtime at its last recorded location."""
     for library in games.library_paths(home):
         compat = library / "steamapps/compatdata" / str(appid)
         try:
             version = (compat / "version").read_text(encoding="utf-8", errors="replace").strip().splitlines()[0][:60]
         except (OSError, IndexError):
             continue
-        return {"present": (compat / "pfx").is_dir(), "last_proton": version}
+        result = {"present": (compat / "pfx").is_dir(), "last_proton": version}
+        if runtime := proton_runtime.from_prefix(compat):
+            result["runtime"] = runtime
+        return result
     return {"present": False}
 
 
@@ -964,6 +979,33 @@ def _entries(folder: Path, limit: int) -> list[Path]:
             return [Path(entry.path) for _, entry in zip(range(limit), found)]
     except OSError:
         return []
+
+
+def rockstar_launcher(user: Path | None) -> dict | None:
+    """Keep only the last launch milestone. The raw log contains account and launch credentials."""
+    if user is None:
+        return None
+    log = user / "Documents/Rockstar Games/Launcher/launcher.log"
+    try:
+        if not log.is_file() or log.is_symlink() or not log.resolve().is_relative_to(user.resolve()):
+            return None
+        with log.open("rb") as stream:
+            stat = os.fstat(stream.fileno())
+            stream.seek(max(0, stat.st_size - 65536))
+            lines = stream.read(65536).splitlines()
+    except (OSError, RuntimeError):
+        return None
+    stages = {
+        b"Game launch thread: started": "starting",
+        b"Phase One: Setup": "setup",
+        b"Phase Two: Launch Executable": "launching",
+        b"Phase Three: Find Game Window": "waiting_for_window",
+        b"Phase Four: Game Window Active": "window_active",
+    }
+    for line in reversed(lines):
+        if stage := stages.get(line.partition(b"[gamelaunch] ")[2]):
+            return {"stage": stage, "modified": stat.st_mtime}
+    return {"stage": "unknown", "modified": stat.st_mtime}
 
 
 def game_crash(home: str, appid: str) -> dict | None:

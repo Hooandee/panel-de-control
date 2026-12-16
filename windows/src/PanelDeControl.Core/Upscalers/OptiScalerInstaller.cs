@@ -289,8 +289,30 @@ public sealed class OptiScalerInstaller
         }
         cancel.ThrowIfCancellationRequested();
         // The mod's settings as the user left them: the old install takes those files away with it.
+        var modSources = mod?.Sources ?? Array.Empty<KeyValuePair<string, string>>();
+        var modSettings = modSources.Count > 0 && recipe is not null ? recipe.ModSettings : new Dictionary<string, IReadOnlyDictionary<string, string>>();
+        var erss6 = modSettings.ContainsKey("ERSS2/ERSS-FG.toml")
+            && new[] { "DXGI.dll", "ERSS.dll", "ERSS/bin/amd_fidelityfx_loader_dx12.dll" }
+                .All(file => modSources.Any(pair => string.Equals(pair.Key, file, StringComparison.OrdinalIgnoreCase)));
+        if (erss6)
+        {
+            var dxgi = Directory.EnumerateFiles(target).Select(Path.GetFileName)
+                .FirstOrDefault(name => string.Equals(name, "dxgi.dll", StringComparison.OrdinalIgnoreCase));
+            if (dxgi is not null)
+            {
+                modSources = modSources.Select(pair => string.Equals(pair.Key, "dxgi.dll", StringComparison.OrdinalIgnoreCase)
+                    ? new KeyValuePair<string, string>(dxgi, pair.Value) : pair).ToArray();
+            }
+            modSettings = new Dictionary<string, IReadOnlyDictionary<string, string>>
+            {
+                ["ERSS/ERSS.toml"] = new Dictionary<string, string>
+                {
+                    ["Upscale.Provider"] = "2", ["Upscale.Quality"] = "2", ["FrameGen.Provider"] = "2",
+                },
+            };
+        }
         var keptSettings = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var relative in mod is { Sources.Count: > 0 } && recipe is not null ? recipe.ModSettings.Keys : Enumerable.Empty<string>())
+        foreach (var relative in modSettings.Keys)
         {
             keptSettings[relative] = SmallText(Path.Combine(target, relative.Replace('/', Path.DirectorySeparatorChar)));
         }
@@ -305,7 +327,10 @@ public sealed class OptiScalerInstaller
             ? IniText.Read(liveIni, UpscalerSettings.DisableHudless) : null;
         // Conflicts that do not depend on the game folder refuse before the previous install comes out.
         var proxy = request.Proxy ?? (recipe?.Proxy is { } named && _catalog.Proxies.Contains(named) ? named : null) ?? DefaultProxy;
-        var modSources = mod?.Sources ?? Array.Empty<KeyValuePair<string, string>>();
+        if (erss6)
+        {
+            proxy = "winmm.dll";
+        }
         if (modSources.Any(pair => string.Equals(pair.Key, proxy, StringComparison.OrdinalIgnoreCase)))
         {
             // The mod brings its own loader under OptiScaler's usual name: OptiScaler takes another.
@@ -458,14 +483,17 @@ public sealed class OptiScalerInstaller
             {
                 Put(ordered, ReframeworkConfig.FileName, SeedReframework(target, seeds, recipe, request.Choice));
             }
-            foreach (var settings in modSources.Count > 0 && recipe is not null ? recipe.ModSettings : new Dictionary<string, IReadOnlyDictionary<string, string>>())
+            foreach (var settings in modSettings)
             {
                 var text = keptSettings.TryGetValue(settings.Key, out var kept) && kept.Length > 0
                     ? kept
                     : SmallText(Path.Combine(target, settings.Key.Replace('/', Path.DirectorySeparatorChar)));
                 var seed = Path.Combine(seeds, "mod-settings", settings.Key.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(seed)!);
-                File.WriteAllText(seed, IniText.Apply(text, settings.Value), new UTF8Encoding(false));
+                var repair = previous?.Mod is { } prior && prior.Value == mod?.Id;
+                var changes = erss6 ? settings.Value.Where(pair =>
+                    (!repair && pair.Key != "Upscale.Quality") || IniText.Read(text, pair.Key) is null) : settings.Value;
+                File.WriteAllText(seed, IniText.Apply(text, changes), new UTF8Encoding(false));
                 Put(ordered, settings.Key, seed);
                 owned.Add(settings.Key);
             }

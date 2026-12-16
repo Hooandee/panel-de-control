@@ -1,0 +1,35 @@
+{
+  "name": "Digimon Story Time Stranger",
+  "linux": {
+    "status": "tested",
+    "tested_game_builds": ["23514637"],
+    "tested_at": "2026-12-16",
+    "revision": 1,
+    "conditions": {"engine": ["optiscaler"], "arch": ["x86_64"], "game_builds": ["23514637"]},
+    "exe": "Digimon Story Time Stranger.exe",
+    "args": [],
+    "ini": {},
+    "dependencies": ["digimon-dlss", "reshade-addon-690"],
+    "proxy": "winmm.dll",
+    "native_dlls": ["dxgi"],
+    "configuration": {
+      "ReShade.ini": {
+        "OVERLAY.TutorialProgress": "4",
+        "DigimonDLSS.Enabled": "1",
+        "DigimonDLSS.Upscaler": "2",
+        "DigimonDLSS.Mode": "1"
+      }
+    },
+    "source_urls": [
+      "https://github.com/GreatDanish1026/DigimonDLSS/releases/tag/v1.0.5",
+      "https://reshade.me/"
+    ],
+    "recommended_build": "fsr-4.1.2-beta",
+    "recommended_input": "fsr31",
+    "effective_api": "d3d11",
+    "quality_owner": "game",
+    "optiscaler_fg": false,
+    "notes": "DigimonDLSS supplies FFX through ReShade. Change render scale with Home > DigimonDLSS > Mode. Use Mako for frame generation."
+  },
+  "windows": {"status": "unknown"}
+}

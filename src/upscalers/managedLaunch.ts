@@ -1,5 +1,4 @@
 import { getUpscalerLaunchReceipt, setUpscalerLaunchReceipt } from "../api";
-import { SKYRIM_STEAM_APP_ID, SKSE_WRAPPER } from "../launch/compose";
 import { readAppDetails, writeLaunchOptions } from "../launch/steamApi";
 import { withUpscalerRpcDeadline } from "./rpcDeadline";
 import { recordUiEvent } from "../system/uiEvents";
@@ -26,7 +25,8 @@ const writing = new Set<string>();
 async function confirmed(liveAppid: number, value: string): Promise<boolean> {
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await new Promise((resolve) => setTimeout(resolve, 120));
-    if ((await readAppDetails(liveAppid, 400).catch(() => null))?.launch === value) return true;
+    const details = await readAppDetails(liveAppid, 400, false).catch(() => null);
+    if (details?.launch === value && details.launchKnown !== false) return true;
   }
   return false;
 }
@@ -53,17 +53,13 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
   if (writing.has(appid)) return finish(false, "busy");
   writing.add(appid);
   try {
-    const [details, receipt] = await Promise.all([readAppDetails(liveAppid), rpc(getUpscalerLaunchReceipt(appid, owner))]);
+    const [details, receipt] = await Promise.all([readAppDetails(liveAppid, 1200, false), rpc(getUpscalerLaunchReceipt(appid, owner))]);
     pending = !!receipt?.pending;
     const nonSteam = options.isNonSteam ?? (appid.startsWith("ns:") || liveAppid > 0x7fffffff);
     const launchAppid = nonSteam ? undefined : appid;
-    const skse = launchAppid === SKYRIM_STEAM_APP_ID && (desired.wrappers?.includes(SKSE_WRAPPER)
-      || receipt?.wrappers.added.includes(SKSE_WRAPPER) || desired.env?.PDC_LAUNCH_EXE
-      || receipt?.env.some(({ name }) => name === "PDC_LAUNCH_EXE"));
-    const requireKnown = options.gePlan || options.rollbackGe || skse || (options.restoreMissing && receipt);
     if (options.rollbackGe?.launchUnchanged && !options.rollbackGe.prior.length
       && !receipt?.env.length && !receipt?.wrappers.added.length && !pending) return finish(true, "unchanged");
-    if (!details || (requireKnown && details.launchKnown === false)) return finish(false, "unreadable");
+    if (!details || details.launchKnown === false) return finish(false, "unreadable");
     const transformed = options.transform ? options.transform(details.launch) : details.launch;
     const overlay = transformed === null ? null : options.gePlan ? geLaunchOverlay(details.launch, desired, receipt, options.gePlan, launchAppid) : desired;
     const plan = transformed === null || overlay === null ? null : planLaunchOverlay(transformed, overlay, receipt, options.rollbackGe?.prior, launchAppid, options.restoreMissing);
@@ -77,8 +73,8 @@ export async function applyManagedLaunch(appid: string, liveAppid: number, owner
       return finish(false, "external_parameters");
     }
     const matchesInitial = async () => {
-      const current = await readAppDetails(liveAppid).catch(() => null);
-      return current?.launch === details.launch && (!requireKnown || current.launchKnown !== false);
+      const current = await readAppDetails(liveAppid, 1200, false).catch(() => null);
+      return current?.launch === details.launch && current.launchKnown !== false;
     };
     if (!await matchesInitial()) return finish(false, "changed_during_read");
     await options.beforeApply?.();

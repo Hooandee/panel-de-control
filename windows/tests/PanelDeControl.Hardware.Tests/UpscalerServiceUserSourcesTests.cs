@@ -12,6 +12,56 @@ public sealed partial class UpscalerServiceTests
 
     private string Desktop => Path.Combine(root, "profile", "Desktop");
 
+    [Fact]
+    public async Task SparkingRejectsUnverifiedModInsteadOfQueuingItForOptiScaler()
+    {
+        var game = SparkingGame();
+        var before = Snapshot(game);
+        var result = await Send(Service(), UpscalersRequest.AddMod("1790600", ModZip(Downloads), null, true));
+        Assert.Equal("mod_layout", result.ErrorCode);
+        Assert.Equal(before, Snapshot(game));
+        Assert.Empty(ModFolders());
+    }
+
+    private string SparkingGame()
+    {
+        var game = AddGame("1790600", "Sparking");
+        Write(game, "SparkingZERO/Binaries/Win64/SparkingZERO-Win64-Shipping.exe", "game");
+        var manifest = Path.Combine(library, "steamapps", "appmanifest_1790600.acf");
+        File.WriteAllText(manifest, File.ReadAllText(manifest).Replace("\"1\"", "\"26908194\""));
+        return game;
+    }
+
+    [Fact]
+    public async Task SparkingRemovalProtectsChangedLibrariesAndKeepsSettings()
+    {
+        var game = SparkingGame();
+        var before = Snapshot(game);
+        var target = Path.Combine(game, "SparkingZERO", "Binaries", "Win64");
+        const string ini = "Upscaler/Upscaler.ini";
+        Write(Downloads, "seed", "original");
+        using var recipe = System.Text.Json.JsonDocument.Parse(typeof(UpscalerService).Assembly.GetManifestResourceStream("PanelDeControl.Hardware.Upscalers.eclipse.json")!);
+        var names = recipe.RootElement.GetProperty("1790600").GetProperty("files").EnumerateArray().Select(file => file.GetString()!);
+        GameFiles.Apply(target, names.Prepend(ini).Select(name =>
+            new KeyValuePair<string, string>(name, Path.Combine(Downloads, "seed"))).ToList(), null, owned: new[] { ini });
+        var service = Service();
+        Assert.True(UpscalerModNeed.Sparking((await Send(service, UpscalersRequest.Game("1790600"))).Game));
+        Write(target, ini, "EnableFrameGen=1");
+        Assert.True((await Send(service, UpscalersRequest.Game("1790600"))).Game!.Mod!.Applied);
+        Write(target, "Upscaler/Upscaler.log", "log");
+        Write(target, "dxgi.dll", "external");
+        Assert.False((await Send(service, UpscalersRequest.Game("1790600"))).Game!.Mod!.Applied);
+        var changed = Snapshot(game);
+        Assert.Equal("dll_conflict", (await Send(service, UpscalersRequest.RemoveMod("1790600", true))).ErrorCode);
+        Assert.Equal(changed, Snapshot(game));
+        Write(target, "dxgi.dll", "original");
+        var removed = await Send(service, UpscalersRequest.RemoveMod("1790600", true));
+        Assert.Null(removed.ErrorCode);
+        Assert.Null(removed.Game!.Mod);
+        Assert.Equal(before, Snapshot(game));
+        Assert.Equal("EnableFrameGen=1", File.ReadAllText(Path.Combine(root, "state", "dbsz-settings.ini")));
+    }
+
     private static string Zip(string folder, string name, params (string Entry, string Content)[] files)
     {
         Directory.CreateDirectory(folder);
@@ -274,6 +324,22 @@ public sealed partial class UpscalerServiceTests
         var other = (await Send(Service(prepare: PrepareCache, data: UserFileData()), UpscalersRequest.Game("1462040"))).Game!;
         Assert.False(UpscalerModNeed.Missing(other));
         Assert.DoesNotContain("\"needs\"", UpscalersWireCodec.SerializeResponse(new UpscalersResponse { Status = UpscalersResponseStatus.Ok, Game = new UpscalerGameDetail { Recipe = new UpscalerRecipeStatus { Status = "verified" } } }));
+    }
+
+    [Fact]
+    public async Task ResidentEvil4RefusesAnIncompleteUpscalerBeforeCreatingAJob()
+    {
+        AddGame("2050650", "RE4");
+        var service = Service();
+        var response = await Send(service, UpscalersRequest.Install("2050650", "fsr-3.1", null, null, true));
+        Assert.Equal("user_file_required", response.ErrorCode);
+        Assert.Null(service.Job);
+        var added = await Send(service, UpscalersRequest.AddUserFile("2050650", "puredark-upscaler-base",
+            Zip(Downloads, "UpscalerBasePlugin-502-1-1-2-1700000000.zip", ("PDPerfPlugin.dll", "test plugin")), true));
+        Assert.Equal(UpscalersResponseStatus.Ok, added.Status);
+        Assert.False(UpscalerModNeed.NeedsUpscalerBase(added.Game!.Recipe!.Dependencies));
+        Assert.Equal(UpscalersResponseStatus.Ok,
+            (await Send(service, UpscalersRequest.Install("2050650", "fsr-3.1", null, null, true))).Status);
     }
 
     [Fact]

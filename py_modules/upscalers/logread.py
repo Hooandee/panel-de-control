@@ -12,6 +12,97 @@ LOG_NAME = "OptiScaler.log"
 MAX_BYTES = 4 * 1024 * 1024
 HEAD_BYTES = 1024 * 1024
 
+
+_GTA_EVENTS = re.compile(rb" *(DLSS-IV build )|( *host: FSR (?:dispatch failed|provider in use:))|"
+                         rb"( *host: FSR context ready:)|( *resolve (?:on|off))|( *health at frame )")
+_DITTO_EVENTS = re.compile(rb"[\d:.]+ (?:(DittoSR [\d.]+ loaded from )|(DittoSR ran )|(dispatch ))")
+_cursors = {}
+
+
+def _log_chunk(stream, stat, header, key):
+    """Resume only if the file and bytes before the cursor still match."""
+    identity = (stat.st_dev, stat.st_ino, header[:256])
+    start, previous = 0, None
+    cursor = _cursors.get(key)
+    if cursor and cursor[0] == identity and cursor[1] <= stat.st_size:
+        _, position, anchor, modified, saved = cursor
+        stream.seek(position - len(anchor))
+        if (position < stat.st_size or modified == stat.st_mtime_ns) and stream.read(len(anchor)) == anchor:
+            start, previous = position, saved
+    stream.seek(start)
+    remaining = stat.st_size - start
+    data = stream.read(min(remaining, 2 * (HEAD_BYTES + MAX_BYTES)))
+    end = data.rfind(b"\n") + 1
+    checkpoint = identity, start + end, data[max(0, end - 128):end], stat.st_mtime_ns
+    return previous, data[:end], checkpoint, len(data) == remaining
+
+
+def _provider_log(path, pattern, since):
+    """Keep the last event of each kind in order. A skipped restart or 'resolve off' invalidates later frames."""
+    stat = path.stat()
+    if stat.st_mtime < since:
+        return ""
+    with path.open("rb") as stream:
+        if stat.st_size <= HEAD_BYTES:
+            return stream.read(stat.st_size).decode("utf-8", "replace")
+        header = stream.read(256)
+        if pattern is _GTA_EVENTS and not header.startswith(b"DLSS-IV build "):
+            return ""
+        previous, data, checkpoint, current = _log_chunk(stream, stat, header, pattern)
+        # A final stop/error may be visible before its newline. Re-read it on the next poll.
+        stream.seek(checkpoint[1])
+        tail = stream.read(min(4096, stat.st_size - checkpoint[1])) if current else b""
+    events = dict(previous or {})
+    for line in data.splitlines():
+        if match := pattern.match(line):
+            if pattern is _GTA_EVENTS and line.startswith(b"DLSS-IV build "):
+                events.clear()
+            events.pop(match.lastindex, None)
+            events[match.lastindex] = line[:4096]
+    if data:
+        _cursors[pattern] = (*checkpoint, events)
+    return b"\n".join((*events.values(), tail)).decode("utf-8", "replace") if current else ""
+
+
+def dlss_iv_live(root: Path, since: float) -> dict | None:
+    """DLSS-IV runs its own FFX host. The version list and warm-up precede real scene injections."""
+    path = root / "GTAIV/DLSS-IV.log"
+    try:
+        if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
+            return None
+        data = _provider_log(path, _GTA_EVENTS, since)
+    except OSError:
+        return None
+    if not data.startswith("DLSS-IV build "):
+        return None
+    version = resolution = None
+    resolving = healthy = False
+    for raw in data.splitlines():
+        line = raw.strip()
+        if line.startswith(("DLSS-IV build ", "host: FSR dispatch failed", "host: FSR provider in use:")):
+            match = re.match(r'host: FSR provider in use: "(\d+\.\d+\.\d+)"', line)
+            version = match[1] if match else None
+            resolution = None
+            resolving = healthy = False
+        elif line.startswith("host: FSR context ready:"):
+            sizes = re.match(r"host: FSR context ready: (\d{1,5})x(\d{1,5}) -> (\d{1,5})x(\d{1,5}),", line)
+            resolution = None
+            resolving = healthy = False
+            if version and sizes:
+                w, h, out_w, out_h = map(int, sizes.groups())
+                if 0 < w < out_w <= 32768 and 0 < h < out_h <= 32768:
+                    resolution = {"render": [w, h], "output": [out_w, out_h]}
+        elif line in ("resolve on", "resolve off"):
+            resolving = line == "resolve on"
+            healthy = False
+        elif line.startswith("health at frame "):
+            healthy = resolving and bool(re.search(r", [1-9]\d* this period(?:, no faults|; depth missing on [1-4] frames? \(expected before the depth path is chosen\))$", line))
+    if healthy and resolution:
+        return {"result": "active", "resolution": resolution, "provider_name": "FSR", "provider_family": "fsr",
+                "provider_version": version, "provider_source": "dlss_iv_log", "provider_confidence": "log_provider",
+                "fg_toggle": False}
+    return None
+
 _FACTS = (
     ("version", re.compile(r"OptiScaler\s+v?(\d+\.\d+[\w.\-]*)")),
     ("proxy", re.compile(r"OptiScaler working as ([A-Za-z0-9_]+\.(?:dll|asi))", re.I)),
@@ -44,8 +135,12 @@ _DRIVER_DX12_RESULT = "FSR4DriverProviderDx12::CreateContext Created driver upsc
 _FFX_DX12_CONTEXT = "FFXFeatureDx12::InitFFX _createContext!"
 _FFX_OTHER_CONTEXT = re.compile(r"\bffxCreateContext_Dx12\b|\bCreating with (?:upscaling|main)_dx12\b")
 _FFX_DX12_CREATED = re.compile(r"\bCreateDLSSContext context created: ([0-9A-Fa-f]+)$")
+_SDK_VERSION = re.compile(r"FfxApiProxy::VersionDx12 FfxApi Dx12 version: (4\.\d+\.\d+)$")
+_SDK_CREATED = re.compile(r"FfxApiProxy::D3D12_CreateContext Created with upscaling_dx12: (?:0x)?([0-9A-Fa-f]{1,16})$")
+_SDK_CHECK = re.compile(r"::hkIsSupported (.{1,40}): (true|false)$")
+_SDK_MODELS = {"INT8 Lite": "Lite", "INT8": "INT8", "INT8 RDNA2": "INT8 RDNA2", "FP8": "FP8"}
 _READY_FSR3 = re.compile(r"FSR (3\.[0-9]+(?:\.[0-9]+)?)", re.I)
-_READY_FSR4 = re.compile(r"FSR (4\.\d+\.\d+)(?: (Lite|INT8|FP8))?", re.I)
+_READY_FSR4 = re.compile(r"FSR (4\.\d+\.\d+)(?: (Lite|INT8(?: RDNA2)?|FP8))?", re.I)
 # OptiScaler cannot hand a Vulkan game's textures to FSR 4 (D3D12 only) and drops to an older FSR.
 _TEXTURE_FAILURE = re.compile(r"CreateSharedTexture Failed to get memory Win32 handle|Can't process Vulkan textures")
 _CLOCK = re.compile(r"\[(\d{2}):(\d{2}):(\d{2})\.\d+\]")
@@ -55,20 +150,139 @@ _ERROR = re.compile(r"\[(?:E|C)\]\s\s*(?:(?:`anonymous-namespace'::)?([A-Za-z_][
 ERROR_SOURCES = 6
 
 
+_FRAME_DEBUG = re.compile(rb"\[D\] (?:FFXFeatureDx12::EvaluateInternal |NVSDK_NGX_D3D12_EvaluateFeature |"
+                          rb"ColorClamp_Dx12::Dispatch |AE_Dx12::Dispatch |ffxDispatch_Dx12 context:)")
+
+
+def _mhw_events(handle, stat, header: bytes) -> bytes | None:
+    saved, data, checkpoint, current = _log_chunk(handle, stat, header, "mhw")
+    previous, dispatched = saved or (b"", False)
+    if not data:
+        return previous if current else None
+    events = bytearray(previous)
+    for line in data.splitlines(keepends=True):
+        if _FRAME_DEBUG.search(line) or b"[I] lfx2::ImplicitContext::enqueue LFX2: Reset" in line:
+            continue
+        if b"[D] ffxDispatch_Dx12 handle:" in line:
+            if dispatched:
+                continue
+            dispatched = True
+        elif b"CreateDLSSContext context created:" in line:
+            dispatched = False
+        if len(events) + len(line) > HEAD_BYTES:
+            # VersionDx12 is logged once per DLL. Keep it and the startup facts, but
+            # require a fresh creation sequence after the gap to identify the model.
+            head = events[:events.rfind(b"\n", 0, HEAD_BYTES // 4) + 1]
+            cut = events.find(b"\n", len(events) // 2) + 1
+            version = next((row for row in reversed(events[:cut].splitlines()) if b"FfxApiProxy::VersionDx12" in row), b"")
+            events = head + b"[log gap]\n" + version[:256] + b"\n" + events[cut:]
+            dispatched = False
+        if len(events) + len(line) <= HEAD_BYTES:
+            events.extend(line)
+    result = bytes(events)
+    _cursors["mhw"] = (*checkpoint, (result, dispatched))
+    return result if current else None
+
+
+_DITTO_LOAD = re.compile(r"CustomProviders::Load Loaded custom DittoSR from .*[\\/]DittoSR[\\/](ffx|ffx_vk|dlss)[\\/]", re.I)
+_DITTO_VERSION = re.compile(r"^\d\d:\d\d:\d\d\.\d+ DittoSR (\d+\.\d+\.\d+) loaded from ", re.M)
+
+
+def _ditto(target, text, facts, since):
+    """OptiScaler names the interface (FSR 3.X), even when a custom DLL processes every frame."""
+    loads = list(_DITTO_LOAD.finditer(text))
+    if not loads or facts.get("upscaler") not in ("FSR 3.X", "DittoSR", "DLSS") or facts.get("fsr4_provider"):
+        return
+    folder = loads[-1][1].lower()
+    if (folder == "dlss") != (facts["upscaler"] == "DLSS") and facts["upscaler"] != "DittoSR":
+        return
+    facts.pop("upscaler")
+    facts.pop("upscaler_ready", None)
+    path = target / "OptiScaler/custom/DittoSR" / folder / "dittosr.log"
+    try:
+        if not path.is_file() or path.resolve() != target.resolve() / path.relative_to(target):
+            return
+        log = _provider_log(path, _DITTO_EVENTS, max(since or 0, facts.get("started", 0)))
+    except (OSError, RuntimeError):
+        return
+    versions = list(_DITTO_VERSION.finditer(log))
+    if not versions:
+        return
+    session = log[versions[-1].end():]
+    ran = re.findall(r"^(\d\d:\d\d:\d\d\.\d+) DittoSR ran \(frame [1-9]\d*\)", session, re.M)
+    if not ran:
+        return
+    # A cached DLL can be loaded once, then used again after a backend switch.
+    # Require a frame *after* that switch, not just an old success from the same process.
+    switches = re.findall(r"^\[(\d\d:\d\d:\d\d\.\d+)\].*?init successful for .*?, upscaler changed", text, re.M)
+    if switches:
+        try:
+            frame = datetime.strptime(ran[-1], "%H:%M:%S.%f")
+            switch = datetime.strptime(switches[-1], "%H:%M:%S.%f")
+        except ValueError:
+            return
+        if (frame - switch + timedelta(milliseconds=1)) % timedelta(days=1) > timedelta(hours=12):
+            return
+    facts.update(upscaler="DittoSR", ditto_version=versions[-1][1])
+    sizes = re.findall(r"dispatch \d+: render (\d{2,5})x(\d{2,5}) -> (\d{2,5})x(\d{2,5}),", session)
+    if sizes:
+        w, h, ow, oh = map(int, sizes[-1])
+        inputs = re.findall(r"EvaluateInternal Input Resolution: (\d{2,5})x(\d{2,5})", text)
+        if inputs and tuple(map(int, inputs[-1])) != (w, h):
+            return
+        if 0 < w <= ow <= 32768 and 0 < h <= oh <= 32768:
+            facts.update(resolution={"render": [w, h], "output": [ow, oh]}, resolution_source="dispatch")
+
+
+def _mhw_evaluation(target: Path, facts: dict, since: float | None, sdk_ready) -> None:
+    if not sdk_ready:
+        facts.pop("upscaler", None)
+        facts.pop("upscaler_ready", None)
+        facts.pop("fsr4_provider", None)
+    path = target / "OptiScaler/plugins/MHW-FSR.log"
+    try:
+        if not path.is_file() or path.resolve() != target.resolve() / path.relative_to(target):
+            return
+        stat = path.stat()
+        if stat.st_mtime < max(since or 0, facts.get("started", 0)):
+            return
+        with path.open("rb") as stream:
+            stream.seek(max(0, stat.st_size - HEAD_BYTES))
+            log = stream.read(HEAD_BYTES).decode("utf-8", "replace")
+    except (OSError, RuntimeError):
+        return
+    session = re.split(r"(?m)^.*?\[INF\] \[\s*\d+\] MHW-FSR [\d.]+ loaded from ", log)[-1]
+    _, _, context = session.rpartition("FSR upscale context created: ")
+    size = re.match(r"([1-9]\d{0,4})x([1-9]\d{0,4}) -> ([1-9]\d{0,4})x([1-9]\d{0,4}), flags ", context)
+    if not size or re.search(r"\[ERR\]|active state -> OFF|context destroyed|evaluate .*failed", context):
+        for key in ("upscaler", "upscaler_ready", "fsr4_provider"):
+            facts.pop(key, None)
+        return
+    if re.search(r"\[INF\] \[\s*\d+\] FSR\(TAA\) evaluate #[1-9]\d* ok\b", context):
+        w, h, ow, oh = map(int, size.groups())
+        facts.update(upscaler="FSR 3.X", resolution={"render": [w, h], "output": [ow, oh]}, resolution_source="dispatch")
+
+
 def read(target: Path, since: float | None = None) -> dict:
     """Facts from the newest log; `stale` when it predates `since` (the install)."""
     path = target / LOG_NAME
     try:
         stat = path.stat()
         with open(path, "rb") as handle:
-            if stat.st_size > MAX_BYTES + HEAD_BYTES:
-                # A chatty game buries the startup lines (version, upscaler, resolution) far from the tail.
+            header = handle.read(min(16384, HEAD_BYTES))
+            if b"MHW-FSR.asi" not in header and (target / "OptiScaler/plugins/MHW-FSR.asi").is_file():
+                header += handle.read(max(0, HEAD_BYTES - len(header)))
+            events = _mhw_events(handle, stat, header) if b"MHW-FSR.asi" in header else None
+            handle.seek(0)
+            if events is not None:
+                text = events.decode("utf-8", "replace")
+            elif stat.st_size > MAX_BYTES + HEAD_BYTES:
                 head = handle.read(HEAD_BYTES)
                 head = head[:head.rfind(b"\n") + 1]
                 handle.seek(stat.st_size - MAX_BYTES)
-                text = head.decode("utf-8", "replace") + handle.read().decode("utf-8", "replace")
+                text = head.decode("utf-8", "replace") + "\n[log gap]\n" + handle.read(MAX_BYTES).decode("utf-8", "replace")
             else:
-                text = handle.read().decode("utf-8", "replace")
+                text = handle.read(stat.st_size).decode("utf-8", "replace")
     except OSError:
         return {"present": False}
 
@@ -97,7 +311,45 @@ def read(target: Path, since: float | None = None) -> dict:
     ffx_sdk_backend = False
     ffx_sdk_loaded = False
     driver_unavailable = False
+    sdk_version = sdk_phase = sdk_model = None
     for line in text.splitlines():
+        # FFX probes models before creation too. Only the first positive check in the final
+        # SDK creation pass counts, after the same input context is linked and dispatched.
+        if line == "[log gap]" or "ffxCreateContext_Dx12 context created" in line:
+            if line == "[log gap]":
+                sdk_version = None
+            sdk_phase = sdk_model = None
+            ffx_input_context = None
+            facts.pop("sdk_ready", None)
+        elif "FfxApiProxy::VersionDx12" in line:
+            version = _SDK_VERSION.search(line)
+            sdk_version = version[1] if version else None
+        elif "upscaler feature" in line or "Creating new " in line or _DRIVER_DX12_RESULT in line:
+            sdk_phase = None
+        elif _FFX_DX12_CONTEXT in line:
+            sdk_phase = "init" if sdk_version and ffx_input_context else None
+            sdk_model = None
+            facts.pop("sdk_ready", None)
+        elif sdk_phase in ("init", "probing") and line.endswith("FfxApiProxy::D3D12_CreateContext Creating with upscaling_dx12"):
+            sdk_phase = "probing"
+            sdk_model = None
+        elif sdk_phase == "probing" and (check := _SDK_CHECK.search(line)):
+            if check[1] == "FP8":
+                sdk_model = None
+            if check[2] == "true" and sdk_model is None:
+                sdk_model = check[1]
+        elif sdk_phase == "probing" and (created := _SDK_CREATED.search(line)):
+            sdk_phase = "created" if int(created[1], 16) and sdk_model in _SDK_MODELS else None
+        elif sdk_phase == "created" and (linked := _FFX_DX12_CREATED.search(line)):
+            sdk_phase = "linked" if linked[1] == ffx_input_context else None
+        elif _ERROR.search(line) and ("ffxdispatch" in line.lower() or "EvaluateInternal" in line):
+            facts.pop("sdk_ready", None)
+            sdk_phase = None
+        elif sdk_phase == "linked" and "ffxDispatch_Dx12 handle:" in line:
+            handle = re.search(r"ffxDispatch_Dx12 handle: ([0-9A-Fa-f]{1,16}), internalResolution: [1-9]\d*x[1-9]\d*", line)
+            if handle and int(handle[1], 16):
+                facts["sdk_ready"] = f"FSR {sdk_version} {_SDK_MODELS[sdk_model]}"
+            sdk_phase = None
         if match := _DRIVER_DX12_VERSION.search(line):
             driver_version = match[1]
             driver_unavailable = False
@@ -123,12 +375,13 @@ def read(target: Path, since: float | None = None) -> dict:
                 continue
             if key == "ffx_input":
                 facts["input"] = "FSR3"
-                ffx_input_context = match[1]
+                ffx_input_context = match[1] if (match[1] or "").strip("0") else None
             elif key == "xess_input":
                 facts["input"] = "XeSS"
             elif key == "fsr_input":
                 facts["input"] = "FSR" + match.group(1)
             elif key in ("upscaler", "d3d11_upscaler", "upscaler_ready"):
+                facts.pop("sdk_ready", None)
                 selected = match[1].strip()[:120]
                 ffx_sdk_backend = False
                 facts.pop("fsr3_sdk_selected", None)
@@ -180,7 +433,14 @@ def read(target: Path, since: float | None = None) -> dict:
     if context and facts.pop("fg_input", "").lower() == "upscaler":
         facts.setdefault("fg", context)
     facts.pop("fg_input", None)
+    sdk_ready = facts.pop("sdk_ready", None)
+    if sdk_ready and facts.get("upscaler") == "FSR 3.X" and not facts.get("fsr4_provider"):
+        facts["upscaler_ready"] = sdk_ready
     facts["resolution_source"] = "initialization_only" if "initial_resolution" in facts else "unavailable"
+    if "Loaded custom DittoSR" in text:
+        _ditto(target, text, facts, since)
+    elif "MHW-FSR.asi" in text and facts.get("upscaler") == "FSR 3.X":
+        _mhw_evaluation(target, facts, since, sdk_ready)
     facts["errors"] = errors
     if sources:
         facts["error_sources"] = dict(sorted(sources.items(), key=lambda item: -item[1])[:ERROR_SOURCES])
@@ -210,6 +470,9 @@ def _provider_family(name: str | None) -> str | None:
 
 def provider_observation(facts: dict) -> dict:
     available = bool(facts.get("present") and not facts.get("stale"))
+    if available and facts.get("upscaler") == "DittoSR" and facts.get("ditto_version"):
+        return {"provider_family": "dittosr", "provider_name": "DittoSR", "provider_version": facts["ditto_version"],
+                "provider_model": None, "provider_source": "dittosr_log", "provider_confidence": "log_provider"}
     family = _provider_family(facts.get("upscaler")) if available else None
     ready = _READY_FSR4.fullmatch(str(facts.get("upscaler_ready") or "")) if family == "fsr" else None
     textures_usable = not (facts.get("texture_failure") or facts.get("dx11_texture_failed") or facts.get("dx11_motion_vectors_missing"))

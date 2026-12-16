@@ -9,13 +9,41 @@ production dispatch actually goes off-loop.
 import asyncio
 import concurrent.futures
 import importlib
+import json
 import sys
 import threading
 import time
 import types
+from pathlib import Path
 
 import pytest
 import theme_packages
+
+
+def test_reported_claw_fan_sample_keeps_both_rpms_with_temperatures(tmp_path, monkeypatch):
+    plugin, _ = _make_plugin(tmp_path, monkeypatch)
+    monitor = json.loads(
+        (Path(__file__).parent / "data/issue_1203_fan_monitor.json").read_text()
+    )
+    calls = []
+
+    async def power():
+        return {"watts": 25, "on_ac": True}
+
+    async def fans():
+        calls.append("fans")
+        return monitor
+
+    plugin._current_appid = "2483190"
+    plugin._battery = types.SimpleNamespace(read=lambda: {"percent": 50})
+    monkeypatch.setattr(plugin, "get_power_draw", power)
+    monkeypatch.setattr(plugin, "get_fan_state", fans)
+    sample = asyncio.run(plugin._support_sample())
+
+    assert calls == ["fans"]
+    assert sample["cpu_c"] == 41.8 and sample["gpu_c"] == 38
+    assert sample["rpm"] == 3779
+    assert sample["fan_rpms"] == [3779, 3840]
 
 
 class _RecordingExecutor(concurrent.futures.Executor):

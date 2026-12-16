@@ -364,7 +364,7 @@ public sealed partial class UpscalersView : UserControl
         }
 
         UpdateInGameChips();
-        statusText.Text = !overview.SteamFound
+        statusText.Text = !overview.SteamFound && games.Length == 0
             ? Localized("UpscalersNoSteam")
             : games.Length == 0 ? Localized("UpscalersNoGames") : string.Empty;
         if (selectedAppId is not null && games.All(game => game.AppId != selectedAppId))
@@ -437,6 +437,9 @@ public sealed partial class UpscalersView : UserControl
                 break;
             case UpscalerGameStates.PanelUnknown:
                 parts.Add(Localized("UpscalersStateInstalledUnknown"));
+                break;
+            case UpscalerGameStates.Protected:
+                parts.Add(Localized("UpscalersErrProtectedFolder"));
                 break;
         }
 
@@ -672,7 +675,7 @@ public sealed partial class UpscalersView : UserControl
         }
 
         RenderStatus();
-        var choosing = detail is not null && detail.Install is null;
+        var choosing = detail is not null && detail.Install is null && !UpscalerModNeed.Sparking(detail);
         var choice = choosing ? Visibility.Visible : Visibility.Collapsed;
         pickerPanel.Visibility = choice;
         qualityPanel.Visibility = choosing || OptiScalerInstalled ? Visibility.Visible : Visibility.Collapsed;
@@ -822,6 +825,10 @@ public sealed partial class UpscalersView : UserControl
         var shown = new List<UpscalerBuildEntry>();
         foreach (var build in builds.OrderByDescending(entry => entry.Supported))
         {
+            if (build.Id == "fsr-4.1.2-fp8" && !build.Supported)
+            {
+                continue;
+            }
             if (!build.Supported)
             {
                 if (gpuFamily.StartsWith("rdna", StringComparison.Ordinal))
@@ -842,7 +849,13 @@ public sealed partial class UpscalersView : UserControl
 
         foreach (var build in shown)
         {
-            var name = FamilyName(build.Family) + " " + build.Version + (build.Channel == "beta" ? " " + Localized("UpscalersBeta") : string.Empty);
+            var precision = build.Id switch
+            {
+                "fsr-4.1.2-fp8" or "fsr-4.1.2-dll" or "fsr-4.1.1-dll" => " FP8",
+                "fsr-4.1.1" when build.Version == "4.1.2" => " INT8",
+                _ => string.Empty,
+            };
+            var name = FamilyName(build.Family) + " " + build.Version + precision + (build.Channel == "beta" ? " " + Localized("UpscalersBeta") : string.Empty);
             var note = new List<string>();
             if (build.Id == detail.Preferred)
             {
@@ -979,6 +992,7 @@ public sealed partial class UpscalersView : UserControl
         "xess" => "XeSS",
         "dlss" => "DLSS",
         "helixsr" => "HLX",
+        "dittosr" => "DittoSR",
         _ => family,
     };
 
@@ -1125,19 +1139,30 @@ public sealed partial class UpscalersView : UserControl
                 {
                     reason = "no_builds";
                 }
+                else if (UpscalerEngines.Current(detail, selectedBuild) == UpscalerEngines.OptiScaler
+                    && UpscalerModNeed.NeedsUpscalerBase(detail.Recipe?.Dependencies))
+                {
+                    reason = "user_file_required";
+                }
             }
         }
 
         antiCheatPanel.Visibility = detail is { AntiCheat: true, Install: null } ? Visibility.Visible : Visibility.Collapsed;
-        actionButton.Visibility = detail is not null ? Visibility.Visible : Visibility.Collapsed;
+        var standalone = UpscalerModNeed.Sparking(detail) && detail?.Install is null;
+        actionButton.Visibility = detail is not null && !standalone ? Visibility.Visible : Visibility.Collapsed;
         noticeText.Text = detail is not null && UpscalerNotices.NoticeFor(detail) is { } notice ? Localized(NoticeResource(notice)) : string.Empty;
         gameSettingsText.Text = detail is null
             ? string.Empty
             : string.Join("\n", UpscalerNotices.GameSettingsFor(detail, detail.Builds.FirstOrDefault(entry => entry.Id == selectedBuild) is { } chosen ? chosen.Engine ?? "optiscaler" : null)
                 .Select(entry => string.Format(Localized("UpscalersGameSetting"), entry.Setting, entry.Value)));
         injectText.Text = detail?.Recipe?.Inject is { Length: > 0 } ? Localized("UpscalersInject") : string.Empty;
-        inputHintText.Text = ActivationHint();
-        hintText.Text = !jobRunning && reason is not null and not "anti_cheat_unconfirmed" ? ErrorMessage(reason) : string.Empty;
+        inputHintText.Text = standalone ? string.Empty : ActivationHint();
+        hintText.Text = !jobRunning && reason is not null and not "anti_cheat_unconfirmed"
+            && (!standalone || reason is "running" or "updating") ? ErrorMessage(reason) : string.Empty;
+        if (!jobRunning && reason == "user_file_required")
+        {
+            hintText.Text = $"UpscalerBasePlugin: {hintText.Text}";
+        }
         actionButton.IsEnabled = detail is not null && !jobRunning && !loadingGame && !settingsBusy && reason is null;
         RenderSettings();
         RenderGameExtras();

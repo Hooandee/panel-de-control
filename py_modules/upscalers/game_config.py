@@ -10,6 +10,7 @@ from . import ini
 from .recipe_catalog import CONFIG_TOKEN, ConfigEntry, ConfigProfile
 
 MAX_BYTES = 512 * 1024
+RDR2_SETTINGS = "Documents/Rockstar Games/Red Dead Redemption 2/Settings/system.xml"
 PROFILE_RECEIPT = "game_config_profile"
 _write_lock = threading.Lock()
 
@@ -122,6 +123,11 @@ def apply(user: Path | None, entries) -> list[dict]:
         if _in_place(text, before, entry):
             record["state"] = "already"
             continue
+        # RDR2 crashes with OptiScaler's FSR 2 input on Vulkan. Check the actual
+        # file, not a DX12 receipt that may predate a rebuilt Proton prefix.
+        if relative == RDR2_SETTINGS and tag == "fsr2Index" and _value(text, "API") != "kSettingAPI_DX12":
+            record["state"] = "failed"
+            continue
         try:
             _write(path, _change(text, tag, value, attribute))
             record["state"] = "set"
@@ -148,14 +154,41 @@ def _record_key(record: dict) -> tuple | None:
     return key if all(value is None or isinstance(value, str) for value in key) else None
 
 
+def _rdr2_receipts(user: Path | None, records: list) -> list:
+    """Forget edits lost with the prefix; respect an explicit switch back to Vulkan."""
+    owned = [r for r in records if isinstance(r, dict) and r.get("file") == RDR2_SETTINGS and r.get("state") == "set"]
+    if not owned or not isinstance(owned[0].get("path"), str):
+        return records
+    path = Path(owned[0]["path"])
+    if not path.is_absolute() or not str(path).endswith("/" + RDR2_SETTINGS):
+        return records
+    if user is not None and path != user / RDR2_SETTINGS:
+        return records
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return [dict(r, state="missing") if r in owned else r for r in records]
+    except OSError:
+        return records
+    if user is None or _value(_read(path), "API") != "kSettingAPI_Vulkan":
+        return records
+    restore([r for r in owned if r.get("tag") == "fsr2Index" and r.get("attribute") == "value"
+             and r.get("value") == "1" and r.get("before") == "0" and r.get("path") == str(path)])
+    return [dict(r, state="already") if r in owned else r for r in records]
+
+
 def refresh(user: Path | None, records: list, entries) -> list:
     known = {_record_key(record): index for index, record in enumerate(records) if isinstance(record, dict)}
-    updated = list(records)
+    updated = list(_rdr2_receipts(user, records))
     for entry in (ConfigEntry(*raw) for raw in entries):
         index = known.get((entry.file, entry.element, entry.attribute))
         if index is None:
             updated.extend(apply(user, [entry]))
-        elif entry.off is not None and records[index].get("state") in ("set", "missing", "failed"):
+        elif entry.file == RDR2_SETTINGS and entry.element == "API" and updated[index].get("state") == "missing":
+            # First launch created system.xml after installation. Once observed,
+            # leave any subsequent manual API changes alone.
+            updated[index], = apply(user, [entry])
+        elif entry.off is not None and updated[index].get("state") in ("set", "missing", "failed"):
             record, = apply(user, [entry])
             if record["state"] == "set":
                 updated[index] = record

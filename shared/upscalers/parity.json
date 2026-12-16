@@ -185,6 +185,9 @@
     "restore_foreign_lsfg": {
       "windows": "not_applicable"
     },
+    "confirm_lsfg_clear": {
+      "windows": "not_applicable"
+    },
     "get_mako_status": {
       "windows": "not_applicable",
       "note": "Vulkan layer"
